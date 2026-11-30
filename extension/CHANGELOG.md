@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## 1.10.0
+
+_Release notes prepared 2026-11-30._
+
+Version 1.10.0 adds FM Web form starters, generated client session and script calls, and easier access to everyday FileMaker commands. It also includes the safety changes prepared as 1.9.1, which was not published. Read [UPGRADE.md](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/UPGRADE.md), “Upgrading from 1.9.0 to 1.10.0”.
+
+**Changes prepared earlier**
+
+- The repository moved to SureForgeTech/sureforge-fm-data-api, and documentation links point to the new site.
+- Changing a connection address clears old certificate exceptions and custom CA files. Saved credentials must be entered again when the gateway path, API path or database changes. Server addresses with query strings or fragments are refused, CA files are limited to 1 MB and cannot contain private keys, and pinned certificates with unreadable validity dates are refused unless explicitly accepted.
+- Container fields in FM Web show images and links only from the connection’s own server. High-scale export asks before replacing an existing JSONL file after changing the selected extension. Script failure logs omit parameters and server response details. Projects cannot select performance mode or raise your connection retry limit.
+
 - Closing the Script Runner now stops a run that has not reached the server yet, and a run's own deadline covers its sign-in and the script together.
 
 - A live registration's date now reaches FileMaker as the day the person entered. The form's year-month-day date is sent in FileMaker's month-first order, whatever date order the developer chose for the connection. A direct connection states that order in the request; a proxy connection uses it already.
@@ -124,19 +136,6 @@
 - Added the shared form-definition and validation foundation for local registration portals. The guided portal workflow is not available yet.
 
 - Routine small updates to the libraries the extension builds on (axios 1.21.1; the web page generator now uses Next.js 16.4.6). No behavior change is intended.
-
-## 1.9.1
-
-_Release notes prepared 2026-11-14._
-
-**Changes you may notice**
-
-- The repository moved to SureForgeTech/sureforge-fm-data-api, and documentation links point to the new site.
-
-**Security**
-
-- Changing a connection address clears old certificate exceptions and custom CA files. Saved credentials must be entered again when the gateway path, API path or database changes. Server addresses with query strings or fragments are refused, CA files are limited to 1 MB and cannot contain private keys, and pinned certificates with unreadable validity dates are refused unless explicitly accepted.
-- Container fields in FM Web show images and links only from the connection’s own server. High-scale export asks before replacing an existing JSONL file after changing the selected extension. Script failure logs omit parameters and server response details. Projects cannot select performance mode or raise your connection retry limit.
 
 ## 1.9.0
 
