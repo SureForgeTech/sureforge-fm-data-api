@@ -2,9 +2,15 @@
 
 What to do, and what will look different, when you move from one version to the next. Each section lists only changes you can notice. For everything else, see the [Changelog](./CHANGELOG.md).
 
-## Upgrading from 1.9.0 to 1.9.1
+## Upgrading from 1.9.0 to 1.10.0
 
-Your profiles, saved queries and settings carry over. No command or setting was removed or renamed. This patch release mostly tightens safety:
+Your profiles, saved queries and settings carry over. No command or setting was removed or renamed. This release adds FM Web form starters, generated client operations and a shorter Command Palette. All FileMaker commands remain available from the FileMaker home; set `filemaker.advanced.powerUserMode` if you want every command in the palette. The existing `Cmd+Alt+L` or `Ctrl+Alt+L` Layout Mode shortcut still works without that setting.
+
+The **Create FM Web App** wizard offers Service Inquiry, Appointment Request and Application starters. **Try sample fields** restores the invented starter fields in the form editor; the saved app changes only when you save. Build a Portal asks which starter to use. The generated TypeScript client can sign in, check and close its session, run scripts, and pass a record's `modId` to an edit. These are new methods; existing generated clients keep working.
+
+The Script Runner suggests server script names and offers a per-run timeout of 1 to 600 seconds. A timed-out script may still have run on the server; check the result before retrying. Batch update now accepts JSONL and semicolon-delimited CSV after you select the file shape. The import shows the date order the server will read. Set `filemaker.dateFormats` to `1` for the file's locale or `2` for ISO 8601; the default leaves the choice to the server.
+
+The release also tightens safety:
 
 - The repository moved to SureForgeTech/sureforge-fm-data-api, and documentation links point to the new site (<https://sureforgetech.github.io/sureforge-fm-data-api/>). Old GitHub links redirect; old website links do not.
 - Changing a connection's server address clears its old certificate exceptions and custom CA file. If you change the gateway path, API path or database, enter the saved credentials again.

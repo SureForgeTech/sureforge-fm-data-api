@@ -1,6 +1,6 @@
 # FileMaker Data API Tools: User Guide
 
-This is the manual for operators and developers who use the extension to work with a FileMaker database from VS Code. It covers version 1.9, including what changed since 1.8 (listed under [New in 1.9](#new-in-19)). Earlier changes remain under [New in 1.8](#new-in-18), [New in 1.7](#new-in-17), [New in 1.6](#new-in-16) and [New in 1.5](#new-in-15). The screenshots use made-up data. You can open it from VS Code with **FileMaker: Open User Guide**.
+This is the manual for operators and developers who use the extension to work with a FileMaker database from VS Code. It covers version 1.10, including what changed since 1.9 (listed under [New in 1.10](#new-in-110)). Earlier changes remain under [New in 1.9](#new-in-19), [New in 1.8](#new-in-18), [New in 1.7](#new-in-17), [New in 1.6](#new-in-16) and [New in 1.5](#new-in-15). The screenshots use made-up data. You can open it from VS Code with **FileMaker: Open User Guide**.
 
 You can also read the [User Guide on the website](https://sureforgetech.github.io/sureforge-fm-data-api/guide/), the [upgrade notes](https://sureforgetech.github.io/sureforge-fm-data-api/upgrade/) and the [changelog by version](https://sureforgetech.github.io/sureforge-fm-data-api/changelog/). The website follows the guide in this repository and is rebuilt when changes reach the main branch. The [privacy policy](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/PRIVACY.md) says what the extension stores and never sends.
 
@@ -12,7 +12,7 @@ Command names below are the titles you see in the Command Palette (`Cmd+Shift+P`
 
 1. [First run in 10 minutes](#first-run-in-10-minutes)
 2. [Before you start](#before-you-start)
-3. [What's new in 1.4](#whats-new-in-14), including [New in 1.9](#new-in-19) and [New in 1.8](#new-in-18)
+3. [What's new in 1.4](#whats-new-in-14), including [New in 1.10](#new-in-110), [New in 1.9](#new-in-19) and [New in 1.8](#new-in-18)
 4. [Install](#install)
 5. [Connect to a server](#connect-to-a-server)
 6. [The FileMaker sidebar](#the-filemaker-sidebar)
@@ -249,6 +249,14 @@ Changes you may notice (details in the [upgrade notes](../UPGRADE.md)):
 - A batch update carries on past records your account cannot change and stops only when the account cannot do updates at all.
 - Logs and error details hide more secrets (session tokens in URLs, more token-like keys, passwords in URLs).
 - A status bar item `AI: off` is always shown, on the right. Selecting it switches AI tools off when they are on. When AI is not on, it only explains why (for example `filemaker.ai.enabled` is off, offline mode, an untrusted workspace, enterprise policy, or no connection enabled) and offers **Open AI Settings**; it does not change anything.
+
+### New in 1.10
+
+Version 1.10.0 adds Service Inquiry, Appointment Request and Application starters to **Create FM Web App**. The form editor's **Try sample fields** restores invented fields without changing the saved app until you save. **Build a Portal** works with each starter. Sample preview does not write to FileMaker; a live submission still requires an explicit **Save to FileMaker** confirmation.
+
+The FileMaker home has a **Find a command** box. The Command Palette shows everyday commands by default; turn on `filemaker.advanced.powerUserMode` to show all commands there. The Layout Mode shortcut still works without this setting. The Script Runner suggests script names and lets one run use a timeout from 1 to 600 seconds. The generated TypeScript client can manage its session, run scripts and send a record's `modId` when editing. Batch import accepts JSONL and semicolon-delimited CSV when selected, and shows the server's date order; `filemaker.dateFormats` lets you choose the file's locale or ISO 8601 for direct connections.
+
+Changing a server address now clears the old certificate exceptions and CA file. Address query strings and fragments are refused, and custom CA files must be at most 1 MB and contain no private keys. Your saved profiles and queries carry over. Read [Upgrading from 1.9.0 to 1.10.0](../UPGRADE.md#upgrading-from-190-to-1100) for the complete behavior changes and rollback steps.
 
 ### New in 1.9
 
