@@ -10,6 +10,7 @@ import { credentialBinding, profileSecretId } from '../../utils/credentialBindin
 
 export async function handleSave(ctx: WizardContext, data: WizardFormData): Promise<void> {
   let retargetedProfileSaved = false;
+  let retargetStarted = false;
   try {
     const serverValidation = validateServerUrl(data.serverUrl);
     if (!serverValidation.ok) {
@@ -118,6 +119,7 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
     if (bindingChanged) {
       // Clear old credentials before changing their destination. If clearing or the new
       // credential save fails, the old credential can never be paired with the new profile.
+      retargetStarted = true;
       await ctx.secretStore.clearProfileSecretsForRetarget(profileSecretId(ctx.editingProfile!), credentialBinding(profile));
     }
 
@@ -161,6 +163,18 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
     // as a native toast action so first-run onboarding flows straight through.
     void offerConnect(ctx, profile, isNewProfile);
   } catch (error) {
+    if (retargetStarted && !retargetedProfileSaved && ctx.editingProfile) {
+      try {
+        const persisted = await ctx.profileStore.getProfile(ctx.editingProfile.id);
+        if (persisted && profileSecretId(persisted) === profileSecretId(ctx.editingProfile) &&
+            credentialBinding(persisted) === credentialBinding(ctx.editingProfile)) {
+          // Storage may reject after committing. Restore only if the old profile is still saved.
+          ctx.secretStore.restoreProfileBinding(profileSecretId(persisted), credentialBinding(persisted));
+        }
+      } catch {
+        // An unreadable profile store cannot prove which target is saved; keep the block.
+      }
+    }
     await ctx.panel.webview.postMessage({
       type: 'saveError',
       message: retargetedProfileSaved

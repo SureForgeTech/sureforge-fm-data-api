@@ -83,6 +83,7 @@ async function setup(options: { editing?: typeof saved; knownProfiles?: Array<Re
   const upsertProfile = vi.fn(async () => undefined);
   const profileStore = {
     upsertProfile,
+    getProfile: vi.fn(async () => options.editing),
     listProfiles: vi.fn(async () => options.knownProfiles ?? [])
   };
   const logger = { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() };
@@ -457,6 +458,18 @@ describe('Connection wizard credential safety', () => {
 
       expect(h.upsertProfile).not.toHaveBeenCalled();
       expect(lastMessage(h, 'saveError')).toMatch(/Credential store unavailable/);
+    });
+
+    it('lets the old profile accept a new password after a failed profile save', async () => {
+      const h = await setup({ editing: saved });
+      h.upsertProfile.mockRejectedValueOnce(new Error('Profile store unavailable'));
+
+      await h.fire({ type: 'save', payload: { ...form, serverUrl: 'https://new.example.com', password: 'new-target-password' } });
+      expect(lastMessage(h, 'saveError')).toMatch(/Profile store unavailable/);
+      await h.fire({ type: 'save', payload: { ...form, password: 'old-target-password' } });
+
+      expect(lastMessage(h, 'saveSuccess')).toMatch(/saved/);
+      expect(await h.secrets.getPassword('p1')).toBe('old-target-password');
     });
   });
 

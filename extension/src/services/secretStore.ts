@@ -166,7 +166,7 @@ export class SecretStore {
     }
   }
 
-  private restoreProfileBinding(profileId: string, binding: string | undefined): void {
+  public restoreProfileBinding(profileId: string, binding: string | undefined): void {
     if (binding === undefined) this.profileBindings.delete(profileId);
     else this.profileBindings.set(profileId, binding);
   }
