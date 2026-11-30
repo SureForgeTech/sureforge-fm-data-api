@@ -58,6 +58,8 @@ export class SecretStore {
   private readonly logger?: SecretLogger;
   private readonly onFallbackEngaged: NonNullable<SecretStoreOptions['onFallbackEngaged']>;
   private fallbackNotified = false;
+  private readonly profileBindings = new Map<string, string>();
+  private readonly pendingTokenWrites = new Map<string, Set<Promise<void>>>();
 
   public constructor(
     private readonly secrets: Pick<vscode.SecretStorage, 'get' | 'store' | 'delete'>,
@@ -88,8 +90,21 @@ export class SecretStore {
     await this.delete(profileKey(PASSWORD_PREFIX, profileId));
   }
 
-  public async setSessionToken(profileId: string, token: string): Promise<void> {
-    await this.set(profileKey(TOKEN_PREFIX, profileId), token);
+  public async setSessionToken(profileId: string, token: string, binding?: string): Promise<void> {
+    if (binding !== undefined) this.assertProfileBinding(profileId, binding);
+    const write = this.set(profileKey(TOKEN_PREFIX, profileId), token);
+    let pending = this.pendingTokenWrites.get(profileId);
+    if (!pending) {
+      pending = new Set();
+      this.pendingTokenWrites.set(profileId, pending);
+    }
+    pending.add(write);
+    try {
+      await write;
+    } finally {
+      pending.delete(write);
+      if (pending.size === 0) this.pendingTokenWrites.delete(profileId);
+    }
   }
 
   public async getSessionToken(profileId: string): Promise<string | undefined> {
@@ -121,15 +136,35 @@ export class SecretStore {
   }
 
   /** A changed destination must not retain any credential issued for the old one. */
-  public async clearProfileSecretsForRetarget(profileId: string): Promise<void> {
-    if (this.fallbackMode === 'disabled') return;
-    for (const prefix of [TOKEN_PREFIX, PASSWORD_PREFIX, PROXY_KEY_PREFIX]) {
-      const key = profileKey(prefix, profileId);
-      // A failed primary deletion may leave a credential that becomes readable again later.
-      // The normal fallback deletion is intentionally lenient; retargeting must fail closed.
-      await this.secrets.delete(key);
-      await this.clearFallbackEntry(key);
+  public async clearProfileSecretsForRetarget(profileId: string, binding?: string): Promise<void> {
+    const previous = this.profileBindings.get(profileId);
+    if (binding !== undefined) this.profileBindings.set(profileId, binding);
+    try {
+      // A sign-in for the old address may still be writing its token. Wait for that write
+      // before deleting, while the new binding blocks any later old-address writes.
+      await Promise.allSettled([...(this.pendingTokenWrites.get(profileId) ?? [])]);
+      for (const prefix of [TOKEN_PREFIX, PASSWORD_PREFIX, PROXY_KEY_PREFIX]) {
+        const key = profileKey(prefix, profileId);
+        // The normal fallback deletion is intentionally lenient; retargeting fails closed.
+        await this.secrets.delete(key);
+        await this.clearFallbackEntry(key);
+      }
+    } catch (error) {
+      this.restoreProfileBinding(profileId, previous);
+      throw error;
     }
+  }
+
+  public assertProfileBinding(profileId: string, binding: string): void {
+    const current = this.profileBindings.get(profileId);
+    if (current !== undefined && current !== binding) {
+      throw new Error('This connection profile changed while a request was running. Retry with the saved profile.');
+    }
+  }
+
+  private restoreProfileBinding(profileId: string, binding: string | undefined): void {
+    if (binding === undefined) this.profileBindings.delete(profileId);
+    else this.profileBindings.set(profileId, binding);
   }
 
   // --- internals ---

@@ -6,6 +6,7 @@ import type { WizardFormData } from './types';
 import type { WizardContext } from './context';
 import { confirmCredentialTargets, credentialBindingChanged, dataTargetChanged } from './credentials';
 import { clearCertificateForChangedAddress, resolveTlsSettings } from './certificates';
+import { credentialBinding } from '../../utils/credentialBinding';
 
 export async function handleSave(ctx: WizardContext, data: WizardFormData): Promise<void> {
   let retargetedProfileSaved = false;
@@ -116,7 +117,7 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
     if (bindingChanged) {
       // Clear old credentials before changing their destination. If clearing or the new
       // credential save fails, the old credential can never be paired with the new profile.
-      await ctx.secretStore.clearProfileSecretsForRetarget(profile.id);
+      await ctx.secretStore.clearProfileSecretsForRetarget(profile.id, credentialBinding(profile));
     }
 
     await ctx.profileStore.upsertProfile(profile);
