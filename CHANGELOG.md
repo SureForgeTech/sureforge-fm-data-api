@@ -132,6 +132,8 @@ PR title prefix matches the highest-tier label added:
 
 ### [INTERNAL]
 
+- Regenerated the nine Marketplace and user guide screenshots with 1.10.0 and invented data.
+
 - The repository moved to SureForgeTech/sureforge-fm-data-api, and documentation links point to the new site.
 
 - A desktop journey now covers the Command Palette's two sides: the everyday commands without the power-user setting, and the power-user commands with it.

@@ -31,7 +31,7 @@ We have used it against one of our own FileMaker Servers and a built-in mock of 
 
 ## Product tour
 
-The screenshots use made-up data (names and `example.com` addresses).
+The screenshots show 1.10.0 with made-up data (names and `example.com` addresses). The Query Builder hero image and connection wizard animation do not show a version.
 
 ![The query builder on the Contacts layout: field pickers, a populated find request and a preview of the matching rows](docs/marketplace/query-builder-hero.png)
 
