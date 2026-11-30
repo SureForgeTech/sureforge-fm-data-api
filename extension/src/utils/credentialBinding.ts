@@ -30,3 +30,11 @@ export function profileSecretId(profile: ConnectionProfile): string {
   }
   return profile.credentialScope ? `${profile.id}.${profile.credentialScope}` : profile.id;
 }
+
+export function allProfileSecretIds(profile: ConnectionProfile): string[] {
+  return [...new Set([
+    profileSecretId(profile),
+    ...(profile.retiredCredentialScopes ?? []).map((scope) =>
+      profileSecretId({ ...profile, credentialScope: scope || undefined }))
+  ])];
+}

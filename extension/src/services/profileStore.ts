@@ -304,6 +304,11 @@ function validateConnectionProfile(
     id: idValidation.value,
     credentialScope: typeof profile.credentialScope === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(profile.credentialScope)
       ? profile.credentialScope.toLowerCase() : undefined,
+    retiredCredentialScopes: Array.isArray(profile.retiredCredentialScopes)
+      ? [...new Set(profile.retiredCredentialScopes.filter((scope): scope is string =>
+          scope === '' || (typeof scope === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(scope))
+        ).map((scope) => scope.toLowerCase()))]
+      : undefined,
     name: profile.name.trim(),
     serverUrl: serverUrlValidation.value,
     database: databaseValidation.value,

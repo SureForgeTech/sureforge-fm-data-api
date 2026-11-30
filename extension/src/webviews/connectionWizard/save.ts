@@ -11,6 +11,7 @@ import { credentialBinding, profileSecretId } from '../../utils/credentialBindin
 export async function handleSave(ctx: WizardContext, data: WizardFormData): Promise<void> {
   let retargetedProfileSaved = false;
   let retargetStarted = false;
+  let attemptedProfile: ConnectionProfile | undefined;
   try {
     const serverValidation = validateServerUrl(data.serverUrl);
     if (!serverValidation.ok) {
@@ -91,6 +92,9 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
     const profile: ConnectionProfile = {
       id: ctx.editingProfile?.id ?? crypto.randomUUID(),
       credentialScope: bindingChanged ? crypto.randomUUID() : ctx.editingProfile?.credentialScope,
+      retiredCredentialScopes: bindingChanged && ctx.editingProfile
+        ? [...new Set([...(ctx.editingProfile.retiredCredentialScopes ?? []), ctx.editingProfile.credentialScope ?? ''])]
+        : ctx.editingProfile?.retiredCredentialScopes,
       name: data.name.trim(),
       authMode: data.authMode,
       serverUrl: serverValidation.value!,
@@ -123,6 +127,7 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
       await ctx.secretStore.clearProfileSecretsForRetarget(profileSecretId(ctx.editingProfile!), credentialBinding(profile));
     }
 
+    attemptedProfile = profile;
     await ctx.profileStore.upsertProfile(profile);
     retargetedProfileSaved = bindingChanged;
     // New credentials deserve a fresh start: end any pause on automatic sign-ins.
@@ -170,6 +175,10 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
             credentialBinding(persisted) === credentialBinding(ctx.editingProfile)) {
           // Storage may reject after committing. Restore only if the old profile is still saved.
           ctx.secretStore.restoreProfileBinding(profileSecretId(persisted), credentialBinding(persisted));
+        } else if (persisted && attemptedProfile &&
+                   profileSecretId(persisted) === profileSecretId(attemptedProfile) &&
+                   credentialBinding(persisted) === credentialBinding(attemptedProfile)) {
+          retargetedProfileSaved = true;
         }
       } catch {
         // An unreadable profile store cannot prove which target is saved; keep the block.

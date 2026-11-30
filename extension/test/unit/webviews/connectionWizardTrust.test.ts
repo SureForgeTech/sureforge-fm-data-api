@@ -20,6 +20,7 @@ interface Harness {
   createSession: ReturnType<typeof vi.fn>;
   deleteSession: ReturnType<typeof vi.fn>;
   upsertProfile: ReturnType<typeof vi.fn>;
+  getProfile: ReturnType<typeof vi.fn>;
   passwordSeenByClient: Array<string | undefined>;
   profileIdsSeenByClient: string[];
 }
@@ -81,9 +82,10 @@ async function setup(options: { editing?: typeof saved; knownProfiles?: Array<Re
   });
   const deleteSession = vi.fn(async () => undefined);
   const upsertProfile = vi.fn(async () => undefined);
+  const getProfile = vi.fn(async () => options.editing);
   const profileStore = {
     upsertProfile,
-    getProfile: vi.fn(async () => options.editing),
+    getProfile,
     listProfiles: vi.fn(async () => options.knownProfiles ?? [])
   };
   const logger = { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() };
@@ -114,6 +116,7 @@ async function setup(options: { editing?: typeof saved; knownProfiles?: Array<Re
     createSession,
     deleteSession,
     upsertProfile,
+    getProfile,
     passwordSeenByClient,
     profileIdsSeenByClient
   };
@@ -159,6 +162,7 @@ describe('Connection wizard credential safety', () => {
       expect(h.upsertProfile).toHaveBeenCalledTimes(1);
       const retargeted = h.upsertProfile.mock.calls[0]?.[0] as ConnectionProfile;
       expect(retargeted.credentialScope).toMatch(/^[0-9a-f-]{36}$/);
+      expect(retargeted.retiredCredentialScopes).toEqual(['']);
       expect(await h.secrets.getPassword(profileSecretId(retargeted))).toBe('typed-again');
       expect(await h.secrets.getSessionToken('p1')).toBeUndefined();
     });
@@ -470,6 +474,19 @@ describe('Connection wizard credential safety', () => {
 
       expect(lastMessage(h, 'saveSuccess')).toMatch(/saved/);
       expect(await h.secrets.getPassword('p1')).toBe('old-target-password');
+    });
+
+    it('explains that a failed profile write persisted the new target without its credential', async () => {
+      const h = await setup({ editing: saved });
+      const scoped = '11111111-1111-4111-8111-111111111111';
+      h.upsertProfile.mockImplementationOnce(async (profile: ConnectionProfile) => {
+        h.getProfile.mockResolvedValueOnce({ ...profile, credentialScope: profile.credentialScope ?? scoped });
+        throw new Error('Profile store reported a failure');
+      });
+
+      await h.fire({ type: 'save', payload: { ...form, serverUrl: 'https://new.example.com', password: 'new-target-password' } });
+
+      expect(lastMessage(h, 'saveError')).toMatch(/new address was saved.*credential was not/);
     });
   });
 
