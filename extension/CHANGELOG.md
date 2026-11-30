@@ -6,6 +6,8 @@
 
 _Release notes prepared 2026-11-30._
 
+The Marketplace and user guide screenshots show 1.10.0 with made-up data.
+
 Version 1.10.0 adds FM Web form starters, generated client session and script calls, and easier access to everyday FileMaker commands. It also includes the safety changes prepared as 1.9.1, which was not published. Read [UPGRADE.md](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/UPGRADE.md), “Upgrading from 1.9.0 to 1.10.0”.
 
 **Changes prepared earlier**
