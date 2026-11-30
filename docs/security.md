@@ -41,6 +41,12 @@ session and never changes the saved profile's secrets. Removing a profile attemp
 its server session before deleting local credentials. Connect warns once per
 profile per session before using a remote plain `http://` address.
 
+When an edited profile points at a different credential destination, the extension
+strictly clears its old password, proxy key and session token before saving the
+new destination. Failure to clear them stops the edit. If storing the replacement
+credential fails after the destination is saved, that profile has no credential
+until the user enters it again; the old credential is never reused there.
+
 ## Direct mode
 
 In direct mode the extension talks straight to the FileMaker Data API
@@ -285,7 +291,10 @@ deletes a record, executes a batch update (and asks whether to check each record
 FM Web preview (`npm install`, `npm run dev`), runs a Layout Mode or FM Web preview `runScript`
 behavior, sends credentials to an address that came from a workspace profile
 template or to a remote `http://` address, switches AI tools back on, and for
-every AI write, delete or script run. AI, plugin and layout/preview script
+every AI edit, create or script run. The AI delete tool offers a preview only:
+FileMaker's Data API DELETE endpoint has no record-version condition, so an AI
+approval could not guarantee that the record being deleted was still the one
+the user reviewed. AI, plugin and layout/preview script
 confirmations show hidden characters as visible escapes and refuse values too
 long to show in full. Cancelling a script prompt runs no script; cancelling preview startup clears
 saved bridge credentials.

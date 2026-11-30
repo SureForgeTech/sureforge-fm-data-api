@@ -5,6 +5,8 @@ import * as vscode from 'vscode';
 import { setRuntimeVersion } from '../../../src/about/runtimeVersion';
 import * as csp from '../../../src/webviews/common/csp';
 import { ConnectionWizardPanel } from '../../../src/webviews/connectionWizard';
+import { credentialBinding, profileSecretId } from '../../../src/utils/credentialBinding';
+import type { ConnectionProfile } from '../../../src/types/fm';
 
 const profile = {
   id: 'p1', name: 'Production', authMode: 'direct' as const,
@@ -36,7 +38,8 @@ function setup(editing = profile) {
     getProxyApiKey: vi.fn(async () => 'saved key'),
     setPassword: record('setPassword'), setProxyApiKey: record('setProxyApiKey'),
     deletePassword: record('deletePassword'), deleteProxyApiKey: record('deleteProxyApiKey'),
-    deleteSessionToken: record('deleteSessionToken')
+    deleteSessionToken: record('deleteSessionToken'),
+    clearProfileSecretsForRetarget: record('clearProfileSecretsForRetarget')
   };
   const client = {
     clearAuthPause: record('clearAuthPause'), invalidateProfileCache: record('invalidateProfileCache'),
@@ -76,17 +79,18 @@ describe('connection wizard extraction characterization', () => {
     }
   });
 
-  it('clears a moved pin and token before saving, then updates secrets in the original order', async () => {
+  it('clears a moved pin and old credentials before saving the new destination', async () => {
     const h = setup({ ...profile, pinnedCertSha256: 'a'.repeat(64) } as typeof profile);
     await h.fire({ type: 'ready' });
     h.events.length = 0;
     await h.fire({ type: 'save', payload: { ...form, serverUrl: 'https://other.example.com' } });
     expect(h.events).toEqual([
-      'certificateState', 'certificateNotice', 'deleteSessionToken', 'upsert',
-      'clearAuthPause', 'invalidateProfileCache', 'setPassword', 'deleteProxyApiKey', 'saveSuccess'
+      'certificateState', 'certificateNotice', 'clearProfileSecretsForRetarget', 'upsert',
+      'clearAuthPause', 'invalidateProfileCache', 'setPassword', 'saveSuccess'
     ]);
     expect(h.upsert).toHaveBeenCalledWith(expect.not.objectContaining({ pinnedCertSha256: expect.anything() }));
-    expect(h.secrets.setPassword).toHaveBeenCalledWith('p1', ' typed password ');
+    const retargeted = h.upsert.mock.calls[0]?.[0] as ConnectionProfile;
+    expect(h.secrets.setPassword).toHaveBeenCalledWith(profileSecretId(retargeted), ' typed password ', credentialBinding(retargeted));
   });
 
   it('keeps the Test Connection ladder, replies and throwaway cleanup in order', async () => {

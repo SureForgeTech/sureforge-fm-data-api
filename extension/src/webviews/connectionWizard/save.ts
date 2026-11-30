@@ -6,8 +6,12 @@ import type { WizardFormData } from './types';
 import type { WizardContext } from './context';
 import { confirmCredentialTargets, credentialBindingChanged, dataTargetChanged } from './credentials';
 import { clearCertificateForChangedAddress, resolveTlsSettings } from './certificates';
+import { credentialBinding, profileSecretId } from '../../utils/credentialBinding';
 
 export async function handleSave(ctx: WizardContext, data: WizardFormData): Promise<void> {
+  let retargetedProfileSaved = false;
+  let retargetStarted = false;
+  let attemptedProfile: ConnectionProfile | undefined;
   try {
     const serverValidation = validateServerUrl(data.serverUrl);
     if (!serverValidation.ok) {
@@ -87,6 +91,10 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
 
     const profile: ConnectionProfile = {
       id: ctx.editingProfile?.id ?? crypto.randomUUID(),
+      credentialScope: bindingChanged ? crypto.randomUUID() : ctx.editingProfile?.credentialScope,
+      retiredCredentialScopes: bindingChanged && ctx.editingProfile
+        ? [...new Set([...(ctx.editingProfile.retiredCredentialScopes ?? []), ctx.editingProfile.credentialScope ?? ''])]
+        : ctx.editingProfile?.retiredCredentialScopes,
       name: data.name.trim(),
       authMode: data.authMode,
       serverUrl: serverValidation.value!,
@@ -113,12 +121,15 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
     }
 
     if (bindingChanged) {
-      // A session token belongs to the server it was issued by. Drop it before the profile
-      // points somewhere else, so no request can pair the old token with the new address.
-      await ctx.secretStore.deleteSessionToken(profile.id);
+      // Clear old credentials before changing their destination. If clearing or the new
+      // credential save fails, the old credential can never be paired with the new profile.
+      retargetStarted = true;
+      await ctx.secretStore.clearProfileSecretsForRetarget(profileSecretId(ctx.editingProfile!), credentialBinding(profile));
     }
 
+    attemptedProfile = profile;
     await ctx.profileStore.upsertProfile(profile);
+    retargetedProfileSaved = bindingChanged;
     // New credentials deserve a fresh start: end any pause on automatic sign-ins.
     ctx.fmClient.clearAuthPause?.(profile.id);
     // A changed account or server may see different layouts and fields: drop what was cached.
@@ -126,14 +137,14 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
 
     if (data.authMode === 'direct') {
       if (data.password && data.password.length > 0) {
-        await ctx.secretStore.setPassword(profile.id, data.password);
+        await ctx.secretStore.setPassword(profileSecretId(profile), data.password, credentialBinding(profile));
       }
-      await ctx.secretStore.deleteProxyApiKey(profile.id);
+      if (!bindingChanged) await ctx.secretStore.deleteProxyApiKey(profileSecretId(profile));
     } else {
       if (data.proxyApiKey && data.proxyApiKey.length > 0) {
-        await ctx.secretStore.setProxyApiKey(profile.id, data.proxyApiKey);
+        await ctx.secretStore.setProxyApiKey(profileSecretId(profile), data.proxyApiKey, credentialBinding(profile));
       }
-      await ctx.secretStore.deletePassword(profile.id);
+      if (!bindingChanged) await ctx.secretStore.deletePassword(profileSecretId(profile));
     }
 
     const isNewProfile = !ctx.editingProfile;
@@ -157,9 +168,27 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
     // as a native toast action so first-run onboarding flows straight through.
     void offerConnect(ctx, profile, isNewProfile);
   } catch (error) {
+    if (retargetStarted && !retargetedProfileSaved && ctx.editingProfile) {
+      try {
+        const persisted = await ctx.profileStore.getProfile(ctx.editingProfile.id);
+        if (persisted && profileSecretId(persisted) === profileSecretId(ctx.editingProfile) &&
+            credentialBinding(persisted) === credentialBinding(ctx.editingProfile)) {
+          // Storage may reject after committing. Restore only if the old profile is still saved.
+          ctx.secretStore.restoreProfileBinding(profileSecretId(persisted), credentialBinding(persisted));
+        } else if (persisted && attemptedProfile &&
+                   profileSecretId(persisted) === profileSecretId(attemptedProfile) &&
+                   credentialBinding(persisted) === credentialBinding(attemptedProfile)) {
+          retargetedProfileSaved = true;
+        }
+      } catch {
+        // An unreadable profile store cannot prove which target is saved; keep the block.
+      }
+    }
     await ctx.panel.webview.postMessage({
       type: 'saveError',
-      message: toUserErrorMessage(error, 'Failed to save profile.')
+      message: retargetedProfileSaved
+        ? 'The new address was saved, but its credential was not. Enter the password or proxy API key again before connecting.'
+        : toUserErrorMessage(error, 'Failed to save profile.')
     });
   }
 }

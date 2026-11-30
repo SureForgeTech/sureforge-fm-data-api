@@ -4,6 +4,7 @@ import { isUnencryptedRemoteUrl } from '../../utils/jsonValidate';
 import { PROFILE_TEMPLATE_RELATIVE_PATH } from '../../services/profileTemplate';
 import type { WizardContext } from './context';
 import type { WizardFormData } from './types';
+import { credentialBinding } from '../../utils/credentialBinding';
 
 export function originOf(url: string | undefined): string | undefined {
   if (!url) {
@@ -11,19 +12,6 @@ export function originOf(url: string | undefined): string | undefined {
   }
   try {
     return new URL(url).origin;
-  } catch {
-    return undefined;
-  }
-}
-
-/** The path prefix can select a different application behind the same gateway. */
-function credentialAddress(url: string | undefined): string | undefined {
-  if (!url) {
-    return undefined;
-  }
-  try {
-    const parsed = new URL(url);
-    return `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`;
   } catch {
     return undefined;
   }
@@ -42,33 +30,16 @@ export function credentialBindingChanged(
     return false;
   }
 
-  const before = {
-    authMode: editing.authMode,
-    origin: credentialAddress(editing.authMode === 'proxy' ? editing.proxyEndpoint : editing.serverUrl),
-    backend: credentialAddress(editing.serverUrl),
-    username: editing.authMode === 'direct' ? (editing.username ?? '').trim() : '',
-    database: editing.database.trim(),
-    apiBasePath: editing.apiBasePath?.trim() ?? '/fmi/data',
-    apiVersionPath: editing.apiVersionPath?.trim() ?? 'vLatest'
-  };
-  const after = {
+  return credentialBinding(editing) !== credentialBinding({
+    ...editing,
     authMode: data.authMode,
-    origin: credentialAddress(data.authMode === 'proxy' ? data.proxyEndpoint : data.serverUrl),
-    backend: credentialAddress(data.serverUrl),
-    username: data.authMode === 'direct' ? (data.username ?? '').trim() : '',
-    database: data.database.trim(),
-    apiBasePath: data.apiBasePath.trim(),
-    apiVersionPath: data.apiVersionPath.trim()
-  };
-  return (
-    before.authMode !== after.authMode ||
-    before.origin !== after.origin ||
-    before.backend !== after.backend ||
-    before.username !== after.username ||
-    before.database !== after.database ||
-    before.apiBasePath !== after.apiBasePath ||
-    before.apiVersionPath !== after.apiVersionPath
-  );
+    serverUrl: data.serverUrl,
+    proxyEndpoint: data.proxyEndpoint,
+    username: data.username,
+    database: data.database,
+    apiBasePath: data.apiBasePath,
+    apiVersionPath: data.apiVersionPath
+  });
 }
 
 /** The database or API path (not only the address and user) decides what AI tools could reach. */

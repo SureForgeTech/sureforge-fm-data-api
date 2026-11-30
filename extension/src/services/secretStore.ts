@@ -58,6 +58,8 @@ export class SecretStore {
   private readonly logger?: SecretLogger;
   private readonly onFallbackEngaged: NonNullable<SecretStoreOptions['onFallbackEngaged']>;
   private fallbackNotified = false;
+  private readonly profileBindings = new Map<string, string>();
+  private readonly pendingSecretWrites = new Map<string, Set<Promise<void>>>();
 
   public constructor(
     private readonly secrets: Pick<vscode.SecretStorage, 'get' | 'store' | 'delete'>,
@@ -76,8 +78,8 @@ export class SecretStore {
     }
   }
 
-  public async setPassword(profileId: string, password: string): Promise<void> {
-    await this.set(profileKey(PASSWORD_PREFIX, profileId), password);
+  public async setPassword(profileId: string, password: string, binding?: string): Promise<void> {
+    await this.setForProfile(profileId, PASSWORD_PREFIX, password, binding);
   }
 
   public async getPassword(profileId: string): Promise<string | undefined> {
@@ -88,8 +90,25 @@ export class SecretStore {
     await this.delete(profileKey(PASSWORD_PREFIX, profileId));
   }
 
-  public async setSessionToken(profileId: string, token: string): Promise<void> {
-    await this.set(profileKey(TOKEN_PREFIX, profileId), token);
+  public async setSessionToken(profileId: string, token: string, binding?: string): Promise<void> {
+    await this.setForProfile(profileId, TOKEN_PREFIX, token, binding);
+  }
+
+  private async setForProfile(profileId: string, prefix: string, value: string, binding?: string): Promise<void> {
+    if (binding !== undefined) this.assertProfileBinding(profileId, binding);
+    const write = this.set(profileKey(prefix, profileId), value);
+    let pending = this.pendingSecretWrites.get(profileId);
+    if (!pending) {
+      pending = new Set();
+      this.pendingSecretWrites.set(profileId, pending);
+    }
+    pending.add(write);
+    try {
+      await write;
+    } finally {
+      pending.delete(write);
+      if (pending.size === 0) this.pendingSecretWrites.delete(profileId);
+    }
   }
 
   public async getSessionToken(profileId: string): Promise<string | undefined> {
@@ -100,8 +119,8 @@ export class SecretStore {
     await this.delete(profileKey(TOKEN_PREFIX, profileId));
   }
 
-  public async setProxyApiKey(profileId: string, apiKey: string): Promise<void> {
-    await this.set(profileKey(PROXY_KEY_PREFIX, profileId), apiKey);
+  public async setProxyApiKey(profileId: string, apiKey: string, binding?: string): Promise<void> {
+    await this.setForProfile(profileId, PROXY_KEY_PREFIX, apiKey, binding);
   }
 
   public async getProxyApiKey(profileId: string): Promise<string | undefined> {
@@ -118,6 +137,38 @@ export class SecretStore {
       this.deleteSessionToken(profileId),
       this.deleteProxyApiKey(profileId)
     ]);
+  }
+
+  /** A changed destination must not retain any credential issued for the old one. */
+  public async clearProfileSecretsForRetarget(profileId: string, binding?: string): Promise<void> {
+    const previous = this.profileBindings.get(profileId);
+    if (binding !== undefined) this.profileBindings.set(profileId, binding);
+    try {
+      // An old sign-in or credential migration may still be writing. Wait for all such
+      // writes before deleting, while the new binding blocks later old-target writes.
+      await Promise.allSettled([...(this.pendingSecretWrites.get(profileId) ?? [])]);
+      for (const prefix of [TOKEN_PREFIX, PASSWORD_PREFIX, PROXY_KEY_PREFIX]) {
+        const key = profileKey(prefix, profileId);
+        // The normal fallback deletion is intentionally lenient; retargeting fails closed.
+        await this.secrets.delete(key);
+        await this.clearFallbackEntry(key);
+      }
+    } catch (error) {
+      this.restoreProfileBinding(profileId, previous);
+      throw error;
+    }
+  }
+
+  public assertProfileBinding(profileId: string, binding: string): void {
+    const current = this.profileBindings.get(profileId);
+    if (current !== undefined && current !== binding) {
+      throw new Error('This connection profile changed while a request was running. Retry with the saved profile.');
+    }
+  }
+
+  public restoreProfileBinding(profileId: string, binding: string | undefined): void {
+    if (binding === undefined) this.profileBindings.delete(profileId);
+    else this.profileBindings.set(profileId, binding);
   }
 
   // --- internals ---

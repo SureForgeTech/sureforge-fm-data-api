@@ -10,7 +10,7 @@ Create an FM Web app from FileMaker fields, customize an event-registration, fee
 
 **Free and open source under Apache-2.0.** The extension collects no telemetry and requires no separate account. See the [SureForge FM Data API product page](https://sureforgetech.com/products/sureforge-fm-data-api/).
 
-Version **1.10.0** adds three FM Web form starters, a way to restore sample fields, generated client session and script calls, and an easier Command Palette. Script runs can use their own timeout, and batch import accepts JSONL and semicolon-delimited CSV. Read the [upgrade notes](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/UPGRADE.md) for the changed prompts and settings.
+Version **1.10.1** protects credentials when a saved connection is pointed at a new destination and makes AI record deletion preview-only. Use **FileMaker: Delete Record** to delete a record yourself. Version 1.10.0 added FM Web form starters, generated client session and script calls, and an easier Command Palette. Read the [upgrade notes](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/UPGRADE.md) for details.
 
 We have used it against one of our own FileMaker Servers and a built-in mock of the Data API, and we would love more people to try it on other server versions and setups and tell us what they find. See [Compatibility](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md), and [open an issue](https://github.com/SureForgeTech/sureforge-fm-data-api/issues) with anything you notice. FileMaker Cloud sign-in with a Claris ID is not supported yet, and Cloud has not been tried.
 

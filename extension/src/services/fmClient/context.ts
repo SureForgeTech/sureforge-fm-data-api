@@ -8,6 +8,7 @@ import type { LayoutCacheEntry, RequestOptions, RequestTrace, ClientRequestContr
 
 /** Internal access to the services owned by FMClient. Endpoint modules never import the client. */
 export interface ClientContext {
+  assertProfileBinding?(profile: ConnectionProfile): void;
   readonly httpClient: AxiosInstance;
   readonly proxyClient: ProxyClient;
   readonly logger: Pick<Logger, 'debug' | 'info' | 'warn' | 'error'>;

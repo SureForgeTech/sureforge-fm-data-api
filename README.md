@@ -6,7 +6,7 @@ Create and preview FM Web apps in VS Code with a free, open-source FileMaker ext
 
 Install it from the Marketplace: search for **FileMaker Data API Tools** (publisher SureForgeTech), or run `code --install-extension SureForgeTech.filemaker-data-api-tools`.
 
-Version **1.10.0** adds three FM Web form starters, a way to restore sample fields, generated client session and script calls, and an easier Command Palette. Script runs can use their own timeout, and batch import accepts JSONL and semicolon-delimited CSV. Read the [upgrade notes](extension/UPGRADE.md) for the changed prompts and settings.
+Version **1.10.1** protects credentials when a saved connection is pointed at a new destination and makes AI record deletion preview-only. Use **FileMaker: Delete Record** to delete a record yourself. Version 1.10.0 added FM Web form starters, generated client session and script calls, and an easier Command Palette. Read the [upgrade notes](extension/UPGRADE.md) for details.
 
 We have used it against one of our own FileMaker Servers and a built-in mock of the Data API. We would love more people to try it on other server versions and setups and tell us what they find: see [Compatibility](extension/docs/COMPATIBILITY.md) and [open an issue](https://github.com/SureForgeTech/sureforge-fm-data-api/issues) with anything you notice. FileMaker Cloud sign-in with a Claris ID is not supported yet, and Cloud has not been tried.
 

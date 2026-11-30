@@ -38,6 +38,29 @@ PR title prefix matches the highest-tier label added:
 
 - None.
 
+## 1.10.1 (2026-11-30)
+
+### [BREAKING]
+
+- None.
+
+### [FEATURE]
+
+- None.
+
+### [FIX]
+
+- None.
+
+### [INTERNAL]
+
+- None.
+
+### [SECURITY]
+
+- Clear old credentials before a connection is retargeted, so a failed credential save cannot send them to the new server or proxy.
+- Limit the AI delete tool to a preview because the Data API cannot condition deletion on the record version approved by the user. Manual Delete Record remains available.
+
 ## 1.10.0 (2026-11-30)
 
 ### [BREAKING]

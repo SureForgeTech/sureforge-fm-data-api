@@ -6,6 +6,7 @@ import axios, { type AxiosInstance } from 'axios';
 import type { Logger } from './logger';
 import { FMClientError, toFMClientError } from './errors';
 import type { SecretStore } from './secretStore';
+import { credentialBinding, profileSecretId } from '../utils/credentialBinding';
 import type {
   ConnectionProfile,
   ContainerUploadFile,
@@ -92,7 +93,7 @@ export class ProxyClient {
   private readonly logger: Pick<Logger, 'debug' | 'info' | 'warn' | 'error'>;
 
   public constructor(
-    private readonly secretStore: Pick<SecretStore, 'getProxyApiKey'>,
+    private readonly secretStore: Pick<SecretStore, 'getProxyApiKey'> & Partial<Pick<SecretStore, 'assertProfileBinding'>>,
     logger: Pick<Logger, 'debug' | 'info' | 'warn' | 'error'>,
     private readonly timeoutMs: number,
     httpClient?: AxiosInstance
@@ -295,12 +296,15 @@ export class ProxyClient {
     signal?: AbortSignal,
     timeoutMs?: number
   ): Promise<T> {
+    const binding = credentialBinding(profile);
+    this.secretStore.assertProfileBinding?.(profileSecretId(profile), binding);
     const endpoint = profile.proxyEndpoint?.trim();
     if (!endpoint) {
       throw new FMClientError('Proxy mode requires a proxy endpoint on the profile.');
     }
 
-    const apiKey = await this.secretStore.getProxyApiKey(profile.id);
+    const apiKey = await this.secretStore.getProxyApiKey(profileSecretId(profile));
+    this.secretStore.assertProfileBinding?.(profileSecretId(profile), binding);
     const headers: Record<string, string> = {
       'Content-Type': 'application/json'
     };

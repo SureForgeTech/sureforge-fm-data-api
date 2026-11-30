@@ -3,6 +3,7 @@ import { loadConnectionProfileTemplate, PROFILE_TEMPLATE_LOCKED_FIELDS } from '.
 import { originOf } from './credentials';
 import type { WizardContext } from './context';
 import { certificateAddress, sendCertificateState } from './certificates';
+import { profileSecretId } from '../../utils/credentialBinding';
 
 export async function sendInit(ctx: WizardContext): Promise<void> {
   await ctx.panel.webview.postMessage({
@@ -31,7 +32,7 @@ export async function sendLoadProfile(ctx: WizardContext): Promise<void> {
     await ctx.panel.webview.postMessage({
       type: 'loadProfile',
       payload: ctx.editingProfile,
-      hasPassword: Boolean(await ctx.secretStore.getPassword(ctx.editingProfile.id))
+      hasPassword: Boolean(await ctx.secretStore.getPassword(profileSecretId(ctx.editingProfile)))
     });
     await sendCertificateState(ctx);
     return;

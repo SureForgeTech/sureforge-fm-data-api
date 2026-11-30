@@ -175,15 +175,13 @@ describe('AI tools against the mock Data API', () => {
     await expect(service.invoke('fm_run_script', { layout: 'Contacts', script: 'Rebuild Index' })).rejects.toThrow(/allowlist/);
   });
 
-  it('creates and deletes a record only with confirmation and the typed id', async () => {
+  it('creates a record but refuses AI deletion of it', async () => {
     nextMinute();
     answer = true;
     const created = (await service.invoke('fm_create_record', { layout: 'Invoices', fields: { Invoice: 'INV-E2E' } })) as { recordId: string };
     expect(created.recordId).toBeTruthy();
 
-    typed.mockResolvedValueOnce(undefined);
-    expect(await service.invoke('fm_delete_record', { layout: 'Invoices', recordId: created.recordId })).toMatchObject({ deleted: false });
-    typed.mockResolvedValueOnce(created.recordId);
-    expect(await service.invoke('fm_delete_record', { layout: 'Invoices', recordId: created.recordId })).toMatchObject({ deleted: true });
+    await expect(service.invoke('fm_delete_record', { layout: 'Invoices', recordId: created.recordId })).rejects.toThrow(/AI deletion is unavailable/);
+    expect(typed).not.toHaveBeenCalled();
   });
 });

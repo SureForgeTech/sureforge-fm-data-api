@@ -7,6 +7,7 @@ import { FMClient, MAX_SCRIPT_URL_LENGTH } from '../../src/services/fmClient';
 import { SecretStore } from '../../src/services/secretStore';
 import type { ConnectionProfile } from '../../src/types/fm';
 import { createAxiosResponse, InMemorySecretStorage } from './mocks';
+import { credentialBinding, profileSecretId } from '../../src/utils/credentialBinding';
 
 class FakeAxios {
   public readonly request = vi.fn();
@@ -26,6 +27,47 @@ function createProfile(): ConnectionProfile {
 }
 
 describe('FMClient (unit)', () => {
+  it('does not save a late session from the old address after retargeting', async () => {
+    const profile = createProfile();
+    const newProfile = { ...profile, serverUrl: 'https://other.example.com' };
+    const secrets = new SecretStore(new InMemorySecretStorage() as never);
+    await secrets.setPassword(profile.id, 'old-password');
+    const http = new FakeAxios();
+    let answer!: (value: ReturnType<typeof createAxiosResponse>) => void;
+    http.request.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    const client = new FMClient(secrets, { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }, 3000, http as never);
+    const signingIn = client.createSession(profile);
+    await vi.waitFor(() => expect(http.request).toHaveBeenCalledTimes(1));
+
+    await secrets.clearProfileSecretsForRetarget(profile.id, credentialBinding(newProfile));
+    await secrets.setPassword(profile.id, 'new-password');
+    answer(createAxiosResponse({ data: { response: { token: 'old-token' }, messages: [{ code: '0', message: 'OK' }] } }));
+    await expect(signingIn).rejects.toThrow(/profile changed/);
+    await expect(secrets.getSessionToken(profile.id)).resolves.toBeUndefined();
+  });
+
+  it('does not read a late token or password written by another window', async () => {
+    const oldProfile = createProfile();
+    const newProfile = { ...oldProfile, serverUrl: 'https://other.example.com', credentialScope: '11111111-1111-4111-8111-111111111111' };
+    const storage = new InMemorySecretStorage();
+    const oldWindow = new SecretStore(storage as never);
+    const newWindow = new SecretStore(storage as never);
+    await oldWindow.setPassword(oldProfile.id, 'old-password');
+    await newWindow.clearProfileSecretsForRetarget(profileSecretId(oldProfile), credentialBinding(newProfile));
+    await newWindow.setPassword(profileSecretId(newProfile), 'new-password');
+    // The other window still has a stale profile and writes after the clear.
+    await oldWindow.setPassword(profileSecretId(oldProfile), 'late-old-password');
+    await oldWindow.setSessionToken(profileSecretId(oldProfile), 'late-old-token');
+
+    await expect(newWindow.getPassword(profileSecretId(newProfile))).resolves.toBe('new-password');
+    await expect(newWindow.getSessionToken(profileSecretId(newProfile))).resolves.toBeUndefined();
+    const http = new FakeAxios();
+    http.request.mockResolvedValue(createAxiosResponse({ data: { response: { token: 'new-token' }, messages: [{ code: '0', message: 'OK' }] } }));
+    const client = new FMClient(newWindow, { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }, 3000, http as never);
+    await expect(client.createSession(newProfile)).resolves.toBe('new-token');
+    expect(http.request.mock.calls[0]?.[0]).toMatchObject({ url: expect.stringContaining('other.example.com') });
+    await expect(newWindow.getSessionToken(profileSecretId(newProfile))).resolves.toBe('new-token');
+  });
   it.each([
     { recordId: ' ', fileName: 'photo.png', content: Buffer.from('x'), message: 'Record ID is required' },
     { recordId: '1', fileName: ' ', content: Buffer.from('x'), message: 'Upload file name is required' },

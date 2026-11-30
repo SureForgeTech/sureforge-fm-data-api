@@ -2,6 +2,14 @@
 
 What to do, and what will look different, when you move from one version to the next. Each section lists only changes you can notice. For everything else, see the [Changelog](./CHANGELOG.md).
 
+## Upgrading from 1.10.0 to 1.10.1
+
+When you edit a saved connection's server, proxy, account or database, enter its password or proxy API key again. The extension clears the old credential before saving the new destination. If the new credential cannot be stored, the profile may already point at the new destination but cannot use the old credential; edit it and enter the credential again.
+
+AI's `fm_delete_record` tool now previews only when called with `dryRun: true`. A non-preview call explains why deletion is unavailable. FileMaker's Data API delete route has no record-version condition, so the extension cannot guarantee that AI deletes only the version you approved. **FileMaker: Delete Record** remains available for a deletion you perform yourself. No profile, query or setting migration is needed.
+
+To roll back, use **Install Specific Version...** and choose 1.10.0. A connection whose credential was cleared during a retarget will need that credential entered again after rollback.
+
 ## Upgrading from 1.9.0 to 1.10.0
 
 Your profiles, saved queries and settings carry over. No command or setting was removed or renamed. This release adds FM Web form starters, generated client operations and a shorter Command Palette. All FileMaker commands remain available from the FileMaker home; set `filemaker.advanced.powerUserMode` if you want every command in the palette. The existing `Cmd+Alt+L` or `Ctrl+Alt+L` Layout Mode shortcut still works without that setting.

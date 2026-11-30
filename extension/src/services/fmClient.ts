@@ -14,6 +14,7 @@ import { ProxyClient } from './proxyClient';
 import { FMClientError, toFMClientError } from './errors';
 import { normalizeError } from '../utils/normalizeError';
 import { cacheKeyMatchesProfile } from '../utils/profileCacheKey';
+import { credentialBinding, profileSecretId } from '../utils/credentialBinding';
 import { docsUrlForCode, isCredentialRejection } from '../utils/fileMakerCodes';
 import { SessionTokenTracker } from './session/sessionTokenTracker';
 import { httpsTransportFor, noteRequestTimeout, pinBypassedByHost } from './tlsAgent';
@@ -53,7 +54,7 @@ export class FMClient {
    * asked for a longer deadline than that has to start its own sign-in: waiting for the shorter
    * one would end its request at a deadline it never asked for.
    */
-  private readonly inFlightRefresh = new Map<string, { promise: Promise<string>; timeoutMs: number }>();
+  private readonly inFlightRefresh = new Map<string, { promise: Promise<string>; timeoutMs: number; binding: string; secretId: string }>();
   private readonly health = new Map<string, SessionHealth>();
   private readonly invalidationListeners = new Set<(profileId: string) => void>();
   private readonly healthListeners = new Set<(profileId: string, health: SessionHealth | undefined) => void>();
@@ -132,6 +133,10 @@ export class FMClient {
     return value === 1 || value === 2 ? value : 0;
   }
 
+  public assertProfileBinding(profile: ConnectionProfile): void {
+    this.secretStore.assertProfileBinding(profileSecretId(profile), credentialBinding(profile));
+  }
+
   private get context(): ClientContext {
     // eslint-disable-next-line @typescript-eslint/no-this-alias -- Local type queries verify private members in the view.
     const client = this;
@@ -153,6 +158,7 @@ export class FMClient {
       getLayoutMetadata: typeof client.getLayoutMetadata;
       listRecords: typeof client.listRecords;
       dateFormats: typeof client.dateFormats;
+      assertProfileBinding: typeof client.assertProfileBinding;
     };
   }
 
@@ -175,6 +181,8 @@ export class FMClient {
   }
 
   public async createSession(profile: ConnectionProfile, control?: ClientRequestControl): Promise<string> {
+    const binding = credentialBinding(profile);
+    this.secretStore.assertProfileBinding(profileSecretId(profile), binding);
     return this.withHistory(
       {
         profileId: profile.id,
@@ -191,7 +199,7 @@ export class FMClient {
           // proxy run's sign-in is not ended at the shared timeout either.
           const token = await this.proxyClient.createSession(profile, control?.signal, control?.timeoutMs);
           const normalizedToken = token ?? 'proxy-session';
-          await this.secretStore.setSessionToken(profile.id, normalizedToken);
+          await this.secretStore.setSessionToken(profileSecretId(profile), normalizedToken, binding);
           this.sessionTracker.markIssued(profile.id, this.now());
           this.invalidateProfileCache(profile.id);
           return normalizedToken;
@@ -202,7 +210,8 @@ export class FMClient {
           throw new FMClientError('Direct auth mode requires a username in the connection profile.');
         }
 
-        const password = await this.secretStore.getPassword(profile.id);
+        const password = await this.secretStore.getPassword(profileSecretId(profile));
+        this.secretStore.assertProfileBinding(profileSecretId(profile), binding);
         if (!password) {
           throw new FMClientError(
             'No password found for profile. Edit the connection profile to set a password.'
@@ -239,7 +248,7 @@ export class FMClient {
             );
           }
 
-          await this.secretStore.setSessionToken(profile.id, token);
+          await this.secretStore.setSessionToken(profileSecretId(profile), token, binding);
           this.sessionTracker.markIssued(profile.id, this.now());
           this.invalidateProfileCache(profile.id);
           this.authPauses.delete(profile.id);
@@ -280,7 +289,7 @@ export class FMClient {
         endpoint: 'DELETE /sessions/{token}'
       },
       async (trace) => {
-        const token = await this.secretStore.getSessionToken(profile.id);
+        const token = await this.secretStore.getSessionToken(profileSecretId(profile));
 
         if (!token) {
           return;
@@ -313,7 +322,7 @@ export class FMClient {
             error
           });
         } finally {
-          await this.secretStore.deleteSessionToken(profile.id);
+          await this.secretStore.deleteSessionToken(profileSecretId(profile));
           this.sessionTracker.clear(profile.id);
           this.invalidateProfileCache(profile.id);
         }
@@ -664,7 +673,10 @@ export class FMClient {
     control?: ClientRequestControl,
     options?: { skipProactiveRefresh?: boolean }
   ): Promise<string> {
-    const existing = await this.secretStore.getSessionToken(profile.id);
+    const binding = credentialBinding(profile);
+    this.secretStore.assertProfileBinding(profileSecretId(profile), binding);
+    const existing = await this.secretStore.getSessionToken(profileSecretId(profile));
+    this.secretStore.assertProfileBinding(profileSecretId(profile), binding);
 
     // Allow callers (e.g., deleteSession) to opt out of proactive refresh so they can use
     // the existing token rather than creating a new session that gets orphaned on the server.
@@ -682,7 +694,7 @@ export class FMClient {
     // each call createSession, creating multiple FM sessions where only the last persisted
     // token is reused — orphaning the rest until server timeout.
     const inFlight = this.inFlightRefresh.get(profile.id);
-    if (inFlight) {
+    if (inFlight && inFlight.binding === binding && inFlight.secretId === profileSecretId(profile)) {
       const wanted = effectiveTimeout(control?.timeoutMs, this.timeoutMs);
       if (sharesSignIn(wanted, inFlight.timeoutMs)) {
         // The sign-in in flight was given at least this request's length, less the few milliseconds
@@ -742,7 +754,9 @@ export class FMClient {
 
     this.inFlightRefresh.set(profile.id, {
       promise: refreshPromise,
-      timeoutMs: effectiveTimeout(control?.timeoutMs, this.timeoutMs)
+      timeoutMs: effectiveTimeout(control?.timeoutMs, this.timeoutMs),
+      binding,
+      secretId: profileSecretId(profile)
     });
 
     return waitForSession(
@@ -779,13 +793,16 @@ export class FMClient {
     rejectedToken: string,
     control?: ClientRequestControl
   ): Promise<void> {
-    const current = await this.secretStore.getSessionToken(profile.id);
+    const binding = credentialBinding(profile);
+    this.secretStore.assertProfileBinding(profileSecretId(profile), binding);
+    const current = await this.secretStore.getSessionToken(profileSecretId(profile));
+    this.secretStore.assertProfileBinding(profileSecretId(profile), binding);
     if (current && current !== rejectedToken) {
       return;
     }
 
     const inFlight = this.inFlightRefresh.get(profile.id);
-    if (inFlight) {
+    if (inFlight && inFlight.binding === binding && inFlight.secretId === profileSecretId(profile)) {
       const wanted = effectiveTimeout(control?.timeoutMs, this.timeoutMs);
       if (sharesSignIn(wanted, inFlight.timeoutMs)) {
         await waitForSession(inFlight.promise, control?.signal, wanted, this.timeoutAdvice(control));
@@ -805,7 +822,9 @@ export class FMClient {
     const issuedAt = this.sessionTracker.getIssuedAt(profile.id);
     const presumedLive = issuedAt !== undefined && Math.max(0, this.now() - issuedAt) < this.getSessionMaxAgeMs();
     const renewal = (async () => {
-      await this.secretStore.deleteSessionToken(profile.id);
+      this.secretStore.assertProfileBinding(profileSecretId(profile), binding);
+      await this.secretStore.deleteSessionToken(profileSecretId(profile));
+      this.secretStore.assertProfileBinding(profileSecretId(profile), binding);
       this.sessionTracker.clear(profile.id);
       const token = await this.createSession(profile, { timeoutMs: control?.timeoutMs });
       if (presumedLive && token !== rejectedToken) void this.retireSession(profile, rejectedToken);
@@ -820,7 +839,9 @@ export class FMClient {
     });
     this.inFlightRefresh.set(profile.id, {
       promise: renewal,
-      timeoutMs: effectiveTimeout(control?.timeoutMs, this.timeoutMs)
+      timeoutMs: effectiveTimeout(control?.timeoutMs, this.timeoutMs),
+      binding,
+      secretId: profileSecretId(profile)
     });
     await waitForSession(
       renewal,
