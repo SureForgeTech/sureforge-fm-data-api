@@ -93,6 +93,24 @@ describe('SecretStore', () => {
       await expect(store.getSessionToken('p')).resolves.toBeUndefined();
     });
 
+    it('waits for an in-flight password migration before retargeting', async () => {
+      const storage = new InMemorySecretStorage();
+      const store = new SecretStore(storage as never);
+      let releaseWrite!: () => void;
+      const writeReady = new Promise<void>((resolve) => { releaseWrite = resolve; });
+      const originalStore = storage.store.bind(storage);
+      vi.spyOn(storage, 'store').mockImplementationOnce(async (key, value) => {
+        await writeReady;
+        await originalStore(key, value);
+      });
+      const writing = store.setPassword('p', 'old-password', 'old-target');
+      const clearing = store.clearProfileSecretsForRetarget('p', 'new-target');
+      await expect(store.setPassword('p', 'late-password', 'old-target')).rejects.toThrow(/profile changed/);
+      releaseWrite();
+      await Promise.all([writing, clearing]);
+      await expect(store.getPassword('p')).resolves.toBeUndefined();
+    });
+
     it('deletes stored credentials even when persistence is currently disabled', async () => {
       const storage = new InMemorySecretStorage();
       const memento = new InMemoryMemento();

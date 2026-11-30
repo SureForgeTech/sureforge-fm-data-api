@@ -11,6 +11,7 @@ import { httpsTransportFor } from './tlsAgent';
 import type { ConnectionProfile } from '../types/fm';
 import type { SelfTestClient, SelfTestObservation } from './serverSelfTest';
 import { redactString } from '../utils/redact';
+import { profileSecretId } from '../utils/credentialBinding';
 
 /** A private, memory-only session: testing never logs out the active connection. */
 export async function createSelfTestClient(
@@ -24,10 +25,11 @@ export async function createSelfTestClient(
     delete: async (key: string) => { memory.delete(key); }
   } as Pick<vscode.SecretStorage, 'get' | 'store' | 'delete'>;
   const temporary = new SecretStore(storage as vscode.SecretStorage);
-  const password = await stored.getPassword(profile.id);
-  const key = await stored.getProxyApiKey(profile.id);
-  if (password !== undefined) await temporary.setPassword(profile.id, password);
-  if (key !== undefined) await temporary.setProxyApiKey(profile.id, key);
+  const secretId = profileSecretId(profile);
+  const password = await stored.getPassword(secretId);
+  const key = await stored.getProxyApiKey(secretId);
+  if (password !== undefined) await temporary.setPassword(secretId, password);
+  if (key !== undefined) await temporary.setProxyApiKey(secretId, key);
   const http = axios.create({ timeout, maxRedirects: 0 });
   let observed: SelfTestObservation = {};
   let requestFailed = false;

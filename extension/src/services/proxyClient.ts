@@ -6,7 +6,7 @@ import axios, { type AxiosInstance } from 'axios';
 import type { Logger } from './logger';
 import { FMClientError, toFMClientError } from './errors';
 import type { SecretStore } from './secretStore';
-import { credentialBinding } from '../utils/credentialBinding';
+import { credentialBinding, profileSecretId } from '../utils/credentialBinding';
 import type {
   ConnectionProfile,
   ContainerUploadFile,
@@ -297,14 +297,14 @@ export class ProxyClient {
     timeoutMs?: number
   ): Promise<T> {
     const binding = credentialBinding(profile);
-    this.secretStore.assertProfileBinding?.(profile.id, binding);
+    this.secretStore.assertProfileBinding?.(profileSecretId(profile), binding);
     const endpoint = profile.proxyEndpoint?.trim();
     if (!endpoint) {
       throw new FMClientError('Proxy mode requires a proxy endpoint on the profile.');
     }
 
-    const apiKey = await this.secretStore.getProxyApiKey(profile.id);
-    this.secretStore.assertProfileBinding?.(profile.id, binding);
+    const apiKey = await this.secretStore.getProxyApiKey(profileSecretId(profile));
+    this.secretStore.assertProfileBinding?.(profileSecretId(profile), binding);
     const headers: Record<string, string> = {
       'Content-Type': 'application/json'
     };

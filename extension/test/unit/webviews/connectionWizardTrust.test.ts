@@ -4,6 +4,8 @@ import * as vscode from 'vscode';
 import { SecretStore } from '../../../src/services/secretStore';
 import { ConnectionWizardPanel } from '../../../src/webviews/connectionWizard';
 import { InMemorySecretStorage } from '../mocks';
+import { profileSecretId } from '../../../src/utils/credentialBinding';
+import type { ConnectionProfile } from '../../../src/types/fm';
 
 /**
  * The wizard must never let saved credentials follow an edited address to a different server,
@@ -154,7 +156,9 @@ describe('Connection wizard credential safety', () => {
       await h.fire({ type: 'save', payload: { ...form, serverUrl: 'https://new.example.com', password: 'typed-again' } });
 
       expect(h.upsertProfile).toHaveBeenCalledTimes(1);
-      expect(await h.secrets.getPassword('p1')).toBe('typed-again');
+      const retargeted = h.upsertProfile.mock.calls[0]?.[0] as ConnectionProfile;
+      expect(retargeted.credentialScope).toMatch(/^[0-9a-f-]{36}$/);
+      expect(await h.secrets.getPassword(profileSecretId(retargeted))).toBe('typed-again');
       expect(await h.secrets.getSessionToken('p1')).toBeUndefined();
     });
 
@@ -193,7 +197,8 @@ describe('Connection wizard credential safety', () => {
 
       await h.fire({ type: 'save', payload: { ...changed, password: 'typed-again' } });
       expect(h.upsertProfile).toHaveBeenCalledTimes(1);
-      expect(await h.secrets.getPassword('p1')).toBe('typed-again');
+      const retargeted = h.upsertProfile.mock.calls[0]?.[0] as ConnectionProfile;
+      expect(await h.secrets.getPassword(profileSecretId(retargeted))).toBe('typed-again');
       expect(await h.secrets.getSessionToken('p1')).toBeUndefined();
     });
 
@@ -408,7 +413,8 @@ describe('Connection wizard credential safety', () => {
       await h.fire({ type: 'save', payload: { ...proxyForm, ...change, proxyApiKey: 'typed-again' } });
       expect(h.upsertProfile).toHaveBeenCalledTimes(1);
       expect(await h.secrets.getSessionToken('p1')).toBeUndefined();
-      expect(await h.secrets.getProxyApiKey('p1')).toBe('typed-again');
+      const retargeted = h.upsertProfile.mock.calls[0]?.[0] as ConnectionProfile;
+      expect(await h.secrets.getProxyApiKey(profileSecretId(retargeted))).toBe('typed-again');
     });
 
     it('requires the API key again when only the backend address of a saved proxy profile changes', async () => {

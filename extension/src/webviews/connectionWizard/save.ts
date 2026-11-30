@@ -6,7 +6,7 @@ import type { WizardFormData } from './types';
 import type { WizardContext } from './context';
 import { confirmCredentialTargets, credentialBindingChanged, dataTargetChanged } from './credentials';
 import { clearCertificateForChangedAddress, resolveTlsSettings } from './certificates';
-import { credentialBinding } from '../../utils/credentialBinding';
+import { credentialBinding, profileSecretId } from '../../utils/credentialBinding';
 
 export async function handleSave(ctx: WizardContext, data: WizardFormData): Promise<void> {
   let retargetedProfileSaved = false;
@@ -89,6 +89,7 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
 
     const profile: ConnectionProfile = {
       id: ctx.editingProfile?.id ?? crypto.randomUUID(),
+      credentialScope: bindingChanged ? crypto.randomUUID() : ctx.editingProfile?.credentialScope,
       name: data.name.trim(),
       authMode: data.authMode,
       serverUrl: serverValidation.value!,
@@ -117,7 +118,7 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
     if (bindingChanged) {
       // Clear old credentials before changing their destination. If clearing or the new
       // credential save fails, the old credential can never be paired with the new profile.
-      await ctx.secretStore.clearProfileSecretsForRetarget(profile.id, credentialBinding(profile));
+      await ctx.secretStore.clearProfileSecretsForRetarget(profileSecretId(ctx.editingProfile!), credentialBinding(profile));
     }
 
     await ctx.profileStore.upsertProfile(profile);
@@ -129,14 +130,14 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
 
     if (data.authMode === 'direct') {
       if (data.password && data.password.length > 0) {
-        await ctx.secretStore.setPassword(profile.id, data.password);
+        await ctx.secretStore.setPassword(profileSecretId(profile), data.password, credentialBinding(profile));
       }
-      if (!bindingChanged) await ctx.secretStore.deleteProxyApiKey(profile.id);
+      if (!bindingChanged) await ctx.secretStore.deleteProxyApiKey(profileSecretId(profile));
     } else {
       if (data.proxyApiKey && data.proxyApiKey.length > 0) {
-        await ctx.secretStore.setProxyApiKey(profile.id, data.proxyApiKey);
+        await ctx.secretStore.setProxyApiKey(profileSecretId(profile), data.proxyApiKey, credentialBinding(profile));
       }
-      if (!bindingChanged) await ctx.secretStore.deletePassword(profile.id);
+      if (!bindingChanged) await ctx.secretStore.deletePassword(profileSecretId(profile));
     }
 
     const isNewProfile = !ctx.editingProfile;

@@ -15,6 +15,8 @@ export interface ConnectionProfile {
   serverUrl: string;
   database: string;
   authMode: AuthMode;
+  /** Rotated when this profile points at a different credential target. */
+  credentialScope?: string;
   username?: string;
   apiBasePath?: string;
   apiVersionPath?: string;

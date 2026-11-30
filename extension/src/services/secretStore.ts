@@ -59,7 +59,7 @@ export class SecretStore {
   private readonly onFallbackEngaged: NonNullable<SecretStoreOptions['onFallbackEngaged']>;
   private fallbackNotified = false;
   private readonly profileBindings = new Map<string, string>();
-  private readonly pendingTokenWrites = new Map<string, Set<Promise<void>>>();
+  private readonly pendingSecretWrites = new Map<string, Set<Promise<void>>>();
 
   public constructor(
     private readonly secrets: Pick<vscode.SecretStorage, 'get' | 'store' | 'delete'>,
@@ -78,8 +78,8 @@ export class SecretStore {
     }
   }
 
-  public async setPassword(profileId: string, password: string): Promise<void> {
-    await this.set(profileKey(PASSWORD_PREFIX, profileId), password);
+  public async setPassword(profileId: string, password: string, binding?: string): Promise<void> {
+    await this.setForProfile(profileId, PASSWORD_PREFIX, password, binding);
   }
 
   public async getPassword(profileId: string): Promise<string | undefined> {
@@ -91,19 +91,23 @@ export class SecretStore {
   }
 
   public async setSessionToken(profileId: string, token: string, binding?: string): Promise<void> {
+    await this.setForProfile(profileId, TOKEN_PREFIX, token, binding);
+  }
+
+  private async setForProfile(profileId: string, prefix: string, value: string, binding?: string): Promise<void> {
     if (binding !== undefined) this.assertProfileBinding(profileId, binding);
-    const write = this.set(profileKey(TOKEN_PREFIX, profileId), token);
-    let pending = this.pendingTokenWrites.get(profileId);
+    const write = this.set(profileKey(prefix, profileId), value);
+    let pending = this.pendingSecretWrites.get(profileId);
     if (!pending) {
       pending = new Set();
-      this.pendingTokenWrites.set(profileId, pending);
+      this.pendingSecretWrites.set(profileId, pending);
     }
     pending.add(write);
     try {
       await write;
     } finally {
       pending.delete(write);
-      if (pending.size === 0) this.pendingTokenWrites.delete(profileId);
+      if (pending.size === 0) this.pendingSecretWrites.delete(profileId);
     }
   }
 
@@ -115,8 +119,8 @@ export class SecretStore {
     await this.delete(profileKey(TOKEN_PREFIX, profileId));
   }
 
-  public async setProxyApiKey(profileId: string, apiKey: string): Promise<void> {
-    await this.set(profileKey(PROXY_KEY_PREFIX, profileId), apiKey);
+  public async setProxyApiKey(profileId: string, apiKey: string, binding?: string): Promise<void> {
+    await this.setForProfile(profileId, PROXY_KEY_PREFIX, apiKey, binding);
   }
 
   public async getProxyApiKey(profileId: string): Promise<string | undefined> {
@@ -140,9 +144,9 @@ export class SecretStore {
     const previous = this.profileBindings.get(profileId);
     if (binding !== undefined) this.profileBindings.set(profileId, binding);
     try {
-      // A sign-in for the old address may still be writing its token. Wait for that write
-      // before deleting, while the new binding blocks any later old-address writes.
-      await Promise.allSettled([...(this.pendingTokenWrites.get(profileId) ?? [])]);
+      // An old sign-in or credential migration may still be writing. Wait for all such
+      // writes before deleting, while the new binding blocks later old-target writes.
+      await Promise.allSettled([...(this.pendingSecretWrites.get(profileId) ?? [])]);
       for (const prefix of [TOKEN_PREFIX, PASSWORD_PREFIX, PROXY_KEY_PREFIX]) {
         const key = profileKey(prefix, profileId);
         // The normal fallback deletion is intentionally lenient; retargeting fails closed.

@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 
 import { registerConnectionDiagnosticCommands } from './diagnoseConnection';
+import { profileSecretId } from '../utils/credentialBinding';
 
 import { reviewAndTrustCertificate, withPinnedCertificate } from '../services/certificateTrust';
 import { FMClientError } from '../services/errors';
@@ -150,7 +151,7 @@ export function registerCoreCommands(deps: RegisterCoreCommandDeps): vscode.Disp
         await fmClient.deleteSession(profile);
         await profileStore.removeProfile(profile.id);
         await savedQueriesStore.removeQueriesForProfile(profile.id);
-        await secretStore.clearProfileSecrets(profile.id);
+        await secretStore.clearProfileSecrets(profileSecretId(profile));
 
         fmClient.invalidateProfileCache(profile.id);
         onProfileDisconnected?.(profile.id);

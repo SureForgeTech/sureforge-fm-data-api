@@ -5,6 +5,7 @@ import type { ConnectionProfile, SavedQuery } from '../types/fm';
 import { FMClientError } from './errors';
 import { normalizeSha256 } from './tlsAgent';
 import { validateDatabaseName, validateProfileId, validateServerUrl } from '../utils/jsonValidate';
+import { credentialBinding, profileSecretId } from '../utils/credentialBinding';
 
 const PROFILES_KEY = 'filemakerDataApiTools.profiles';
 const ACTIVE_PROFILE_KEY = 'filemakerDataApiTools.activeProfileId';
@@ -98,16 +99,16 @@ export class ProfileStore {
         const secrets = this.secrets;
         if (original.authMode !== 'direct' || !secrets) continue;
         try {
-          if (await withSecretStorageTimeout(() => secrets.getPassword(normalized.id)) === undefined) {
+          if (await withSecretStorageTimeout(() => secrets.getPassword(profileSecretId(normalized))) === undefined) {
             const password = decodeURIComponent(url.password);
             // A wizard save may have completed while the first read was pending.
-            if (await withSecretStorageTimeout(() => secrets.getPassword(normalized.id)) === undefined) {
+            if (await withSecretStorageTimeout(() => secrets.getPassword(profileSecretId(normalized))) === undefined) {
               // The profile may have been edited (new address) or removed meanwhile: its old
               // password must not be saved for whatever the profile points at now.
               if (!this.isStored(snapshot)) continue;
-              await withSecretStorageTimeout(() => secrets.setPassword(normalized.id, password));
+              await withSecretStorageTimeout(() => secrets.setPassword(profileSecretId(normalized), password, credentialBinding(normalized)));
               // Disabled persistence can resolve a write without storing anything.
-              if (await withSecretStorageTimeout(() => secrets.getPassword(normalized.id)) === undefined) continue;
+              if (await withSecretStorageTimeout(() => secrets.getPassword(profileSecretId(normalized))) === undefined) continue;
             }
           }
         } catch {
@@ -300,6 +301,8 @@ function validateConnectionProfile(
   return {
     ...profile,
     id: idValidation.value,
+    credentialScope: typeof profile.credentialScope === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(profile.credentialScope)
+      ? profile.credentialScope.toLowerCase() : undefined,
     name: profile.name.trim(),
     serverUrl: serverUrlValidation.value,
     database: databaseValidation.value,

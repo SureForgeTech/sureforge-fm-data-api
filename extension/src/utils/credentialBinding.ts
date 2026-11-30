@@ -22,3 +22,11 @@ export function credentialBinding(profile: ConnectionProfile): string {
     profile.apiVersionPath?.trim() ?? 'vLatest'
   ]);
 }
+
+/** A retargeted profile uses new SecretStorage keys even if an older window is still writing. */
+export function profileSecretId(profile: ConnectionProfile): string {
+  if (profile.credentialScope && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(profile.credentialScope)) {
+    throw new Error('Invalid credential scope for this connection profile.');
+  }
+  return profile.credentialScope ? `${profile.id}.${profile.credentialScope}` : profile.id;
+}
