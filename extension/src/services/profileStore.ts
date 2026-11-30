@@ -173,10 +173,11 @@ export class ProfileStore {
       // Migration is the only path allowed to strip persisted credentials. If it failed
       // (or the raw entry changed while it waited), apply edits without losing that URL,
       // and keep every duplicate until migration succeeds; each may hold credentials.
-      // That holds only while the address is unchanged: a credential saved for one server
-      // must never follow (or pin the profile to) another, so an edited address replaces
-      // the entry and the old credential is dropped. The wizard asks for it again.
-      if ((url.username || url.password) && stored.serverUrl === newAddress) {
+      // That holds only while the whole credential target and secret scope are unchanged.
+      // A changed account, database, API path or server must drop the embedded password.
+      if ((url.username || url.password) && stored.serverUrl === newAddress &&
+          credentialBinding(stored) === credentialBinding(normalizedProfile) &&
+          profileSecretId(stored) === profileSecretId(normalizedProfile)) {
         return [{ ...normalizedProfile, serverUrl: rawUrl }];
       }
       if (replaced) return [];
