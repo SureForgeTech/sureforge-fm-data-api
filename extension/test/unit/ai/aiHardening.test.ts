@@ -144,21 +144,6 @@ describe('policy is re-checked after every dialog, before anything is sent', () 
     expect(h.client.createRecord).not.toHaveBeenCalled();
   });
 
-  it('delete: a change during the first dialog or during the typed-id prompt deletes nothing', async () => {
-    const first = ready();
-    during(first, () => first.service.setKilled(true));
-    await expect(first.service.invoke('fm_delete_record', { layout: 'Contacts', recordId: '1' })).rejects.toThrow(/Policy changed/);
-    expect(first.input).not.toHaveBeenCalled();
-
-    const second = ready();
-    second.input.mockImplementation(async () => {
-      second.settings.allowWrites = false;
-      return '1';
-    });
-    await expect(second.service.invoke('fm_delete_record', { layout: 'Contacts', recordId: '1' })).rejects.toThrow(/Policy changed/);
-    expect(second.client.deleteRecord).not.toHaveBeenCalled();
-  });
-
   it('script: allowScripts switched off during the dialog runs nothing', async () => {
     const h = ready();
     during(h, () => (h.settings.allowScripts = false));

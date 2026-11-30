@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 1.10.1
+
+_Release notes prepared 2026-11-30._
+
+Read [UPGRADE.md](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/UPGRADE.md), “Upgrading from 1.10.0 to 1.10.1”, before changing a saved connection destination.
+
+- Editing a connection to point at a different server, proxy, account or database now clears its old credentials before saving the new destination. If credential storage fails, the old password or API key cannot be sent to the new destination; enter the new credential again.
+- AI record deletion now offers a preview only. FileMaker's Data API cannot check a record's version as part of a delete, so an AI deletion could otherwise remove a record changed after approval. Use **FileMaker: Delete Record** yourself when you need to delete it.
+
 ## 1.10.0
 
 _Release notes prepared 2026-11-30._

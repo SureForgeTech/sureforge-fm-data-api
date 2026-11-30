@@ -8,6 +8,7 @@ import { confirmCredentialTargets, credentialBindingChanged, dataTargetChanged }
 import { clearCertificateForChangedAddress, resolveTlsSettings } from './certificates';
 
 export async function handleSave(ctx: WizardContext, data: WizardFormData): Promise<void> {
+  let retargetedProfileSaved = false;
   try {
     const serverValidation = validateServerUrl(data.serverUrl);
     if (!serverValidation.ok) {
@@ -113,12 +114,13 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
     }
 
     if (bindingChanged) {
-      // A session token belongs to the server it was issued by. Drop it before the profile
-      // points somewhere else, so no request can pair the old token with the new address.
-      await ctx.secretStore.deleteSessionToken(profile.id);
+      // Clear old credentials before changing their destination. If clearing or the new
+      // credential save fails, the old credential can never be paired with the new profile.
+      await ctx.secretStore.clearProfileSecretsForRetarget(profile.id);
     }
 
     await ctx.profileStore.upsertProfile(profile);
+    retargetedProfileSaved = bindingChanged;
     // New credentials deserve a fresh start: end any pause on automatic sign-ins.
     ctx.fmClient.clearAuthPause?.(profile.id);
     // A changed account or server may see different layouts and fields: drop what was cached.
@@ -128,12 +130,12 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
       if (data.password && data.password.length > 0) {
         await ctx.secretStore.setPassword(profile.id, data.password);
       }
-      await ctx.secretStore.deleteProxyApiKey(profile.id);
+      if (!bindingChanged) await ctx.secretStore.deleteProxyApiKey(profile.id);
     } else {
       if (data.proxyApiKey && data.proxyApiKey.length > 0) {
         await ctx.secretStore.setProxyApiKey(profile.id, data.proxyApiKey);
       }
-      await ctx.secretStore.deletePassword(profile.id);
+      if (!bindingChanged) await ctx.secretStore.deletePassword(profile.id);
     }
 
     const isNewProfile = !ctx.editingProfile;
@@ -159,7 +161,9 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
   } catch (error) {
     await ctx.panel.webview.postMessage({
       type: 'saveError',
-      message: toUserErrorMessage(error, 'Failed to save profile.')
+      message: retargetedProfileSaved
+        ? 'The new address was saved, but its credential was not. Enter the password or proxy API key again before connecting.'
+        : toUserErrorMessage(error, 'Failed to save profile.')
     });
   }
 }

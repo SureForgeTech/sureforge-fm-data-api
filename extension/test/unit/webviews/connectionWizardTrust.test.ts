@@ -420,13 +420,37 @@ describe('Connection wizard credential safety', () => {
   });
 
   describe('saving order', () => {
-    it('drops the old session token before the profile points at the new address', async () => {
+    it('clears old credentials before the profile points at the new address', async () => {
       const h = await setup({ editing: saved });
-      const dropToken = vi.spyOn(h.secrets, 'deleteSessionToken');
+      const clear = vi.spyOn(h.secrets, 'clearProfileSecretsForRetarget');
 
       await h.fire({ type: 'save', payload: { ...form, serverUrl: 'https://new.example.com', password: 'typed' } });
 
-      expect(dropToken.mock.invocationCallOrder[0]).toBeLessThan(h.upsertProfile.mock.invocationCallOrder[0]!);
+      expect(clear.mock.invocationCallOrder[0]).toBeLessThan(h.upsertProfile.mock.invocationCallOrder[0]!);
+    });
+
+    it('leaves no old password or token on the new address when saving the replacement fails', async () => {
+      const h = await setup({ editing: saved });
+      await h.secrets.setPassword('p1', 'old-password');
+      await h.secrets.setSessionToken('p1', 'old-token');
+      vi.spyOn(h.secrets, 'setPassword').mockRejectedValueOnce(new Error('Credential store unavailable'));
+
+      await h.fire({ type: 'save', payload: { ...form, serverUrl: 'https://new.example.com', password: 'replacement' } });
+
+      expect(h.upsertProfile).toHaveBeenCalledWith(expect.objectContaining({ serverUrl: 'https://new.example.com' }));
+      expect(lastMessage(h, 'saveError')).toMatch(/new address was saved.*credential was not/);
+      expect(await h.secrets.getPassword('p1')).toBeUndefined();
+      expect(await h.secrets.getSessionToken('p1')).toBeUndefined();
+    });
+
+    it('keeps the old address when old credentials cannot be cleared', async () => {
+      const h = await setup({ editing: saved });
+      vi.spyOn(h.secrets, 'clearProfileSecretsForRetarget').mockRejectedValueOnce(new Error('Credential store unavailable'));
+
+      await h.fire({ type: 'save', payload: { ...form, serverUrl: 'https://new.example.com', password: 'replacement' } });
+
+      expect(h.upsertProfile).not.toHaveBeenCalled();
+      expect(lastMessage(h, 'saveError')).toMatch(/Credential store unavailable/);
     });
   });
 

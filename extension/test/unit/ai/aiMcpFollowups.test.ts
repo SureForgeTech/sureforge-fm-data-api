@@ -48,28 +48,6 @@ describe('a cancelled request does not write', () => {
     }
   });
 
-  it('delete: aborted while the first dialog or the typed-id prompt is open deletes nothing', async () => {
-    const first = ready();
-    let release: (value: boolean) => void = () => undefined;
-    first.confirm.mockImplementation(() => new Promise<boolean>((resolve) => (release = resolve)));
-    const a = new AbortController();
-    const pendingFirst = first.service.invoke('fm_delete_record', { layout: 'Contacts', recordId: '1' }, { signal: a.signal });
-    await wait(20);
-    a.abort();
-    release(true);
-    await expect(pendingFirst).rejects.toThrow();
-    expect(first.input).not.toHaveBeenCalled();
-
-    const second = ready();
-    const b = new AbortController();
-    second.input.mockImplementation(async () => {
-      b.abort();
-      return '1';
-    });
-    await expect(second.service.invoke('fm_delete_record', { layout: 'Contacts', recordId: '1' }, { signal: b.signal })).rejects.toThrow();
-    expect(second.client.deleteRecord).not.toHaveBeenCalled();
-  });
-
   it('an abort followed by a "no" is a cancelled request, not a declined one', async () => {
     const h = ready();
     let release: (value: boolean) => void = () => undefined;

@@ -238,47 +238,13 @@ describe('fm_delete_record', () => {
   const del = (h: Harness, extra: Record<string, unknown> = {}) =>
     h.service.invoke('fm_delete_record', { layout: 'Contacts', recordId: '1', ...extra }) as Promise<Record<string, unknown>>;
 
-  it('shows a fresh snapshot, asks for the record id, then deletes', async () => {
+  it('refuses deletion before reading or asking, even with write access', async () => {
     const h = ready();
-    h.input.mockResolvedValue('1');
-    expect(await del(h)).toEqual({ recordId: '1', deleted: true });
-    expect(h.confirms.at(-1)?.detail).toContain('The record as it is now (first 5 of 5 fields):');
-    expect(h.confirms.at(-1)?.detail).toContain('"Name": "Ada"');
-    expect(h.input.mock.calls[0]?.[0].prompt).toContain('Type the record id 1');
-    expect(h.client.deleteRecord).toHaveBeenCalledTimes(1);
-  });
-
-  it('refuses when the input box is dismissed', async () => {
-    const h = ready();
-    h.input.mockResolvedValue(undefined);
-    expect(await del(h)).toMatchObject({ deleted: false });
+    expect(await failure(del(h))).toMatch(/AI deletion is unavailable.*Delete Record/);
+    expect(h.client.getRecord).not.toHaveBeenCalled();
     expect(h.client.deleteRecord).not.toHaveBeenCalled();
-    expect(h.audit.at(-1)).toMatchObject({ outcome: 'declined', confirmed: false });
-  });
-
-  it.each(['2', '', ' 11', 'yes', '1; 2'])('refuses when the user types %j', async (typed) => {
-    const h = ready();
-    h.input.mockResolvedValue(typed);
-    expect(await del(h)).toMatchObject({ deleted: false });
-    expect(h.client.deleteRecord).not.toHaveBeenCalled();
-  });
-
-  it('does not ask for the id when the first dialog is declined', async () => {
-    const h = ready();
-    h.confirm.mockResolvedValue(false);
-    await del(h);
+    expect(h.confirm).not.toHaveBeenCalled();
     expect(h.input).not.toHaveBeenCalled();
-    expect(h.client.deleteRecord).not.toHaveBeenCalled();
-  });
-
-  it('refuses if the record changed while the user was deciding', async () => {
-    const h = ready();
-    h.input.mockImplementation(async () => {
-      h.records.get('1')!.modId = '9';
-      return '1';
-    });
-    expect(await failure(del(h))).toMatch(/changed while/);
-    expect(h.client.deleteRecord).not.toHaveBeenCalled();
   });
 
   it('hides hidden fields from the snapshot, and a dry run deletes nothing', async () => {

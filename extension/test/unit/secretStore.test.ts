@@ -58,6 +58,19 @@ describe('SecretStore', () => {
       await expect(store.getProxyApiKey('profile-1')).resolves.toBeUndefined();
     });
 
+    it('clears every credential before a profile can be retargeted', async () => {
+      const store = new SecretStore(new InMemorySecretStorage() as never);
+      await store.setPassword('p', 'old-password');
+      await store.setProxyApiKey('p', 'old-key');
+      await store.setSessionToken('p', 'old-token');
+
+      await store.clearProfileSecretsForRetarget('p');
+
+      await expect(store.getPassword('p')).resolves.toBeUndefined();
+      await expect(store.getProxyApiKey('p')).resolves.toBeUndefined();
+      await expect(store.getSessionToken('p')).resolves.toBeUndefined();
+    });
+
     it('propagates errors when SecretStorage throws and no fallback configured', async () => {
       const failing = new FailingSecretStorage();
       const store = new SecretStore(failing as never);
@@ -118,6 +131,17 @@ describe('SecretStore', () => {
       // A second failed call does not re-fire the callback
       await store.setSessionToken('p1', 'tok-1');
       expect(onFallbackEngaged).toHaveBeenCalledTimes(1);
+    });
+
+    it('refuses retargeting when primary credential deletion is unavailable', async () => {
+      const failing = new FailingSecretStorage();
+      const store = new SecretStore(failing as never, {
+        fallbackMode: 'workspace-state', workspaceState: memento as never, machineId: 'machine-A'
+      });
+      await store.setPassword('p', 'old-password');
+
+      await expect(store.clearProfileSecretsForRetarget('p')).rejects.toThrow(/SecretStorage unavailable: delete/);
+      await expect(store.getPassword('p')).resolves.toBe('old-password');
     });
 
     it('reads from fallback when SecretStorage.get throws', async () => {
