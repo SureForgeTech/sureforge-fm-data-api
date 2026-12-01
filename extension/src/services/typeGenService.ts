@@ -718,9 +718,13 @@ ${indent(methods, 2)}
 
   /**
    * Download the file a container link points at. The link comes from a record's field value
-   * and is treated as untrusted: only a container link on the profile's own server is followed,
+   * and is treated as untrusted: only a container link on the client's own server is followed,
    * and a redirect is refused rather than followed. An invalid or expired link is reported as
    * one to re-read; nothing is returned in that case.
+   *
+   * Run this from Node: the streaming route authenticates with the session cookie, and a
+   * browser forbids the Cookie header in fetch, so a browser request goes out unauthenticated
+   * and is refused.
    */
   public async downloadContainer(
     containerUrl: string,
@@ -759,7 +763,7 @@ ${indent(methods, 2)}
     return {
       fileName: containerFileName(target.href),
       contentType: response.headers.get('content-type') ?? 'application/octet-stream',
-      content: await readCapped(response, options?.maxBytes ?? 64 * 1024 * 1024)
+      content: await readCapped(response, options?.maxBytes ?? DEFAULT_DOWNLOAD_MAX_BYTES)
     };
   }
 
@@ -875,6 +879,9 @@ function basicAuthHeader(username: string, password: string): string {
 }
 
 const NOT_A_CONTAINER_LINK = 'This value is not a container file link the client can download: ';
+
+/** The file budget of a download when the caller names none: 64 MiB. */
+const DEFAULT_DOWNLOAD_MAX_BYTES = 64 * 1024 * 1024;
 
 /**
  * Resolve a container value into a download URL, refusing anything that is not a container
@@ -1144,7 +1151,7 @@ Run a script on its own with \`runScript\`: \`await client.runScript${firstMetho
 
 Sign in with \`createSession\` and out with \`deleteSession\`: \`await client.createSession(process.env.FM_USERNAME ?? '', process.env.FM_PASSWORD ?? '')\` signs the client in and keeps the token on the config you passed, so the calls that follow carry it. \`deleteSession()\` logs out (the route answers 200 even for a token that is already gone), and \`validateSession()\` resolves while the token is good and throws \`FileMakerDataApiError\` when it is not. The sign-in is the Data API's Basic account sign-in: a Claris ID (FMID) tenant is not covered by the generated client.
 
-Put a file into a container field with \`upload\`: \`await client.upload${firstMethod}('1', 'Photo', blob, 'photo.png', { modId: record.modId })\`. The file goes in the part the Data API names (\`upload\`), and the \`modId\`, when given, refuses to overwrite a container that changed since that version was read (error 306). \`repetition\` selects one repetition of a repeating container field, starting at 1. Take a file back out with \`downloadContainer\`: \`await client.downloadContainer(record.fieldData.Photo)\` answers \`{ fileName, contentType, content }\`. The link comes from the record and is treated as untrusted - only a container link on this server is followed, and a redirect is refused rather than followed. An invalid or expired link is reported as one to re-read, and nothing is returned in that case. \`maxBytes\` caps the file buffered in memory, 64 MiB by default.
+Put a file into a container field with \`upload\`: \`await client.upload${firstMethod}('1', 'Photo', blob, 'photo.png', { modId: record.modId })\`. The file goes in the part the Data API names (\`upload\`), and the \`modId\`, when given, refuses to overwrite a container that changed since that version was read (error 306). \`repetition\` selects one repetition of a repeating container field, starting at 1. Take a file back out with \`downloadContainer\`: \`await client.downloadContainer(record.fieldData.Photo)\` answers \`{ fileName, contentType, content }\`. The link comes from the record and is treated as untrusted - only a container link on this server is followed, and a redirect is refused rather than followed. An invalid or expired link is reported as one to re-read, and nothing is returned in that case. \`maxBytes\` caps the file buffered in memory, 64 MiB by default. Run the download from Node: the streaming route authenticates with the session cookie, and a browser forbids the Cookie header in fetch, so a browser request goes out unauthenticated and is refused.
 
 A find with FileMaker code 401 returns an empty array, whatever the HTTP status. Other failures throw \`FileMakerDataApiError\` with \`code\`, \`status\` and \`messages\`. A web page instead of JSON gives an address/proxy check message.
 

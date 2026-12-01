@@ -152,12 +152,40 @@ describe('the generated client and container downloads', () => {
     ).rejects.toThrow(pattern);
   });
 
-  it('stops a file larger than the downloading budget', async () => {
-    const client = makeClient(capturingFetch(okBytes, []));
+  it('stops a file larger than the downloading budget and cancels the transfer', async () => {
+    let cancelled = false;
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array([1, 2, 3, 4]));
+        controller.enqueue(new Uint8Array([5, 6, 7, 8]));
+      },
+      cancel() {
+        cancelled = true;
+      }
+    });
+    const client = makeClient(
+      capturingFetch(() => new Response(stream, { status: 200 }), [])
+    );
 
     await expect(
       client.downloadContainer('/Streaming_SSL/MainDB/upload-1-photo.png', { maxBytes: 2 })
     ).rejects.toThrow(/larger than the downloading budget \(2 bytes\)/);
+    // The rest of the file is not read once the budget is passed.
+    expect(cancelled).toBe(true);
+  });
+
+  it('keeps a 64 MiB budget when the caller names none', () => {
+    // The README states the default in words; this holds the code to the same number.
+    expect(clientSource).toMatch(/DEFAULT_DOWNLOAD_MAX_BYTES = 64 \* 1024 \* 1024/);
+  });
+
+  it('accepts a streaming route in any case', async () => {
+    const seen: Captured[] = [];
+    const client = makeClient(capturingFetch(okBytes, seen));
+
+    await client.downloadContainer('/streaming_ssl/MainDB/x.png');
+
+    expect(seen).toHaveLength(1);
   });
 
   it('declares the download types in the generated types', () => {
