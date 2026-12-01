@@ -24,6 +24,8 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
+- The Record Viewer can save the file a container field points at, to a folder you choose: the link is read from the record, and an invalid link says to re-read it instead of writing anything.
+
 - The generated TypeScript client can put a file into a container field: the upload carries the record version when you give one, and picks one repetition of a repeating field.
 
 ### [FIX]
@@ -151,7 +153,6 @@ PR title prefix matches the highest-tier label added:
 - A field in the FileMaker sidebar now says what kind of field it is: calculation, summary, global or container. A calculation, a summary and a container are not written like an ordinary field, so a request that sets one is refused.
 
 - Record editing and intake validation preserve long decimal values that would otherwise be rounded when converted to JavaScript numbers.
-
 
 ### [INTERNAL]
 

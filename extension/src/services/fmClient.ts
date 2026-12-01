@@ -25,7 +25,8 @@ import type {
 import { listLayouts, listScripts, getLayoutMetadata } from './fmClient/metadata';
 import { getRecord, listRecords, findRecords } from './fmClient/records';
 import { editRecord, createRecord, deleteRecord } from './fmClient/recordWrites';
-import { uploadContainer } from './fmClient/containers';
+import { uploadContainer, downloadContainer } from './fmClient/containers';
+import type { ContainerDownload } from './fmClient/containers';
 import { runScript } from './fmClient/scripts';
 import { getProductInfo, getProductInfoDiagnostics, listHostedDatabases } from './fmClient/server';
 import { requestWithAuth, requestNoAuth, buildEndpoint, requestWithAuthRaw } from './fmClient/transport';
@@ -34,6 +35,7 @@ import { credentialStamp, waitForSession } from './fmClient/session';
 import type { ClientContext } from './fmClient/context';
 export type { ClientRequestControl, FMClientContainerUploadOptions, SessionHealth, FMClientSessionOptions, EditRecordOptions, CreateRecordOptions } from './fmClient/types';
 export { MAX_SCRIPT_URL_LENGTH } from './fmClient/types';
+export type { ContainerDownload } from './fmClient/containers';
 
 /** Longest wait between automatic sign-in attempts after FileMaker reports no free sessions (956). */
 const MAX_SESSION_LIMIT_BACKOFF_MS = 5 * 60 * 1000;
@@ -415,6 +417,22 @@ export class FMClient {
     options?: FMClientContainerUploadOptions
   ): Promise<EditRecordResult> {
     return uploadContainer(this.context, profile, layout, recordId, fieldName, file, options);
+  }
+
+  /**
+   * Download a container file's bytes through the session's own cookie. The value comes from a
+   * record and is treated as untrusted: only a container link on the profile's own server is
+   * read. An invalid or expired link is reported as a link to re-read, not a failed save.
+   */
+  public async downloadContainer(
+    profile: ConnectionProfile,
+    containerUrl: string,
+    control?: ClientRequestControl,
+    options?: { maxBytes?: number }
+  ): Promise<ContainerDownload> {
+    return downloadContainer(this.context, profile, containerUrl, control, {
+      maxBytes: options?.maxBytes ?? control?.maxResponseBytes
+    });
   }
 
   /**

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The Record Viewer can save the file a container field points at, to a folder you choose: the link is read from the record, and an invalid link says to re-read it instead of writing anything.
+
 - The generated TypeScript client can put a file into a container field: the upload carries the record version when you give one, and picks one repetition of a repeating field.
 
 ## 1.10.1
