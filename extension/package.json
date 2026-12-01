@@ -2199,8 +2199,6 @@
     "@modelcontextprotocol/sdk": "1.32.2",
     "@types/node": "^22.20.7",
     "@types/vscode": "~1.96.0",
-    "@typescript-eslint/eslint-plugin": "^8.74.0",
-    "@typescript-eslint/parser": "^8.72.0",
     "@vitest/coverage-v8": "^5.1.2",
     "@vscode/proxy-agent": "^0.46.0",
     "@vscode/test-electron": "^3.1.0",
@@ -2213,7 +2211,6 @@
     "playwright-core": "^1.65.1",
     "prettier": "^3.10.1",
     "rimraf": "^6.1.4",
-    "typedoc": "^0.28.20",
     "typescript": "^7.0.2",
     "typescript6": "npm:typescript@^6.0.3",
     "vitest": "^5.0.5"
