@@ -60,6 +60,10 @@ window.addEventListener('message', (event) => {
       revealRecordViewer();
       break;
     }
+    case 'containerSaved': {
+      setStatus(message.message || 'Saved.');
+      break;
+    }
     case 'error': {
       loadButton.disabled = false;
       for (const section of portalSectionRefs.values()) {
@@ -412,6 +416,32 @@ function buildFieldTable(fieldData, fieldKeys) {
     } else {
       copyCell.appendChild(copyButton);
       row.appendChild(copyCell);
+    }
+
+    // A container value is a link to the file: offer to save the file itself.
+    const containerValue = fieldData[field];
+    if (
+      fieldPresentation(field, containerValue).result === 'container' &&
+      typeof containerValue === 'string' && containerValue.trim().length > 0
+    ) {
+      const saveButton = document.createElement('button');
+      saveButton.textContent = 'Save file…';
+      saveButton.setAttribute('aria-label', `Save ${field}`);
+      saveButton.title = `Save ${field}`;
+      saveButton.addEventListener('click', () => {
+        vscode.postMessage({ type: 'saveContainerFile', payload: { field } });
+        setStatus(`Saving ${field}…`);
+      });
+      if (standard) {
+        saveButton.className = 'field-save icon';
+        saveButton.textContent = '⇩';
+        fieldCell.appendChild(saveButton);
+      } else if (copyCell.parentNode) {
+        copyCell.appendChild(saveButton);
+      } else {
+        row.appendChild(copyCell);
+        copyCell.appendChild(saveButton);
+      }
     }
 
     tbody.appendChild(row);

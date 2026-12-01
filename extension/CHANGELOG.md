@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The Record Viewer can save the file a container field points at, to a folder you choose: the link is read from the record, and an invalid link says to re-read it instead of writing anything.
+
 ## 1.10.1
 
 _Release notes prepared 2026-11-30._

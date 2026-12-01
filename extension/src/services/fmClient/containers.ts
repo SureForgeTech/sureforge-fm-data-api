@@ -3,7 +3,7 @@ import type { ConnectionProfile, ContainerUploadFile, EditRecordResult } from '.
 import { isProxyProfile } from '../../types/fm';
 import { FMClientError } from '../errors';
 import { assertUsableUrlName } from '../../utils/urlSegment';
-import type { FMClientContainerUploadOptions } from './types';
+import type { ClientRequestControl, FMClientContainerUploadOptions } from './types';
 import type { ClientContext } from './context';
 import { scriptErrorsOf } from './response';
 
@@ -161,4 +161,125 @@ function sanitizeMultipartHeaderValue(value: string): string {
     .replace(/\\/g, '\\\\')
     .trim();
   return normalized.length > 0 ? normalized : 'application/octet-stream';
+}
+
+/** What a container download produced: the bytes, their type, and a name to save them under. */
+export interface ContainerDownload {
+  fileName: string;
+  contentType: string;
+  content: Buffer;
+}
+
+const NOT_A_CONTAINER_LINK = 'CONTAINER_LINK_NOT_DOWNLOADABLE';
+
+/**
+ * The suggested file name of a container link: the last path segment, decoded and made safe
+ * for a file name. A link that carries no usable name gets a neutral one.
+ */
+export function containerFileNameFromUrl(containerUrl: string): string {
+  const segment = (String(containerUrl).split(/[?#]/)[0] ?? '').split('/').pop() ?? '';
+  let decoded = segment;
+  try {
+    decoded = decodeURIComponent(segment);
+  } catch {
+    /* a malformed escape keeps its literal text */
+  }
+  const safe = decoded
+    .replace(/[^\w.\- ()]/g, '_')
+    .replace(/^\.+/, '_')
+    .trim();
+  return safe.length > 0 && !/^[_.\- ]+$/.test(safe) ? safe : 'container-file';
+}
+
+/**
+ * Resolve a container value into a download URL, refusing anything that is not a container
+ * link on the profile's own server. The value arrives from record data through a webview and
+ * is treated as untrusted: no other host, no embedded credentials, no parent segments and no
+ * link outside the streaming route.
+ */
+export function resolveContainerDownloadUrl(serverUrl: string, containerUrl: string): URL {
+  const raw = typeof containerUrl === 'string' ? containerUrl.trim() : '';
+  const refuse = (reason: string): never => {
+    throw new FMClientError(
+      `This value is not a container file link the extension can save: ${reason}`,
+      { code: NOT_A_CONTAINER_LINK }
+    );
+  };
+  if (!raw) refuse('the field is empty.');
+  if (raw.includes('..') || raw.includes('\0') || raw.includes('\\')) {
+    refuse('the link contains parent segments or control characters.');
+  }
+
+  let base: URL;
+  try {
+    base = new URL(serverUrl);
+  } catch {
+    throw new FMClientError('The profile has no usable server address.');
+  }
+
+  let target: URL;
+  try {
+    target = new URL(raw, base);
+  } catch {
+    return refuse('it is not a URL.');
+  }
+  if (target.username || target.password) refuse('the link embeds credentials.');
+  if (target.protocol !== 'http:' && target.protocol !== 'https:') {
+    refuse('only http and https links are read.');
+  }
+  if (target.host !== base.host) refuse('it points at another server.');
+  if (!/\/Streaming_SSL\//i.test(target.pathname)) {
+    refuse('it is not on the container streaming route.');
+  }
+  return target;
+}
+
+/**
+ * Download a container file's bytes through the session's own cookie. The streaming route is
+ * not a Data API call: it answers with the file itself and authenticates with the
+ * X-FM-Data-Access-Token cookie the sign-in established. An invalid or expired link answers
+ * 401 or 404, which the caller reports as a link to re-read rather than a failed save.
+ */
+export async function downloadContainer(
+  client: ClientContext,
+  profile: ConnectionProfile,
+  containerUrl: string,
+  control?: ClientRequestControl
+): Promise<ContainerDownload> {
+  if (isProxyProfile(profile)) {
+    throw new FMClientError(
+      'Saving a container file is not available through a proxy connection yet. Use a direct connection to save it.',
+      { code: 'CONTAINER_DOWNLOAD_PROXY' }
+    );
+  }
+  const target = resolveContainerDownloadUrl(profile.serverUrl, containerUrl);
+  const token = await client.ensureSessionToken(profile, control);
+  try {
+    const response = await client.httpClient.request({
+      method: 'GET',
+      url: target.href,
+      responseType: 'arraybuffer',
+      headers: { Cookie: `X-FM-Data-Access-Token=${token}` },
+      signal: control?.signal,
+      timeout: client.timeoutMs
+    });
+    const data = response.data as ArrayBuffer | Buffer | Uint8Array;
+    const content = Buffer.isBuffer(data)
+      ? data
+      : Buffer.from(data instanceof ArrayBuffer ? new Uint8Array(data) : data);
+    return {
+      fileName: containerFileNameFromUrl(target.href),
+      contentType: String(response.headers?.['content-type'] ?? 'application/octet-stream'),
+      content
+    };
+  } catch (error) {
+    const status = (error as { response?: { status?: number } }).response?.status;
+    if (status === 401 || status === 404 || status === 302) {
+      throw new FMClientError(
+        `The container link is no longer valid (HTTP ${status}). Re-read the record to get a current link, then save again.`,
+        { code: 'CONTAINER_LINK_EXPIRED', details: { status } }
+      );
+    }
+    throw error;
+  }
 }

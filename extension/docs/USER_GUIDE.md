@@ -723,6 +723,8 @@ Any request the extension sends can be copied as text, to try it in a terminal, 
 | Postman collection | A Postman v2.1 collection (JSON) with one request and the variable `baseUrl` (and `token` when **Include auth header** is ticked). Import it with **Import** in Postman. |
 | TypeScript | A small typed `fetch` wrapper and the call, with the response typed. It stands alone: the client from **Generate TypeScript Client** needs generated types per layout and has no calls for containers, so it is not used here. |
 
+**Save container file…** in the Record Viewer saves the file a container field points at, to a folder you choose. The link is read from the loaded record and only a container link on the profile's own server is followed. When the link is no longer valid the save stops with a message that names re-reading the record; nothing is written in that case.
+
 **Save as .http file…** opens the request in a new unsaved editor. Use **File > Save As** to put it where you want; the extension never writes a request into your workspace by itself.
 
 **What is not included, ever.** The password, the session token and the API key. A request that needs them shows a placeholder:
