@@ -118,15 +118,18 @@ describe('the staff review service', () => {
 
   it('carries no cap flag when the list is whole', async () => {
     const { service } = harness({
-      listRecords: vi.fn(async () => ({ data: [{ recordId: '1', modId: '1', fieldData: {} }] })) as never
+      listRecords: vi.fn(async () => ({ data: [{ recordId: '1', modId: '1', fieldData: {} }], dataInfo: { foundCount: 1 } })) as never
     });
     const listed = await service.handle({ route: 'staffList', payload: { intakeId: 'event-registration', full: true } });
     expect((listed as { truncated?: boolean }).truncated).toBeUndefined();
   });
 
-  it('says when the list is capped', async () => {
-    const rows = Array.from({ length: 201 }, (_, index) => ({ recordId: String(index + 1), modId: '1', fieldData: {} }));
-    const { service } = harness({ listRecords: vi.fn(async () => ({ data: rows })) as never });
+  it('says when the list is capped, from the count the server reports', async () => {
+    // The page is at most 200 rows whatever exists; the found count is what says there is more.
+    const rows = Array.from({ length: 200 }, (_, index) => ({ recordId: String(index + 1), modId: '1', fieldData: {} }));
+    const { service } = harness({
+      listRecords: vi.fn(async () => ({ data: rows, dataInfo: { foundCount: 4312 } })) as never
+    });
 
     // Both reads cap the rows, and both say so when they do.
     const listed = await service.handle({ route: 'staffList', payload: { intakeId: 'event-registration', full: true } });

@@ -105,7 +105,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
     ...result.records.map((record) => staffCsvRow(example.definition.fields, record))];
   if ('truncated' in result && result.truncated === true) {
     // A capped export says so in the file itself: rows beyond the cap are not silently gone.
-    rows.push(['#', `This export stops at ${result.records.length} submissions. Narrow the list to see the rest.`].join(','));
+    rows.push(['#', `This export stops at ${result.records.length} submission${result.records.length === 1 ? '' : 's'}. Narrow the list to see the rest.`].join(','));
   }
   return new Response(`${rows.join('\r\n')}\r\n`, {
     status: 200,

@@ -93,7 +93,21 @@ describe('the staff review endpoint', () => {
     const capped = await GET(new NextRequest('http://127.0.0.1:3000/api/staff/event-registration', {
       method: 'GET', headers: { host: '127.0.0.1:3000', cookie: `fmweb_preview=${session}; fmweb_staff=${secret}` }
     }), context());
-    expect(await capped.text()).toContain('This export stops at 1 submissions');
+    const cappedText = await capped.text();
+    expect(cappedText).toContain('This export stops at 1 submission.');
+    // A whole export carries no such note: the note means the cap, and nothing else.
+    vi.mocked(staffList).mockResolvedValueOnce({ status: 'ok', records: [{ recordId: '1', values: { ' Full Name ': 'Ada' } }] });
+    const whole = await GET(new NextRequest('http://127.0.0.1:3000/api/staff/event-registration', {
+      method: 'GET', headers: { host: '127.0.0.1:3000', cookie: `fmweb_preview=${session}; fmweb_staff=${secret}` }
+    }), context());
+    expect(await whole.text()).not.toContain('This export stops');
+    // And the export says "not enabled" when the preview carries no staff secret.
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    const unconfigured = await GET(new NextRequest('http://127.0.0.1:3000/api/staff/event-registration', {
+      method: 'GET', headers: { host: '127.0.0.1:3000', cookie: `fmweb_preview=${session}; fmweb_staff=${secret}` }
+    }), context());
+    expect(unconfigured.status).toBe(503);
   });
 
   it('refuses unknown forms, unknown actions and oversized bodies', async () => {

@@ -61,10 +61,12 @@ export class FmWebStaffService {
       // and the record view fetches the full values for one record at a time.
       const rows = result.data ?? [];
       const records = rows.slice(0, MAX_LIST).map((record) => this.shape(record, full ? 10000 : 1024)).filter((record) => record !== undefined);
-      // A capped list says it is capped: an export must not silently drop rows.
-      return rows.length > MAX_LIST
-        ? { status: 'ok', records, truncated: true }
-        : { status: 'ok', records };
+      // A capped list says it is capped: an export must not silently drop rows. The page is
+      // always at most MAX_LIST, so the count the server reports is what says there is more.
+      const found = result.dataInfo && typeof result.dataInfo === 'object'
+        ? (result.dataInfo as Record<string, unknown>).foundCount : undefined;
+      const truncated = typeof found === 'number' ? found > records.length : rows.length > MAX_LIST;
+      return truncated ? { status: 'ok', records, truncated: true } : { status: 'ok', records };
     } catch {
       return { status: 'uncertain' };
     }
