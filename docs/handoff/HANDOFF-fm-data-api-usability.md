@@ -233,3 +233,40 @@ Notes for whoever reads this next:
 - **The palette journey cannot run here** (no display, no VS Code download), same as every
   journey since 2026-11-16. Its facts are pinned in `journeyFacts.mjs` and held against the
   manifest by `e2eJourneyExpectations.test.ts`; the first real run is the weekly `e2e-ui` job.
+
+## The container batch: the plan's tasks 1-3 (2026-11-30, later the same day)
+
+Built from the follow-up plan: the dev-dependency landing, the generated client's container
+upload (AD10's remaining half that does not wait on AD05), and AD05's one download action.
+
+| PR | What | Merge commit | Reviewed head | Review |
+| --- | --- | --- | --- | --- |
+| #645 | land the dev-dependency updates the lint rule change requires (supersedes #641) | `1e37ccb` | `6dc038c` | MERGEABLE, no P0/P1/P2 (1 round, Kimi K2.8) |
+| #646 | the generated client can put a file into a container field | `29a7e82` | `9b9bab3` | MERGEABLE, no P0/P1/P2 (2 rounds: 3 P3s found, fixed, zero findings) |
+| #647 | the Record Viewer can save the file a container field points at | `e437d8b` | `d4b996b` (clean base merge to `f9a38d7`, zero reviewed-path changes) | MERGEABLE, no P0/P1/P2 (3 rounds, Kimi K2.8; round 1 found 2 P1s and 2 P2s, all fixed and re-proven live) |
+
+Checkpoint at the time of writing:
+
+```text
+Status — Done
+Work — The container batch is built, independently reviewed and merged: the dev-dependency updates landed with the lint fixes they required (#645), the generated client can put a file into a container field (#646), and the Record Viewer can save the file a container field points at (#647, AD05's one download action).
+Delivery — SureForgeTech/sureforge-fm-data-api · main @ e437d8b · #645 merged 1e37ccb · #646 merged 29a7e82 · #647 merged e437d8b (reviewed d4b996b; merged tree verified byte-identical)
+Checks — The twelve-step gate exits 0 on every head (the audit step hit the recurring registry DNS flake and passed on each immediate retry; 0 vulnerabilities); 25/25 container tests green with mutation pins; the merged changelogs carry each entry once
+Review — #645: 6dc038c P0=0 P1=0 · #646: 9b9bab3 P0=0 P1=0 (zero findings after 3 P3 fixes) · #647: 3 rounds, final d4b996b P0=0 P1=0 (round 1 found 2 P1s: redirect-following and unbounded download; both fixed and proven against a live loopback server)
+Next — None for this batch. Owner's open items: AD05's real-server link check before any preview; the generated client's container download (AD10's last named gap); the recorded items above
+```
+
+Notes for whoever reads this next:
+
+- **The dev-dependency bump needed real fixes**: @typescript-eslint 8.74 flags three unused
+  React namespace imports, and a fresh `npm install` regeneration of the lockfile fails with
+  ERESOLVE (typescript ^7.0.2 in the workspaces vs the parser's peer <6.1.0). The landed
+  lockfile installs fine; the regeneration trap is recorded in #645's PR body as a finding for
+  a small future fix (an explicit root typescript line would pin the hoist).
+- **AD05's row moved to partly fixed**: the save action is in, with the security posture the
+  row asked for (untrusted-link refusals before any request, cookie-only token travel, nothing
+  written on cancel or an invalid link). Preview stays out; the row names the real-server
+  check first. A proxy connection is refused with its own explanation.
+- **AD10's row now names only the container download as missing in the generated client** —
+  the upload shipped in #646. The download in the GENERATED client (as opposed to the Record
+  Viewer) is the remaining generated-client work.
