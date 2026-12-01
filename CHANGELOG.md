@@ -24,7 +24,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
-- None.
+- The generated TypeScript client can put a file into a container field: the upload carries the record version when you give one, and picks one repetition of a repeating field.
 
 ### [FIX]
 
