@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The FM Web preview gains a signed-in staff review: list the form's submissions, edit one with the record version guarding the write, and export the list as CSV - over the fields the form maps, and nothing else.
+
 - The generated TypeScript client can take a file back out of a container field: the download follows only a container link on the client's own server, refuses a redirect, and reports an invalid link as one to re-read.
 
 - The Record Viewer can save the file a container field points at, to a folder you choose: the link is read from the record, and an invalid link says to re-read it instead of writing anything.

@@ -1,0 +1,156 @@
+// @vitest-environment jsdom
+import * as React from 'react';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { StaffApp, type StaffField } from '../app/staff/[id]/staff-app';
+import { eventRegistrationExample } from './registration-example';
+
+let host: HTMLDivElement;
+let root: Root;
+const example = eventRegistrationExample();
+const fields: StaffField[] = example.definition.fields.map((field) => ({
+  id: field.id,
+  fmFieldName: field.fmFieldName,
+  label: field.label,
+  kind: field.kind,
+  required: field.required,
+  maxLength: field.maxLength,
+  options: field.options ?? []
+}));
+const record = {
+  recordId: '11',
+  modId: '3',
+  values: Object.fromEntries(example.definition.fields.map((field) => [field.fmFieldName, field.id === 'name' ? 'Ada' : '']))
+};
+const json = (body: unknown, status = 200) => Response.json(body, { status });
+
+beforeEach(() => {
+  (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+  vi.stubGlobal('fetch', vi.fn());
+});
+afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+function mount(): void {
+  act(() => { root.render(React.createElement(StaffApp, { intakeId: 'event-registration', title: 'Event Registration', fields })); });
+}
+async function click(text: string): Promise<void> {
+  const button = [...host.querySelectorAll('button')].find((node) => node.textContent?.trim() === text);
+  expect(button, `no ${text} button`).toBeTruthy();
+  await act(async () => { button!.click(); });
+}
+async function submitForm(): Promise<void> {
+  await act(async () => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+}
+
+describe('the staff review screens', () => {
+  it('signs in, lists the submissions and opens one for editing', async () => {
+    const fetchMock = vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok' }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: [record] }))
+      .mockResolvedValueOnce(json({ status: 'ok', record }));
+    mount();
+
+    // Sign-in first: nothing of the review is on the page before it.
+    expect(host.textContent).toContain('Sign in to review the submissions.');
+    const password = host.querySelector<HTMLInputElement>('input[type="password"]')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(password, 'the-staff-password');
+    password.dispatchEvent(new Event('input', { bubbles: true }));
+    await submitForm();
+
+    expect(host.textContent).toContain('Ada');
+    expect(host.querySelector('a')?.getAttribute('href')).toBe('/api/staff/event-registration');
+    const signInCall = JSON.parse(String(fetchMock.mock.calls[0]![1]!.body));
+    expect(signInCall).toEqual({ action: 'signIn', password: 'the-staff-password' });
+
+    await click('Open');
+    expect(host.textContent).toContain('Event Registration — staff review');
+    expect(host.querySelector('input[type="text"]')).toBeTruthy();
+  });
+
+  it('saves an edit with the record version and reports success', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok' }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: [record] }))
+      .mockResolvedValueOnce(json({ status: 'ok', record }))
+      .mockResolvedValueOnce(json({ status: 'ok', modId: '8' }));
+    mount();
+    const password = host.querySelector<HTMLInputElement>('input[type="password"]')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(password, 'pw');
+    password.dispatchEvent(new Event('input', { bubbles: true }));
+    await submitForm();
+    await click('Open');
+
+    await click('Save');
+
+    const edit = JSON.parse(String(vi.mocked(fetch).mock.calls.at(-1)![1]!.body));
+    expect(edit.action).toBe('edit');
+    expect(edit.recordId).toBe('11');
+    expect(edit.modId).toBe('3');
+    // The values travel keyed by the form's input ids, exactly as the public form sends them.
+    expect(Object.keys(edit.values).sort()).toEqual(example.definition.fields.map((field) => field.id).sort());
+    expect(host.textContent).toContain('Saved.');
+  });
+
+  it('says when someone else changed the record, and never silently overwrites', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok' }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: [record] }))
+      .mockResolvedValueOnce(json({ status: 'ok', record }))
+      .mockResolvedValueOnce(json({ status: 'conflict' }, 409));
+    mount();
+    const password = host.querySelector<HTMLInputElement>('input[type="password"]')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(password, 'pw');
+    password.dispatchEvent(new Event('input', { bubbles: true }));
+    await submitForm();
+    await click('Open');
+
+    await click('Save');
+
+    expect(host.textContent).toContain('Someone changed this record');
+    expect(host.textContent).not.toContain('Saved.');
+  });
+
+  it('rejects a wrong staff password and signs out back to the gate', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(json({ error: 'That staff password is not accepted.' }, 401));
+    mount();
+    const password = host.querySelector<HTMLInputElement>('input[type="password"]')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(password, 'wrong');
+    password.dispatchEvent(new Event('input', { bubbles: true }));
+    await submitForm();
+
+    expect(host.textContent).toContain('That staff password is not accepted.');
+    expect(host.textContent).toContain('Sign in to review the submissions.');
+  });
+
+  it('says the area is not enabled rather than rejecting the password', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(json({ error: 'Staff review is not enabled for this preview.' }, 503));
+    mount();
+    const password = host.querySelector<HTMLInputElement>('input[type="password"]')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(password, 'pw');
+    password.dispatchEvent(new Event('input', { bubbles: true }));
+    await submitForm();
+
+    expect(host.textContent).toContain('Staff review is not enabled for this preview.');
+    expect(host.textContent).not.toContain('not accepted');
+  });
+
+  it('shows an empty list and signs out on request', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok' }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: [] }))
+      .mockResolvedValueOnce(json({ status: 'ok' }));
+    mount();
+    const password = host.querySelector<HTMLInputElement>('input[type="password"]')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(password, 'pw');
+    password.dispatchEvent(new Event('input', { bubbles: true }));
+    await submitForm();
+
+    expect(host.textContent).toContain('No submissions yet.');
+    await click('Sign out');
+    expect(host.textContent).toContain('Sign in to review the submissions.');
+  });
+});

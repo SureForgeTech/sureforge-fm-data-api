@@ -63,6 +63,11 @@ export class FmWebPreviewProcess implements vscode.Disposable {
   public get launchLinkPath(): string | undefined {
     return this.directory ? path.join(this.directory, 'launch-url') : undefined;
   }
+
+  /** The staff sign-in password of this preview, written owner-only beside the launch link. */
+  public get staffCredentialPath(): string | undefined {
+    return this.directory ? path.join(this.directory, 'staff-credential') : undefined;
+  }
   private cancelled = false;
   private starting?: Promise<void>;
   private stopping?: Promise<void>;
@@ -182,6 +187,13 @@ export class FmWebPreviewProcess implements vscode.Disposable {
     }, 120_000);
     expiry.unref?.();
     const session = randomBytes(32).toString('hex');
+    // The staff review password is a credential too: generated per preview, written owner-only
+    // to the preview's own folder (a run whose browser could not be opened still reaches the
+    // review screens, and a test can sign in), and never logged.
+    const staffSecret = registrationMode === 'filemaker' ? randomBytes(32).toString('hex') : undefined;
+    if (staffSecret) {
+      await writeFile(path.join(directory, 'staff-credential'), `${staffSecret}\n`, { mode: 0o600, flag: 'wx' });
+    }
     if (!files.has(PREVIEW_SERVER_FILE)) throw new Error('This installation does not carry the private preview server.');
     // Not `next dev`: its hot-reload and /_next, /__nextjs endpoints answer before the cookie gate.
     const child = this.options.spawn(node, [PREVIEW_SERVER_FILE], {
@@ -190,6 +202,7 @@ export class FmWebPreviewProcess implements vscode.Disposable {
         FMWEB_LAUNCH_CODE: launch, FMWEB_PREVIEW_SESSION: session,
         ...(startIntakeId === undefined ? {} : { FMWEB_PREVIEW_INTAKE_ID: startIntakeId }),
         ...(registrationMode === 'filemaker' ? { FMWEB_REGISTRATION_MODE: 'filemaker' } : {}),
+        ...(staffSecret === undefined ? {} : { FMWEB_STAFF_SECRET: staffSecret }),
         FMWEB_LAUNCH_EXPIRES: String(Date.now() + 120_000), FMWEB_LAUNCH_STATE: path.join(directory, 'launch-used') },
       stdio: ['ignore', 'pipe', 'pipe']
     });

@@ -1,0 +1,172 @@
+import { describe, expect, it, vi } from 'vitest';
+import { eventRegistrationExample } from '@fmweb/shared';
+import { FmWebStaffService } from '../../src/services/fmWebStaffService';
+
+type Target = ConstructorParameters<typeof FmWebStaffService>[0];
+
+function harness(overrides: Partial<Record<'listRecords' | 'getRecord' | 'editRecord' | 'assertAllowed' | 'assertEditAllowed', unknown>> = {}) {
+  const app = eventRegistrationExample();
+  const listRecords = vi.fn<Target['listRecords']>().mockResolvedValue({
+    data: [{ recordId: '11', modId: '3', fieldData: {
+      ' Full Name ': 'Ada', 'Email Address': 'a@b.test', Session: 'Morning', Notes: '', SSN: 'secret'
+    } }]
+  } as never);
+  const getRecord = vi.fn<Target['getRecord']>().mockResolvedValue({
+    recordId: '11', modId: '3', fieldData: { ' Full Name ': 'Ada', 'Email Address': 'a@b.test', Session: 'Morning', Notes: '', SSN: 'secret' }
+  } as never);
+  const editRecord = vi.fn<Target['editRecord']>().mockResolvedValue({ recordId: '11', modId: '4' } as never);
+  const assertAllowed = vi.fn(async () => undefined);
+  const assertEditAllowed = vi.fn(async () => undefined);
+  const target: Target = {
+    ...app,
+    profile: { id: 'events', name: 'Registration server', authMode: 'direct', serverUrl: 'https://fm.example.invalid', database: ' Events ' },
+    listRecords, getRecord, editRecord, assertAllowed, assertEditAllowed,
+    ...overrides
+  } as Target;
+  return { service: new FmWebStaffService(target), listRecords, getRecord, editRecord, assertAllowed, assertEditAllowed };
+}
+
+describe('the staff review service', () => {
+  it('shapes submissions by the form fields alone', async () => {
+    const { service } = harness();
+    const result = await service.handle({ route: 'staffList', payload: {} });
+
+    expect(result).toEqual({
+      status: 'ok',
+      records: [{ recordId: '11', modId: '3', values: {
+        ' Full Name ': 'Ada', 'Email Address': 'a@b.test', Session: 'Morning', Notes: ''
+      } }]
+    });
+    // A field the form does not map never crosses the boundary, in either direction.
+    expect(JSON.stringify(result)).not.toContain('secret');
+  });
+
+  it('edits through the form validation and carries the record version', async () => {
+    const { service, editRecord, assertEditAllowed } = harness();
+    const result = await service.handle({
+      route: 'staffEditRecord',
+      payload: { intakeId: 'event-registration', recordId: '11', modId: '3', values: { name: 'Grace', email: 'g@b.test', session: 'Morning', notes: '' } }
+    });
+
+    expect(result).toEqual({ status: 'ok', modId: '4' });
+    // The write is the mapped fields only, keyed as FileMaker expects, with the version read.
+    expect(editRecord).toHaveBeenCalledWith(
+      expect.anything(), ' Registrations ', '11',
+      { ' Full Name ': 'Grace', 'Email Address': 'g@b.test', Session: 'Morning', Notes: '' },
+      undefined,
+      { modId: '3' }
+    );
+    expect(assertEditAllowed).toHaveBeenCalled();
+  });
+
+  it('refuses a write the form validation would refuse', async () => {
+    const { service, editRecord } = harness();
+    const result = await service.handle({
+      route: 'staffEditRecord',
+      payload: { recordId: '11', modId: '3', values: { name: 'Grace', email: 'not-an-email', session: 'Morning', notes: '' } }
+    });
+
+    expect(result.status).toBe('invalid');
+    expect(editRecord).not.toHaveBeenCalled();
+  });
+
+  it('reports a record that changed under the edit as a conflict', async () => {
+    const { service } = harness({
+      editRecord: vi.fn(async () => { throw Object.assign(new Error('306'), { code: '306' }); })
+    });
+
+    const result = await service.handle({
+      route: 'staffEditRecord',
+      payload: { recordId: '11', modId: '3', values: { name: 'Grace', email: 'g@b.test', session: 'Morning', notes: '' } }
+    });
+    expect(result).toEqual({ status: 'conflict' });
+  });
+
+  it('refuses the edit when the write policy changed, and dispatches nothing', async () => {
+    const { service, editRecord } = harness({
+      assertEditAllowed: vi.fn(async () => { throw new Error('Offline mode is enabled; the preview app cannot change data or run scripts.'); })
+    });
+
+    const result = await service.handle({
+      route: 'staffEditRecord',
+      payload: { recordId: '11', modId: '3', values: { name: 'Grace', email: 'g@b.test', session: 'Morning', notes: '' } }
+    });
+    expect(result).toEqual({ status: 'rejected' });
+    expect(editRecord).not.toHaveBeenCalled();
+  });
+
+  it('never dispatches past the approval gate', async () => {
+    const { service, listRecords } = harness({
+      assertAllowed: vi.fn(async () => { throw new Error('The approved connection changed.'); })
+    });
+
+    expect((await service.handle({ route: 'staffList', payload: {} })).status).toBe('rejected');
+    expect(listRecords).not.toHaveBeenCalled();
+  });
+
+  it('keeps a value the form contract allows whole in the export', async () => {
+    const long = 'x'.repeat(9500);
+    const { service } = harness({
+      listRecords: vi.fn(async () => ({ data: [{ recordId: '11', modId: '3', fieldData: { ' Full Name ': long } }] })) as never
+    });
+
+    const listed = await service.handle({ route: 'staffList', payload: { intakeId: 'event-registration', full: true } });
+    const values = (listed as { records: Array<{ values: Record<string, string> }> }).records[0]!.values;
+    // The form allows up to 10000 characters; nothing in that band is ever cut.
+    expect(values[' Full Name ']).toBe(long);
+  });
+
+  it('carries no cap flag when the list is whole', async () => {
+    const { service } = harness({
+      listRecords: vi.fn(async () => ({ data: [{ recordId: '1', modId: '1', fieldData: {} }], dataInfo: { foundCount: 1 } })) as never
+    });
+    const listed = await service.handle({ route: 'staffList', payload: { intakeId: 'event-registration', full: true } });
+    expect((listed as { truncated?: boolean }).truncated).toBeUndefined();
+  });
+
+  it('says when the list is capped, from the count the server reports', async () => {
+    // The page is at most 200 rows whatever exists; the found count is what says there is more.
+    const rows = Array.from({ length: 200 }, (_, index) => ({ recordId: String(index + 1), modId: '1', fieldData: {} }));
+    const { service } = harness({
+      listRecords: vi.fn(async () => ({ data: rows, dataInfo: { foundCount: 4312 } })) as never
+    });
+
+    // Both reads cap the rows, and both say so when they do.
+    const listed = await service.handle({ route: 'staffList', payload: { intakeId: 'event-registration', full: true } });
+    expect((listed as { truncated?: boolean }).truncated).toBe(true);
+    const summary = await service.handle({ route: 'staffList', payload: { intakeId: 'event-registration' } });
+    expect((summary as { truncated?: boolean }).truncated).toBe(true);
+  });
+
+  it('summarises long values in the list and keeps them whole in the record view', async () => {
+    const long = 'x'.repeat(5000);
+    const { service } = harness({
+      listRecords: vi.fn(async () => ({ data: [{ recordId: '11', modId: '3', fieldData: { ' Full Name ': long } }] })) as never,
+      getRecord: vi.fn(async () => ({ recordId: '11', modId: '3', fieldData: { ' Full Name ': long } })) as never
+    });
+
+    const listed = await service.handle({ route: 'staffList', payload: {} });
+    const shown = (listed as { records: Array<{ values: Record<string, string> }> }).records[0]!.values[' Full Name '];
+    expect(shown).toHaveLength(1024);
+    const opened = await service.handle({ route: 'staffGetRecord', payload: { recordId: '11' } });
+    const full = (opened as { record: { values: Record<string, string> } }).record.values[' Full Name '];
+    expect(full).toBe(long);
+  });
+
+  it('refuses reads that name another form', async () => {
+    const { service, listRecords, getRecord } = harness();
+    expect((await service.handle({ route: 'staffList', payload: { intakeId: 'other-form' } })).status).toBe('invalid');
+    expect((await service.handle({ route: 'staffGetRecord', payload: { intakeId: 'other-form', recordId: '11' } })).status).toBe('invalid');
+    expect(listRecords).not.toHaveBeenCalled();
+    expect(getRecord).not.toHaveBeenCalled();
+  });
+
+  it('refuses a request that names another form or another record shape', async () => {
+    const { service, editRecord } = harness();
+    expect((await service.handle({ route: 'staffEditRecord', payload: { intakeId: 'other-form', recordId: '11', modId: '3', values: { name: 'x', email: 'g@b.test', session: 'Morning', notes: '' } } })).status).toBe('invalid');
+    expect((await service.handle({ route: 'staffEditRecord', payload: { recordId: 'not-an-id', modId: '3', values: { name: 'x', email: 'g@b.test', session: 'Morning', notes: '' } } })).status).toBe('invalid');
+    expect((await service.handle({ route: 'staffEditRecord', payload: { recordId: '11', values: { name: 'x', email: 'g@b.test', session: 'Morning', notes: '' } } })).status).toBe('invalid');
+    expect((await service.handle({ route: 'staffGetRecord', payload: { recordId: '11' } })).status).toBe('ok');
+    expect(editRecord).not.toHaveBeenCalled();
+  });
+});

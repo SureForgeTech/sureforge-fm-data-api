@@ -91,6 +91,29 @@ describe('private preview process', () => {
     await expect(preview().start(new Map(),new Map(),'http://127.0.0.1:1234','synthetic',undefined,new Map(),new Map(),undefined,'filemaker')).rejects.toThrow('explicit saved intake');
     expect(calls).toHaveLength(0);
   });
+  it('writes the staff sign-in credential beside the launch link when FileMaker saves are on', async () => {
+    const process = preview('linux', { FMWEB_REGISTRATION_MODE: 'filemaker' });
+    await process.start(new Map([['package.json', Buffer.from('{}')], ['preview-server.mjs', Buffer.from('')]]),
+      new Map(), 'http://127.0.0.1:1234', 'synthetic', undefined,
+      new Map([['event-registration.intake.json', Buffer.from('{"id":"event-registration"}')]]),
+      new Map([['a1111111-1111-4111-8111-111111111111.layout.json', Buffer.from('{"name":"portal source"}')]]), 'event-registration', 'filemaker');
+    const credentialPath = process.staffCredentialPath!;
+    expect(credentialPath).toBeTruthy();
+    const secret = (await readFile(credentialPath, 'utf8')).trim();
+    expect(secret).toMatch(/^[0-9a-f]{64}$/);
+    // The secret reaches the server process and the owner-only file, and nothing else.
+    expect(calls[1]!.options.env).toHaveProperty('FMWEB_STAFF_SECRET', secret);
+    if (globalThis.process.platform !== 'win32') expect((await lstat(credentialPath)).mode & 0o077).toBe(0);
+  });
+
+  it('carries no staff credential when FileMaker saves are not on', async () => {
+    const process = preview();
+    await process.start(new Map([['package.json', Buffer.from('{}')], ['preview-server.mjs', Buffer.from('')]]),
+      new Map(), 'http://127.0.0.1:1234', 'synthetic');
+    expect(calls[1]!.options.env).not.toHaveProperty('FMWEB_STAFF_SECRET');
+    await expect(readFile(process.staffCredentialPath!, 'utf8')).rejects.toThrow();
+  });
+
   it('writes the private launch link into the preview folder, so a run without a browser can reach it', async () => {
     const process = preview();
     await process.start(new Map([['package.json', Buffer.from('{}')], ['preview-server.mjs', Buffer.from('')]]),

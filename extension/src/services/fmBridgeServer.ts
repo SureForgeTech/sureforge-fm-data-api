@@ -39,6 +39,7 @@ export class FmBridgeServer {
   private rateLimiter: BridgeRateLimiter | undefined;
   private rateLimitWarningEmitted = false;
   private registrationHandler?: (payload: unknown) => Promise<Record<string, unknown>>;
+  private staffHandler?: (route: 'staffList' | 'staffGetRecord' | 'staffEditRecord', payload: unknown) => Promise<Record<string, unknown>>;
   private scriptPromptPending = false;
   private scriptPromptAfter = 0;
 
@@ -104,9 +105,11 @@ export class FmBridgeServer {
   }
 
   public setRegistrationHandler(handler: (payload: unknown) => Promise<Record<string, unknown>>): void { this.registrationHandler = handler; }
+  public setStaffHandler(handler: (route: 'staffList' | 'staffGetRecord' | 'staffEditRecord', payload: unknown) => Promise<Record<string, unknown>>): void { this.staffHandler = handler; }
 
   public async stop(): Promise<void> {
     this.registrationHandler = undefined;
+    this.staffHandler = undefined;
     if (!this.server) {
       return;
     }
@@ -234,6 +237,13 @@ export class FmBridgeServer {
     const refusal = await this.options.authorizeRoute?.(route);
     if (refusal) {
       throw new FMClientError(refusal, { status: 403 });
+    }
+
+    if (route === '/staffList' || route === '/staffGetRecord' || route === '/staffEditRecord') {
+      // The staff review handlers bind their own profile, layout and mapped fields, exactly as
+      // registration saves do; the app cannot name another connection or reach other fields.
+      if (!this.staffHandler) throw new FMClientError('Staff review has not been approved for this preview.', { status: 403 });
+      return this.staffHandler(route.slice(1) as 'staffList' | 'staffGetRecord' | 'staffEditRecord', payload);
     }
 
     if (route === '/submitRegistration') {
