@@ -92,8 +92,10 @@ describe('the generated client and container uploads', () => {
     const client = makeClient(capturingFetch({ response: {}, messages: [OK] }, seen));
     const file = new Blob(['pixels'], { type: 'image/png' });
 
-    await client.uploadContacts('1', 'Photo', file, 'photo.png');
+    const result = await client.uploadContacts('1', 'Photo', file, 'photo.png');
 
+    // The server answers with an empty response, so the call returns nothing.
+    expect(result).toBeUndefined();
     expect(seen[0]!.method).toBe('POST');
     expect(seen[0]!.url).toBe(
       'https://fm.example/fmi/data/vLatest/databases/DB/layouts/Contacts/records/1/containers/Photo'

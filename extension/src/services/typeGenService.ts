@@ -981,6 +981,7 @@ Run a script on its own with \`runScript\`: \`await client.runScript${firstMetho
 Sign in with \`createSession\` and out with \`deleteSession\`: \`await client.createSession(process.env.FM_USERNAME ?? '', process.env.FM_PASSWORD ?? '')\` signs the client in and keeps the token on the config you passed, so the calls that follow carry it. \`deleteSession()\` logs out (the route answers 200 even for a token that is already gone), and \`validateSession()\` resolves while the token is good and throws \`FileMakerDataApiError\` when it is not. The sign-in is the Data API's Basic account sign-in: a Claris ID (FMID) tenant is not covered by the generated client.
 
 Put a file into a container field with \`upload\`: \`await client.upload${firstMethod}('1', 'Photo', blob, 'photo.png', { modId: record.modId })\`. The file goes in the part the Data API names (\`upload\`), and the \`modId\`, when given, refuses to overwrite a container that changed since that version was read (error 306). \`repetition\` selects one repetition of a repeating container field, starting at 1. The generated client does not download a container: the value is a URL served with a login cookie, and saving it is left to the caller.
+
 A find with FileMaker code 401 returns an empty array, whatever the HTTP status. Other failures throw \`FileMakerDataApiError\` with \`code\`, \`status\` and \`messages\`. A web page instead of JSON gives an address/proxy check message.
 
 Regenerating this client overwrites these files with a new timestamp.
