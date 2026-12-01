@@ -427,9 +427,12 @@ export class FMClient {
   public async downloadContainer(
     profile: ConnectionProfile,
     containerUrl: string,
-    control?: ClientRequestControl
+    control?: ClientRequestControl,
+    options?: { maxBytes?: number }
   ): Promise<ContainerDownload> {
-    return downloadContainer(this.context, profile, containerUrl, control);
+    return downloadContainer(this.context, profile, containerUrl, control, {
+      maxBytes: options?.maxBytes ?? control?.maxResponseBytes
+    });
   }
 
   /**

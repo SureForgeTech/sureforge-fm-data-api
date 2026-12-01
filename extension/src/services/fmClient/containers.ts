@@ -4,8 +4,13 @@ import { isProxyProfile } from '../../types/fm';
 import { FMClientError } from '../errors';
 import { assertUsableUrlName } from '../../utils/urlSegment';
 import type { ClientRequestControl, FMClientContainerUploadOptions } from './types';
-import { DEFAULT_MAX_RESPONSE_BYTES, effectiveTimeout, withRequestLimits } from '../requestLimits';
-import { httpsTransportFor } from '../tlsAgent';
+import {
+  DEFAULT_MAX_RESPONSE_BYTES,
+  effectiveTimeout,
+  hasOwnDeadline,
+  withRequestLimits
+} from '../requestLimits';
+import { httpsTransportFor, noteRequestTimeout } from '../tlsAgent';
 import type { ClientContext } from './context';
 import { scriptErrorsOf } from './response';
 
@@ -262,9 +267,13 @@ export async function downloadContainer(
   const target = resolveContainerDownloadUrl(profile.serverUrl, containerUrl);
   const token = await client.ensureSessionToken(profile, control);
   const maxBytes = options?.maxBytes ?? DEFAULT_MAX_RESPONSE_BYTES;
+  const deadline = effectiveTimeout(control?.timeoutMs, client.timeoutMs);
+  // A download may run for minutes: note the deadline so a retired TLS agent keeps its socket,
+  // and let a transfer renew the deadline only when the caller did not name one of its own.
+  noteRequestTimeout(deadline);
   try {
     const response = await withRequestLimits(
-      effectiveTimeout(control?.timeoutMs, client.timeoutMs),
+      deadline,
       control?.signal,
       (limits) =>
         client.httpClient.request({
@@ -279,8 +288,9 @@ export async function downloadContainer(
           ...httpsTransportFor(profile, target.href)
         }),
       maxBytes,
-      // A large file on a slow link keeps its deadline alive while bytes flow.
-      true
+      // A large file on a slow link keeps its deadline alive while bytes flow, unless the
+      // caller named a deadline of its own.
+      !hasOwnDeadline(control?.timeoutMs)
     );
     const data = response.data as ArrayBuffer | Buffer | Uint8Array;
     const content = Buffer.isBuffer(data)
