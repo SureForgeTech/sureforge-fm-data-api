@@ -4,6 +4,8 @@ import { isProxyProfile } from '../../types/fm';
 import { FMClientError } from '../errors';
 import { assertUsableUrlName } from '../../utils/urlSegment';
 import type { ClientRequestControl, FMClientContainerUploadOptions } from './types';
+import { DEFAULT_MAX_RESPONSE_BYTES, effectiveTimeout, withRequestLimits } from '../requestLimits';
+import { httpsTransportFor } from '../tlsAgent';
 import type { ClientContext } from './context';
 import { scriptErrorsOf } from './response';
 
@@ -206,8 +208,8 @@ export function resolveContainerDownloadUrl(serverUrl: string, containerUrl: str
     );
   };
   if (!raw) refuse('the field is empty.');
-  if (raw.includes('..') || raw.includes('\0') || raw.includes('\\')) {
-    refuse('the link contains parent segments or control characters.');
+  if (raw.includes('\0') || raw.includes('\\')) {
+    refuse('the link contains control characters or backslashes.');
   }
 
   let base: URL;
@@ -227,6 +229,9 @@ export function resolveContainerDownloadUrl(serverUrl: string, containerUrl: str
   if (target.protocol !== 'http:' && target.protocol !== 'https:') {
     refuse('only http and https links are read.');
   }
+  if (target.protocol !== base.protocol) {
+    refuse('it does not use the server\'s own protocol.');
+  }
   if (target.host !== base.host) refuse('it points at another server.');
   if (!/\/Streaming_SSL\//i.test(target.pathname)) {
     refuse('it is not on the container streaming route.');
@@ -238,13 +243,15 @@ export function resolveContainerDownloadUrl(serverUrl: string, containerUrl: str
  * Download a container file's bytes through the session's own cookie. The streaming route is
  * not a Data API call: it answers with the file itself and authenticates with the
  * X-FM-Data-Access-Token cookie the sign-in established. An invalid or expired link answers
- * 401 or 404, which the caller reports as a link to re-read rather than a failed save.
+ * 401, 404 or a redirect (which is refused rather than followed), which the caller reports as a
+ * link to re-read rather than a failed save.
  */
 export async function downloadContainer(
   client: ClientContext,
   profile: ConnectionProfile,
   containerUrl: string,
-  control?: ClientRequestControl
+  control?: ClientRequestControl,
+  options?: { maxBytes?: number }
 ): Promise<ContainerDownload> {
   if (isProxyProfile(profile)) {
     throw new FMClientError(
@@ -254,15 +261,27 @@ export async function downloadContainer(
   }
   const target = resolveContainerDownloadUrl(profile.serverUrl, containerUrl);
   const token = await client.ensureSessionToken(profile, control);
+  const maxBytes = options?.maxBytes ?? DEFAULT_MAX_RESPONSE_BYTES;
   try {
-    const response = await client.httpClient.request({
-      method: 'GET',
-      url: target.href,
-      responseType: 'arraybuffer',
-      headers: { Cookie: `X-FM-Data-Access-Token=${token}` },
-      signal: control?.signal,
-      timeout: client.timeoutMs
-    });
+    const response = await withRequestLimits(
+      effectiveTimeout(control?.timeoutMs, client.timeoutMs),
+      control?.signal,
+      (limits) =>
+        client.httpClient.request({
+          method: 'GET',
+          url: target.href,
+          responseType: 'arraybuffer',
+          headers: { Cookie: `X-FM-Data-Access-Token=${token}` },
+          ...limits,
+          // The streaming route never redirects. Following one could send the session cookie
+          // to another server or save a sign-in page as the file.
+          maxRedirects: 0,
+          ...httpsTransportFor(profile, target.href)
+        }),
+      maxBytes,
+      // A large file on a slow link keeps its deadline alive while bytes flow.
+      true
+    );
     const data = response.data as ArrayBuffer | Buffer | Uint8Array;
     const content = Buffer.isBuffer(data)
       ? data
@@ -273,6 +292,13 @@ export async function downloadContainer(
       content
     };
   } catch (error) {
+    const message = error instanceof Error ? error.message : '';
+    if (message.includes('maxContentLength')) {
+      throw new FMClientError(
+        `The container file is larger than the saving budget (${maxBytes} bytes).`,
+        { code: 'CONTAINER_DOWNLOAD_TOO_LARGE', details: { maxBytes } }
+      );
+    }
     const status = (error as { response?: { status?: number } }).response?.status;
     if (status === 401 || status === 404 || status === 302) {
       throw new FMClientError(

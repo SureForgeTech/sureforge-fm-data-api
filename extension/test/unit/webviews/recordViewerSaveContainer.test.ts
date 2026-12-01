@@ -92,12 +92,12 @@ async function loadARecord(send: (message: unknown) => Promise<void> | void) {
 }
 
 describe('saving a container file from the record viewer', () => {
+  let chosen: never;
   beforeEach(() => {
     vi.clearAllMocks();
     (vscode.workspace as unknown as { isTrusted: boolean }).isTrusted = true;
-    vi.mocked(vscode.window.showSaveDialog).mockResolvedValue(
-      vscode.Uri.file('/tmp/saved/upload-1-photo.png') as never
-    );
+    chosen = vscode.Uri.file('/tmp/saved/upload-1-photo.png') as never;
+    vi.mocked(vscode.window.showSaveDialog).mockResolvedValue(chosen);
     vi.mocked(vscode.workspace.fs.writeFile).mockResolvedValue(undefined);
   });
   afterEach(() => {
@@ -113,7 +113,9 @@ describe('saving a container file from the record viewer', () => {
     // The value comes from the loaded record, not from the webview.
     expect(h.fmClient.downloadContainer).toHaveBeenCalledWith(profile, LINK);
     const write = vi.mocked(vscode.workspace.fs.writeFile).mock.calls[0];
-    expect(String((write?.[0] as { fsPath?: string })?.fsPath)).toContain('upload-1-photo.png');
+    // The file lands in the destination the dialog returned - not beside the workspace or the
+    // link's own name.
+    expect(write?.[0]).toBe(chosen);
     expect(Buffer.from(write?.[1] as Uint8Array).toString()).toBe('pixels');
     expect(h.posted).toContainEqual({
       type: 'containerSaved',

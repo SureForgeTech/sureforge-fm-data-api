@@ -563,6 +563,8 @@ If a script that ran with the record reported an error, the Record Viewer, the R
 
 Record Viewer and Record Editor open container links only when they point at the selected connection's own server. A link to another server is refused.
 
+**Save file…** on a container value saves the file it points at, to a folder you choose. The link is read from the loaded record and only a container link on the profile's own server is followed. When the link is no longer valid the save stops with a message that names re-reading the record; nothing is written in that case.
+
 ### Edit a record
 
 ![The Record Editor with record 1003 loaded](./marketplace/record-editor.png)
@@ -722,8 +724,6 @@ Any request the extension sends can be copied as text, to try it in a terminal, 
 | .http (REST Client) | A `.http` file for VS Code's REST Client (and other editors that read the `.http` convention) with an `@host` variable (and `@token` when **Include auth header** is ticked), one request after a `###` line. |
 | Postman collection | A Postman v2.1 collection (JSON) with one request and the variable `baseUrl` (and `token` when **Include auth header** is ticked). Import it with **Import** in Postman. |
 | TypeScript | A small typed `fetch` wrapper and the call, with the response typed. It stands alone: the client from **Generate TypeScript Client** needs generated types per layout and has no call for downloading a container file, so it is not used here. |
-
-**Save container file…** in the Record Viewer saves the file a container field points at, to a folder you choose. The link is read from the loaded record and only a container link on the profile's own server is followed. When the link is no longer valid the save stops with a message that names re-reading the record; nothing is written in that case.
 
 **Save as .http file…** opens the request in a new unsaved editor. Use **File > Save As** to put it where you want; the extension never writes a request into your workspace by itself.
 
