@@ -270,3 +270,33 @@ Notes for whoever reads this next:
 - **AD10's row now names only the container download as missing in the generated client** —
   the upload shipped in #646. The download in the GENERATED client (as opposed to the Record
   Viewer) is the remaining generated-client work.
+
+## Closing batch: AD10 complete and the lock regenerable (2026-12-01)
+
+Everything the plans left actionable is merged. What remains is owner-blocked.
+
+| PR | What | Merge commit | Reviewed head | Review |
+| --- | --- | --- | --- | --- |
+| #649 | the generated client can take a file out of a container field (AD10's last gap) | `757de67` | `7233a48` | MERGEABLE, no P0/P1/P2/P3 (4 rounds, Kimi K2.8; round 1 found 1 P2 + 5 P3s, all fixed) |
+| #650 | the dependency tree can be regenerated again (#645's recorded finding) | `83a4bce` | `5911985` (+ clean base merge, review kept) | MERGEABLE, no P0/P1/P2 (3 rounds; round 1 correctly rejected the legacy-peer-deps attempt, round 2 found a duplicate-key P2, fixed) |
+
+Checkpoint at close:
+
+```text
+Status — Done
+Work — The closing batch is merged: the generated client's container download carries AD05's
+posture (untrusted-link refusals, cookie auth, refused redirects, a byte budget), and the
+dependency tree regenerates again with peer checks fully in force (the tools that need a
+typescript <6.1.0 peer now live at the root beside the tooling's ~6.0.3).
+Delivery — SureForgeTech/sureforge-fm-data-api · main @ 83a4bce · #649 merged 757de67 (reviewed 7233a48) · #650 merged 83a4bce (reviewed 5911985) · merged trees verified byte-identical
+Checks — Twelve-step gate 12/12 on every shipped head (the audit step's registry DNS flake always passed on retry); 6,283 tests green at the end; regeneration proven installing AND testing from a clean copy; the lock is byte-stable across installs
+Review — #649: 7233a48 P0=0 P1=0 (zero findings) · #650: 5911985 P0=0 P1=0 (round 1: NOT MERGEABLE P1=1 — the flag would have broken test-time peers; reworked)
+Next — None actionable from here. Owner-blocked: AD08 real-server smoke, AD05's real-server link check before any preview, publisher provisioning (#265/#266/#272/#273/#515), and the representative-developer validation
+```
+
+Notes for whoever reads this next:
+
+- **AD10 is complete on the client side.** The generated client now carries the record version, scripts, session calls and container upload + download. Its row's only step left is the real-server smoke, shared with AD05.
+- **The generated client's download runs from Node** — a browser forbids the Cookie header in fetch. The method, the generated README and the USER_GUIDE all say so; the failure is loud (401 -> thrown error), not silent.
+- **The regeneration trap is closed at its root.** The lesson worth keeping: it was never a typescript version conflict but a declaration-placement one. Tools with a typescript <6.1.0 peer must be declared at the root beside the tooling's ~6.0.3, not in the workspaces beside their 7.x. `legacy-peer-deps` looked like a fix and was worse than the trap (it silently drops the peers the suite runs on) — round 1 of #650's review caught exactly that.
+- The suite in this VM is proxy-sensitive (26 tests) — run gates with the proxy variables unset; CI does not have them.
