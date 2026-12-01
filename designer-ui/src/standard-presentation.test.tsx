@@ -1,4 +1,3 @@
-import * as React from 'react';
 import { render, cleanup } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createBlankLayout, LayoutContainer, FIELD_LAYOUT } from '@fmweb/shared';
