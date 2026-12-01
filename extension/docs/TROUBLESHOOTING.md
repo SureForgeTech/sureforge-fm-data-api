@@ -478,7 +478,7 @@ Executing an update also needs `filemaker.features.recordEdit.enabled` and permi
 
 ### Likely cause
 
-- A container value is a URL, not the file itself. The extension only writes containers: it uploads with **FileMaker: Upload to Container** and never downloads the stored file, so the URL is what you can open.
+- A container value is a URL, not the file itself. The extension only writes containers: it uploads with **FileMaker: Upload to Container** and leaves saving the stored file to the Record Viewer's Save file…, so the URL is what you can open.
 
 ### Fix steps
 

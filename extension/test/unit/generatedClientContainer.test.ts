@@ -186,7 +186,8 @@ describe('the generated client and container uploads', () => {
   it('tells the developer in the generated README how to use it', () => {
     expect(readmeSource).toMatch(/upload/);
     expect(readmeSource).toMatch(/part the Data API names/);
-    expect(readmeSource).toMatch(/does not download a container/);
+    // The upload's counterpart is the download: the README explains both halves.
+    expect(readmeSource).toMatch(/downloadContainer/);
   });
 
   it('the generated client compiles with the upload', async () => {

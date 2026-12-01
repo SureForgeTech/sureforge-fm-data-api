@@ -551,6 +551,23 @@ export interface FileMakerUploadOptions {
   repetition?: number;
 }
 
+/**
+ * Extra options for a container download.
+ *
+ * \`maxBytes\` caps the file that is buffered in memory, 64 MiB by default. A larger file is
+ * refused with the budget named rather than read.
+ */
+export interface FileMakerDownloadOptions {
+  maxBytes?: number;
+}
+
+/** What a container download produced: the bytes, their type, and a name to save them under. */
+export interface FileMakerDownloadedFile {
+  fileName: string;
+  contentType: string;
+  content: Uint8Array;
+}
+
 ${layoutBlocks.join('\n\n')}
 
 export interface LayoutRecordMap {
@@ -600,6 +617,8 @@ import type {
   FileMakerRecordWithScripts,
   FileMakerScriptOptions,
   FileMakerScriptOutcome,
+  FileMakerDownloadOptions,
+  FileMakerDownloadedFile,
   FileMakerUploadOptions,
   ${imports.join(',\n  ')}
 } from './types';
@@ -695,6 +714,57 @@ ${indent(methods, 2)}
       false,
       this.rootUrl
     );
+  }
+
+  /**
+   * Download the file a container link points at. The link comes from a record's field value
+   * and is treated as untrusted: only a container link on the client's own server is followed,
+   * and a redirect is refused rather than followed. An invalid or expired link is reported as
+   * one to re-read; nothing is returned in that case.
+   *
+   * Run this from Node: the streaming route authenticates with the session cookie, and a
+   * browser forbids the Cookie header in fetch, so a browser request goes out unauthenticated
+   * and is refused.
+   */
+  public async downloadContainer(
+    containerUrl: string,
+    options?: FileMakerDownloadOptions
+  ): Promise<FileMakerDownloadedFile> {
+    const target = resolveContainerUrl(this.config.serverUrl, containerUrl);
+    const response = await this.fetchImpl(target.href, {
+      headers: { Cookie: \`X-FM-Data-Access-Token=\${this.config.token}\`, ...this.config.headers },
+      redirect: 'manual'
+    });
+    const status = response.status;
+    // A redirect is refused: following one could send the session cookie to another server or
+    // hand back a sign-in page as the file. Browsers surface a refused redirect as an opaque
+    // response; Node answers with the 30x itself.
+    if (response.type === 'opaqueredirect' || (status >= 300 && status < 400)) {
+      throw new FileMakerDataApiError(
+        'The container link is no longer valid (a redirect was refused). Re-read the record to get a current link, then save again.',
+        status || 302,
+        []
+      );
+    }
+    if (status === 401 || status === 404) {
+      throw new FileMakerDataApiError(
+        \`The container link is no longer valid (HTTP \${status}). Re-read the record to get a current link, then save again.\`,
+        status,
+        []
+      );
+    }
+    if (!response.ok) {
+      throw new FileMakerDataApiError(
+        \`FileMaker Data API request failed (\${status}): \${response.statusText}\`,
+        status,
+        []
+      );
+    }
+    return {
+      fileName: containerFileName(target.href),
+      contentType: response.headers.get('content-type') ?? 'application/octet-stream',
+      content: await readCapped(response, options?.maxBytes ?? DEFAULT_DOWNLOAD_MAX_BYTES)
+    };
   }
 
   private async request<TResponse>(
@@ -806,6 +876,107 @@ function basicAuthHeader(username: string, password: string): string {
     binary += String.fromCharCode(bytes[i]!);
   }
   return 'Basic ' + btoa(binary);
+}
+
+const NOT_A_CONTAINER_LINK = 'This value is not a container file link the client can download: ';
+
+/** The file budget of a download when the caller names none: 64 MiB. */
+const DEFAULT_DOWNLOAD_MAX_BYTES = 64 * 1024 * 1024;
+
+/**
+ * Resolve a container value into a download URL, refusing anything that is not a container
+ * link on the client's own server. The value arrives from record data and is treated as
+ * untrusted: no other host, no embedded credentials, no link outside the streaming route.
+ */
+function resolveContainerUrl(serverUrl: string, containerUrl: string): URL {
+  const raw = typeof containerUrl === 'string' ? containerUrl.trim() : '';
+  const refuse = (reason: string): never => {
+    throw new Error(NOT_A_CONTAINER_LINK + reason);
+  };
+  if (!raw) refuse('the value is empty.');
+  if (raw.includes('\\0') || raw.includes('\\\\')) {
+    refuse('the link contains control characters or backslashes.');
+  }
+
+  let base: URL;
+  try {
+    base = new URL(serverUrl);
+  } catch {
+    throw new Error('The client has no usable server address.');
+  }
+
+  let target: URL;
+  try {
+    target = new URL(raw, base);
+  } catch {
+    return refuse('it is not a URL.');
+  }
+  if (target.username || target.password) refuse('the link embeds credentials.');
+  if (target.protocol !== 'http:' && target.protocol !== 'https:') {
+    refuse('only http and https links are read.');
+  }
+  if (target.protocol !== base.protocol) refuse("it does not use the server's own protocol.");
+  if (target.host !== base.host) refuse('it points at another server.');
+  if (!/\\/Streaming_SSL\\//i.test(target.pathname)) {
+    refuse('it is not on the container streaming route.');
+  }
+  return target;
+}
+
+/**
+ * The suggested file name of a container link: the last path segment, decoded and made safe
+ * for a file name. Inner dots are part of a name; a name that hides a file or carries no
+ * usable text gets a neutral one.
+ */
+function containerFileName(containerUrl: string): string {
+  const segment = (String(containerUrl).split(/[?#]/)[0] ?? '').split('/').pop() ?? '';
+  let decoded = segment;
+  try {
+    decoded = decodeURIComponent(segment);
+  } catch {
+    /* a malformed escape keeps its literal text */
+  }
+  const safe = decoded
+    .replace(/[^\\w.\\- ()]/g, '_')
+    .replace(/^\\.+/, '_')
+    .trim();
+  return safe.length > 0 && !/^[_.\\- ]+$/.test(safe) ? safe : 'container-file';
+}
+
+/**
+ * Read the response body with a byte budget. A larger file is refused with the budget named
+ * and the reader cancelled, rather than buffered in memory first.
+ */
+async function readCapped(response: Response, maxBytes: number): Promise<Uint8Array> {
+  const reader = response.body?.getReader();
+  if (!reader) {
+    const data = new Uint8Array(await response.arrayBuffer());
+    if (data.byteLength > maxBytes) {
+      throw new Error(\`The container file is larger than the downloading budget (\${maxBytes} bytes).\`);
+    }
+    return data;
+  }
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) {
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new Error(\`The container file is larger than the downloading budget (\${maxBytes} bytes).\`);
+      }
+      chunks.push(value);
+    }
+  }
+  const content = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    content.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return content;
 }
 `;
 }
@@ -939,7 +1110,7 @@ Generated at ${generatedAt} for profile ${readmeName(profile.name)}.
 ## Files
 
 - \`types.ts\` contains interfaces for the selected layout fields and records.
-- \`client.ts\` contains typed fetch wrappers for find, get, create, edit, delete, upload, session and run-script operations.
+- \`client.ts\` contains typed fetch wrappers for find, get, create, edit, delete, upload, download, session and run-script operations.
 
 ## Usage
 
@@ -980,7 +1151,7 @@ Run a script on its own with \`runScript\`: \`await client.runScript${firstMetho
 
 Sign in with \`createSession\` and out with \`deleteSession\`: \`await client.createSession(process.env.FM_USERNAME ?? '', process.env.FM_PASSWORD ?? '')\` signs the client in and keeps the token on the config you passed, so the calls that follow carry it. \`deleteSession()\` logs out (the route answers 200 even for a token that is already gone), and \`validateSession()\` resolves while the token is good and throws \`FileMakerDataApiError\` when it is not. The sign-in is the Data API's Basic account sign-in: a Claris ID (FMID) tenant is not covered by the generated client.
 
-Put a file into a container field with \`upload\`: \`await client.upload${firstMethod}('1', 'Photo', blob, 'photo.png', { modId: record.modId })\`. The file goes in the part the Data API names (\`upload\`), and the \`modId\`, when given, refuses to overwrite a container that changed since that version was read (error 306). \`repetition\` selects one repetition of a repeating container field, starting at 1. The generated client does not download a container: the value is a URL served with a login cookie, and saving it is left to the caller.
+Put a file into a container field with \`upload\`: \`await client.upload${firstMethod}('1', 'Photo', blob, 'photo.png', { modId: record.modId })\`. The file goes in the part the Data API names (\`upload\`), and the \`modId\`, when given, refuses to overwrite a container that changed since that version was read (error 306). \`repetition\` selects one repetition of a repeating container field, starting at 1. Take a file back out with \`downloadContainer\`: \`await client.downloadContainer(record.fieldData.Photo)\` answers \`{ fileName, contentType, content }\`. The link comes from the record and is treated as untrusted - only a container link on this server is followed, and a redirect is refused rather than followed. An invalid or expired link is reported as one to re-read, and nothing is returned in that case. \`maxBytes\` caps the file buffered in memory, 64 MiB by default. Run the download from Node: the streaming route authenticates with the session cookie, and a browser forbids the Cookie header in fetch, so a browser request goes out unauthenticated and is refused.
 
 A find with FileMaker code 401 returns an empty array, whatever the HTTP status. Other failures throw \`FileMakerDataApiError\` with \`code\`, \`status\` and \`messages\`. A web page instead of JSON gives an address/proxy check message.
 
@@ -998,6 +1169,8 @@ const RESERVED_CLIENT_TYPE_NAMES = new Set([
   'FileMakerEditOptions',
   'FileMakerScriptOptions',
   'FileMakerUploadOptions',
+  'FileMakerDownloadOptions',
+  'FileMakerDownloadedFile',
   'FileMakerScriptOutcome',
   'FileMakerFindWithScripts',
   'FileMakerRecordWithScripts',
