@@ -539,6 +539,18 @@ export interface FileMakerRecordWithScripts<TRecord> extends FileMakerScriptOutc
   record: TRecord;
 }
 
+/**
+ * Extra options for an upload to a container field.
+ *
+ * \`modId\` is the record's modification id as it was read: when it is given, FileMaker refuses
+ * the upload with error 306 if the record has changed since. \`repetition\` selects one repetition
+ * of a repeating container field, starting at 1.
+ */
+export interface FileMakerUploadOptions {
+  modId?: string;
+  repetition?: number;
+}
+
 ${layoutBlocks.join('\n\n')}
 
 export interface LayoutRecordMap {
@@ -588,6 +600,7 @@ import type {
   FileMakerRecordWithScripts,
   FileMakerScriptOptions,
   FileMakerScriptOutcome,
+  FileMakerUploadOptions,
   ${imports.join(',\n  ')}
 } from './types';
 
@@ -693,7 +706,10 @@ ${indent(methods, 2)}
     const response = await this.fetchImpl(\`\${base}\${path}\`, {
       ...init,
       headers: {
-        'Content-Type': 'application/json',
+        // A multipart body carries its own boundary: fetch writes the Content-Type for it.
+        ...(typeof FormData !== 'undefined' && init.body instanceof FormData
+          ? {}
+          : { 'Content-Type': 'application/json' }),
         Authorization: \`Bearer \${this.config.token}\`,
         ...this.config.headers,
         ...init.headers
@@ -872,6 +888,23 @@ public async delete${suffix}(recordId: string): Promise<void> {
   );
 }
 
+public async upload${suffix}(
+  recordId: string,
+  field: string,
+  file: Blob,
+  fileName: string,
+  options?: FileMakerUploadOptions
+): Promise<void> {
+  const repetition = options?.repetition !== undefined ? \`/\${options.repetition}\` : '';
+  const modId = options?.modId !== undefined ? \`?modId=\${encodeURIComponent(options.modId)}\` : '';
+  const form = new FormData();
+  form.append('upload', file, fileName);
+  await this.request<Record<string, never>>(
+    \`/layouts/${encodedLayout}/records/\${encodeURIComponent(recordId)}/containers/\${encodeURIComponent(field)}\${repetition}\${modId}\`,
+    { method: 'POST', body: form }
+  );
+}
+
 public async runScript${suffix}(script: string, scriptParam?: string): Promise<FileMakerScriptOutcome> {
   const query = scriptParam !== undefined ? '?script.param=' + encodeURIComponent(scriptParam) : '';
   const envelope = await this.request<FileMakerScriptOutcome>(
@@ -906,7 +939,7 @@ Generated at ${generatedAt} for profile ${readmeName(profile.name)}.
 ## Files
 
 - \`types.ts\` contains interfaces for the selected layout fields and records.
-- \`client.ts\` contains typed fetch wrappers for find, get, create, edit, delete, session and run-script operations.
+- \`client.ts\` contains typed fetch wrappers for find, get, create, edit, delete, upload, session and run-script operations.
 
 ## Usage
 
@@ -946,6 +979,8 @@ A call can run a FileMaker script alongside it. Give the script's name and param
 Run a script on its own with \`runScript\`: \`await client.runScript${firstMethod}('Tidy', 'a parameter')\` answers \`{ scriptResult, scriptError }\`. That route is a GET and takes only \`script.param\`.
 
 Sign in with \`createSession\` and out with \`deleteSession\`: \`await client.createSession(process.env.FM_USERNAME ?? '', process.env.FM_PASSWORD ?? '')\` signs the client in and keeps the token on the config you passed, so the calls that follow carry it. \`deleteSession()\` logs out (the route answers 200 even for a token that is already gone), and \`validateSession()\` resolves while the token is good and throws \`FileMakerDataApiError\` when it is not. The sign-in is the Data API's Basic account sign-in: a Claris ID (FMID) tenant is not covered by the generated client.
+
+Put a file into a container field with \`upload\`: \`await client.upload${firstMethod}('1', 'Photo', blob, 'photo.png', { modId: record.modId })\`. The file goes in the part the Data API names (\`upload\`), and the \`modId\`, when given, refuses to overwrite a container that changed since that version was read (error 306). \`repetition\` selects one repetition of a repeating container field, starting at 1. The generated client does not download a container: the value is a URL served with a login cookie, and saving it is left to the caller.
 A find with FileMaker code 401 returns an empty array, whatever the HTTP status. Other failures throw \`FileMakerDataApiError\` with \`code\`, \`status\` and \`messages\`. A web page instead of JSON gives an address/proxy check message.
 
 Regenerating this client overwrites these files with a new timestamp.
@@ -961,6 +996,7 @@ const RESERVED_CLIENT_TYPE_NAMES = new Set([
   'FileMakerDataApiClient',
   'FileMakerEditOptions',
   'FileMakerScriptOptions',
+  'FileMakerUploadOptions',
   'FileMakerScriptOutcome',
   'FileMakerFindWithScripts',
   'FileMakerRecordWithScripts',
