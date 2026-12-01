@@ -7,7 +7,7 @@ export interface StaffRecord {
   values: Record<string, string>;
 }
 
-const MAX_REPLY_BYTES = 262144;
+const MAX_REPLY_BYTES = 8 * 1024 * 1024;
 
 export type StaffHandoffResult =
   | { status: 'ok'; records: StaffRecord[] }
@@ -74,7 +74,7 @@ function pick(result: Record<string, unknown>): Record<string, unknown> {
   return typeof result.modId === 'string' ? { modId: result.modId } : {};
 }
 
-/** Keep only the shape the staff screens render: ids, the version and text values. */
+/** Keep ids, the version and text values; the extension shapes the field names before this. */
 function sanitizeRecords(records: unknown[]): StaffRecord[] {
   const out: StaffRecord[] = [];
   for (const entry of records.slice(0, 500)) {
@@ -148,5 +148,8 @@ export function staffCsvRow(fields: ReadonlyArray<Pick<IntakeField, 'fmFieldName
 }
 
 function csvCell(value: string): string {
-  return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+  // A cell that a spreadsheet would read as a formula is defused before quoting: the export is
+  // opened in Excel and LibreOffice, where =cmd|... would otherwise run as the staff member.
+  const defused = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return /[",\r\n]/.test(defused) ? `"${defused.replace(/"/g, '""')}"` : defused;
 }

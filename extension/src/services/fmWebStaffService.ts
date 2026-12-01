@@ -44,16 +44,19 @@ export class FmWebStaffService {
   }
 
   public async handle(request: StaffRequest): Promise<Record<string, unknown>> {
-    if (request.route === 'staffList') return this.list();
+    if (request.route === 'staffList') return this.list(request.payload);
     if (request.route === 'staffGetRecord') return this.get(request.payload);
     return this.edit(request.payload);
   }
 
-  private async list(): Promise<Record<string, unknown>> {
+  private async list(payload: unknown): Promise<Record<string, unknown>> {
+    if (!this.boundForm(payload)) return { status: 'invalid', errors: [] };
     try { await this.target.assertAllowed(); } catch { return { status: 'rejected' }; }
     try {
       const result = await this.target.listRecords(this.target.profile, this.target.layout.fmLayoutName!, { limit: MAX_LIST });
-      const records = (result.data ?? []).slice(0, MAX_LIST).map((record) => this.shape(record)).filter((record) => record !== undefined);
+      // The list is a summary: values stay short enough that 200 of them fit the reply bound,
+      // and the record view fetches the full values for one record at a time.
+      const records = (result.data ?? []).slice(0, MAX_LIST).map((record) => this.shape(record, 1024)).filter((record) => record !== undefined);
       return { status: 'ok', records };
     } catch {
       return { status: 'uncertain' };
@@ -62,7 +65,7 @@ export class FmWebStaffService {
 
   private async get(payload: unknown): Promise<Record<string, unknown>> {
     const recordId = readRecordId(payload);
-    if (!recordId) return { status: 'invalid', errors: [{ message: 'A record id is required.' }] };
+    if (!recordId || !this.boundForm(payload)) return { status: 'invalid', errors: [{ message: 'A record id is required.' }] };
     try { await this.target.assertAllowed(); } catch { return { status: 'rejected' }; }
     try {
       const record = await this.target.getRecord(this.target.profile, this.target.layout.fmLayoutName!, recordId);
@@ -82,9 +85,7 @@ export class FmWebStaffService {
     if (Object.keys(value).some((key) => !['intakeId', 'recordId', 'modId', 'values'].includes(key))) {
       return { status: 'invalid', errors: [] };
     }
-    if (typeof value.intakeId === 'string' && value.intakeId !== this.target.definition.id) {
-      return { status: 'invalid', errors: [] };
-    }
+    if (!this.boundForm(value)) return { status: 'invalid', errors: [] };
     // The same validation the public form runs: only the form's own inputs, its own rules.
     const checked = validateIntakeSubmission(this.target.definition, value.values);
     if (!checked.valid) return { status: 'invalid', errors: checked.errors };
@@ -112,13 +113,19 @@ export class FmWebStaffService {
     }
   }
 
+  /** The request names this form, or names no form at all: anything else is refused. */
+  private boundForm(payload: unknown): boolean {
+    const named = boundFormId(payload);
+    return named === undefined || named === this.target.definition.id;
+  }
+
   /** One record as the staff screens render it: the form's mapped fields only, as text. */
-  private shape(record: { recordId?: string; modId?: string; fieldData?: Record<string, unknown> }): { recordId: string; modId?: string; values: Record<string, string> } | undefined {
+  private shape(record: { recordId?: string; modId?: string; fieldData?: Record<string, unknown> }, maxChars = 8192): { recordId: string; modId?: string; values: Record<string, string> } | undefined {
     if (!record || typeof record.recordId !== 'string' || !/^\d{1,80}$/.test(record.recordId)) return undefined;
     const values: Record<string, string> = Object.create(null) as Record<string, string>;
     for (const name of this.fieldNames) {
       const item = record.fieldData?.[name];
-      if (typeof item === 'string') values[name] = item.slice(0, 8192);
+      if (typeof item === 'string') values[name] = item.slice(0, maxChars);
       else if (typeof item === 'number' && Number.isFinite(item)) values[name] = String(item);
     }
     return {
@@ -127,6 +134,13 @@ export class FmWebStaffService {
       values
     };
   }
+}
+
+/** One form, one service: a request that names another form is not this service's to answer. */
+function boundFormId(payload: unknown): string | undefined {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return undefined;
+  const value = (payload as Record<string, unknown>).intakeId;
+  return typeof value === 'string' ? value : undefined;
 }
 
 function readRecordId(payload: unknown): string | undefined {

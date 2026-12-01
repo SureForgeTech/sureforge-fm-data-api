@@ -72,6 +72,14 @@ describe('the staff review endpoint', () => {
     expect(conflict.status).toBe(409);
   });
 
+  it('refuses a cross-origin post even with both cookies', async () => {
+    const response = await POST(request({ action: 'list' }, {
+      cookie: `fmweb_preview=${session}; fmweb_staff=${secret}`,
+      origin: 'https://attacker.example'
+    }), context());
+    expect(response.status).toBe(403);
+  });
+
   it('refuses unknown forms, unknown actions and oversized bodies', async () => {
     const cookie = { cookie: `fmweb_preview=${session}; fmweb_staff=${secret}` };
     expect((await POST(request({ action: 'list' }), { params: Promise.resolve({ id: 'gone' }) })).status).toBe(404);

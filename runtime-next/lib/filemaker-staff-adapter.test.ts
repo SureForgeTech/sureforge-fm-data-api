@@ -82,6 +82,33 @@ describe('the staff handoff to the bridge', () => {
     expect(seen[1]!.url.endsWith('/staffEditRecord')).toBe(true);
   });
 
+  it('carries a busy list within the reply bound', async () => {
+    // 200 submissions of a 20-field form with long notes is the shape that broke the first
+    // bound: the list is a summary, and the summary must fit.
+    const rows = Array.from({ length: 200 }, (_, index) => ({
+      recordId: String(index + 1),
+      modId: '1',
+      values: Object.fromEntries(Array.from({ length: 20 }, (__, field) => [`f${field}`, 'x'.repeat(1024)]))
+    }));
+    const fetchFn = stubFetch(200, { status: 'ok', records: rows });
+    const result = await staffList('event-registration', fetchFn, env);
+    expect(result.status).toBe('ok');
+    expect((result as { records: unknown[] }).records).toHaveLength(200);
+  });
+
+  it('defuses a cell a spreadsheet would read as a formula', () => {
+    // A submission, or anything else that writes the bound layout, must not be able to run a
+    // formula in the staff member's spreadsheet when the list is exported.
+    for (const formula of ['=1+1', "=cmd|'/c calc'!A1", '+1+1', '-1+1', '@SUM(1)', '\t=1+1', '\r=1+1']) {
+      const cell = staffCsvRow([{ fmFieldName: 'Name' }], { recordId: '9', values: { Name: formula } }).slice('9,'.length);
+      // The cell carries the apostrophe guard first, whether or not quoting wrapped it.
+      expect(cell.replace(/^"/, '').startsWith("'"), formula).toBe(true);
+      expect(cell).toContain(formula.replace(/"/g, '""'));
+    }
+    // An ordinary value is untouched.
+    expect(staffCsvRow([{ fmFieldName: 'Name' }], { recordId: '9', values: { Name: 'Ada' } })).toBe('9,Ada');
+  });
+
   it('renders the CSV over the form labels and mapped fields', () => {
     expect(staffCsvHeader(fields)).toBe('Record ID,Name,"Note, with comma"');
     const record: StaffRecord = { recordId: '9', values: { Name: 'Ada "L"', Notes: 'line\nbreak' } };

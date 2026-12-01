@@ -82,6 +82,19 @@ describe('the staff review service', () => {
     expect(result).toEqual({ status: 'conflict' });
   });
 
+  it('refuses the edit when the write policy changed, and dispatches nothing', async () => {
+    const { service, editRecord } = harness({
+      assertEditAllowed: vi.fn(async () => { throw new Error('Offline mode is enabled; the preview app cannot change data or run scripts.'); })
+    });
+
+    const result = await service.handle({
+      route: 'staffEditRecord',
+      payload: { recordId: '11', modId: '3', values: { name: 'Grace', email: 'g@b.test', session: 'Morning', notes: '' } }
+    });
+    expect(result).toEqual({ status: 'rejected' });
+    expect(editRecord).not.toHaveBeenCalled();
+  });
+
   it('never dispatches past the approval gate', async () => {
     const { service, listRecords } = harness({
       assertAllowed: vi.fn(async () => { throw new Error('The approved connection changed.'); })
@@ -89,6 +102,29 @@ describe('the staff review service', () => {
 
     expect((await service.handle({ route: 'staffList', payload: {} })).status).toBe('rejected');
     expect(listRecords).not.toHaveBeenCalled();
+  });
+
+  it('summarises long values in the list and keeps them whole in the record view', async () => {
+    const long = 'x'.repeat(5000);
+    const { service } = harness({
+      listRecords: vi.fn(async () => ({ data: [{ recordId: '11', modId: '3', fieldData: { ' Full Name ': long } }] })) as never,
+      getRecord: vi.fn(async () => ({ recordId: '11', modId: '3', fieldData: { ' Full Name ': long } })) as never
+    });
+
+    const listed = await service.handle({ route: 'staffList', payload: {} });
+    const shown = (listed as { records: Array<{ values: Record<string, string> }> }).records[0]!.values[' Full Name '];
+    expect(shown).toHaveLength(1024);
+    const opened = await service.handle({ route: 'staffGetRecord', payload: { recordId: '11' } });
+    const full = (opened as { record: { values: Record<string, string> } }).record.values[' Full Name '];
+    expect(full).toBe(long);
+  });
+
+  it('refuses reads that name another form', async () => {
+    const { service, listRecords, getRecord } = harness();
+    expect((await service.handle({ route: 'staffList', payload: { intakeId: 'other-form' } })).status).toBe('invalid');
+    expect((await service.handle({ route: 'staffGetRecord', payload: { intakeId: 'other-form', recordId: '11' } })).status).toBe('invalid');
+    expect(listRecords).not.toHaveBeenCalled();
+    expect(getRecord).not.toHaveBeenCalled();
   });
 
   it('refuses a request that names another form or another record shape', async () => {

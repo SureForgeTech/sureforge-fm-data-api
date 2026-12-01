@@ -61,6 +61,10 @@ export function StaffApp({ intakeId, title, fields }: { intakeId: string; title:
   const signIn = async (password: string): Promise<void> => {
     setView({ kind: 'signIn', busy: true });
     const response = await staffCall(intakeId, { action: 'signIn', password }).catch(() => undefined);
+    if (response?.status === 503) {
+      setView({ kind: 'signIn', error: 'Staff review is not enabled for this preview.', busy: false });
+      return;
+    }
     if (!response || !response.ok) {
       setView({ kind: 'signIn', error: 'That staff password is not accepted.', busy: false });
       return;
