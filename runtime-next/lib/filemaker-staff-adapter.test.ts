@@ -82,6 +82,21 @@ describe('the staff handoff to the bridge', () => {
     expect(seen[1]!.url.endsWith('/staffEditRecord')).toBe(true);
   });
 
+  it('asks for full values when the caller wants them and keeps a truncation flag', async () => {
+    const seen: Array<{ url: string; body: string; headers: Headers }> = [];
+    const long = 'x'.repeat(9500);
+    const fetchFn = stubFetch(200, {
+      status: 'ok', truncated: true,
+      records: [{ recordId: '1', values: { Name: long } }]
+    }, seen);
+    const result = await staffList('event-registration', true, fetchFn, env);
+
+    expect(JSON.parse(seen[0]!.body)).toEqual({ intakeId: 'event-registration', full: true });
+    expect(result).toEqual({ status: 'ok', truncated: true, records: [{ recordId: '1', values: { Name: long } }] });
+    // A value within the form contract's maximum is never cut on the way through.
+    expect((result as { records: Array<{ values: Record<string, string> }> }).records[0]!.values.Name).toHaveLength(9500);
+  });
+
   it('carries a busy list within the reply bound', async () => {
     // 200 submissions of a 20-field form with long notes is the shape that broke the first
     // bound: the list is a summary, and the summary must fit.

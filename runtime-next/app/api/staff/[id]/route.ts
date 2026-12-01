@@ -103,6 +103,10 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   if (result.status !== 'ok' || !('records' in result)) return reply({ error: 'The submissions are not available.' }, 502);
   const rows = [staffCsvHeader(example.definition.fields),
     ...result.records.map((record) => staffCsvRow(example.definition.fields, record))];
+  if ('truncated' in result && result.truncated === true) {
+    // A capped export says so in the file itself: rows beyond the cap are not silently gone.
+    rows.push(['#', `This export stops at ${result.records.length} submissions. Narrow the list to see the rest.`].join(','));
+  }
   return new Response(`${rows.join('\r\n')}\r\n`, {
     status: 200,
     headers: {

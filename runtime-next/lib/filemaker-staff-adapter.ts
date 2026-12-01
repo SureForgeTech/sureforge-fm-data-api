@@ -10,7 +10,7 @@ export interface StaffRecord {
 const MAX_REPLY_BYTES = 8 * 1024 * 1024;
 
 export type StaffHandoffResult =
-  | { status: 'ok'; records: StaffRecord[] }
+  | { status: 'ok'; records: StaffRecord[]; truncated?: true }
   | { status: 'ok'; record: StaffRecord }
   | { status: 'ok'; modId?: string }
   | { status: 'invalid'; errors: Array<{ fieldId?: string; message: string }> }
@@ -69,7 +69,11 @@ async function handoff(
 }
 
 function pick(result: Record<string, unknown>): Record<string, unknown> {
-  if (Array.isArray(result.records)) return { records: sanitizeRecords(result.records) };
+  if (Array.isArray(result.records)) {
+    return result.truncated === true
+      ? { records: sanitizeRecords(result.records), truncated: true }
+      : { records: sanitizeRecords(result.records) };
+  }
   if (result.record && typeof result.record === 'object') return { record: sanitizeRecord(result.record) };
   return typeof result.modId === 'string' ? { modId: result.modId } : {};
 }
@@ -92,7 +96,7 @@ function sanitizeRecord(entry: unknown): StaffRecord | undefined {
   const raw = value.values && typeof value.values === 'object' && !Array.isArray(value.values)
     ? value.values as Record<string, unknown> : {};
   for (const [name, item] of Object.entries(raw)) {
-    if (typeof item === 'string' && item.length <= 8192) values[name] = item;
+    if (typeof item === 'string' && item.length <= 10000) values[name] = item;
     else if (typeof item === 'number' && Number.isFinite(item)) values[name] = String(item);
   }
   return {

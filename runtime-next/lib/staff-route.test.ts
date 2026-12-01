@@ -80,6 +80,22 @@ describe('the staff review endpoint', () => {
     expect(response.status).toBe(403);
   });
 
+  it('says when the export is capped, and refuses an export without staff sign-in', async () => {
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+    const anonymous = await GET(new NextRequest('http://127.0.0.1:3000/api/staff/event-registration', {
+      method: 'GET', headers: { host: '127.0.0.1:3000', cookie: `fmweb_preview=${session}` }
+    }), context());
+    expect(anonymous.status).toBe(401);
+
+    vi.mocked(staffList).mockResolvedValueOnce({ status: 'ok', truncated: true, records: [{ recordId: '1', values: { ' Full Name ': 'Ada' } }] });
+    const capped = await GET(new NextRequest('http://127.0.0.1:3000/api/staff/event-registration', {
+      method: 'GET', headers: { host: '127.0.0.1:3000', cookie: `fmweb_preview=${session}; fmweb_staff=${secret}` }
+    }), context());
+    expect(await capped.text()).toContain('This export stops at 1 submissions');
+  });
+
   it('refuses unknown forms, unknown actions and oversized bodies', async () => {
     const cookie = { cookie: `fmweb_preview=${session}; fmweb_staff=${secret}` };
     expect((await POST(request({ action: 'list' }), { params: Promise.resolve({ id: 'gone' }) })).status).toBe(404);

@@ -59,8 +59,12 @@ export class FmWebStaffService {
       const result = await this.target.listRecords(this.target.profile, this.target.layout.fmLayoutName!, { limit: MAX_LIST });
       // The list is a summary: values stay short enough that 200 of them fit the reply bound,
       // and the record view fetches the full values for one record at a time.
-      const records = (result.data ?? []).slice(0, MAX_LIST).map((record) => this.shape(record, full ? 8192 : 1024)).filter((record) => record !== undefined);
-      return { status: 'ok', records };
+      const rows = result.data ?? [];
+      const records = rows.slice(0, MAX_LIST).map((record) => this.shape(record, full ? 10000 : 1024)).filter((record) => record !== undefined);
+      // A capped list says it is capped: an export must not silently drop rows.
+      return rows.length > MAX_LIST
+        ? { status: 'ok', records, truncated: true }
+        : { status: 'ok', records };
     } catch {
       return { status: 'uncertain' };
     }
@@ -123,11 +127,13 @@ export class FmWebStaffService {
   }
 
   /** One record as the staff screens render it: the form's mapped fields only, as text. */
-  private shape(record: { recordId?: string; modId?: string; fieldData?: Record<string, unknown> }, maxChars = 8192): { recordId: string; modId?: string; values: Record<string, string> } | undefined {
+  private shape(record: { recordId?: string; modId?: string; fieldData?: Record<string, unknown> }, maxChars = 10000): { recordId: string; modId?: string; values: Record<string, string> } | undefined {
     if (!record || typeof record.recordId !== 'string' || !/^\d{1,80}$/.test(record.recordId)) return undefined;
     const values: Record<string, string> = Object.create(null) as Record<string, string>;
     for (const name of this.fieldNames) {
       const item = record.fieldData?.[name];
+      // The full read's cap is the form contract's own maximum, so a value the form accepted is
+      // never cut; the summary is a screen-sized view of the same value.
       if (typeof item === 'string') values[name] = item.slice(0, maxChars);
       else if (typeof item === 'number' && Number.isFinite(item)) values[name] = String(item);
     }

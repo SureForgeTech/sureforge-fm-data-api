@@ -104,6 +104,37 @@ describe('the staff review service', () => {
     expect(listRecords).not.toHaveBeenCalled();
   });
 
+  it('keeps a value the form contract allows whole in the export', async () => {
+    const long = 'x'.repeat(9500);
+    const { service } = harness({
+      listRecords: vi.fn(async () => ({ data: [{ recordId: '11', modId: '3', fieldData: { ' Full Name ': long } }] })) as never
+    });
+
+    const listed = await service.handle({ route: 'staffList', payload: { intakeId: 'event-registration', full: true } });
+    const values = (listed as { records: Array<{ values: Record<string, string> }> }).records[0]!.values;
+    // The form allows up to 10000 characters; nothing in that band is ever cut.
+    expect(values[' Full Name ']).toBe(long);
+  });
+
+  it('carries no cap flag when the list is whole', async () => {
+    const { service } = harness({
+      listRecords: vi.fn(async () => ({ data: [{ recordId: '1', modId: '1', fieldData: {} }] })) as never
+    });
+    const listed = await service.handle({ route: 'staffList', payload: { intakeId: 'event-registration', full: true } });
+    expect((listed as { truncated?: boolean }).truncated).toBeUndefined();
+  });
+
+  it('says when the list is capped', async () => {
+    const rows = Array.from({ length: 201 }, (_, index) => ({ recordId: String(index + 1), modId: '1', fieldData: {} }));
+    const { service } = harness({ listRecords: vi.fn(async () => ({ data: rows })) as never });
+
+    // Both reads cap the rows, and both say so when they do.
+    const listed = await service.handle({ route: 'staffList', payload: { intakeId: 'event-registration', full: true } });
+    expect((listed as { truncated?: boolean }).truncated).toBe(true);
+    const summary = await service.handle({ route: 'staffList', payload: { intakeId: 'event-registration' } });
+    expect((summary as { truncated?: boolean }).truncated).toBe(true);
+  });
+
   it('summarises long values in the list and keeps them whole in the record view', async () => {
     const long = 'x'.repeat(5000);
     const { service } = harness({
