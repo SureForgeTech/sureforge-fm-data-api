@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import { ProfileStore } from '../../src/services/profileStore';
 import type { ConnectionProfile, SavedQuery } from '../../src/types/fm';
-import { InMemoryMemento } from './mocks';
+import { InMemoryMemento, InMemorySecretStorage } from './mocks';
+import { SecretStore } from '../../src/services/secretStore';
+import { profileSecretId } from '../../src/utils/credentialBinding';
 
 function createProfile(id: string): ConnectionProfile {
   return {
@@ -168,6 +170,32 @@ describe('ProfileStore', () => {
     expect((await store.listProfiles()).map((profile) => profile.serverUrl)).toEqual(['https://new.example.com']);
     expect(raw()).not.toContain('old.example.com');
     expect(raw()).not.toContain('old-pw');
+  });
+
+  it.each([
+    { username: 'other-account' },
+    { database: 'OtherDB' },
+    { apiBasePath: '/other/data' }
+  ])('drops an embedded URL password when the credential target changes on the same server: %j', async (change) => {
+    const globalState = new InMemoryMemento();
+    const workspaceState = new InMemoryMemento();
+    const storage = new InMemorySecretStorage();
+    const disabled = new SecretStore(storage as never, { fallbackMode: 'disabled', workspaceState: workspaceState as never });
+    const store = new ProfileStore(globalState as never, workspaceState as never, disabled);
+    await globalState.update('filemakerDataApiTools.profiles', [
+      { ...createProfile('legacy'), serverUrl: 'https://admin:old-pw@fm.example.com' }
+    ]);
+    const retargeted = {
+      ...createProfile('legacy'), ...change,
+      credentialScope: '11111111-1111-4111-8111-111111111111'
+    };
+
+    await store.upsertProfile(retargeted);
+    expect(JSON.stringify(globalState.get('filemakerDataApiTools.profiles'))).not.toContain('old-pw');
+    const enabled = new SecretStore(storage as never);
+    const reopened = new ProfileStore(globalState as never, workspaceState as never, enabled);
+    await reopened.listProfiles();
+    await expect(enabled.getPassword(profileSecretId(retargeted))).resolves.toBeUndefined();
   });
 
   it('does not save an address password for a profile edited while the migration waited', async () => {

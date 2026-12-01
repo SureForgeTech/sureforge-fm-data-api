@@ -4,6 +4,8 @@ import * as vscode from 'vscode';
 import { SecretStore } from '../../../src/services/secretStore';
 import { ConnectionWizardPanel } from '../../../src/webviews/connectionWizard';
 import { InMemorySecretStorage } from '../mocks';
+import { profileSecretId } from '../../../src/utils/credentialBinding';
+import type { ConnectionProfile } from '../../../src/types/fm';
 
 /**
  * The wizard must never let saved credentials follow an edited address to a different server,
@@ -18,6 +20,7 @@ interface Harness {
   createSession: ReturnType<typeof vi.fn>;
   deleteSession: ReturnType<typeof vi.fn>;
   upsertProfile: ReturnType<typeof vi.fn>;
+  getProfile: ReturnType<typeof vi.fn>;
   passwordSeenByClient: Array<string | undefined>;
   profileIdsSeenByClient: string[];
 }
@@ -79,8 +82,10 @@ async function setup(options: { editing?: typeof saved; knownProfiles?: Array<Re
   });
   const deleteSession = vi.fn(async () => undefined);
   const upsertProfile = vi.fn(async () => undefined);
+  const getProfile = vi.fn(async () => options.editing);
   const profileStore = {
     upsertProfile,
+    getProfile,
     listProfiles: vi.fn(async () => options.knownProfiles ?? [])
   };
   const logger = { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() };
@@ -111,6 +116,7 @@ async function setup(options: { editing?: typeof saved; knownProfiles?: Array<Re
     createSession,
     deleteSession,
     upsertProfile,
+    getProfile,
     passwordSeenByClient,
     profileIdsSeenByClient
   };
@@ -154,7 +160,10 @@ describe('Connection wizard credential safety', () => {
       await h.fire({ type: 'save', payload: { ...form, serverUrl: 'https://new.example.com', password: 'typed-again' } });
 
       expect(h.upsertProfile).toHaveBeenCalledTimes(1);
-      expect(await h.secrets.getPassword('p1')).toBe('typed-again');
+      const retargeted = h.upsertProfile.mock.calls[0]?.[0] as ConnectionProfile;
+      expect(retargeted.credentialScope).toMatch(/^[0-9a-f-]{36}$/);
+      expect(retargeted.retiredCredentialScopes).toEqual(['']);
+      expect(await h.secrets.getPassword(profileSecretId(retargeted))).toBe('typed-again');
       expect(await h.secrets.getSessionToken('p1')).toBeUndefined();
     });
 
@@ -193,7 +202,8 @@ describe('Connection wizard credential safety', () => {
 
       await h.fire({ type: 'save', payload: { ...changed, password: 'typed-again' } });
       expect(h.upsertProfile).toHaveBeenCalledTimes(1);
-      expect(await h.secrets.getPassword('p1')).toBe('typed-again');
+      const retargeted = h.upsertProfile.mock.calls[0]?.[0] as ConnectionProfile;
+      expect(await h.secrets.getPassword(profileSecretId(retargeted))).toBe('typed-again');
       expect(await h.secrets.getSessionToken('p1')).toBeUndefined();
     });
 
@@ -408,7 +418,8 @@ describe('Connection wizard credential safety', () => {
       await h.fire({ type: 'save', payload: { ...proxyForm, ...change, proxyApiKey: 'typed-again' } });
       expect(h.upsertProfile).toHaveBeenCalledTimes(1);
       expect(await h.secrets.getSessionToken('p1')).toBeUndefined();
-      expect(await h.secrets.getProxyApiKey('p1')).toBe('typed-again');
+      const retargeted = h.upsertProfile.mock.calls[0]?.[0] as ConnectionProfile;
+      expect(await h.secrets.getProxyApiKey(profileSecretId(retargeted))).toBe('typed-again');
     });
 
     it('requires the API key again when only the backend address of a saved proxy profile changes', async () => {
@@ -420,13 +431,62 @@ describe('Connection wizard credential safety', () => {
   });
 
   describe('saving order', () => {
-    it('drops the old session token before the profile points at the new address', async () => {
+    it('clears old credentials before the profile points at the new address', async () => {
       const h = await setup({ editing: saved });
-      const dropToken = vi.spyOn(h.secrets, 'deleteSessionToken');
+      const clear = vi.spyOn(h.secrets, 'clearProfileSecretsForRetarget');
 
       await h.fire({ type: 'save', payload: { ...form, serverUrl: 'https://new.example.com', password: 'typed' } });
 
-      expect(dropToken.mock.invocationCallOrder[0]).toBeLessThan(h.upsertProfile.mock.invocationCallOrder[0]!);
+      expect(clear.mock.invocationCallOrder[0]).toBeLessThan(h.upsertProfile.mock.invocationCallOrder[0]!);
+    });
+
+    it('leaves no old password or token on the new address when saving the replacement fails', async () => {
+      const h = await setup({ editing: saved });
+      await h.secrets.setPassword('p1', 'old-password');
+      await h.secrets.setSessionToken('p1', 'old-token');
+      vi.spyOn(h.secrets, 'setPassword').mockRejectedValueOnce(new Error('Credential store unavailable'));
+
+      await h.fire({ type: 'save', payload: { ...form, serverUrl: 'https://new.example.com', password: 'replacement' } });
+
+      expect(h.upsertProfile).toHaveBeenCalledWith(expect.objectContaining({ serverUrl: 'https://new.example.com' }));
+      expect(lastMessage(h, 'saveError')).toMatch(/new address was saved.*credential was not/);
+      expect(await h.secrets.getPassword('p1')).toBeUndefined();
+      expect(await h.secrets.getSessionToken('p1')).toBeUndefined();
+    });
+
+    it('keeps the old address when old credentials cannot be cleared', async () => {
+      const h = await setup({ editing: saved });
+      vi.spyOn(h.secrets, 'clearProfileSecretsForRetarget').mockRejectedValueOnce(new Error('Credential store unavailable'));
+
+      await h.fire({ type: 'save', payload: { ...form, serverUrl: 'https://new.example.com', password: 'replacement' } });
+
+      expect(h.upsertProfile).not.toHaveBeenCalled();
+      expect(lastMessage(h, 'saveError')).toMatch(/Credential store unavailable/);
+    });
+
+    it('lets the old profile accept a new password after a failed profile save', async () => {
+      const h = await setup({ editing: saved });
+      h.upsertProfile.mockRejectedValueOnce(new Error('Profile store unavailable'));
+
+      await h.fire({ type: 'save', payload: { ...form, serverUrl: 'https://new.example.com', password: 'new-target-password' } });
+      expect(lastMessage(h, 'saveError')).toMatch(/Profile store unavailable/);
+      await h.fire({ type: 'save', payload: { ...form, password: 'old-target-password' } });
+
+      expect(lastMessage(h, 'saveSuccess')).toMatch(/saved/);
+      expect(await h.secrets.getPassword('p1')).toBe('old-target-password');
+    });
+
+    it('explains that a failed profile write persisted the new target without its credential', async () => {
+      const h = await setup({ editing: saved });
+      const scoped = '11111111-1111-4111-8111-111111111111';
+      h.upsertProfile.mockImplementationOnce(async (profile: ConnectionProfile) => {
+        h.getProfile.mockResolvedValueOnce({ ...profile, credentialScope: profile.credentialScope ?? scoped });
+        throw new Error('Profile store reported a failure');
+      });
+
+      await h.fire({ type: 'save', payload: { ...form, serverUrl: 'https://new.example.com', password: 'new-target-password' } });
+
+      expect(lastMessage(h, 'saveError')).toMatch(/new address was saved.*credential was not/);
     });
   });
 

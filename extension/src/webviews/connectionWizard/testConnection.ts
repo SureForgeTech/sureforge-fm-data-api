@@ -12,6 +12,7 @@ import type { WizardFormData } from './types';
 import type { WizardContext } from './context';
 import { confirmCredentialTargets, credentialBindingChanged } from './credentials';
 import { clearCertificateForChangedAddress, resolveTlsSettings, certificateAddress, sendCertificateState } from './certificates';
+import { profileSecretId } from '../../utils/credentialBinding';
 
 async function postTestProgress(ctx: WizardContext, phase: string): Promise<void> {
   await ctx.panel.webview.postMessage({ type: 'testProgress', phase });
@@ -83,8 +84,8 @@ export async function handleTestConnection(ctx: WizardContext, data: WizardFormD
       // Unchanged server and user: the saved secret may be used for the test.
       secret =
         data.authMode === 'direct'
-          ? await ctx.secretStore.getPassword(ctx.editingProfile.id)
-          : await ctx.secretStore.getProxyApiKey(ctx.editingProfile.id);
+          ? await ctx.secretStore.getPassword(profileSecretId(ctx.editingProfile))
+          : await ctx.secretStore.getProxyApiKey(profileSecretId(ctx.editingProfile));
     }
     if (!secret) {
       throw new Error(

@@ -10,7 +10,7 @@ Create an FM Web app from FileMaker fields, customize an event-registration, fee
 
 **Free and open source under Apache-2.0.** The extension collects no telemetry and requires no separate account. See the [SureForge FM Data API product page](https://sureforgetech.com/products/sureforge-fm-data-api/).
 
-Version **1.9.0** adds new related portal rows to Create Record on direct connections. It mostly improves safety: batch updates follow write rules, old saved addresses lose embedded credentials safely, and server responses and the source-checkout FM Web preview have tighter limits. Read the [upgrade notes](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/UPGRADE.md) for the new prompts and settings rules.
+Version **1.10.1** protects credentials when a saved connection is pointed at a new destination and makes AI record deletion preview-only. Use **FileMaker: Delete Record** to delete a record yourself. Version 1.10.0 added FM Web form starters, generated client session and script calls, and an easier Command Palette. Read the [upgrade notes](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/UPGRADE.md) for details.
 
 We have used it against one of our own FileMaker Servers and a built-in mock of the Data API, and we would love more people to try it on other server versions and setups and tell us what they find. See [Compatibility](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md), and [open an issue](https://github.com/SureForgeTech/sureforge-fm-data-api/issues) with anything you notice. FileMaker Cloud sign-in with a Claris ID is not supported yet, and Cloud has not been tried.
 
@@ -31,7 +31,7 @@ We have used it against one of our own FileMaker Servers and a built-in mock of 
 
 ## Product tour
 
-The screenshots use made-up data (names and `example.com` addresses).
+The screenshots show 1.10.0 with made-up data (names and `example.com` addresses). The Query Builder hero image and connection wizard animation do not show a version.
 
 ![The query builder on the Contacts layout: field pickers, a populated find request and a preview of the matching rows](docs/marketplace/query-builder-hero.png)
 

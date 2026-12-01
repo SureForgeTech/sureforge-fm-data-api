@@ -383,23 +383,39 @@ export async function run(ctx) {
       await s.setSetting('filemaker.session.maxAgeMinutes', 1);
       await s.setSetting('filemaker.session.refreshLeadSeconds', 30);
       await s.cmd('FileMaker: Disconnect').catch(() => {});
+      await mock.admin('/__admin/reset', {});
+      await createProfile(s, {
+        name: 'Renewal check', url: mock.baseUrl, database: 'Quality',
+        username: 'admin', password: 'adminpass1'
+      });
       await mock.admin('/__admin/expire', {});
-      await connectNow();
+      const beforePosts = (await mock.admin('/__admin/state')).sessionPosts;
+      await connectAction(s, 'Renewal check');
       await s.waitToast(/onnected to/i, { timeout: 25000 });
-      const wv = await openQueryBuilder(s, 'Customers');
+      const wv = await openQueryBuilder(s, 'Customers', 'Renewal check');
+      await wv.locator('#jsonTab').click();
+      await wv.locator('#findJson').fill('[{"CustomerID":"*"}]');
+      const beforeLog = await mock.log();
+      const finds = (log) => log.filter((entry) => entry.method === 'POST' && entry.path === '/layouts/Customers/_find').length;
+      const logouts = (log) => log.filter((entry) => entry.method === 'DELETE' && entry.path.startsWith('/sessions/')).length;
       for (let i = 0; i < 6; i += 1) {
         await wv.locator('#runButton').click();
         await s.page.waitForTimeout(8000);
       }
       const state = await mock.admin('/__admin/state');
+      const afterLog = await mock.log();
       await s.setSetting('filemaker.session.maxAgeMinutes', undefined);
+      await s.setSetting('filemaker.session.refreshLeadSeconds', undefined);
       await s.closeAllEditors();
-      const mine = state.liveSessions.filter((x) => x.user === 'tester' && x.db === 'Quality');
+      assert(finds(afterLog) >= finds(beforeLog) + 6, 'the six query actions did not reach the mock');
+      assert(state.sessionPosts >= beforePosts + 2, 'no proactive renewal was observed');
+      assert(logouts(afterLog) > logouts(beforeLog), 'the previous session was not retired');
+      const mine = state.liveSessions.filter((x) => x.user === 'admin' && x.db === 'Quality');
       if (mine.length > 1)
         throw new Error(
-          `${mine.length} live sessions for one profile after about 50 s of use with a 1-minute refresh (confirms N3): ages ${mine.map((x) => Math.round(x.ageMs / 1000) + 's').join(', ')}`
+          `${mine.length} live sessions for the renewal profile after about 50 s of use with a 1-minute refresh (confirms N3): ages ${mine.map((x) => Math.round(x.ageMs / 1000) + 's').join(', ')}`
         );
-      return `live sessions: ${mine.length}`;
+      return `query requests: ${finds(afterLog) - finds(beforeLog)}; renewals: ${state.sessionPosts - beforePosts - 1}; retirement requests: ${logouts(afterLog) - logouts(beforeLog)}; live sessions: ${mine.length}`;
     }
   );
   await s.setSetting('filemaker.requestTimeoutMs', undefined);

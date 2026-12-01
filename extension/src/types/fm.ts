@@ -15,6 +15,10 @@ export interface ConnectionProfile {
   serverUrl: string;
   database: string;
   authMode: AuthMode;
+  /** Rotated when this profile points at a different credential target. */
+  credentialScope?: string;
+  /** Earlier secret namespaces retained so removing the profile can clear late writes. */
+  retiredCredentialScopes?: string[];
   username?: string;
   apiBasePath?: string;
   apiVersionPath?: string;

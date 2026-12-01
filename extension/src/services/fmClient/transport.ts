@@ -48,6 +48,7 @@ export async function requestWithAuth<TResponse extends Record<string, unknown>>
   // than the shared timeout to answer must not end a run that asked for longer.
   checkCancellation(request.signal);
   const token = await client.ensureSessionToken(profile, { signal: request.signal, timeoutMs: remainingTimeout() }, authOptions);
+  client.assertProfileBinding?.(profile);
   // The deadline in force: the request's own when it asked for a usable one, the shared timeout
   // otherwise. The advice names it when it is not the shared one.
   const ownDeadline = hasOwnDeadline(request.timeoutMs);
@@ -131,6 +132,7 @@ export async function requestWithAuthRaw<TResponse extends Record<string, unknow
 
   checkCancellation(request.signal);
   const token = await client.ensureSessionToken(profile, { signal: request.signal, timeoutMs: remainingTimeout() });
+  client.assertProfileBinding?.(profile);
   const ownDeadline = hasOwnDeadline(request.timeoutMs);
 
   try {

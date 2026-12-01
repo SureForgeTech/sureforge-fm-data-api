@@ -91,7 +91,7 @@ describe('registerCoreCommands', () => {
         deletePassword: vi.fn(),
         setProxyApiKey: vi.fn(),
         deleteProxyApiKey: vi.fn(),
-        clearProfileSecrets: vi.fn(),
+        clearProfileSecretsForRetarget: vi.fn(),
         getPassword: vi.fn(),
         getProxyApiKey: vi.fn()
       } as never,
@@ -128,7 +128,7 @@ describe('registerCoreCommands', () => {
     registerCoreCommands(deps);
     const remove = vi.mocked(vscode.commands.registerCommand).mock.calls.find(([id]) => id === 'filemakerDataApiTools.removeConnectionProfile')![1];
     await remove({ profileId: 'p1' });
-    for (const [object, method] of [[deps.profileStore, 'removeProfile'], [deps.savedQueriesStore, 'removeQueriesForProfile'], [deps.secretStore, 'clearProfileSecrets'], [deps.fmClient, 'invalidateProfileCache']] as const) {
+    for (const [object, method] of [[deps.profileStore, 'removeProfile'], [deps.savedQueriesStore, 'removeQueriesForProfile'], [deps.secretStore, 'clearProfileSecretsForRetarget'], [deps.fmClient, 'invalidateProfileCache']] as const) {
       const fn = (object as Record<string, unknown>)[method];
       if (choice === 'Remove') expect(fn).toHaveBeenCalledWith('p1');
       else expect(fn).not.toHaveBeenCalled();
@@ -145,11 +145,26 @@ describe('registerCoreCommands', () => {
     const remove = vi.mocked(vscode.commands.registerCommand).mock.calls.find(([id]) => id === 'filemakerDataApiTools.removeConnectionProfile')![1];
     await remove({ profileId: 'p1' });
     const logout = (deps.fmClient as { deleteSession: ReturnType<typeof vi.fn> }).deleteSession;
-    const clear = (deps.secretStore as { clearProfileSecrets: ReturnType<typeof vi.fn> }).clearProfileSecrets;
+    const clear = (deps.secretStore as { clearProfileSecretsForRetarget: ReturnType<typeof vi.fn> }).clearProfileSecretsForRetarget;
     const removeProfile = (deps.profileStore as { removeProfile: ReturnType<typeof vi.fn> }).removeProfile;
     expect(logout).toHaveBeenCalledExactlyOnceWith(profile);
     expect(logout.mock.invocationCallOrder[0]).toBeLessThan(clear.mock.invocationCallOrder[0]!);
     expect(logout.mock.invocationCallOrder[0]).toBeLessThan(removeProfile.mock.invocationCallOrder[0]!);
+    expect(clear.mock.invocationCallOrder[0]).toBeLessThan(removeProfile.mock.invocationCallOrder[0]!);
+  });
+
+  it('clears retired secret scopes when removing a profile', async () => {
+    const deps = createMockDeps();
+    Object.assign(deps.profileStore, { getProfile: vi.fn().mockResolvedValue({
+      id: 'p1', name: 'Development', credentialScope: '11111111-1111-4111-8111-111111111111',
+      retiredCredentialScopes: ['', '22222222-2222-4222-8222-222222222222']
+    }) });
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Remove' as never);
+    registerCoreCommands(deps);
+    const remove = vi.mocked(vscode.commands.registerCommand).mock.calls.find(([id]) => id === 'filemakerDataApiTools.removeConnectionProfile')![1];
+    await remove({ profileId: 'p1' });
+    expect((deps.secretStore as { clearProfileSecretsForRetarget: ReturnType<typeof vi.fn> }).clearProfileSecretsForRetarget.mock.calls.map(([id]) => id))
+      .toEqual(['p1.11111111-1111-4111-8111-111111111111', 'p1', 'p1.22222222-2222-4222-8222-222222222222']);
   });
 
   it('warns once per remote HTTP profile per session on Connect, without blocking', async () => {

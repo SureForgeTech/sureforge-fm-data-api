@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ConnectionWizardPanel } from '../../../src/webviews/connectionWizard';
+import { credentialBinding } from '../../../src/utils/credentialBinding';
 
 /**
  * Which message of the Connection Wizard reaches which service, what the panel answers, and what
@@ -170,7 +171,7 @@ describe('Connection Wizard: message routing', () => {
           username: 'alice'
         })
       );
-      expect(panel.secretStore.setPassword).toHaveBeenCalledWith('p1', 'secret');
+      expect(panel.secretStore.setPassword).toHaveBeenCalledWith('p1', 'secret', credentialBinding(profile));
       expect(panel.secretStore.deleteProxyApiKey).toHaveBeenCalledWith('p1');
       expect(panel.posted).toContainEqual({ type: 'saveSuccess', message: 'Profile "Production" saved.' });
     });
@@ -189,7 +190,7 @@ describe('Connection Wizard: message routing', () => {
     it('saves a profile whose password carries a colon', async () => {
       await panel.send({ type: 'save', payload: { ...form, password: 'se:cret' } });
 
-      expect(panel.secretStore.setPassword).toHaveBeenCalledWith('p1', 'se:cret');
+      expect(panel.secretStore.setPassword).toHaveBeenCalledWith('p1', 'se:cret', credentialBinding(profile));
       expect(panel.posted).toContainEqual({ type: 'saveSuccess', message: 'Profile "Production" saved.' });
     });
 

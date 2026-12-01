@@ -1,7 +1,7 @@
 import { isRecordModifiedConflict } from '../../services/errors';
 import { redactString } from '../../utils/redact';
 import { assertUsableUrlName } from '../../utils/urlSegment';
-import { buildCreateConfirmation, buildDeleteConfirmation, buildEditConfirmation, buildScriptConfirmation, valueText } from '../aiConfirmations';
+import { buildCreateConfirmation, buildEditConfirmation, buildScriptConfirmation, valueText } from '../aiConfirmations';
 import { scrub } from '../aiScrub';
 import { AiToolError } from './errors';
 import { validateWriteFields } from './fields';
@@ -120,6 +120,11 @@ export async function createRecord(runtime: WriteToolRuntime, env: Env, input: O
 }
 
 export async function deleteRecord(runtime: WriteToolRuntime, env: Env, input: Obj): Promise<unknown> {
+  // The Data API's DELETE route has no modId condition. A read before DELETE cannot
+  // guarantee the record is still the version the user approved.
+  if (input.dryRun !== true) {
+    throw new AiToolError('AI deletion is unavailable because FileMaker cannot check the record version during delete. Use FileMaker: Delete Record to delete it yourself.');
+  }
   const layout = input.layout as string;
   const recordId = input.recordId as string;
   await runtime.useLayout(env, layout);
@@ -131,48 +136,7 @@ export async function deleteRecord(runtime: WriteToolRuntime, env: Env, input: O
   env.trace.recordIds = [recordId];
 
   const snapshot = shapeValues(record.fieldData ?? {}, env, fields.containers);
-  if (input.dryRun === true) {
-    return { dryRun: true, recordId, wouldDelete: snapshot };
-  }
-
-  const confirmation = buildDeleteConfirmation({
-    profile: env.profile,
-    layout,
-    recordId,
-    snapshot,
-    description: input.description as string | undefined
-  });
-  runtime.takeWriteSlot();
-  const confirmed = await runtime.dialog(env, confirmation);
-  env.control.signal?.throwIfAborted();
-  if (!confirmed) {
-    env.trace.confirmed = false;
-    env.trace.declined = true;
-    return { recordId, deleted: false, message: 'The user declined the deletion.' };
-  }
-  await runtime.recheck(env);
-
-  const typed = await runtime.deps.ui.input({
-    title: 'Delete record',
-    prompt: `Type the record id ${recordId} to delete it. This cannot be undone. Dismiss to cancel.`
-  });
-  env.control.signal?.throwIfAborted();
-  if (typed === undefined || typed.trim() !== recordId) {
-    env.trace.confirmed = false;
-    env.trace.declined = true;
-    return { recordId, deleted: false, message: 'The deletion was not confirmed.' };
-  }
-  env.trace.confirmed = true;
-  await runtime.recheck(env);
-
-  // The record may have changed while the user decided; delete only what they saw.
-  const fresh = await runtime.deps.client.getRecord(env.profile, layout, recordId, env.control);
-  if (String(fresh.modId) !== String(record.modId)) {
-    throw new AiToolError('The record changed while the deletion was being confirmed, so nothing was deleted. Read it again and retry.', 'error');
-  }
-
-  await runtime.deps.client.deleteRecord(env.profile, layout, recordId, env.control);
-  return { recordId, deleted: true };
+  return { dryRun: true, recordId, wouldDelete: snapshot };
 }
 
 export async function runScript(runtime: WriteToolRuntime, env: Env, input: Obj): Promise<unknown> {

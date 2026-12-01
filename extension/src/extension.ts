@@ -203,8 +203,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const secretFallbackMode = settingsService.getSecretsFallbackMode();
   const secretStore = new SecretStore(context.secrets, {
     fallbackMode: secretFallbackMode,
-    workspaceState:
-      secretFallbackMode === 'workspace-state' ? context.workspaceState : undefined,
+    workspaceState: context.workspaceState,
     machineId: vscode.env.machineId,
     logger,
     onFallbackEngaged: (mode, reason) => {

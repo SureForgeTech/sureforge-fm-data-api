@@ -24,6 +24,51 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
+- The generated TypeScript client can put a file into a container field: the upload carries the record version when you give one, and picks one repetition of a repeating field.
+
+### [FIX]
+
+- None.
+
+### [INTERNAL]
+
+- None.
+
+### [SECURITY]
+
+- None.
+
+## 1.10.1 (2026-11-30)
+
+### [BREAKING]
+
+- None.
+
+### [FEATURE]
+
+- None.
+
+### [FIX]
+
+- None.
+
+### [INTERNAL]
+
+- None.
+
+### [SECURITY]
+
+- Clear old credentials before a connection is retargeted, so a failed credential save cannot send them to the new server or proxy.
+- Limit the AI delete tool to a preview because the Data API cannot condition deletion on the record version approved by the user. Manual Delete Record remains available.
+
+## 1.10.0 (2026-11-30)
+
+### [BREAKING]
+
+- None.
+
+### [FEATURE]
+
 - The generated TypeScript client's calls can now run a FileMaker script alongside them and read its result, and it can run one on its own.
 
 - The generated TypeScript client can open and close its own session: sign in with the Data API's Basic account sign-in, and check the token when you need to.
@@ -110,6 +155,10 @@ PR title prefix matches the highest-tier label added:
 
 ### [INTERNAL]
 
+- Regenerated the nine Marketplace and user guide screenshots with 1.10.0 and invented data.
+
+- The repository moved to SureForgeTech/sureforge-fm-data-api, and documentation links point to the new site.
+
 - A desktop journey now covers the Command Palette's two sides: the everyday commands without the power-user setting, and the power-user commands with it.
 
 - Align the Marketplace overview with the product page and the current ABD Enterprises consulting offer.
@@ -145,6 +194,9 @@ PR title prefix matches the highest-tier label added:
 
 ### [SECURITY]
 
+- Changing a connection address clears old certificate exceptions and custom CA files. Saved credentials must be entered again when the gateway path, API path or database changes. Server addresses with query strings or fragments are refused, CA files are limited to 1 MB and cannot contain private keys, and pinned certificates with unreadable validity dates are refused unless explicitly accepted.
+- Container fields in FM Web show images and links only from the connection’s own server. High-scale export asks before replacing an existing JSONL file after changing the selected extension. Script failure logs omit parameters and server response details. Projects cannot select performance mode or raise your connection retry limit.
+
 - Certificate inspection now closes the discovery connection as soon as the certificate is read, cancelled, or times out. Connection diagnostics still verify trust in a separate handshake.
 
 - Strengthened the in-memory identifier used to recognize unchanged credentials after a rejected sign-in. The identifier now uses a randomly salted password derivation function.
@@ -154,29 +206,6 @@ PR title prefix matches the highest-tier label added:
 - Generated file replacement now refuses hard-linked targets, including aliases added during confirmation, so replacing an export cannot change another linked file.
 
 - Close four small gaps left from the security review: an edited server address now replaces a saved address that still carried a password (the old password is dropped, not kept on the old server); addresses in error notifications are shown as plain text that cannot be clicked; the FM Web preview checks the private session before Next's own development endpoints, hot reload included; and the preview installs with `npm ci` when the shipped template carries a lockfile.
-
-## 1.9.1 (2026-11-14)
-
-### [BREAKING]
-
-- None.
-
-### [FEATURE]
-
-- None.
-
-### [FIX]
-
-- None.
-
-### [INTERNAL]
-
-- The repository moved to SureForgeTech/sureforge-fm-data-api, and documentation links point to the new site.
-
-### [SECURITY]
-
-- Changing a connection address clears old certificate exceptions and custom CA files. Saved credentials must be entered again when the gateway path, API path or database changes. Server addresses with query strings or fragments are refused, CA files are limited to 1 MB and cannot contain private keys, and pinned certificates with unreadable validity dates are refused unless explicitly accepted.
-- Container fields in FM Web show images and links only from the connection’s own server. High-scale export asks before replacing an existing JSONL file after changing the selected extension. Script failure logs omit parameters and server response details. Projects cannot select performance mode or raise your connection retry limit.
 
 ## 1.9.0 (2026-11-13)
 

@@ -207,10 +207,10 @@ export const AI_TOOL_DEFINITIONS: readonly AiToolDefinition[] = [
   },
   {
     name: 'fm_delete_record',
-    displayName: 'Delete FileMaker Record',
+    displayName: 'Preview FileMaker Record for Deletion',
     modelDescription:
-      'Deletes ONE record. The user sees the first 10 fields of the record and must type its id to confirm; they may refuse. This cannot be undone.',
-    userDescription: 'Deletes one record after you type its id.',
+      'Preview only. Use dryRun to see one record; deletion is unavailable because the Data API cannot check the record version during delete. Ask the user to use FileMaker: Delete Record.',
+    userDescription: 'Previews one record; AI deletion is unavailable.',
     toolReferenceName: 'fmDeleteRecord',
     kind: 'write',
     inputSchema: {
