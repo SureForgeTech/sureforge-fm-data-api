@@ -42,6 +42,81 @@ export function dataApiConfig(environment: Readonly<Record<string, string | unde
 
 type Fetch = typeof fetch;
 
+const sessions = new Map<string, string>();
+
+/** Forget held sessions (the sign-in cache). Tests start from a signed-out client. */
+export function resetDataApiSessions(): void {
+  sessions.clear();
+}
+
+/** The Data API takes Basic only on the sign-in route; every other call spends the Bearer token. */
+async function openSession(config: DataApiConfig, fetchFn: Fetch, timeoutMs: number): Promise<string> {
+  const key = `${config.endpoint}|${config.database}|${config.username}`;
+  const held = sessions.get(key);
+  if (held) return held;
+  const response = await fetchFn(
+    `${config.endpoint}/databases/${encodeURIComponent(config.database)}/sessions`,
+    {
+      method: 'POST', cache: 'no-store', redirect: 'error',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Basic ${Buffer.from(`${config.username}:${config.password}`, 'utf8').toString('base64')}`
+      },
+      body: '{}',
+      signal: AbortSignal.timeout(timeoutMs)
+    }
+  );
+  if (!response.ok) throw statusFailure(response);
+  const text = await response.text();
+  const parsed: unknown = text.length <= 65536 ? JSON.parse(text) : undefined;
+  const token = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+    ? (parsed as { response?: { token?: unknown } }).response?.token : undefined;
+  if (typeof token !== 'string' || !token) throw new Error('FileMaker did not issue a session token.');
+  sessions.set(key, token);
+  return token;
+}
+
+function statusFailure(response: Response): Error & { status?: number; code?: string } {
+  const failure = new Error(`FileMaker answered HTTP ${response.status}.`) as Error & { status?: number; code?: string };
+  failure.status = response.status;
+  return failure;
+}
+
+/** The code in the body is what names a FileMaker refusal, whatever HTTP status carried it. */
+function messageCode(text: string): string | undefined {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    const messages = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as { messages?: unknown }).messages : undefined;
+    const code = Array.isArray(messages) ? (messages[0] as { code?: unknown } | undefined)?.code : undefined;
+    return typeof code === 'string' ? code : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function send(
+  config: DataApiConfig,
+  method: 'GET' | 'POST' | 'PATCH',
+  path: string,
+  body: unknown,
+  fetchFn: Fetch,
+  timeoutMs: number
+): Promise<Response> {
+  const token = await openSession(config, fetchFn, timeoutMs);
+  return fetchFn(`${config.endpoint}${path}`, {
+    method,
+    cache: 'no-store',
+    redirect: 'error',
+    headers: {
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      Authorization: `Bearer ${token}`
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    signal: AbortSignal.timeout(timeoutMs)
+  });
+}
+
 async function call(
   config: DataApiConfig,
   method: 'GET' | 'POST' | 'PATCH',
@@ -50,25 +125,24 @@ async function call(
   fetchFn: Fetch,
   timeoutMs: number
 ): Promise<Record<string, unknown> | undefined> {
-  const authorization = `Basic ${Buffer.from(`${config.username}:${config.password}`, 'utf8').toString('base64')}`;
-  const response = await fetchFn(`${config.endpoint}${path}`, {
-    method,
-    cache: 'no-store',
-    redirect: 'error',
-    headers: {
-      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-      Authorization: authorization
-    },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    signal: AbortSignal.timeout(timeoutMs)
-  });
+  // One retry on a rejected token: the session may simply have aged off the server.
+  const key = `${config.endpoint}|${config.database}|${config.username}`;
+  let response = await send(config, method, path, body, fetchFn, timeoutMs);
+  if (response.status === 401) {
+    sessions.delete(key);
+    response = await send(config, method, path, body, fetchFn, timeoutMs);
+  }
+  return read(response);
+}
+
+async function read(response: Response): Promise<Record<string, unknown> | undefined> {
   if (response.status === 401 || response.status === 404) return undefined;
+  const text = await response.text();
   if (!response.ok) {
-    const failure = new Error(`FileMaker answered HTTP ${response.status}.`);
-    (failure as { status?: number }).status = response.status;
+    const failure = statusFailure(response);
+    failure.code = messageCode(text);
     throw failure;
   }
-  const text = await response.text();
   const parsed: unknown = text.length <= 4 * 1024 * 1024 ? JSON.parse(text) : undefined;
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('FileMaker did not answer with Data API JSON.');
   const envelope = parsed as { response?: unknown; messages?: unknown };
@@ -140,28 +214,24 @@ export async function dataApiGetRecord(config: DataApiConfig, layout: string, re
 export async function dataApiEditRecord(config: DataApiConfig, layout: string, recordId: string,
   fieldData: Record<string, unknown>, modId: string, fetchFn: Fetch = fetch, timeoutMs = 30000):
   Promise<{ recordId: string; modId?: string } | 'conflict' | undefined> {
-  const authorization = `Basic ${Buffer.from(`${config.username}:${config.password}`, 'utf8').toString('base64')}`;
-  const response = await fetchFn(
-    `${config.endpoint}/databases/${encodeURIComponent(config.database)}/layouts/${encodeURIComponent(layout)}/records/${encodeURIComponent(recordId)}`,
-    {
-      method: 'PATCH', cache: 'no-store', redirect: 'error',
-      headers: { 'Content-Type': 'application/json', Authorization: authorization },
-      body: JSON.stringify({ fieldData, modId, dateformats: 2 }),
-      signal: AbortSignal.timeout(timeoutMs)
-    }
+  const response = await send(
+    config,
+    'PATCH',
+    `/databases/${encodeURIComponent(config.database)}/layouts/${encodeURIComponent(layout)}/records/${encodeURIComponent(recordId)}`,
+    { fieldData, modId, dateformats: 2 },
+    fetchFn,
+    timeoutMs
   );
-  // 306 is FileMaker's refusal to overwrite a record that changed since the version read.
-  if (response.status === 400) {
-    const text = await response.text();
-    if (text.includes('"code":"306"') || text.includes('"code": "306"')) return 'conflict';
-  }
+  const text = await response.text();
+  // 306 is FileMaker's refusal to overwrite a record that changed since the version read. It
+  // rides on whatever status the server chose; the code in the body is what names it.
+  if (messageCode(text) === '306') return 'conflict';
   if (response.status === 401 || response.status === 404) return undefined;
   if (!response.ok) {
-    const failure = new Error(`FileMaker answered HTTP ${response.status}.`);
-    (failure as { status?: number }).status = response.status;
+    const failure = statusFailure(response);
+    failure.code = messageCode(text);
     throw failure;
   }
-  const text = await response.text();
   const parsed: unknown = text.length <= 1024 * 1024 ? JSON.parse(text) : undefined;
   const envelope = (parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}) as { response?: unknown };
   const result = envelope.response && typeof envelope.response === 'object' ? envelope.response as Record<string, unknown> : {};

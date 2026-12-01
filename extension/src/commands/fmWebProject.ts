@@ -122,7 +122,9 @@ export function registerFmWebProjectCommands(
             // The guided deployment path for one supported server runtime: the generated app
             // plus the environment contract and a pre-flight report. The secrets themselves
             // are never written anywhere the repository or the browser bundle can read.
-            const destination = path.join(fmWebProjectService.getWorkspaceRoot() ?? '.', '.fmweb', 'generated', 'runtime-next');
+            // Beside the generated app, not inside it: regenerating the app must not delete the
+            // deployment contract the operator was handed.
+            const destination = path.join(fmWebProjectService.getWorkspaceRoot() ?? '.', '.fmweb', 'deploy');
             const source = await intakes.layoutForEdit(starter.id);
             const layout = source.valid
               ? layoutDefinitionSchema.parse(JSON.parse(await readFile(source.filePath, 'utf8')))
@@ -130,10 +132,16 @@ export function registerFmWebProjectCommands(
             await writeFile(path.join(destination, 'DEPLOY.md'), deployGuide(starter.id, layout?.fmLayoutName), { flag: 'w' });
             await writeFile(path.join(destination, '.env.example'), deployEnvExample(), { flag: 'w' });
             const ready = Boolean(layout?.fmLayoutName);
+            const sampleWording = /no filemaker record was created|invented|sample/i.test(
+              `${saved.definition.successMessage} ${saved.definition.title}`
+            );
             const message = `Publishing folder is ready in ${destination}. DEPLOY.md names the one supported runtime and the environment the host must set.`
               + (ready
                 ? ` The form writes to the FileMaker layout ${displayText(layout!.fmLayoutName!, Infinity)}.`
                 : ' Choose a FileMaker layout for the form before publishing: the deployment writes to it by name.')
+              + (sampleWording
+                ? ' The form still carries the sample wording: edit its title and success message before publishing, or visitors will read that no record was created.'
+                : '')
               + ' Secrets belong in the host\'s environment, never in files or the browser bundle.';
             if (ready) void vscode.window.showInformationMessage(message);
             else void vscode.window.showWarningMessage(message);
@@ -482,13 +490,16 @@ reads FileMaker through its own server-side account.
 ## Build and start
 
 \`\`\`sh
-npm ci
-npm run build
+npm install
+npx next build
 npm start
 \`\`\`
 
-The server listens on \`PORT\` (3000 by default). Put HTTPS in front of it - the app sends
-credentials and session cookies and must not be served over plain HTTP.
+The generated app has no lockfile yet: run \`npm install --package-lock-only\` once and keep
+the lockfile for reproducible deploys. The start script pins the server to \`127.0.0.1:3000\`:
+point your HTTPS proxy there - the app sends credentials and session cookies and must not be
+served over plain HTTP. To run it on another port, \`npx next start --hostname 127.0.0.1 --port
+<port>\` and adjust the proxy target.
 
 ## The host's environment
 
@@ -531,7 +542,8 @@ ${fmLayoutName
 function deployEnvExample(): string {
   return `# Copy these names into the host's environment and fill them in there. This file is an
 # example: real values must never be written to a file, the repository or the browser bundle.
-FMWEB_DATA_API_URL=https://fm.example.com/fmi/data/vLatest
+# The Data API root, e.g. https://fm.example.com/fmi/data/vLatest
+FMWEB_DATA_API_URL=
 FMWEB_DATA_DATABASE=
 FMWEB_DATA_USERNAME=
 FMWEB_DATA_PASSWORD=

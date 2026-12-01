@@ -1,11 +1,16 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   dataApiConfig,
+  resetDataApiSessions,
   dataApiCreateRecord,
   dataApiEditRecord,
   dataApiGetRecord,
   dataApiListRecords
 } from './filemaker-data-api';
+
+beforeEach(() => {
+  resetDataApiSessions();
+});
 
 const config = {
   endpoint: 'https://fm.example.invalid/fmi/data/vLatest',
@@ -14,15 +19,20 @@ const config = {
   password: 'pw'
 };
 
+/** Answers the sign-in with a token and everything else with the given data response. */
 function stubFetch(status: number, body: unknown, seen: Array<{ url: string; method: string; headers: Headers; body?: string }> = []) {
   return vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+    const target = String(url);
     seen.push({
-      url: String(url),
+      url: target,
       method: init?.method ?? 'GET',
       headers: new Headers(init?.headers as HeadersInit),
       ...(typeof init?.body === 'string' ? { body: init.body } : {})
     });
-    return new Response(JSON.stringify(body), { status });
+    const payload = target.endsWith('/sessions')
+      ? { response: { token: 'sess-1' }, messages: [{ code: '0', message: 'OK' }] }
+      : body;
+    return new Response(JSON.stringify(payload), { status: target.endsWith('/sessions') ? 200 : status });
   }) as unknown as typeof fetch;
 }
 
@@ -51,10 +61,14 @@ describe('the deployment data api adapter', () => {
     const created = await dataApiCreateRecord(config, ' Registrations ', { Name: 'Ada' }, fetchFn);
 
     expect(created).toEqual({ recordId: '42', modId: '1' });
-    expect(seen[0]!.url).toBe('https://fm.example.invalid/fmi/data/vLatest/databases/Events/layouts/%20Registrations%20/records');
+    // The Data API takes Basic only on sign-in; the write spends the Bearer token it returns.
+    expect(seen[0]!.url).toBe('https://fm.example.invalid/fmi/data/vLatest/databases/Events/sessions');
     expect(seen[0]!.method).toBe('POST');
     expect(seen[0]!.headers.get('Authorization')).toBe(`Basic ${Buffer.from('portal-writer:pw', 'utf8').toString('base64')}`);
-    expect(JSON.parse(seen[0]!.body!)).toEqual({ fieldData: { Name: 'Ada' }, dateformats: 2 });
+    expect(seen[1]!.url).toBe('https://fm.example.invalid/fmi/data/vLatest/databases/Events/layouts/%20Registrations%20/records');
+    expect(seen[1]!.method).toBe('POST');
+    expect(seen[1]!.headers.get('Authorization')).toBe('Bearer sess-1');
+    expect(JSON.parse(seen[1]!.body!)).toEqual({ fieldData: { Name: 'Ada' }, dateformats: 2 });
   });
 
   it('reads one record and a page, keeping the count that says there is more', async () => {
@@ -66,17 +80,20 @@ describe('the deployment data api adapter', () => {
 
     const one = await dataApiGetRecord(config, 'L', '1', fetchFn);
     expect(one).toEqual({ recordId: '1', modId: '2', fieldData: { Name: 'Ada' } });
-    expect(seen[0]!.url).toContain('/layouts/L/records/1');
+    expect(seen[1]!.url).toContain('/layouts/L/records/1');
 
     const page = await dataApiListRecords(config, 'L', 200, fetchFn);
     expect(page.foundCount).toBe(4312);
     expect(page.records).toHaveLength(1);
-    expect(seen[1]!.url).toContain('/layouts/L/records?_limit=200');
+    expect(seen[2]!.url).toContain('/layouts/L/records?_limit=200');
   });
 
   it('maps a version conflict and a refusal, and never follows a redirect', async () => {
+    // 306 names the refusal whatever HTTP status carried it: the body code is what says so.
     const conflict = stubFetch(400, { messages: [{ code: '306', message: 'Record has changed' }] });
     expect(await dataApiEditRecord(config, 'L', '1', { Name: 'G' }, '2', conflict)).toBe('conflict');
+    const conflictOn500 = stubFetch(500, { messages: [{ code: '306', message: 'Record has changed' }] });
+    expect(await dataApiEditRecord(config, 'L', '1', { Name: 'G' }, '2', conflictOn500)).toBe('conflict');
     const gone = stubFetch(404, {});
     expect(await dataApiEditRecord(config, 'L', '1', { Name: 'G' }, '2', gone)).toBeUndefined();
     const seen: Array<{ url: string; method: string; headers: Headers; body?: string }> = [];

@@ -3,6 +3,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { open } from 'node:fs/promises';
 import type { NextRequest } from 'next/server';
+import { dataApiConfig } from './filemaker-data-api';
 
 export const SESSION_COOKIE = 'fmweb_preview';
 const digest = (value: string) => createHash('sha256').update(value).digest();
@@ -11,12 +12,33 @@ const equal = (value: string | undefined, expected: string | undefined) =>
 
 /**
  * A deployed portal has no preview session and no loopback host: it is reached over HTTPS by
- * the people the form serves. The marker is the server-side Data API configuration - the
- * deployment's own least-privilege account - and without it nothing here changes: the private
- * preview keeps its host and session gates exactly as they were.
+ * the people the form serves. The marker is the server-side account being COMPLETE - the same
+ * test the adapters use - and without it nothing here changes: the private preview keeps its
+ * host and session gates exactly as they were. A half-configured account is not a deployment;
+ * the routes say so rather than falling back to invented data.
  */
 export function deployMode(): boolean {
-  return !process.env.FMWEB_PREVIEW_SESSION && Boolean(process.env.FMWEB_DATA_API_URL);
+  return !process.env.FMWEB_PREVIEW_SESSION && dataApiConfig(process.env) !== undefined;
+}
+
+/** True when the server-side account is named but incomplete: a deployment half-configured. */
+export function deployConfigIncomplete(): boolean {
+  const named = ['FMWEB_DATA_API_URL', 'FMWEB_DATA_DATABASE', 'FMWEB_DATA_USERNAME', 'FMWEB_DATA_PASSWORD']
+    .some((name) => Boolean(process.env[name]));
+  return !process.env.FMWEB_PREVIEW_SESSION && named && dataApiConfig(process.env) === undefined;
+}
+
+/** A post must come from the page it serves, over whatever scheme the deployment uses. */
+export function sameOrigin(request: NextRequest): boolean {
+  const origin = request.headers.get('origin') ?? '';
+  // The host header, or the request's own host when a caller (or a harness) omits it: both are
+  // the host the page was served from.
+  const host = request.headers.get('host') ?? new URL(request.url).host;
+  try {
+    return origin !== '' && new URL(origin).host === host;
+  } catch {
+    return false;
+  }
 }
 
 export function previewHostAllowed(request: NextRequest): boolean {

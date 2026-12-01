@@ -28,8 +28,8 @@ export function staffSessionAllowed(
 }
 
 /** Set the staff session on sign-in. HttpOnly and SameSite so page scripts never read it. */
-export function staffSessionCookie(secret: string): string {
-  return `${STAFF_COOKIE}=${secret}; Path=/; HttpOnly; SameSite=Lax; Max-Age=43200`;
+export function staffSessionCookie(secret: string, secure = false): string {
+  return `${STAFF_COOKIE}=${secret}; Path=/; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}; Max-Age=43200`;
 }
 
 export function clearStaffSessionCookie(): string {

@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as filesystem from 'fs/promises';
+import path from 'path';
 import { eventRegistrationExample } from '@fmweb/shared';
 import { registerFmWebProjectCommands } from '../../src/commands/fmWebProject';
 const create = vi.hoisted(() => vi.fn());
@@ -58,6 +59,7 @@ describe('Build a Portal guided entry', () => {
 
   it('prepares the publishing folder with the deployment guide and environment contract', async () => {
     pick('publish');
+    vi.mocked(load).mockResolvedValue({ definition: eventRegistrationExample().definition } as never);
     const layout = { ...eventRegistrationExample().layout, fmLayoutName: ' Registrations ' };
     vi.mocked(filesystem.readFile).mockResolvedValue(JSON.stringify(layout) as never);
     await handler()();
@@ -69,15 +71,22 @@ describe('Build a Portal guided entry', () => {
     );
     expect(vscode.commands.executeCommand).toHaveBeenCalledWith('filemakerDataApiTools.generateFmWebNextApp');
     const written = new Map(vi.mocked(filesystem.writeFile).mock.calls.map(([file, content]) => [String(file), String(content)]));
-    const guide = written.get('/workspace/.fmweb/generated/runtime-next/DEPLOY.md');
-    const envExample = written.get('/workspace/.fmweb/generated/runtime-next/.env.example');
+    const deployRoot = path.join('/workspace', '.fmweb', 'deploy');
+    const guide = written.get(path.join(deployRoot, 'DEPLOY.md'));
+    const envExample = written.get(path.join(deployRoot, '.env.example'));
     expect(guide).toContain('Node.js host');
-    expect(guide).toContain('npm run build');
+    expect(guide).toContain('npx next build');
+    expect(guide).toContain('npm install');
     expect(guide).toContain(' Registrations ');
     expect(envExample).toContain('FMWEB_DATA_API_URL');
     expect(envExample).toContain('FMWEB_STAFF_SECRET');
     // The secrets themselves are named, never written.
-    expect(String(guide) + String(envExample)).not.toMatch(/password is [^ ]|secret is [^ ]/);
+    // Every line of the contract file names a variable and nothing more: no value may be
+    // written beside an equals sign.
+    for (const line of String(envExample).split('\n')) {
+      if (line.trim() === '' || line.startsWith('#')) continue;
+      expect(line, line).toMatch(/^FMWEB_[A-Z_]+=$/);
+    }
     expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
       expect.stringContaining('The form writes to the FileMaker layout')
     );
@@ -85,6 +94,7 @@ describe('Build a Portal guided entry', () => {
 
   it('says a form without a FileMaker layout is not ready to publish', async () => {
     pick('publish');
+    vi.mocked(load).mockResolvedValue({ definition: eventRegistrationExample().definition } as never);
     const layout = { ...eventRegistrationExample().layout, fmLayoutName: undefined };
     vi.mocked(filesystem.readFile).mockResolvedValue(JSON.stringify(layout) as never);
     await handler()();

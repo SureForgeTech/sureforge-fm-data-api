@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createDeployIntakeAdapter,
   deployStaffEdit,
@@ -6,6 +6,7 @@ import {
   deployStaffList,
   type DeployField
 } from './filemaker-deploy';
+import { resetDataApiSessions } from './filemaker-data-api';
 
 const config = {
   endpoint: 'https://fm.example.invalid/fmi/data/vLatest',
@@ -15,12 +16,21 @@ const config = {
 };
 const fields: DeployField[] = [{ fmFieldName: ' Full Name ' }, { fmFieldName: 'Email Address' }];
 
+/** Answers the sign-in with a token and everything else with the given data response. */
 function stubFetch(status: number, body: unknown, seen: Array<{ url: string; body?: string }> = []) {
   return vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
-    seen.push({ url: String(url), ...(typeof init?.body === 'string' ? { body: init.body } : {}) });
-    return new Response(JSON.stringify(body), { status });
+    const target = String(url);
+    seen.push({ url: target, ...(typeof init?.body === 'string' ? { body: init.body } : {}) });
+    const payload = target.endsWith('/sessions')
+      ? { response: { token: 'sess-1' }, messages: [{ code: '0', message: 'OK' }] }
+      : body;
+    return new Response(JSON.stringify(payload), { status: target.endsWith('/sessions') ? 200 : status });
   }) as unknown as typeof fetch;
 }
+
+beforeEach(() => {
+  resetDataApiSessions();
+});
 const envelope = (response: unknown) => ({ response, messages: [{ code: '0', message: 'OK' }] });
 
 describe('the deployment handoff', () => {
@@ -31,7 +41,11 @@ describe('the deployment handoff', () => {
     const result = await adapter.createRecord({ ' Full Name ': 'Ada' });
 
     expect(result).toEqual({ status: 'accepted', receipt: 'fm-42' });
-    expect((fetchFn as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(1);
+    // The sign-in precedes the write; the write itself is the call that carries the field data.
+    const calls = (fetchFn as ReturnType<typeof vi.fn>).mock.calls as Array<[string, RequestInit?]>;
+    expect(calls).toHaveLength(2);
+    expect(calls[1]![0]).toContain('/layouts/%20Registrations%20/records');
+    expect(JSON.parse(String(calls[1]![1]!.body))).toEqual({ fieldData: { ' Full Name ': 'Ada' }, dateformats: 2 });
   });
 
   it('shapes reads by the form fields and says when the list is capped', async () => {

@@ -4,7 +4,7 @@ import { createSyntheticIntakeAdapter, IntakeSubmissionService, type IntakeOutco
 import { submitFileMakerRegistration } from '../../../../lib/filemaker-intake-adapter';
 import { dataApiConfig } from '../../../../lib/filemaker-data-api';
 import { createDeployIntakeAdapter } from '../../../../lib/filemaker-deploy';
-import { previewHostAllowed, previewSessionAllowed } from '../../../../lib/preview-security';
+import { deployConfigIncomplete, previewHostAllowed, previewSessionAllowed, sameOrigin } from '../../../../lib/preview-security';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -12,9 +12,13 @@ const services = new Map<string, IntakeSubmissionService>();
 const reply = (value: object, status: number) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } });
 
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }): Promise<Response> {
+  if (deployConfigIncomplete()) {
+    // A half-configured deployment must fail loudly: inventing data would be a lie.
+    return reply({ error: 'The deployment account is incomplete. Set every FMWEB_DATA_ name on the host.' }, 503);
+  }
   if (!previewHostAllowed(request)) return reply({ error: 'Preview Host is not allowed.' }, 403);
   if (!previewSessionAllowed(request)) return reply({ error: 'Preview session is required.' }, 401);
-  if (request.headers.get('origin') !== `http://${request.headers.get('host')}`) return reply({ error: 'Origin is not allowed.' }, 403);
+  if (!sameOrigin(request)) return reply({ error: 'Origin is not allowed.' }, 403);
   const { id } = await context.params;
   const example = await previewIntakes.load(id);
   if (!example) return reply({ error: 'Unknown or invalid form.' }, 404);

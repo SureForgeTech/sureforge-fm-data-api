@@ -80,6 +80,39 @@ describe('the staff review endpoint', () => {
     expect(conflict.status).toBe(409);
   });
 
+  it('says the deployment account is incomplete rather than inventing data', async () => {
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+    const cookie = { cookie: `fmweb_staff=${secret}` };
+
+    const response = await POST(request({ action: 'list' }, cookie), context());
+
+    // Half an account is not a deployment: the screens say so instead of showing invented rows.
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ error: expect.stringContaining('incomplete') });
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+  });
+
+  it('marks the staff cookie Secure when the portal is deployed', async () => {
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+    vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+
+    const response = await POST(request({ action: 'signIn', password: secret }), context());
+
+    // The guide serves the deployment over HTTPS; the cookie may not travel over plain HTTP.
+    expect(response.headers.get('set-cookie')).toContain('Secure');
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+  });
+
   it('reviews through the deployment adapter when the host configures its own account', async () => {
     // With the server-side account set, the deployed portal works with VS Code closed: the
     // screens go to the Data API adapter, not to the extension bridge.

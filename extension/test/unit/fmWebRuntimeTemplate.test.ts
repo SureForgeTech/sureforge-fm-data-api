@@ -536,6 +536,9 @@ describe('FM Web runtime template', () => {
     expect(marked.length).toBeGreaterThan(0);
     for (const file of marked) {
       expect(SHIPPED_MARKED_HASHES[file], `${file}: ADD it to SHIPPED_MARKED_HASHES with its hash`).toBeTruthy();
+      // Without the managed entry the generator skips the file silently - no refresh, no
+      // warning - so both registries have to name it.
+      expect(MANAGED_TEMPLATE_FILES[file], `${file}: ADD it to MANAGED_TEMPLATE_FILES`).toBeTruthy();
     }
   });
 
