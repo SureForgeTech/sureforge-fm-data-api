@@ -1,0 +1,152 @@
+// fmweb-managed: runtime template v11. Preview session security; keep this file identical to the shipped template.
+import type { IntakeField } from '@fmweb/shared';
+
+export interface StaffRecord {
+  recordId: string;
+  modId?: string;
+  values: Record<string, string>;
+}
+
+const MAX_REPLY_BYTES = 262144;
+
+export type StaffHandoffResult =
+  | { status: 'ok'; records: StaffRecord[] }
+  | { status: 'ok'; record: StaffRecord }
+  | { status: 'ok'; modId?: string }
+  | { status: 'invalid'; errors: Array<{ fieldId?: string; message: string }> }
+  | { status: 'conflict' }
+  | { status: 'rejected' }
+  | { status: 'uncertain' };
+
+/**
+ * Server-only handoff for the staff review screens. The extension binds the approved
+ * profile, layout and mapped fields, and answers with values shaped by those fields only;
+ * the browser sees neither the bridge token nor any field the form does not map.
+ */
+async function handoff(
+  route: 'staffList' | 'staffGetRecord' | 'staffEditRecord',
+  payload: Record<string, unknown>,
+  fetchFn: typeof fetch = fetch,
+  environment: Readonly<Record<string, string | undefined>> = process.env
+): Promise<StaffHandoffResult> {
+  let endpoint: URL;
+  try {
+    endpoint = new URL(environment.FMWEB_BRIDGE_URL ?? '');
+    if (endpoint.protocol !== 'http:' || endpoint.hostname !== '127.0.0.1' || !endpoint.port
+      || endpoint.username || endpoint.password || endpoint.search || endpoint.hash || endpoint.pathname !== '/fm') {
+      return { status: 'rejected' };
+    }
+    // The bridge route is a protocol constant shared with the extension's bridge server.
+    endpoint.pathname += `/${route}`;
+  } catch {
+    return { status: 'rejected' };
+  }
+  const token = environment.FMWEB_BRIDGE_TOKEN;
+  if (!token || token.length > 4096) return { status: 'rejected' };
+  try {
+    const response = await fetchFn(endpoint.toString(), {
+      method: 'POST', cache: 'no-store', redirect: 'error',
+      headers: { 'Content-Type': 'application/json', 'Origin': 'http://127.0.0.1:3000', 'X-FM-Bridge-Token': token },
+      body: JSON.stringify(payload), signal: AbortSignal.timeout(30000)
+    });
+    // These bridge refusals precede dispatch. Never expose its body or retry an uncertain write.
+    if ([400, 401, 403, 404, 413, 415, 429].includes(response.status)) return { status: 'rejected' };
+    if (response.status !== 200) return { status: 'uncertain' };
+    const body = await boundedReply(response);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return { status: 'uncertain' };
+    const result = body as Record<string, unknown>;
+    if (result.status === 'invalid') {
+      return { status: 'invalid', errors: Array.isArray(result.errors) ? result.errors as Array<{ fieldId?: string; message: string }> : [] };
+    }
+    if (result.status === 'conflict') return { status: 'conflict' };
+    if (result.status === 'rejected') return { status: 'rejected' };
+    if (result.status === 'uncertain') return { status: 'uncertain' };
+    if (result.status === 'ok') return { status: 'ok', ...pick(result) } as StaffHandoffResult;
+  } catch {
+    /* A timeout or malformed reply cannot establish whether FileMaker committed a write. */
+  }
+  return { status: 'uncertain' };
+}
+
+function pick(result: Record<string, unknown>): Record<string, unknown> {
+  if (Array.isArray(result.records)) return { records: sanitizeRecords(result.records) };
+  if (result.record && typeof result.record === 'object') return { record: sanitizeRecord(result.record) };
+  return typeof result.modId === 'string' ? { modId: result.modId } : {};
+}
+
+/** Keep only the shape the staff screens render: ids, the version and text values. */
+function sanitizeRecords(records: unknown[]): StaffRecord[] {
+  const out: StaffRecord[] = [];
+  for (const entry of records.slice(0, 500)) {
+    const record = sanitizeRecord(entry);
+    if (record) out.push(record);
+  }
+  return out;
+}
+
+function sanitizeRecord(entry: unknown): StaffRecord | undefined {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return undefined;
+  const value = entry as Record<string, unknown>;
+  if (typeof value.recordId !== 'string' || !/^\d{1,80}$/.test(value.recordId)) return undefined;
+  const values: Record<string, string> = {};
+  const raw = value.values && typeof value.values === 'object' && !Array.isArray(value.values)
+    ? value.values as Record<string, unknown> : {};
+  for (const [name, item] of Object.entries(raw)) {
+    if (typeof item === 'string' && item.length <= 8192) values[name] = item;
+    else if (typeof item === 'number' && Number.isFinite(item)) values[name] = String(item);
+  }
+  return {
+    recordId: value.recordId,
+    ...(typeof value.modId === 'string' && /^\d{1,80}$/.test(value.modId) ? { modId: value.modId } : {}),
+    values
+  };
+}
+
+async function boundedReply(response: Response): Promise<unknown> {
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error('No reply.');
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      length += value.byteLength;
+      if (length > MAX_REPLY_BYTES) throw new Error('Reply too large.');
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(length);
+    let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as unknown;
+  } finally {
+    await reader.cancel().catch(() => undefined);
+  }
+}
+
+export function staffList(intakeId: string, fetchFn?: typeof fetch, environment?: Readonly<Record<string, string | undefined>>): Promise<StaffHandoffResult> {
+  return handoff('staffList', { intakeId }, fetchFn, environment);
+}
+
+export function staffGetRecord(intakeId: string, recordId: string, fetchFn?: typeof fetch, environment?: Readonly<Record<string, string | undefined>>): Promise<StaffHandoffResult> {
+  return handoff('staffGetRecord', { intakeId, recordId }, fetchFn, environment);
+}
+
+export function staffEditRecord(intakeId: string, recordId: string, modId: string, values: unknown,
+  fetchFn?: typeof fetch, environment?: Readonly<Record<string, string | undefined>>): Promise<StaffHandoffResult> {
+  return handoff('staffEditRecord', { intakeId, recordId, modId, values }, fetchFn, environment);
+}
+
+/** The header row of a staff CSV: the form's own labels over its mapped fields. */
+export function staffCsvHeader(fields: ReadonlyArray<Pick<IntakeField, 'label'>>): string {
+  return ['Record ID', ...fields.map((field) => field.label)].map(csvCell).join(',');
+}
+
+/** One CSV row per record, in the form's field order. */
+export function staffCsvRow(fields: ReadonlyArray<Pick<IntakeField, 'fmFieldName'>>, record: StaffRecord): string {
+  return [record.recordId, ...fields.map((field) => record.values[field.fmFieldName] ?? '')].map(csvCell).join(',');
+}
+
+function csvCell(value: string): string {
+  return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+}

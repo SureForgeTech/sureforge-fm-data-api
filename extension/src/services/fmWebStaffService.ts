@@ -1,0 +1,136 @@
+import { intakeLayout, validateIntakeSubmission, type IntakeDefinition, type LayoutDefinition } from '@fmweb/shared';
+import type { ConnectionProfile } from '../types/fm';
+import type { FMClient } from './fmClient';
+
+interface StaffTarget {
+  definition: IntakeDefinition;
+  layout: LayoutDefinition;
+  profile: ConnectionProfile;
+  /** Rechecks current workspace, session and connection identity. */
+  assertAllowed(): Promise<void>;
+  /** Rechecks the record-write policy before an edit is dispatched. */
+  assertEditAllowed(): Promise<void>;
+  listRecords: Pick<FMClient, 'listRecords'>['listRecords'];
+  getRecord: Pick<FMClient, 'getRecord'>['getRecord'];
+  editRecord: Pick<FMClient, 'editRecord'>['editRecord'];
+}
+
+export type StaffRequest = { route: 'staffList'; payload: unknown }
+  | { route: 'staffGetRecord'; payload: unknown }
+  | { route: 'staffEditRecord'; payload: unknown };
+
+const MAX_LIST = 200;
+
+/**
+ * The staff review side of a portal: read the submissions a form created and edit the fields
+ * that form maps, on the layout and connection the extension approved. Every answer is shaped
+ * by the form's own field list, so a staff response never carries a field the form does not
+ * map, and every edit goes through the same validation as the public form.
+ */
+export class FmWebStaffService {
+  private readonly target: StaffTarget;
+  private readonly fieldNames: string[];
+
+  constructor(target: StaffTarget) {
+    this.target = {
+      ...target,
+      definition: structuredClone(target.definition),
+      layout: structuredClone(target.layout),
+      profile: structuredClone(target.profile)
+    };
+    if (!this.target.layout.fmLayoutName) throw new Error('A FileMaker layout is required for staff review.');
+    intakeLayout(this.target.definition, this.target.layout);
+    this.fieldNames = this.target.definition.fields.map((field) => field.fmFieldName);
+  }
+
+  public async handle(request: StaffRequest): Promise<Record<string, unknown>> {
+    if (request.route === 'staffList') return this.list();
+    if (request.route === 'staffGetRecord') return this.get(request.payload);
+    return this.edit(request.payload);
+  }
+
+  private async list(): Promise<Record<string, unknown>> {
+    try { await this.target.assertAllowed(); } catch { return { status: 'rejected' }; }
+    try {
+      const result = await this.target.listRecords(this.target.profile, this.target.layout.fmLayoutName!, { limit: MAX_LIST });
+      const records = (result.data ?? []).slice(0, MAX_LIST).map((record) => this.shape(record)).filter((record) => record !== undefined);
+      return { status: 'ok', records };
+    } catch {
+      return { status: 'uncertain' };
+    }
+  }
+
+  private async get(payload: unknown): Promise<Record<string, unknown>> {
+    const recordId = readRecordId(payload);
+    if (!recordId) return { status: 'invalid', errors: [{ message: 'A record id is required.' }] };
+    try { await this.target.assertAllowed(); } catch { return { status: 'rejected' }; }
+    try {
+      const record = await this.target.getRecord(this.target.profile, this.target.layout.fmLayoutName!, recordId);
+      const shaped = this.shape(record);
+      return shaped ? { status: 'ok', record: shaped } : { status: 'invalid', errors: [{ message: 'The record has no readable fields.' }] };
+    } catch {
+      return { status: 'uncertain' };
+    }
+  }
+
+  private async edit(payload: unknown): Promise<Record<string, unknown>> {
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return { status: 'invalid', errors: [] };
+    const value = payload as Record<string, unknown>;
+    const recordId = readRecordId(value);
+    const modId = typeof value.modId === 'string' && /^\d{1,80}$/.test(value.modId) ? value.modId : undefined;
+    if (!recordId || !modId) return { status: 'invalid', errors: [{ message: 'A record id and its version are required.' }] };
+    if (Object.keys(value).some((key) => !['intakeId', 'recordId', 'modId', 'values'].includes(key))) {
+      return { status: 'invalid', errors: [] };
+    }
+    if (typeof value.intakeId === 'string' && value.intakeId !== this.target.definition.id) {
+      return { status: 'invalid', errors: [] };
+    }
+    // The same validation the public form runs: only the form's own inputs, its own rules.
+    const checked = validateIntakeSubmission(this.target.definition, value.values);
+    if (!checked.valid) return { status: 'invalid', errors: checked.errors };
+    try { await this.target.assertAllowed(); await this.target.assertEditAllowed(); } catch { return { status: 'rejected' }; }
+    try {
+      const result = await this.target.editRecord(
+        this.target.profile,
+        this.target.layout.fmLayoutName!,
+        recordId,
+        checked.fieldData,
+        undefined,
+        { modId }
+      );
+      return { status: 'ok', ...(typeof result?.modId === 'string' ? { modId: result.modId } : {}) };
+    } catch (error) {
+      const code = (error as { code?: unknown }).code;
+      // 306 is FileMaker's refusal to overwrite a record that changed since the version read;
+      // the write was not made, so this is a conflict to show, not an uncertain outcome.
+      if (String(code) === '306') return { status: 'conflict' };
+      // Validation refusals leave the record unchanged; anything else cannot be undone here.
+      if (['201', '500', '502', '504', '506', '509'].includes(String(code))) {
+        return { status: 'invalid', errors: [{ message: 'FileMaker refused the value; check the field rules.' }] };
+      }
+      return { status: 'uncertain' };
+    }
+  }
+
+  /** One record as the staff screens render it: the form's mapped fields only, as text. */
+  private shape(record: { recordId?: string; modId?: string; fieldData?: Record<string, unknown> }): { recordId: string; modId?: string; values: Record<string, string> } | undefined {
+    if (!record || typeof record.recordId !== 'string' || !/^\d{1,80}$/.test(record.recordId)) return undefined;
+    const values: Record<string, string> = Object.create(null) as Record<string, string>;
+    for (const name of this.fieldNames) {
+      const item = record.fieldData?.[name];
+      if (typeof item === 'string') values[name] = item.slice(0, 8192);
+      else if (typeof item === 'number' && Number.isFinite(item)) values[name] = String(item);
+    }
+    return {
+      recordId: record.recordId,
+      ...(typeof record.modId === 'string' && /^\d{1,80}$/.test(record.modId) ? { modId: record.modId } : {}),
+      values
+    };
+  }
+}
+
+function readRecordId(payload: unknown): string | undefined {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return undefined;
+  const value = (payload as Record<string, unknown>).recordId;
+  return typeof value === 'string' && /^\d{1,80}$/.test(value) ? value : undefined;
+}

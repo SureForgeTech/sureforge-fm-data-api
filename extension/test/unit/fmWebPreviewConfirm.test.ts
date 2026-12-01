@@ -39,6 +39,7 @@ function start() {
 
   const bridge = {
     setRegistrationHandler: vi.fn(),
+    setStaffHandler: vi.fn(),
     ensureStarted: vi.fn(async () => ({ baseUrl: 'http://127.0.0.1:1234' })),
     getSessionToken: () => 'session-token',
     stop: vi.fn(async () => undefined)
@@ -47,7 +48,7 @@ function start() {
   registerFmWebProjectCommands({
     context: { globalStorageUri: { fsPath: '/tmp/registration-command-test-storage' } } as never,
     profileStore: { getActiveProfileId: () => 'p1', getProfile: async () => ({ id: 'p1', name: 'Registration QA', database: 'Events', authMode: 'direct', serverUrl: 'https://fm.example.com/fmi' }) } as never,
-    fmClient: { createRecord: vi.fn(), getLayoutMetadata: async () => ({ fieldMetaData: eventRegistrationExample().definition.fields.map((field) => ({ name: field.fmFieldName, type: 'normal', result: 'text' })) }) } as never,
+    fmClient: { createRecord: vi.fn(), listRecords: vi.fn(), getRecord: vi.fn(), editRecord: vi.fn(), getLayoutMetadata: async () => ({ fieldMetaData: eventRegistrationExample().definition.fields.map((field) => ({ name: field.fmFieldName, type: 'normal', result: 'text' })) }) } as never,
     schemaService: {} as never,
     fmWebProjectService: { getWorkspaceRoot: () => '/workspace', readProjectConfig: async () => ({ activeProfileId: 'p1' }) } as never,
     fmWebRuntimeGenerator: generator as never,
@@ -166,13 +167,14 @@ describe('FM Web preview', () => {
     const prompt = String(vi.mocked(vscode.window.showWarningMessage).mock.calls[0]?.[0]);expect(prompt).toContain('Registration QA');expect(prompt).toContain('Events');expect(prompt).toContain(' Registrations ');
     expect(prompt).toContain('fm.example.com');for (const field of app.definition.fields) expect(prompt).toContain(field.fmFieldName);
     expect(bridge.setRegistrationHandler).toHaveBeenCalledOnce();
+    expect(bridge.setStaffHandler).toHaveBeenCalledOnce();
     expect(processStart).toHaveBeenCalledWith(expect.any(Map), expect.any(Map), 'http://127.0.0.1:1234', 'session-token', 'https://fm.example.com/fmi', intakes, layouts, 'event-registration', 'filemaker');
   });
   it('does not enable FileMaker writes if the confirmation is declined', async () => {
     const app = eventRegistrationExample();portalSnapshot.mockResolvedValueOnce({ intakes: new Map([['event-registration.intake.json', Buffer.from(JSON.stringify(app.definition))]]), layouts: new Map([[`${app.layout.id}.layout.json`, Buffer.from(JSON.stringify(app.layout))]]) });
     vi.mocked(vscode.window.showWarningMessage).mockResolvedValue(undefined);const { run, bridge } = start();
     await run({ intakeId: 'event-registration', registrationMode: 'filemaker' });
-    expect(bridge.setRegistrationHandler).not.toHaveBeenCalled();expect(processStart).not.toHaveBeenCalled();
+    expect(bridge.setRegistrationHandler).not.toHaveBeenCalled();expect(bridge.setStaffHandler).not.toHaveBeenCalled();expect(processStart).not.toHaveBeenCalled();
   });
   it('passes the explicitly selected saved intake as the eighth private preview argument', async () => {
     const intakes = new Map([['event-registration.intake.json', Buffer.from('{"id":"event-registration"}')]]);

@@ -1,5 +1,6 @@
 import { intakeDefinitionSchema, intakeStarters, layoutDefinitionSchema, stableRecordStringify } from '@fmweb/shared';
 import { FmWebRegistrationService } from '../services/fmWebRegistrationService';
+import { FmWebStaffService } from '../services/fmWebStaffService';
 import { designerLayoutMetadata } from '../fmweb/fieldMetadata';
 import { writableAppFields } from '../services/fmWebAppModel';
 import { bridgeRouteRefusal } from '../utils/bridgePolicy';
@@ -393,17 +394,30 @@ export function registerFmWebProjectCommands(
         if (!token) throw new Error('Bridge session is not ready.');
         if (registration && profile) {
           const binding = stableRecordStringify(profile as unknown as Record<string, unknown>);
+          // One gate for every bound app service: the approved connection, workspace, session
+          // and, for writes, the record policy must all still hold when a request is served.
+          const assertBinding = async (refusal: string | undefined): Promise<void> => {
+            const currentProject = await fmWebProjectService.readProjectConfig();
+            const currentProfile = await profileStore.getProfile(profile.id);
+            if (!vscode.workspace.isTrusted || fmWebProjectService.getWorkspaceRoot() !== workspaceRoot || fmBridgeServer.getSessionToken() !== token
+              || (currentProject?.activeProfileId ?? profileStore.getActiveProfileId()) !== profile.id || !currentProfile
+              || stableRecordStringify(currentProfile as unknown as Record<string, unknown>) !== binding || refusal) throw new Error('The approved connection, workspace, session or write policy changed. Start Save to FileMaker again.');
+          };
           const service = new FmWebRegistrationService({ ...registration, profile, ledgerRoot: path.join(context.globalStorageUri.fsPath, 'registration-receipts'),
             createRecord: fmClient.createRecord.bind(fmClient),
-            assertAllowed: async () => {
-              const currentProject = await fmWebProjectService.readProjectConfig();
-              const currentProfile = await profileStore.getProfile(profile.id);
-              const refusal = bridgeRouteRefusal('/submitRegistration', vscode.workspace.getConfiguration('filemaker'), roleGuard);
-              if (!vscode.workspace.isTrusted || fmWebProjectService.getWorkspaceRoot() !== workspaceRoot || fmBridgeServer.getSessionToken() !== token
-                || (currentProject?.activeProfileId ?? profileStore.getActiveProfileId()) !== profile.id || !currentProfile
-                || stableRecordStringify(currentProfile as unknown as Record<string, unknown>) !== binding || refusal) throw new Error('The approved connection, workspace, session or write policy changed. Start Save to FileMaker again.');
-            } });
+            assertAllowed: async () => assertBinding(bridgeRouteRefusal('/submitRegistration', vscode.workspace.getConfiguration('filemaker'), roleGuard)) });
           fmBridgeServer.setRegistrationHandler((payload) => service.submit(payload));
+          // The staff review screens answer only over the same binding, and only over the
+          // fields the form maps: the app cannot reach another connection or another field.
+          const staffService = new FmWebStaffService({
+            ...registration, profile,
+            listRecords: fmClient.listRecords.bind(fmClient),
+            getRecord: fmClient.getRecord.bind(fmClient),
+            editRecord: fmClient.editRecord.bind(fmClient),
+            assertAllowed: async () => assertBinding(undefined),
+            assertEditAllowed: async () => assertBinding(bridgeRouteRefusal('/editRecord', vscode.workspace.getConfiguration('filemaker'), roleGuard))
+          });
+          fmBridgeServer.setStaffHandler((route, payload) => staffService.handle({ route, payload }));
         }
         preview = new FmWebPreviewProcess();
         const intakeId = arg && typeof arg === 'object' && 'intakeId' in arg ? arg.intakeId : undefined;
@@ -416,6 +430,7 @@ export function registerFmWebProjectCommands(
           `FM Web preview is ready in your browser. Restarting it invalidates the previous launch and session.`
           + (preview.launchLinkPath
             ? ` If no browser opened, the private link is in ${preview.launchLinkPath}. It works once, within two minutes of the preview starting.`
+          + (preview.staffCredentialPath ? ` Staff sign-in for the review screens is in ${preview.staffCredentialPath}.` : '')
             : '')
         );
       } catch (error) {

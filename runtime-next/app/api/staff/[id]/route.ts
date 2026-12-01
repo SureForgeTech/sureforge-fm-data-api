@@ -1,0 +1,113 @@
+// fmweb-managed: runtime template v11. Preview session security; keep this file identical to the shipped template.
+import type { NextRequest } from 'next/server';
+import { previewIntakes } from '../../../../lib/intake-registry';
+import { previewHostAllowed, previewSessionAllowed } from '../../../../lib/preview-security';
+import { clearStaffSessionCookie, staffSessionAllowed, staffSessionCookie } from '../../../../lib/staff-session';
+import {
+  staffCsvHeader,
+  staffCsvRow,
+  staffEditRecord,
+  staffGetRecord,
+  staffList,
+  type StaffHandoffResult
+} from '../../../../lib/filemaker-staff-adapter';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+const reply = (value: object, status: number, headers: Record<string, string> = {}) =>
+  Response.json(value, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
+
+/** The staff screens are the second gate: the preview session gets you in, this gets you reviewed. */
+function gate(request: NextRequest, post: boolean): Response | undefined {
+  if (!previewHostAllowed(request)) return reply({ error: 'Preview Host is not allowed.' }, 403);
+  if (!previewSessionAllowed(request)) return reply({ error: 'Preview session is required.' }, 401);
+  // A state-changing POST must come from the page; a same-origin download link carries no
+  // Origin header at all, so the GET export trusts its two cookies and the Host check above.
+  if (post && request.headers.get('origin') !== `http://${request.headers.get('host')}`) return reply({ error: 'Origin is not allowed.' }, 403);
+  return undefined;
+}
+
+export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }): Promise<Response> {
+  const refused = gate(request, true);
+  if (refused) return refused;
+  const { id } = await context.params;
+  const example = await previewIntakes.load(id);
+  if (!example) return reply({ error: 'Unknown or invalid form.' }, 404);
+  if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') return reply({ error: 'Use a JSON request.' }, 415);
+  let body = '';
+  const reader = request.body?.getReader();
+  try {
+    if (reader) {
+      const decoder = new TextDecoder('utf-8', { fatal: true });
+      let length = 0;
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        length += value.byteLength;
+        if (length > 131072) { await reader.cancel().catch(() => undefined); return reply({ error: 'Request is too large.' }, 413); }
+        body += decoder.decode(value, { stream: true });
+      }
+      body += decoder.decode();
+    }
+    const input: unknown = JSON.parse(body);
+    if (!input || typeof input !== 'object' || Array.isArray(input)) return reply({ error: 'Invalid request.' }, 400);
+    const payload = input as Record<string, unknown>;
+    const secret = process.env.FMWEB_STAFF_SECRET;
+    if (!secret) return reply({ error: 'Staff review is not enabled for this preview.' }, 503);
+
+    if (payload.action === 'signIn') {
+      if (Object.keys(payload).some((key) => !['action', 'password'].includes(key)) || typeof payload.password !== 'string') {
+        return reply({ error: 'Invalid request.' }, 400);
+      }
+      if (!staffSessionAllowed({ headers: { get: () => `fmweb_staff=${payload.password}` } }, secret)) {
+        return reply({ error: 'That staff password is not accepted.' }, 401);
+      }
+      return reply({ status: 'ok' }, 200, { 'Set-Cookie': staffSessionCookie(secret) });
+    }
+
+    if (payload.action === 'signOut') {
+      return reply({ status: 'ok' }, 200, { 'Set-Cookie': clearStaffSessionCookie() });
+    }
+
+    if (!staffSessionAllowed(request, secret)) return reply({ error: 'Staff sign-in is required.' }, 401);
+    let result: StaffHandoffResult;
+    if (payload.action === 'list' && Object.keys(payload).length === 1) {
+      result = await staffList(id);
+    } else if (payload.action === 'get' && Object.keys(payload).length === 2 && typeof payload.recordId === 'string') {
+      result = await staffGetRecord(id, payload.recordId);
+    } else if (payload.action === 'edit' && Object.keys(payload).length === 4
+      && typeof payload.recordId === 'string' && typeof payload.modId === 'string'
+      && payload.values && typeof payload.values === 'object' && !Array.isArray(payload.values)) {
+      result = await staffEditRecord(id, payload.recordId, payload.modId, payload.values);
+    } else {
+      return reply({ error: 'Invalid request.' }, 400);
+    }
+    const statuses: Record<StaffHandoffResult['status'], number> = { ok: 200, invalid: 422, conflict: 409, rejected: 422, uncertain: 409 };
+    return reply(result, statuses[result.status]);
+  } catch {
+    return reply({ error: 'Invalid JSON request.' }, 400);
+  }
+}
+
+export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }): Promise<Response> {
+  const refused = gate(request, false);
+  if (refused) return refused;
+  const { id } = await context.params;
+  const example = await previewIntakes.load(id);
+  if (!example) return reply({ error: 'Unknown or invalid form.' }, 404);
+  const secret = process.env.FMWEB_STAFF_SECRET;
+  if (!secret) return reply({ error: 'Staff review is not enabled for this preview.' }, 503);
+  if (!staffSessionAllowed(request, secret)) return reply({ error: 'Staff sign-in is required.' }, 401);
+  const result = await staffList(id);
+  if (result.status !== 'ok' || !('records' in result)) return reply({ error: 'The submissions are not available.' }, 502);
+  const rows = [staffCsvHeader(example.definition.fields),
+    ...result.records.map((record) => staffCsvRow(example.definition.fields, record))];
+  return new Response(`${rows.join('\r\n')}\r\n`, {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="${example.definition.id.replace(/[^a-z0-9_-]/gi, '')}-submissions.csv"`,
+      'Cache-Control': 'no-store'
+    }
+  });
+}

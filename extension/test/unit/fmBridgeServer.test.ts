@@ -36,6 +36,18 @@ describe('FmBridgeServer', () => {
     expect(handler).toHaveBeenCalledWith({ intakeId: 'event-registration' });expect(client.createRecord).not.toHaveBeenCalled();
     await server.stop();expect((await invokeBridgeRequest(server, '/fm/submitRegistration', { payload: {} })).status).toBe(403);
   });
+  it('requires the approved staff handler and clears it when stopped', async () => {
+    const client = createFmClientStub();const server = new FmBridgeServer(createProfileStoreStub(), client, createFmWebProjectServiceStub(), logger);
+    expect((await invokeBridgeRequest(server, '/fm/staffList', { payload: {} })).status).toBe(403);
+    const handler = vi.fn(async () => ({ status: 'ok', records: [] }));server.setStaffHandler(handler);
+    expect((await invokeBridgeRequest(server, '/fm/staffEditRecord', { payload: { intakeId: 'event-registration' } })).json).toEqual({ status: 'ok', records: [] });
+    expect(handler).toHaveBeenCalledWith('staffEditRecord', { intakeId: 'event-registration' });
+    // The staff routes never reach the generic profile path: the handler binds its own
+    // connection, layout and mapped fields.
+    expect(client.getRecord).not.toHaveBeenCalled();
+    expect(client.editRecord).not.toHaveBeenCalled();
+    await server.stop();expect((await invokeBridgeRequest(server, '/fm/staffList', { payload: {} })).status).toBe(403);
+  });
   it('applies write policy before approved registration dispatch', async () => {
     const server = new FmBridgeServer(createProfileStoreStub(), createFmClientStub(), createFmWebProjectServiceStub(), logger, { authorizeRoute: async () => 'Writes disabled' });
     const handler = vi.fn(async () => ({ status: 'accepted' }));server.setRegistrationHandler(handler);

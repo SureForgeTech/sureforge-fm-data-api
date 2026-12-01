@@ -106,6 +106,8 @@ This is what the starters serve, and it is well covered for the single-page form
 
 This is the audience the user's question names, and **nothing in the extension serves it today**.
 
+Implementation follow-through (2026-12-01): the staff review area now serves it in the first shape: a signed-in list, one-record edit and CSV export over the form's own mapped fields, in the preview with FileMaker saves enabled. Multi-user accounts, roles and the list-detail/Kanban views remain open.
+
 | Activity | Covered today | What it would need |
 | --- | --- | --- |
 | A user signs in and sees only their own records | **No** | A user session the extension does not have: the runtime adds one shared token (`X-FM-Bridge-Token`) on the server side and the bridge writes with the developer's own FileMaker account, so every request is the developer's account. The browser never holds that token — it is authenticated by the preview session cookie |
