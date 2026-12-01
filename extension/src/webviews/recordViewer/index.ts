@@ -17,6 +17,7 @@ import {
   type RecordRequestPayload
 } from '../../snippets/deliver';
 import { copyRecordRequestMenuHtml } from '../../snippets/recordMenuHtml';
+import { containerFileNameFromUrl, resolveContainerDownloadUrl } from '../../services/fmClient/containers';
 import { versionFooterHtml } from '../../about/runtimeVersion';
 
 interface RecordViewerOpenOptions {
@@ -38,6 +39,7 @@ type IncomingMessage =
   | { type: 'loadLayouts'; profileId: string }
   | { type: 'loadRecord'; payload: LoadRecordPayload }
   | { type: 'exportRecord' }
+  | { type: 'saveContainerFile'; payload: { field: string } }
   | { type: 'copyRecordRequest'; payload: RecordRequestPayload };
 
 export class RecordViewerPanel {
@@ -148,6 +150,10 @@ export class RecordViewerPanel {
         }
         case 'exportRecord': {
           await this.exportRecord();
+          break;
+        }
+        case 'saveContainerFile': {
+          await this.saveContainerFile(message.payload);
           break;
         }
         case 'copyRecordRequest': {
@@ -297,6 +303,58 @@ export class RecordViewerPanel {
     await vscode.window.showTextDocument(document, { preview: false });
   }
 
+  /**
+   * Save the container file a field points at, into a destination the developer chooses. The
+   * value is read from the loaded record rather than from the webview, and only a container
+   * link on the profile's own server is followed. Nothing is written when the dialog is
+   * cancelled, and a link that is no longer valid is reported as one to re-read rather than
+   * as a failed save.
+   */
+  private async saveContainerFile(payload: { field: string }): Promise<void> {
+    if (!this.lastRecord) {
+      await this.postError('No record loaded yet.');
+      return;
+    }
+    const value = this.lastRecord.record.fieldData[payload.field];
+    if (typeof value !== 'string' || !value.trim()) {
+      await this.postError('That field holds no container file link to save.');
+      return;
+    }
+    const profile = await this.profileStore.getProfile(this.lastRecord.profileId);
+    if (!profile) {
+      await this.postError('The selected profile no longer exists.');
+      return;
+    }
+
+    try {
+      // Refuse a value that is not a container link on this server before any dialog or
+      // request: the value arrives through the webview and is treated as untrusted.
+      resolveContainerDownloadUrl(profile.serverUrl, value);
+    } catch (error) {
+      await this.postError(this.formatError(error));
+      return;
+    }
+
+    const target = await vscode.window.showSaveDialog({
+      defaultUri: vscode.Uri.file(containerFileNameFromUrl(value)),
+      saveLabel: 'Save container file'
+    });
+    if (!target) {
+      return; // Cancelled: nothing is written.
+    }
+
+    try {
+      const download = await this.fmClient.downloadContainer(profile, value);
+      await vscode.workspace.fs.writeFile(target, download.content);
+      await this.panel.webview.postMessage({
+        type: 'containerSaved',
+        message: `Saved ${download.fileName}.`
+      });
+    } catch (error) {
+      await this.postError(this.formatError(error));
+    }
+  }
+
   private formatError(error: unknown): string {
     if (error instanceof Error) {
       return error.message;
@@ -350,6 +408,11 @@ export class RecordViewerPanel {
       }
       case 'exportRecord':
         return { type };
+      case 'saveContainerFile': {
+        const payload = toRecord(value.payload);
+        const field = payload ? getStringField(payload, 'field') : undefined;
+        return field ? { type, payload: { field } } : undefined;
+      }
       case 'copyRecordRequest': {
         const payload = parseRecordRequestPayload(value.payload);
         return payload ? { type, payload } : undefined;

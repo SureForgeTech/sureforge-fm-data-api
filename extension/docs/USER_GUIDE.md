@@ -563,6 +563,8 @@ If a script that ran with the record reported an error, the Record Viewer, the R
 
 Record Viewer and Record Editor open container links only when they point at the selected connection's own server. A link to another server is refused.
 
+**Save file…** on a container value saves the file it points at, to a folder you choose. The link is read from the loaded record and only a container link on the profile's own server is followed. When the link is no longer valid the save stops with a message that names re-reading the record; nothing is written in that case.
+
 ### Edit a record
 
 ![The Record Editor with record 1003 loaded](./marketplace/record-editor.png)
