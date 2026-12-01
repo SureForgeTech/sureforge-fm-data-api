@@ -1,10 +1,16 @@
 import * as vscode from 'vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as filesystem from 'fs/promises';
+import { eventRegistrationExample } from '@fmweb/shared';
 import { registerFmWebProjectCommands } from '../../src/commands/fmWebProject';
 const create = vi.hoisted(() => vi.fn());
 const layoutEdit = vi.hoisted(() => vi.fn());
 const editable = vi.hoisted(() => vi.fn());
 const load = vi.hoisted(() => vi.fn());
+vi.mock('fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof filesystem>();
+  return { ...actual, readFile: vi.fn(actual.readFile), writeFile: vi.fn(async () => undefined) };
+});
 vi.mock('../../src/services/fmWebIntakeService', () => ({ FmWebIntakeService: class { ensureEventStarter = create; ensureStarter = create; load = load; definitionPathForEdit = editable; layoutForEdit = layoutEdit; } }));
 /** The command asks for the starter first and the action second. */
 function pick(action: string, starterId = 'event-registration') {
@@ -14,7 +20,7 @@ function pick(action: string, starterId = 'event-registration') {
 }
 function handler() {
   registerFmWebProjectCommands({ context: {} as never, profileStore: {} as never, fmClient: {} as never,
-    schemaService: {} as never, fmWebProjectService: {} as never, fmWebRuntimeGenerator: {} as never,
+    schemaService: {} as never, fmWebProjectService: { getWorkspaceRoot: () => '/workspace' } as never, fmWebRuntimeGenerator: {} as never,
     fmBridgeServer: {} as never, roleGuard: {} as never, logger: { error: vi.fn() } as never, refreshExplorer: vi.fn() });
   return vi.mocked(vscode.commands.registerCommand).mock.calls.filter(([id]) => id === 'filemakerDataApiTools.buildPortal').pop()![1] as () => Promise<void>;
 }
@@ -48,6 +54,44 @@ describe('Build a Portal guided entry', () => {
     expect(vscode.workspace.openTextDocument).toHaveBeenCalledWith(expect.objectContaining({ fsPath: '/workspace/.fmweb/intakes/event-registration.intake.json' }));
     expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining('repair'));
     expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
+  });
+
+  it('prepares the publishing folder with the deployment guide and environment contract', async () => {
+    pick('publish');
+    const layout = { ...eventRegistrationExample().layout, fmLayoutName: ' Registrations ' };
+    vi.mocked(filesystem.readFile).mockResolvedValue(JSON.stringify(layout) as never);
+    await handler()();
+
+    // The picker offers the step beside the export, and the app is generated first.
+    expect(vscode.window.showQuickPick).toHaveBeenLastCalledWith(
+      expect.arrayContaining([expect.objectContaining({ action: 'publish' })]),
+      expect.anything()
+    );
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith('filemakerDataApiTools.generateFmWebNextApp');
+    const written = new Map(vi.mocked(filesystem.writeFile).mock.calls.map(([file, content]) => [String(file), String(content)]));
+    const guide = written.get('/workspace/.fmweb/generated/runtime-next/DEPLOY.md');
+    const envExample = written.get('/workspace/.fmweb/generated/runtime-next/.env.example');
+    expect(guide).toContain('Node.js host');
+    expect(guide).toContain('npm run build');
+    expect(guide).toContain(' Registrations ');
+    expect(envExample).toContain('FMWEB_DATA_API_URL');
+    expect(envExample).toContain('FMWEB_STAFF_SECRET');
+    // The secrets themselves are named, never written.
+    expect(String(guide) + String(envExample)).not.toMatch(/password is [^ ]|secret is [^ ]/);
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
+      expect.stringContaining('The form writes to the FileMaker layout')
+    );
+  });
+
+  it('says a form without a FileMaker layout is not ready to publish', async () => {
+    pick('publish');
+    const layout = { ...eventRegistrationExample().layout, fmLayoutName: undefined };
+    vi.mocked(filesystem.readFile).mockResolvedValue(JSON.stringify(layout) as never);
+    await handler()();
+
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+      expect.stringContaining('Choose a FileMaker layout')
+    );
   });
 
   it('offers a sample journey without a saved profile and stops cleanly on cancel', async () => {

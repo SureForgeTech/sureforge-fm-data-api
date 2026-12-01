@@ -4,7 +4,7 @@ import { FmWebStaffService } from '../services/fmWebStaffService';
 import { designerLayoutMetadata } from '../fmweb/fieldMetadata';
 import { writableAppFields } from '../services/fmWebAppModel';
 import { bridgeRouteRefusal } from '../utils/bridgePolicy';
-import { readFile } from 'fs/promises';
+import { readFile, writeFile } from 'fs/promises';
 import path from 'path';
 import { displayText } from '../ai/aiText';
 import { FmWebPreviewProcess, previewInstallDescription, PREVIEW_DEV_DESCRIPTION } from '../services/fmWebPreviewProcess';
@@ -83,6 +83,7 @@ export function registerFmWebProjectCommands(
           { label: 'Edit form and exact field mappings', action: 'edit', description: 'Title, labels, help, required fields and branding' },
           { label: 'Preview saved portal', action: 'preview', description: 'Validate definitions, then start the private sample preview' },
           { label: 'Export app scaffold', action: 'export', description: 'Generate the runtime with saved forms and layouts; preserves edits' },
+          { label: 'Prepare for publishing', action: 'publish', description: 'Deployment folder, environment contract and pre-flight for one Node runtime' },
           { label: 'Open source layout', action: 'layout', description: 'Continue in the existing Layout Mode designer' }
         ], { title: 'Build a Portal', placeHolder: 'Create → edit → preview → submit with invented details' });
         if (!action) return;
@@ -115,8 +116,29 @@ export function registerFmWebProjectCommands(
             return;
           }
         } else saved = await intakes.load(starter.id);
-        if (action.action === 'export') {
+        if (action.action === 'export' || action.action === 'publish') {
           await vscode.commands.executeCommand('filemakerDataApiTools.generateFmWebNextApp');
+          if (action.action === 'publish') {
+            // The guided deployment path for one supported server runtime: the generated app
+            // plus the environment contract and a pre-flight report. The secrets themselves
+            // are never written anywhere the repository or the browser bundle can read.
+            const destination = path.join(fmWebProjectService.getWorkspaceRoot() ?? '.', '.fmweb', 'generated', 'runtime-next');
+            const source = await intakes.layoutForEdit(starter.id);
+            const layout = source.valid
+              ? layoutDefinitionSchema.parse(JSON.parse(await readFile(source.filePath, 'utf8')))
+              : undefined;
+            await writeFile(path.join(destination, 'DEPLOY.md'), deployGuide(starter.id, layout?.fmLayoutName), { flag: 'w' });
+            await writeFile(path.join(destination, '.env.example'), deployEnvExample(), { flag: 'w' });
+            const ready = Boolean(layout?.fmLayoutName);
+            const message = `Publishing folder is ready in ${destination}. DEPLOY.md names the one supported runtime and the environment the host must set.`
+              + (ready
+                ? ` The form writes to the FileMaker layout ${displayText(layout!.fmLayoutName!, Infinity)}.`
+                : ' Choose a FileMaker layout for the form before publishing: the deployment writes to it by name.')
+              + ' Secrets belong in the host\'s environment, never in files or the browser bundle.';
+            if (ready) void vscode.window.showInformationMessage(message);
+            else void vscode.window.showWarningMessage(message);
+            return;
+          }
         } else if (action.action === 'preview') {
           // The preview opens the app the user picked. Without it the browser lands on the
           // template's home page, whose links only reach the two starters it knows.
@@ -447,6 +469,75 @@ export function registerFmWebProjectCommands(
       }
     })
   ];
+}
+
+/** The deployment guide written into the generated app: one supported runtime, no secrets in files. */
+function deployGuide(formId: string, fmLayoutName: string | undefined): string {
+  return `# Publishing this portal
+
+The one supported server runtime is a Node.js host (Node 20 or later) running this app's
+production server behind HTTPS. The deployed app works with VS Code closed: it writes and
+reads FileMaker through its own server-side account.
+
+## Build and start
+
+\`\`\`sh
+npm ci
+npm run build
+npm start
+\`\`\`
+
+The server listens on \`PORT\` (3000 by default). Put HTTPS in front of it - the app sends
+credentials and session cookies and must not be served over plain HTTP.
+
+## The host's environment
+
+Set these in the host's environment. Never in a file, the repository, or anything the
+browser bundle can read.
+
+| Name | What it is |
+| --- | --- |
+| \`FMWEB_DATA_API_URL\` | The Data API root, e.g. \`https://fm.example.com/fmi/data/vLatest\` |
+| \`FMWEB_DATA_DATABASE\` | The database that holds the form's layout |
+| \`FMWEB_DATA_USERNAME\` | A dedicated, least-privilege account for this portal |
+| \`FMWEB_DATA_PASSWORD\` | Its password |
+| \`FMWEB_STAFF_SECRET\` | The staff sign-in password for \`/staff/${formId}\` |
+
+The account should be able to create records of the form's layout and read and edit the
+records it created - nothing else. The app sends dates as ISO 8601 (\`dateformats: 2\`),
+matching the YYYY-MM-DD its forms validate.
+
+${fmLayoutName
+  ? `The form writes to the FileMaker layout \`${fmLayoutName}\`, with its own mapped fields.`
+  : 'The form has no FileMaker layout yet. Choose one before publishing: the deployment writes to it by name.'}
+
+## What the deployment serves
+
+- The public form at \`/intake/${formId}\` - anyone with the link can submit, and it writes
+  only its mapped fields.
+- The staff review at \`/staff/${formId}\` - signed in with \`FMWEB_STAFF_SECRET\`; it lists,
+  edits and exports the form's submissions over the same mapped fields, and every edit
+  carries the record version so a record that changed under the edit is never overwritten.
+- The layout browser views are a preview surface and stay in VS Code.
+
+## Before the first submission
+
+- Submit a test registration and open \`/staff/${formId}\` to see it arrive.
+- Confirm the account cannot read or write anything the form does not map.
+`;
+}
+
+/** The environment contract as a file to copy from - names and explanations, never values. */
+function deployEnvExample(): string {
+  return `# Copy these names into the host's environment and fill them in there. This file is an
+# example: real values must never be written to a file, the repository or the browser bundle.
+FMWEB_DATA_API_URL=https://fm.example.com/fmi/data/vLatest
+FMWEB_DATA_DATABASE=
+FMWEB_DATA_USERNAME=
+FMWEB_DATA_PASSWORD=
+# The staff sign-in password for /staff/<form>.
+FMWEB_STAFF_SECRET=
+`;
 }
 
 /** Explain why explicit generation preserved edited managed files. */

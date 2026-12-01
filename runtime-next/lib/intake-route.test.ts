@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { previewIntakes } from './intake-registry';
 import { eventRegistrationExample } from './registration-example';
 import { POST } from '../app/api/intake/[id]/route';
+import type * as Deploy from './filemaker-deploy';
+import { createDeployIntakeAdapter } from './filemaker-deploy';
 
 const session = 's'.repeat(64);
 const values = { name: 'Sample Attendee', email: 'sample@example.test', session: 'Morning' };
@@ -23,6 +25,30 @@ beforeEach(() => {
   vi.spyOn(previewIntakes, 'load').mockImplementation(async (id) => id === 'event-registration' ? eventRegistrationExample() : undefined);
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs();vi.unstubAllGlobals(); });
+
+vi.mock('./filemaker-deploy', async (importOriginal) => ({
+  ...(await importOriginal<typeof Deploy>()),
+  createDeployIntakeAdapter: vi.fn(() => ({ createRecord: vi.fn(async () => ({ status: 'accepted' as const, receipt: 'fm-42' })) }))
+}));
+
+describe('deployment intake endpoint', () => {
+  it('writes through the deployment adapter when the host configures its own account', async () => {
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+    vi.mocked(createDeployIntakeAdapter).mockClear();
+
+    const response = await POST(request(), context());
+
+    expect(response.status).toBe(201);
+    expect(vi.mocked(createDeployIntakeAdapter)).toHaveBeenCalledWith(
+      expect.objectContaining({ database: 'Events' }), ' Registrations '
+    );
+    vi.unstubAllEnvs();
+  });
+});
 
 describe('private sample intake endpoint', () => {
   it('validates the saved custom form rather than silently using the built-in definition', async () => {

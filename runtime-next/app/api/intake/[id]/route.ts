@@ -2,6 +2,8 @@ import type { NextRequest } from 'next/server';
 import { previewIntakes } from '../../../../lib/intake-registry';
 import { createSyntheticIntakeAdapter, IntakeSubmissionService, type IntakeOutcome } from '../../../../lib/intake-submission';
 import { submitFileMakerRegistration } from '../../../../lib/filemaker-intake-adapter';
+import { dataApiConfig } from '../../../../lib/filemaker-data-api';
+import { createDeployIntakeAdapter } from '../../../../lib/filemaker-deploy';
 import { previewHostAllowed, previewSessionAllowed } from '../../../../lib/preview-security';
 
 export const runtime = 'nodejs';
@@ -38,7 +40,21 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const submission = input as { submissionId?: unknown; values?: unknown };
     if (typeof submission.submissionId !== 'string') return reply({ error: 'Invalid submission.' }, 400);
     let outcome: IntakeOutcome;
-    if (process.env.FMWEB_REGISTRATION_MODE === 'filemaker') {
+    const deployment = dataApiConfig();
+    if (deployment) {
+      // A deployed portal writes through its own server-side account: the same validation and
+      // duplicate protection as the sample preview, with a real create behind it.
+      // The deployment adapter is a different write seam from the sample one, so it keeps its
+      // own entry in the cache rather than sharing the sample's.
+      let service = services.get(`deploy:${id}`);
+      if (!service) {
+        const layout = example.layout.fmLayoutName;
+        if (!layout) return reply({ error: 'This form has no FileMaker layout to write to.' }, 503);
+        service = new IntakeSubmissionService(example.definition, createDeployIntakeAdapter(deployment, layout));
+        services.set(`deploy:${id}`, service);
+      }
+      outcome = await service.submit(submission.submissionId, submission.values);
+    } else if (process.env.FMWEB_REGISTRATION_MODE === 'filemaker') {
       outcome = await submitFileMakerRegistration(id, submission.submissionId, submission.values);
     } else {
       let service = services.get(id);
