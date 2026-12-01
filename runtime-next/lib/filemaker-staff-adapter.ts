@@ -124,8 +124,8 @@ async function boundedReply(response: Response): Promise<unknown> {
   }
 }
 
-export function staffList(intakeId: string, fetchFn?: typeof fetch, environment?: Readonly<Record<string, string | undefined>>): Promise<StaffHandoffResult> {
-  return handoff('staffList', { intakeId }, fetchFn, environment);
+export function staffList(intakeId: string, full = false, fetchFn?: typeof fetch, environment?: Readonly<Record<string, string | undefined>>): Promise<StaffHandoffResult> {
+  return handoff('staffList', full ? { intakeId, full: true } : { intakeId }, fetchFn, environment);
 }
 
 export function staffGetRecord(intakeId: string, recordId: string, fetchFn?: typeof fetch, environment?: Readonly<Record<string, string | undefined>>): Promise<StaffHandoffResult> {

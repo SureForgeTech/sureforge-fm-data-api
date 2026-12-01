@@ -38,7 +38,7 @@ describe('the staff handoff to the bridge', () => {
       ]
     }, seen);
 
-    const result = await staffList('event-registration', fetchFn, env);
+    const result = await staffList('event-registration', false, fetchFn, env);
 
     expect(seen[0]!.url).toBe('http://127.0.0.1:3999/fm/staffList');
     expect(seen[0]!.headers.get('X-FM-Bridge-Token')).toBe('token-value');
@@ -55,14 +55,14 @@ describe('the staff handoff to the bridge', () => {
   it('refuses a bridge URL that is not the extension loopback, before any request', async () => {
     const fetchFn = stubFetch(200, { status: 'ok', records: [] });
     for (const url of ['https://evil.example/fm', 'http://127.0.0.1:3999/other', 'http://example.com:3999/fm', '']) {
-      expect((await staffList('event-registration', fetchFn, { FMWEB_BRIDGE_URL: url, FMWEB_BRIDGE_TOKEN: 't' })).status).toBe('rejected');
+      expect((await staffList('event-registration', false, fetchFn, { FMWEB_BRIDGE_URL: url, FMWEB_BRIDGE_TOKEN: 't' })).status).toBe('rejected');
     }
     expect(fetchFn).not.toHaveBeenCalled();
   });
 
   it('maps refusals, conflicts and failures to outcomes the screens can show', async () => {
-    expect((await staffList('x', stubFetch(403, { error: 'no' }), env)).status).toBe('rejected');
-    expect((await staffList('x', stubFetch(500, { error: 'oh no' }), env)).status).toBe('uncertain');
+    expect((await staffList('x', false, stubFetch(403, { error: 'no' }), env)).status).toBe('rejected');
+    expect((await staffList('x', false, stubFetch(500, { error: 'oh no' }), env)).status).toBe('uncertain');
     expect((await staffEditRecord('x', '1', '2', {}, stubFetch(200, { status: 'conflict' }), env)).status).toBe('conflict');
     const invalid = await staffEditRecord('x', '1', '2', {}, stubFetch(200, {
       status: 'invalid', errors: [{ fieldId: 'name', message: 'This field is required.' }]
@@ -91,7 +91,7 @@ describe('the staff handoff to the bridge', () => {
       values: Object.fromEntries(Array.from({ length: 20 }, (__, field) => [`f${field}`, 'x'.repeat(1024)]))
     }));
     const fetchFn = stubFetch(200, { status: 'ok', records: rows });
-    const result = await staffList('event-registration', fetchFn, env);
+    const result = await staffList('event-registration', false, fetchFn, env);
     expect(result.status).toBe('ok');
     expect((result as { records: unknown[] }).records).toHaveLength(200);
   });

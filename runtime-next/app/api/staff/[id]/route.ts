@@ -98,7 +98,8 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   const secret = process.env.FMWEB_STAFF_SECRET;
   if (!secret) return reply({ error: 'Staff review is not enabled for this preview.' }, 503);
   if (!staffSessionAllowed(request, secret)) return reply({ error: 'Staff sign-in is required.' }, 401);
-  const result = await staffList(id);
+  // The export carries whole values: the file must not silently cut what someone wrote.
+  const result = await staffList(id, true);
   if (result.status !== 'ok' || !('records' in result)) return reply({ error: 'The submissions are not available.' }, 502);
   const rows = [staffCsvHeader(example.definition.fields),
     ...result.records.map((record) => staffCsvRow(example.definition.fields, record))];

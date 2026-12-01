@@ -126,6 +126,18 @@ describe('the staff review screens', () => {
     expect(host.textContent).toContain('Sign in to review the submissions.');
   });
 
+  it('says the area is not enabled rather than rejecting the password', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(json({ error: 'Staff review is not enabled for this preview.' }, 503));
+    mount();
+    const password = host.querySelector<HTMLInputElement>('input[type="password"]')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(password, 'pw');
+    password.dispatchEvent(new Event('input', { bubbles: true }));
+    await submitForm();
+
+    expect(host.textContent).toContain('Staff review is not enabled for this preview.');
+    expect(host.textContent).not.toContain('not accepted');
+  });
+
   it('shows an empty list and signs out on request', async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce(json({ status: 'ok' }))

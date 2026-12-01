@@ -51,12 +51,15 @@ export class FmWebStaffService {
 
   private async list(payload: unknown): Promise<Record<string, unknown>> {
     if (!this.boundForm(payload)) return { status: 'invalid', errors: [] };
+    // The screen is a summary; the export carries the whole value. A truncated file would be a
+    // silent loss of what someone wrote.
+    const full = Boolean(payload && typeof payload === 'object' && (payload as Record<string, unknown>).full === true);
     try { await this.target.assertAllowed(); } catch { return { status: 'rejected' }; }
     try {
       const result = await this.target.listRecords(this.target.profile, this.target.layout.fmLayoutName!, { limit: MAX_LIST });
       // The list is a summary: values stay short enough that 200 of them fit the reply bound,
       // and the record view fetches the full values for one record at a time.
-      const records = (result.data ?? []).slice(0, MAX_LIST).map((record) => this.shape(record, 1024)).filter((record) => record !== undefined);
+      const records = (result.data ?? []).slice(0, MAX_LIST).map((record) => this.shape(record, full ? 8192 : 1024)).filter((record) => record !== undefined);
       return { status: 'ok', records };
     } catch {
       return { status: 'uncertain' };

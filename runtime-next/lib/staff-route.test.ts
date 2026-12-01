@@ -101,6 +101,14 @@ describe('the staff review endpoint', () => {
     expect(response.headers.get('content-type')).toMatch(/^text\/csv/);
     expect(response.headers.get('content-disposition')).toContain('event-registration-submissions.csv');
     const text = await response.text();
+    // The file carries whole values: the screen may summarise, the export must not cut.
+    const long = 'x'.repeat(5000);
+    vi.mocked(staffList).mockResolvedValueOnce({ status: 'ok', records: [{ recordId: '1', values: { ' Full Name ': long } }] });
+    const full = await GET(new NextRequest('http://127.0.0.1:3000/api/staff/event-registration', {
+      method: 'GET', headers: { host: '127.0.0.1:3000', cookie: `fmweb_preview=${session}; fmweb_staff=${secret}` }
+    }), context());
+    expect((await full.text())).toContain(long);
+    expect(vi.mocked(staffList).mock.calls.at(-1)).toEqual(['event-registration', true]);
     const example = eventRegistrationExample();
     expect(text.split('\r\n')[0]).toBe(['Record ID', ...example.definition.fields.map((field) => field.label)]
       .map((cell) => /[",\r\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell).join(','));
