@@ -163,7 +163,7 @@ describe('the staff review screens', () => {
     await submitForm();
 
     expect(host.textContent).toContain('the newest 1 of 4312 submissions');
-    expect(host.textContent).toContain('The CSV export carries them all up to its ceiling');
+    expect(host.textContent).toContain('The CSV export says exactly what it carries');
 
     await click('Sign out');
     vi.mocked(fetch)

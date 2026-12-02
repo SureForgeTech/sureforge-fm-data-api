@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v14. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v15. Preview session security; keep this file identical to the shipped template.
 import type { NextRequest } from 'next/server';
 import { previewIntakes } from '../../../../lib/intake-registry';
 import { deployConfigIncomplete, deployMode, previewHostAllowed, previewSessionAllowed, sameOrigin } from '../../../../lib/preview-security';
@@ -148,14 +148,17 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   const result = deployment && layout
     ? await deployStaffList(deployment, layout, example.definition.fields, true) as StaffHandoffResult
     : await staffList(id, true);
-  if (result.status !== 'ok' || !('records' in result)) return reply({ error: 'The submissions are not available.' }, 502);
+  if (result.status !== 'ok' || !('records' in result)) {
+    return reply({ error: 'The submissions are not available, or the export is too large to transfer at once.' }, 502);
+  }
   const rows = [staffCsvHeader(example.definition.fields),
     ...result.records.map((record) => staffCsvRow(example.definition.fields, record))];
   if ('truncated' in result && result.truncated === true) {
-    // A capped export says so in the file itself: rows beyond the cap are not silently gone,
-    // and the note states the exact numbers rather than an affordance that does not exist.
+    // A capped export says so in the file itself, and the note states exactly what the file
+    // carries - never why it stopped, because the file cannot know that. Rows beyond the note
+    // are not silently gone.
     const total = typeof result.foundCount === 'number' ? ` of ${result.foundCount}` : '';
-    rows.push(['#', `This export carries the first ${result.records.length} submission${result.records.length === 1 ? '' : 's'}${total}: it stops at the export ceiling.`].join(','));
+    rows.push(['#', `This export carries ${result.records.length} submission${result.records.length === 1 ? '' : 's'}${total}.`].join(','));
   }
   return new Response(`${rows.join('\r\n')}\r\n`, {
     status: 200,

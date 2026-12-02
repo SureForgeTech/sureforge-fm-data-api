@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v14. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v15. Preview session security; keep this file identical to the shipped template.
 // Server only: never import this module from a client component.
 import type { IntakeAdapter } from './intake-submission';
 import {
@@ -81,7 +81,9 @@ export async function deployStaffList(
         const more = (await dataApiListRecords(config, layout, 200, gathered + 1, fetchFn)).records;
         rows = rows.concat(more);
         gathered += more.length;
-        if (more.length < 200) break;
+        // Only an empty page ends the walk: a capped page size must not end the export
+        // early. Rows the server sent are kept - only the ceiling cuts.
+        if (more.length === 0) break;
       }
       rows = rows.slice(0, EXPORT_CEILING);
     } else if (found !== undefined && found > rows.length) {
@@ -97,7 +99,9 @@ export async function deployStaffList(
     const records = rows.map((record) => shape(fields, record, full ? 10000 : 1024));
     // A capped list says it is capped: the count the server reports is what says how much lies
     // beyond the cap.
-    const truncated = found !== undefined ? found > records.length : (!full && rows.length > 200);
+    const truncated = found !== undefined
+      ? found > records.length
+      : (full ? records.length >= EXPORT_CEILING : rows.length > 200);
     return {
       status: 'ok',
       records,

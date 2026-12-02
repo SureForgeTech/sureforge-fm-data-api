@@ -1,6 +1,6 @@
 'use client';
 
-// fmweb-managed: runtime template v14. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v15. Preview session security; keep this file identical to the shipped template.
 import { useState } from 'react';
 
 export interface StaffField {
@@ -123,7 +123,7 @@ export function StaffApp({ intakeId, title, fields }: { intakeId: string; title:
             <a href={`/api/staff/${encodeURIComponent(intakeId)}`} download>Export CSV</a>
             <button type="button" onClick={() => void signOut()}>Sign out</button>
           </div>
-          {view.truncated ? <p role="status">This list shows the newest {view.records.length}{view.foundCount !== undefined ? ` of ${view.foundCount}` : ''} submissions. The CSV export carries them all up to its ceiling, and says when it stops.</p> : undefined}
+          {view.truncated ? <p role="status">This list shows the newest {view.records.length}{view.foundCount !== undefined ? ` of ${view.foundCount}` : ''} submissions. The CSV export says exactly what it carries.</p> : undefined}
           {view.error ? <p role="alert">{view.error}</p> : undefined}
           {view.notice ? <p role="status">{view.notice}</p> : undefined}
           {view.records.length === 0

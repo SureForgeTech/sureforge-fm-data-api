@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v14. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v15. Preview session security; keep this file identical to the shipped template.
 import type { IntakeField } from '@fmweb/shared';
 
 export interface StaffRecord {
@@ -8,6 +8,8 @@ export interface StaffRecord {
 }
 
 const MAX_REPLY_BYTES = 8 * 1024 * 1024;
+/** The handoff carries whole lists up to the export ceiling; the byte bound above is the guard. */
+const MAX_HANDOFF_RECORDS = 10000;
 
 export type StaffHandoffResult =
   | { status: 'ok'; records: StaffRecord[]; truncated?: true; foundCount?: number }
@@ -83,7 +85,7 @@ function pick(result: Record<string, unknown>): Record<string, unknown> {
 /** Keep ids, the version and text values; the extension shapes the field names before this. */
 function sanitizeRecords(records: unknown[]): StaffRecord[] {
   const out: StaffRecord[] = [];
-  for (const entry of records.slice(0, 500)) {
+  for (const entry of records.slice(0, MAX_HANDOFF_RECORDS)) {
     const record = sanitizeRecord(entry);
     if (record) out.push(record);
   }

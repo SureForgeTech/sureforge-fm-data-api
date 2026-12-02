@@ -97,6 +97,17 @@ describe('the staff handoff to the bridge', () => {
     expect((result as { records: Array<{ values: Record<string, string> }> }).records[0]!.values.Name).toHaveLength(9500);
   });
 
+  it('carries a whole export across the handoff', async () => {
+    // The fail-before case of the review: the handoff once sliced replies at 500 records, so
+    // the preview export silently served 500 of 4312 rows with no note at all.
+    const rows = Array.from({ length: 4312 }, (_, index) => ({ recordId: String(index + 1), values: { Name: 'x' } }));
+    const fetchFn = stubFetch(200, { status: 'ok', records: rows, foundCount: 4312 });
+    const result = await staffList('event-registration', true, fetchFn, env);
+    expect((result as { records: unknown[] }).records).toHaveLength(4312);
+    expect((result as { foundCount?: number }).foundCount).toBe(4312);
+    expect((result as { truncated?: boolean }).truncated).toBeUndefined();
+  });
+
   it('carries a busy list within the reply bound', async () => {
     // 200 submissions of a 20-field form with long notes is the shape that broke the first
     // bound: the list is a summary, and the summary must fit.

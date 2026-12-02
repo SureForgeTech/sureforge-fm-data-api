@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v14. Field presentation uses the shared designer rules.
+// fmweb-managed: runtime template v15. Field presentation uses the shared designer rules.
 import { serverOrigin, standardFieldsCss } from '@fmweb/shared';
 import { notFound } from 'next/navigation';
 import type { JSX } from 'react';

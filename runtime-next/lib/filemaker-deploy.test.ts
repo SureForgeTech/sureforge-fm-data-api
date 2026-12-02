@@ -72,6 +72,25 @@ describe('the deployment handoff', () => {
     expect(result.foundCount).toBe(4312);
   });
 
+  it('walks on through a short page and stops only on an empty one', async () => {
+    const pages = vi.fn(async (url: string | URL | Request, _init?: RequestInit) => {
+      const target = String(url);
+      if (target.endsWith('/sessions')) {
+        return new Response(JSON.stringify({ response: { token: 'sess-1' }, messages: [{ code: '0' }] }), { status: 200 });
+      }
+      const offset = Number(/_offset=(\d+)/.exec(target)?.[1] ?? 1);
+      const to = Math.min(offset + 99, 250);
+      return new Response(JSON.stringify({ response: {
+        data: offset > 250 ? [] : Array.from({ length: to - offset + 1 }, (_, index) => ({ recordId: String(offset + index), modId: '1', fieldData: {} })),
+        dataInfo: { foundCount: 250 }
+      }, messages: [{ code: '0' }] }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const page = await deployStaffList(config, 'L', fields, true, pages);
+
+    expect((page as { records: DeployRecord[] }).records).toHaveLength(250);
+  });
+
   it('shapes reads by the form fields and says when the list is capped', async () => {
     const fetchFn = stubFetch(200, envelope({
       data: [{ recordId: '1', modId: '2', fieldData: { ' Full Name ': 'Ada', SSN: 'never sent' } }],

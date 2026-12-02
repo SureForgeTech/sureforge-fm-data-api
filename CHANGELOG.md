@@ -24,7 +24,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
-- The CSV export carries every submission: it pages over the count the server reports up to a documented ceiling, and the file and the screen both say exactly what they carry.
+- The CSV export carries every submission: it pages over the count the server reports up to a documented ceiling of ten thousand rows, and the file and the screen both say exactly what they carry.
 
 - A deployed staff list shows the newest submissions the way the preview one does.
 

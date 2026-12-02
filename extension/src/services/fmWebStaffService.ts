@@ -76,9 +76,12 @@ export class FmWebStaffService {
           const more = page.data ?? [];
           rows = rows.concat(more);
           gathered += more.length;
-          if (more.length < MAX_LIST) break;
+          // Only an EMPTY page ends the walk: a server that caps the page size below what was
+          // asked must not end the export early. Rows the server sent are kept - only the
+          // ceiling cuts - so an understated count cannot drop real rows either.
+          if (more.length === 0) break;
         }
-        rows = rows.slice(0, Math.min(found ?? Number.POSITIVE_INFINITY, EXPORT_CEILING));
+        rows = rows.slice(0, EXPORT_CEILING);
       } else if (typeof found === 'number' && found > rows.length) {
         // A table with more rows than one page shows its NEWEST submissions: what just arrived
         // is what the review is for, not the oldest page. The tail is an improvement, not a
@@ -97,7 +100,9 @@ export class FmWebStaffService {
       const records = rows.map((record) => this.shape(record, full ? 10000 : 1024)).filter((record) => record !== undefined);
       // A capped list says it is capped: an export must not silently drop rows, and the count
       // the server reports is what says how much lies beyond the cap.
-      const truncated = typeof found === 'number' ? found > records.length : (!full && rows.length > MAX_LIST);
+      const truncated = typeof found === 'number'
+        ? found > records.length
+        : (full ? records.length >= EXPORT_CEILING : rows.length > MAX_LIST);
       return {
         status: 'ok',
         records,

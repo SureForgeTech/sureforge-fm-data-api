@@ -241,7 +241,7 @@ describe('the staff review endpoint', () => {
       method: 'GET', headers: { host: '127.0.0.1:3000', cookie: `fmweb_preview=${session}; ${staffCookie()}` }
     }), context());
     const cappedText = await capped.text();
-    expect(cappedText).toContain('This export carries the first 1 submission of 4312: it stops at the export ceiling.');
+    expect(cappedText).toContain('This export carries 1 submission of 4312.');
     // A whole export carries no such note: the note means the cap, and nothing else.
     vi.mocked(staffList).mockResolvedValueOnce({ status: 'ok', records: [{ recordId: '1', values: { ' Full Name ': 'Ada' } }] });
     const whole = await GET(new NextRequest('http://127.0.0.1:3000/api/staff/event-registration', {
