@@ -102,3 +102,34 @@ export function isScriptRunRequest(line) {
 export const POWER_USER_SETTING = 'filemaker.advanced.powerUserMode';
 export const PALETTE_EVERYDAY_COMMAND = 'FileMaker: Add Connection Profile';
 export const PALETTE_POWER_USER_COMMAND = 'FileMaker: Show Request History';
+
+/**
+ * The one-hour benchmark journey: connect to the hosted database, map the event registration form
+ * to its fields, prepare the publishing folder, submit the form and see it in the staff review.
+ *
+ * The journey measures the path and the choices it takes. Every product name it relies on is
+ * here, where a unit test holds each against the manifest, the shared starters or the product
+ * source: when the product moves a name, the unit test fails here rather than the journey failing
+ * on a machine nobody looks at.
+ */
+export const BENCHMARK_STARTER = 'Event Registration';
+export const BENCHMARK_FIELDS_SOURCE = 'Use FileMaker fields';
+/** The fields the benchmark maps from the hosted layout, in the order the form lists them. */
+export const BENCHMARK_FIELDS = ['FirstName', 'LastName', 'Email', 'Notes'];
+/** The submission the benchmark sends: the form's generated input ids, in the same order. */
+export const BENCHMARK_SUBMISSION = {
+  'field-1': 'Ada Lovelace',
+  'field-2': 'Byron',
+  'field-3': 'ada@example.com',
+  'field-4': 'Coming both days'
+};
+export const PUBLISH_ACTION = 'Prepare for publishing';
+/** The deployment contract lives beside the generated app, where regeneration cannot delete it. */
+export const DEPLOY_FOLDER = '.fmweb/deploy';
+export const DEPLOY_FILES = ['DEPLOY.md', '.env.example'];
+/** The publish URL of the benchmark: the path the deployment serves the form on. */
+export const PUBLISH_URL_PATH = '/intake/event-registration';
+/** The preview's real-saves modal offers this button, naming the approved connection and layout. */
+export const REAL_SAVES_LABEL = 'Enable FileMaker saves';
+/** The owner-only file the preview writes the staff sign-in password to. */
+export const STAFF_CREDENTIAL_FILE = 'staff-credential';

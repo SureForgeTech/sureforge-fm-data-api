@@ -138,6 +138,32 @@ describe('the staff review screens', () => {
     expect(host.textContent).not.toContain('not accepted');
   });
 
+  it('says when the list is capped, and says nothing when it is whole', async () => {
+    // A capped list must not look whole: the note is the only thing on the screen that says
+    // rows beyond the cap exist.
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok' }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: [record], truncated: true }));
+    mount();
+    const password = host.querySelector<HTMLInputElement>('input[type="password"]')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(password, 'pw');
+    password.dispatchEvent(new Event('input', { bubbles: true }));
+    await submitForm();
+
+    expect(host.textContent).toContain('This list stops at 1 submissions');
+
+    await click('Sign out');
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok' }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: [record] }));
+    const again = host.querySelector<HTMLInputElement>('input[type="password"]')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(again, 'pw');
+    again.dispatchEvent(new Event('input', { bubbles: true }));
+    await submitForm();
+
+    expect(host.textContent).not.toContain('This list stops');
+  });
+
   it('shows an empty list and signs out on request', async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce(json({ status: 'ok' }))

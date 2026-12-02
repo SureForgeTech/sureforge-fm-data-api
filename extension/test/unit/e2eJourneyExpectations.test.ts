@@ -3,9 +3,11 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { intakeStarters } from '@fmweb/shared';
 import { FMClientError } from '../../src/services/errors';
 import { SCRIPTS_PATH } from '../../src/services/fmClient/metadata';
 import { extractFieldsFromMetadata } from '../../src/services/schemaService';
+import { writableAppFields } from '../../src/services/fmWebAppModel';
 // @ts-expect-error The mock server is JavaScript; it is loaded here as the server the journeys run against.
 import { createEngine } from '../../test/mock-server/lib/engine.mjs';
 import {
@@ -17,6 +19,12 @@ import {
 import * as journeyFacts from '../../e2e-ui/lib/journeyFacts.mjs';
 
 const {
+  BENCHMARK_FIELDS,
+  BENCHMARK_FIELDS_SOURCE,
+  BENCHMARK_STARTER,
+  BENCHMARK_SUBMISSION,
+  DEPLOY_FILES,
+  DEPLOY_FOLDER,
   EXPLORER_FAILURE_LABEL,
   EXPLORER_FAILURE_REASON,
   explorerFailureReason,
@@ -25,7 +33,11 @@ const {
   PALETTE_EVERYDAY_COMMAND,
   PALETTE_POWER_USER_COMMAND,
   POWER_USER_SETTING,
-  SCRIPT_LIST_REQUEST
+  PUBLISH_ACTION,
+  PUBLISH_URL_PATH,
+  REAL_SAVES_LABEL,
+  SCRIPT_LIST_REQUEST,
+  STAFF_CREDENTIAL_FILE
 } = journeyFacts;
 const { WALKTHROUGH_STEPS } = journeyFacts;
 
@@ -41,7 +53,9 @@ const manifest = JSON.parse(fs.readFileSync(path.join(EXTENSION, 'package.json')
  * The fields the mock's Customers layout carries, as the server reports them. The journeys run
  * against that mock, so the field types they meet are the ones this returns.
  */
-async function mockLayoutFields(): Promise<Array<{ name: string; result?: string; type?: string; global?: boolean; repetitions?: number }>> {
+async function mockLayoutFields(): Promise<
+  Array<{ name: string; result?: string; type?: string; global?: boolean; repetitions?: number }>
+> {
   const engine = createEngine();
   const request = async (method: string, pathname: string, body: string, authorization: string) =>
     engine.dispatch({
@@ -67,19 +81,23 @@ async function mockLayoutFields(): Promise<Array<{ name: string; result?: string
     'Bearer ' + token
   );
   assert(metadata.status === 200, `the mock refused the layout metadata: ${metadata.status}`);
-  const fields = (metadata.json as { response?: { fieldMetaData?: unknown } }).response?.fieldMetaData;
+  const fields = (metadata.json as { response?: { fieldMetaData?: unknown } }).response
+    ?.fieldMetaData;
   assert(Array.isArray(fields) && fields.length > 0, 'the mock returned no field metadata');
   // The fields the Explorer renders come from the product's own extraction of what the mock
   // returns, so the row held here is the row the Explorer writes.
-  const extracted = extractFieldsFromMetadata((metadata.json as { response?: Record<string, unknown> }).response ?? {});
+  const extracted = extractFieldsFromMetadata(
+    (metadata.json as { response?: Record<string, unknown> }).response ?? {}
+  );
   assert(extracted.length === fields.length, 'the product extracted a different number of fields');
   return extracted;
 }
 
 describe('the desktop journeys expect what the product does', () => {
   it('names every step of the walkthrough the manifest declares', () => {
-    const declared = (manifest.contributes.walkthroughs ?? []).flatMap((walkthrough: { steps?: { title: string }[] }) =>
-      (walkthrough.steps ?? []).map((step) => step.title)
+    const declared = (manifest.contributes.walkthroughs ?? []).flatMap(
+      (walkthrough: { steps?: { title: string }[] }) =>
+        (walkthrough.steps ?? []).map((step) => step.title)
     );
     expect(declared.length).toBeGreaterThan(0);
     expect(WALKTHROUGH_STEPS).toEqual(declared);
@@ -94,7 +112,9 @@ describe('the desktop journeys expect what the product does', () => {
     for (const field of rows) {
       const description = fieldRowDescription(field);
       expect(description).toBeTruthy();
-      expect(isFieldRow(`${field.name} ${description}`), `${field.name}: ${description}`).toBe(true);
+      expect(isFieldRow(`${field.name} ${description}`), `${field.name}: ${description}`).toBe(
+        true
+      );
     }
     // A field with nothing to say has no description at all.
     expect(fieldRowDescription({ name: 'Empty' })).toBeUndefined();
@@ -164,10 +184,9 @@ describe('the desktop journeys expect what the product does', () => {
 
 describe('the palette-toggle journey', () => {
   const commands = new Map<string, { command: string; title: string; category?: string }>(
-    manifest.contributes.commands.map((entry: { command: string; title: string; category?: string }) => [
-      entry.command,
-      entry
-    ])
+    manifest.contributes.commands.map(
+      (entry: { command: string; title: string; category?: string }) => [entry.command, entry]
+    )
   );
   const palette = new Map<string, string>(
     manifest.contributes.menus.commandPalette.map((entry: { command: string; when?: string }) => [
@@ -225,7 +244,97 @@ describe('the palette-toggle journey', () => {
       'utf8'
     );
     expect(journey).toMatch(/from '\.\.\/lib\/journeyFacts\.mjs'/);
-    for (const name of ['PALETTE_EVERYDAY_COMMAND', 'PALETTE_POWER_USER_COMMAND', 'POWER_USER_SETTING']) {
+    for (const name of [
+      'PALETTE_EVERYDAY_COMMAND',
+      'PALETTE_POWER_USER_COMMAND',
+      'POWER_USER_SETTING'
+    ]) {
+      expect(journey, name).toContain(name);
+    }
+  });
+});
+
+describe('the one-hour benchmark journey', () => {
+  const createSource = fs.readFileSync(
+    path.join(EXTENSION, 'src/commands/createFmWebApp.ts'),
+    'utf8'
+  );
+  const projectSource = fs.readFileSync(
+    path.join(EXTENSION, 'src/commands/fmWebProject.ts'),
+    'utf8'
+  );
+  const previewSource = fs.readFileSync(
+    path.join(EXTENSION, 'src/services/fmWebPreviewProcess.ts'),
+    'utf8'
+  );
+
+  it('picks rows the product actually offers', () => {
+    // The starter is a shared row; the other three are pickers and a button in the product's own
+    // commands. A rename breaks this case rather than the journey on the machine that runs the
+    // suite.
+    expect(intakeStarters.map((starter) => starter.label)).toContain(BENCHMARK_STARTER);
+    expect(createSource, BENCHMARK_FIELDS_SOURCE).toContain(`'${BENCHMARK_FIELDS_SOURCE}'`);
+    expect(projectSource, PUBLISH_ACTION).toContain(`'${PUBLISH_ACTION}'`);
+    expect(projectSource, REAL_SAVES_LABEL).toContain(`'${REAL_SAVES_LABEL}'`);
+  });
+
+  it('maps fields the hosted layout really carries, in the order the form lists them', async () => {
+    const fields = await mockLayoutFields();
+    // The product's own rule for "writable": the mapping step applies exactly this filter.
+    const writable = writableAppFields(fields as never).map((field) => field.name);
+    for (const name of BENCHMARK_FIELDS) {
+      expect(writable, name).toContain(name);
+    }
+    // The form's input ids are positional, so the submission's keys are the mapped field order.
+    // The derivation is the product's own; a change to it moves both the journey and this case.
+    expect(Object.keys(BENCHMARK_SUBMISSION)).toEqual(
+      BENCHMARK_FIELDS.map((_name: string, index: number) => `field-${index + 1}`)
+    );
+    const modelSource = fs.readFileSync(
+      path.join(EXTENSION, 'src/services/fmWebAppModel.ts'),
+      'utf8'
+    );
+    expect(modelSource).toContain('`field-${index + 1}`');
+  });
+
+  it('publishes the folder and the URL the journey reads', () => {
+    // The contract lives beside the generated app (`.fmweb/deploy`), where regeneration cannot
+    // delete it, and the guide names the form's public path - the URL the benchmark publishes.
+    expect(DEPLOY_FOLDER.split('/')).toEqual(['.fmweb', 'deploy']);
+    expect(projectSource).toContain("'.fmweb', 'deploy'");
+    for (const file of DEPLOY_FILES) {
+      expect(projectSource, file).toContain(`'${file}'`);
+    }
+    const starter = intakeStarters.find((item) => item.label === BENCHMARK_STARTER);
+    expect(starter, BENCHMARK_STARTER).toBeTruthy();
+    expect(PUBLISH_URL_PATH).toBe(`/intake/${starter!.id}`);
+    expect(projectSource).toContain('intake/${formId}');
+  });
+
+  it('reads the staff credential from the file the preview writes', () => {
+    expect(previewSource, STAFF_CREDENTIAL_FILE).toContain(`'${STAFF_CREDENTIAL_FILE}'`);
+  });
+
+  it('the journey reads its names from the shared facts', () => {
+    // The journey and this file must not carry two copies of the names. The journey imports them
+    // from journeyFacts.mjs, so a change moves both at once.
+    const journey = fs.readFileSync(
+      path.join(EXTENSION, 'e2e-ui/journeys/j19-benchmark.mjs'),
+      'utf8'
+    );
+    expect(journey).toMatch(/from '\.\.\/lib\/journeyFacts\.mjs'/);
+    for (const name of [
+      'BENCHMARK_FIELDS',
+      'BENCHMARK_FIELDS_SOURCE',
+      'BENCHMARK_STARTER',
+      'BENCHMARK_SUBMISSION',
+      'DEPLOY_FILES',
+      'DEPLOY_FOLDER',
+      'PUBLISH_ACTION',
+      'PUBLISH_URL_PATH',
+      'REAL_SAVES_LABEL',
+      'STAFF_CREDENTIAL_FILE'
+    ]) {
       expect(journey, name).toContain(name);
     }
   });
