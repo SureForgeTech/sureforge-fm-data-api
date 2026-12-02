@@ -127,9 +127,7 @@ export async function run(ctx) {
     'the preview starts with real saves approved',
     'the confirmation names the approved connection and layout before it enables FileMaker saves',
     async () => {
-      await s.cmd('FileMaker: Create FM Web App');
-      await s.pick(BENCHMARK_STARTER);
-      await s.pick('Edit form and exact field mappings');
+      // The mapping step left the form editor open; the preview runs from it.
       const editor = await s.webview('#app-form');
       await editor.locator('[data-action="preview"]').click();
       s.choice('action: Save and preview');
