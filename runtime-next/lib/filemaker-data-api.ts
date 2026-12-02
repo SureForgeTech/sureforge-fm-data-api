@@ -117,6 +117,26 @@ async function send(
   });
 }
 
+async function sendWithRetry(
+  config: DataApiConfig,
+  method: 'GET' | 'POST' | 'PATCH',
+  path: string,
+  body: unknown,
+  fetchFn: Fetch,
+  timeoutMs: number
+): Promise<Response> {
+  // One retry on a rejected token: the session may simply have aged off the server. A 401
+  // proves the request was not authorised, so nothing was written and the retry is safe for a
+  // write as much as for a read.
+  const key = `${config.endpoint}|${config.database}|${config.username}`;
+  let response = await send(config, method, path, body, fetchFn, timeoutMs);
+  if (response.status === 401) {
+    sessions.delete(key);
+    response = await send(config, method, path, body, fetchFn, timeoutMs);
+  }
+  return response;
+}
+
 async function call(
   config: DataApiConfig,
   method: 'GET' | 'POST' | 'PATCH',
@@ -125,18 +145,13 @@ async function call(
   fetchFn: Fetch,
   timeoutMs: number
 ): Promise<Record<string, unknown> | undefined> {
-  // One retry on a rejected token: the session may simply have aged off the server.
-  const key = `${config.endpoint}|${config.database}|${config.username}`;
-  let response = await send(config, method, path, body, fetchFn, timeoutMs);
-  if (response.status === 401) {
-    sessions.delete(key);
-    response = await send(config, method, path, body, fetchFn, timeoutMs);
-  }
-  return read(response);
+  return read(await sendWithRetry(config, method, path, body, fetchFn, timeoutMs));
 }
 
 async function read(response: Response): Promise<Record<string, unknown> | undefined> {
-  if (response.status === 401 || response.status === 404) return undefined;
+  // 404 is a definite "no such record"; a refused token after the retry is a failure to read,
+  // not an empty answer - saying so keeps "no submissions" meaning there are none.
+  if (response.status === 404) return undefined;
   const text = await response.text();
   if (!response.ok) {
     const failure = statusFailure(response);
@@ -214,7 +229,7 @@ export async function dataApiGetRecord(config: DataApiConfig, layout: string, re
 export async function dataApiEditRecord(config: DataApiConfig, layout: string, recordId: string,
   fieldData: Record<string, unknown>, modId: string, fetchFn: Fetch = fetch, timeoutMs = 30000):
   Promise<{ recordId: string; modId?: string } | 'conflict' | undefined> {
-  const response = await send(
+  const response = await sendWithRetry(
     config,
     'PATCH',
     `/databases/${encodeURIComponent(config.database)}/layouts/${encodeURIComponent(layout)}/records/${encodeURIComponent(recordId)}`,
@@ -226,7 +241,7 @@ export async function dataApiEditRecord(config: DataApiConfig, layout: string, r
   // 306 is FileMaker's refusal to overwrite a record that changed since the version read. It
   // rides on whatever status the server chose; the code in the body is what names it.
   if (messageCode(text) === '306') return 'conflict';
-  if (response.status === 401 || response.status === 404) return undefined;
+  if (response.status === 404) return undefined;
   if (!response.ok) {
     const failure = statusFailure(response);
     failure.code = messageCode(text);

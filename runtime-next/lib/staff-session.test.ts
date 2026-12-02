@@ -25,6 +25,10 @@ describe('the staff session', () => {
     expect(staffSessionCookie(secret)).toContain('HttpOnly');
     expect(staffSessionCookie(secret)).toContain('SameSite=Lax');
     expect(clearStaffSessionCookie()).toContain('Max-Age=0');
+    // The sign-out cookie agrees with the sign-in one about Secure, or the two disagree about
+    // how the session travelled.
+    expect(clearStaffSessionCookie(true)).toContain('Secure');
+    expect(clearStaffSessionCookie()).not.toContain('Secure');
   });
 
   it('compares digests, never the secret in the clear', () => {

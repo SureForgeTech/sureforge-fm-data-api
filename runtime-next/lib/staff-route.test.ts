@@ -157,6 +157,20 @@ describe('the staff review endpoint', () => {
     expect(response.status).toBe(403);
   });
 
+  it('says the deployment account is incomplete on the export too', async () => {
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+    const response = await GET(new NextRequest('http://127.0.0.1:3000/api/staff/event-registration', {
+      method: 'GET', headers: { host: 'portal.example.com', cookie: `fmweb_staff=${secret}` }
+    }), context());
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ error: expect.stringContaining('incomplete') });
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+  });
+
   it('says when the export is capped, and refuses an export without staff sign-in', async () => {
     vi.unstubAllEnvs();
     vi.stubEnv('FMWEB_PREVIEW_SESSION', session);

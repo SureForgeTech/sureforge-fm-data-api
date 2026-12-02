@@ -1,6 +1,9 @@
 import * as vscode from 'vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as filesystem from 'fs/promises';
+import { existsSync } from 'fs';
+import { mkdtemp, rm } from 'fs/promises';
+import { tmpdir } from 'os';
 import path from 'path';
 import { eventRegistrationExample } from '@fmweb/shared';
 import { registerFmWebProjectCommands } from '../../src/commands/fmWebProject';
@@ -10,7 +13,9 @@ const editable = vi.hoisted(() => vi.fn());
 const load = vi.hoisted(() => vi.fn());
 vi.mock('fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof filesystem>();
-  return { ...actual, readFile: vi.fn(actual.readFile), writeFile: vi.fn(async () => undefined) };
+  // writeFile keeps writing for real: the publish step must create the folder it writes into,
+  // and a spy that swallows the write cannot see that it did not.
+  return { ...actual, readFile: vi.fn(actual.readFile), writeFile: vi.fn(actual.writeFile) };
 });
 vi.mock('../../src/services/fmWebIntakeService', () => ({ FmWebIntakeService: class { ensureEventStarter = create; ensureStarter = create; load = load; definitionPathForEdit = editable; layoutForEdit = layoutEdit; } }));
 /** The command asks for the starter first and the action second. */
@@ -19,20 +24,25 @@ function pick(action: string, starterId = 'event-registration') {
     .mockResolvedValueOnce({ label: 'Event Registration', starter: { id: starterId } } as never)
     .mockResolvedValueOnce({ action } as never);
 }
+let workspaceRoot = '/workspace';
 function handler() {
   registerFmWebProjectCommands({ context: {} as never, profileStore: {} as never, fmClient: {} as never,
-    schemaService: {} as never, fmWebProjectService: { getWorkspaceRoot: () => '/workspace' } as never, fmWebRuntimeGenerator: {} as never,
+    schemaService: {} as never, fmWebProjectService: { getWorkspaceRoot: () => workspaceRoot } as never, fmWebRuntimeGenerator: {} as never,
     fmBridgeServer: {} as never, roleGuard: {} as never, logger: { error: vi.fn() } as never, refreshExplorer: vi.fn() });
   return vi.mocked(vscode.commands.registerCommand).mock.calls.filter(([id]) => id === 'filemakerDataApiTools.buildPortal').pop()![1] as () => Promise<void>;
 }
-beforeEach(() => {
+beforeEach(async () => {
   vi.clearAllMocks();(vscode.workspace as { isTrusted: boolean }).isTrusted = true;
+  workspaceRoot = await mkdtemp(path.join(tmpdir(), 'fmweb-publish-test-'));
   const saved = { definitionPath: '/workspace/.fmweb/intakes/event-registration.intake.json', layout: { id: 'source-layout' } };
   create.mockReset().mockResolvedValue(saved);load.mockReset().mockResolvedValue(saved);
   editable.mockReset().mockResolvedValue(saved.definitionPath);
   layoutEdit.mockReset().mockResolvedValue({ id: 'source-layout', filePath: '/workspace/.fmweb/layouts/source.layout.json', valid: true });
 });
-afterEach(() => { (vscode.workspace as { isTrusted: boolean }).isTrusted = true; });
+afterEach(async () => {
+  (vscode.workspace as { isTrusted: boolean }).isTrusted = true;
+  await rm(workspaceRoot, { recursive: true, force: true });
+});
 describe('Build a Portal guided entry', () => {
   it('opens source Layout Mode when a mapping is invalid, without full form validation', async () => {
     load.mockRejectedValue(new Error('Invalid mapping'));
@@ -71,12 +81,18 @@ describe('Build a Portal guided entry', () => {
     );
     expect(vscode.commands.executeCommand).toHaveBeenCalledWith('filemakerDataApiTools.generateFmWebNextApp');
     const written = new Map(vi.mocked(filesystem.writeFile).mock.calls.map(([file, content]) => [String(file), String(content)]));
-    const deployRoot = path.join('/workspace', '.fmweb', 'deploy');
+    const deployRoot = path.join(workspaceRoot, '.fmweb', 'deploy');
     const guide = written.get(path.join(deployRoot, 'DEPLOY.md'));
     const envExample = written.get(path.join(deployRoot, '.env.example'));
+    // The folder the contract is written into must exist - the writes happen for real here, so
+    // without the step creating the folder nothing lands and this fails.
+    expect(existsSync(path.join(deployRoot, 'DEPLOY.md'))).toBe(true);
+    expect(existsSync(path.join(deployRoot, '.env.example'))).toBe(true);
     expect(guide).toContain('Node.js host');
     expect(guide).toContain('npx next build');
     expect(guide).toContain('npm install');
+    // The proxy must forward the public Host: the same-origin check compares Origin against it.
+    expect(guide).toContain('ORIGINAL Host header');
     expect(guide).toContain(' Registrations ');
     expect(envExample).toContain('FMWEB_DATA_API_URL');
     expect(envExample).toContain('FMWEB_STAFF_SECRET');
