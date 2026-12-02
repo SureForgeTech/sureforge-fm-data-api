@@ -763,8 +763,9 @@ export class Session {
     await this.page.keyboard.press('Enter');
     await sleep(400);
     // A multi-select is one decision, however many entries it ticked. The joined string is for a
-    // reader, not for parsing back: two sets of labels can produce the same text.
-    this.choice(`pick: ${labels.join(', ')}`);
+    // reader, not for parsing back: two sets of labels can produce the same text. Confirming a
+    // pre-selection ticks nothing and records nothing; the journey names what it confirmed.
+    if (labels.length) this.choice(`pick: ${labels.join(', ')}`);
   }
   async statusItem(re) {
     return (await this.statusBar()).find((s) => re.test(s));
