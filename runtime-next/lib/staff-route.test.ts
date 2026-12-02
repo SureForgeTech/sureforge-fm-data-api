@@ -4,8 +4,16 @@ import type * as staffAdapter from './filemaker-staff-adapter';
 import { previewIntakes } from './intake-registry';
 import { eventRegistrationExample } from './registration-example';
 import { staffEditRecord, staffGetRecord, staffList } from './filemaker-staff-adapter';
+import type * as Deploy from './filemaker-deploy';
+import { deployStaffEdit, deployStaffGet, deployStaffList } from './filemaker-deploy';
 import { POST, GET } from '../app/api/staff/[id]/route';
 
+vi.mock('./filemaker-deploy', async (importOriginal) => ({
+  ...(await importOriginal<typeof Deploy>()),
+  deployStaffList: vi.fn(),
+  deployStaffGet: vi.fn(),
+  deployStaffEdit: vi.fn()
+}));
 vi.mock('./filemaker-staff-adapter', async (importOriginal) => ({
   ...(await importOriginal<typeof staffAdapter>()),
   staffList: vi.fn(),
@@ -72,12 +80,95 @@ describe('the staff review endpoint', () => {
     expect(conflict.status).toBe(409);
   });
 
+  it('says the deployment account is incomplete rather than inventing data', async () => {
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+    const cookie = { cookie: `fmweb_staff=${secret}` };
+
+    const response = await POST(request({ action: 'list' }, cookie), context());
+
+    // Half an account is not a deployment: the screens say so instead of showing invented rows.
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ error: expect.stringContaining('incomplete') });
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+  });
+
+  it('marks the staff cookie Secure when the portal is deployed', async () => {
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+    vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+
+    const response = await POST(request({ action: 'signIn', password: secret }), context());
+
+    // The guide serves the deployment over HTTPS; the cookie may not travel over plain HTTP.
+    expect(response.headers.get('set-cookie')).toContain('Secure');
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+  });
+
+  it('reviews through the deployment adapter when the host configures its own account', async () => {
+    // With the server-side account set, the deployed portal works with VS Code closed: the
+    // screens go to the Data API adapter, not to the extension bridge.
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+    vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+    const cookie = { cookie: `fmweb_staff=${secret}` };
+    vi.mocked(deployStaffList).mockResolvedValue({ status: 'ok', records: [] });
+    vi.mocked(deployStaffEdit).mockResolvedValue({ status: 'ok', modId: '9' });
+
+    const listed = await POST(request({ action: 'list' }, cookie), context());
+    expect(listed.status).toBe(200);
+    expect(vi.mocked(deployStaffList)).toHaveBeenCalled();
+    expect(staffList).not.toHaveBeenCalled();
+
+    vi.mocked(deployStaffGet).mockResolvedValue({ status: 'ok', record: { recordId: '1', modId: '2', values: {} } });
+    const opened = await POST(request({ action: 'get', recordId: '1' }, cookie), context());
+    expect(opened.status).toBe(200);
+    expect(vi.mocked(deployStaffGet)).toHaveBeenCalled();
+
+    const edited = await POST(request({
+      action: 'edit', recordId: '1', modId: '2', values: { name: 'Grace', email: 'g@b.test', session: 'Morning', notes: '' }
+    }, cookie), context());
+    expect(edited.status).toBe(200);
+    // The deployment write is validated by the form's own rules before it is dispatched.
+    expect(vi.mocked(deployStaffEdit)).toHaveBeenCalledWith(
+      expect.anything(), ' Registrations ', '1', '2', expect.objectContaining({ ' Full Name ': 'Grace' })
+    );
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+  });
+
   it('refuses a cross-origin post even with both cookies', async () => {
     const response = await POST(request({ action: 'list' }, {
       cookie: `fmweb_preview=${session}; fmweb_staff=${secret}`,
       origin: 'https://attacker.example'
     }), context());
     expect(response.status).toBe(403);
+  });
+
+  it('says the deployment account is incomplete on the export too', async () => {
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+    const response = await GET(new NextRequest('http://127.0.0.1:3000/api/staff/event-registration', {
+      method: 'GET', headers: { host: 'portal.example.com', cookie: `fmweb_staff=${secret}` }
+    }), context());
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ error: expect.stringContaining('incomplete') });
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_STAFF_SECRET', secret);
   });
 
   it('says when the export is capped, and refuses an export without staff sign-in', async () => {

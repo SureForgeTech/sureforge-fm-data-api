@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { proxy } from '../proxy';
+import { previewHostAllowed, previewSessionAllowed, sameOrigin } from './preview-security';
 import { POST } from '../app/api/bridge/[route]/route';
 
 let dir: string;
@@ -78,5 +79,61 @@ describe('A8 private preview', () => {
       const source = await readFile(path.resolve(file), 'utf8');
       expect(source).not.toMatch(/NEXT_PUBLIC_FMWEB_BRIDGE_TOKEN|process\.env\.FMWEB_BRIDGE_TOKEN|preview-security|bridge-proxy/);
     }
+  });
+
+  it('accepts the page it serves over https and closes the bridge in deployment', async () => {
+    // A deployed portal is reached over HTTPS: the same-origin check must speak its scheme, or
+    // every submission from the page it serves is refused.
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+    const httpsPost = new NextRequest('https://portal.example.com/api/bridge/find', {
+      method: 'POST', headers: { origin: 'https://portal.example.com' }, body: '{}'
+    });
+    expect(sameOrigin(httpsPost)).toBe(true);
+    expect((await POST(httpsPost, { params: Promise.resolve({ route: 'find' }) })).status).toBe(403);
+    const httpPost = new NextRequest('http://127.0.0.1:3000/api/bridge/find', {
+      method: 'POST', headers: { host: '127.0.0.1:3000', origin: 'http://127.0.0.1:3000' }, body: '{}'
+    });
+    expect(sameOrigin(httpPost)).toBe(true);
+    const crossOrigin = new NextRequest('https://portal.example.com/api/bridge/find', {
+      method: 'POST', headers: { origin: 'https://attacker.invalid' }, body: '{}'
+    });
+    expect(sameOrigin(crossOrigin)).toBe(false);
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+  });
+
+  it('a deployed portal is reached over its own host with no preview session', () => {
+    // The deployment marker is the server-side account; without it nothing changes and the
+    // private preview keeps its host and session gates exactly as they were.
+    const deployed = request('/', undefined, 'portal.example.com');
+    // The marker is the COMPLETE server-side account: a partial one is not a deployment.
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', undefined);
+    expect(previewHostAllowed(deployed)).toBe(true);
+    expect(previewSessionAllowed(deployed)).toBe(true);
+    vi.unstubAllEnvs();
+    expect(previewHostAllowed(deployed)).toBe(false);
+    expect(previewSessionAllowed(deployed)).toBe(false);
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    expect(previewHostAllowed(deployed)).toBe(false);
+    expect(previewSessionAllowed(deployed)).toBe(false);
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_BRIDGE_TOKEN', secret);
+    vi.stubEnv('FMWEB_BRIDGE_URL', 'http://127.0.0.1:1234/fm');
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_LAUNCH_CODE', launch);
+    vi.stubEnv('FMWEB_LAUNCH_EXPIRES', String(Date.now() + 120000));
+    vi.stubEnv('FMWEB_LAUNCH_STATE', path.join(dir, 'used'));
   });
 });

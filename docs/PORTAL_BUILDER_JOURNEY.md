@@ -23,18 +23,28 @@ Implementation follow-through (2026-11-16): the additive Build a Portal entry re
 
 ## Where publishing lives
 
-There is no publish command, and the extension does not host a generated app. What a user has today
-is a private preview and the app's source.
+The guided deployment path for one supported server runtime is now in the Build a Portal picker,
+as this section said it would be: **Prepare for publishing** generates the app and writes
+`DEPLOY.md` and `.env.example` beside it - the one runtime (a Node.js host running the production
+server behind HTTPS), the environment the host must set, and a pre-flight report. The extension
+still does not host the app: the operator deploys it on their own host with their own account,
+and the deployed portal works with VS Code closed because it reads and writes FileMaker through
+the server-side Data API adapter (`FMWEB_DATA_API_URL` and the least-privilege account beside it)
+instead of the preview's loopback bridge. What a user has before that step is still a private
+preview and the app's source.
 
 - **The private preview is a developer service, not a public backend.** The generated runtime answers
   only `127.0.0.1:3000` or `localhost:3000`, and both write paths need the extension's loopback
   bridge, that is, a running VS Code window.
+- **"Prepare for publishing" writes the deployment contract.** `DEPLOY.md` names the runtime,
+  the build and start commands, the server environment (names only, never values) and the
+  least-privilege account guidance; `.env.example` lists the names to set on the host.
 - **"Export app scaffold" hands the user the app's source.** It is one of the entries in the Build a
   Portal picker, and it generates the Next.js runtime from the shipped template into
   `.fmweb/generated/runtime-next`, with the saved forms and layouts alongside it in
   `.fmweb/generated`. Hosting that is the user's next step, with their own account and their own
   runtime.
-- **Public hosting is separate work.** The roadmap places a guided deployment path for one supported
+- **Public hosting remains the operator's own.** The roadmap places a guided deployment path for one supported
   server runtime in Phase 1. The extension's own marketplace publishing is a different thing
   entirely: that is the CI publishing the VSIX, not the extension publishing a user's app.
 

@@ -2,6 +2,7 @@ import { createHash } from 'crypto';
 import { execFileSync } from 'child_process';
 import { createRequire } from 'module';
 import type * as FsPromises from 'fs/promises';
+import { readdirSync, readFileSync } from 'fs';
 import { chmod, link, lstat, mkdtemp, mkdir, readdir, readFile, rm, stat, symlink, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import path from 'path';
@@ -510,6 +511,34 @@ describe('FM Web runtime template', () => {
     for (const [file, hashes] of Object.entries(SHIPPED_MARKED_HASHES)) {
       const current = normalizedHash(await readFile(path.resolve(extensionDir, '..', 'runtime-next', file)));
       expect(hashes, `${file}: bump RUNTIME_TEMPLATE_VERSION and ADD this hash (keep the older ones): ${current}`).toContain(current);
+    }
+  });
+
+  it('registers every marked file in the template, so a new managed file cannot ship unrecorded', async () => {
+    // The check above walks the registry; this walks the template. Together they hold both
+    // directions: a changed file needs its new hash, and a new file needs an entry at all.
+    const root = path.resolve(extensionDir, '..', 'runtime-next');
+    const marked: string[] = [];
+    const walk = (dir: string): void => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          if (entry.name !== 'node_modules' && entry.name !== '.next') walk(full);
+        } else if (/\.(ts|tsx|mjs|js|css)$/.test(entry.name) && !entry.name.includes('.test.')) {
+          const source = readFileSync(full, 'utf8');
+          if (source.includes(`fmweb-managed: runtime template v${RUNTIME_TEMPLATE_VERSION}`)) {
+            marked.push(path.relative(root, full).split(path.sep).join('/'));
+          }
+        }
+      }
+    };
+    walk(root);
+    expect(marked.length).toBeGreaterThan(0);
+    for (const file of marked) {
+      expect(SHIPPED_MARKED_HASHES[file], `${file}: ADD it to SHIPPED_MARKED_HASHES with its hash`).toBeTruthy();
+      // Without the managed entry the generator skips the file silently - no refresh, no
+      // warning - so both registries have to name it.
+      expect(MANAGED_TEMPLATE_FILES[file], `${file}: ADD it to MANAGED_TEMPLATE_FILES`).toBeTruthy();
     }
   });
 

@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v11. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v12. Preview session security; keep this file identical to the shipped template.
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 const STAFF_COOKIE = 'fmweb_staff';
@@ -28,10 +28,10 @@ export function staffSessionAllowed(
 }
 
 /** Set the staff session on sign-in. HttpOnly and SameSite so page scripts never read it. */
-export function staffSessionCookie(secret: string): string {
-  return `${STAFF_COOKIE}=${secret}; Path=/; HttpOnly; SameSite=Lax; Max-Age=43200`;
+export function staffSessionCookie(secret: string, secure = false): string {
+  return `${STAFF_COOKIE}=${secret}; Path=/; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}; Max-Age=43200`;
 }
 
-export function clearStaffSessionCookie(): string {
-  return `${STAFF_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+export function clearStaffSessionCookie(secure = false): string {
+  return `${STAFF_COOKIE}=; Path=/; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}; Max-Age=0`;
 }

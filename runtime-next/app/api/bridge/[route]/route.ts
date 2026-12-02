@@ -1,6 +1,6 @@
-// fmweb-managed: runtime template v11. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v12. Preview session security; keep this file identical to the shipped template.
 import type { NextRequest } from 'next/server';
-import { previewHostAllowed, previewSessionAllowed } from '../../../../lib/preview-security';
+import { deployMode, previewHostAllowed, previewSessionAllowed } from '../../../../lib/preview-security';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -8,6 +8,7 @@ const routes = new Set(['find', 'getRecord', 'editRecord', 'createRecord', 'dele
 const reply = (error: string, status: number) => Response.json({ error }, { status, headers: { 'Cache-Control': 'no-store' } });
 
 export async function POST(request: NextRequest, context: { params: Promise<{ route: string }> }): Promise<Response> {
+  if (deployMode()) return reply('The bridge is a preview surface: a deployment has no extension to talk to.', 403);
   if (!previewHostAllowed(request)) return reply('Preview Host is not allowed.', 403);
   if (!previewSessionAllowed(request)) return reply('Preview session is required.', 401);
   const origin = `http://${request.headers.get('host')}`;

@@ -1,10 +1,22 @@
 import * as vscode from 'vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as filesystem from 'fs/promises';
+import { existsSync } from 'fs';
+import { mkdtemp, rm } from 'fs/promises';
+import { tmpdir } from 'os';
+import path from 'path';
+import { eventRegistrationExample } from '@fmweb/shared';
 import { registerFmWebProjectCommands } from '../../src/commands/fmWebProject';
 const create = vi.hoisted(() => vi.fn());
 const layoutEdit = vi.hoisted(() => vi.fn());
 const editable = vi.hoisted(() => vi.fn());
 const load = vi.hoisted(() => vi.fn());
+vi.mock('fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof filesystem>();
+  // writeFile keeps writing for real: the publish step must create the folder it writes into,
+  // and a spy that swallows the write cannot see that it did not.
+  return { ...actual, readFile: vi.fn(actual.readFile), writeFile: vi.fn(actual.writeFile) };
+});
 vi.mock('../../src/services/fmWebIntakeService', () => ({ FmWebIntakeService: class { ensureEventStarter = create; ensureStarter = create; load = load; definitionPathForEdit = editable; layoutForEdit = layoutEdit; } }));
 /** The command asks for the starter first and the action second. */
 function pick(action: string, starterId = 'event-registration') {
@@ -12,20 +24,25 @@ function pick(action: string, starterId = 'event-registration') {
     .mockResolvedValueOnce({ label: 'Event Registration', starter: { id: starterId } } as never)
     .mockResolvedValueOnce({ action } as never);
 }
+let workspaceRoot = '/workspace';
 function handler() {
   registerFmWebProjectCommands({ context: {} as never, profileStore: {} as never, fmClient: {} as never,
-    schemaService: {} as never, fmWebProjectService: {} as never, fmWebRuntimeGenerator: {} as never,
+    schemaService: {} as never, fmWebProjectService: { getWorkspaceRoot: () => workspaceRoot } as never, fmWebRuntimeGenerator: {} as never,
     fmBridgeServer: {} as never, roleGuard: {} as never, logger: { error: vi.fn() } as never, refreshExplorer: vi.fn() });
   return vi.mocked(vscode.commands.registerCommand).mock.calls.filter(([id]) => id === 'filemakerDataApiTools.buildPortal').pop()![1] as () => Promise<void>;
 }
-beforeEach(() => {
+beforeEach(async () => {
   vi.clearAllMocks();(vscode.workspace as { isTrusted: boolean }).isTrusted = true;
+  workspaceRoot = await mkdtemp(path.join(tmpdir(), 'fmweb-publish-test-'));
   const saved = { definitionPath: '/workspace/.fmweb/intakes/event-registration.intake.json', layout: { id: 'source-layout' } };
   create.mockReset().mockResolvedValue(saved);load.mockReset().mockResolvedValue(saved);
   editable.mockReset().mockResolvedValue(saved.definitionPath);
   layoutEdit.mockReset().mockResolvedValue({ id: 'source-layout', filePath: '/workspace/.fmweb/layouts/source.layout.json', valid: true });
 });
-afterEach(() => { (vscode.workspace as { isTrusted: boolean }).isTrusted = true; });
+afterEach(async () => {
+  (vscode.workspace as { isTrusted: boolean }).isTrusted = true;
+  await rm(workspaceRoot, { recursive: true, force: true });
+});
 describe('Build a Portal guided entry', () => {
   it('opens source Layout Mode when a mapping is invalid, without full form validation', async () => {
     load.mockRejectedValue(new Error('Invalid mapping'));
@@ -48,6 +65,59 @@ describe('Build a Portal guided entry', () => {
     expect(vscode.workspace.openTextDocument).toHaveBeenCalledWith(expect.objectContaining({ fsPath: '/workspace/.fmweb/intakes/event-registration.intake.json' }));
     expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining('repair'));
     expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
+  });
+
+  it('prepares the publishing folder with the deployment guide and environment contract', async () => {
+    pick('publish');
+    vi.mocked(load).mockResolvedValue({ definition: eventRegistrationExample().definition } as never);
+    const layout = { ...eventRegistrationExample().layout, fmLayoutName: ' Registrations ' };
+    vi.mocked(filesystem.readFile).mockResolvedValue(JSON.stringify(layout) as never);
+    await handler()();
+
+    // The picker offers the step beside the export, and the app is generated first.
+    expect(vscode.window.showQuickPick).toHaveBeenLastCalledWith(
+      expect.arrayContaining([expect.objectContaining({ action: 'publish' })]),
+      expect.anything()
+    );
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith('filemakerDataApiTools.generateFmWebNextApp');
+    const written = new Map(vi.mocked(filesystem.writeFile).mock.calls.map(([file, content]) => [String(file), String(content)]));
+    const deployRoot = path.join(workspaceRoot, '.fmweb', 'deploy');
+    const guide = written.get(path.join(deployRoot, 'DEPLOY.md'));
+    const envExample = written.get(path.join(deployRoot, '.env.example'));
+    // The folder the contract is written into must exist - the writes happen for real here, so
+    // without the step creating the folder nothing lands and this fails.
+    expect(existsSync(path.join(deployRoot, 'DEPLOY.md'))).toBe(true);
+    expect(existsSync(path.join(deployRoot, '.env.example'))).toBe(true);
+    expect(guide).toContain('Node.js host');
+    expect(guide).toContain('npx next build');
+    expect(guide).toContain('npm install');
+    // The proxy must forward the public Host: the same-origin check compares Origin against it.
+    expect(guide).toContain('ORIGINAL Host header');
+    expect(guide).toContain(' Registrations ');
+    expect(envExample).toContain('FMWEB_DATA_API_URL');
+    expect(envExample).toContain('FMWEB_STAFF_SECRET');
+    // The secrets themselves are named, never written.
+    // Every line of the contract file names a variable and nothing more: no value may be
+    // written beside an equals sign.
+    for (const line of String(envExample).split('\n')) {
+      if (line.trim() === '' || line.startsWith('#')) continue;
+      expect(line, line).toMatch(/^FMWEB_[A-Z_]+=$/);
+    }
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
+      expect.stringContaining('The form writes to the FileMaker layout')
+    );
+  });
+
+  it('says a form without a FileMaker layout is not ready to publish', async () => {
+    pick('publish');
+    vi.mocked(load).mockResolvedValue({ definition: eventRegistrationExample().definition } as never);
+    const layout = { ...eventRegistrationExample().layout, fmLayoutName: undefined };
+    vi.mocked(filesystem.readFile).mockResolvedValue(JSON.stringify(layout) as never);
+    await handler()();
+
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+      expect.stringContaining('Choose a FileMaker layout')
+    );
   });
 
   it('offers a sample journey without a saved profile and stops cleanly on cancel', async () => {

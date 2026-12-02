@@ -1,8 +1,11 @@
-// fmweb-managed: runtime template v11. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v12. Preview session security; keep this file identical to the shipped template.
 import type { NextRequest } from 'next/server';
 import { previewIntakes } from '../../../../lib/intake-registry';
-import { previewHostAllowed, previewSessionAllowed } from '../../../../lib/preview-security';
+import { deployConfigIncomplete, deployMode, previewHostAllowed, previewSessionAllowed, sameOrigin } from '../../../../lib/preview-security';
 import { clearStaffSessionCookie, staffSessionAllowed, staffSessionCookie } from '../../../../lib/staff-session';
+import { validateIntakeSubmission } from '@fmweb/shared';
+import { dataApiConfig } from '../../../../lib/filemaker-data-api';
+import { deployStaffEdit, deployStaffGet, deployStaffList } from '../../../../lib/filemaker-deploy';
 import {
   staffCsvHeader,
   staffCsvRow,
@@ -23,11 +26,15 @@ function gate(request: NextRequest, post: boolean): Response | undefined {
   if (!previewSessionAllowed(request)) return reply({ error: 'Preview session is required.' }, 401);
   // A state-changing POST must come from the page; a same-origin download link carries no
   // Origin header at all, so the GET export trusts its two cookies and the Host check above.
-  if (post && request.headers.get('origin') !== `http://${request.headers.get('host')}`) return reply({ error: 'Origin is not allowed.' }, 403);
+  if (post && !sameOrigin(request)) return reply({ error: 'Origin is not allowed.' }, 403);
   return undefined;
 }
 
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }): Promise<Response> {
+  if (deployConfigIncomplete()) {
+    // A half-configured deployment must fail loudly: inventing data would be a lie.
+    return reply({ error: 'The deployment account is incomplete. Set every FMWEB_DATA_ name on the host.' }, 503);
+  }
   const refused = gate(request, true);
   if (refused) return refused;
   const { id } = await context.params;
@@ -62,23 +69,39 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       if (!staffSessionAllowed({ headers: { get: () => `fmweb_staff=${payload.password}` } }, secret)) {
         return reply({ error: 'That staff password is not accepted.' }, 401);
       }
-      return reply({ status: 'ok' }, 200, { 'Set-Cookie': staffSessionCookie(secret) });
+      return reply({ status: 'ok' }, 200, { 'Set-Cookie': staffSessionCookie(secret, deployMode()) });
     }
 
     if (payload.action === 'signOut') {
-      return reply({ status: 'ok' }, 200, { 'Set-Cookie': clearStaffSessionCookie() });
+      return reply({ status: 'ok' }, 200, { 'Set-Cookie': clearStaffSessionCookie(deployMode()) });
     }
 
     if (!staffSessionAllowed(request, secret)) return reply({ error: 'Staff sign-in is required.' }, 401);
+    const deployment = dataApiConfig();
+    const layout = example.layout.fmLayoutName;
+    const fields = example.definition.fields;
     let result: StaffHandoffResult;
+    if (deployment && !layout) return reply({ error: 'This form has no FileMaker layout to review.' }, 503);
     if (payload.action === 'list' && Object.keys(payload).length === 1) {
-      result = await staffList(id);
+      result = deployment
+        ? await deployStaffList(deployment, layout!, fields) as StaffHandoffResult
+        : await staffList(id);
     } else if (payload.action === 'get' && Object.keys(payload).length === 2 && typeof payload.recordId === 'string') {
-      result = await staffGetRecord(id, payload.recordId);
+      result = deployment
+        ? await deployStaffGet(deployment, layout!, fields, payload.recordId) as StaffHandoffResult
+        : await staffGetRecord(id, payload.recordId);
     } else if (payload.action === 'edit' && Object.keys(payload).length === 4
       && typeof payload.recordId === 'string' && typeof payload.modId === 'string'
       && payload.values && typeof payload.values === 'object' && !Array.isArray(payload.values)) {
-      result = await staffEditRecord(id, payload.recordId, payload.modId, payload.values);
+      if (deployment) {
+        // The deployment writes with its own account: the form's validation runs here, where
+        // there is no extension to run it. In the preview the extension validates the same way.
+        const checked = validateIntakeSubmission(example.definition, payload.values);
+        if (!checked.valid) return reply({ status: 'invalid', errors: checked.errors }, 422);
+        result = await deployStaffEdit(deployment, layout!, payload.recordId, payload.modId, checked.fieldData) as StaffHandoffResult;
+      } else {
+        result = await staffEditRecord(id, payload.recordId, payload.modId, payload.values);
+      }
     } else {
       return reply({ error: 'Invalid request.' }, 400);
     }
@@ -90,6 +113,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
 }
 
 export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }): Promise<Response> {
+  if (deployConfigIncomplete()) {
+    return reply({ error: 'The deployment account is incomplete. Set every FMWEB_DATA_ name on the host.' }, 503);
+  }
   const refused = gate(request, false);
   if (refused) return refused;
   const { id } = await context.params;
@@ -99,7 +125,11 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   if (!secret) return reply({ error: 'Staff review is not enabled for this preview.' }, 503);
   if (!staffSessionAllowed(request, secret)) return reply({ error: 'Staff sign-in is required.' }, 401);
   // The export carries whole values: the file must not silently cut what someone wrote.
-  const result = await staffList(id, true);
+  const deployment = dataApiConfig();
+  const layout = example.layout.fmLayoutName;
+  const result = deployment && layout
+    ? await deployStaffList(deployment, layout, example.definition.fields, true) as StaffHandoffResult
+    : await staffList(id, true);
   if (result.status !== 'ok' || !('records' in result)) return reply({ error: 'The submissions are not available.' }, 502);
   const rows = [staffCsvHeader(example.definition.fields),
     ...result.records.map((record) => staffCsvRow(example.definition.fields, record))];

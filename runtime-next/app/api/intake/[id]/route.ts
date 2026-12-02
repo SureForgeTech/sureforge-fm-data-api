@@ -2,7 +2,9 @@ import type { NextRequest } from 'next/server';
 import { previewIntakes } from '../../../../lib/intake-registry';
 import { createSyntheticIntakeAdapter, IntakeSubmissionService, type IntakeOutcome } from '../../../../lib/intake-submission';
 import { submitFileMakerRegistration } from '../../../../lib/filemaker-intake-adapter';
-import { previewHostAllowed, previewSessionAllowed } from '../../../../lib/preview-security';
+import { dataApiConfig } from '../../../../lib/filemaker-data-api';
+import { createDeployIntakeAdapter } from '../../../../lib/filemaker-deploy';
+import { deployConfigIncomplete, previewHostAllowed, previewSessionAllowed, sameOrigin } from '../../../../lib/preview-security';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -10,9 +12,13 @@ const services = new Map<string, IntakeSubmissionService>();
 const reply = (value: object, status: number) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } });
 
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }): Promise<Response> {
+  if (deployConfigIncomplete()) {
+    // A half-configured deployment must fail loudly: inventing data would be a lie.
+    return reply({ error: 'The deployment account is incomplete. Set every FMWEB_DATA_ name on the host.' }, 503);
+  }
   if (!previewHostAllowed(request)) return reply({ error: 'Preview Host is not allowed.' }, 403);
   if (!previewSessionAllowed(request)) return reply({ error: 'Preview session is required.' }, 401);
-  if (request.headers.get('origin') !== `http://${request.headers.get('host')}`) return reply({ error: 'Origin is not allowed.' }, 403);
+  if (!sameOrigin(request)) return reply({ error: 'Origin is not allowed.' }, 403);
   const { id } = await context.params;
   const example = await previewIntakes.load(id);
   if (!example) return reply({ error: 'Unknown or invalid form.' }, 404);
@@ -38,7 +44,21 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const submission = input as { submissionId?: unknown; values?: unknown };
     if (typeof submission.submissionId !== 'string') return reply({ error: 'Invalid submission.' }, 400);
     let outcome: IntakeOutcome;
-    if (process.env.FMWEB_REGISTRATION_MODE === 'filemaker') {
+    const deployment = dataApiConfig();
+    if (deployment) {
+      // A deployed portal writes through its own server-side account: the same validation and
+      // duplicate protection as the sample preview, with a real create behind it.
+      // The deployment adapter is a different write seam from the sample one, so it keeps its
+      // own entry in the cache rather than sharing the sample's.
+      let service = services.get(`deploy:${id}`);
+      if (!service) {
+        const layout = example.layout.fmLayoutName;
+        if (!layout) return reply({ error: 'This form has no FileMaker layout to write to.' }, 503);
+        service = new IntakeSubmissionService(example.definition, createDeployIntakeAdapter(deployment, layout));
+        services.set(`deploy:${id}`, service);
+      }
+      outcome = await service.submit(submission.submissionId, submission.values);
+    } else if (process.env.FMWEB_REGISTRATION_MODE === 'filemaker') {
       outcome = await submitFileMakerRegistration(id, submission.submissionId, submission.values);
     } else {
       let service = services.get(id);

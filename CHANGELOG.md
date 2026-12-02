@@ -24,6 +24,8 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
+- The Build a Portal picker can prepare a portal for publishing: a deployment guide and environment contract for one Node.js runtime, and a portal that keeps working with VS Code closed through its own server-side account.
+
 - The FM Web preview gains a signed-in staff review: list the form's submissions, edit one with the record version guarding the write, and export the list as CSV - over the fields the form maps, and nothing else.
 
 - The generated TypeScript client can take a file back out of a container field: the download follows only a container link on the client's own server, refuses a redirect, and reports an invalid link as one to re-read.
