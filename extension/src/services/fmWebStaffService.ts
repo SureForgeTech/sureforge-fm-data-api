@@ -57,14 +57,22 @@ export class FmWebStaffService {
     try { await this.target.assertAllowed(); } catch { return { status: 'rejected' }; }
     try {
       const result = await this.target.listRecords(this.target.profile, this.target.layout.fmLayoutName!, { limit: MAX_LIST });
+      const found = result.dataInfo && typeof result.dataInfo === 'object'
+        ? (result.dataInfo as Record<string, unknown>).foundCount : undefined;
+      // A table with more rows than one page shows its NEWEST submissions: what just arrived is
+      // what the review is for, not the oldest page. The count the server reports says there is
+      // more; the tail is the last page of it.
+      let rows = result.data ?? [];
+      if (typeof found === 'number' && found > rows.length) {
+        const tail = await this.target.listRecords(this.target.profile, this.target.layout.fmLayoutName!,
+          { limit: MAX_LIST, offset: Math.max(1, found - MAX_LIST + 1) });
+        if (tail.data?.length) rows = tail.data;
+      }
       // The list is a summary: values stay short enough that 200 of them fit the reply bound,
       // and the record view fetches the full values for one record at a time.
-      const rows = result.data ?? [];
       const records = rows.slice(0, MAX_LIST).map((record) => this.shape(record, full ? 10000 : 1024)).filter((record) => record !== undefined);
       // A capped list says it is capped: an export must not silently drop rows. The page is
       // always at most MAX_LIST, so the count the server reports is what says there is more.
-      const found = result.dataInfo && typeof result.dataInfo === 'object'
-        ? (result.dataInfo as Record<string, unknown>).foundCount : undefined;
       const truncated = typeof found === 'number' ? found > records.length : rows.length > MAX_LIST;
       return truncated ? { status: 'ok', records, truncated: true } : { status: 'ok', records };
     } catch {

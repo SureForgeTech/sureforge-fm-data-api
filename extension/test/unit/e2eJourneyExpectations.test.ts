@@ -331,8 +331,11 @@ describe('the one-hour benchmark journey', () => {
     // staff credential is written. The journey must click the action that saves real records.
     const panelSource = fs.readFileSync(path.join(EXTENSION, 'src/webviews/fmWebApp/index.ts'), 'utf8');
     expect(panelSource, REAL_SAVES_ACTION).toContain(`data-action="${REAL_SAVES_ACTION}"`);
-    expect(createSource, REAL_SAVES_ACTION).toContain(`action === '${REAL_SAVES_ACTION}'`);
-    expect(createSource).toContain('registrationMode');
+    // The action's own line must carry the real-saves routing: the sibling action previews
+    // sample data, and a fact that named it would pass a mere presence check.
+    expect(createSource, REAL_SAVES_ACTION).toMatch(
+      new RegExp(`action === '${REAL_SAVES_ACTION}'\\)[^\\n]*registrationMode: 'filemaker'`)
+    );
   });
 
   it('the publish step runs on the mapping the editor action saved', () => {
@@ -340,7 +343,7 @@ describe('the one-hour benchmark journey', () => {
     // action runs. The journey orders its steps around this coupling; a change to either side
     // fails here rather than in the middle of a desktop run.
     expect(projectSource).toContain('intakes.load(starter.id)');
-    expect(createSource).toContain('intakes.createApp');
+    expect(createSource).toContain('intakes.createApp(');
   });
 
   it('reads the staff credential from the file the preview writes', () => {

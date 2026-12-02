@@ -124,6 +124,25 @@ describe('the staff review service', () => {
     expect((listed as { truncated?: boolean }).truncated).toBeUndefined();
   });
 
+  it('shows the newest submissions when the table is longer than one page', async () => {
+    // What just arrived is what the review is for. A table longer than one page must not hide
+    // the newest rows behind the oldest page.
+    const oldest = Array.from({ length: 200 }, (_, index) => ({ recordId: String(index + 1), modId: '1', fieldData: {} }));
+    const newest = Array.from({ length: 200 }, (_, index) => ({ recordId: String(index + 22), modId: '1', fieldData: {} }));
+    const listRecords = vi.fn()
+      .mockResolvedValueOnce({ data: oldest, dataInfo: { foundCount: 221 } })
+      .mockResolvedValueOnce({ data: newest, dataInfo: { foundCount: 221 } }) as never;
+    const { service } = harness({ listRecords });
+
+    const listed = await service.handle({ route: 'staffList', payload: { intakeId: 'event-registration' } });
+
+    const records = (listed as { records: Array<{ recordId: string }> }).records;
+    expect(records.map((record) => record.recordId)).toContain('221');
+    // The tail is the last page: it starts where the page the server returned ends.
+    expect((listRecords as ReturnType<typeof vi.fn>).mock.calls[1]![2]).toEqual({ limit: 200, offset: 22 });
+    expect((listed as { truncated?: boolean }).truncated).toBe(true);
+  });
+
   it('says when the list is capped, from the count the server reports', async () => {
     // The page is at most 200 rows whatever exists; the found count is what says there is more.
     const rows = Array.from({ length: 200 }, (_, index) => ({ recordId: String(index + 1), modId: '1', fieldData: {} }));
