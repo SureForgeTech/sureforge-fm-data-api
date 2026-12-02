@@ -126,14 +126,16 @@ describe('Build a Portal guided entry', () => {
   });
 
   it('refuses before creating anything when the folder above is a planted link', async () => {
-    pick('publish');
-    vi.mocked(load).mockResolvedValue({ definition: eventRegistrationExample().definition } as never);
-    const layout = { ...eventRegistrationExample().layout, fmLayoutName: ' Registrations ' };
-    vi.mocked(filesystem.readFile).mockResolvedValue(JSON.stringify(layout) as never);
     const outside = await mkdtemp(path.join(tmpdir(), 'fmweb-outside-'));
     // The link sits at .fmweb itself: mkdir would create the deploy folder OUTSIDE the
     // workspace if the containment check ran second.
     if (!await link(outside, path.join(workspaceRoot, '.fmweb'))) return;
+    // The picker answers are queued only once the case will run: a machine without link
+    // privileges must not leave answers queued for the cases that follow.
+    pick('publish');
+    vi.mocked(load).mockResolvedValue({ definition: eventRegistrationExample().definition } as never);
+    const layout = { ...eventRegistrationExample().layout, fmLayoutName: ' Registrations ' };
+    vi.mocked(filesystem.readFile).mockResolvedValue(JSON.stringify(layout) as never);
     await handler()();
 
     // The check runs before the folder exists: nothing may be created outside, not even the
@@ -144,13 +146,15 @@ describe('Build a Portal guided entry', () => {
   });
 
   it('refuses a publishing folder that is a planted link', async () => {
+    const outside = await mkdtemp(path.join(tmpdir(), 'fmweb-outside-'));
+    mkdirSync(path.join(workspaceRoot, '.fmweb'), { recursive: true });
+    if (!await link(outside, path.join(workspaceRoot, '.fmweb', 'deploy'))) return;
+    // The picker answers are queued only once the case will run: a machine without link
+    // privileges must not leave answers queued for the cases that follow.
     pick('publish');
     vi.mocked(load).mockResolvedValue({ definition: eventRegistrationExample().definition } as never);
     const layout = { ...eventRegistrationExample().layout, fmLayoutName: ' Registrations ' };
     vi.mocked(filesystem.readFile).mockResolvedValue(JSON.stringify(layout) as never);
-    const outside = await mkdtemp(path.join(tmpdir(), 'fmweb-outside-'));
-    mkdirSync(path.join(workspaceRoot, '.fmweb'), { recursive: true });
-    if (!await link(outside, path.join(workspaceRoot, '.fmweb', 'deploy'))) return;
     await handler()();
 
     // The writes must not escape the workspace through a planted link.
@@ -161,14 +165,16 @@ describe('Build a Portal guided entry', () => {
   });
 
   it('refuses a contract file that is a planted link', async () => {
-    pick('publish');
-    vi.mocked(load).mockResolvedValue({ definition: eventRegistrationExample().definition } as never);
-    const layout = { ...eventRegistrationExample().layout, fmLayoutName: ' Registrations ' };
-    vi.mocked(filesystem.readFile).mockResolvedValue(JSON.stringify(layout) as never);
     const victim = path.join(workspaceRoot, 'victim.txt');
     writeFileSync(victim, 'do not touch');
     mkdirSync(path.join(workspaceRoot, '.fmweb', 'deploy'), { recursive: true });
     if (!await link(victim, path.join(workspaceRoot, '.fmweb', 'deploy', 'DEPLOY.md'))) return;
+    // The picker answers are queued only once the case will run: a machine without link
+    // privileges must not leave answers queued for the cases that follow.
+    pick('publish');
+    vi.mocked(load).mockResolvedValue({ definition: eventRegistrationExample().definition } as never);
+    const layout = { ...eventRegistrationExample().layout, fmLayoutName: ' Registrations ' };
+    vi.mocked(filesystem.readFile).mockResolvedValue(JSON.stringify(layout) as never);
     await handler()();
 
     // A link at the target must not redirect the write onto the victim.
