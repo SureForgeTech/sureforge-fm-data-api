@@ -103,6 +103,44 @@ describe('the deployment data api adapter', () => {
     expect(JSON.parse(seen[0]?.body ?? '{"fieldData":{}}')).toEqual({ fieldData: {}, dateformats: 2 });
   });
 
+  it('retries the write once on an aged-off session and spends the new token', async () => {
+    // FileMaker ages sessions off; a 401 proves the write was not made, so one re-sign-in and
+    // one retry is safe for the write exactly as it is for the reads.
+    let signIns = 0;
+    const seen: Array<{ url: string; headers: Headers }> = [];
+    const fetchFn = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      const target = String(url);
+      seen.push({ url: target, headers: new Headers(init?.headers as HeadersInit) });
+      if (target.endsWith('/sessions')) {
+        signIns += 1;
+        return new Response(JSON.stringify({ response: { token: `sess-${signIns}` }, messages: [{ code: '0' }] }), { status: 200 });
+      }
+      const token = new Headers(init?.headers as HeadersInit).get('Authorization');
+      return token === 'Bearer sess-2'
+        ? new Response(JSON.stringify({ response: { recordId: '7', modId: '3' }, messages: [{ code: '0' }] }), { status: 200 })
+        : new Response(JSON.stringify({ messages: [{ code: '952', message: 'Invalid data' }] }), { status: 401 });
+    }) as unknown as typeof fetch;
+
+    const edited = await dataApiEditRecord(config, 'L', '1', { Name: 'G' }, '2', fetchFn);
+
+    expect(edited).toEqual({ recordId: '1', modId: '3' });
+    expect(signIns).toBe(2);
+    const writes = seen.filter((call) => !call.url.endsWith('/sessions'));
+    expect(writes.map((call) => call.headers.get('Authorization'))).toEqual(['Bearer sess-1', 'Bearer sess-2']);
+  });
+
+  it('fails loudly when the token is refused twice, never answering with an empty list', async () => {
+    // "No submissions" must mean there are none, not that the account was refused.
+    const fetchFn = vi.fn(async (url: string | URL | Request, _init?: RequestInit) => {
+      const target = String(url);
+      if (target.endsWith('/sessions')) {
+        return new Response(JSON.stringify({ response: { token: 'sess-1' }, messages: [{ code: '0' }] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ messages: [{ code: '952', message: 'Invalid data' }] }), { status: 401 });
+    }) as unknown as typeof fetch;
+    await expect(dataApiListRecords(config, 'L', 200, fetchFn)).rejects.toThrow();
+  });
+
   it('reports a FileMaker refusal with its code, and a non-Data-API answer as an error', async () => {
     const refused = stubFetch(200, { response: {}, messages: [{ code: '500', message: 'Invalid' }] });
     await expect(dataApiCreateRecord(config, 'L', {}, refused)).rejects.toMatchObject({ code: '500' });

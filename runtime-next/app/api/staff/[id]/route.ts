@@ -73,7 +73,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     }
 
     if (payload.action === 'signOut') {
-      return reply({ status: 'ok' }, 200, { 'Set-Cookie': clearStaffSessionCookie() });
+      return reply({ status: 'ok' }, 200, { 'Set-Cookie': clearStaffSessionCookie(deployMode()) });
     }
 
     if (!staffSessionAllowed(request, secret)) return reply({ error: 'Staff sign-in is required.' }, 401);
@@ -113,6 +113,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
 }
 
 export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }): Promise<Response> {
+  if (deployConfigIncomplete()) {
+    return reply({ error: 'The deployment account is incomplete. Set every FMWEB_DATA_ name on the host.' }, 503);
+  }
   const refused = gate(request, false);
   if (refused) return refused;
   const { id } = await context.params;

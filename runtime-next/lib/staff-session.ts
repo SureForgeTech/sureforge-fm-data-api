@@ -32,6 +32,6 @@ export function staffSessionCookie(secret: string, secure = false): string {
   return `${STAFF_COOKIE}=${secret}; Path=/; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}; Max-Age=43200`;
 }
 
-export function clearStaffSessionCookie(): string {
-  return `${STAFF_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+export function clearStaffSessionCookie(secure = false): string {
+  return `${STAFF_COOKIE}=; Path=/; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}; Max-Age=0`;
 }

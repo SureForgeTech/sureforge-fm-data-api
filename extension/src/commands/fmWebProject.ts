@@ -4,7 +4,7 @@ import { FmWebStaffService } from '../services/fmWebStaffService';
 import { designerLayoutMetadata } from '../fmweb/fieldMetadata';
 import { writableAppFields } from '../services/fmWebAppModel';
 import { bridgeRouteRefusal } from '../utils/bridgePolicy';
-import { readFile, writeFile } from 'fs/promises';
+import { mkdir, readFile, writeFile } from 'fs/promises';
 import path from 'path';
 import { displayText } from '../ai/aiText';
 import { FmWebPreviewProcess, previewInstallDescription, PREVIEW_DEV_DESCRIPTION } from '../services/fmWebPreviewProcess';
@@ -125,6 +125,9 @@ export function registerFmWebProjectCommands(
             // Beside the generated app, not inside it: regenerating the app must not delete the
             // deployment contract the operator was handed.
             const destination = path.join(fmWebProjectService.getWorkspaceRoot() ?? '.', '.fmweb', 'deploy');
+            // The contract's folder is beside the generated app and is created here: nothing
+            // else makes it, and a write without it fails the whole step.
+            await mkdir(destination, { recursive: true });
             const source = await intakes.layoutForEdit(starter.id);
             const layout = source.valid
               ? layoutDefinitionSchema.parse(JSON.parse(await readFile(source.filePath, 'utf8')))
@@ -498,7 +501,10 @@ npm start
 The generated app has no lockfile yet: run \`npm install --package-lock-only\` once and keep
 the lockfile for reproducible deploys. The start script pins the server to \`127.0.0.1:3000\`:
 point your HTTPS proxy there - the app sends credentials and session cookies and must not be
-served over plain HTTP. To run it on another port, \`npx next start --hostname 127.0.0.1 --port
+served over plain HTTP. The proxy must forward the ORIGINAL Host header (nginx:
+\`proxy_set_header Host $host;\`): the app checks that posts come from the page it serves,
+comparing the Origin against the Host it receives, so a proxy that rewrites Host to
+\`127.0.0.1:3000\` makes every submission from the public form fail. To run it on another port, \`npx next start --hostname 127.0.0.1 --port
 <port>\` and adjust the proxy target.
 
 ## The host's environment
