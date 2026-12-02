@@ -527,10 +527,11 @@ describe('FM Web runtime template', () => {
     expect(decideManagedRefresh(directiveFirst, [], [], 13)).toBe('edited');
   });
 
-  it('keeps the released v11 copies refreshable', () => {
-    // Apps generated from the v11 template hold these exact copies. Removing their hashes would
+  it('keeps the released pre-v13 copies refreshable', () => {
+    // Apps generated from the released templates hold these exact copies. Removing their hashes would
     // strand those apps as "edited" - a silent no-refresh - and only reading the registry ever
-    // noticed. These values are the v11 revisions as they shipped; the case fails if one goes.
+    // noticed. These values are the released revisions as they shipped (the two staff files'
+    // first shipped copies came with the v12 release); the case fails if one goes.
     expect(SHIPPED_MARKED_HASHES['lib/staff-session.ts']).toContain('0f3fe6607497c15f9fa8db25317c006c8408e7fc323f3da4155cd428d92b0ce3');
     expect(SHIPPED_MARKED_HASHES['app/api/staff/[id]/route.ts']).toContain('84f6ecc595158e80fdda38d382f16187a6d90fb43ca7649c96caba78c3ac9812');
   });

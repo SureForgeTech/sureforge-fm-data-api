@@ -222,8 +222,9 @@ export async function run(ctx) {
         });
         const body = await listed.json();
         const records = Array.isArray(body.records) ? body.records : [];
-        // Field-specific and unique: the name value alone also appears in the mock's FullName
-        // calculation, so the note value is what identifies this submission's row.
+        // Field-specific and unique: the row is identified by the mapped name field and the
+        // one-off note together, so a value that merely matches some other field cannot stand
+        // in for the submission.
         const seen = records.some((record) =>
           record.values?.[BENCHMARK_FIELDS[0]] === BENCHMARK_SUBMISSION['field-1']
           && record.values?.[BENCHMARK_FIELDS[3]] === BENCHMARK_SUBMISSION['field-4']

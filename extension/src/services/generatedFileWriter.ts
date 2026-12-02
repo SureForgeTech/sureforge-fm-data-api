@@ -67,7 +67,6 @@ export async function writeGeneratedFiles(files: Array<{ path: string; content: 
   return skipped;
 }
 
-/** Check every existing ancestor before creating folders or following them to files. */
 /**
  * A link planted at a file we are about to write could redirect the write (and anything in it)
  * elsewhere. Refuse a link at the target.
@@ -84,6 +83,7 @@ export async function refuseSymlink(target: string): Promise<void> {
   }
 }
 
+/** Check every existing ancestor before creating folders or following them to files. */
 export async function assertSafeOutputFolder(directory: string, workspaceRoot?: string): Promise<void> {
   const configuredRoot = workspaceRoot ?? vscode.workspace.workspaceFolders?.find((folder) => {
     const rel = relative(folder.uri.fsPath, directory);

@@ -89,7 +89,10 @@ describe('the deployment handoff', () => {
     const page = await deployStaffList(config, 'L', fields, true, fetchFn);
 
     expect((page as { records: DeployRecord[] }).records.map((record) => record.recordId)).toContain('221');
-    expect(seen.some((call) => call.url.includes('_offset=22'))).toBe(true);
+    // The exact offset: 221 - 200 + 1 = 22, the first row of the last page. A substring
+    // would also match 220 or 221 and let the arithmetic drift.
+    expect(seen.some((call) => /_offset=22(&|$)/.test(call.url))).toBe(true);
+    expect(seen.some((call) => /_offset=22[0-9]/.test(call.url))).toBe(false);
     expect((page as { truncated?: boolean }).truncated).toBe(true);
   });
 

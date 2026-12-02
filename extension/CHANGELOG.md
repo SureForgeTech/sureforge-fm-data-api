@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The publish step refuses planted links at its folder and its files, the deployment guide names the proxy header that keeps the public Host intact, and a deployed staff list shows the newest submissions the way the preview one does.
+- The publish step refuses planted links at its folder and its files, the deployment guide names the proxy header that keeps the public Host intact, and a deployed staff list shows the newest submissions the way the preview one does. A blip while reading the newest page no longer empties the staff list.
 - The staff sign-in session is a derived token that expires, and repeated sign-in guesses are held off for a window: a deployed staff area no longer carries its password in a cookie, and guessing it is slowed by a hold-off.
 
 - The one-hour benchmark journey measures the path from connecting to a database to seeing a submission in the staff review: connect, map the form, publish, submit, sign in - with the elapsed time and the choices it takes recorded.

@@ -132,8 +132,11 @@ export function registerFmWebProjectCommands(
             // else makes it, and a write without it fails the whole step. It is also the one
             // write path in this file, so it gets the same link refusals as every other: a link
             // planted at the folder or at either file could redirect these writes elsewhere.
-            await mkdir(destination, { recursive: true });
+            // The check runs before the folder is created: a link planted at .fmweb must not
+            // let mkdir create the folder outside the workspace. It tolerates the missing
+            // components and refuses the planted ones.
             await assertSafeOutputFolder(destination, deployRoot);
+            await mkdir(destination, { recursive: true });
             for (const target of [path.join(destination, 'DEPLOY.md'), path.join(destination, '.env.example')]) {
               await refuseSymlink(target);
             }

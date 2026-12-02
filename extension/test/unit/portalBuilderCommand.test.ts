@@ -115,9 +115,7 @@ describe('Build a Portal guided entry', () => {
     );
   });
 
-  // A Windows runner cannot create symlinks without privileges; the refusal itself is
-  // platform-neutral and the Linux legs of CI run these two.
-  it.skipIf(process.platform === 'win32')('refuses a publishing folder that is a planted link', async () => {
+  it('refuses a publishing folder that is a planted link', async () => {
     pick('publish');
     vi.mocked(load).mockResolvedValue({ definition: eventRegistrationExample().definition } as never);
     const layout = { ...eventRegistrationExample().layout, fmLayoutName: ' Registrations ' };
@@ -134,7 +132,7 @@ describe('Build a Portal guided entry', () => {
     await rm(outside, { recursive: true, force: true });
   });
 
-  it.skipIf(process.platform === 'win32')('refuses a contract file that is a planted link', async () => {
+  it('refuses a contract file that is a planted link', async () => {
     pick('publish');
     vi.mocked(load).mockResolvedValue({ definition: eventRegistrationExample().definition } as never);
     const layout = { ...eventRegistrationExample().layout, fmLayoutName: ' Registrations ' };
