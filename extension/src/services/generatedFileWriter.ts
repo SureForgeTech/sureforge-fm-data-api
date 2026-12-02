@@ -67,6 +67,22 @@ export async function writeGeneratedFiles(files: Array<{ path: string; content: 
   return skipped;
 }
 
+/**
+ * A link planted at a file we are about to write could redirect the write (and anything in it)
+ * elsewhere. Refuse a link at the target.
+ */
+export async function refuseSymlink(target: string): Promise<void> {
+  try {
+    if ((await lstat(target)).isSymbolicLink()) {
+      throw new Error(`${target} is a symbolic link; remove it and try again.`);
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw error;
+    }
+  }
+}
+
 /** Check every existing ancestor before creating folders or following them to files. */
 export async function assertSafeOutputFolder(directory: string, workspaceRoot?: string): Promise<void> {
   const configuredRoot = workspaceRoot ?? vscode.workspace.workspaceFolders?.find((folder) => {

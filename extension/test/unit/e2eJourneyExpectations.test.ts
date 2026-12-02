@@ -323,7 +323,10 @@ describe('the one-hour benchmark journey', () => {
     const fields = await mockLayoutFields();
     const writable = writableAppFields(fields as never).map((field) => field.name);
     const prePicked = writable.filter((name) => rule.test(name.trim()));
-    expect(prePicked.sort()).toEqual([...BENCHMARK_FIELDS].sort());
+    // The ORDER is the pin: the form's input ids are positional (field-1 is the first mapped
+    // field), so a reordered layout silently rebinds every value the journey submits. Sorted
+    // sets would pass while the live journey sent an email address into a name field.
+    expect(prePicked).toEqual(BENCHMARK_FIELDS);
   });
 
   it('the real-saves button is the one the journey clicks', () => {

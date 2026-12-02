@@ -222,8 +222,12 @@ export async function run(ctx) {
         });
         const body = await listed.json();
         const records = Array.isArray(body.records) ? body.records : [];
+        // Field-specific and unique: the row is identified by the mapped name field and the
+        // one-off note together, so a value that merely matches some other field cannot stand
+        // in for the submission.
         const seen = records.some((record) =>
-          Object.values(record.values ?? {}).includes(BENCHMARK_SUBMISSION['field-1'])
+          record.values?.[BENCHMARK_FIELDS[0]] === BENCHMARK_SUBMISSION['field-1']
+          && record.values?.[BENCHMARK_FIELDS[3]] === BENCHMARK_SUBMISSION['field-4']
         );
         assert(seen, `the staff list does not carry the submission: ${JSON.stringify(body).slice(0, 400)}`);
         s.choice('staff review: signed in');

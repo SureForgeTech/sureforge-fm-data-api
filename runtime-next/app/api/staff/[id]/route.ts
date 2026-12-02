@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v13. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v14. Preview session security; keep this file identical to the shipped template.
 import type { NextRequest } from 'next/server';
 import { previewIntakes } from '../../../../lib/intake-registry';
 import { deployConfigIncomplete, deployMode, previewHostAllowed, previewSessionAllowed, sameOrigin } from '../../../../lib/preview-security';
@@ -75,8 +75,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       if (Object.keys(payload).some((key) => !['action', 'password'].includes(key)) || typeof payload.password !== 'string') {
         return reply({ error: 'Invalid request.' }, 400);
       }
-      // Repeated guesses are held off per form: the password may be human-chosen, and this
-      // surface is the one a deployed portal puts on the internet.
+      // Repeated guesses are held off per credential across the deployment: the password may
+      // be human-chosen, and this surface is the one a deployed portal puts on the internet.
+      // The tradeoff is honest - a wrong-guess flood can hold the sign-in off until the window
+      // clears - and the deployment guide says so.
       const scope = staffSignInScope(secret);
       const wait = staffSignInWait(scope);
       if (wait > 0) return reply({ error: 'Too many sign-in attempts. Try again shortly.' }, 429, { 'Retry-After': String(wait) });

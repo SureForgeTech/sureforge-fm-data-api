@@ -514,6 +514,31 @@ describe('FM Web runtime template', () => {
     }
   });
 
+  it('recognises a marked file whose directive comes first', () => {
+    // A client component must start with its directive, so its marker sits a line or two below.
+    // The refresh decision must still see the marker, or a copy nobody edited is reported as
+    // edited and never refreshed.
+    const directiveFirst = Buffer.from(
+      "'use client';\n\n// fmweb-managed: runtime template v12. Preview session security.\nexport const x = 1;\n",
+      'utf8'
+    );
+    expect(decideManagedRefresh(directiveFirst, [], ['143179b563aea3977243b0e175173be2264622376b0755b02c9f99f39cddd610'], 13)).toBe('refresh');
+    // Without the hash it is the user's, exactly like any other marked file.
+    expect(decideManagedRefresh(directiveFirst, [], [], 13)).toBe('edited');
+  });
+
+  it('keeps the released pre-v13 copies refreshable', () => {
+    // Apps generated from the released templates hold these exact copies. Removing their hashes would
+    // strand those apps as "edited" - a silent no-refresh - and only reading the registry ever
+    // noticed. These values are the released revisions as they shipped: the two staff files'
+    // first copies came with the v11 release (the staff review), and the v12-era pair joins
+    // them so dropping any one of the four fails.
+    expect(SHIPPED_MARKED_HASHES['lib/staff-session.ts']).toContain('0f3fe6607497c15f9fa8db25317c006c8408e7fc323f3da4155cd428d92b0ce3');
+    expect(SHIPPED_MARKED_HASHES['app/api/staff/[id]/route.ts']).toContain('84f6ecc595158e80fdda38d382f16187a6d90fb43ca7649c96caba78c3ac9812');
+    expect(SHIPPED_MARKED_HASHES['lib/staff-session.ts']).toContain('121fa25408e3ac9f61720333284b19c3ff3af3bf90a6e4bd91ac8b805d78ae42');
+    expect(SHIPPED_MARKED_HASHES['app/api/staff/[id]/route.ts']).toContain('fb15ba5e8a6daaf60da0afef9af7da5a45ea4403ea00df92315c791972093168');
+  });
+
   it('registers every marked file in the template, so a new managed file cannot ship unrecorded', async () => {
     // The check above walks the registry; this walks the template. Together they hold both
     // directions: a changed file needs its new hash, and a new file needs an entry at all.

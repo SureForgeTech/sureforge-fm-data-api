@@ -64,9 +64,15 @@ export class FmWebStaffService {
       // more; the tail is the last page of it.
       let rows = result.data ?? [];
       if (typeof found === 'number' && found > rows.length) {
-        const tail = await this.target.listRecords(this.target.profile, this.target.layout.fmLayoutName!,
-          { limit: MAX_LIST, offset: Math.max(1, found - MAX_LIST + 1) });
-        if (tail.data?.length) rows = tail.data;
+        // The tail is an improvement, not a requirement: a blip on the second request keeps the
+        // page that already arrived rather than losing the list to it.
+        try {
+          const tail = await this.target.listRecords(this.target.profile, this.target.layout.fmLayoutName!,
+            { limit: MAX_LIST, offset: Math.max(1, found - MAX_LIST + 1) });
+          if (tail.data?.length) rows = tail.data;
+        } catch {
+          /* keep the head page */
+        }
       }
       // The list is a summary: values stay short enough that 200 of them fit the reply bound,
       // and the record view fetches the full values for one record at a time.

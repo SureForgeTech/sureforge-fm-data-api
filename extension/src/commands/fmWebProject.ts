@@ -4,7 +4,7 @@ import { FmWebStaffService } from '../services/fmWebStaffService';
 import { designerLayoutMetadata } from '../fmweb/fieldMetadata';
 import { writableAppFields } from '../services/fmWebAppModel';
 import { bridgeRouteRefusal } from '../utils/bridgePolicy';
-import { mkdir, readFile, writeFile } from 'fs/promises';
+import { mkdir, readFile, realpath, writeFile } from 'fs/promises';
 import path from 'path';
 import { displayText } from '../ai/aiText';
 import { FmWebPreviewProcess, previewInstallDescription, PREVIEW_DEV_DESCRIPTION } from '../services/fmWebPreviewProcess';
@@ -15,7 +15,7 @@ import type { FmBridgeServer } from '../services/fmBridgeServer';
 import { FmWebIntakeService } from '../services/fmWebIntakeService';
 import type { FmWebProjectService } from '../services/fmWebProjectService';
 import type { FmWebRuntimeGenerator } from '../services/fmWebRuntimeGenerator';
-import { GenerationCancelledError, GenerationSkippedError } from '../services/generatedFileWriter';
+import { assertSafeOutputFolder, GenerationCancelledError, GenerationSkippedError, refuseSymlink } from '../services/generatedFileWriter';
 import type { Logger } from '../services/logger';
 import type { ProfileStore } from '../services/profileStore';
 import type { SchemaService } from '../services/schemaService';
@@ -124,10 +124,22 @@ export function registerFmWebProjectCommands(
             // are never written anywhere the repository or the browser bundle can read.
             // Beside the generated app, not inside it: regenerating the app must not delete the
             // deployment contract the operator was handed.
-            const destination = path.join(fmWebProjectService.getWorkspaceRoot() ?? '.', '.fmweb', 'deploy');
+            // The root and the destination must share one spelling: a resolved temp path (the
+            // 8.3 form on Windows) would otherwise read as outside the workspace.
+            const deployRoot = await realpath(fmWebProjectService.getWorkspaceRoot() ?? '.');
+            const destination = path.join(deployRoot, '.fmweb', 'deploy');
             // The contract's folder is beside the generated app and is created here: nothing
-            // else makes it, and a write without it fails the whole step.
+            // else makes it, and a write without it fails the whole step. It is also the one
+            // write path in this file, so it gets the same link refusals as every other: a link
+            // planted at the folder or at either file could redirect these writes elsewhere.
+            // The check runs before the folder is created: a link planted at .fmweb must not
+            // let mkdir create the folder outside the workspace. It tolerates the missing
+            // components and refuses the planted ones.
+            await assertSafeOutputFolder(destination, deployRoot);
             await mkdir(destination, { recursive: true });
+            for (const target of [path.join(destination, 'DEPLOY.md'), path.join(destination, '.env.example')]) {
+              await refuseSymlink(target);
+            }
             const source = await intakes.layoutForEdit(starter.id);
             const layout = source.valid
               ? layoutDefinitionSchema.parse(JSON.parse(await readFile(source.filePath, 'utf8')))
@@ -502,8 +514,9 @@ The generated app has no lockfile yet: run \`npm install --package-lock-only\` o
 the lockfile for reproducible deploys. The start script pins the server to \`127.0.0.1:3000\`:
 point your HTTPS proxy there - the app sends credentials and session cookies and must not be
 served over plain HTTP. The proxy must forward the ORIGINAL Host header (nginx:
-\`proxy_set_header Host $host;\`): the app checks that posts come from the page it serves,
-comparing the Origin against the Host it receives, so a proxy that rewrites Host to
+\`proxy_set_header Host $http_host;\`): the app checks that posts come from the page it serves,
+comparing the Origin against the Host it receives ($http_host is the header as the client
+sent it, port included; $host strips the port and breaks any non-default port), so a proxy that rewrites Host to
 \`127.0.0.1:3000\` makes every submission from the public form fail. To run it on another port, \`npx next start --hostname 127.0.0.1 --port
 <port>\` and adjust the proxy target.
 

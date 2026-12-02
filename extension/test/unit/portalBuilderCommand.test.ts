@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as filesystem from 'fs/promises';
-import { existsSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'fs';
 import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import path from 'path';
@@ -25,6 +25,16 @@ function pick(action: string, starterId = 'event-registration') {
     .mockResolvedValueOnce({ action } as never);
 }
 let workspaceRoot = '/workspace';
+/** Plant a link; a machine without link privileges skips the case rather than erroring. */
+async function link(target: string, at: string): Promise<boolean> {
+  try {
+    await filesystem.symlink(target, at);
+    return true;
+  } catch (error) {
+    if (['EPERM', 'EACCES'].includes((error as NodeJS.ErrnoException).code ?? '')) return false;
+    throw error;
+  }
+}
 function handler() {
   registerFmWebProjectCommands({ context: {} as never, profileStore: {} as never, fmClient: {} as never,
     schemaService: {} as never, fmWebProjectService: { getWorkspaceRoot: () => workspaceRoot } as never, fmWebRuntimeGenerator: {} as never,
@@ -81,7 +91,7 @@ describe('Build a Portal guided entry', () => {
     );
     expect(vscode.commands.executeCommand).toHaveBeenCalledWith('filemakerDataApiTools.generateFmWebNextApp');
     const written = new Map(vi.mocked(filesystem.writeFile).mock.calls.map(([file, content]) => [String(file), String(content)]));
-    const deployRoot = path.join(workspaceRoot, '.fmweb', 'deploy');
+    const deployRoot = path.join(await filesystem.realpath(workspaceRoot), '.fmweb', 'deploy');
     const guide = written.get(path.join(deployRoot, 'DEPLOY.md'));
     const envExample = written.get(path.join(deployRoot, '.env.example'));
     // The folder the contract is written into must exist - the writes happen for real here, so
@@ -91,8 +101,10 @@ describe('Build a Portal guided entry', () => {
     expect(guide).toContain('Node.js host');
     expect(guide).toContain('npx next build');
     expect(guide).toContain('npm install');
-    // The proxy must forward the public Host: the same-origin check compares Origin against it.
+    // The proxy must forward the public Host, port included: $host strips the port and breaks
+    // any non-default-port portal, which the same-origin check then refuses.
     expect(guide).toContain('ORIGINAL Host header');
+    expect(guide).toContain('proxy_set_header Host $http_host;');
     // The staff session's properties and their tradeoffs are the operator's business too.
     expect(guide).toContain('the password never travels');
     expect(guide).toContain('held off across the deployment');
@@ -111,6 +123,63 @@ describe('Build a Portal guided entry', () => {
     expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
       expect.stringContaining('The form writes to the FileMaker layout')
     );
+  });
+
+  it('refuses before creating anything when the folder above is a planted link', async () => {
+    const outside = await mkdtemp(path.join(tmpdir(), 'fmweb-outside-'));
+    // The link sits at .fmweb itself: mkdir would create the deploy folder OUTSIDE the
+    // workspace if the containment check ran second.
+    if (!await link(outside, path.join(workspaceRoot, '.fmweb'))) return;
+    // The picker answers are queued only once the case will run: a machine without link
+    // privileges must not leave answers queued for the cases that follow.
+    pick('publish');
+    vi.mocked(load).mockResolvedValue({ definition: eventRegistrationExample().definition } as never);
+    const layout = { ...eventRegistrationExample().layout, fmLayoutName: ' Registrations ' };
+    vi.mocked(filesystem.readFile).mockResolvedValue(JSON.stringify(layout) as never);
+    await handler()();
+
+    // The check runs before the folder exists: nothing may be created outside, not even the
+    // folder itself. A guard placed after mkdir creates it and then refuses.
+    expect(readdirSync(outside)).toEqual([]);
+    expect(vscode.window.showInformationMessage).not.toHaveBeenCalled();
+    await rm(outside, { recursive: true, force: true });
+  });
+
+  it('refuses a publishing folder that is a planted link', async () => {
+    const outside = await mkdtemp(path.join(tmpdir(), 'fmweb-outside-'));
+    mkdirSync(path.join(workspaceRoot, '.fmweb'), { recursive: true });
+    if (!await link(outside, path.join(workspaceRoot, '.fmweb', 'deploy'))) return;
+    // The picker answers are queued only once the case will run: a machine without link
+    // privileges must not leave answers queued for the cases that follow.
+    pick('publish');
+    vi.mocked(load).mockResolvedValue({ definition: eventRegistrationExample().definition } as never);
+    const layout = { ...eventRegistrationExample().layout, fmLayoutName: ' Registrations ' };
+    vi.mocked(filesystem.readFile).mockResolvedValue(JSON.stringify(layout) as never);
+    await handler()();
+
+    // The writes must not escape the workspace through a planted link.
+    expect(existsSync(path.join(outside, 'DEPLOY.md'))).toBe(false);
+    expect(existsSync(path.join(outside, '.env.example'))).toBe(false);
+    expect(vscode.window.showInformationMessage).not.toHaveBeenCalled();
+    await rm(outside, { recursive: true, force: true });
+  });
+
+  it('refuses a contract file that is a planted link', async () => {
+    const victim = path.join(workspaceRoot, 'victim.txt');
+    writeFileSync(victim, 'do not touch');
+    mkdirSync(path.join(workspaceRoot, '.fmweb', 'deploy'), { recursive: true });
+    if (!await link(victim, path.join(workspaceRoot, '.fmweb', 'deploy', 'DEPLOY.md'))) return;
+    // The picker answers are queued only once the case will run: a machine without link
+    // privileges must not leave answers queued for the cases that follow.
+    pick('publish');
+    vi.mocked(load).mockResolvedValue({ definition: eventRegistrationExample().definition } as never);
+    const layout = { ...eventRegistrationExample().layout, fmLayoutName: ' Registrations ' };
+    vi.mocked(filesystem.readFile).mockResolvedValue(JSON.stringify(layout) as never);
+    await handler()();
+
+    // A link at the target must not redirect the write onto the victim.
+    expect(readFileSync(victim, 'utf8')).toBe('do not touch');
+    expect(vscode.window.showInformationMessage).not.toHaveBeenCalled();
   });
 
   it('says a form without a FileMaker layout is not ready to publish', async () => {

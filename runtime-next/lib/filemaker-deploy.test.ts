@@ -4,7 +4,8 @@ import {
   deployStaffEdit,
   deployStaffGet,
   deployStaffList,
-  type DeployField
+  type DeployField,
+  type DeployRecord
 } from './filemaker-deploy';
 import { resetDataApiSessions } from './filemaker-data-api';
 
@@ -66,6 +67,33 @@ describe('the deployment handoff', () => {
     // A whole list carries no cap flag.
     const whole = stubFetch(200, envelope({ data: [], dataInfo: { foundCount: 0 } }));
     expect((await deployStaffList(config, 'L', fields, true, whole)).status).toBe('ok');
+  });
+
+  it('shows the newest submissions when the table is longer than one page', async () => {
+    // The deployment list reads the tail too: what arrived is what the review is for, and the
+    // preview path already proved the shape.
+    const rows = (from: number, to: number) =>
+      Array.from({ length: to - from + 1 }, (_, index) => ({ recordId: String(from + index), modId: '1', fieldData: {} }));
+    const seen: Array<{ url: string }> = [];
+    const fetchFn = vi.fn(async (url: string | URL | Request, _init?: RequestInit) => {
+      const target = String(url);
+      seen.push({ url: target });
+      const payload = target.endsWith('/sessions')
+        ? { response: { token: 'sess-1' }, messages: [{ code: '0' }] }
+        : target.includes('_offset=22')
+          ? { response: { data: rows(22, 221), dataInfo: { foundCount: 221 } }, messages: [{ code: '0' }] }
+          : { response: { data: rows(1, 200), dataInfo: { foundCount: 221 } }, messages: [{ code: '0' }] };
+      return new Response(JSON.stringify(payload), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const page = await deployStaffList(config, 'L', fields, true, fetchFn);
+
+    expect((page as { records: DeployRecord[] }).records.map((record) => record.recordId)).toContain('221');
+    // The exact offset: 221 - 200 + 1 = 22, the first row of the last page. A substring
+    // would also match 220 or 221 and let the arithmetic drift.
+    expect(seen.some((call) => /_offset=22(&|$)/.test(call.url))).toBe(true);
+    expect(seen.some((call) => /_offset=22[0-9]/.test(call.url))).toBe(false);
+    expect((page as { truncated?: boolean }).truncated).toBe(true);
   });
 
   it('maps a version conflict and a refusal on the write', async () => {

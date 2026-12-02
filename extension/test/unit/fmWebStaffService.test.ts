@@ -143,6 +143,22 @@ describe('the staff review service', () => {
     expect((listed as { truncated?: boolean }).truncated).toBe(true);
   });
 
+  it('keeps the page it has when the tail fetch fails', async () => {
+    // The tail is an improvement: a blip on the second request must not lose the list that
+    // already arrived.
+    const head = Array.from({ length: 200 }, (_, index) => ({ recordId: String(index + 1), modId: '1', fieldData: {} }));
+    const listRecords = vi.fn()
+      .mockResolvedValueOnce({ data: head, dataInfo: { foundCount: 4312 } })
+      .mockRejectedValueOnce(new Error('a blip')) as never;
+    const { service } = harness({ listRecords });
+
+    const listed = await service.handle({ route: 'staffList', payload: { intakeId: 'event-registration' } });
+
+    const records = (listed as { records: Array<{ recordId: string }> }).records;
+    expect(records.map((record) => record.recordId)).toContain('1');
+    expect((listed as { truncated?: boolean }).truncated).toBe(true);
+  });
+
   it('says when the list is capped, from the count the server reports', async () => {
     // The page is at most 200 rows whatever exists; the found count is what says there is more.
     const rows = Array.from({ length: 200 }, (_, index) => ({ recordId: String(index + 1), modId: '1', fieldData: {} }));

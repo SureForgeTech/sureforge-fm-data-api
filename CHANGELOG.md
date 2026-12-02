@@ -24,6 +24,8 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
+- A deployed staff list shows the newest submissions the way the preview one does.
+
 - The staff sign-in session is a derived token that expires, and repeated sign-in guesses are held off for a window: a deployed staff area no longer carries its password in a cookie, and guessing it is slowed by a hold-off.
 - The one-hour benchmark journey measures the path from connecting to a database to seeing a submission in the staff review: connect, map the form, publish, submit, sign in - with the elapsed time and the choices it takes recorded.
 - The Build a Portal picker can prepare a portal for publishing: a deployment guide and environment contract for one Node.js runtime, and a portal that keeps working with VS Code closed through its own server-side account.
@@ -38,7 +40,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [FIX]
 
-- None.
+- The deployment guide names the proxy header that keeps the public Host intact, and a blip while reading the newest page no longer empties the staff list.
 
 ### [INTERNAL]
 
@@ -46,7 +48,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [SECURITY]
 
-- None.
+- The publish step refuses planted links at its folder and its files.
 
 ## 1.10.1 (2026-11-30)
 
