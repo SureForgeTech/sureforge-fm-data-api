@@ -124,13 +124,16 @@ export function registerFmWebProjectCommands(
             // are never written anywhere the repository or the browser bundle can read.
             // Beside the generated app, not inside it: regenerating the app must not delete the
             // deployment contract the operator was handed.
-            const destination = path.join(fmWebProjectService.getWorkspaceRoot() ?? '.', '.fmweb', 'deploy');
+            // The root and the destination must share one spelling: a resolved temp path (the
+            // 8.3 form on Windows) would otherwise read as outside the workspace.
+            const deployRoot = await realpath(fmWebProjectService.getWorkspaceRoot() ?? '.');
+            const destination = path.join(deployRoot, '.fmweb', 'deploy');
             // The contract's folder is beside the generated app and is created here: nothing
             // else makes it, and a write without it fails the whole step. It is also the one
             // write path in this file, so it gets the same link refusals as every other: a link
             // planted at the folder or at either file could redirect these writes elsewhere.
             await mkdir(destination, { recursive: true });
-            await assertSafeOutputFolder(destination, await realpath(fmWebProjectService.getWorkspaceRoot() ?? '.'));
+            await assertSafeOutputFolder(destination, deployRoot);
             for (const target of [path.join(destination, 'DEPLOY.md'), path.join(destination, '.env.example')]) {
               await refuseSymlink(target);
             }

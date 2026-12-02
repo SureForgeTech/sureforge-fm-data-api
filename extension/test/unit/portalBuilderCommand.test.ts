@@ -81,7 +81,7 @@ describe('Build a Portal guided entry', () => {
     );
     expect(vscode.commands.executeCommand).toHaveBeenCalledWith('filemakerDataApiTools.generateFmWebNextApp');
     const written = new Map(vi.mocked(filesystem.writeFile).mock.calls.map(([file, content]) => [String(file), String(content)]));
-    const deployRoot = path.join(workspaceRoot, '.fmweb', 'deploy');
+    const deployRoot = path.join(await filesystem.realpath(workspaceRoot), '.fmweb', 'deploy');
     const guide = written.get(path.join(deployRoot, 'DEPLOY.md'));
     const envExample = written.get(path.join(deployRoot, '.env.example'));
     // The folder the contract is written into must exist - the writes happen for real here, so
@@ -115,7 +115,9 @@ describe('Build a Portal guided entry', () => {
     );
   });
 
-  it('refuses a publishing folder that is a planted link', async () => {
+  // A Windows runner cannot create symlinks without privileges; the refusal itself is
+  // platform-neutral and the Linux legs of CI run these two.
+  it.skipIf(process.platform === 'win32')('refuses a publishing folder that is a planted link', async () => {
     pick('publish');
     vi.mocked(load).mockResolvedValue({ definition: eventRegistrationExample().definition } as never);
     const layout = { ...eventRegistrationExample().layout, fmLayoutName: ' Registrations ' };
@@ -132,7 +134,7 @@ describe('Build a Portal guided entry', () => {
     await rm(outside, { recursive: true, force: true });
   });
 
-  it('refuses a contract file that is a planted link', async () => {
+  it.skipIf(process.platform === 'win32')('refuses a contract file that is a planted link', async () => {
     pick('publish');
     vi.mocked(load).mockResolvedValue({ definition: eventRegistrationExample().definition } as never);
     const layout = { ...eventRegistrationExample().layout, fmLayoutName: ' Registrations ' };
