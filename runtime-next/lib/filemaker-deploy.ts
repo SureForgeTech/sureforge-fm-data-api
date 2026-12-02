@@ -77,7 +77,8 @@ export async function deployStaffList(
     if (full) {
       // The export carries EVERY submission, up to a documented ceiling. A page that cannot be
       // read fails the export loudly rather than cutting the file silently.
-      for (let gathered = rows.length; gathered < Math.min(found ?? Number.POSITIVE_INFINITY, EXPORT_CEILING);) {
+      // The ceiling alone bounds the walk: a count that understates must not end it early.
+      for (let gathered = rows.length; gathered < EXPORT_CEILING;) {
         const more = (await dataApiListRecords(config, layout, 200, gathered + 1, fetchFn)).records;
         rows = rows.concat(more);
         gathered += more.length;

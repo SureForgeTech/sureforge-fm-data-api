@@ -163,7 +163,10 @@ async function read(response: Response): Promise<Record<string, unknown> | undef
   const envelope = parsed as { response?: unknown; messages?: unknown };
   const messages = Array.isArray(envelope.messages) ? envelope.messages as Array<{ code?: unknown }> : [];
   const code = String(messages[0]?.code ?? '');
-  if (code !== '0') {
+  // Code 401 on a read means "nothing matched" - a past-the-end offset among them - and the
+  // repository's own failure-mode record says it must be accepted on any status. It becomes an
+  // empty answer here; every other refusal still throws.
+  if (code !== '0' && code !== '401') {
     const failure = new Error(`FileMaker refused the request (code ${code}).`);
     (failure as { code?: string }).code = code;
     throw failure;
@@ -249,8 +252,11 @@ export async function dataApiEditRecord(config: DataApiConfig, layout: string, r
     throw failure;
   }
   const parsed: unknown = text.length <= 1024 * 1024 ? JSON.parse(text) : undefined;
-  const envelope = (parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}) as { response?: unknown };
+  const envelope = (parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}) as { response?: unknown; messages?: unknown };
   const result = envelope.response && typeof envelope.response === 'object' ? envelope.response as Record<string, unknown> : {};
+  // Code 401: no record matched the request - the edit did not happen.
+  const messages = Array.isArray(envelope.messages) ? envelope.messages as Array<{ code?: unknown }> : [];
+  if (String(messages[0]?.code ?? '') === '401') return undefined;
   return {
     recordId,
     ...(typeof result.modId === 'string' ? { modId: result.modId } : {})

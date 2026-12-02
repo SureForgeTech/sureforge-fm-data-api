@@ -70,7 +70,8 @@ export class FmWebStaffService {
         // The export carries EVERY submission: it pages over the count the server reports, up
         // to a documented ceiling. A page that cannot be read fails the export loudly - a file
         // that silently stops early is the one thing an export must never be.
-        for (let gathered = rows.length; gathered < Math.min(found ?? Number.POSITIVE_INFINITY, EXPORT_CEILING);) {
+        // The ceiling alone bounds the walk: a count that understates must not end it early.
+        for (let gathered = rows.length; gathered < EXPORT_CEILING;) {
           const page = await this.target.listRecords(this.target.profile, this.target.layout.fmLayoutName!,
             { limit: MAX_LIST, offset: gathered + 1 });
           const more = page.data ?? [];

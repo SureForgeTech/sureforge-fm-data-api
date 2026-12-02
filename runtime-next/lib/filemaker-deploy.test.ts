@@ -91,6 +91,51 @@ describe('the deployment handoff', () => {
     expect((page as { records: DeployRecord[] }).records).toHaveLength(250);
   });
 
+  it('ends the walk with what arrived when the server answers code 401 past the end', async () => {
+    // FileMaker answers a past-the-end read with code 401 and empty data on any status; the
+    // repo's failure-mode record says it must be accepted. Without that, an overstated count
+    // turned the whole export into a 502.
+    const pages = vi.fn(async (url: string | URL | Request, _init?: RequestInit) => {
+      const target = String(url);
+      if (target.endsWith('/sessions')) {
+        return new Response(JSON.stringify({ response: { token: 'sess-1' }, messages: [{ code: '0' }] }), { status: 200 });
+      }
+      const offset = Number(/_offset=(\d+)/.exec(target)?.[1] ?? 1);
+      if (offset > 250) {
+        return new Response(JSON.stringify({ messages: [{ code: '401', message: 'No records match' }] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ response: {
+        data: Array.from({ length: Math.min(200, 251 - offset) }, (_, index) => ({ recordId: String(offset + index), modId: '1', fieldData: {} })),
+        dataInfo: { foundCount: 12000 }
+      }, messages: [{ code: '0' }] }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const page = await deployStaffList(config, 'L', fields, true, pages);
+
+    const result = page as { records: DeployRecord[]; truncated?: boolean; foundCount?: number };
+    expect(result.records).toHaveLength(250);
+    expect(result.truncated).toBe(true);
+    expect(result.foundCount).toBe(12000);
+  });
+
+  it('keeps rows the server sent and flags an uncounted ceiling on the deployed path too', async () => {
+    const pages = vi.fn(async (url: string | URL | Request, _init?: RequestInit) => {
+      const target = String(url);
+      if (target.endsWith('/sessions')) {
+        return new Response(JSON.stringify({ response: { token: 'sess-1' }, messages: [{ code: '0' }] }), { status: 200 });
+      }
+      const offset = Number(/_offset=(\d+)/.exec(target)?.[1] ?? 1);
+      return new Response(JSON.stringify({ response: {
+        data: Array.from({ length: 200 }, (_, index) => ({ recordId: String(offset + index), modId: '1', fieldData: {} }))
+      }, messages: [{ code: '0' }] }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    // An uncounted ceiling is still flagged (the N4b gap the review found unpinned).
+    const capped = await deployStaffList(config, 'L', fields, true, pages);
+    expect((capped as { records: unknown[] }).records).toHaveLength(10000);
+    expect((capped as { truncated?: boolean }).truncated).toBe(true);
+  });
+
   it('shapes reads by the form fields and says when the list is capped', async () => {
     const fetchFn = stubFetch(200, envelope({
       data: [{ recordId: '1', modId: '2', fieldData: { ' Full Name ': 'Ada', SSN: 'never sent' } }],
