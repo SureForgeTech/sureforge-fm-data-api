@@ -300,3 +300,52 @@ Notes for whoever reads this next:
 - **The generated client's download runs from Node** — a browser forbids the Cookie header in fetch. The method, the generated README and the USER_GUIDE all say so; the failure is loud (401 -> thrown error), not silent.
 - **The regeneration trap is closed at its root.** The lesson worth keeping: it was never a typescript version conflict but a declaration-placement one. Tools with a typescript <6.1.0 peer must be declared at the root beside the tooling's ~6.0.3, not in the workspaces beside their 7.x. `legacy-peer-deps` looked like a fix and was worse than the trap (it silently drops the peers the suite runs on) — round 1 of #650's review caught exactly that.
 - The suite in this VM is proxy-sensitive (26 tests) — run gates with the proxy variables unset; CI does not have them.
+
+## The Claris Studio replacement batch (closed 2026-12-02)
+
+The owner's goal for this batch: "Build and merge 1, 2 and 3" of the Studio plan — (1) a
+signed-in staff review, (2) a guided publish step and a portal that works with VS Code closed,
+(3) the one-hour benchmark journey (connect to the hosted database, map the event registration
+form to its fields, publish and get the URL, submit, see the submission in the staff review).
+
+| PR | Change | Merge commit | Reviewed head | Review verdict |
+| --- | --- | --- | --- | --- |
+| #651 | the signed-in staff review (list, one-record edit, CSV over the form's mapped fields) | `0f84a52` | `f7a5c63` | MERGEABLE P0=0 P1=0 (5 rounds; round 1 NOT MERGEABLE P1=1 — the CSV export executed spreadsheet formulas) |
+| #652 | Prepare for publishing (deployment contract beside the app), the server-side Data API adapter (sign-in then Bearer), deploy-aware gates, template v12 | `267579c` | `71e0a75` | MERGEABLE P0=0 P1=0 (3 rounds; round 1 proved the deployed portal non-functional against the repository's own mock; round 2 found the publish step writing into a folder nothing created) |
+| #653 | the one-hour benchmark journey with measurements, every product name pinned, and the staff list reading the newest page | `531f351` | `49bd6b6` | MERGEABLE P0=0 P1=0 (3 rounds; rounds 1-2 found 5 then 2 defects that would fail the journey on a real run) |
+
+Delivery evidence: on every shipped head the twelve-step repository gate was green (the audit
+step's registry DNS flake always passed on an immediate retry; zero vulnerabilities), CI was
+green including the Windows leg, and the final merge carried a tree-identity proof: the merged
+content is byte-identical to the reviewed head.
+
+Decisions worth keeping:
+
+- **The reviewers run probes, and their probes are material.** Every campaign caught something
+  the author's own tests missed: CSV formula injection, a Data API adapter that could not
+  authenticate, a publish step that produced nothing, a journey that would fail five ways on a
+  real run. Fix every P0/P1 and the minutes-scale P2/P3s before merging.
+- **Bind merges to the reviewed content.** The last merge was guarded by an object-id equality
+  check between the merged tree and the reviewed tree; the guard caught a wrong-side conflict
+  resolution before anything was pushed.
+- **Template integrity is two-way.** The registry must name every marked file's current hash,
+  and the walk test must cover both directions — a file can ship unrecorded otherwise.
+- The staff list reads the newest page when a table outgrows one page: what arrived is what the
+  review is for. The export carries whole values; the screen summary stays summary-sized.
+
+Next step (planned as bounded tasks, in order):
+
+1. **Harden the staff sign-in for public deployments** — the session cookie currently carries
+   the shared password verbatim and sign-in has no rate limit; both final reviews recorded this
+   as pre-existing exposure the deployment mode widens from loopback to the internet.
+2. **Close the recorded review follow-ups** — the publish write path lacks the symlink refusal
+   other write paths have (a planted link escapes the workspace); the deployment guide should
+   recommend the unchanged Host header for proxies; the journey pins hold the field set but not
+   the order while the submission is positional; the deployment staff list still reads only the
+   first page; three smaller pin gaps.
+3. **The CSV export carries every submission** — the export stops at the newest 200 and its note
+   promises a narrowing affordance that does not exist; this is the owner's named CSV workflow.
+
+External to this session (the operator's real-server agent): AD05's real-server link check,
+AD08 smoke tests, the first real run of the benchmark journey, and a real deployment of the
+generated app. Owner-blocked: publisher provisioning and representative-developer validation.
