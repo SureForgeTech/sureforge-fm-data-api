@@ -1,12 +1,26 @@
-// fmweb-managed: runtime template v12. Preview session security; keep this file identical to the shipped template.
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+// fmweb-managed: runtime template v13. Preview session security; keep this file identical to the shipped template.
+import { createHmac, timingSafeEqual } from 'node:crypto';
 
 const STAFF_COOKIE = 'fmweb_staff';
 const SESSION_SECONDS = 43200;
 const WINDOW_MS = 600_000;
 const MAX_FAILURES = 10;
 
-const digest = (value: string): Buffer => createHash('sha256').update(value).digest();
+const MAX_SECRET_BYTES = 16384;
+/**
+ * Constant-time equality over length-tagged fixed buffers. The credential is neither hashed
+ * nor stored here - a hash of a password is a guessing target - and the length tag keeps two
+ * values that share a prefix from comparing equal through their padding.
+ */
+function equalSecret(presented: string, secret: string): boolean {
+  const left = Buffer.alloc(4 + MAX_SECRET_BYTES);
+  const right = Buffer.alloc(4 + MAX_SECRET_BYTES);
+  left.writeUInt32BE(Buffer.byteLength(presented), 0);
+  right.writeUInt32BE(Buffer.byteLength(secret), 0);
+  left.write(presented, 4);
+  right.write(secret, 4);
+  return timingSafeEqual(left, right);
+}
 /** The cookie's proof: a keyed digest of its expiry. The password itself never leaves the server. */
 const proof = (secret: string, expiry: string): Buffer =>
   createHmac('sha256', secret).update(`fmweb-staff|${expiry}`).digest();
@@ -47,7 +61,7 @@ export function staffSessionAllowed(
 export function staffPasswordAccepted(password: unknown, secret: string | undefined): boolean {
   if (!secret || secret.length > 4096) return false;
   if (typeof password !== 'string' || password.length === 0 || password.length > 4096) return false;
-  return timingSafeEqual(digest(password), digest(secret));
+  return equalSecret(password, secret);
 }
 
 /** Set the staff session on sign-in. HttpOnly and SameSite so page scripts never read it. */
@@ -67,6 +81,11 @@ export function clearStaffSessionCookie(secure = false): string {
  * it deliberately does not identify clients (a proxy would lie about the address).
  */
 const failures = new Map<string, { count: number; windowEnds: number }>();
+
+/** The scope the hold-off counts in: the credential, not the form's URL. */
+export function staffSignInScope(secret: string): string {
+  return proof(secret, 'scope').toString('hex');
+}
 
 /** How many seconds this scope must wait, or 0 when it may try now. */
 export function staffSignInWait(scope: string, now = Date.now()): number {

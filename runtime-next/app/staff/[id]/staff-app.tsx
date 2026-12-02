@@ -1,6 +1,6 @@
 'use client';
 
-// fmweb-managed: runtime template v12. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v13. Preview session security; keep this file identical to the shipped template.
 import { useState } from 'react';
 
 export interface StaffField {
@@ -63,6 +63,10 @@ export function StaffApp({ intakeId, title, fields }: { intakeId: string; title:
     const response = await staffCall(intakeId, { action: 'signIn', password }).catch(() => undefined);
     if (response?.status === 503) {
       setView({ kind: 'signIn', error: 'Staff review is not enabled for this preview.', busy: false });
+      return;
+    }
+    if (response?.status === 429) {
+      setView({ kind: 'signIn', error: 'Too many sign-in attempts. Try again shortly.', busy: false });
       return;
     }
     if (!response || !response.ok) {

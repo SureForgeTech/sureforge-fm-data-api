@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as staffAdapter from './filemaker-staff-adapter';
 import { previewIntakes } from './intake-registry';
 import { eventRegistrationExample } from './registration-example';
-import { clearStaffSignInFailures, staffSessionCookie, staffSignInWait } from './staff-session';
+import { clearStaffSignInFailures, staffSessionCookie, staffSignInScope, staffSignInWait } from './staff-session';
 import { staffEditRecord, staffGetRecord, staffList } from './filemaker-staff-adapter';
 import type * as Deploy from './filemaker-deploy';
 import { deployStaffEdit, deployStaffGet, deployStaffList } from './filemaker-deploy';
@@ -70,7 +70,12 @@ describe('the staff review endpoint', () => {
     // was close.
     const held = await POST(request({ action: 'signIn', password: secret }), context());
     expect(held.status).toBe(429);
-    expect(staffSignInWait('event-registration')).toBeGreaterThan(0);
+    // The hold-off counts the credential, not the form's URL: the same secret behind another
+    // form must not hand a guesser a fresh allowance.
+    expect(staffSignInWait(staffSignInScope(secret))).toBeGreaterThan(0);
+    vi.mocked(previewIntakes.load).mockImplementation(async () => eventRegistrationExample());
+    const other = await POST(request({ action: 'signIn', password: 'wrong' }), context('application'));
+    expect(other.status).toBe(429);
     clearStaffSignInFailures();
     const after = await POST(request({ action: 'signIn', password: secret }), context());
     expect(after.status).toBe(200);

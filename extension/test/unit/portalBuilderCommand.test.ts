@@ -93,9 +93,11 @@ describe('Build a Portal guided entry', () => {
     expect(guide).toContain('npm install');
     // The proxy must forward the public Host: the same-origin check compares Origin against it.
     expect(guide).toContain('ORIGINAL Host header');
-    // The staff session's properties are the operator's business too.
+    // The staff session's properties and their tradeoffs are the operator's business too.
     expect(guide).toContain('the password never travels');
-    expect(guide).toContain('held off for a window');
+    expect(guide).toContain('held off across the deployment');
+    expect(guide).toContain('a leaked session cookie lets an attacker test');
+    expect(guide).toContain('long, random');
     expect(guide).toContain(' Registrations ');
     expect(envExample).toContain('FMWEB_DATA_API_URL');
     expect(envExample).toContain('FMWEB_STAFF_SECRET');

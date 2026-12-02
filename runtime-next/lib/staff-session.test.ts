@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
   clearStaffSessionCookie,
@@ -20,6 +21,12 @@ describe('the staff session', () => {
     expect(staffSessionAllowed(request(`fmweb_staff=${secret}`), secret)).toBe(false);
     const issued = staffSessionCookie(secret);
     expect(issued).not.toContain(secret);
+    // The proof is keyed by the secret: computed independently here, so an unkeyed digest or a
+    // constant key cannot stand in for it.
+    const [expiry, proof] = issued.slice('fmweb_staff='.length).split(';')[0]!.split('.');
+    const expected = createHmac('sha256', secret).update(`fmweb-staff|${expiry}`).digest('hex');
+    expect(proof).toBe(expected);
+    expect(createHmac('sha256', 'another-secret').update(`fmweb-staff|${expiry}`).digest('hex')).not.toBe(proof);
     const cookie = valueOf(issued);
     expect(staffSessionAllowed(request(cookie), secret)).toBe(true);
     // The right cookie under other cookies is still the right cookie.

@@ -126,6 +126,18 @@ describe('the staff review screens', () => {
     expect(host.textContent).toContain('Sign in to review the submissions.');
   });
 
+  it('says when the sign-in is held off rather than blaming the password', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(json({ error: 'Too many sign-in attempts. Try again shortly.' }, 429));
+    mount();
+    const password = host.querySelector<HTMLInputElement>('input[type="password"]')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(password, 'pw');
+    password.dispatchEvent(new Event('input', { bubbles: true }));
+    await submitForm();
+
+    expect(host.textContent).toContain('Too many sign-in attempts');
+    expect(host.textContent).not.toContain('not accepted');
+  });
+
   it('says the area is not enabled rather than rejecting the password', async () => {
     vi.mocked(fetch).mockResolvedValueOnce(json({ error: 'Staff review is not enabled for this preview.' }, 503));
     mount();

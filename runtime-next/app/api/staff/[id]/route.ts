@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v12. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v13. Preview session security; keep this file identical to the shipped template.
 import type { NextRequest } from 'next/server';
 import { previewIntakes } from '../../../../lib/intake-registry';
 import { deployConfigIncomplete, deployMode, previewHostAllowed, previewSessionAllowed, sameOrigin } from '../../../../lib/preview-security';
@@ -9,6 +9,7 @@ import {
   staffPasswordAccepted,
   staffSessionAllowed,
   staffSessionCookie,
+  staffSignInScope,
   staffSignInWait
 } from '../../../../lib/staff-session';
 import { validateIntakeSubmission } from '@fmweb/shared';
@@ -76,13 +77,14 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       }
       // Repeated guesses are held off per form: the password may be human-chosen, and this
       // surface is the one a deployed portal puts on the internet.
-      const wait = staffSignInWait(id);
+      const scope = staffSignInScope(secret);
+      const wait = staffSignInWait(scope);
       if (wait > 0) return reply({ error: 'Too many sign-in attempts. Try again shortly.' }, 429, { 'Retry-After': String(wait) });
       if (!staffPasswordAccepted(payload.password, secret)) {
-        recordStaffSignInFailure(id);
+        recordStaffSignInFailure(scope);
         return reply({ error: 'That staff password is not accepted.' }, 401);
       }
-      clearStaffSignInFailures(id);
+      clearStaffSignInFailures(scope);
       return reply({ status: 'ok' }, 200, { 'Set-Cookie': staffSessionCookie(secret, deployMode()) });
     }
 
