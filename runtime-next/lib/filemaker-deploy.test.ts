@@ -118,6 +118,30 @@ describe('the deployment handoff', () => {
     expect(result.foundCount).toBe(12000);
   });
 
+  it('ends the walk with what arrived when code 401 rides on a 500', async () => {
+    // S13: code 401 counts on ANY status - the repository's own mock produces exactly this
+    // fault shape for a past-the-end read. Without the order fix the export becomes a 502.
+    const pages = vi.fn(async (url: string | URL | Request, _init?: RequestInit) => {
+      const target = String(url);
+      if (target.endsWith('/sessions')) {
+        return new Response(JSON.stringify({ response: { token: 'sess-1' }, messages: [{ code: '0' }] }), { status: 200 });
+      }
+      const offset = Number(/_offset=(\d+)/.exec(target)?.[1] ?? 1);
+      if (offset > 250) {
+        return new Response(JSON.stringify({ messages: [{ code: '401', message: 'No records match' }] }), { status: 500 });
+      }
+      return new Response(JSON.stringify({ response: {
+        data: Array.from({ length: Math.min(200, 251 - offset) }, (_, index) => ({ recordId: String(offset + index), modId: '1', fieldData: {} })),
+        dataInfo: { foundCount: 12000 }
+      }, messages: [{ code: '0' }] }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const page = await deployStaffList(config, 'L', fields, true, pages);
+
+    expect((page as { records: DeployRecord[] }).records).toHaveLength(250);
+    expect((page as { truncated?: boolean }).truncated).toBe(true);
+  });
+
   it('is bounded by the ceiling alone and never returns a partial file on the deployed path', async () => {
     // The count is an expectation, not a bound - the same rule the preview walk follows.
     const rowsOf = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => ({ recordId: String(from + index), modId: '1', fieldData: {} }));

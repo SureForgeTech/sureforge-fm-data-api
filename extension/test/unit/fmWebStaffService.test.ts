@@ -251,6 +251,25 @@ describe('the staff review service', () => {
     expect((listed as { truncated?: boolean }).truncated).toBeUndefined();
   });
 
+  it('flags the ceiling cut whatever the count says, and stops at exactly the ceiling', async () => {
+    // A count that understates must not hide a ceiling cut, and a server that caps pages below
+    // what was asked must not push the file past the ceiling.
+    const pages = vi.fn(async (_profile: unknown, _layout: string, options: { offset?: number }) => {
+      const from = options.offset ?? 1;
+      return {
+        data: from > 12000 ? [] : Array.from({ length: Math.min(150, 12001 - from) }, (_, index) => ({ recordId: String(from + index), modId: '1', fieldData: {} })),
+        dataInfo: { foundCount: 10 }
+      };
+    }) as never;
+    const { service } = harness({ listRecords: pages });
+
+    const listed = await service.handle({ route: 'staffList', payload: { intakeId: 'event-registration', full: true } });
+
+    const result = listed as { records: unknown[]; truncated?: boolean };
+    expect(result.records).toHaveLength(10000);
+    expect(result.truncated).toBe(true);
+  });
+
   it('a page that cannot be read fails the export loudly, never as a partial file', async () => {
     let call = 0;
     const pages = vi.fn(async () => {
