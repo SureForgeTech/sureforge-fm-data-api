@@ -1,8 +1,17 @@
-// fmweb-managed: runtime template v12. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v13. Preview session security; keep this file identical to the shipped template.
 import type { NextRequest } from 'next/server';
 import { previewIntakes } from '../../../../lib/intake-registry';
 import { deployConfigIncomplete, deployMode, previewHostAllowed, previewSessionAllowed, sameOrigin } from '../../../../lib/preview-security';
-import { clearStaffSessionCookie, staffSessionAllowed, staffSessionCookie } from '../../../../lib/staff-session';
+import {
+  clearStaffSessionCookie,
+  clearStaffSignInFailures,
+  recordStaffSignInFailure,
+  staffPasswordAccepted,
+  staffSessionAllowed,
+  staffSessionCookie,
+  staffSignInScope,
+  staffSignInWait
+} from '../../../../lib/staff-session';
 import { validateIntakeSubmission } from '@fmweb/shared';
 import { dataApiConfig } from '../../../../lib/filemaker-data-api';
 import { deployStaffEdit, deployStaffGet, deployStaffList } from '../../../../lib/filemaker-deploy';
@@ -66,9 +75,16 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       if (Object.keys(payload).some((key) => !['action', 'password'].includes(key)) || typeof payload.password !== 'string') {
         return reply({ error: 'Invalid request.' }, 400);
       }
-      if (!staffSessionAllowed({ headers: { get: () => `fmweb_staff=${payload.password}` } }, secret)) {
+      // Repeated guesses are held off per form: the password may be human-chosen, and this
+      // surface is the one a deployed portal puts on the internet.
+      const scope = staffSignInScope(secret);
+      const wait = staffSignInWait(scope);
+      if (wait > 0) return reply({ error: 'Too many sign-in attempts. Try again shortly.' }, 429, { 'Retry-After': String(wait) });
+      if (!staffPasswordAccepted(payload.password, secret)) {
+        recordStaffSignInFailure(scope);
         return reply({ error: 'That staff password is not accepted.' }, 401);
       }
+      clearStaffSignInFailures(scope);
       return reply({ status: 'ok' }, 200, { 'Set-Cookie': staffSessionCookie(secret, deployMode()) });
     }
 

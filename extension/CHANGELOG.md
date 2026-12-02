@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The staff sign-in session is a derived token that expires, and repeated sign-in guesses are held off for a window: a deployed staff area no longer carries its password in a cookie, and guessing it is slowed by a hold-off.
+
 - The one-hour benchmark journey measures the path from connecting to a database to seeing a submission in the staff review: connect, map the form, publish, submit, sign in - with the elapsed time and the choices it takes recorded.
 
 - The Build a Portal picker can prepare a portal for publishing: a deployment guide and environment contract for one Node.js runtime, and a portal that keeps working with VS Code closed through its own server-side account.
