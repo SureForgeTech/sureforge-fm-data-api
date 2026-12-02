@@ -101,9 +101,9 @@ export class FmWebStaffService {
       const records = rows.map((record) => this.shape(record, full ? 10000 : 1024)).filter((record) => record !== undefined);
       // A capped list says it is capped: an export must not silently drop rows, and the count
       // the server reports is what says how much lies beyond the cap.
-      const truncated = typeof found === 'number'
-        ? found > records.length
-        : (full ? records.length >= EXPORT_CEILING : rows.length > MAX_LIST);
+      // A ceiling cut is a cut whatever the count says: an understated count must not hide it.
+      const truncated = (full && records.length >= EXPORT_CEILING)
+        || (typeof found === 'number' ? found > records.length : (!full && rows.length > MAX_LIST));
       return {
         status: 'ok',
         records,

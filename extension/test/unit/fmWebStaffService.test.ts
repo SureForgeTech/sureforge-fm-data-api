@@ -118,7 +118,10 @@ describe('the staff review service', () => {
 
   it('carries no cap flag when the list is whole', async () => {
     const { service } = harness({
-      listRecords: vi.fn(async () => ({ data: [{ recordId: '1', modId: '1', fieldData: {} }], dataInfo: { foundCount: 1 } })) as never
+      listRecords: vi.fn(async (_profile: unknown, _layout: string, options: { offset?: number }) => ({
+        data: (options.offset ?? 1) > 1 ? [] : [{ recordId: '1', modId: '1', fieldData: {} }],
+        dataInfo: { foundCount: 1 }
+      })) as never
     });
     const listed = await service.handle({ route: 'staffList', payload: { intakeId: 'event-registration', full: true } });
     expect((listed as { truncated?: boolean }).truncated).toBeUndefined();

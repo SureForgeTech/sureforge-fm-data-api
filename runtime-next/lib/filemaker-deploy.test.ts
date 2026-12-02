@@ -118,6 +118,36 @@ describe('the deployment handoff', () => {
     expect(result.foundCount).toBe(12000);
   });
 
+  it('is bounded by the ceiling alone and never returns a partial file on the deployed path', async () => {
+    // The count is an expectation, not a bound - the same rule the preview walk follows.
+    const rowsOf = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => ({ recordId: String(from + index), modId: '1', fieldData: {} }));
+    const understates = vi.fn(async (url: string | URL | Request, _init?: RequestInit) => {
+      const target = String(url);
+      if (target.endsWith('/sessions')) {
+        return new Response(JSON.stringify({ response: { token: 'sess-1' }, messages: [{ code: '0' }] }), { status: 200 });
+      }
+      const offset = Number(/_offset=(\d+)/.exec(target)?.[1] ?? 1);
+      return new Response(JSON.stringify({ response: {
+        data: offset > 5000 ? [] : rowsOf(offset, Math.min(offset + 199, 5000)), dataInfo: { foundCount: 10 }
+      }, messages: [{ code: '0' }] }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const whole = await deployStaffList(config, 'L', fields, true, understates);
+    expect((whole as { records: unknown[] }).records).toHaveLength(5000);
+
+    // A page that cannot be read fails the export loudly - never a partial file.
+    let call = 0;
+    const flaky = vi.fn(async (url: string | URL | Request, _init?: RequestInit) => {
+      const target = String(url);
+      if (target.endsWith('/sessions')) {
+        return new Response(JSON.stringify({ response: { token: 'sess-1' }, messages: [{ code: '0' }] }), { status: 200 });
+      }
+      call += 1;
+      if (call > 1) throw new Error('a blip');
+      return new Response(JSON.stringify({ response: { data: rowsOf(1, 200), dataInfo: { foundCount: 4312 } }, messages: [{ code: '0' }] }), { status: 200 });
+    }) as unknown as typeof fetch;
+    expect(await deployStaffList(config, 'L', fields, true, flaky)).toEqual({ status: 'uncertain' });
+  });
+
   it('keeps rows the server sent and flags an uncounted ceiling on the deployed path too', async () => {
     const pages = vi.fn(async (url: string | URL | Request, _init?: RequestInit) => {
       const target = String(url);

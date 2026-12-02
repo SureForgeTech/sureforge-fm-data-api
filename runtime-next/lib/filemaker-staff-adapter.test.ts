@@ -108,6 +108,16 @@ describe('the staff handoff to the bridge', () => {
     expect((result as { truncated?: boolean }).truncated).toBeUndefined();
   });
 
+  it('carries whole lists only up to the export ceiling', async () => {
+    // The handoff's bound is the export ceiling - not some smaller number a future edit could
+    // quietly choose.
+    const rows = Array.from({ length: 12000 }, (_, index) => ({ recordId: String(index + 1), values: {} }));
+    const fetchFn = stubFetch(200, { status: 'ok', records: rows, foundCount: 12000, truncated: true });
+    const result = await staffList('event-registration', true, fetchFn, env);
+    expect((result as { records: unknown[] }).records).toHaveLength(10000);
+    expect((result as { truncated?: boolean }).truncated).toBe(true);
+  });
+
   it('carries a busy list within the reply bound', async () => {
     // 200 submissions of a 20-field form with long notes is the shape that broke the first
     // bound: the list is a summary, and the summary must fit.

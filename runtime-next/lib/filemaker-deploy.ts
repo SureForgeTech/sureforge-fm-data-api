@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v15. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v16. Preview session security; keep this file identical to the shipped template.
 // Server only: never import this module from a client component.
 import type { IntakeAdapter } from './intake-submission';
 import {
@@ -100,9 +100,9 @@ export async function deployStaffList(
     const records = rows.map((record) => shape(fields, record, full ? 10000 : 1024));
     // A capped list says it is capped: the count the server reports is what says how much lies
     // beyond the cap.
-    const truncated = found !== undefined
-      ? found > records.length
-      : (full ? records.length >= EXPORT_CEILING : rows.length > 200);
+    // A ceiling cut is a cut whatever the count says: an understated count must not hide it.
+    const truncated = (full && records.length >= EXPORT_CEILING)
+      || (found !== undefined ? found > records.length : (!full && rows.length > 200));
     return {
       status: 'ok',
       records,
