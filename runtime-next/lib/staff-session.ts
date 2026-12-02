@@ -77,8 +77,9 @@ export function clearStaffSessionCookie(secure = false): string {
 /**
  * Repeated sign-in guesses are held off: after MAX_FAILURES refusals in a window the sign-in
  * answers with a wait, and a success starts the count over. The counter is per form and in
- * memory - one host process, as the deployment guide prescribes - so a restart clears it, and
- * it deliberately does not identify clients (a proxy would lie about the address).
+ * memory - one host process, as the deployment guide prescribes - so a restart clears it. It
+ * counts the credential, not the form's URL, and deliberately does not identify clients (a
+ * proxy would lie about the address).
  */
 const failures = new Map<string, { count: number; windowEnds: number }>();
 

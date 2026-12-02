@@ -514,6 +514,19 @@ describe('FM Web runtime template', () => {
     }
   });
 
+  it('recognises a marked file whose directive comes first', () => {
+    // A client component must start with its directive, so its marker sits a line or two below.
+    // The refresh decision must still see the marker, or a copy nobody edited is reported as
+    // edited and never refreshed.
+    const directiveFirst = Buffer.from(
+      "'use client';\n\n// fmweb-managed: runtime template v12. Preview session security.\nexport const x = 1;\n",
+      'utf8'
+    );
+    expect(decideManagedRefresh(directiveFirst, [], ['143179b563aea3977243b0e175173be2264622376b0755b02c9f99f39cddd610'], 13)).toBe('refresh');
+    // Without the hash it is the user's, exactly like any other marked file.
+    expect(decideManagedRefresh(directiveFirst, [], [], 13)).toBe('edited');
+  });
+
   it('keeps the released v11 copies refreshable', () => {
     // Apps generated from the v11 template hold these exact copies. Removing their hashes would
     // strand those apps as "edited" - a silent no-refresh - and only reading the registry ever

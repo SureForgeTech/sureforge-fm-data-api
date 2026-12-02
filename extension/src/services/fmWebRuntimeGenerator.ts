@@ -140,12 +140,12 @@ export const MANAGED_TEMPLATE_FILES: Record<string, string[]> = {
  * one; the runtime-template test fails until you do.
  */
 export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
-  'lib/staff-session.ts': ['f98e94aa86ab6b17016be505eacdb4d81878c61541fe3f2e0d42b26ae5c39b19', 'abb3ac00d8448f3fbbd309ca4d2893a5cc53c8fe379abd4510c1c0782aa3ca1a', '0f3fe6607497c15f9fa8db25317c006c8408e7fc323f3da4155cd428d92b0ce3', '121fa25408e3ac9f61720333284b19c3ff3af3bf90a6e4bd91ac8b805d78ae42', 'bf8d3600b1cd2944feeb7e692c388debbf12fc526cbb7a30037e177291b9d2d6', '534c4a12c99feba1927416843f421fc439c7032ae249206085215e2af5508e62'],
+  'lib/staff-session.ts': ['f98e94aa86ab6b17016be505eacdb4d81878c61541fe3f2e0d42b26ae5c39b19', 'abb3ac00d8448f3fbbd309ca4d2893a5cc53c8fe379abd4510c1c0782aa3ca1a', '0f3fe6607497c15f9fa8db25317c006c8408e7fc323f3da4155cd428d92b0ce3', '121fa25408e3ac9f61720333284b19c3ff3af3bf90a6e4bd91ac8b805d78ae42', 'bf8d3600b1cd2944feeb7e692c388debbf12fc526cbb7a30037e177291b9d2d6', '534c4a12c99feba1927416843f421fc439c7032ae249206085215e2af5508e62', '06351b5e2a976d5fa6151fd18d606f5287fc8060fe60f3aa596e12807672f82c'],
   'lib/filemaker-staff-adapter.ts': ['da20d70b502901e9d1c6989c95abe4ad001e123cf62e66459f69060171e4df0d', '27128ea72f5a8eaf40b7413e72838e7a7e4847f344db5e49c890367eb51a2f41', 'b37a6091e2236c555283c4b6853417a051a672b21b2f89b42c642058cd9b7f49'],
-  'lib/filemaker-deploy.ts': ['726f6e92df95ff2d50520b9c40e2bcb0cda97b61883337f346a4c16d9f74a63e', '98eeec84ad63a45fd47c75f42fb2d0b1872f03e9a7eb232041bf91f33b55a8fd'],
-  'lib/filemaker-data-api.ts': ['4cd9f54d5eec22db1a4456074c0d49175e7c3f3cb97e2b523f76b413d52e2448', '09860aaf823c52aa0c77becc33567c1e916d54d40b47d74b59d317850b5286ec', '17ff8fbdcde3d5f19d6611305521e9838db2cd622400b8e5b261503e3d79d77b', '9202ab82aecbec149f045653489b9274be85f84b74d0ff0e73440600e5ecea5e'],
+  'lib/filemaker-deploy.ts': ['726f6e92df95ff2d50520b9c40e2bcb0cda97b61883337f346a4c16d9f74a63e', '98eeec84ad63a45fd47c75f42fb2d0b1872f03e9a7eb232041bf91f33b55a8fd', '7e07623bd302cc52e51c61883563f3a3f7a4506791b832fb4c16a690c5c7b795'],
+  'lib/filemaker-data-api.ts': ['4cd9f54d5eec22db1a4456074c0d49175e7c3f3cb97e2b523f76b413d52e2448', '09860aaf823c52aa0c77becc33567c1e916d54d40b47d74b59d317850b5286ec', '17ff8fbdcde3d5f19d6611305521e9838db2cd622400b8e5b261503e3d79d77b', '9202ab82aecbec149f045653489b9274be85f84b74d0ff0e73440600e5ecea5e', '99c04b32bc35328b574988d8b877fc907334db674a7c00d3db758c2604653596'],
   'app/staff/[id]/staff-app.tsx': ['fc2702f8728c6ba9f81984b8452eaeaa8c0dbdcd19dda407dbf55c4b180b5bec', '201d67a21becf2a7aebd2dc31deb941c0731b5de7e71f23aa7b6bea4b42b1976', 'aeeed6f4c5d39b0a5472e1bddddd426780037caa1c21f98f57e6573343ba70b8'],
-  'app/api/staff/[id]/route.ts': ['6c7b1a201f098a1a9d894acef01eebfd45a436a50d255628a9203202789eaae3', '943cef3d1ed1bb68a80a7c727dd62f84278c43ff7fcc926fff39183ce38f7123', '84f6ecc595158e80fdda38d382f16187a6d90fb43ca7649c96caba78c3ac9812', 'fb15ba5e8a6daaf60da0afef9af7da5a45ea4403ea00df92315c791972093168', 'd0dd7be91eec1848b4aeb543c03f08ac1b1aaa4ff9a58ec8f48b32fdca4fee5e', 'a4a6bbc7317bdf5e668565da428132af5f3eb6e0dce2cab90ef997c971309d08'],
+  'app/api/staff/[id]/route.ts': ['6c7b1a201f098a1a9d894acef01eebfd45a436a50d255628a9203202789eaae3', '943cef3d1ed1bb68a80a7c727dd62f84278c43ff7fcc926fff39183ce38f7123', '84f6ecc595158e80fdda38d382f16187a6d90fb43ca7649c96caba78c3ac9812', 'fb15ba5e8a6daaf60da0afef9af7da5a45ea4403ea00df92315c791972093168', 'd0dd7be91eec1848b4aeb543c03f08ac1b1aaa4ff9a58ec8f48b32fdca4fee5e', 'a4a6bbc7317bdf5e668565da428132af5f3eb6e0dce2cab90ef997c971309d08', 'f5655d260f8c66c0a26c258ee1ae815a27c161ac9bf702ab39d1f10cb92a6ee2'],
   'app/api/bridge/[route]/route.ts': ['c2f3ca858ffded17c64b7ddddb301780551dcde878502424f7cc232a6c0a841c', 'db765508c791c008047769a0dad71e5e88d00c21cedf05bbcbc17da1a6801d94', 'bae5e6e15dc2a410a731fa520b180bce5c614df45ea7537a44d7f21a58fa84db', 'c75273d7c698869cbb28e32bb90388a5050f5668822e035dbfcf3bb1d89f92bf', '4628714933ddf5f96c53e3ee7705531f716111e833da11d568e51a80e48bc020', '01d6b2b5c1cb7dbfb6467184668431a72d8b25e546cd844515552073350e58d0'],
   'lib/preview-security.ts': ['cd60b381c09d46ab58d60f519de5e820b477a1241da99aa80b4a5775ad4af490', '3cca2b5fc2586f817ef36d42a93a368f54e03b2a9f12ba1b51296eee700b9dae', '165c5eb48b8ec6126fb58b1bcc17614eeb2df60bab7765175955adf639c84af9', '41e78d4573c4de1f980753313abe8e31d3fec8e72ff6d5b70a8f43069fa0390b', '03d8708b7f21243bc0d68df91a9061b9c1edf10077b57b9ed3fd56e419c66648', '0cac980c63c44c3fce553f97649a846da8230842ddce97edbfd44b3a6ec6cf9e'],
   'proxy.ts': ['be100fb78c64e303d0834d1434ed2c5a61365ec12dc846112183f117844ea9fc', 'c17ffdba2a57be8ab6bc18d104b9ff24d8e76259dea12bb570f3fcc522bc0187', '5f7d2cb88ff8edc1511f6686bfb3d7664e8a1b1cadbf52eae9eacf0a60f6f46e', '170570430864b0194f72f40dd1a4d9953bfa01d2752c4794b46ddcfd16852850', 'd67e1c256ae3e93b97a2359feb24b2b4026921054f6d686ed53c06b69bced15b'],
@@ -188,8 +188,15 @@ export function decideManagedRefresh(
   markedHashes: string[],
   currentVersion: number = RUNTIME_TEMPLATE_VERSION
 ): 'refresh' | 'current' | 'edited' {
-  const firstLine = existing.toString('utf8').split(/\r?\n/, 1)[0] ?? '';
-  const marker = MANAGED_MARKER.exec(firstLine);
+  // The marker sits on the first line of most managed files, but a client component must start
+  // with its directive, so the marker lives a line or two below there. Scanning the head keeps
+  // such a file recognisable instead of reporting a file nobody edited as edited.
+  const head = existing.toString('utf8').split(/\r?\n/).slice(0, 5);
+  let marker: RegExpExecArray | null = null;
+  for (const line of head) {
+    marker = MANAGED_MARKER.exec(line);
+    if (marker) break;
+  }
   const hash = normalizedHash(existing);
   if (marker) {
     if (Number(marker[1]) >= currentVersion) {

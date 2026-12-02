@@ -1,4 +1,5 @@
 import { createHmac } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   clearStaffSessionCookie,
@@ -54,6 +55,15 @@ describe('the staff session', () => {
     expect(staffSessionAllowed(request(cookie), '')).toBe(false);
   });
 
+  it('never hashes the credential', () => {
+    // CodeQL refuses a hashed password; this tripwire keeps the comparison buffer-based even
+    // where no scanner runs. The proof HMAC is a message authentication code, not a password
+    // hash, and is pinned to the secret by the case above.
+    const source = readFileSync(new URL('./staff-session.ts', import.meta.url), 'utf8');
+    expect(source).not.toContain('createHash(');
+    expect(source).not.toMatch(/scrypt|pbkdf|argon|bcrypt/i);
+  });
+
   it('accepts the password only as the password', () => {
     expect(staffPasswordAccepted(secret, secret)).toBe(true);
     expect(staffPasswordAccepted('wrong', secret)).toBe(false);
@@ -85,7 +95,7 @@ describe('the staff session', () => {
     const wait = staffSignInWait('form', now);
     expect(wait).toBeGreaterThan(0);
     expect(wait).toBeLessThanOrEqual(600);
-    // The window expires on its own, and one form's refusals never lock another.
+    // The window expires on its own, and one scope's refusals never lock another.
     expect(staffSignInWait('form', now + 601_000)).toBe(0);
     expect(staffSignInWait('other', now)).toBe(0);
   });
