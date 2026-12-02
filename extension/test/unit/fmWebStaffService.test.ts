@@ -143,6 +143,61 @@ describe('the staff review service', () => {
     expect((listed as { truncated?: boolean }).truncated).toBe(true);
   });
 
+  it('the export carries every submission, paged over the count the server reports', async () => {
+    // The fail-before case: the export used to carry one page (200 of 4312) and a note
+    // promising a narrowing that never existed.
+    const pages = vi.fn(async (_profile: unknown, _layout: string, options: { limit?: number; offset?: number }) => {
+      const from = (options.offset ?? 1);
+      const to = Math.min(from + (options.limit ?? 200) - 1, 4312);
+      return {
+        data: Array.from({ length: to - from + 1 }, (_, index) => ({ recordId: String(from + index), modId: '1', fieldData: {} })),
+        dataInfo: { foundCount: 4312 }
+      };
+    }) as never;
+    const { service } = harness({ listRecords: pages });
+
+    const listed = await service.handle({ route: 'staffList', payload: { intakeId: 'event-registration', full: true } });
+
+    const result = listed as { records: Array<{ recordId: string }>; truncated?: boolean; foundCount?: number };
+    expect(result.records).toHaveLength(4312);
+    expect(result.records.at(-1)!.recordId).toBe('4312');
+    expect(result.truncated).toBeUndefined();
+    expect(result.foundCount).toBe(4312);
+  });
+
+  it('the export stops at its ceiling and says exactly what it carried', async () => {
+    const pages = vi.fn(async (_profile: unknown, _layout: string, options: { limit?: number; offset?: number }) => {
+      const from = (options.offset ?? 1);
+      return {
+        data: Array.from({ length: options.limit ?? 200 }, (_, index) => ({ recordId: String(from + index), modId: '1', fieldData: {} })),
+        dataInfo: { foundCount: 12000 }
+      };
+    }) as never;
+    const { service } = harness({ listRecords: pages });
+
+    const listed = await service.handle({ route: 'staffList', payload: { intakeId: 'event-registration', full: true } });
+
+    const result = listed as { records: unknown[]; truncated?: boolean; foundCount?: number };
+    expect(result.records).toHaveLength(10000);
+    expect(result.truncated).toBe(true);
+    expect(result.foundCount).toBe(12000);
+  });
+
+  it('a page that cannot be read fails the export loudly, never as a partial file', async () => {
+    let call = 0;
+    const pages = vi.fn(async () => {
+      call += 1;
+      if (call > 1) throw new Error('a blip');
+      return { data: Array.from({ length: 200 }, (_, index) => ({ recordId: String(index + 1), modId: '1', fieldData: {} })), dataInfo: { foundCount: 4312 } };
+    }) as never;
+    const { service } = harness({ listRecords: pages });
+
+    const listed = await service.handle({ route: 'staffList', payload: { intakeId: 'event-registration', full: true } });
+
+    // A file that silently stops early is the one thing an export must never be.
+    expect(listed).toEqual({ status: 'uncertain' });
+  });
+
   it('keeps the page it has when the tail fetch fails', async () => {
     // The tail is an improvement: a blip on the second request must not lose the list that
     // already arrived.
@@ -166,11 +221,11 @@ describe('the staff review service', () => {
       listRecords: vi.fn(async () => ({ data: rows, dataInfo: { foundCount: 4312 } })) as never
     });
 
-    // Both reads cap the rows, and both say so when they do.
-    const listed = await service.handle({ route: 'staffList', payload: { intakeId: 'event-registration', full: true } });
-    expect((listed as { truncated?: boolean }).truncated).toBe(true);
+    // The summary is a summary and says so; the export carries every submission, so its read
+    // is whole and carries no cap flag (the export cases above hold that).
     const summary = await service.handle({ route: 'staffList', payload: { intakeId: 'event-registration' } });
     expect((summary as { truncated?: boolean }).truncated).toBe(true);
+    expect((summary as { foundCount?: number }).foundCount).toBe(4312);
   });
 
   it('summarises long values in the list and keeps them whole in the record view', async () => {

@@ -86,13 +86,13 @@ describe('the staff handoff to the bridge', () => {
     const seen: Array<{ url: string; body: string; headers: Headers }> = [];
     const long = 'x'.repeat(9500);
     const fetchFn = stubFetch(200, {
-      status: 'ok', truncated: true,
+      status: 'ok', truncated: true, foundCount: 4312,
       records: [{ recordId: '1', values: { Name: long } }]
     }, seen);
     const result = await staffList('event-registration', true, fetchFn, env);
 
     expect(JSON.parse(seen[0]!.body)).toEqual({ intakeId: 'event-registration', full: true });
-    expect(result).toEqual({ status: 'ok', truncated: true, records: [{ recordId: '1', values: { Name: long } }] });
+    expect(result).toEqual({ status: 'ok', truncated: true, foundCount: 4312, records: [{ recordId: '1', values: { Name: long } }] });
     // A value within the form contract's maximum is never cut on the way through.
     expect((result as { records: Array<{ values: Record<string, string> }> }).records[0]!.values.Name).toHaveLength(9500);
   });

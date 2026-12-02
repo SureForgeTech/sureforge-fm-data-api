@@ -24,6 +24,8 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
+- The CSV export carries every submission: it pages over the count the server reports up to a documented ceiling, and the file and the screen both say exactly what they carry.
+
 - A deployed staff list shows the newest submissions the way the preview one does.
 
 - The staff sign-in session is a derived token that expires, and repeated sign-in guesses are held off for a window: a deployed staff area no longer carries its password in a cookie, and guessing it is slowed by a hold-off.

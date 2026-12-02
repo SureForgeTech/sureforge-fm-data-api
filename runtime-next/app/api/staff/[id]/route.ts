@@ -152,8 +152,10 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   const rows = [staffCsvHeader(example.definition.fields),
     ...result.records.map((record) => staffCsvRow(example.definition.fields, record))];
   if ('truncated' in result && result.truncated === true) {
-    // A capped export says so in the file itself: rows beyond the cap are not silently gone.
-    rows.push(['#', `This export stops at ${result.records.length} submission${result.records.length === 1 ? '' : 's'}. Narrow the list to see the rest.`].join(','));
+    // A capped export says so in the file itself: rows beyond the cap are not silently gone,
+    // and the note states the exact numbers rather than an affordance that does not exist.
+    const total = typeof result.foundCount === 'number' ? ` of ${result.foundCount}` : '';
+    rows.push(['#', `This export carries the first ${result.records.length} submission${result.records.length === 1 ? '' : 's'}${total}: it stops at the export ceiling.`].join(','));
   }
   return new Response(`${rows.join('\r\n')}\r\n`, {
     status: 200,

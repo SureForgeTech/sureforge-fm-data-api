@@ -21,7 +21,7 @@ interface StaffRecordView {
 
 type View =
   | { kind: 'signIn'; error?: string; busy?: boolean }
-  | { kind: 'list'; records: StaffRecordView[]; truncated?: boolean; error?: string; busy?: boolean; notice?: string }
+  | { kind: 'list'; records: StaffRecordView[]; truncated?: boolean; foundCount?: number; error?: string; busy?: boolean; notice?: string }
   | { kind: 'detail'; record: StaffRecordView; values: Record<string, string>; error?: string; busy?: boolean; notice?: string };
 
 async function staffCall(intakeId: string, payload: Record<string, unknown>): Promise<Response> {
@@ -38,12 +38,12 @@ export function StaffApp({ intakeId, title, fields }: { intakeId: string; title:
     setView({ kind: 'list', records: [], busy: true });
     const response = await staffCall(intakeId, { action: 'list' }).catch(() => undefined);
     if (!response || response.status === 401) { setView({ kind: 'signIn', error: 'Staff sign-in is required.' }); return; }
-    const body = await response.json().catch(() => undefined) as { records?: StaffRecordView[]; truncated?: boolean } | undefined;
+    const body = await response.json().catch(() => undefined) as { records?: StaffRecordView[]; truncated?: boolean; foundCount?: number } | undefined;
     if (!response.ok || !body || !Array.isArray(body.records)) {
       setView({ kind: 'list', records: [], error: 'The submissions are not available right now.' });
       return;
     }
-    setView({ kind: 'list', records: body.records, truncated: body.truncated === true, busy: false });
+    setView({ kind: 'list', records: body.records, truncated: body.truncated === true, foundCount: body.foundCount, busy: false });
   };
 
   const openRecord = async (record: StaffRecordView): Promise<void> => {
@@ -123,7 +123,7 @@ export function StaffApp({ intakeId, title, fields }: { intakeId: string; title:
             <a href={`/api/staff/${encodeURIComponent(intakeId)}`} download>Export CSV</a>
             <button type="button" onClick={() => void signOut()}>Sign out</button>
           </div>
-          {view.truncated ? <p role="status">This list stops at {view.records.length} submissions. The export says the same.</p> : undefined}
+          {view.truncated ? <p role="status">This list shows the newest {view.records.length}{view.foundCount !== undefined ? ` of ${view.foundCount}` : ''} submissions. The CSV export carries them all up to its ceiling, and says when it stops.</p> : undefined}
           {view.error ? <p role="alert">{view.error}</p> : undefined}
           {view.notice ? <p role="status">{view.notice}</p> : undefined}
           {view.records.length === 0

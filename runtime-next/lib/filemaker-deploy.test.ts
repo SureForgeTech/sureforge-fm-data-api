@@ -49,17 +49,41 @@ describe('the deployment handoff', () => {
     expect(JSON.parse(String(calls[1]![1]!.body))).toEqual({ fieldData: { ' Full Name ': 'Ada' }, dateformats: 2 });
   });
 
+  it('the deployment export carries every submission, paged over the count', async () => {
+    const pages = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => {
+      const target = String(_url);
+      if (target.endsWith('/sessions')) {
+        return new Response(JSON.stringify({ response: { token: 'sess-1' }, messages: [{ code: '0' }] }), { status: 200 });
+      }
+      const offset = Number(/_offset=(\d+)/.exec(target)?.[1] ?? 1);
+      const to = Math.min(offset + 199, 4312);
+      return new Response(JSON.stringify({ response: {
+        data: Array.from({ length: to - offset + 1 }, (_, index) => ({ recordId: String(offset + index), modId: '1', fieldData: {} })),
+        dataInfo: { foundCount: 4312 }
+      }, messages: [{ code: '0' }] }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const page = await deployStaffList(config, 'L', fields, true, pages);
+
+    const result = page as { records: DeployRecord[]; truncated?: boolean; foundCount?: number };
+    expect(result.records).toHaveLength(4312);
+    expect(result.records.at(-1)!.recordId).toBe('4312');
+    expect(result.truncated).toBeUndefined();
+    expect(result.foundCount).toBe(4312);
+  });
+
   it('shapes reads by the form fields and says when the list is capped', async () => {
     const fetchFn = stubFetch(200, envelope({
       data: [{ recordId: '1', modId: '2', fieldData: { ' Full Name ': 'Ada', SSN: 'never sent' } }],
       dataInfo: { foundCount: 4312 }
     }));
 
-    const page = await deployStaffList(config, 'L', fields, true, fetchFn);
+    const page = await deployStaffList(config, 'L', fields, false, fetchFn);
 
     expect(page).toEqual({
       status: 'ok',
       truncated: true,
+      foundCount: 4312,
       // A field the record does not carry is absent, not an empty value.
       records: [{ recordId: '1', modId: '2', values: { ' Full Name ': 'Ada' } }]
     });
@@ -86,7 +110,8 @@ describe('the deployment handoff', () => {
       return new Response(JSON.stringify(payload), { status: 200 });
     }) as unknown as typeof fetch;
 
-    const page = await deployStaffList(config, 'L', fields, true, fetchFn);
+    // The SCREEN reads the newest page; the export case above carries every submission.
+    const page = await deployStaffList(config, 'L', fields, false, fetchFn);
 
     expect((page as { records: DeployRecord[] }).records.map((record) => record.recordId)).toContain('221');
     // The exact offset: 221 - 200 + 1 = 22, the first row of the last page. A substring

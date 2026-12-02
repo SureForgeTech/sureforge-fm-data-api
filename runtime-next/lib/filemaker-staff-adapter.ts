@@ -10,7 +10,7 @@ export interface StaffRecord {
 const MAX_REPLY_BYTES = 8 * 1024 * 1024;
 
 export type StaffHandoffResult =
-  | { status: 'ok'; records: StaffRecord[]; truncated?: true }
+  | { status: 'ok'; records: StaffRecord[]; truncated?: true; foundCount?: number }
   | { status: 'ok'; record: StaffRecord }
   | { status: 'ok'; modId?: string }
   | { status: 'invalid'; errors: Array<{ fieldId?: string; message: string }> }
@@ -70,9 +70,11 @@ async function handoff(
 
 function pick(result: Record<string, unknown>): Record<string, unknown> {
   if (Array.isArray(result.records)) {
-    return result.truncated === true
-      ? { records: sanitizeRecords(result.records), truncated: true }
-      : { records: sanitizeRecords(result.records) };
+    return {
+      records: sanitizeRecords(result.records),
+      ...(result.truncated === true ? { truncated: true } : {}),
+      ...(typeof result.foundCount === 'number' ? { foundCount: result.foundCount } : {})
+    };
   }
   if (result.record && typeof result.record === 'object') return { record: sanitizeRecord(result.record) };
   return typeof result.modId === 'string' ? { modId: result.modId } : {};
