@@ -1,39 +1,95 @@
-import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { clearStaffSessionCookie, staffSessionAllowed, staffSessionCookie } from './staff-session';
+import {
+  clearStaffSessionCookie,
+  clearStaffSignInFailures,
+  recordStaffSignInFailure,
+  staffPasswordAccepted,
+  staffSessionAllowed,
+  staffSessionCookie,
+  staffSignInWait
+} from './staff-session';
 
 const secret = 'a'.repeat(64);
 const request = (cookie: string | undefined) => ({ headers: { get: () => cookie ?? null } });
+const valueOf = (setCookie: string): string => setCookie.split(';')[0]!;
 
 describe('the staff session', () => {
-  it('lets a signed-in staff cookie through and nothing else', () => {
-    expect(staffSessionAllowed(request(`fmweb_staff=${secret}`), secret)).toBe(true);
+  it('carries a derived token, never the password', () => {
+    // The fail-before case of this change: the cookie used to BE the password, so a leaked
+    // cookie leaked the credential itself.
+    expect(staffSessionAllowed(request(`fmweb_staff=${secret}`), secret)).toBe(false);
+    const issued = staffSessionCookie(secret);
+    expect(issued).not.toContain(secret);
+    const cookie = valueOf(issued);
+    expect(staffSessionAllowed(request(cookie), secret)).toBe(true);
     // The right cookie under other cookies is still the right cookie.
-    expect(staffSessionAllowed(request(`other=1; fmweb_staff=${secret}; more=2`), secret)).toBe(true);
-    expect(staffSessionAllowed(request(`fmweb_staff=${'b'.repeat(64)}`), secret)).toBe(false);
-    expect(staffSessionAllowed(request('fmweb_staff='), secret)).toBe(false);
-    expect(staffSessionAllowed(request(undefined), secret)).toBe(false);
+    expect(staffSessionAllowed(request(`other=1; ${cookie}; more=2`), secret)).toBe(true);
+  });
+
+  it('refuses a forged, tampered, malformed or expired token', () => {
+    const now = Date.now();
+    const cookie = valueOf(staffSessionCookie(secret, false, now)).slice('fmweb_staff='.length);
+    const [expiry, proof] = cookie.split('.');
+    expect(staffSessionAllowed(request(`fmweb_staff=${expiry}.${'0'.repeat(64)}`), secret, now)).toBe(false);
+    expect(staffSessionAllowed(request(`fmweb_staff=${expiry}.${proof!.slice(0, 63)}`), secret, now)).toBe(false);
+    expect(staffSessionAllowed(request(`fmweb_staff=${'9'.repeat(10)}.${proof}`), secret, now)).toBe(false);
+    expect(staffSessionAllowed(request('fmweb_staff=not-a-token'), secret, now)).toBe(false);
+    expect(staffSessionAllowed(request('fmweb_staff='), secret, now)).toBe(false);
+    expect(staffSessionAllowed(request(undefined), secret, now)).toBe(false);
+    // The token lives for its twelve hours and not a day more.
+    expect(staffSessionAllowed(request(`fmweb_staff=${cookie}`), secret, now + 11 * 3600 * 1000)).toBe(true);
+    expect(staffSessionAllowed(request(`fmweb_staff=${cookie}`), secret, now + 13 * 3600 * 1000)).toBe(false);
   });
 
   it('is closed when the preview carries no staff secret', () => {
-    expect(staffSessionAllowed(request(`fmweb_staff=${secret}`), undefined)).toBe(false);
-    expect(staffSessionAllowed(request(`fmweb_staff=${secret}`), '')).toBe(false);
+    const cookie = valueOf(staffSessionCookie(secret));
+    expect(staffSessionAllowed(request(cookie), undefined)).toBe(false);
+    expect(staffSessionAllowed(request(cookie), '')).toBe(false);
+  });
+
+  it('accepts the password only as the password', () => {
+    expect(staffPasswordAccepted(secret, secret)).toBe(true);
+    expect(staffPasswordAccepted('wrong', secret)).toBe(false);
+    expect(staffPasswordAccepted('', secret)).toBe(false);
+    expect(staffPasswordAccepted(undefined, secret)).toBe(false);
+    expect(staffPasswordAccepted(secret, undefined)).toBe(false);
   });
 
   it('sets an HttpOnly, SameSite cookie and clears it', () => {
-    expect(staffSessionCookie(secret)).toBe(`fmweb_staff=${secret}; Path=/; HttpOnly; SameSite=Lax; Max-Age=43200`);
-    expect(staffSessionCookie(secret)).toContain('HttpOnly');
-    expect(staffSessionCookie(secret)).toContain('SameSite=Lax');
+    const issued = staffSessionCookie(secret);
+    expect(issued).toContain('HttpOnly');
+    expect(issued).toContain('SameSite=Lax');
+    expect(issued).toContain('Max-Age=43200');
+    // The sign-in cookie carries Secure wherever the sign-out cookie does.
+    expect(staffSessionCookie(secret, true)).toContain('Secure');
+    expect(issued).not.toContain('Secure');
     expect(clearStaffSessionCookie()).toContain('Max-Age=0');
-    // The sign-out cookie agrees with the sign-in one about Secure, or the two disagree about
-    // how the session travelled.
     expect(clearStaffSessionCookie(true)).toContain('Secure');
     expect(clearStaffSessionCookie()).not.toContain('Secure');
   });
 
-  it('compares digests, never the secret in the clear', () => {
-    // A cookie that matches the digest shape but not the value is refused.
-    const wrong = createHash('sha256').update('nope').digest('hex');
-    expect(staffSessionAllowed(request(`fmweb_staff=${wrong}`), secret)).toBe(false);
+  it('holds off repeated sign-in guesses for a window', () => {
+    const now = Date.now();
+    clearStaffSignInFailures();
+    expect(staffSignInWait('form', now)).toBe(0);
+    for (let i = 0; i < 9; i += 1) recordStaffSignInFailure('form', now);
+    expect(staffSignInWait('form', now)).toBe(0);
+    recordStaffSignInFailure('form', now);
+    const wait = staffSignInWait('form', now);
+    expect(wait).toBeGreaterThan(0);
+    expect(wait).toBeLessThanOrEqual(600);
+    // The window expires on its own, and one form's refusals never lock another.
+    expect(staffSignInWait('form', now + 601_000)).toBe(0);
+    expect(staffSignInWait('other', now)).toBe(0);
+  });
+
+  it('starts the count over after a success', () => {
+    const now = Date.now();
+    clearStaffSignInFailures();
+    for (let i = 0; i < 10; i += 1) recordStaffSignInFailure('form', now);
+    expect(staffSignInWait('form', now)).toBeGreaterThan(0);
+    // What a successful sign-in does.
+    clearStaffSignInFailures('form');
+    expect(staffSignInWait('form', now)).toBe(0);
   });
 });

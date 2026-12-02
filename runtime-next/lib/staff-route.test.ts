@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as staffAdapter from './filemaker-staff-adapter';
 import { previewIntakes } from './intake-registry';
 import { eventRegistrationExample } from './registration-example';
+import { clearStaffSignInFailures, staffSessionCookie, staffSignInWait } from './staff-session';
 import { staffEditRecord, staffGetRecord, staffList } from './filemaker-staff-adapter';
 import type * as Deploy from './filemaker-deploy';
 import { deployStaffEdit, deployStaffGet, deployStaffList } from './filemaker-deploy';
@@ -22,6 +23,7 @@ vi.mock('./filemaker-staff-adapter', async (importOriginal) => ({
 }));
 
 const session = 's'.repeat(64);
+const staffCookie = (): string => staffSessionCookie(secret).split(';')[0]!;
 const secret = 'k'.repeat(64);
 const context = (id = 'event-registration') => ({ params: Promise.resolve({ id }) });
 function request(body: unknown, headers: Record<string, string> = {}) {
@@ -40,9 +42,40 @@ beforeEach(() => {
   vi.mocked(staffGetRecord).mockResolvedValue({ status: 'ok', record: { recordId: '1', modId: '2', values: { Name: 'Ada' } } });
   vi.mocked(staffEditRecord).mockResolvedValue({ status: 'ok', modId: '3' });
 });
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); clearStaffSignInFailures(); });
 
 describe('the staff review endpoint', () => {
+  it('refuses a cookie that is the password, and round-trips the cookie it issues', async () => {
+    // The fail-before case of this change: the cookie used to BE the password, so anything that
+    // ever saw a cookie held the credential. It must now be refused outright.
+    const stolen = await POST(request({ action: 'list' }, { cookie: `fmweb_preview=${session}; fmweb_staff=${secret}` }), context());
+    expect(stolen.status).toBe(401);
+
+    const signIn = await POST(request({ action: 'signIn', password: secret }), context());
+    const issued = signIn.headers.get('set-cookie')!.split(';')[0]!;
+    expect(issued).not.toContain(secret);
+    const accepted = await POST(request({ action: 'list' }, { cookie: `fmweb_preview=${session}; ${issued}` }), context());
+    expect(accepted.status).toBe(200);
+  });
+
+  it('holds off repeated sign-in guesses', async () => {
+    for (let i = 0; i < 10; i += 1) {
+      const refused = await POST(request({ action: 'signIn', password: 'wrong' }), context());
+      expect(refused.status).toBe(401);
+    }
+    const locked = await POST(request({ action: 'signIn', password: 'wrong' }), context());
+    expect(locked.status).toBe(429);
+    expect(Number(locked.headers.get('retry-after'))).toBeGreaterThan(0);
+    // Even the right password waits out the window: the guesser does not learn which attempt
+    // was close.
+    const held = await POST(request({ action: 'signIn', password: secret }), context());
+    expect(held.status).toBe(429);
+    expect(staffSignInWait('event-registration')).toBeGreaterThan(0);
+    clearStaffSignInFailures();
+    const after = await POST(request({ action: 'signIn', password: secret }), context());
+    expect(after.status).toBe(200);
+  });
+
   it('signs a staff member in with the preview password and sets the session cookie', async () => {
     const response = await POST(request({ action: 'signIn', password: secret }), context());
     expect(response.status).toBe(200);
@@ -59,13 +92,13 @@ describe('the staff review endpoint', () => {
   it('serves the list only to a signed-in staff cookie', async () => {
     const signedOut = await POST(request({ action: 'list' }), context());
     expect(signedOut.status).toBe(401);
-    const signedIn = await POST(request({ action: 'list' }, { cookie: `fmweb_preview=${session}; fmweb_staff=${secret}` }), context());
+    const signedIn = await POST(request({ action: 'list' }, { cookie: `fmweb_preview=${session}; ${staffCookie()}` }), context());
     expect(signedIn.status).toBe(200);
     expect(await signedIn.json()).toEqual({ status: 'ok', records: [{ recordId: '1', modId: '2', values: { Name: 'Ada' } }] });
   });
 
   it('routes reads and edits to the bound handoff and reports conflicts', async () => {
-    const cookie = { cookie: `fmweb_preview=${session}; fmweb_staff=${secret}` };
+    const cookie = { cookie: `fmweb_preview=${session}; ${staffCookie()}` };
     await POST(request({ action: 'get', recordId: '1' }, cookie), context());
     expect(vi.mocked(staffGetRecord)).toHaveBeenCalledWith('event-registration', '1');
     const edited = await POST(request({
@@ -84,7 +117,7 @@ describe('the staff review endpoint', () => {
     vi.unstubAllEnvs();
     vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
     vi.stubEnv('FMWEB_STAFF_SECRET', secret);
-    const cookie = { cookie: `fmweb_staff=${secret}` };
+    const cookie = { cookie: `${staffCookie()}` };
 
     const response = await POST(request({ action: 'list' }, cookie), context());
 
@@ -122,7 +155,7 @@ describe('the staff review endpoint', () => {
     vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
     vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
     vi.stubEnv('FMWEB_STAFF_SECRET', secret);
-    const cookie = { cookie: `fmweb_staff=${secret}` };
+    const cookie = { cookie: `${staffCookie()}` };
     vi.mocked(deployStaffList).mockResolvedValue({ status: 'ok', records: [] });
     vi.mocked(deployStaffEdit).mockResolvedValue({ status: 'ok', modId: '9' });
 
@@ -151,7 +184,7 @@ describe('the staff review endpoint', () => {
 
   it('refuses a cross-origin post even with both cookies', async () => {
     const response = await POST(request({ action: 'list' }, {
-      cookie: `fmweb_preview=${session}; fmweb_staff=${secret}`,
+      cookie: `fmweb_preview=${session}; ${staffCookie()}`,
       origin: 'https://attacker.example'
     }), context());
     expect(response.status).toBe(403);
@@ -162,7 +195,7 @@ describe('the staff review endpoint', () => {
     vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
     vi.stubEnv('FMWEB_STAFF_SECRET', secret);
     const response = await GET(new NextRequest('http://127.0.0.1:3000/api/staff/event-registration', {
-      method: 'GET', headers: { host: 'portal.example.com', cookie: `fmweb_staff=${secret}` }
+      method: 'GET', headers: { host: 'portal.example.com', cookie: `${staffCookie()}` }
     }), context());
     expect(response.status).toBe(503);
     expect(await response.json()).toMatchObject({ error: expect.stringContaining('incomplete') });
@@ -182,27 +215,27 @@ describe('the staff review endpoint', () => {
 
     vi.mocked(staffList).mockResolvedValueOnce({ status: 'ok', truncated: true, records: [{ recordId: '1', values: { ' Full Name ': 'Ada' } }] });
     const capped = await GET(new NextRequest('http://127.0.0.1:3000/api/staff/event-registration', {
-      method: 'GET', headers: { host: '127.0.0.1:3000', cookie: `fmweb_preview=${session}; fmweb_staff=${secret}` }
+      method: 'GET', headers: { host: '127.0.0.1:3000', cookie: `fmweb_preview=${session}; ${staffCookie()}` }
     }), context());
     const cappedText = await capped.text();
     expect(cappedText).toContain('This export stops at 1 submission.');
     // A whole export carries no such note: the note means the cap, and nothing else.
     vi.mocked(staffList).mockResolvedValueOnce({ status: 'ok', records: [{ recordId: '1', values: { ' Full Name ': 'Ada' } }] });
     const whole = await GET(new NextRequest('http://127.0.0.1:3000/api/staff/event-registration', {
-      method: 'GET', headers: { host: '127.0.0.1:3000', cookie: `fmweb_preview=${session}; fmweb_staff=${secret}` }
+      method: 'GET', headers: { host: '127.0.0.1:3000', cookie: `fmweb_preview=${session}; ${staffCookie()}` }
     }), context());
     expect(await whole.text()).not.toContain('This export stops');
     // And the export says "not enabled" when the preview carries no staff secret.
     vi.unstubAllEnvs();
     vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
     const unconfigured = await GET(new NextRequest('http://127.0.0.1:3000/api/staff/event-registration', {
-      method: 'GET', headers: { host: '127.0.0.1:3000', cookie: `fmweb_preview=${session}; fmweb_staff=${secret}` }
+      method: 'GET', headers: { host: '127.0.0.1:3000', cookie: `fmweb_preview=${session}; ${staffCookie()}` }
     }), context());
     expect(unconfigured.status).toBe(503);
   });
 
   it('refuses unknown forms, unknown actions and oversized bodies', async () => {
-    const cookie = { cookie: `fmweb_preview=${session}; fmweb_staff=${secret}` };
+    const cookie = { cookie: `fmweb_preview=${session}; ${staffCookie()}` };
     expect((await POST(request({ action: 'list' }), { params: Promise.resolve({ id: 'gone' }) })).status).toBe(404);
     expect((await POST(request({ action: 'export' }, cookie), context())).status).toBe(400);
     expect((await POST(request('not json', cookie), context())).status).toBe(400);
@@ -216,7 +249,7 @@ describe('the staff review endpoint', () => {
     }), context());
     expect(anonymous.status).toBe(401);
     const response = await GET(new NextRequest('http://127.0.0.1:3000/api/staff/event-registration', {
-      method: 'GET', headers: { host: '127.0.0.1:3000', cookie: `fmweb_preview=${session}; fmweb_staff=${secret}` }
+      method: 'GET', headers: { host: '127.0.0.1:3000', cookie: `fmweb_preview=${session}; ${staffCookie()}` }
     }), context());
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toMatch(/^text\/csv/);
@@ -226,7 +259,7 @@ describe('the staff review endpoint', () => {
     const long = 'x'.repeat(5000);
     vi.mocked(staffList).mockResolvedValueOnce({ status: 'ok', records: [{ recordId: '1', values: { ' Full Name ': long } }] });
     const full = await GET(new NextRequest('http://127.0.0.1:3000/api/staff/event-registration', {
-      method: 'GET', headers: { host: '127.0.0.1:3000', cookie: `fmweb_preview=${session}; fmweb_staff=${secret}` }
+      method: 'GET', headers: { host: '127.0.0.1:3000', cookie: `fmweb_preview=${session}; ${staffCookie()}` }
     }), context());
     expect((await full.text())).toContain(long);
     expect(vi.mocked(staffList).mock.calls.at(-1)).toEqual(['event-registration', true]);

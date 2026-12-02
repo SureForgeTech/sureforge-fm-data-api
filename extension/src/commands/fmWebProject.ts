@@ -535,6 +535,8 @@ ${fmLayoutName
 - The staff review at \`/staff/${formId}\` - signed in with \`FMWEB_STAFF_SECRET\`; it lists,
   edits and exports the form's submissions over the same mapped fields, and every edit
   carries the record version so a record that changed under the edit is never overwritten.
+  The sign-in cookie is a derived token that dies with its expiry - the password never travels
+  in a cookie - and repeated sign-in guesses are held off for a window.
 - The layout browser views are a preview surface and stay in VS Code.
 
 ## Before the first submission
