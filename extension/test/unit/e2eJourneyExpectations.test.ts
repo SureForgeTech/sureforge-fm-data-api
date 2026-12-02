@@ -35,6 +35,7 @@ const {
   POWER_USER_SETTING,
   PUBLISH_ACTION,
   PUBLISH_URL_PATH,
+  REAL_SAVES_ACTION,
   REAL_SAVES_LABEL,
   SCRIPT_LIST_REQUEST,
   STAFF_CREDENTIAL_FILE
@@ -311,6 +312,37 @@ describe('the one-hour benchmark journey', () => {
     expect(projectSource).toContain('intake/${formId}');
   });
 
+  it('pre-maps exactly the fields the journey confirms', async () => {
+    // The journey confirms the picker's pre-selection instead of clicking rows: a click on a
+    // pre-picked row of a multi-select picker unticks it. The pre-selection is the product's own
+    // rule over the layout's writable fields, so when it moves, the journey moves with it.
+    const picked = /picked: draft \? suggested\.has\(field\.name\) : (\/[^\n]*\/[a-z]+)\.test/.exec(createSource);
+    expect(picked, 'the pre-selection rule is in the product source').toBeTruthy();
+    const literal = picked![1]!;
+    const rule = new RegExp(literal.slice(1, literal.lastIndexOf('/')), literal.slice(literal.lastIndexOf('/') + 1));
+    const fields = await mockLayoutFields();
+    const writable = writableAppFields(fields as never).map((field) => field.name);
+    const prePicked = writable.filter((name) => rule.test(name.trim()));
+    expect(prePicked.sort()).toEqual([...BENCHMARK_FIELDS].sort());
+  });
+
+  it('the real-saves button is the one the journey clicks', () => {
+    // The other editor action previews sample data, where the confirmation offers "Run" and no
+    // staff credential is written. The journey must click the action that saves real records.
+    const panelSource = fs.readFileSync(path.join(EXTENSION, 'src/webviews/fmWebApp/index.ts'), 'utf8');
+    expect(panelSource, REAL_SAVES_ACTION).toContain(`data-action="${REAL_SAVES_ACTION}"`);
+    expect(createSource, REAL_SAVES_ACTION).toContain(`action === '${REAL_SAVES_ACTION}'`);
+    expect(createSource).toContain('registrationMode');
+  });
+
+  it('the publish step runs on the mapping the editor action saved', () => {
+    // The publish action loads the saved app, and the app file is written only when the editor's
+    // action runs. The journey orders its steps around this coupling; a change to either side
+    // fails here rather than in the middle of a desktop run.
+    expect(projectSource).toContain('intakes.load(starter.id)');
+    expect(createSource).toContain('intakes.createApp');
+  });
+
   it('reads the staff credential from the file the preview writes', () => {
     expect(previewSource, STAFF_CREDENTIAL_FILE).toContain(`'${STAFF_CREDENTIAL_FILE}'`);
   });
@@ -332,6 +364,7 @@ describe('the one-hour benchmark journey', () => {
       'DEPLOY_FOLDER',
       'PUBLISH_ACTION',
       'PUBLISH_URL_PATH',
+      'REAL_SAVES_ACTION',
       'REAL_SAVES_LABEL',
       'STAFF_CREDENTIAL_FILE'
     ]) {

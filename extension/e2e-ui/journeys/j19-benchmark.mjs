@@ -19,6 +19,7 @@ import {
   DEPLOY_FOLDER,
   PUBLISH_ACTION,
   PUBLISH_URL_PATH,
+  REAL_SAVES_ACTION,
   REAL_SAVES_LABEL,
   STAFF_CREDENTIAL_FILE
 } from '../lib/journeyFacts.mjs';
@@ -28,6 +29,7 @@ import { assert, clearCurrentMeasurement, setCurrentMeasurement } from '../lib/s
 const J = 'J19 one-hour benchmark';
 const PROFILE = 'Benchmark Host';
 const LAYOUT = 'Customers';
+const INTAKE = PUBLISH_URL_PATH.split('/').pop();
 
 /** The preview folders on this machine, so the one this run starts can be told apart. */
 function previewFolders() {
@@ -44,17 +46,15 @@ export async function run(ctx) {
   const measurement = new Measurement('one-hour benchmark');
   setCurrentMeasurement(measurement);
   const before = previewFolders();
-  s.choice(`workspace: ${s.ws}`);
 
   await s.step(
     J,
     'the hosted database is connected',
-    'the wizard signs in to the server and the profile appears in the sidebar',
+    'the wizard tests the sign-in to the server and saves the profile',
     async () => {
       await s.closeAllEditors();
       await s.cmd('FileMaker: Add Connection Profile');
       const wizard = await s.webview('#wizardForm');
-      s.choice('command: Add Connection Profile');
       for (const [id, value] of Object.entries({
         profileName: PROFILE,
         serverUrl: mock.baseUrl,
@@ -64,12 +64,22 @@ export async function run(ctx) {
       })) {
         await wizard.locator(`#${id}`).fill(value);
       }
-      await wizard.locator('#saveBtn').click();
-      s.choice(`connection: ${PROFILE} / Quality`);
+      // The save is gated on a successful test, and the test is where the sign-in happens.
+      await wizard.locator('#testBtn').click();
+      await wizard
+        .locator('#status:has-text("uccess"), #status:has-text("onnect")')
+        .first()
+        .waitFor({ timeout: 20000 });
       const log = await mock.log();
       const logins = log.filter((entry) => entry.method === 'POST' && entry.path === '/sessions');
-      assert(logins.length > 0, 'the wizard saved without signing in to the server');
-      return `${PROFILE} signed in to ${mock.baseUrl} (${logins.length} logins)`;
+      assert(logins.length > 0, 'the test connection never signed in to the server');
+      await wizard.locator('#saveBtn').click();
+      await wizard.locator('#status:has-text("aved")').first().waitFor({ timeout: 15000 });
+      await s.openFileMakerSidebar();
+      await s.page.waitForTimeout(800);
+      const rows = await s.treeRows();
+      assert(rows.some((row) => row.includes(PROFILE)), `the sidebar lists no ${PROFILE}: ${rows.join(' | ')}`);
+      return `${PROFILE} signed in to ${mock.baseUrl} (${logins.length} logins) and saved`;
     }
   );
 
@@ -80,19 +90,49 @@ export async function run(ctx) {
     async () => {
       await s.cmd('FileMaker: Create FM Web App');
       await s.pick(BENCHMARK_STARTER);
-      s.choice(`starter: ${BENCHMARK_STARTER}`);
       await s.pick(BENCHMARK_FIELDS_SOURCE);
-      s.choice(`fields: ${BENCHMARK_FIELDS_SOURCE}`);
       await s.pick(PROFILE);
-      s.choice(`solution: Quality`);
       await s.pick(LAYOUT);
-      s.choice(`layout: ${LAYOUT}`);
-      await s.pickMany(BENCHMARK_FIELDS);
+      // The product pre-maps the obvious fields on this layout - exactly the benchmark's four, as
+      // the expectations test holds against the picker's own pre-selection. Confirming that
+      // mapping is the guided path; clicking a pre-picked row of a multi-select picker would
+      // untick it.
+      await s.pickMany([]);
       s.choice(`fields mapped: ${BENCHMARK_FIELDS.join(', ')}`);
       const editor = await s.webview('#app-form');
       const rows = await editor.locator('#fields .app-field').count();
       assert(rows === BENCHMARK_FIELDS.length, `the editor shows ${rows} fields; the mapping listed ${BENCHMARK_FIELDS.length}`);
       return `the form maps ${BENCHMARK_FIELDS.join(', ')} of ${LAYOUT}`;
+    }
+  );
+
+  let previewMs = 0;
+  await s.step(
+    J,
+    'the mapping is saved and the preview runs with real saves approved',
+    'the confirmation names the approved connection and layout before it enables FileMaker saves',
+    async () => {
+      // The editor saves the mapping when its action runs; the real-saves action is the one that
+      // also starts the preview the staff review needs.
+      const editor = await s.webview('#app-form');
+      await editor.locator(`[data-action="${REAL_SAVES_ACTION}"]`).click();
+      s.choice('action: Save to FileMaker');
+      await s.waitModal(30000);
+      const buttons = await s.modalButtons();
+      assert(
+        buttons.some((button) => button.trim() === REAL_SAVES_LABEL),
+        `the confirmation does not offer "${REAL_SAVES_LABEL}": ${buttons.join(' | ')}`
+      );
+      s.choice(`saves: ${REAL_SAVES_LABEL}`);
+      await s.modal(REAL_SAVES_LABEL);
+      const started = Date.now();
+      const ready = await s.waitToast(/preview is ready in your browser/i, { timeout: 900000 });
+      previewMs = Date.now() - started;
+      assert(
+        fs.existsSync(path.join(s.ws, '.fmweb', 'intakes', `${INTAKE}.intake.json`)),
+        'the mapping was not saved'
+      );
+      return `${ready} (the preview took ${Math.round(previewMs / 1000)}s to become ready)`;
     }
   );
 
@@ -104,7 +144,6 @@ export async function run(ctx) {
       await s.cmd('FileMaker: Build a Portal');
       await s.pick(BENCHMARK_STARTER);
       await s.pick(PUBLISH_ACTION);
-      s.choice(`action: ${PUBLISH_ACTION}`);
       const deploy = path.join(s.ws, ...DEPLOY_FOLDER.split('/'));
       for (const file of DEPLOY_FILES) {
         assert(fs.existsSync(path.join(deploy, file)), `${file} was not written to ${DEPLOY_FOLDER}`);
@@ -118,31 +157,6 @@ export async function run(ctx) {
         assert(/^FMWEB_[A-Z_]+=$/.test(line), `the contract carries a value: ${line}`);
       }
       return `publish ${PUBLISH_URL_PATH}, contract in ${DEPLOY_FOLDER}`;
-    }
-  );
-
-  let previewMs = 0;
-  await s.step(
-    J,
-    'the preview starts with real saves approved',
-    'the confirmation names the approved connection and layout before it enables FileMaker saves',
-    async () => {
-      // The mapping step left the form editor open; the preview runs from it.
-      const editor = await s.webview('#app-form');
-      await editor.locator('[data-action="preview"]').click();
-      s.choice('action: Save and preview');
-      await s.waitModal(30000);
-      const buttons = await s.modalButtons();
-      assert(
-        buttons.some((button) => button.trim() === REAL_SAVES_LABEL),
-        `the confirmation does not offer "${REAL_SAVES_LABEL}": ${buttons.join(' | ')}`
-      );
-      s.choice(`saves: ${REAL_SAVES_LABEL}`);
-      await s.modal(REAL_SAVES_LABEL);
-      const started = Date.now();
-      const ready = await s.waitToast(/preview is ready in your browser/i, { timeout: 900000 });
-      previewMs = Date.now() - started;
-      return `${ready} (the preview took ${Math.round(previewMs / 1000)}s to become ready)`;
     }
   );
 
@@ -175,7 +189,7 @@ export async function run(ctx) {
       'the form is submitted and arrives in the staff review',
       'the submission is accepted with a receipt, and the staff sign-in lists it back',
       async () => {
-        const response = await fetch(`${origin}/api/intake/${PUBLISH_URL_PATH.split('/').pop()}`, {
+        const response = await fetch(`${origin}/api/intake/${INTAKE}`, {
           method: 'POST',
           redirect: 'manual',
           headers: { 'Content-Type': 'application/json', origin, cookie },
@@ -190,7 +204,7 @@ export async function run(ctx) {
         const credentialFile = path.join(privateFiles, STAFF_CREDENTIAL_FILE);
         assert(fs.existsSync(credentialFile), `the preview wrote no ${STAFF_CREDENTIAL_FILE}`);
         const staffSecret = fs.readFileSync(credentialFile, 'utf8').trim();
-        const signedIn = await fetch(`${origin}/api/staff/${PUBLISH_URL_PATH.split('/').pop()}`, {
+        const signedIn = await fetch(`${origin}/api/staff/${INTAKE}`, {
           method: 'POST',
           redirect: 'manual',
           headers: { 'Content-Type': 'application/json', origin, cookie },
@@ -200,7 +214,7 @@ export async function run(ctx) {
         const staffCookie = [cookie, signedIn.headers.getSetCookie().map((value) => value.split(';')[0]).join('; ')]
           .filter(Boolean)
           .join('; ');
-        const listed = await fetch(`${origin}/api/staff/${PUBLISH_URL_PATH.split('/').pop()}`, {
+        const listed = await fetch(`${origin}/api/staff/${INTAKE}`, {
           method: 'POST',
           redirect: 'manual',
           headers: { 'Content-Type': 'application/json', origin, cookie: staffCookie },

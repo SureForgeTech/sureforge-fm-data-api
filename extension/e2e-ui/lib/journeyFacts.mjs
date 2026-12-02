@@ -131,5 +131,10 @@ export const DEPLOY_FILES = ['DEPLOY.md', '.env.example'];
 export const PUBLISH_URL_PATH = '/intake/event-registration';
 /** The preview's real-saves modal offers this button, naming the approved connection and layout. */
 export const REAL_SAVES_LABEL = 'Enable FileMaker saves';
+/**
+ * The form editor's action that saves the mapping and starts the preview WITH real saves. The
+ * other action saves and previews sample data, where no staff credential exists.
+ */
+export const REAL_SAVES_ACTION = 'filemaker';
 /** The owner-only file the preview writes the staff sign-in password to. */
 export const STAFF_CREDENTIAL_FILE = 'staff-credential';
