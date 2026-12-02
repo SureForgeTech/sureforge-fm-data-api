@@ -534,6 +534,8 @@ describe('FM Web runtime template', () => {
     // first shipped copies came with the v12 release); the case fails if one goes.
     expect(SHIPPED_MARKED_HASHES['lib/staff-session.ts']).toContain('0f3fe6607497c15f9fa8db25317c006c8408e7fc323f3da4155cd428d92b0ce3');
     expect(SHIPPED_MARKED_HASHES['app/api/staff/[id]/route.ts']).toContain('84f6ecc595158e80fdda38d382f16187a6d90fb43ca7649c96caba78c3ac9812');
+    expect(SHIPPED_MARKED_HASHES['lib/staff-session.ts']).toContain('121fa25408e3ac9f61720333284b19c3ff3af3bf90a6e4bd91ac8b805d78ae42');
+    expect(SHIPPED_MARKED_HASHES['app/api/staff/[id]/route.ts']).toContain('fb15ba5e8a6daaf60da0afef9af7da5a45ea4403ea00df92315c791972093168');
   });
 
   it('registers every marked file in the template, so a new managed file cannot ship unrecorded', async () => {
