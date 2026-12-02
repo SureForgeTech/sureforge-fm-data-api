@@ -4,7 +4,7 @@ import path from 'path';
 
 import * as vscode from 'vscode';
 
-import { assertSafeOutputFolder, GENERATED_MARKER, GenerationSkippedError, writeGeneratedFiles } from './generatedFileWriter';
+import { assertSafeOutputFolder, GENERATED_MARKER, GenerationSkippedError, refuseSymlink, writeGeneratedFiles } from './generatedFileWriter';
 import { migrateLayoutDefinition } from '../fmweb/layoutSchema';
 import { renameReplacing } from '../utils/renameReplacing';
 import type { Logger } from './logger';
@@ -670,22 +670,6 @@ async function collectFiles(rootDir: string, currentDir: string): Promise<string
   }
 
   return result.sort((left, right) => left.localeCompare(right));
-}
-
-/**
- * The generated folder can arrive with a repository, so a link planted at a file we are about to
- * write could redirect the write (and the token in it) elsewhere. Refuse a link at the target.
- */
-async function refuseSymlink(target: string): Promise<void> {
-  try {
-    if ((await lstat(target)).isSymbolicLink()) {
-      throw new Error(`${path.basename(target)} in the generated runtime is a symbolic link; remove it and try again.`);
-    }
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-      throw error;
-    }
-  }
 }
 
 /**

@@ -204,10 +204,11 @@ export async function dataApiCreateRecord(config: DataApiConfig, layout: string,
   return { recordId, ...(typeof response?.modId === 'string' ? { modId: response.modId } : {}) };
 }
 
-export async function dataApiListRecords(config: DataApiConfig, layout: string, limit: number,
+export async function dataApiListRecords(config: DataApiConfig, layout: string, limit: number, offset?: number,
   fetchFn: Fetch = fetch, timeoutMs = 30000): Promise<{ records: DataApiRecord[]; foundCount?: number }> {
+  const page = `_limit=${Math.min(500, Math.max(1, limit))}` + (offset !== undefined ? `&_offset=${Math.max(1, Math.floor(offset))}` : '');
   const response = await call(config, 'GET',
-    `/databases/${encodeURIComponent(config.database)}/layouts/${encodeURIComponent(layout)}/records?_limit=${Math.min(500, Math.max(1, limit))}`,
+    `/databases/${encodeURIComponent(config.database)}/layouts/${encodeURIComponent(layout)}/records?${page}`,
     undefined, fetchFn, timeoutMs);
   // The found count is what says there is more than the page holds.
   const info = response?.dataInfo && typeof response.dataInfo === 'object' && !Array.isArray(response.dataInfo)

@@ -82,7 +82,7 @@ describe('the deployment data api adapter', () => {
     expect(one).toEqual({ recordId: '1', modId: '2', fieldData: { Name: 'Ada' } });
     expect(seen[1]!.url).toContain('/layouts/L/records/1');
 
-    const page = await dataApiListRecords(config, 'L', 200, fetchFn);
+    const page = await dataApiListRecords(config, 'L', 200, undefined, fetchFn);
     expect(page.foundCount).toBe(4312);
     expect(page.records).toHaveLength(1);
     expect(seen[2]!.url).toContain('/layouts/L/records?_limit=200');
@@ -129,6 +129,18 @@ describe('the deployment data api adapter', () => {
     expect(writes.map((call) => call.headers.get('Authorization'))).toEqual(['Bearer sess-1', 'Bearer sess-2']);
   });
 
+  it('fails loudly when a refused token blocks the write, not as a validation refusal', async () => {
+    const fetchFn = vi.fn(async (url: string | URL | Request, _init?: RequestInit) => {
+      const target = String(url);
+      if (target.endsWith('/sessions')) {
+        return new Response(JSON.stringify({ response: { token: 'sess-1' }, messages: [{ code: '0' }] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ messages: [{ code: '952', message: 'Invalid data' }] }), { status: 401 });
+    }) as unknown as typeof fetch;
+    // "Invalid" would say the values were wrong; a refused account says nothing about them.
+    await expect(dataApiEditRecord(config, 'L', '1', { Name: 'G' }, '2', fetchFn)).rejects.toThrow();
+  });
+
   it('fails loudly when the token is refused twice, never answering with an empty list', async () => {
     // "No submissions" must mean there are none, not that the account was refused.
     const fetchFn = vi.fn(async (url: string | URL | Request, _init?: RequestInit) => {
@@ -138,7 +150,7 @@ describe('the deployment data api adapter', () => {
       }
       return new Response(JSON.stringify({ messages: [{ code: '952', message: 'Invalid data' }] }), { status: 401 });
     }) as unknown as typeof fetch;
-    await expect(dataApiListRecords(config, 'L', 200, fetchFn)).rejects.toThrow();
+    await expect(dataApiListRecords(config, 'L', 200, undefined, fetchFn)).rejects.toThrow();
   });
 
   it('reports a FileMaker refusal with its code, and a non-Data-API answer as an error', async () => {

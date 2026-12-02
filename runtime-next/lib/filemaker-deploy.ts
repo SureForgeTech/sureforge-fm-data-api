@@ -69,8 +69,19 @@ export async function deployStaffList(
   fetchFn?: typeof fetch
 ): Promise<{ status: 'ok'; records: DeployRecord[]; truncated?: true } | { status: 'rejected' | 'uncertain' }> {
   try {
-    const page = await dataApiListRecords(config, layout, 200, fetchFn);
-    const records = page.records.map((record) => shape(fields, record, full ? 10000 : 1024));
+    const page = await dataApiListRecords(config, layout, 200, undefined, fetchFn);
+    let rows = page.records;
+    // A table longer than one page shows its NEWEST submissions: what just arrived is what the
+    // review is for. The count the server reports says there is more; the tail is the last page.
+    if (page.foundCount !== undefined && page.foundCount > rows.length) {
+      try {
+        const tail = await dataApiListRecords(config, layout, 200, Math.max(1, page.foundCount - 200 + 1), fetchFn);
+        if (tail.records.length) rows = tail.records;
+      } catch {
+        /* keep the head page */
+      }
+    }
+    const records = rows.map((record) => shape(fields, record, full ? 10000 : 1024));
     // A capped list says it is capped: the count the server reports is what says there is more.
     return page.foundCount !== undefined && page.foundCount > records.length
       ? { status: 'ok', records, truncated: true }

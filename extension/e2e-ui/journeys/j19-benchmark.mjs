@@ -222,8 +222,11 @@ export async function run(ctx) {
         });
         const body = await listed.json();
         const records = Array.isArray(body.records) ? body.records : [];
+        // Field-specific and unique: the name value alone also appears in the mock's FullName
+        // calculation, so the note value is what identifies this submission's row.
         const seen = records.some((record) =>
-          Object.values(record.values ?? {}).includes(BENCHMARK_SUBMISSION['field-1'])
+          record.values?.[BENCHMARK_FIELDS[0]] === BENCHMARK_SUBMISSION['field-1']
+          && record.values?.[BENCHMARK_FIELDS[3]] === BENCHMARK_SUBMISSION['field-4']
         );
         assert(seen, `the staff list does not carry the submission: ${JSON.stringify(body).slice(0, 400)}`);
         s.choice('staff review: signed in');

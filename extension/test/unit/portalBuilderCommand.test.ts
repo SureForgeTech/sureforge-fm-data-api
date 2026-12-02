@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as filesystem from 'fs/promises';
-import { existsSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import path from 'path';
@@ -91,8 +91,10 @@ describe('Build a Portal guided entry', () => {
     expect(guide).toContain('Node.js host');
     expect(guide).toContain('npx next build');
     expect(guide).toContain('npm install');
-    // The proxy must forward the public Host: the same-origin check compares Origin against it.
+    // The proxy must forward the public Host, port included: $host strips the port and breaks
+    // any non-default-port portal, which the same-origin check then refuses.
     expect(guide).toContain('ORIGINAL Host header');
+    expect(guide).toContain('proxy_set_header Host $http_host;');
     // The staff session's properties and their tradeoffs are the operator's business too.
     expect(guide).toContain('the password never travels');
     expect(guide).toContain('held off across the deployment');
@@ -111,6 +113,39 @@ describe('Build a Portal guided entry', () => {
     expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
       expect.stringContaining('The form writes to the FileMaker layout')
     );
+  });
+
+  it('refuses a publishing folder that is a planted link', async () => {
+    pick('publish');
+    vi.mocked(load).mockResolvedValue({ definition: eventRegistrationExample().definition } as never);
+    const layout = { ...eventRegistrationExample().layout, fmLayoutName: ' Registrations ' };
+    vi.mocked(filesystem.readFile).mockResolvedValue(JSON.stringify(layout) as never);
+    const outside = await mkdtemp(path.join(tmpdir(), 'fmweb-outside-'));
+    mkdirSync(path.join(workspaceRoot, '.fmweb'), { recursive: true });
+    await filesystem.symlink(outside, path.join(workspaceRoot, '.fmweb', 'deploy'));
+    await handler()();
+
+    // The writes must not escape the workspace through a planted link.
+    expect(existsSync(path.join(outside, 'DEPLOY.md'))).toBe(false);
+    expect(existsSync(path.join(outside, '.env.example'))).toBe(false);
+    expect(vscode.window.showInformationMessage).not.toHaveBeenCalled();
+    await rm(outside, { recursive: true, force: true });
+  });
+
+  it('refuses a contract file that is a planted link', async () => {
+    pick('publish');
+    vi.mocked(load).mockResolvedValue({ definition: eventRegistrationExample().definition } as never);
+    const layout = { ...eventRegistrationExample().layout, fmLayoutName: ' Registrations ' };
+    vi.mocked(filesystem.readFile).mockResolvedValue(JSON.stringify(layout) as never);
+    const victim = path.join(workspaceRoot, 'victim.txt');
+    writeFileSync(victim, 'do not touch');
+    mkdirSync(path.join(workspaceRoot, '.fmweb', 'deploy'), { recursive: true });
+    await filesystem.symlink(victim, path.join(workspaceRoot, '.fmweb', 'deploy', 'DEPLOY.md'));
+    await handler()();
+
+    // A link at the target must not redirect the write onto the victim.
+    expect(readFileSync(victim, 'utf8')).toBe('do not touch');
+    expect(vscode.window.showInformationMessage).not.toHaveBeenCalled();
   });
 
   it('says a form without a FileMaker layout is not ready to publish', async () => {

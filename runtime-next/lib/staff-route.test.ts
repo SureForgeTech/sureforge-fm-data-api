@@ -134,6 +134,24 @@ describe('the staff review endpoint', () => {
     vi.stubEnv('FMWEB_STAFF_SECRET', secret);
   });
 
+  it('marks the sign-out cookie Secure when the portal is deployed too', async () => {
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+    vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+
+    const response = await POST(request({ action: 'signOut' }), context());
+
+    // The two cookies must agree about how the session travelled, at the call site as well as
+    // in the function.
+    expect(response.headers.get('set-cookie')).toContain('Secure');
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+  });
+
   it('marks the staff cookie Secure when the portal is deployed', async () => {
     vi.unstubAllEnvs();
     vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
