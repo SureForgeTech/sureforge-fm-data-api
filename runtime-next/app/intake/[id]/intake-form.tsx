@@ -15,6 +15,8 @@ export function IntakeForm({ definition, layout, mode = 'sample' }: { definition
   const [errors, setErrors] = React.useState<IntakeValidationError[]>([]);
   const [status, setStatus] = React.useState<'checking' | 'editing' | 'submitting' | 'accepted' | 'uncertain'>(mode === 'filemaker' ? 'checking' : 'editing');
   const [receipt, setReceipt] = React.useState('');
+  const [emailNote, setEmailNote] = React.useState<string | undefined>(undefined);
+  const [shownEmail, setShownEmail] = React.useState<{ subject: string; text: string } | undefined>(undefined);
   const [width, setWidth] = React.useState(Math.min(640, layout.canvas.width));
   const busy = React.useRef(false);
   const submissionId = React.useRef<string | undefined>(undefined);
@@ -139,6 +141,13 @@ export function IntakeForm({ definition, layout, mode = 'sample' }: { definition
       const body = result && typeof result === 'object' ? result as Record<string, unknown> : {};
       if (response.status === 201 && body.status === 'accepted' && typeof body.receipt === 'string' && /^[a-z0-9-]{1,80}$/i.test(body.receipt)) {
         storeAttempt('accepted', body.receipt);setReceipt(body.receipt); setStatus('accepted');
+        // The record is saved whatever the email did: the note says which happened.
+        const shown = body.email as { subject?: unknown; text?: unknown } | undefined;
+        setShownEmail(shown && typeof shown.subject === 'string' && typeof shown.text === 'string'
+          ? { subject: shown.subject, text: shown.text } : undefined);
+        setEmailNote(body.emailFailed === true
+          ? shown ? undefined : 'Your submission is saved. The confirmation email could not be sent.'
+          : undefined);
       } else if ((response.status === 422 && ['invalid', 'rejected'].includes(String(body.status)))
         || (response.status === 503 && body.status === 'capacity')) {
         clearAttempt();if (mode === 'filemaker' && body.status === 'rejected') submissionId.current = undefined;
@@ -204,6 +213,12 @@ export function IntakeForm({ definition, layout, mode = 'sample' }: { definition
     </form>
     <div role="status" aria-live="polite">
       {status === 'accepted' ? <p>{mode === 'filemaker' ? 'Submission saved to FileMaker.' : definition.successMessage} Reference: {receipt}</p> : null}
+    {status === 'accepted' && emailNote ? <p role="note">{emailNote}</p> : null}
+    {status === 'accepted' && shownEmail ? <section aria-label="The confirmation email">
+      <h2>The confirmation email (the preview sends nothing)</h2>
+      <p><strong>Subject:</strong> {shownEmail.subject}</p>
+      <pre style={{ whiteSpace: 'pre-wrap' }}>{shownEmail.text}</pre>
+    </section> : null}
       {mode === 'filemaker' && status === 'accepted' ? <button type="button" onClick={startAnother}>Register another attendee</button> : null}
       {status === 'uncertain' ? <p>{mode === 'filemaker'
         ? 'The submission outcome is uncertain. Keep this page open and ask the app operator to check FileMaker before submitting again. A record may already exist. Nothing was retried automatically.'

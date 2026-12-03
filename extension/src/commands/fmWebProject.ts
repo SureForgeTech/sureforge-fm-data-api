@@ -533,6 +533,9 @@ browser bundle can read.
 | \`FMWEB_DATA_PASSWORD\` | Its password |
 | \`FMWEB_STAFF_SECRET\` | The staff sign-in password for \`/staff/${formId}\` |
 | \`FMWEB_STAFF_ACCOUNTS\` | Named staff accounts with roles: \`alice=<secret>:edit,bob=<secret>:view\`. An account is revoked by taking it out and restarting; its sessions die with it. A name or a secret may not be given twice. |
+| \`FMWEB_MAIL_SMTP_URL\` | The operator's own mail relay (\`smtp://host:587\` or \`smtps://host:465\`) for the confirmation email. Without it the preview shows the message instead of sending it. |
+| \`FMWEB_MAIL_USER\` / \`FMWEB_MAIL_PASSWORD\` | The relay account, when the relay needs one. |
+| \`FMWEB_MAIL_FROM\` | The address the confirmation is sent from. |
 
 The account should be able to create records of the form's layout and read and edit the
 records it created - nothing else. The app sends dates as ISO 8601 (\`dateformats: 2\`),
@@ -571,6 +574,10 @@ FMWEB_DATA_PASSWORD=
 # The staff sign-in password for /staff/<form>.
 FMWEB_STAFF_SECRET=
 FMWEB_STAFF_ACCOUNTS=
+FMWEB_MAIL_SMTP_URL=
+FMWEB_MAIL_USER=
+FMWEB_MAIL_PASSWORD=
+FMWEB_MAIL_FROM=
 `;
 }
 

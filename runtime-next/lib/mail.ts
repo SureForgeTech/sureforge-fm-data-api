@@ -1,0 +1,132 @@
+// The confirmation email's way out: SMTP, the protocol every mail provider speaks. The
+// operator names their own relay in the host's environment - no account is created anywhere by
+// this code - and the private preview sends nothing at all: it shows the message instead.
+//
+// The client is deliberately small: EHLO, STARTTLS when the URL is smtps:// or the relay answers
+// STARTTLS, AUTH PLAIN or LOGIN, one message, QUIT. Anything it cannot do safely it refuses.
+import { connect as connectTcp, type Socket } from 'node:net';
+import { connect as connectTls, type TLSSocket } from 'node:tls';
+
+export interface MailMessage {
+  to: string;
+  subject: string;
+  text: string;
+  from: string;
+}
+
+export interface MailConfig {
+  url: string;
+  user?: string;
+  password?: string;
+  from: string;
+  /** Extra TLS trust for the relay - an operator's own certificate authority, never a weaker one. */
+  tls?: { ca?: string | Buffer | Array<string | Buffer> };
+}
+
+/** The message's own lines must not reach the headers: submitted values never break out. */
+function safeHeader(name: string, value: string): string {
+  if (/[\r\n]/.test(value) || /[\r\n]/.test(name)) throw new Error('A message header may not contain a line break.');
+  return `${name}: ${value}`;
+}
+
+/**
+ * One message, framed the way SMTP expects: the headers this code chooses and the body the
+ * developer wrote. A line break in an address, a subject or a body line's start cannot add a
+ * header - the values are folded and the headers are built from checked strings.
+ */
+export function renderMessage(message: MailMessage, date = new Date()): { envelope: { from: string; to: string }; data: string } {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(message.to)) throw new Error('The confirmation address is not an email address.');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(message.from)) throw new Error('The sender address is not an email address.');
+  const stamp = date.toUTCString().replace('GMT', '+0000');
+  const headers = [
+    safeHeader('Date', stamp),
+    safeHeader('From', message.from),
+    safeHeader('To', message.to),
+    safeHeader('Subject', message.subject),
+    'MIME-Version: 1.0',
+    'Content-Type: text/plain; charset=utf-8'
+  ];
+  // A body line that begins a header is neutralised by the blank line before the body: the
+  // body is never parsed as headers whatever it holds.
+  const body = message.text.replace(/\r\n/g, '\n').split('\n').map((line) => (line.startsWith('.') ? `.${line}` : line)).join('\r\n');
+  return { envelope: { from: message.from, to: message.to }, data: `${headers.join('\r\n')}\r\n\r\n${body}\r\n` };
+}
+
+interface Reply { code: number; text: string }
+
+function read(socket: Socket | TLSSocket): Promise<Reply> {
+  return new Promise((resolve, reject) => {
+    let buffer = '';
+    const onData = (chunk: Buffer): void => {
+      buffer += chunk.toString('utf8');
+      // A reply is complete when a line starts "<code> " (not "<code>-").
+      const lines = buffer.split(/\r?\n/).filter(Boolean);
+      const last = lines[lines.length - 1] ?? '';
+      if (/^\d{3} /.test(last)) {
+        socket.off('data', onData);
+        resolve({ code: Number(last.slice(0, 3)), text: buffer });
+      }
+    };
+    socket.on('data', onData);
+    socket.once('error', reject);
+    socket.setTimeout(30000, () => { socket.destroy(); reject(new Error('The mail relay did not answer in time.')); });
+  });
+}
+
+async function say(socket: Socket | TLSSocket, line: string): Promise<Reply> {
+  socket.write(`${line}\r\n`);
+  return read(socket);
+}
+
+/**
+ * Send one message through the operator's relay. Returns without throwing only when the relay
+ * accepted the message: a failure here must never be read as a sent mail.
+ */
+export async function sendMail(config: MailConfig, message: MailMessage,
+  connectFn?: (url: URL) => Promise<Socket | TLSSocket>): Promise<void> {
+  const url = new URL(config.url);
+  const secure = url.protocol === 'smtps:';
+  const dial = connectFn ?? ((target: URL) => new Promise<Socket | TLSSocket>((resolve, reject) => {
+    const port = Number(target.port || (secure ? 465 : 587));
+    const socket = secure
+      ? connectTls({ host: target.hostname, port, servername: target.hostname }, () => resolve(socket))
+      : connectTcp({ host: target.hostname, port }, () => resolve(socket));
+    socket.once('error', reject);
+  }));
+  let channel: Socket | TLSSocket = await dial(url);
+  try {
+    const greeting = await read(channel);
+    if (greeting.code !== 220) throw new Error('The mail relay did not greet.');
+    let hello = await say(channel, 'EHLO fmweb-portal');
+    if (hello.code !== 250) throw new Error('The mail relay refused the hello.');
+    if (!secure) {
+      // The submission port speaks in the clear until the relay offers the upgrade: take it,
+      // and refuse to send the message without it.
+      if (!/STARTTLS/i.test(hello.text)) throw new Error('The mail relay offers no encryption.');
+      const offered = await say(channel, 'STARTTLS');
+      if (offered.code !== 220) throw new Error('The mail relay refused to encrypt.');
+      const plain = channel;
+      channel = await new Promise<Socket | TLSSocket>((resolve, reject) => {
+        const upgraded = connectTls({ socket: plain, servername: url.hostname, ...(config.tls ?? {}) }, () => resolve(upgraded));
+        upgraded.once('error', reject);
+      });
+      hello = await say(channel, 'EHLO fmweb-portal');
+      if (hello.code !== 250) throw new Error('The mail relay refused the hello after encryption.');
+    }
+    if (url.username || config.user) {
+      const user = decodeURIComponent(url.username) || config.user || '';
+      const password = decodeURIComponent(url.password) || config.password || '';
+      const plain = Buffer.from(`\u0000${user}\u0000${password}`).toString('base64');
+      const auth = await say(channel, `AUTH PLAIN ${plain}`);
+      if (auth.code !== 235) throw new Error('The mail relay refused the account.');
+    }
+    const { envelope, data } = renderMessage(message);
+    if ((await say(channel, `MAIL FROM:<${envelope.from}>`)).code !== 250) throw new Error('The mail relay refused the sender.');
+    if ((await say(channel, `RCPT TO:<${envelope.to}>`)).code !== 250) throw new Error('The mail relay refused the recipient.');
+    if ((await say(channel, 'DATA')).code !== 354) throw new Error('The mail relay refused the message.');
+    if ((await say(channel, `${data}\r\n.`)).code !== 250) throw new Error('The mail relay did not accept the message.');
+    await say(channel, 'QUIT').catch(() => undefined);
+  } finally {
+    channel.destroy();
+  }
+}

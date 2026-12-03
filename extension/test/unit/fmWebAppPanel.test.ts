@@ -334,3 +334,22 @@ describe('record pages in the form editor', () => {
     expect((save.mock.calls[0]![0] as unknown as Record<string, unknown>).views).toBeUndefined();
   });
 });
+
+describe('the confirmation settings in the form editor', () => {
+  it('saves the address field, the subject and the message - and nothing when they are blank', async () => {
+    const { webview, save } = fixture();const { document } = browser(webview.html);
+    (document.querySelector('.confirm-address') as DomElement).value = 'email';
+    (document.querySelector('.confirm-subject') as DomElement).value = 'Thanks, {name}';
+    (document.querySelector('.confirm-body') as DomElement).value = 'We received it.';
+    (document.getElementById('save') as DomElement).click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(save.mock.calls[0]![0].confirmation).toEqual({ addressFieldId: 'email', subject: 'Thanks, {name}', body: 'We received it.' });
+    // The form stays busy until the save round-trip releases it.
+    await vi.waitFor(() => expect(document.getElementById('status')?.textContent).toContain('App saved'));
+
+    (document.querySelector('.confirm-address') as DomElement).value = '';
+    (document.getElementById('save') as DomElement).click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    expect((save.mock.calls[1]![0] as unknown as Record<string, unknown>).confirmation).toBeUndefined();
+  });
+});

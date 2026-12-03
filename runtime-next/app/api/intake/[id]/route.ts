@@ -7,6 +7,7 @@ import { dataApiConfig } from '../../../../lib/filemaker-data-api';
 import { createDeployIntakeAdapter } from '../../../../lib/filemaker-deploy';
 import { deployConfigIncomplete, previewHostAllowed, previewSessionAllowed, sameOrigin } from '../../../../lib/preview-security';
 import { rememberPreviewSubmission } from '../../../../lib/portal-source';
+import { sendConfirmation } from '../../../../lib/confirmation';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -82,7 +83,16 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     }
     const statuses: Record<IntakeOutcome['status'], number> = { accepted: 201, invalid: 422, pending: 409,
       uncertain: 409, rejected: 422, capacity: 503, conflict: 409 };
-    return reply(outcome, statuses[outcome.status]);
+    if (outcome.status !== 'accepted') return reply(outcome, statuses[outcome.status]);
+    // The record is saved; the confirmation is a note on that success. A failure here never
+    // fails the submission and never writes again - the same submission id already guards it.
+    const answers = Object.fromEntries(example.definition.fields.map((field) =>
+      [field.fmFieldName, String((values as Record<string, unknown>)[field.id] ?? '')])) as Record<string, string>;
+    const confirmation = await sendConfirmation(example.definition, answers);
+    if (confirmation.sent) return reply(outcome, statuses[outcome.status]);
+    return reply('shown' in confirmation
+      ? { ...outcome, email: confirmation.shown, emailFailed: true }
+      : { ...outcome, emailFailed: true }, statuses[outcome.status]);
   } catch {
     return reply({ error: 'Invalid JSON submission.' }, 400);
   }

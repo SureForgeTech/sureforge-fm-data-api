@@ -119,6 +119,14 @@ ${input('success-message', 'Success message', definition.successMessage, 1000)}
 <div><label for="detail-access">Who can open the detail page</label>
 <select id="detail-access" class="detail-access"><option value="public"${definition.views?.detail?.access !== 'staff' ? ' selected' : ''}>Anyone with the link</option><option value="staff"${definition.views?.detail?.access === 'staff' ? ' selected' : ''}>Signed-in staff only</option></select></div>
 </div>
+</fieldset><fieldset><legend>Confirmation email</legend>
+<p>Optional: a confirmation to the address the visitor types. The subject and body can mention any field as {field id}. The private preview shows the message instead of sending it.</p>
+<div class="field-grid">
+<div><label for="confirm-address">Send to the field</label>
+<select id="confirm-address" class="confirm-address"><option value="">(no confirmation)</option>${definition.fields.map((field) => `<option value="${escapeHtml(field.id)}"${definition.confirmation?.addressFieldId === field.id ? ' selected' : ''}>${escapeHtml(field.label)}</option>`).join('')}</select></div>
+<div class="wide"><label for="confirm-subject">Subject</label><input id="confirm-subject" class="confirm-subject" maxlength="200" value="${escapeHtml(definition.confirmation?.subject ?? '')}" placeholder="Thanks, {name}" /></div>
+<div class="wide"><label for="confirm-body">Message</label><textarea id="confirm-body" class="confirm-body" maxlength="5000" placeholder="Hello {name}, we received your submission.">${escapeHtml(definition.confirmation?.body ?? '')}</textarea></div>
+</div>
 </fieldset><h2>Form fields</h2><p>Uncheck fields to exclude them. Use Move up or Move down to change their order. FileMaker names stay unchanged.</p>
 <div id="fields">${fields.map((field, index) => `<fieldset class="app-field" data-field="${index}"><legend>${escapeHtml(field.label)}</legend>
 <div class="field-title"><input type="checkbox" id="include-${index}" class="include" ${selected.has(field.id) ? 'checked' : ''}/><label for="include-${index}">Include field</label></div><p>FileMaker field: <code>${escapeHtml(field.fmFieldName)}</code></p>

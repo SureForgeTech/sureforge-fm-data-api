@@ -3,7 +3,7 @@ import { FIELD_LAYOUT } from './field-standards';
 import { migrateLayoutDefinition, layoutDefinitionSchema, type LayoutDefinition } from './layout-schema';
 import { layoutFieldKind, numericText, runtimeFieldKind } from './record-edit';
 
-export const INTAKE_SCHEMA_VERSION = 4;
+export const INTAKE_SCHEMA_VERSION = 5;
 /**
  * Versions 1 and 2 carried no pages: a form from either opens unchanged as one page. Version 1
  * also carried no visibility rules, so a rule that arrives on one is dropped, and the version
@@ -27,19 +27,29 @@ function migrateIntake(input: unknown): unknown {
     delete plain.views;
     return plain;
   };
+  const withoutConfirmation = (document: Record<string, unknown>): Record<string, unknown> => {
+    const plain: Record<string, unknown> = { ...document };
+    delete plain.confirmation;
+    return plain;
+  };
+  if (input && typeof input === 'object' && !Array.isArray(input)
+    && (input as Record<string, unknown>).schemaVersion === 4) {
+    // Version 4 carried no confirmation: one that arrives on it is not part of that contract.
+    return { ...withoutConfirmation(input as Record<string, unknown>), schemaVersion: INTAKE_SCHEMA_VERSION };
+  }
   if (input && typeof input === 'object' && !Array.isArray(input)
     && (input as Record<string, unknown>).schemaVersion === 3) {
     // Version 3 carried no views: a view that arrives on one is not part of that contract.
-    return { ...withoutViews(input as Record<string, unknown>), schemaVersion: INTAKE_SCHEMA_VERSION };
+    return { ...withoutConfirmation(withoutViews(input as Record<string, unknown>)), schemaVersion: INTAKE_SCHEMA_VERSION };
   }
   if (input && typeof input === 'object' && !Array.isArray(input)
     && (input as Record<string, unknown>).schemaVersion === 2) {
     // Version 2 carried no pages either: a page that arrives on one is not part of that contract.
-    return { ...withoutViews(withoutPages(input as Record<string, unknown>)), schemaVersion: INTAKE_SCHEMA_VERSION };
+    return { ...withoutConfirmation(withoutViews(withoutPages(input as Record<string, unknown>))), schemaVersion: INTAKE_SCHEMA_VERSION };
   }
   if (input && typeof input === 'object' && !Array.isArray(input)
     && (input as Record<string, unknown>).schemaVersion === 1) {
-    const dropped = withoutViews(withoutPages(input as Record<string, unknown>));
+    const dropped = withoutConfirmation(withoutViews(withoutPages(input as Record<string, unknown>)));
     const fields = Array.isArray(dropped.fields)
       ? (dropped.fields as Array<Record<string, unknown>>).map((field) => {
         const plain: Record<string, unknown> = { ...field };
@@ -132,6 +142,16 @@ export const intakeDefinitionSchema = z.preprocess(migrateIntake, z.strictObject
   views: z.strictObject({
     list: portalViewSchema.extend({ pageSize: z.number().int().min(1).max(100).default(20) }).optional(),
     detail: portalViewSchema.optional()
+  }).optional(),
+  /**
+   * The confirmation email to the visitor: which field carries their address, and what the
+   * message says. {fieldId} in either line is replaced with the submitted value. Omitted, no
+   * email is sent.
+   */
+  confirmation: z.strictObject({
+    addressFieldId: inputId,
+    subject: z.string().min(1).max(200),
+    body: z.string().min(1).max(5000)
   }).optional()
 }).superRefine((definition, context) => {
   const ids = new Set<string>();
@@ -164,6 +184,11 @@ export const intakeDefinitionSchema = z.preprocess(migrateIntake, z.strictObject
       context.addIssue({ code: 'custom', path: ['pages', index], message: 'Every page needs at least one field.' });
     }
   });
+  // The confirmation writes to the address a field of this form carries - never to an address
+  // named anywhere else.
+  if (definition.confirmation && !definition.fields.some((field) => field.id === definition.confirmation!.addressFieldId)) {
+    context.addIssue({ code: 'custom', path: ['confirmation', 'addressFieldId'], message: 'The confirmation address must come from a field of this form.' });
+  }
   // A record view shows fields of this form's mapping and nothing else, and its rules point at
   // them too: the allowlist is decided here, and the server enforces it.
   for (const [name, view] of Object.entries(definition.views ?? {})) {

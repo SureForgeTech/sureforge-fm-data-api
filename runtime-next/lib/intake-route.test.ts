@@ -95,6 +95,41 @@ describe('a tampered record request', () => {
   });
 });
 
+describe('the confirmation beside a saved record', () => {
+  it('says the record stands when the email fails, and a retried submit writes once', async () => {
+    // The acceptance case: a failing email never fails the submission and never writes twice.
+    const app = eventRegistrationExample();
+    const withEmail = {
+      ...app.definition,
+      confirmation: { addressFieldId: 'email', subject: 'Thanks, {name}', body: 'We received it.' }
+    };
+    vi.spyOn(previewIntakes, 'load').mockResolvedValue({ definition: withEmail as never, layout: app.layout });
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_REGISTRATION_MODE', 'sample');
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+    vi.stubEnv('FMWEB_MAIL_SMTP_URL', 'smtp://127.0.0.1:1');
+    vi.mocked(createDeployIntakeAdapter).mockClear();
+    const submissionId = randomUUID();
+
+    const first = await POST(request({ submissionId, values }), context('email-form'));
+    expect(first.status).toBe(201);
+    expect(await first.json()).toMatchObject({ status: 'accepted', emailFailed: true });
+
+    // The retry carries the same identifier: one record, one receipt, one write.
+    const second = await POST(request({ submissionId, values }), context('email-form'));
+    expect(await second.json()).toMatchObject({ status: 'accepted', emailFailed: true });
+    const writes = vi.mocked(createDeployIntakeAdapter).mock.results.at(-1)?.value as { createRecord: ReturnType<typeof vi.fn> };
+    expect(writes.createRecord).toHaveBeenCalledTimes(1);
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_REGISTRATION_MODE', 'sample');
+  });
+});
+
 describe('a named staff account at the portal pages', () => {
   it('opens the staff-only list - the gate knows every listed account', async () => {
     // The fail-before case: the gate knew only the legacy secret, so a named account was
