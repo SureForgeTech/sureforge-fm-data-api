@@ -111,21 +111,27 @@ describe('the confirmation beside a saved record', () => {
     vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
     vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
     vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
-    vi.stubEnv('FMWEB_MAIL_SMTP_URL', 'smtp://127.0.0.1:1');
+    const { startStubRelay, stubCert } = await import('./stub-relay');
+    const relay = await startStubRelay();
+    vi.stubEnv('FMWEB_MAIL_SMTP_URL', `smtp://127.0.0.1:${relay.port}`);
+    vi.stubEnv('FMWEB_MAIL_FROM', 'portal@example.test');
+    vi.stubEnv('FMWEB_MAIL_CA', stubCert);
     vi.mocked(createDeployIntakeAdapter).mockClear();
     const submissionId = randomUUID();
 
     const first = await POST(request({ submissionId, values }), context('email-form'));
     expect(first.status).toBe(201);
-    expect(await first.json()).toMatchObject({ status: 'accepted', emailFailed: true });
+    const firstBody = await first.json() as Record<string, unknown>;
+    expect(firstBody).toMatchObject({ status: 'accepted' });
 
-    // The retry carries the same identifier: one record, one receipt, one write.
+    // The retry carries the same identifier: one record, one receipt, one write - and one
+    // message at the relay, whatever the number of attempts.
     const second = await POST(request({ submissionId, values }), context('email-form'));
-    expect(await second.json()).toMatchObject({ status: 'accepted', emailFailed: true });
-    // The replay carries the same outcome and sends nothing new: the mail goes out once.
-    expect(vi.mocked(createDeployIntakeAdapter).mock.results.length).toBeGreaterThan(0);
+    expect(await second.json()).toEqual(firstBody);
+    expect(relay.dataCount()).toBe(1);
     const writes = vi.mocked(createDeployIntakeAdapter).mock.results.at(-1)?.value as { createRecord: ReturnType<typeof vi.fn> };
     expect(writes.createRecord).toHaveBeenCalledTimes(1);
+    await relay.close();
     vi.unstubAllEnvs();
     vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
     vi.stubEnv('FMWEB_REGISTRATION_MODE', 'sample');

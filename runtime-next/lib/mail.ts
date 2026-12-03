@@ -19,7 +19,7 @@ export interface MailConfig {
   user?: string;
   password?: string;
   from: string;
-  /** Extra TLS trust for the relay - an operator's own certificate authority, never a weaker one. */
+  /** The operator's own certificate authority, ADDED to the ones Node trusts; verification is never weakened. */
   tls?: { ca?: string | Buffer | Array<string | Buffer> };
 }
 

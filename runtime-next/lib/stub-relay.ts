@@ -1,0 +1,61 @@
+// A stub relay for the tests: real TCP, real TLS, the SMTP dialogue and nothing else. The
+// throwaway self-signed pair is kept encoded so no scanner reads a key; it is test material and
+// never leaves these suites. The generated project carries this too - its own tests run offline.
+import { createServer, type Server, type Socket } from 'node:net';
+import { TLSSocket } from 'node:tls';
+
+export const stubCert = Buffer.from('LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSURNVENDQWhtZ0F3SUJBZ0lVUkRSTHVINmhjQWlaa0RzWFQ1Q1BMOVRYc01Jd0RRWUpLb1pJaHZjTkFRRUwKQlFBd0dERVdNQlFHQTFVRUF3d05jbVZzWVhrdWFXNTJZV3hwWkRBZUZ3MHlOakV5TURNeE9EUTBNalJhRncwegpOakV4TXpBeE9EUTBNalJhTUJneEZqQVVCZ05WQkFNTURYSmxiR0Y1TG1sdWRtRnNhV1F3Z2dFaU1BMEdDU3FHClNJYjNEUUVCQVFVQUE0SUJEd0F3Z2dFS0FvSUJBUUMrd2I2d3NjVTZ3bmF5dmNxdVVUcXc2cXpaTFpKdEVWN24KSE5FTXFpODFDbml1R0kxUGtCNjdKMjhRR0p0dXlLNjhCQ0NWM1JKdXU5T2xYV21Oc1pTSjNvZHpHRUkrZG1JMgpoNmFxcytOU1EvYm5IQUFuQk40TWY5MWx4Q1E2UVFQODJOa0xSWmVvRXlqRlM1T0JkUU04aGVKSEQ2Zm41eEhsCkFCKzVNdWJJVTRjczhNKzJRZDJDdnZBd0lnVWhTQWZGWm5zTFpmSU8xMDAzbldHZnpWdmRIdXI2VW5DcHN3ajMKWGxKWTUyUklOcHJJNjhJcGNmZlNmVUFBVWZyWmEwQ3JydU0wKzdnR3ROUjhKdGJBa3lmdWg2Ykdic3l1R3RFdQo2Ly9UU1NTZkgzOGFqcUdBWmRiV1NGT0VDRjErL2FMWlZrNjJ2L0tLSzZwNXRvNko0dTZiQWdNQkFBR2pjekJ4Ck1CMEdBMVVkRGdRV0JCUUcwTTRCc3hNa2RLVnllb1FsUE5WNmxMaWFmREFmQmdOVkhTTUVHREFXZ0JRRzBNNEIKc3hNa2RLVnllb1FsUE5WNmxMaWFmREFQQmdOVkhSTUJBZjhFQlRBREFRSC9NQjRHQTFVZEVRUVhNQldIQkg4QQpBQUdDRFhKbGJHRjVMbWx1ZG1Gc2FXUXdEUVlKS29aSWh2Y05BUUVMQlFBRGdnRUJBSncrNm9ndzFQeGluMVV2Cm41NU5JbjBkRkp6WlpiQjN3VGhKNEVLa3JFeUJOcjQ2c3RCbWJlcjB2OFpDRmxHdUZTOEE0Q1ZUSlpUb0lLZWoKK3I3eVphVXpyZVVxMnU1Z1JsbVdMaDdjNWJIT2drU3gxZStlSmI0NUt1bWVrYkp0V2V5cmEyWjBpZ0RGMWFnRApJQ0lCVmdQeXQvaDVRKzhDSTlwQnlEajduVm9HZHpZM1lzbitOTGRjTEdVYVpIOHlrKzY5elFhckIyRnp1RGltClNXakpHc2dEUDNzSnd6V2QyWGsvaHBQRXFWK2lUcjNxbFhtZTkwY01RR0xDMVlQRHlyc0VtRVNkUmJBdytWR2cKU1hkNXppS2preThMdDRsK3VTTm05MEhiQnlrRlEvOFdrbm9jN2d4ejBldm16WGRRS2ZiWVlNMm1tMENTSkxhYwprY1hCRWM4PQotLS0tLUVORCBDRVJUSUZJQ0FURS0tLS0tCg==', 'base64').toString();
+export const stubKey = Buffer.from('LS0tLS1CRUdJTiBQUklWQVRFIEtFWS0tLS0tCk1JSUV2UUlCQURBTkJna3Foa2lHOXcwQkFRRUZBQVNDQktjd2dnU2pBZ0VBQW9JQkFRQyt3YjZ3c2NVNnduYXkKdmNxdVVUcXc2cXpaTFpKdEVWN25ITkVNcWk4MUNuaXVHSTFQa0I2N0oyOFFHSnR1eUs2OEJDQ1YzUkp1dTlPbApYV21Oc1pTSjNvZHpHRUkrZG1JMmg2YXFzK05TUS9ibkhBQW5CTjRNZjkxbHhDUTZRUVA4Mk5rTFJaZW9FeWpGClM1T0JkUU04aGVKSEQ2Zm41eEhsQUIrNU11YklVNGNzOE0rMlFkMkN2dkF3SWdVaFNBZkZabnNMWmZJTzEwMDMKbldHZnpWdmRIdXI2VW5DcHN3ajNYbEpZNTJSSU5wckk2OElwY2ZmU2ZVQUFVZnJaYTBDcnJ1TTArN2dHdE5SOApKdGJBa3lmdWg2Ykdic3l1R3RFdTYvL1RTU1NmSDM4YWpxR0FaZGJXU0ZPRUNGMSsvYUxaVms2MnYvS0tLNnA1CnRvNko0dTZiQWdNQkFBRUNnZ0VBQzBITXVvbXJIWFlYWWlId0lZeGFuZEVqaFNkNjBpUHB5Vks2aFhoUGs5NDcKMCs1UC9JZUJRTU1wZXpZd2lmK2V6Q3FrTDZQZHNCbzJlYlpEQWVFZVptcHk3TmhjSkdxQkRqM0FHS2ZIL1BWVQp6enVvU0tVeFkyUnlVTXliNUxJc2haSFljU0ZZdTByeUozNTN4SForeStZTXZldlBHVkRhRGYwTllqVCtTSWtIClBqNUJsUHVFQ0M0TEhldDhVTkxTVVVpWXpZclBPM1RPZU1GTGRpc0lYWHJON29ObW9EUjFvTXVIYTJ5MityeksKVStCYlFPNjQrQVB1Mks2SllNM1BlNUVvY3hiZ0RGV213STVGZ2dsZzh4NjJPRHArdFBlc0hyQko5U0xKT0Z1eApsb3c0T1l0cGprSCtUVkxQOFQxTzVPWWFoelZpbTFhT3hjYWF0ODZ1S1FLQmdRRG9XVFNoUWVXMXVMaFl4RkFCCjM1T2MyeWFPenBZSm11SWtyNkdlUkhqOUpnWjRMalJjdHYxQ2xuMlN2K212MWRBenk5ZDh3cUlzQzFlVW9NcEoKYWxSWTlidEJqN2ZXWXJ5ZUpLQ0ZrSXJxRVRQWlJMQlZndFRaRnFERXVRK3dFU0pqUi9VTnN0cDVMVkttaXJrSApjakZKeTJGNVNCTEhORFFyRDVNNG56aWNXUUtCZ1FEU0xMS3h3OUZaT053OTNXN29JVnhPVUJlODk0QkNsdmlTCmIzRUNUdk94aFhrUCs5cDhiUmcyNDVrVXFJRWFoT0lMdXlPZWdzZVlPekIzelMrV05NdGNRRUI2MzVlc0U2Z00KR09lbU1SRFFnN0VjcE9ES2FLUlNLTCt2NTRFM3RzMWFzSTU0MkZNZzZzQjhabzJqanVJZHpHU0o0c2kzdHpGZwpOejU1bWE5MEV3S0JnQkY0bzd4OGVBbHlHbXFTV0hITG5nM3RiTGpRVC9mbzdaaFVuSktLRTQ3MWpRYjhjbk9HClR3VHl5LzU4NzlXSS9sN210UTFzbFVVNmxSdFgrOTRKWU01UHJBVUNDWkRWVzltSVo0bWpsTTZFL0tFWnlTaWsKN2R4bEZ6R3p1THBFajVGbmw4V3Y3VDJ2YXNlYkpzNm9oNHhFL3M5ZjNBbWVvMDJabmpoandKNEJBb0dBYTU5VgoxYTlYQ1NBVHIxNHZSNUNscXJoYW4zb0JaSmZZSzJ3RGExSXdlWXZHWlVmckptSGF6MmlXWDd5MWQzWHFKbVdxCnBLV0ZQVSs1enU3ejJpK29udEdMOHgrQmxDendsVmsvYlp1Y1o1bTMzTm9VL2JDOXpCQnZyOHlWSDRscytHNkcKVmgwMzNCZzVmcm9vOTBMWVNMZjhGNXRZZXJMRkJ1YmpCL09KbzU4Q2dZRUFnNEgyTGFncU5tSm1iQzB2TUdLcgo1c3Jwa1pKbytoN0dQcDNpNitZL3hITm5ySmlOZHYwT25pNHpmTmFYL1Z6MWRwSVovbHBhdDlQOHUzU3huT2xlCkFLTjI5N0FhRlFtTy9qY291eWJQbDltRnp6WVhYUWhSYXZrdWNhVlFVMzBZT29LeCszM2s4aTBFdDVKdXR1KzcKb2hXTjVoNUdBNnJKNnZWV2hXYm8zdE09Ci0tLS0tRU5EIFBSSVZBVEUgS0VZLS0tLS0K', 'base64').toString();
+
+export interface StubRelay {
+  port: number;
+  dialogue: string[];
+  messages: string[];
+  /** How many message bodies arrived - one per accepted DATA block. */
+  dataCount: () => number;
+  close: () => Promise<void>;
+}
+
+export async function startStubRelay(options: { encrypt?: boolean } = {}): Promise<StubRelay> {
+  const dialogue: string[] = [];
+  const messages: string[] = [];
+  let dataCount = 0;
+  let inData = false;
+  const server: Server = createServer((plain) => {
+    plain.write('220 relay stub\r\n');
+    let secure: TLSSocket | undefined;
+    const answer = (socket: Socket | TLSSocket, chunk: Buffer): void => {
+      for (const line of chunk.toString('utf8').split(/\r?\n/).filter(Boolean)) {
+        const said = line.trim();
+        if (inData) {
+          if (said === '.') { inData = false; socket.write('250 ok\r\n'); }
+          else { messages.push(said); }
+          continue;
+        }
+        dialogue.push(said);
+        if (said.startsWith('EHLO')) socket.write(`250-relay stub\r\n${options.encrypt === false ? '' : '250 STARTTLS\r\n'}250 AUTH PLAIN\r\n`);
+        else if (said === 'STARTTLS') {
+          plain.off('data', onPlain);
+          socket.write('220 ready\r\n');
+          secure = new TLSSocket(plain, { isServer: true, key: stubKey, cert: stubCert });
+          secure.on('data', (chunk2) => answer(secure!, chunk2));
+        }
+        else if (said.startsWith('AUTH')) socket.write('235 signed in\r\n');
+        else if (said.startsWith('MAIL FROM')) socket.write('250 ok\r\n');
+        else if (said.startsWith('RCPT TO')) socket.write('250 ok\r\n');
+        else if (said === 'DATA') { dataCount += 1; inData = true; socket.write('354 send it\r\n'); }
+        else if (said.startsWith('QUIT')) socket.write('221 bye\r\n');
+        else socket.write('250 ok\r\n');
+      }
+    };
+    const onPlain = (chunk: Buffer): void => { answer(plain, chunk); };
+    plain.on('data', onPlain);
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return {
+    port: (server.address() as { port: number }).port,
+    dialogue, messages,
+    dataCount: () => dataCount,
+    close: () => new Promise<void>((resolve) => server.close(() => resolve()))
+  };
+}

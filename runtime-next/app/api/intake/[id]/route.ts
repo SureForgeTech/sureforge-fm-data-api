@@ -9,8 +9,9 @@ import { deployConfigIncomplete, previewHostAllowed, previewSessionAllowed, same
 import { rememberPreviewSubmission } from '../../../../lib/portal-source';
 import { sendConfirmation } from '../../../../lib/confirmation';
 // A retried submission replays its receipt, its record and its mail outcome; it must not
-// mail twice. Bounded like every other store in this process.
-const mailed = new Map<string, { shown?: { subject: string; text: string }; failed?: true }>();
+// mail twice. The key names the form too - one form's submission is never another's. Bounded
+// like every other store in this process.
+const mailed = new Map<string, { email?: { subject: string; text: string }; emailFailed?: true }>();
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -91,19 +92,16 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     // fails the submission and never writes again - the same submission id already guards it.
     const answers = Object.fromEntries(example.definition.fields.map((field) =>
       [field.fmFieldName, String((values as Record<string, unknown>)[field.id] ?? '')])) as Record<string, string>;
-    const key = String(submission.submissionId);
+    const key = `${id}:${String(submission.submissionId)}`;
     const already = mailed.get(key);
     if (mailed.size >= 1000) mailed.clear();
-    const confirmation = already
-      ? (already.failed ? { sent: false as const, reason: 'refused' as const } : { sent: true as const })
-      : await sendConfirmation(example.definition, answers);
-    mailed.set(key, 'shown' in confirmation
-      ? { shown: confirmation.shown, ...(confirmation.sent ? {} : { failed: true as const }) }
-      : confirmation.sent ? {} : { failed: true as const });
-    if (confirmation.sent) return reply(outcome, statuses[outcome.status]);
-    return reply('shown' in confirmation
-      ? { ...outcome, email: confirmation.shown, emailFailed: true }
-      : { ...outcome, emailFailed: true }, statuses[outcome.status]);
+    if (already) return reply({ ...outcome, ...already }, statuses[outcome.status]);
+    const confirmation = await sendConfirmation(example.definition, answers);
+    const noted = confirmation.sent ? {}
+      : 'shown' in confirmation ? { email: confirmation.shown, emailFailed: true as const }
+        : { emailFailed: true as const };
+    mailed.set(key, noted);
+    return reply({ ...outcome, ...noted }, statuses[outcome.status]);
   } catch {
     return reply({ error: 'Invalid JSON submission.' }, 400);
   }
