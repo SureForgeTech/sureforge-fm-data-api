@@ -95,6 +95,114 @@ describe('a tampered record request', () => {
   });
 });
 
+describe('the confirmation beside a saved record', () => {
+  it('says the record stands when the email fails, and a retried submit writes once', async () => {
+    // The acceptance case: a failing email never fails the submission and never writes twice.
+    const app = eventRegistrationExample();
+    const withEmail = {
+      ...app.definition,
+      confirmation: { addressFieldId: 'email', subject: 'Thanks, {name}', body: 'We received it.' }
+    };
+    vi.spyOn(previewIntakes, 'load').mockResolvedValue({ definition: withEmail as never, layout: app.layout });
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_REGISTRATION_MODE', 'sample');
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+    const { startStubRelay, stubCert } = await import('./stub-relay');
+    const relay = await startStubRelay();
+    vi.stubEnv('FMWEB_MAIL_SMTP_URL', `smtp://127.0.0.1:${relay.port}`);
+    vi.stubEnv('FMWEB_MAIL_FROM', 'portal@example.test');
+    vi.stubEnv('FMWEB_MAIL_CA', stubCert);
+    vi.mocked(createDeployIntakeAdapter).mockClear();
+    const submissionId = randomUUID();
+
+    const first = await POST(request({ submissionId, values }), context('email-form'));
+    expect(first.status).toBe(201);
+    const firstBody = await first.json() as Record<string, unknown>;
+    expect(firstBody).toMatchObject({ status: 'accepted' });
+
+    // The retry carries the same identifier: one record, one receipt, one write - and one
+    // message at the relay, whatever the number of attempts.
+    const second = await POST(request({ submissionId, values }), context('email-form'));
+    expect(await second.json()).toEqual(firstBody);
+    expect(relay.dataCount()).toBe(1);
+    const writes = vi.mocked(createDeployIntakeAdapter).mock.results.at(-1)?.value as { createRecord: ReturnType<typeof vi.fn> };
+    expect(writes.createRecord).toHaveBeenCalledTimes(1);
+    await relay.close();
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_REGISTRATION_MODE', 'sample');
+  });
+});
+
+describe('the mail outcome is one per form and per submission', () => {
+  it('shows the message on a replayed preview submit and never calls it a failure', async () => {
+    // The fail-before case (the review's P2): the replay recorded the preview's shown message
+    // as a failure, and a re-posted submission told the visitor the email "could not be sent".
+    const app = eventRegistrationExample();
+    const withEmail = { ...app.definition,
+      confirmation: { addressFieldId: 'email', subject: 'Thanks', body: 'We received it.' } };
+    vi.spyOn(previewIntakes, 'load').mockResolvedValue({ definition: withEmail as never, layout: app.layout });
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_REGISTRATION_MODE', 'sample');
+    const submissionId = randomUUID();
+    const first = await POST(request({ submissionId, values }), context('shown-form'));
+    const firstBody = await first.json() as Record<string, unknown>;
+    expect(firstBody).toMatchObject({ status: 'accepted', emailFailed: true });
+    expect((firstBody as { email?: { subject: string } }).email?.subject).toBe('Thanks');
+    const second = await POST(request({ submissionId, values }), context('shown-form'));
+    // The replay tells the same story - the shown message, not a failure.
+    expect(await second.json()).toEqual(firstBody);
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_REGISTRATION_MODE', 'sample');
+  });
+
+  it('never replays one form\'s message on another form', async () => {
+    // The fail-before case (the review's P2): the store was keyed by the submission id alone,
+    // so a second form reusing an id showed the first form's message and sent nothing.
+    const app = eventRegistrationExample();
+    const withEmail = { ...app.definition,
+      confirmation: { addressFieldId: 'email', subject: 'Form A says thanks', body: 'A.' } };
+    vi.spyOn(previewIntakes, 'load').mockImplementation(async (id: string) =>
+      id === 'form-a' ? { definition: withEmail as never, layout: app.layout } : eventRegistrationExample());
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_REGISTRATION_MODE', 'sample');
+    const submissionId = randomUUID();
+    await POST(request({ submissionId, values }), context('form-a'));
+    const other = await POST(request({ submissionId, values }), context('form-b'));
+    const body = await other.json() as Record<string, unknown>;
+    // Form B has no confirmation of its own: nothing shown, and certainly not form A's words.
+    expect(JSON.stringify(body)).not.toContain('Form A says thanks');
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_REGISTRATION_MODE', 'sample');
+  });
+
+  it('says the record stands when a live relay fails', async () => {
+    // The partial-success case at the route: accepted + a note, never a failed submission.
+    const app = eventRegistrationExample();
+    const withEmail = { ...app.definition,
+      confirmation: { addressFieldId: 'email', subject: 'Thanks', body: 'We received it.' } };
+    vi.spyOn(previewIntakes, 'load').mockResolvedValue({ definition: withEmail as never, layout: app.layout });
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_REGISTRATION_MODE', 'sample');
+    vi.stubEnv('FMWEB_MAIL_SMTP_URL', 'smtp://127.0.0.1:1');
+    const response = await POST(request({ submissionId: randomUUID(), values }), context('dead-relay'));
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ status: 'accepted', emailFailed: true });
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_REGISTRATION_MODE', 'sample');
+  });
+});
+
 describe('a named staff account at the portal pages', () => {
   it('opens the staff-only list - the gate knows every listed account', async () => {
     // The fail-before case: the gate knew only the legacy secret, so a named account was

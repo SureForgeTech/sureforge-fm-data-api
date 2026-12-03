@@ -130,6 +130,14 @@
     } else {
       delete definition.views;
     }
+    const confirmAddress = document.querySelector('.confirm-address').value;
+    const confirmSubject = document.querySelector('.confirm-subject').value;
+    const confirmBody = document.querySelector('.confirm-body').value;
+    if (confirmAddress && confirmSubject && confirmBody) {
+      definition.confirmation = { addressFieldId: confirmAddress, subject: confirmSubject, body: confirmBody };
+    } else {
+      delete definition.confirmation;
+    }
     if (emitPages) {
       definition.pages = pages.map(page => {
         const previous = (model.definition.pages || []).find(known => known.id === page.id);

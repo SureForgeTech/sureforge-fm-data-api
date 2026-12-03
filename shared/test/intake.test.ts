@@ -27,7 +27,7 @@ describe('versioned intake contracts', () => {
     expect(definition.submitLabel).toBe('Submit');
     expect(definition.fields[0]).toMatchObject({ helpText: '', maxLength: 2000 });
     // A version the contract does not know stays refused, as does anything credential-shaped.
-    for (const extra of [{ schemaVersion: 5 }, { password: 'not-a-real-password' }, { serverUrl: 'https://example.test' }]) {
+    for (const extra of [{ schemaVersion: 99 }, { password: 'not-a-real-password' }, { serverUrl: 'https://example.test' }]) {
       expect(() => form(extra)).toThrow();
     }
   });
