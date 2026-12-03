@@ -1,6 +1,7 @@
 'use client';
 
-// fmweb-managed: runtime template v18. Preview session security; keep this file identical to the shipped template.import { useState } from 'react';
+// fmweb-managed: runtime template v19. Preview session security; keep this file identical to the shipped template.
+import { useState } from 'react';
 
 export interface StaffField {
   id: string;

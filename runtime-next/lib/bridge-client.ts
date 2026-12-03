@@ -1,4 +1,5 @@
-// fmweb-managed: runtime template v18. The FileMaker Data API Tools extension refreshes this file when the template version changes; keep your own changes in other files.export interface RuntimeRecord {
+// fmweb-managed: runtime template v19. The FileMaker Data API Tools extension refreshes this file when the template version changes; keep your own changes in other files.
+export interface RuntimeRecord {
   recordId: string;
   modId?: string;
   fieldData: Record<string, unknown>;

@@ -1,5 +1,5 @@
-// fmweb-managed: runtime template v18. Preview session security; keep this file identical to the shipped template.
-import { createHmac, timingSafeEqual } from 'node:crypto';
+// fmweb-managed: runtime template v19. Preview session security; keep this file identical to the shipped template.
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 const STAFF_COOKIE = 'fmweb_staff';
 const SESSION_SECONDS = 43200;
 const WINDOW_MS = 600_000;
