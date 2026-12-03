@@ -8,6 +8,9 @@ import { createDeployIntakeAdapter } from '../../../../lib/filemaker-deploy';
 import { deployConfigIncomplete, previewHostAllowed, previewSessionAllowed, sameOrigin } from '../../../../lib/preview-security';
 import { rememberPreviewSubmission } from '../../../../lib/portal-source';
 import { sendConfirmation } from '../../../../lib/confirmation';
+// A retried submission replays its receipt, its record and its mail outcome; it must not
+// mail twice. Bounded like every other store in this process.
+const mailed = new Map<string, { shown?: { subject: string; text: string }; failed?: true }>();
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -88,7 +91,15 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     // fails the submission and never writes again - the same submission id already guards it.
     const answers = Object.fromEntries(example.definition.fields.map((field) =>
       [field.fmFieldName, String((values as Record<string, unknown>)[field.id] ?? '')])) as Record<string, string>;
-    const confirmation = await sendConfirmation(example.definition, answers);
+    const key = String(submission.submissionId);
+    const already = mailed.get(key);
+    if (mailed.size >= 1000) mailed.clear();
+    const confirmation = already
+      ? (already.failed ? { sent: false as const, reason: 'refused' as const } : { sent: true as const })
+      : await sendConfirmation(example.definition, answers);
+    mailed.set(key, 'shown' in confirmation
+      ? { shown: confirmation.shown, ...(confirmation.sent ? {} : { failed: true as const }) }
+      : confirmation.sent ? {} : { failed: true as const });
     if (confirmation.sent) return reply(outcome, statuses[outcome.status]);
     return reply('shown' in confirmation
       ? { ...outcome, email: confirmation.shown, emailFailed: true }

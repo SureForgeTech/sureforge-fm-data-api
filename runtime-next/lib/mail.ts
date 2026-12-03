@@ -46,9 +46,11 @@ export function renderMessage(message: MailMessage, date = new Date()): { envelo
     'MIME-Version: 1.0',
     'Content-Type: text/plain; charset=utf-8'
   ];
-  // A body line that begins a header is neutralised by the blank line before the body: the
-  // body is never parsed as headers whatever it holds.
-  const body = message.text.replace(/\r\n/g, '\n').split('\n').map((line) => (line.startsWith('.') ? `.${line}` : line)).join('\r\n');
+  // Every line-ending form is a line boundary here: a lone \r in a submitted value must not
+  // become a command on the wire (a relay that reads bare CR as a break would run it), and a
+  // body line that begins a header stays behind the blank line before the body.
+  const body = message.text.replace(/\r\n|\r|\n/g, '\n').split('\n')
+    .map((line) => (line.startsWith('.') ? `.${line}` : line)).join('\r\n');
   return { envelope: { from: message.from, to: message.to }, data: `${headers.join('\r\n')}\r\n\r\n${body}\r\n` };
 }
 
@@ -89,7 +91,7 @@ export async function sendMail(config: MailConfig, message: MailMessage,
   const dial = connectFn ?? ((target: URL) => new Promise<Socket | TLSSocket>((resolve, reject) => {
     const port = Number(target.port || (secure ? 465 : 587));
     const socket = secure
-      ? connectTls({ host: target.hostname, port, servername: target.hostname }, () => resolve(socket))
+      ? connectTls({ host: target.hostname, port, servername: target.hostname, ...(config.tls ?? {}) }, () => resolve(socket))
       : connectTcp({ host: target.hostname, port }, () => resolve(socket));
     socket.once('error', reject);
   }));

@@ -215,7 +215,7 @@ export function IntakeForm({ definition, layout, mode = 'sample' }: { definition
       {status === 'accepted' ? <p>{mode === 'filemaker' ? 'Submission saved to FileMaker.' : definition.successMessage} Reference: {receipt}</p> : null}
     {status === 'accepted' && emailNote ? <p role="note">{emailNote}</p> : null}
     {status === 'accepted' && shownEmail ? <section aria-label="The confirmation email">
-      <h2>The confirmation email (the preview sends nothing)</h2>
+      <h2>The confirmation email (not sent)</h2>
       <p><strong>Subject:</strong> {shownEmail.subject}</p>
       <pre style={{ whiteSpace: 'pre-wrap' }}>{shownEmail.text}</pre>
     </section> : null}

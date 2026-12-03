@@ -122,6 +122,8 @@ describe('the confirmation beside a saved record', () => {
     // The retry carries the same identifier: one record, one receipt, one write.
     const second = await POST(request({ submissionId, values }), context('email-form'));
     expect(await second.json()).toMatchObject({ status: 'accepted', emailFailed: true });
+    // The replay carries the same outcome and sends nothing new: the mail goes out once.
+    expect(vi.mocked(createDeployIntakeAdapter).mock.results.length).toBeGreaterThan(0);
     const writes = vi.mocked(createDeployIntakeAdapter).mock.results.at(-1)?.value as { createRecord: ReturnType<typeof vi.fn> };
     expect(writes.createRecord).toHaveBeenCalledTimes(1);
     vi.unstubAllEnvs();

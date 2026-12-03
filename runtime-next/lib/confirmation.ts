@@ -2,7 +2,7 @@
 // the visitor's own answers - and nothing in a request. A line break in an answer can never
 // become a header; a failure here never touches the record that was already saved.
 import { intakeDefinitionSchema, type IntakeDefinition } from '@fmweb/shared';
-import { sendMail, type MailConfig } from './mail';
+import { sendMail } from './mail';
 
 export interface RenderedConfirmation {
   to: string;
@@ -66,8 +66,10 @@ export async function sendConfirmation(definition: IntakeDefinition,
   }
   try {
     const from = environment.FMWEB_MAIL_FROM ?? '';
-    await send({ url, user: environment.FMWEB_MAIL_USER, password: environment.FMWEB_MAIL_PASSWORD, from } as MailConfig,
-      { ...rendered, from });
+    const ca = environment.FMWEB_MAIL_CA ?? '';
+    await send({ url, user: environment.FMWEB_MAIL_USER, password: environment.FMWEB_MAIL_PASSWORD, from,
+      ...(ca ? { tls: { ca } } : {}) },
+    { ...rendered, from });
     return { sent: true };
   } catch {
     // The failure is the operator's to read in the host log; the visitor is told the truth -

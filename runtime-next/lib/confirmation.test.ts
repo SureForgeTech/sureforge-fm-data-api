@@ -33,6 +33,21 @@ describe('the confirmation email', () => {
     expect(() => renderMessage({ to: 'not-an-address', subject: 'ok', text: 'x', from: 'b@example.test' })).toThrow();
   });
 
+  it('refuses a body that would smuggle commands past a bare CR', () => {
+    // The fail-before case (the review's P1): a lone \r in a submitted value was not a line
+    // boundary, so a relay that reads bare CR as a break ran the injected commands.
+    // The subject stays still and the payload rides the body - the shape the review used.
+    const bodyOnly = intakeDefinitionSchema.parse({ ...definition, confirmation: { addressFieldId: 'email', subject: 'Thanks', body: 'Hello {name}' } });
+    const hostile = { ' Full Name ': 'x\r.\rMAIL FROM:<attacker@x>\rRCPT TO:<victim@x>\rDATA\rSubject: pwn\r\rclick here\r.', 'Email Address': 'a@example.test' };
+    const rendered = renderConfirmation(bodyOnly, hostile)!;
+    const { data } = renderMessage({ ...rendered, from: 'portal@example.test' });
+    // Every line boundary is CRLF - a lone \r cannot be a command break - and the payload's
+    // dot-line is stuffed: it stays text, and the message ends only where sendMail ends it
+    // (the protocol walk pins that there is exactly one terminator and one message).
+    expect(data).not.toMatch(/\r(?!\n)/);
+    expect(data).toContain('\r\n..\r\n');
+  });
+
   it('says the record stands when the email cannot be sent, and never sends twice', async () => {
     // The acceptance case: email failure does not fail the submission.
     const sent: string[] = [];
