@@ -96,7 +96,7 @@ export const RUNTIME_TEMPLATE_VERSION = 18;const MANAGED_MARKER = /^(?:\/\/|\/\*
  */
 export const MANAGED_TEMPLATE_FILES: Record<string, string[]> = {
   'app/api/staff/[id]/route.ts': [],
-  'app/staff/[id]/staff-app.tsx': [, 'e81e751b0cbb73221abd9bc1306ee6ff1193e6d20ced4d64be41f27e9fba1bd8'],
+  'app/staff/[id]/staff-app.tsx': [],
   'lib/filemaker-data-api.ts': [],
   'lib/filemaker-deploy.ts': [],
   'lib/filemaker-staff-adapter.ts': [],
