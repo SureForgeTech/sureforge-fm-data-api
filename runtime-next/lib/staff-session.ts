@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v19. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v21. Preview session security; keep this file identical to the shipped template.
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 const STAFF_COOKIE = 'fmweb_staff';
 const SESSION_SECONDS = 43200;
@@ -40,21 +40,51 @@ function staffCookie(header: string | null | undefined): string | undefined {
  * that leaks (a screenshot, a log, a shared machine) can be revoked at sign-out and dies with
  * its expiry, and there is nothing in it to test guesses against.
  */
-/**
- * The staff sessions of this host process: random tokens with their expiry and the secret they
- * were issued under. The cookie carries the token alone - nothing an attacker who captures it
- * can test guesses against - and sign-out revokes it server-side.
- */
-const sessions = new Map<string, { expiresAt: number; secret: string }>();
+export interface StaffAccount {
+  name: string;
+  secret: string;
+  /** 'edit' changes records; 'view' reads them and nothing else. */
+  role: 'edit' | 'view';
+}
 
-export function issueStaffSession(secret: string, now = Date.now()): string {
+/**
+ * The staff accounts of this deployment: `FMWEB_STAFF_ACCOUNTS` names them
+ * ("alice=<secret>:edit,bob=<secret>:view"), and `FMWEB_STAFF_SECRET` remains the one edit
+ * account of an older deployment. An account is revoked by taking it out of the setting and
+ * restarting: every session it held dies with its secret, because a session is bound to the
+ * secret that issued it.
+ */
+export function staffAccounts(environment: Readonly<Record<string, string | undefined>> = process.env): StaffAccount[] {
+  const accounts: StaffAccount[] = [];
+  for (const entry of (environment.FMWEB_STAFF_ACCOUNTS ?? '').split(',')) {
+    const match = /^\s*([a-z][a-z0-9_-]{0,63})=(.{1,4096}):(edit|view)\s*$/.exec(entry);
+    if (match && !accounts.some((known) => known.name === match[1] || known.secret === match[2])) {
+      // A name or a secret twice would make one account answer for another.
+      accounts.push({ name: match[1]!, secret: match[2]!, role: match[3] as 'edit' | 'view' });
+    }
+  }
+  const single = environment.FMWEB_STAFF_SECRET;
+  if (single && single.length <= 4096 && !accounts.some((account) => account.secret === single)) {
+    accounts.push({ name: 'staff', secret: single, role: 'edit' });
+  }
+  return accounts;
+}
+
+/**
+ * The staff sessions of this host process: random tokens with their expiry and the account they
+ * were issued for. The cookie carries the token alone - nothing an attacker who captures it can
+ * test guesses against - and sign-out revokes it server-side.
+ */
+const sessions = new Map<string, { expiresAt: number; secret: string; name: string; role: 'edit' | 'view' }>();
+
+export function issueStaffSession(account: StaffAccount, now = Date.now()): string {
   // A long-lived staff area signs in often; sweeping what expired keeps the map from growing
   // with every session ever issued.
   for (const [key, entry] of sessions) {
     if (entry.expiresAt <= now) sessions.delete(key);
   }
   const token = randomBytes(32).toString('hex');
-  sessions.set(token, { expiresAt: now + SESSION_SECONDS * 1000, secret });
+  sessions.set(token, { expiresAt: now + SESSION_SECONDS * 1000, secret: account.secret, name: account.name, role: account.role });
   return token;
 }
 
@@ -63,8 +93,43 @@ export function staffSessionCount(): number {
   return sessions.size;
 }
 
+/**
+ * Whether a request carries a session for an account the deployment still lists - the gate the
+ * staff pages and the record pages share. One helper, so no call site can learn a different rule.
+ */
+export function staffSignedIn(
+  request: { headers: { get(name: string): string | null } },
+  accounts: StaffAccount[] = staffAccounts(),
+  now = Date.now()
+): boolean {
+  return staffIdentityFor(request, accounts, now) !== undefined;
+}
+
 export function revokeStaffSession(token: string | undefined): void {
   if (token) sessions.delete(token);
+}
+
+/**
+ * The signed-in account behind a request, or nothing. The session is bound to the secret that
+ * issued it, so a rotated or revoked account's sessions die with it.
+ */
+export function staffIdentityFor(
+  request: { headers: { get(name: string): string | null } },
+  accounts: StaffAccount[],
+  now = Date.now()
+): { name: string; role: 'edit' | 'view' } | undefined {
+  const cookie = staffCookie(request.headers.get('cookie'));
+  if (!cookie || cookie.length > 256 || !/^[0-9a-f]{64}$/.test(cookie)) return undefined;
+  const entry = sessions.get(cookie);
+  if (!entry) return undefined;
+  if (entry.expiresAt <= now) {
+    sessions.delete(cookie);
+    return undefined;
+  }
+  // The account behind the session must still be the account the deployment lists - the same
+  // name with the same secret. A secret shared with another account cannot borrow its role.
+  const account = accounts.find((candidate) => candidate.name === entry.name && equalSecret(entry.secret, candidate.secret));
+  return account ? { name: account.name, role: account.role } : undefined;
 }
 
 export function staffSessionAllowed(

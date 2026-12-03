@@ -532,6 +532,7 @@ browser bundle can read.
 | \`FMWEB_DATA_USERNAME\` | A dedicated, least-privilege account for this portal |
 | \`FMWEB_DATA_PASSWORD\` | Its password |
 | \`FMWEB_STAFF_SECRET\` | The staff sign-in password for \`/staff/${formId}\` |
+| \`FMWEB_STAFF_ACCOUNTS\` | Named staff accounts with roles: \`alice=<secret>:edit,bob=<secret>:view\`. An account is revoked by taking it out and restarting; its sessions die with it. A name or a secret may not be given twice. |
 
 The account should be able to create records of the form's layout and read and edit the
 records it created - nothing else. The app sends dates as ISO 8601 (\`dateformats: 2\`),
@@ -545,7 +546,7 @@ ${fmLayoutName
 
 - The public form at \`/intake/${formId}\` - anyone with the link can submit, and it writes
   only its mapped fields.
-- The staff review at \`/staff/${formId}\` - signed in with \`FMWEB_STAFF_SECRET\`; it lists,
+- The staff review at \`/staff/${formId}\` - signed in with \`FMWEB_STAFF_SECRET\` or a named account; it lists,
   edits and exports the form's submissions over the same mapped fields, and every edit
   carries the record version so a record that changed under the edit is never overwritten.
   The sign-in cookie is a random server-side token that dies with its expiry - the password never travels in a cookie - and a leaked cookie can be revoked at sign-out. A restart of the host clears every session, and repeated sign-in guesses are held off across the deployment for a window. The sessions live in the server's memory: run the app as the one process these instructions describe (two replicas behind the proxy would each hold their own sessions). Choose a long, random \`FMWEB_STAFF_SECRET\` anyway: it is the password a guesser attacks.
@@ -569,6 +570,7 @@ FMWEB_DATA_USERNAME=
 FMWEB_DATA_PASSWORD=
 # The staff sign-in password for /staff/<form>.
 FMWEB_STAFF_SECRET=
+FMWEB_STAFF_ACCOUNTS=
 `;
 }
 

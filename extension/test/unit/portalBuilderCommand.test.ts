@@ -108,6 +108,7 @@ describe('Build a Portal guided entry', () => {
     // The staff session's properties and their tradeoffs are the operator's business too.
     expect(guide).toContain('the password never travels in a cookie');
     expect(guide).toContain('random server-side token');
+    expect(guide).toContain('may not be given twice');
     expect(guide).toContain('can be revoked at sign-out');
     expect(guide).toContain('the one process these instructions describe');
     expect(guide).toContain('held off across the deployment');

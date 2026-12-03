@@ -4,15 +4,14 @@ import { notFound } from 'next/navigation';
 import { previewIntakes } from '../../../lib/intake-registry';
 import { portalSourceFor } from '../../../lib/portal-source';
 import { portalList, portalView } from '../../../lib/portal-views';
-import { staffSessionAllowed } from '../../../lib/staff-session';
+import { staffSignedIn } from '../../../lib/staff-session';
 
 export const dynamic = 'force-dynamic';
 
 /** The cookie the staff area set, read server-side: the browser never holds anything else. */
-async function staffSignedIn(): Promise<boolean> {
+async function staffOpen(): Promise<boolean> {
   const jar = await cookies();
-  return staffSessionAllowed({ headers: { get: (name: string) => name.toLowerCase() === 'cookie' ? jar.toString() : null } },
-    process.env.FMWEB_STAFF_SECRET);
+  return staffSignedIn({ headers: { get: (name: string) => name.toLowerCase() === 'cookie' ? jar.toString() : null } });
 }
 
 export default async function PortalRecords({ params, searchParams }: {
@@ -24,7 +23,7 @@ export default async function PortalRecords({ params, searchParams }: {
   const example = await previewIntakes.load(id);
   if (!example?.definition.views?.list) notFound();
   const view = portalView(example.definition, 'list');
-  if (view.access === 'staff' && !(await staffSignedIn())) {
+  if (view.access === 'staff' && !(await staffOpen())) {
     return <main style={{ maxWidth: 688, margin: '0 auto', padding: 24 }}>
       <h1>Staff sign-in is required</h1>
       <p>These records are for signed-in staff. Sign in at the staff area, then open this page again.</p>

@@ -95,6 +95,26 @@ describe('a tampered record request', () => {
   });
 });
 
+describe('a named staff account at the portal pages', () => {
+  it('opens the staff-only list - the gate knows every listed account', async () => {
+    // The fail-before case: the gate knew only the legacy secret, so a named account was
+    // refused the pages the guide promises it.
+    const { GET } = await import('../app/api/portal/[id]/route');
+    const { issueStaffSession, staffSessionCookie } = await import('./staff-session');
+    const app = eventRegistrationExample();
+    const views = { ...app.definition, views: { list: { fields: ['name'], access: 'staff' } } };
+    vi.spyOn(previewIntakes, 'load').mockResolvedValue({ definition: views as never, layout: app.layout });
+    vi.stubEnv('FMWEB_STAFF_SECRET', '');
+    vi.stubEnv('FMWEB_STAFF_ACCOUNTS', 'carol=carol-secret:view');
+    const cookie = `fmweb_preview=${session}; ${staffSessionCookie(issueStaffSession({ name: 'carol', secret: 'carol-secret', role: 'view' })).split(';')[0]}`;
+    const request2 = new NextRequest('http://127.0.0.1:3000/api/portal/event-registration',
+      { headers: { host: '127.0.0.1:3000', cookie } });
+    const response = await GET(request2, context());
+    expect(response.status).toBe(200);
+    vi.unstubAllEnvs();
+  });
+});
+
 describe('a portal without record pages', () => {
   it('answers 404 the way the page does, and never a 500', async () => {
     // The fail-before case: a form with only a detail view made the list route throw.
