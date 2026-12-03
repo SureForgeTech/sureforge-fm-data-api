@@ -61,6 +61,29 @@ describe('conditional questions on the public write', () => {
   });
 });
 
+describe('a tampered record request', () => {
+  it('cannot name a field or a layout: the reply is the allowlist and the rules alone', async () => {
+    // The browser sends a page and a phrase. Anything else in the query - a field name, a
+    // layout, a rule - is not read, and the reply carries only what the definition allows.
+    const { GET } = await import('../app/api/portal/[id]/route');
+    const app = eventRegistrationExample();
+    const views = {
+      ...app.definition,
+      views: { list: { fields: ['name', 'session'], filter: [{ fieldId: 'session', equals: 'Morning' }] } }
+    };
+    vi.spyOn(previewIntakes, 'load').mockResolvedValue({ definition: views as never, layout: app.layout });
+    const request = new NextRequest(
+      'http://127.0.0.1:3000/api/portal/event-registration?fields=Notes&layout=Invoices&filter=%7B%7D&page=1',
+      { headers: { host: '127.0.0.1:3000', cookie: `fmweb_preview=${session}` } });
+    const response = await GET(request, context());
+    expect(response.status).toBe(200);
+    const body = await response.json() as { records: Array<{ values: Record<string, string> }> };
+    for (const record of body.records) expect(Object.keys(record.values).sort()).toEqual(['name', 'session']);
+    expect(JSON.stringify(body)).not.toContain('Notes');
+    expect(JSON.stringify(body)).not.toContain('Invoices');
+  });
+});
+
 describe('deployment intake endpoint', () => {
   it('writes one record when the same submission is retried', async () => {
     // One submission writes exactly one record: a retry carries the same identifier and the

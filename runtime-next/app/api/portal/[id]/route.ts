@@ -1,0 +1,38 @@
+import type { NextRequest } from 'next/server';
+import { previewIntakes } from '../../../../lib/intake-registry';
+import { portalSourceFor } from '../../../../lib/portal-source';
+import { portalList, portalView } from '../../../../lib/portal-views';
+import { deployConfigIncomplete, previewHostAllowed, previewSessionAllowed } from '../../../../lib/preview-security';
+import { staffSessionAllowed } from '../../../../lib/staff-session';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+const reply = (value: object, status: number) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } });
+
+/**
+ * The list of records the definition permits. The request names a page and a search phrase -
+ * never fields, rules or a layout, so there is nothing here to widen. A staff-only view needs
+ * the staff session the staff area hands out.
+ */
+export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }): Promise<Response> {
+  if (deployConfigIncomplete()) {
+    return reply({ error: 'The deployment account is incomplete. Set every FMWEB_DATA_ name on the host.' }, 503);
+  }
+  if (!previewHostAllowed(request)) return reply({ error: 'Preview Host is not allowed.' }, 403);
+  if (!previewSessionAllowed(request)) return reply({ error: 'Preview session is required.' }, 401);
+  const { id } = await context.params;
+  const example = await previewIntakes.load(id);
+  if (!example) return reply({ error: 'Unknown or invalid form.' }, 404);
+  const view = portalView(example.definition, 'list');
+  if (view.access === 'staff' && !staffSessionAllowed(request, process.env.FMWEB_STAFF_SECRET)) {
+    return reply({ error: 'Staff sign-in is required.' }, 401);
+  }
+  const source = portalSourceFor(example.definition, example.layout.fmLayoutName ?? '', 'list');
+  if (!source) return reply({ error: 'The deployment account is incomplete. Set every FMWEB_DATA_ name on the host.' }, 503);
+  const query = request.nextUrl.searchParams;
+  const parsed = Number(query.get('page') ?? '1');
+  const outcome = await portalList(example.definition, 'list', source,
+    { page: Number.isInteger(parsed) ? parsed : 1, q: query.get('q') ?? '' });
+  if (outcome.status === 'uncertain') return reply({ error: 'The records could not be read.' }, 502);
+  return reply(outcome, 200);
+}

@@ -114,6 +114,22 @@
       description: document.getElementById('description').value, submitLabel: document.getElementById('submit-label').value,
       successMessage: document.getElementById('success-message').value,
       branding: { organizationName: document.getElementById('organization').value, accentColor: document.getElementById('accent').value }, fields };
+    // The record pages show the checked fields and nothing else; the detail keeps the list's
+    // rule, so the list and its detail can never disagree about which records exist.
+    const listFields = Array.from(document.querySelectorAll('.list-field:checked')).map(box => box.dataset.fieldId);
+    const detailFields = Array.from(document.querySelectorAll('.detail-field:checked')).map(box => box.dataset.fieldId);
+    const ruleField = document.querySelector('.list-filter-field').value;
+    const ruleValue = document.querySelector('.list-filter-value').value;
+    const rule = ruleField && ruleValue ? [{ fieldId: ruleField, equals: ruleValue }] : [];
+    if (listFields.length || detailFields.length) {
+      definition.views = {
+        ...(listFields.length ? { list: { fields: listFields, filter: rule, access: document.querySelector('.list-access').value,
+          pageSize: Math.min(100, Math.max(1, Number(document.querySelector('.list-page-size').value) || 20)) } } : {}),
+        ...(detailFields.length ? { detail: { fields: detailFields, filter: rule, access: document.querySelector('.detail-access').value } } : {})
+      };
+    } else {
+      delete definition.views;
+    }
     if (emitPages) {
       definition.pages = pages.map(page => {
         const previous = (model.definition.pages || []).find(known => known.id === page.id);

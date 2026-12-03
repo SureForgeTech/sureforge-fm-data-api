@@ -1,0 +1,120 @@
+// The portal's record pages: what a list and a detail page may show, decided by the saved
+// definition and enforced here on the server. The browser sends a page number and a search
+// phrase; it never sends fields, rules or a layout, so there is nothing in a request to widen.
+import {
+  intakeDefinitionSchema,
+  type IntakeDefinition
+} from '@fmweb/shared';
+
+export interface PortalRecord {
+  recordId: string;
+  /** Only the fields the view allows, keyed by the form's field id - never a FileMaker name. */
+  values: Record<string, string>;
+}
+
+export type PortalListResult =
+  | { status: 'ok'; records: PortalRecord[]; page: number; pages: number; total: number; query: string }
+  | { status: 'uncertain' };
+
+/** One record as the source holds it: every mapped field, before the allowlist takes its cut. */
+export interface PortalSourceRecord {
+  recordId: string;
+  values: Record<string, unknown>;
+}
+export interface PortalSource {
+  /** Every record the source will part with, up to its own bound. */
+  all(): Promise<PortalSourceRecord[]>;
+}
+
+const MAX_SEARCH = 200;
+
+/**
+ * The view's own mapping: the fields it may show and the rules every record must satisfy, in
+ * the form's terms. This is the whole allowlist - the sources read more, this returns less.
+ */
+export function portalView(definition: IntakeDefinition, kind: 'list' | 'detail'): {
+  fields: Array<{ id: string; fmFieldName: string; label: string }>;
+  filter: Array<{ id: string; fmFieldName: string; equals: string }>;
+  pageSize: number;
+  access: 'public' | 'staff';
+} {
+  const form = intakeDefinitionSchema.parse(definition);
+  const view = kind === 'list' ? form.views?.list : form.views?.detail ?? form.views?.list;
+  if (!view) throw new Error('This portal has no record pages.');
+  const byId = new Map(form.fields.map((field) => [field.id, field]));
+  return {
+    fields: view.fields.map((id) => {
+      const field = byId.get(id);
+      if (!field) throw new Error('A record view may show only fields of this form.');
+      return { id: field.id, fmFieldName: field.fmFieldName, label: field.label };
+    }),
+    filter: view.filter.map((rule) => {
+      const field = byId.get(rule.fieldId);
+      if (!field) throw new Error('A record rule must name a field of this form.');
+      return { id: field.id, fmFieldName: field.fmFieldName, equals: rule.equals };
+    }),
+    pageSize: kind === 'list' && form.views?.list ? form.views.list.pageSize : 20,
+    access: view.access
+  };
+}
+
+function matches(view: ReturnType<typeof portalView>, record: PortalSourceRecord): boolean {
+  return view.filter.every((rule) => String(record.values[rule.fmFieldName] ?? '') === rule.equals);
+}
+
+function searched(view: ReturnType<typeof portalView>, record: PortalSourceRecord, phrase: string): boolean {
+  if (!phrase) return true;
+  const needle = phrase.toLowerCase();
+  return view.fields.some((field) => String(record.values[field.fmFieldName] ?? '').toLowerCase().includes(needle));
+}
+
+function allowed(view: ReturnType<typeof portalView>, record: PortalSourceRecord): PortalRecord {
+  return {
+    recordId: record.recordId,
+    values: Object.fromEntries(view.fields.map((field) => [field.id, String(record.values[field.fmFieldName] ?? '')]))
+  };
+}
+
+/**
+ * One page of the records the definition permits: the rules decide which records, the allowlist
+ * decides which fields, and the paging is the server's own page size. A tampered request has
+ * nothing here to tamper with - the query names only a page number and a phrase.
+ */
+export async function portalList(definition: IntakeDefinition, kind: 'list', source: PortalSource,
+  query: { page?: unknown; q?: unknown } = {}): Promise<PortalListResult> {
+  const view = portalView(definition, kind);
+  let records: PortalSourceRecord[];
+  try {
+    records = await source.all();
+  } catch {
+    return { status: 'uncertain' };
+  }
+  const phrase = typeof query.q === 'string' ? query.q.slice(0, MAX_SEARCH) : '';
+  const kept = records.filter((record) => matches(view, record) && searched(view, record, phrase));
+  const total = kept.length;
+  const pages = Math.max(1, Math.ceil(total / view.pageSize));
+  const page = Math.min(Math.max(1, typeof query.page === 'number' && Number.isInteger(query.page) ? query.page : 1), pages);
+  return {
+    status: 'ok',
+    records: kept.slice((page - 1) * view.pageSize, page * view.pageSize).map((record) => allowed(view, record)),
+    page, pages, total, query: phrase
+  };
+}
+
+/** One record the definition permits, or nothing: a record outside the rules is not a record here. */
+export async function portalDetail(definition: IntakeDefinition, source: PortalSource,
+  recordId: string): Promise<{ status: 'ok'; record: PortalRecord } | { status: 'not-found' | 'uncertain' }> {
+  const view = portalView(definition, 'detail');
+  if (typeof recordId !== 'string' || !/^[a-z0-9-]{1,120}$/i.test(recordId)) return { status: 'not-found' };
+  let records: PortalSourceRecord[];
+  try {
+    records = await source.all();
+  } catch {
+    return { status: 'uncertain' };
+  }
+  const found = records.find((record) => record.recordId === recordId);
+  // A record the rules hide is absent here whatever the link says.
+  return found && matches(view, found)
+    ? { status: 'ok', record: allowed(view, found) }
+    : { status: 'not-found' };
+}

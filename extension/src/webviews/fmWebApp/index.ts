@@ -103,6 +103,22 @@ ${input('success-message', 'Success message', definition.successMessage, 1000)}
 <div class="actions"><button type="button" data-page-move="up" aria-label="Move page ${index + 1} up">Move up</button><button type="button" data-page-move="down" aria-label="Move page ${index + 1} down">Move down</button><button type="button" data-page-remove aria-label="Remove page ${index + 1}"${pages.length > 1 ? '' : ' hidden'}>Remove page (fields move to the page before)</button></div>
 </div>`).join('')}</div>
 <div class="actions"><button type="button" data-page-add>Add page</button></div>
+</fieldset><fieldset><legend>Record pages</legend>
+<p>Optional: a list of records and one record’s detail page, over the fields you allow. The server shows only those fields and only records matching the rule - a visitor cannot ask for anything else. A saved form without record pages stays a form alone.</p>
+<div class="field-grid">
+<div class="wide"><label for="list-fields">List page fields</label>
+<div id="list-fields">${fields.map((field) => `<label><input type="checkbox" class="list-field" data-field-id="${escapeHtml(field.id)}" ${definition.views?.list?.fields.includes(field.id) ? 'checked' : ''}/> ${escapeHtml(field.label)}</label>`).join(' ')}</div></div>
+<div><label for="list-filter-field">List rule: show records where</label>
+<select id="list-filter-field" class="list-filter-field"><option value="">(every record)</option>${definition.fields.map((field) => `<option value="${escapeHtml(field.id)}"${definition.views?.list?.filter[0]?.fieldId === field.id ? ' selected' : ''}>${escapeHtml(field.label)}</option>`).join('')}</select></div>
+<div><label for="list-filter-value">equals</label><input id="list-filter-value" class="list-filter-value" maxlength="200" value="${escapeHtml(definition.views?.list?.filter[0]?.equals ?? '')}" placeholder="this value" /></div>
+<div><label for="list-access">Who can open the list</label>
+<select id="list-access" class="list-access"><option value="public"${definition.views?.list?.access !== 'staff' ? ' selected' : ''}>Anyone with the link</option><option value="staff"${definition.views?.list?.access === 'staff' ? ' selected' : ''}>Signed-in staff only</option></select></div>
+<div><label for="list-page-size">Records per page</label><input id="list-page-size" class="list-page-size" type="number" min="1" max="100" value="${definition.views?.list?.pageSize ?? 20}" /></div>
+<div class="wide"><label for="detail-fields">Detail page fields</label>
+<div id="detail-fields">${fields.map((field) => `<label><input type="checkbox" class="detail-field" data-field-id="${escapeHtml(field.id)}" ${definition.views?.detail?.fields.includes(field.id) ? 'checked' : ''}/> ${escapeHtml(field.label)}</label>`).join(' ')}</div></div>
+<div><label for="detail-access">Who can open the detail page</label>
+<select id="detail-access" class="detail-access"><option value="public"${definition.views?.detail?.access !== 'staff' ? ' selected' : ''}>Anyone with the link</option><option value="staff"${definition.views?.detail?.access === 'staff' ? ' selected' : ''}>Signed-in staff only</option></select></div>
+</div>
 </fieldset><h2>Form fields</h2><p>Uncheck fields to exclude them. Use Move up or Move down to change their order. FileMaker names stay unchanged.</p>
 <div id="fields">${fields.map((field, index) => `<fieldset class="app-field" data-field="${index}"><legend>${escapeHtml(field.label)}</legend>
 <div class="field-title"><input type="checkbox" id="include-${index}" class="include" ${selected.has(field.id) ? 'checked' : ''}/><label for="include-${index}">Include field</label></div><p>FileMaker field: <code>${escapeHtml(field.fmFieldName)}</code></p>

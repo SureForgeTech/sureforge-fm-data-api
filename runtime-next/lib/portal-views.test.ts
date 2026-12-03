@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest';
+import { intakeDefinitionSchema, INTAKE_SCHEMA_VERSION } from '@fmweb/shared';
+import { portalDetail, portalList, portalView, type PortalSourceRecord } from './portal-views';
+
+const definition = intakeDefinitionSchema.parse({
+  schemaVersion: INTAKE_SCHEMA_VERSION, id: 'directory', layoutId: '11111111-1111-4111-8111-111111111111',
+  environmentId: 'development', title: 'People',
+  fields: [
+    { id: 'name', fmFieldName: ' Full Name ', label: 'Name', kind: 'text' },
+    { id: 'bio', fmFieldName: ' Biography ', label: 'Biography', kind: 'textarea' },
+    { id: 'status', fmFieldName: ' Status ', label: 'Status', kind: 'text' },
+    { id: 'secret', fmFieldName: ' Internal Note ', label: 'Internal note', kind: 'text' }
+  ],
+  views: {
+    list: { fields: ['name', 'status'], filter: [{ fieldId: 'status', equals: 'Published' }], pageSize: 2 },
+    detail: { fields: ['name', 'bio'], filter: [{ fieldId: 'status', equals: 'Published' }] }
+  }
+});
+const records: PortalSourceRecord[] = [
+  { recordId: 'r1', values: { ' Full Name ': 'Ada', ' Biography ': 'first', ' Status ': 'Published', ' Internal Note ': 'x' } },
+  { recordId: 'r2', values: { ' Full Name ': 'Grace', ' Biography ': 'second', ' Status ': 'Draft', ' Internal Note ': 'y' } },
+  { recordId: 'r3', values: { ' Full Name ': 'Alan', ' Biography ': 'third', ' Status ': 'Published', ' Internal Note ': 'z' } },
+  { recordId: 'r4', values: { ' Full Name ': 'Kate', ' Biography ': 'fourth', ' Status ': 'Published', ' Internal Note ': 'w' } }
+];
+const source = { all: async () => records };
+
+describe('what a record page may show', () => {
+  it('shows only the allowed fields and only the records the rules permit', async () => {
+    const listed = await portalList(definition, 'list', source);
+    expect(listed.status).toBe('ok');
+    if (listed.status !== 'ok') return;
+    // r2 is a Draft: the rule hid it. The allowlist names two fields - and the note is not one.
+    expect(listed.records.map((record) => record.recordId)).toEqual(['r1', 'r3']);
+    expect(Object.keys(listed.records[0]!.values).sort()).toEqual(['name', 'status']);
+    expect(JSON.stringify(listed)).not.toContain('Internal');
+    expect(JSON.stringify(listed)).not.toContain('Biography');
+  });
+
+  it('pages over the kept records with the server own page size', async () => {
+    const first = await portalList(definition, 'list', source, { page: 1 });
+    const second = await portalList(definition, 'list', source, { page: 2 });
+    expect(first.status === 'ok' && first.records.map((r) => r.recordId)).toEqual(['r1', 'r3']);
+    expect(second.status === 'ok' && second.records.map((r) => r.recordId)).toEqual(['r4']);
+    expect(first.status === 'ok' && [first.page, first.pages, first.total]).toEqual([1, 2, 3]);
+    // A page beyond the end clamps to the last page; a hostile page shape is just page one.
+    const beyond = await portalList(definition, 'list', source, { page: 99 });
+    expect(beyond.status === 'ok' && [beyond.page, beyond.records.map((r) => r.recordId)]).toEqual([2, ['r4']]);
+    for (const page of ['1', -1, 1.5, 'DROP TABLE', {}]) {
+      const result = await portalList(definition, 'list', source, { page });
+      expect(result.status).toBe('ok');
+    }
+  });
+
+  it('searches the allowed fields only, and keeps the rules in front', async () => {
+    const found = await portalList(definition, 'list', source, { q: 'ada' });
+    expect(found.status === 'ok' && found.records.map((r) => r.recordId)).toEqual(['r1']);
+    // The hidden Draft's name matches too - the rule is in front of the search.
+    const draft = await portalList(definition, 'list', source, { q: 'Grace' });
+    expect(draft.status === 'ok' && draft.records).toEqual([]);
+    // A search cannot read the disallowed note: it matches nothing there.
+    const note = await portalList(definition, 'list', source, { q: 'x' });
+    expect(note.status === 'ok' && note.records).toEqual([]);
+    for (const q of [123, {}, ['a']]) {
+      const result = await portalList(definition, 'list', source, { q });
+      expect(result.status === 'ok' && result.records).toHaveLength(2);
+    }
+  });
+
+  it('gives one record only when the rules permit it', async () => {
+    const detail = await portalDetail(definition, source, 'r1');
+    expect(detail.status === 'ok' && Object.keys(detail.record.values).sort()).toEqual(['bio', 'name']);
+    expect(JSON.stringify(detail)).not.toContain('Internal');
+    // The Draft is not a record here whatever the link says, and neither is anything unknown.
+    expect(await portalDetail(definition, source, 'r2')).toEqual({ status: 'not-found' });
+    for (const id of ['r9', '../../etc/passwd', '', 'r1; DELETE', 42 as unknown as string]) {
+      expect((await portalDetail(definition, source, id)).status).toBe('not-found');
+    }
+  });
+
+  it('reports an unreadable source as uncertain, never as an empty page', async () => {
+    const failing = { all: async () => { throw new Error('the server is down'); } };
+    expect(await portalList(definition, 'list', failing)).toEqual({ status: 'uncertain' });
+    expect(await portalDetail(definition, failing, 'r1')).toEqual({ status: 'uncertain' });
+  });
+
+  it('carries the view the definition decided, and nothing the browser can widen', () => {
+    // The route hands the browser this shape; the request side has only a page and a phrase.
+    const view = portalView(definition, 'list');
+    expect(view.fields.map((field) => field.fmFieldName)).toEqual([' Full Name ', ' Status ']);
+    expect(view.filter).toEqual([{ id: 'status', fmFieldName: ' Status ', equals: 'Published' }]);
+    expect(view.pageSize).toBe(2);
+  });
+});

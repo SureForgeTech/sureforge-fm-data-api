@@ -3,14 +3,14 @@ import { FIELD_LAYOUT } from './field-standards';
 import { migrateLayoutDefinition, layoutDefinitionSchema, type LayoutDefinition } from './layout-schema';
 import { layoutFieldKind, numericText, runtimeFieldKind } from './record-edit';
 
-export const INTAKE_SCHEMA_VERSION = 3;
+export const INTAKE_SCHEMA_VERSION = 4;
 /**
  * Versions 1 and 2 carried no pages: a form from either opens unchanged as one page. Version 1
  * also carried no visibility rules, so a rule that arrives on one is dropped, and the version
  * continues to pin the shape it names.
  */
 function migrateIntake(input: unknown): unknown {
-  const withoutPages = (document: Record<string, unknown>): unknown => {
+  const withoutPages = (document: Record<string, unknown>): Record<string, unknown> => {
     const fields = Array.isArray(document.fields)
       ? (document.fields as Array<Record<string, unknown>>).map((field) => {
         const plain: Record<string, unknown> = { ...field };
@@ -22,15 +22,24 @@ function migrateIntake(input: unknown): unknown {
     delete plain.pages;
     return plain;
   };
+  const withoutViews = (document: Record<string, unknown>): Record<string, unknown> => {
+    const plain: Record<string, unknown> = { ...document };
+    delete plain.views;
+    return plain;
+  };
+  if (input && typeof input === 'object' && !Array.isArray(input)
+    && (input as Record<string, unknown>).schemaVersion === 3) {
+    // Version 3 carried no views: a view that arrives on one is not part of that contract.
+    return { ...withoutViews(input as Record<string, unknown>), schemaVersion: INTAKE_SCHEMA_VERSION };
+  }
   if (input && typeof input === 'object' && !Array.isArray(input)
     && (input as Record<string, unknown>).schemaVersion === 2) {
     // Version 2 carried no pages either: a page that arrives on one is not part of that contract.
-    return { ...(withoutPages(input as Record<string, unknown>) as Record<string, unknown>),
-      schemaVersion: INTAKE_SCHEMA_VERSION };
+    return { ...withoutViews(withoutPages(input as Record<string, unknown>)), schemaVersion: INTAKE_SCHEMA_VERSION };
   }
   if (input && typeof input === 'object' && !Array.isArray(input)
     && (input as Record<string, unknown>).schemaVersion === 1) {
-    const dropped = withoutPages(input as Record<string, unknown>) as { fields: unknown };
+    const dropped = withoutViews(withoutPages(input as Record<string, unknown>));
     const fields = Array.isArray(dropped.fields)
       ? (dropped.fields as Array<Record<string, unknown>>).map((field) => {
         const plain: Record<string, unknown> = { ...field };
@@ -72,6 +81,24 @@ const intakeFieldSchema = z.strictObject({
   }
 });
 
+/**
+ * One record rule: a mapped field must equal a value. The server applies these to every record
+ * it returns - the browser cannot widen them.
+ */
+const recordRuleSchema = z.strictObject({
+  fieldId: inputId,
+  equals: z.string().max(200).default('')
+});
+
+const portalViewSchema = z.strictObject({
+  /** The fields the page may show: a subset of the form's own mapping, and nothing else. */
+  fields: z.array(inputId).min(1).max(20),
+  /** Only records matching every rule are read or shown. */
+  filter: z.array(recordRuleSchema).max(5).default([]),
+  /** Who may open the page: anyone with the link, or a signed-in staff member. */
+  access: z.enum(['public', 'staff']).default('public')
+});
+
 const intakePageSchema = z.strictObject({
   id: inputId,
   title: z.string().max(120).default(''),
@@ -97,7 +124,15 @@ export const intakeDefinitionSchema = z.preprocess(migrateIntake, z.strictObject
    * The form's pages in display order; a field belongs to one of them and keeps its place in
    * `fields`, which stays the order of the answers. Omitted, the form is one page.
    */
-  pages: z.array(intakePageSchema).min(1).max(20).optional()
+  pages: z.array(intakePageSchema).min(1).max(20).optional(),
+  /**
+   * The portal's record pages: a list of records and one record's detail, over the fields the
+   * developer allows. Omitted, the portal is the form alone.
+   */
+  views: z.strictObject({
+    list: portalViewSchema.extend({ pageSize: z.number().int().min(1).max(100).default(20) }).optional(),
+    detail: portalViewSchema.optional()
+  }).optional()
 }).superRefine((definition, context) => {
   const ids = new Set<string>();
   const names = new Set<string>();
@@ -129,6 +164,25 @@ export const intakeDefinitionSchema = z.preprocess(migrateIntake, z.strictObject
       context.addIssue({ code: 'custom', path: ['pages', index], message: 'Every page needs at least one field.' });
     }
   });
+  // A record view shows fields of this form's mapping and nothing else, and its rules point at
+  // them too: the allowlist is decided here, and the server enforces it.
+  for (const [name, view] of Object.entries(definition.views ?? {})) {
+    if (!view) continue;
+    const path = `views.${name}` as const;
+    view.fields.forEach((fieldId, index) => {
+      if (!definition.fields.some((field) => field.id === fieldId)) {
+        context.addIssue({ code: 'custom', path: [path, 'fields', index], message: 'A record view may show only fields of this form.' });
+      }
+      if (view.fields.indexOf(fieldId) !== index) {
+        context.addIssue({ code: 'custom', path: [path, 'fields', index], message: 'Each field may be shown once.' });
+      }
+    });
+    view.filter.forEach((rule, index) => {
+      if (!definition.fields.some((field) => field.id === rule.fieldId)) {
+        context.addIssue({ code: 'custom', path: [path, 'filter', index], message: 'A record rule must name a field of this form.' });
+      }
+    });
+  }
   // Visibility rules point at a plain field: one dependency level keeps the form's shape
   // decidable without walking a graph, and rules cannot reference themselves or each other.
   definition.fields.forEach((field, index) => {
