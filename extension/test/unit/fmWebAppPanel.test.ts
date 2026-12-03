@@ -11,7 +11,7 @@ let receive: (message: unknown) => void;
 let dom: InstanceType<NonNullable<typeof JSDOM>> | undefined;
 const context = { extensionUri: { fsPath: '/extension' }, subscriptions: [] } as unknown as vscode.ExtensionContext;
 const client = readFileSync(path.resolve(__dirname, '../../src/webviews/fmWebApp/ui/main.js'), 'utf8');
-function fixture() {
+function fixture(saved?: IntakeDefinition) {
   const app = eventRegistrationExample();
   const save = vi.fn<(definition: IntakeDefinition) => Promise<void>>().mockResolvedValue(undefined);
   const run = vi.fn<(action: string) => Promise<void>>().mockResolvedValue(undefined);
@@ -22,7 +22,7 @@ function fixture() {
     postMessage: vi.fn(async (message) => { dom?.window.dispatchEvent(new dom.window.MessageEvent('message', { data: message }));return true; }) };
   const panel = { webview, reveal: vi.fn(), onDidDispose: (listener: () => void) => { dispose = listener; }, dispose: vi.fn(() => dispose()) };
   vi.mocked(vscode.window.createWebviewPanel).mockReturnValue(panel as never);
-  FmWebAppPanel.open(context, app.definition, app.layout, { save, run, assertAvailable, changeSource });
+  FmWebAppPanel.open(context, saved ?? app.definition, app.layout, { save, run, assertAvailable, changeSource });
   return { app, save, run, assertAvailable, changeSource, panel, webview };
 }
 function browser(html: string) {
@@ -177,4 +177,86 @@ it('the webview carries the visibility rule from the row controls to the model',
   expect(template).toContain('class="showwhen-value"');
   expect(collector).toContain("row.querySelector('.showwhen').value");
   expect(collector).toContain("equals: row.querySelector('.showwhen-value').value");
+});
+
+describe('pages in the form editor', () => {
+  const paged = (titles: [string, string] = ['About you', 'Your details']): IntakeDefinition => {
+    const app = eventRegistrationExample();
+    const saved = JSON.parse(JSON.stringify(app.definition)) as Record<string, unknown>;
+    saved.schemaVersion = 3;
+    saved.fields = (saved.fields as Array<Record<string, unknown>>).map((field, index) =>
+      ({ ...field, pageId: index < 2 ? 'page-1' : 'page-2' }));
+    saved.pages = [{ id: 'page-1', title: titles[0], description: '' }, { id: 'page-2', title: titles[1], description: '' }];
+    return saved as unknown as IntakeDefinition;
+  };
+
+  it('adds a page, moves fields onto it and saves every field with its page', async () => {
+    const { webview, save } = fixture();const { document } = browser(webview.html);
+    (document.querySelector('[data-page-add]') as DomElement).click();
+    const blocks = document.querySelectorAll('.app-page');
+    expect(blocks).toHaveLength(2);
+    // Every page needs a field, so a new one starts with the form's last field.
+    expect((blocks[1]!.querySelector('.page-title') as DomElement).value).toBe('');
+    (blocks[1]!.querySelector('.page-title') as DomElement).value = 'Your details';
+    (document.getElementById('save') as DomElement).click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    const definition = save.mock.calls[0]![0];
+    expect(definition.pages?.map((page) => [page.id, page.title])).toEqual([['page-1', ''], ['page-2', 'Your details']]);
+    expect(definition.fields.map((field) => [field.id, field.pageId]))
+      .toEqual([['name', 'page-1'], ['email', 'page-1'], ['session', 'page-1'], ['notes', 'page-2']]);
+  });
+
+  it('opens a saved two-page app with its pages selected, and removing a page moves its fields to the one before', async () => {
+    const { webview, save } = fixture(paged());
+    const { document } = browser(webview.html);
+    const blocks = document.querySelectorAll('.app-page');
+    expect(blocks).toHaveLength(2);
+    expect((blocks[0]!.querySelector('.page-title') as DomElement).value).toBe('About you');
+    const selects = Array.from(document.querySelectorAll('.pageof')) as DomElement[];
+    expect(selects.map((select) => select.value)).toEqual(['page-1', 'page-1', 'page-2', 'page-2']);
+    (blocks[1]!.querySelector('[data-page-remove]') as DomElement).click();
+    expect(document.querySelectorAll('.app-page')).toHaveLength(1);
+    expect(Array.from(document.querySelectorAll('.pageof')) as DomElement[]).toHaveLength(4);
+    for (const select of Array.from(document.querySelectorAll('.pageof')) as DomElement[]) expect(select.value).toBe('page-1');
+    (document.getElementById('save') as DomElement).click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    const definition = save.mock.calls[0]![0];
+    expect(definition.pages?.map((page) => page.id)).toEqual(['page-1']);
+    expect(definition.fields.every((field) => field.pageId === 'page-1')).toBe(true);
+  });
+
+  it('reorders pages and keeps the order at save', async () => {
+    const { webview, save } = fixture(paged());
+    const { document } = browser(webview.html);
+    (document.querySelector('[data-page-move="down"]') as DomElement).click();
+    (document.getElementById('save') as DomElement).click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    const definition = save.mock.calls[0]![0];
+    expect(definition.pages?.map((page) => page.title)).toEqual(['Your details', 'About you']);
+  });
+
+  it('saves a one-page app back with no pages at all', async () => {
+    // The fail-before case of the migration: opening an app from before pages and saving it must
+    // not grow a pages structure behind the creator's back.
+    const { webview, save } = fixture();const { document } = browser(webview.html);
+    (document.getElementById('save') as DomElement).click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    const definition = save.mock.calls[0]![0] as unknown as Record<string, unknown>;
+    expect(definition.pages).toBeUndefined();
+    for (const field of definition.fields as Array<Record<string, unknown>>) expect(field.pageId).toBeUndefined();
+  });
+
+  it('moves a field within its own page and never past another page', async () => {
+    const { webview, save } = fixture(paged());
+    const { document } = browser(webview.html);
+    const rows = document.querySelectorAll('.app-field');
+    // Row 2 (email, page-1) moves up: it swaps with name.
+    (rows[1]!.querySelector('[data-move="up"]') as DomElement).click();
+    // Row 1 (now email) moves up again: name is its page neighbour; session is on page-2 and
+    // must not be jumped.
+    (document.querySelectorAll('.app-field')[0]!.querySelector('[data-move="up"]') as DomElement).click();
+    (document.getElementById('save') as DomElement).click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(save.mock.calls[0]![0].fields.map((field) => field.id)).toEqual(['email', 'name', 'session', 'notes']);
+  });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createBlankLayout, layoutDefinitionSchema } from '../src/layout-schema';
-import { hiddenFieldIds, INTAKE_SCHEMA_VERSION, intakeDefinitionSchema, intakeLayout, validateIntakeSubmission, type IntakeDefinition } from '../src/intake';
+import { hiddenFieldIds, INTAKE_SCHEMA_VERSION, intakeDefinitionSchema, intakeLayout, intakePageLayout, intakePages, validateIntakePage, validateIntakeSubmission, type IntakeDefinition } from '../src/intake';
 
 function form(overrides: Record<string, unknown> = {}): IntakeDefinition {
   return intakeDefinitionSchema.parse({ schemaVersion: 1, id: 'registration',
@@ -26,7 +26,8 @@ describe('versioned intake contracts', () => {
     expect(definition.fields[0].fmFieldName).toBe(' Name ');
     expect(definition.submitLabel).toBe('Submit');
     expect(definition.fields[0]).toMatchObject({ helpText: '', maxLength: 2000 });
-    for (const extra of [{ schemaVersion: 3 }, { password: 'not-a-real-password' }, { serverUrl: 'https://example.test' }]) {
+    // A version the contract does not know stays refused, as does anything credential-shaped.
+    for (const extra of [{ schemaVersion: 4 }, { password: 'not-a-real-password' }, { serverUrl: 'https://example.test' }]) {
       expect(() => form(extra)).toThrow();
     }
   });
@@ -191,5 +192,100 @@ describe('conditional questions', () => {
     expect(hiddenFieldIds(definition, { name: 'Grace' }).has('note')).toBe(true);
     expect(hiddenFieldIds(definition, { name: 'Ada' }).size).toBe(0);
     expect(hiddenFieldIds(definition, {}).has('note')).toBe(true);
+  });
+});
+
+describe('pages: a form is one page until it is given more', () => {
+  const twoPage = (overrides: Record<string, unknown> = {}): IntakeDefinition => intakeDefinitionSchema.parse({
+    schemaVersion: 3, id: 'registration', layoutId: '11111111-1111-4111-8111-111111111111',
+    environmentId: 'development', title: 'Event registration',
+    fields: [
+      { id: 'name', fmFieldName: ' Name ', label: 'Your name', kind: 'text', required: true, pageId: 'page-1' },
+      { id: 'email', fmFieldName: ' Email ', label: 'Email', kind: 'email', required: true, pageId: 'page-2' }
+    ],
+    pages: [{ id: 'page-1', title: 'About you' }, { id: 'page-2', title: 'Contact' }], ...overrides
+  });
+
+  it('opens a form from before pages as one page, and saves it back unchanged', () => {
+    // The fail-before case of the migration: an existing saved app must open as one page and
+    // round-trip without gaining or losing anything but the version number.
+    for (const version of [1, 2]) {
+      const saved = { schemaVersion: version, id: 'registration', layoutId: '11111111-1111-4111-8111-111111111111',
+        environmentId: 'development', title: 'Event registration',
+        fields: [{ id: 'name', fmFieldName: ' Name ', label: 'Your name', kind: 'text', required: true }] };
+      const opened = intakeDefinitionSchema.parse(saved);
+      expect(intakePages(opened)).toEqual([{ id: 'page-1', title: '', description: '', fields: [opened.fields[0]] }]);
+      const savedBack = JSON.parse(JSON.stringify(opened)) as Record<string, unknown>;
+      expect(savedBack.pages).toBeUndefined();
+      expect(savedBack.fields).toEqual(saved.fields.map((field) => ({ ...field, required: true, helpText: '', maxLength: 2000 })));
+      expect(savedBack.schemaVersion).toBe(INTAKE_SCHEMA_VERSION);
+    }
+  });
+
+  it('keeps the rules story of each version straight', () => {
+    // A version 1 document carries no rules; a version 2 one carries them and the migration is
+    // otherwise the identity.
+    const withRule = { schemaVersion: 2, id: 'registration', layoutId: '11111111-1111-4111-8111-111111111111',
+      environmentId: 'development', title: 'Event registration', fields: [
+        { id: 'name', fmFieldName: ' Name ', label: 'Your name', kind: 'text', required: true },
+        { id: 'note', fmFieldName: ' Note ', label: 'Note', kind: 'text', showWhen: { fieldId: 'name', equals: 'Ada' } }
+      ] };
+    const parsed = intakeDefinitionSchema.parse(withRule) as unknown as { schemaVersion: number; fields: Array<{ showWhen?: unknown }> };
+    expect(parsed.schemaVersion).toBe(INTAKE_SCHEMA_VERSION);
+    expect(parsed.fields[1]!.showWhen).toEqual({ fieldId: 'name', equals: 'Ada' });
+    const v1 = intakeDefinitionSchema.parse({ ...withRule, schemaVersion: 1 }) as unknown as { fields: Array<{ showWhen?: unknown }> };
+    expect(v1.fields[1]!.showWhen).toBeUndefined();
+  });
+
+  it('refuses pages that do not form a partition of the fields', () => {
+    const fields = twoPage().fields;
+    for (const overrides of [
+      { pages: [{ id: 'page-1' }, { id: 'page-1' }], fields: fields.map((field, index) => ({ ...field, pageId: index ? 'page-1' : 'page-1' })) },
+      { pages: [{ id: 'page-1' }, { id: 'page-2' }], fields: fields.map((field) => ({ ...field, pageId: 'page-1' })) },
+      { pages: [{ id: 'page-1' }, { id: 'page-2' }], fields: fields.map((field, index) => ({ ...field, pageId: index ? 'page-3' : 'page-1' })) },
+      { pages: [{ id: 'page-1' }, { id: 'page-2' }], fields: fields.map((field, index) => ({ ...field, ...(index ? {} : { pageId: undefined }) })) },
+      { pages: undefined, fields: fields.map((field) => ({ ...field, pageId: 'page-1' })) }
+    ]) {
+      expect(() => twoPage(overrides), JSON.stringify(overrides)).toThrow();
+    }
+  });
+
+  it('lists the pages in display order with their fields in the order of the form', () => {
+    const definition = twoPage({ fields: [
+      { id: 'email', fmFieldName: ' Email ', label: 'Email', kind: 'email', required: true, pageId: 'page-2' },
+      { id: 'name', fmFieldName: ' Name ', label: 'Your name', kind: 'text', required: true, pageId: 'page-1' }
+    ] });
+    expect(intakePages(definition).map((page) => [page.id, page.fields.map((field) => field.id)]))
+      .toEqual([['page-1', ['name']], ['page-2', ['email']]]);
+  });
+
+  it('checks one page at a time and ignores the answers to the others', () => {
+    const definition = twoPage();
+    // The fail-before case: a form moving forward one page at a time must not demand the later
+    // pages, and must not call their answers unknown.
+    expect(validateIntakePage(definition, {}, 'page-1')).toMatchObject({ valid: false });
+    expect(validateIntakePage(definition, { name: 'Ada' }, 'page-1')).toMatchObject({ valid: true });
+    expect(validateIntakePage(definition, { name: 'Ada', email: 'not-an-email' }, 'page-1')).toMatchObject({ valid: true });
+    const later = validateIntakePage(definition, { name: 'Ada', email: 'not-an-email' }, 'page-2');
+    expect(later).toMatchObject({ valid: false });
+    expect(later.valid === false && later.errors.map((error) => error.fieldId)).toEqual(['email']);
+    expect(validateIntakePage(definition, {}, 'page-9')).toMatchObject({ valid: false });
+  });
+
+  it('restacks one page of the layout like the whole form, keeping the empty place of a hidden field', () => {
+    const definition = twoPage();
+    const layout = intakeLayout(definition, source(definition));
+    const first = intakePageLayout(definition, layout, 'page-1');
+    expect(first.objects).toHaveLength(1);
+    expect(first.fieldOrder).toEqual([' Name ']);
+    const second = intakePageLayout(definition, layout, 'page-2');
+    expect(second.objects).toHaveLength(1);
+    // Both pages start at the same top margin: a page is a reflow.
+    expect(second.objects[0]!.y).toBe(first.objects[0]!.y);
+    expect(second.canvas.height).toBe(first.canvas.height);
+    // A single-page form's page is exactly the form.
+    const single = form();
+    expect(intakePageLayout(single, intakeLayout(single, source(single)), 'page-1'))
+      .toEqual(intakeLayout(single, source(single)));
   });
 });

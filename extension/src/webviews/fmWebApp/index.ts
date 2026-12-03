@@ -79,6 +79,7 @@ export function renderAppEditor(webview: vscode.Webview, context: vscode.Extensi
   const nonce = createNonce();
   const script = webview.asWebviewUri(vscode.Uri.joinPath(context.extensionUri, 'dist', 'webviews', 'fmWebApp', 'ui', 'main.js'));
   const selected = new Set(definition.fields.map((field) => field.id));
+  const pages = definition.pages ?? [{ id: 'page-1', title: '', description: '' }];
   const input = (id: string, label: string, value: string, max: number): string => `<label for="${id}">${label}</label><input id="${id}" value="${escapeHtml(value)}" maxlength="${max}" required />`;
   return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
 <meta http-equiv="Content-Security-Policy" content="${buildWebviewCsp(webview, { nonce, allowInlineStyleWithNonce: true })}"/>
@@ -95,10 +96,18 @@ ${input('title', 'Form title', definition.title, 160)}
 <label for="accent">Accent color</label><input id="accent" type="color" value="${escapeHtml(definition.branding?.accentColor ?? '#215EA6')}"/>
 ${input('submit-label', 'Submit button text', definition.submitLabel, 80)}
 ${input('success-message', 'Success message', definition.successMessage, 1000)}
+</fieldset><fieldset><legend>Pages</legend>
+<p>One page shows the whole form. Add pages to turn it into steps: each field names the page it is on, and the form shows one page at a time. A new page starts with the form's last field. Removing a page moves its fields to the page before (or to the one after, for the first page).</p>
+<div id="pages">${pages.map((page, index) => `<div class="app-page" data-page-id="${escapeHtml(page.id)}">
+<div class="field-title"><label for="page-title-${index}">Page ${index + 1} title</label><input id="page-title-${index}" class="page-title" maxlength="120" value="${escapeHtml(page.title ?? '')}" placeholder="optional" /></div>
+<div class="actions"><button type="button" data-page-move="up" aria-label="Move page ${index + 1} up">Move up</button><button type="button" data-page-move="down" aria-label="Move page ${index + 1} down">Move down</button><button type="button" data-page-remove aria-label="Remove page ${index + 1}"${pages.length > 1 ? '' : ' hidden'}>Remove page (fields move to the page before)</button></div>
+</div>`).join('')}</div>
+<div class="actions"><button type="button" data-page-add>Add page</button></div>
 </fieldset><h2>Form fields</h2><p>Uncheck fields to exclude them. Use Move up or Move down to change their order. FileMaker names stay unchanged.</p>
 <div id="fields">${fields.map((field, index) => `<fieldset class="app-field" data-field="${index}"><legend>${escapeHtml(field.label)}</legend>
 <div class="field-title"><input type="checkbox" id="include-${index}" class="include" ${selected.has(field.id) ? 'checked' : ''}/><label for="include-${index}">Include field</label></div><p>FileMaker field: <code>${escapeHtml(field.fmFieldName)}</code></p>
 <div class="field-grid"><div><label for="label-${index}">Label</label><input id="label-${index}" class="field-label" maxlength="200" required value="${escapeHtml(field.label)}"/></div>
+<div><label for="pageof-${index}">Page</label><select id="pageof-${index}" class="pageof">${pages.map((page, pageIndex) => `<option value="${escapeHtml(page.id)}"${(field.pageId ?? pages[0]!.id) === page.id ? ' selected' : ''}>${escapeHtml(page.title || `Page ${pageIndex + 1}`)}</option>`).join('')}</select></div>
 <div><label for="kind-${index}">Input type</label><select id="kind-${index}" class="kind">${['text', 'email', 'number', 'date', 'textarea', 'select'].map((kind) => `<option value="${kind}" ${field.kind === kind ? 'selected' : ''}>${{ text: 'Text', email: 'Email', number: 'Number', date: 'Date', textarea: 'Long text', select: 'Single choice' }[kind]}</option>`).join('')}</select></div>
 <div class="wide"><label for="help-${index}">Help text</label><input id="help-${index}" class="help" maxlength="1000" value="${escapeHtml(field.helpText)}"/></div>
 <div><label for="required-${index}"><input id="required-${index}" type="checkbox" class="required" ${field.required ? 'checked' : ''}/> Required</label></div>

@@ -3,13 +3,19 @@ import { FIELD_LAYOUT } from './field-standards';
 import { migrateLayoutDefinition, layoutDefinitionSchema, type LayoutDefinition } from './layout-schema';
 import { layoutFieldKind, numericText, runtimeFieldKind } from './record-edit';
 
-export const INTAKE_SCHEMA_VERSION = 2;
-/** Version 1 carried no visibility rules; upgrading is the identity apart from the number. */
-function migrateIntakeV1(input: unknown): unknown {
+export const INTAKE_SCHEMA_VERSION = 3;
+/**
+ * Versions 1 and 2 carried no pages: a form from either opens unchanged as one page. Version 1
+ * also carried no visibility rules, so a rule that arrives on one is dropped, and the version
+ * continues to pin the shape it names.
+ */
+function migrateIntake(input: unknown): unknown {
+  if (input && typeof input === 'object' && !Array.isArray(input)
+    && (input as Record<string, unknown>).schemaVersion === 2) {
+    return { ...(input as Record<string, unknown>), schemaVersion: INTAKE_SCHEMA_VERSION };
+  }
   if (input && typeof input === 'object' && !Array.isArray(input)
     && (input as Record<string, unknown>).schemaVersion === 1) {
-    // Version 1 carried no visibility rules: a rule that arrives on one is not part of that
-    // contract and is dropped, so the version continues to pin the shape it names.
     const fields = Array.isArray((input as Record<string, unknown>).fields)
       ? (input as { fields: Array<Record<string, unknown>> }).fields.map((field) => {
         const plain: Record<string, unknown> = { ...field };
@@ -39,7 +45,9 @@ const intakeFieldSchema = z.strictObject({
   showWhen: z.strictObject({
     fieldId: inputId,
     equals: z.string().max(200).default('')
-  }).optional()
+  }).optional(),
+  /** The page this field is on. Absent when the form has no pages: the form is one page. */
+  pageId: inputId.optional()
 }).superRefine((field, context) => {
   if (field.kind === 'select' && !field.options) {
     context.addIssue({ code: 'custom', path: ['options'], message: 'A selection needs allowed options.' });
@@ -49,8 +57,14 @@ const intakeFieldSchema = z.strictObject({
   }
 });
 
+const intakePageSchema = z.strictObject({
+  id: inputId,
+  title: z.string().max(120).default(''),
+  description: z.string().max(1000).default('')
+});
+
 /** Additive form contract: references an existing FM Web layout, with no credentials or upstream URL. */
-export const intakeDefinitionSchema = z.preprocess(migrateIntakeV1, z.strictObject({
+export const intakeDefinitionSchema = z.preprocess(migrateIntake, z.strictObject({
   schemaVersion: z.literal(INTAKE_SCHEMA_VERSION),
   id: inputId,
   layoutId: z.uuid(),
@@ -63,7 +77,12 @@ export const intakeDefinitionSchema = z.preprocess(migrateIntakeV1, z.strictObje
     organizationName: z.string().max(120).default(''),
     accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).default('#215EA6')
   }).optional(),
-  fields: z.array(intakeFieldSchema).min(1).max(100)
+  fields: z.array(intakeFieldSchema).min(1).max(100),
+  /**
+   * The form's pages in display order; a field belongs to one of them and keeps its place in
+   * `fields`, which stays the order of the answers. Omitted, the form is one page.
+   */
+  pages: z.array(intakePageSchema).min(1).max(20).optional()
 }).superRefine((definition, context) => {
   const ids = new Set<string>();
   const names = new Set<string>();
@@ -73,6 +92,27 @@ export const intakeDefinitionSchema = z.preprocess(migrateIntakeV1, z.strictObje
     }
     ids.add(field.id);
     names.add(field.fmFieldName);
+  });
+  const pageIds = new Set<string>();
+  (definition.pages ?? []).forEach((page, index) => {
+    if (pageIds.has(page.id)) {
+      context.addIssue({ code: 'custom', path: ['pages', index], message: 'Each page needs its own identifier.' });
+    }
+    pageIds.add(page.id);
+  });
+  definition.fields.forEach((field, index) => {
+    if (!definition.pages && field.pageId) {
+      context.addIssue({ code: 'custom', path: ['fields', index, 'pageId'], message: 'A field can name a page only when the form has pages.' });
+    } else if (definition.pages && !field.pageId) {
+      context.addIssue({ code: 'custom', path: ['fields', index, 'pageId'], message: 'A field must name the page it is on.' });
+    } else if (field.pageId && !pageIds.has(field.pageId)) {
+      context.addIssue({ code: 'custom', path: ['fields', index, 'pageId'], message: 'A field must belong to a page this form defines.' });
+    }
+  });
+  (definition.pages ?? []).forEach((page, index) => {
+    if (!definition.fields.some((field) => field.pageId === page.id)) {
+      context.addIssue({ code: 'custom', path: ['pages', index], message: 'Every page needs at least one field.' });
+    }
   });
   // Visibility rules point at a plain field: one dependency level keeps the form's shape
   // decidable without walking a graph, and rules cannot reference themselves or each other.
@@ -98,6 +138,23 @@ export interface IntakeValidationError {
 export type IntakeValidationResult =
   | { valid: true; fieldData: Record<string, string | number> }
   | { valid: false; errors: IntakeValidationError[] };
+
+export interface IntakePage {
+  id: string;
+  title: string;
+  description: string;
+  fields: IntakeField[];
+}
+
+/**
+ * The form's pages in display order. A form that carries no pages - every saved app before
+ * version 3, and any single-page form since - is one page holding every field in order.
+ */
+export function intakePages(definition: IntakeDefinition): IntakePage[] {
+  const form = intakeDefinitionSchema.parse(definition);
+  if (!form.pages) return [{ id: 'page-1', title: '', description: '', fields: form.fields }];
+  return form.pages.map((page) => ({ ...page, fields: form.fields.filter((field) => field.pageId === page.id) }));
+}
 
 /**
  * The fields a set of answers hides: a rule whose controlling field does not equal its value.
@@ -156,9 +213,39 @@ export function validateIntakeSubmission(definition: IntakeDefinition, input: un
   if (Object.keys(descriptors).some((key) => !allowed.has(key))) {
     errors.push({ code: 'unknown', message: 'The submission contains an input this form does not accept.' });
   }
-  const fieldData: Record<string, string | number> = Object.create(null) as Record<string, string | number>;
   const hidden = hiddenFieldIds(form, input as Record<string, unknown>);
-  for (const field of form.fields) {
+  const checked = checkFields(form, descriptors, form.fields, hidden);
+  errors.push(...checked.errors);
+  return errors.length ? { valid: false, errors } : { valid: true, fieldData: checked.fieldData };
+}
+
+/**
+ * The same check for one page: the answers to other pages are ignored, so the form can move
+ * forward one page at a time while keeping every answer it has.
+ */
+export function validateIntakePage(definition: IntakeDefinition, input: unknown, pageId: string): IntakeValidationResult {
+  const form = intakeDefinitionSchema.parse(definition);
+  if (!input || typeof input !== 'object' || Array.isArray(input)
+    || ![Object.prototype, null].includes(Object.getPrototypeOf(input)) || Object.getOwnPropertySymbols(input).length) {
+    return { valid: false, errors: [{ code: 'shape', message: 'Submit an object containing the form inputs.' }] };
+  }
+  const page = intakePages(form).find((candidate) => candidate.id === pageId);
+  if (!page) return { valid: false, errors: [{ code: 'shape', message: 'This form has no such page.' }] };
+  const descriptors = Object.getOwnPropertyDescriptors(input);
+  const hidden = hiddenFieldIds(form, input as Record<string, unknown>);
+  const checked = checkFields(form, descriptors, page.fields, hidden);
+  return checked.errors.length ? { valid: false, errors: checked.errors } : { valid: true, fieldData: checked.fieldData };
+}
+
+function checkFields(
+  form: IntakeDefinition,
+  descriptors: PropertyDescriptorMap,
+  fields: IntakeField[],
+  hidden: Set<string>
+): { errors: IntakeValidationError[]; fieldData: Record<string, string | number> } {
+  const errors: IntakeValidationError[] = [];
+  const fieldData: Record<string, string | number> = Object.create(null) as Record<string, string | number>;
+  for (const field of fields) {
     const descriptor = Object.getOwnPropertyDescriptor(descriptors, field.id)?.value as PropertyDescriptor | undefined;
     const value: unknown = descriptor && 'value' in descriptor ? descriptor.value : undefined;
     const error = (code: IntakeValidationError['code'], message: string): void => {
@@ -180,7 +267,7 @@ export function validateIntakeSubmission(definition: IntakeDefinition, input: un
       else fieldData[field.fmFieldName] = field.kind === 'number' ? numericText(text) : text;
     }
   }
-  return errors.length ? { valid: false, errors } : { valid: true, fieldData };
+  return { errors, fieldData };
 }
 
 function validIsoDate(value: string): boolean {
@@ -200,7 +287,7 @@ export function intakeLayout(definition: IntakeDefinition, source: LayoutDefinit
     if (!sourceField || sourceField.type !== 'field' || runtimeFieldKind(sourceField) !== 'normal') {
       throw new Error('An intake mapping must name a writable, nonglobal field on its source layout.');
     }
-    const height = field.kind === 'textarea' ? FIELD_LAYOUT.multilineHeight : FIELD_LAYOUT.inputHeight;
+    const height = fieldHeight(field);
     const object = {
       ...sourceField, x: FIELD_LAYOUT.pageMargin, y,
       width: Math.max(1, Math.min(560, layout.canvas.width - FIELD_LAYOUT.pageMargin * 2)), height,
@@ -211,9 +298,36 @@ export function intakeLayout(definition: IntakeDefinition, source: LayoutDefinit
       displayType: field.kind === 'select' ? 'dropdown' as const : 'editBox' as const,
       options: field.options, multiline: field.kind === 'textarea'
     };
-    y += height + FIELD_LAYOUT.labelSpace + FIELD_LAYOUT.rowGap;
+    y += stackStep(field);
     return object;
   });
   return { ...layout, name: form.title, objects, fieldOrder: form.fields.map((field) => field.fmFieldName),
     canvas: { ...layout.canvas, height: y + FIELD_LAYOUT.pageMargin } };
+}
+
+const fieldHeight = (field: IntakeField): number =>
+  field.kind === 'textarea' ? FIELD_LAYOUT.multilineHeight : FIELD_LAYOUT.inputHeight;
+/** How far one stacked field advances the next, in the shared designer's spacing. */
+const stackStep = (field: IntakeField): number => fieldHeight(field) + FIELD_LAYOUT.labelSpace + FIELD_LAYOUT.rowGap;
+
+/**
+ * One page of the derived intake layout: the page's fields, restacked from the top in the same
+ * spacing as the whole form. A hidden field keeps its place empty (a rule is a visibility rule,
+ * not a reflow); moving between pages is a reflow, because a page is a page.
+ */
+export function intakePageLayout(definition: IntakeDefinition, layout: LayoutDefinition, pageId: string): LayoutDefinition {
+  const form = intakeDefinitionSchema.parse(definition);
+  const full = layoutDefinitionSchema.parse(layout);
+  const page = intakePages(form).find((candidate) => candidate.id === pageId);
+  if (!page) throw new Error('The intake form has no such page.');
+  let y = FIELD_LAYOUT.pageMargin;
+  const objects = page.fields.map((field) => {
+    const object = full.objects.find((item) => item.type === 'field' && item.fmFieldName === field.fmFieldName);
+    if (!object || object.type !== 'field') throw new Error('The page names a field the layout does not carry.');
+    const placed = { ...object, y, zIndex: 0 };
+    y += stackStep(field);
+    return placed;
+  });
+  return { ...full, objects, fieldOrder: page.fields.map((field) => field.fmFieldName),
+    canvas: { ...full.canvas, height: y + FIELD_LAYOUT.pageMargin } };
 }
