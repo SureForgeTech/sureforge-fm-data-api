@@ -1,6 +1,6 @@
 'use client';
 
-// fmweb-managed: runtime template v16. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v18. Preview session security; keep this file identical to the shipped template.
 import { useState } from 'react';
 
 export interface StaffField {
@@ -40,7 +40,12 @@ export function StaffApp({ intakeId, title, fields }: { intakeId: string; title:
     if (!response || response.status === 401) { setView({ kind: 'signIn', error: 'Staff sign-in is required.' }); return; }
     const body = await response.json().catch(() => undefined) as { records?: StaffRecordView[]; truncated?: boolean; foundCount?: number } | undefined;
     if (!response.ok || !body || !Array.isArray(body.records)) {
-      setView({ kind: 'list', records: [], error: 'The submissions are not available right now.' });
+      // The list route answers a too-large reply with its own status - not an error message,
+      // and not advice to export: an export carries larger values and fails the same bound.
+      const tooLarge = (body as { status?: string } | undefined)?.status === 'too-large';
+      setView({ kind: 'list', records: [], error: tooLarge
+        ? 'The submissions are too large to list at once.'
+        : 'The submissions are not available right now.' });
       return;
     }
     setView({ kind: 'list', records: body.records, truncated: body.truncated === true, foundCount: body.foundCount, busy: false });

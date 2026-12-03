@@ -4,6 +4,10 @@
 
 - A form field can appear only while another field equals a value: the editor sets the rule, the form hides the field and omits it from the submission, and the staff edit keeps what was stored.
 
+- The staff list says when the submissions are too large to list, instead of calling them unavailable.
+
+- The CSV export says "too large to transfer at once" when it is, instead of one message covering two different causes.
+
 - The CSV export carries every submission: it pages over the count the server reports up to a documented ceiling of ten thousand rows, and the file and the screen both say exactly what they carry.
 
 - The publish step refuses planted links at its folder and its files.

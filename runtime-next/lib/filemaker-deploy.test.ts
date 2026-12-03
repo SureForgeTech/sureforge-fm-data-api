@@ -190,6 +190,29 @@ describe('the deployment handoff', () => {
     expect((capped as { truncated?: boolean }).truncated).toBe(true);
   });
 
+  it('flags the ceiling cut whatever the count says, and stops at exactly the ceiling', async () => {
+    // The deployed twins of the two halves the mutation battery left surviving on this path:
+    // an understated count must not hide a ceiling cut, and a page smaller than asked must not
+    // push the file past the ceiling.
+    const pages = vi.fn(async (url: string | URL | Request, _init?: RequestInit) => {
+      const target = String(url);
+      if (target.endsWith('/sessions')) {
+        return new Response(JSON.stringify({ response: { token: 'sess-1' }, messages: [{ code: '0' }] }), { status: 200 });
+      }
+      const offset = Number(/_offset=(\d+)/.exec(target)?.[1] ?? 1);
+      return new Response(JSON.stringify({ response: {
+        data: offset > 12000 ? [] : Array.from({ length: Math.min(150, 12001 - offset) }, (_, index) => ({ recordId: String(offset + index), modId: '1', fieldData: {} })),
+        dataInfo: { foundCount: 10 }
+      }, messages: [{ code: '0' }] }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const page = await deployStaffList(config, 'L', fields, true, pages);
+
+    const result = page as { records: DeployRecord[]; truncated?: boolean };
+    expect(result.records).toHaveLength(10000);
+    expect(result.truncated).toBe(true);
+  });
+
   it('shapes reads by the form fields and says when the list is capped', async () => {
     const fetchFn = stubFetch(200, envelope({
       data: [{ recordId: '1', modId: '2', fieldData: { ' Full Name ': 'Ada', SSN: 'never sent' } }],
