@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v16. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v17. Preview session security; keep this file identical to the shipped template.
 import type { NextRequest } from 'next/server';
 import { previewIntakes } from '../../../../lib/intake-registry';
 import { deployConfigIncomplete, deployMode, previewHostAllowed, previewSessionAllowed, sameOrigin } from '../../../../lib/preview-security';
@@ -123,7 +123,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     } else {
       return reply({ error: 'Invalid request.' }, 400);
     }
-    const statuses: Record<StaffHandoffResult['status'], number> = { ok: 200, invalid: 422, conflict: 409, rejected: 422, uncertain: 409 };
+    const statuses: Record<StaffHandoffResult['status'], number> = { ok: 200, invalid: 422, conflict: 409, rejected: 422, uncertain: 409, 'too-large': 502 };
     return reply(result, statuses[result.status]);
   } catch {
     return reply({ error: 'Invalid JSON request.' }, 400);
@@ -148,8 +148,11 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   const result = deployment && layout
     ? await deployStaffList(deployment, layout, example.definition.fields, true) as StaffHandoffResult
     : await staffList(id, true);
+  if (result.status === 'too-large') {
+    return reply({ error: 'The export is too large to transfer at once.' }, 502);
+  }
   if (result.status !== 'ok' || !('records' in result)) {
-    return reply({ error: 'The submissions are not available, or the export is too large to transfer at once.' }, 502);
+    return reply({ error: 'The submissions are not available.' }, 502);
   }
   const rows = [staffCsvHeader(example.definition.fields),
     ...result.records.map((record) => staffCsvRow(example.definition.fields, record))];

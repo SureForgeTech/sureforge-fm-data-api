@@ -118,6 +118,15 @@ describe('the staff handoff to the bridge', () => {
     expect((result as { truncated?: boolean }).truncated).toBe(true);
   });
 
+  it('reports an oversized reply as too large, its own outcome', async () => {
+    // The fail-before case: the size failure used to share one message with "not available",
+    // leaving the user to guess which it was.
+    const rows = Array.from({ length: 1200 }, (_, index) => ({ recordId: String(index + 1), values: { Note: 'x'.repeat(10000) } }));
+    const fetchFn = stubFetch(200, { status: 'ok', records: rows, foundCount: 1200 });
+    const result = await staffList('event-registration', true, fetchFn, env);
+    expect(result).toEqual({ status: 'too-large' });
+  });
+
   it('carries a busy list within the reply bound', async () => {
     // 200 submissions of a 20-field form with long notes is the shape that broke the first
     // bound: the list is a summary, and the summary must fit.

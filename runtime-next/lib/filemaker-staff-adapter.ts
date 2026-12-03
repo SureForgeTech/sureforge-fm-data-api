@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v16. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v17. Preview session security; keep this file identical to the shipped template.
 import type { IntakeField } from '@fmweb/shared';
 
 export interface StaffRecord {
@@ -8,6 +8,13 @@ export interface StaffRecord {
 }
 
 const MAX_REPLY_BYTES = 8 * 1024 * 1024;
+
+/** The reply crossed the transport bound: the export is too large to hand over at once. */
+class ReplyTooLargeError extends Error {
+  constructor() {
+    super('Reply too large.');
+  }
+}
 /** The handoff carries whole lists up to the export ceiling; the byte bound above is the guard. */
 const MAX_HANDOFF_RECORDS = 10000;
 
@@ -18,6 +25,7 @@ export type StaffHandoffResult =
   | { status: 'invalid'; errors: Array<{ fieldId?: string; message: string }> }
   | { status: 'conflict' }
   | { status: 'rejected' }
+  | { status: 'too-large' }
   | { status: 'uncertain' };
 
 /**
@@ -64,7 +72,10 @@ async function handoff(
     if (result.status === 'rejected') return { status: 'rejected' };
     if (result.status === 'uncertain') return { status: 'uncertain' };
     if (result.status === 'ok') return { status: 'ok', ...pick(result) } as StaffHandoffResult;
-  } catch {
+  } catch (error) {
+    // A reply past the transport bound is its own outcome: the user must be told the export is
+    // too large, not left guessing whether the submissions exist.
+    if (error instanceof ReplyTooLargeError) return { status: 'too-large' };
     /* A timeout or malformed reply cannot establish whether FileMaker committed a write. */
   }
   return { status: 'uncertain' };
@@ -120,7 +131,7 @@ async function boundedReply(response: Response): Promise<unknown> {
       const { value, done } = await reader.read();
       if (done) break;
       length += value.byteLength;
-      if (length > MAX_REPLY_BYTES) throw new Error('Reply too large.');
+      if (length > MAX_REPLY_BYTES) throw new ReplyTooLargeError();
       chunks.push(value);
     }
     const bytes = new Uint8Array(length);

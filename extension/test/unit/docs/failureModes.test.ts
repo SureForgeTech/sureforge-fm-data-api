@@ -61,3 +61,15 @@ it('uses the current AI append button and records the owner-supplied real-server
     expect(document).toMatch(/empty find.*code 400/i);
   }
 });
+
+it('every adoption-debt row carries every column', () => {
+  // A row whose cell delimiter goes missing slides its content one column left and leaves the
+  // last column empty - the table renders but says the wrong thing. The header has seven
+  // columns, so every row has seven cells (eight pipes).
+  const document = readFileSync(path.join(root, 'docs/FILEMAKER_FAILURE_MODES.md'), 'utf8');
+  const rows = document.split('\n').filter((line) => /^\|\s*AD\d/.test(line));
+  expect(rows.length).toBeGreaterThan(0);
+  for (const row of rows) {
+    expect(row.split('|').length - 2, row.slice(0, 40)).toBe(7);
+  }
+});
