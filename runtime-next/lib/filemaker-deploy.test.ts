@@ -49,17 +49,159 @@ describe('the deployment handoff', () => {
     expect(JSON.parse(String(calls[1]![1]!.body))).toEqual({ fieldData: { ' Full Name ': 'Ada' }, dateformats: 2 });
   });
 
+  it('the deployment export carries every submission, paged over the count', async () => {
+    const pages = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => {
+      const target = String(_url);
+      if (target.endsWith('/sessions')) {
+        return new Response(JSON.stringify({ response: { token: 'sess-1' }, messages: [{ code: '0' }] }), { status: 200 });
+      }
+      const offset = Number(/_offset=(\d+)/.exec(target)?.[1] ?? 1);
+      const to = Math.min(offset + 199, 4312);
+      return new Response(JSON.stringify({ response: {
+        data: Array.from({ length: to - offset + 1 }, (_, index) => ({ recordId: String(offset + index), modId: '1', fieldData: {} })),
+        dataInfo: { foundCount: 4312 }
+      }, messages: [{ code: '0' }] }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const page = await deployStaffList(config, 'L', fields, true, pages);
+
+    const result = page as { records: DeployRecord[]; truncated?: boolean; foundCount?: number };
+    expect(result.records).toHaveLength(4312);
+    expect(result.records.at(-1)!.recordId).toBe('4312');
+    expect(result.truncated).toBeUndefined();
+    expect(result.foundCount).toBe(4312);
+  });
+
+  it('walks on through a short page and stops only on an empty one', async () => {
+    const pages = vi.fn(async (url: string | URL | Request, _init?: RequestInit) => {
+      const target = String(url);
+      if (target.endsWith('/sessions')) {
+        return new Response(JSON.stringify({ response: { token: 'sess-1' }, messages: [{ code: '0' }] }), { status: 200 });
+      }
+      const offset = Number(/_offset=(\d+)/.exec(target)?.[1] ?? 1);
+      const to = Math.min(offset + 99, 250);
+      return new Response(JSON.stringify({ response: {
+        data: offset > 250 ? [] : Array.from({ length: to - offset + 1 }, (_, index) => ({ recordId: String(offset + index), modId: '1', fieldData: {} })),
+        dataInfo: { foundCount: 250 }
+      }, messages: [{ code: '0' }] }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const page = await deployStaffList(config, 'L', fields, true, pages);
+
+    expect((page as { records: DeployRecord[] }).records).toHaveLength(250);
+  });
+
+  it('ends the walk with what arrived when the server answers code 401 past the end', async () => {
+    // FileMaker answers a past-the-end read with code 401 and empty data on any status; the
+    // repo's failure-mode record says it must be accepted. Without that, an overstated count
+    // turned the whole export into a 502.
+    const pages = vi.fn(async (url: string | URL | Request, _init?: RequestInit) => {
+      const target = String(url);
+      if (target.endsWith('/sessions')) {
+        return new Response(JSON.stringify({ response: { token: 'sess-1' }, messages: [{ code: '0' }] }), { status: 200 });
+      }
+      const offset = Number(/_offset=(\d+)/.exec(target)?.[1] ?? 1);
+      if (offset > 250) {
+        return new Response(JSON.stringify({ messages: [{ code: '401', message: 'No records match' }] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ response: {
+        data: Array.from({ length: Math.min(200, 251 - offset) }, (_, index) => ({ recordId: String(offset + index), modId: '1', fieldData: {} })),
+        dataInfo: { foundCount: 12000 }
+      }, messages: [{ code: '0' }] }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const page = await deployStaffList(config, 'L', fields, true, pages);
+
+    const result = page as { records: DeployRecord[]; truncated?: boolean; foundCount?: number };
+    expect(result.records).toHaveLength(250);
+    expect(result.truncated).toBe(true);
+    expect(result.foundCount).toBe(12000);
+  });
+
+  it('ends the walk with what arrived when code 401 rides on a 500', async () => {
+    // S13: code 401 counts on ANY status - the repository's own mock produces exactly this
+    // fault shape for a past-the-end read. Without the order fix the export becomes a 502.
+    const pages = vi.fn(async (url: string | URL | Request, _init?: RequestInit) => {
+      const target = String(url);
+      if (target.endsWith('/sessions')) {
+        return new Response(JSON.stringify({ response: { token: 'sess-1' }, messages: [{ code: '0' }] }), { status: 200 });
+      }
+      const offset = Number(/_offset=(\d+)/.exec(target)?.[1] ?? 1);
+      if (offset > 250) {
+        return new Response(JSON.stringify({ messages: [{ code: '401', message: 'No records match' }] }), { status: 500 });
+      }
+      return new Response(JSON.stringify({ response: {
+        data: Array.from({ length: Math.min(200, 251 - offset) }, (_, index) => ({ recordId: String(offset + index), modId: '1', fieldData: {} })),
+        dataInfo: { foundCount: 12000 }
+      }, messages: [{ code: '0' }] }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const page = await deployStaffList(config, 'L', fields, true, pages);
+
+    expect((page as { records: DeployRecord[] }).records).toHaveLength(250);
+    expect((page as { truncated?: boolean }).truncated).toBe(true);
+  });
+
+  it('is bounded by the ceiling alone and never returns a partial file on the deployed path', async () => {
+    // The count is an expectation, not a bound - the same rule the preview walk follows.
+    const rowsOf = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => ({ recordId: String(from + index), modId: '1', fieldData: {} }));
+    const understates = vi.fn(async (url: string | URL | Request, _init?: RequestInit) => {
+      const target = String(url);
+      if (target.endsWith('/sessions')) {
+        return new Response(JSON.stringify({ response: { token: 'sess-1' }, messages: [{ code: '0' }] }), { status: 200 });
+      }
+      const offset = Number(/_offset=(\d+)/.exec(target)?.[1] ?? 1);
+      return new Response(JSON.stringify({ response: {
+        data: offset > 5000 ? [] : rowsOf(offset, Math.min(offset + 199, 5000)), dataInfo: { foundCount: 10 }
+      }, messages: [{ code: '0' }] }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const whole = await deployStaffList(config, 'L', fields, true, understates);
+    expect((whole as { records: unknown[] }).records).toHaveLength(5000);
+
+    // A page that cannot be read fails the export loudly - never a partial file.
+    let call = 0;
+    const flaky = vi.fn(async (url: string | URL | Request, _init?: RequestInit) => {
+      const target = String(url);
+      if (target.endsWith('/sessions')) {
+        return new Response(JSON.stringify({ response: { token: 'sess-1' }, messages: [{ code: '0' }] }), { status: 200 });
+      }
+      call += 1;
+      if (call > 1) throw new Error('a blip');
+      return new Response(JSON.stringify({ response: { data: rowsOf(1, 200), dataInfo: { foundCount: 4312 } }, messages: [{ code: '0' }] }), { status: 200 });
+    }) as unknown as typeof fetch;
+    expect(await deployStaffList(config, 'L', fields, true, flaky)).toEqual({ status: 'uncertain' });
+  });
+
+  it('keeps rows the server sent and flags an uncounted ceiling on the deployed path too', async () => {
+    const pages = vi.fn(async (url: string | URL | Request, _init?: RequestInit) => {
+      const target = String(url);
+      if (target.endsWith('/sessions')) {
+        return new Response(JSON.stringify({ response: { token: 'sess-1' }, messages: [{ code: '0' }] }), { status: 200 });
+      }
+      const offset = Number(/_offset=(\d+)/.exec(target)?.[1] ?? 1);
+      return new Response(JSON.stringify({ response: {
+        data: Array.from({ length: 200 }, (_, index) => ({ recordId: String(offset + index), modId: '1', fieldData: {} }))
+      }, messages: [{ code: '0' }] }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    // An uncounted ceiling is still flagged (the N4b gap the review found unpinned).
+    const capped = await deployStaffList(config, 'L', fields, true, pages);
+    expect((capped as { records: unknown[] }).records).toHaveLength(10000);
+    expect((capped as { truncated?: boolean }).truncated).toBe(true);
+  });
+
   it('shapes reads by the form fields and says when the list is capped', async () => {
     const fetchFn = stubFetch(200, envelope({
       data: [{ recordId: '1', modId: '2', fieldData: { ' Full Name ': 'Ada', SSN: 'never sent' } }],
       dataInfo: { foundCount: 4312 }
     }));
 
-    const page = await deployStaffList(config, 'L', fields, true, fetchFn);
+    const page = await deployStaffList(config, 'L', fields, false, fetchFn);
 
     expect(page).toEqual({
       status: 'ok',
       truncated: true,
+      foundCount: 4312,
       // A field the record does not carry is absent, not an empty value.
       records: [{ recordId: '1', modId: '2', values: { ' Full Name ': 'Ada' } }]
     });
@@ -86,7 +228,8 @@ describe('the deployment handoff', () => {
       return new Response(JSON.stringify(payload), { status: 200 });
     }) as unknown as typeof fetch;
 
-    const page = await deployStaffList(config, 'L', fields, true, fetchFn);
+    // The SCREEN reads the newest page; the export case above carries every submission.
+    const page = await deployStaffList(config, 'L', fields, false, fetchFn);
 
     expect((page as { records: DeployRecord[] }).records.map((record) => record.recordId)).toContain('221');
     // The exact offset: 221 - 200 + 1 = 22, the first row of the last page. A substring

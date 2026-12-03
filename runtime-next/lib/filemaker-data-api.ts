@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v14. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v16. Preview session security; keep this file identical to the shipped template.
 // Server only: never import this module from a client component.
 
 export interface DataApiRecord {
@@ -153,6 +153,10 @@ async function read(response: Response): Promise<Record<string, unknown> | undef
   // not an empty answer - saying so keeps "no submissions" meaning there are none.
   if (response.status === 404) return undefined;
   const text = await response.text();
+  // Code 401 means "nothing matched" on any HTTP status - a past-the-end offset among them -
+  // and the repository's failure-mode record (S13) requires it be accepted. It becomes an
+  // empty answer here; every other refusal still throws.
+  if (messageCode(text) === '401') return {};
   if (!response.ok) {
     const failure = statusFailure(response);
     failure.code = messageCode(text);
@@ -240,8 +244,10 @@ export async function dataApiEditRecord(config: DataApiConfig, layout: string, r
   );
   const text = await response.text();
   // 306 is FileMaker's refusal to overwrite a record that changed since the version read. It
-  // rides on whatever status the server chose; the code in the body is what names it.
+  // rides on whatever status the server chose; the code in the body is what names it - and so
+  // does code 401: no record matched, whatever status carried it, so the write did not happen.
   if (messageCode(text) === '306') return 'conflict';
+  if (messageCode(text) === '401') return undefined;
   if (response.status === 404) return undefined;
   if (!response.ok) {
     const failure = statusFailure(response);
@@ -249,8 +255,9 @@ export async function dataApiEditRecord(config: DataApiConfig, layout: string, r
     throw failure;
   }
   const parsed: unknown = text.length <= 1024 * 1024 ? JSON.parse(text) : undefined;
-  const envelope = (parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}) as { response?: unknown };
+  const envelope = (parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}) as { response?: unknown; messages?: unknown };
   const result = envelope.response && typeof envelope.response === 'object' ? envelope.response as Record<string, unknown> : {};
+
   return {
     recordId,
     ...(typeof result.modId === 'string' ? { modId: result.modId } : {})

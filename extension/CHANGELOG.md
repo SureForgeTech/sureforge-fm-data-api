@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The CSV export carries every submission: it pages over the count the server reports up to a documented ceiling of ten thousand rows, and the file and the screen both say exactly what they carry.
+
 - The publish step refuses planted links at its folder and its files.
 - A deployed staff list shows the newest submissions the way the preview one does.
 - The deployment guide names the proxy header that keeps the public Host intact, and a blip while reading the newest page no longer empties the staff list.

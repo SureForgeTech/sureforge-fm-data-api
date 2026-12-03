@@ -155,14 +155,15 @@ describe('the staff review screens', () => {
     // rows beyond the cap exist.
     vi.mocked(fetch)
       .mockResolvedValueOnce(json({ status: 'ok' }))
-      .mockResolvedValueOnce(json({ status: 'ok', records: [record], truncated: true }));
+      .mockResolvedValueOnce(json({ status: 'ok', records: [record], truncated: true, foundCount: 4312 }));
     mount();
     const password = host.querySelector<HTMLInputElement>('input[type="password"]')!;
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(password, 'pw');
     password.dispatchEvent(new Event('input', { bubbles: true }));
     await submitForm();
 
-    expect(host.textContent).toContain('This list stops at 1 submissions');
+    expect(host.textContent).toContain('the newest 1 of 4312 submissions');
+    expect(host.textContent).toContain('The CSV export says exactly what it carries');
 
     await click('Sign out');
     vi.mocked(fetch)

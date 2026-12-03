@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v14. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v16. Preview session security; keep this file identical to the shipped template.
 // Server only: never import this module from a client component.
 import type { IntakeAdapter } from './intake-submission';
 import {
@@ -61,31 +61,54 @@ function shape(
 }
 
 /** Staff reads and writes in deployment: the form's mapped fields only, on the form's own layout. */
+const EXPORT_CEILING = 10000;
+
 export async function deployStaffList(
   config: DataApiConfig,
   layout: string,
   fields: ReadonlyArray<DeployField>,
   full = false,
   fetchFn?: typeof fetch
-): Promise<{ status: 'ok'; records: DeployRecord[]; truncated?: true } | { status: 'rejected' | 'uncertain' }> {
+): Promise<{ status: 'ok'; records: DeployRecord[]; truncated?: true; foundCount?: number } | { status: 'rejected' | 'uncertain' }> {
   try {
     const page = await dataApiListRecords(config, layout, 200, undefined, fetchFn);
+    const found = page.foundCount;
     let rows = page.records;
-    // A table longer than one page shows its NEWEST submissions: what just arrived is what the
-    // review is for. The count the server reports says there is more; the tail is the last page.
-    if (page.foundCount !== undefined && page.foundCount > rows.length) {
+    if (full) {
+      // The export carries EVERY submission, up to a documented ceiling. A page that cannot be
+      // read fails the export loudly rather than cutting the file silently.
+      // The ceiling alone bounds the walk: a count that understates must not end it early.
+      for (let gathered = rows.length; gathered < EXPORT_CEILING;) {
+        const more = (await dataApiListRecords(config, layout, 200, gathered + 1, fetchFn)).records;
+        rows = rows.concat(more);
+        gathered += more.length;
+        // Only an empty page ends the walk: a capped page size must not end the export
+        // early. Rows the server sent are kept - only the ceiling cuts.
+        if (more.length === 0) break;
+      }
+      rows = rows.slice(0, EXPORT_CEILING);
+    } else if (found !== undefined && found > rows.length) {
+      // A table longer than one page shows its NEWEST submissions: what just arrived is what
+      // the review is for. The tail is an improvement - a blip keeps the page that arrived.
       try {
-        const tail = await dataApiListRecords(config, layout, 200, Math.max(1, page.foundCount - 200 + 1), fetchFn);
+        const tail = await dataApiListRecords(config, layout, 200, Math.max(1, found - 200 + 1), fetchFn);
         if (tail.records.length) rows = tail.records;
       } catch {
         /* keep the head page */
       }
     }
     const records = rows.map((record) => shape(fields, record, full ? 10000 : 1024));
-    // A capped list says it is capped: the count the server reports is what says there is more.
-    return page.foundCount !== undefined && page.foundCount > records.length
-      ? { status: 'ok', records, truncated: true }
-      : { status: 'ok', records };
+    // A capped list says it is capped: the count the server reports is what says how much lies
+    // beyond the cap.
+    // A ceiling cut is a cut whatever the count says: an understated count must not hide it.
+    const truncated = (full && records.length >= EXPORT_CEILING)
+      || (found !== undefined ? found > records.length : (!full && rows.length > 200));
+    return {
+      status: 'ok',
+      records,
+      ...(truncated ? { truncated: true } : {}),
+      ...(found !== undefined ? { foundCount: found } : {})
+    };
   } catch {
     return { status: 'uncertain' };
   }

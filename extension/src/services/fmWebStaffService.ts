@@ -20,6 +20,13 @@ export type StaffRequest = { route: 'staffList'; payload: unknown }
   | { route: 'staffEditRecord'; payload: unknown };
 
 const MAX_LIST = 200;
+/** The export carries every submission up to this ceiling, and says so when it reaches it. */
+const EXPORT_CEILING = 10000;
+
+function foundCountOf(result: { dataInfo?: unknown }): number | undefined {
+  const info = result.dataInfo && typeof result.dataInfo === 'object' ? result.dataInfo as Record<string, unknown> : undefined;
+  return typeof info?.foundCount === 'number' ? info.foundCount : undefined;
+}
 
 /**
  * The staff review side of a portal: read the submissions a form created and edit the fields
@@ -56,16 +63,31 @@ export class FmWebStaffService {
     const full = Boolean(payload && typeof payload === 'object' && (payload as Record<string, unknown>).full === true);
     try { await this.target.assertAllowed(); } catch { return { status: 'rejected' }; }
     try {
-      const result = await this.target.listRecords(this.target.profile, this.target.layout.fmLayoutName!, { limit: MAX_LIST });
-      const found = result.dataInfo && typeof result.dataInfo === 'object'
-        ? (result.dataInfo as Record<string, unknown>).foundCount : undefined;
-      // A table with more rows than one page shows its NEWEST submissions: what just arrived is
-      // what the review is for, not the oldest page. The count the server reports says there is
-      // more; the tail is the last page of it.
-      let rows = result.data ?? [];
-      if (typeof found === 'number' && found > rows.length) {
-        // The tail is an improvement, not a requirement: a blip on the second request keeps the
-        // page that already arrived rather than losing the list to it.
+      const first = await this.target.listRecords(this.target.profile, this.target.layout.fmLayoutName!, { limit: MAX_LIST });
+      const found = foundCountOf(first);
+      let rows = first.data ?? [];
+      if (full) {
+        // The export carries EVERY submission: it pages over the count the server reports, up
+        // to a documented ceiling. A page that cannot be read fails the export loudly - a file
+        // that silently stops early is the one thing an export must never be.
+        // The ceiling alone bounds the walk: a count that understates must not end it early.
+        for (let gathered = rows.length; gathered < EXPORT_CEILING;) {
+          const page = await this.target.listRecords(this.target.profile, this.target.layout.fmLayoutName!,
+            { limit: MAX_LIST, offset: gathered + 1 });
+          const more = page.data ?? [];
+          rows = rows.concat(more);
+          gathered += more.length;
+          // Only an EMPTY page ends the walk: a server that caps the page size below what was
+          // asked must not end the export early. Rows the server sent are kept - only the
+          // ceiling cuts - so an understated count cannot drop real rows either.
+          if (more.length === 0) break;
+        }
+        rows = rows.slice(0, EXPORT_CEILING);
+      } else if (typeof found === 'number' && found > rows.length) {
+        // A table with more rows than one page shows its NEWEST submissions: what just arrived
+        // is what the review is for, not the oldest page. The tail is an improvement, not a
+        // requirement: a blip on the second request keeps the page that already arrived rather
+        // than losing the list to it.
         try {
           const tail = await this.target.listRecords(this.target.profile, this.target.layout.fmLayoutName!,
             { limit: MAX_LIST, offset: Math.max(1, found - MAX_LIST + 1) });
@@ -76,11 +98,18 @@ export class FmWebStaffService {
       }
       // The list is a summary: values stay short enough that 200 of them fit the reply bound,
       // and the record view fetches the full values for one record at a time.
-      const records = rows.slice(0, MAX_LIST).map((record) => this.shape(record, full ? 10000 : 1024)).filter((record) => record !== undefined);
-      // A capped list says it is capped: an export must not silently drop rows. The page is
-      // always at most MAX_LIST, so the count the server reports is what says there is more.
-      const truncated = typeof found === 'number' ? found > records.length : rows.length > MAX_LIST;
-      return truncated ? { status: 'ok', records, truncated: true } : { status: 'ok', records };
+      const records = rows.map((record) => this.shape(record, full ? 10000 : 1024)).filter((record) => record !== undefined);
+      // A capped list says it is capped: an export must not silently drop rows, and the count
+      // the server reports is what says how much lies beyond the cap.
+      // A ceiling cut is a cut whatever the count says: an understated count must not hide it.
+      const truncated = (full && records.length >= EXPORT_CEILING)
+        || (typeof found === 'number' ? found > records.length : (!full && rows.length > MAX_LIST));
+      return {
+        status: 'ok',
+        records,
+        ...(truncated ? { truncated: true } : {}),
+        ...(typeof found === 'number' ? { foundCount: found } : {})
+      };
     } catch {
       return { status: 'uncertain' };
     }

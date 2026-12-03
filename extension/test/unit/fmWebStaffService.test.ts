@@ -118,7 +118,10 @@ describe('the staff review service', () => {
 
   it('carries no cap flag when the list is whole', async () => {
     const { service } = harness({
-      listRecords: vi.fn(async () => ({ data: [{ recordId: '1', modId: '1', fieldData: {} }], dataInfo: { foundCount: 1 } })) as never
+      listRecords: vi.fn(async (_profile: unknown, _layout: string, options: { offset?: number }) => ({
+        data: (options.offset ?? 1) > 1 ? [] : [{ recordId: '1', modId: '1', fieldData: {} }],
+        dataInfo: { foundCount: 1 }
+      })) as never
     });
     const listed = await service.handle({ route: 'staffList', payload: { intakeId: 'event-registration', full: true } });
     expect((listed as { truncated?: boolean }).truncated).toBeUndefined();
@@ -141,6 +144,145 @@ describe('the staff review service', () => {
     // The tail is the last page: it starts where the page the server returned ends.
     expect((listRecords as ReturnType<typeof vi.fn>).mock.calls[1]![2]).toEqual({ limit: 200, offset: 22 });
     expect((listed as { truncated?: boolean }).truncated).toBe(true);
+  });
+
+  it('the export carries every submission, paged over the count the server reports', async () => {
+    // The fail-before case: the export used to carry one page (200 of 4312) and a note
+    // promising a narrowing that never existed.
+    const pages = vi.fn(async (_profile: unknown, _layout: string, options: { limit?: number; offset?: number }) => {
+      const from = (options.offset ?? 1);
+      const to = Math.min(from + (options.limit ?? 200) - 1, 4312);
+      return {
+        data: Array.from({ length: to - from + 1 }, (_, index) => ({ recordId: String(from + index), modId: '1', fieldData: {} })),
+        dataInfo: { foundCount: 4312 }
+      };
+    }) as never;
+    const { service } = harness({ listRecords: pages });
+
+    const listed = await service.handle({ route: 'staffList', payload: { intakeId: 'event-registration', full: true } });
+
+    const result = listed as { records: Array<{ recordId: string }>; truncated?: boolean; foundCount?: number };
+    expect(result.records).toHaveLength(4312);
+    expect(result.records.at(-1)!.recordId).toBe('4312');
+    expect(result.truncated).toBeUndefined();
+    expect(result.foundCount).toBe(4312);
+  });
+
+  it('the export stops at its ceiling and says exactly what it carried', async () => {
+    const pages = vi.fn(async (_profile: unknown, _layout: string, options: { limit?: number; offset?: number }) => {
+      const from = (options.offset ?? 1);
+      return {
+        data: Array.from({ length: options.limit ?? 200 }, (_, index) => ({ recordId: String(from + index), modId: '1', fieldData: {} })),
+        dataInfo: { foundCount: 12000 }
+      };
+    }) as never;
+    const { service } = harness({ listRecords: pages });
+
+    const listed = await service.handle({ route: 'staffList', payload: { intakeId: 'event-registration', full: true } });
+
+    const result = listed as { records: unknown[]; truncated?: boolean; foundCount?: number };
+    expect(result.records).toHaveLength(10000);
+    expect(result.truncated).toBe(true);
+    expect(result.foundCount).toBe(12000);
+  });
+
+  it('walks on through a short page and stops only on an empty one', async () => {
+    // A server that caps the page size below what was asked must not end the export early.
+    const pages = vi.fn(async (_profile: unknown, _layout: string, options: { limit?: number; offset?: number }) => {
+      const from = options.offset ?? 1;
+      const to = Math.min(from + 99, 250);
+      return {
+        data: from > 250 ? [] : Array.from({ length: to - from + 1 }, (_, index) => ({ recordId: String(from + index), modId: '1', fieldData: {} })),
+        dataInfo: { foundCount: 250 }
+      };
+    }) as never;
+    const { service } = harness({ listRecords: pages });
+
+    const listed = await service.handle({ route: 'staffList', payload: { intakeId: 'event-registration', full: true } });
+
+    expect((listed as { records: unknown[] }).records).toHaveLength(250);
+  });
+
+  it('walks the whole table even when the count understates it', async () => {
+    // The count is an expectation, not a bound: found 10 over 5000 rows must still export all
+    // 5000, or rows go missing behind a number nobody checked.
+    const pages = vi.fn(async (_profile: unknown, _layout: string, options: { offset?: number }) => {
+      const from = options.offset ?? 1;
+      return {
+        data: from > 5000 ? [] : Array.from({ length: Math.min(200, 5001 - from) }, (_, index) => ({ recordId: String(from + index), modId: '1', fieldData: {} })),
+        dataInfo: { foundCount: 10 }
+      };
+    }) as never;
+    const { service } = harness({ listRecords: pages });
+
+    const listed = await service.handle({ route: 'staffList', payload: { intakeId: 'event-registration', full: true } });
+
+    expect((listed as { records: unknown[] }).records).toHaveLength(5000);
+    expect((listed as { truncated?: boolean }).truncated).toBeUndefined();
+  });
+
+  it('flags a ceiling reached even when the server reports no count', async () => {
+    // A ceiling hit is a ceiling hit: the file must say so whether or not the server counted.
+    const pages = vi.fn(async (_profile: unknown, _layout: string, options: { offset?: number }) => {
+      const from = options.offset ?? 1;
+      return {
+        data: Array.from({ length: 200 }, (_, index) => ({ recordId: String(from + index), modId: '1', fieldData: {} }))
+      };
+    }) as never;
+    const { service } = harness({ listRecords: pages });
+
+    const listed = await service.handle({ route: 'staffList', payload: { intakeId: 'event-registration', full: true } });
+
+    expect((listed as { records: unknown[] }).records).toHaveLength(10000);
+    expect((listed as { truncated?: boolean }).truncated).toBe(true);
+  });
+
+  it('keeps every row the server sent even when the count understates them', async () => {
+    // Only the ceiling cuts: a lying foundCount must not drop real rows.
+    const pages = vi.fn(async (_profile: unknown, _layout: string, options: { offset?: number }) => ({
+      data: (options.offset ?? 1) > 1 ? [] : Array.from({ length: 200 }, (_, index) => ({ recordId: String(index + 1), modId: '1', fieldData: {} })),
+      dataInfo: { foundCount: 10 }
+    })) as never;
+    const { service } = harness({ listRecords: pages });
+
+    const listed = await service.handle({ route: 'staffList', payload: { intakeId: 'event-registration', full: true } });
+
+    expect((listed as { records: unknown[] }).records).toHaveLength(200);
+    expect((listed as { truncated?: boolean }).truncated).toBeUndefined();
+  });
+
+  it('flags the ceiling cut whatever the count says, and stops at exactly the ceiling', async () => {
+    // A count that understates must not hide a ceiling cut, and a server that caps pages below
+    // what was asked must not push the file past the ceiling.
+    const pages = vi.fn(async (_profile: unknown, _layout: string, options: { offset?: number }) => {
+      const from = options.offset ?? 1;
+      return {
+        data: from > 12000 ? [] : Array.from({ length: Math.min(150, 12001 - from) }, (_, index) => ({ recordId: String(from + index), modId: '1', fieldData: {} })),
+        dataInfo: { foundCount: 10 }
+      };
+    }) as never;
+    const { service } = harness({ listRecords: pages });
+
+    const listed = await service.handle({ route: 'staffList', payload: { intakeId: 'event-registration', full: true } });
+
+    const result = listed as { records: unknown[]; truncated?: boolean };
+    expect(result.records).toHaveLength(10000);
+    expect(result.truncated).toBe(true);
+  });
+
+  it('a page that cannot be read fails the export loudly, never as a partial file', async () => {
+    let call = 0;
+    const pages = vi.fn(async () => {
+      call += 1;
+      if (call > 1) throw new Error('a blip');
+      return { data: Array.from({ length: 200 }, (_, index) => ({ recordId: String(index + 1), modId: '1', fieldData: {} })), dataInfo: { foundCount: 4312 } };
+    }) as never;
+    const { service } = harness({ listRecords: pages });
+
+    const listed = await service.handle({ route: 'staffList', payload: { intakeId: 'event-registration', full: true } });
+
+    // A file that silently stops early is the one thing an export must never be.
+    expect(listed).toEqual({ status: 'uncertain' });
   });
 
   it('keeps the page it has when the tail fetch fails', async () => {
@@ -166,11 +308,11 @@ describe('the staff review service', () => {
       listRecords: vi.fn(async () => ({ data: rows, dataInfo: { foundCount: 4312 } })) as never
     });
 
-    // Both reads cap the rows, and both say so when they do.
-    const listed = await service.handle({ route: 'staffList', payload: { intakeId: 'event-registration', full: true } });
-    expect((listed as { truncated?: boolean }).truncated).toBe(true);
+    // The summary is a summary and says so; the export carries every submission, so its read
+    // is whole and carries no cap flag (the export cases above hold that).
     const summary = await service.handle({ route: 'staffList', payload: { intakeId: 'event-registration' } });
     expect((summary as { truncated?: boolean }).truncated).toBe(true);
+    expect((summary as { foundCount?: number }).foundCount).toBe(4312);
   });
 
   it('summarises long values in the list and keeps them whole in the record view', async () => {
