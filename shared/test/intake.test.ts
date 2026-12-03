@@ -27,7 +27,7 @@ describe('versioned intake contracts', () => {
     expect(definition.submitLabel).toBe('Submit');
     expect(definition.fields[0]).toMatchObject({ helpText: '', maxLength: 2000 });
     // A version the contract does not know stays refused, as does anything credential-shaped.
-    for (const extra of [{ schemaVersion: 4 }, { password: 'not-a-real-password' }, { serverUrl: 'https://example.test' }]) {
+    for (const extra of [{ schemaVersion: 5 }, { password: 'not-a-real-password' }, { serverUrl: 'https://example.test' }]) {
       expect(() => form(extra)).toThrow();
     }
   });
@@ -197,7 +197,7 @@ describe('conditional questions', () => {
 
 describe('pages: a form is one page until it is given more', () => {
   const twoPage = (overrides: Record<string, unknown> = {}): IntakeDefinition => intakeDefinitionSchema.parse({
-    schemaVersion: 3, id: 'registration', layoutId: '11111111-1111-4111-8111-111111111111',
+    schemaVersion: INTAKE_SCHEMA_VERSION, id: 'registration', layoutId: '11111111-1111-4111-8111-111111111111',
     environmentId: 'development', title: 'Event registration',
     fields: [
       { id: 'name', fmFieldName: ' Name ', label: 'Your name', kind: 'text', required: true, pageId: 'page-1' },
@@ -316,7 +316,7 @@ describe('what the review found in pages', () => {
   it('counts the answers to other pages when the rules decide what is hidden', () => {
     // The fail-before case: a required field ruled by an answer on another page was not demanded
     // at the page gate, because the gate saw only the page's own answers.
-    const definition = intakeDefinitionSchema.parse({ ...base, schemaVersion: 3,
+    const definition = intakeDefinitionSchema.parse({ ...base, schemaVersion: INTAKE_SCHEMA_VERSION,
       pages: [{ id: 'page-1' }, { id: 'page-2' }],
       fields: [
         { id: 'name', fmFieldName: ' Name ', label: 'Your name', kind: 'text', required: true, pageId: 'page-1',
@@ -338,7 +338,7 @@ describe('what the second review found in pages', () => {
   it('does not hold a page for the leftover value of a field the rules hid', () => {
     // The fail-before case: the gate checked hidden fields too, so a too-long answer left behind
     // in a field the rule has since hidden made the page impossible to leave.
-    const definition = intakeDefinitionSchema.parse({ ...base, schemaVersion: 3,
+    const definition = intakeDefinitionSchema.parse({ ...base, schemaVersion: INTAKE_SCHEMA_VERSION,
       pages: [{ id: 'page-1' }, { id: 'page-2' }],
       fields: [
         { id: 'name', fmFieldName: ' Name ', label: 'Your name', kind: 'text', pageId: 'page-1' },
@@ -354,5 +354,42 @@ describe('what the second review found in pages', () => {
     // And a document whose fields are not a list fails validation, not the migration.
     expect(() => intakeDefinitionSchema.safeParse({ ...base, schemaVersion: 1, fields: 'not-a-list' })).not.toThrow();
     expect(intakeDefinitionSchema.safeParse({ ...base, schemaVersion: 1, fields: 'not-a-list' }).success).toBe(false);
+  });
+});
+
+describe('record views: what a list and a detail page may show', () => {
+  const base = { id: 'registration', layoutId: '11111111-1111-4111-8111-111111111111',
+    environmentId: 'development', title: 'Event registration' };
+  const withViews = (views: unknown, overrides: Record<string, unknown> = {}) =>
+    intakeDefinitionSchema.parse({ ...base, schemaVersion: INTAKE_SCHEMA_VERSION,
+      fields: [
+        { id: 'name', fmFieldName: ' Name ', label: 'Your name', kind: 'text' },
+        { id: 'status', fmFieldName: ' Status ', label: 'Status', kind: 'text' },
+        { id: 'secret', fmFieldName: ' Secret ', label: 'Secret', kind: 'text' }
+      ], views, ...overrides });
+
+  it('allows only fields of the form, once each, and rules that name them', () => {
+    const parsed = withViews({ list: { fields: ['name', 'status'], filter: [{ fieldId: 'status', equals: 'Published' }] } });
+    expect(parsed.views?.list?.fields).toEqual(['name', 'status']);
+    expect(parsed.views?.list?.access).toBe('public');
+    for (const bad of [
+      { list: { fields: ['name', 'not-a-field'] } },
+      { list: { fields: ['name', 'name'] } },
+      { list: { fields: ['name'], filter: [{ fieldId: 'not-a-field', equals: '' }] } },
+      { list: { fields: [] } },
+      { detail: { fields: ['name'], filter: [{ fieldId: 'name', equals: '' }, { fieldId: 'name', equals: '' }, { fieldId: 'name', equals: '' }, { fieldId: 'name', equals: '' }, { fieldId: 'name', equals: '' }, { fieldId: 'name', equals: '' }] } }
+    ]) {
+      expect(() => withViews(bad), JSON.stringify(bad)).toThrow();
+    }
+  });
+
+  it('drops views that arrive on a version that never had them', () => {
+    // The version pins the shape: a version 3 document carries pages, not record views.
+    for (const schemaVersion of [1, 2, 3]) {
+      const parsed = intakeDefinitionSchema.parse({ ...base, schemaVersion,
+        views: { list: { fields: ['name'] } },
+        fields: [{ id: 'name', fmFieldName: ' Name ', label: 'Your name', kind: 'text' }] }) as unknown as { views?: unknown };
+      expect(parsed.views).toBeUndefined();
+    }
   });
 });

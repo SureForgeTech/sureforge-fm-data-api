@@ -6,6 +6,7 @@ import { submitFileMakerRegistration } from '../../../../lib/filemaker-intake-ad
 import { dataApiConfig } from '../../../../lib/filemaker-data-api';
 import { createDeployIntakeAdapter } from '../../../../lib/filemaker-deploy';
 import { deployConfigIncomplete, previewHostAllowed, previewSessionAllowed, sameOrigin } from '../../../../lib/preview-security';
+import { rememberPreviewSubmission } from '../../../../lib/portal-source';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -72,6 +73,12 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         services.set(id, service);
       }
       outcome = await service.submit(submission.submissionId, values);
+      if (outcome.status === 'accepted') {
+        // The preview's record pages show what this preview accepted: no FileMaker, no lies.
+        rememberPreviewSubmission(id, outcome.receipt,
+          Object.fromEntries(example.definition.fields.filter((field) => field.id in values)
+            .map((field) => [field.fmFieldName, values[field.id] as string])));
+      }
     }
     const statuses: Record<IntakeOutcome['status'], number> = { accepted: 201, invalid: 422, pending: 409,
       uncertain: 409, rejected: 422, capacity: 503, conflict: 409 };

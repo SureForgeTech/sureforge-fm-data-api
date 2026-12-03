@@ -304,3 +304,33 @@ describe('what the review found in the page editor', () => {
       .toEqual([['name', 'page-1'], ['email', 'page-1'], ['session', 'page-2']]);
   });
 });
+
+describe('record pages in the form editor', () => {
+  it('saves the checked fields, the rule and the access choice - and keeps the detail in step', async () => {
+    const { webview, save } = fixture();const { document } = browser(webview.html);
+    for (const box of Array.from(document.querySelectorAll('.list-field')) as DomElement[]) {
+      if (['name', 'email'].includes(box.getAttribute('data-field-id') ?? '')) box.checked = true;
+    }
+    for (const box of Array.from(document.querySelectorAll('.detail-field')) as DomElement[]) {
+      if ((box.getAttribute('data-field-id') ?? '') === 'name') box.checked = true;
+    }
+    (document.querySelector('.list-filter-field') as DomElement).value = 'session';
+    (document.querySelector('.list-filter-value') as DomElement).value = 'Morning';
+    (document.querySelector('.list-access') as DomElement).value = 'staff';
+    (document.getElementById('save') as DomElement).click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    const definition = save.mock.calls[0]![0] as unknown as { views: { list: Record<string, unknown>; detail: Record<string, unknown> } };
+    expect(definition.views.list.fields).toEqual(['name', 'email']);
+    expect(definition.views.list.filter).toEqual([{ fieldId: 'session', equals: 'Morning' }]);
+    expect(definition.views.list.access).toBe('staff');
+    // The detail keeps the list's rule: the list and its detail agree about which records exist.
+    expect(definition.views.detail).toMatchObject({ fields: ['name'], filter: [{ fieldId: 'session', equals: 'Morning' }] });
+  });
+
+  it('saves a form without record pages back without them', async () => {
+    const { webview, save } = fixture();const { document } = browser(webview.html);
+    (document.getElementById('save') as DomElement).click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect((save.mock.calls[0]![0] as unknown as Record<string, unknown>).views).toBeUndefined();
+  });
+});
