@@ -1,5 +1,4 @@
-// fmweb-managed: runtime template v18. The FileMaker Data API Tools extension refreshes this file when the template version changes; keep your own changes in other files.
-'use client';
+// fmweb-managed: runtime template v18. The FileMaker Data API Tools extension refreshes this file when the template version changes; keep your own changes in other files.'use client';
 
 import * as React from 'react';
 import { useRouter } from 'next/navigation';

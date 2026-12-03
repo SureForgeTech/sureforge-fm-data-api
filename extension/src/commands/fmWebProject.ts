@@ -550,9 +550,10 @@ ${fmLayoutName
   carries the record version so a record that changed under the edit is never overwritten.
   The sign-in cookie is a derived token that dies with its expiry - the password never travels
   in a cookie - and repeated sign-in guesses are held off across the deployment for a window.
-  Choose a long, random \`FMWEB_STAFF_SECRET\`: a leaked session cookie lets an attacker test
-  password guesses offline, and a flood of wrong guesses can hold the sign-in off until the
-  window clears (a host restart clears the count).
+  A leaked session cookie can be revoked at sign-out and dies with
+  its expiry; a restart of the host clears every session. Choose a long, random
+  \`FMWEB_STAFF_SECRET\` anyway: it is the password a guesser attacks, and a flood of wrong
+  guesses can hold the sign-in off until the window clears (a host restart clears the count).
 - The layout browser views are a preview surface and stay in VS Code.
 
 ## Before the first submission

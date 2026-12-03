@@ -108,7 +108,7 @@ describe('Build a Portal guided entry', () => {
     // The staff session's properties and their tradeoffs are the operator's business too.
     expect(guide).toContain('the password never travels');
     expect(guide).toContain('held off across the deployment');
-    expect(guide).toContain('a leaked session cookie lets an attacker test');
+    expect(guide).toContain('can be revoked at sign-out');
     expect(guide).toContain('long, random');
     expect(guide).toContain(' Registrations ');
     expect(envExample).toContain('FMWEB_DATA_API_URL');

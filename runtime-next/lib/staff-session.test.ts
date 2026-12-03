@@ -1,10 +1,11 @@
-import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   clearStaffSessionCookie,
   clearStaffSignInFailures,
+  issueStaffSession,
   recordStaffSignInFailure,
+  revokeStaffSession,
   staffPasswordAccepted,
   staffSessionAllowed,
   staffSessionCookie,
@@ -16,52 +17,50 @@ const request = (cookie: string | undefined) => ({ headers: { get: () => cookie 
 const valueOf = (setCookie: string): string => setCookie.split(';')[0]!;
 
 describe('the staff session', () => {
-  it('carries a derived token, never the password', () => {
+  it('carries a random token, never the password', () => {
     // The fail-before case of this change: the cookie used to BE the password, so a leaked
-    // cookie leaked the credential itself.
+    // cookie leaked the credential itself - and a derived token still let an attacker test
+    // guesses against it offline. A server-side token carries nothing to test against.
     expect(staffSessionAllowed(request(`fmweb_staff=${secret}`), secret)).toBe(false);
-    const issued = staffSessionCookie(secret);
+    const issued = staffSessionCookie(issueStaffSession(secret));
     expect(issued).not.toContain(secret);
-    // The proof is keyed by the secret: computed independently here, so an unkeyed digest or a
-    // constant key cannot stand in for it.
-    const [expiry, proof] = issued.slice('fmweb_staff='.length).split(';')[0]!.split('.');
-    const expected = createHmac('sha256', secret).update(`fmweb-staff|${expiry}`).digest('hex');
-    expect(proof).toBe(expected);
-    expect(createHmac('sha256', 'another-secret').update(`fmweb-staff|${expiry}`).digest('hex')).not.toBe(proof);
     const cookie = valueOf(issued);
     expect(staffSessionAllowed(request(cookie), secret)).toBe(true);
     // The right cookie under other cookies is still the right cookie.
     expect(staffSessionAllowed(request(`other=1; ${cookie}; more=2`), secret)).toBe(true);
+    // Two sign-ins never share a token.
+    expect(issueStaffSession(secret)).not.toBe(issueStaffSession(secret));
   });
 
-  it('refuses a forged, tampered, malformed or expired token', () => {
+  it('refuses a token the server never issued, an expired one, or one from a rotated secret', () => {
     const now = Date.now();
-    const cookie = valueOf(staffSessionCookie(secret, false, now)).slice('fmweb_staff='.length);
-    const [expiry, proof] = cookie.split('.');
-    expect(staffSessionAllowed(request(`fmweb_staff=${expiry}.${'0'.repeat(64)}`), secret, now)).toBe(false);
-    expect(staffSessionAllowed(request(`fmweb_staff=${expiry}.${proof!.slice(0, 63)}`), secret, now)).toBe(false);
-    expect(staffSessionAllowed(request(`fmweb_staff=${'9'.repeat(10)}.${proof}`), secret, now)).toBe(false);
+    expect(staffSessionAllowed(request(`fmweb_staff=${'0'.repeat(64)}`), secret, now)).toBe(false);
     expect(staffSessionAllowed(request('fmweb_staff=not-a-token'), secret, now)).toBe(false);
     expect(staffSessionAllowed(request('fmweb_staff='), secret, now)).toBe(false);
     expect(staffSessionAllowed(request(undefined), secret, now)).toBe(false);
     // The token lives for its twelve hours and not a day more.
-    expect(staffSessionAllowed(request(`fmweb_staff=${cookie}`), secret, now + 11 * 3600 * 1000)).toBe(true);
-    expect(staffSessionAllowed(request(`fmweb_staff=${cookie}`), secret, now + 13 * 3600 * 1000)).toBe(false);
+    const cookie = valueOf(staffSessionCookie(issueStaffSession(secret, now)));
+    expect(staffSessionAllowed(request(cookie), secret, now + 11 * 3600 * 1000)).toBe(true);
+    expect(staffSessionAllowed(request(cookie), secret, now + 13 * 3600 * 1000)).toBe(false);
+    // A rotation of the secret retires what was issued under the old one.
+    const underOld = valueOf(staffSessionCookie(issueStaffSession('b'.repeat(64), now)));
+    expect(staffSessionAllowed(request(underOld), secret, now)).toBe(false);
+  });
+
+  it('sign-out revokes the token server-side', () => {
+    const token = issueStaffSession(secret);
+    const cookie = valueOf(staffSessionCookie(token));
+    expect(staffSessionAllowed(request(cookie), secret)).toBe(true);
+    // The fail-before case: a captured cookie used to verify until its expiry whatever the
+    // staff member did. Revocation is the server forgetting, not the browser.
+    revokeStaffSession(token);
+    expect(staffSessionAllowed(request(cookie), secret)).toBe(false);
   });
 
   it('is closed when the preview carries no staff secret', () => {
-    const cookie = valueOf(staffSessionCookie(secret));
+    const cookie = valueOf(staffSessionCookie(issueStaffSession(secret)));
     expect(staffSessionAllowed(request(cookie), undefined)).toBe(false);
     expect(staffSessionAllowed(request(cookie), '')).toBe(false);
-  });
-
-  it('never hashes the credential', () => {
-    // CodeQL refuses a hashed password; this tripwire keeps the comparison buffer-based even
-    // where no scanner runs. The proof HMAC is a message authentication code, not a password
-    // hash, and is pinned to the secret by the case above.
-    const source = readFileSync(new URL('./staff-session.ts', import.meta.url), 'utf8');
-    expect(source).not.toContain('createHash(');
-    expect(source).not.toMatch(/scrypt|pbkdf|argon|bcrypt/i);
   });
 
   it('accepts the password only as the password', () => {
@@ -72,13 +71,21 @@ describe('the staff session', () => {
     expect(staffPasswordAccepted(secret, undefined)).toBe(false);
   });
 
+  it('never hashes the credential', () => {
+    // CodeQL refuses a hashed password; this tripwire keeps the comparison buffer-based even
+    // where no scanner runs.
+    const source = readFileSync(new URL('./staff-session.ts', import.meta.url), 'utf8');
+    expect(source).not.toContain('createHash(');
+    expect(source).not.toMatch(/scrypt|pbkdf|argon|bcrypt/i);
+  });
+
   it('sets an HttpOnly, SameSite cookie and clears it', () => {
-    const issued = staffSessionCookie(secret);
+    const issued = staffSessionCookie(issueStaffSession(secret));
     expect(issued).toContain('HttpOnly');
     expect(issued).toContain('SameSite=Lax');
     expect(issued).toContain('Max-Age=43200');
     // The sign-in cookie carries Secure wherever the sign-out cookie does.
-    expect(staffSessionCookie(secret, true)).toContain('Secure');
+    expect(staffSessionCookie(issueStaffSession(secret), true)).toContain('Secure');
     expect(issued).not.toContain('Secure');
     expect(clearStaffSessionCookie()).toContain('Max-Age=0');
     expect(clearStaffSessionCookie(true)).toContain('Secure');

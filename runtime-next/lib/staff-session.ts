@@ -1,6 +1,5 @@
 // fmweb-managed: runtime template v18. Preview session security; keep this file identical to the shipped template.
 import { createHmac, timingSafeEqual } from 'node:crypto';
-
 const STAFF_COOKIE = 'fmweb_staff';
 const SESSION_SECONDS = 43200;
 const WINDOW_MS = 600_000;
@@ -21,9 +20,11 @@ function equalSecret(presented: string, secret: string): boolean {
   right.write(secret, 4);
   return timingSafeEqual(left, right);
 }
-/** The cookie's proof: a keyed digest of its expiry. The password itself never leaves the server. */
-const proof = (secret: string, expiry: string): Buffer =>
-  createHmac('sha256', secret).update(`fmweb-staff|${expiry}`).digest();
+
+/** The session token a request carries, if any. */
+export function staffToken(request: { headers: { get(name: string): string | null } }): string | undefined {
+  return staffCookie(request.headers.get('cookie'));
+}
 
 function staffCookie(header: string | null | undefined): string | undefined {
   for (const part of String(header ?? '').split(';')) {
@@ -35,11 +36,27 @@ function staffCookie(header: string | null | undefined): string | undefined {
 
 /**
  * The staff area's second gate: the preview gate lets a visitor in, and this lets a staff
- * member into the review screens. The cookie carries an expiry and a keyed digest of it - not
- * the password, so a cookie that leaks (a screenshot, a log, a shared machine) cannot be read
- * back to the secret - and it dies with its expiry. The comparison is on the digest and
- * constant time.
+ * member into the review screens. The cookie carries a random token and nothing else: a cookie
+ * that leaks (a screenshot, a log, a shared machine) can be revoked at sign-out and dies with
+ * its expiry, and there is nothing in it to test guesses against.
  */
+/**
+ * The staff sessions of this host process: random tokens with their expiry and the secret they
+ * were issued under. The cookie carries the token alone - nothing an attacker who captures it
+ * can test guesses against - and sign-out revokes it server-side.
+ */
+const sessions = new Map<string, { expiresAt: number; secret: string }>();
+
+export function issueStaffSession(secret: string, now = Date.now()): string {
+  const token = randomBytes(32).toString('hex');
+  sessions.set(token, { expiresAt: now + SESSION_SECONDS * 1000, secret });
+  return token;
+}
+
+export function revokeStaffSession(token: string | undefined): void {
+  if (token) sessions.delete(token);
+}
+
 export function staffSessionAllowed(
   request: { headers: { get(name: string): string | null } },
   secret: string | undefined,
@@ -47,14 +64,15 @@ export function staffSessionAllowed(
 ): boolean {
   if (!secret || secret.length > 4096) return false;
   const cookie = staffCookie(request.headers.get('cookie'));
-  if (!cookie || cookie.length > 256) return false;
-  const separator = cookie.indexOf('.');
-  if (separator <= 0) return false;
-  const expiry = cookie.slice(0, separator);
-  const presented = cookie.slice(separator + 1);
-  if (!/^\d{10,12}$/.test(expiry) || !/^[0-9a-f]{64}$/.test(presented)) return false;
-  if (Number(expiry) * 1000 <= now) return false;
-  return timingSafeEqual(Buffer.from(presented, 'hex'), proof(secret, expiry));
+  if (!cookie || cookie.length > 256 || !/^[0-9a-f]{64}$/.test(cookie)) return false;
+  const entry = sessions.get(cookie);
+  if (!entry) return false;
+  if (entry.expiresAt <= now) {
+    sessions.delete(cookie);
+    return false;
+  }
+  // A rotation of the secret retires the sessions issued under the old one.
+  return equalSecret(entry.secret, secret);
 }
 
 /** Is this the staff password? Constant time on the digests; nothing else is compared. */
@@ -65,9 +83,8 @@ export function staffPasswordAccepted(password: unknown, secret: string | undefi
 }
 
 /** Set the staff session on sign-in. HttpOnly and SameSite so page scripts never read it. */
-export function staffSessionCookie(secret: string, secure = false, now = Date.now()): string {
-  const expiry = String(Math.floor(now / 1000) + SESSION_SECONDS);
-  return `${STAFF_COOKIE}=${expiry}.${proof(secret, expiry).toString('hex')}; Path=/; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}; Max-Age=${SESSION_SECONDS}`;
+export function staffSessionCookie(token: string, secure = false): string {
+  return `${STAFF_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}; Max-Age=${SESSION_SECONDS}`;
 }
 
 export function clearStaffSessionCookie(secure = false): string {
@@ -86,7 +103,8 @@ const failures = new Map<string, { count: number; windowEnds: number }>();
 
 /** The scope the hold-off counts in: the credential, not the form's URL. */
 export function staffSignInScope(secret: string): string {
-  return proof(secret, 'scope').toString('hex');
+  // The counter is keyed by the credential itself; it never leaves this process.
+  return secret;
 }
 
 /** How many seconds this scope must wait, or 0 when it may try now. */

@@ -1,5 +1,4 @@
-// fmweb-managed: runtime template v18. Preview session security; keep this file identical to the shipped template.
-import type { NextRequest } from 'next/server';
+// fmweb-managed: runtime template v18. Preview session security; keep this file identical to the shipped template.import type { NextRequest } from 'next/server';
 import { deployMode, previewHostAllowed, previewSessionAllowed } from '../../../../lib/preview-security';
 
 export const runtime = 'nodejs';
