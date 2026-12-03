@@ -1,6 +1,8 @@
 # Use cases and templates: what the extension gives a FileMaker developer on the first day
 
-Prepared 2026-11-20 against `main` at `3c3a931` (extension 1.9.1). This is the companion to
+Prepared 2026-11-20 against `main` at `3c3a931` (extension 1.9.1), updated 2026-12-03 against
+`main` at `f7b8b28` (issue #661): the Claris Studio comparison is no longer inherited — it is one
+sourced account below. This is the companion to
 [`docs/UX_INVENTORY.md`](./UX_INVENTORY.md): that document counts the entry points and proposes the
 primary journey, and it maps the extension against Claris Studio as a whole. **This document covers
 the part that is still open**: which web activities a FileMaker developer can build today, which
@@ -11,9 +13,12 @@ Every number below is measured from the sources at `3c3a931` and says how to rep
 proposals at the end are the decisions this document is asking for; one of them was delivered the
 same day, and is marked as such.
 
-The comparison with Claris Studio is inherited from `docs/UX_INVENTORY.md`, which states that it
-"was not checked against Claris's own documentation, which was not reachable here". The same
-disclosure applies here.
+The comparison with Claris Studio used to be inherited from `docs/UX_INVENTORY.md`, which states
+that it "was not checked against Claris's own documentation, which was not reachable here". That
+disclosure is retired: the section [What Claris Studio offered on the web, and where this extension
+stands](#what-claris-studio-offered-on-the-web-and-where-this-extension-stands) is now the one
+account the epic asks for, read against Claris's own help and product pages on 2026-12-03, with the
+sources named and what could not be checked said plainly.
 
 ## The two questions behind this
 
@@ -42,7 +47,7 @@ disclosure applies here.
 | 3. Edit the form | Title, description, submit and success text, branding, and each field's label, type, help text, required rule, maximum length and choices — without editing JSON | `extension/src/webviews/fmWebApp/` | one screen |
 | 4. Preview it | A private browser preview with invented data; no FileMaker server, no credentials | `extension/src/services/fmWebPreviewProcess.ts` | each preview copies the bundled template into a fresh folder, installs its dependencies from npm and starts a local server, so it waits on the network |
 | 5. Save to FileMaker | A native confirmation names the connection, server host, database, layout and fields; **Enable FileMaker saves** makes the preview write real records | `extension/src/commands/fmWebProject.ts`; the write path is `extension/src/services/fmWebRegistrationService.ts` | one confirmation |
-| 6. Publish it for the public | **Not available.** The preview is private by design and there is no publishing step | — | — |
+| 6. Publish it for the public | **Prepare for publishing** (a Build a Portal picker entry) writes the app, `DEPLOY.md` and `.env.example` for one Node.js runtime; the operator deploys that on their own host and it works with VS Code closed | `extension/src/commands/fmWebProject.ts`; the deployed write path is `runtime-next/lib/filemaker-deploy.ts` | one deployment folder |
 
 **Steps 2 to 4 need no connection at all**: "Try sample fields" starts immediately with invented data,
 and the wizard offers to add a connection and resumes when one exists. Step 5 needs a saved
@@ -137,23 +142,131 @@ sign-in, its own data boundary and its own deployment. A starter added today wou
 something the extension cannot keep (per-user data) or quietly be an anonymous form with a
 different name.
 
-## What Claris Studio did that this still does not
+Implementation follow-through (2026-12-03, against `main` at `f7b8b28`): the structural paragraph
+above is overtaken in part. The generated app is publishable now: **Prepare for publishing** writes
+the deployment folder with `DEPLOY.md` and `.env.example` for one Node.js runtime
+(`extension/src/commands/fmWebProject.ts`), and the deployed portal reads and writes FileMaker
+through the server-side Data API adapter (`runtime-next/lib/filemaker-deploy.ts`) with
+`FMWEB_DATA_API_URL` and a least-privilege account, so it keeps working with VS Code closed. The
+second half of the paragraph stands: there is still no per-visitor identity, and "a user signs in
+and sees only their own records" remains Phase 3 work, not a template.
 
-`docs/UX_INVENTORY.md` maps the whole of Studio. The web half of that map is what a developer who
-lost Studio will look for:
+## What Claris Studio offered on the web, and where this extension stands
 
-| What Studio could do | In this extension | The honest gap |
-| --- | --- | --- |
-| Design a layout and publish it as a web page | Layout Mode places fields on a canvas for an FM Web project; the intake editor edits a form | Two different authoring screens: the form editor hand-renders its inputs and the canvas does not. The generated pages share one renderer (`LayoutContainer`) |
-| Publish a form to the web for anonymous visitors | The generated app previews privately and writes real records through the extension | No hosting step, and the exported runtime is still gated to the local preview: publishing needs a server-side FileMaker adapter and a public host gate, not just a web host |
-| Publish a data-driven page (a list, a detail page) | Not in the intake path; the Layout Mode canvas can place a related-record list | Not in the intake path |
-| Let site visitors sign in | Not at all | Needs a hosted app with its own session (roadmap phase 3) |
-| Send an email on submit, take a payment | Not at all | Acknowledgment emails are phase 1 capability 5; payment is phase 2 |
+One account (issue #661, written 2026-12-03 against `main` at `f7b8b28`), replacing the inherited
+comparison that stood here before. Every Studio fact below is a **documentation fact**, read from
+Claris's own pages on **2026-12-03**; no Studio instance was exercised. Repository facts are
+reproducible from the file and line given.
 
-The pattern: **this extension has replaced the *authoring* of Data API work and the *form* half of
-web publishing; it has not replaced the *hosting*, the *sign-in* or the *multi-page* half.** The
-first two are roadmap products that need their own decisions; the third is a definition change this
-extension could make.
+### Claris Studio's current status
+
+**Claris Studio will be discontinued on March 15, 2027.** The banner on Claris's own product page
+(read 2026-12-03) says: "Claris Studio will be discontinued on March 15, 2027. We'll support you
+through the transition." — `https://www.claris.com/studio`, linking the notice at
+`https://support.claris.com/s/answerview?anum=000049208` (the answer's body renders with
+JavaScript and could not be read here; the product-page banner is the source for the statement).
+Nothing in this table depends on the date, but it sets the epic's clock: developers are moving off
+Studio before March 2027.
+
+### Sources (each read 2026-12-03)
+
+Claris's own help, `https://help.claris.com/en/studio-help/content/`:
+
+- `views-and-hubs.html` — the view types and hubs
+- `overview-of-claris-studio.html` — what Studio is; sharing with team members and the public
+- `about-user-roles.html`, `team-management.html`, `work-with-groups.html` — who can do what
+- `data-filter-access-control.html` — record-level access control
+- `external-idp-auth.html` — single sign-on with an external identity provider
+- `studio-fields-that-work-in-apps.html`, `whats-new.html` — field types, attachment fields
+- `branching-pages.html`, `object-visibility-and-value.html`, `custom-views.html` — form behaviour
+- `import-data-into-claris-studio.html`, `project-management-starter-views.html`,
+  `filemaker-data-sources-in-claris-studio.html`, `quick-start.html` — data movement, starters,
+  FileMaker interop
+
+Plus `https://www.claris.com/studio` (product and status page) as cited above.
+
+**What could not be checked:** no Studio account was used (this is documentation, not hands-on);
+the support notice's body (JavaScript-rendered); and whether anything outside Studio — for example
+a Claris Connect flow — was the way users got an email after a submission. The guide pages fetched
+(18 pages including the 98 KB "What's new") contain no occurrence of "notif", so Studio appears to
+have had no built-in notification, but that is a searched-and-not-found, stated as such.
+
+### Views
+
+Claris's own words (`views-and-hubs.html`): "Team managers can create these types of views:" —
+Spreadsheet, Form, List-detail, Kanban, Dashboard, List, Gallery, Timeline, Calendar. A **hub** is
+"a collection of views shared by a team manager… Think of a hub as an app in Claris Studio."
+
+| Studio view (use case) | In this extension | Evidence in this repository | Verdict |
+| --- | --- | --- | --- |
+| **Form** — "This multi-page web form lets you easily collect data, such as registration for events, opinion surveys, customer feedback, and more" | A published form with the fields the developer maps; five starters (event registration, feedback, service inquiry, appointment request, application) | `shared/src/intake-starters.ts`; `runtime-next/app/intake/[id]/intake-form.tsx`; `extension/src/commands/fmWebProject.ts:86` (publish) | **Covered** (the multi-page half is ticket #662) |
+| **Spreadsheet** — rows and columns; "Sort, filter, group, chart, and summarize… import and download data as CSV" | The staff list shows the form's submissions as rows over the mapped fields and exports them as CSV; no sorting, grouping, charting, summaries or CSV import | `runtime-next/app/staff/[id]/staff-app.tsx`; `runtime-next/lib/filemaker-staff-adapter.ts` (the CSV) | **Partly** |
+| **List-detail** — "records into a list, where you can select a record to review or modify" | The staff area is a list plus one-record edit (with the record version guarding the write); nothing public | `runtime-next/app/staff/[id]/staff-app.tsx` | **Partly** — tickets #663 (public list/detail), #664 (staff list-detail) |
+| **Kanban** — "graphically track the progress of your work"; can be made from a spreadsheet or form view | Nothing; the status board in #664 builds it (cards grouped by a status field, moving a card writes the field) | `runtime-next/app/staff/[id]/` holds one screen | **Missing** — ticket #664 |
+| **Dashboard** — "visually compelling charts and summaries… at-a-glance insights" | Nothing | `docs/ROADMAP.md` Phase 2 (connected websites) | **Deliberately deferred** — charts over submissions belong with Phase 2, not the intake portal; no epic ticket |
+| **List** — named groups; "drag records from one group to another" (the planning board) | Nothing; #664's status board is the same shape (columns by status, drag to change the field) | ticket #664 | **Missing** — ticket #664 covers the case |
+| **Gallery** — "images, videos, and PDF files… as cards" | Nothing; it needs the file field of #666 first | `shared/src/intake.ts:30` (no file kind) | **Deliberately deferred** — a media showcase is Phase 2 surface; revisit after #666 |
+| **Timeline** — drag or resize time bars to change dates | Nothing | `docs/ROADMAP.md` Phase 2 | **Deliberately deferred** — scheduling surface beyond the intake portal |
+| **Calendar** — data "as events on a calendar" | Nothing; the Appointment Request starter stores a date, it does not schedule | `shared/src/intake-starters.ts` (date fields) | **Deliberately deferred** — scheduling is not an intake-portal capability |
+| **Custom views** — "divided into multiple frames, each displaying a different subview" | Nothing | `docs/ROADMAP.md` Phase 2 | **Deliberately deferred** — composite pages belong with Phase 2 |
+
+### Form behaviour
+
+| Studio capability | In this extension | Evidence | Verdict |
+| --- | --- | --- | --- |
+| **Multi-page forms and branching page workflows** (`branching-pages.html`; "multi-page web form" above) | One page per form; the definition is a flat field list | `shared/src/intake.ts:66` | **Missing** — ticket #662 (pages); page-level branching is named in #660 as a follow-on |
+| **Object visibility and value** (`object-visibility-and-value.html`) — show or require a field from another answer | `showWhen` rules: the editor sets them, the form hides the field and omits it from the submission, the server drops it from a crafted POST | `shared/src/intake.ts:39-42`; `runtime-next/app/intake/[id]/intake-form.tsx`; `runtime-next/app/api/intake/[id]/route.ts:47-50` | **Covered** (one rule kind, one dependency level; Studio's is formula-driven) |
+| **Pre-filled form links** — "Create Link for Pre-Filled Form… For Record Set, choose the spreadsheet" (`whats-new.html`) | Nothing | — | **Deliberately deferred** — needs a record-set-to-link pipeline; recorded on #660 as an idea, not in the epic's tickets |
+| **Starter views** (`project-management-starter-views.html`) — ready-made views to start from | Five ready-made form starters | `shared/src/intake-starters.ts` | **Covered** for forms |
+
+### Sharing, accounts and access
+
+| Studio capability | In this extension | Evidence | Verdict |
+| --- | --- | --- | --- |
+| **Public sharing by link, no sign-in** — "turn on public sharing in that view and copy the sharing link… Anonymous users are anyone you've given a view's public sharing link to. They don't sign in" (`overview-of-claris-studio.html`) | The published portal is exactly this: an anonymous form at a link | `runtime-next/app/intake/[id]/page.tsx`; publish path in `extension/src/commands/fmWebProject.ts` | **Covered** |
+| **Team sign-in and two roles** — "a team has two user roles: team members… team managers" (`about-user-roles.html`) | One staff sign-in (shared secret → revocable server-side session); no roles yet | `runtime-next/lib/staff-session.ts` | **Partly** — ticket #664 adds accounts and view-only / edit roles |
+| **See or edit control on shared views** — "For any type of view other than a form, you can control whether users can only see the data or can edit it as well" (`overview-of-claris-studio.html`) | The staff edit writes with the record version; no view-only mode yet | `runtime-next/app/staff/[id]/staff-app.tsx` | **Partly** — ticket #664 |
+| **Record access by data filters** — "End users can only view, modify, and delete their own data… protected through server-side filtering" (`data-filter-access-control.html`) | Nothing; the roadmap defers per-visitor identity to Phase 3 | `docs/ROADMAP.md` Phase 3 ("customer authentication") | **Deliberately deferred** — this is the "see only my own records" case; Studio had it, this extension does not yet, by roadmap decision |
+| **Groups** for hub access (`work-with-groups.html`) | Nothing | — | **Deliberately deferred** — belongs with the account model of #664 and beyond |
+| **External identity provider, SSO** (`external-idp-auth.html`, SAML/OIDC) | Nothing | — | **Deliberately deferred** — Phase 3 identity work |
+
+### Fields, files and data
+
+| Studio capability | In this extension | Evidence | Verdict |
+| --- | --- | --- | --- |
+| **Attachment fields** — files in a record; "The size limit of files in attachment fields has been increased from 5 to 10 MB" (`whats-new.html`); attachments also appear in the revision-history and copy-paste notes | Nothing; the field kinds are text, email, number, date, textarea and select | `shared/src/intake.ts:30` | **Missing** — ticket #666 **stays in scope** (see below) |
+| **Field types** — Studio "has more field types" than FileMaker: short text, long text, rich text, number, date, time, timestamp, phone, email, currency, user, comment, signature, attachment, calculation (`studio-fields-that-work-in-apps.html`, `whats-new.html`) | The six intake kinds cover the common form fields; phone, currency, signature and the rest are not offered | `shared/src/intake.ts:30` | **Partly** — each new kind is its own small increment; recorded on #660 |
+| **CSV import and download** (`views-and-hubs.html`, `import-data-into-claris-studio.html`) | Download only (the staff CSV export) | `runtime-next/lib/filemaker-staff-adapter.ts` | **Partly** — import into a form's data is not offered |
+| **FileMaker interop** — Studio tables link into FileMaker Pro as a data source (`filemaker-data-sources-in-claris-studio.html`; the pro-help pages read earlier) | The extension is the other direction: FileMaker is the home of the data, and the portal writes to it | `runtime-next/lib/filemaker-deploy.ts` | **Covered** (the opposite direction, which is this product's premise) |
+
+### Automation and notifications
+
+| Studio capability | In this extension | Evidence | Verdict |
+| --- | --- | --- | --- |
+| **Notification after a submission** (email to the visitor) | Nothing sends mail; ticket #665 builds it | no mail code in `runtime-next/`, `shared/` or `extension/src/` (searched 2026-12-03) | **Missing — but not a Studio feature either.** Searched and not found in the guide (see the sources note). Ticket #665 stands as a deliberate improvement (roadmap Phase 1, capability 5) |
+| **Calculation and automation engine** — "spreadsheet-like formulas" (`calculations-primer.html`, `whats-new.html`) | Business logic stays in FileMaker: the portal can run an approved FileMaker script | `runtime-next/app/api/bridge/[route]/route.ts` (`runScript`); `docs/ROADMAP.md` Phase 3 (jobs) | **Deliberately deferred** — FileMaker scripts are this product's answer to logic; unattended jobs are Phase 3 |
+
+### What this account changes for the epic
+
+- **The order of the remaining tickets stands**: #662 (multi-step), #663 (list/detail), #664 (staff
+  list-detail, board, accounts), #665 (confirmation email), #666 (file upload), #667 (the
+  end-to-end journey, last). Every one of them is a documented Studio capability this extension
+  lacks; nothing read here justifies reordering.
+- **#666 (file upload) stays in scope.** Its condition was that this research show Studio users
+  relied on file fields. The evidence: attachment fields are a maintained Studio field type whose
+  size limit Claris raised from 5 to 10 MB in a release, and attachments carry their own caveats in
+  the revision-history and copy-paste notes — a feature in real use, not a stub. The roadmap's
+  deferral of "sensitive-document uploads" is respected by #666's own constraints (developer-set
+  size and type limits enforced on the server, files never publicly readable, staff-only retrieval).
+- **#665 (confirmation email) is an improvement, not a replacement**: no notification feature was
+  found in Studio's guide. The ticket stands on its own "why" — a confirmation is a basic
+  expectation — and the roadmap lists it.
+- **Deliberately deferred, with the reasons in the rows above**: dashboard, gallery, timeline,
+  calendar, custom views (Phase 2 surface), pre-filled form links, page-level branching, groups,
+  external IdP sign-in, per-visitor "own records" access (Phase 3, a roadmap decision), CSV import,
+  further field kinds, the calculation engine. These are recorded on #660 as the epic's leftovers.
+- The clock matters: Studio is discontinued on **2027-03-15**, so this epic is a migration path,
+  and that is the argument for finishing the tickets in their given order.
 
 ## The proposals, smallest first
 
@@ -198,6 +311,7 @@ delivered; the rest are the decisions this document is asking for.
   list in `docs/UX_INVENTORY.md` — are not observations.
 - No public deployment was exercised. Every number above is a count taken from the manifest or the
   sources; nothing was measured against a running server.
-- Claris Studio's own feature set was not consulted; the comparison is inherited from
-  `docs/UX_INVENTORY.md`, with the same caveat.
+- The Claris Studio account is read from Claris's own help and product pages on 2026-12-03 (named
+  in that section); **no Studio account was exercised** — every Studio fact is a documentation
+  fact, and the things that could not be checked are said plainly there.
 - The real-server checks in `docs/FILEMAKER_FAILURE_MODES.md` still stand.
