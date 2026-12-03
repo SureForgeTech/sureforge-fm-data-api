@@ -536,7 +536,7 @@ browser bundle can read.
 | \`FMWEB_MAIL_SMTP_URL\` | The operator's own mail relay (\`smtp://host:587\` or \`smtps://host:465\`) for the confirmation email. Without it the preview shows the message instead of sending it. |
 | \`FMWEB_MAIL_USER\` / \`FMWEB_MAIL_PASSWORD\` | The relay account, when the relay needs one. |
 | \`FMWEB_MAIL_FROM\` | The address the confirmation is sent from. |
-| \`FMWEB_MAIL_CA\` | A PEM bundle for a relay on a private certificate authority. It ADDS that authority to the ones Node trusts (a file's contents, or the PEM text). |
+| \`FMWEB_MAIL_CA\` | The PEM text of the relay's certificate authority, for a relay on a private one. It replaces the list Node trusts (that is how Node's own option works), so include any other authority the chain needs. |
 
 The account should be able to create records of the form's layout and read and edit the
 records it created - nothing else. The app sends dates as ISO 8601 (\`dateformats: 2\`),
@@ -579,6 +579,7 @@ FMWEB_MAIL_SMTP_URL=
 FMWEB_MAIL_USER=
 FMWEB_MAIL_PASSWORD=
 FMWEB_MAIL_FROM=
+FMWEB_MAIL_CA=
 `;
 }
 

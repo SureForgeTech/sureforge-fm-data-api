@@ -19,7 +19,8 @@ export interface MailConfig {
   user?: string;
   password?: string;
   from: string;
-  /** The operator's own certificate authority, ADDED to the ones Node trusts; verification is never weakened. */
+  /** PEM text for the relay's certificate authority. It REPLACES the list Node trusts - the
+   * verification is the same strength, the trust anchor is the operator's own. */
   tls?: { ca?: string | Buffer | Array<string | Buffer> };
 }
 

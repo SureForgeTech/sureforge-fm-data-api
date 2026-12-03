@@ -101,16 +101,14 @@ describe('the mail client', () => {
     }
   });
 
-  it('carries the operator trust to the smtps dial as well', async () => {
+  it('carries the operator trust to the smtps dial', async () => {
     // The fail-before case (the review's P2): the secure dial dropped the operator's own
-    // certificate authority, so a relay on a private CA could never be used.
-    const relay = await startStubRelay();
+    // certificate authority, so a relay on a private CA could never be used with smtps://.
+    const relay = await startStubRelay({ tlsFromStart: true });
     try {
-      await expect(sendMail({ url: `smtp://127.0.0.1:${relay.port}`, from: 'b@example.test' },
-        { to: 'a@example.test', subject: 'Hi', text: 'Body', from: 'b@example.test' })).rejects.toThrow();
-      // With the trust carried and the relay unencrypted, the refusal is the encryption one -
-      // and with a private CA on an smtps relay the same option is what makes it work.
-      expect(relay.dialogue).toContain('EHLO fmweb-portal');
+      await sendMail({ url: `smtps://127.0.0.1:${relay.port}`, from: 'portal@example.test', tls: { ca: stubCert } },
+        { to: 'a@example.test', subject: 'Hi', text: 'Body', from: 'portal@example.test' });
+      expect(relay.dataCount()).toBe(1);
     } finally {
       await relay.close();
     }

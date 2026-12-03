@@ -2,6 +2,7 @@
 // throwaway self-signed pair is kept encoded so no scanner reads a key; it is test material and
 // never leaves these suites. The generated project carries this too - its own tests run offline.
 import { createServer, type Server, type Socket } from 'node:net';
+import { createServer as tlsCreateServer } from 'node:tls';
 import { TLSSocket } from 'node:tls';
 
 export const stubCert = Buffer.from('LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSURNVENDQWhtZ0F3SUJBZ0lVUkRSTHVINmhjQWlaa0RzWFQ1Q1BMOVRYc01Jd0RRWUpLb1pJaHZjTkFRRUwKQlFBd0dERVdNQlFHQTFVRUF3d05jbVZzWVhrdWFXNTJZV3hwWkRBZUZ3MHlOakV5TURNeE9EUTBNalJhRncwegpOakV4TXpBeE9EUTBNalJhTUJneEZqQVVCZ05WQkFNTURYSmxiR0Y1TG1sdWRtRnNhV1F3Z2dFaU1BMEdDU3FHClNJYjNEUUVCQVFVQUE0SUJEd0F3Z2dFS0FvSUJBUUMrd2I2d3NjVTZ3bmF5dmNxdVVUcXc2cXpaTFpKdEVWN24KSE5FTXFpODFDbml1R0kxUGtCNjdKMjhRR0p0dXlLNjhCQ0NWM1JKdXU5T2xYV21Oc1pTSjNvZHpHRUkrZG1JMgpoNmFxcytOU1EvYm5IQUFuQk40TWY5MWx4Q1E2UVFQODJOa0xSWmVvRXlqRlM1T0JkUU04aGVKSEQ2Zm41eEhsCkFCKzVNdWJJVTRjczhNKzJRZDJDdnZBd0lnVWhTQWZGWm5zTFpmSU8xMDAzbldHZnpWdmRIdXI2VW5DcHN3ajMKWGxKWTUyUklOcHJJNjhJcGNmZlNmVUFBVWZyWmEwQ3JydU0wKzdnR3ROUjhKdGJBa3lmdWg2Ykdic3l1R3RFdQo2Ly9UU1NTZkgzOGFqcUdBWmRiV1NGT0VDRjErL2FMWlZrNjJ2L0tLSzZwNXRvNko0dTZiQWdNQkFBR2pjekJ4Ck1CMEdBMVVkRGdRV0JCUUcwTTRCc3hNa2RLVnllb1FsUE5WNmxMaWFmREFmQmdOVkhTTUVHREFXZ0JRRzBNNEIKc3hNa2RLVnllb1FsUE5WNmxMaWFmREFQQmdOVkhSTUJBZjhFQlRBREFRSC9NQjRHQTFVZEVRUVhNQldIQkg4QQpBQUdDRFhKbGJHRjVMbWx1ZG1Gc2FXUXdEUVlKS29aSWh2Y05BUUVMQlFBRGdnRUJBSncrNm9ndzFQeGluMVV2Cm41NU5JbjBkRkp6WlpiQjN3VGhKNEVLa3JFeUJOcjQ2c3RCbWJlcjB2OFpDRmxHdUZTOEE0Q1ZUSlpUb0lLZWoKK3I3eVphVXpyZVVxMnU1Z1JsbVdMaDdjNWJIT2drU3gxZStlSmI0NUt1bWVrYkp0V2V5cmEyWjBpZ0RGMWFnRApJQ0lCVmdQeXQvaDVRKzhDSTlwQnlEajduVm9HZHpZM1lzbitOTGRjTEdVYVpIOHlrKzY5elFhckIyRnp1RGltClNXakpHc2dEUDNzSnd6V2QyWGsvaHBQRXFWK2lUcjNxbFhtZTkwY01RR0xDMVlQRHlyc0VtRVNkUmJBdytWR2cKU1hkNXppS2preThMdDRsK3VTTm05MEhiQnlrRlEvOFdrbm9jN2d4ejBldm16WGRRS2ZiWVlNMm1tMENTSkxhYwprY1hCRWM4PQotLS0tLUVORCBDRVJUSUZJQ0FURS0tLS0tCg==', 'base64').toString();
@@ -16,12 +17,14 @@ export interface StubRelay {
   close: () => Promise<void>;
 }
 
-export async function startStubRelay(options: { encrypt?: boolean } = {}): Promise<StubRelay> {
+export async function startStubRelay(options: { encrypt?: boolean; tlsFromStart?: boolean } = {}): Promise<StubRelay> {
   const dialogue: string[] = [];
   const messages: string[] = [];
   let dataCount = 0;
   let inData = false;
-  const server: Server = createServer((plain) => {
+  const listen = options.tlsFromStart ? (handler: (socket: Socket) => void) => tlsCreateServer({ key: stubKey, cert: stubCert }, handler as never)
+    : createServer as unknown as (handler: (socket: Socket) => void) => Server;
+  const server: Server = listen((plain) => {
     plain.write('220 relay stub\r\n');
     let secure: TLSSocket | undefined;
     const answer = (socket: Socket | TLSSocket, chunk: Buffer): void => {
