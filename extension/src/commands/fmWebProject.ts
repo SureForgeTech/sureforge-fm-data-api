@@ -532,7 +532,7 @@ browser bundle can read.
 | \`FMWEB_DATA_USERNAME\` | A dedicated, least-privilege account for this portal |
 | \`FMWEB_DATA_PASSWORD\` | Its password |
 | \`FMWEB_STAFF_SECRET\` | The staff sign-in password for \`/staff/${formId}\` |
-| \`FMWEB_STAFF_ACCOUNTS\` | Named staff accounts with roles: \`alice=<secret>:edit,bob=<secret>:view\`. An account is revoked by taking it out and restarting; its sessions die with it. |
+| \`FMWEB_STAFF_ACCOUNTS\` | Named staff accounts with roles: \`alice=<secret>:edit,bob=<secret>:view\`. An account is revoked by taking it out and restarting; its sessions die with it. A name or a secret may not be given twice. |
 
 The account should be able to create records of the form's layout and read and edit the
 records it created - nothing else. The app sends dates as ISO 8601 (\`dateformats: 2\`),

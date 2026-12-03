@@ -2,7 +2,7 @@ import type { NextRequest } from 'next/server';
 import { previewIntakes } from '../../../../../../lib/intake-registry';
 import { portalDetail, portalView } from '../../../../../../lib/portal-views';
 import { deployConfigIncomplete, previewHostAllowed, previewSessionAllowed } from '../../../../../../lib/preview-security';
-import { staffAccounts, staffIdentityFor } from '../../../../../../lib/staff-session';
+import { staffSignedIn } from '../../../../../../lib/staff-session';
 import { portalSourceFor } from '../../../../../../lib/portal-source';
 
 export const runtime = 'nodejs';
@@ -25,7 +25,7 @@ export async function GET(request: NextRequest,
   if (!example) return reply({ error: 'Unknown or invalid form.' }, 404);
   if (!example.definition.views?.detail) return reply({ error: 'No such record.' }, 404);
   const view = portalView(example.definition, 'detail');
-  if (view.access === 'staff' && !staffIdentityFor(request, staffAccounts())) {
+  if (view.access === 'staff' && !staffSignedIn(request)) {
     return reply({ error: 'Staff sign-in is required.' }, 401);
   }
   const source = portalSourceFor(example.definition, example.layout.fmLayoutName ?? '', 'detail');

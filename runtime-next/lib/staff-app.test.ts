@@ -310,3 +310,36 @@ describe('what the review found in the board', () => {
     expect(String(body.values.Notes ?? body.values.notes)).toHaveLength(2000);
   });
 });
+
+describe('a read that fails says so', () => {
+  it('does not open the form on the summary when the record cannot be read', async () => {
+    // The fail-before case: the detail fell back to the list summary and a save would have
+    // written the cut values over the record - the same truncation the board move had.
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok' }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: [record] }))
+      .mockResolvedValueOnce(json({ status: 'uncertain' }, 409));
+    mount();
+    await submitForm();
+    await click('Open');
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('The record could not be read');
+  });
+
+  it('does not move a card when the record cannot be read first', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok' }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: [record] }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: [record] }))
+      .mockResolvedValueOnce(json({ status: 'uncertain' }, 409));
+    mount();
+    await submitForm();
+    await click('Status board');
+    const move = host.querySelectorAll('select')[1]!;
+    await act(async () => {
+      (move as HTMLSelectElement).value = 'Changed';
+      move.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('could not be read before the move');
+    expect(vi.mocked(fetch).mock.calls.some((call) => String(call[1]?.body ?? '').includes('"edit"'))).toBe(false);
+  });
+});

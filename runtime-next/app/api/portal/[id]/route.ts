@@ -3,7 +3,7 @@ import { previewIntakes } from '../../../../lib/intake-registry';
 import { portalSourceFor } from '../../../../lib/portal-source';
 import { portalList, portalView } from '../../../../lib/portal-views';
 import { deployConfigIncomplete, previewHostAllowed, previewSessionAllowed } from '../../../../lib/preview-security';
-import { staffAccounts, staffIdentityFor } from '../../../../lib/staff-session';
+import { staffSignedIn } from '../../../../lib/staff-session';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -26,7 +26,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   // The page answers 404 for a form without record pages; the API answers the same.
   if (!example.definition.views?.list) return reply({ error: 'Unknown or invalid form.' }, 404);
   const view = portalView(example.definition, 'list');
-  if (view.access === 'staff' && !staffIdentityFor(request, staffAccounts())) {
+  if (view.access === 'staff' && !staffSignedIn(request)) {
     return reply({ error: 'Staff sign-in is required.' }, 401);
   }
   const source = portalSourceFor(example.definition, example.layout.fmLayoutName ?? '', 'list');

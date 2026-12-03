@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v20. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v21. Preview session security; keep this file identical to the shipped template.
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 const STAFF_COOKIE = 'fmweb_staff';
 const SESSION_SECONDS = 43200;
@@ -91,6 +91,18 @@ export function issueStaffSession(account: StaffAccount, now = Date.now()): stri
 /** How many sessions the store holds - the tests read this to hold the sweep itself. */
 export function staffSessionCount(): number {
   return sessions.size;
+}
+
+/**
+ * Whether a request carries a session for an account the deployment still lists - the gate the
+ * staff pages and the record pages share. One helper, so no call site can learn a different rule.
+ */
+export function staffSignedIn(
+  request: { headers: { get(name: string): string | null } },
+  accounts: StaffAccount[] = staffAccounts(),
+  now = Date.now()
+): boolean {
+  return staffIdentityFor(request, accounts, now) !== undefined;
 }
 
 export function revokeStaffSession(token: string | undefined): void {

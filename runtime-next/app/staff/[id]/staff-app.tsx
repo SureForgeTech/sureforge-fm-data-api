@@ -1,6 +1,6 @@
 'use client';
 
-// fmweb-managed: runtime template v20. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v21. Preview session security; keep this file identical to the shipped template.
 import { useState } from 'react';
 
 export interface StaffField {
@@ -57,7 +57,13 @@ export function StaffApp({ intakeId, title, fields }: { intakeId: string; title:
     setView({ kind: 'detail', record, records: from, values: { ...record.values }, busy: true });
     const response = await staffCall(intakeId, { action: 'get', recordId: record.recordId }).catch(() => undefined);
     const body = response && response.ok ? await response.json().catch(() => undefined) as { record?: StaffRecordView } | undefined : undefined;
-    const fresh = body?.record ?? record;
+    const fresh = body?.record;
+    if (!fresh) {
+      // The list is a summary: opening the form on it would save the summary over the record.
+      setView({ kind: 'detail', record, records: from, values: { ...record.values },
+        error: 'The record could not be read; try again before changing it.', busy: false });
+      return;
+    }
     setView({
       kind: 'detail', record: fresh, records: from,
       values: Object.fromEntries(fields.map((field) => [field.fmFieldName, fresh.values[field.fmFieldName] ?? ''])),
@@ -125,9 +131,10 @@ export function StaffApp({ intakeId, title, fields }: { intakeId: string; title:
         : { kind: 'detail', record: moved, records: keep, values, notice: 'Saved.', busy: false });
       return;
     }
+    const server = (body as { error?: string } | undefined)?.error;
     failed(body?.status === 'invalid' && body.errors?.length
       ? body.errors.map((error) => error.message).join(' ')
-      : 'The save did not complete; re-open the record before trying again.');
+      : server ?? 'The save did not complete; re-open the record before trying again.');
   };
 
   // Moving a card writes the grouping field through the same guarded save: the record's modId
