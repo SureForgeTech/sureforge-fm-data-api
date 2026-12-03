@@ -301,6 +301,24 @@ describe('what the review found in the paged form', () => {
     expect(rendered).toBeLessThan(example.layout.canvas.height);
   });
 
+  it('demands a ruled required field at the gate once its controlling answer arrives', async () => {
+    // The fail-before case: the form handed the gate only the page's own answers, so a rule whose
+    // controller sits on another page never made its field required at the gate.
+    mountTwo(undefined, (saved) => {
+      saved.fields = (saved.fields as Array<Record<string, unknown>>).map((field) =>
+        field.id === 'name' ? { ...field, showWhen: { fieldId: 'session', equals: 'Morning' }, required: true } : field);
+    });
+    change('Email address', 'sample@example.test');
+    await submit();
+    expect(host.textContent).toContain('Page 2 of 2');
+    change('Workshop session', 'Morning');
+    click('Back');
+    await submit();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(host.textContent).toContain('Page 1 of 2');
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('This field is required.');
+  });
+
   it('takes the reader to the field an error names and puts the cursor in it', async () => {
     // The fail-before case: the link moved to the right page but left the focus on the heading.
     mountTwo(undefined, (saved) => {

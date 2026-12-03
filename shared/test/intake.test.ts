@@ -331,3 +331,28 @@ describe('what the review found in pages', () => {
     expect(validateIntakePage(definition, { session: 'Afternoon' }, 'page-1')).toMatchObject({ valid: true });
   });
 });
+describe('what the second review found in pages', () => {
+  const base = { id: 'registration', layoutId: '11111111-1111-4111-8111-111111111111',
+    environmentId: 'development', title: 'Event registration' };
+
+  it('does not hold a page for the leftover value of a field the rules hid', () => {
+    // The fail-before case: the gate checked hidden fields too, so a too-long answer left behind
+    // in a field the rule has since hidden made the page impossible to leave.
+    const definition = intakeDefinitionSchema.parse({ ...base, schemaVersion: 3,
+      pages: [{ id: 'page-1' }, { id: 'page-2' }],
+      fields: [
+        { id: 'name', fmFieldName: ' Name ', label: 'Your name', kind: 'text', pageId: 'page-1' },
+        { id: 'note', fmFieldName: ' Note ', label: 'Note', kind: 'text', maxLength: 10, pageId: 'page-1',
+          showWhen: { fieldId: 'name', equals: 'Ada' } },
+        { id: 'session', fmFieldName: ' Session ', label: 'Session', kind: 'text', pageId: 'page-2' }
+      ] });
+    expect(validateIntakePage(definition, { name: 'Grace', note: 'far too long for ten', session: 'Morning' }, 'page-1'))
+      .toMatchObject({ valid: true });
+    // Shown again, the same value is checked again - exactly as the submission checks it.
+    expect(validateIntakePage(definition, { name: 'Ada', note: 'far too long for ten' }, 'page-1'))
+      .toMatchObject({ valid: false });
+    // And a document whose fields are not a list fails validation, not the migration.
+    expect(() => intakeDefinitionSchema.safeParse({ ...base, schemaVersion: 1, fields: 'not-a-list' })).not.toThrow();
+    expect(intakeDefinitionSchema.safeParse({ ...base, schemaVersion: 1, fields: 'not-a-list' }).success).toBe(false);
+  });
+});

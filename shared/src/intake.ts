@@ -30,12 +30,14 @@ function migrateIntake(input: unknown): unknown {
   }
   if (input && typeof input === 'object' && !Array.isArray(input)
     && (input as Record<string, unknown>).schemaVersion === 1) {
-    const dropped = withoutPages(input as Record<string, unknown>) as { fields: Array<Record<string, unknown>> };
-    const fields = dropped.fields.map((field) => {
-      const plain: Record<string, unknown> = { ...field };
-      delete plain.showWhen;
-      return plain;
-    });
+    const dropped = withoutPages(input as Record<string, unknown>) as { fields: unknown };
+    const fields = Array.isArray(dropped.fields)
+      ? (dropped.fields as Array<Record<string, unknown>>).map((field) => {
+        const plain: Record<string, unknown> = { ...field };
+        delete plain.showWhen;
+        return plain;
+      })
+      : dropped.fields;
     return { ...dropped, fields, schemaVersion: INTAKE_SCHEMA_VERSION };
   }
   return input;
@@ -247,7 +249,10 @@ export function validateIntakePage(definition: IntakeDefinition, input: unknown,
   if (!page) return { valid: false, errors: [{ code: 'shape', message: 'This form has no such page.' }] };
   const descriptors = Object.getOwnPropertyDescriptors(input);
   const hidden = hiddenFieldIds(form, input as Record<string, unknown>);
-  const checked = checkFields(form, descriptors, page.fields, hidden);
+  // Every answer counts when the rules decide what is hidden; only what the page actually shows
+  // is checked. A hidden field's leftover value must not hold the page - the submission leaves it
+  // out too.
+  const checked = checkFields(form, descriptors, page.fields.filter((field) => !hidden.has(field.id)), hidden);
   return checked.errors.length ? { valid: false, errors: checked.errors } : { valid: true, fieldData: checked.fieldData };
 }
 
@@ -345,3 +350,4 @@ export function intakePageLayout(definition: IntakeDefinition, layout: LayoutDef
   return { ...full, objects, fieldOrder: page.fields.map((field) => field.fmFieldName),
     canvas: { ...full.canvas, height: y + FIELD_LAYOUT.pageMargin } };
 }
+
