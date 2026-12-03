@@ -21,10 +21,12 @@
     const fields = rows.filter(row => row.querySelector('.include').checked).map(row => {
       const original = model.fields[Number(row.dataset.field)];
       const kind = row.querySelector('.kind').value;
+      const showWhen = row.querySelector('.showwhen').value;
       return { ...original, label: row.querySelector('.field-label').value,
         kind, helpText: row.querySelector('.help').value, required: row.querySelector('.required').checked,
         maxLength: Number(row.querySelector('.max-length').value),
-        options: kind === 'select' ? row.querySelector('.choices').value.split(/\r?\n/).filter(value => value !== '') : undefined };
+        options: kind === 'select' ? row.querySelector('.choices').value.split(/\r?\n/).filter(value => value !== '') : undefined,
+        showWhen: showWhen ? { fieldId: showWhen, equals: row.querySelector('.showwhen-value').value } : undefined };
     });
     if (!form.reportValidity()) return;
     if (!fields.length || fields.length > 100) { status.textContent = 'Choose between 1 and 100 fields.';status.className = 'error';status.focus();return; }

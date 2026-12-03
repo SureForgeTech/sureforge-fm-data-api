@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createBlankLayout, layoutDefinitionSchema } from '../src/layout-schema';
-import { intakeDefinitionSchema, intakeLayout, validateIntakeSubmission, type IntakeDefinition } from '../src/intake';
+import { hiddenFieldIds, INTAKE_SCHEMA_VERSION, intakeDefinitionSchema, intakeLayout, validateIntakeSubmission, type IntakeDefinition } from '../src/intake';
 
 function form(overrides: Record<string, unknown> = {}): IntakeDefinition {
   return intakeDefinitionSchema.parse({ schemaVersion: 1, id: 'registration',
@@ -26,7 +26,7 @@ describe('versioned intake contracts', () => {
     expect(definition.fields[0].fmFieldName).toBe(' Name ');
     expect(definition.submitLabel).toBe('Submit');
     expect(definition.fields[0]).toMatchObject({ helpText: '', maxLength: 2000 });
-    for (const extra of [{ schemaVersion: 2 }, { password: 'not-a-real-password' }, { serverUrl: 'https://example.test' }]) {
+    for (const extra of [{ schemaVersion: 3 }, { password: 'not-a-real-password' }, { serverUrl: 'https://example.test' }]) {
       expect(() => form(extra)).toThrow();
     }
   });
@@ -129,5 +129,67 @@ describe('reusing the existing layout renderer', () => {
     for (const kind of ['calculation', 'summary', 'container', 'global'] as const) {
       expect(() => intakeLayout(definition, { ...original, objects: original.objects.map((object) => ({ ...object, kind })) })).toThrow(/writable/);
     }
+  });
+});
+
+describe('conditional questions', () => {
+  const two = (): Array<Record<string, unknown>> => [
+    { id: 'name', fmFieldName: 'Name', label: 'Your name', kind: 'text', required: true },
+    { id: 'note', fmFieldName: 'Note', label: 'A note', kind: 'text', required: true }
+  ];
+  // Rule cases build a CURRENT-version document: a version 1 one carries no rules by design.
+  const withFields = (fields: Array<Record<string, unknown>>): Record<string, unknown> =>
+    form({ fields, schemaVersion: INTAKE_SCHEMA_VERSION }) as unknown as Record<string, unknown>;
+  const parse = (definition: Record<string, unknown>) => intakeDefinitionSchema.parse(definition) as never as Parameters<typeof validateIntakeSubmission>[0];
+
+  it('a version 1 definition loads unchanged and becomes the current version', () => {
+    const v1 = { ...withFields(two()), schemaVersion: 1 };
+    const parsed = intakeDefinitionSchema.parse(v1);
+    expect(parsed.schemaVersion).toBe(INTAKE_SCHEMA_VERSION);
+    expect(parsed.fields.map((field) => field.id)).toEqual(['name', 'note']);
+    expect(parsed.fields.some((field) => field.showWhen !== undefined)).toBe(false);
+  });
+
+  it('a version 1 document carries no rules, whatever it claims', () => {
+    const fields = two().map((field, index) => index === 1 ? { ...field, showWhen: { fieldId: 'name', equals: 'Ada' } } : field);
+    const parsed = intakeDefinitionSchema.parse({ ...form({ fields }), fields, schemaVersion: 1 } as unknown as Record<string, unknown>);
+    expect(parsed.fields[1]!.showWhen).toBeUndefined();
+  });
+
+  it('a visibility rule names another field that is always shown', () => {
+    const fields = two();
+    expect(() => parse(withFields(fields.map((field, index) =>
+      index === 1 ? { ...field, showWhen: { fieldId: 'name', equals: 'Ada' } } : field)))).not.toThrow();
+    expect(() => parse(withFields(fields.map((field, index) =>
+      index === 1 ? { ...field, showWhen: { fieldId: 'note', equals: '' } } : field)))).toThrow();
+    expect(() => parse(withFields(fields.map((field, index) =>
+      index === 1 ? { ...field, showWhen: { fieldId: 'not-here', equals: '' } } : field)))).toThrow();
+    expect(() => parse(withFields([
+      { ...fields[0]!, showWhen: { fieldId: 'note', equals: 'x' } },
+      { ...fields[1]!, showWhen: { fieldId: 'name', equals: 'x' } }
+    ]))).toThrow();
+  });
+
+  it('a hidden field is never required, and an offered value is kept', () => {
+    const fields = two();
+    const definition = parse(withFields(fields.map((field, index) =>
+      index === 1 ? { ...field, required: true, showWhen: { fieldId: 'name', equals: 'Ada' } } : field)));
+    const hidden = validateIntakeSubmission(definition, { name: 'Grace' });
+    expect(hidden.valid).toBe(true);
+    expect(hidden.valid && Object.keys(hidden.fieldData)).not.toContain('Note');
+    const offered = validateIntakeSubmission(definition, { name: 'Grace', note: 'kept' });
+    expect(offered.valid).toBe(true);
+    expect(offered.valid && offered.fieldData.Note).toBe('kept');
+    const shown = validateIntakeSubmission(definition, { name: 'Ada' });
+    expect(shown.valid).toBe(false);
+  });
+
+  it('a hidden field is identified by the answers, not by its presence', () => {
+    const fields = two();
+    const definition = parse(withFields(fields.map((field, index) =>
+      index === 1 ? { ...field, showWhen: { fieldId: 'name', equals: 'Ada' } } : field)));
+    expect(hiddenFieldIds(definition, { name: 'Grace' }).has('note')).toBe(true);
+    expect(hiddenFieldIds(definition, { name: 'Ada' }).size).toBe(0);
+    expect(hiddenFieldIds(definition, {}).has('note')).toBe(true);
   });
 });

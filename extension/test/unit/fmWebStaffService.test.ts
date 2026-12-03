@@ -347,3 +347,40 @@ describe('the staff review service', () => {
     expect(editRecord).not.toHaveBeenCalled();
   });
 });
+
+describe('conditional questions on the staff edit', () => {
+  it('keeps the stored value of a field the answers hide', async () => {
+    const app = eventRegistrationExample();
+    const definition = {
+      ...app.definition,
+      fields: app.definition.fields.map((field) =>
+        field.id === 'notes' ? { ...field, required: true, showWhen: { fieldId: 'name', equals: 'Ada' } } : field)
+    };
+    const editRecord = vi.fn<Target['editRecord']>().mockResolvedValue({ recordId: '11', modId: '4' } as never);
+    const service = new FmWebStaffService({
+      ...app,
+      definition,
+      profile: { id: 'events', name: 'Registration server', authMode: 'direct', serverUrl: 'https://fm.example.invalid', database: ' Events ' },
+      editRecord,
+      listRecords: vi.fn<Target['listRecords']>(),
+      getRecord: vi.fn<Target['getRecord']>(),
+      assertAllowed: vi.fn(async () => undefined),
+      assertEditAllowed: vi.fn(async () => undefined)
+    } as Target);
+
+    // The staff edit carries every field it shows - including one the public form would hide
+    // for these answers. The stored value must survive the save even though the rule hides it.
+    const result = await service.handle({
+      route: 'staffEditRecord',
+      payload: { intakeId: 'event-registration', recordId: '11', modId: '3', values: { name: 'Grace', email: 'g@b.test', session: 'Morning', notes: 'kept' } }
+    });
+
+    expect(result.status).toBe('ok');
+    expect(editRecord).toHaveBeenCalledWith(
+      expect.anything(), expect.anything(), '11',
+      expect.objectContaining({ Notes: 'kept' }),
+      undefined,
+      { modId: '3' }
+    );
+  });
+});

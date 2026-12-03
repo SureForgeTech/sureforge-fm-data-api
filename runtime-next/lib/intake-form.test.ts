@@ -20,7 +20,10 @@ function change(name: string, value: string) {
   act(() => {
     const control = host.querySelector<HTMLInputElement | HTMLSelectElement>(`[aria-label="${name}"]`)!;
     if (control instanceof HTMLSelectElement) { control.value = value;control.dispatchEvent(new Event('change', { bubbles: true })); }
-    else { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(control, value);control.dispatchEvent(new Event('input', { bubbles: true })); }
+    else {
+      const prototype = control instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(prototype, 'value')!.set!.call(control, value);control.dispatchEvent(new Event('input', { bubbles: true }));
+    }
   });
 }
 function fill() { change('Your name', '  Sample Attendee  ');change('Email address', 'sample@example.test');change('Workshop session', 'Morning'); }
@@ -148,5 +151,45 @@ describe('live FileMaker registration browser behavior', () => {
     vi.mocked(fetch).mockResolvedValueOnce(Response.json({ status:'rejected' },{status:422})).mockResolvedValueOnce(Response.json({ status:'accepted',receipt:'fm-real-123' },{status:201}));
     mount('filemaker');fill();await submit();expect(sessionStorage.getItem(storageKey())).toBeNull();await submit();
     const ids = vi.mocked(fetch).mock.calls.map(([,init])=>JSON.parse(String(init?.body)).submissionId);expect(ids[1]).not.toBe(ids[0]);expect(fetch).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('conditional questions', () => {
+  function mountWithRule() {
+    const example = eventRegistrationExample();
+    const definition = {
+      ...example.definition,
+      fields: example.definition.fields.map((field) =>
+        field.id === 'notes' ? { ...field, showWhen: { fieldId: 'name', equals: 'Ada' } } : field)
+    };
+    act(() => root.render(React.createElement(IntakeForm, { ...example, definition, mode: 'sample' })));
+  }
+
+  it('hides a conditional field with the answer and omits it from the submission', async () => {
+    mountWithRule();
+    // Hidden while the controlling answer says so.
+    expect(host.querySelector('[aria-label="Anything we should know?"]')).toBeNull();
+    // The answer shows it again, and what is typed into it travels.
+    change('Your name', 'Ada');
+    expect(host.querySelector('[aria-label="Anything we should know?"]')).not.toBeNull();
+    change('Anything we should know?', 'coming both days');
+    change('Email address', 'sample@example.test');
+    change('Workshop session', 'Morning');
+    await submit();
+    const shown = JSON.parse(String(vi.mocked(fetch).mock.calls.at(-1)![1]!.body)) as { values: Record<string, unknown> };
+    expect(shown.values.notes).toBe('coming both days');
+  });
+
+  it('drops what was typed into a field the answers later hide', async () => {
+    mountWithRule();
+    change('Your name', 'Ada');
+    change('Anything we should know?', 'typed before the change');
+    change('Your name', 'Grace');
+    expect(host.querySelector('[aria-label="Anything we should know?"]')).toBeNull();
+    change('Email address', 'sample@example.test');
+    change('Workshop session', 'Morning');
+    await submit();
+    const body = JSON.parse(String(vi.mocked(fetch).mock.calls.at(-1)![1]!.body)) as { values: Record<string, unknown> };
+    expect(Object.keys(body.values)).not.toContain('notes');
   });
 });

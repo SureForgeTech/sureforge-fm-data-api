@@ -31,6 +31,36 @@ vi.mock('./filemaker-deploy', async (importOriginal) => ({
   createDeployIntakeAdapter: vi.fn(() => ({ createRecord: vi.fn(async () => ({ status: 'accepted' as const, receipt: 'fm-42' })) }))
 }));
 
+describe('conditional questions on the public write', () => {
+  it('drops what the answers hide, however the request was crafted', async () => {
+    // The browser omits hidden fields; a crafted POST must not be able to write one. The staff
+    // edit keeps its values through its own route.
+    const app = eventRegistrationExample();
+    const ruled = {
+      ...app.definition,
+      fields: app.definition.fields.map((field) =>
+        field.id === 'notes' ? { ...field, showWhen: { fieldId: 'name', equals: 'Ada' } } : field)
+    };
+    vi.spyOn(previewIntakes, 'load').mockResolvedValueOnce({ definition: ruled, layout: app.layout });
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+    const body = { submissionId: randomUUID(), values: { name: 'Grace', email: 'g@b.test', session: 'Morning', notes: 'crafted' } };
+
+    // Its own form id: the route caches a service per form, and this case must not hand a
+    // cached one to the cases that follow.
+    const response = await POST(request(body), context('application'));
+
+    expect(response.status).toBe(201);
+    const writes = vi.mocked(createDeployIntakeAdapter).mock.results.at(-1)?.value as { createRecord: ReturnType<typeof vi.fn> };
+    const written = writes.createRecord.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(Object.keys(written)).not.toContain('Notes');
+    vi.unstubAllEnvs();
+  });
+});
+
 describe('deployment intake endpoint', () => {
   it('writes through the deployment adapter when the host configures its own account', async () => {
     vi.unstubAllEnvs();
