@@ -138,6 +138,21 @@ describe('the staff review screens', () => {
     expect(host.textContent).not.toContain('not accepted');
   });
 
+  it('says the list is too large, reading the shape the list route really sends', async () => {
+    // The list route replies with its own result object on a too-large reply: {status:'too-large'}
+    // - not the export's {error} body. The screen must read what arrives.
+    vi.mocked(fetch).mockResolvedValueOnce(json({ status: 'ok' }))
+      .mockResolvedValueOnce(json({ status: 'too-large' }, 502));
+    mount();
+    const password = host.querySelector<HTMLInputElement>('input[type="password"]')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(password, 'pw');
+    password.dispatchEvent(new Event('input', { bubbles: true }));
+    await submitForm();
+
+    expect(host.textContent).toContain('too large to list at once');
+    expect(host.textContent).not.toContain('not available right now');
+  });
+
   it('says the area is not enabled rather than rejecting the password', async () => {
     vi.mocked(fetch).mockResolvedValueOnce(json({ error: 'Staff review is not enabled for this preview.' }, 503));
     mount();

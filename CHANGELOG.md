@@ -42,6 +42,10 @@ PR title prefix matches the highest-tier label added:
 
 ### [FIX]
 
+- The staff list says when the submissions are too large to list, instead of calling them unavailable.
+
+- The CSV export says "too large to transfer at once" when it is, instead of one message covering two different causes.
+
 - The deployment guide names the proxy header that keeps the public Host intact, and a blip while reading the newest page no longer empties the staff list.
 
 ### [INTERNAL]

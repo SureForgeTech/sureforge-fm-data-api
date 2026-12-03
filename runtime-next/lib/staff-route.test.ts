@@ -227,6 +227,15 @@ describe('the staff review endpoint', () => {
     vi.stubEnv('FMWEB_STAFF_SECRET', secret);
   });
 
+  it('says the export is too large and nothing else when the reply crosses the bound', async () => {
+    vi.mocked(staffList).mockResolvedValueOnce({ status: 'too-large' } as never);
+    const response = await GET(new NextRequest('http://127.0.0.1:3000/api/staff/event-registration', {
+      method: 'GET', headers: { host: '127.0.0.1:3000', cookie: `fmweb_preview=${session}; ${staffCookie()}` }
+    }), context());
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({ error: 'The export is too large to transfer at once.' });
+  });
+
   it('says when the export is capped, and refuses an export without staff sign-in', async () => {
     vi.unstubAllEnvs();
     vi.stubEnv('FMWEB_PREVIEW_SESSION', session);

@@ -129,7 +129,7 @@ describe('Build a Portal guided entry', () => {
     const outside = await mkdtemp(path.join(tmpdir(), 'fmweb-outside-'));
     // The link sits at .fmweb itself: mkdir would create the deploy folder OUTSIDE the
     // workspace if the containment check ran second.
-    if (!await link(outside, path.join(workspaceRoot, '.fmweb'))) return;
+    if (!await link(outside, path.join(workspaceRoot, '.fmweb'))) { await rm(outside, { recursive: true, force: true }); return; }
     // The picker answers are queued only once the case will run: a machine without link
     // privileges must not leave answers queued for the cases that follow.
     pick('publish');
@@ -148,7 +148,7 @@ describe('Build a Portal guided entry', () => {
   it('refuses a publishing folder that is a planted link', async () => {
     const outside = await mkdtemp(path.join(tmpdir(), 'fmweb-outside-'));
     mkdirSync(path.join(workspaceRoot, '.fmweb'), { recursive: true });
-    if (!await link(outside, path.join(workspaceRoot, '.fmweb', 'deploy'))) return;
+    if (!await link(outside, path.join(workspaceRoot, '.fmweb', 'deploy'))) { await rm(outside, { recursive: true, force: true }); return; }
     // The picker answers are queued only once the case will run: a machine without link
     // privileges must not leave answers queued for the cases that follow.
     pick('publish');
