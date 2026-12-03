@@ -48,6 +48,11 @@ function staffCookie(header: string | null | undefined): string | undefined {
 const sessions = new Map<string, { expiresAt: number; secret: string }>();
 
 export function issueStaffSession(secret: string, now = Date.now()): string {
+  // A long-lived staff area signs in often; sweeping what expired keeps the map from growing
+  // with every session ever issued.
+  for (const [key, entry] of sessions) {
+    if (entry.expiresAt <= now) sessions.delete(key);
+  }
   const token = randomBytes(32).toString('hex');
   sessions.set(token, { expiresAt: now + SESSION_SECONDS * 1000, secret });
   return token;

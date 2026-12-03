@@ -26,11 +26,11 @@ PR title prefix matches the highest-tier label added:
 
 - A form field can appear only while another field equals a value: the editor sets the rule, the form hides the field and omits it from the submission, and the staff edit keeps what was stored.
 - The staff session cookie is a random server-side token: sign-out revokes it, a restart clears every session, and a leaked cookie carries nothing to guess the password against.
+- The staff session cookie is a random server-side token: sign-out revokes it, a restart clears every session, and a leaked cookie carries nothing to guess the password against. Repeated sign-in guesses are held off for a window.
 - The CSV export carries every submission: it pages over the count the server reports up to a documented ceiling of ten thousand rows, and the file and the screen both say exactly what they carry.
 
 - A deployed staff list shows the newest submissions the way the preview one does.
 
-- The staff sign-in session is a derived token that expires, and repeated sign-in guesses are held off for a window: a deployed staff area no longer carries its password in a cookie, and guessing it is slowed by a hold-off.
 - The one-hour benchmark journey measures the path from connecting to a database to seeing a submission in the staff review: connect, map the form, publish, submit, sign in - with the elapsed time and the choices it takes recorded.
 - The Build a Portal picker can prepare a portal for publishing: a deployment guide and environment contract for one Node.js runtime, and a portal that keeps working with VS Code closed through its own server-side account.
 

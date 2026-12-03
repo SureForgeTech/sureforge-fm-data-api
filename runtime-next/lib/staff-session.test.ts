@@ -47,6 +47,15 @@ describe('the staff session', () => {
     expect(staffSessionAllowed(request(underOld), secret, now)).toBe(false);
   });
 
+  it('sweeps what expired when a new session is issued', () => {
+    const now = Date.now();
+    const stale = issueStaffSession(secret, now - 13 * 3600 * 1000);
+    // The fail-before case: the map grew with every session ever issued, for the life of the
+    // process. Issuing sweeps what is already dead.
+    issueStaffSession(secret, now);
+    expect(staffSessionAllowed(request(valueOf(staffSessionCookie(stale))), secret, now)).toBe(false);
+  });
+
   it('sign-out revokes the token server-side', () => {
     const token = issueStaffSession(secret);
     const cookie = valueOf(staffSessionCookie(token));

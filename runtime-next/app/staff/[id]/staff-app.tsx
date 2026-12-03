@@ -81,8 +81,12 @@ export function StaffApp({ intakeId, title, fields }: { intakeId: string; title:
   };
 
   const signOut = async (): Promise<void> => {
-    await staffCall(intakeId, { action: 'signOut' }).catch(() => undefined);
-    setView({ kind: 'signIn' });
+    const done = await staffCall(intakeId, { action: 'signOut' }).then((response) => response?.ok === true).catch(() => false);
+    // On a shared machine, a sign-out that never reached the server leaves the session alive:
+    // say so instead of pretending.
+    setView(done ? { kind: 'signIn' } : {
+      kind: 'signIn', error: 'Sign-out could not reach the server; close this browser to end the session.'
+    });
   };
 
   const save = async (record: StaffRecordView, values: Record<string, string>): Promise<void> => {

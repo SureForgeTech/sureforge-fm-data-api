@@ -3,7 +3,7 @@
 ## Unreleased
 
 - A form field can appear only while another field equals a value: the editor sets the rule, the form hides the field and omits it from the submission, and the staff edit keeps what was stored.
-
+- The staff session cookie is a random server-side token: sign-out revokes it, a restart clears every session, and a leaked cookie carries nothing to guess the password against. Repeated sign-in guesses are held off for a window.
 - The staff list says when the submissions are too large to list, instead of calling them unavailable.
 
 - The CSV export says "too large to transfer at once" when it is, instead of one message covering two different causes.
@@ -13,7 +13,6 @@
 - The publish step refuses planted links at its folder and its files.
 - A deployed staff list shows the newest submissions the way the preview one does.
 - The deployment guide names the proxy header that keeps the public Host intact, and a blip while reading the newest page no longer empties the staff list.
-- The staff sign-in session is a derived token that expires, and repeated sign-in guesses are held off for a window: a deployed staff area no longer carries its password in a cookie, and guessing it is slowed by a hold-off.
 
 - The one-hour benchmark journey measures the path from connecting to a database to seeing a submission in the staff review: connect, map the form, publish, submit, sign in - with the elapsed time and the choices it takes recorded.
 
