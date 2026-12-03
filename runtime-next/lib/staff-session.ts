@@ -58,6 +58,11 @@ export function issueStaffSession(secret: string, now = Date.now()): string {
   return token;
 }
 
+/** How many sessions the store holds - the tests read this to hold the sweep itself. */
+export function staffSessionCount(): number {
+  return sessions.size;
+}
+
 export function revokeStaffSession(token: string | undefined): void {
   if (token) sessions.delete(token);
 }

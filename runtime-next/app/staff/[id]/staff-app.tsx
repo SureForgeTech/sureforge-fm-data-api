@@ -85,7 +85,7 @@ export function StaffApp({ intakeId, title, fields }: { intakeId: string; title:
     // On a shared machine, a sign-out that never reached the server leaves the session alive:
     // say so instead of pretending.
     setView(done ? { kind: 'signIn' } : {
-      kind: 'signIn', error: 'Sign-out could not reach the server; close this browser to end the session.'
+      kind: 'signIn', error: 'Sign-out could not reach the server; the session may still be open. Sign out again when the connection returns.'
     });
   };
 

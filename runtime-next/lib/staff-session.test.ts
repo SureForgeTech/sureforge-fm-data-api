@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   clearStaffSessionCookie,
+  staffSessionCount,
   clearStaffSignInFailures,
   issueStaffSession,
   recordStaffSignInFailure,
@@ -49,11 +50,16 @@ describe('the staff session', () => {
 
   it('sweeps what expired when a new session is issued', () => {
     const now = Date.now();
-    const stale = issueStaffSession(secret, now - 13 * 3600 * 1000);
+    clearStaffSignInFailures();
+    for (const session of ['stale-1', 'stale-2']) void session;
+    const stale1 = issueStaffSession(secret, now - 13 * 3600 * 1000);
+    const stale2 = issueStaffSession(secret, now - 13 * 3600 * 1000);
+    void [stale1, stale2];
     // The fail-before case: the map grew with every session ever issued, for the life of the
-    // process. Issuing sweeps what is already dead.
+    // process. The count is the observable: issuing sweeps what is already dead.
+    const before = staffSessionCount();
     issueStaffSession(secret, now);
-    expect(staffSessionAllowed(request(valueOf(staffSessionCookie(stale))), secret, now)).toBe(false);
+    expect(staffSessionCount()).toBe(before - 1);
   });
 
   it('sign-out revokes the token server-side', () => {
