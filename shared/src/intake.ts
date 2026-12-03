@@ -10,20 +10,33 @@ export const INTAKE_SCHEMA_VERSION = 3;
  * continues to pin the shape it names.
  */
 function migrateIntake(input: unknown): unknown {
+  const withoutPages = (document: Record<string, unknown>): unknown => {
+    const fields = Array.isArray(document.fields)
+      ? (document.fields as Array<Record<string, unknown>>).map((field) => {
+        const plain: Record<string, unknown> = { ...field };
+        delete plain.pageId;
+        return plain;
+      })
+      : document.fields;
+    const plain: Record<string, unknown> = { ...document, fields };
+    delete plain.pages;
+    return plain;
+  };
   if (input && typeof input === 'object' && !Array.isArray(input)
     && (input as Record<string, unknown>).schemaVersion === 2) {
-    return { ...(input as Record<string, unknown>), schemaVersion: INTAKE_SCHEMA_VERSION };
+    // Version 2 carried no pages either: a page that arrives on one is not part of that contract.
+    return { ...(withoutPages(input as Record<string, unknown>) as Record<string, unknown>),
+      schemaVersion: INTAKE_SCHEMA_VERSION };
   }
   if (input && typeof input === 'object' && !Array.isArray(input)
     && (input as Record<string, unknown>).schemaVersion === 1) {
-    const fields = Array.isArray((input as Record<string, unknown>).fields)
-      ? (input as { fields: Array<Record<string, unknown>> }).fields.map((field) => {
-        const plain: Record<string, unknown> = { ...field };
-        delete plain.showWhen;
-        return plain;
-      })
-      : (input as Record<string, unknown>).fields;
-    return { ...(input as Record<string, unknown>), fields, schemaVersion: INTAKE_SCHEMA_VERSION };
+    const dropped = withoutPages(input as Record<string, unknown>) as { fields: Array<Record<string, unknown>> };
+    const fields = dropped.fields.map((field) => {
+      const plain: Record<string, unknown> = { ...field };
+      delete plain.showWhen;
+      return plain;
+    });
+    return { ...dropped, fields, schemaVersion: INTAKE_SCHEMA_VERSION };
   }
   return input;
 }
@@ -220,8 +233,9 @@ export function validateIntakeSubmission(definition: IntakeDefinition, input: un
 }
 
 /**
- * The same check for one page: the answers to other pages are ignored, so the form can move
- * forward one page at a time while keeping every answer it has.
+ * The same check for one page: the answers to other pages are not checked here - so the form can
+ * move forward one page at a time while keeping every answer it has - but they are counted when
+ * deciding what the rules hide, exactly as the final submission counts them.
  */
 export function validateIntakePage(definition: IntakeDefinition, input: unknown, pageId: string): IntakeValidationResult {
   const form = intakeDefinitionSchema.parse(definition);

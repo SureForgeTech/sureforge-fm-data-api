@@ -4,6 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IntakeForm } from '../app/intake/[id]/intake-form';
+import { intakePageLayout } from '@fmweb/shared';
 import { eventRegistrationExample } from './registration-example';
 
 let host: HTMLDivElement;let root: Root;
@@ -280,5 +281,42 @@ describe('a form split into pages', () => {
     Object.defineProperty(window, 'innerWidth', { value: 375, configurable: true });
     act(() => window.dispatchEvent(new Event('resize')));
     expect((host.querySelector('[data-mode="runtime"]') as HTMLElement).style.width).toBe('327px');
+  });
+});
+
+describe('what the review found in the paged form', () => {
+  it('sizes the page card to the page, not to the whole form', () => {
+    // The fail-before case: every page was as tall as the whole form, leaving the empty half of
+    // the card below the fields. The card is exactly the page's own canvas.
+    const example = eventRegistrationExample();
+    const saved = JSON.parse(JSON.stringify(example.definition)) as Record<string, unknown>;
+    saved.schemaVersion = 3;
+    saved.fields = (saved.fields as Array<Record<string, unknown>>).map((field, index) =>
+      ({ ...field, pageId: index < 2 ? 'page-1' : 'page-2' }));
+    saved.pages = [{ id: 'page-1', title: 'About you' }, { id: 'page-2', title: 'Your details' }];
+    act(() => root.render(React.createElement(IntakeForm, { definition: saved as never, layout: example.layout })));
+    const rendered = parseFloat((host.querySelector('[data-mode="runtime"]') as HTMLElement).style.height);
+    const pageOne = intakePageLayout(saved as never, example.layout, 'page-1');
+    expect(rendered).toBe(pageOne.canvas.height);
+    expect(rendered).toBeLessThan(example.layout.canvas.height);
+  });
+
+  it('takes the reader to the field an error names and puts the cursor in it', async () => {
+    // The fail-before case: the link moved to the right page but left the focus on the heading.
+    mountTwo(undefined, (saved) => {
+      saved.fields = (saved.fields as Array<Record<string, unknown>>).map((field) =>
+        field.id === 'name' ? { ...field, showWhen: { fieldId: 'session', equals: 'Morning' }, required: true } : field);
+    });
+    change('Email address', 'sample@example.test');
+    await submit();
+    expect(host.textContent).toContain('Page 2 of 2');
+    // The controlling answer arrives on the second page: the ruled field is shown - and required.
+    change('Workshop session', 'Morning');
+    click('Register with sample data');
+    await act(async () => { await Promise.resolve(); });
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('This field is required.');
+    act(() => (host.querySelector('[role="alert"] button') as HTMLButtonElement).click());
+    expect(host.textContent).toContain('Page 1 of 2');
+    expect(document.activeElement).toBe(host.querySelector('[aria-label="Your name"]'));
   });
 });

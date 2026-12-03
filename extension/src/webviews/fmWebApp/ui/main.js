@@ -55,8 +55,10 @@
       + '<button type="button" data-page-remove>Remove page (fields move to the page before)</button></div>';
     pagesHost.appendChild(block);
     syncPageSelects();
-    // Every page needs a field of its own, so a new page starts with the form's last one.
-    const rows = Array.from(document.querySelectorAll('.app-field'));
+    // Every page needs a field of its own, so a new page starts with the form's last
+    // included one - an unchecked field would leave the page empty and the save refused.
+    const rows = Array.from(document.querySelectorAll('.app-field'))
+      .filter(row => row.querySelector('.include').checked);
     if (rows.length) rows[rows.length - 1].querySelector('.pageof').value = id;
     markDirty();
   }

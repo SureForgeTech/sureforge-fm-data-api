@@ -9,7 +9,7 @@ export function IntakeForm({ definition, layout, mode = 'sample' }: { definition
   const pages = React.useMemo(() => intakePages(definition), [definition]);
   const page = pages[Math.min(pageIndex, pages.length - 1)]!;
   const paged = pages.length > 1;
-  const [pendingFocus, setPendingFocus] = React.useState<string | undefined>(undefined);
+  const pendingFocus = React.useRef<string | undefined>(undefined);
   const heading = React.useRef<HTMLHeadingElement>(null);
   const pageChanged = React.useRef(false);
   const [errors, setErrors] = React.useState<IntakeValidationError[]>([]);
@@ -60,14 +60,16 @@ export function IntakeForm({ definition, layout, mode = 'sample' }: { definition
     } catch { setErrors([{ code: 'shape', message: 'Enable session storage before starting another submission.' }]); }
   }
   React.useEffect(() => { if (errors.length) summary.current?.focus(); }, [errors]);
-  React.useEffect(() => { if (pendingFocus !== undefined) { setPendingFocus(undefined);focusField(pendingFocus); } }, [pendingFocus]);
-  // Keyboard continuity: arriving on a page puts the reader at its heading, but the form does not
-  // grab focus on first paint.
+  // Keyboard continuity: arriving on a page puts the reader at its heading, or at the field an
+  // error named. The form does not grab focus on first paint.
   React.useEffect(() => {
+    if (pendingFocus.current !== undefined) {
+      const target = pendingFocus.current;pendingFocus.current = undefined;focusField(target);return;
+    }
     if (!paged) return;
     if (!pageChanged.current) { pageChanged.current = true; return; }
     heading.current?.focus();
-  }, [pageIndex, paged]);
+  }, [pageIndex]);
   React.useEffect(() => {
     const host = canvasHost.current;
     const measure = (): void => setWidth(Math.max(1, Math.min(layout.canvas.width,
@@ -91,11 +93,9 @@ export function IntakeForm({ definition, layout, mode = 'sample' }: { definition
   };
 
   function validateCurrentPage(): IntakeValidationError[] {
-    const hidden = hiddenFieldIds(definition, values);
-    const onPage = new Set(page.fields.map((field) => field.id));
-    const pageValues = Object.fromEntries(Object.entries(values)
-      .filter(([id]) => onPage.has(id) && !hidden.has(id)));
-    const checked = validateIntakePage(definition, pageValues, page.id);
+    // Every answer is in view when the rules decide what is hidden - exactly as at the final
+    // submission - while only this page's fields are checked.
+    const checked = validateIntakePage(definition, values, page.id);
     return checked.valid ? [] : checked.errors;
   }
 
@@ -158,7 +158,7 @@ export function IntakeForm({ definition, layout, mode = 'sample' }: { definition
   function focusError(fieldId: string): void {
     const field = definition.fields.find((item) => item.id === fieldId);
     const onPage = pages.findIndex((candidate) => candidate.fields.some((item) => item.id === field?.id));
-    if (onPage >= 0 && onPage !== pageIndex) { setPendingFocus(fieldId);setPageIndex(onPage); }
+    if (onPage >= 0 && onPage !== pageIndex) { pendingFocus.current = fieldId;setPageIndex(onPage); }
     else focusField(fieldId);
   }
 
@@ -173,7 +173,7 @@ export function IntakeForm({ definition, layout, mode = 'sample' }: { definition
         </button> : error.message}
       </li>)}</ul>
     </div> : null}
-    {paged ? <h2 tabIndex={-1} ref={heading}>{page.title || `Page ${pageIndex + 1}`}</h2> : null}
+    {paged || page.title ? <h2 tabIndex={-1} ref={heading}>{page.title || `Page ${pageIndex + 1}`}</h2> : null}
     {paged ? <p aria-live="polite">Page {pageIndex + 1} of {pages.length}{page.description ? ` — ${page.description}` : ''}</p> : null}
     <form noValidate onSubmit={submit} aria-busy={status === 'submitting'}>
       <fieldset disabled={locked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
@@ -182,7 +182,7 @@ export function IntakeForm({ definition, layout, mode = 'sample' }: { definition
           {/* Hidden fields leave their place on the canvas empty: the layout is positioned, and
               a rule is a visibility rule, not a reflow. */}
           <LayoutContainer layout={visibleLayout} mode="runtime" runtimeData={{ creating: true, editing: !locked,
-            viewport: { width, height: layout.canvas.height },
+            viewport: { width, height: pageLayout.canvas.height },
             fieldErrors: Object.fromEntries(errors.flatMap((error) => {
               const field = definition.fields.find((item) => item.id === error.fieldId);
               return field ? [[field.fmFieldName, error.message]] : [];

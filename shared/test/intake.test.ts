@@ -244,6 +244,12 @@ describe('pages: a form is one page until it is given more', () => {
       { pages: [{ id: 'page-1' }, { id: 'page-2' }], fields: fields.map((field) => ({ ...field, pageId: 'page-1' })) },
       { pages: [{ id: 'page-1' }, { id: 'page-2' }], fields: fields.map((field, index) => ({ ...field, pageId: index ? 'page-3' : 'page-1' })) },
       { pages: [{ id: 'page-1' }, { id: 'page-2' }], fields: fields.map((field, index) => ({ ...field, ...(index ? {} : { pageId: undefined }) })) },
+      // The rule stands on its own: every page keeps its field here, so only the missing name
+      // can refuse this one.
+      { pages: [{ id: 'page-1' }, { id: 'page-2' }],
+        fields: [{ id: 'name', fmFieldName: ' Name ', label: 'Your name', kind: 'text', pageId: 'page-1' },
+          { id: 'email', fmFieldName: ' Email ', label: 'Email', kind: 'email', pageId: 'page-2' },
+          { id: 'note', fmFieldName: ' Note ', label: 'Note', kind: 'text' }] },
       { pages: undefined, fields: fields.map((field) => ({ ...field, pageId: 'page-1' })) }
     ]) {
       expect(() => twoPage(overrides), JSON.stringify(overrides)).toThrow();
@@ -287,5 +293,41 @@ describe('pages: a form is one page until it is given more', () => {
     const single = form();
     expect(intakePageLayout(single, intakeLayout(single, source(single)), 'page-1'))
       .toEqual(intakeLayout(single, source(single)));
+  });
+});
+
+describe('what the review found in pages', () => {
+  const base = { id: 'registration', layoutId: '11111111-1111-4111-8111-111111111111',
+    environmentId: 'development', title: 'Event registration' };
+
+  it('drops pages that arrive on a version that never had them', () => {
+    // The fail-before case: a crafted version 2 document used to open as a multi-page form even
+    // though its version says "no pages" - the version pins the shape it names.
+    for (const schemaVersion of [1, 2]) {
+      const parsed = intakeDefinitionSchema.parse({ ...base, schemaVersion,
+        pages: [{ id: 'page-1' }, { id: 'page-2' }],
+        fields: [{ id: 'name', fmFieldName: ' Name ', label: 'Your name', kind: 'text', pageId: 'page-1' },
+          { id: 'email', fmFieldName: ' Email ', label: 'Email', kind: 'email', pageId: 'page-2' }] });
+      expect(intakePages(parsed).map((page) => page.id)).toEqual(['page-1']);
+      expect(parsed.fields.map((field) => field.pageId)).toEqual([undefined, undefined]);
+    }
+  });
+
+  it('counts the answers to other pages when the rules decide what is hidden', () => {
+    // The fail-before case: a required field ruled by an answer on another page was not demanded
+    // at the page gate, because the gate saw only the page's own answers.
+    const definition = intakeDefinitionSchema.parse({ ...base, schemaVersion: 3,
+      pages: [{ id: 'page-1' }, { id: 'page-2' }],
+      fields: [
+        { id: 'name', fmFieldName: ' Name ', label: 'Your name', kind: 'text', required: true, pageId: 'page-1',
+          showWhen: { fieldId: 'session', equals: 'Morning' } },
+        { id: 'session', fmFieldName: ' Session ', label: 'Session', kind: 'text', pageId: 'page-2' }
+      ] });
+    // With the controlling answer given on the other page, the field is shown - and required.
+    const gate = validateIntakePage(definition, { session: 'Morning' }, 'page-1');
+    expect(gate).toMatchObject({ valid: false });
+    expect(gate.valid === false && gate.errors.map((error) => error.fieldId)).toEqual(['name']);
+    // And when the rule hides it, it is not demanded - same as the final submission.
+    expect(validateIntakePage(definition, { session: 'Afternoon' }, 'page-1')).toMatchObject({ valid: true });
   });
 });

@@ -260,3 +260,47 @@ describe('pages in the form editor', () => {
     expect(save.mock.calls[0]![0].fields.map((field) => field.id)).toEqual(['email', 'name', 'session', 'notes']);
   });
 });
+
+describe('what the review found in the page editor', () => {
+  const paged = (): IntakeDefinition => {
+    const app = eventRegistrationExample();
+    const saved = JSON.parse(JSON.stringify(app.definition)) as Record<string, unknown>;
+    saved.schemaVersion = 3;
+    saved.fields = (saved.fields as Array<Record<string, unknown>>).map((field, index) =>
+      ({ ...field, pageId: index < 2 ? 'page-1' : 'page-2' }));
+    saved.pages = [{ id: 'page-1', title: 'About you', description: '' }, { id: 'page-2', title: 'Your details', description: '' }];
+    return saved as unknown as IntakeDefinition;
+  };
+
+  it('never moves a field past another page, and swaps within its own', async () => {
+    // The fail-before case: the earlier pin never reached a boundary, so a move that interleaved
+    // the pages - and the CSV columns - passed everything.
+    const { webview, save } = fixture(paged());
+    const { document } = browser(webview.html);
+    let rows = document.querySelectorAll('.app-field');
+    // session (page 2) moves up past email (page 1): nothing may swap.
+    (rows[2]!.querySelector('[data-move="up"]') as DomElement).click();
+    rows = document.querySelectorAll('.app-field');
+    expect(Array.from(rows).map((row) => (row.querySelector('.field-label') as DomElement).value))
+      .toEqual(['Your name', 'Email address', 'Workshop session', 'Anything we should know?']);
+    // Within page 2, notes swaps with session.
+    (rows[3]!.querySelector('[data-move="up"]') as DomElement).click();
+    (document.getElementById('save') as DomElement).click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(save.mock.calls[0]![0].fields.map((field) => field.id)).toEqual(['name', 'email', 'notes', 'session']);
+  });
+
+  it('takes an included field for a new page, not an unchecked one', async () => {
+    // The fail-before case: the new page took the last row whatever its state, so an unchecked
+    // field left the page empty and the save refused with a message that named no page.
+    const { webview, save } = fixture();const { document } = browser(webview.html);
+    const rows = document.querySelectorAll('.app-field');
+    (rows[3]!.querySelector('.include') as DomElement).checked = false;
+    (document.querySelector('[data-page-add]') as DomElement).click();
+    (document.getElementById('save') as DomElement).click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    const definition = save.mock.calls[0]![0];
+    expect(definition.fields.map((field) => [field.id, field.pageId]))
+      .toEqual([['name', 'page-1'], ['email', 'page-1'], ['session', 'page-2']]);
+  });
+});
