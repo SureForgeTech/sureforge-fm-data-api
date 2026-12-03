@@ -83,14 +83,32 @@ export function IntakeForm({ definition, layout, mode = 'sample' }: { definition
     return () => { observer?.disconnect(); window.removeEventListener('resize', measure); };
   }, [layout.canvas.width]);
 
+  const [uploads, setUploads] = React.useState<Record<string, string | undefined>>({});
+  const upload = async (field: { id: string; label: string; required?: boolean }, file: File | undefined): Promise<void> => {
+    if (!file) return;
+    const body = new FormData();
+    body.append('field', field.id);
+    body.append('file', file);
+    const response = await fetch(`/api/intake/${definition.id}/upload`, { method: 'POST', body, cache: 'no-store' })
+      .catch(() => undefined);
+    const outcome = response?.ok ? await response.json().catch(() => undefined) as { token?: string } | undefined : undefined;
+    if (!outcome?.token) {
+      setErrors([{ code: 'value', message: `“${field.label}” could not be accepted. ${(await response?.json().catch(() => undefined) as { error?: string } | undefined)?.error ?? 'Try a different file.'}` }]);
+      return;
+    }
+    setUploads((current) => ({ ...current, [field.id]: file.name }));
+    setValues((current) => ({ ...current, [field.id]: outcome.token! }));
+  };
+
   const hiddenNow = hiddenFieldIds(definition, values);
+  const fileFields = page.fields.filter((field) => field.kind === 'file' && !hiddenNow.has(field.id));
   const pageLayout = intakePageLayout(definition, layout, page.id);
   const visibleLayout = {
     ...pageLayout,
     objects: pageLayout.objects.filter((object) => {
       const name = (object as { fmFieldName?: string }).fmFieldName;
       const field = definition.fields.find((item) => item.fmFieldName === name);
-      return !field || !hiddenNow.has(field.id);
+      return !field || (field.kind !== 'file' && !hiddenNow.has(field.id));
     })
   };
 
@@ -204,6 +222,12 @@ export function IntakeForm({ definition, layout, mode = 'sample' }: { definition
           }} />
         </div>
       </fieldset>
+      {fileFields.map((field) => <p key={field.id}>
+        <label>{field.label}{field.required ? ' *' : ''}
+          <input type="file" onChange={(event) => void upload(field, event.target.files?.[0])} />
+        </label>
+        {uploads[field.id] ? <span role="status"> {uploads[field.id]} is ready to submit.</span> : null}
+      </p>)}
       <div className="form-actions">
         {paged && pageIndex > 0 ? <button type="button" disabled={locked} onClick={() => { setErrors([]);setPageIndex((current) => Math.max(0, current - 1)); }}>Back</button> : null}
         <button type="submit" disabled={locked}>{status === 'submitting' ? 'Submitting…'

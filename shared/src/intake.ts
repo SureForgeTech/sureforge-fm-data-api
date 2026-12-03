@@ -3,7 +3,7 @@ import { FIELD_LAYOUT } from './field-standards';
 import { migrateLayoutDefinition, layoutDefinitionSchema, type LayoutDefinition } from './layout-schema';
 import { layoutFieldKind, numericText, runtimeFieldKind } from './record-edit';
 
-export const INTAKE_SCHEMA_VERSION = 5;
+export const INTAKE_SCHEMA_VERSION = 6;
 /**
  * Versions 1 and 2 carried no pages: a form from either opens unchanged as one page. Version 1
  * also carried no visibility rules, so a rule that arrives on one is dropped, and the version
@@ -32,6 +32,20 @@ function migrateIntake(input: unknown): unknown {
     delete plain.confirmation;
     return plain;
   };
+  if (input && typeof input === 'object' && !Array.isArray(input)
+    && (input as Record<string, unknown>).schemaVersion === 5) {
+    // Version 5 carried no file field: one that arrives on it is not part of that contract.
+    const fields = Array.isArray((input as Record<string, unknown>).fields)
+      ? (input as { fields: Array<Record<string, unknown>> }).fields.map((field) => {
+        const plain: Record<string, unknown> = { ...field };
+        if (plain.kind === 'file') plain.kind = 'text';
+        delete plain.maxBytes;
+        delete plain.accept;
+        return plain;
+      })
+      : (input as Record<string, unknown>).fields;
+    return { ...(input as Record<string, unknown>), fields, schemaVersion: INTAKE_SCHEMA_VERSION };
+  }
   if (input && typeof input === 'object' && !Array.isArray(input)
     && (input as Record<string, unknown>).schemaVersion === 4) {
     // Version 4 carried no confirmation: one that arrives on it is not part of that contract.
@@ -67,7 +81,7 @@ const intakeFieldSchema = z.strictObject({
   id: inputId,
   fmFieldName: z.string().min(1).max(1024),
   label: z.string().min(1).max(200),
-  kind: z.enum(['text', 'email', 'number', 'date', 'textarea', 'select']),
+  kind: z.enum(['text', 'email', 'number', 'date', 'textarea', 'select', 'file']),
   required: z.boolean().default(false),
   helpText: z.string().max(1000).default(''),
   maxLength: z.number().int().min(1).max(10000).default(2000),
@@ -81,13 +95,22 @@ const intakeFieldSchema = z.strictObject({
     equals: z.string().max(200).default('')
   }).optional(),
   /** The page this field is on. Absent when the form has no pages: the form is one page. */
-  pageId: inputId.optional()
+  pageId: inputId.optional(),
+  /** A file field's bounds, set by the developer and enforced on the server. */
+  maxBytes: z.number().int().min(1).max(10 * 1024 * 1024).optional(),
+  accept: z.array(z.string().min(1).max(32)).max(20).optional()
 }).superRefine((field, context) => {
   if (field.kind === 'select' && !field.options) {
     context.addIssue({ code: 'custom', path: ['options'], message: 'A selection needs allowed options.' });
   }
   if (field.options && (field.kind !== 'select' || new Set(field.options).size !== field.options.length)) {
     context.addIssue({ code: 'custom', path: ['options'], message: 'Only selections have options, and each option must be unique.' });
+  }
+  if (field.kind === 'file' && field.options) {
+    context.addIssue({ code: 'custom', path: ['options'], message: 'A file field has no choices.' });
+  }
+  if (field.kind !== 'file' && (field.maxBytes !== undefined || field.accept !== undefined)) {
+    context.addIssue({ code: 'custom', path: ['maxBytes'], message: 'Only a file field carries size and type bounds.' });
   }
 });
 
@@ -195,8 +218,13 @@ export const intakeDefinitionSchema = z.preprocess(migrateIntake, z.strictObject
     if (!view) continue;
     const path = `views.${name}` as const;
     view.fields.forEach((fieldId, index) => {
-      if (!definition.fields.some((field) => field.id === fieldId)) {
+      const named = definition.fields.find((field) => field.id === fieldId);
+      if (!named) {
         context.addIssue({ code: 'custom', path: [path, 'fields', index], message: 'A record view may show only fields of this form.' });
+      } else if (named.kind === 'file') {
+        // A file is never on a public page: the view may not show it, whatever is ticked.
+        // Staff reach it through the staff area alone.
+        context.addIssue({ code: 'custom', path: [path, 'fields', index], message: 'A file field cannot be shown on a record page.' });
       }
       if (view.fields.indexOf(fieldId) !== index) {
         context.addIssue({ code: 'custom', path: [path, 'fields', index], message: 'Each field may be shown once.' });

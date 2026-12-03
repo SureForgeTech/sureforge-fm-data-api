@@ -104,15 +104,17 @@ async function send(
   timeoutMs: number
 ): Promise<Response> {
   const token = await openSession(config, fetchFn, timeoutMs);
+  // A file upload carries its own multipart framing: it travels as itself, never through JSON.
+  const form = body instanceof FormData;
   return fetchFn(`${config.endpoint}${path}`, {
     method,
     cache: 'no-store',
     redirect: 'error',
     headers: {
-      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      ...(body === undefined || form ? {} : { 'Content-Type': 'application/json' }),
       Authorization: `Bearer ${token}`
     },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    ...(body === undefined ? {} : { body: form ? body : JSON.stringify(body) }),
     signal: AbortSignal.timeout(timeoutMs)
   });
 }
@@ -229,6 +231,22 @@ export async function dataApiGetRecord(config: DataApiConfig, layout: string, re
     `/databases/${encodeURIComponent(config.database)}/layouts/${encodeURIComponent(layout)}/records/${encodeURIComponent(recordId)}`,
     undefined, fetchFn, timeoutMs);
   return oneRecord(response);
+}
+
+/**
+ * Put one file into a container field. The bytes travel here, through the deployment's own
+ * account - never through the browser and never through a public page.
+ */
+export async function dataApiUploadContainer(config: DataApiConfig, layout: string, recordId: string, fieldName: string,
+  file: { name: string; type: string; bytes: Buffer }, fetchFn: Fetch = fetch, timeoutMs = 60000): Promise<boolean> {
+  const form = new FormData();
+  form.append('upload', new Blob([new Uint8Array(file.bytes)], { type: file.type || 'application/octet-stream' }), file.name);
+  const response = await sendWithRetry(config, 'POST',
+    `/databases/${encodeURIComponent(config.database)}/layouts/${encodeURIComponent(layout)}/records/${encodeURIComponent(recordId)}/containers/${encodeURIComponent(fieldName)}`,
+    form, fetchFn, timeoutMs).catch(() => undefined);
+  if (!response?.ok) return false;
+  const payload = await response.json().catch(() => undefined) as { messages?: Array<{ code?: string }> } | undefined;
+  return payload?.messages?.[0]?.code === '0';
 }
 
 export async function dataApiEditRecord(config: DataApiConfig, layout: string, recordId: string,

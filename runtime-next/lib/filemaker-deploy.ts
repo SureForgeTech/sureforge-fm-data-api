@@ -1,13 +1,7 @@
 // fmweb-managed: runtime template v21. Preview session security; keep this file identical to the shipped template.
 // Server only: never import this module from a client component.
 import type { IntakeAdapter } from './intake-submission';
-import {
-  dataApiCreateRecord,
-  dataApiEditRecord,
-  dataApiGetRecord,
-  dataApiListRecords,
-  type DataApiConfig
-} from './filemaker-data-api';
+import { dataApiCreateRecord, dataApiEditRecord, dataApiGetRecord, dataApiListRecords, dataApiUploadContainer, type DataApiConfig } from './filemaker-data-api';
 
 export interface DeployField {
   fmFieldName: string;
@@ -127,6 +121,23 @@ export async function deployStaffGet(
   } catch {
     return { status: 'uncertain' };
   }
+}
+
+/**
+ * Attach staged files to a record that was just created: the record first, the files after.
+ * The receipt is this module's own `fm-<recordId>` - the format is read where it is written.
+ */
+export async function deployIntakeFiles(config: DataApiConfig, layout: string, receipt: string,
+  files: ReadonlyArray<{ fieldName: string; name: string; type: string; bytes: Buffer }>,
+  fetchFn?: typeof fetch): Promise<boolean> {
+  const recordId = receipt.startsWith('fm-') ? receipt.slice(3) : '';
+  if (!recordId) return false;
+  let all = true;
+  for (const file of files) {
+    const sent = await dataApiUploadContainer(config, layout, recordId, file.fieldName, file, fetchFn).catch(() => false);
+    if (!sent) all = false;
+  }
+  return all;
 }
 
 export async function deployStaffEdit(

@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest';
+import { intakeDefinitionSchema, INTAKE_SCHEMA_VERSION } from '@fmweb/shared';
+import { stageUpload, takeStaged } from './file-upload';
+
+const definition = intakeDefinitionSchema.parse({
+  schemaVersion: INTAKE_SCHEMA_VERSION, id: 'application', layoutId: '11111111-1111-4111-8111-111111111111',
+  environmentId: 'development', title: 'Application',
+  fields: [
+    { id: 'name', fmFieldName: ' Full Name ', label: 'Your name', kind: 'text' },
+    { id: 'cv', fmFieldName: 'CV', label: 'Your CV', kind: 'file', maxBytes: 1024, accept: ['.pdf', 'image/*'] },
+    { id: 'views', fmFieldName: ' Bio ', label: 'Bio', kind: 'textarea' }
+  ],
+  views: { list: { fields: ['name'] } }
+});
+const file = (over: Record<string, unknown> = {}) => ({
+  name: 'cv.pdf', type: 'application/pdf', bytes: Buffer.from('hello'), ...over
+});
+
+describe('a file the form accepts', () => {
+  it('refuses what is larger or the wrong type - the developer set the bounds', () => {
+    // The acceptance case: oversized and wrong-type files are refused on the server.
+    expect(stageUpload(definition, 'cv', file({ bytes: Buffer.alloc(1025) }))).toMatchObject({ status: 'refused', reason: 'too-large' });
+    expect(stageUpload(definition, 'cv', file({ name: 'cv.exe', type: 'application/x-msdownload' })))
+      .toMatchObject({ status: 'refused', reason: 'wrong-type' });
+    // A declared type that lies does not widen the door: the name's extension must fit too.
+    expect(stageUpload(definition, 'cv', file({ name: 'cv.exe', type: 'application/pdf' })))
+      .toMatchObject({ status: 'refused', reason: 'wrong-type' });
+    // An image is allowed by the developer's type list; a field that is not a file never takes one.
+    expect(stageUpload(definition, 'cv', file({ name: 'photo.png', type: 'image/png', bytes: Buffer.from('x') })))
+      .toMatchObject({ status: 'ok' });
+    expect(stageUpload(definition, 'name', file())).toMatchObject({ status: 'refused', reason: 'no-field' });
+    // A name that could escape its place is refused before anything is stored.
+    expect(stageUpload(definition, 'cv', file({ name: '../evil.pdf' }))).toMatchObject({ status: 'refused', reason: 'shaped' });
+    expect(stageUpload(definition, 'cv', file({ name: 'a\r\nb.pdf' }))).toMatchObject({ status: 'refused', reason: 'shaped' });
+  });
+
+  it('is staged once for one field and never served from here', () => {
+    // The token is what the submission carries; the bytes leave only through the write path.
+    const outcome = stageUpload(definition, 'cv', file());
+    expect(outcome.status).toBe('ok');
+    if (outcome.status !== 'ok') return;
+    // The token is unguessable and the file is consumed once, by the field it was staged for.
+    expect(outcome.token).toMatch(/^[0-9a-f]{48}$/);
+    expect(takeStaged(outcome.token, 'cv')?.name).toBe('cv.pdf');
+    expect(takeStaged(outcome.token, 'cv')).toBeUndefined();
+    // A token for one field never opens another's file.
+    const again = stageUpload(definition, 'cv', file());
+    if (again.status === 'ok') expect(takeStaged(again.token, 'name')).toBeUndefined();
+  });
+
+  it('keeps the file off the public record pages by the contract itself', () => {
+    // The acceptance case: uploaded files are never publicly readable. The contract refuses a
+    // file field in a record view, so no allowlist can ever name one.
+    expect(() => intakeDefinitionSchema.parse({
+      ...definition, views: { list: { fields: ['cv'] } }
+    })).toThrow(/cannot be shown on a record page/);
+  });
+});
+
+describe('the file reaches its container field', () => {
+  it('travels to the record the write created, through the deployment account', async () => {
+    // The bytes leave through the server's own account, after the record stands - never
+    // through the browser and never on a public page.
+    const { deployIntakeFiles } = await import('./filemaker-deploy');
+    const seen: Array<{ url: string; body?: unknown }> = [];
+    const fetchFn = (async (url: string | URL | Request, init?: RequestInit) => {
+      seen.push({ url: String(url), ...(init?.body ? { body: init.body } : {}) });
+      if (String(url).endsWith('/sessions')) {
+        return new Response(JSON.stringify({ response: { token: 'sess' }, messages: [{ code: '0', message: 'OK' }] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ messages: [{ code: '0', message: 'OK' }] }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const ok = await deployIntakeFiles({ endpoint: 'https://fm.example.invalid/fmi/data/vLatest', database: 'App', username: 'u', password: 'p' },
+      'Applications', 'fm-1001', [{ fieldName: 'CV', name: 'cv.pdf', type: 'application/pdf', bytes: Buffer.from('hello') }], fetchFn);
+    expect(ok).toBe(true);
+    const upload = seen.find((call) => call.url.includes('/containers/CV'));
+    expect(upload?.url).toContain('/records/1001/containers/CV');
+    const part = (upload?.body as FormData).get('upload') as File;
+    expect(part.name).toBe('cv.pdf');
+    expect(await part.text()).toContain('hello');
+    // The receipt this module writes is the only thing that names the record.
+    expect(await deployIntakeFiles({ endpoint: 'https://fm.example.invalid/fmi/data/vLatest', database: 'App', username: 'u', password: 'p' },
+      'Applications', 'not-our-receipt', [], fetchFn)).toBe(false);
+  });
+});

@@ -102,6 +102,8 @@
       return { ...original, label: row.querySelector('.field-label').value,
         kind, helpText: row.querySelector('.help').value, required: row.querySelector('.required').checked,
         maxLength: Number(row.querySelector('.max-length').value),
+        maxBytes: kind === 'file' ? Math.min(10485760, Math.max(1, Number(row.querySelector('.max-bytes').value) || 2097152)) : undefined,
+        accept: kind === 'file' ? row.querySelector('.accept').value.split(',').map((value) => value.trim()).filter(Boolean) : undefined,
         options: kind === 'select' ? row.querySelector('.choices').value.split(/\r?\n/).filter(value => value !== '') : undefined,
         showWhen: showWhen ? { fieldId: showWhen, equals: row.querySelector('.showwhen-value').value } : undefined,
         pageId: emitPages ? row.querySelector('.pageof').value : undefined };
