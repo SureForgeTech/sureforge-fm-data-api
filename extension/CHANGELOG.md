@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A form field can appear only while another field equals a value: the editor sets the rule, the form hides the field and omits it from the submission, and the staff edit keeps what was stored.
+
 - The CSV export carries every submission: it pages over the count the server reports up to a documented ceiling of ten thousand rows, and the file and the screen both say exactly what they carry.
 
 - The publish step refuses planted links at its folder and its files.

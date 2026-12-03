@@ -3,7 +3,15 @@ import { FIELD_LAYOUT } from './field-standards';
 import { migrateLayoutDefinition, layoutDefinitionSchema, type LayoutDefinition } from './layout-schema';
 import { layoutFieldKind, numericText, runtimeFieldKind } from './record-edit';
 
-export const INTAKE_SCHEMA_VERSION = 1;
+export const INTAKE_SCHEMA_VERSION = 2;
+/** Version 1 carried no visibility rules; upgrading is the identity apart from the number. */
+function migrateIntakeV1(input: unknown): unknown {
+  if (input && typeof input === 'object' && !Array.isArray(input)
+    && (input as Record<string, unknown>).schemaVersion === 1) {
+    return { ...(input as Record<string, unknown>), schemaVersion: INTAKE_SCHEMA_VERSION };
+  }
+  return input;
+}
 const inputId = z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/);
 const email = z.email();
 const intakeFieldSchema = z.strictObject({
@@ -14,7 +22,12 @@ const intakeFieldSchema = z.strictObject({
   required: z.boolean().default(false),
   helpText: z.string().max(1000).default(''),
   maxLength: z.number().int().min(1).max(10000).default(2000),
-  options: z.array(z.string().min(1).max(200)).min(1).max(100).optional()
+  options: z.array(z.string().min(1).max(200)).min(1).max(100).optional(),
+  /** Show this field only while another field equals a value - one dependency level, no cycles. */
+  showWhen: z.strictObject({
+    fieldId: inputId,
+    equals: z.string().max(200).default('')
+  }).optional()
 }).superRefine((field, context) => {
   if (field.kind === 'select' && !field.options) {
     context.addIssue({ code: 'custom', path: ['options'], message: 'A selection needs allowed options.' });
@@ -25,7 +38,7 @@ const intakeFieldSchema = z.strictObject({
 });
 
 /** Additive form contract: references an existing FM Web layout, with no credentials or upstream URL. */
-export const intakeDefinitionSchema = z.strictObject({
+export const intakeDefinitionSchema = z.preprocess(migrateIntakeV1, z.strictObject({
   schemaVersion: z.literal(INTAKE_SCHEMA_VERSION),
   id: inputId,
   layoutId: z.uuid(),
@@ -49,7 +62,19 @@ export const intakeDefinitionSchema = z.strictObject({
     ids.add(field.id);
     names.add(field.fmFieldName);
   });
-});
+  // Visibility rules point at a plain field: one dependency level keeps the form's shape
+  // decidable without walking a graph, and rules cannot reference themselves or each other.
+  definition.fields.forEach((field, index) => {
+    const rule = field.showWhen;
+    if (!rule) return;
+    const target = definition.fields.find((candidate) => candidate.id === rule.fieldId);
+    if (!target || target.id === field.id) {
+      context.addIssue({ code: 'custom', path: ['fields', index, 'showWhen', 'fieldId'], message: 'A visibility rule must name another field of this form.' });
+    } else if (target.showWhen) {
+      context.addIssue({ code: 'custom', path: ['fields', index, 'showWhen', 'fieldId'], message: 'A visibility rule must name a field that is always shown.' });
+    }
+  });
+}));
 
 export type IntakeDefinition = z.infer<typeof intakeDefinitionSchema>;
 export type IntakeField = IntakeDefinition['fields'][number];
@@ -61,6 +86,20 @@ export interface IntakeValidationError {
 export type IntakeValidationResult =
   | { valid: true; fieldData: Record<string, string | number> }
   | { valid: false; errors: IntakeValidationError[] };
+
+/**
+ * The fields a set of answers hides: a rule whose controlling field does not equal its value.
+ * A hidden field is never required and the form omits it from the submission; a value offered
+ * for it anyway (the staff edit keeps what was stored) is validated and written like any other.
+ */
+export function hiddenFieldIds(definition: IntakeDefinition, values: Record<string, unknown>): Set<string> {
+  const form = intakeDefinitionSchema.parse(definition);
+  const hidden = new Set<string>();
+  for (const field of form.fields) {
+    if (field.showWhen && values[field.showWhen.fieldId] !== field.showWhen.equals) hidden.add(field.id);
+  }
+  return hidden;
+}
 
 /** Migrate an authored source while keeping its referenced identity and legacy access hints. */
 export function migrateIntakeSource(definition: IntakeDefinition, input: unknown): LayoutDefinition {
@@ -106,6 +145,7 @@ export function validateIntakeSubmission(definition: IntakeDefinition, input: un
     errors.push({ code: 'unknown', message: 'The submission contains an input this form does not accept.' });
   }
   const fieldData: Record<string, string | number> = Object.create(null) as Record<string, string | number>;
+  const hidden = hiddenFieldIds(form, input as Record<string, unknown>);
   for (const field of form.fields) {
     const descriptor = Object.getOwnPropertyDescriptor(descriptors, field.id)?.value as PropertyDescriptor | undefined;
     const value: unknown = descriptor && 'value' in descriptor ? descriptor.value : undefined;
@@ -114,7 +154,7 @@ export function validateIntakeSubmission(definition: IntakeDefinition, input: un
     };
     if (descriptor && (!('value' in descriptor) || typeof value !== 'string')) {
       error('type', 'Enter a text value.');
-    } else if (field.required && (value === undefined || (value as string).trim() === '')) {
+    } else if (field.required && !hidden.has(field.id) && (value === undefined || (value as string).trim() === '')) {
       error('required', 'This field is required.');
     } else if (value !== undefined) {
       const text = value as string;

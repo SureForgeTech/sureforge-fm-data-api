@@ -132,3 +132,16 @@ describe('FM Web app form editor', () => {
     expect((page.document.getElementById('title') as DomElement).value).toBe(app.definition.title);
   });
 });
+
+it('the webview carries the visibility rule from the row controls to the model', () => {
+  // The webview bundle has no unit harness of its own, so this is a tripwire on its shape: the
+  // row renders the rule controls and the collector maps them into the saved field. A rename of
+  // either half fails here; the behaviour itself is held by the shared schema and the form.
+  const root = path.resolve(__dirname, '../..');
+  const template = readFileSync(path.join(root, 'src/webviews/fmWebApp/index.ts'), 'utf8');
+  const collector = readFileSync(path.join(root, 'src/webviews/fmWebApp/ui/main.js'), 'utf8');
+  expect(template).toContain('class="showwhen"');
+  expect(template).toContain('class="showwhen-value"');
+  expect(collector).toContain("row.querySelector('.showwhen').value");
+  expect(collector).toContain("equals: row.querySelector('.showwhen-value').value");
+});

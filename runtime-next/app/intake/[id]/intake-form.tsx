@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { LayoutContainer, validateIntakeSubmission, type IntakeDefinition, type IntakeValidationError, type LayoutDefinition } from '@fmweb/shared';
+import { LayoutContainer, hiddenFieldIds, type IntakeDefinition, type IntakeValidationError, type LayoutDefinition, validateIntakeSubmission } from '@fmweb/shared';
 
 export function IntakeForm({ definition, layout, mode = 'sample' }: { definition: IntakeDefinition; layout: LayoutDefinition; mode?: 'sample' | 'filemaker' }): React.JSX.Element {
   const [values, setValues] = React.useState<Record<string, string>>({});
@@ -64,11 +64,24 @@ export function IntakeForm({ definition, layout, mode = 'sample' }: { definition
     return () => { observer?.disconnect(); window.removeEventListener('resize', measure); };
   }, [layout.canvas.width]);
 
+  const hiddenNow = hiddenFieldIds(definition, values);
+  const visibleLayout = {
+    ...layout,
+    objects: layout.objects.filter((object) => {
+      const name = (object as { fmFieldName?: string }).fmFieldName;
+      const field = definition.fields.find((item) => item.fmFieldName === name);
+      return !field || !hiddenNow.has(field.id);
+    })
+  };
+
   async function submit(event: React.FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     if (busy.current || status !== 'editing') return;
     busy.current = true;
-    const checked = validateIntakeSubmission(definition, values);
+    // A hidden field is not part of the submission: the rule chose to leave it out.
+    const hidden = hiddenFieldIds(definition, values);
+    const submitted = Object.fromEntries(Object.entries(values).filter(([id]) => !hidden.has(id)));
+    const checked = validateIntakeSubmission(definition, submitted);
     if (!checked.valid) { busy.current = false; setErrors(checked.errors); return; }
     setErrors([]); setStatus('submitting');
     submissionId.current ??= crypto.randomUUID();
@@ -80,7 +93,7 @@ export function IntakeForm({ definition, layout, mode = 'sample' }: { definition
     try {
       const response = await fetch(`/api/intake/${definition.id}`, {
         method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ submissionId: submissionId.current, values }), signal: AbortSignal.timeout(20000)
+        body: JSON.stringify({ submissionId: submissionId.current, values: submitted }), signal: AbortSignal.timeout(20000)
       });
       // The private server and route reject these requests before any submission write is attempted.
       if ([400, 401, 403, 404, 413, 415].includes(response.status)) {
@@ -126,7 +139,9 @@ export function IntakeForm({ definition, layout, mode = 'sample' }: { definition
       <fieldset disabled={locked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
         <legend style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden' }}>Submission details</legend>
         <div ref={canvasHost} style={{ width: '100%' }}>
-          <LayoutContainer layout={layout} mode="runtime" runtimeData={{ creating: true, editing: !locked,
+          {/* Hidden fields leave their place on the canvas empty: the layout is positioned, and
+              a rule is a visibility rule, not a reflow. */}
+          <LayoutContainer layout={visibleLayout} mode="runtime" runtimeData={{ creating: true, editing: !locked,
             viewport: { width, height: layout.canvas.height },
             fieldErrors: Object.fromEntries(errors.flatMap((error) => {
               const field = definition.fields.find((item) => item.id === error.fieldId);
