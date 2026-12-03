@@ -23,8 +23,11 @@ vi.mock('./filemaker-staff-adapter', async (importOriginal) => ({
 }));
 
 const session = 's'.repeat(64);
-const staffCookie = (): string => staffSessionCookie(issueStaffSession(secret)).split(';')[0]!;
 const secret = 'k'.repeat(64);
+const viewerSecret = 'v'.repeat(64);
+const account = { name: 'alice', secret, role: 'edit' as const };
+const viewerCookie = (): string => staffSessionCookie(issueStaffSession({ name: 'bob', secret: viewerSecret, role: 'view' })).split(';')[0]!;
+const staffCookie = (): string => staffSessionCookie(issueStaffSession(account)).split(';')[0]!;
 const context = (id = 'event-registration') => ({ params: Promise.resolve({ id }) });
 function request(body: unknown, headers: Record<string, string> = {}) {
   return new NextRequest('http://127.0.0.1:3000/api/staff/event-registration', {
@@ -43,6 +46,47 @@ beforeEach(() => {
   vi.mocked(staffEditRecord).mockResolvedValue({ status: 'ok', modId: '3' });
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); clearStaffSignInFailures(); });
+
+describe('a view-only staff account', () => {
+  it('reads the records and changes nothing - through any route', async () => {
+    // The acceptance case: a view-only account cannot change a record through any route. Every
+    // write goes through the edit action, and this is where it stops.
+    vi.stubEnv('FMWEB_STAFF_SECRET', '');
+    vi.stubEnv('FMWEB_STAFF_ACCOUNTS', `alice=${secret}:edit,bob=${viewerSecret}:view`);
+    const cookie = `fmweb_preview=${session}; ${viewerCookie()}`;
+    const listed = await POST(request({ action: 'list' }, { cookie }), context());
+    expect(listed.status).toBe(200);
+    for (const action of [
+      { action: 'edit', recordId: '1', modId: '0', values: { name: 'Changed' } },
+      { action: 'edit', recordId: '1', modId: '0', values: {} }
+    ]) {
+      const refused = await POST(request(action, { cookie }), context());
+      expect(refused.status).toBe(403);
+      expect((await refused.json()).error).toContain('read the records but not change them');
+    }
+    // And the editor account still edits.
+    const edited = await POST(request({ action: 'edit', recordId: '1', modId: '0', values: { name: 'Changed' } },
+      { cookie: `fmweb_preview=${session}; ${staffCookie()}` }), context());
+    expect(edited.status).toBe(200);
+    vi.stubEnv('FMWEB_STAFF_ACCOUNTS', '');
+    vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+  });
+
+  it('is protected by the same sign-in hold-off as every other account', async () => {
+    vi.stubEnv('FMWEB_STAFF_SECRET', '');
+    vi.stubEnv('FMWEB_STAFF_ACCOUNTS', `alice=${secret}:edit,bob=${viewerSecret}:view`);
+    clearStaffSignInFailures('staff');
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      await POST(request({ action: 'signIn', password: `wrong-${attempt}` }), context());
+    }
+    // The eleventh guess is held off whatever account it aims at.
+    const held = await POST(request({ action: 'signIn', password: viewerSecret }), context());
+    expect(held.status).toBe(429);
+    clearStaffSignInFailures('staff');
+    vi.stubEnv('FMWEB_STAFF_ACCOUNTS', '');
+    vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+  });
+});
 
 describe('the staff review endpoint', () => {
   it('refuses a cookie that is the password, and round-trips the cookie it issues', async () => {
@@ -72,7 +116,8 @@ describe('the staff review endpoint', () => {
     expect(held.status).toBe(429);
     // The hold-off counts the credential, not the form's URL: the same secret behind another
     // form must not hand a guesser a fresh allowance.
-    expect(staffSignInWait(staffSignInScope(secret))).toBeGreaterThan(0);
+    // The hold-off is deployment-wide now: every account's guesses count together.
+    expect(staffSignInWait(staffSignInScope('staff'))).toBeGreaterThan(0);
     vi.mocked(previewIntakes.load).mockImplementation(async () => eventRegistrationExample());
     const other = await POST(request({ action: 'signIn', password: 'wrong' }), context('application'));
     expect(other.status).toBe(429);

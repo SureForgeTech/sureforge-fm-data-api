@@ -10,10 +10,14 @@ import {
   staffPasswordAccepted,
   staffSessionAllowed,
   staffSessionCookie,
-  staffSignInWait
+  staffSignInWait,
+  staffAccounts,
+  staffIdentityFor
 } from './staff-session';
 
 const secret = 'a'.repeat(64);
+const account = { name: 'alice', secret, role: 'edit' as const };
+const viewer = { name: 'bob', secret: 'b'.repeat(64), role: 'view' as const };
 const request = (cookie: string | undefined) => ({ headers: { get: () => cookie ?? null } });
 const valueOf = (setCookie: string): string => setCookie.split(';')[0]!;
 
@@ -23,14 +27,14 @@ describe('the staff session', () => {
     // cookie leaked the credential itself - and a derived token still let an attacker test
     // guesses against it offline. A server-side token carries nothing to test against.
     expect(staffSessionAllowed(request(`fmweb_staff=${secret}`), secret)).toBe(false);
-    const issued = staffSessionCookie(issueStaffSession(secret));
+    const issued = staffSessionCookie(issueStaffSession(account));
     expect(issued).not.toContain(secret);
     const cookie = valueOf(issued);
     expect(staffSessionAllowed(request(cookie), secret)).toBe(true);
     // The right cookie under other cookies is still the right cookie.
     expect(staffSessionAllowed(request(`other=1; ${cookie}; more=2`), secret)).toBe(true);
     // Two sign-ins never share a token.
-    expect(issueStaffSession(secret)).not.toBe(issueStaffSession(secret));
+    expect(issueStaffSession(account)).not.toBe(issueStaffSession(account));
   });
 
   it('refuses a token the server never issued, an expired one, or one from a rotated secret', () => {
@@ -40,11 +44,11 @@ describe('the staff session', () => {
     expect(staffSessionAllowed(request('fmweb_staff='), secret, now)).toBe(false);
     expect(staffSessionAllowed(request(undefined), secret, now)).toBe(false);
     // The token lives for its twelve hours and not a day more.
-    const cookie = valueOf(staffSessionCookie(issueStaffSession(secret, now)));
+    const cookie = valueOf(staffSessionCookie(issueStaffSession(account, now)));
     expect(staffSessionAllowed(request(cookie), secret, now + 11 * 3600 * 1000)).toBe(true);
     expect(staffSessionAllowed(request(cookie), secret, now + 13 * 3600 * 1000)).toBe(false);
     // A rotation of the secret retires what was issued under the old one.
-    const underOld = valueOf(staffSessionCookie(issueStaffSession('b'.repeat(64), now)));
+    const underOld = valueOf(staffSessionCookie(issueStaffSession({ ...viewer, secret: 'b'.repeat(64) }, now)));
     expect(staffSessionAllowed(request(underOld), secret, now)).toBe(false);
   });
 
@@ -52,18 +56,18 @@ describe('the staff session', () => {
     const now = Date.now();
     clearStaffSignInFailures();
     for (const session of ['stale-1', 'stale-2']) void session;
-    const stale1 = issueStaffSession(secret, now - 13 * 3600 * 1000);
-    const stale2 = issueStaffSession(secret, now - 13 * 3600 * 1000);
+    const stale1 = issueStaffSession(account, now - 13 * 3600 * 1000);
+    const stale2 = issueStaffSession(account, now - 13 * 3600 * 1000);
     void [stale1, stale2];
     // The fail-before case: the map grew with every session ever issued, for the life of the
     // process. The count is the observable: issuing sweeps what is already dead.
     const before = staffSessionCount();
-    issueStaffSession(secret, now);
+    issueStaffSession(account, now);
     expect(staffSessionCount()).toBe(before - 1);
   });
 
   it('sign-out revokes the token server-side', () => {
-    const token = issueStaffSession(secret);
+    const token = issueStaffSession(account);
     const cookie = valueOf(staffSessionCookie(token));
     expect(staffSessionAllowed(request(cookie), secret)).toBe(true);
     // The fail-before case: a captured cookie used to verify until its expiry whatever the
@@ -73,7 +77,7 @@ describe('the staff session', () => {
   });
 
   it('is closed when the preview carries no staff secret', () => {
-    const cookie = valueOf(staffSessionCookie(issueStaffSession(secret)));
+    const cookie = valueOf(staffSessionCookie(issueStaffSession(account)));
     expect(staffSessionAllowed(request(cookie), undefined)).toBe(false);
     expect(staffSessionAllowed(request(cookie), '')).toBe(false);
   });
@@ -95,12 +99,12 @@ describe('the staff session', () => {
   });
 
   it('sets an HttpOnly, SameSite cookie and clears it', () => {
-    const issued = staffSessionCookie(issueStaffSession(secret));
+    const issued = staffSessionCookie(issueStaffSession(account));
     expect(issued).toContain('HttpOnly');
     expect(issued).toContain('SameSite=Lax');
     expect(issued).toContain('Max-Age=43200');
     // The sign-in cookie carries Secure wherever the sign-out cookie does.
-    expect(staffSessionCookie(issueStaffSession(secret), true)).toContain('Secure');
+    expect(staffSessionCookie(issueStaffSession(account), true)).toContain('Secure');
     expect(issued).not.toContain('Secure');
     expect(clearStaffSessionCookie()).toContain('Max-Age=0');
     expect(clearStaffSessionCookie(true)).toContain('Secure');
@@ -130,5 +134,31 @@ describe('the staff session', () => {
     // What a successful sign-in does.
     clearStaffSignInFailures('form');
     expect(staffSignInWait('form', now)).toBe(0);
+  });
+});
+
+describe('the staff accounts', () => {
+  it('lists the named accounts with their roles, and the one secret of an older deployment', () => {
+    expect(staffAccounts({ FMWEB_STAFF_ACCOUNTS: 'alice=secret-a:edit,bob=secret-b:view' })).toEqual([
+      { name: 'alice', secret: 'secret-a', role: 'edit' }, { name: 'bob', secret: 'secret-b', role: 'view' }
+    ]);
+    // The setting of an older deployment still opens one edit account.
+    expect(staffAccounts({ FMWEB_STAFF_SECRET: 'solo' })).toEqual([{ name: 'staff', secret: 'solo', role: 'edit' }]);
+    // Malformed entries are refused rather than half-read.
+    expect(staffAccounts({ FMWEB_STAFF_ACCOUNTS: 'alice=secret:root,=x:edit,bob=view,nobody' })).toEqual([]);
+    expect(staffAccounts({})).toEqual([]);
+  });
+
+  it('carries the role with the session, and a revoked account takes its sessions with it', () => {
+    // The fail-before case: without the binding, a revoked account's cookie kept working.
+    const accounts = [{ name: 'alice', secret, role: 'edit' as const }, { name: 'bob', secret: viewer.secret, role: 'view' as const }];
+    const editCookie = valueOf(staffSessionCookie(issueStaffSession(accounts[0]!)));
+    const viewCookie = valueOf(staffSessionCookie(issueStaffSession(accounts[1]!)));
+    expect(staffIdentityFor(request(editCookie), accounts)).toEqual({ name: 'alice', role: 'edit' });
+    expect(staffIdentityFor(request(viewCookie), accounts)).toEqual({ name: 'bob', role: 'view' });
+    // Revoke bob: the account leaves the setting, and his session dies with it.
+    const without = accounts.filter((account) => account.name !== 'bob');
+    expect(staffIdentityFor(request(viewCookie), without)).toBeUndefined();
+    expect(staffIdentityFor(request(editCookie), without)).toEqual({ name: 'alice', role: 'edit' });
   });
 });

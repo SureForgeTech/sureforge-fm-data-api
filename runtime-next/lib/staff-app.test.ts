@@ -224,3 +224,59 @@ describe('the staff review screens', () => {
     expect(host.textContent).toContain('Sign in to review the submissions.');
   });
 });
+
+describe('the list-detail view and the status board', () => {
+  it('opens a record beside the list instead of replacing it', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok' }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: [record] }))
+      .mockResolvedValueOnce(json({ status: 'ok', record }));
+    mount();
+    await submitForm();
+    await click('Open');
+    // The record's fields and the list's rows are on screen together.
+    expect(host.querySelector('form')).not.toBeNull();
+    expect(host.querySelectorAll('table tbody tr').length).toBeGreaterThan(0);
+    expect(host.querySelector('form input, form textarea, form select')).not.toBeNull();
+  });
+
+  it('groups the board by a field and moves a card with the record version', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok' }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: [record] }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: [record] }))
+      .mockResolvedValueOnce(json({ status: 'ok', modId: '2' }));
+    mount();
+    await submitForm();
+    await click('Status board');
+    expect(host.textContent).toContain('Group by');
+    // The first select groups the board; the card's own select moves it.
+    const move = host.querySelectorAll('select')[1]!;
+    // The board's move is the same guarded write: the record's modId travels with the value.
+    await act(async () => {
+      (move as HTMLSelectElement).value = 'Changed';
+      move.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const body = JSON.parse(String(vi.mocked(fetch).mock.calls.at(-1)![1]?.body));
+    expect(body.action).toBe('edit');
+    expect(body.recordId).toBe(record.recordId);
+    expect(body.modId).toBe(record.modId);
+  });
+
+  it('refuses a card move on a record someone else changed, with the message that says so', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok' }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: [record] }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: [record] }))
+      .mockResolvedValueOnce(json({ status: 'conflict' }, 409));
+    mount();
+    await submitForm();
+    await click('Status board');
+    const move = host.querySelectorAll('select')[1]!;
+    await act(async () => {
+      (move as HTMLSelectElement).value = 'Changed';
+      move.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Someone changed this record since it was opened');
+  });
+});

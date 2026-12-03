@@ -24,6 +24,8 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
+- The staff area gains a status board and a list beside the record it opens. Records group into columns by a field you choose and a card moves between them; the move carries the record's version, so a record changed underneath is refused instead of overwritten. There can be more than one staff account now, each named with its role - an account that can only view reads the records and changes nothing - and taking an account out of the setting revokes it.
+
 - A portal can show its records: a list page and one record's detail page, over the fields the form allows and only records matching the rule the form sets. The pages search, page and say when there is nothing to show; the developer chooses whether they are open to anyone with the link or to signed-in staff. The server shows nothing else - a visitor cannot ask for another field or another record.
 
 - A form can have pages: the editor adds, renames, reorders and removes them and moves fields between them, the preview shows one page at a time and only moves on when the page is valid, and going back keeps every answer. A saved one-page form opens and saves exactly as before.

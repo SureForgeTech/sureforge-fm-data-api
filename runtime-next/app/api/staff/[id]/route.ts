@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v19. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v20. Preview session security; keep this file identical to the shipped template.
 import type { NextRequest } from 'next/server';
 import { previewIntakes } from '../../../../lib/intake-registry';
 import { deployConfigIncomplete, deployMode, previewHostAllowed, previewSessionAllowed, sameOrigin } from '../../../../lib/preview-security';
@@ -9,9 +9,11 @@ import {
   staffToken,
   clearStaffSignInFailures,
   recordStaffSignInFailure,
+  staffIdentityFor,
   staffPasswordAccepted,
-  staffSessionAllowed,
   staffSessionCookie,
+  staffAccounts,
+  type StaffAccount,
   staffSignInScope,
   staffSignInWait
 } from '../../../../lib/staff-session';
@@ -71,28 +73,34 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const input: unknown = JSON.parse(body);
     if (!input || typeof input !== 'object' || Array.isArray(input)) return reply({ error: 'Invalid request.' }, 400);
     const payload = input as Record<string, unknown>;
-    const secret = process.env.FMWEB_STAFF_SECRET;
-    if (!secret) return reply({ error: 'Staff review is not enabled for this preview.' }, 503);
+    const accounts = staffAccounts();
+    if (!accounts.length) return reply({ error: 'Staff review is not enabled for this preview.' }, 503);
 
     if (payload.action === 'signIn') {
       if (Object.keys(payload).some((key) => !['action', 'password'].includes(key)) || typeof payload.password !== 'string') {
         return reply({ error: 'Invalid request.' }, 400);
       }
-      // Repeated guesses are held off per credential across the deployment: the password may
-      // be human-chosen, and this surface is the one a deployed portal puts on the internet.
-      // The tradeoff is honest - a wrong-guess flood can hold the sign-in off until the window
-      // clears - and the deployment guide says so.
-      const scope = staffSignInScope(secret);
+      // Repeated guesses are held off across the deployment, whatever account they aim at: the
+      // passwords may be human-chosen, and this surface is the one a deployed portal puts on the
+      // internet. The tradeoff is honest - a wrong-guess flood can hold the sign-in off until the
+      // window clears - and the deployment guide says so.
+      const scope = staffSignInScope('staff');
       const wait = staffSignInWait(scope);
       if (wait > 0) return reply({ error: 'Too many sign-in attempts. Try again shortly.' }, 429, { 'Retry-After': String(wait) });
-      if (!staffPasswordAccepted(payload.password, secret)) {
+      // Every account is compared, matched or not: the one that accepts is not given away by
+      // stopping early.
+      let signedIn: StaffAccount | undefined;
+      for (const account of accounts) {
+        if (staffPasswordAccepted(payload.password, account.secret)) signedIn = account;
+      }
+      if (!signedIn) {
         recordStaffSignInFailure(scope);
         return reply({ error: 'That staff password is not accepted.' }, 401);
       }
       clearStaffSignInFailures(scope);
-      // The cookie carries a random token the server holds: sign-out revokes it, and a
-      // rotation of the secret retires it.
-      return reply({ status: 'ok' }, 200, { 'Set-Cookie': staffSessionCookie(issueStaffSession(secret), deployMode()) });
+      // The cookie carries a random token the server holds: sign-out revokes it, a rotation of
+      // the account's secret retires it, and the account's role travels with the session.
+      return reply({ status: 'ok' }, 200, { 'Set-Cookie': staffSessionCookie(issueStaffSession(signedIn), deployMode()) });
     }
 
     if (payload.action === 'signOut') {
@@ -100,7 +108,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       return reply({ status: 'ok' }, 200, { 'Set-Cookie': clearStaffSessionCookie(deployMode()) });
     }
 
-    if (!staffSessionAllowed(request, secret)) return reply({ error: 'Staff sign-in is required.' }, 401);
+    const identity = staffIdentityFor(request, accounts);
+    if (!identity) return reply({ error: 'Staff sign-in is required.' }, 401);
     const deployment = dataApiConfig();
     const layout = example.layout.fmLayoutName;
     const fields = example.definition.fields;
@@ -114,6 +123,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       result = deployment
         ? await deployStaffGet(deployment, layout!, fields, payload.recordId) as StaffHandoffResult
         : await staffGetRecord(id, payload.recordId);
+    } else if (payload.action === 'edit' && identity.role !== 'edit') {
+      // A view-only account reads the records and changes nothing - through this route or any
+      // other: every write goes through here and this is where it is refused.
+      return reply({ error: 'This account can read the records but not change them.' }, 403);
     } else if (payload.action === 'edit' && Object.keys(payload).length === 4
       && typeof payload.recordId === 'string' && typeof payload.modId === 'string'
       && payload.values && typeof payload.values === 'object' && !Array.isArray(payload.values)) {
@@ -145,9 +158,9 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   const { id } = await context.params;
   const example = await previewIntakes.load(id);
   if (!example) return reply({ error: 'Unknown or invalid form.' }, 404);
-  const secret = process.env.FMWEB_STAFF_SECRET;
-  if (!secret) return reply({ error: 'Staff review is not enabled for this preview.' }, 503);
-  if (!staffSessionAllowed(request, secret)) return reply({ error: 'Staff sign-in is required.' }, 401);
+  const accounts = staffAccounts();
+  if (!accounts.length) return reply({ error: 'Staff review is not enabled for this preview.' }, 503);
+  if (!staffIdentityFor(request, accounts)) return reply({ error: 'Staff sign-in is required.' }, 401);
   // The export carries whole values: the file must not silently cut what someone wrote.
   const deployment = dataApiConfig();
   const layout = example.layout.fmLayoutName;
