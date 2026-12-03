@@ -23,6 +23,7 @@ export async function GET(request: NextRequest,
   const { id, recordId } = await context.params;
   const example = await previewIntakes.load(id);
   if (!example) return reply({ error: 'Unknown or invalid form.' }, 404);
+  if (!example.definition.views?.detail) return reply({ error: 'No such record.' }, 404);
   const view = portalView(example.definition, 'detail');
   if (view.access === 'staff' && !staffSessionAllowed(request, process.env.FMWEB_STAFF_SECRET)) {
     return reply({ error: 'Staff sign-in is required.' }, 401);

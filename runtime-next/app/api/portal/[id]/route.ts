@@ -23,6 +23,8 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   const { id } = await context.params;
   const example = await previewIntakes.load(id);
   if (!example) return reply({ error: 'Unknown or invalid form.' }, 404);
+  // The page answers 404 for a form without record pages; the API answers the same.
+  if (!example.definition.views?.list) return reply({ error: 'Unknown or invalid form.' }, 404);
   const view = portalView(example.definition, 'list');
   if (view.access === 'staff' && !staffSessionAllowed(request, process.env.FMWEB_STAFF_SECRET)) {
     return reply({ error: 'Staff sign-in is required.' }, 401);

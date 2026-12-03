@@ -64,23 +64,48 @@ describe('conditional questions on the public write', () => {
 describe('a tampered record request', () => {
   it('cannot name a field or a layout: the reply is the allowlist and the rules alone', async () => {
     // The browser sends a page and a phrase. Anything else in the query - a field name, a
-    // layout, a rule - is not read, and the reply carries only what the definition allows.
+    // layout, a rule, a page size - is not read, and the reply carries only what the definition
+    // allows. The store holds records so the reply has something to leak if the cut were gone.
     const { GET } = await import('../app/api/portal/[id]/route');
+    const { rememberPreviewSubmission } = await import('../lib/portal-source');
     const app = eventRegistrationExample();
     const views = {
       ...app.definition,
       views: { list: { fields: ['name', 'session'], filter: [{ fieldId: 'session', equals: 'Morning' }] } }
     };
     vi.spyOn(previewIntakes, 'load').mockResolvedValue({ definition: views as never, layout: app.layout });
+    for (let index = 0; index < 25; index += 1) {
+      rememberPreviewSubmission('event-registration', `sample-${index}`, {
+        ' Full Name ': `Attendee ${index}`, Email: 'a@example.test', Session: 'Morning', Notes: 'secret-note'
+      });
+    }
     const request = new NextRequest(
-      'http://127.0.0.1:3000/api/portal/event-registration?fields=Notes&layout=Invoices&filter=%7B%7D&page=1',
+      'http://127.0.0.1:3000/api/portal/event-registration?fields=Notes&layout=Invoices&filter=%7B%7D&pageSize=1000&page=1',
       { headers: { host: '127.0.0.1:3000', cookie: `fmweb_preview=${session}` } });
     const response = await GET(request, context());
     expect(response.status).toBe(200);
-    const body = await response.json() as { records: Array<{ values: Record<string, string> }> };
+    const body = await response.json() as { records: Array<{ values: Record<string, string> }>; total: number };
+    // The server's own page size is in force (the definition's default is 20), not the query's.
+    expect(body.records).toHaveLength(20);
+    expect(body.total).toBe(25);
     for (const record of body.records) expect(Object.keys(record.values).sort()).toEqual(['name', 'session']);
-    expect(JSON.stringify(body)).not.toContain('Notes');
+    // The disallowed field and its value never arrive, whatever the query names.
+    expect(JSON.stringify(body)).not.toContain('secret-note');
     expect(JSON.stringify(body)).not.toContain('Invoices');
+  });
+});
+
+describe('a portal without record pages', () => {
+  it('answers 404 the way the page does, and never a 500', async () => {
+    // The fail-before case: a form with only a detail view made the list route throw.
+    const { GET } = await import('../app/api/portal/[id]/route');
+    const app = eventRegistrationExample();
+    const detailOnly = { ...app.definition, views: { detail: { fields: ['name'] } } };
+    vi.spyOn(previewIntakes, 'load').mockResolvedValue({ definition: detailOnly as never, layout: app.layout });
+    const request = new NextRequest('http://127.0.0.1:3000/api/portal/event-registration',
+      { headers: { host: '127.0.0.1:3000', cookie: `fmweb_preview=${session}` } });
+    const response = await GET(request, context());
+    expect(response.status).toBe(404);
   });
 });
 
