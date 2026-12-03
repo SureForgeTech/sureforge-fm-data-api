@@ -129,9 +129,8 @@ describe('the staff handoff to the bridge', () => {
 
   it('reads any other failure as uncertain, never as too large', async () => {
     // The fail-before case for the size outcome's own boundary: only a reply past the byte
-    // bound is "too large". A timeout, a dropped stream or a refused connection cannot claim
-    // the export is too big - that would send the user hunting for a size problem that is not
-    // there.
+    // bound is "too large". A refused connection cannot claim the export is too big - that
+    // would send the user hunting for a size problem that is not there.
     const fetchFn = vi.fn(async () => { throw new Error('a timeout'); }) as unknown as typeof fetch;
     const result = await staffList('event-registration', true, fetchFn, env);
     expect(result).toEqual({ status: 'uncertain' });

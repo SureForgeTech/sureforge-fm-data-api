@@ -1,6 +1,6 @@
 'use client';
 
-// fmweb-managed: runtime template v17. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v18. Preview session security; keep this file identical to the shipped template.
 import { useState } from 'react';
 
 export interface StaffField {
@@ -40,10 +40,11 @@ export function StaffApp({ intakeId, title, fields }: { intakeId: string; title:
     if (!response || response.status === 401) { setView({ kind: 'signIn', error: 'Staff sign-in is required.' }); return; }
     const body = await response.json().catch(() => undefined) as { records?: StaffRecordView[]; truncated?: boolean; foundCount?: number } | undefined;
     if (!response.ok || !body || !Array.isArray(body.records)) {
-      // The list and the export say the same thing about the same cause.
-      const message = (body as { error?: string } | undefined)?.error ?? '';
-      setView({ kind: 'list', records: [], error: message.includes('too large')
-        ? 'The submissions are too large to list at once. Export the CSV instead.'
+      // The list route answers a too-large reply with its own status - not an error message,
+      // and not advice to export: an export carries larger values and fails the same bound.
+      const tooLarge = (body as { status?: string } | undefined)?.status === 'too-large';
+      setView({ kind: 'list', records: [], error: tooLarge
+        ? 'The submissions are too large to list at once.'
         : 'The submissions are not available right now.' });
       return;
     }
