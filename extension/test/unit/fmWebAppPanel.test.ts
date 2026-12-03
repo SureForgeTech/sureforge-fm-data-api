@@ -309,10 +309,10 @@ describe('record pages in the form editor', () => {
   it('saves the checked fields, the rule and the access choice - and keeps the detail in step', async () => {
     const { webview, save } = fixture();const { document } = browser(webview.html);
     for (const box of Array.from(document.querySelectorAll('.list-field')) as DomElement[]) {
-      if (['name', 'email'].includes(box.dataset.fieldId)) box.checked = true;
+      if (['name', 'email'].includes(box.getAttribute('data-field-id') ?? '')) box.checked = true;
     }
     for (const box of Array.from(document.querySelectorAll('.detail-field')) as DomElement[]) {
-      if (box.dataset.fieldId === 'name') box.checked = true;
+      if ((box.getAttribute('data-field-id') ?? '') === 'name') box.checked = true;
     }
     (document.querySelector('.list-filter-field') as DomElement).value = 'session';
     (document.querySelector('.list-filter-value') as DomElement).value = 'Morning';

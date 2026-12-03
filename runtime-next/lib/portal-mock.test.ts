@@ -24,13 +24,22 @@ const definition = intakeDefinitionSchema.parse({
   }
 }) as IntakeDefinition;
 
+// The mock FileMaker server lives in this repository. A generated project carries these tests
+// but not the mock, so there the case skips rather than pretending to have run.
+const roots = [process.cwd(), __dirname];
+let mockServer: string | undefined;
+for (const start of roots) {
+  for (let dir = start, up = 0; up < 6; dir = path.dirname(dir), up += 1) {
+    const candidate = path.join(dir, 'extension', 'test', 'mock-server', 'server.mjs');
+    if (existsSync(candidate)) { mockServer = candidate; break; }
+  }
+  if (mockServer) break;
+}
+
 let mock: ChildProcess | undefined;
 let baseUrl = '';
 beforeEach(async () => {
-  const mockServer = ['../extension/test/mock-server/server.mjs', 'extension/test/mock-server/server.mjs']
-    .map((candidate) => path.resolve(process.cwd(), candidate)).find((candidate) => existsSync(candidate));
-  if (!mockServer) throw new Error('the mock FileMaker server is not in this checkout');
-  const child = spawn(process.execPath, [mockServer],
+  const child = spawn(process.execPath, [mockServer!],
     { env: { ...process.env, PORT: '0' }, stdio: ['ignore', 'pipe', 'inherit'] });
   mock = child;
   baseUrl = await new Promise<string>((resolve, reject) => {
@@ -50,7 +59,7 @@ const source = (): ReturnType<typeof deployPortalSource> => deployPortalSource({
   endpoint: `${baseUrl}/fmi/data/vLatest`, database: 'Sales', username: 'tester', password: 'testpass1'
 }, 'Contacts', ['FirstName', 'Status', 'Email', 'Notes']);
 
-describe('a portal record list against the mock FileMaker server', () => {
+describe.skipIf(!mockServer)('a portal record list against the mock FileMaker server', () => {
   it('shows only the allowed fields and only the records the rules permit', async () => {
     const listed = await portalList(definition, 'list', source());
     expect(listed.status).toBe('ok');

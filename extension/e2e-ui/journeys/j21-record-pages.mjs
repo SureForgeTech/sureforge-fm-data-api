@@ -74,12 +74,12 @@ export async function run(ctx) {
         body: JSON.stringify({ submissionId: randomUUID(), values: { name: 'Ada Lovelace', email: 'ada@example.com', session: 'Morning' } })
       });
       const list = await fetch(`${ORIGIN}/api/portal/${INTAKE}?fields=Email`, { headers: { cookie } });
-      const body = await list.json() as { records: Array<{ recordId: string; values: Record<string, string> }> };
+      const body = await list.json();
       assert(list.ok, `the list refused: ${list.status}`);
       assert(body.records.length === 1, `the list shows ${body.records.length} records; the preview accepted one`);
       // The tampered query named another field: the reply is the allowlist alone.
-      assert(Object.keys(body.records[0]!.values).join() === 'name', `the list carries ${Object.keys(body.records[0]!.values).join()}`);
-      const detail = await fetch(`${ORIGIN}/api/portal/${INTAKE}/record/${body.records[0]!.recordId}`, { headers: { cookie } });
+      assert(Object.keys(body.records[0].values).join() === 'name', `the list carries ${Object.keys(body.records[0].values).join()}`);
+      const detail = await fetch(`${ORIGIN}/api/portal/${INTAKE}/record/${body.records[0].recordId}`, { headers: { cookie } });
       assert(detail.ok, `the detail refused: ${detail.status}`);
       fs.rmSync(linkFile, { force: true });
       return `${ready}; one record listed and opened, only the allowed field in the reply`;
