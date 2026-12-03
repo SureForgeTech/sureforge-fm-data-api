@@ -192,6 +192,22 @@ describe('the staff review screens', () => {
     expect(host.textContent).not.toContain('This list stops');
   });
 
+  it('says when sign-out never reached the server', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok' }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: [record] }))
+      .mockRejectedValueOnce(new Error('the network is down'));
+    mount();
+    const password = host.querySelector<HTMLInputElement>('input[type="password"]')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(password, 'pw');
+    password.dispatchEvent(new Event('input', { bubbles: true }));
+    await submitForm();
+    await click('Sign out');
+
+    // On a shared machine a sign-out that never arrived leaves the session alive.
+    expect(host.textContent).toContain('Sign-out could not reach the server');
+  });
+
   it('shows an empty list and signs out on request', async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce(json({ status: 'ok' }))

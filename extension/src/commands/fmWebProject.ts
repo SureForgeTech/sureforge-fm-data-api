@@ -548,11 +548,7 @@ ${fmLayoutName
 - The staff review at \`/staff/${formId}\` - signed in with \`FMWEB_STAFF_SECRET\`; it lists,
   edits and exports the form's submissions over the same mapped fields, and every edit
   carries the record version so a record that changed under the edit is never overwritten.
-  The sign-in cookie is a derived token that dies with its expiry - the password never travels
-  in a cookie - and repeated sign-in guesses are held off across the deployment for a window.
-  Choose a long, random \`FMWEB_STAFF_SECRET\`: a leaked session cookie lets an attacker test
-  password guesses offline, and a flood of wrong guesses can hold the sign-in off until the
-  window clears (a host restart clears the count).
+  The sign-in cookie is a random server-side token that dies with its expiry - the password never travels in a cookie - and a leaked cookie can be revoked at sign-out. A restart of the host clears every session, and repeated sign-in guesses are held off across the deployment for a window. The sessions live in the server's memory: run the app as the one process these instructions describe (two replicas behind the proxy would each hold their own sessions). Choose a long, random \`FMWEB_STAFF_SECRET\` anyway: it is the password a guesser attacks.
 - The layout browser views are a preview surface and stay in VS Code.
 
 ## Before the first submission

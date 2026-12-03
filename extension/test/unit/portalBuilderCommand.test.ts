@@ -106,9 +106,12 @@ describe('Build a Portal guided entry', () => {
     expect(guide).toContain('ORIGINAL Host header');
     expect(guide).toContain('proxy_set_header Host $http_host;');
     // The staff session's properties and their tradeoffs are the operator's business too.
-    expect(guide).toContain('the password never travels');
+    expect(guide).toContain('the password never travels in a cookie');
+    expect(guide).toContain('random server-side token');
+    expect(guide).toContain('can be revoked at sign-out');
+    expect(guide).toContain('the one process these instructions describe');
     expect(guide).toContain('held off across the deployment');
-    expect(guide).toContain('a leaked session cookie lets an attacker test');
+    expect(guide).toContain('can be revoked at sign-out');
     expect(guide).toContain('long, random');
     expect(guide).toContain(' Registrations ');
     expect(envExample).toContain('FMWEB_DATA_API_URL');

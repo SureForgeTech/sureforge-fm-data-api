@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v18. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v19. Preview session security; keep this file identical to the shipped template.
 // Server only: never import this module from a client component.
 
 export interface DataApiRecord {

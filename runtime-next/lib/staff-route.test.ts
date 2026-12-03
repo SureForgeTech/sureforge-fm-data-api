@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as staffAdapter from './filemaker-staff-adapter';
 import { previewIntakes } from './intake-registry';
 import { eventRegistrationExample } from './registration-example';
-import { clearStaffSignInFailures, staffSessionCookie, staffSignInScope, staffSignInWait } from './staff-session';
+import { clearStaffSignInFailures, issueStaffSession, staffSessionCookie, staffSignInScope, staffSignInWait } from './staff-session';
 import { staffEditRecord, staffGetRecord, staffList } from './filemaker-staff-adapter';
 import type * as Deploy from './filemaker-deploy';
 import { deployStaffEdit, deployStaffGet, deployStaffList } from './filemaker-deploy';
@@ -23,7 +23,7 @@ vi.mock('./filemaker-staff-adapter', async (importOriginal) => ({
 }));
 
 const session = 's'.repeat(64);
-const staffCookie = (): string => staffSessionCookie(secret).split(';')[0]!;
+const staffCookie = (): string => staffSessionCookie(issueStaffSession(secret)).split(';')[0]!;
 const secret = 'k'.repeat(64);
 const context = (id = 'event-registration') => ({ params: Promise.resolve({ id }) });
 function request(body: unknown, headers: Record<string, string> = {}) {
@@ -79,6 +79,17 @@ describe('the staff review endpoint', () => {
     clearStaffSignInFailures();
     const after = await POST(request({ action: 'signIn', password: secret }), context());
     expect(after.status).toBe(200);
+  });
+
+  it('revokes the token at sign-out, so a captured cookie dies with the session', async () => {
+    const signIn = await POST(request({ action: 'signIn', password: secret }), context());
+    const issued = signIn.headers.get('set-cookie')!.split(';')[0]!;
+    const cookie = `fmweb_preview=${session}; ${issued}`;
+    expect((await POST(request({ action: 'list' }, { cookie }), context())).status).toBe(200);
+    await POST(request({ action: 'signOut' }, { cookie }), context());
+    // The fail-before case: the captured cookie verified until its expiry whatever the staff
+    // member did.
+    expect((await POST(request({ action: 'list' }, { cookie }), context())).status).toBe(401);
   });
 
   it('signs a staff member in with the preview password and sets the session cookie', async () => {
