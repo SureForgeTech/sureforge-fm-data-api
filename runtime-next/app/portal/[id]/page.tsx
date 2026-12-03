@@ -4,15 +4,15 @@ import { notFound } from 'next/navigation';
 import { previewIntakes } from '../../../lib/intake-registry';
 import { portalSourceFor } from '../../../lib/portal-source';
 import { portalList, portalView } from '../../../lib/portal-views';
-import { staffSessionAllowed } from '../../../lib/staff-session';
+import { staffAccounts, staffIdentityFor } from '../../../lib/staff-session';
 
 export const dynamic = 'force-dynamic';
 
 /** The cookie the staff area set, read server-side: the browser never holds anything else. */
 async function staffSignedIn(): Promise<boolean> {
   const jar = await cookies();
-  return staffSessionAllowed({ headers: { get: (name: string) => name.toLowerCase() === 'cookie' ? jar.toString() : null } },
-    process.env.FMWEB_STAFF_SECRET);
+  return staffIdentityFor({ headers: { get: (name: string) => name.toLowerCase() === 'cookie' ? jar.toString() : null } },
+    staffAccounts()) !== undefined;
 }
 
 export default async function PortalRecords({ params, searchParams }: {

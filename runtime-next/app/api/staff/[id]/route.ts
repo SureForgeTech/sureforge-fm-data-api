@@ -124,8 +124,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         ? await deployStaffGet(deployment, layout!, fields, payload.recordId) as StaffHandoffResult
         : await staffGetRecord(id, payload.recordId);
     } else if (payload.action === 'edit' && identity.role !== 'edit') {
-      // A view-only account reads the records and changes nothing - through this route or any
-      // other: every write goes through here and this is where it is refused.
+      // A view-only account reads the records and changes nothing: in a deployment every
+      // write goes through here and this is where it is refused. (The private preview has the
+      // developer's own bridge as a second surface - the developer's, not a staff member's.)
       return reply({ error: 'This account can read the records but not change them.' }, 403);
     } else if (payload.action === 'edit' && Object.keys(payload).length === 4
       && typeof payload.recordId === 'string' && typeof payload.modId === 'string'

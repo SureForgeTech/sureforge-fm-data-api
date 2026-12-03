@@ -58,7 +58,10 @@ export function staffAccounts(environment: Readonly<Record<string, string | unde
   const accounts: StaffAccount[] = [];
   for (const entry of (environment.FMWEB_STAFF_ACCOUNTS ?? '').split(',')) {
     const match = /^\s*([a-z][a-z0-9_-]{0,63})=(.{1,4096}):(edit|view)\s*$/.exec(entry);
-    if (match) accounts.push({ name: match[1]!, secret: match[2]!, role: match[3] as 'edit' | 'view' });
+    if (match && !accounts.some((known) => known.name === match[1] || known.secret === match[2])) {
+      // A name or a secret twice would make one account answer for another.
+      accounts.push({ name: match[1]!, secret: match[2]!, role: match[3] as 'edit' | 'view' });
+    }
   }
   const single = environment.FMWEB_STAFF_SECRET;
   if (single && single.length <= 4096 && !accounts.some((account) => account.secret === single)) {
@@ -111,8 +114,9 @@ export function staffIdentityFor(
     sessions.delete(cookie);
     return undefined;
   }
-  // The account behind the session must still be the account the deployment lists.
-  const account = accounts.find((candidate) => equalSecret(entry.secret, candidate.secret));
+  // The account behind the session must still be the account the deployment lists - the same
+  // name with the same secret. A secret shared with another account cannot borrow its role.
+  const account = accounts.find((candidate) => candidate.name === entry.name && equalSecret(entry.secret, candidate.secret));
   return account ? { name: account.name, role: account.role } : undefined;
 }
 

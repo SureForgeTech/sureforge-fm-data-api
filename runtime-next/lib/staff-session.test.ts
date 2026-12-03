@@ -162,3 +162,23 @@ describe('the staff accounts', () => {
     expect(staffIdentityFor(request(editCookie), without)).toEqual({ name: 'alice', role: 'edit' });
   });
 });
+
+describe('what the review found in the accounts', () => {
+  it('resolves an identity by name and secret together', () => {
+    // The fail-before case: a secret shared with another account borrowed its role, and
+    // removing one account left the other carrying the secret.
+    const accounts = [{ name: 'alice', secret: 'shared', role: 'edit' as const }];
+    const bobSession = valueOf(staffSessionCookie(issueStaffSession({ name: 'bob', secret: 'shared', role: 'view' })));
+    // Bob is not listed: his session answers for nobody, whatever the secret matches.
+    expect(staffIdentityFor(request(bobSession), accounts)).toBeUndefined();
+    const aliceSession = valueOf(staffSessionCookie(issueStaffSession(accounts[0]!)));
+    expect(staffIdentityFor(request(aliceSession), accounts)).toEqual({ name: 'alice', role: 'edit' });
+    // And a listed name whose secret changed keeps nothing.
+    expect(staffIdentityFor(request(aliceSession), [{ name: 'alice', secret: 'rotated', role: 'edit' }])).toBeUndefined();
+  });
+
+  it('refuses a name or a secret twice', () => {
+    expect(staffAccounts({ FMWEB_STAFF_ACCOUNTS: 'alice=one:edit,bob=one:view' })).toEqual([{ name: 'alice', secret: 'one', role: 'edit' }]);
+    expect(staffAccounts({ FMWEB_STAFF_ACCOUNTS: 'alice=one:edit,alice=two:view' })).toEqual([{ name: 'alice', secret: 'one', role: 'edit' }]);
+  });
+});

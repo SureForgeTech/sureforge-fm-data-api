@@ -245,6 +245,7 @@ describe('the list-detail view and the status board', () => {
       .mockResolvedValueOnce(json({ status: 'ok' }))
       .mockResolvedValueOnce(json({ status: 'ok', records: [record] }))
       .mockResolvedValueOnce(json({ status: 'ok', records: [record] }))
+      .mockResolvedValueOnce(json({ status: 'ok', record }))
       .mockResolvedValueOnce(json({ status: 'ok', modId: '2' }));
     mount();
     await submitForm();
@@ -268,6 +269,7 @@ describe('the list-detail view and the status board', () => {
       .mockResolvedValueOnce(json({ status: 'ok' }))
       .mockResolvedValueOnce(json({ status: 'ok', records: [record] }))
       .mockResolvedValueOnce(json({ status: 'ok', records: [record] }))
+      .mockResolvedValueOnce(json({ status: 'ok', record }))
       .mockResolvedValueOnce(json({ status: 'conflict' }, 409));
     mount();
     await submitForm();
@@ -278,5 +280,33 @@ describe('the list-detail view and the status board', () => {
       move.dispatchEvent(new Event('change', { bubbles: true }));
     });
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('Someone changed this record since it was opened');
+  });
+});
+
+describe('what the review found in the board', () => {
+  it('writes the record it reads, never the list summary', async () => {
+    // The fail-before case: the list is a summary - values cut at the list bound - and the move
+    // used to write it over the record, cutting whatever lay beyond.
+    const whole = 'x'.repeat(2000);
+    const summary = { ...record, values: { ...record.values, 'Notes': whole.slice(0, 1024) } };
+    const full = { ...record, values: { ...record.values, 'Notes': whole } };
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok' }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: [summary] }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: [summary] }))
+      .mockResolvedValueOnce(json({ status: 'ok', record: full }))
+      .mockResolvedValueOnce(json({ status: 'ok', modId: '2' }));
+    mount();
+    await submitForm();
+    await click('Status board');
+    const move = host.querySelectorAll('select')[1]!;
+    await act(async () => {
+      (move as HTMLSelectElement).value = 'Changed';
+      move.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const body = JSON.parse(String(vi.mocked(fetch).mock.calls.at(-1)![1]?.body));
+    // The write carries the whole value the record holds.
+    expect(body.values.Notes ?? body.values.notes).toBe(whole);
+    expect(String(body.values.Notes ?? body.values.notes)).toHaveLength(2000);
   });
 });

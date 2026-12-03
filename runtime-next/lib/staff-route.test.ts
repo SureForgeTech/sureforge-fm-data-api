@@ -25,7 +25,7 @@ vi.mock('./filemaker-staff-adapter', async (importOriginal) => ({
 const session = 's'.repeat(64);
 const secret = 'k'.repeat(64);
 const viewerSecret = 'v'.repeat(64);
-const account = { name: 'alice', secret, role: 'edit' as const };
+const account = { name: 'staff', secret, role: 'edit' as const };
 const viewerCookie = (): string => staffSessionCookie(issueStaffSession({ name: 'bob', secret: viewerSecret, role: 'view' })).split(';')[0]!;
 const staffCookie = (): string => staffSessionCookie(issueStaffSession(account)).split(';')[0]!;
 const context = (id = 'event-registration') => ({ params: Promise.resolve({ id }) });
@@ -47,12 +47,30 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); clearStaffSignInFailures(); });
 
+describe('the named accounts at the door', () => {
+  it('signs in the last of several accounts - the compare runs through them all', async () => {
+    // The fail-before case: a loop that only looked at the first account turned every other
+    // account into a lockout.
+    vi.stubEnv('FMWEB_STAFF_SECRET', '');
+    vi.stubEnv('FMWEB_STAFF_ACCOUNTS', `alice=${secret}:edit,bob=${viewerSecret}:view`);
+    clearStaffSignInFailures('staff');
+    const signIn = await POST(request({ action: 'signIn', password: viewerSecret }), context());
+    expect(signIn.status).toBe(200);
+    const issued = signIn.headers.get('set-cookie')!.split(';')[0]!;
+    const listed = await POST(request({ action: 'list' }, { cookie: `fmweb_preview=${session}; ${issued}` }), context());
+    expect(listed.status).toBe(200);
+    clearStaffSignInFailures('staff');
+    vi.stubEnv('FMWEB_STAFF_ACCOUNTS', '');
+    vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+  });
+});
+
 describe('a view-only staff account', () => {
   it('reads the records and changes nothing - through any route', async () => {
     // The acceptance case: a view-only account cannot change a record through any route. Every
     // write goes through the edit action, and this is where it stops.
     vi.stubEnv('FMWEB_STAFF_SECRET', '');
-    vi.stubEnv('FMWEB_STAFF_ACCOUNTS', `alice=${secret}:edit,bob=${viewerSecret}:view`);
+    vi.stubEnv('FMWEB_STAFF_ACCOUNTS', `staff=${secret}:edit,bob=${viewerSecret}:view`);
     const cookie = `fmweb_preview=${session}; ${viewerCookie()}`;
     const listed = await POST(request({ action: 'list' }, { cookie }), context());
     expect(listed.status).toBe(200);

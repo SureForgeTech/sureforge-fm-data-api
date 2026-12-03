@@ -131,9 +131,19 @@ export function StaffApp({ intakeId, title, fields }: { intakeId: string; title:
   };
 
   // Moving a card writes the grouping field through the same guarded save: the record's modId
-  // travels with it, so a record changed underneath is refused rather than overwritten.
-  const move = (record: StaffRecordView, by: string, value: string): void => {
-    void save(record, { ...record.values, [by]: value }, 'board');
+  // travels with it, so a record changed underneath is refused rather than overwritten. The
+  // list holds a summary - values cut at the list bound - so the move reads the record first:
+  // writing the summary would cut whatever lies beyond it.
+  const move = async (record: StaffRecordView, by: string, value: string): Promise<void> => {
+    setView({ kind: 'board', records: list, by, busy: true });
+    const response = await staffCall(intakeId, { action: 'get', recordId: record.recordId }).catch(() => undefined);
+    const body = response?.ok ? await response.json().catch(() => undefined) as { record?: StaffRecordView } | undefined : undefined;
+    const fresh = body?.record;
+    if (!fresh) {
+      setView({ kind: 'board', records: list, by, error: 'The record could not be read before the move; open it and try again.' });
+      return;
+    }
+    void save(fresh, { ...fresh.values, [by]: value }, 'board');
   };
 
   const listTable = (onOpen: (record: StaffRecordView) => void, openLabel: string): React.JSX.Element =>
