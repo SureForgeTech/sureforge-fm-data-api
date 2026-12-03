@@ -4,6 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IntakeForm } from '../app/intake/[id]/intake-form';
+import { intakePageLayout } from '@fmweb/shared';
 import { eventRegistrationExample } from './registration-example';
 
 let host: HTMLDivElement;let root: Root;
@@ -16,6 +17,24 @@ beforeEach(() => {
 });
 afterEach(() => { act(() => root.unmount());host.remove();vi.unstubAllGlobals();vi.restoreAllMocks(); });
 function mount(mode?: 'sample' | 'filemaker') { const example = eventRegistrationExample();act(() => root.render(React.createElement(IntakeForm, { ...example, mode }))); }
+function pagedExample(extra?: (saved: Record<string, unknown>) => void) {
+  const example = eventRegistrationExample();
+  const saved = JSON.parse(JSON.stringify(example.definition)) as Record<string, unknown>;
+  saved.schemaVersion = 3;
+  saved.fields = (saved.fields as Array<Record<string, unknown>>).map((field, index) =>
+    ({ ...field, pageId: index < 2 ? 'page-1' : 'page-2' }));
+  saved.pages = [{ id: 'page-1', title: 'About you' }, { id: 'page-2', title: 'Your details' }];
+  extra?.(saved);
+  return { definition: saved as never, layout: example.layout };
+}
+function mountTwo(mode?: 'sample' | 'filemaker', extra?: (saved: Record<string, unknown>) => void) {
+  const example = pagedExample(extra);
+  act(() => root.render(React.createElement(IntakeForm, { ...example, mode })));
+}
+function click(label: string) {
+  const button = Array.from(host.querySelectorAll('button')).find((candidate) => candidate.textContent === label);
+  act(() => button!.click());
+}
 function change(name: string, value: string) {
   act(() => {
     const control = host.querySelector<HTMLInputElement | HTMLSelectElement>(`[aria-label="${name}"]`)!;
@@ -191,5 +210,131 @@ describe('conditional questions', () => {
     await submit();
     const body = JSON.parse(String(vi.mocked(fetch).mock.calls.at(-1)![1]!.body)) as { values: Record<string, unknown> };
     expect(Object.keys(body.values)).not.toContain('notes');
+  });
+});
+
+describe('a form split into pages', () => {
+  it('reaches the second page only when the first is valid, keeps answers on the way back, and submits one record with every field', async () => {
+    mountTwo();
+    expect(host.textContent).toContain('About you');
+    expect(host.textContent).toContain('Page 1 of 2');
+    expect(host.querySelector('[aria-label="Your name"]')).not.toBeNull();
+    // The later page is not on screen at all: one page at a time.
+    expect(host.querySelector('[aria-label="Workshop session"]')).toBeNull();
+
+    await submit();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(host.textContent).toContain('Page 1 of 2');
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('This field is required.');
+
+    change('Your name', '  Sample Attendee  ');
+    change('Email address', 'sample@example.test');
+    await submit();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(host.textContent).toContain('Your details');
+    expect(host.textContent).toContain('Page 2 of 2');
+    expect(host.querySelector('[aria-label="Your name"]')).toBeNull();
+    // Keyboard continuity: arriving on a page puts the reader at its heading.
+    expect(document.activeElement).toBe(host.querySelector('h2'));
+
+    click('Back');
+    expect(host.textContent).toContain('Page 1 of 2');
+    // Going back never loses an answer.
+    expect((host.querySelector('[aria-label="Your name"]') as HTMLInputElement).value).toBe('  Sample Attendee  ');
+    await submit();
+    change('Workshop session', 'Morning');
+    click('Register with sample data');
+    await act(async () => { await Promise.resolve(); });
+
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
+    expect(body.values).toEqual({ name: '  Sample Attendee  ', email: 'sample@example.test', session: 'Morning' });
+    expect(body.submissionId).toEqual(expect.any(String));
+    expect(host.querySelector('[role="status"]')?.textContent).toContain('sample-success');
+  });
+
+  it('keeps a conditional field working across pages', async () => {
+    // The rule names a field from the page before: it hides and omits as usual.
+    mountTwo(undefined, (saved) => {
+      saved.fields = (saved.fields as Array<Record<string, unknown>>).map((field) =>
+        field.id === 'notes' ? { ...field, showWhen: { fieldId: 'name', equals: 'Ada' } } : field);
+    });
+    change('Your name', 'Grace');
+    change('Email address', 'sample@example.test');
+    await submit();
+    expect(host.querySelector('[aria-label="Anything we should know?"]')).toBeNull();
+
+    click('Back');
+    change('Your name', 'Ada');
+    await submit();
+    expect(host.querySelector('[aria-label="Anything we should know?"]')).not.toBeNull();
+  });
+
+  it('moves forward from the keyboard and measures narrow screens on any page', async () => {
+    // Enter in a field submits the page: the Next step is the form's submit, so keyboard-only
+    // use needs no mouse.
+    mountTwo();
+    change('Your name', 'Ada');
+    change('Email address', 'sample@example.test');
+    await submit();
+    expect(host.textContent).toContain('Page 2 of 2');
+    Object.defineProperty(window, 'innerWidth', { value: 375, configurable: true });
+    act(() => window.dispatchEvent(new Event('resize')));
+    expect((host.querySelector('[data-mode="runtime"]') as HTMLElement).style.width).toBe('327px');
+  });
+});
+
+describe('what the review found in the paged form', () => {
+  it('sizes the page card to the page, not to the whole form', () => {
+    // The fail-before case: every page was as tall as the whole form, leaving the empty half of
+    // the card below the fields. The card is exactly the page's own canvas.
+    const example = eventRegistrationExample();
+    const saved = JSON.parse(JSON.stringify(example.definition)) as Record<string, unknown>;
+    saved.schemaVersion = 3;
+    saved.fields = (saved.fields as Array<Record<string, unknown>>).map((field, index) =>
+      ({ ...field, pageId: index < 2 ? 'page-1' : 'page-2' }));
+    saved.pages = [{ id: 'page-1', title: 'About you' }, { id: 'page-2', title: 'Your details' }];
+    act(() => root.render(React.createElement(IntakeForm, { definition: saved as never, layout: example.layout })));
+    const rendered = parseFloat((host.querySelector('[data-mode="runtime"]') as HTMLElement).style.height);
+    const pageOne = intakePageLayout(saved as never, example.layout, 'page-1');
+    expect(rendered).toBe(pageOne.canvas.height);
+    expect(rendered).toBeLessThan(example.layout.canvas.height);
+  });
+
+  it('demands a ruled required field at the gate once its controlling answer arrives', async () => {
+    // The fail-before case: the form handed the gate only the page's own answers, so a rule whose
+    // controller sits on another page never made its field required at the gate.
+    mountTwo(undefined, (saved) => {
+      saved.fields = (saved.fields as Array<Record<string, unknown>>).map((field) =>
+        field.id === 'name' ? { ...field, showWhen: { fieldId: 'session', equals: 'Morning' }, required: true } : field);
+    });
+    change('Email address', 'sample@example.test');
+    await submit();
+    expect(host.textContent).toContain('Page 2 of 2');
+    change('Workshop session', 'Morning');
+    click('Back');
+    await submit();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(host.textContent).toContain('Page 1 of 2');
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('This field is required.');
+  });
+
+  it('takes the reader to the field an error names and puts the cursor in it', async () => {
+    // The fail-before case: the link moved to the right page but left the focus on the heading.
+    mountTwo(undefined, (saved) => {
+      saved.fields = (saved.fields as Array<Record<string, unknown>>).map((field) =>
+        field.id === 'name' ? { ...field, showWhen: { fieldId: 'session', equals: 'Morning' }, required: true } : field);
+    });
+    change('Email address', 'sample@example.test');
+    await submit();
+    expect(host.textContent).toContain('Page 2 of 2');
+    // The controlling answer arrives on the second page: the ruled field is shown - and required.
+    change('Workshop session', 'Morning');
+    click('Register with sample data');
+    await act(async () => { await Promise.resolve(); });
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('This field is required.');
+    act(() => (host.querySelector('[role="alert"] button') as HTMLButtonElement).click());
+    expect(host.textContent).toContain('Page 1 of 2');
+    expect(document.activeElement).toBe(host.querySelector('[aria-label="Your name"]'));
   });
 });

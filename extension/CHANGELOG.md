@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A form can have pages: the editor adds, renames, reorders and removes them and moves fields between them, the preview shows one page at a time and only moves on when the page is valid, and going back keeps every answer. A saved one-page form opens and saves exactly as before.
+
 - A form field can appear only while another field equals a value: the editor sets the rule, the form hides the field and omits it from the submission, and the staff edit keeps what was stored.
 - The staff session cookie is a random server-side token: sign-out revokes it, a restart clears every session, and a leaked cookie carries nothing to guess the password against. Repeated sign-in guesses are held off for a window.
 - The staff list says when the submissions are too large to list, instead of calling them unavailable.

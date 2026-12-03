@@ -62,6 +62,31 @@ describe('conditional questions on the public write', () => {
 });
 
 describe('deployment intake endpoint', () => {
+  it('writes one record when the same submission is retried', async () => {
+    // One submission writes exactly one record: a retry carries the same identifier and the
+    // service replays the receipt instead of writing again - whatever page of the form it came
+    // from.
+    const app = eventRegistrationExample();
+    vi.spyOn(previewIntakes, 'load').mockResolvedValue({ definition: app.definition, layout: app.layout });
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+    vi.mocked(createDeployIntakeAdapter).mockClear();
+    const submissionId = randomUUID();
+
+    const first = await POST(request({ submissionId, values }), context('retry-form'));
+    const second = await POST(request({ submissionId, values }), context('retry-form'));
+
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(201);
+    expect(await second.json()).toEqual(await first.json());
+    const writes = vi.mocked(createDeployIntakeAdapter).mock.results.at(-1)?.value as { createRecord: ReturnType<typeof vi.fn> };
+    expect(writes.createRecord).toHaveBeenCalledTimes(1);
+    vi.unstubAllEnvs();
+  });
+
   it('writes through the deployment adapter when the host configures its own account', async () => {
     vi.unstubAllEnvs();
     vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');

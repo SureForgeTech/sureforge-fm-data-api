@@ -1,10 +1,17 @@
 'use client';
 
 import * as React from 'react';
-import { LayoutContainer, hiddenFieldIds, type IntakeDefinition, type IntakeValidationError, type LayoutDefinition, validateIntakeSubmission } from '@fmweb/shared';
+import { LayoutContainer, hiddenFieldIds, intakePageLayout, intakePages, type IntakeDefinition, type IntakeValidationError, type LayoutDefinition, validateIntakePage, validateIntakeSubmission } from '@fmweb/shared';
 
 export function IntakeForm({ definition, layout, mode = 'sample' }: { definition: IntakeDefinition; layout: LayoutDefinition; mode?: 'sample' | 'filemaker' }): React.JSX.Element {
   const [values, setValues] = React.useState<Record<string, string>>({});
+  const [pageIndex, setPageIndex] = React.useState(0);
+  const pages = React.useMemo(() => intakePages(definition), [definition]);
+  const page = pages[Math.min(pageIndex, pages.length - 1)]!;
+  const paged = pages.length > 1;
+  const pendingFocus = React.useRef<string | undefined>(undefined);
+  const heading = React.useRef<HTMLHeadingElement>(null);
+  const pageChanged = React.useRef(false);
   const [errors, setErrors] = React.useState<IntakeValidationError[]>([]);
   const [status, setStatus] = React.useState<'checking' | 'editing' | 'submitting' | 'accepted' | 'uncertain'>(mode === 'filemaker' ? 'checking' : 'editing');
   const [receipt, setReceipt] = React.useState('');
@@ -53,6 +60,16 @@ export function IntakeForm({ definition, layout, mode = 'sample' }: { definition
     } catch { setErrors([{ code: 'shape', message: 'Enable session storage before starting another submission.' }]); }
   }
   React.useEffect(() => { if (errors.length) summary.current?.focus(); }, [errors]);
+  // Keyboard continuity: arriving on a page puts the reader at its heading, or at the field an
+  // error named. The form does not grab focus on first paint.
+  React.useEffect(() => {
+    if (pendingFocus.current !== undefined) {
+      const target = pendingFocus.current;pendingFocus.current = undefined;focusField(target);return;
+    }
+    if (!paged) return;
+    if (!pageChanged.current) { pageChanged.current = true; return; }
+    heading.current?.focus();
+  }, [pageIndex]);
   React.useEffect(() => {
     const host = canvasHost.current;
     const measure = (): void => setWidth(Math.max(1, Math.min(layout.canvas.width,
@@ -65,18 +82,33 @@ export function IntakeForm({ definition, layout, mode = 'sample' }: { definition
   }, [layout.canvas.width]);
 
   const hiddenNow = hiddenFieldIds(definition, values);
+  const pageLayout = intakePageLayout(definition, layout, page.id);
   const visibleLayout = {
-    ...layout,
-    objects: layout.objects.filter((object) => {
+    ...pageLayout,
+    objects: pageLayout.objects.filter((object) => {
       const name = (object as { fmFieldName?: string }).fmFieldName;
       const field = definition.fields.find((item) => item.fmFieldName === name);
       return !field || !hiddenNow.has(field.id);
     })
   };
 
+  function validateCurrentPage(): IntakeValidationError[] {
+    // Every answer is in view when the rules decide what is hidden - exactly as at the final
+    // submission - while only this page's fields are checked.
+    const checked = validateIntakePage(definition, values, page.id);
+    return checked.valid ? [] : checked.errors;
+  }
+
   async function submit(event: React.FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     if (busy.current || status !== 'editing') return;
+    // A multi-page form moves forward one page at a time; the submission is the last page's step.
+    if (paged && pageIndex < pages.length - 1) {
+      const pageErrors = validateCurrentPage();
+      setErrors(pageErrors);
+      if (!pageErrors.length) setPageIndex((current) => current + 1);
+      return;
+    }
     busy.current = true;
     // A hidden field is not part of the submission: the rule chose to leave it out.
     const hidden = hiddenFieldIds(definition, values);
@@ -123,6 +155,12 @@ export function IntakeForm({ definition, layout, mode = 'sample' }: { definition
     const object = layout.objects.find((item) => item.type === 'field' && item.fmFieldName === field?.fmFieldName);
     if (object) document.getElementById(`field-input-${object.id}`)?.focus();
   }
+  function focusError(fieldId: string): void {
+    const field = definition.fields.find((item) => item.id === fieldId);
+    const onPage = pages.findIndex((candidate) => candidate.fields.some((item) => item.id === field?.id));
+    if (onPage >= 0 && onPage !== pageIndex) { pendingFocus.current = fieldId;setPageIndex(onPage); }
+    else focusField(fieldId);
+  }
 
   return <section aria-label={definition.title} style={{ borderTop: `6px solid ${definition.branding?.accentColor ?? '#215EA6'}`, paddingTop: 16 }}>
     {definition.branding?.organizationName ? <p>{definition.branding.organizationName}</p> : null}
@@ -130,11 +168,13 @@ export function IntakeForm({ definition, layout, mode = 'sample' }: { definition
     <p role="note">{mode === 'filemaker' ? 'Live FileMaker submission. Submitting this form creates a real record in the approved FileMaker connection.' : 'Private sample preview. Use invented details. Duplicate protection lasts only while this preview process runs.'}</p>
     {errors.length ? <div ref={summary} role="alert" tabIndex={-1}>
       <h2>Check your submission</h2><ul>{errors.map((error, index) => <li key={index}>
-        {error.fieldId ? <button type="button" onClick={() => focusField(error.fieldId!)}>
+        {error.fieldId ? <button type="button" onClick={() => focusError(error.fieldId!)}>
           {definition.fields.find((field) => field.id === error.fieldId)?.label}: {error.message}
         </button> : error.message}
       </li>)}</ul>
     </div> : null}
+    {paged || page.title ? <h2 tabIndex={-1} ref={heading}>{page.title || `Page ${pageIndex + 1}`}</h2> : null}
+    {paged ? <p aria-live="polite">Page {pageIndex + 1} of {pages.length}{page.description ? ` — ${page.description}` : ''}</p> : null}
     <form noValidate onSubmit={submit} aria-busy={status === 'submitting'}>
       <fieldset disabled={locked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
         <legend style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden' }}>Submission details</legend>
@@ -142,7 +182,7 @@ export function IntakeForm({ definition, layout, mode = 'sample' }: { definition
           {/* Hidden fields leave their place on the canvas empty: the layout is positioned, and
               a rule is a visibility rule, not a reflow. */}
           <LayoutContainer layout={visibleLayout} mode="runtime" runtimeData={{ creating: true, editing: !locked,
-            viewport: { width, height: layout.canvas.height },
+            viewport: { width, height: pageLayout.canvas.height },
             fieldErrors: Object.fromEntries(errors.flatMap((error) => {
               const field = definition.fields.find((item) => item.id === error.fieldId);
               return field ? [[field.fmFieldName, error.message]] : [];
@@ -155,7 +195,12 @@ export function IntakeForm({ definition, layout, mode = 'sample' }: { definition
           }} />
         </div>
       </fieldset>
-      <button type="submit" disabled={locked}>{status === 'submitting' ? 'Submitting…' : mode === 'filemaker' && definition.submitLabel === 'Register with sample data' ? 'Register' : definition.submitLabel}</button>
+      <div className="form-actions">
+        {paged && pageIndex > 0 ? <button type="button" disabled={locked} onClick={() => { setErrors([]);setPageIndex((current) => Math.max(0, current - 1)); }}>Back</button> : null}
+        <button type="submit" disabled={locked}>{status === 'submitting' ? 'Submitting…'
+          : paged && pageIndex < pages.length - 1 ? 'Next'
+            : mode === 'filemaker' && definition.submitLabel === 'Register with sample data' ? 'Register' : definition.submitLabel}</button>
+      </div>
     </form>
     <div role="status" aria-live="polite">
       {status === 'accepted' ? <p>{mode === 'filemaker' ? 'Submission saved to FileMaker.' : definition.successMessage} Reference: {receipt}</p> : null}
