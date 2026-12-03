@@ -193,3 +193,16 @@ describe('the staff review screens', () => {
     expect(host.textContent).toContain('Sign in to review the submissions.');
   });
 });
+
+it('says the list is too large, the same cause the export names', async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(json({ status: 'ok' }))
+    .mockResolvedValueOnce(json({ error: 'The export is too large to transfer at once.' }, 502));
+  mount();
+  const password = host.querySelector<HTMLInputElement>('input[type="password"]')!;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(password, 'pw');
+  password.dispatchEvent(new Event('input', { bubbles: true }));
+  await submitForm();
+
+  expect(host.textContent).toContain('too large to list at once');
+  expect(host.textContent).not.toContain('not available right now');
+});

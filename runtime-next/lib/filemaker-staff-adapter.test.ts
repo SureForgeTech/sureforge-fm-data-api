@@ -127,6 +127,16 @@ describe('the staff handoff to the bridge', () => {
     expect(result).toEqual({ status: 'too-large' });
   });
 
+  it('reads any other failure as uncertain, never as too large', async () => {
+    // The fail-before case for the size outcome's own boundary: only a reply past the byte
+    // bound is "too large". A timeout, a dropped stream or a refused connection cannot claim
+    // the export is too big - that would send the user hunting for a size problem that is not
+    // there.
+    const fetchFn = vi.fn(async () => { throw new Error('a timeout'); }) as unknown as typeof fetch;
+    const result = await staffList('event-registration', true, fetchFn, env);
+    expect(result).toEqual({ status: 'uncertain' });
+  });
+
   it('carries a busy list within the reply bound', async () => {
     // 200 submissions of a 20-field form with long notes is the shape that broke the first
     // bound: the list is a summary, and the summary must fit.

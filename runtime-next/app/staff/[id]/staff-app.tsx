@@ -40,7 +40,11 @@ export function StaffApp({ intakeId, title, fields }: { intakeId: string; title:
     if (!response || response.status === 401) { setView({ kind: 'signIn', error: 'Staff sign-in is required.' }); return; }
     const body = await response.json().catch(() => undefined) as { records?: StaffRecordView[]; truncated?: boolean; foundCount?: number } | undefined;
     if (!response.ok || !body || !Array.isArray(body.records)) {
-      setView({ kind: 'list', records: [], error: 'The submissions are not available right now.' });
+      // The list and the export say the same thing about the same cause.
+      const message = (body as { error?: string } | undefined)?.error ?? '';
+      setView({ kind: 'list', records: [], error: message.includes('too large')
+        ? 'The submissions are too large to list at once. Export the CSV instead.'
+        : 'The submissions are not available right now.' });
       return;
     }
     setView({ kind: 'list', records: body.records, truncated: body.truncated === true, foundCount: body.foundCount, busy: false });
