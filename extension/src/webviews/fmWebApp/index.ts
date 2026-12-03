@@ -55,7 +55,11 @@ export class FmWebAppPanel {
         return;
       }
       const checked = intakeDefinitionSchema.safeParse(request.definition);
-      if (!checked.success) throw new Error('Check the form title, labels and character limits. Single-choice fields need 1–100 unique choices, each at most 200 characters.');
+      // The friendly prefix stays, but the schema's own message must not be swallowed: a
+      // visibility rule conflict says so instead of pointing at labels and character limits.
+      if (!checked.success) {
+        throw new Error(`Check the form title, labels and character limits. Single-choice fields need 1–100 unique choices, each at most 200 characters. ${checked.error.issues.map((issue) => issue.message).join(' ')}`);
+      }
       const definition = checked.data;
       if (definition.id !== this.original.id || definition.layoutId !== this.original.layoutId || definition.environmentId !== this.original.environmentId
         || definition.fields.some((field) => !this.fields.some((allowed) => allowed.id === field.id && allowed.fmFieldName === field.fmFieldName))) {
@@ -100,7 +104,7 @@ ${input('success-message', 'Success message', definition.successMessage, 1000)}
 <div><label for="required-${index}"><input id="required-${index}" type="checkbox" class="required" ${field.required ? 'checked' : ''}/> Required</label></div>
 <div><label for="length-${index}">Maximum characters</label><input id="length-${index}" class="max-length" type="number" min="1" max="10000" value="${field.maxLength}"/></div>
 <div class="wide"><label for="choices-${index}">Choices (one per line; used for Single choice)</label><textarea id="choices-${index}" class="choices">${escapeHtml((field.options ?? []).join('\n'))}</textarea></div>
-<div class="wide"><label for="showwhen-${index}">Show this field only when</label> <select id="showwhen-${index}" class="showwhen"><option value=""${field.showWhen ? '' : ' selected'}>the form is complete as-is</option>${definition.fields.filter((other) => other.id !== field.id && !other.showWhen && other.id !== field.showWhen?.fieldId).map((other) => `<option value="${escapeHtml(other.id)}"${field.showWhen?.fieldId === other.id ? ' selected' : ''}>${escapeHtml(other.label)} equals…</option>`).join('')}</select> <input id="showwhen-value-${index}" class="showwhen-value" maxlength="200" value="${escapeHtml(field.showWhen?.equals ?? '')}" placeholder="this value" /></div></div>
+<div class="wide"><label for="showwhen-${index}">Show this field only when</label> <select id="showwhen-${index}" class="showwhen"><option value=""${field.showWhen ? '' : ' selected'}>the form is complete as-is</option>${definition.fields.filter((other) => other.id !== field.id && (!other.showWhen || other.id === field.showWhen?.fieldId)).map((other) => `<option value="${escapeHtml(other.id)}"${field.showWhen?.fieldId === other.id ? ' selected' : ''}>${escapeHtml(other.label)} equals…</option>`).join('')}</select> <input id="showwhen-value-${index}" class="showwhen-value" maxlength="200" value="${escapeHtml(field.showWhen?.equals ?? '')}" placeholder="this value" /></div></div>
 <div class="actions"><button type="button" data-move="up" aria-label="Move ${escapeHtml(field.label)} up">Move up</button><button type="button" data-move="down" aria-label="Move ${escapeHtml(field.label)} down">Move down</button></div></fieldset>`).join('')}</div>
 <div class="actions"><button type="button" data-action="filemaker">Save to FileMaker</button><button type="button" data-action="preview">Save and preview sample</button><button type="submit" id="save" class="secondary">Save app</button></div><details><summary>Advanced tools</summary><div class="actions"><button type="button" data-action="export">Export app</button><button type="button" data-action="layout">Open source layout</button></div></details>
 <p id="status" role="status" tabindex="-1">Save and preview to apply these form settings.</p></form>

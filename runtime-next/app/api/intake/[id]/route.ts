@@ -1,4 +1,5 @@
 import type { NextRequest } from 'next/server';
+import { hiddenFieldIds } from '@fmweb/shared';
 import { previewIntakes } from '../../../../lib/intake-registry';
 import { createSyntheticIntakeAdapter, IntakeSubmissionService, type IntakeOutcome } from '../../../../lib/intake-submission';
 import { submitFileMakerRegistration } from '../../../../lib/filemaker-intake-adapter';
@@ -43,6 +44,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       || Object.keys(input).some((key) => !['submissionId', 'values'].includes(key))) return reply({ error: 'Invalid submission.' }, 400);
     const submission = input as { submissionId?: unknown; values?: unknown };
     if (typeof submission.submissionId !== 'string') return reply({ error: 'Invalid submission.' }, 400);
+    // The browser omits what the answers hide; a crafted request must not be able to write it.
+    // The staff edit keeps its values through its own route.
+    const hidden = hiddenFieldIds(example.definition, submission.values as Record<string, unknown>);
+    const values = Object.fromEntries(Object.entries(submission.values as Record<string, unknown>).filter(([id]) => !hidden.has(id)));
     let outcome: IntakeOutcome;
     const deployment = dataApiConfig();
     if (deployment) {
@@ -57,16 +62,16 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         service = new IntakeSubmissionService(example.definition, createDeployIntakeAdapter(deployment, layout));
         services.set(`deploy:${id}`, service);
       }
-      outcome = await service.submit(submission.submissionId, submission.values);
+      outcome = await service.submit(submission.submissionId, values);
     } else if (process.env.FMWEB_REGISTRATION_MODE === 'filemaker') {
-      outcome = await submitFileMakerRegistration(id, submission.submissionId, submission.values);
+      outcome = await submitFileMakerRegistration(id, submission.submissionId, values);
     } else {
       let service = services.get(id);
       if (!service) {
         service = new IntakeSubmissionService(example.definition, createSyntheticIntakeAdapter());
         services.set(id, service);
       }
-      outcome = await service.submit(submission.submissionId, submission.values);
+      outcome = await service.submit(submission.submissionId, values);
     }
     const statuses: Record<IntakeOutcome['status'], number> = { accepted: 201, invalid: 422, pending: 409,
       uncertain: 409, rejected: 422, capacity: 503, conflict: 409 };

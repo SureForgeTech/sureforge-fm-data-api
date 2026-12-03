@@ -8,7 +8,16 @@ export const INTAKE_SCHEMA_VERSION = 2;
 function migrateIntakeV1(input: unknown): unknown {
   if (input && typeof input === 'object' && !Array.isArray(input)
     && (input as Record<string, unknown>).schemaVersion === 1) {
-    return { ...(input as Record<string, unknown>), schemaVersion: INTAKE_SCHEMA_VERSION };
+    // Version 1 carried no visibility rules: a rule that arrives on one is not part of that
+    // contract and is dropped, so the version continues to pin the shape it names.
+    const fields = Array.isArray((input as Record<string, unknown>).fields)
+      ? (input as { fields: Array<Record<string, unknown>> }).fields.map((field) => {
+        const plain: Record<string, unknown> = { ...field };
+        delete plain.showWhen;
+        return plain;
+      })
+      : (input as Record<string, unknown>).fields;
+    return { ...(input as Record<string, unknown>), fields, schemaVersion: INTAKE_SCHEMA_VERSION };
   }
   return input;
 }
@@ -23,7 +32,10 @@ const intakeFieldSchema = z.strictObject({
   helpText: z.string().max(1000).default(''),
   maxLength: z.number().int().min(1).max(10000).default(2000),
   options: z.array(z.string().min(1).max(200)).min(1).max(100).optional(),
-  /** Show this field only while another field equals a value - one dependency level, no cycles. */
+  /**
+   * Show this field only while another field equals a value - one dependency level, no cycles.
+   * The comparison is exact, whitespace included: the rule and the answer must match as typed.
+   */
   showWhen: z.strictObject({
     fieldId: inputId,
     equals: z.string().max(200).default('')

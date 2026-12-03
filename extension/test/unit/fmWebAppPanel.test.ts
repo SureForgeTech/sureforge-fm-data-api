@@ -122,6 +122,39 @@ describe('FM Web app form editor', () => {
     label.value = 'Corrected label';(document.getElementById('save') as DomElement).click();
     await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
   });
+  it('says a rule conflict is a rule conflict, not a label problem', async () => {
+    // The fail-before case: the schema's message was dropped at the webview boundary and the
+    // operator saw "Check the form title, labels and character limits" for a rule conflict.
+    const { app, save, webview } = fixture();
+    const fields = app.definition.fields.map((field: Record<string, unknown>, index: number) =>
+      index === 0 ? { ...field, showWhen: { fieldId: 'email', equals: 'x' } }
+        : index === 1 ? { ...field, showWhen: { fieldId: 'name', equals: 'x' } } : field);
+    receive({ action: 'save', definition: { ...app.definition, fields } });
+
+    await vi.waitFor(() => expect(webview.postMessage).toHaveBeenCalledWith(
+      { type: 'error', message: expect.stringContaining('always shown') }));
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('keeps a saved visibility rule selected when the editor reopens', async () => {
+    // The fail-before case of the review: the option list excluded the row's own target, so a
+    // reopened rule read as "the form is complete as-is" and the next save deleted it silently.
+    const app = eventRegistrationExample();
+    const definition = {
+      ...app.definition,
+      fields: app.definition.fields.map((field) =>
+        field.id === 'notes' ? { ...field, showWhen: { fieldId: 'name', equals: 'Ada' } } : field)
+    };
+    const webview = { cspSource: 'vscode-resource:', asWebviewUri: () => 'vscode-resource:/main.js' } as never;
+    const html = renderAppEditor(webview, context, definition as never, definition.fields as never);
+    const page = browser(html);
+    const rows = Array.from(page.document.querySelectorAll('.app-field')) as DomElement[];
+    const notesRow = rows.find((row) => (row.querySelector('.showwhen') as DomElement).value === 'name');
+    expect(notesRow, 'the rule target is offered and selected').toBeTruthy();
+    const valueInput = notesRow!.querySelector('.showwhen-value') as DomElement;
+    expect(valueInput.value).toBe('Ada');
+  });
+
   it('escapes markup and script terminators in data, and shares the existing webview CSP/theme', () => {
     const app = eventRegistrationExample();app.definition.title = '</script><script>attack()</script>';
     const webview = { cspSource: 'vscode-resource:', asWebviewUri: () => 'vscode-resource:/main.js' } as never;

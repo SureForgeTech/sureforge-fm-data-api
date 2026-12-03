@@ -137,8 +137,9 @@ describe('conditional questions', () => {
     { id: 'name', fmFieldName: 'Name', label: 'Your name', kind: 'text', required: true },
     { id: 'note', fmFieldName: 'Note', label: 'A note', kind: 'text', required: true }
   ];
+  // Rule cases build a CURRENT-version document: a version 1 one carries no rules by design.
   const withFields = (fields: Array<Record<string, unknown>>): Record<string, unknown> =>
-    form({ fields }) as unknown as Record<string, unknown>;
+    form({ fields, schemaVersion: INTAKE_SCHEMA_VERSION }) as unknown as Record<string, unknown>;
   const parse = (definition: Record<string, unknown>) => intakeDefinitionSchema.parse(definition) as never as Parameters<typeof validateIntakeSubmission>[0];
 
   it('a version 1 definition loads unchanged and becomes the current version', () => {
@@ -147,6 +148,12 @@ describe('conditional questions', () => {
     expect(parsed.schemaVersion).toBe(INTAKE_SCHEMA_VERSION);
     expect(parsed.fields.map((field) => field.id)).toEqual(['name', 'note']);
     expect(parsed.fields.some((field) => field.showWhen !== undefined)).toBe(false);
+  });
+
+  it('a version 1 document carries no rules, whatever it claims', () => {
+    const fields = two().map((field, index) => index === 1 ? { ...field, showWhen: { fieldId: 'name', equals: 'Ada' } } : field);
+    const parsed = intakeDefinitionSchema.parse({ ...form({ fields }), fields, schemaVersion: 1 } as unknown as Record<string, unknown>);
+    expect(parsed.fields[1]!.showWhen).toBeUndefined();
   });
 
   it('a visibility rule names another field that is always shown', () => {
