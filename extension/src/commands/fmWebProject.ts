@@ -554,7 +554,7 @@ ${fmLayoutName
   edits and exports the form's submissions over the same mapped fields, and every edit
   carries the record version so a record that changed under the edit is never overwritten.
   The sign-in cookie is a random server-side token that dies with its expiry - the password never travels in a cookie - and a leaked cookie can be revoked at sign-out. A restart of the host clears every session, and repeated sign-in guesses are held off across the deployment for a window. The sessions live in the server's memory: run the app as the one process these instructions describe (two replicas behind the proxy would each hold their own sessions). Choose a long, random \`FMWEB_STAFF_SECRET\` anyway: it is the password a guesser attacks.
-- - Copy the generated folder as ONE unit: the app reads its saved forms and layouts from beside
+- Copy the generated folder as ONE unit: the app reads its saved forms and layouts from beside
   it (\`.fmweb/generated/runtime-next\` with its \`intakes\` and \`intake-layouts\` siblings).
   An app copied alone falls back to its sample form, not to your saved one.
 - A file field carries its own bounds (largest size, allowed types) and they are enforced on the

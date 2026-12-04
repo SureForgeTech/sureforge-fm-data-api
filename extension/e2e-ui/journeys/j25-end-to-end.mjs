@@ -79,6 +79,7 @@ export async function run(ctx) {
     if (await s.pickerOpen()) {
       await s.pick(BENCHMARK_FIELDS_SOURCE);
       s.choice(`fields: ${BENCHMARK_FIELDS_SOURCE}`);
+      await s.page.waitForTimeout(700);
       if (await s.pickerOpen()) { await s.pick(PROFILE);await s.pick(LAYOUT);await s.pickMany([]); }
     }
     const editor = await s.webview('#app-form');
