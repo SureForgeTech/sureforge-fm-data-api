@@ -8,12 +8,13 @@ import { createDeployIntakeAdapter } from '../../../../lib/filemaker-deploy';
 import { deployConfigIncomplete, previewHostAllowed, previewSessionAllowed, sameOrigin } from '../../../../lib/preview-security';
 import { rememberPreviewSubmission } from '../../../../lib/portal-source';
 import { takeStaged } from '../../../../lib/file-upload';
+import { BoundedRemember } from '../../../../lib/staff-session';
 import { deployIntakeFiles } from '../../../../lib/filemaker-deploy';
 import { sendConfirmation } from '../../../../lib/confirmation';
 // A retried submission replays its receipt, its record and its mail outcome; it must not
 // mail twice. The key names the form too - one form's submission is never another's. Bounded
 // like every other store in this process.
-const mailed = new Map<string, { email?: { subject: string; text: string }; emailFailed?: true }>();
+const mailed = new BoundedRemember<string, { email?: { subject: string; text: string }; emailFailed?: true }>(1000);
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -113,11 +114,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       [field.fmFieldName, String((values as Record<string, unknown>)[field.id] ?? '')])) as Record<string, string>;
     const key = `${id}:${String(submission.submissionId)}`;
     const already = mailed.get(key);
+    // The store forgets its oldest entry at the bound - never everything at once, which would
+    // hand an old submission a second message - and only when a NEW entry arrives, so a replay
+    // can never evict the very entry it is replaying.
     if (already) return reply({ ...outcome, ...already }, statuses[outcome.status]);
-    // The store forgets its oldest entry at the bound - not everything at once, which would
-    // hand an old submission a second message. It happens only when a NEW entry arrives: a
-    // replay at the bound must never evict the very entry it is replaying.
-    if (mailed.size >= 1000) mailed.delete(mailed.keys().next().value!);
     const confirmation = await sendConfirmation(example.definition, answers);
     const noted = confirmation.sent ? {}
       : 'shown' in confirmation ? { email: confirmation.shown, emailFailed: true as const }
