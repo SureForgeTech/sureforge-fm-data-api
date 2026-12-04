@@ -66,6 +66,37 @@ describe('the upload endpoint enforces the field bounds', () => {
     expect(UPLOAD_BODY_CAP).toBeGreaterThan(1024 * 1024);
   });
 
+  it('refuses a chunked body that runs past the cap, and every malformed part', async () => {
+    // The streaming cap is the one that stops a body with no length to declare (the review's
+    // P2): the read is cut and cancelled, and nothing unbounded is held.
+    const big = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (let index = 0; index < 20; index += 1) controller.enqueue(new Uint8Array(1024 * 1024));
+        controller.close();
+      }
+    });
+    const request = new NextRequest('http://127.0.0.1:3000/api/intake/event-registration/upload', {
+      method: 'POST', headers: { host: '127.0.0.1:3000', origin: 'http://127.0.0.1:3000', cookie: `fmweb_preview=${session}`,
+        'content-type': 'multipart/form-data; boundary=x' }, body: big as unknown as BodyInit, duplex: 'half'
+    } as never);
+    const response = await POST(request, context());
+    expect(response.status).toBe(413);
+    // An empty file, a missing one, and a form that is not a form: each says what it is.
+    const empty = await POST(upload('cv', 'cv.pdf', 'application/pdf', Buffer.alloc(0)), context());
+    expect(empty.status).toBe(422);
+    expect((await empty.json()).error).toContain('empty');
+    const missing = await POST(new NextRequest('http://127.0.0.1:3000/api/intake/event-registration/upload', {
+      method: 'POST', headers: { host: '127.0.0.1:3000', origin: 'http://127.0.0.1:3000', cookie: `fmweb_preview=${session}`,
+        'content-type': 'multipart/form-data; boundary=x' }, body: '--x--\r\n', duplex: 'half'
+    } as never), context());
+    expect([400, 415, 422]).toContain(missing.status);
+    const notForm = await POST(new NextRequest('http://127.0.0.1:3000/api/intake/event-registration/upload', {
+      method: 'POST', headers: { host: '127.0.0.1:3000', origin: 'http://127.0.0.1:3000', cookie: `fmweb_preview=${session}`,
+        'content-type': 'text/plain' }, body: 'not a form', duplex: 'half'
+    } as never), context());
+    expect(notForm.status).toBe(415);
+  });
+
   it('keeps the gates of the other routes', async () => {
     // The upload carries the same doors as every public write: no session, no entry.
     const body = new FormData();

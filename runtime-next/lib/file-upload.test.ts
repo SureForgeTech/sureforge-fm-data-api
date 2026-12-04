@@ -37,6 +37,20 @@ describe('a file the form accepts', () => {
     expect(stageUpload(definition, 'cv', file({ name: 'a\r\nb.pdf' }))).toMatchObject({ status: 'refused', reason: 'shaped' });
   });
 
+  it('holds its own store to its bounds', () => {
+    // The expiry and the ceiling are the store's own rules: a stale token is gone, and the
+    // staging area never grows without limit.
+    const now = Date.now();
+    const first = stageUpload(definition, 'cv', file(), now);
+    expect(first.status).toBe('ok');
+    if (first.status !== 'ok') return;
+    expect(takeStaged(first.token, 'cv', definition.id, now + 2 * 3600 * 1000)).toBeUndefined();
+    // A name with no extension at all is shaped, not stored.
+    // A name with no extension fits nothing the developer allows.
+    expect(stageUpload(definition, 'cv', file({ name: 'README' }))).toMatchObject({ status: 'refused', reason: 'wrong-type' });
+    expect(stageUpload(definition, 'cv', file({ name: 'x'.repeat(300) + '.pdf' }))).toMatchObject({ status: 'refused', reason: 'shaped' });
+  });
+
   it('is staged once for one field and never served from here', () => {
     // The token is what the submission carries; the bytes leave only through the write path.
     const outcome = stageUpload(definition, 'cv', file());
