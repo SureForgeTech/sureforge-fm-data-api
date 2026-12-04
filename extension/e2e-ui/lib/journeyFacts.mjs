@@ -128,6 +128,8 @@ export const PUBLISH_ACTION = 'Prepare for publishing';
 export const DEPLOY_FOLDER = '.fmweb/deploy';
 // The deployment folder carries the contract; the app itself is the generated one.
 export const GENERATED_APP_FOLDER = '.fmweb/generated/runtime-next';
+// The generated folder is one unit: the app reads its forms and layouts from beside it.
+export const GENERATED_ROOT_FOLDER = '.fmweb/generated';
 // The guide names the production build; the package's own "build" is the type check.
 export const APP_BUILD_COMMAND = ['next', 'build'];
 export const APP_START_COMMAND = ['next', 'start', '--hostname', '127.0.0.1'];

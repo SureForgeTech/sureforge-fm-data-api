@@ -298,6 +298,22 @@ describe('the one-hour benchmark journey', () => {
     expect(modelSource).toContain('`field-${index + 1}`');
   });
 
+  it('names the folder the journey copies and the commands it runs', () => {
+    // The end-to-end journey copies the generated folder as a unit - the app reads its forms and
+    // layouts from beside it - and runs the production commands the guide names. Each fact here
+    // is held against the product, so a move of either side fails this case before the weekly
+    // desktop run finds it.
+    expect(journeyFacts.GENERATED_ROOT_FOLDER).toBe('.fmweb/generated');
+    const generator = fs.readFileSync(path.join(EXTENSION, 'src/services/fmWebRuntimeGenerator.ts'), 'utf8');
+    expect(generator).toContain(`'runtime-next'`);
+    const registry = fs.readFileSync(path.join(EXTENSION, '../runtime-next/lib/intake-registry.ts'), 'utf8');
+    expect(registry).toContain("'intakes'");
+    const appPackage = fs.readFileSync(path.join(EXTENSION, '../runtime-next/package.json'), 'utf8');
+    expect(appPackage).toContain('"build": "tsc');
+    expect(appPackage).toContain('next start');
+    expect(journeyFacts.APP_BUILD_COMMAND).toEqual(['next', 'build']);
+  });
+
   it('publishes the folder and the URL the journey reads', () => {
     // The contract lives beside the generated app (`.fmweb/deploy`), where regeneration cannot
     // delete it, and the guide names the form's public path - the URL the benchmark publishes.

@@ -201,10 +201,11 @@ these same steps in CI and records how long they took and every choice they aske
    runtime (a Node.js host behind HTTPS), the build and start commands, and every environment
    name the host must set.
 6. **Close VS Code.** The published portal does not need it.
-7. **On your host**: copy the generated app and the contract (both together - the contract
-   beside the app), set the environment names from `.env.example` (your FileMaker Data API
-   account, your staff secret, your mail relay if you use the confirmation), then install, build
-   and start the app the way `DEPLOY.md` says.
+7. **On your host**: copy the **generated folder as one unit** - the app with its saved forms
+   and layouts beside it (the app reads them from there) - and the contract beside that. Set the
+   environment names from `.env.example` (your FileMaker Data API account, your staff secret,
+   your mail relay if you use the confirmation), then install, build and start the app the way
+   `DEPLOY.md` says.
 8. **Open the portal** at its address. A submission creates the record in FileMaker through the
    server-side account — and the staff area at `/staff/<form id>` lists it for your team.
 

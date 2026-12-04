@@ -18,13 +18,13 @@ import path from 'node:path';
 import {
   APP_BUILD_COMMAND,
   APP_START_COMMAND,
+  GENERATED_ROOT_FOLDER,
   BENCHMARK_FIELDS,
   BENCHMARK_FIELDS_SOURCE,
   BENCHMARK_STARTER,
   BENCHMARK_SUBMISSION,
   DEPLOY_FILES,
   DEPLOY_FOLDER,
-  GENERATED_APP_FOLDER,
   PUBLISH_ACTION,
   PUBLISH_URL_PATH
 } from '../lib/journeyFacts.mjs';
@@ -62,7 +62,7 @@ export async function run(ctx) {
   });
 
   await s.step(J, 'the host database is connected', 'the connection wizard tests the sign-in and saves the profile', async () => {
-    await createProfile(s, PROFILE, mock.baseUrl, DATABASE, 'tester', 'testpass1');
+    await createProfile(s, { name: PROFILE, url: mock.baseUrl, database: DATABASE, username: 'tester', password: 'testpass1' });
     s.choice(`connection: ${PROFILE} / ${DATABASE} / ${LAYOUT}`);
     return `profile ${PROFILE} saved`;
   });
@@ -73,10 +73,10 @@ export async function run(ctx) {
     s.choice(`starter: ${BENCHMARK_STARTER}`);
     // The source pickers appear only when the app is new: a starter already saved reopens as it
     // is, and this journey reads whichever way it comes.
-    if (await s.quickInputOpen(3000)) {
+    if (await s.pickerOpen()) {
       await s.pick(BENCHMARK_FIELDS_SOURCE);
       s.choice(`fields: ${BENCHMARK_FIELDS_SOURCE}`);
-      if (await s.quickInputOpen(8000)) { await s.pick(PROFILE);await s.pick(LAYOUT);await s.pickMany([]); }
+      if (await s.pickerOpen()) { await s.pick(PROFILE);await s.pick(LAYOUT);await s.pickMany([]); }
     }
     const editor = await s.webview('#app-form');
     // A second page, and a field that appears only when another equals a value.
@@ -102,16 +102,25 @@ export async function run(ctx) {
     await s.pick(BENCHMARK_STARTER);
     await s.pick(PUBLISH_ACTION);
     s.choice(`publish: ${PUBLISH_ACTION}`);
-    // Re-exporting over files that differ asks once; the operator owns the replacement.
-    const asked = await s.waitModal(15000).catch(() => undefined);
-    if (asked) await s.modal('Overwrite');
+    // Re-exporting over files that differ asks once, and regenerating the runtime may ask
+    // first: answer whichever question is on screen until the folder is written.
+    for (let round = 0; round < 4; round += 1) {
+      const asked = await s.waitModal(20000).catch(() => undefined);
+      if (!asked) break;
+      const buttons = await s.modalButtons();
+      const answer = buttons.find((button) => /overwrite/i.test(button)) ?? buttons.find((button) => /^run$/i.test(button.trim()));
+      if (!answer) break;
+      await s.modal(answer);
+    }
     const deploy = path.join(s.ws, DEPLOY_FOLDER);
     for (const file of DEPLOY_FILES) assert(fs.existsSync(path.join(deploy, file)), `${file} was not written to ${DEPLOY_FOLDER}`);
     // The folder holds the contract; the app is the generated one. The operator copies both to
     // the host - this journey copies them out of the workspace before closing VS Code.
+    // The generated folder is one unit: the app reads its forms and layouts from beside it.
     host = fs.mkdtempSync(path.join(os.tmpdir(), 'fmweb-host-'));
-    fs.cpSync(path.join(s.ws, GENERATED_APP_FOLDER), host, { recursive: true });
+    fs.cpSync(path.join(s.ws, GENERATED_ROOT_FOLDER), path.join(host, 'generated'), { recursive: true });
     for (const file of DEPLOY_FILES) fs.copyFileSync(path.join(deploy, file), path.join(host, file));
+    assert(fs.existsSync(path.join(host, 'generated', 'intakes')), 'the saved forms did not travel with the app');
     cleanups.push(() => fs.rmSync(host, { recursive: true, force: true }));
     s.choice('host: the app and the contract copied out');
     return `deployment contract in ${DEPLOY_FOLDER}, app copied to a host folder`;
@@ -130,11 +139,12 @@ export async function run(ctx) {
       FMWEB_DATA_PASSWORD: 'testpass1',
       FMWEB_STAFF_SECRET: STAFF_SECRET
     };
-    await exec(host, 'npm', ['install', '--no-audit', '--no-fund'], env);
+    const app = path.join(host, 'generated', 'runtime-next');
+    await exec(app, 'npm', ['install', '--no-audit', '--no-fund'], env);
     // The guide names the production build; the package's own "build" is the type check.
-    await exec(host, 'npx', APP_BUILD_COMMAND, env);
+    await exec(app, 'npx', APP_BUILD_COMMAND, env);
     const server = spawn('npx', [...APP_START_COMMAND, '--port', String(PORT)],
-      { cwd: host, env, stdio: ['ignore', 'pipe', 'pipe'] });
+      { cwd: app, env, stdio: ['ignore', 'pipe', 'pipe'] });
     cleanups.push(() => new Promise((resolve) => { server.kill('SIGTERM'); setTimeout(() => { server.kill('SIGKILL'); resolve(); }, 2000); }));
     const up = await (async () => {
       for (let attempt = 0; attempt < 90; attempt += 1) {
@@ -152,7 +162,7 @@ export async function run(ctx) {
   });
 
   await s.step(J, 'the published portal takes a submission', 'the form accepts it, the mock holds the record, and the staff area lists it', async () => {
-    const response = await fetch(`${ORIGIN}${PUBLISH_URL_PATH}`, {
+    const response = await fetch(`${ORIGIN}/api/intake/${INTAKE}`, {
       method: 'POST', redirect: 'manual',
       headers: { 'Content-Type': 'application/json', origin: ORIGIN },
       body: JSON.stringify({ submissionId: randomUUID(), values: BENCHMARK_SUBMISSION })
