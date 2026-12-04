@@ -113,7 +113,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       [field.fmFieldName, String((values as Record<string, unknown>)[field.id] ?? '')])) as Record<string, string>;
     const key = `${id}:${String(submission.submissionId)}`;
     const already = mailed.get(key);
-    if (mailed.size >= 1000) mailed.clear();
+    // The store forgets its oldest entry at the bound - not everything at once, which would
+    // hand an old submission a second message.
+    if (mailed.size >= 1000) mailed.delete(mailed.keys().next().value!);
     if (already) return reply({ ...outcome, ...already }, statuses[outcome.status]);
     const confirmation = await sendConfirmation(example.definition, answers);
     const noted = confirmation.sent ? {}

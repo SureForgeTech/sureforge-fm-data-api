@@ -174,6 +174,23 @@ describe('the files follow the record, never the other way round', () => {
   });
 });
 
+describe('a portal with a list but no detail', () => {
+  it('answers 404 at the record route too', async () => {
+    // The fail-before case (the review's P2): the guard was right but nothing held it.
+    const { GET } = await import('../app/api/portal/[id]/record/[recordId]/route');
+    const app = eventRegistrationExample();
+    const listOnly = { ...app.definition, views: { list: { fields: ['name'] } } };
+    vi.spyOn(previewIntakes, 'load').mockResolvedValue({ definition: listOnly as never, layout: app.layout });
+    // The store holds the record: without the guard the route would find it and answer 200.
+    const { rememberPreviewSubmission } = await import('./portal-source');
+    rememberPreviewSubmission('event-registration', 'r1', { ' Full Name ': 'Ada' });
+    const response = await GET(new NextRequest('http://127.0.0.1:3000/api/portal/event-registration/record/r1',
+      { headers: { host: '127.0.0.1:3000', cookie: `fmweb_preview=${session}` } }),
+      { params: Promise.resolve({ id: 'event-registration', recordId: 'r1' }) });
+    expect(response.status).toBe(404);
+  });
+});
+
 describe('the mail outcome is one per form and per submission', () => {
   it('shows the message on a replayed preview submit and never calls it a failure', async () => {
     // The fail-before case (the review's P2): the replay recorded the preview's shown message
@@ -230,6 +247,7 @@ describe('the mail outcome is one per form and per submission', () => {
     vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
     vi.stubEnv('FMWEB_REGISTRATION_MODE', 'sample');
     vi.stubEnv('FMWEB_MAIL_SMTP_URL', 'smtp://127.0.0.1:1');
+    vi.stubEnv('FMWEB_MAIL_FROM', 'portal@example.test');
     const response = await POST(request({ submissionId: randomUUID(), values }), context('dead-relay'));
     expect(response.status).toBe(201);
     expect(await response.json()).toMatchObject({ status: 'accepted', emailFailed: true });

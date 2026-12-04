@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { intakeDefinitionSchema, INTAKE_SCHEMA_VERSION } from '@fmweb/shared';
 import { renderConfirmation, sendConfirmation } from './confirmation';
 import { renderMessage, sendMail } from './mail';
-import { startStubRelay, stubCert } from './stub-relay';
+import { otherCert, startStubRelay, stubCert } from './stub-relay';
 
 const definition = intakeDefinitionSchema.parse({
   schemaVersion: INTAKE_SCHEMA_VERSION, id: 'registration', layoutId: '11111111-1111-4111-8111-111111111111',
@@ -84,6 +84,20 @@ describe('the mail client', () => {
       expect(relay.messages.join('\n')).toContain('Subject: Thanks, Ada');
       expect(relay.messages.join('\n')).toContain('Hello Ada.');
       expect(relay.dataCount()).toBe(1);
+    } finally {
+      await relay.close();
+    }
+  });
+
+  it('verifies the relay certificate against what the operator trusted', async () => {
+    // The fail-before case (the review's P2): nothing held the verification itself, so a change
+    // that stops checking certificates would pass every suite. A certificate the operator did
+    // not trust is refused even though the encryption completes.
+    const relay = await startStubRelay({ tlsFromStart: true });
+    try {
+      await expect(sendMail({ url: `smtps://127.0.0.1:${relay.port}`, from: 'portal@example.test', tls: { ca: otherCert } },
+        { to: 'a@example.test', subject: 'Hi', text: 'Body', from: 'portal@example.test' })).rejects.toThrow();
+      expect(relay.dataCount()).toBe(0);
     } finally {
       await relay.close();
     }

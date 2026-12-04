@@ -69,11 +69,13 @@ describe('the upload endpoint enforces the field bounds', () => {
   it('refuses a chunked body that runs past the cap, and every malformed part', async () => {
     // The streaming cap is the one that stops a body with no length to declare (the review's
     // P2): the read is cut and cancelled, and nothing unbounded is held.
+    let cancelled = false;
     const big = new ReadableStream<Uint8Array>({
       start(controller) {
         for (let index = 0; index < 20; index += 1) controller.enqueue(new Uint8Array(1024 * 1024));
         controller.close();
-      }
+      },
+      cancel() { cancelled = true; }
     });
     const request = new NextRequest('http://127.0.0.1:3000/api/intake/event-registration/upload', {
       method: 'POST', headers: { host: '127.0.0.1:3000', origin: 'http://127.0.0.1:3000', cookie: `fmweb_preview=${session}`,
@@ -81,6 +83,8 @@ describe('the upload endpoint enforces the field bounds', () => {
     } as never);
     const response = await POST(request, context());
     expect(response.status).toBe(413);
+    // The read is cut AND cancelled: the request cannot keep the stream feeding.
+    expect(cancelled).toBe(true);
     // An empty file, a missing one, and a form that is not a form: each says what it is.
     const empty = await POST(upload('cv', 'cv.pdf', 'application/pdf', Buffer.alloc(0)), context());
     expect(empty.status).toBe(422);
