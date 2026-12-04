@@ -306,8 +306,10 @@ describe('the one-hour benchmark journey', () => {
     expect(journeyFacts.GENERATED_ROOT_FOLDER).toBe('.fmweb/generated');
     const generator = fs.readFileSync(path.join(EXTENSION, 'src/services/fmWebRuntimeGenerator.ts'), 'utf8');
     expect(generator).toContain(`'runtime-next'`);
+    // The decisive fact: the app reads its forms from its PARENT, so the folder travels whole.
     const registry = fs.readFileSync(path.join(EXTENSION, '../runtime-next/lib/intake-registry.ts'), 'utf8');
     expect(registry).toContain("'intakes'");
+    expect(registry).toContain("resolve(process.cwd(), '..')");
     const appPackage = fs.readFileSync(path.join(EXTENSION, '../runtime-next/package.json'), 'utf8');
     expect(appPackage).toContain('"build": "tsc');
     expect(appPackage).toContain('next start');

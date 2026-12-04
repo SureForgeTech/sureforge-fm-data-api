@@ -73,6 +73,9 @@ export async function run(ctx) {
     s.choice(`starter: ${BENCHMARK_STARTER}`);
     // The source pickers appear only when the app is new: a starter already saved reopens as it
     // is, and this journey reads whichever way it comes.
+    // The check does not wait on its own - give the picker the moment the harness gives its
+    // own picker checks, so a slowly-opening picker is waited for, never missed.
+    await s.page.waitForTimeout(700);
     if (await s.pickerOpen()) {
       await s.pick(BENCHMARK_FIELDS_SOURCE);
       s.choice(`fields: ${BENCHMARK_FIELDS_SOURCE}`);
@@ -108,7 +111,11 @@ export async function run(ctx) {
       const asked = await s.waitModal(20000).catch(() => undefined);
       if (!asked) break;
       const buttons = await s.modalButtons();
-      const answer = buttons.find((button) => /overwrite/i.test(button)) ?? buttons.find((button) => /^run$/i.test(button.trim()));
+      // The product asks one of three things on this path: replace conflicting exports,
+      // regenerate the runtime, or run the shipped template. Answer whichever is on screen.
+      const answer = buttons.find((button) => /overwrite/i.test(button))
+        ?? buttons.find((button) => /regenerate from template/i.test(button))
+        ?? buttons.find((button) => /^run$/i.test(button.trim()));
       if (!answer) break;
       await s.modal(answer);
     }
