@@ -353,3 +353,18 @@ describe('the confirmation settings in the form editor', () => {
     expect((save.mock.calls[1]![0] as unknown as Record<string, unknown>).confirmation).toBeUndefined();
   });
 });
+
+describe('a file field in the form editor', () => {
+  it('saves its bounds with it, and nothing without it', async () => {
+    const { webview, save } = fixture();const { document } = browser(webview.html);
+    const rows = document.querySelectorAll('.app-field');
+    (rows[0]!.querySelector('.kind') as DomElement).value = 'file';
+    (rows[0]!.querySelector('.max-bytes') as DomElement).value = '4096';
+    (rows[0]!.querySelector('.accept') as DomElement).value = '.pdf, image/*';
+    (document.getElementById('save') as DomElement).click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    const fields = save.mock.calls[0]![0].fields as Array<Record<string, unknown>>;
+    expect(fields[0]).toMatchObject({ kind: 'file', maxBytes: 4096, accept: ['.pdf', 'image/*'] });
+    expect(fields[1]!.maxBytes).toBeUndefined();
+  });
+});

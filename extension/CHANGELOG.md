@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A form can ask for a file: the visitor attaches one and it goes to the FileMaker container field the form maps it to. The developer sets the largest size and the allowed types, and the server refuses anything else. A file is never on a public page - staff reach it through the staff area alone.
+
 - A form can send a confirmation email to the address the visitor typed, with a subject and message of the developer's choosing. The record is saved first: a confirmation that cannot be sent leaves the record standing and says so, and a retried submit never writes a second record. The preview shows the message instead of sending it.
 
 - The staff area gains a status board and a list beside the record it opens. Records group into columns by a field you choose and a card moves between them; the move carries the record's version, so a record changed underneath is refused instead of overwritten. There can be more than one staff account now, each named with its role - an account that can only view reads the records and changes nothing - and taking an account out of the setting revokes it.

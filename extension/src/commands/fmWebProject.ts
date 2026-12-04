@@ -554,7 +554,10 @@ ${fmLayoutName
   edits and exports the form's submissions over the same mapped fields, and every edit
   carries the record version so a record that changed under the edit is never overwritten.
   The sign-in cookie is a random server-side token that dies with its expiry - the password never travels in a cookie - and a leaked cookie can be revoked at sign-out. A restart of the host clears every session, and repeated sign-in guesses are held off across the deployment for a window. The sessions live in the server's memory: run the app as the one process these instructions describe (two replicas behind the proxy would each hold their own sessions). Choose a long, random \`FMWEB_STAFF_SECRET\` anyway: it is the password a guesser attacks.
-- The layout browser views are a preview surface and stay in VS Code.
+- A file field carries its own bounds (largest size, allowed types) and they are enforced on the
+  server: a file that does not fit is refused before anything is stored. Uploaded files go to
+  their FileMaker container field through the deployment's own account, after the record is
+  created; they are never on a public page, and staff reach them through the staff area alone.
 
 ## Before the first submission
 

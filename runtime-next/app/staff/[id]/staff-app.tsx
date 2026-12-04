@@ -7,7 +7,7 @@ export interface StaffField {
   id: string;
   fmFieldName: string;
   label: string;
-  kind: 'text' | 'email' | 'number' | 'date' | 'textarea' | 'select';
+  kind: 'text' | 'email' | 'number' | 'date' | 'textarea' | 'select' | 'file';
   required: boolean;
   maxLength: number;
   options: string[];
@@ -115,7 +115,8 @@ export function StaffApp({ intakeId, title, fields }: { intakeId: string; title:
       : { kind: 'detail', record, records: keep, values, busy: true });
     const response = await staffCall(intakeId, {
       action: 'edit', recordId: record.recordId, modId: record.modId,
-      values: Object.fromEntries(fields.map((field) => [field.id, values[field.fmFieldName] ?? '']))
+      // A file is edited by replacing it, not by re-sending its reference.
+      values: Object.fromEntries(fields.filter((field) => field.kind !== 'file').map((field) => [field.id, values[field.fmFieldName] ?? '']))
     }).catch(() => undefined);
     const body = response ? await response.json().catch(() => undefined) as
       { status?: string; modId?: string; errors?: Array<{ message: string }> } | undefined : undefined;
@@ -268,7 +269,9 @@ function DetailForm({ fields, values, busy, onChange, onBack, onSave }: {
     <button type="button" onClick={onBack}>Back to the list</button>
     {fields.map((field) => <p key={field.id}>
       <label>{field.label}{field.required ? ' *' : ''}
-        {field.kind === 'textarea'
+        {field.kind === 'file'
+          ? <input readOnly value={values[field.fmFieldName] ?? ''} />
+          : field.kind === 'textarea'
           ? <textarea value={values[field.fmFieldName] ?? ''} maxLength={field.maxLength}
             onChange={(event) => onChange(field.fmFieldName, event.target.value)} />
           : field.kind === 'select'

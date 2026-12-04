@@ -61,7 +61,8 @@ export function editableAppFields(definition: IntakeDefinition, layout: LayoutDe
   const fields: IntakeField[] = [...definition.fields];
   const seen = new Set(existing.keys());
   for (const object of layout.objects) {
-    if (object.type !== 'field' || seen.has(object.fmFieldName) || runtimeFieldKind(object) !== 'normal') continue;
+    // A container is offered too: a file field maps to one.
+    if (object.type !== 'field' || seen.has(object.fmFieldName) || !['normal', 'container'].includes(runtimeFieldKind(object))) continue;
     seen.add(object.fmFieldName);
     fields.push({ id: `field-${object.id.replace(/-/g, '')}`, fmFieldName: object.fmFieldName,
       label: (object.label || object.fmFieldName).slice(0, 200), required: object.required, helpText: object.helpText ?? '',
