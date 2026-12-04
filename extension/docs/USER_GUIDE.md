@@ -196,17 +196,22 @@ these same steps in CI and records how long they took and every choice they aske
 4. **Preview it**: Save and preview sample opens the form with invented data. Submit one to see
    the receipt.
 5. **Prepare for publishing** — FileMaker: Build a Portal, then Prepare for publishing. It writes
-   a deployment folder: the app, `DEPLOY.md` and `.env.example`. `DEPLOY.md` names the one
-   supported runtime (a Node.js host behind HTTPS) and every environment name the host must set.
+   a deployment folder holding the contract: `DEPLOY.md` and `.env.example`. The app itself is
+   the generated one, in `.fmweb/generated/runtime-next`. `DEPLOY.md` names the one supported
+   runtime (a Node.js host behind HTTPS), the build and start commands, and every environment
+   name the host must set.
 6. **Close VS Code.** The published portal does not need it.
-7. **On your host**: copy the deployment folder, set the environment names from `.env.example`
-   (your FileMaker Data API account, your staff secret, your mail relay if you use the
-   confirmation), then install, build and start the app the way `DEPLOY.md` says.
+7. **On your host**: copy the generated app and the contract (both together - the contract
+   beside the app), set the environment names from `.env.example` (your FileMaker Data API
+   account, your staff secret, your mail relay if you use the confirmation), then install, build
+   and start the app the way `DEPLOY.md` says.
 8. **Open the portal** at its address. A submission creates the record in FileMaker through the
    server-side account — and the staff area at `/staff/<form id>` lists it for your team.
 
 What you will see at the end: the form works, the record is in FileMaker, and nothing is asking
-for VS Code. The journey proves this whole list on every CI run.
+for VS Code. The end-to-end journey runs this whole list in the `e2e-ui` CI job - weekly, and
+before tagged releases - and its report records how long the path took and every choice it asked
+you to make.
 
 ## Before you start
 

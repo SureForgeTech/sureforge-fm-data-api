@@ -126,6 +126,11 @@ export const BENCHMARK_SUBMISSION = {
 export const PUBLISH_ACTION = 'Prepare for publishing';
 /** The deployment contract lives beside the generated app, where regeneration cannot delete it. */
 export const DEPLOY_FOLDER = '.fmweb/deploy';
+// The deployment folder carries the contract; the app itself is the generated one.
+export const GENERATED_APP_FOLDER = '.fmweb/generated/runtime-next';
+// The guide names the production build; the package's own "build" is the type check.
+export const APP_BUILD_COMMAND = ['next', 'build'];
+export const APP_START_COMMAND = ['next', 'start', '--hostname', '127.0.0.1'];
 export const DEPLOY_FILES = ['DEPLOY.md', '.env.example'];
 /** The publish URL of the benchmark: the path the deployment serves the form on. */
 export const PUBLISH_URL_PATH = '/intake/event-registration';
