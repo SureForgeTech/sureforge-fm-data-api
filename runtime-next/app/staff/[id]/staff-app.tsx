@@ -115,7 +115,8 @@ export function StaffApp({ intakeId, title, fields }: { intakeId: string; title:
       : { kind: 'detail', record, records: keep, values, busy: true });
     const response = await staffCall(intakeId, {
       action: 'edit', recordId: record.recordId, modId: record.modId,
-      values: Object.fromEntries(fields.map((field) => [field.id, values[field.fmFieldName] ?? '']))
+      // A file is edited by replacing it, not by re-sending its reference.
+      values: Object.fromEntries(fields.filter((field) => field.kind !== 'file').map((field) => [field.id, values[field.fmFieldName] ?? '']))
     }).catch(() => undefined);
     const body = response ? await response.json().catch(() => undefined) as
       { status?: string; modId?: string; errors?: Array<{ message: string }> } | undefined : undefined;

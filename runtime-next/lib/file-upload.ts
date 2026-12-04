@@ -11,9 +11,22 @@ export interface StagedFile {
 }
 
 /** The staging area of this host process: bounded like every other store here. */
-const staged = new Map<string, { fieldId: string; file: StagedFile; expiresAt: number }>();
+const staged = new Map<string, { formId: string; fieldId: string; file: StagedFile; expiresAt: number }>();
 const STAGED_FILES = 50;
 const STAGED_SECONDS = 3600;
+/** The largest body this surface will read at all, whatever the form allows. */
+export const UPLOAD_BODY_CAP = 10 * 1024 * 1024;
+/** Extensions that are never a document, whatever a name or a type claims. */
+const EXECUTABLE = ['.php', '.phtml', '.exe', '.dll', '.sh', '.bash', '.js', '.mjs', '.bat', '.cmd', '.com', '.scr', '.jar', '.msi', '.ps1'];
+
+/** The names a type family carries: a file admitted by type alone must look the part. */
+function familyOf(declared: string): string[] | undefined {
+  if (declared.startsWith('image/')) return ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp', '.tif', '.tiff', '.heic'];
+  if (declared.startsWith('text/')) return ['.txt', '.csv', '.md', '.log', '.json', '.xml', '.yaml', '.yml'];
+  if (declared.startsWith('video/')) return ['.mp4', '.mov', '.webm', '.m4v'];
+  if (declared.startsWith('audio/')) return ['.mp3', '.wav', '.m4a', '.ogg'];
+  return { 'application/pdf': ['.pdf'], 'application/zip': ['.zip'], 'application/json': ['.json'] }[declared];
+}
 
 export type UploadOutcome =
   | { status: 'ok'; token: string }
@@ -40,25 +53,30 @@ export function stageUpload(definition: IntakeDefinition, fieldId: unknown, file
   if (!(file.bytes instanceof Uint8Array) || file.bytes.length === 0) return { status: 'refused', reason: 'empty' };
   const bytes = Buffer.from(file.bytes);
   if (bytes.length > (field.maxBytes ?? 2 * 1024 * 1024)) return { status: 'refused', reason: 'too-large' };
-  // The type list is the developer's: a name's extension and a declared type must both fit
-  // whatever the form allows, and a request cannot widen it.
-  const allowed = field.accept ?? [];
+  // The type list is the developer's and every signal must fit it: the name's extension AND the
+  // declared type, never either one alone - a name claiming one thing cannot ride a type
+  // claiming another. An executable extension is never a document, whatever anything claims.
+  const extension = extensionOf(file.name);
+  const declared = typeof file.type === 'string' ? file.type.toLowerCase() : '';
+  if (EXECUTABLE.includes(extension)) return { status: 'refused', reason: 'wrong-type' };
+  const allowed = (field.accept ?? []).map((token) => token.toLowerCase());
   if (allowed.length) {
-    const extension = extensionOf(file.name);
-    const declared = typeof file.type === 'string' ? file.type.toLowerCase() : '';
-    const fits = allowed.some((token) => {
-      const wanted = token.toLowerCase();
-      return wanted === extension || wanted === declared
-        || (wanted.endsWith('/*') && declared.startsWith(wanted.slice(0, -1)));
-    });
-    if (!fits) return { status: 'refused', reason: 'wrong-type' };
+    const extensionTokens = allowed.filter((token) => token.startsWith('.'));
+    const typeTokens = allowed.filter((token) => !token.startsWith('.'));
+    const extensionFits = extensionTokens.includes(extension);
+    const typeFits = typeTokens.some((token) => declared === token
+      || (token.endsWith('/*') && declared.startsWith(token.slice(0, -1))));
+    if (!extensionFits && !typeFits) return { status: 'refused', reason: 'wrong-type' };
+    // A file admitted by its declared type alone must look like that type: the name cannot
+    // claim one thing while the type claims another.
+    if (!extensionFits && !familyOf(declared)?.includes(extension)) return { status: 'refused', reason: 'wrong-type' };
   }
   for (const [key, entry] of staged) {
     if (entry.expiresAt <= now) staged.delete(key);
   }
   if (staged.size >= STAGED_FILES) return { status: 'refused', reason: 'shaped' };
   const token = cryptoToken();
-  staged.set(token, { fieldId: field.id, file: { name: file.name, type: typeof file.type === 'string' ? file.type : '', bytes }, expiresAt: now + STAGED_SECONDS * 1000 });
+  staged.set(token, { formId: form.id, fieldId: field.id, file: { name: file.name, type: typeof file.type === 'string' ? file.type : '', bytes }, expiresAt: now + STAGED_SECONDS * 1000 });
   return { status: 'ok', token };
 }
 
@@ -68,10 +86,11 @@ function cryptoToken(): string {
 }
 
 /** The staged file a token names, or nothing: a token is consumed by the write, once. */
-export function takeStaged(token: unknown, fieldId: string, now = Date.now()): StagedFile | undefined {
+export function takeStaged(token: unknown, fieldId: string, formId: string, now = Date.now()): StagedFile | undefined {
   if (typeof token !== 'string') return undefined;
   const entry = staged.get(token);
-  if (!entry || entry.expiresAt <= now || entry.fieldId !== fieldId) return undefined;
+  // The token belongs to one field of one form: it never opens another's file.
+  if (!entry || entry.expiresAt <= now || entry.fieldId !== fieldId || entry.formId !== formId) return undefined;
   staged.delete(token);
   return entry.file;
 }

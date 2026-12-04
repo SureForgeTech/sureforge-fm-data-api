@@ -390,7 +390,9 @@ function checkFields(
         && (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text) || !Number.isFinite(Number(text)))) error('value', 'Enter a finite decimal number.');
       else if (text !== '' && field.kind === 'date' && !validIsoDate(text)) error('value', 'Enter a real date in YYYY-MM-DD format.');
       else if (text !== '' && field.kind === 'select' && !field.options!.includes(text)) error('value', 'Choose one of the listed options.');
-      else fieldData[field.fmFieldName] = field.kind === 'number' ? numericText(text) : text;
+      // A file is not data: its value is a staging token and the container gets the bytes
+      // separately, so it never rides the record.
+      else if (field.kind !== 'file') fieldData[field.fmFieldName] = field.kind === 'number' ? numericText(text) : text;
     }
   }
   return { errors, fieldData };
@@ -410,8 +412,13 @@ export function intakeLayout(definition: IntakeDefinition, source: LayoutDefinit
   let y = FIELD_LAYOUT.pageMargin;
   const objects = form.fields.map((field) => {
     const sourceField = layout.objects.find((object) => object.type === 'field' && object.fmFieldName === field.fmFieldName);
-    if (!sourceField || sourceField.type !== 'field' || runtimeFieldKind(sourceField) !== 'normal') {
-      throw new Error('An intake mapping must name a writable, nonglobal field on its source layout.');
+    // A file maps to a container; everything else maps to a writable, nonglobal field. The
+    // pairing is part of the contract - the file's bytes need somewhere to land.
+    const wanted = field.kind === 'file' ? 'container' : 'normal';
+    if (!sourceField || sourceField.type !== 'field' || runtimeFieldKind(sourceField) !== wanted) {
+      throw new Error(field.kind === 'file'
+        ? 'A file field must map to a container field on its source layout.'
+        : 'An intake mapping must name a writable, nonglobal field on its source layout.');
     }
     const height = fieldHeight(field);
     const object = {

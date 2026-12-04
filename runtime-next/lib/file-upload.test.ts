@@ -28,6 +28,9 @@ describe('a file the form accepts', () => {
     // An image is allowed by the developer's type list; a field that is not a file never takes one.
     expect(stageUpload(definition, 'cv', file({ name: 'photo.png', type: 'image/png', bytes: Buffer.from('x') })))
       .toMatchObject({ status: 'ok' });
+    // The review's own case: a name claiming one thing cannot ride a type claiming another.
+    expect(stageUpload(definition, 'cv', file({ name: 'shell.php', type: 'image/png' })))
+      .toMatchObject({ status: 'refused', reason: 'wrong-type' });
     expect(stageUpload(definition, 'name', file())).toMatchObject({ status: 'refused', reason: 'no-field' });
     // A name that could escape its place is refused before anything is stored.
     expect(stageUpload(definition, 'cv', file({ name: '../evil.pdf' }))).toMatchObject({ status: 'refused', reason: 'shaped' });
@@ -41,11 +44,11 @@ describe('a file the form accepts', () => {
     if (outcome.status !== 'ok') return;
     // The token is unguessable and the file is consumed once, by the field it was staged for.
     expect(outcome.token).toMatch(/^[0-9a-f]{48}$/);
-    expect(takeStaged(outcome.token, 'cv')?.name).toBe('cv.pdf');
-    expect(takeStaged(outcome.token, 'cv')).toBeUndefined();
+    expect(takeStaged(outcome.token, 'cv', definition.id)?.name).toBe('cv.pdf');
+    expect(takeStaged(outcome.token, 'cv', definition.id)).toBeUndefined();
     // A token for one field never opens another's file.
     const again = stageUpload(definition, 'cv', file());
-    if (again.status === 'ok') expect(takeStaged(again.token, 'name')).toBeUndefined();
+    if (again.status === 'ok') expect(takeStaged(again.token, 'name', definition.id)).toBeUndefined();
   });
 
   it('keeps the file off the public record pages by the contract itself', () => {

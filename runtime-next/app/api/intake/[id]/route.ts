@@ -94,9 +94,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     // that cannot be attached leaves the record standing and says so - the visitor's answer is
     // never lost to a file problem.
     const staged = example.definition.fields.filter((field) => field.kind === 'file')
-      .map((field) => ({ field, file: takeStaged((values as Record<string, unknown>)[field.id], field.id) }))
+      .map((field) => ({ field, file: takeStaged((values as Record<string, unknown>)[field.id], field.id, id) }))
       .filter((entry): entry is { field: typeof example.definition.fields[number]; file: NonNullable<ReturnType<typeof takeStaged>> } => !!entry.file);
-    let filesFailed = false;
+    let filesFailed = staged.length < example.definition.fields.filter((field) => field.kind === 'file'
+      && String((values as Record<string, unknown>)[field.id] ?? '') !== '').length;
     const deployConfig = dataApiConfig();
     const fmLayout = example.layout.fmLayoutName;
     if (staged.length && deployConfig && fmLayout) {
@@ -107,7 +108,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     }
     // The record is saved; the confirmation is a note on that success. A failure here never
     // fails the submission and never writes again - the same submission id already guards it.
-    const answers = Object.fromEntries(example.definition.fields.map((field) =>
+    // A file is not data: its token never rides the record or the confirmation.
+    const answers = Object.fromEntries(example.definition.fields.filter((field) => field.kind !== 'file').map((field) =>
       [field.fmFieldName, String((values as Record<string, unknown>)[field.id] ?? '')])) as Record<string, string>;
     const key = `${id}:${String(submission.submissionId)}`;
     const already = mailed.get(key);

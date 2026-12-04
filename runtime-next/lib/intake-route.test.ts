@@ -138,6 +138,42 @@ describe('the confirmation beside a saved record', () => {
   });
 });
 
+describe('the files follow the record, never the other way round', () => {
+  it('never writes a file for a submission that was refused', async () => {
+    // The fail-before case (the review's mutation 8): an invalid submission must leave the
+    // container untouched - the record did not stand, so neither does its attachment.
+    const app = eventRegistrationExample();
+    const withFile = {
+      ...app.definition,
+      fields: [{ id: 'cv', fmFieldName: 'CV', label: 'CV', kind: 'file' }, ...app.definition.fields]
+    };
+    // The registry pins a form's id to its route; the fixture does the same.
+    vi.spyOn(previewIntakes, 'load').mockResolvedValue({ definition: { ...withFile, id: 'files-order' } as never, layout: app.layout });
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_REGISTRATION_MODE', 'sample');
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+    const { stageUpload } = await import('./file-upload');
+    const staged = stageUpload({ ...withFile, id: 'files-order' } as never, 'cv',
+      { name: 'cv.pdf', type: 'application/pdf', bytes: Buffer.from('x') });
+    expect(staged.status).toBe('ok');
+    const { takeStaged } = await import('./file-upload');
+    const response = await POST(request({
+      submissionId: randomUUID(), values: { name: '', email: 'bad-address', session: 'Morning', cv: staged.status === 'ok' ? staged.token : '' }
+    }), context('files-order'));
+    // The submission is refused (no name, a bad address): nothing written, nothing attached -
+    // the staged file is still there, unconsumed, because no write ever took it.
+    expect(response.status).toBe(422);
+    expect(takeStaged(staged.status === 'ok' ? staged.token : '', 'cv', 'files-order')).toBeDefined();
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_REGISTRATION_MODE', 'sample');
+  });
+});
+
 describe('the mail outcome is one per form and per submission', () => {
   it('shows the message on a replayed preview submit and never calls it a failure', async () => {
     // The fail-before case (the review's P2): the replay recorded the preview's shown message

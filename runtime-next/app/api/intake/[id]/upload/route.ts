@@ -1,11 +1,35 @@
 import type { NextRequest } from 'next/server';
 import { previewIntakes } from '../../../../../lib/intake-registry';
-import { stageUpload } from '../../../../../lib/file-upload';
+import { stageUpload, UPLOAD_BODY_CAP } from '../../../../../lib/file-upload';
 import { deployConfigIncomplete, previewHostAllowed, previewSessionAllowed, sameOrigin } from '../../../../../lib/preview-security';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 const reply = (value: object, status: number) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } });
+
+/** Read the body under the cap, then parse it: nothing unbounded ever reaches the parser. */
+async function cappedForm(request: NextRequest): Promise<FormData | undefined | 'too-large'> {
+  const reader = request.body?.getReader();
+  if (!reader) return undefined;
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      length += value.byteLength;
+      if (length > UPLOAD_BODY_CAP) { await reader.cancel().catch(() => undefined); return 'too-large'; }
+      chunks.push(value);
+    }
+  } catch {
+    return undefined;
+  }
+  const contentType = request.headers.get('content-type') ?? '';
+  const parsed = await new Request('http://upload.invalid/', {
+    method: 'POST', headers: { 'content-type': contentType }, body: Buffer.concat(chunks.map((chunk) => Buffer.from(chunk)))
+  }).formData().catch(() => undefined);
+  return parsed;
+}
 
 /**
  * One file, staged for the submission that follows. The bounds are the field's own - set by the
@@ -22,7 +46,12 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   const { id } = await context.params;
   const example = await previewIntakes.load(id);
   if (!example) return reply({ error: 'Unknown or invalid form.' }, 404);
-  const form = await request.formData().catch(() => undefined);
+  // The body is read under a cap before anything is held: a request cannot ask this process
+  // to buffer more than the largest file any form allows.
+  const declared = Number(request.headers.get('content-length') ?? '0');
+  if (declared > UPLOAD_BODY_CAP) return reply({ error: 'That upload is larger than this portal allows.' }, 413);
+  const form = await cappedForm(request);
+  if (form === 'too-large') return reply({ error: 'That upload is larger than this portal allows.' }, 413);
   if (!form) return reply({ error: 'Send the file as form data.' }, 415);
   const fieldId = form.get('field');
   const file = form.get('file');
