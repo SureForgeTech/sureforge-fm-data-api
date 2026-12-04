@@ -3,7 +3,7 @@ import { FIELD_LAYOUT } from './field-standards';
 import { migrateLayoutDefinition, layoutDefinitionSchema, type LayoutDefinition } from './layout-schema';
 import { layoutFieldKind, numericText, runtimeFieldKind } from './record-edit';
 
-export const INTAKE_SCHEMA_VERSION = 6;
+export const INTAKE_SCHEMA_VERSION = 7;
 /**
  * Versions 1 and 2 carried no pages: a form from either opens unchanged as one page. Version 1
  * also carried no visibility rules, so a rule that arrives on one is dropped, and the version
@@ -32,6 +32,19 @@ function migrateIntake(input: unknown): unknown {
     delete plain.confirmation;
     return plain;
   };
+  const withoutPostSubmit = (document: Record<string, unknown>): Record<string, unknown> => {
+    const plain: Record<string, unknown> = { ...document };
+    delete plain.postSubmitScript;
+    return plain;
+  };
+  if (input && typeof input === 'object' && !Array.isArray(input)
+    && (input as Record<string, unknown>).schemaVersion === 6) {
+    // Version 6 carried no post-submission script: one that arrives on it is not part of that
+    // contract.
+    const plain: Record<string, unknown> = { ...(input as Record<string, unknown>) };
+    delete plain.postSubmitScript;
+    return plain;
+  }
   if (input && typeof input === 'object' && !Array.isArray(input)
     && (input as Record<string, unknown>).schemaVersion === 5) {
     // Version 5 carried no file field: one that arrives on it is not part of that contract.
@@ -44,7 +57,8 @@ function migrateIntake(input: unknown): unknown {
         return plain;
       })
       : (input as Record<string, unknown>).fields;
-    return { ...(input as Record<string, unknown>), fields, schemaVersion: INTAKE_SCHEMA_VERSION };
+    const stripped = withoutPostSubmit(input as Record<string, unknown>);
+    return { ...stripped, fields, schemaVersion: INTAKE_SCHEMA_VERSION };
   }
   if (input && typeof input === 'object' && !Array.isArray(input)
     && (input as Record<string, unknown>).schemaVersion === 4) {
@@ -54,7 +68,7 @@ function migrateIntake(input: unknown): unknown {
   if (input && typeof input === 'object' && !Array.isArray(input)
     && (input as Record<string, unknown>).schemaVersion === 3) {
     // Version 3 carried no views: a view that arrives on one is not part of that contract.
-    return { ...withoutConfirmation(withoutViews(input as Record<string, unknown>)), schemaVersion: INTAKE_SCHEMA_VERSION };
+    return { ...withoutPostSubmit(withoutConfirmation(withoutViews(input as Record<string, unknown>))), schemaVersion: INTAKE_SCHEMA_VERSION };
   }
   if (input && typeof input === 'object' && !Array.isArray(input)
     && (input as Record<string, unknown>).schemaVersion === 2) {
@@ -175,6 +189,13 @@ export const intakeDefinitionSchema = z.preprocess(migrateIntake, z.strictObject
     addressFieldId: inputId,
     subject: z.string().min(1).max(200),
     body: z.string().min(1).max(5000)
+  }).optional(),
+  /**
+   * The one approved FileMaker script the deployment runs after an accepted submission. The
+   * name lives here and nowhere else: no request can name a script. Omitted, nothing runs.
+   */
+  postSubmitScript: z.strictObject({
+    name: z.string().min(1).max(100).regex(/^[^\r\n\0]+$/, 'A script name may not contain a line break.')
   }).optional()
 }).superRefine((definition, context) => {
   const ids = new Set<string>();

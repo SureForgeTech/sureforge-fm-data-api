@@ -249,6 +249,20 @@ export async function dataApiUploadContainer(config: DataApiConfig, layout: stri
   return payload?.messages?.[0]?.code === '0';
 }
 
+/**
+ * Run the approved script on the record the write just created. The name comes from the saved
+ * definition - never from a request - and the call is made with the deployment's own account.
+ */
+export async function dataApiRunScript(config: DataApiConfig, layout: string, scriptName: string, param: string,
+  fetchFn: Fetch = fetch, timeoutMs = 60000): Promise<boolean> {
+  const response = await sendWithRetry(config, 'POST',
+    `/databases/${encodeURIComponent(config.database)}/layouts/${encodeURIComponent(layout)}/scripts/${encodeURIComponent(scriptName)}`,
+    { script: { param } }, fetchFn, timeoutMs).catch(() => undefined);
+  if (!response?.ok) return false;
+  const payload = await response.json().catch(() => undefined) as { messages?: Array<{ code?: string }> } | undefined;
+  return payload?.messages?.[0]?.code === '0';
+}
+
 export async function dataApiEditRecord(config: DataApiConfig, layout: string, recordId: string,
   fieldData: Record<string, unknown>, modId: string, fetchFn: Fetch = fetch, timeoutMs = 30000):
   Promise<{ recordId: string; modId?: string } | 'conflict' | undefined> {

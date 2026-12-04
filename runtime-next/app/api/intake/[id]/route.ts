@@ -9,6 +9,7 @@ import { deployConfigIncomplete, previewHostAllowed, previewSessionAllowed, same
 import { rememberPreviewSubmission } from '../../../../lib/portal-source';
 import { takeStaged } from '../../../../lib/file-upload';
 import { deployIntakeFiles } from '../../../../lib/filemaker-deploy';
+import { dataApiRunScript } from '../../../../lib/filemaker-data-api';
 import { sendConfirmation } from '../../../../lib/confirmation';
 // A retried submission replays its receipt, its record and its mail outcome; it must not
 // mail twice. The key names the form too - one form's submission is never another's. Bounded
@@ -106,6 +107,15 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         .catch(() => false);
       filesFailed = !attached;
     }
+    // The one approved script runs after the record stands, on the host, through the same
+    // account - and its failure is a note on the success, never a failed submission and never a
+    // second write. The name comes from the saved definition: no request can name a script.
+    let scriptFailed = false;
+    const approved = example.definition.postSubmitScript;
+    if (approved && deployConfig && fmLayout) {
+      const ran = await dataApiRunScript(deployConfig, fmLayout, approved.name, outcome.receipt).catch(() => false);
+      scriptFailed = !ran;
+    }
     // The record is saved; the confirmation is a note on that success. A failure here never
     // fails the submission and never writes again - the same submission id already guards it.
     // A file is not data: its token never rides the record or the confirmation.
@@ -120,7 +130,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       : 'shown' in confirmation ? { email: confirmation.shown, emailFailed: true as const }
         : { emailFailed: true as const };
     mailed.set(key, noted);
-    return reply({ ...outcome, ...noted, ...(filesFailed ? { filesFailed: true } : {}) }, statuses[outcome.status]);
+    return reply({ ...outcome, ...noted, ...(filesFailed ? { filesFailed: true } : {}),
+      ...(scriptFailed ? { scriptFailed: true } : {}) }, statuses[outcome.status]);
   } catch {
     return reply({ error: 'Invalid JSON submission.' }, 400);
   }

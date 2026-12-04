@@ -140,6 +140,9 @@
     } else {
       delete definition.confirmation;
     }
+    const postScript = document.querySelector('.post-script').value.trim();
+    if (postScript) definition.postSubmitScript = { name: postScript };
+    else delete definition.postSubmitScript;
     if (emitPages) {
       definition.pages = pages.map(page => {
         const previous = (model.definition.pages || []).find(known => known.id === page.id);

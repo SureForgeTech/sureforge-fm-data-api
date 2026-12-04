@@ -127,6 +127,11 @@ ${input('success-message', 'Success message', definition.successMessage, 1000)}
 <div class="wide"><label for="confirm-subject">Subject</label><input id="confirm-subject" class="confirm-subject" maxlength="200" value="${escapeHtml(definition.confirmation?.subject ?? '')}" placeholder="Thanks, {name}" /></div>
 <div class="wide"><label for="confirm-body">Message</label><textarea id="confirm-body" class="confirm-body" maxlength="5000" placeholder="Hello {name}, we received your submission.">${escapeHtml(definition.confirmation?.body ?? '')}</textarea></div>
 </div>
+</fieldset><fieldset><legend>Post-submission script</legend>
+<p>Optional: the ONE approved FileMaker script the deployment runs after each accepted submission, on the record it just created. The name lives in the saved app - no request can name a script. A script that fails leaves the record standing and the visitor is told.</p>
+<div class="field-grid">
+<div class="wide"><label for="post-script">Approved script name</label><input id="post-script" class="post-script" maxlength="100" value="${escapeHtml(definition.postSubmitScript?.name ?? '')}" placeholder="(none)" /></div>
+</div>
 </fieldset><h2>Form fields</h2><p>Uncheck fields to exclude them. Use Move up or Move down to change their order. FileMaker names stay unchanged.</p>
 <div id="fields">${fields.map((field, index) => `<fieldset class="app-field" data-field="${index}"><legend>${escapeHtml(field.label)}</legend>
 <div class="field-title"><input type="checkbox" id="include-${index}" class="include" ${selected.has(field.id) ? 'checked' : ''}/><label for="include-${index}">Include field</label></div><p>FileMaker field: <code>${escapeHtml(field.fmFieldName)}</code></p>
