@@ -1,6 +1,6 @@
 # FileMaker Data API Tools: User Guide
 
-This is the manual for operators and developers who use the extension to work with a FileMaker database from VS Code. It covers version 1.10.1, including what changed since 1.9 (listed under [New in 1.10](#new-in-110)). Earlier changes remain under [New in 1.9](#new-in-19), [New in 1.8](#new-in-18), [New in 1.7](#new-in-17), [New in 1.6](#new-in-16) and [New in 1.5](#new-in-15). The screenshots show 1.10.0 with made-up data; the 1.10.1 patch does not change those screens. You can open it from VS Code with **FileMaker: Open User Guide**.
+This is the manual for FileMaker developers who use the extension to work with a FileMaker database from VS Code. It covers version 1.11.0. To see what changed, read [What's new](#whats-new); older changes are listed there too, version by version. The screenshots were taken with version 1.10.0 and made-up data. You can open this guide from VS Code with **FileMaker: Open User Guide**.
 
 You can also read the [User Guide on the website](https://sureforgetech.github.io/sureforge-fm-data-api/guide/), the [upgrade notes](https://sureforgetech.github.io/sureforge-fm-data-api/upgrade/) and the [changelog by version](https://sureforgetech.github.io/sureforge-fm-data-api/changelog/). The website follows the guide in this repository and is rebuilt when changes reach the main branch. The [privacy policy](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/PRIVACY.md) says what the extension stores and never sends.
 
@@ -11,31 +11,32 @@ Command names below are the titles you see in the Command Palette (`Cmd+Shift+P`
 ## Contents
 
 1. [First run in 10 minutes](#first-run-in-10-minutes)
-2. [Before you start](#before-you-start)
-3. [What's new in 1.4](#whats-new-in-14), including [New in 1.10](#new-in-110), [New in 1.9](#new-in-19) and [New in 1.8](#new-in-18)
-4. [Install](#install)
-5. [Connect to a server](#connect-to-a-server)
-6. [The FileMaker sidebar](#the-filemaker-sidebar)
-7. [Find records: Query Builder](#find-records-query-builder)
-8. [View, edit, create and delete records](#view-edit-create-and-delete-records)
-9. [Upload to a container field](#upload-to-a-container-field)
-10. [Batch export and batch update](#batch-export-and-batch-update)
-11. [Run scripts](#run-scripts)
-12. [Copy a request as code](#copy-a-request-as-code)
-13. [Schema snapshots and diffs](#schema-snapshots-and-diffs)
-14. [Generate types, a client and snippets](#generate-types-a-client-and-snippets)
-15. [FM Web and Layout Mode](#fm-web-and-layout-mode)
-16. [Offline mode](#offline-mode)
-17. [Enterprise mode and roles](#enterprise-mode-and-roles)
-18. [Plugins](#plugins)
-19. [Using AI with FileMaker](#using-ai-with-filemaker)
-20. [User settings vs Workspace settings in plain words](#user-settings-vs-workspace-settings-in-plain-words)
-21. [Settings reference](#settings-reference)
-22. [Security behavior you will notice](#security-behavior-you-will-notice)
-23. [Troubleshooting](#troubleshooting)
-24. [FAQ](#faq)
-25. [Connection won't work? Diagnose Connection](#connection-wont-work-diagnose-connection)
-26. [Command reference](#command-reference)
+2. [Build a web form and publish it](#build-a-web-form-and-publish-it)
+3. [Before you start](#before-you-start)
+4. [What's new](#whats-new), starting with [New in 1.11](#new-in-111)
+5. [Install](#install)
+6. [Connect to a server](#connect-to-a-server)
+7. [The FileMaker sidebar](#the-filemaker-sidebar)
+8. [Find records: Query Builder](#find-records-query-builder)
+9. [View, edit, create and delete records](#view-edit-create-and-delete-records)
+10. [Upload to a container field](#upload-to-a-container-field)
+11. [Batch export and batch update](#batch-export-and-batch-update)
+12. [Run scripts](#run-scripts)
+13. [Copy a request as code](#copy-a-request-as-code)
+14. [Schema snapshots and diffs](#schema-snapshots-and-diffs)
+15. [Generate types, a client and snippets](#generate-types-a-client-and-snippets)
+16. [FM Web and Layout Mode](#fm-web-and-layout-mode)
+17. [Offline mode](#offline-mode)
+18. [Enterprise mode and roles](#enterprise-mode-and-roles)
+19. [Plugins](#plugins)
+20. [Using AI with FileMaker](#using-ai-with-filemaker)
+21. [User settings vs Workspace settings in plain words](#user-settings-vs-workspace-settings-in-plain-words)
+22. [Settings reference](#settings-reference)
+23. [Security behavior you will notice](#security-behavior-you-will-notice)
+24. [Troubleshooting](#troubleshooting)
+25. [FAQ](#faq)
+26. [Connection won't work? Diagnose Connection](#connection-wont-work-diagnose-connection)
+27. [Command reference](#command-reference)
 
 ---
 
@@ -61,7 +62,9 @@ Turn off offline mode before running a check. In Restricted Mode, you can check 
 
 FileMaker screens use the same fonts, buttons and boxed messages, and follow your VS Code theme. Read-only fields keep normal text contrast and have a dashed border and no resize handle. Unavailable controls use dimmer text. Page titles sit above the content panels, and input and button sizes match across screens. Empty status messages stay ready for screen readers to announce the first update. Layout Mode button labels stay readable when you point at them or select them with the keyboard. Expandable headings and separate tabs have the same height and rounded corners as other controls; joined tab strips stay joined. Effective Settings lines up with the other screens, and its Open User Settings and Open Workspace Settings buttons stay on one line. JSON boxes use the editor font. Layout Mode uses these styles around the page you are designing; the page itself keeps its own appearance.
 
-The table lists every extension command. Titles have the **FileMaker:** prefix in VS Code. “Shown” describes palette visibility; “needs” describes additional requirements when you run the command. The everyday commands — the home's four journeys, the extension README's common commands and the walkthrough's steps — are in the palette by default. The rest appear when you turn on **filemaker.advanced.powerUserMode**; every one of them stays in the FileMaker home, where you can find it by name. A profile means a saved connection profile. Server operations also need access to the server and the relevant FileMaker privileges. Feature settings, workspace trust, offline mode and enterprise policy still apply as described in the sections below.
+The table lists every extension command. In VS Code each title starts with **FileMaker:**. In the last column, “Shown” says when the command is in the Command Palette, and “needs” says what else it requires when you run it. A profile means a saved connection profile.
+
+The everyday commands (the home's four journeys, the README's common commands and the walkthrough's steps) are in the palette by default. The rest appear when you turn on **filemaker.advanced.powerUserMode**. Every command stays in the FileMaker home, where you can find it by name. Commands that talk to the server also need access to it and the right FileMaker privileges. Feature settings, workspace trust, offline mode and enterprise policy still apply, as the sections below describe.
 
 The **FileMaker home** leads to the everyday commands: **Build a Web App**, **Connect and Test**, **Browse Data** and **Help**, with the rest under **Advanced Tools**. A **Find a command** box narrows the list to the commands whose name or description mentions what you type.
 
@@ -134,9 +137,9 @@ The **FileMaker home** leads to the everyday commands: **Build a Web App**, **Co
 | List Active Plugins | Lists loaded plugins and opens a selected plugin's details as JSON. | Shown in power-user mode; needs a loaded plugin. |
 | Toggle Offline Mode | Toggles your offline setting and reports the effective mode. | Shown in power-user mode; workspace or policy settings can keep offline mode on. |
 | Refresh Offline Metadata Cache | Reads layouts and metadata into the offline cache. | Shown in power-user mode; needs a profile and workspace trust. |
-| Create FM Web App | Creates or resumes a starter app — Event Registration, Feedback or Request Form, Service Inquiry, Appointment Request or Application — with field selection, form customization and private sample preview or confirmed FileMaker record creation without JSON editing. | Always shown; needs a trusted workspace folder. Real submissions need a saved connection and record-creation permission; sample fields do not. |
-| Build a Portal | Creates or resumes an editable starter app — any of the starters — and offers mapping, layout and private preview actions. | Always shown; needs an open trusted workspace. No saved profile is needed for the sample. |
-| Prepare for publishing (in the Build a Portal picker) | Writes the deployment guide and environment contract beside the generated app, with a pre-flight report |
+| Create FM Web App | Creates or reopens a web form from a starter (Event Registration, Feedback or Request Form, Service Inquiry, Appointment Request or Application). You choose the fields and edit the form without JSON: pages, fields shown only when another answer matches, file uploads, record pages, a confirmation email and a script to run after each submission. Then preview it with made-up data, or save real records after you confirm. | Always shown; needs a trusted workspace folder. Real submissions need a saved connection and record-creation permission; sample fields do not. |
+| Build a Portal | Picks a starter, then offers: create or resume the app, edit its saved file, preview it, export the app, prepare it for publishing, or open its layout in Layout Mode. | Always shown; needs an open trusted workspace. No saved profile is needed for the sample. |
+| Prepare for publishing (in the Build a Portal picker) | Builds the app and writes `DEPLOY.md` (the deployment guide) and `.env.example` (the settings your host must set) to `.fmweb/deploy`. A message then says which FileMaker layout the form writes to, or what to fix first. | Not a separate command: run Build a Portal, pick the starter, then choose Prepare for publishing. Needs a trusted workspace and an app you have already created. |
 | Initialize FM Web Project | Creates the .fmweb project structure and configuration. | Shown in power-user mode with a profile; needs a trusted workspace folder. |
 | Sync FM Web Project Metadata | Saves layouts, scripts and fields for the selected project profile. | Shown in power-user mode with an initialized FM Web project; needs a profile and trust. |
 | Select Active Profile | Selects the active profile and, in a trusted folder, saves it to the FM Web project (creating the project if needed). | Shown in power-user mode with a profile. |
@@ -155,7 +158,7 @@ The **FileMaker home** leads to the everyday commands: **Build a Web App**, **Co
 
 ## First run in 10 minutes
 
-This is the shortest path from nothing to a first query. Each step links to the detail.
+This is the shortest path from nothing to a first query. Each step links to the detail. To build a web form instead, go to [Build a web form and publish it](#build-a-web-form-and-publish-it).
 
 1. **Install.** In VS Code open the Extensions view (`Cmd+Shift+X` / `Ctrl+Shift+X`), search for **FileMaker Data API Tools** (publisher SureForgeTech) and select **Install**.
 2. **Open a folder** (File > Open Folder...). Saved queries, schema snapshots, generated types and the offline cache are stored in the folder, so open one even if you only want to try a find. When VS Code asks whether you trust the authors of the folder, choose **Yes, I trust the authors** (see [Trusted workspace and Restricted Mode](#trusted-workspace-and-restricted-mode)).
@@ -182,43 +185,175 @@ Why the trust dialog and not a CA file: the default certificate has no host name
 
 ---
 
-## From Marketplace install to a published portal
+## Build a web form and publish it
 
-This is the whole path a person follows, in order. The end-to-end journey (`j25-end-to-end`) runs
-these same steps in CI and records how long they took and every choice they asked you to make.
+This section takes you from a fresh install to a web form that people can fill in. Each answer they send is saved as a new record in your FileMaker file. If you only want to try it, stop after step 7.
 
-1. **Install the extension** from the Marketplace. No clone of any repository is needed.
-2. **Add a connection** to your FileMaker server, and pick a layout whose fields your form maps.
-3. **Create a portal** — FileMaker: Create FM Web App — choose a starter, then choose where the
-   fields come from. In the editor you can split the form into **pages**, give any field a
-   **condition** (show it only when another field equals a value), and turn on a **confirmation
-   email** or **record pages** when you want them.
-4. **Preview it**: Save and preview sample opens the form with invented data. Submit one to see
-   the receipt.
-5. **Prepare for publishing** — FileMaker: Build a Portal, then Prepare for publishing. It writes
-   a deployment folder holding the contract: `DEPLOY.md` and `.env.example`. The app itself is
-   the generated one, in `.fmweb/generated/runtime-next`. `DEPLOY.md` names the one supported
-   runtime (a Node.js host behind HTTPS), the build and start commands, and every environment
-   name the host must set.
-6. **Close VS Code.** The published portal does not need it.
-7. **On your host**: copy the **generated folder as one unit** - the app with its saved forms
-   and layouts beside it (the app reads them from there) - and the contract beside that. Set the
-   environment names from `.env.example` (your FileMaker Data API account, your staff secret,
-   your mail relay if you use the confirmation), then install, build and start the app the way
-   `DEPLOY.md` says.
-8. **Open the portal** at its address. A submission creates the record in FileMaker through the
-   server-side account — and the staff area at `/staff/<form id>` lists it for your team.
+### What you end up with
 
-What you will see at the end: the form works, the record is in FileMaker, and nothing is asking
-for VS Code. The end-to-end journey runs this whole list in the `e2e-ui` CI job - weekly, and
-before tagged releases - and its report records how long the path took and every choice it asked
-you to make.
+- A web form, built from a starter or from your own FileMaker fields.
+- A private staff area, where your team signs in to see, edit and export the answers.
+- A small Node.js web app that you run on your own server (your host). It keeps working with VS Code closed.
+
+### What you need
+
+- VS Code 1.96 or newer, and a folder to work in.
+- Node.js with npm on your computer, for the preview.
+- To try the form with made-up data: nothing else.
+- To save real records: FileMaker Server with the Data API turned on, and an account with the `fmrest` extended privilege. See [Before you start](#before-you-start).
+- To publish: a host that can run Node.js 20 or later behind HTTPS, and a FileMaker account used only by the web form.
+
+### Know the limits first
+
+- **FileMaker Cloud with Claris ID sign-in is not supported.** The published form signs in to the Data API with an account name and password.
+- **What has been tested.** An automated test runs this whole path, from install to an answer showing up in the staff area. It runs against a stand-in FileMaker server (a mock), weekly and before each release. The path has not been tested against a real FileMaker Server or on a real hosting provider. Hosting setups vary, so try your form with test data before you share it.
+
+### Step 1: Install the extension
+
+1. In VS Code, open the Extensions view (`Cmd+Shift+X` on macOS, `Ctrl+Shift+X` on Windows and Linux).
+2. Search for **FileMaker Data API Tools** (publisher SureForgeTech) and select **Install**.
+
+### Step 2: Open a folder
+
+1. Choose **File > Open Folder...** and pick a folder for this project. An empty folder is fine.
+2. When VS Code asks whether you trust the authors, choose **Yes, I trust the authors**. The form builder writes files, so it needs a trusted folder.
+
+The extension keeps your form and the app it builds in a `.fmweb` folder inside this folder.
+
+### Step 3: Add a connection (you can skip this for now)
+
+You can try the form with made-up data without a connection. You need one before the form can save real records.
+
+1. Run **FileMaker: Add Connection Profile**.
+2. Enter the server address, the database name (without `.fmp12`), the account and the password.
+3. Select **Test Connection**. When it passes, select **Save Profile**.
+
+If the test stops at the certificate, see [First connection to a server with FileMaker's default certificate](#first-connection-to-a-server-with-filemakers-default-certificate). All the details are in [Connect to a server](#connect-to-a-server).
+
+### Step 4: Create the app and pick a starter
+
+1. Run **FileMaker: Create FM Web App**. You can also select the new-file button above Connections in the FileMaker sidebar, or run **FileMaker: Start Here** and choose **Create FM Web App** under **Build a Web App**.
+2. Pick a starter: **Event Registration**, **Feedback or Request Form**, **Service Inquiry**, **Appointment Request** or **Application**.
+
+The starter also names your app. Pick the same starter later to reopen it.
+
+### Step 5: Choose where the fields come from
+
+- **Try sample fields** starts straight away with made-up fields. No connection is needed.
+- **Use FileMaker fields** lets you choose a saved connection, a layout and the fields to use. Only fields the form can write to are offered. A container field becomes a file upload. Only stored container fields are offered; calculated and global containers are not.
+- **Draft form from a prompt** lets you describe the form in your own words. It needs a saved connection and a layout, because it suggests fields from that layout. You then review the fields it suggests.
+
+If no folder is open or no connection is saved yet, the wizard offers to set one up, then carries on where you were.
+
+### Step 6: Edit the form
+
+The form editor opens. You do not need to edit any JSON.
+
+- **Form and branding:** the title, description, organization name, accent color, and the submit and thank-you text.
+- **Form fields:** include or leave out each field and change the order with **Move up** and **Move down**. For each field you can set the label, input type, help text, whether it is required, the maximum characters and the choices. FileMaker field names never change.
+- **Pages:** choose **Add page** to split a long form into steps. Visitors see one page at a time, move on only when the page is valid, and keep their answers when they go back.
+- **Show this field only when:** show a field only while another field has a certain answer. A hidden field is not sent.
+- **File upload fields:** set **Largest file (bytes)** (up to 10 MB) and **Allowed file types**. The server refuses any other file. Uploaded files never appear on a public page; your staff reach them through the staff area.
+- **Record pages** (optional): a list page and a detail page that show the records, using only the fields you pick. Set a rule so that only matching records are listed. For each page choose who can open it: **Anyone with the link** or **Signed-in staff only**.
+- **Confirmation email** (optional): pick the email field to send to, and write the subject and the message. The message can include answers from the form.
+- **Post-submission script** (optional): name one FileMaker script for the published form to run on each new record. Nobody filling in the form can choose a different script. If the script fails, the record is still saved; the visitor is not told.
+
+Choose **Save app** to keep your changes. To start again with other fields, choose **Choose FileMaker fields** or **Try sample fields**. Your saved app does not change until you save.
+
+### Step 7: Preview with made-up data
+
+1. Choose **Save and preview sample**.
+2. VS Code asks before it installs and starts a private preview on your computer. Choose **Run**.
+3. The form opens in your browser. Fill it in and submit it to see the thank-you page.
+
+Nothing is written to FileMaker in this preview. A confirmation email is shown on screen instead of being sent.
+
+### Step 8: Save real records and use the staff area
+
+This step needs FileMaker fields (step 5) and a saved connection (step 3).
+
+1. In the form editor, choose **Save to FileMaker**.
+2. A dialog names the connection, server, database and layout. Check them, then choose **Enable FileMaker saves**.
+3. The form opens in your browser. Every answer you submit now creates a real record. The preview uses only the connection, layout and fields you confirmed, and it still follows workspace trust, offline mode and your write rules. Your FileMaker password stays in VS Code; the browser never sees it.
+4. Open the staff area at `/staff/<form id>` on the same preview address. The form id is the starter's id, for example `/staff/event-registration`. Its sign-in password is in a file named `staff-credential`; the message in VS Code says where that file is.
+
+In the staff area you can:
+
+- see the **List** of answers and **Open** one record to edit it;
+- open the **Status board**, choose a field under **Group by**, and move a card from one column to another;
+- choose **Export CSV** to download the list (up to 10,000 rows).
+
+The staff area shows and edits only the fields the form uses. Each save checks that nobody else changed the record since you opened it. If someone did, the save is refused instead of overwriting their change.
+
+Good to know:
+
+- **The preview does not upload files.** It saves the record to FileMaker, but a visitor's file reaches FileMaker only from a published form. The form says when a file was not attached.
+- **No double records.** If the preview restarts, an answer that was already saved, or whose result is unknown, is not sent again. If a result is unknown, check FileMaker before you submit again.
+- **The post-submission script runs only in the published form**, not in this preview.
+
+### Step 9: Prepare for publishing
+
+1. Run **FileMaker: Build a Portal**.
+2. Pick the same starter.
+3. Choose **Prepare for publishing**.
+
+The extension writes the app into `.fmweb/generated/runtime-next` and writes two files to `.fmweb/deploy`:
+
+- `DEPLOY.md`, the deployment guide for this form;
+- `.env.example`, the list of settings your host must set. It holds names only, never values.
+
+A message then says which FileMaker layout the form writes to. Fix what it asks for before you go on:
+
+- If it says to choose a FileMaker layout, go back to step 5 and choose **Use FileMaker fields**.
+- If it says the form still has the sample wording, change the title and the thank-you message. Otherwise visitors read that no record was created.
+
+**Export app** in the form editor (or **Export app scaffold** in Build a Portal) only builds the app. It does not write the deployment guide.
+
+### Step 10: Run it on your host
+
+1. **Copy the whole `.fmweb/generated` folder to your host, as one unit.** The app reads your saved form from the folders beside it (`intakes` and `intake-layouts`). If you copy `runtime-next` on its own, it shows the sample form instead of yours. Keep `DEPLOY.md` and `.env.example` with it for reference.
+2. **Set the environment variables** on the host. Put the values in the host's environment only: never in a file, the repository, or anything the browser can read.
+
+   | Name | What to put in it | When you need it |
+   | --- | --- | --- |
+   | `FMWEB_DATA_API_URL` | The Data API address, for example `https://fm.example.com/fmi/data/vLatest` | Always |
+   | `FMWEB_DATA_DATABASE` | The database that holds the form's layout | Always |
+   | `FMWEB_DATA_USERNAME` | A FileMaker account used only by this form | Always |
+   | `FMWEB_DATA_PASSWORD` | That account's password | Always |
+   | `FMWEB_STAFF_SECRET` | The staff sign-in password. Make it long and random. | For the staff area |
+   | `FMWEB_STAFF_ACCOUNTS` | Named staff accounts with a role each, for example `alice=<secret>:edit,bob=<secret>:view`. A `view` account can read but not change anything. To remove someone, take them out and restart the app. | For more than one staff account |
+   | `FMWEB_MAIL_SMTP_URL` | Your own mail server, `smtp://host:587` or `smtps://host:465` | For the confirmation email |
+   | `FMWEB_MAIL_USER` and `FMWEB_MAIL_PASSWORD` | The mail server account | If your mail server needs one |
+   | `FMWEB_MAIL_FROM` | The address the confirmation comes from | For the confirmation email |
+   | `FMWEB_MAIL_CA` | The certificate of your mail server's private certificate authority, as PEM text. It replaces the list Node.js trusts, so include every authority the chain needs. | Only for a mail server with a private certificate |
+
+   The FileMaker account should be able to create records on the form's layout, and read and edit the records it created. Give it nothing else.
+3. **Build and start the app.** In the `runtime-next` folder on the host, run:
+
+   ```sh
+   npm install
+   npx next build
+   npm start
+   ```
+
+   The generated app has no lockfile yet. `DEPLOY.md` suggests running `npm install --package-lock-only` once and keeping the lockfile, so later installs get the same versions.
+4. **Put HTTPS in front of it.** The app listens only on `127.0.0.1:3000`. Point your HTTPS web server (a reverse proxy such as nginx) at that address. Never serve it over plain HTTP. The proxy must pass on the original `Host` header (in nginx: `proxy_set_header Host $http_host;`). If it does not, every answer sent from the public form fails. `DEPLOY.md` says how to use another port.
+5. **Run one copy of the app.** Staff sign-ins are kept in the app's memory: two copies behind one proxy would each have their own, and a restart signs everyone out.
+
+### Step 11: Check that an answer arrives
+
+1. Open `https://<your address>/intake/<form id>` and submit a test answer.
+2. Open `https://<your address>/staff/<form id>`, sign in, and check that the answer is in the list.
+3. Find the new record in FileMaker.
+4. Check that the form's FileMaker account cannot read or change anything the form does not use.
+
+If you turned on record pages, they are at `/portal/<form id>`.
 
 ## Before you start
 
 You need:
 
-- A **FileMaker Server** with the **FileMaker Data API** enabled. (FileMaker Cloud is untested: the extension has no Claris ID login, and whether a Cloud tenant accepts an account name and password on the Data API is not confirmed. Ask Claris or your administrator.) On Server this is in the Admin Console under Connectors.
+- A **FileMaker Server** with the **FileMaker Data API** enabled. You turn it on in the Admin Console under Connectors. FileMaker Cloud has not been tested: sign-in with a Claris ID is not supported, and it is not confirmed whether a Cloud tenant accepts an account name and password on the Data API. Ask Claris or your administrator.
 - A server address your computer can reach over **HTTPS**, with a **certificate your computer trusts**. If your server uses FileMaker's default certificate, a company authority's certificate or a self-signed one, the connection wizard can trust it (see [Certificates](#certificates)); a certificate from a public authority needs nothing.
 - A **FileMaker account** whose privilege set has the **`fmrest`** extended privilege (called "Access via FileMaker Data API"). To grant it, open the database in FileMaker Pro, choose File > Manage > Security, edit the account's privilege set, open **Extended Privileges**, and tick `fmrest`. Without it the sign-in fails and can look like a wrong password.
 - **VS Code 1.96 or newer.**
@@ -234,7 +369,7 @@ VS Code has a safety feature called Workspace Trust. When you open a folder you 
 
 In Restricted Mode the connection wizard shows a notice at the top (with a **Manage Workspace Trust** button) that says what is limited: a profile template in the project is ignored, and workspace settings that change how connections and commands behave are ignored until you trust the workspace. Your own profile, password and Test Connection work as usual, and a profile you save is yours (it is not stored in the project). The notice goes away when you trust the workspace.
 
-In an untrusted workspace this extension can browse, read metadata and run finds. It will not edit, create or delete records, upload to containers, run scripts, write generated files, run batch jobs, load plugins, start the FM Web preview, or register AI tools, and it ignores a `.filemaker/profile-template.json`. It also ignores `.vscode/filemaker.config.json` and the offline schema cache, and refuses environment and layout comparison until the folder is trusted. The workspace enterprise file `.vscode/filemaker.config.json` and offline schema cache are ignored; environment and layout comparison are unavailable until trust is granted. Trust is checked each time, and a panel that is already open refuses changes if trust is lost. A trusted workspace is also not a free pass: the extension still asks before risky actions. See [Security behavior you will notice](#security-behavior-you-will-notice).
+In an untrusted workspace this extension can browse, read metadata and run finds. It will not edit, create or delete records, upload to containers, run scripts, write generated files, run batch jobs, load plugins, start the FM Web preview, or register AI tools, and it ignores a `.filemaker/profile-template.json`. It also ignores `.vscode/filemaker.config.json` and the offline schema cache, and refuses environment and layout comparison until the folder is trusted. Trust is checked each time, and a panel that is already open refuses changes if trust is lost. A trusted workspace is also not a free pass: the extension still asks before risky actions. See [Security behavior you will notice](#security-behavior-you-will-notice).
 
 ### Windows, Linux and macOS
 
@@ -254,34 +389,25 @@ Several settings (everything under `filemaker.ai.*` except `hiddenFields`) are r
 
 ---
 
-## What's new in 1.4
+## What's new
 
-New:
+Each version's changes are listed below, newest first. The [upgrade notes](../UPGRADE.md) say what to do when you move from one version to the next.
 
-- **Use AI with FileMaker, safely.** Off by default. **FileMaker: Write AI Context** writes a short description of your layouts, fields and script names for AI coding tools. AI tools in VS Code (agent mode) can list layouts, read records and, only if you allow it, change one record at a time or run scripts you approve. You approve every change. See [Using AI with FileMaker](#using-ai-with-filemaker).
-- **Edit-conflict protection in the Record Editor.** If someone else changes a record after you opened it, your save is refused instead of overwriting their change. The editor shows which fields changed and keeps your edits. See [Edit a record](#edit-a-record).
-- **Empty results are not errors.** A find that matches nothing now returns an empty result. Before, it showed an error, and a batch export could fail on its last request.
-- **Create Record works.** The Record Editor's create mode lists the layout's fields, has a **Create Record** button with a confirmation, and shows the new record's ID.
-- **Trust a private or self-signed server without switching checks off.** The wizard shows the server's certificate (who it is for, its dates and SHA-256 fingerprint) and, if you agree, trusts exactly that certificate for the connection. A different certificate later is refused, with every value of VS Code's `http.proxySupport` setting (see [What pinning does and does not give you](#what-pinning-does-and-does-not-give-you)). See [Certificates](#certificates).
-- **Test Connection names the failing step** (reaching the Data API, listing the databases, signing in), and the status bar shows the connection's real state. Connection errors say what happened and what to do. See [Troubleshooting](#troubleshooting).
-- **Show Effective Settings** and clearer User versus Workspace settings (three badges). See [User settings vs Workspace settings](#user-settings-vs-workspace-settings-in-plain-words).
-- **About / Show Version** shows the version and build, with **Copy for bug report**. See [Which version am I running?](#which-version-am-i-running).
-- **One session renewal.** When a session expires while several requests run, they now share one renewal instead of each opening a new FileMaker session.
+### New in 1.11
 
-Changes you may notice (details in the [upgrade notes](../UPGRADE.md)):
+Version 1.11.0 lets you build a web form on top of your FileMaker data and publish it on your own server. Follow [Build a web form and publish it](#build-a-web-form-and-publish-it) for the steps.
 
-- Editing, creating, deleting and uploading records and the Script Runner now need a trusted workspace, and **Delete Record** also needs record editing to be switched on.
-- A repository can no longer loosen your policy. Enterprise mode, the role, offline mode and the `filemaker.features.*.enabled` switches from a workspace can only make things stricter.
-- You are asked before the extension runs a workspace plugin, runs `npm install` for the FM Web preview, runs a Layout Mode script, or sends credentials to an address that came from the workspace. Connecting to a remote server over plain `http://` shows a warning once per profile in each session, but does not stop the connection.
-- The connection wizard asks you to enter the password or proxy API key again when you change its destination, account or database. It clears the old credential before saving the new destination. If the replacement cannot be stored, edit the profile and enter it again; the old credential cannot be used there. **Test Connection** does not touch the saved profile's secrets.
-- CSV exports and **Copy results as table** put a leading apostrophe (`'`) in front of text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return, so a spreadsheet does not run it as a formula. `filemaker.export.neutralizeFormulas` (user settings) turns that off. A CSV export can be edited and imported back.
-- VSIX builds include the FM Web live preview template. Older installations without that template keep its commands hidden; Layout Mode remains available.
-- Generated type files for layouts with spaces or punctuation in the name get a new file name (with a short hash). Delete the old files.
-- Failed sign-ins no longer repeat by themselves: after FileMaker rejects the saved account or password the extension pauses automatic sign-ins until you edit the connection, or run **Connect** or **Test Connection**.
-- Redirects are not followed, and a reply that is not the Data API (a web page) gets its own error message.
-- A batch update carries on past records your account cannot change and stops only when the account cannot do updates at all.
-- Logs and error details hide more secrets (session tokens in URLs, more token-like keys, passwords in URLs).
-- A status bar item `AI: off` is always shown, on the right. Selecting it switches AI tools off when they are on. When AI is not on, it only explains why (for example `filemaker.ai.enabled` is off, offline mode, an untrusted workspace, enterprise policy, or no connection enabled) and offers **Open AI Settings**; it does not change anything.
+- **Forms with pages.** Split a long form into steps. Visitors see one page at a time and keep their answers when they go back.
+- **Fields that appear only when needed.** Show a field only while another field has a certain answer.
+- **File uploads.** A form can ask for a file and store it in a FileMaker container field. Only stored container fields are offered; calculated and global containers are not. You set the largest size and the allowed file types. The local preview saves the record but not the file; a published form saves both.
+- **Confirmation email.** Send the visitor a confirmation with your own subject and message. The record is saved first, so an email that cannot be sent never loses the answer.
+- **A script after each submission.** Name one FileMaker script for the published form to run on each new record. Visitors cannot choose a different script.
+- **Staff area.** The private preview, and the published form, now have a signed-in staff area. Your team signs in to list the answers, edit one, move records on a status board and export a CSV file. Each save checks that nobody changed the record in the meantime. You can have several staff accounts, each allowed to view or to edit.
+- **Record pages.** Show a list page and a detail page over the fields you choose, open to anyone with the link or to signed-in staff only.
+- **Prepare for publishing.** **Build a Portal** can now build a Node.js app with a deployment guide. The published form keeps working with VS Code closed.
+- **Container files in code and the Record Viewer.** The generated TypeScript client can upload a file to a container field and download one from it. The Record Viewer can save a container's file to a folder you choose (**Save file…**).
+
+No command or setting was added, removed or renamed. Read [Upgrading from 1.10.1 to 1.11.0](../UPGRADE.md#upgrading-from-1101-to-1110) before you upgrade a project that already has a web form.
 
 ### New in 1.10
 
@@ -345,8 +471,6 @@ These changes came after 1.5.0 (details in the [upgrade notes](../UPGRADE.md)):
 - **Certificate advice in 1.6.** The trust dialog explained why VS Code's default proxy setting could prevent fingerprint trust and suggested `fallback`. Version 1.7 removes that requirement on direct connections; see [Certificates](#certificates).
 - **Smaller fixes:** script runs return only the script's answer, names `.` and `..` are refused, copy-as-code is more exact, profile changes in another window show up within two seconds, and new context and runtime files are readable by you only.
 
----
-
 ### New in 1.5
 
 These changes came after 1.4.0 (details in the [upgrade notes](../UPGRADE.md)):
@@ -357,6 +481,35 @@ These changes came after 1.4.0 (details in the [upgrade notes](../UPGRADE.md)):
 - **Names are used exactly as typed or listed.** A leading or trailing space is part of a layout, script or field name and is no longer removed. See [Names are used exactly](#names-are-used-exactly).
 - **Restricted Mode notice in the connection wizard**, panels that fit narrow editors, a Record Editor note when your account cannot see some fields, and a Record Viewer that loads the record it was opened for.
 - **Windows and Linux** fixes found by running the tests on both (updating a read-only file, matching folder names regardless of letter case, the MCP shim on Windows). See [Windows, Linux and macOS](#windows-linux-and-macos).
+
+### New in 1.4
+
+New:
+
+- **Use AI with FileMaker, safely.** Off by default. **FileMaker: Write AI Context** writes a short description of your layouts, fields and script names for AI coding tools. AI tools in VS Code (agent mode) can list layouts, read records and, only if you allow it, change one record at a time or run scripts you approve. You approve every change. See [Using AI with FileMaker](#using-ai-with-filemaker).
+- **Edit-conflict protection in the Record Editor.** If someone else changes a record after you opened it, your save is refused instead of overwriting their change. The editor shows which fields changed and keeps your edits. See [Edit a record](#edit-a-record).
+- **Empty results are not errors.** A find that matches nothing now returns an empty result. Before, it showed an error, and a batch export could fail on its last request.
+- **Create Record works.** The Record Editor's create mode lists the layout's fields, has a **Create Record** button with a confirmation, and shows the new record's ID.
+- **Trust a private or self-signed server without switching checks off.** The wizard shows the server's certificate (who it is for, its dates and SHA-256 fingerprint) and, if you agree, trusts exactly that certificate for the connection. A different certificate later is refused, with every value of VS Code's `http.proxySupport` setting (see [What pinning does and does not give you](#what-pinning-does-and-does-not-give-you)). See [Certificates](#certificates).
+- **Test Connection names the failing step** (reaching the Data API, listing the databases, signing in), and the status bar shows the connection's real state. Connection errors say what happened and what to do. See [Troubleshooting](#troubleshooting).
+- **Show Effective Settings** and clearer User versus Workspace settings (three badges). See [User settings vs Workspace settings](#user-settings-vs-workspace-settings-in-plain-words).
+- **About / Show Version** shows the version and build, with **Copy for bug report**. See [Which version am I running?](#which-version-am-i-running).
+- **One session renewal.** When a session expires while several requests run, they now share one renewal instead of each opening a new FileMaker session.
+
+Changes you may notice (details in the [upgrade notes](../UPGRADE.md)):
+
+- Editing, creating, deleting and uploading records and the Script Runner now need a trusted workspace, and **Delete Record** also needs record editing to be switched on.
+- A repository can no longer loosen your policy. Enterprise mode, the role, offline mode and the `filemaker.features.*.enabled` switches from a workspace can only make things stricter.
+- You are asked before the extension runs a workspace plugin, runs `npm install` for the FM Web preview, runs a Layout Mode script, or sends credentials to an address that came from the workspace. Connecting to a remote server over plain `http://` shows a warning once per profile in each session, but does not stop the connection.
+- The connection wizard asks you to enter the password or proxy API key again when you change its destination, account or database. It clears the old credential before saving the new destination. If the replacement cannot be stored, edit the profile and enter it again; the old credential cannot be used there. **Test Connection** does not touch the saved profile's secrets.
+- CSV exports and **Copy results as table** put a leading apostrophe (`'`) in front of text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return, so a spreadsheet does not run it as a formula. `filemaker.export.neutralizeFormulas` (user settings) turns that off. A CSV export can be edited and imported back.
+- VSIX builds include the FM Web live preview template. Older installations without that template keep its commands hidden; Layout Mode remains available.
+- Generated type files for layouts with spaces or punctuation in the name get a new file name (with a short hash). Delete the old files.
+- Failed sign-ins no longer repeat by themselves: after FileMaker rejects the saved account or password the extension pauses automatic sign-ins until you edit the connection, or run **Connect** or **Test Connection**.
+- Redirects are not followed, and a reply that is not the Data API (a web page) gets its own error message.
+- A batch update carries on past records your account cannot change and stops only when the account cannot do updates at all.
+- Logs and error details hide more secrets (session tokens in URLs, more token-like keys, passwords in URLs).
+- A status bar item `AI: off` is always shown, on the right. Selecting it switches AI tools off when they are on. When AI is not on, it only explains why (for example `filemaker.ai.enabled` is off, offline mode, an untrusted workspace, enterprise policy, or no connection enabled) and offers **Open AI Settings**; it does not change anything.
 
 ---
 
@@ -872,13 +1025,11 @@ Regenerate after a schema change, and use a [schema diff](#schema-snapshots-and-
 
 ## FM Web and Layout Mode
 
-Start with **FileMaker: Create FM Web App**, or the new-file button above Connections. Choose a starter — **Event Registration**, **Feedback or Request Form**, **Service Inquiry**, **Appointment Request** or **Application**; the starter names the saved app, so choosing the same one again reopens it. Then choose where the fields come from: **Try sample fields** to start immediately with invented data and no connection, **Use FileMaker fields** to select a saved connection, layout and writable fields, or **Draft form from a prompt** to describe the form in words and review the fields the extension suggests. If no workspace folder is open, the wizard offers to open one and resumes by itself afterwards; if no connection exists, the wizard offers the existing connection setup and resumes once it is saved. The form editor lets you change the title and description, the submit and success text, the organization and accent color, and each field's label, input type, help text, required rule, maximum characters and choices, and which fields are included and in what order, without editing JSON. Choose **Save and preview** for invented sample submissions, or **Save to FileMaker** for real submissions. The latter names the connection, database and layout in a native confirmation; choose **Enable FileMaker saves** to open the private browser form. Submitting that form creates a real record.
+To build a web form and publish it, follow [Build a web form and publish it](#build-a-web-form-and-publish-it). The full reference for the form builder is in [Create FM Web App](./FM_WEB.md#create-fm-web-app).
 
-Reopen **Create FM Web App** to continue editing the saved app. Sample preview creates no records. Real submissions use only the confirmed connection, layout and mapped fields, with workspace trust, offline and write-policy checks; credentials stay in the extension. A persisted submission identifier prevents a completed or uncertain write from being dispatched again after restarting the preview. If a result is uncertain, check FileMaker before starting a new submission. Use **Choose FileMaker fields** in the editor to replace sample fields or select fields again, or **Draft form from a prompt** to describe the form in words instead. Your saved app stays unchanged until you save the replacement. **Export app** creates an editable app folder, not a public deployment. See [Create FM Web App](./FM_WEB.md#create-fm-web-app) for the complete flow.
+This section covers Layout Mode and the older FM Web commands, for advanced projects, existing workflows and editing a source layout. **Build a Portal** also keeps its earlier actions for editing the saved form file directly and repairing it.
 
-The following commands remain available for advanced projects, existing workflows and source-layout editing. **Build a Portal** also retains its earlier JSON-based starter and repair actions.
-
-FM Web is an experimental workflow for designing web layouts that sit on top of your FileMaker data and generating a small Next.js app from them. Project files are under `.fmweb/` in the workspace and need a trusted workspace; the running preview uses a separate private temporary folder.
+Layout Mode is an experimental designer for web layouts that sit on top of your FileMaker data. It generates a small Next.js app from them. Project files are in `.fmweb/` in your folder and need a trusted workspace. The running preview uses a separate private temporary folder.
 
 ![Layout Mode with six fields placed on a layout](./marketplace/layout-mode.png)
 
@@ -899,7 +1050,7 @@ New field chips (click to add, or drag onto the canvas) use an 8 px grid, labels
 | Checkbox or radio | 240 wide; 24 per option, at least 34 high (sizing capped at 50 options) |
 | Container | 240 × 160 |
 
-Layout Mode has three new actions:
+Layout Mode has three actions that tidy a layout:
 
 - **Arrange standard form** uses **One column** or **Two columns**, in the source FileMaker layout's field order (down the left column, then down the right). With a selection it arranges only selected fields and portals; with no selection it arranges all fields and portals. Portals go underneath at full page width. A narrow canvas uses one column. A selection starts at its snapped top-left; if it conflicts with unselected objects, the selected block moves below them. The canvas grows to fit the resulting form. Text, buttons and other objects stay where they are; portal columns, settings and behaviors stay intact.
 - **Standardize selected / Standardize all** applies standard field sizes, top labels and the 8 px grid without rearranging rows. Fields move left/up first to keep the control and top label within the canvas; only a canvas smaller than the standard field grows. Selection limits the action to those fields; no selection applies it to all fields. Field names, labels, bindings, behaviors and stacking order stay intact. Each arrangement or standardization is one Undo step.
@@ -930,9 +1081,7 @@ Confirmations you will see:
 
 The app listens only on `127.0.0.1:3000`. VS Code opens a single-use launch link, valid for two minutes, which becomes a private HttpOnly session cookie. Keep the link private. Restarting invalidates the old launch and session. Pages and the server-side bridge route require the cookie; Next.js development endpoints such as live reload are outside that check. A busy port prevents startup. The bridge token stays in the private server process, never in browser JavaScript or a saved `.env.local`.
 
-**Publishing.** The Build a Portal picker's **Prepare for publishing** writes `DEPLOY.md` and `.env.example` beside the generated app: the one supported runtime (a Node.js host running the production server behind HTTPS), the environment names the host must set, and the dedicated, least-privilege account guidance. The deployed portal works with VS Code closed - it reads and writes FileMaker through its own server-side account - and the secrets live only in the host's environment, never in files or the browser bundle.
-
-**Staff review.** With **Enable FileMaker saves**, the preview carries a second, signed-in area for the people who process the submissions. `/staff/<form>` lists the submissions on the form's FileMaker layout, opens one record at a time for editing, and exports the list as CSV. It signs in with a staff password the preview generates and writes, owner-only, to its own folder (`staff-credential`, beside `launch-url`) so a run whose browser could not be opened can still reach it. The screens show and edit only the fields the form maps, every edit goes through the form's own validation and carries the record version (FileMaker refuses a write to a record that changed since it was opened, and the screens say so), and a record the form does not map never leaves the extension's bridge.
+**Publishing and the staff area.** Prepare for publishing, the environment variables your host needs and the signed-in staff area are described step by step in [Build a web form and publish it](#build-a-web-form-and-publish-it). The preview writes its staff password, readable only by you, to a file named `staff-credential` beside `launch-url` in its private folder, so you can still sign in if the browser did not open.
 
 On Windows, the preview searches absolute PATH entries for `node.exe` and `node_modules\npm\bin\npm-cli.js` (the standard Node.js installer layout); these can be in separate entries. A version manager such as nvm-windows works only if its PATH entries expose both files in those locations; a non-standard npm location may produce **Could not find Node.js and npm on PATH**. On macOS and Linux, the preview runs `npm` from PATH. On Windows it hides console windows, stops its process tree and removes private files on cancellation. If it cannot find them, install Node.js with npm and restart VS Code. Proxy and extra certificate environment settings pass through; your npm configuration stays unchanged. Record changes and script runs follow your own limits:
 

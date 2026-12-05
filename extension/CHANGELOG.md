@@ -2,52 +2,53 @@
 
 ## Unreleased
 
-- Create FM Web App now offers a layout's container fields when you choose FileMaker fields, so a form can ask for a file. Before, the picker left containers out, and a file field had nothing to map to. A chosen container opens as a file field.
+## 1.11.0
 
-- Only a stored container field can take a file. A calculated or global container is no longer offered, and "Enable FileMaker saves" in the preview now accepts a form with a file field instead of calling it read-only.
+_Release notes prepared 2026-12-05._
 
-- When a visitor's file could not be attached to the saved record, the form now says so. The local preview saves the record to FileMaker but does not upload files; a published portal does.
+**Build a web form and put it online.** This release turns FM Web into a small web portal: a form people fill in, a private area where your staff review what came in, and a version you can run on your own web host with VS Code closed. Read [UPGRADE.md](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/UPGRADE.md), "Upgrading from 1.10.1 to 1.11.0", if you already have portal files from an earlier version.
 
-- Staff can save edits to a record whose form requires a file. Before, every staff save on such a form was refused, because staff never upload the file again.
+### Forms
 
-- Build a Portal no longer shows a raw "no such file or directory" error when you preview, export or prepare a portal you have not created yet. It says which step comes first: Create or resume the app.
+- **More than one page.** Add, rename, reorder and remove pages, and move fields between them. Visitors see one page at a time and only move on when the page is filled in correctly; going back keeps their answers.
+- **Questions that appear only when needed.** A field can show only when another answer matches a value. Hidden answers are not sent.
+- **File uploads.** A form can ask for a file and store it in a FileMaker container field. You set the largest size and the allowed file types. Only stored container fields are offered (not calculated or global ones). Files never appear on public pages.
+- **Confirmation email.** Send the visitor a confirmation with your own subject and message. The record is always saved first; if the email cannot be sent, the visitor is told.
+- **Run one FileMaker script after each submission.** You choose the script when you build the form; a visitor cannot pick a different one. If the script fails, the record is still saved.
+- **Use your own FileMaker fields.** Container fields are now offered when you pick fields, so a form can ask for a file.
 
-- Apps saved by the release before this one keep opening. A step of the version 7 upgrade left them at the old version, and the editor and the portal both refused them with no way back.
+### Staff area
 
-- An app can name one approved FileMaker script to run after each accepted submission, on the record just created. No request can name a script - the name lives in the saved app - and a script that fails leaves the record standing and says so.
+- **Sign in and review submissions.** List them, open one, edit it, and export them as a CSV file (up to 10,000 rows). An edit is refused if someone else changed the record first, instead of overwriting their change.
+- **Status board.** Group records into columns by a field you choose and move cards between them.
+- **Several staff accounts.** Each account can view only or view and edit. To remove an account, take it out of the host's settings and restart the app.
+- **Safer sign-in.** Sign-out really ends the session, a restart signs everyone out, and repeated wrong passwords are slowed down.
 
-- A form can ask for a file: the visitor attaches one and it goes to the FileMaker container field the form maps it to. The developer sets the largest size and the allowed types, and the server refuses anything else. A file is never on a public page - staff reach it through the staff area alone.
+### Showing records on the web
 
-- A form can send a confirmation email to the address the visitor typed, with a subject and message of the developer's choosing. The record is saved first: a confirmation that cannot be sent leaves the record standing and says so, and a retried submit never writes a second record. The preview shows the message instead of sending it.
+- **List and detail pages.** A portal can show a searchable list of records and one record's details, limited to the fields and records the form allows. You choose whether the pages are open to anyone with the link or only to signed-in staff.
 
-- The staff area gains a status board and a list beside the record it opens. Records group into columns by a field you choose and a card moves between them; the move carries the record's version, so a record changed underneath is refused instead of overwritten. There can be more than one staff account now, each named with its role - an account that can only view reads the records and changes nothing - and taking an account out of the setting revokes it.
+### Publishing
 
-- A portal can show its records: a list page and one record's detail page, over the fields the form allows and only records matching the rule the form sets. The pages search, page and say when there is nothing to show; the developer chooses whether they are open to anyone with the link or to signed-in staff. The server shows nothing else - a visitor cannot ask for another field or another record.
+- **Prepare for publishing.** Build a Portal now produces a Node.js app ready to build on your host, with a deployment guide and a list of the settings your host needs. Once running, the portal talks to FileMaker with its own account and does not need VS Code.
+- **Local preview.** The private preview can save records to your FileMaker server, but it does not upload files; a published portal does. The form tells the visitor when a file was not attached, and still says so after the page is reloaded.
 
-- A form can have pages: the editor adds, renames, reorders and removes them and moves fields between them, the preview shows one page at a time and only moves on when the page is valid, and going back keeps every answer. A saved one-page form opens and saves exactly as before.
+### Container files elsewhere
 
-- A form field can appear only while another field equals a value: the editor sets the rule, the form hides the field and omits it from the submission, and the staff edit keeps what was stored.
-- The staff session cookie is a random server-side token: sign-out revokes it, a restart clears every session, and a leaked cookie carries nothing to guess the password against. Repeated sign-in guesses are held off for a window.
-- The staff list says when the submissions are too large to list, instead of calling them unavailable.
+- **TypeScript client.** The generated client can upload a file to a container field and download it again.
+- **Record Viewer.** Save the file in a container field to a folder you choose.
 
-- The CSV export says "too large to transfer at once" when it is, instead of one message covering two different causes.
-- The CSV export carries every submission: it pages over the count the server reports up to a documented ceiling of ten thousand rows, and the file and the screen both say exactly what they carry.
+### Fixes
 
-- The publish step refuses planted links at its folder and its files.
-- A deployed staff list shows the newest submissions the way the preview one does.
-- The deployment guide names the proxy header that keeps the public Host intact, and a blip while reading the newest page no longer empties the staff list.
+- Build a Portal now says to create the portal first, instead of showing a "no such file or directory" error, when you preview, export or publish one that does not exist yet.
+- Staff can save edits to a record whose form requires a file (staff do not upload the file again).
+- The CSV export and staff list give clearer messages when there is too much data to send at once.
+- Publishing refuses links planted inside the output folder.
 
-- The one-hour benchmark journey measures the path from connecting to a database to seeing a submission in the staff review: connect, map the form, publish, submit, sign in - with the elapsed time and the choices it takes recorded.
+### Tested
 
-- The Build a Portal picker can prepare a portal for publishing: a deployment guide and environment contract for one Node.js runtime, and a portal that keeps working with VS Code closed through its own server-side account.
-
-- The FM Web preview gains a signed-in staff review: list the form's submissions, edit one with the record version guarding the write, and export the list as CSV - over the fields the form maps, and nothing else.
-
-- The generated TypeScript client can take a file back out of a container field: the download follows only a container link on the client's own server, refuses a redirect, and reports an invalid link as one to re-read.
-
-- The Record Viewer can save the file a container field points at, to a folder you choose: the link is read from the record, and an invalid link says to re-read it instead of writing anything.
-
-- The generated TypeScript client can put a file into a container field: the upload carries the record version when you give one, and picks one repetition of a repeating field.
+- The full set of automated tests that drive VS Code passes. One of them installs the extension and follows the path to a working published form against a stand-in FileMaker server; it took 89 seconds of machine time.
+- Not yet checked by a person: publishing to a real web host and saving to a real FileMaker server from a published portal.
 
 ## 1.10.1
 

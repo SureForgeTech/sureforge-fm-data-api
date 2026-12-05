@@ -24,13 +24,35 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
-- An app can name one approved FileMaker script to run after each accepted submission, on the record just created. No request can name a script - the name lives in the saved app - and a script that fails leaves the record standing and says so.
+- None.
+
+### [FIX]
+
+- None.
+
+### [INTERNAL]
+
+- None.
+
+### [SECURITY]
+
+- None.
+
+## 1.11.0 (2026-12-05)
+
+### [BREAKING]
+
+- None.
+
+### [FEATURE]
+
+- An app can name one approved FileMaker script to run after each accepted submission, on the record just created. No request can name a script - the name lives in the saved app - and a script that fails leaves the record standing; the failure is not shown to the visitor.
 
 - A form can ask for a file: the visitor attaches one and it goes to the FileMaker container field the form maps it to. The developer sets the largest size and the allowed types, and the server refuses anything else. A file is never on a public page - staff reach it through the staff area alone.
 
 - A form can send a confirmation email to the address the visitor typed, with a subject and message of the developer's choosing. The record is saved first: a confirmation that cannot be sent leaves the record standing and says so, and a retried submit never writes a second record. The preview shows the message instead of sending it.
 
-- The staff area gains a status board and a list beside the record it opens. Records group into columns by a field you choose and a card moves between them; the move carries the record's version, so a record changed underneath is refused instead of overwritten. There can be more than one staff account now, each named with its role - an account that can only view reads the records and changes nothing - and taking an account out of the setting revokes it.
+- The staff area gains a status board and a list beside the record it opens. Records group into columns by a field you choose and a card moves between them; the move carries the record's version, so a record changed underneath is refused instead of overwritten. There can be more than one staff account now, each named with its role - an account that can only view reads the records and changes nothing - and taking an account out of the host's setting and restarting the app removes it.
 
 - A portal can show its records: a list page and one record's detail page, over the fields the form allows and only records matching the rule the form sets. The pages search, page and say when there is nothing to show; the developer chooses whether they are open to anyone with the link or to signed-in staff. The server shows nothing else - a visitor cannot ask for another field or another record.
 

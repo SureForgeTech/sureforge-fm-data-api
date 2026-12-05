@@ -2,6 +2,44 @@
 
 What to do, and what will look different, when you move from one version to the next. Each section lists only changes you can notice. For everything else, see the [Changelog](./CHANGELOG.md).
 
+## Upgrading from 1.10.1 to 1.11.0
+
+Your connections, saved queries and settings carry over. No command or setting was added, removed or renamed. Most of this release is about web forms: you can now build a web form on top of your FileMaker data and publish it on your own server. The steps are in [Build a web form and publish it](./docs/USER_GUIDE.md#build-a-web-form-and-publish-it).
+
+### What you will notice
+
+- **New choices in the form editor** (**FileMaker: Create FM Web App**): pages, **Show this field only when**, file upload fields, **Record pages**, **Confirmation email** and **Post-submission script**. All of them are optional. A form you saved with 1.10.1 still opens and works as before.
+- **Container fields in the field picker.** When you choose **Use FileMaker fields**, stored container fields are now offered, as file upload fields. Calculated and global containers are not offered.
+- **A staff area in the preview.** After **Save to FileMaker** and **Enable FileMaker saves**, the preview also has a signed-in staff area at `/staff/<form id>`. Its password is in a file named `staff-credential`; the message in VS Code says where.
+- **Prepare for publishing** is a new choice in the **FileMaker: Build a Portal** picker. It writes `DEPLOY.md` and `.env.example` to `.fmweb/deploy`.
+- **A clearer message in Build a Portal.** If you preview, export or prepare an app you have not created yet, it now says to choose **Create or resume the app** first, instead of showing a "no such file or directory" error.
+- **Container files in code and the Record Viewer.** The generated TypeScript client has new methods to upload a file to a container field and download one. Existing generated clients keep working; generate the client again to get the new methods. The Record Viewer can save a container's file to a folder you choose.
+
+### Portal files the extension generated earlier
+
+The app the extension generates (in `.fmweb/generated/runtime-next`) moves to a new version of its built-in files (template version 23). Portal files the extension generated earlier are updated the next time you generate, unless you edited them, in which case they are left alone and listed. You generate when you choose **Prepare for publishing**, **Export app** or **Export app scaffold**, or run **FileMaker: Generate FM Web Next.js App**.
+
+If a file you edited is listed, compare it with the new version and copy your changes across by hand. A file you edited may not have the new features until you do. The private preview is not affected: it always runs a clean copy of the new files.
+
+### Anything you need to do
+
+- **Nothing, for most users.** You do not need to change any setting or connection.
+- **Back up your web forms before upgrading.** Copy the `.fmweb` folder of each project that has a web form. A form saved with 1.11.0 is stored in a newer format that 1.10.1 cannot open (see below).
+- **Before you publish,** read the limits in [Build a web form and publish it](./docs/USER_GUIDE.md#build-a-web-form-and-publish-it). FileMaker Cloud with Claris ID sign-in is not supported. Publishing has been tested by an automated test against a stand-in FileMaker server, not against a real server or hosting provider; real hosting setups vary.
+
+### Roll back to 1.10.1
+
+1. Download the 1.10.1 `.vsix` file from the [GitHub releases](https://github.com/SureForgeTech/sureforge-fm-data-api/releases) page.
+2. In VS Code, run **Extensions: Install from VSIX...** and choose that file.
+
+You can also use **Install Specific Version...** in the Extensions view and pick 1.10.1. Your connections, saved queries and settings are unchanged.
+
+After rolling back:
+
+- **Web forms saved with 1.11.0 do not open in 1.10.1.** Put back the copy of `.fmweb` you made before upgrading. Changes you made to a form with 1.11.0 are lost unless you make them again.
+- **Generate the app again.** 1.10.1 treats the newer generated files as up to date and leaves them in place. Delete `.fmweb/generated/runtime-next` and generate it again with 1.10.1.
+- A published form keeps running on its host; installing an older extension does not change it. Rolling back does not undo records already saved in FileMaker.
+
 ## Upgrading from 1.10.0 to 1.10.1
 
 When you edit a saved connection's server, proxy, account or database, enter its password or proxy API key again. The extension clears the old credential before saving the new destination. If the new credential cannot be stored, the profile may already point at the new destination but cannot use the old credential; edit it and enter the credential again.
