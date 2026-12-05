@@ -58,6 +58,7 @@ PR title prefix matches the highest-tier label added:
 - Create FM Web App offers a layout's container fields (listed last, "for a file upload") and opens a chosen one as a file field. Before, the picker left containers out, so a file field could not be set up from FileMaker fields.
 - Only a stored container field can take a file. A calculated or global container is no longer offered, and "Enable FileMaker saves" in the preview now accepts a form with a file field instead of calling it read-only.
 - When a visitor's file could not be attached to the saved record, the form now says so. The local preview saves the record to FileMaker but does not upload files; a published portal does.
+- Staff can save edits to a record whose form requires a file. Before, every staff save on such a form was refused, because staff never upload the file again.
 
 - Build a Portal says to create the portal first, instead of a raw file-not-found error, when Preview, Export or Prepare for publishing runs before the portal exists.
 

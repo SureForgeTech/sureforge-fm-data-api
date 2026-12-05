@@ -344,6 +344,14 @@ export function migrateIntakeSource(definition: IntakeDefinition, input: unknown
   return layout;
 }
 
+/**
+ * The form as a staff edit checks it. Staff change a saved record's answers but never re-upload
+ * its file, so a required file field is not required again; every other rule is the form's own.
+ */
+export function staffEditDefinition(definition: IntakeDefinition): IntakeDefinition {
+  return { ...definition, fields: definition.fields.map((field) => field.kind === 'file' && field.required ? { ...field, required: false } : field) };
+}
+
 /** The same pure validation runs before browser submission and again at the trusted server adapter. */
 export function validateIntakeSubmission(definition: IntakeDefinition, input: unknown): IntakeValidationResult {
   const form = intakeDefinitionSchema.parse(definition);

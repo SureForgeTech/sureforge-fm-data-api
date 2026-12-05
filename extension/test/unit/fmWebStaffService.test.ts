@@ -4,8 +4,7 @@ import { FmWebStaffService } from '../../src/services/fmWebStaffService';
 
 type Target = ConstructorParameters<typeof FmWebStaffService>[0];
 
-function harness(overrides: Partial<Record<'listRecords' | 'getRecord' | 'editRecord' | 'assertAllowed' | 'assertEditAllowed', unknown>> = {}) {
-  const app = eventRegistrationExample();
+function harness(overrides: Partial<Record<'listRecords' | 'getRecord' | 'editRecord' | 'assertAllowed' | 'assertEditAllowed', unknown>> = {}, app = eventRegistrationExample()) {
   const listRecords = vi.fn<Target['listRecords']>().mockResolvedValue({
     data: [{ recordId: '11', modId: '3', fieldData: {
       ' Full Name ': 'Ada', 'Email Address': 'a@b.test', Session: 'Morning', Notes: '', SSN: 'secret'
@@ -39,6 +38,27 @@ describe('the staff review service', () => {
     });
     // A field the form does not map never crosses the boundary, in either direction.
     expect(JSON.stringify(result)).not.toContain('secret');
+  });
+
+  it('lets staff edit a record whose form requires a file: staff never re-upload it', async () => {
+    const app = eventRegistrationExample();
+    const box = app.layout.objects.find((object) => object.type === 'field')!;
+    app.definition.fields.push({ id: 'cv', fmFieldName: 'CV', label: 'CV', kind: 'file', required: true } as never);
+    app.layout.objects.push({ ...box, id: 'b1111111-1111-4111-8111-0000000000cc', y: 900, name: 'CV', label: 'CV', accessibleLabel: 'CV', fmFieldName: 'CV', kind: 'container', required: true } as never);
+    const { service, editRecord } = harness({}, app);
+    const result = await service.handle({
+      route: 'staffEditRecord',
+      payload: { intakeId: 'event-registration', recordId: '11', modId: '3', values: { name: 'Grace', email: 'g@b.test', session: 'Morning', notes: '' } }
+    });
+    expect(result).toEqual({ status: 'ok', modId: '4' });
+    // Whatever the request says for the file, the container is never written by a staff edit.
+    for (const cv of ['x', '']) {
+      expect(await service.handle({ route: 'staffEditRecord',
+        payload: { intakeId: 'event-registration', recordId: '11', modId: '3', values: { name: 'Grace', email: 'g@b.test', session: 'Morning', notes: '', cv } } }))
+        .toEqual({ status: 'ok', modId: '4' });
+    }
+    expect(editRecord).toHaveBeenCalledTimes(3);
+    for (const call of editRecord.mock.calls) expect(Object.keys(call[3] as object)).not.toContain('CV');
   });
 
   it('edits through the form validation and carries the record version', async () => {

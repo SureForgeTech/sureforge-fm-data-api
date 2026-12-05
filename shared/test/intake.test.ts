@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createBlankLayout, layoutDefinitionSchema } from '../src/layout-schema';
-import { hiddenFieldIds, INTAKE_SCHEMA_VERSION, intakeDefinitionSchema, intakeLayout, intakePageLayout, intakePages, validateIntakePage, validateIntakeSubmission, type IntakeDefinition } from '../src/intake';
+import { hiddenFieldIds, INTAKE_SCHEMA_VERSION, staffEditDefinition, intakeDefinitionSchema, intakeLayout, intakePageLayout, intakePages, validateIntakePage, validateIntakeSubmission, type IntakeDefinition } from '../src/intake';
+import { eventRegistrationExample } from '../src/intake-starters';
 
 function form(overrides: Record<string, unknown> = {}): IntakeDefinition {
   return intakeDefinitionSchema.parse({ schemaVersion: 1, id: 'registration',
@@ -424,5 +425,18 @@ describe('record views: what a list and a detail page may show', () => {
         fields: [{ id: 'name', fmFieldName: ' Name ', label: 'Your name', kind: 'text' }] }) as unknown as { views?: unknown };
       expect(parsed.views).toBeUndefined();
     }
+  });
+});
+
+describe('the form as a staff edit checks it', () => {
+  it('does not ask staff to upload a required file again, and keeps every other rule', () => {
+    const app = eventRegistrationExample();
+    const definition: IntakeDefinition = { ...app.definition, fields: [...app.definition.fields, { id: 'cv', fmFieldName: 'CV', label: 'CV', kind: 'file', required: true, maxLength: 200 } as IntakeDefinition['fields'][number]] };
+    const values = { name: 'Grace', email: 'g@b.test', session: 'Morning', notes: '' };
+    expect(validateIntakeSubmission(definition, values).valid).toBe(false);
+    const staff = staffEditDefinition(definition);
+    expect(validateIntakeSubmission(staff, values).valid).toBe(true);
+    expect(validateIntakeSubmission(staff, { ...values, name: '' }).valid).toBe(false);
+    expect(definition.fields.at(-1)?.required).toBe(true);
   });
 });

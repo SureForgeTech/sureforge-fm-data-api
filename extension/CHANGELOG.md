@@ -8,6 +8,8 @@
 
 - When a visitor's file could not be attached to the saved record, the form now says so. The local preview saves the record to FileMaker but does not upload files; a published portal does.
 
+- Staff can save edits to a record whose form requires a file. Before, every staff save on such a form was refused, because staff never upload the file again.
+
 - Build a Portal no longer shows a raw "no such file or directory" error when you preview, export or prepare a portal you have not created yet. It says which step comes first: Create or resume the app.
 
 - Apps saved by the release before this one keep opening. A step of the version 7 upgrade left them at the old version, and the editor and the portal both refused them with no way back.
