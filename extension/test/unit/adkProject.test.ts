@@ -11,13 +11,35 @@ const project = (files: unknown) => ({ version: 1, files, apps: {} });
 describe('adk.json', () => {
   it('reads hosted names literally after percent decoding and drops the fmnet port', () => {
     expect(parse(project({
-      ' Contacts ': { target: 'FMNET://FM.Example.test:5003/%20Contacts%2F2026%20%2520%20', username: ' File User ', password: 'unused' },
+      ' Contacts ': { target: 'FMNET://FM.Example.test:5003/%20Contacts%202026%20%2520%20', username: ' File User ', password: 'unused' },
       IPv6: { target: 'fmnet://[2001:db8::1]:5003/People' },
       Dots: { target: 'fmnet://fm.example.test/..' }
     }))).toEqual([
-      { key: ' Contacts ', kind: 'hosted', host: 'FM.Example.test', database: ' Contacts/2026 %20 ', username: ' File User ' },
+      { key: ' Contacts ', kind: 'hosted', host: 'fm.example.test', writtenHost: 'FM.Example.test', database: ' Contacts 2026 %20 ', username: ' File User ' },
       { key: 'IPv6', kind: 'hosted', host: '[2001:db8::1]', database: 'People' },
       { key: 'Dots', kind: 'hosted', host: 'fm.example.test', database: '..' }
+    ]);
+  });
+
+  it.each([
+    ['аpple.com', 'xn--pple-43d.com'],
+    ['2130706433', '127.0.0.1'],
+    ['[2001:0DB8:0:0::1]', '[2001:db8::1]']
+  ])('returns the canonical host for %s', (writtenHost, host) => {
+    expect(parse(project({ A: { target: `fmnet://${writtenHost}/DB` } }))).toEqual([
+      { key: 'A', kind: 'hosted', host, writtenHost, database: 'DB' }
+    ]);
+  });
+
+  it('keeps literal percent signs alongside escaped characters', () => {
+    expect(parse(project({ A: { target: 'fmnet://host/100%%20%GG%20%252F%' } }))).toEqual([
+      { key: 'A', kind: 'hosted', host: 'host', database: '100% %GG %2F%' }
+    ]);
+  });
+
+  it('accepts a project without apps', () => {
+    expect(parse({ version: 1, files: { A: { target: 'a.fmp12' } } })).toEqual([
+      { key: 'A', kind: 'local', database: 'a' }
     ]);
   });
 
@@ -37,8 +59,8 @@ describe('adk.json', () => {
     expect(parse({ version, files: { A: { target: 'a.fmp12' } }, apps: {} })).toEqual([]);
   });
 
-  it.each([null, [], {}, { version: 1, files: [], apps: {} }, { version: 1, files: {}, apps: [] },
-    { version: 1, files: { A: { target: 'a.fmp12' } } },
+  it.each([null, [], {}, { version: 1, apps: {} }, { version: 1, files: [], apps: {} },
+    { version: 1, files: { A: { target: 'a.fmp12' } }, apps: [] },
     project({ A: 'a.fmp12', B: null, C: [], D: { target: 123 } })])('refuses wrong shapes %#', (value) => {
     expect(parse(value)).toEqual([]);
   });
@@ -64,7 +86,8 @@ describe('adk.json', () => {
   });
 
   it.each([
-    'fmnet://host/%00a', 'fmnet://host/%C2%85a', 'fmnet://host/%E2%80%A8a', 'fmnet://host/%GG',
+    'fmnet://host/%00a', 'fmnet://host/%C2%85a', 'fmnet://host/%E2%80%A8a', 'fmnet://host/%FF',
+    'fmnet://host/one%2Ftwo', 'fmnet://host/one%5ctwo',
     'fmnet://host/a\nb', 'fmnet://host/one/two', 'fmnet://host/db?other', 'fmnet://host/db#other',
     'fmnet://user@host/db', 'fmnet://[invalid]/db', 'fmnet://host:65536/db', 'fmnet://host:0/db',
     'fmnet://host:abc/db', 'fmnet://host/', 'fmnet:local.fmp12', 'https://example.test/local.fmp12',
@@ -90,17 +113,19 @@ describe('adk.json', () => {
       const valid = JSON.stringify(project({ A: { target: 'missing.fmp12' } }));
       await writeFile(join(root, 'nested', 'adk.json'), valid);
       expect(await hasAdkProject(root)).toBe(false);
-      expect(await readAdkProject(root)).toEqual([]);
+      expect(await readAdkProject(root)).toBeUndefined();
       await writeFile(join(root, 'adk.json'), Buffer.alloc(ADK_MAX_BYTES + 1, ' '));
       expect(await hasAdkProject(root)).toBe(true);
-      expect(await readAdkProject(root)).toEqual([]);
+      expect(await readAdkProject(root)).toEqual({ files: [], issues: [] });
       await writeFile(join(root, 'adk.json'), valid);
-      expect(await readAdkProject(root)).toEqual([{ key: 'A', kind: 'local', database: 'missing' }]);
+      expect((await readAdkProject(root))?.files).toEqual([{ key: 'A', kind: 'local', database: 'missing' }]);
       if (process.platform !== 'win32') {
         await rm(join(root, 'adk.json'));
         await symlink(join(root, 'nested', 'adk.json'), join(root, 'adk.json'));
         expect(await hasAdkProject(root)).toBe(false);
-        expect(await readAdkProject(root)).toEqual([]);
+        expect(await readAdkProject(root)).toEqual({
+          files: [], issues: ['Use a regular adk.json file at the workspace folder root.']
+        });
       }
     } finally {
       await rm(root, { recursive: true, force: true });

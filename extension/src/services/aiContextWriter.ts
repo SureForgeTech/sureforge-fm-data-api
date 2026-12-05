@@ -16,6 +16,7 @@ interface SectionMarkers {
   end: string;
   name: string;
   preserveEndOfLine?: boolean;
+  markdownMarkerName?: string;
 }
 
 const AI_CONTEXT_MARKERS: SectionMarkers = {
@@ -47,20 +48,24 @@ export function applyMarkerSection(
     return { text: wrapped, mode: 'created' };
   }
 
-  const starts = countOccurrences(existing, markers.start);
-  const ends = countOccurrences(existing, markers.end);
-  if (starts === 0 && ends === 0) {
+  const { starts, ends, openFence } = markers.markdownMarkerName
+    ? findMarkdownMarkers(existing, markers, markers.markdownMarkerName)
+    : { starts: findOccurrences(existing, markers.start), ends: findOccurrences(existing, markers.end), openFence: undefined };
+  const [startIndex] = starts;
+  const [endIndex] = ends;
+  if (startIndex === undefined && endIndex === undefined) {
     if (!allowAppend) {
       throw new MarkersMissingError(markers.name);
     }
     const eol = detectEol(existing);
-    const separator = existing.endsWith('\n\n') ? '' : existing.endsWith('\n') ? eol : `${eol}${eol}`;
-    return { text: `${existing}${separator}${toEol(wrapped, eol)}`, mode: 'appended' };
+    const prefix = openFence
+      ? `${existing}${existing.endsWith('\n') ? '' : eol}${openFence}${eol}`
+      : existing;
+    const separator = prefix.endsWith('\n\n') ? '' : prefix.endsWith('\n') ? eol : `${eol}${eol}`;
+    return { text: `${prefix}${separator}${toEol(wrapped, eol)}`, mode: 'appended' };
   }
 
-  const startIndex = existing.indexOf(markers.start);
-  const endIndex = existing.indexOf(markers.end);
-  if (starts !== 1 || ends !== 1 || endIndex < startIndex) {
+  if (starts.length !== 1 || ends.length !== 1 || startIndex === undefined || endIndex === undefined || endIndex < startIndex) {
     throw new Error(
       `The file has a malformed ${markers.name} section (a missing, repeated or reversed marker). Fix or remove the markers and run the command again.`
     );
@@ -93,14 +98,44 @@ function toEol(text: string, eol: '\n' | '\r\n'): string {
   return eol === '\n' ? text : text.replace(/\r?\n/g, '\r\n');
 }
 
-function countOccurrences(text: string, needle: string): number {
-  let count = 0;
+function findOccurrences(text: string, needle: string): number[] {
+  const offsets: number[] = [];
   let index = text.indexOf(needle);
   while (index !== -1) {
-    count += 1;
+    offsets.push(index);
     index = text.indexOf(needle, index + needle.length);
   }
-  return count;
+  return offsets;
+}
+
+function findMarkdownMarkers(text: string, markers: SectionMarkers, markerName: string) {
+  const starts: number[] = [];
+  const ends: number[] = [];
+  let openFence: string | undefined;
+  const bom = text.startsWith('\uFEFF') ? 1 : 0;
+  for (const match of text.slice(bom).matchAll(/[^\r\n]*(?:\r\n|\r|\n|$)/g)) {
+    const line = match[0].replace(/\r?\n$|\r$/, '');
+    const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    const delimiter = fence?.[1];
+    const info = fence?.[2] ?? '';
+    if (openFence) {
+      if (delimiter && delimiter[0] === openFence[0] && delimiter.length >= openFence.length && /^[ \t]*$/.test(info)) {
+        openFence = undefined;
+      }
+      continue;
+    }
+    if (delimiter && (delimiter[0] === '~' || !info.includes('`'))) {
+      openFence = delimiter;
+      continue;
+    }
+    const offset = match.index + bom;
+    if (line === markers.start) starts.push(offset);
+    else if (line === markers.end) ends.push(offset);
+    else if (line.includes(markerName)) {
+      throw new Error(`The file has a damaged ${markers.name} marker. Fix or remove the markers and run the command again.`);
+    }
+  }
+  return { starts, ends, openFence };
 }
 
 /**

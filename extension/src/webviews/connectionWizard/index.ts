@@ -99,7 +99,7 @@ export class ConnectionWizardPanel {
       }, 'loadProfile');
       return;
     }
-    const openPanel = () => {
+    const openPanel = (panelOptions = options) => {
       const panel = vscode.window.createWebviewPanel(
         'filemakerConnectionWizard',
         title,
@@ -121,7 +121,7 @@ export class ConnectionWizardPanel {
         fmClient,
         logger,
         editingProfile,
-        options
+        panelOptions
       );
     };
 
@@ -140,15 +140,21 @@ export class ConnectionWizardPanel {
           void vscode.window.showWarningMessage('Could not check for unsaved connection details. Try opening the wizard again.');
           return;
         }
-        if (edited) {
+        const pending = options.prefill ? current.options.afterSave : undefined;
+        const carryAfterSave = pending && !edited && !current.editingProfile && !editingProfile;
+        if (edited || (pending && !carryAfterSave)) {
+          const replace = edited ? 'Replace the connection details you were typing?' : 'Replace this connection form?';
           const answer = await vscode.window.showWarningMessage(
-            'Replace the connection details you were typing?', { modal: true }, 'Replace'
+            replace + (pending ? ' The new form will not continue to the portal builder after you save.' : ''),
+            { modal: true },
+            'Replace'
           );
           if (answer !== 'Replace' || ConnectionWizardPanel.currentPanel !== current) return;
         }
         // A fresh panel keeps any credentials from the old form out of the new one.
+        if (pending) current.options.afterSave = undefined;
         current.panel.dispose();
-        openPanel();
+        openPanel(carryAfterSave ? { ...options, afterSave: options.afterSave ?? pending } : options);
       } finally {
         current.replacing = false;
       }

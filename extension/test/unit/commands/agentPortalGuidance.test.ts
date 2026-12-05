@@ -80,6 +80,27 @@ describe('FileMaker: Add Web Portal Guidance for AI Agents', () => {
     expect(await readFile(target, 'utf8')).toBe(`${before}${section.replace(/\n/g, '\r\n')}${after}`);
   });
 
+  it.each([
+    ['````markdown', '```', '````'],
+    ['~~~markdown', '```', '~~~~']
+  ])('ignores example markers inside %s and updates only the real section on later runs', async (opening, inner, closing) => {
+    const example = ['# ADK rules', opening, inner, start, 'Example only', end, closing, ''].join('\n');
+    await writeFile(target, example);
+    await run();
+    expect(await readFile(target, 'utf8')).toBe(`${example}\n${section}\n`);
+
+    await writeFile(target, `${example}\n${start}\nPrevious guidance\n${end}\n`);
+    await run();
+    expect(await readFile(target, 'utf8')).toBe(`${example}\n${section}\n`);
+  });
+
+  it('ends an open fence before appending the guidance', async () => {
+    const example = ['```markdown', start, end, ''].join('\n');
+    await writeFile(target, example);
+    await run();
+    expect(await readFile(target, 'utf8')).toBe(example + '```\n\n' + section + '\n');
+  });
+
   it.each([start, `${end}\n${start}`, `${start}\n${start}\n${end}`,
     `${start.replace('start', 'strt')}\n${end.replace('end', 'nd')}`, `Inline ${start}\n${end}`])(
     'refuses damaged marker case %# before asking to write', async (damaged) => {
@@ -127,7 +148,7 @@ describe('FileMaker: Add Web Portal Guidance for AI Agents', () => {
     for (const text of [
       '## Web portals over the FileMaker Data API (FileMaker Data API Tools)',
       '`filemaker` CLI and `adk` tools', 'skip hand-written Data API fetch code and Web Viewer apps',
-      'dedicated account', '`fmrest` extended privilege', '[Full Access]', 'stored, non-global',
+      'dedicated account', '`fmrest` extended privilege', "Per Claris's documentation, the ADK uses a [Full Access] account", 'stored, non-global',
       'value lists', 'Never trim them', 'regenerate and retest',
       '.fmweb/intakes/<form-id>.intake.json', '.fmweb/layouts/<layout-id>.layout.json', '.fmweb/generated/runtime-next/',
       '.fmweb/generated/intakes/', '.fmweb/generated/intake-layouts/', '.fmweb/deploy/DEPLOY.md', 'fmweb-managed',
@@ -135,7 +156,7 @@ describe('FileMaker: Add Web Portal Guidance for AI Agents', () => {
       'FileMaker: Start FM Web Preview Server', 'Prepare for publishing',
       'HTTPS', 'FMWEB_DATA_API_URL', 'FMWEB_DATA_DATABASE', 'FMWEB_DATA_USERNAME', 'FMWEB_DATA_PASSWORD', 'FMWEB_STAFF_SECRET',
       'test database', 'error 101', 'code 401 with HTTP 200', 'maximum length of 0',
-      '`adk mcp` works through FileMaker Pro', 'read-only unless the user allows writes', 'yet to try it'
+      "Per Claris's documentation, `adk mcp` works through FileMaker Pro", 'read-only unless the user allows writes', 'yet to try it'
     ]) expect(AGENT_PORTAL_GUIDANCE).toContain(text);
   });
 });

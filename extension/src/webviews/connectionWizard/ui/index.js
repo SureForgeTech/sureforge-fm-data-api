@@ -480,12 +480,13 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
     // The workspace file chose this address, not you. Name it so it can be checked.
+    const serverNotice = hosts.length > 0
+      ? ' It points at ' + hosts.join(', ') + '. Check that this is your server before entering a password.'
+      : '';
     banner.textContent = sourcePath === 'adk.json'
-      ? 'Details read from adk.json. The ADK signs in with a full-access account; for a web portal use an account limited to the Data API.'
-      : 'Using template from .filemaker/profile-template.json.' +
-        (hosts.length > 0
-          ? ' It points at ' + hosts.join(', ') + '. Check that this is your server before entering a password.'
-          : '');
+      ? 'Details read from adk.json.' + serverNotice +
+        " Claris's documentation says the ADK signs in with a full-access account; for a web portal use an account limited to the Data API."
+      : 'Using template from .filemaker/profile-template.json.' + serverNotice;
     banner.style.display = '';
   }
 

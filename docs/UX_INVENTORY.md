@@ -9,11 +9,13 @@ Every number below is measured from the manifest and the sources, and each one s
 reproduce it. Four things changed while it was being written, all delivered the same day: the
 starter set grew from two to five in pull request #590 (proposal 4 below), the home learned to name
 every command in #593 (proposal 1), the home gained a filter in #595 (proposal 2), and the palette
-was shortened to the everyday set in #596 (proposal 3). The command counts include the two commands
-added on 2026-12-05. A test
+was shortened to the everyday set in #596 (proposal 3). The figures in this revision are the ones
+in force at `5b76cea`. A test
 (`extension/test/unit/docs/uxInventory.test.ts`) recomputes the sizes and counts this document
 states — the manifest's own sizes, the four rows of the visibility table, the everyday set and the
 three documents it is written down in — and fails when this document and the code disagree.
+
+The current command counts include the two commands added on 2026-12-05 (proposal 3).
 
 Nothing here is a target or a forecast; the proposals at the end are the decisions this inventory is
 asking for, and the ones marked **Done the same day** have been delivered since.
@@ -213,7 +215,7 @@ while this inventory was being written; the fifth is still open.
    User Guide's command table already gives it, and a test now checks that every contributed command
    is named.
 2. **Give the home a filter.** When this was measured the home had no search, so it could not hold
-   every one of the 84 commands.
+   every one of the 82 commands.
    *Acceptance:* a filter box hides non-matching entries; the panel still runs only allowlisted
    commands.
    **Done the same day:** the home gained a **Find a command** box that hides the entries that do not
@@ -226,14 +228,17 @@ while this inventory was being written; the fifth is still open.
    removed, only moved.
    *Acceptance:* a connected user sees the everyday set in the palette; the rest are behind the
    existing power-user setting; every command still runs.
-   **Done the same day:** the palette now shows 33 everyday commands — the 25 from those three
-   documents, plus **Start Here**, which opens the home, plus the seven listed in the User Guide's command table
-   for jobs, connections and agent guidance: **Cancel Job**, **Show Jobs**, **Copy Connection Diagnosis for Bug Report**,
-   **Disconnect**, **List Layouts**, **Connect to the FileMaker File in This ADK Project** and **Add Web Portal Guidance for AI Agents**.
+   **Done the same day:** the palette now shows 31 everyday commands — the 25 from those three
+   documents, plus **Start Here**, which opens the home, plus the five the User Guide's command table
+   already marks as always available or always shown, or as shown with a profile: **Cancel Job**,
+   **Show Jobs**, **Copy Connection Diagnosis for Bug Report**, **Disconnect** and **List Layouts**.
    The other 48 sit behind `filemaker.advanced.powerUserMode`, and three more stay out of the palette
    on purpose because they only work on a sidebar item. A test derives the everyday set from the
    same three documents and checks the rule, so the set cannot drift away from the documents it comes
    from.
+
+   **2026-12-05:** the palette grew to 33 everyday commands with
+   **Connect to the FileMaker File in This ADK Project** and **Add Web Portal Guidance for AI Agents**.
 4. **Grow the starter set.** The wizard offered two starters when this was measured. The roadmap's
    first phase names "service inquiries, applications and appointment requests" as the next expansion,
    and those are the web activities a FileMaker solution is asked for most often. **Done the same

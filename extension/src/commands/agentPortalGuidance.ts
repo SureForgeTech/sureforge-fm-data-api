@@ -11,6 +11,7 @@ const MARKERS = {
   name: 'FileMaker web portal guidance',
   start: `<!-- ${MARKER_NAME}:start -->`,
   end: `<!-- ${MARKER_NAME}:end -->`,
+  markdownMarkerName: MARKER_NAME,
   preserveEndOfLine: true
 };
 const FILE_NAME = 'AGENTS.md';
@@ -40,11 +41,6 @@ export function registerAgentPortalGuidance(): vscode.Disposable {
       const root = selected.folder.uri.fsPath;
       const target = await resolveConfinedFile(FILE_NAME, root, [root]);
       const existing = await readExistingFile(target.path);
-      // A partial or inline marker is unsafe even if neither complete marker matches.
-      const markerLines = (existing ?? '').replace(/^\uFEFF/, '').split(/\r?\n/);
-      if (markerLines.some((line) => line.includes(MARKER_NAME) && line !== MARKERS.start && line !== MARKERS.end)) {
-        throw new Error('AGENTS.md has a damaged web portal guidance marker. Fix or remove the markers and run the command again.');
-      }
       const wrapped = `${MARKERS.start}\n${AGENT_PORTAL_GUIDANCE}\n${MARKERS.end}\n`;
       const applied = applyMarkerSection(existing, wrapped, true, MARKERS);
       if (applied.text === existing) {

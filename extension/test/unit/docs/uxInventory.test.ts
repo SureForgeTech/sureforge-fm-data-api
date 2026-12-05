@@ -239,9 +239,10 @@ describe('the UX inventory', () => {
   it('states the everyday commands the palette shows without the power-user setting', () => {
     const everyday = everydayCommands();
     expect(everyday.length).toBeGreaterThan(0);
-    expect(statedNumber(/palette (?:now )?shows (\d+) everyday commands/, 'the everyday set size')).toBe(
+    expect(statedNumber(/\*\*2026-12-05:\*\* the palette grew to (\d+) everyday commands/, 'the everyday set size')).toBe(
       everyday.length
     );
+    expect(statedNumber(/palette now shows (\d+) everyday commands/, 'the original everyday set size')).toBe(31);
   });
 
   it('states how many of the everyday commands need a connection', () => {
@@ -405,7 +406,7 @@ describe('the UX inventory', () => {
       'the number of commands hidden from the palette'
     );
     expect(numberIn(match[1]!)).toBe(hidden.length);
-    // The surface table says the same, and proposal 2 counts what the home has to hold.
+    // The surface table says the same, and proposal 2 records the original command count.
     const inTable = statedMatch(
       /the rest sit behind `filemaker\.advanced\.powerUserMode`, and\s+(\w+) stay out of the palette/,
       'the number of commands that stay out of the palette'
@@ -413,9 +414,9 @@ describe('the UX inventory', () => {
     expect(numberIn(inTable[1]!)).toBe(hidden.length);
     const inProposal = statedMatch(
       /could not hold\s+every one of the (\d+) commands/,
-      'the number of commands the home has to hold'
+      'the number of commands the home had to hold when measured'
     );
-    expect(Number(inProposal[1])).toBe(manifest.contributes.commands.length);
+    expect(Number(inProposal[1])).toBe(82);
   });
 
   it('states how many everyday commands need a saved schema snapshot', () => {
@@ -437,15 +438,19 @@ describe('the UX inventory', () => {
     );
     expect(extra.length).toBeGreaterThan(0);
     const byCommand = new Map(manifest.contributes.commands.map((entry) => [entry.command, entry.title]));
-    // The proposal names them in one sentence; check that sentence, not the whole document.
-    const sentence = statedMatch(
-      /plus the ([A-Za-z]+) listed in the User Guide's command table[\s\S]*?\.\n/,
-      'the sentence that names the everyday commands the three documents do not cover'
+    const original = statedMatch(
+      /plus the ([A-Za-z]+) the User Guide's command table[\s\S]*?\.\n/,
+      'the original everyday commands the three documents do not cover'
     );
-    expect(numberIn(sentence[1]!)).toBe(extra.length);
-    for (const command of extra) {
-      expect(sentence[0], byCommand.get(command)).toContain(byCommand.get(command)!);
-    }
+    const addition = statedMatch(
+      /\*\*2026-12-05:\*\* the palette grew to \d+ everyday commands with\s+\*\*([^*]+)\*\* and \*\*([^*]+)\*\*/,
+      'the two everyday commands added on 2026-12-05'
+    );
+    const originalTitles = [...original[0].matchAll(/\*\*([^*]+)\*\*/g)].map((match) => match[1]);
+    expect(originalTitles).toHaveLength(numberIn(original[1]!));
+    expect([...originalTitles, addition[1], addition[2]].sort()).toEqual(
+      extra.map((command) => byCommand.get(command)).sort()
+    );
   });
 
   it('states that the home names every command, and the home does', () => {

@@ -52,18 +52,22 @@ export function registerAdkConnect(
   return vscode.commands.registerCommand(ADK_CONNECT_COMMAND, async () => {
     const projects = await Promise.all((vscode.workspace.workspaceFolders ?? []).map(async (folder) => ({
       folder,
-      files: await readAdkProject(folder.uri.fsPath)
+      project: await readAdkProject(folder.uri.fsPath)
     })));
-    const entries = projects.flatMap(({ folder, files }) => files.map((file) => ({
+    const entries = projects.flatMap(({ folder, project }) => (project?.files ?? []).map((file) => ({
       label: file.key,
       description: folder.name,
-      detail: file.kind === 'hosted' ? file.host : 'Local FileMaker file',
+      detail: file.kind === 'hosted'
+        ? file.host + (file.writtenHost ? ` (written as ${file.writtenHost} in adk.json)` : '')
+        : 'Local FileMaker file',
       file
     })));
     if (entries.length === 0) {
-      void vscode.window.showInformationMessage(
-        'No usable FileMaker files were found in adk.json. Check that it is at the workspace folder root and lists a hosted or local file.'
-      );
+      const issues = [...new Set(projects.flatMap(({ project }) => project?.issues ?? []))];
+      const message = projects.some(({ project }) => project !== undefined)
+        ? ['adk.json has no usable FileMaker file.', ...issues, 'Check the files listed in adk.json and try again.'].join(' ')
+        : 'No adk.json was found in this workspace. Open a workspace folder with adk.json at its root.';
+      void vscode.window.showInformationMessage(message);
       return;
     }
     const selected = entries.length === 1 ? entries[0] : await vscode.window.showQuickPick(entries, {

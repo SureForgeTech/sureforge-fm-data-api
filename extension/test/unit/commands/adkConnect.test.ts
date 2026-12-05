@@ -65,6 +65,22 @@ describe('FileMaker: Connect to the FileMaker File in This ADK Project', () => {
     });
   });
 
+  it('shows canonical hosts in the picker and prefills the selected canonical server', async () => {
+    await files({
+      First: { target: 'fmnet://аpple.com/First' },
+      Second: { target: 'fmnet://2130706433/Second' }
+    });
+    vi.mocked(vscode.window.showQuickPick).mockImplementationOnce((async (items: unknown[]) => items[1]) as never);
+    await run();
+    expect(vscode.window.showQuickPick).toHaveBeenCalledWith([
+      expect.objectContaining({ detail: 'xn--pple-43d.com (written as аpple.com in adk.json)' }),
+      expect.objectContaining({ detail: '127.0.0.1 (written as 2130706433 in adk.json)' })
+    ], expect.anything());
+    expect(openWizard).toHaveBeenCalledExactlyOnceWith({
+      serverUrl: 'https://127.0.0.1', database: 'Second', username: undefined
+    });
+  });
+
   it('offers the ordinary Add Connection for a local file', async () => {
     await files({ Contacts: { target: 'Contacts.fmp12', username: 'reader' } });
     vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce('Add Connection Profile' as never);
@@ -101,9 +117,29 @@ describe('FileMaker: Connect to the FileMaker File in This ADK Project', () => {
     expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
   });
 
-  it('explains how to proceed when the project cannot be read', async () => {
+  it('explains where adk.json belongs when the workspace has no project file', async () => {
     await run();
-    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(expect.stringContaining('No usable FileMaker files'));
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(expect.stringContaining('No adk.json was found'));
+    expect(openWizard).not.toHaveBeenCalled();
+  });
+
+  it('distinguishes a project with no FileMaker files from a missing project', async () => {
+    await files({});
+    await run();
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(expect.stringContaining('adk.json has no usable FileMaker file'));
+    expect(openWizard).not.toHaveBeenCalled();
+  });
+
+  it('explains rejected server and database names without showing their values', async () => {
+    await files({
+      BadServer: { target: 'fmnet://user@host/DB' },
+      BadDatabase: { target: 'fmnet://host/Bad%2FName' }
+    });
+    await run();
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(expect.stringMatching(
+      /adk\.json has no usable FileMaker file.*server name.*characters that are not allowed.*FileMaker file name.*slash/i
+    ));
+    expect(vscode.window.showInformationMessage).not.toHaveBeenCalledWith(expect.stringMatching(/user@host|Bad%2FName/));
     expect(openWizard).not.toHaveBeenCalled();
   });
 

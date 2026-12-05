@@ -10,7 +10,7 @@ This guidance uses Claris's published December 2026 Developer Preview documentat
 
 - Decide what visitors may see and do. Give each portal its own layout with only the fields the portal may read or write. The Data API exposes the fields on that layout.
 - Use stored, non-global container fields for uploads. Attach value lists to the layout's fields for drop-downs.
-- Give the portal a dedicated account. Grant its privilege set the \`fmrest\` extended privilege and access only to the records, layouts and scripts the portal needs. Never give the portal the ADK's [Full Access] account.
+- Give the portal a dedicated account. Grant its privilege set the \`fmrest\` extended privilege and access only to the records, layouts and scripts the portal needs. Per Claris's documentation, the ADK uses a [Full Access] account. Keep that account out of the portal.
 - Keep layout, field and script names exactly as FileMaker stores them. Never trim them. When changing a layout a published portal uses, regenerate and retest the portal before relying on the changed layout.
 
 ### Build, preview and publish
@@ -27,5 +27,5 @@ This guidance uses Claris's published December 2026 Developer Preview documentat
 
 ### Keep the two MCP connections separate
 
-Claris's \`adk mcp\` works through FileMaker Pro on the developer's computer under the signed-in account. The extension's optional AI tools use the Data API and the connection the user chose. They are read-only unless the user allows writes. Never give either tool the other tool's credentials.
+Per Claris's documentation, \`adk mcp\` works through FileMaker Pro on the developer's computer under the signed-in account. The extension's optional AI tools use the Data API and the connection the user chose. They are read-only unless the user allows writes. Never give either tool the other tool's credentials.
 `;

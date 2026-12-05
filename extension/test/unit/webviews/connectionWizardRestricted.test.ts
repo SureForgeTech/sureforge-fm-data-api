@@ -7,7 +7,7 @@ import * as vscode from 'vscode';
 import { SecretStore } from '../../../src/services/secretStore';
 import type { ConnectionProfile } from '../../../src/types/fm';
 import { ConnectionWizardPanel } from '../../../src/webviews/connectionWizard';
-import type { ConnectionWizardPrefill } from '../../../src/webviews/connectionWizard/types';
+import type { ConnectionWizardOptions, ConnectionWizardPrefill } from '../../../src/webviews/connectionWizard/types';
 import { JSDOM, loadPage } from '../../helpers/jsdomPage';
 import { InMemorySecretStorage } from '../mocks';
 
@@ -44,7 +44,8 @@ function stubPanel() {
   } };
 }
 
-function open(trusted: boolean, prefill?: ConnectionWizardPrefill, editingProfile?: ConnectionProfile) {
+function open(trusted: boolean, prefill?: ConnectionWizardPrefill, editingProfile?: ConnectionProfile,
+  afterSave?: ConnectionWizardOptions['afterSave']) {
   (vscode.workspace as unknown as { isTrusted: boolean }).isTrusted = trusted;
   let onGrant: (() => void) | undefined;
   const panels: Array<ReturnType<typeof stubPanel>> = [];
@@ -55,16 +56,17 @@ function open(trusted: boolean, prefill?: ConnectionWizardPrefill, editingProfil
     return stub.panel as never;
   });
   (ConnectionWizardPanel as unknown as { currentPanel: unknown }).currentPanel = undefined;
-  const show = (nextPrefill?: ConnectionWizardPrefill, profile?: ConnectionProfile) => ConnectionWizardPanel.createOrShow(
+  const show = (nextPrefill?: ConnectionWizardPrefill, profile?: ConnectionProfile,
+    continuation?: ConnectionWizardOptions['afterSave']) => ConnectionWizardPanel.createOrShow(
     { extensionUri: { fsPath: '/ext' }, extension: { id: 'x.y' } } as never,
     { upsertProfile: vi.fn(), listProfiles: vi.fn(async () => []) } as never,
     new SecretStore(new InMemorySecretStorage() as never),
     {} as never,
     { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() } as never,
     profile,
-    { prefill: nextPrefill }
+    { prefill: nextPrefill, afterSave: continuation }
   );
-  show(prefill, editingProfile);
+  show(prefill, editingProfile, afterSave);
   const first = panels[0]!;
   return { ...first, html: first.panel.webview.html, panels, show, grant: () => onGrant?.() };
 }
@@ -221,6 +223,40 @@ describe('connection wizard in Restricted Mode', () => {
 
     const profile: ConnectionProfile = { ...prefill, id: 'p1', name: 'Saved profile', authMode: 'direct' };
 
+    it.each([
+      { edited: false, saved: false },
+      { edited: true, saved: false },
+      { edited: false, saved: true }
+    ])('resumes the portal step only from a pristine Add wizard (%j)', async ({ edited, saved }) => {
+      const afterSave = { source: 'filemaker', starter: 'service-inquiry' } as const;
+      const wizard = open(true, undefined, saved ? profile : undefined, afterSave);
+      const page = wizard.attachPage();
+      await vi.waitFor(() => expect(wizard.posted).toContainEqual(expect.objectContaining({ type: 'loadProfile' })));
+      if (edited) type(page, 'profileName', 'Draft profile');
+      if (edited || saved) vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Replace' as never);
+
+      wizard.show(prefill);
+      await vi.waitFor(() => expect(wizard.panels).toHaveLength(2));
+      if (edited || saved) {
+        expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+          expect.stringContaining('will not continue to the portal builder'), { modal: true }, 'Replace'
+        );
+      } else {
+        expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
+      }
+      const replacement = wizard.panels[1]!;
+      replacement.send({ type: 'ready' });
+      await vi.waitFor(() => expect(replacement.posted.some(({ type }) => type === 'loadTemplate')).toBe(true));
+      vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Continue' as never);
+      replacement.send({ type: 'save', payload: {
+        name: 'Portal', authMode: 'direct', ...prefill, apiBasePath: '/fmi/data', apiVersionPath: 'vLatest'
+      } });
+      await vi.waitFor(() => expect(replacement.posted.some(({ type }) => type === 'saveSuccess')).toBe(true));
+      const continuation = ['filemakerDataApiTools.createFmWebApp', { ...afterSave, changeSource: true }];
+      if (edited || saved) expect(vscode.commands.executeCommand).not.toHaveBeenCalledWith(...continuation);
+      else expect(vscode.commands.executeCommand).toHaveBeenCalledWith(...continuation);
+    });
+
     it.each([false, true])('replaces a pristine form without asking (showing a saved profile: %s)', async (saved) => {
       const wizard = open(true, undefined, saved ? profile : undefined);
       const page = wizard.attachPage();
@@ -275,15 +311,16 @@ describe('connection wizard in Restricted Mode', () => {
 
     it('shows the ADK account guidance and keeps the prefilled fields editable', () => {
       const page = notice(false);
-      const template = { serverUrl: 'https://fm.example.test', database: ' Contacts ', username: 'reader' };
-      page.send({ type: 'loadTemplate', payload: { template, sourcePath: 'adk.json', lockedFields: [] } });
+      const template = { serverUrl: 'https://xn--pple-43d.com', database: ' Contacts ', username: 'reader' };
+      page.send({ type: 'loadTemplate', payload: { template, sourcePath: 'adk.json', lockedFields: [], hosts: [template.serverUrl] } });
       for (const [id, value] of Object.entries({ ...template, password: '' })) {
         const field = page.document.getElementById(id);
         expect(field?.value).toBe(value);
         expect(field?.getAttribute('readonly')).toBeNull();
       }
       expect(page.document.getElementById('profileTemplateBanner')?.textContent).toBe(
-        'Details read from adk.json. The ADK signs in with a full-access account; for a web portal use an account limited to the Data API.'
+        "Details read from adk.json. It points at https://xn--pple-43d.com. Check that this is your server before entering a password. " +
+        "Claris's documentation says the ADK signs in with a full-access account; for a web portal use an account limited to the Data API."
       );
       expect(page.posted.map((message) => message.type)).not.toContain('testConnection');
     });
