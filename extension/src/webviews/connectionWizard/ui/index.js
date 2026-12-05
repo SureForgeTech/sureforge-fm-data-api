@@ -31,8 +31,11 @@ document.addEventListener('DOMContentLoaded', () => {
   let testPolicy = 'warn';
   /** @type {{state:'untested'|'success'|'failure'|'stale', message?:string, hash?:string}} */
   let testState = { state: 'untested' };
+  /** @type {{id: string, hash: string} | undefined} */
+  let pendingTest;
   let pendingConfirmedSave = false;
   let populatingForm = false;
+  let formEdited = false;
   let savedPasswordIdentity;
   function passwordIdentity() {
     const origin = (value) => { try { return new URL(value).origin; } catch { return value; } };
@@ -41,6 +44,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Mode toggle
   directBtn.addEventListener('click', () => {
+    if (!populatingForm && authMode !== 'direct') formEdited = true;
     authMode = 'direct';
     directBtn.classList.add('active');
     proxyBtn.classList.remove('active');
@@ -52,6 +56,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   proxyBtn.addEventListener('click', () => {
+    if (!populatingForm && authMode !== 'proxy') formEdited = true;
     authMode = 'proxy';
     proxyBtn.classList.add('active');
     directBtn.classList.remove('active');
@@ -74,8 +79,15 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // Track every input edit
-  form.addEventListener('input', onFormChanged);
-  form.addEventListener('change', onFormChanged);
+  form.addEventListener('input', (event) => {
+    if (event.target instanceof HTMLInputElement) event.target.removeAttribute('aria-invalid');
+    formEdited = true;
+    onFormChanged();
+  });
+  form.addEventListener('change', () => {
+    formEdited = true;
+    onFormChanged();
+  });
 
   // Pressing Enter inside an <input> in a <form> would otherwise trigger a
   // navigation/reload of the webview. The CSP blocks inline onsubmit, so we
@@ -125,7 +137,10 @@ document.addEventListener('DOMContentLoaded', () => {
     testBtn.textContent = 'Testing...';
     clearStatus();
 
-    vscode.postMessage({ type: 'testConnection', payload: data });
+    const randomBytes = window.crypto.getRandomValues(new Uint8Array(16));
+    const requestId = Array.from(randomBytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+    pendingTest = { id: requestId, hash: hashForm(data) };
+    vscode.postMessage({ type: 'testConnection', payload: data, requestId: pendingTest.id });
   });
 
   // Message handling
@@ -163,31 +178,25 @@ document.addEventListener('DOMContentLoaded', () => {
         break;
 
       case 'testStarted': {
+        if (!pendingTest || pendingTest.id !== message.requestId) break;
         showTestProgress('Reaching server…', message.timeoutMs);
         break;
       }
 
       case 'testProgress': {
+        if (!pendingTest || pendingTest.id !== message.requestId) break;
         showTestProgress(message.phase || 'Working…');
         break;
       }
 
       case 'testSuccess': {
-        const data = collectFormData();
-        const hash = data ? hashForm(data) : undefined;
-        testState = { state: 'success', message: message.message, hash };
+        if (!finishTest(message, 'success')) break;
         showStatus('success', message.message || 'Connection successful.');
-        hideTestProgress();
-        renderTestState();
-        testBtn.disabled = false;
-        testBtn.textContent = 'Test Connection';
         break;
       }
 
       case 'testError': {
-        const data = collectFormData();
-        const hash = data ? hashForm(data) : undefined;
-        testState = { state: 'failure', message: message.message, hash };
+        if (!finishTest(message, 'failure')) break;
         showStatus('error', message.message || 'Connection failed.');
         if (message.trust) {
           // The actionable message is shown once, here, with the way to act on it.
@@ -200,10 +209,6 @@ document.addEventListener('DOMContentLoaded', () => {
           statusEl.appendChild(document.createElement('br'));
           statusEl.appendChild(trustBtn);
         }
-        hideTestProgress();
-        renderTestState();
-        testBtn.disabled = false;
-        testBtn.textContent = 'Test Connection';
         break;
       }
 
@@ -211,7 +216,7 @@ document.addEventListener('DOMContentLoaded', () => {
         showStatus('warning', message.message);
         break;
       case 'certificateState':
-        renderCertificateState(message.payload);
+        renderCertificateState(message.payload, message.requestId);
         break;
 
       // The host picked a CA certificate file, or the user cancelled the dialog
@@ -220,21 +225,41 @@ document.addEventListener('DOMContentLoaded', () => {
       case 'caBundlePicked': {
         const caBundlePath = /** @type {HTMLInputElement|null} */ (document.getElementById('caBundlePath'));
         if (caBundlePath) {
-          caBundlePath.value = typeof message.path === 'string' ? message.path : '';
+          const path = typeof message.path === 'string' ? message.path : '';
+          if (caBundlePath.value !== path) formEdited = true;
+          caBundlePath.value = path;
         }
         onFormChanged();
         break;
       }
 
+      case 'refreshAddProfile':
+        if (!formEdited) vscode.postMessage({ type: 'refreshAddProfile' });
+        break;
+
       case 'loadProfile':
+        if (message.onlyIfPristine && formEdited) break;
+        formEdited = false;
         clearTemplateState();
-        populateForm(message.payload);
-        document.getElementById('password').value = '';
+        pendingTest = undefined;
+        testState = { state: 'untested' };
+        resetTestButton();
+        clearStatus();
+        savedPasswordIdentity = undefined;
+        setFieldValue('password', '');
+        setFieldValue('proxyApiKey', '');
+        document.getElementById('password').placeholder = '';
+        form.querySelectorAll('[aria-invalid]').forEach((input) => input.removeAttribute('aria-invalid'));
+        if (!message.payload) {
+          form.querySelectorAll('details').forEach((details) => { details.open = false; });
+        }
+        populateForm(message.payload ?? {});
         savedPasswordIdentity = message.hasPassword ? passwordIdentity() : undefined;
         document.getElementById('password').placeholder = message.hasPassword ? '••••••• (saved)' : '';
         break;
 
       case 'loadTemplate':
+        if (formEdited) break;
         populateForm(message.payload && message.payload.template);
         applyTemplateState(message.payload);
         break;
@@ -267,9 +292,14 @@ document.addEventListener('DOMContentLoaded', () => {
   const convertCertBtn = document.getElementById('convertCertBtn');
   const stopSkippingBtn = document.getElementById('stopSkippingBtn');
 
-  function renderCertificateState(state) {
+  function renderCertificateState(state, requestId) {
+    const test = pendingTest;
+    const data = test && test.id === requestId ? collectFormData(false) : null;
+    // Only the test's own certificate retry can update its snapshot, and only before any form edit.
+    const retry = data && hashForm(data) === test.hash;
     certPin = state && state.pin ? state.pin : undefined;
     legacyTls = Boolean(state && state.legacy);
+    if (retry) test.hash = hashForm(data);
     if (certificateStatus) {
       certificateStatus.textContent = certPin
         ? 'Trusted by you: the certificate with SHA-256 ' + certPin.sha256.toUpperCase().replace(/(..)(?=.)/g, '$1:') +
@@ -306,17 +336,30 @@ document.addEventListener('DOMContentLoaded', () => {
     pickCaBundleBtn.addEventListener('click', () => vscode.postMessage({ type: 'pickCaBundle' }));
   }
 
-  function collectFormData() {
+  function collectFormData(reportMissing = true) {
+    const requiredFields = [
+      ['profileName', 'Profile name'],
+      ['serverUrl', 'Server URL'],
+      ['database', 'Database name'],
+      authMode === 'direct' ? ['username', 'Username'] : ['proxyEndpoint', 'Proxy endpoint']
+    ];
+    const missing = requiredFields.find(([id]) => !getValue(id));
+    if (missing) {
+      if (reportMissing) {
+        const [id, label] = missing;
+        const input = document.getElementById(id);
+        input.setAttribute('aria-invalid', 'true');
+        showStatus('error', `${label} is required.`);
+        input.focus();
+      }
+      return null;
+    }
+
     const name = getValue('profileName');
     const serverUrl = getValue('serverUrl');
     const database = getValue('database');
     const apiBasePath = getValue('apiBasePath');
     const apiVersionPath = getValue('apiVersionPath');
-
-    if (!name || !serverUrl || !database) {
-      showStatus('error', 'Profile name, server URL, and database are required.');
-      return null;
-    }
 
     const data = {
       name,
@@ -331,19 +374,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (authMode === 'direct') {
       const username = getValue('username');
       const password = getValue('password');
-      if (!username) {
-        showStatus('error', 'Username is required for direct mode.');
-        return null;
-      }
       return { ...data, username, password };
     }
 
     const proxyEndpoint = getValue('proxyEndpoint');
     const proxyApiKey = getValue('proxyApiKey');
-    if (!proxyEndpoint) {
-      showStatus('error', 'Proxy endpoint is required for proxy mode.');
-      return null;
-    }
     return { ...data, proxyEndpoint, proxyApiKey };
   }
 
@@ -379,11 +414,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (profile.authMode === 'proxy') {
       proxyBtn.click();
-      setFieldValue('proxyEndpoint', profile.proxyEndpoint || '');
     } else {
       directBtn.click();
-      setFieldValue('username', profile.username || '');
     }
+    setFieldValue('proxyEndpoint', profile.proxyEndpoint || '');
+    setFieldValue('username', profile.username || '');
     populatingForm = false;
     onFormChanged();
   }
@@ -487,6 +522,29 @@ document.addEventListener('DOMContentLoaded', () => {
     statusEl.textContent = '';
   }
 
+  function resetTestButton() {
+    hideTestProgress();
+    testBtn.disabled = false;
+    testBtn.textContent = 'Test Connection';
+  }
+
+  function finishTest(message, result) {
+    if (!pendingTest || pendingTest.id !== message.requestId) return false;
+    const { hash } = pendingTest;
+    pendingTest = undefined;
+    resetTestButton();
+    const data = collectFormData(false);
+    if (!data || hashForm(data) !== hash) {
+      testState = { state: 'stale' };
+      showStatus('warning', 'The form changed during the test. Test the current values again.');
+      renderTestState();
+      return false;
+    }
+    testState = { state: result, hash };
+    renderTestState();
+    return true;
+  }
+
   function onFormChanged() {
     if (populatingForm) return;
     if (savedPasswordIdentity) {
@@ -496,7 +554,7 @@ document.addEventListener('DOMContentLoaded', () => {
     vscode.postMessage({ type: 'addressChanged', payload: { authMode, serverUrl: getValue('serverUrl'), proxyEndpoint: getValue('proxyEndpoint') } });
     pendingConfirmedSave = false;
     if (testState.state === 'success' || testState.state === 'failure') {
-      const data = collectFormData();
+      const data = collectFormData(false);
       const newHash = data ? hashForm(data) : undefined;
       if (newHash !== testState.hash) {
         testState = { state: 'stale', message: testState.message };

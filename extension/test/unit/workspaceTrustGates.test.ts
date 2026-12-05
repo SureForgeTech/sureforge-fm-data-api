@@ -81,8 +81,7 @@ describe('record and script commands in an untrusted workspace', () => {
   it.each([
     ['filemakerDataApiTools.openRecordEditor', 'Open Record Editor'],
     ['filemakerDataApiTools.editRecordById', 'Edit Record by ID'],
-    ['filemakerDataApiTools.createRecord', 'Create Record'],
-    ['filemakerDataApiTools.uploadContainer', 'Upload to Container']
+    ['filemakerDataApiTools.createRecord', 'Create Record']
   ])('%s refuses with a clear message before touching a profile', async (command, label) => {
     const { deps, profileStore, fmClient } = recordDeps(false);
     registerRecordEditCommands(deps);
@@ -97,6 +96,38 @@ describe('record and script commands in an untrusted workspace', () => {
     expect(vscode.window.createWebviewPanel).not.toHaveBeenCalled();
     expect(fmClient.uploadContainer).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['filemakerDataApiTools.deleteRecord', 'Deleting a record'],
+    ['filemakerDataApiTools.uploadContainer', 'Uploading to a container']
+  ])('%s offers workspace trust settings before touching a profile', async (command, action) => {
+    const { deps, profileStore } = recordDeps(false);
+    workspace.isTrusted = false;
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Manage Workspace Trust' as never);
+    registerRecordEditCommands(deps);
+    await commandHandler(command)({});
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+      `${action} needs a trusted workspace.`, 'Manage Workspace Trust'
+    );
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith('workbench.trust.manage');
+    expect(profileStore.listProfiles).not.toHaveBeenCalled();
+  });
+
+  it.each(['openRecordEditor', 'editRecordById', 'createRecord', 'deleteRecord', 'uploadContainer'])(
+    '%s offers the record editing setting when disabled',
+    async (command) => {
+      const { deps, profileStore } = recordDeps(true);
+      deps.settingsService = { isRecordEditEnabled: () => false } as never;
+      vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce('Open Settings' as never);
+      registerRecordEditCommands(deps);
+      await commandHandler(`filemakerDataApiTools.${command}`)({});
+      expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
+        'Record editing is off. To turn it on, enable filemaker.features.recordEdit.enabled.', 'Open Settings'
+      );
+      expect(vscode.commands.executeCommand).toHaveBeenCalledWith('workbench.action.openSettings', 'filemaker.features.recordEdit.enabled');
+      expect(profileStore.listProfiles).not.toHaveBeenCalled();
+    }
+  );
 
   it('Open Script Runner refuses in an untrusted workspace', async () => {
     const { profileStore, fmClient } = recordDeps(false);

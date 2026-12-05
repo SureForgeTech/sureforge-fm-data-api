@@ -10,7 +10,7 @@ import type { SettingsService } from '../services/settingsService';
 import { describeScriptErrors } from '../services/responseGuard';
 import { validateRecordId } from '../utils/jsonValidate';
 import { readContainerUploadFile } from '../utils/containerUpload';
-import { parseLayoutArg, parseRecordIdArg, resolveLayoutContext, showCommandError } from './common';
+import { ensureTrustedWorkspace, parseLayoutArg, parseRecordIdArg, resolveLayoutContext, showCommandError, showDisabledSetting } from './common';
 import { RecordEditorPanel } from '../webviews/recordEditor';
 
 interface RegisterRecordEditCommandsDeps {
@@ -39,7 +39,7 @@ export function registerRecordEditCommands(deps: RegisterRecordEditCommandsDeps)
   return [
     vscode.commands.registerCommand('filemakerDataApiTools.openRecordEditor', async (arg: unknown) => {
       if (!settingsService.isRecordEditEnabled()) {
-        vscode.window.showInformationMessage('Record editing is disabled by settings.');
+        void showDisabledSetting('Record editing', 'filemaker.features.recordEdit.enabled');
         return;
       }
       if (
@@ -85,7 +85,7 @@ export function registerRecordEditCommands(deps: RegisterRecordEditCommandsDeps)
 
     vscode.commands.registerCommand('filemakerDataApiTools.editRecordById', async (arg: unknown) => {
       if (!settingsService.isRecordEditEnabled()) {
-        vscode.window.showInformationMessage('Record editing is disabled by settings.');
+        void showDisabledSetting('Record editing', 'filemaker.features.recordEdit.enabled');
         return;
       }
       if (
@@ -122,7 +122,7 @@ export function registerRecordEditCommands(deps: RegisterRecordEditCommandsDeps)
 
     vscode.commands.registerCommand('filemakerDataApiTools.createRecord', async (arg: unknown) => {
       if (!settingsService.isRecordEditEnabled()) {
-        vscode.window.showInformationMessage('Record editing is disabled by settings.');
+        void showDisabledSetting('Record editing', 'filemaker.features.recordEdit.enabled');
         return;
       }
       if (
@@ -149,17 +149,16 @@ export function registerRecordEditCommands(deps: RegisterRecordEditCommandsDeps)
     vscode.commands.registerCommand('filemakerDataApiTools.deleteRecord', singleFlight(async (arg: unknown) => {
       // Deleting is a record edit as much as saving is: it needs the same switch and policy.
       if (!settingsService.isRecordEditEnabled()) {
-        vscode.window.showInformationMessage('Record editing is disabled by settings.');
+        void showDisabledSetting('Record editing', 'filemaker.features.recordEdit.enabled');
+        return;
+      }
+      if (!(await ensureTrustedWorkspace('Deleting a record'))) {
         return;
       }
       if (
         !(await roleGuard.assertFeature('writeOperations', 'Delete Record')) ||
         !(await roleGuard.assertFeature('recordEdit', 'Delete Record'))
       ) {
-        return;
-      }
-      if (!vscode.workspace.isTrusted) {
-        vscode.window.showWarningMessage('Delete Record is disabled in untrusted workspaces.');
         return;
       }
 
@@ -213,19 +212,16 @@ export function registerRecordEditCommands(deps: RegisterRecordEditCommandsDeps)
       'filemakerDataApiTools.uploadContainer',
       async (arg: unknown) => {
         if (!settingsService.isRecordEditEnabled()) {
-          vscode.window.showInformationMessage('Record editing is disabled by settings.');
+          void showDisabledSetting('Record editing', 'filemaker.features.recordEdit.enabled');
+          return false;
+        }
+        if (!(await ensureTrustedWorkspace('Uploading to a container'))) {
           return false;
         }
         if (
           !(await roleGuard.assertFeature('writeOperations', 'Upload to Container')) ||
           !(await roleGuard.assertFeature('recordEdit', 'Upload to Container'))
         ) {
-          return false;
-        }
-        if (!vscode.workspace.isTrusted) {
-          vscode.window.showWarningMessage(
-            'Upload to Container is disabled in untrusted workspaces.'
-          );
           return false;
         }
 

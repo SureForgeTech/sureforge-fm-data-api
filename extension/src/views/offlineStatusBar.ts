@@ -120,9 +120,13 @@ export class OfflineStatusBar implements vscode.Disposable {
 
     if (status.stale && !this.staleWarningShown) {
       this.staleWarningShown = true;
-      void vscode.window.showWarningMessage(
-        `FileMaker offline metadata cache is older than ${this.options.getStaleHours()}h. Run "FileMaker: Refresh Cache" to update.`
+      const selection = await vscode.window.showWarningMessage(
+        `FileMaker's saved copy of your layouts is more than ${this.options.getStaleHours()} hours old.`,
+        'Refresh now'
       );
+      if (selection === 'Refresh now') {
+        await vscode.commands.executeCommand(REFRESH_COMMAND);
+      }
     }
     if (!status.stale) {
       this.staleWarningShown = false;

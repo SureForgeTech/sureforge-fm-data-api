@@ -8,20 +8,23 @@ import type { RoleGuard } from '../enterprise/roleGuard';
 import type { BatchService } from '../services/batchService';
 import type { BatchUpdateInputFormat } from '../services/batchService';
 import { isProxyProfile } from '../types/fm';
-import type { BatchUpdateEntry } from '../types/fm';
+import type { BatchUpdateEntry, JobContext } from '../types/fm';
 import type { JobRunner } from '../services/jobRunner';
 import type { FMClient } from '../services/fmClient';
 import type { Logger } from '../services/logger';
 import type { ProfileStore } from '../services/profileStore';
 import type { SettingsService } from '../services/settingsService';
 import { nulTextFields } from '../utils/nulText';
+import { toUserErrorReason } from '../utils/errorUx';
 import { dateFormatLabel } from '../utils/dateFormat';
 import { parseFindJson, parseSortJson } from '../utils/jsonValidate';
 import {
+  ensureTrustedWorkspace,
   parseLayoutArg,
   promptForLayout,
   resolveProfileFromArg,
-  showCommandError
+  showCommandError,
+  showDisabledSetting
 } from './common';
 
 interface RegisterBatchCommandsDeps {
@@ -132,7 +135,7 @@ export function registerBatchCommands(deps: RegisterBatchCommandsDeps): vscode.D
         : 'Standard CSV';
       if (!csvChoice) return;
 
-      const job = jobRunner.startJob(`Batch Export ${layout}`, async (jobContext) => {
+      startBatchJob(jobRunner, `Batch Export ${layout}`, 'Batch export', async (jobContext) => {
         jobContext.log('info', `Starting export to ${outputPath}`);
 
         const result = await batchService.batchExportFind(
@@ -160,9 +163,7 @@ export function registerBatchCommands(deps: RegisterBatchCommandsDeps): vscode.D
           `Finished export. Records=${result.exportedRecords}, truncated=${result.truncated}`
         );
         return result;
-      });
-
-      vscode.window.showInformationMessage(`Started job ${job.id.slice(0, 8)} for batch export.`);
+      }, (result) => result.cancelled ? undefined : `Batch export finished: ${result.exportedRecords} records.`);
     })),
 
     vscode.commands.registerCommand(
@@ -270,7 +271,7 @@ export function registerBatchCommands(deps: RegisterBatchCommandsDeps): vscode.D
           const rowsWithModId = entries.filter((entry) => entry.modId !== undefined).length;
           if (!dryRunSelection.value) {
             if (!settingsService.isRecordEditEnabled()) {
-              vscode.window.showInformationMessage('Record editing is disabled by settings. Batch update is unavailable.');
+              void showDisabledSetting('Record editing', 'filemaker.features.recordEdit.enabled');
               return;
             }
             if (
@@ -282,13 +283,14 @@ export function registerBatchCommands(deps: RegisterBatchCommandsDeps): vscode.D
             }
             let server = profile.serverUrl;
             try { server = new URL(server).host; } catch { /* Keep the supplied address when it is not a URL. */ }
+            const updateAction = `Update ${entries.length} records`;
             const confirmation = await vscode.window.showWarningMessage(
-              `Execute batch update for ${entries.length} records on ${displayText(layout)}? Profile ${displayText(profile.name)}, server ${displayText(server)}.\nRollback guidance: keep a pre-update export and rerun updates with previous values to revert.`,
+              `Execute batch update for ${entries.length} records on ${displayText(layout)}? Profile ${displayText(profile.name)}, server ${displayText(server)}.\nThis cannot be undone automatically. Export the records first if you may need the old values.`,
               { modal: true },
-              'Execute'
+              updateAction
             );
 
-            if (confirmation !== 'Execute') return;
+            if (confirmation !== updateAction) return;
             if (rowsWithModId === 0) {
               const choice = await vscode.window.showWarningMessage(
                 'This file has no modId column, so updates cannot detect newer changes. Continue without the check?',
@@ -307,7 +309,7 @@ export function registerBatchCommands(deps: RegisterBatchCommandsDeps): vscode.D
 
           const concurrency = settingsService.getBatchConcurrency();
 
-          const job = jobRunner.startJob(`Batch Update ${layout}`, async (jobContext) => {
+          startBatchJob(jobRunner, `Batch Update ${layout}`, 'Batch update', async (jobContext) => {
             jobContext.log(
               'info',
               `Starting batch update from ${sourceUri.fsPath} (dryRun=${dryRunSelection.value})`
@@ -361,9 +363,10 @@ export function registerBatchCommands(deps: RegisterBatchCommandsDeps): vscode.D
             }
 
             return result;
-          });
-
-          vscode.window.showInformationMessage(`Started job ${job.id.slice(0, 8)} for batch update.`);
+          }, (result) => dryRunSelection.value
+            ? `Batch update dry run finished: ${entries.length} rows checked, ${result.failureCount} with errors.`
+            : `Batch update finished: ${result.successCount} updated, ${result.failureCount} failed.`
+          );
 
         } catch (error) {
           await showCommandError(error, {
@@ -378,24 +381,46 @@ export function registerBatchCommands(deps: RegisterBatchCommandsDeps): vscode.D
 }
 
 async function ensureBatchEnabled(settingsService: SettingsService): Promise<boolean> {
-  const enabled = settingsService.isBatchEnabled();
-  if (!enabled || !vscode.workspace.isTrusted) {
-    void vscode.window
-      .showInformationMessage(
-        'Batch operations are disabled in settings or untrusted workspace mode.',
-        'Learn More'
-      )
-      .then((selection) => {
-        if (selection === 'Learn More') {
-          void vscode.env.openExternal(
-            vscode.Uri.parse('https://code.visualstudio.com/docs/editor/workspace-trust')
-          );
-        }
-      });
+  if (!settingsService.isBatchEnabled()) {
+    void showDisabledSetting('Batch processing', 'filemaker.features.batch.enabled');
     return false;
   }
+  return ensureTrustedWorkspace('Running batch operations');
+}
 
-  return true;
+function startBatchJob<T>(
+  jobRunner: JobRunner,
+  name: string,
+  action: string,
+  task: (context: JobContext) => Promise<T>,
+  completionMessage: (result: T) => string | undefined
+): void {
+  jobRunner.startJob(name, async (context) => {
+    try {
+      const result = await task(context);
+      const message = completionMessage(result);
+      if (message && !context.isCancellationRequested()) {
+        void showJobNotice('info', message);
+      }
+      return result;
+    } catch (error) {
+      if (!context.isCancellationRequested()) {
+        const reason = toUserErrorReason(error).replace(/[.!?]$/, '');
+        void showJobNotice('error', `${action} failed: ${reason}.`);
+      }
+      throw error;
+    }
+  });
+  void showJobNotice('info', `${action} started.`);
+}
+
+async function showJobNotice(level: 'info' | 'error', message: string): Promise<void> {
+  const selection = await (level === 'info'
+    ? vscode.window.showInformationMessage(message, 'Show Jobs')
+    : vscode.window.showErrorMessage(message, 'Show Jobs'));
+  if (selection === 'Show Jobs') {
+    await vscode.commands.executeCommand('filemakerDataApiTools.showJobs');
+  }
 }
 
 function replaceExtension(path: string, extension: string): string {

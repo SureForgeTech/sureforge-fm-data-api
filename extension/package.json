@@ -159,7 +159,7 @@
           {
             "id": "connect",
             "title": "Connect and verify",
-            "description": "Open a session against the Data API. Transient failures retry with exponential backoff and the token refreshes proactively before expiry.\n[Connect](command:filemakerDataApiTools.connect)",
+            "description": "Sign in to your server. Brief network failures are retried for you, and the sign-in is kept fresh while you work.\n[Connect](command:filemakerDataApiTools.connect)",
             "media": {
               "markdown": "docs/walkthroughs/test-connect.md"
             },
@@ -654,6 +654,21 @@
           "command": "filemakerDataApiTools.disconnect",
           "when": "view == filemakerExplorer && viewItem == fmProfileConnected",
           "group": "inline@2"
+        },
+        {
+          "command": "filemakerDataApiTools.connect",
+          "when": "view == filemakerExplorer && viewItem == fmProfile",
+          "group": "0_connection@1"
+        },
+        {
+          "command": "filemakerDataApiTools.disconnect",
+          "when": "view == filemakerExplorer && viewItem == fmProfileConnected",
+          "group": "0_connection@1"
+        },
+        {
+          "command": "filemakerDataApiTools.diagnoseConnection",
+          "when": "view == filemakerExplorer && viewItem =~ /^fmProfile/",
+          "group": "0_connection@2"
         },
         {
           "command": "filemakerDataApiTools.editConnectionProfile",

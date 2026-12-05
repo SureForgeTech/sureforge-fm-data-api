@@ -69,18 +69,20 @@ describe('batch commands', () => {
     const { jobRunner, profiles, roleGuard } = setup();
     (vscode.workspace as unknown as { isTrusted: boolean }).isTrusted = false;
     await command(name)(arg);
-    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith('Batch operations are disabled in settings or untrusted workspace mode.', 'Learn More');
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith('Running batch operations needs a trusted workspace.', 'Manage Workspace Trust');
     expect(profiles.getProfile).not.toHaveBeenCalled();
     expect(roleGuard.assertFeature).not.toHaveBeenCalled();
     expect(jobRunner.startJob).not.toHaveBeenCalled();
   });
 
-  it('refuses a disabled feature and opens trust help only on request', async () => {
+  it('opens the batch setting when requested', async () => {
     const { settings, jobRunner } = setup();
     settings.isBatchEnabled.mockReturnValue(false);
-    vi.mocked(vscode.window.showInformationMessage).mockResolvedValue('Learn More' as never);
+    vi.mocked(vscode.window.showInformationMessage).mockResolvedValue('Open Settings' as never);
     await command('batchExportFind')(arg);
-    expect(vscode.env.openExternal).toHaveBeenCalledWith(expect.objectContaining({ fsPath: 'https://code.visualstudio.com/docs/editor/workspace-trust' }));
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
+      'Batch processing is off. To turn it on, enable filemaker.features.batch.enabled.', 'Open Settings');
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith('workbench.action.openSettings', 'filemaker.features.batch.enabled');
     expect(jobRunner.startJob).not.toHaveBeenCalled();
   });
 
@@ -99,7 +101,7 @@ describe('batch commands', () => {
     settings.isRecordEditEnabled.mockReturnValue(false);
     updateInputs(false);
     await command('batchUpdateFromFile')(arg);
-    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(expect.stringContaining('Record editing is disabled'));
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith('Record editing is off. To turn it on, enable filemaker.features.recordEdit.enabled.', 'Open Settings');
     expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
     expect(jobRunner.startJob).not.toHaveBeenCalled();
   });
@@ -121,7 +123,7 @@ describe('batch commands', () => {
     updateInputs(true);
     await command('batchUpdateFromFile')(arg);
     expect(tasks).toHaveLength(1);
-    const context = { log: vi.fn() };
+    const context = { log: vi.fn(), isCancellationRequested: () => false };
     await tasks[0]!(context as never);
     expect(batchService.batchUpdate).toHaveBeenCalledWith(profile, layout, entries, { dryRun: true, concurrency: 3 }, context);
     expect(roleGuard.assertFeature).not.toHaveBeenCalled();
@@ -132,7 +134,7 @@ describe('batch commands', () => {
     profiles.getProfile.mockResolvedValueOnce(undefined);
     await command(name)(arg);
     await command(name)({ profileId: profile.id });
-    expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(`Connection profile ${profile.id} not found.`);
+    expect(vscode.window.showErrorMessage).toHaveBeenCalledWith('That connection no longer exists. Refresh the Connections view.');
     expect(vscode.window.showQuickPick).toHaveBeenCalled();
     expect(jobRunner.startJob).not.toHaveBeenCalled();
     expect(vscode.window.showOpenDialog).not.toHaveBeenCalled();
@@ -145,13 +147,29 @@ describe('batch commands', () => {
     vi.mocked(vscode.window.showQuickPick).mockResolvedValue(layout as never);
     await command('batchExportFind')({ profileId: profile.id });
     expect(jobRunner.startJob).toHaveBeenCalledWith(`Batch Export ${layout}`, expect.any(Function));
-    const context = { log: vi.fn() };
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith('Batch export started.', 'Show Jobs');
+    vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce('Show Jobs' as never);
+    const context = { log: vi.fn(), isCancellationRequested: () => false };
     await expect(tasks[0]!(context as never)).resolves.toEqual({ exportedRecords: 2, truncated: false });
     expect(batchService.batchExportFind).toHaveBeenCalledWith(profile, layout,
       { query: [{ ' Field ': '==value' }], sort: [{ fieldName: ' Field ', sortOrder: 'ascend' }] },
       { outputPath: join('/tmp', 'results.csv'), format: 'csv', excelCompatible: false, maxRecords: 250 }, context);
     expect(context.log).toHaveBeenCalledWith('info', 'Finished export. Records=2, truncated=false');
-    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith('Started job 12345678 for batch export.');
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith('Batch export finished: 2 records.', 'Show Jobs');
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith('filemakerDataApiTools.showJobs');
+  });
+
+  it('shows a safe failure reason and opens Jobs from the error notice', async () => {
+    const { tasks, batchService } = setup();
+    exportInputs();
+    vi.mocked(vscode.window.showQuickPick).mockResolvedValue('Standard CSV' as never);
+    const error = new Error('Disk full. password=example-only');
+    batchService.batchExportFind.mockRejectedValue(error);
+    vi.mocked(vscode.window.showErrorMessage).mockResolvedValueOnce('Show Jobs' as never);
+    await command('batchExportFind')(arg);
+    await expect(tasks[0]!({ log: vi.fn(), isCancellationRequested: () => false } as never)).rejects.toBe(error);
+    expect(vscode.window.showErrorMessage).toHaveBeenCalledWith('Batch export failed: Disk full. password=***.', 'Show Jobs');
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith('filemakerDataApiTools.showJobs');
   });
 
   it.each([
@@ -164,7 +182,7 @@ describe('batch commands', () => {
     expect(vscode.window.showSaveDialog).toHaveBeenCalledWith(expect.objectContaining({
       defaultUri: expect.objectContaining({ fsPath: `${safe}.jsonl` })
     }));
-    await tasks[0]!({ log: vi.fn() } as never);
+    await tasks[0]!({ log: vi.fn(), isCancellationRequested: () => false } as never);
     expect(batchService.batchExportFind).toHaveBeenCalledWith(profile, name, expect.anything(), expect.anything(), expect.anything());
   });
 
@@ -174,7 +192,7 @@ describe('batch commands', () => {
     vi.mocked(vscode.window.showQuickPick).mockResolvedValue('Excel-compatible CSV (UTF-8 BOM)' as never);
     await command('batchExportFind')(arg);
     expect(vscode.window.showQuickPick).toHaveBeenCalledWith(['Standard CSV', 'Excel-compatible CSV (UTF-8 BOM)'], { title: 'CSV format' });
-    await tasks[0]!({ log: vi.fn() } as never);
+    await tasks[0]!({ log: vi.fn(), isCancellationRequested: () => false } as never);
     expect(batchService.batchExportFind).toHaveBeenCalledWith(profile, layout, expect.anything(), expect.objectContaining({ excelCompatible: true }), expect.anything());
   });
 
@@ -184,7 +202,7 @@ describe('batch commands', () => {
     exportInputs();
     vi.mocked(vscode.window.showQuickPick).mockResolvedValue('Standard CSV' as never);
     await command('batchExportFind')(arg);
-    await tasks[0]!({ log: vi.fn() } as never);
+    await tasks[0]!({ log: vi.fn(), isCancellationRequested: () => false } as never);
     expect(vscode.window.showWarningMessage).toHaveBeenCalledWith('3 values were not exported because their columns were unknown. See the export job for column names.');
   });
 
@@ -195,8 +213,9 @@ describe('batch commands', () => {
     vi.mocked(vscode.window.showQuickPick).mockResolvedValue('Standard CSV' as never);
     await command('batchExportFind')(arg);
     const log = vi.fn();
-    await expect(tasks[0]!({ log } as never)).resolves.toMatchObject({ cancelled: true, exportedRecords: 0 });
+    await expect(tasks[0]!({ log, isCancellationRequested: () => false } as never)).resolves.toMatchObject({ cancelled: true, exportedRecords: 0 });
     expect(log).not.toHaveBeenCalledWith('info', expect.stringContaining('Finished export'));
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledTimes(1);
   });
 
   it.each([join('/tmp', 'results.csv'), join('/tmp', 'results.jsonl')])('forces streaming JSONL in high-scale mode (%s)', async (path) => {
@@ -204,7 +223,7 @@ describe('batch commands', () => {
     roleGuard.resolvePerformanceMode.mockReturnValue('high-scale');
     exportInputs(path, '[{"Name":"*"}]', '');
     await command('batchExportFind')(arg);
-    await tasks[0]!({ log: vi.fn() } as never);
+    await tasks[0]!({ log: vi.fn(), isCancellationRequested: () => false } as never);
     expect(batchService.batchExportFind).toHaveBeenCalledWith(profile, layout, { query: [{ Name: '*' }], sort: undefined },
       { outputPath: join('/tmp', 'results.jsonl'), format: 'jsonl', excelCompatible: false, maxRecords: 250 }, expect.anything());
   });
@@ -259,13 +278,16 @@ describe('batch commands', () => {
     updateInputs(true, path);
     await command('batchUpdateFromFile')(arg);
     expect(jobRunner.startJob).toHaveBeenCalledWith(`Batch Update ${layout}`, expect.any(Function));
-    const context = { log: vi.fn() };
+    const context = { log: vi.fn(), isCancellationRequested: () => false };
     await tasks[0]!(context as never);
     expect(batchService.batchUpdate).toHaveBeenCalledWith(profile, layout, entries, { dryRun: true, concurrency: 3 }, context);
     expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
     const doc = vi.mocked(vscode.workspace.openTextDocument).mock.calls[0]![0] as { content: string };
     expect(JSON.parse(doc.content)).toEqual({ dryRun: true, totalEntries: 1, layout, dateFormat: 0, dateFormatLabel: "the server's own default (US order)", sample: entries, flaggedRows: [], rowsWithModId: 0, rowsChecked: 0, skippedColumns: [], warnings: [] });
     expect(context.log).toHaveBeenCalledWith('info', 'Batch update completed. Attempted=1, success=1, failures=0');
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
+      'Batch update dry run finished: 1 rows checked, 0 with errors.', 'Show Jobs'
+    );
   });
 
   it.each(['json', 'csv'])('lists all flagged data rows and exact field names in the %s dry-run document', async (format) => {
@@ -278,7 +300,7 @@ describe('batch commands', () => {
     const source = format === 'json' ? JSON.stringify(rows) : 'recordId, Name ,Other\n' + rows.map((row) => `42,${row.fieldData[' Name ']},${row.fieldData.Other}`).join('\n');
     vi.mocked(vscode.workspace.fs.readFile).mockResolvedValue(Buffer.from(source));
     await command('batchUpdateFromFile')(arg);
-    await tasks[0]!({ log: vi.fn() } as never);
+    await tasks[0]!({ log: vi.fn(), isCancellationRequested: () => false } as never);
     const doc = vi.mocked(vscode.workspace.openTextDocument).mock.calls[0]![0] as { content: string };
     expect(JSON.parse(doc.content)).toEqual({
       rowsWithModId: 0, rowsChecked: 0, skippedColumns: [], warnings: [],
@@ -294,7 +316,7 @@ describe('batch commands', () => {
     vi.mocked(vscode.workspace.fs.readFile).mockResolvedValue(Buffer.from(JSON.stringify([{ recordId: '42', fieldData: { ' Field ': 'safe', 'Calc(1)': 'secret\0value' } }])));
     batchService.batchUpdate.mockResolvedValue({ attempted: 0, successCount: 0, failureCount: 0, skippedColumns: ['Calc(1)'] } as never);
     await command('batchUpdateFromFile')(arg);
-    await tasks[0]!({ log: vi.fn() } as never);
+    await tasks[0]!({ log: vi.fn(), isCancellationRequested: () => false } as never);
     const doc = vi.mocked(vscode.workspace.openTextDocument).mock.calls[0]![0] as { content: string };
     expect(JSON.parse(doc.content)).toMatchObject({ sample: [{ recordId: '42', fieldData: { ' Field ': 'safe' } }], flaggedRows: [] });
     expect(doc.content).not.toContain('secret');
@@ -306,7 +328,7 @@ describe('batch commands', () => {
     updateInputs();
     vi.mocked(vscode.workspace.openTextDocument).mockRejectedValueOnce(new Error('cannot open preview'));
     await command('batchUpdateFromFile')(arg);
-    const context = { log: vi.fn() };
+    const context = { log: vi.fn(), isCancellationRequested: () => false };
     await expect(tasks[0]!(context as never)).resolves.toMatchObject({ successCount: 1, failureCount: 0 });
     expect(context.log).toHaveBeenCalledWith('warn', expect.stringMatching(/preview.*could not be opened/i));
   });
@@ -316,23 +338,25 @@ describe('batch commands', () => {
     const target = { ...profile, serverUrl: 'bare-hostname' };
     profiles.getProfile.mockResolvedValue(target);
     updateInputs(false);
-    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Execute' as never).mockResolvedValueOnce('Continue' as never);
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Update 1 records' as never).mockResolvedValueOnce('Continue' as never);
     await command('batchUpdateFromFile')(arg);
-    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining(`server ${displayText(target.serverUrl)}.`), { modal: true }, 'Execute');
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining(`server ${displayText(target.serverUrl)}.`), { modal: true }, 'Update 1 records');
     expect(tasks).toHaveLength(1);
-    await tasks[0]!({ log: vi.fn() } as never);
+    await tasks[0]!({ log: vi.fn(), isCancellationRequested: () => false } as never);
     expect(batchService.batchUpdate).toHaveBeenCalledWith(target, layout, entries, { dryRun: false, concurrency: 3 }, expect.anything());
   });
 
-  it.each([undefined, 'Cancel', 'Execute'])('requires a destructive modal before executing updates (%s)', async (choice) => {
+  it.each([undefined, 'Cancel', 'Update 1 records'])('requires a destructive modal before executing updates (%s)', async (choice) => {
     const { tasks, jobRunner, batchService } = setup();
     updateInputs(false);
     vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(choice as never).mockResolvedValueOnce('Continue' as never);
     await command('batchUpdateFromFile')(arg);
-    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining(`Execute batch update for 1 records on ${displayText(layout)}?`), { modal: true }, 'Execute');
-    if (choice === 'Execute') {
-      const context = { log: vi.fn() };
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining(`Execute batch update for 1 records on ${displayText(layout)}?`), { modal: true }, 'Update 1 records');
+    if (choice === 'Update 1 records') {
+      expect(vscode.window.showInformationMessage).toHaveBeenCalledWith('Batch update started.', 'Show Jobs');
+      const context = { log: vi.fn(), isCancellationRequested: () => false };
       await tasks[0]!(context as never);
+      expect(vscode.window.showInformationMessage).toHaveBeenCalledWith('Batch update finished: 1 updated, 0 failed.', 'Show Jobs');
       expect(batchService.batchUpdate).toHaveBeenCalledWith(profile, layout, entries, { dryRun: false, concurrency: 3 }, context);
       expect(vscode.workspace.openTextDocument).not.toHaveBeenCalled();
     } else {
@@ -346,12 +370,12 @@ describe('batch commands', () => {
     updateInputs(false);
     const versioned = [{ ...entries[0], modId: '7' }];
     vi.mocked(vscode.workspace.fs.readFile).mockResolvedValue(Buffer.from(JSON.stringify(versioned)));
-    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Execute' as never).mockResolvedValueOnce(choice as never);
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Update 1 records' as never).mockResolvedValueOnce(choice as never);
     await command('batchUpdateFromFile')(arg);
     expect(vscode.window.showWarningMessage).toHaveBeenLastCalledWith(expect.stringContaining('newer changes'), { modal: true }, 'Check for newer changes (recommended)', 'Overwrite even if changed');
     if (!choice) expect(jobRunner.startJob).not.toHaveBeenCalled();
     else {
-      await tasks[0]!({ log: vi.fn() } as never);
+      await tasks[0]!({ log: vi.fn(), isCancellationRequested: () => false } as never);
       expect(batchService.batchUpdate).toHaveBeenCalledWith(profile, layout, versioned, { dryRun: false, concurrency: 3, overwriteChanged: choice === 'Overwrite even if changed' }, expect.anything());
     }
   });
@@ -359,12 +383,12 @@ describe('batch commands', () => {
   it.each([undefined, 'Continue'])('warns before running a handmade file without versions (%s)', async (choice) => {
     const { tasks, jobRunner, batchService } = setup();
     updateInputs(false);
-    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Execute' as never).mockResolvedValueOnce(choice as never);
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Update 1 records' as never).mockResolvedValueOnce(choice as never);
     await command('batchUpdateFromFile')(arg);
     expect(vscode.window.showWarningMessage).toHaveBeenLastCalledWith('This file has no modId column, so updates cannot detect newer changes. Continue without the check?', { modal: true }, 'Continue');
     if (choice !== 'Continue') expect(jobRunner.startJob).not.toHaveBeenCalled();
     else {
-      await tasks[0]!({ log: vi.fn() } as never);
+      await tasks[0]!({ log: vi.fn(), isCancellationRequested: () => false } as never);
       expect(batchService.batchUpdate).toHaveBeenCalledWith(profile, layout, entries, { dryRun: false, concurrency: 3 }, expect.anything());
     }
   });
@@ -375,7 +399,7 @@ describe('batch commands', () => {
     batchService.batchUpdate.mockResolvedValue({ attempted: 2, successCount: 1, failureCount: 1, skippedChanged: 1 } as never);
     await command('batchUpdateFromFile')(arg);
     const log = vi.fn();
-    await tasks[0]!({ log } as never);
+    await tasks[0]!({ log, isCancellationRequested: () => false } as never);
     expect(log).toHaveBeenCalledWith('info', expect.stringContaining('1 rows were skipped because the records changed after the export'));
   });
 
@@ -384,7 +408,7 @@ describe('batch commands', () => {
     batchService.batchUpdate.mockResolvedValue({ attempted: 1, successCount: 0, failureCount: 1, stoppedReason: 'cancelled', notAttempted: 4 });
     updateInputs();
     await command('batchUpdateFromFile')(arg);
-    const context = { log: vi.fn() };
+    const context = { log: vi.fn(), isCancellationRequested: () => false };
     await tasks[0]!(context as never);
     expect(context.log).toHaveBeenCalledWith('info', 'Batch update completed. Attempted=1, success=0, failures=1. Stopped early (4 not attempted): cancelled');
   });
@@ -420,12 +444,13 @@ describe('batch commands', () => {
     profiles.getProfile.mockResolvedValue(target);
     const targetLayout = ' Layout\nExecute anyway?\u202e ';
     updateInputs(false);
-    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Execute' as never).mockResolvedValueOnce('Continue' as never);
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Update 1 records' as never).mockResolvedValueOnce('Continue' as never);
     await command('batchUpdateFromFile')({ ...arg, layout: targetLayout });
     const message = vi.mocked(vscode.window.showWarningMessage).mock.calls[0]![0];
+    expect(message).toContain('This cannot be undone automatically. Export the records first if you may need the old values.');
     expect(message.split('\n')[0]).toBe(`Execute batch update for 1 records on ${displayText(targetLayout)}? Profile ${displayText(target.name)}, server "example.invalid:8443".`);
     expect(message).not.toContain('password');
-    await tasks[0]!({ log: vi.fn() } as never);
+    await tasks[0]!({ log: vi.fn(), isCancellationRequested: () => false } as never);
     expect(batchService.batchUpdate).toHaveBeenCalledWith(target, targetLayout, entries, expect.anything(), expect.anything());
   });
 

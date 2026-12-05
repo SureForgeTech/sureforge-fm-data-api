@@ -239,6 +239,17 @@ export function toUserErrorMessage(error: unknown, fallbackMessage = 'Unexpected
   return displayErrorMessage(normalizeError(error, { fallbackMessage }).message);
 }
 
+/** A short reason for command failures, including redaction of standalone credential assignments. */
+export function toUserErrorReason(error: unknown, scrub?: (message: string) => string): string {
+  const normalized = normalizeError(error, { fallbackMessage: 'An unexpected error occurred.' });
+  const message = scrub ? scrub(normalized.message) : normalized.message;
+  const safe = message.replace(
+    /\b((?:passw(?:or)?d|(?:access[_-]?)?token)[ \t]*=[ \t]*)(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^&#\s]+)/gi,
+    '$1***'
+  );
+  return displayErrorMessage(safe);
+}
+
 /**
  * A bounded, single line for a notification that shows a name the user chose to copy. The name
  * keeps its spaces and its case, because that is what the copy holds; control characters and

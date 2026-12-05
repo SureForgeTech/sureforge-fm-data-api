@@ -1,3 +1,6 @@
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { recordsToCsv } from '../../src/utils/exportCsv';
 import { parseBatchUpdateInput } from '../../src/services/batchService';
 import * as vscode from 'vscode';
@@ -117,13 +120,38 @@ describe('QueryBuilderPanel messages', () => {
     await panel.send({ type: 'runQuery', payload: { profileId: 'p1', layout: ' Contacts ', findJson: '[{" Name ":"Ada"}]' } });
     const uri = vscode.Uri.file('/tmp/results.json');
     vi.mocked(vscode.window.showSaveDialog).mockResolvedValue(uri);
+    vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce('Open' as never);
     await panel.send({ type: 'exportResultsJsonFile' });
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith('Saved results to results.json.', 'Open', 'Reveal in Finder/Explorer');
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith('vscode.open', uri);
     const write = vi.mocked(vscode.workspace.fs.writeFile).mock.calls.at(-1)!;
     expect(write[0]).toBe(uri);
     expect(JSON.parse(Buffer.from(write[1]).toString('utf8'))).toMatchObject({ result: { data } });
     vi.mocked(vscode.workspace.fs.writeFile).mockRejectedValueOnce(new Error('Disk full'));
     await panel.send({ type: 'exportResultsJsonFile' });
     expect(panel.posted).toContainEqual({ type: 'error', message: 'Disk full' });
+  });
+
+  it('names the CSV export and reveals the saved file on request', async () => {
+    const folder = await mkdtemp(join(tmpdir(), 'fm-query-export-'));
+    try {
+      panel.fmClient.findRecords.mockResolvedValueOnce({
+        data: [{ fieldData: { Name: 'Ada' } }], dataInfo: { foundCount: 1 }
+      });
+      await panel.send({ type: 'runQuery', payload: { profileId: 'p1', layout: ' Contacts ', findJson: '[{" Name ":"Ada"}]' } });
+      const uri = vscode.Uri.file(join(folder, 'contacts.csv'));
+      vi.mocked(vscode.window.showQuickPick).mockResolvedValueOnce('Standard CSV' as never);
+      vi.mocked(vscode.window.showSaveDialog).mockResolvedValueOnce(uri);
+      vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce('Reveal in Finder/Explorer' as never);
+
+      await panel.send({ type: 'exportResultsCsvFile' });
+
+      await vi.waitFor(() => expect(vscode.commands.executeCommand).toHaveBeenCalledWith('revealFileInOS', uri));
+      expect(await readFile(uri.fsPath, 'utf8')).toContain('Ada');
+      expect(vscode.window.showInformationMessage).toHaveBeenCalledWith('Saved results to contacts.csv.', 'Open', 'Reveal in Finder/Explorer');
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
   });
 
   it('exports colliding and digit-only fields with unambiguous ordered metadata', () => {

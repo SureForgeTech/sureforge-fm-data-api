@@ -343,13 +343,28 @@ describe('FM Web preview', () => {
     expect(generator.generateRuntimeAppTemplate).not.toHaveBeenCalled();
   });
 
-  it('refuses in an untrusted workspace without asking', async () => {
-    (vscode.workspace as unknown as { isTrusted: boolean }).isTrusted = false;
-    const { run, terminal } = start();
+  it.each([
+    ['buildPortal', 'Building a portal'],
+    ['initializeFmWebProject', 'Setting up an FM Web project'],
+    ['syncFmWebMetadata', 'Syncing FM Web metadata'],
+    ['openLayoutMode', 'Layout Mode'],
+    ['generateFmWebNextApp', 'Generating the FM Web app'],
+    ['generateFmWebLayoutPage', 'Generating an FM Web layout page'],
+    ['startFmWebPreviewServer', 'Starting the FM Web preview']
+  ])('%s offers to manage trust before proceeding in an untrusted workspace', async (command, action) => {
+    (vscode.workspace as { isTrusted: boolean }).isTrusted = false;
+    const { generator, bridge } = start();
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Manage Workspace Trust' as never);
+    const handler = vi.mocked(vscode.commands.registerCommand).mock.calls
+      .find(([id]) => id === `filemakerDataApiTools.${command}`)![1];
+    await handler();
 
-    await run();
-
-    expect(terminal.sendText).not.toHaveBeenCalled();
-    expect(vi.mocked(vscode.window.showWarningMessage).mock.calls[0]?.[0]).toMatch(/Workspace trust is required/);
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledExactlyOnceWith(
+      `${action} needs a trusted workspace.`, 'Manage Workspace Trust'
+    );
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith('workbench.trust.manage');
+    expect(bridge.ensureStarted).not.toHaveBeenCalled();
+    expect(generator.generateRuntimeAppTemplate).not.toHaveBeenCalled();
+    expect(generator.generateLayoutPage).not.toHaveBeenCalled();
   });
 });

@@ -35,7 +35,7 @@ describe('type generation commands', () => {
     const { profiles, client, service } = setup();
     (vscode.workspace as unknown as { isTrusted: boolean }).isTrusted = false;
     await command(name)(arg);
-    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining('Workspace is untrusted'), 'Learn More');
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining('needs a trusted workspace.'), 'Manage Workspace Trust');
     expect(profiles.getProfile).not.toHaveBeenCalled();
     expect(client.listLayouts).not.toHaveBeenCalled();
     for (const generate of Object.values(service)) expect(generate).not.toHaveBeenCalled();
@@ -43,19 +43,19 @@ describe('type generation commands', () => {
     expect(vscode.workspace.openTextDocument).not.toHaveBeenCalled();
   });
 
-  it('opens workspace trust help when requested', async () => {
+  it('opens workspace trust settings when requested', async () => {
     setup();
     (vscode.workspace as unknown as { isTrusted: boolean }).isTrusted = false;
-    vi.mocked(vscode.window.showWarningMessage).mockResolvedValue('Learn More' as never);
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValue('Manage Workspace Trust' as never);
     await command('generateTypesForLayout')(arg);
-    expect(vscode.env.openExternal).toHaveBeenCalledWith(expect.objectContaining({ fsPath: 'https://code.visualstudio.com/docs/editor/workspace-trust' }));
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith('workbench.trust.manage');
   });
 
   it.each(generators)('%s stops if the profile does not exist', async (name) => {
     const { profiles, service } = setup();
     profiles.getProfile.mockResolvedValue(undefined);
     await command(name)(arg);
-    expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(`Connection profile ${profile.id} not found.`);
+    expect(vscode.window.showErrorMessage).toHaveBeenCalledWith('That connection no longer exists. Refresh the Connections view.');
     expect(service[name]).not.toHaveBeenCalled();
   });
 
@@ -96,9 +96,11 @@ describe('type generation commands', () => {
 
   it('generates all layouts for the selected profile and reports the count', async () => {
     const { service } = setup();
+    vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce('Open Folder' as never);
     await command('generateTypesForAllLayouts')(arg);
     expect(service.generateTypesForAllLayouts).toHaveBeenCalledWith(profile);
-    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith('Generated 1 layout type files.');
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith('Saved 1 layout type file to generated.', 'Open Folder');
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith('revealFileInOS', expect.objectContaining({ fsPath: join('/tmp', 'generated') }));
     expect(vscode.workspace.openTextDocument).not.toHaveBeenCalled();
   });
 

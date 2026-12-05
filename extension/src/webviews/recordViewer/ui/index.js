@@ -83,7 +83,16 @@ profileSelect.addEventListener('change', () => {
   requestLayouts(profileSelect.value);
 });
 
-loadButton.addEventListener('click', () => {
+recordIdInput.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && !event.isComposing && !event.repeat) {
+    event.preventDefault();
+    loadButton.click();
+  }
+});
+
+loadButton.addEventListener('click', loadRecord);
+
+function loadRecord() {
   const payload = collectPayload();
   if (!payload) {
     return;
@@ -95,7 +104,7 @@ loadButton.addEventListener('click', () => {
     type: 'loadRecord',
     payload
   });
-});
+}
 
 exportButton.addEventListener('click', () => {
   vscode.postMessage({ type: 'exportRecord' });
@@ -150,16 +159,15 @@ function applyInit(payload) {
   state.activeProfileId = payload.activeProfileId;
   state.defaults = payload.defaults;
 
-  renderProfiles();
-
   if (state.defaults && state.defaults.recordId) {
     recordIdInput.value = state.defaults.recordId;
   }
 
-  if (state.defaults && state.defaults.recordId && state.defaults.layout) {
-    state.autoLoad = true;
-    setStatus('Loading record...');
-  } else {
+  state.autoLoad = Boolean(state.defaults && state.defaults.recordId && state.defaults.layout);
+  const openingRecord = state.autoLoad;
+  if (openingRecord) setStatus('Loading record...');
+  renderProfiles();
+  if (!openingRecord) {
     // Nothing to load yet: show the form with an explicit hint instead of an endless loading skeleton.
     revealRecordViewer();
     setStatus('Enter a record ID and select Load Record.');
@@ -190,21 +198,21 @@ function renderProfiles() {
   }
 
   profileSelect.value = profileId;
-  requestLayouts(profileId, state.defaults && state.defaults.layout);
+  requestLayouts(profileId);
 }
 
-function requestLayouts(profileId, preferredLayout) {
+function requestLayouts(profileId) {
   if (!profileId) {
     return;
   }
 
   const cached = state.layoutsByProfile.get(profileId);
   if (cached) {
-    renderLayouts(cached, preferredLayout);
+    applyLayouts({ profileId, layouts: cached });
     return;
   }
 
-  setStatus('Loading layouts...');
+  if (!state.autoLoad) setStatus('Loading layouts...');
   vscode.postMessage({
     type: 'loadLayouts',
     profileId
@@ -224,9 +232,14 @@ function applyLayouts(payload) {
     state.defaults = undefined;
 
     // Opened for a particular record (from a results row, say): load it now instead of waiting for a click.
-    if (state.autoLoad && wanted && layoutSelect.value === wanted && recordIdInput.value.trim()) {
+    if (state.autoLoad) {
       state.autoLoad = false;
-      loadButton.click();
+      if (wanted && layoutSelect.value === wanted && recordIdInput.value.trim()) {
+        loadRecord();
+      } else {
+        revealRecordViewer();
+        setStatus('The requested layout is unavailable. Select a layout and try again.', true);
+      }
     }
   }
 }

@@ -6,7 +6,7 @@ import * as vscode from 'vscode';
 
 import {
   createBlankLayout,
-  migrateLayoutDefinition,
+  readLayoutFile,
   validateLayoutDefinition,
   type LayoutDefinition
 } from '../fmweb/layoutSchema';
@@ -27,6 +27,7 @@ import {
   type FmWebSyncSummary
 } from '../types/fmWeb';
 import { distinctFileName } from '../utils/safeText';
+import { writeFileAtomic } from './aiContextWriter';
 import { assertSafeOutputFolder } from './generatedFileWriter';
 import { resolveConfinedFile } from '../utils/pathConfinement';
 import { designerLayoutMetadata, type DesignerLayoutMetadata } from '../fmweb/fieldMetadata';
@@ -236,9 +237,8 @@ export class FmWebProjectService {
     if (explicitId) {
       const explicitPath = this.getLayoutFilePath(explicitId);
       if (await exists(explicitPath)) {
-        const loaded = await this.readLayoutFromPath(explicitPath);
         return {
-          layout: loaded,
+          layout: await readLayoutFile(explicitPath),
           source: 'existing',
           filePath: explicitPath
         };
@@ -246,18 +246,25 @@ export class FmWebProjectService {
     }
 
     const directory = this.getLayoutsDirPath();
-    const entries = await readdir(directory);
-    const layoutFileName = entries.find((entry) => entry.endsWith('.layout.json'));
+    const entries = (await readdir(directory)).filter((entry) => entry.endsWith('.layout.json'));
+    if (explicitId) {
+      // An unsaved legacy layout can be reopened by its migrated ID before its canonical file exists.
+      for (const entry of entries) {
+        const filePath = path.join(directory, entry);
+        const layout = await readLayoutFile(filePath).catch(() => undefined);
+        if (layout?.id === explicitId) return { layout, source: 'existing', filePath };
+      }
+    }
 
+    const [layoutFileName] = entries;
     if (layoutFileName) {
       const fullPath = path.join(directory, layoutFileName);
-      const loaded = await this.readLayoutFromPath(fullPath);
-
-      return {
-        layout: loaded,
-        source: 'existing',
-        filePath: fullPath
-      };
+      const layout = await readLayoutFile(fullPath);
+      const canonicalPath = this.getLayoutFilePath(layout.id);
+      if (canonicalPath !== fullPath && entries.includes(path.basename(canonicalPath))) {
+        return { layout: await readLayoutFile(canonicalPath), source: 'existing', filePath: canonicalPath };
+      }
+      return { layout, source: 'existing', filePath: fullPath };
     }
 
     const blank = createBlankLayout('Main Layout');
@@ -277,7 +284,7 @@ export class FmWebProjectService {
 
     const validated = validateLayoutDefinition(await this.prepareLayout(layout));
     const filePath = this.getLayoutFilePath(validated.id);
-    await this.writeJson(filePath, validated);
+    await this.writeLayout(filePath, validated);
 
     return filePath;
   }
@@ -370,9 +377,9 @@ export class FmWebProjectService {
     for (const directory of directories) await mkdir(directory, { recursive: true });
   }
 
-  private async readLayoutFromPath(filePath: string): Promise<LayoutDefinition> {
-    const raw = await readFile(filePath, 'utf8');
-    return migrateLayoutDefinition(JSON.parse(raw));
+  private async writeLayout(filePath: string, layout: LayoutDefinition): Promise<void> {
+    await assertSafeOutputFolder(filePath, this.requireWorkspaceRoot());
+    await writeFileAtomic(filePath, `${JSON.stringify(layout, null, 2)}\n`);
   }
 
   private getLayoutFilePath(layoutId: string): string {

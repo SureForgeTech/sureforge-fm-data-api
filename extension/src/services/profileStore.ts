@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import type { SecretStore } from './secretStore';
+import type { Logger } from './logger';
 
 import type { ConnectionProfile, SavedQuery } from '../types/fm';
 import { FMClientError } from './errors';
@@ -22,7 +23,8 @@ export class ProfileStore {
   public constructor(
     private readonly globalState: vscode.Memento,
     private readonly workspaceState: vscode.Memento,
-    private readonly secrets?: Pick<SecretStore, 'getPassword' | 'setPassword'>
+    private readonly secrets?: Pick<SecretStore, 'getPassword' | 'setPassword'>,
+    private readonly logger?: Pick<Logger, 'debug'>
   ) {
     this.observedState = this.profileState();
   }
@@ -153,7 +155,11 @@ export class ProfileStore {
 
   public async getProfile(id: string): Promise<ConnectionProfile | undefined> {
     const profiles = await this.listProfiles();
-    return profiles.find((profile) => profile.id === id);
+    const profile = profiles.find((profile) => profile.id === id);
+    if (!profile && validateProfileId(id).ok) {
+      this.logger?.debug('Connection profile not found.', { profileId: id });
+    }
+    return profile;
   }
 
   public async upsertProfile(profile: ConnectionProfile): Promise<void> {

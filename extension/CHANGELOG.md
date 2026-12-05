@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+### Fixes
+
+- **Typed work is no longer lost without warning.** The Record Editor asks before it replaces unsaved changes when you load another record or switch connection or layout. Fields are locked while a save is running, so nothing typed is overwritten.
+- **A script parameter longer than 64 KiB is refused with a message.** It used to run the script with no parameter at all. Over-long saved-query text is refused the same way.
+- **The connection wizard no longer mixes up connections.** A proxy API key typed for one connection could be saved into another, and Add Connection could open still holding the last connection's details. A test result now belongs to the details that were tested: editing the form afterwards, or a result arriving late, no longer marks different details as passed. Trusting the server's certificate during a test keeps the pass.
+- **If the password cannot be stored, the wizard says the connection was saved** and lets you try the password again, instead of creating another copy of the connection on each retry.
+- **The Record Viewer loads the second record you open.** With layouts already listed it could stay on "Loading record..." while Export and Copy still acted on the earlier record.
+- **Layout Mode stays on the layout you were editing** after a reload or when you run Open Layout Mode again. An older layout file keeps one identity instead of being saved as a new file each time it is opened, and opening it no longer writes anything. The designer no longer produces a layout that then refuses to save (an empty object name, or an object dropped above or left of the canvas).
+- **Pages that could get stuck recover:** the Query Builder pager while the save-name box is open, and the Script Runner after a server that does not support the request.
+- **AI access asks again when a connection is pointed somewhere else.** Consent to read a layout is tied to the server, database and API paths, not only to the connection's name. The script approval dialog now shows the record the script will run on.
+- **Findings from a real FileMaker Server on 2026-12-05.** Record lists and staff CSV exports now finish when FileMaker returns error 101 at the end of paging. An unknown record shows “not found,” and staff saving a record that was deleted see that it no longer exists. New submissions and staff edits show up in the record list right away. One-line fields such as names and email addresses stay on one line.
+- **Form replies and search.** When a submission is refused, the form says so and keeps the answers available to edit. FileMaker server and account faults show that the portal is temporarily unavailable. A form links directly to its record list when the list is public. The search box stays on screen when no records match, with a “Show all” link to clear the search.
+- **Preparing to publish.** Regenerating the app keeps lockfiles and environment files. The export drops copies of forms deleted from the project. Prepare for publishing stops if the portal data export was skipped. Run it again and confirm the export before deploying.
+
+### Easier to use
+
+- **Messages say what to do next.** Messages about a switched-off feature name the setting and offer **Open Settings**; messages about an untrusted workspace use one wording and offer **Manage Workspace Trust**; "connect first" messages offer **Connect**. Internal ids are no longer shown.
+- **Batch jobs tell you when they finish,** with a **Show Jobs** button, and exports name the saved file with **Open** and reveal buttons.
+- **Connect, Disconnect and Diagnose Connection are on a connection's right-click menu.**
+- **Refreshing the offline copy shows progress** and ends with how many layouts were saved. The stale-copy notice has a **Refresh now** button.
+- **Keyboard:** Enter in the Record ID box loads the record; Ctrl+Enter (Cmd+Enter on a Mac) runs a script, with the same confirmation as the button.
+- **Plainer wording** in the connection wizard hints, the Record Editor ("Preview changes", "Changes to be sent"), delete and batch confirmations, Test My Server and the first-run walkthroughs. The README says which commands appear only with power-user mode on.
+- **Screen readers:** a field marked invalid in the wizard is cleared when the form is reused.
 ### For portals already published
 
 **Regenerate and redeploy to get template 25.**
@@ -10,12 +33,6 @@
 - **Submission limits.** Each form accepts up to 60 new submissions per minute by default. Set `FMWEB_INTAKE_MAX_PER_MINUTE` on the host to change the limit.
 - **File uploads.** The form refuses `.svg`, `.html`, and `.htm` files unless its accepted-file list names the extension. An uploaded file waits up to 10 minutes for the form to be submitted. When 50 files are waiting, the next upload drops the oldest.
 - **Published pages.** The sample forms, sample home page, and developer notices stay in the preview. Portal pages have titles. List, record, and staff pages ask search engines to leave them out. Staff pages and staff-only record views cannot be embedded in another page.
-
-### Fixes
-
-- **Findings from a real FileMaker Server on 2026-12-05.** Record lists and staff CSV exports now finish when FileMaker returns error 101 at the end of paging. An unknown record shows “not found,” and staff saving a record that was deleted see that it no longer exists. New submissions and staff edits show up in the record list right away. One-line fields such as names and email addresses stay on one line.
-- **Form replies and search.** When a submission is refused, the form says so and keeps the answers available to edit. FileMaker server and account faults show that the portal is temporarily unavailable. A form links directly to its record list when the list is public. The search box stays on screen when no records match, with a “Show all” link to clear the search.
-- **Preparing to publish.** Regenerating the app keeps lockfiles and environment files. The export drops copies of forms deleted from the project. Prepare for publishing stops if the portal data export was skipped. Run it again and confirm the export before deploying.
 
 ## 1.11.1
 
