@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v24. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v25. Preview session security; keep this file identical to the shipped template.
 // Server only: never import this module from a client component.
 import type { IntakeAdapter } from './intake-submission';
 import { dataApiCreateRecord, dataApiEditRecord, dataApiGetRecord, dataApiListRecords, dataApiUploadContainer, type DataApiConfig } from './filemaker-data-api';
@@ -23,12 +23,11 @@ export function createDeployIntakeAdapter(config: DataApiConfig, layout: string,
     async createRecord(fieldData): Promise<{ status: 'accepted'; receipt: string } | { status: 'rejected' | 'uncertain' }> {
       try {
         const created = await dataApiCreateRecord(config, layout, { ...fieldData }, fetchFn);
-        return created ? { status: 'accepted', receipt: `fm-${created.recordId}` } : { status: 'rejected' };
+        return created ? { status: 'accepted', receipt: `fm-${created.recordId}` } : { status: 'uncertain' };
       } catch (error) {
-        // A 4xx answer is a definite refusal - the write did not happen. Anything else cannot
-        // establish whether it did.
-        const status = (error as { status?: number }).status;
-        return typeof status === 'number' && status < 500 ? { status: 'rejected' } : { status: 'uncertain' };
+        const code = (error as { code?: string } | null)?.code;
+        return typeof code === 'string' && /^-?\d+$/.test(code) && Number(code) !== 0
+          ? { status: 'rejected' } : { status: 'uncertain' };
       }
     }
   };

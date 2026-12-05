@@ -1,7 +1,14 @@
+// fmweb-managed: runtime template v25. Keep this file identical to the shipped template.
 import Link from 'next/link';
 import type { JSX } from 'react';
+import { deployConfigIncomplete, deployMode } from '../lib/preview-security';
+
+export const dynamic = 'force-dynamic';
 
 export default function HomePage(): JSX.Element {
+  if (deployMode() || deployConfigIncomplete()) {
+    return <main className="runtime-home"><h1>FM Web</h1><p>Open the link you were given to use a form.</p></main>;
+  }
   return (
     <main className="runtime-home">
       <h1>FM Web Runtime Template</h1>

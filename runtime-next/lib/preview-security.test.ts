@@ -29,6 +29,12 @@ beforeEach(async () => {
 afterEach(async () => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); await rm(dir, { recursive: true, force: true }); });
 
 describe('A8 private preview', () => {
+  it('sets frame protection on staff pages only', async () => {
+    const staff = await proxy(request('/staff/event-registration', session));
+    expect(staff.headers.get('X-Frame-Options')).toBe('DENY');
+    expect(staff.headers.get('Content-Security-Policy')).toBe("frame-ancestors 'none'");
+    expect((await proxy(request('/intake/event-registration', session))).headers.get('X-Frame-Options')).toBeNull();
+  });
   it('requires a cookie for pages, assets, and the proxy route', async () => {
     for (const url of ['/', '/layouts/example', '/_next/static/chunk.js', '/api/bridge/find']) {
       expect((await proxy(request(url))).status).toBe(401);

@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v24. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v25. Preview session security; keep this file identical to the shipped template.
 // Server only: never import this module from a client component.
 
 export interface DataApiRecord {
@@ -24,6 +24,8 @@ export interface DataApiConfig {
   password: string;
 }
 
+let reportedInsecureEndpoint = false;
+
 export function dataApiConfig(environment: Readonly<Record<string, string | undefined>> = process.env): DataApiConfig | undefined {
   const endpoint = environment.FMWEB_DATA_API_URL ?? '';
   const database = environment.FMWEB_DATA_DATABASE ?? '';
@@ -34,6 +36,14 @@ export function dataApiConfig(environment: Readonly<Record<string, string | unde
     const url = new URL(endpoint);
     if (url.protocol !== 'https:' && url.protocol !== 'http:') return undefined;
     if (url.username || url.password || url.search || url.hash) return undefined;
+    if (url.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+      && environment.FMWEB_ALLOW_INSECURE_DATA_API !== '1') {
+      if (!reportedInsecureEndpoint) {
+        console.error('FileMaker Data API connection refused. Set FMWEB_DATA_API_URL to an HTTPS URL, or set FMWEB_ALLOW_INSECURE_DATA_API=1 to allow plain HTTP.');
+        reportedInsecureEndpoint = true;
+      }
+      return undefined;
+    }
   } catch {
     return undefined;
   }
@@ -42,18 +52,26 @@ export function dataApiConfig(environment: Readonly<Record<string, string | unde
 
 type Fetch = typeof fetch;
 
-const sessions = new Map<string, string>();
+const sessions = new Map<string, Promise<string>>();
 
 /** Forget held sessions (the sign-in cache). Tests start from a signed-out client. */
 export function resetDataApiSessions(): void {
   sessions.clear();
 }
 
-/** The Data API takes Basic only on the sign-in route; every other call spends the Bearer token. */
-async function openSession(config: DataApiConfig, fetchFn: Fetch, timeoutMs: number): Promise<string> {
-  const key = `${config.endpoint}|${config.database}|${config.username}`;
+function sessionFor(key: string, config: DataApiConfig, fetchFn: Fetch, timeoutMs: number): Promise<string> {
   const held = sessions.get(key);
   if (held) return held;
+  const opening = openSession(config, fetchFn, timeoutMs).catch((error: unknown) => {
+    if (sessions.get(key) === opening) sessions.delete(key);
+    throw error;
+  });
+  sessions.set(key, opening);
+  return opening;
+}
+
+/** The Data API takes Basic only on the sign-in route; every other call spends the Bearer token. */
+async function openSession(config: DataApiConfig, fetchFn: Fetch, timeoutMs: number): Promise<string> {
   const response = await fetchFn(
     `${config.endpoint}/databases/${encodeURIComponent(config.database)}/sessions`,
     {
@@ -66,13 +84,16 @@ async function openSession(config: DataApiConfig, fetchFn: Fetch, timeoutMs: num
       signal: AbortSignal.timeout(timeoutMs)
     }
   );
-  if (!response.ok) throw statusFailure(response);
   const text = await response.text();
+  if (!response.ok) {
+    const failure = statusFailure(response);
+    failure.code = messageCode(text);
+    throw failure;
+  }
   const parsed: unknown = text.length <= 65536 ? JSON.parse(text) : undefined;
   const token = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
     ? (parsed as { response?: { token?: unknown } }).response?.token : undefined;
   if (typeof token !== 'string' || !token) throw new Error('FileMaker did not issue a session token.');
-  sessions.set(key, token);
   return token;
 }
 
@@ -89,7 +110,8 @@ function messageCode(text: string): string | undefined {
     const messages = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
       ? (parsed as { messages?: unknown }).messages : undefined;
     const code = Array.isArray(messages) ? (messages[0] as { code?: unknown } | undefined)?.code : undefined;
-    return typeof code === 'string' ? code : undefined;
+    if (typeof code === 'number' && Number.isSafeInteger(code)) return String(code);
+    return typeof code === 'string' && /^-?\d+$/.test(code) ? code : undefined;
   } catch {
     return undefined;
   }
@@ -101,9 +123,9 @@ async function send(
   path: string,
   body: unknown,
   fetchFn: Fetch,
-  timeoutMs: number
+  timeoutMs: number,
+  token: string
 ): Promise<Response> {
-  const token = await openSession(config, fetchFn, timeoutMs);
   // A file upload carries its own multipart framing: it travels as itself, never through JSON.
   const form = body instanceof FormData;
   return fetchFn(`${config.endpoint}${path}`, {
@@ -130,11 +152,12 @@ async function sendWithRetry(
   // One retry on a rejected token: the session may simply have aged off the server. A 401
   // proves the request was not authorised, so nothing was written and the retry is safe for a
   // write as much as for a read.
-  const key = `${config.endpoint}|${config.database}|${config.username}`;
-  let response = await send(config, method, path, body, fetchFn, timeoutMs);
+  const key = JSON.stringify([config.endpoint, config.database, config.username]);
+  const session = sessionFor(key, config, fetchFn, timeoutMs);
+  let response = await send(config, method, path, body, fetchFn, timeoutMs, await session);
   if (response.status === 401) {
-    sessions.delete(key);
-    response = await send(config, method, path, body, fetchFn, timeoutMs);
+    if (sessions.get(key) === session) sessions.delete(key);
+    response = await send(config, method, path, body, fetchFn, timeoutMs, await sessionFor(key, config, fetchFn, timeoutMs));
   }
   return response;
 }
@@ -147,28 +170,27 @@ async function call(
   fetchFn: Fetch,
   timeoutMs: number
 ): Promise<Record<string, unknown> | undefined> {
-  return read(await sendWithRetry(config, method, path, body, fetchFn, timeoutMs));
+  return read(await sendWithRetry(config, method, path, body, fetchFn, timeoutMs), method === 'GET');
 }
 
-async function read(response: Response): Promise<Record<string, unknown> | undefined> {
+async function read(response: Response, allowMissing: boolean): Promise<Record<string, unknown> | undefined> {
   // 404 is a definite "no such record"; a refused token after the retry is a failure to read,
   // not an empty answer - saying so keeps "no submissions" meaning there are none.
-  if (response.status === 404) return undefined;
+  if (allowMissing && response.status === 404) return undefined;
   const text = await response.text();
+  const code = messageCode(text);
   // Code 401 means "nothing matched" on any HTTP status - a past-the-end offset among them -
   // and the repository's failure-mode record (S13) requires it be accepted. It becomes an
   // empty answer here; every other refusal still throws.
-  if (messageCode(text) === '401') return {};
+  if (allowMissing && code === '401') return {};
   if (!response.ok) {
     const failure = statusFailure(response);
-    failure.code = messageCode(text);
+    failure.code = code;
     throw failure;
   }
   const parsed: unknown = text.length <= 4 * 1024 * 1024 ? JSON.parse(text) : undefined;
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('FileMaker did not answer with Data API JSON.');
-  const envelope = parsed as { response?: unknown; messages?: unknown };
-  const messages = Array.isArray(envelope.messages) ? envelope.messages as Array<{ code?: unknown }> : [];
-  const code = String(messages[0]?.code ?? '');
+  const envelope = parsed as { response?: unknown };
   if (code !== '0') {
     const failure = new Error(`FileMaker refused the request (code ${code}).`);
     (failure as { code?: string }).code = code;

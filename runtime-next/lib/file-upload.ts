@@ -1,3 +1,4 @@
+// fmweb-managed: runtime template v25. Keep this file identical to the shipped template.
 // A visitor's file: accepted here or refused here, on the server, by the bounds the developer
 // set. Nothing staged is ever served to the public - the file reaches FileMaker's container
 // through the deployment's own account, and staff read it through the staff area alone.
@@ -10,18 +11,27 @@ export interface StagedFile {
   bytes: Buffer;
 }
 
+interface StagedEntry {
+  formId: string;
+  fieldId: string;
+  file: StagedFile;
+  expiresAt: number;
+  reserved?: boolean;
+}
+
 /** The staging area of this host process: bounded like every other store here. */
-const staged = new Map<string, { formId: string; fieldId: string; file: StagedFile; expiresAt: number }>();
+const staged = new Map<string, StagedEntry>();
 const STAGED_FILES = 50;
-const STAGED_SECONDS = 3600;
+const STAGED_SECONDS = 600;
 /** The largest body this surface will read at all, whatever the form allows. */
 export const UPLOAD_BODY_CAP = 10 * 1024 * 1024;
 /** Extensions that are never a document, whatever a name or a type claims. */
-const EXECUTABLE = ['.php', '.phtml', '.exe', '.dll', '.sh', '.bash', '.js', '.mjs', '.bat', '.cmd', '.com', '.scr', '.jar', '.msi', '.ps1'];
+const EXECUTABLE = ['.php', '.phtml', '.exe', '.dll', '.sh', '.bash', '.js', '.mjs', '.bat', '.cmd', '.com', '.scr', '.jar', '.msi', '.ps1',
+  '.html', '.htm', '.svg', '.hta', '.vbs'];
 
 /** The names a type family carries: a file admitted by type alone must look the part. */
 function familyOf(declared: string): string[] | undefined {
-  if (declared.startsWith('image/')) return ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp', '.tif', '.tiff', '.heic'];
+  if (declared.startsWith('image/')) return ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.tif', '.tiff', '.heic'];
   if (declared.startsWith('text/')) return ['.txt', '.csv', '.md', '.log', '.json', '.xml', '.yaml', '.yml'];
   if (declared.startsWith('video/')) return ['.mp4', '.mov', '.webm', '.m4v'];
   if (declared.startsWith('audio/')) return ['.mp3', '.wav', '.m4a', '.ogg'];
@@ -33,8 +43,9 @@ export type UploadOutcome =
   | { status: 'refused'; reason: 'no-field' | 'too-large' | 'wrong-type' | 'empty' | 'shaped' };
 
 const extensionOf = (name: string): string => {
+  name = name.replace(/[. ]+$/, '');
   const dot = name.lastIndexOf('.');
-  return dot > 0 ? name.slice(dot).toLowerCase() : '';
+  return dot >= 0 ? name.slice(dot).toLowerCase() : '';
 };
 
 /**
@@ -74,7 +85,10 @@ export function stageUpload(definition: IntakeDefinition, fieldId: unknown, file
   for (const [key, entry] of staged) {
     if (entry.expiresAt <= now) staged.delete(key);
   }
-  if (staged.size >= STAGED_FILES) return { status: 'refused', reason: 'shaped' };
+  if (staged.size >= STAGED_FILES) {
+    const oldest = staged.keys().next();
+    if (!oldest.done) staged.delete(oldest.value);
+  }
   const token = cryptoToken();
   staged.set(token, { formId: form.id, fieldId: field.id, file: { name: file.name, type: typeof file.type === 'string' ? file.type : '', bytes }, expiresAt: now + STAGED_SECONDS * 1000 });
   return { status: 'ok', token };
@@ -85,12 +99,37 @@ function cryptoToken(): string {
   return randomBytes(24).toString('hex');
 }
 
+function availableEntry(token: string, fieldId: string, formId: string, now: number): StagedEntry | undefined {
+  const entry = staged.get(token);
+  // The token belongs to one field of one form: it never opens another's file.
+  if (!entry || entry.reserved || entry.expiresAt <= now || entry.fieldId !== fieldId || entry.formId !== formId) return undefined;
+  return entry;
+}
+
+export function stagedFile(token: string, fieldId: string, formId: string, now: number): StagedFile | undefined {
+  return availableEntry(token, fieldId, formId, now)?.file;
+}
+
+/** Hold a required file through the write, even if its staging slot expires or is evicted. */
+export function reserveStaged(token: string, fieldId: string, formId: string, now: number): {
+  file: StagedFile; finish(consumed: boolean): void;
+} | undefined {
+  const entry = availableEntry(token, fieldId, formId, now);
+  if (!entry) return undefined;
+  entry.reserved = true;
+  return {
+    file: entry.file,
+    finish(consumed) {
+      if (consumed) staged.delete(token);
+      else entry.reserved = false;
+    }
+  };
+}
+
 /** The staged file a token names, or nothing: a token is consumed by the write, once. */
 export function takeStaged(token: unknown, fieldId: string, formId: string, now = Date.now()): StagedFile | undefined {
   if (typeof token !== 'string') return undefined;
-  const entry = staged.get(token);
-  // The token belongs to one field of one form: it never opens another's file.
-  if (!entry || entry.expiresAt <= now || entry.fieldId !== fieldId || entry.formId !== formId) return undefined;
-  staged.delete(token);
-  return entry.file;
+  const file = stagedFile(token, fieldId, formId, now);
+  if (file) staged.delete(token);
+  return file;
 }

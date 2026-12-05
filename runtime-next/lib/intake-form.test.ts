@@ -115,7 +115,10 @@ describe('registration form workflow', () => {
     await submit();expect(fetch).toHaveBeenCalledTimes(2);expect(host.textContent).toContain('sample-success');
   });
   it.each([
-    [{ status: 'invalid' }, 422, 'not accepted'], [{ status: 'rejected' }, 422, 'not accepted'],
+    [{ status: 'invalid' }, 422, 'Your submission was refused'], [{ status: 'rejected' }, 422, 'Your submission was refused'],
+    [{ error: 'Too many requests' }, 429, 'Wait a moment and try again.'],
+    [{ status: 'invalid', errors: [{ fieldId: 'name', code: 'value', message: 'Upload this file again before submitting.' }] },
+      422, 'Upload this file again before submitting.'],
     [{ status: 'capacity' }, 503, 'reached its limit']
   ])('keeps values editable after a definite refusal and preserves the identifier on retry', async (body, status, message) => {
     vi.mocked(fetch).mockResolvedValueOnce(Response.json(body, { status })).mockResolvedValueOnce(accepted());

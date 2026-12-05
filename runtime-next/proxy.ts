@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v24. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v25. Preview session security; keep this file identical to the shipped template.
 import { NextRequest, NextResponse } from 'next/server';
 import { consumeLaunchCode, previewHostAllowed, previewSessionAllowed, SESSION_COOKIE } from './lib/preview-security';
 
@@ -27,5 +27,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   }
   response.headers.set('Cache-Control', 'no-store');
   response.headers.set('Referrer-Policy', 'no-referrer');
+  if (request.nextUrl.pathname === '/staff' || request.nextUrl.pathname.startsWith('/staff/')) {
+    response.headers.set('X-Frame-Options', 'DENY');
+    response.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
+  }
   return response;
 }

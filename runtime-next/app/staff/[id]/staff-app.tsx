@@ -1,6 +1,6 @@
 'use client';
 
-// fmweb-managed: runtime template v24. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v25. Preview session security; keep this file identical to the shipped template.
 import { useState } from 'react';
 
 export interface StaffField {
@@ -32,14 +32,19 @@ async function staffCall(intakeId: string, payload: Record<string, unknown>): Pr
   });
 }
 
-export function StaffApp({ intakeId, title, fields }: { intakeId: string; title: string; fields: StaffField[] }): React.JSX.Element {
+export function StaffApp({ intakeId, title }: { intakeId: string; title: string }): React.JSX.Element {
+  const [fields, setFields] = useState<StaffField[]>([]);
   const [view, setView] = useState<View>({ kind: 'signIn', busy: false });
   const list = (view.kind === 'list' || view.kind === 'board' || view.kind === 'detail') ? view.records : [];
 
   const loadList = async (into: 'list' | 'board' = 'list', by = ''): Promise<void> => {
     setView(into === 'board' ? { kind: 'board', records: [], by, busy: true } : { kind: 'list', records: [], busy: true });
     const response = await staffCall(intakeId, { action: 'list' }).catch(() => undefined);
-    if (!response || response.status === 401) { setView({ kind: 'signIn', error: 'Staff sign-in is required.' }); return; }
+    if (!response || response.status === 401) {
+      setFields([]);
+      setView({ kind: 'signIn', error: 'Staff sign-in is required.' });
+      return;
+    }
     const body = await response.json().catch(() => undefined) as { records?: StaffRecordView[]; truncated?: boolean; foundCount?: number } | undefined;
     if (!response.ok || !body || !Array.isArray(body.records)) {
       const tooLarge = (body as { status?: string } | undefined)?.status === 'too-large';
@@ -86,11 +91,18 @@ export function StaffApp({ intakeId, title, fields }: { intakeId: string; title:
       setView({ kind: 'signIn', error: 'That staff password is not accepted.', busy: false });
       return;
     }
+    const body = await response.json().catch(() => undefined) as { fields?: StaffField[] } | undefined;
+    if (!Array.isArray(body?.fields)) {
+      setView({ kind: 'signIn', error: 'The staff form could not be loaded. Try signing in again.' });
+      return;
+    }
+    setFields(body.fields);
     await loadList();
   };
 
   const signOut = async (): Promise<void> => {
     const done = await staffCall(intakeId, { action: 'signOut' }).then((response) => response?.ok === true).catch(() => false);
+    setFields([]);
     // On a shared machine, a sign-out that never reached the server leaves the session alive:
     // say so instead of pretending.
     setView(done ? { kind: 'signIn' } : {

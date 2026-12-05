@@ -7,6 +7,8 @@ import { POST } from '../app/api/intake/[id]/route';
 import type * as DataApi from './filemaker-data-api';
 import type * as Deploy from './filemaker-deploy';
 import { createDeployIntakeAdapter } from './filemaker-deploy';
+import { stageUpload } from './file-upload';
+import { intakeDefinitionSchema } from '@fmweb/shared';
 
 const session = 's'.repeat(64);
 const values = { name: 'Sample Attendee', email: 'sample@example.test', session: 'Morning' };
@@ -25,7 +27,7 @@ beforeEach(() => {
   // The registry suite and standalone HTTP acceptance exercise actual saved definitions.
   vi.spyOn(previewIntakes, 'load').mockImplementation(async (id) => id === 'event-registration' ? eventRegistrationExample() : undefined);
 });
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs();vi.unstubAllGlobals(); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs();vi.unstubAllGlobals();vi.useRealTimers(); });
 
 vi.mock('./filemaker-data-api', async (importOriginal) => ({
   ...(await importOriginal<typeof DataApi>()),
@@ -361,6 +363,7 @@ describe('the approved post-submission script', () => {
     const { dataApiRunScript } = await import('./filemaker-data-api');
     const ran = vi.mocked(dataApiRunScript);
     ran.mockClear();
+    vi.stubEnv('FMWEB_INTAKE_MAX_PER_MINUTE', '1100');
     ran.mockResolvedValueOnce(false);
     const submissionId = randomUUID();
     const first = await POST(request({ submissionId, values }), context('script-forgotten'));
@@ -462,6 +465,114 @@ describe('a portal without record pages', () => {
 });
 
 describe('deployment intake endpoint', () => {
+  function deployForTest() {
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', '');
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+    vi.mocked(createDeployIntakeAdapter).mockClear();
+  }
+
+  it('rate limits new valid submissions while letting known attempts replay', async () => {
+    deployForTest();
+    vi.stubEnv('FMWEB_INTAKE_MAX_PER_MINUTE', '1');
+    vi.spyOn(Date, 'now').mockReturnValue(60_000);
+    vi.spyOn(previewIntakes, 'load').mockResolvedValue(eventRegistrationExample());
+    const form = context('rate-limited-form');
+    const body = { submissionId: randomUUID(), values };
+    expect((await POST(request({ ...body, values: {} }), form)).status).toBe(422);
+    expect((await POST(request(body), form)).status).toBe(201);
+    const held = await POST(request(), form);
+    expect(held.status).toBe(429);
+    expect(held.headers.get('Retry-After')).toBe('60');
+    expect(await held.json()).toEqual({ error: 'This form is receiving too many submissions. Wait a moment and try again.' });
+    expect((await POST(request(body), form)).status).toBe(201);
+    expect((await POST(request(), context('another-rate-limited-form'))).status).toBe(201);
+    const writes = vi.mocked(createDeployIntakeAdapter).mock.results[0]?.value;
+    expect(writes.createRecord).toHaveBeenCalledOnce();
+  });
+
+  it('requires a freshly staged upload from the right form and field before writing, and replays after consumption', async () => {
+    deployForTest();
+    const app = eventRegistrationExample();
+    const id = 'required-file-form';
+    const definition = intakeDefinitionSchema.parse({
+      ...app.definition, id, fields: [
+        ...app.definition.fields,
+        { id: 'cv', fmFieldName: ' CV ', kind: 'file', label: 'CV', required: true },
+        { id: 'other', fmFieldName: 'Other', kind: 'file', label: 'Other file' }
+      ]
+    });
+    vi.spyOn(previewIntakes, 'load').mockResolvedValue({ ...app, definition });
+    const file = { name: 'cv.pdf', bytes: Buffer.from('test') };
+    const wrongForm = stageUpload({ ...definition, id: 'wrong-form' }, 'cv', file);
+    const wrongField = stageUpload(definition, 'other', file);
+    const expired = stageUpload(definition, 'cv', file, Date.now() - 600_000);
+    const submitted = { submissionId: randomUUID(), values: { ...values, cv: 'absent-token', other: 'absent-optional-token' } };
+    for (const token of ['absent-token', ...[wrongForm, wrongField, expired].map((outcome) => {
+      if (outcome.status !== 'ok') throw new Error('Test upload was refused.');
+      return outcome.token;
+    })]) {
+      submitted.values.cv = token;
+      const refused = await POST(request(submitted), context(id));
+      expect(refused.status).toBe(422);
+      expect(await refused.json()).toEqual({ status: 'invalid', errors: [
+        { fieldId: 'cv', code: 'value', message: 'Upload this file again before submitting.' }
+      ] });
+    }
+    const writes = vi.mocked(createDeployIntakeAdapter).mock.results[0]?.value;
+    expect(writes.createRecord).not.toHaveBeenCalled();
+    const good = stageUpload(definition, 'cv', file);
+    if (good.status !== 'ok') throw new Error('Test upload was refused.');
+    submitted.values.cv = good.token;
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(
+      url.endsWith('/sessions') ? { response: { token: 'test-session' } } : { messages: [{ code: '0' }] }
+    )));
+    const accepted = await POST(request(submitted), context(id));
+    expect(accepted.status).toBe(201);
+    expect(await accepted.json()).toEqual({ status: 'accepted', receipt: 'fm-42', filesFailed: true });
+    expect((await POST(request(submitted), context(id))).status).toBe(201);
+    expect(writes.createRecord).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a required file through a slow write and attaches it once across concurrent replays', async () => {
+    deployForTest();
+    const app = eventRegistrationExample();
+    const id = 'slow-required-file';
+    const definition = intakeDefinitionSchema.parse({
+      ...app.definition, id, fields: [...app.definition.fields, { id: 'cv', fmFieldName: 'CV', kind: 'file', label: 'CV', required: true }]
+    });
+    vi.spyOn(previewIntakes, 'load').mockResolvedValue({ ...app, definition });
+    const file = { name: 'cv.pdf', bytes: Buffer.from('test') };
+    const staged = stageUpload(definition, 'cv', file);
+    if (staged.status !== 'ok') throw new Error('Test upload was refused.');
+    const body = { submissionId: randomUUID(), values: { ...values, cv: staged.token } };
+    let finishWrite!: () => void;
+    const writing = vi.fn(() => new Promise<{ status: 'accepted'; receipt: string }>((resolve) => {
+      finishWrite = () => resolve({ status: 'accepted', receipt: 'fm-43' });
+    }));
+    vi.mocked(createDeployIntakeAdapter).mockImplementationOnce(() => ({ createRecord: writing }));
+    let finishUpload!: () => void;
+    const upload = vi.fn((url: string) => url.endsWith('/sessions')
+      ? Promise.resolve(Response.json({ response: { token: 'test-session' } }))
+      : new Promise<Response>((resolve) => { finishUpload = () => resolve(Response.json({ messages: [{ code: '0' }] })); }));
+    vi.stubGlobal('fetch', upload);
+
+    const submitted = POST(request(body), context(id));
+    await vi.waitFor(() => expect(writing).toHaveBeenCalledOnce());
+    expect((await POST(request({ ...body, submissionId: randomUUID() }), context(id))).status).toBe(422);
+    for (let index = 0; index < 50; index += 1) stageUpload(definition, 'cv', file);
+    finishWrite();
+    await vi.waitFor(() => expect(upload.mock.calls.some(([url]) => url.endsWith('/records/43/containers/CV'))).toBe(true));
+    const replay = POST(request(body), context(id));
+    finishUpload();
+    const results = await Promise.all([submitted, replay]);
+    for (const result of results) expect(await result.json()).toEqual({ status: 'accepted', receipt: 'fm-43' });
+    expect(upload.mock.calls.filter(([url]) => url.endsWith('/records/43/containers/CV'))).toHaveLength(1);
+    expect(writing).toHaveBeenCalledOnce();
+  });
+
   it('writes one record when the same submission is retried', async () => {
     // One submission writes exactly one record: a retry carries the same identifier and the
     // service replays the receipt instead of writing again - whatever page of the form it came

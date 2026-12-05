@@ -104,6 +104,28 @@ describe('a view-only staff account', () => {
     vi.stubEnv('FMWEB_STAFF_ACCOUNTS', '');
     vi.stubEnv('FMWEB_STAFF_SECRET', secret);
   });
+
+  it('keeps failed attempts in the shared window after successful viewer sign-ins', async () => {
+    vi.stubEnv('FMWEB_STAFF_SECRET', '');
+    vi.stubEnv('FMWEB_STAFF_ACCOUNTS', `alice=${secret}:edit,bob=${viewerSecret}:view`);
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(60_000);
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const guess = await POST(request({ action: 'signIn', password: 'wrong' }), context());
+      expect(guess.status).toBe(401);
+      expect(await guess.json()).not.toHaveProperty('fields');
+      if (attempt < 9) {
+        const signedIn = await POST(request({ action: 'signIn', password: viewerSecret }), context());
+        expect(signedIn.status).toBe(200);
+        expect(await signedIn.json()).toMatchObject({ status: 'ok', fields: [
+          expect.objectContaining({ fmFieldName: ' Full Name ' }),
+          ...eventRegistrationExample().definition.fields.slice(1).map(() => expect.any(Object))
+        ] });
+      }
+    }
+    expect((await POST(request({ action: 'signIn', password: viewerSecret }), context())).status).toBe(429);
+    clock.mockReturnValue(60_000 + 20 * 60_000);
+    expect((await POST(request({ action: 'signIn', password: viewerSecret }), context())).status).toBe(200);
+  });
 });
 
 describe('the staff review endpoint', () => {

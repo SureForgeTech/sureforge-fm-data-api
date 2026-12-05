@@ -44,7 +44,7 @@ describe('a file the form accepts', () => {
     const first = stageUpload(definition, 'cv', file(), now);
     expect(first.status).toBe('ok');
     if (first.status !== 'ok') return;
-    expect(takeStaged(first.token, 'cv', definition.id, now + 2 * 3600 * 1000)).toBeUndefined();
+    expect(takeStaged(first.token, 'cv', definition.id, now + 10 * 60 * 1000)).toBeUndefined();
     // A name with no extension at all is shaped, not stored.
     // A name with no extension fits nothing the developer allows.
     expect(stageUpload(definition, 'cv', file({ name: 'README' }))).toMatchObject({ status: 'refused', reason: 'wrong-type' });
@@ -63,10 +63,19 @@ describe('a file the form accepts', () => {
       expect(outcome.status).toBe('ok');
       if (outcome.status === 'ok') tokens.push(outcome.token);
     }
-    expect(fresh.stageUpload(definition, 'cv', file({ name: 'one-too-many.pdf' }))).toMatchObject({ status: 'refused', reason: 'shaped' });
-    // The store gives back what it took: the ceiling is about growth, not about keeping.
-    for (const token of tokens) fresh.takeStaged(token, 'cv', definition.id);
+    const newest = fresh.stageUpload(definition, 'cv', file({ name: 'one-more.pdf' }));
+    expect(newest.status).toBe('ok');
+    expect(fresh.takeStaged(tokens[0], 'cv', definition.id)).toBeUndefined();
+    for (const token of tokens.slice(1)) expect(fresh.takeStaged(token, 'cv', definition.id)).toBeDefined();
+    if (newest.status === 'ok') expect(fresh.takeStaged(newest.token, 'cv', definition.id)?.name).toBe('one-more.pdf');
   });
+
+  it.each(['evil.exe.', 'evil.exe . ', 'page.html', 'page.htm', 'picture.svg', 'app.hta', 'app.vbs'])(
+    'blocks active content named %s even if the form accepts every file type', (name) => {
+      const unrestricted = { ...definition, fields: definition.fields.map((field) => ({ ...field, accept: undefined })) };
+      expect(stageUpload(unrestricted, 'cv', file({ name }))).toEqual({ status: 'refused', reason: 'wrong-type' });
+    }
+  );
 
   it('is staged once for one field and never served from here', () => {
     // The token is what the submission carries; the bytes leave only through the write path.

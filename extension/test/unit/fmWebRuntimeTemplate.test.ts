@@ -136,6 +136,25 @@ describe('FM Web runtime template', () => {
     }
   });
 
+  it('keeps lockfiles, environment files and nested dependency or build folders out of regeneration', async () => {
+    const gen = generator();
+    await gen.generateRuntimeAppTemplate();
+    const root = gen.getGeneratedRuntimeRoot();
+    const protectedFiles = ['package-lock.json', '.env.production', 'custom/package-lock.json', 'custom/.env.local',
+      'custom/.next/keep', 'custom/node_modules/keep'];
+    for (const name of protectedFiles) {
+      await mkdir(path.dirname(path.join(root, name)), { recursive: true });
+      await writeFile(path.join(root, name), 'preserve this');
+    }
+    await writeFile(path.join(root, 'custom', 'unprotected.ts'), 'review this');
+    const files = await gen.inspectPreviewFiles({ forRegeneration: true });
+    expect(files).toEqual(['custom/unprotected.ts']);
+    await gen.removePreviewFiles(files);
+    for (const name of protectedFiles) expect(await readFile(path.join(root, name), 'utf8')).toBe('preserve this');
+    await expect(gen.removePreviewFiles(['package-lock.json'])).rejects.toThrow('Cannot remove lockfiles or environment files');
+    await expect(gen.removePreviewFiles(['custom/.env.local'])).rejects.toThrow('Cannot remove lockfiles or environment files');
+  });
+
   it('compares known file sizes before reading content, but still detects equal-size edits', async () => {
     const gen = generator();
     await gen.generateRuntimeAppTemplate();
@@ -456,7 +475,7 @@ describe('FM Web runtime template', () => {
     const first = await generator().generateRuntimeAppTemplate();
     expect(first.updated).toEqual(expect.arrayContaining(['lib/intake-submission.ts', 'app/api/intake/[id]/route.ts']));
     expect(first.needsManualUpdate).toEqual([]);
-    expect(await readFile(store, 'utf8')).toContain('forgetOldestAccepted');
+    expect(await readFile(store)).toEqual(await readFile(path.join(extensionDir, '..', 'runtime-next', 'lib/intake-submission.ts')));
     expect(await readFile(route, 'utf8')).toContain('${outcome.receipt}');
 
     await writeFile(store, `${legacy}\n// my change\n`);
@@ -535,6 +554,32 @@ describe('FM Web runtime template', () => {
       const current = normalizedHash(await readFile(path.resolve(extensionDir, '..', 'runtime-next', file)));
       expect(hashes, `${file}: bump RUNTIME_TEMPLATE_VERSION and ADD this hash (keep the older ones): ${current}`).toContain(current);
     }
+  });
+
+  it('refreshes newly managed v24 portal files and preserves local changes to those files', async () => {
+    const legacyFiles = [
+      ['lib/file-upload.ts', 'file-upload.ts', 'f87f17a108b8f08c8e3182b15c468daa890ea43ca6832a5b1f49ff615e334752'],
+      ['lib/portal-source.ts', 'portal-source.ts', '6b5d7555cd75a47556a970f83b677b5526bfe02c4d939018fa15712a47b9d60e'],
+      ['lib/portal-views.ts', 'portal-views.ts', 'd3fe18876c4e79e5bc6448509018eb18dc40a903e78ccb15b714c29bfc47f361'],
+      ['lib/intake-registry.ts', 'intake-registry.ts', '96f09d2453081ddf04c75ea59ea974780b74b81d8eeb5e4a4b71b5234cef6475'],
+      ['app/page.tsx', 'portal-home-page.tsx', '25d7453646fc8ea2cf35bdab4af3730a2aed7886928f69b404e409d165e5493c'],
+      ['app/intake/[id]/page.tsx', 'intake-page.tsx', '8120f34707a46ad7fc81f929e5af991882f96c5a90968aeb921e08929e5e1354'],
+      ['app/intake/[id]/intake-form.tsx', 'intake-form.tsx', '5881a293bd68c98d7c061f236d200e12ada6b6b88dbce23c14f468b5c1680ff6'],
+      ['app/staff/[id]/page.tsx', 'staff-page.tsx', '2a60e18da79fdb5814323f1d4189978dc7f6f1cc43625217a738c5f57a331c6d']
+    ] as const;
+    const gen = generator();
+    for (const [file, fixture, hash] of legacyFiles) {
+      const legacy = await readFile(path.join(extensionDir, 'test/fixtures', `v24-${fixture}.txt`));
+      expect(normalizedHash(legacy)).toBe(hash);
+      const target = path.join(gen.getGeneratedRuntimeRoot(), file);
+      await mkdir(path.dirname(target), { recursive: true });
+      await writeFile(target, legacy);
+      expect(decideManagedRefresh(Buffer.concat([legacy, Buffer.from('\n// Local change')]),
+        MANAGED_TEMPLATE_FILES[file]!, SHIPPED_MARKED_HASHES[file]!)).toBe('edited');
+    }
+    const summary = await gen.generateRuntimeAppTemplate();
+    expect(summary.updated).toEqual(expect.arrayContaining(legacyFiles.map(([file]) => file)));
+    expect(summary.created).toContain('lib/intake-rate-limit.ts');
   });
 
   it('recognises a marked file whose directive comes first', () => {

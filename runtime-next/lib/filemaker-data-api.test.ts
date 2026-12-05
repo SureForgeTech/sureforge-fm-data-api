@@ -54,6 +54,65 @@ describe('the deployment data api adapter', () => {
       FMWEB_DATA_DATABASE: '', FMWEB_DATA_USERNAME: 'u', FMWEB_DATA_PASSWORD: 'p' })).toBeUndefined();
   });
 
+  it('refuses remote plain HTTP by default and logs only the setting names and next step', () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const environment = {
+        FMWEB_DATA_API_URL: 'http://fm.example.invalid/private-path',
+        FMWEB_DATA_DATABASE: 'Events', FMWEB_DATA_USERNAME: 'u', FMWEB_DATA_PASSWORD: 'test-password-canary'
+      };
+      expect(dataApiConfig(environment)).toBeUndefined();
+      expect(dataApiConfig({ ...environment, FMWEB_ALLOW_INSECURE_DATA_API: 'true' })).toBeUndefined();
+      expect(log).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Set FMWEB_DATA_API_URL to an HTTPS URL'));
+      expect(JSON.stringify(log.mock.calls)).not.toMatch(/private-path|test-password-canary/);
+      expect(dataApiConfig({ ...environment, FMWEB_ALLOW_INSECURE_DATA_API: '1' })?.endpoint).toBe(environment.FMWEB_DATA_API_URL);
+      for (const host of ['localhost', '127.0.0.1', '[::1]']) {
+        const endpoint = `http://${host}:8090/fmi/data/vLatest`;
+        expect(dataApiConfig({ ...environment, FMWEB_DATA_API_URL: endpoint })?.endpoint).toBe(endpoint);
+      }
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it('shares a cold or refreshing sign-in across concurrent requests', async () => {
+    let signIns = 0;
+    let expired = false;
+    const fetchFn = vi.fn(async (url, init) => {
+      if (String(url).endsWith('/sessions')) {
+        signIns += 1;
+        return Response.json(envelope({ token: `session-${signIns}` }));
+      }
+      if (expired && new Headers(init?.headers).get('Authorization') === 'Bearer session-1') {
+        return Response.json({}, { status: 401 });
+      }
+      return Response.json(envelope({ data: [] }));
+    }) as typeof fetch;
+    const read = () => dataApiListRecords(config, 'L', 10, undefined, fetchFn);
+    await Promise.all([read(), read(), read()]);
+    expect(signIns).toBe(1);
+    expired = true;
+    await Promise.all([read(), read(), read()]);
+    expect(signIns).toBe(2);
+  });
+
+  it('shares a failed sign-in and allows a later request to open a new session', async () => {
+    let signIns = 0;
+    const fetchFn = vi.fn(async (url) => {
+      if (String(url).endsWith('/sessions')) {
+        signIns += 1;
+        return signIns === 1 ? new Response(null, { status: 503 }) : Response.json(envelope({ token: 'new-session' }));
+      }
+      return Response.json(envelope({ data: [] }));
+    }) as typeof fetch;
+    const read = () => dataApiListRecords(config, 'L', 10, undefined, fetchFn);
+    const failed = await Promise.allSettled([read(), read()]);
+    expect(failed.map((result) => result.status)).toEqual(['rejected', 'rejected']);
+    expect(signIns).toBe(1);
+    await expect(read()).resolves.toEqual({ records: [] });
+    expect(signIns).toBe(2);
+  });
+
   it('creates a record with the layout named and ISO dates, over basic auth', async () => {
     const seen: Array<{ url: string; method: string; headers: Headers; body?: string }> = [];
     const fetchFn = stubFetch(200, envelope({ recordId: '42', modId: '1' }), seen);

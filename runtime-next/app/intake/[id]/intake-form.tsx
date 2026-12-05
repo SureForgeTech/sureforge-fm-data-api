@@ -1,5 +1,6 @@
 'use client';
 
+// fmweb-managed: runtime template v25. Keep this file identical to the shipped template.
 import * as React from 'react';
 import { LayoutContainer, hiddenFieldIds, intakePageLayout, intakePages, type IntakeDefinition, type IntakeValidationError, type LayoutDefinition, validateIntakePage, validateIntakeSubmission } from '@fmweb/shared';
 
@@ -174,12 +175,16 @@ export function IntakeForm({ definition, layout, mode = 'sample' }: { definition
         setShownEmail(shown && typeof shown.subject === 'string' && typeof shown.text === 'string'
           ? { subject: shown.subject, text: shown.text } : undefined);
         setEmailNote(savedNote(failed.emailFailed === true, failed.filesFailed === true));
+      } else if (response.status === 429) {
+        clearAttempt();
+        setErrors([{ code: 'value', message: 'This form is receiving too many submissions. Wait a moment and try again.' }]);
+        busy.current = false; setStatus('editing');
       } else if ((response.status === 422 && ['invalid', 'rejected'].includes(String(body.status)))
         || (response.status === 503 && body.status === 'capacity')) {
         clearAttempt();if (mode === 'filemaker' && body.status === 'rejected') submissionId.current = undefined;
-        setErrors([{ code: 'value', message: body.status === 'capacity'
+        setErrors(body.status === 'invalid' && Array.isArray(body.errors) ? body.errors : [{ code: 'value', message: body.status === 'capacity'
           ? mode === 'filemaker' ? 'The submission service reached its safety limit. Keep your values and contact the app operator.' : 'The sample preview reached its limit. Restart the preview to continue.'
-          : 'The submission was not accepted. Review your values and the form definition before trying again.' }]);
+          : 'Your submission was refused. Check your answers and try again. If it still fails, contact the form owner.' }]);
         busy.current = false; setStatus('editing');
       } else setStatus('uncertain');
     } catch { setStatus('uncertain'); }

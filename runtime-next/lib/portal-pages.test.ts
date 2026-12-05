@@ -29,12 +29,14 @@ const definition = intakeDefinitionSchema.parse({
     detail: { fields: ['name'] }
   }
 }) as IntakeDefinition;
-const source = {
-  all: async () => [
+const rows = [
     { recordId: 'r1', values: { ' Full Name ': 'Ada', CV: 'cv-token-1' } },
     { recordId: 'r2', values: { ' Full Name ': 'Grace', CV: 'cv-token-2' } },
     { recordId: 'r3', values: { ' Full Name ': 'Alan', CV: 'cv-token-3' } }
-  ]
+];
+const source = {
+  all: async () => rows,
+  get: async (id: string) => rows.find((row) => row.recordId === id)
 };
 
 function arm(staff = false): void {

@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'fs/promises';
+import { lstat, mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'fs/promises';
 import path from 'path';
 import { tmpdir } from 'os';
 import * as vscode from 'vscode';
@@ -93,6 +93,26 @@ describe('saved portal starters', () => {
     expect(await readFile(layout, 'utf8')).toBe(marked);
     vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Overwrite' as never);
     await service.exportSnapshot(snapshot);expect(JSON.parse(await readFile(exported, 'utf8')).id).toBe('event-registration');
+  });
+  it('removes only exported form definitions whose saved source was deleted', async () => {
+    const { service, project } = fixture();
+    const saved = await service.ensureEventStarter();
+    const another = path.join(path.dirname(saved.definitionPath), 'another-form.intake.json');
+    await writeFile(another, JSON.stringify({ ...saved.definition, id: 'another-form' }));
+    await service.exportSnapshot(await service.previewFiles('export'));
+    const out = path.join(project.getProjectRoot(), 'generated', 'intakes');
+    await writeFile(path.join(out, 'keep.txt'), 'manual notes');
+    await writeFile(path.join(out, 'unrelated.intake.json'), JSON.stringify(saved.definition));
+    await symlink(another, path.join(out, 'linked.intake.json'));
+    await rm(saved.definitionPath);
+
+    await service.exportSnapshot(await service.previewFiles('export'));
+
+    await expect(lstat(path.join(out, 'event-registration.intake.json'))).rejects.toHaveProperty('code', 'ENOENT');
+    await expect(readFile(path.join(out, 'another-form.intake.json'), 'utf8')).resolves.toContain('another-form');
+    await expect(readFile(path.join(out, 'keep.txt'), 'utf8')).resolves.toBe('manual notes');
+    await expect(readFile(path.join(out, 'unrelated.intake.json'), 'utf8')).resolves.toContain('event-registration');
+    expect((await lstat(path.join(out, 'linked.intake.json'))).isSymbolicLink()).toBe(true);
   });
   it('refuses linked export roots and unsafe destination filenames without writing outside', async () => {
     const { service } = fixture();await service.ensureEventStarter();const snapshot = await service.previewFiles();

@@ -35,7 +35,7 @@ beforeEach(() => {
 afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 function mount(): void {
-  act(() => { root.render(React.createElement(StaffApp, { intakeId: 'event-registration', title: 'Event Registration', fields })); });
+  act(() => { root.render(React.createElement(StaffApp, { intakeId: 'event-registration', title: 'Event Registration' })); });
 }
 async function click(text: string): Promise<void> {
   const button = [...host.querySelectorAll('button')].find((node) => node.textContent?.trim() === text);
@@ -49,7 +49,7 @@ async function submitForm(): Promise<void> {
 describe('the staff review screens', () => {
   it('signs in, lists the submissions and opens one for editing', async () => {
     const fetchMock = vi.mocked(fetch)
-      .mockResolvedValueOnce(json({ status: 'ok' }))
+      .mockResolvedValueOnce(json({ status: 'ok', fields }))
       .mockResolvedValueOnce(json({ status: 'ok', records: [record] }))
       .mockResolvedValueOnce(json({ status: 'ok', record }));
     mount();
@@ -73,7 +73,7 @@ describe('the staff review screens', () => {
 
   it('saves an edit with the record version and reports success', async () => {
     vi.mocked(fetch)
-      .mockResolvedValueOnce(json({ status: 'ok' }))
+      .mockResolvedValueOnce(json({ status: 'ok', fields }))
       .mockResolvedValueOnce(json({ status: 'ok', records: [record] }))
       .mockResolvedValueOnce(json({ status: 'ok', record }))
       .mockResolvedValueOnce(json({ status: 'ok', modId: '8' }));
@@ -97,7 +97,7 @@ describe('the staff review screens', () => {
 
   it('says when someone else changed the record, and never silently overwrites', async () => {
     vi.mocked(fetch)
-      .mockResolvedValueOnce(json({ status: 'ok' }))
+      .mockResolvedValueOnce(json({ status: 'ok', fields }))
       .mockResolvedValueOnce(json({ status: 'ok', records: [record] }))
       .mockResolvedValueOnce(json({ status: 'ok', record }))
       .mockResolvedValueOnce(json({ status: 'conflict' }, 409));
@@ -141,7 +141,7 @@ describe('the staff review screens', () => {
   it('says the list is too large, reading the shape the list route really sends', async () => {
     // The list route replies with its own result object on a too-large reply: {status:'too-large'}
     // - not the export's {error} body. The screen must read what arrives.
-    vi.mocked(fetch).mockResolvedValueOnce(json({ status: 'ok' }))
+    vi.mocked(fetch).mockResolvedValueOnce(json({ status: 'ok', fields }))
       .mockResolvedValueOnce(json({ status: 'too-large' }, 502));
     mount();
     const password = host.querySelector<HTMLInputElement>('input[type="password"]')!;
@@ -169,7 +169,7 @@ describe('the staff review screens', () => {
     // A capped list must not look whole: the note is the only thing on the screen that says
     // rows beyond the cap exist.
     vi.mocked(fetch)
-      .mockResolvedValueOnce(json({ status: 'ok' }))
+      .mockResolvedValueOnce(json({ status: 'ok', fields }))
       .mockResolvedValueOnce(json({ status: 'ok', records: [record], truncated: true, foundCount: 4312 }));
     mount();
     const password = host.querySelector<HTMLInputElement>('input[type="password"]')!;
@@ -182,7 +182,7 @@ describe('the staff review screens', () => {
 
     await click('Sign out');
     vi.mocked(fetch)
-      .mockResolvedValueOnce(json({ status: 'ok' }))
+      .mockResolvedValueOnce(json({ status: 'ok', fields }))
       .mockResolvedValueOnce(json({ status: 'ok', records: [record] }));
     const again = host.querySelector<HTMLInputElement>('input[type="password"]')!;
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(again, 'pw');
@@ -194,7 +194,7 @@ describe('the staff review screens', () => {
 
   it('says when sign-out never reached the server', async () => {
     vi.mocked(fetch)
-      .mockResolvedValueOnce(json({ status: 'ok' }))
+      .mockResolvedValueOnce(json({ status: 'ok', fields }))
       .mockResolvedValueOnce(json({ status: 'ok', records: [record] }))
       .mockRejectedValueOnce(new Error('the network is down'));
     mount();
@@ -210,7 +210,7 @@ describe('the staff review screens', () => {
 
   it('shows an empty list and signs out on request', async () => {
     vi.mocked(fetch)
-      .mockResolvedValueOnce(json({ status: 'ok' }))
+      .mockResolvedValueOnce(json({ status: 'ok', fields }))
       .mockResolvedValueOnce(json({ status: 'ok', records: [] }))
       .mockResolvedValueOnce(json({ status: 'ok' }));
     mount();
@@ -228,7 +228,7 @@ describe('the staff review screens', () => {
 describe('the list-detail view and the status board', () => {
   it('opens a record beside the list instead of replacing it', async () => {
     vi.mocked(fetch)
-      .mockResolvedValueOnce(json({ status: 'ok' }))
+      .mockResolvedValueOnce(json({ status: 'ok', fields }))
       .mockResolvedValueOnce(json({ status: 'ok', records: [record] }))
       .mockResolvedValueOnce(json({ status: 'ok', record }));
     mount();
@@ -242,7 +242,7 @@ describe('the list-detail view and the status board', () => {
 
   it('groups the board by a field and moves a card with the record version', async () => {
     vi.mocked(fetch)
-      .mockResolvedValueOnce(json({ status: 'ok' }))
+      .mockResolvedValueOnce(json({ status: 'ok', fields }))
       .mockResolvedValueOnce(json({ status: 'ok', records: [record] }))
       .mockResolvedValueOnce(json({ status: 'ok', records: [record] }))
       .mockResolvedValueOnce(json({ status: 'ok', record }))
@@ -266,7 +266,7 @@ describe('the list-detail view and the status board', () => {
 
   it('refuses a card move on a record someone else changed, with the message that says so', async () => {
     vi.mocked(fetch)
-      .mockResolvedValueOnce(json({ status: 'ok' }))
+      .mockResolvedValueOnce(json({ status: 'ok', fields }))
       .mockResolvedValueOnce(json({ status: 'ok', records: [record] }))
       .mockResolvedValueOnce(json({ status: 'ok', records: [record] }))
       .mockResolvedValueOnce(json({ status: 'ok', record }))
@@ -291,7 +291,7 @@ describe('what the review found in the board', () => {
     const summary = { ...record, values: { ...record.values, 'Notes': whole.slice(0, 1024) } };
     const full = { ...record, values: { ...record.values, 'Notes': whole } };
     vi.mocked(fetch)
-      .mockResolvedValueOnce(json({ status: 'ok' }))
+      .mockResolvedValueOnce(json({ status: 'ok', fields }))
       .mockResolvedValueOnce(json({ status: 'ok', records: [summary] }))
       .mockResolvedValueOnce(json({ status: 'ok', records: [summary] }))
       .mockResolvedValueOnce(json({ status: 'ok', record: full }))
@@ -316,7 +316,7 @@ describe('the server says why in its own words', () => {
     // The fail-before case (the review's P3): the app dropped the error body, so a view-only
     // account met "The save did not complete" instead of the truth.
     vi.mocked(fetch)
-      .mockResolvedValueOnce(json({ status: 'ok' }))
+      .mockResolvedValueOnce(json({ status: 'ok', fields }))
       .mockResolvedValueOnce(json({ status: 'ok', records: [record] }))
       .mockResolvedValueOnce(json({ status: 'ok', record }))
       .mockResolvedValueOnce(json({ error: 'This account can read the records but not change them.' }, 403));
@@ -338,7 +338,7 @@ describe('a read that fails says so', () => {
     // The fail-before case: the detail fell back to the list summary and a save would have
     // written the cut values over the record - the same truncation the board move had.
     vi.mocked(fetch)
-      .mockResolvedValueOnce(json({ status: 'ok' }))
+      .mockResolvedValueOnce(json({ status: 'ok', fields }))
       .mockResolvedValueOnce(json({ status: 'ok', records: [record] }))
       .mockResolvedValueOnce(json({ status: 'uncertain' }, 409));
     mount();
@@ -349,7 +349,7 @@ describe('a read that fails says so', () => {
 
   it('does not move a card when the record cannot be read first', async () => {
     vi.mocked(fetch)
-      .mockResolvedValueOnce(json({ status: 'ok' }))
+      .mockResolvedValueOnce(json({ status: 'ok', fields }))
       .mockResolvedValueOnce(json({ status: 'ok', records: [record] }))
       .mockResolvedValueOnce(json({ status: 'ok', records: [record] }))
       .mockResolvedValueOnce(json({ status: 'uncertain' }, 409));

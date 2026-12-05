@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v24. Submission duplicate protection; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v25. Submission duplicate protection; keep this file identical to the shipped template.
 import { createHash, randomUUID } from 'node:crypto';
 import { stableRecordStringify, validateIntakeSubmission, type IntakeDefinition, type IntakeValidationError } from '@fmweb/shared';
 
@@ -8,8 +8,11 @@ export interface IntakeAdapter {
 }
 export type IntakeOutcome =
   | { status: 'accepted'; receipt: string }
-  | { status: 'invalid'; errors: IntakeValidationError[] }
+  | IntakeAdmissionRefusal
   | { status: 'pending' | 'uncertain' | 'rejected' | 'capacity' | 'conflict' };
+type IntakeAdmissionRefusal =
+  | { status: 'invalid'; errors: IntakeValidationError[] }
+  | { status: 'rate-limited'; retryAfter: number };
 interface Attempt {
   fingerprint: string;
   outcome: { status: 'pending' | 'uncertain' } | { status: 'accepted'; receipt: string };
@@ -29,7 +32,7 @@ export class IntakeSubmissionService {
   constructor(private readonly definition: IntakeDefinition, private readonly adapter: IntakeAdapter,
     private readonly capacity = 1000) {}
 
-  async submit(submissionId: string, input: unknown): Promise<IntakeOutcome> {
+  async submit(submissionId: string, input: unknown, admit?: () => IntakeAdmissionRefusal | undefined): Promise<IntakeOutcome> {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(submissionId)) {
       return { status: 'invalid', errors: [{ code: 'shape', message: 'A submission identifier is required.' }] };
     }
@@ -38,7 +41,12 @@ export class IntakeSubmissionService {
     const fingerprint = createHash('sha256').update(stableRecordStringify(checked.fieldData)).digest('hex');
     const prior = this.attempts.get(submissionId);
     if (prior) return prior.fingerprint === fingerprint ? { ...prior.outcome } : { status: 'conflict' };
-    if (this.attempts.size >= this.capacity && !this.forgetOldestAccepted()) return { status: 'capacity' };
+    const full = this.attempts.size >= this.capacity;
+    const oldest = full ? this.oldestAccepted() : undefined;
+    if (full && oldest === undefined) return { status: 'capacity' };
+    const refusal = admit?.();
+    if (refusal) return refusal;
+    if (oldest !== undefined) this.attempts.delete(oldest);
     const attempt: Attempt = { fingerprint, outcome: { status: 'pending' } };
     this.attempts.set(submissionId, attempt);
     try {
@@ -57,14 +65,11 @@ export class IntakeSubmissionService {
   }
 
   /** A Map iterates in insertion order, so the first accepted attempt found is the oldest. */
-  private forgetOldestAccepted(): boolean {
+  private oldestAccepted(): string | undefined {
     for (const [id, attempt] of this.attempts) {
-      if (attempt.outcome.status === 'accepted') {
-        this.attempts.delete(id);
-        return true;
-      }
+      if (attempt.outcome.status === 'accepted') return id;
     }
-    return false;
+    return undefined;
   }
 }
 

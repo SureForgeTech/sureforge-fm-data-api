@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { randomUUID } from 'node:crypto';
 import {
   createDeployIntakeAdapter,
   deployStaffEdit,
@@ -8,6 +9,8 @@ import {
   type DeployRecord
 } from './filemaker-deploy';
 import { resetDataApiSessions } from './filemaker-data-api';
+import { IntakeSubmissionService } from './intake-submission';
+import { eventRegistrationExample } from './registration-example';
 
 const config = {
   endpoint: 'https://fm.example.invalid/fmi/data/vLatest',
@@ -277,6 +280,30 @@ describe('the deployment handoff', () => {
     expect(await deployStaffGet(config, 'L', fields, '9', fetchFn)).toEqual({ status: 'invalid' });
     const refused = stubFetch(403, {});
     const adapter = createDeployIntakeAdapter(config, 'L', refused);
-    expect(await adapter.createRecord({})).toEqual({ status: 'rejected' });
+    expect(await adapter.createRecord({})).toEqual({ status: 'uncertain' });
+  });
+
+  it.each(['500', '511', 102, '301', '401'])('treats a FileMaker refusal with code %s on HTTP 500 as rejected', async (code) => {
+    const refused = stubFetch(500, { messages: [{ code, message: 'Private upstream detail' }] });
+    await expect(createDeployIntakeAdapter(config, 'L', refused).createRecord({})).resolves.toEqual({ status: 'rejected' });
+  });
+
+  it('frees an attempt slot after a coded 500 refusal and keeps its details private', async () => {
+    const refused = stubFetch(500, { messages: [{ code: '301', message: 'Private upstream detail' }] });
+    const accepted = stubFetch(200, envelope({ recordId: '54' }));
+    let fetchFn = refused;
+    const form = new IntakeSubmissionService(eventRegistrationExample().definition,
+      createDeployIntakeAdapter(config, ' Registrations ', (...args) => fetchFn(...args)), 1);
+    const values = { name: 'Ada', email: 'ada@example.test', session: 'Morning' };
+    await expect(form.submit(randomUUID(), values)).resolves.toEqual({ status: 'rejected' });
+    fetchFn = accepted;
+    await expect(form.submit(randomUUID(), values)).resolves.toEqual({ status: 'accepted', receipt: 'fm-54' });
+  });
+
+  it('leaves replies without a usable code and connection failures uncertain', async () => {
+    const offline = vi.fn(async () => { throw new Error('offline'); }) as unknown as typeof fetch;
+    for (const fetchFn of [stubFetch(500, { messages: [{ code: 'invalid' }] }), stubFetch(200, {}), offline]) {
+      await expect(createDeployIntakeAdapter(config, 'L', fetchFn).createRecord({})).resolves.toEqual({ status: 'uncertain' });
+    }
   });
 });
