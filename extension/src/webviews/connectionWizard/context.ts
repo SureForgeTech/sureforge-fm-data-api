@@ -14,6 +14,7 @@ export interface WizardContext {
   readonly fmClient: FMClient;
   readonly logger: Logger;
   readonly options: ConnectionWizardOptions;
+  readonly targetVersion: number;
   editingProfile: ConnectionProfile | undefined;
   templateOrigins: Set<string>;
   certificateTarget: string | undefined;

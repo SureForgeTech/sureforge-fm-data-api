@@ -50,18 +50,19 @@ function setup(editing = profile) {
   };
   Object.assign(client, { createIsolatedClient: vi.fn(() => client) });
   const upsert = record('upsert');
-  ConnectionWizardPanel.createOrShow(
+  const show = (target?: ConnectionProfile) => ConnectionWizardPanel.createOrShow(
     { extensionUri: vscode.Uri.file('/ext') } as never,
     { upsertProfile: upsert, listProfiles: vi.fn(async () => []) } as never,
     secrets as never, client as never,
-    { warn: vi.fn() } as never, editing
+    { warn: vi.fn() } as never, target
   );
+  show(editing);
   // Call the registered receiver, then drain its fire-and-forget work without a timer or socket.
   const fire = async (message: unknown) => {
     webview.onDidReceiveMessage.mock.calls[0]?.[0](message);
     await new Promise<void>((resolve) => setImmediate(resolve));
   };
-  return { events, posted, webview, secrets, client, upsert, fire };
+  return { events, posted, webview, secrets, client, upsert, fire, show };
 }
 
 describe('connection wizard extraction characterization', () => {
@@ -116,6 +117,65 @@ describe('connection wizard extraction characterization', () => {
     } finally {
       deadline.mockRestore();
     }
+  });
+
+  it.each([
+    ['Add Connection', undefined],
+    ['editing another connection', { ...profile, id: 'p2', name: 'Second', serverUrl: 'https://second.example.com' }]
+  ])('keeps the wizard on %s when a previous save finishes', async (_action, nextProfile) => {
+    const h = setup();
+    let finishLogout!: () => void;
+    h.client.deleteSession.mockImplementationOnce(() => new Promise<void>((resolve) => { finishLogout = resolve; }));
+    await h.fire({ type: 'save', payload: { ...form, serverUrl: 'https://other.example.com' } });
+    expect(h.client.deleteSession).toHaveBeenCalled();
+    expect(h.upsert).not.toHaveBeenCalled();
+
+    h.show(nextProfile);
+    finishLogout();
+    await vi.waitFor(() => expect(h.posted).toContainEqual(expect.objectContaining({ type: 'saveSuccess' })));
+    expect(h.upsert).toHaveBeenNthCalledWith(1, expect.objectContaining({ id: profile.id, serverUrl: 'https://other.example.com' }));
+
+    const nextForm = nextProfile ?? { ...form, name: 'New Connection', serverUrl: 'https://new.example.com' };
+    await h.fire({ type: 'save', payload: { ...nextForm, password: form.password } });
+    expect(h.upsert).toHaveBeenCalledTimes(2);
+    const savedNext = h.upsert.mock.calls[1]?.[0] as ConnectionProfile;
+    expect(savedNext.name).toBe(nextForm.name);
+    if (nextProfile) {
+      expect(savedNext.id).toBe(nextProfile.id);
+    } else {
+      expect(savedNext.id).not.toBe(profile.id);
+    }
+  });
+
+  it('retries a new profile save with the same id when storing its password fails', async () => {
+    const h = setup();
+    h.show();
+    h.secrets.setPassword.mockRejectedValueOnce(new Error('Password store unavailable'));
+    await h.fire({ type: 'save', payload: form });
+    expect(h.posted).toContainEqual(expect.objectContaining({ type: 'saveError' }));
+    const firstSave = h.upsert.mock.calls[0]?.[0] as ConnectionProfile;
+    expect(firstSave.id).not.toBe(profile.id);
+
+    await h.fire({ type: 'save', payload: form });
+    expect(h.upsert).toHaveBeenCalledTimes(2);
+    expect(h.upsert).toHaveBeenNthCalledWith(2, expect.objectContaining({ id: firstSave.id }));
+    expect(h.posted).toContainEqual(expect.objectContaining({ type: 'saveSuccess' }));
+  });
+
+  it('stops a save still confirming its address when the wizard switches profiles', async () => {
+    const h = setup();
+    let confirmAddress!: (answer: string) => void;
+    const confirmation = new Promise<string>((resolve) => { confirmAddress = resolve; });
+    vi.mocked(vscode.window.showWarningMessage).mockReturnValueOnce(confirmation as never);
+    await h.fire({ type: 'save', payload: { ...form, serverUrl: 'http://other.example.com' } });
+    expect(vscode.window.showWarningMessage).toHaveBeenCalled();
+
+    const nextProfile = { ...profile, id: 'p2' };
+    h.show(nextProfile);
+    confirmAddress('Continue anyway');
+    await vi.waitFor(() => expect(h.posted).toContainEqual(expect.objectContaining({ type: 'saveError' })));
+    expect(h.upsert).not.toHaveBeenCalled();
+    expect(h.client.deleteSession).not.toHaveBeenCalled();
   });
 
   it('keeps the Test Connection ladder, replies and throwaway cleanup in order', async () => {

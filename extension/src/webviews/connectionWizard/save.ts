@@ -10,6 +10,10 @@ import { clearCertificateForChangedAddress, resolveTlsSettings } from './certifi
 import { credentialBinding, profileSecretId } from '../../utils/credentialBinding';
 
 export async function handleSave(ctx: WizardContext, data: WizardFormData): Promise<void> {
+  const targetVersion = ctx.targetVersion;
+  const previousProfile = ctx.editingProfile;
+  const isCurrentTarget = () => ctx.targetVersion === targetVersion;
+  const formChanged = 'The connection form changed before saving. Review the current form and save again.';
   let retargetedProfileSaved = false;
   let retargetStarted = false;
   let attemptedProfile: ConnectionProfile | undefined;
@@ -70,8 +74,10 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
       return;
     }
 
+    if (!isCurrentTarget()) throw new Error(formChanged);
     await clearCertificateForChangedAddress(ctx, data);
     const tls = await resolveTlsSettings(ctx, data);
+    if (!isCurrentTarget()) throw new Error(formChanged);
     if (!tls.ok) {
       await ctx.panel.webview.postMessage({ type: 'saveError', message: tls.message });
       return;
@@ -91,11 +97,11 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
     }
 
     const profile: ConnectionProfile = {
-      id: ctx.editingProfile?.id ?? crypto.randomUUID(),
-      credentialScope: bindingChanged ? crypto.randomUUID() : ctx.editingProfile?.credentialScope,
-      retiredCredentialScopes: bindingChanged && ctx.editingProfile
-        ? [...new Set([...(ctx.editingProfile.retiredCredentialScopes ?? []), ctx.editingProfile.credentialScope ?? ''])]
-        : ctx.editingProfile?.retiredCredentialScopes,
+      id: previousProfile?.id ?? crypto.randomUUID(),
+      credentialScope: bindingChanged ? crypto.randomUUID() : previousProfile?.credentialScope,
+      retiredCredentialScopes: bindingChanged && previousProfile
+        ? [...new Set([...(previousProfile.retiredCredentialScopes ?? []), previousProfile.credentialScope ?? ''])]
+        : previousProfile?.retiredCredentialScopes,
       name: data.name.trim(),
       authMode: data.authMode,
       serverUrl: serverValidation.value!,
@@ -108,11 +114,11 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
     // points at a different server, user, database or API path (then the earlier choice no
     // longer applies and access goes back to none).
     if (
-      ctx.editingProfile?.aiAccess &&
+      previousProfile?.aiAccess &&
       !bindingChanged &&
-      !dataTargetChanged(ctx.editingProfile, profile)
+      !dataTargetChanged(previousProfile, profile)
     ) {
-      profile.aiAccess = ctx.editingProfile.aiAccess;
+      profile.aiAccess = previousProfile.aiAccess;
     }
 
     if (data.authMode === 'direct') {
@@ -121,8 +127,7 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
       profile.proxyEndpoint = proxyEndpoint;
     }
 
-    if (bindingChanged && ctx.editingProfile) {
-      const previousProfile = ctx.editingProfile;
+    if (bindingChanged && previousProfile) {
       // Clear old credentials before changing their destination. If clearing or the new
       // credential save fails, the old credential can never be paired with the new profile.
       const signal = AbortSignal.timeout(3000);
@@ -132,9 +137,8 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
     }
 
     attemptedProfile = profile;
-    const isNewProfile = !ctx.editingProfile;
     await ctx.profileStore.upsertProfile(profile);
-    ctx.editingProfile = profile;
+    if (isCurrentTarget()) ctx.editingProfile = profile;
     retargetedProfileSaved = bindingChanged;
     // New credentials deserve a fresh start: end any pause on automatic sign-ins.
     ctx.fmClient.clearAuthPause?.(profile.id);
@@ -179,19 +183,19 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
     // after creating a profile is to open a session, but until now the user
     // had to discover and run FileMaker: Connect themselves. Offer it inline
     // as a native toast action so first-run onboarding flows straight through.
-    void offerConnect(ctx, profile, isNewProfile);
+    void offerConnect(ctx, profile, !previousProfile);
   } catch (error) {
-    if (retargetStarted && !retargetedProfileSaved && ctx.editingProfile) {
+    if (retargetStarted && !retargetedProfileSaved && previousProfile) {
       try {
-        const persisted = await ctx.profileStore.getProfile(ctx.editingProfile.id);
-        if (persisted && profileSecretId(persisted) === profileSecretId(ctx.editingProfile) &&
-            credentialBinding(persisted) === credentialBinding(ctx.editingProfile)) {
+        const persisted = await ctx.profileStore.getProfile(previousProfile.id);
+        if (persisted && profileSecretId(persisted) === profileSecretId(previousProfile) &&
+            credentialBinding(persisted) === credentialBinding(previousProfile)) {
           // Storage may reject after committing. Restore only if the old profile is still saved.
           ctx.secretStore.restoreProfileBinding(profileSecretId(persisted), credentialBinding(persisted));
         } else if (persisted && attemptedProfile &&
                    profileSecretId(persisted) === profileSecretId(attemptedProfile) &&
                    credentialBinding(persisted) === credentialBinding(attemptedProfile)) {
-          ctx.editingProfile = persisted;
+          if (isCurrentTarget()) ctx.editingProfile = persisted;
           retargetedProfileSaved = true;
         }
       } catch {
