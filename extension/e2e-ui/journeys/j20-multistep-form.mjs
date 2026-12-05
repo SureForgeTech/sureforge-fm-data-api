@@ -12,7 +12,7 @@ import path from 'node:path';
 
 import { Measurement } from '../lib/report.mjs';
 import { assert, clearCurrentMeasurement, setCurrentMeasurement } from '../lib/session.mjs';
-import { startFromNoApp } from '../lib/flows.mjs';
+import { startFromNoApp, waitAppSaved } from '../lib/flows.mjs';
 
 const J = 'J20 multi-step form';
 const STARTER = 'Event Registration';
@@ -57,7 +57,7 @@ export async function run(ctx) {
       await sessionRow.locator('.pageof').selectOption({ index: 1 });
       s.choice('pages: two, with the session choice on page two');
       await editor.locator('#save').click();
-      const saved = await s.waitToast(/app saved/i, { timeout: 30000 });
+      const saved = await waitAppSaved(editor);
       return `${saved}; the editor shows two pages and each field names its page`;
     }
   );
@@ -91,7 +91,9 @@ export async function run(ctx) {
 
       // The rendered page carries its page marker: the form is the two-page one that was saved.
       const page = await fetch(`${ORIGIN}/intake/${INTAKE}`, { headers: { cookie } });
-      const html = await page.text();
+      // React writes an empty comment between adjacent text pieces in server HTML
+      // ("Page <!-- -->1<!-- --> of <!-- -->2"), so drop those before reading the text.
+      const html = (await page.text()).replace(/<!-- -->/g, '');
       assert(page.ok, `the preview page did not open: ${page.status}`);
       // Only the first page is rendered at a time - the page marker is what the page carries.
       assert(/Page 1 of 2/.test(html), 'the preview page does not say Page 1 of 2');

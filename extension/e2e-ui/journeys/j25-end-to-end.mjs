@@ -44,7 +44,8 @@ const STAFF_SECRET = 'journey-staff-secret';
 function exec(cwd, command, args, env) {
   return new Promise((resolve, reject) => {
     execFile(command, args, { cwd, env, timeout: 900000 }, (error, stdout, stderr) =>
-      error ? reject(new Error(`${command} ${args.join(' ')} failed: ${String(stderr).slice(0, 400)}`)) : resolve(stdout));
+      // The error's own message names a missing folder or a spawn failure, which leave stderr empty.
+      error ? reject(new Error(`${command} ${args.join(' ')} failed in ${cwd}: ${error.message.slice(0, 300)} ${String(stderr).slice(-400)}`)) : resolve(stdout));
   });
 }
 

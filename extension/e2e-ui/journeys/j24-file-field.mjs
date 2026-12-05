@@ -5,7 +5,7 @@
 // Code: the kind, the bounds, and the save.
 import { Measurement } from '../lib/report.mjs';
 import { clearCurrentMeasurement, setCurrentMeasurement } from '../lib/session.mjs';
-import { startFromNoApp } from '../lib/flows.mjs';
+import { startFromNoApp, waitAppSaved } from '../lib/flows.mjs';
 
 const J = 'J24 file field';
 
@@ -28,7 +28,7 @@ export async function run(ctx) {
     await rows[0].locator('.accept').fill('.pdf');
     await editor.locator('#save').click();
     s.choice('file field: .pdf up to 4096 bytes');
-    const saved = await s.waitToast(/app saved/i, { timeout: 30000 });
+    const saved = await waitAppSaved(editor);
     return `${saved}; the file field carries its bounds`;
   });
 

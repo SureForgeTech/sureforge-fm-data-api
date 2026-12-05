@@ -240,6 +240,17 @@ describe('Build a Portal guided entry', () => {
     else if (action === 'layout') expect(vscode.commands.executeCommand).toHaveBeenCalledWith('filemakerDataApiTools.openLayoutMode', { layoutId: 'source-layout' });
     else expect(vscode.workspace.openTextDocument).toHaveBeenCalledWith(expect.objectContaining({ fsPath: '/workspace/.fmweb/intakes/event-registration.intake.json' }));
   });
+  it.each(['preview', 'export', 'publish'])('says to create the portal first when %s runs before it exists', async (action) => {
+    load.mockRejectedValue(Object.assign(new Error("ENOENT: no such file or directory, lstat '/workspace/.fmweb/intakes/event-registration.intake.json'"), { code: 'ENOENT' }));
+    pick(action);
+    await handler()();
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining('has not been created yet'));
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining('Create or resume the app'));
+    expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
+    expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
+    expect(existsSync(path.join(workspaceRoot, '.fmweb', 'deploy'))).toBe(false);
+  });
+
   it('shows a repairable error for invalid saved data and never starts a preview', async () => {
     load.mockRejectedValue(new Error('Invalid definition'));pick('preview');
     await handler()();expect(vscode.window.showErrorMessage).toHaveBeenCalled();expect(vscode.commands.executeCommand).not.toHaveBeenCalled();

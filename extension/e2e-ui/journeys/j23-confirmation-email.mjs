@@ -5,7 +5,7 @@
 // runtime tests' work (lib/confirmation.test.ts walks the whole SMTP protocol against a stub).
 import { Measurement } from '../lib/report.mjs';
 import { clearCurrentMeasurement, setCurrentMeasurement } from '../lib/session.mjs';
-import { startFromNoApp } from '../lib/flows.mjs';
+import { startFromNoApp, waitAppSaved } from '../lib/flows.mjs';
 
 const J = 'J23 confirmation email';
 
@@ -28,7 +28,7 @@ export async function run(ctx) {
       await editor.locator('.confirm-body').fill('We received your registration.');
       await editor.locator('#save').click();
       s.choice('confirmation: to the email field');
-      const saved = await s.waitToast(/app saved/i, { timeout: 30000 });
+      const saved = await waitAppSaved(editor);
       s.notTestable(J, 'the message appears with the success screen',
         'the preview browser is the owner\'s own; the shown message is covered by the runtime tests');
       return `${saved}; the confirmation is set`;

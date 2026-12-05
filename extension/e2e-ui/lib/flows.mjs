@@ -12,6 +12,8 @@ import path from 'node:path';
  */
 export async function startFromNoApp(s) {
   await s.closeAllEditors();
+  // A notification an earlier journey left on screen must not be read as this journey's.
+  await s.dismissToasts();
   const root = path.join(s.ws, '.fmweb');
   for (const folder of ['intakes', 'intake-layouts', 'deploy']) {
     fs.rmSync(path.join(root, folder), { recursive: true, force: true });
@@ -217,3 +219,20 @@ export async function wizardTest(s, wv, { answer } = {}) {
 }
 export const describeTest = (t) =>
   `status: "${t.status}"${t.modal ? ` | modal: ${t.modal.text.replace(/\s+/g, ' ').slice(0, 700)} | buttons: ${t.modal.buttons.join(' / ')}${t.modal.second ? ` | second modal: ${t.modal.second.text.replace(/\s+/g, ' ').slice(0, 300)} / ${t.modal.second.buttons.join(' / ')}` : ''}` : ''}`;
+
+/**
+ * Wait for the app editor to confirm a save. The confirmation is the editor's own status line
+ * ("App saved."), inside the webview, not a VS Code notification; an error there fails at once.
+ */
+export async function waitAppSaved(editor, { timeout = 30000 } = {}) {
+  const status = editor.locator('#status');
+  const t0 = Date.now();
+  for (;;) {
+    const text = ((await status.innerText().catch(() => '')) || '').replace(/\s+/g, ' ').trim();
+    const failed = await status.evaluate((el) => el.classList.contains('error')).catch(() => false);
+    if (failed) throw new Error(`the editor refused the save: ${text}`);
+    if (/^App saved\b/i.test(text)) return text;
+    if (Date.now() - t0 > timeout) throw new Error(`the editor never said "App saved."; its status reads: ${text || '(empty)'}`);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+}

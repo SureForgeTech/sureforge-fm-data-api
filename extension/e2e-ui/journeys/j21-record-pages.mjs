@@ -11,7 +11,7 @@ import path from 'node:path';
 
 import { Measurement } from '../lib/report.mjs';
 import { assert, clearCurrentMeasurement, setCurrentMeasurement } from '../lib/session.mjs';
-import { startFromNoApp } from '../lib/flows.mjs';
+import { startFromNoApp, waitAppSaved } from '../lib/flows.mjs';
 
 const J = 'J21 record pages';
 const STARTER = 'Event Registration';
@@ -48,7 +48,7 @@ export async function run(ctx) {
       await editor.locator('.list-filter-field').selectOption({ index: 0 });
       await editor.locator('#save').click();
       s.choice('record pages: the name field, every record');
-      const saved = await s.waitToast(/app saved/i, { timeout: 30000 });
+      const saved = await waitAppSaved(editor);
       return `${saved}; the record pages show the name field`;
     });
 

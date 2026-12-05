@@ -55,6 +55,8 @@ PR title prefix matches the highest-tier label added:
 
 ### [FIX]
 
+- Build a Portal says to create the portal first, instead of a raw file-not-found error, when Preview, Export or Prepare for publishing runs before the portal exists.
+
 - Apps saved by the release before this one keep opening. A step of the version 7 upgrade left them at the old version, and the editor and the portal both refused them with no way back.
 
 - The staff list says when the submissions are too large to list, instead of calling them unavailable.
@@ -65,7 +67,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [INTERNAL]
 
-- None.
+- The portal desktop journeys (J19 to J25) read the editor's own save confirmation, pick quick-pick rows without a hover covering them, read the preview's page marker through React's server-rendering comments, and report why a command failed.
 
 ### [SECURITY]
 

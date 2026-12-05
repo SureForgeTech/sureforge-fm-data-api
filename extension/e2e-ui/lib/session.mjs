@@ -594,6 +594,14 @@ export class Session {
     for (let i = 0; i < n; i += 1) {
       const t = (await rows.nth(i).innerText()).replace(/\s+/g, ' ');
       if (t.toLowerCase().includes(text.toLowerCase())) {
+        // The pointer may rest on a row the new picker opened under, and that row's hover
+        // (its description) can cover the next one. Move it off and let the hover close first.
+        await this.page.mouse.move(0, 0);
+        await this.page
+          .locator('.context-view.monaco-component .monaco-hover, .monaco-hover')
+          .first()
+          .waitFor({ state: 'hidden', timeout: 2000 })
+          .catch(() => {});
         await rows.nth(i).click();
         await sleep(250);
         this.choice(`pick: ${t.trim()}`);
