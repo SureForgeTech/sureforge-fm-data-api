@@ -2203,7 +2203,7 @@
     "mock:manifest": "node test/mock-server/lib/manifest.mjs",
     "test:e2e-ui": "node e2e-ui/run.mjs",
     "mock:check": "esbuild test/mock-server/client-check.mjs --bundle --platform=node --format=cjs --alias:vscode=./test/mock-server/vscode-stub.mjs --outfile=.mock-check/client-check.cjs --log-level=warning && node .mock-check/client-check.cjs",
-    "real:check": "esbuild test/real-server/real-check.mjs --bundle --platform=node --format=cjs --alias:vscode=./test/mock-server/vscode-stub.mjs --outfile=.mock-check/real-check.cjs --log-level=warning && node .mock-check/real-check.cjs",
+    "real:check": "npm run build --prefix ../shared && esbuild test/real-server/real-check.mjs --bundle --platform=node --format=cjs --alias:vscode=./test/mock-server/vscode-stub.mjs --outfile=.mock-check/real-check.cjs --log-level=warning && node .mock-check/real-check.cjs",
     "vscode:prepublish": "npm run build",
     "typecheck": "tsc -p tsconfig.vitest.json --noEmit && tsc -p tsconfig.query-builder-ui.json --noEmit",
     "package:vsix": "node ./scripts/package-vsix.mjs",

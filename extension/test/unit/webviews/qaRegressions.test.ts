@@ -298,4 +298,47 @@ describe.skipIf(!JSDOM)('webview regression checks', () => {
     document.getElementById('saveAnywayBtn')!.click();
     expect(posted.filter((m) => m.type === 'save')).toHaveLength(1);
   });
+
+  it.each(['loading', 'pristine', 'edited'])('reconciles a reopened wizard after a pending save (%s)', (reopenedForm) => {
+    const view = open('connectionWizard');
+    const { document, window, send, posted } = loadPage(view.html, view.source);
+    const original = { ...profile, username: 'alice' };
+    const saved = { ...original, serverUrl: 'https://other.example.com' };
+    const name = document.getElementById('profileName')!;
+    const server = document.getElementById('serverUrl')!;
+    const password = document.getElementById('password')!;
+    const save = document.getElementById('saveBtn')!;
+
+    send({ type: 'init', testPolicy: 'off' });
+    send({ type: 'loadProfile', targetVersion: 0, payload: original, hasPassword: true });
+    name.value = 'Original draft';
+    (name as unknown as { dispatchEvent(event: unknown): void }).dispatchEvent(new window.Event('input', { bubbles: true }));
+    save.click();
+    expect(save.getAttribute('disabled')).not.toBeNull();
+    if (reopenedForm !== 'loading') {
+      send({ type: 'loadProfile', targetVersion: 1, payload: original, hasPassword: true, saving: true });
+      expect(save.getAttribute('disabled')).not.toBeNull();
+    }
+    if (reopenedForm === 'edited') {
+      name.value = 'Draft name';
+      (name as unknown as { dispatchEvent(event: unknown): void }).dispatchEvent(new window.Event('input', { bubbles: true }));
+    }
+    send({ type: 'loadProfile', targetVersion: 1, payload: saved, hasPassword: true, refreshAfterSave: true });
+    save.click();
+
+    if (reopenedForm === 'edited') {
+      expect(name.value).toBe('Draft name');
+      expect(server.value).toBe(original.serverUrl);
+      expect(document.getElementById('status')?.textContent).toContain('Reopen the connection');
+      expect(posted.filter(({ type }) => type === 'save')).toHaveLength(1);
+      send({ type: 'loadProfile', targetVersion: 2, payload: saved, hasPassword: true });
+      save.click();
+    }
+
+    expect(server.value).toBe(saved.serverUrl);
+    expect(password.value).toBe('');
+    expect(password.getAttribute('placeholder')).toBe('••••••• (saved)');
+    expect(posted.filter(({ type }) => type === 'save')).toHaveLength(2);
+    expect(posted.at(-1)).toMatchObject({ type: 'save', payload: { serverUrl: saved.serverUrl, password: '' } });
+  });
 });

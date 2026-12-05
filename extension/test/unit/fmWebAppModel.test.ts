@@ -40,6 +40,26 @@ describe('FM Web app field selection', () => {
     ]);
     expect(app.definition.fields.map((field) => field.kind)).toEqual(['number', 'date']);
   });
+  it('gives explicit multi-line controls priority over email, URL, number and date inputs', () => {
+    const fields = designerLayoutMetadata('Contacts', { fieldMetaData: [
+      { name: 'Email Message', type: 'normal', result: 'text', displayType: 'editText', height: 3 },
+      { name: 'Email Body', type: 'normal', result: 'text', displayType: 'textarea' },
+      { name: 'Email Notes', type: 'normal', result: 'text', multiline: true },
+      { name: 'URL Notes', type: 'normal', result: 'text', multiline: true },
+      { name: 'Number Notes', type: 'normal', result: 'number', multiline: true },
+      { name: 'Date Notes', type: 'normal', result: 'date', multiline: true },
+      { name: 'Email Address', type: 'normal', result: 'text', displayType: 'editText', height: 1, maxCharacters: 254 },
+      { name: 'Email', type: 'normal', result: 'text', displayType: 'editText', maxCharacters: 0 }
+    ] }).fields;
+
+    const app = registrationAppFromFields('Contacts', fields);
+    expect(app.definition.fields.map((field) => [field.fmFieldName, field.kind])).toEqual([
+      ['Email Message', 'textarea'], ['Email Body', 'textarea'], ['Email Notes', 'textarea'],
+      ['URL Notes', 'textarea'], ['Number Notes', 'textarea'], ['Date Notes', 'textarea'],
+      ['Email Address', 'email'], ['Email', 'email']
+    ]);
+    expect(app.layout.objects.find((object) => object.name === 'Email Message')).toMatchObject({ multiline: true });
+  });
   it('excludes readonly/global/container fields and duplicate exact names', () => {
     expect(writableAppFields([{ name: 'Writable' }, { name: 'Writable' }, { name: 'Calc', kind: 'calculation' },
       { name: 'Global', kind: 'global' }, { name: 'Photo', type: 'container' }, { name: '' }]).map((field) => field.name)).toEqual(['Writable']);

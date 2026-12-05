@@ -84,7 +84,7 @@ export async function handleMessage(ctx: WizardContext, raw: unknown): Promise<v
       await sendLoadProfile(ctx);
       break;
     case 'refreshAddProfile':
-      if (!ctx.editingProfile) await sendLoadProfile(ctx, true);
+      if (!ctx.editingProfile) await sendLoadProfile(ctx, { onlyIfPristine: true });
       break;
     case 'manageWorkspaceTrust':
       await vscode.commands.executeCommand('workbench.trust.manage');

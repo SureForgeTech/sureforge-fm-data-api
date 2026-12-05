@@ -16,7 +16,34 @@ It works with FileMaker Server through the Data API. FileMaker Cloud sign-in wit
 
 - **Install** from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=SureForgeTech.filemaker-data-api-tools), or search for **FileMaker Data API Tools** (publisher SureForgeTech) in VS Code's Extensions view.
 - **Learn** from the [User Guide](extension/docs/USER_GUIDE.md) ([website version](https://sureforgetech.github.io/sureforge-fm-data-api/guide/)). The Marketplace page is [extension/README.md](extension/README.md).
-- **What's tested:** automated tests run against a stand-in FileMaker server, plus limited read-only checks on one real server. Saving to a real server from a published portal, and publishing to a real web host, have not yet been checked by a person. Reports from your own setup are welcome.
+- **What's tested.** On 2026-12-05, the extension client passed 28 of 28 checks and a generated portal passed 26 of 26 HTTP checks against the same FileMaker Server, including saving records. The portal ran on the maintainer's own computer. [Test results and coverage](extension/docs/COMPATIBILITY.md)
+
+## Help us test on your server
+
+We've tested on one server. FileMaker Server versions and setups differ, and ten minutes from you helps everyone.
+
+1. Use a test database with disposable data. Keep production data out of the test.
+2. In a clone of this repository, run `npm ci` at the root. On macOS, use `FM_KEYCHAIN_SERVICE` to read a password from Keychain. Otherwise, use the prompt for your shell to keep the password out of shell history.
+
+   ```bash
+   read -s FM_PASSWORD; export FM_PASSWORD
+   FM_SERVER=https://your.server FM_DATABASE=YourTest FM_ACCOUNT=tester npm run real:check -w extension
+   ```
+
+   On Windows, run the following in PowerShell. `Read-Host -MaskInput` needs PowerShell 7.1 or newer.
+
+   ```powershell
+   $env:FM_PASSWORD = Read-Host -MaskInput "Password"
+   $env:FM_SERVER = "https://your-server"
+   $env:FM_DATABASE = "YourTest"
+   $env:FM_ACCOUNT = "tester"
+   npm run real:check -w extension
+   ```
+
+   The script is read-only by default. Set `FM_WRITE=1` to also create, edit and delete one marked record. Set `FM_HIDE_SERVER=1` to hide the address. If your password is refused, the script stops after the first failed sign-in. If it works, the script tries one wrong password. Set `FM_SKIP_BAD_PASSWORD=1` to skip that second attempt.
+
+   Without a clone, select your test connection in VS Code, run **FileMaker: Test My Server** and choose **Run read-only test**. It checks sign-in, layout and record reads, a search with no matches, and sign-out. You can copy the report with the server address hidden.
+3. Share your FileMaker Server version, operating system, whether you use a self-hosted server or Cloud, the pass/fail line or VS Code test result, and anything that surprised you. The reports omit record values, passwords and tokens. [Open a QA smoke test issue](https://github.com/SureForgeTech/sureforge-fm-data-api/issues/new/choose)
 
 ## Documentation
 

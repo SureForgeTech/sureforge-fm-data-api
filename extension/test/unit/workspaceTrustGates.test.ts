@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as vscode from 'vscode';
 
+import { ensureTrustedWorkspace } from '../../src/commands/common';
 import { registerRecordEditCommands } from '../../src/commands/recordEdit';
 import { registerScriptRunnerCommands } from '../../src/commands/scriptRunner';
 import { RoleGuard } from '../../src/enterprise/roleGuard';
@@ -76,6 +77,22 @@ describe('record and script commands in an untrusted workspace', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     workspace.isTrusted = true;
+  });
+
+  it('refuses promptly while the trust notice is open and handles a later click', async () => {
+    workspace.isTrusted = false;
+    let selectManageTrust!: (selection: string) => void;
+    const notice = new Promise<string>((resolve) => { selectManageTrust = resolve; });
+    vi.mocked(vscode.window.showWarningMessage).mockReturnValueOnce(notice as never);
+    const gate = ensureTrustedWorkspace('Deleting a record');
+    const nextTurn = new Promise<string>((resolve) => { setImmediate(() => resolve('pending')); });
+    try {
+      expect(await Promise.race([gate, nextTurn])).toBe(false);
+      expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
+    } finally {
+      selectManageTrust('Manage Workspace Trust');
+    }
+    await vi.waitFor(() => expect(vscode.commands.executeCommand).toHaveBeenCalledWith('workbench.trust.manage'));
   });
 
   it.each([

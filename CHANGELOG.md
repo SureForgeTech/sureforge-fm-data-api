@@ -28,16 +28,21 @@ PR title prefix matches the highest-tier label added:
 
 ### [FIX]
 
+- [FIX] Reconnecting or retargeting a connection signs out its earlier FileMaker session. Direct connections keep numbers too long for JavaScript exactly as FileMaker sent them, including long calculated decimals such as 10/3; exports and the record viewer show those values as text.
+- [FIX] Paging past the last record returns an empty page (a real FileMaker Server answers that with error 101). An answer that is not the Data API gets a clear message. Cancelling an export stops the request in progress. Container download failures and switched-off password storage are explained plainly. A download refused before any request leaves the connection's status alone, and number columns sort correctly when values differ only beyond JavaScript precision.
+- [FIX] Published portals: a record list is kept for up to 30 seconds, so a change made directly in FileMaker can take that long to show (changes made through the portal show at once); a successful staff sign-in no longer resets the count of failed attempts.
 - [FIX] Extension screens no longer lose typed work or mix up connections: the Record Editor asks before discarding unsaved changes; an over-long script parameter is refused instead of being dropped; the connection wizard keeps each connection's secrets and test result separate; the Record Viewer loads a second record; Layout Mode keeps its layout and an older layout file keeps one identity; stuck pager and Script Runner states recover.
 - [FIX] Usability: messages offer the next step (Open Settings, Manage Workspace Trust, Connect, Show Jobs, Open file), batch jobs announce completion, Connect/Disconnect/Diagnose are on the connection's right-click menu, Enter and Ctrl/Cmd+Enter work in the record and script pages, and wording is plainer throughout.
+- [FIX] A workspace trust notice can stay open while you run the command again.
 - **For portals already published, regenerate and redeploy to get template 25.** A plain HTTP Data API address on another computer makes the portal show “temporarily unavailable.” Use HTTPS or set `FMWEB_ALLOW_INSECURE_DATA_API=1` on a private network. Each form accepts up to 60 new submissions per minute by default. Set `FMWEB_INTAKE_MAX_PER_MINUTE` to change the limit. Uploads ending in `.svg`, `.html`, or `.htm` are refused unless the form's accepted-file list names the extension. An upload waits up to 10 minutes for submission. When 50 files are waiting, the next upload drops the oldest. Published portals leave out the sample forms, sample home page, and developer notices. Testing on a real FileMaker Server on 2026-12-05 found that error 101 at the end of paging broke record lists and staff CSV exports. Both now finish, unknown records say “not found,” new submissions and staff edits show up in the list right away, and one-line fields stay on one line. The form reports refused submissions and keeps the answers editable. FileMaker account and server faults show that the portal is unavailable, and staff see a clear message if a record was deleted before they saved. Search stays visible after an empty result and offers “Show all.” Pages have titles, and list, record, and staff pages ask search engines to leave them out. Staff pages and staff-only record views cannot be framed. Regenerating keeps lockfiles, and Prepare for publishing stops if the portal data export was skipped.
 
 ### [INTERNAL]
 
-- None.
+- [INTERNAL] Add `npm run real:check -w extension` to check a real FileMaker Server using a test database. On 2026-12-05, the morning script passed 26 of 26 checks and the expanded script passed 28 of 28 later that day. A generated portal passed 26 of 26 HTTP checks against the same server.
 
 ### [SECURITY]
 
+- [SECURITY] Record ids that would change the request address are refused before anything is sent.
 - [SECURITY] AI read consent is tied to the server, database and API paths, so it does not survive a connection being pointed elsewhere; the script approval dialog shows the record id.
 
 ## 1.11.1 (2026-12-05)

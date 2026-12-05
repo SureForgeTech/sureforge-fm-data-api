@@ -5,8 +5,9 @@ import * as vscode from 'vscode';
 import { setRuntimeVersion } from '../../../src/about/runtimeVersion';
 import * as csp from '../../../src/webviews/common/csp';
 import { ConnectionWizardPanel } from '../../../src/webviews/connectionWizard';
-import { credentialBinding, profileSecretId } from '../../../src/utils/credentialBinding';
+import { allProfileSecretIds, credentialBinding, profileSecretId } from '../../../src/utils/credentialBinding';
 import type { ConnectionProfile } from '../../../src/types/fm';
+import type { ConnectionWizardOptions } from '../../../src/webviews/connectionWizard/types';
 
 const profile = {
   id: 'p1', name: 'Production', authMode: 'direct' as const,
@@ -14,24 +15,45 @@ const profile = {
   apiBasePath: '/fmi/data', apiVersionPath: 'vLatest', username: 'alice'
 };
 const form = { ...profile, password: ' typed password ' };
+const secondProfile = { ...profile, id: 'p2', name: 'Second', serverUrl: 'https://second.example.com' };
 
-function setup(editing = profile) {
-  const events: string[] = [];
+function makePanel(events: string[]) {
   const posted: Array<Record<string, unknown>> = [];
-  const record = (event: string) => vi.fn<(...args: unknown[]) => Promise<void>>(async () => { events.push(event); });
+  let disposed = false;
   const webview = {
     html: '', cspSource: 'https://wizard.invalid',
     asWebviewUri: (uri: { fsPath: string }) => `https://wizard.invalid${uri.fsPath}`,
     onDidReceiveMessage: vi.fn<(handler: (message: unknown) => void) => void>(),
     postMessage: vi.fn(async (message: Record<string, unknown>) => {
+      if (disposed) throw new Error('Panel is disposed');
       posted.push(message);
       events.push(String(message.type));
       return true;
     })
   };
+  const onDidDispose = vi.fn<(handler: () => void) => void>();
   vi.mocked(vscode.window.createWebviewPanel).mockReturnValue({
-    webview, onDidDispose: vi.fn(), reveal: vi.fn()
+    webview, onDidDispose, reveal: vi.fn(),
+    set title(_title: string) {
+      if (disposed) throw new Error('Panel is disposed');
+    }
   } as never);
+  // Drain the host's fire-and-forget work without a timer or socket.
+  const fire = async (message: unknown) => {
+    webview.onDidReceiveMessage.mock.calls[0]?.[0](message);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  };
+  const close = () => {
+    disposed = true;
+    onDidDispose.mock.calls[0]?.[0]();
+  };
+  return { posted, webview, fire, close };
+}
+
+function setup(editing = profile) {
+  const events: string[] = [];
+  const record = (event: string) => vi.fn<(...args: unknown[]) => Promise<void>>(async () => { events.push(event); });
+  const panel = makePanel(events);
   (ConnectionWizardPanel as unknown as { currentPanel: unknown }).currentPanel = undefined;
   const secrets = {
     getPassword: vi.fn(async () => 'saved password'),
@@ -49,19 +71,25 @@ function setup(editing = profile) {
     forgetProfile: record('forgetProfile')
   };
   Object.assign(client, { createIsolatedClient: vi.fn(() => client) });
-  const upsert = record('upsert');
-  ConnectionWizardPanel.createOrShow(
+  const stored = new Map<string, ConnectionProfile>([[editing.id, editing], [secondProfile.id, secondProfile]]);
+  const upsert = vi.fn(async (saved: ConnectionProfile) => {
+    events.push('upsert');
+    stored.set(saved.id, saved);
+  });
+  const logger = { warn: vi.fn() };
+  const show = (target?: ConnectionProfile, options?: ConnectionWizardOptions) => ConnectionWizardPanel.createOrShow(
     { extensionUri: vscode.Uri.file('/ext') } as never,
-    { upsertProfile: upsert, listProfiles: vi.fn(async () => []) } as never,
+    { upsertProfile: upsert, listProfiles: vi.fn(async () => []), listProfilesSync: () => [...stored.values()] } as never,
     secrets as never, client as never,
-    { warn: vi.fn() } as never, editing
+    logger as never, target, options
   );
-  // Call the registered receiver, then drain its fire-and-forget work without a timer or socket.
-  const fire = async (message: unknown) => {
-    webview.onDidReceiveMessage.mock.calls[0]?.[0](message);
-    await new Promise<void>((resolve) => setImmediate(resolve));
+  show(editing);
+  const reopen = (target: ConnectionProfile) => {
+    const next = makePanel(events);
+    show(target);
+    return next;
   };
-  return { events, posted, webview, secrets, client, upsert, fire };
+  return { ...panel, events, secrets, client, upsert, stored, logger, show, reopen };
 }
 
 describe('connection wizard extraction characterization', () => {
@@ -116,6 +144,334 @@ describe('connection wizard extraction characterization', () => {
     } finally {
       deadline.mockRestore();
     }
+  });
+
+  it('reconciles the same profile reopened while its old session is signing out', async () => {
+    const h = setup();
+    const serverUrl = 'https://other.example.com';
+    let finishLogout!: () => void;
+    h.client.deleteSession.mockReturnValueOnce(new Promise<void>((resolve) => { finishLogout = resolve; }));
+    await h.fire({ type: 'save', payload: { ...form, serverUrl } });
+    expect(h.client.deleteSession).toHaveBeenCalledOnce();
+    expect(h.upsert).not.toHaveBeenCalled();
+
+    h.show({ ...profile });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(h.posted).toContainEqual(expect.objectContaining({ type: 'loadProfile', targetVersion: 1, payload: profile, saving: true }));
+    await h.fire({ type: 'save', payload: { ...profile, password: '' } });
+    expect(h.upsert).not.toHaveBeenCalled();
+
+    finishLogout();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    const saved = h.upsert.mock.calls[0]?.[0] as ConnectionProfile;
+    expect(saved).toMatchObject({ id: profile.id, serverUrl });
+    expect(h.secrets.setPassword).toHaveBeenCalledWith(profileSecretId(saved), form.password, credentialBinding(saved));
+    expect(h.secrets.getPassword).toHaveBeenLastCalledWith(profileSecretId(saved));
+    expect(h.posted.filter(({ type }) => type === 'loadProfile').at(-1)).toMatchObject({
+      targetVersion: 1, payload: saved, hasPassword: true, refreshAfterSave: true
+    });
+
+    await h.fire({ type: 'save', payload: { ...profile, password: '' } });
+    expect(h.upsert).toHaveBeenCalledTimes(1);
+    expect(h.posted.at(-1)).toMatchObject({ type: 'saveError', message: expect.stringContaining('Enter the password again') });
+
+    await h.fire({ type: 'save', payload: { ...profile, serverUrl, name: 'Updated', password: '' } });
+    expect(h.upsert).toHaveBeenCalledTimes(2);
+    const updated = h.upsert.mock.calls[1]?.[0] as ConnectionProfile;
+    expect(profileSecretId(updated)).toBe(profileSecretId(saved));
+    expect(allProfileSecretIds(updated)).toEqual([profileSecretId(saved), profile.id]);
+    expect(h.secrets.setPassword).toHaveBeenCalledOnce();
+  });
+
+  it('refuses a stale name-only save after closing and reopening a connection during a retarget', async () => {
+    const h = setup();
+    const serverUrl = 'https://other.example.com';
+    let finishLogout!: () => void;
+    h.client.deleteSession.mockReturnValueOnce(new Promise<void>((resolve) => { finishLogout = resolve; }));
+    await h.fire({ type: 'save', payload: { ...form, serverUrl } });
+    expect(h.client.deleteSession).toHaveBeenCalledOnce();
+    expect(h.upsert).not.toHaveBeenCalled();
+
+    h.close();
+    const reopened = h.reopen({ ...profile });
+    await reopened.fire({ type: 'ready' });
+    expect(reopened.posted).toContainEqual(expect.objectContaining({ type: 'loadProfile', payload: profile }));
+
+    finishLogout();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    const saved = h.stored.get(profile.id)!;
+    expect(saved.serverUrl).toBe(serverUrl);
+    const secretId = profileSecretId(saved);
+    expect(secretId).not.toBe(profile.id);
+    expect(h.secrets.setPassword).toHaveBeenCalledExactlyOnceWith(secretId, form.password, credentialBinding(saved));
+
+    await reopened.fire({ type: 'save', payload: { ...profile, name: 'Renamed', password: '' } });
+    expect(h.upsert).toHaveBeenCalledOnce();
+    expect(h.stored.get(profile.id)).toMatchObject({ serverUrl, retiredCredentialScopes: [''] });
+    expect(profileSecretId(h.stored.get(profile.id)!)).toBe(secretId);
+    expect(reopened.posted.filter(({ type }) => type === 'loadProfile').at(-1)).toMatchObject({
+      payload: saved, saving: false, saveError: expect.stringContaining('changed since the form was opened')
+    });
+    expect(h.secrets.deleteProxyApiKey).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the account changed', { ...profile, username: 'bob' }],
+    ['the credential scope changed', { ...profile, credentialScope: '11111111-1111-4111-8111-111111111111' }],
+    ['the retired scopes changed', { ...profile, retiredCredentialScopes: [''] }],
+    ['the profile was removed', undefined]
+  ])('refuses a stale save when %s', async (_change, saved) => {
+    const h = setup();
+    if (saved) h.stored.set(profile.id, saved);
+    else h.stored.delete(profile.id);
+
+    await h.fire({ type: 'save', payload: { ...profile, name: 'Renamed', password: '' } });
+
+    expect(h.upsert).not.toHaveBeenCalled();
+    expect(h.secrets.deleteProxyApiKey).not.toHaveBeenCalled();
+    const reload = h.posted.find(({ type }) => type === 'loadProfile');
+    expect(reload?.payload).toEqual(saved);
+    expect(reload?.saving).toBe(false);
+    expect(reload?.saveError).toEqual(expect.stringContaining(saved ? 'changed since the form was opened' : 'was removed'));
+  });
+
+  it('rechecks the stored profile after signing out and before clearing the old credential', async () => {
+    const h = setup();
+    let finishLogout!: () => void;
+    h.client.deleteSession.mockReturnValueOnce(new Promise<void>((resolve) => { finishLogout = resolve; }));
+    await h.fire({ type: 'save', payload: { ...form, serverUrl: 'https://other.example.com' } });
+    expect(h.client.deleteSession).toHaveBeenCalledOnce();
+
+    const saved = { ...profile, serverUrl: 'https://new.example.com' };
+    h.stored.set(profile.id, saved);
+    finishLogout();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    expect(h.upsert).not.toHaveBeenCalled();
+    expect(h.secrets.clearProfileSecretsForRetarget).not.toHaveBeenCalled();
+    expect(h.posted.find(({ type }) => type === 'loadProfile')).toMatchObject({ payload: saved, saving: false });
+  });
+
+  it('reloads and re-enables saving when a pending profile write fails after reopening the same profile', async () => {
+    const h = setup();
+    let failSave!: (error: Error) => void;
+    h.upsert.mockReturnValueOnce(new Promise<void>((_resolve, reject) => { failSave = reject; }));
+    await h.fire({ type: 'save', payload: form });
+    expect(h.upsert).toHaveBeenCalledOnce();
+
+    h.show({ ...profile });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(h.posted).toContainEqual(expect.objectContaining({ type: 'loadProfile', targetVersion: 1, saving: true }));
+
+    failSave(new Error('Profile store unavailable'));
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(h.posted.filter(({ type }) => type === 'loadProfile').at(-1)).toMatchObject({
+      targetVersion: 1, payload: profile, saving: false, saveError: expect.stringContaining('Profile store unavailable')
+    });
+    expect(h.secrets.setPassword).not.toHaveBeenCalled();
+  });
+
+  it('reloads after an interrupted confirmation even if the stored password cannot be read', async () => {
+    const h = setup();
+    let confirmAddress!: (answer: string) => void;
+    vi.mocked(vscode.window.showWarningMessage).mockReturnValueOnce(new Promise<string>((resolve) => { confirmAddress = resolve; }) as never);
+    await h.fire({ type: 'save', payload: { ...form, serverUrl: 'http://other.example.com' } });
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledOnce();
+
+    h.show({ ...profile });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(h.posted).toContainEqual(expect.objectContaining({ type: 'loadProfile', targetVersion: 1, saving: true }));
+
+    h.secrets.getPassword.mockRejectedValueOnce(new Error('Password store unavailable'));
+    confirmAddress('Continue anyway');
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(h.posted.filter(({ type }) => type === 'loadProfile').at(-1)).toMatchObject({
+      targetVersion: 1, payload: profile, saving: false, saveError: expect.stringContaining('connection form changed')
+    });
+    expect(h.upsert).not.toHaveBeenCalled();
+  });
+
+  it('finishes saving the profile and password after the reopened panel closes', async () => {
+    const h = setup();
+    const serverUrl = 'https://other.example.com';
+    let finishLogout!: () => void;
+    h.client.deleteSession.mockReturnValueOnce(new Promise<void>((resolve) => { finishLogout = resolve; }));
+    await h.fire({ type: 'save', payload: { ...form, serverUrl } });
+    expect(h.client.deleteSession).toHaveBeenCalledOnce();
+
+    h.show({ ...profile });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    h.close();
+    h.webview.postMessage.mockClear();
+    finishLogout();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    const saved = h.stored.get(profile.id)!;
+    expect(saved.serverUrl).toBe(serverUrl);
+    expect(h.secrets.setPassword).toHaveBeenCalledExactlyOnceWith(profileSecretId(saved), form.password, credentialBinding(saved));
+    expect(h.webview.postMessage).not.toHaveBeenCalled();
+    expect(h.logger.warn).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['Add Connection', undefined],
+    ['editing another connection', secondProfile]
+  ])('finishes saving a new address and password while the wizard is on %s', async (_action, nextProfile) => {
+    const h = setup();
+    let finishLogout!: () => void;
+    h.client.deleteSession.mockImplementationOnce(() => new Promise<void>((resolve) => { finishLogout = resolve; }));
+    await h.fire({ type: 'save', payload: { ...form, serverUrl: 'https://other.example.com' } });
+    expect(h.client.deleteSession).toHaveBeenCalled();
+    expect(h.upsert).not.toHaveBeenCalled();
+
+    h.show(nextProfile, { afterSave: { source: 'draft' } });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    const messageCount = h.posted.length;
+    finishLogout();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    const saved = h.upsert.mock.calls[0]?.[0] as ConnectionProfile;
+    expect(saved).toMatchObject({ id: profile.id, serverUrl: 'https://other.example.com' });
+    expect(h.secrets.setPassword).toHaveBeenCalledExactlyOnceWith(profileSecretId(saved), form.password, credentialBinding(saved));
+    expect(h.client.clearAuthPause).toHaveBeenCalledExactlyOnceWith(saved.id);
+    expect(h.client.invalidateProfileCache).toHaveBeenCalledExactlyOnceWith(saved.id);
+    expect(h.posted).toHaveLength(messageCount);
+    expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
+
+    const nextForm = nextProfile ?? { ...form, name: 'New Connection', serverUrl: 'https://new.example.com' };
+    await h.fire({ type: 'save', payload: { ...nextForm, password: form.password } });
+    expect(h.upsert).toHaveBeenCalledTimes(2);
+    const savedNext = h.upsert.mock.calls[1]?.[0] as ConnectionProfile;
+    expect(savedNext.name).toBe(nextForm.name);
+    expect(vscode.commands.executeCommand).toHaveBeenCalledExactlyOnceWith(
+      'filemakerDataApiTools.createFmWebApp', { source: 'draft', changeSource: true }
+    );
+    if (nextProfile) {
+      expect(savedNext.id).toBe(nextProfile.id);
+    } else {
+      expect(savedNext.id).not.toBe(profile.id);
+    }
+  });
+
+  it.each(['direct', 'proxy'] as const)('stores a new %s connection credential after opening an existing connection during Add', async (authMode) => {
+    const h = setup();
+    h.show();
+    let finishSave!: () => void;
+    h.upsert.mockReturnValueOnce(new Promise<void>((resolve) => { finishSave = resolve; }));
+    const payload = { ...form, authMode, proxyEndpoint: 'https://proxy.example.com', proxyApiKey: ' typed proxy key ' };
+
+    await h.fire({ type: 'save', payload });
+    expect(h.upsert).toHaveBeenCalledOnce();
+    const saved = h.upsert.mock.calls[0]?.[0] as ConnectionProfile;
+    expect(saved.id).not.toBe(profile.id);
+
+    h.show(secondProfile);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(h.posted).toContainEqual(expect.objectContaining({ type: 'loadProfile', payload: secondProfile }));
+    const messageCount = h.posted.length;
+    finishSave();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    if (authMode === 'direct') {
+      expect(h.secrets.setPassword).toHaveBeenCalledExactlyOnceWith(profileSecretId(saved), payload.password, credentialBinding(saved));
+      expect(h.secrets.setProxyApiKey).not.toHaveBeenCalled();
+    } else {
+      expect(h.secrets.setProxyApiKey).toHaveBeenCalledExactlyOnceWith(profileSecretId(saved), payload.proxyApiKey, credentialBinding(saved));
+      expect(h.secrets.setPassword).not.toHaveBeenCalled();
+    }
+    expect(h.client.clearAuthPause).toHaveBeenCalledExactlyOnceWith(saved.id);
+    expect(h.client.invalidateProfileCache).toHaveBeenCalledExactlyOnceWith(saved.id);
+    expect(h.posted).toHaveLength(messageCount);
+  });
+
+  it.each(['profile', 'credential', 'credential failure', 'reply'])(
+    'leaves the new continuation in place when a password-only save is waiting on its %s',
+    async (pending) => {
+      const h = setup();
+      let finishSave!: () => void;
+      let failSave!: (error: Error) => void;
+      const saving = new Promise<void>((resolve, reject) => { finishSave = resolve; failSave = reject; });
+      if (pending === 'profile') h.upsert.mockReturnValueOnce(saving);
+      if (pending.startsWith('credential')) h.secrets.setPassword.mockReturnValueOnce(saving);
+      if (pending === 'reply') {
+        h.webview.postMessage.mockImplementationOnce(async (message) => {
+          h.posted.push(message);
+          await saving;
+          return true;
+        });
+      }
+
+      await h.fire({ type: 'save', payload: form });
+      h.show(secondProfile, { afterSave: { source: 'filemaker' } });
+      if (pending === 'credential failure') failSave(new Error('Password store unavailable'));
+      else finishSave();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(h.posted.filter((message) => message.type === 'saveSuccess')).toHaveLength(pending === 'reply' ? 1 : 0);
+      expect(h.posted).not.toContainEqual(expect.objectContaining({ type: 'saveError' }));
+      expect(h.secrets.setPassword).toHaveBeenCalledExactlyOnceWith(profileSecretId(profile), form.password, credentialBinding(profile));
+      if (pending === 'credential failure') {
+        expect(vscode.window.showErrorMessage).toHaveBeenCalledExactlyOnceWith(
+          'The connection Production was saved, but its password could not be stored. Open it and enter the password again.'
+        );
+      } else {
+        expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
+      }
+      expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
+      expect(vscode.window.showInformationMessage).not.toHaveBeenCalled();
+
+      await h.fire({ type: 'save', payload: { ...secondProfile, password: form.password } });
+      expect(vscode.commands.executeCommand).toHaveBeenCalledExactlyOnceWith(
+        'filemakerDataApiTools.createFmWebApp', { source: 'filemaker', changeSource: true }
+      );
+    }
+  );
+
+  it('reports a profile write failure in a notification after opening another connection', async () => {
+    const h = setup();
+    let failSave!: (error: Error) => void;
+    h.upsert.mockReturnValueOnce(new Promise<void>((_resolve, reject) => { failSave = reject; }));
+    await h.fire({ type: 'save', payload: form });
+    expect(h.upsert).toHaveBeenCalledOnce();
+
+    h.show(secondProfile);
+    failSave(new Error('Profile store unavailable'));
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    expect(vscode.window.showErrorMessage).toHaveBeenCalledExactlyOnceWith(
+      'Could not finish saving the connection Production. Check the connection list before trying again.'
+    );
+    expect(h.posted).not.toContainEqual(expect.objectContaining({ type: 'saveError' }));
+  });
+
+  it('retries a new profile save with the same id when storing its password fails', async () => {
+    const h = setup();
+    h.show();
+    h.secrets.setPassword.mockRejectedValueOnce(new Error('Password store unavailable'));
+    await h.fire({ type: 'save', payload: form });
+    expect(h.posted).toContainEqual(expect.objectContaining({ type: 'saveError' }));
+    const firstSave = h.upsert.mock.calls[0]?.[0] as ConnectionProfile;
+    expect(firstSave.id).not.toBe(profile.id);
+
+    await h.fire({ type: 'save', payload: form });
+    expect(h.upsert).toHaveBeenCalledTimes(2);
+    expect(h.upsert).toHaveBeenNthCalledWith(2, expect.objectContaining({ id: firstSave.id }));
+    expect(h.posted).toContainEqual(expect.objectContaining({ type: 'saveSuccess' }));
+  });
+
+  it.each(['Continue anyway', undefined])('stops a save confirming its address when the wizard switches profiles (%s)', async (answer) => {
+    const h = setup();
+    let confirmAddress!: (answer: string | undefined) => void;
+    const confirmation = new Promise<string | undefined>((resolve) => { confirmAddress = resolve; });
+    vi.mocked(vscode.window.showWarningMessage).mockReturnValueOnce(confirmation as never);
+    await h.fire({ type: 'save', payload: { ...form, serverUrl: 'http://other.example.com' } });
+    expect(vscode.window.showWarningMessage).toHaveBeenCalled();
+
+    h.show(secondProfile);
+    confirmAddress(answer);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(expect.stringContaining(profile.name));
+    expect(h.posted).not.toContainEqual(expect.objectContaining({ type: 'saveError' }));
+    expect(h.upsert).not.toHaveBeenCalled();
+    expect(h.client.deleteSession).not.toHaveBeenCalled();
   });
 
   it('keeps the Test Connection ladder, replies and throwaway cleanup in order', async () => {

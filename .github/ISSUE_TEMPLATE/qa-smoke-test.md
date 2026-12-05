@@ -7,6 +7,7 @@ assignees: []
 ---
 
 > Run the checks in [extension/docs/QA/SMOKE_TEST.md](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/QA/SMOKE_TEST.md). Tick boxes here as you go.
+> If you only ran the script or **FileMaker: Test My Server**, fill in the environment and result below and leave the manual checkboxes blank.
 >
 > Replace the placeholders in the title with the version, your initials and the date (e.g. `v1.4.0 QA: smoke test — AD 2026-10-20`).
 
@@ -16,7 +17,9 @@ assignees: []
 - VS Code version: _e.g. 1.96.2_
 - Operating system: _e.g. macOS 15 / Windows 11 / Ubuntu 24.04_
 - Installation method: _Marketplace / VSIX_
-- Server: _real FileMaker Server (version) / mock Data API_
+- Server: _self-hosted FileMaker Server / FileMaker Cloud / mock Data API_
+- FileMaker Server version: _installed version, or not recorded_
+- `real:check` result: _N of M checks passed, or not run_
 - Test account has `fmrest` privilege: _Yes / No_
 
 ## Release-blocking checks
@@ -48,6 +51,8 @@ assignees: []
 - [ ] **22** Uninstall
 
 ## Result
+
+_Paste the script's pass/fail line or summarize the VS Code test result here._
 
 - [ ] **PASS**: all release-blocking checks green
 - [ ] **FAIL**: at least one release-blocking check red (open follow-up issues and link them below)
