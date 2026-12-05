@@ -560,6 +560,8 @@ ${fmLayoutName
 - The post-submission script the app names (if any) runs once per accepted submission, on the
   record just created, through the account above. It is the ONE approved script - no request
   can name a different one - and a failure is a note on a saved record, never a lost answer.
+  The script receives the submission's receipt (the same \`fm-...\` value the response returned,
+  the record's id behind it) as its script parameter.
 - A file field carries its own bounds (largest size, allowed types) and they are enforced on the
   server: a file that does not fit is refused before anything is stored. Uploaded files go to
   their FileMaker container field through the deployment's own account, after the record is

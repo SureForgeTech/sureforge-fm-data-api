@@ -56,6 +56,8 @@ PR title prefix matches the highest-tier label added:
 
 ### [FIX]
 
+- Apps saved by the release before this one keep opening. A step of the version 7 upgrade left them at the old version, and the editor and the portal both refused them with no way back.
+
 - The staff list says when the submissions are too large to list, instead of calling them unavailable.
 
 - The CSV export says "too large to transfer at once" when it is, instead of one message covering two different causes.
