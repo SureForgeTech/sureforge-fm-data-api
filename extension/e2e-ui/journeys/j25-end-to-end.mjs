@@ -135,7 +135,7 @@ export async function run(ctx) {
       `the app that travelled does not carry the inputs this journey posts (fields: ${carried.fields.map((field) => field.id).join(', ')})`);
     // And it maps them to the hosted fields, not merely to four inputs: the ids the product
     // generates are always field-1..field-n, so only the names can prove the mapping.
-    assert(carried.fields.map((field) => String(field.fmFieldName).trim()).join(',') === BENCHMARK_FIELDS.join(','),
+    assert(carried.fields.map((field) => String(field.fmFieldName)).join(',') === BENCHMARK_FIELDS.join(','),
       `the app that travelled is not the mapped form (it maps: ${carried.fields.map((field) => field.fmFieldName).join(', ')})`);
     cleanups.push(() => fs.rmSync(host, { recursive: true, force: true }));
     s.choice('host: the app and the contract copied out');
