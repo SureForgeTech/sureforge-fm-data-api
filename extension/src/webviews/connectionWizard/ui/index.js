@@ -36,6 +36,9 @@ document.addEventListener('DOMContentLoaded', () => {
   let pendingConfirmedSave = false;
   let populatingForm = false;
   let formEdited = false;
+  let formStale = false;
+  let loadedTargetVersion;
+  const reopenMessage = 'This connection was saved while you were editing it. Reopen the connection before saving again.';
   let savedPasswordIdentity;
   function passwordIdentity() {
     const origin = (value) => { try { return new URL(value).origin; } catch { return value; } };
@@ -98,6 +101,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Save
   saveBtn.addEventListener('click', () => {
+    if (formStale) {
+      showStatus('error', reopenMessage);
+      return;
+    }
     const data = collectFormData();
     if (!data) {
       return;
@@ -239,6 +246,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
       case 'loadProfile':
         if (message.onlyIfPristine && formEdited) break;
+        saveBtn.disabled = message.saving === true;
+        saveBtn.textContent = saveBtn.disabled ? 'Saving...' : 'Save Profile';
+        if (message.refreshAfterSave && loadedTargetVersion === message.targetVersion && formEdited) {
+          formStale = true;
+          showStatus('error', message.saveError ? `${message.saveError} ${reopenMessage}` : reopenMessage);
+          break;
+        }
+        loadedTargetVersion = message.targetVersion;
+        formStale = false;
         formEdited = false;
         clearTemplateState();
         pendingTest = undefined;
@@ -256,6 +272,7 @@ document.addEventListener('DOMContentLoaded', () => {
         populateForm(message.payload ?? {});
         savedPasswordIdentity = message.hasPassword ? passwordIdentity() : undefined;
         document.getElementById('password').placeholder = message.hasPassword ? '••••••• (saved)' : '';
+        if (message.saveError) showStatus('error', message.saveError);
         break;
 
       case 'loadTemplate':

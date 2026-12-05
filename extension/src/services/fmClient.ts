@@ -962,7 +962,7 @@ export class FMClient {
       });
       return result;
     } catch (error) {
-      if (context.operation !== 'deleteSession') {
+      if (context.operation !== 'deleteSession' && trace.requestStarted !== false) {
         const health = this.healthAfterFailure(error);
         if (health) {
           this.setHealth(context.profileId, health);

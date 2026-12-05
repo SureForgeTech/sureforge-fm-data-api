@@ -141,6 +141,22 @@ describe('saving a container file', () => {
     expect(http.request).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['a proxy connection', { ...profile, authMode: 'proxy' } as ConnectionProfile, LINK, 'CONTAINER_DOWNLOAD_PROXY'],
+    ['an invalid link', profile, '', 'CONTAINER_LINK_NOT_DOWNLOADABLE']
+  ])('keeps the last connection health when refusing %s and records the failure', async (_label, downloadProfile, link, code) => {
+    const { client, http, record } = await harness();
+    http.request.mockRejectedValueOnce(new AxiosError('Connection refused', 'ECONNREFUSED'));
+    await expect(client.downloadContainer(profile, LINK)).rejects.toMatchObject({ kind: 'network' });
+    const health = client.getHealth(profile.id);
+    expect(health).toMatchObject({ state: 'unreachable' });
+
+    await expect(client.downloadContainer(downloadProfile, link)).rejects.toMatchObject({ code });
+    expect(client.getHealth(profile.id)).toBe(health);
+    expect(http.request).toHaveBeenCalledOnce();
+    expect(record).toHaveBeenLastCalledWith(expect.objectContaining({ operation: 'downloadContainer', success: false }));
+  });
+
   it.each([401, 404])(
     'reports a link that is no longer valid (HTTP %s) as one to re-read',
     async (status) => {

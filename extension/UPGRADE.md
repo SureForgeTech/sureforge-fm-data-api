@@ -2,6 +2,14 @@
 
 What to do, and what will look different, when you move from one version to the next. Each section lists only changes you can notice. For everything else, see the [Changelog](./CHANGELOG.md).
 
+## Upgrading a published portal (Unreleased)
+
+Regenerate your portal with **Prepare for publishing** and redeploy it to get runtime template version 25. Regeneration keeps your lockfile. Run the data export step before publishing or publishing will stop and ask you to export.
+
+- Use an HTTPS Data API address. A published portal accepts plain `http://` only if the address is on the same computer or you set `FMWEB_ALLOW_INSECURE_DATA_API=1`.
+- Each form accepts up to 60 submissions per minute by default. Set `FMWEB_INTAKE_MAX_PER_MINUTE` to change the limit. Submit the form within 10 minutes of uploading a file.
+- Published portals have a neutral home page and no sample forms. Staff pages send `X-Frame-Options: DENY`, so open them directly instead of embedding them in another page.
+
 ## Upgrading from 1.11.0 to 1.11.1
 
 Your connections, saved queries, settings and forms carry over. No command or setting was added, removed or renamed.
@@ -41,7 +49,7 @@ If you edited a listed file, copy your edits somewhere safe before you confirm, 
 
 - **Nothing, for most users.** You do not need to change any setting or connection.
 - **Back up your web forms before upgrading.** Copy the `.fmweb` folder of each project that has a web form. A form saved with 1.11.0 is stored in a newer format that 1.10.1 cannot open (see below).
-- **Before you publish,** read the limits in [Build a web form and publish it](./docs/USER_GUIDE.md#build-a-web-form-and-publish-it). FileMaker Cloud with Claris ID sign-in is not supported. Publishing has been tested by an automated test against a stand-in FileMaker server, not against a real server or hosting provider; real hosting setups vary.
+- **Before you publish,** try your form with test data. On 2026-12-05, a generated portal running on the maintainer's computer saved a contact on a real FileMaker Server. We have not tested publishing to a public web host. [What was tested and what to check before publishing](./docs/USER_GUIDE.md#build-a-web-form-and-publish-it)
 
 ### Roll back to 1.10.1
 
@@ -224,7 +232,7 @@ The wizard clears the trusted fingerprint when you change the server address, ex
 
 **FileMaker: Diagnose Connection** checks a saved server or an address you type without saving it, signing in or changing trust. It checks the network, certificate and Data API, explains likely fixes, and shows the full fingerprint. **Copy Connection Diagnosis for Bug Report** offers to hide the server address, port and revealing certificate details. Network probes are direct; the Data API check uses the connection's settings. For proxy profiles this checks the FileMaker server, not the middleware's sign-in. Both commands need offline mode off. No new setting is needed.
 
-One real server was exercised on **2026-10-21**, but its FileMaker Server version was not recorded. Its no-match find returned HTTP 200, code 401 and empty data. Other versions may answer differently; any status with code 401 is still treated as no matches. No version has a completed recorded smoke test. See [Compatibility](./docs/COMPATIBILITY.md).
+One real server was exercised on **2026-10-21**, but its FileMaker Server version was not recorded. Its no-match find returned HTTP 200, code 401 and empty data. Other versions may answer differently. Any status with code 401 is still treated as no matches. [Current compatibility results](./docs/COMPATIBILITY.md)
 
 ### 7. Jobs and the Command Palette
 

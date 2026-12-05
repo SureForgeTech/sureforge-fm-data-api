@@ -19,6 +19,9 @@ export class ConnectionWizardPanel {
   private static currentPanel: ConnectionWizardPanel | undefined;
 
   private editingProfile: ConnectionProfile | undefined;
+  private targetVersion = 0;
+  private disposed = false;
+  private readonly savingProfileIds = new Set<string>();
   /** Origins that came from the workspace's profile template, not from the user. */
   private templateOrigins = new Set<string>();
   /**
@@ -47,6 +50,7 @@ export class ConnectionWizardPanel {
       this.dispatch(() => sendInit(this.host), 'init');
     });
     this.panel.onDidDispose(() => {
+      this.disposed = true;
       trustListener.dispose();
       ConnectionWizardPanel.currentPanel = undefined;
     });
@@ -69,6 +73,7 @@ export class ConnectionWizardPanel {
     const current = ConnectionWizardPanel.currentPanel;
     if (current) {
       const reopeningAdd = !current.editingProfile && !editingProfile;
+      if (!reopeningAdd) current.targetVersion += 1;
       current.editingProfile = editingProfile;
       current.options.afterSave = options.afterSave;
       current.panel.title = title;
@@ -120,6 +125,9 @@ export class ConnectionWizardPanel {
       logger: typeof host.logger;
       options: typeof host.options;
       editingProfile: typeof host.editingProfile;
+      targetVersion: typeof host.targetVersion;
+      disposed: typeof host.disposed;
+      savingProfileIds: typeof host.savingProfileIds;
       templateOrigins: typeof host.templateOrigins;
       certificateTarget: typeof host.certificateTarget;
       certState: typeof host.certState;

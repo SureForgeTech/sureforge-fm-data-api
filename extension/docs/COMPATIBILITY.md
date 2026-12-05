@@ -6,26 +6,63 @@ This extension talks to FileMaker through the FileMaker Data API. A server is co
 
 One real FileMaker server was exercised on **2026-10-21**, but its FileMaker Server version was **not recorded**. The recorded checks included a no-match find (HTTP 200, FileMaker code 401, empty data), text and field behavior, and Diagnose Connection with a valid Let's Encrypt certificate and TLS 1.2. These findings apply to that server only; they do not complete a smoke test for any named version. The Data API engine name and API path do not identify the installed FileMaker Server release. Ask the administrator for the version before recording a version-specific result.
 
-FileMaker Server **19, 20, 21 and 22** all still need a completed smoke test with the installed version recorded. FileMaker Cloud is untested, and **Claris ID sign-in is not supported**. The mock and automated tests do not prove compatibility with a real server version. See the [recorded findings and remaining checks](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/docs/FILEMAKER_FAILURE_MODES.md).
+### Real-server run on 2026-12-05
+
+The maintainer tested one self-hosted FileMaker Server over HTTPS with a publicly trusted certificate and a full-access account. The **Contacts** test database had 39 records, the **Contact List** and **Contact Details** layouts, value lists, portals and a container field. The FileMaker Server version is still not recorded because the server's `productInfo` answer carries no version.
+
+- **Extension client.** This run went directly to the maintainer's own test server. The script (`npm run real:check -w extension`) read the password from the system keychain and printed no record values. The morning script passed 26 of 26 checks. The script gained checks later that day and passed 28 of 28 against the same server. The current script has 28 checks with `FM_WRITE=1` and 22 in read-only mode with a suitable test layout and the wrong-password probe enabled.
+  - The checks covered product info before signing in, a readable wrong-password error, sign-in, listing layouts and scripts, layout details, paged reads and reading one record. Finds covered matches, sorted matches, no matches (an empty list) and an omit-only search. An unknown layout gave a readable error. Reconnecting issued a new token and closed the earlier session, an expired session was renewed, and signing out closed the session on the server. The script created an ordinary record, read it back, edited it with its modification ID, checked that a stale edit was refused, found the record by exact text and deleted it.
+- **Published portal, 26 of 26 HTTP checks passed.** The extension generated the portal from **Contact Details**, using **First Name**, **Last Name**, **Company**, **Job Title** and **Website**, with drop-down options from the FileMaker value lists. The maintainer built it with `next build`, ran `next start` on their own computer with access limited to that computer, and looked at the pages in a browser. The form loaded without showing the layout name, the home page was neutral, and sample forms were unavailable. The list showed only the allowed fields and split 39 records over two pages with different records. Search narrowed the list and returned an empty list for no matches. A record page loaded, a missing record showed “not found”, and an odd record ID was refused.
+- **Portal submissions and staff access.** A contact submitted through the form was saved in FileMaker and appeared in the list straight away. Resending the same submission created only one contact. The portal politely refused a value outside the drop-down list, a submission from another site and an unknown field. The staff page denied framing, hid field names before sign-in, refused a wrong password and required sign-in for the list. The new contact appeared in the list after sign-in.
+
+The December run did not cover a public web host, container uploads, proxy connection mode, scripts with parameters, or manual checks of the VS Code screens against the server. [FileMaker responses observed during the run](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/docs/FILEMAKER_FAILURE_MODES.md#real-server-observations-2026-12-05)
 
 ## Server Matrix
 
 | Platform | Data API path | Status | Notes |
 | --- | --- | --- | --- |
-| FileMaker Server 19.x | `/fmi/data` | Expected to work, not tested | Expected to work, not tested. |
-| FileMaker Server 20.x | `/fmi/data` | Expected to work, not tested | Expected to work, not tested. |
-| FileMaker Server 21.x | `/fmi/data` | Targeted | Targeted. The Data API documentation for 21.x is the reference the extension and its mock are built from. No completed smoke test with version 21.x recorded. The October 21 real-server exercise did not record a server version. |
-| FileMaker Server 22.x | `/fmi/data` | Expected to work, not tested | No completed smoke test with version 22.x recorded. Earlier certificate inspection alone does not establish Data API compatibility. |
-| FileMaker Cloud | `/fmi/data` | Untested | Unverified. The extension has no Claris ID login; whether a Cloud tenant accepts an account name and password on the Data API is not confirmed (ask Claris or your administrator). Validate authentication and network policy before relying on it. |
-| Custom proxy in front of FileMaker Server | Proxy-defined, upstream usually `/fmi/data` | Expected to work, not tested | Expected to work when the proxy keeps Data API semantics; not tested. |
+| FileMaker Server 19.x | `/fmi/data` | Expected to work | No run with this version recorded. |
+| FileMaker Server 20.x | `/fmi/data` | Expected to work | No run with this version recorded. |
+| FileMaker Server 21.x | `/fmi/data` | Primary target | No run with this version recorded. The extension and its mock use the 21.x Data API documentation as a reference. |
+| FileMaker Server 22.x | `/fmi/data` | Expected to work | No run with this version recorded. The earlier check looked at a certificate only. |
+| FileMaker Cloud | `/fmi/data` | Untested | Claris ID sign-in is unsupported. Ask Claris or your administrator which sign-in options your tenant accepts. |
+| Custom proxy in front of FileMaker Server | Proxy-defined, upstream usually `/fmi/data` | Expected to work, not tested | The proxy needs to preserve Data API behavior. |
 
 No supported version is currently documented as known-broken. If you find a version-specific failure, open a bug report with the FileMaker Server version, operating system, deployment type, and Output panel logs.
+
+## Help us test on your server
+
+We've tested on one server. FileMaker Server versions and setups differ, and ten minutes from you helps everyone. A run with the installed version recorded would help us cover FileMaker Server 19, 20, 21 and 22.
+
+1. Use a test database with disposable data and an account with the `fmrest` extended privilege. Keep production data out of the test. The layout needs at least one record, and the text field chosen by `FM_TEXT_FIELD` (the first text field by default) needs a value in at least one record. An empty layout can cause the “find with matches” check to fail because there is no data to find. If the layout has records but the chosen field is empty in all of them, the report marks this check as skipped. Set `FM_TEXT_FIELD` to a field with a value and run the check again.
+2. In a clone of this repository, run `npm ci` at the root. On macOS, set `FM_KEYCHAIN_SERVICE` to the name of a generic password for `FM_ACCOUNT` and leave `FM_PASSWORD` unset. Otherwise, use the prompt for your shell to keep the password out of shell history.
+
+   ```bash
+   read -s FM_PASSWORD; export FM_PASSWORD
+   FM_SERVER=https://your.server FM_DATABASE=YourTest FM_ACCOUNT=tester npm run real:check -w extension
+   ```
+
+   On Windows, run the following in PowerShell. `Read-Host -MaskInput` needs PowerShell 7.1 or newer.
+
+   ```powershell
+   $env:FM_PASSWORD = Read-Host -MaskInput "Password"
+   $env:FM_SERVER = "https://your-server"
+   $env:FM_DATABASE = "YourTest"
+   $env:FM_ACCOUNT = "tester"
+   npm run real:check -w extension
+   ```
+
+   Use `npm run real:check` if you run from `extension/`. The script is read-only by default. Set `FM_WRITE=1` to also create, edit and delete one marked record. Choose the test layout and text field with `FM_LAYOUT` and `FM_TEXT_FIELD` if the defaults do not suit your database. Set `FM_HIDE_SERVER=1` to hide the server address in the report. If your password is refused, the script stops after the first failed sign-in. If it works, the script tries one wrong password, which can count toward an account lockout. Set `FM_SKIP_BAD_PASSWORD=1` to skip that second attempt.
+
+   Without a clone, select your test connection in VS Code, run **FileMaker: Test My Server** and choose **Run read-only test**. It uses a temporary sign-in, checks layout details, reads at most one record, tries a find with no matches, signs out and checks that the old session is refused on direct connections. You can opt into one scratch-record write test or a script run with separate confirmation. Skip the script prompt for a read-only run. Choose **Copy report with server address hidden** and review layout and field names before sharing.
+3. Share the FileMaker Server version (ask your administrator if needed), operating system, whether you use a self-hosted server or Cloud, the pass/fail line or VS Code test result, and anything that surprised you. The reports omit record values, passwords and tokens. [Open a QA smoke test issue](https://github.com/SureForgeTech/sureforge-fm-data-api/issues/new/choose)
 
 ## Feature Notes
 
 | Feature | Compatibility note |
 | --- | --- |
-| Direct Data API sessions | Requires HTTPS reachability and an account with `fmrest`. The default API base path is `/fmi/data`. |
+| Direct Data API sessions | Requires HTTPS reachability and an account with `fmrest`. The default API base path is `/fmi/data`. The December run checked sign-in, session replacement, renewal and sign-out. |
+| Create, edit and delete an ordinary record | Passed in the December direct-client run, including refusal of a stale edit. |
 | Container fields | Container metadata and URLs are supported. Record Editor and Record Viewer open links only on the selected connection's own server. Reachability still depends on networking and certificates. |
 | Create Record portal rows | 1.9.0 can create new related rows with the parent on direct connections. Existing related rows are not edited; proxy connections do not support it. Mock-tested only; real-server compatibility is unverified. |
 | Value lists | Value list discovery depends on FileMaker layout metadata returned by the Data API. Layout-specific or privilege-filtered value lists may differ by account. |
@@ -44,7 +81,7 @@ The extension runs on macOS, Windows and Linux desktops (VS Code 1.96 or newer).
 | Linux (x64) | The same, on `ubuntu-latest` (the required `build-test` check also runs there). | Not tested: other distributions, Linux on ARM, `XDG_RUNTIME_DIR` setups other than the runner's. |
 | macOS | Not in CI. It is the platform the extension is developed on, so the tests are run there by hand; the Unix-socket tests also run on Linux in CI. | Intel and Apple silicon are both expected to work. |
 
-The first-run VS Code smoke journey now runs in GitHub CI on Linux against the mock (test the connection, save the profile, connect, run the first query). The wider UI journeys also have a Linux CI job. No automated run proves compatibility with a real FileMaker Server; the tests use the mock Data API.
+The first-run VS Code smoke journey runs in GitHub CI on Linux against the mock (test the connection, save the profile, connect, run the first query). The wider UI journeys also have a Linux CI job against the mock. The December script and portal checks used the real server described above.
 
 Known platform limits:
 

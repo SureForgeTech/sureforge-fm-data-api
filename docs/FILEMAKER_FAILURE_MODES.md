@@ -7,6 +7,22 @@ Scope: the Data API client (`extension/src/services/fmClient.ts` and its helpers
 (`normalizeError`, `errorUx`), the connection wizard, the Explorer, the record editor, the script
 runner, batch jobs, the AI tools, and proxy mode. The 2026-10-21 follow-up adds NUL write protection and duplicate-field type generation fixes, based on the real-server observations below.
 
+## Real-server observations, 2026-12-05
+
+The maintainer ran the extension's direct client against one self-hosted FileMaker Server. The server's `productInfo` answer carries no version, so the FileMaker Server version is still not recorded. [Client and portal test results](../extension/docs/COMPATIBILITY.md#real-server-run-on-2026-12-05)
+
+| Check | HTTP | FileMaker code | What the server returned |
+| --- | --- | --- | --- |
+| Wrong password | 401 | 212 | Sign-in refused. |
+| Find with no matches | 200 | 401 | Empty data, as on 2026-10-21. |
+| Empty find | — | 400 | The server refused the empty criteria. |
+| Unknown layout | 500 | 105 | The layout could not be found. |
+| Unknown record ID | 500 | 101 | The record could not be found. |
+| Get records with `_offset` past the last record | 500 | 101 | The mock defaults to HTTP 404, code 401 for this request. |
+| Edit with a stale `modId` | 500 | 306 | The edit was refused. |
+| Closed or invalid session token | 401 | 952 | The token was refused. |
+| Layout metadata for ordinary text fields | — | — | Every ordinary text field reported `maxCharacters: 0`. The `displayType` values seen were `editText`, `popupList` and `popupMenu`. |
+
 ## Real-server observations, 2026-10-21
 
 Each row below is **verified on a real server (FileMaker Data API Engine, 2026-10-21)**: the owner's demo server with a Let's Encrypt certificate, database **Contacts**, layouts **Contact List** and **Contact Details**, exercised with the extension's real client. No server version was supplied. These facts apply to that server; older/other versions may use another HTTP status. Status/code pairs below are exact where supplied; successful operations without a supplied status/code are identified explicitly.

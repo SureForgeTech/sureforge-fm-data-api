@@ -14,7 +14,11 @@ export async function sendInit(ctx: WizardContext): Promise<void> {
   });
 }
 
-export async function sendLoadProfile(ctx: WizardContext, onlyIfPristine = false): Promise<void> {
+export async function sendLoadProfile(ctx: WizardContext, options: {
+  onlyIfPristine?: boolean;
+  refreshAfterSave?: boolean;
+  saveError?: string;
+} = {}): Promise<void> {
   ctx.templateOrigins.clear();
   ctx.certificateTarget = ctx.editingProfile ? certificateAddress(ctx.editingProfile) : undefined;
   ctx.certState = ctx.editingProfile
@@ -30,17 +34,31 @@ export async function sendLoadProfile(ctx: WizardContext, onlyIfPristine = false
     : { legacy: false };
   const profile = ctx.editingProfile;
   if (profile) {
-    const hasPassword = Boolean(await ctx.secretStore.getPassword(profileSecretId(profile)));
-    if (profile !== ctx.editingProfile) return;
+    const targetVersion = ctx.targetVersion;
+    const hasPassword = Boolean(await ctx.secretStore.getPassword(profileSecretId(profile)).catch((error: unknown) => {
+      // The form still needs the save result when credential storage is unavailable.
+      if (!options.saveError && !options.refreshAfterSave) throw error;
+      return undefined;
+    }));
+    if (ctx.disposed || targetVersion !== ctx.targetVersion || profile !== ctx.editingProfile) return;
     await ctx.panel.webview.postMessage({
       type: 'loadProfile',
+      targetVersion,
       payload: profile,
-      hasPassword
+      hasPassword,
+      saving: ctx.savingProfileIds.has(profile.id),
+      ...(options.refreshAfterSave ? { refreshAfterSave: true } : {}),
+      ...(options.saveError ? { saveError: options.saveError } : {})
     });
+    if (ctx.disposed || targetVersion !== ctx.targetVersion || profile !== ctx.editingProfile) return;
     await sendCertificateState(ctx);
     return;
   }
-  await ctx.panel.webview.postMessage({ type: 'loadProfile', ...(onlyIfPristine ? { onlyIfPristine } : {}) });
+  await ctx.panel.webview.postMessage({
+    type: 'loadProfile',
+    ...(options.onlyIfPristine ? { onlyIfPristine: true } : {}),
+    ...(options.saveError ? { saving: false, saveError: options.saveError } : {})
+  });
   await sendCertificateState(ctx);
 
   const result = await loadConnectionProfileTemplate();

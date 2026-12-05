@@ -86,6 +86,7 @@ async function setup(options: { editing?: typeof saved; knownProfiles?: Array<Re
   const profileStore = {
     upsertProfile,
     getProfile,
+    listProfilesSync: () => options.editing ? [options.editing] : [],
     listProfiles: vi.fn(async () => options.knownProfiles ?? [])
   };
   const logger = { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() };

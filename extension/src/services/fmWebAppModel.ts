@@ -55,11 +55,13 @@ export function registrationAppFromFields(layoutName: string, fields: DesignerFi
     // so "no limit" alone must not turn First Name into a multi-line box on a public form. A form
     // field is multi-line when something else says so, or when its name reads like long text.
     const control = standardControlFor(field.maxLength === 0 ? { ...field, maxLength: undefined } : field);
+    const explicitlyMultiline = standardControlFor({ ...field, maxLength: undefined, value: undefined }).kind === 'textarea';
     const options = field.options && field.options.length <= 100 && field.options.every((item) => item.length > 0 && item.length <= 200)
       ? [...new Set(field.options)] : undefined;
     const type = (field.type ?? '').trim().toLowerCase();
     const container = containers.has(field.name);
     const kind: IntakeField['kind'] = container ? 'file' : options?.length ? 'select'
+      : explicitlyMultiline ? 'textarea'
       : type === 'number' || type === 'date' ? type : /email/i.test(field.name) ? 'email'
       : ONE_LINE_ADDRESS.test(field.name) ? 'text'
       : control.kind === 'textarea' || (field.maxLength === 0 && !/\bcount\s*$/i.test(field.name) && LONG_TEXT_NAME.test(field.name))

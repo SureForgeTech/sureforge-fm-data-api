@@ -190,12 +190,15 @@ export function parseFieldNameArg(arg: unknown): string | undefined {
 export async function ensureTrustedWorkspace(action: string): Promise<boolean> {
   if (vscode.workspace.isTrusted) return true;
 
-  const selection = await vscode.window.showWarningMessage(
+  void Promise.resolve(vscode.window.showWarningMessage(
     `${action} needs a trusted workspace.`, 'Manage Workspace Trust'
-  );
-  if (selection === 'Manage Workspace Trust') {
-    await vscode.commands.executeCommand('workbench.trust.manage');
-  }
+  )).then(async (selection) => {
+    if (selection === 'Manage Workspace Trust') {
+      await vscode.commands.executeCommand('workbench.trust.manage');
+    }
+  }).catch(() => {
+    // The notice and its action run independently of the blocked command.
+  });
   return false;
 }
 
