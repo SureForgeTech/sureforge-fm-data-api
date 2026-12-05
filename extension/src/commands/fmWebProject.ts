@@ -82,7 +82,7 @@ export function registerFmWebProjectCommands(
           { label: 'Create or resume the app', action: 'create', description: 'Sample data; no connection needed' },
           { label: 'Edit form and exact field mappings', action: 'edit', description: 'Title, labels, help, required fields and branding' },
           { label: 'Preview saved portal', action: 'preview', description: 'Validate definitions, then start the private sample preview' },
-          { label: 'Export app scaffold', action: 'export', description: 'Generate the runtime with saved forms and layouts; preserves edits' },
+          { label: 'Export app scaffold', action: 'export', description: 'Generate the runtime with saved forms and layouts; lists changed files before replacing them' },
           { label: 'Prepare for publishing', action: 'publish', description: 'Deployment folder, environment contract and pre-flight for one Node runtime' },
           { label: 'Open source layout', action: 'layout', description: 'Continue in the existing Layout Mode designer' }
         ], { title: 'Build a Portal', placeHolder: 'Create → edit → preview → submit with invented details' });
@@ -130,7 +130,13 @@ export function registerFmWebProjectCommands(
           }
         }
         if (action.action === 'export' || action.action === 'publish') {
-          await vscode.commands.executeCommand('filemakerDataApiTools.generateFmWebNextApp');
+          const generated = await vscode.commands.executeCommand<boolean | undefined>('filemakerDataApiTools.generateFmWebNextApp');
+          if (action.action === 'publish' && generated !== true) {
+            // A cancelled or failed regenerate leaves the OLD app in place: a fresh deployment
+            // guide beside it would read as "ready" for an app that was never updated.
+            void vscode.window.showWarningMessage('Publishing was not prepared: the app was not regenerated, so it may still be an older version. Run Prepare for publishing again and confirm the regenerate step.');
+            return;
+          }
           if (action.action === 'publish') {
             // The guided deployment path for one supported server runtime: the generated app
             // plus the environment contract and a pre-flight report. The secrets themselves
@@ -308,7 +314,7 @@ export function registerFmWebProjectCommands(
             `Regenerate the runtime from the shipped template? This deletes exactly these files or folders (including their contents):\n\n${listing}`,
             { modal: true }, 'Regenerate from template'
           );
-          if (choice !== 'Regenerate from template') return;
+          if (choice !== 'Regenerate from template') return false;
           await fmWebRuntimeGenerator.removePreviewFiles(files);
         }
         const summary = await fmWebRuntimeGenerator.generateRuntimeAppTemplate();
@@ -323,6 +329,8 @@ export function registerFmWebProjectCommands(
           if (!(error instanceof GenerationCancelledError)) throw error;
           void vscode.window.showInformationMessage('The runtime app was generated. Only portal data export was cancelled; existing exported data was preserved.');
         }
+        // Prepare for publishing goes on only when the app really was regenerated.
+        return true;
       } catch (error) {
         await showCommandError(error, {
           fallbackMessage: 'Failed to generate FM Web Next.js runtime template.',

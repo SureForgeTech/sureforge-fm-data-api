@@ -11,6 +11,7 @@ _Release notes prepared 2026-12-05._
 ### Fixes
 
 - **A published form no longer stops after 1,000 submissions.** In 1.11.0 it turned away every new submission once it had taken 1,000 since the app last started, until someone restarted the app. It now forgets the oldest saved submission instead, so it keeps working. A recent resent submission is still recognised and does not create a second record. A submission whose result was unclear (the record may or may not have been saved) is never forgotten, so resending it cannot create a second record. When you prepare the form for publishing again, the fixed files replace the 1.11.0 copies; if you edited them, save your edits first, because the extension asks to delete changed files before it writes new ones.
+- **Prepare for publishing stops if you cancel the regenerate step.** It used to write the deployment guide and say the folder was ready even though the app had not been updated. The **Export app scaffold** description no longer says it keeps your edits: like every regenerate, it lists changed files and asks before replacing them.
 - **The right Node.js version.** The published app needs Node.js 20.9 or later. The README, the User Guide and the generated `DEPLOY.md` said 20.
 
 ## 1.11.0

@@ -78,7 +78,7 @@ describe('Build a Portal guided entry', () => {
   });
 
   it('prepares the publishing folder with the deployment guide and environment contract', async () => {
-    pick('publish');
+    pick('publish');vi.mocked(vscode.commands.executeCommand).mockResolvedValue(true);
     vi.mocked(load).mockResolvedValue({ definition: eventRegistrationExample().definition } as never);
     const layout = { ...eventRegistrationExample().layout, fmLayoutName: ' Registrations ' };
     vi.mocked(filesystem.readFile).mockResolvedValue(JSON.stringify(layout) as never);
@@ -137,7 +137,7 @@ describe('Build a Portal guided entry', () => {
     if (!await link(outside, path.join(workspaceRoot, '.fmweb'))) { await rm(outside, { recursive: true, force: true }); return; }
     // The picker answers are queued only once the case will run: a machine without link
     // privileges must not leave answers queued for the cases that follow.
-    pick('publish');
+    pick('publish');vi.mocked(vscode.commands.executeCommand).mockResolvedValue(true);
     vi.mocked(load).mockResolvedValue({ definition: eventRegistrationExample().definition } as never);
     const layout = { ...eventRegistrationExample().layout, fmLayoutName: ' Registrations ' };
     vi.mocked(filesystem.readFile).mockResolvedValue(JSON.stringify(layout) as never);
@@ -156,7 +156,7 @@ describe('Build a Portal guided entry', () => {
     if (!await link(outside, path.join(workspaceRoot, '.fmweb', 'deploy'))) { await rm(outside, { recursive: true, force: true }); return; }
     // The picker answers are queued only once the case will run: a machine without link
     // privileges must not leave answers queued for the cases that follow.
-    pick('publish');
+    pick('publish');vi.mocked(vscode.commands.executeCommand).mockResolvedValue(true);
     vi.mocked(load).mockResolvedValue({ definition: eventRegistrationExample().definition } as never);
     const layout = { ...eventRegistrationExample().layout, fmLayoutName: ' Registrations ' };
     vi.mocked(filesystem.readFile).mockResolvedValue(JSON.stringify(layout) as never);
@@ -176,7 +176,7 @@ describe('Build a Portal guided entry', () => {
     if (!await link(victim, path.join(workspaceRoot, '.fmweb', 'deploy', 'DEPLOY.md'))) return;
     // The picker answers are queued only once the case will run: a machine without link
     // privileges must not leave answers queued for the cases that follow.
-    pick('publish');
+    pick('publish');vi.mocked(vscode.commands.executeCommand).mockResolvedValue(true);
     vi.mocked(load).mockResolvedValue({ definition: eventRegistrationExample().definition } as never);
     const layout = { ...eventRegistrationExample().layout, fmLayoutName: ' Registrations ' };
     vi.mocked(filesystem.readFile).mockResolvedValue(JSON.stringify(layout) as never);
@@ -187,8 +187,18 @@ describe('Build a Portal guided entry', () => {
     expect(vscode.window.showInformationMessage).not.toHaveBeenCalled();
   });
 
+  it.each([false, undefined])('writes no publishing folder when the app was not regenerated (%s)', async (generated) => {
+    pick('publish');vi.mocked(vscode.commands.executeCommand).mockResolvedValue(generated);
+    vi.mocked(load).mockResolvedValue({ definition: eventRegistrationExample().definition } as never);
+    await handler()();
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith('filemakerDataApiTools.generateFmWebNextApp');
+    expect(vi.mocked(filesystem.writeFile).mock.calls.some(([file]) => /DEPLOY\.md|\.env\.example/.test(String(file)))).toBe(false);
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining('Publishing was not prepared'));
+    expect(vscode.window.showInformationMessage).not.toHaveBeenCalledWith(expect.stringContaining('Publishing folder is ready'));
+  });
+
   it('says a form without a FileMaker layout is not ready to publish', async () => {
-    pick('publish');
+    pick('publish');vi.mocked(vscode.commands.executeCommand).mockResolvedValue(true);
     vi.mocked(load).mockResolvedValue({ definition: eventRegistrationExample().definition } as never);
     const layout = { ...eventRegistrationExample().layout, fmLayoutName: undefined };
     vi.mocked(filesystem.readFile).mockResolvedValue(JSON.stringify(layout) as never);
