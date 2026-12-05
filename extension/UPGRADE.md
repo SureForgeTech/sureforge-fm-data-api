@@ -8,11 +8,11 @@ Your connections, saved queries, settings and forms carry over. No command or se
 
 ### What you will notice
 
-- **A busy published form keeps taking submissions.** In 1.11.0, a published form turned away every new submission once it had taken 1,000 since the app last started, until someone restarted the app. It now keeps working. It still recognises a resent submission among the most recent 1,000, so a resend does not create a second record.
+- **A busy published form keeps taking submissions.** In 1.11.0, a published form turned away every new submission once it had taken 1,000 since the app last started, until someone restarted the app. It now keeps working. It still recognises a recent resent submission, so a resend does not create a second record.
 
 ### Portal files the extension generated earlier
 
-The generated app moves to template version 24. As with 1.11.0, portal files the extension generated earlier are updated the next time you generate, unless you edited them.
+The generated app moves to template version 24. The fix is in `lib/intake-submission.ts`, which the extension now updates for you: the next time you generate, the 1.11.0 copy is replaced, unless you edited it. If you edited it, it is left alone and listed, and you need to copy the fix across by hand.
 
 ### Anything you need to do
 

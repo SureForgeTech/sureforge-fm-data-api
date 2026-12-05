@@ -1,3 +1,4 @@
+// fmweb-managed: runtime template v24. Submission duplicate protection; keep this file identical to the shipped template.
 import { createHash, randomUUID } from 'node:crypto';
 import { stableRecordStringify, validateIntakeSubmission, type IntakeDefinition, type IntakeValidationError } from '@fmweb/shared';
 
@@ -16,8 +17,9 @@ interface Attempt {
 
 /**
  * Bounded process-local duplicate protection, not durable exactly-once delivery. At the bound it
- * forgets its OLDEST finished attempt, so a busy form keeps taking submissions; it refuses only
- * when every remembered attempt is still in flight.
+ * forgets its OLDEST accepted attempt, so a busy form keeps taking submissions. An attempt still in
+ * flight or with an uncertain result (the record may exist) is never forgotten: forgetting it could
+ * let a resend create a second record. It refuses only when no accepted attempt is left to forget.
  */
 export class IntakeSubmissionService {
   private readonly attempts = new Map<string, Attempt>();
@@ -34,7 +36,7 @@ export class IntakeSubmissionService {
     const fingerprint = createHash('sha256').update(stableRecordStringify(checked.fieldData)).digest('hex');
     const prior = this.attempts.get(submissionId);
     if (prior) return prior.fingerprint === fingerprint ? { ...prior.outcome } : { status: 'conflict' };
-    if (this.attempts.size >= this.capacity && !this.forgetOldestFinished()) return { status: 'capacity' };
+    if (this.attempts.size >= this.capacity && !this.forgetOldestAccepted()) return { status: 'capacity' };
     const attempt: Attempt = { fingerprint, outcome: { status: 'pending' } };
     this.attempts.set(submissionId, attempt);
     try {
@@ -52,10 +54,10 @@ export class IntakeSubmissionService {
     return { ...attempt.outcome };
   }
 
-  /** A Map iterates in insertion order, so the first finished attempt found is the oldest. */
-  private forgetOldestFinished(): boolean {
+  /** A Map iterates in insertion order, so the first accepted attempt found is the oldest. */
+  private forgetOldestAccepted(): boolean {
     for (const [id, attempt] of this.attempts) {
-      if (attempt.outcome.status !== 'pending') {
+      if (attempt.outcome.status === 'accepted') {
         this.attempts.delete(id);
         return true;
       }

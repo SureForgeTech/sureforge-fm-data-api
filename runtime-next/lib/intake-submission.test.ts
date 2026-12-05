@@ -69,7 +69,7 @@ describe('synthetic registration and submission outcomes', () => {
     expect(await service.submit(randomUUID(), values)).toEqual({ status: 'accepted', receipt: 'sample-ok' });
     expect(createRecord).toHaveBeenCalledTimes(3);
   });
-  it('keeps taking submissions past the bound by forgetting the oldest finished attempt', async () => {
+  it('keeps taking submissions past the bound by forgetting the oldest accepted attempt', async () => {
     let receipt = 0;
     const createRecord = vi.fn(async () => ({ status: 'accepted' as const, receipt: `sample-${++receipt}` }));
     const service = new IntakeSubmissionService(eventRegistrationExample().definition, { createRecord }, 3);
@@ -81,6 +81,21 @@ describe('synthetic registration and submission outcomes', () => {
     expect(await service.submit(ids[4], values)).toEqual({ status: 'accepted', receipt: 'sample-5' });
     expect(await service.submit(ids[2], values)).toEqual({ status: 'accepted', receipt: 'sample-3' });
     expect(createRecord).toHaveBeenCalledTimes(5);
+    // The oldest was forgotten: a resend of it is a new submission, as after a restart.
+    expect(await service.submit(ids[0], values)).toEqual({ status: 'accepted', receipt: 'sample-6' });
+    expect(createRecord).toHaveBeenCalledTimes(6);
+  });
+  it('never forgets an uncertain attempt, so its resend cannot create a second record', async () => {
+    const createRecord = vi.fn().mockResolvedValueOnce({ status: 'uncertain' })
+      .mockResolvedValue({ status: 'accepted', receipt: 'sample-ok' });
+    const service = new IntakeSubmissionService(eventRegistrationExample().definition, { createRecord }, 2);
+    const unsure = randomUUID();
+    expect(await service.submit(unsure, values)).toEqual({ status: 'uncertain' });
+    for (let index = 0; index < 3; index += 1) {
+      expect(await service.submit(randomUUID(), values)).toEqual({ status: 'accepted', receipt: 'sample-ok' });
+    }
+    expect(await service.submit(unsure, values)).toEqual({ status: 'uncertain' });
+    expect(createRecord).toHaveBeenCalledTimes(4);
   });
   it('refuses only while every remembered attempt is still in flight', async () => {
     let release!: () => void;

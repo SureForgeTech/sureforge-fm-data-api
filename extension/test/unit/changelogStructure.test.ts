@@ -40,7 +40,7 @@ it('agrees on the package version, release instructions and current user guide',
   expect(lock.packages.extension?.version).toBe(manifest.version);
   const jobAid = readRoot('docs/JOB_AID_MANUAL_RELEASE.md');
   expect(jobAid).toContain("grep -c 'Upgrading from 1.11.0 to 1.11.1' artifacts/RELEASE_NOTES_v1.11.1.md");
-  expect(jobAid).toContain("--grep='^\\[minor\\] Release 1\\.11\\.0'");
+  expect(jobAid).toContain("--grep='^\\[patch\\] Release 1\\.11\\.1'");
   expect(readExtension('docs/USER_GUIDE.md')).toContain('### New in 1.11');
 });
 

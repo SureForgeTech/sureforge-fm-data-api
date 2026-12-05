@@ -19,7 +19,7 @@ cd release-1.11.1
 git fetch origin
 # RELEASE_SHA is the merge commit of the release PR ("[patch] Release 1.11.1"). Confirm it matches the
 # "merged commit" link on the merged PR page on GitHub, and use this same value everywhere below.
-RELEASE_SHA="$(git log origin/main --format=%H -1 --grep='^\[minor\] Release 1\.11\.0')"
+RELEASE_SHA="$(git log origin/main --format=%H -1 --grep='^\[patch\] Release 1\.11\.1')"
 git checkout --detach "$RELEASE_SHA"
 git log -1 --oneline                     # confirm: this is the release commit
 git merge-base --is-ancestor "$RELEASE_SHA" origin/main && echo "on main"
