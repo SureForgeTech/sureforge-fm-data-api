@@ -23,7 +23,7 @@ It talks to FileMaker Server through the **FileMaker Data API**, the web connect
 2. **Open a folder.** Open a folder in VS Code and trust it when VS Code asks. Saved work goes in this folder.
 3. **Connect.** Run **FileMaker: Add Connection Profile** from the Command Palette. Enter your server address, database and account. The wizard tests the connection step by step and keeps the password in your computer's keychain.
 4. **Look at your data.** Run **FileMaker: Open Query Builder**, pick a layout, type what you are looking for and run the find.
-5. **Make a web form.** Run **FileMaker: Create FM Web App**, choose a starter, then choose **Save and preview** to try it in your browser.
+5. **Make a web form.** Run **FileMaker: Create FM Web App**, choose a starter, choose **Try sample fields**, then choose **Save and preview sample** to try it in your browser.
 
 No server yet? **Try sample fields** in step 5 works without a connection. For a guided tour, run **FileMaker: Open Getting Started Walkthrough**.
 
@@ -39,9 +39,9 @@ Version 1.11.0 turns a form into a complete small web app, called an FM Web port
 - send a **confirmation email** to the address the visitor typed, with your own subject and message;
 - run **one approved FileMaker script** after each submission, on the record just created.
 
-**Preview it.** **Save and preview** opens the form in your browser with invented data. Choose **Save to FileMaker** and confirm the connection, database and layout to save real records instead. The preview shows a confirmation email rather than sending it, and does not upload files.
+**Preview it.** **Save and preview sample** opens the form in your browser with invented data. Choose **Save to FileMaker** and confirm the connection, database and layout to save real records instead. The preview shows a confirmation email rather than sending it, and does not upload files.
 
-**Publish it.** Run **FileMaker: Build a Portal** and choose **Prepare for publishing**. You get the web app plus a short guide (`DEPLOY.md`) that lists what your web host must provide: a Node.js 20 or later host behind HTTPS (Node.js is the program that runs the app), the build and start commands, and the settings your host must provide, such as the FileMaker account the app uses. Set them in your host's environment, not in a file. Once it runs on your host, it does not need VS Code.
+**Publish it.** Run **FileMaker: Build a Portal** and choose **Prepare for publishing**. You get the web app plus a short guide (`DEPLOY.md`) that lists what you need: a Node.js 20 or later host behind HTTPS (Node.js is the program that runs the app), the build and start commands, and the settings your host must provide, such as the FileMaker account the app uses. Set them in your host's environment, not in a file. Once it runs on your host, it does not need VS Code.
 
 **Review submissions.** Your staff sign in to the portal's staff area to:
 
@@ -54,7 +54,7 @@ Version 1.11.0 turns a form into a complete small web app, called an FM Web port
 
 Also new: the generated TypeScript client can upload a file to a container field and download one, and the **Record Viewer** can save a container field's file to a folder you choose.
 
-See [FM Web](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/FM_WEB.md#create-fm-web-app) and the User Guide's [From Marketplace install to a published portal](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/USER_GUIDE.md#from-marketplace-install-to-a-published-portal) for the full walk-through.
+See [FM Web](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/FM_WEB.md#create-fm-web-app) and the User Guide's [Build a web form and publish it](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/USER_GUIDE.md#build-a-web-form-and-publish-it) for the full walk-through.
 
 ![Layout Mode with six fields placed on a layout](docs/marketplace/layout-mode.png)
 
@@ -133,13 +133,13 @@ Details: [Using AI with FileMaker](https://github.com/SureForgeTech/sureforge-fm
 - The automated tests run against a built-in stand-in for the FileMaker Data API (a mock server built from Claris's documentation).
 - Against a real FileMaker Server, we have run limited read-only checks on one of our own servers.
 - **Not yet checked by a person:** saving records to a real FileMaker Server from a portal, and publishing a portal to a real web host.
-- **The one-hour goal:** an automated test walks from installing the extension to a working published form, with a submission showing in the staff area, in about 90 seconds of machine time. Nobody has timed a real person doing it yet.
+- **The one-hour goal:** an automated test walks from installing the extension to a working published form, with a submission showing in the staff area, in about 90 seconds of machine time (89 seconds in the run that passed on 5 December 2026). Nobody has timed a real person doing it yet.
 
 If you try it on your own server, please tell us what happened: see [Compatibility](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md) and [open an issue](https://github.com/SureForgeTech/sureforge-fm-data-api/issues).
 
 ## Privacy and safety
 
-- **Passwords stay in your keychain.** Passwords, API keys and session tokens are kept in your operating system's keychain, never in settings or logs.
+- **Passwords stay in your keychain.** By default, passwords, API keys and session tokens are kept in your operating system's keychain and never written to settings or logs. If the keychain is not available, the `filemaker.secrets.fallback` setting can allow a lightly disguised copy in the workspace instead; it is off unless you turn it on.
 - **No telemetry, no account.** Nothing is sent to us. The extension talks to your FileMaker server or your proxy; to an AI provider only if you switch AI on; and, when you preview a web form, to the public npm registry to download the form app's packages.
 - **A published portal keeps the FileMaker password on the server.** Visitors' browsers never see it, and a visitor cannot ask for fields or records the form does not allow.
 - **Untrusted folders are read only.** In a folder you have not trusted, you can browse and run finds, but editing, scripts, bulk updates and writing files are off.

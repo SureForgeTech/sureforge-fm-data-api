@@ -21,7 +21,7 @@ _Release notes prepared 2026-12-05._
 
 - **Sign in and review submissions.** List them, open one, edit it, and export them as a CSV file (up to 10,000 rows). An edit is refused if someone else changed the record first, instead of overwriting their change.
 - **Status board.** Group records into columns by a field you choose and move cards between them.
-- **Several staff accounts.** Each account can view only or view and edit. Removing an account from the settings signs it out.
+- **Several staff accounts.** Each account can view only or view and edit. To remove an account, take it out of the host's settings and restart the app.
 - **Safer sign-in.** Sign-out really ends the session, a restart signs everyone out, and repeated wrong passwords are slowed down.
 
 ### Showing records on the web
@@ -30,7 +30,7 @@ _Release notes prepared 2026-12-05._
 
 ### Publishing
 
-- **Prepare for publishing.** Build a Portal now produces a ready-to-run Node.js app with a deployment guide and a list of the settings your host needs. Once running, the portal talks to FileMaker with its own account and does not need VS Code.
+- **Prepare for publishing.** Build a Portal now produces a Node.js app ready to build on your host, with a deployment guide and a list of the settings your host needs. Once running, the portal talks to FileMaker with its own account and does not need VS Code.
 - **Local preview.** The private preview can save records to your FileMaker server, but it does not upload files; a published portal does. The form tells the visitor when a file was not attached, and still says so after the page is reloaded.
 
 ### Container files elsewhere
@@ -47,7 +47,7 @@ _Release notes prepared 2026-12-05._
 
 ### Tested
 
-- The full set of automated desktop tests passes. One of them installs the extension and follows the path to a working published form against a stand-in FileMaker server in about 90 seconds of machine time.
+- The full set of automated tests that drive VS Code passes. One of them installs the extension and follows the path to a working published form against a stand-in FileMaker server; it took 89 seconds of machine time.
 - Not yet checked by a person: publishing to a real web host and saving to a real FileMaker server from a published portal.
 
 ## 1.10.1

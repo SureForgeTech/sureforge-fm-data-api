@@ -241,7 +241,7 @@ The starter also names your app. Pick the same starter later to reopen it.
 
 - **Try sample fields** starts straight away with made-up fields. No connection is needed.
 - **Use FileMaker fields** lets you choose a saved connection, a layout and the fields to use. Only fields the form can write to are offered. A container field becomes a file upload. Only stored container fields are offered; calculated and global containers are not.
-- **Draft form from a prompt** lets you describe the form in your own words. You then review the fields it suggests.
+- **Draft form from a prompt** lets you describe the form in your own words. It needs a saved connection and a layout, because it suggests fields from that layout. You then review the fields it suggests.
 
 If no folder is open or no connection is saved yet, the wizard offers to set one up, then carries on where you were.
 
@@ -256,7 +256,7 @@ The form editor opens. You do not need to edit any JSON.
 - **File upload fields:** set **Largest file (bytes)** (up to 10 MB) and **Allowed file types**. The server refuses any other file. Uploaded files never appear on a public page; your staff reach them through the staff area.
 - **Record pages** (optional): a list page and a detail page that show the records, using only the fields you pick. Set a rule so that only matching records are listed. For each page choose who can open it: **Anyone with the link** or **Signed-in staff only**.
 - **Confirmation email** (optional): pick the email field to send to, and write the subject and the message. The message can include answers from the form.
-- **Post-submission script** (optional): name one FileMaker script for the published form to run on each new record. Nobody filling in the form can choose a different script. If the script fails, the record is still saved and the visitor is told.
+- **Post-submission script** (optional): name one FileMaker script for the published form to run on each new record. Nobody filling in the form can choose a different script. If the script fails, the record is still saved; the visitor is not told.
 
 Choose **Save app** to keep your changes. To start again with other fields, choose **Choose FileMaker fields** or **Try sample fields**. Your saved app does not change until you save.
 
@@ -297,7 +297,7 @@ Good to know:
 2. Pick the same starter.
 3. Choose **Prepare for publishing**.
 
-The extension builds the app into `.fmweb/generated/runtime-next` and writes two files to `.fmweb/deploy`:
+The extension writes the app into `.fmweb/generated/runtime-next` and writes two files to `.fmweb/deploy`:
 
 - `DEPLOY.md`, the deployment guide for this form;
 - `.env.example`, the list of settings your host must set. It holds names only, never values.
