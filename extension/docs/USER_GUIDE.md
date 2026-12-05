@@ -201,7 +201,7 @@ This section takes you from a fresh install to a web form that people can fill i
 - Node.js with npm on your computer, for the preview.
 - To try the form with made-up data: nothing else.
 - To save real records: FileMaker Server with the Data API turned on, and an account with the `fmrest` extended privilege. See [Before you start](#before-you-start).
-- To publish: a host that can run Node.js 20 or later behind HTTPS, and a FileMaker account used only by the web form.
+- To publish: a host that can run Node.js 20.9 or later behind HTTPS, and a FileMaker account used only by the web form.
 
 ### Know the limits first
 

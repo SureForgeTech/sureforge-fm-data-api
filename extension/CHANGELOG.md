@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 1.11.1
+
+_Release notes prepared 2026-12-05._
+
+**A fix for busy web forms.** Read [UPGRADE.md](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/UPGRADE.md), "Upgrading from 1.11.0 to 1.11.1", if you published a form with 1.11.0.
+
+### Fixes
+
+- **A published form no longer stops after 1,000 submissions.** In 1.11.0 it turned away every new submission once it had taken 1,000 since the app last started, until someone restarted the app. It now forgets the oldest finished submission instead, so it keeps working. A resent submission is still recognised among the most recent 1,000 and does not create a second record.
+- **The right Node.js version.** The published app needs Node.js 20.9 or later. The README, the User Guide and the generated `DEPLOY.md` said 20.
+
 ## 1.11.0
 
 _Release notes prepared 2026-12-05._

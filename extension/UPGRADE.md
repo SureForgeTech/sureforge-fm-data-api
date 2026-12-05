@@ -2,6 +2,22 @@
 
 What to do, and what will look different, when you move from one version to the next. Each section lists only changes you can notice. For everything else, see the [Changelog](./CHANGELOG.md).
 
+## Upgrading from 1.11.0 to 1.11.1
+
+Your connections, saved queries, settings and forms carry over. No command or setting was added, removed or renamed.
+
+### What you will notice
+
+- **A busy published form keeps taking submissions.** In 1.11.0, a published form turned away every new submission once it had taken 1,000 since the app last started, until someone restarted the app. It now keeps working. It still recognises a resent submission among the most recent 1,000, so a resend does not create a second record.
+
+### Portal files the extension generated earlier
+
+The generated app moves to template version 24. As with 1.11.0, portal files the extension generated earlier are updated the next time you generate, unless you edited them.
+
+### Anything you need to do
+
+If you published a form with 1.11.0, choose **Prepare for publishing** in **FileMaker: Build a Portal** again, then put the new app on your web host the same way as before. The published app also needs Node.js 20.9 or later (earlier guides said 20).
+
 ## Upgrading from 1.10.1 to 1.11.0
 
 Your connections, saved queries and settings carry over. No command or setting was added, removed or renamed. Most of this release is about web forms: you can now build a web form on top of your FileMaker data and publish it on your own server. The steps are in [Build a web form and publish it](./docs/USER_GUIDE.md#build-a-web-form-and-publish-it).

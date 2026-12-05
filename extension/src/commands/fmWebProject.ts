@@ -515,7 +515,7 @@ export function registerFmWebProjectCommands(
 function deployGuide(formId: string, fmLayoutName: string | undefined): string {
   return `# Publishing this portal
 
-The one supported server runtime is a Node.js host (Node 20 or later) running this app's
+The one supported server runtime is a Node.js host (Node 20.9 or later) running this app's
 production server behind HTTPS. The deployed app works with VS Code closed: it writes and
 reads FileMaker through its own server-side account.
 

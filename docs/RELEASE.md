@@ -46,7 +46,7 @@ Copy this into the release pull request. Items marked **non-code** are the ones 
 
 ### 2. Prepare the release pull request
 
-Branch from green `main`: `git switch -c release/vX.Y.Z origin/main`. For this release use `release/v1.11.0`, version `1.11.0`, date `2026-12-05` and title `[minor] Release 1.11.0`. This release adds FM Web portals: multi-page forms, file uploads, confirmation email, a staff area and publishing. The upgrade heading is **Upgrading from 1.10.1 to 1.11.0**. The release commit is not known until that pull request merges; the job aid finds it then. Local preparation alone does not establish that CI is green.
+Branch from green `main`: `git switch -c release/vX.Y.Z origin/main`. For this release use `release/v1.11.1`, version `1.11.1`, date `2026-12-05` and title `[patch] Release 1.11.1`. This release fixes published forms that stopped taking submissions after 1,000. The upgrade heading is **Upgrading from 1.11.0 to 1.11.1**. The release commit is not known until that pull request merges; the job aid finds it then. Local preparation alone does not establish that CI is green.
 
 - [ ] **Version.** `npm version X.Y.Z --no-git-tag-version -w extension`. This changes `extension/package.json` and the `extension` entry in the root `package-lock.json`. Confirm both.
 - [ ] **Changelog.** In [extension/CHANGELOG.md](../extension/CHANGELOG.md), rename `## Unreleased` to `## X.Y.Z` (exactly that heading: `tools/release-notes.sh` matches it as written, so do not add a date to the heading) and put the release date on the first line under it, for example `_Release notes prepared 2026-11-13._`. Add a fresh empty `## Unreleased` above it. This file becomes both the GitHub release notes and the Marketplace Changelog tab.
@@ -74,7 +74,7 @@ Branch from green `main`: `git switch -c release/vX.Y.Z origin/main`. For this r
 Do this against the release branch (the content that will be tagged), not after the merge. Merging puts the version bump on `main`; the tag follows quickly, and a problem found afterwards costs a patch release.
 
 - [ ] `build-test` and all required checks are green on the release pull request. GitHub CI runs the first-run smoke journey and Windows jobs that local unit tests cannot show: watch for lazy client wrappers returning Promises and Windows path separators. Merge only after CI is green.
-- [ ] For this release, check `artifacts/filemaker-data-api-tools-1.11.0.vsix` and `sourcemaps-v1.11.0.tgz`. If HTTPS `git push` fails with a bot login, push over SSH.
+- [ ] For this release, check `artifacts/filemaker-data-api-tools-1.11.1.vsix` and `sourcemaps-v1.11.1.tgz`. If HTTPS `git push` fails with a bot login, push over SSH.
 - [ ] On a clean machine or profile, from the release branch, `npm ci && npm run build && npm run package:check` (the package check fails on a clean checkout until the build has run) and install `artifacts/filemaker-data-api-tools-X.Y.Z.vsix`.
 - [ ] Run the [smoke test](../extension/docs/QA/SMOKE_TEST.md). The mock server (`npm run mock:server -w extension`) passes check 5, because it answers the `productInfo` and `databases` calls Test Connection makes; a real FileMaker Server is still needed for check 14 (certificates) and to confirm real-server behavior. Note which you used.
 - [ ] Run the checks that matter for this release's changes. For a release with a security change, try the failure path too (for example open a repository with a hostile settings file).
