@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Create FM Web App now offers a layout's container fields when you choose FileMaker fields, so a form can ask for a file. Before, the picker left containers out, and a file field had nothing to map to. A chosen container opens as a file field.
+
+- Build a Portal no longer shows a raw "no such file or directory" error when you preview, export or prepare a portal you have not created yet. It says which step comes first: Create or resume the app.
+
 - Apps saved by the release before this one keep opening. A step of the version 7 upgrade left them at the old version, and the editor and the portal both refused them with no way back.
 
 - An app can name one approved FileMaker script to run after each accepted submission, on the record just created. No request can name a script - the name lives in the saved app - and a script that fails leaves the record standing and says so.

@@ -3,7 +3,7 @@ import { eventRegistrationExample, intakeStarters, starterById, type IntakeDefin
 import { designerLayoutMetadata } from '../fmweb/fieldMetadata';
 import { FmWebAppPanel } from '../webviews/fmWebApp';
 import { FmWebIntakeService, type SavedIntake } from '../services/fmWebIntakeService';
-import { registrationAppFromFields, writableAppFields } from '../services/fmWebAppModel';
+import { containerAppFields, registrationAppFromFields, writableAppFields } from '../services/fmWebAppModel';
 import { MAX_FORM_PROMPT_LENGTH, suggestPromptFields } from '../services/fmWebPromptDraft';
 import type { FMClient } from '../services/fmClient';
 import type { FmWebProjectService } from '../services/fmWebProjectService';
@@ -127,10 +127,13 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
       }
       const suggested = new Map(draft?.fields.map((item) => [item.field.name, item]));
       const suggestedFields = draft?.fields.map((item) => item.field) ?? [];
-      const ordered = [...suggestedFields, ...writable.filter((field) => !suggested.has(field.name))];
+      // Container fields come last, for a file upload: the visitor's file goes into the container.
+      const containers = new Set(containerAppFields(all).map((field) => field.name));
+      const ordered = [...suggestedFields, ...writable.filter((field) => !suggested.has(field.name)),
+        ...containerAppFields(all).filter((field) => !suggested.has(field.name))];
       const fields = await vscode.window.showQuickPick(ordered.map((field) => ({
         label: field.name,
-        description: suggested.has(field.name) ? 'Suggested' : field.type ?? 'Text',
+        description: suggested.has(field.name) ? 'Suggested' : containers.has(field.name) ? 'Container · for a file upload' : field.type ?? 'Text',
         picked: draft ? suggested.has(field.name) : /^(?:full[ _]?name|first[ _]?name|last[ _]?name|email(?:[ _]?address)?|session|notes)$/i.test(field.name.trim()),
         field
       })), {

@@ -115,7 +115,20 @@ export function registerFmWebProjectCommands(
             void vscode.window.showWarningMessage('Your existing portal definition was preserved and opened for repair. Check its schema, sample environment and source layout mappings, then resume the starter.');
             return;
           }
-        } else saved = await intakes.load(starter.id);
+        } else {
+          try { saved = await intakes.load(starter.id); }
+          catch (error) {
+            // Previewing, exporting or publishing a portal that was never created is a step out
+            // of order, not a fault: say which step comes first instead of a raw "file not found".
+            if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+            // load() also reads the source layout: a definition that exists with its layout
+            // missing needs repair, not creation, so its own error (naming the file) stands.
+            try { await intakes.definitionPathForEdit(starter.id); throw error; }
+            catch (definitionError) { if ((definitionError as NodeJS.ErrnoException).code !== 'ENOENT' || definitionError === error) throw definitionError; }
+            void vscode.window.showWarningMessage(`The ${picked.label} portal has not been created yet. Run Build a Portal again, pick ${picked.label}, and choose Create or resume the app first.`);
+            return;
+          }
+        }
         if (action.action === 'export' || action.action === 'publish') {
           await vscode.commands.executeCommand('filemakerDataApiTools.generateFmWebNextApp');
           if (action.action === 'publish') {

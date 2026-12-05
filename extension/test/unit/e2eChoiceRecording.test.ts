@@ -24,6 +24,7 @@ function fakePage(rows: string[]) {
   return {
     bringToFront: async () => {},
     keyboard: { type: async () => {}, press: async () => {} },
+    mouse: { move: async () => {} },
     locator: () => locator
   };
 }

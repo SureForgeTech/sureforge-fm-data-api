@@ -44,7 +44,8 @@ const STAFF_SECRET = 'journey-staff-secret';
 function exec(cwd, command, args, env) {
   return new Promise((resolve, reject) => {
     execFile(command, args, { cwd, env, timeout: 900000 }, (error, stdout, stderr) =>
-      error ? reject(new Error(`${command} ${args.join(' ')} failed: ${String(stderr).slice(0, 400)}`)) : resolve(stdout));
+      // The error's own message names a missing folder or a spawn failure, which leave stderr empty.
+      error ? reject(new Error(`${command} ${args.join(' ')} failed in ${cwd}: ${error.message.slice(0, 300)} ${String(stderr).slice(-400)}`)) : resolve(stdout));
   });
 }
 
@@ -190,7 +191,8 @@ export async function run(ctx) {
 
     // The mock is the record's home: it must be there, not merely "the app said accepted".
     const data = mock.data(DATABASE);
-    const found = await data.find(LAYOUT, [{ 'FirstName': BENCHMARK_SUBMISSION['field-1'] }]);
+    // == is FileMaker's exact match: the whole value, not a word of it.
+    const found = await data.find(LAYOUT, [{ 'FirstName': `==${BENCHMARK_SUBMISSION['field-1']}` }]);
     const rows = found?.response?.data ?? [];
     assert(rows.length > 0, 'the mock holds no record of the submission');
     s.choice('record: confirmed in the mock FileMaker server');
