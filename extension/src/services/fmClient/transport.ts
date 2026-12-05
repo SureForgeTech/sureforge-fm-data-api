@@ -11,6 +11,7 @@ import { parseDataApiEnvelope } from '../responseGuard';
 import type { RequestOptions, RequestTrace } from './types';
 import type { ClientContext } from './context';
 import { normalizeHeaders } from './response';
+import { parseResponseJson } from './responseJson';
 
 /** Each step spends the same per-request budget; unusable overrides keep the shared behaviour. */
 export function requestTimeoutBudget(timeoutMs: number | undefined): () => number | undefined {
@@ -37,7 +38,7 @@ export async function requestWithAuth<TResponse extends Record<string, unknown>>
   request: RequestOptions,
   retryOn401 = true,
   trace?: RequestTrace,
-  authOptions?: { skipProactiveRefresh?: boolean },
+  existingToken?: string,
   remainingTimeout = requestTimeoutBudget(request.timeoutMs)
 ): Promise<DataApiEnvelope<TResponse>> {
   if (trace) {
@@ -47,7 +48,7 @@ export async function requestWithAuth<TResponse extends Record<string, unknown>>
   // The session work a request needs shares its deadline: a sign-in that the server takes longer
   // than the shared timeout to answer must not end a run that asked for longer.
   checkCancellation(request.signal);
-  const token = await client.ensureSessionToken(profile, { signal: request.signal, timeoutMs: remainingTimeout() }, authOptions);
+  const token = existingToken ?? await client.ensureSessionToken(profile, { signal: request.signal, timeoutMs: remainingTimeout() });
   client.assertProfileBinding?.(profile);
   // The deadline in force: the request's own when it asked for a usable one, the shared timeout
   // otherwise. The advice names it when it is not the shared one.
@@ -59,6 +60,7 @@ export async function requestWithAuth<TResponse extends Record<string, unknown>>
     const config: AxiosRequestConfig = {
       method: request.method,
       url: buildEndpoint(profile, request.path),
+      transformResponse: [parseResponseJson],
       headers: {
         Accept: 'application/json',
         'Content-Type': 'application/json',
@@ -141,6 +143,7 @@ export async function requestWithAuthRaw<TResponse extends Record<string, unknow
     const config: AxiosRequestConfig = {
       method: request.method,
       url: buildEndpoint(profile, request.path),
+      transformResponse: [parseResponseJson],
       headers: {
         Accept: 'application/json',
         'Content-Type': 'application/json',

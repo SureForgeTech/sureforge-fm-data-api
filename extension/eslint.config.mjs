@@ -54,7 +54,7 @@ export default [
   },
   {
     // Node scripts: the mock server and the real-VS-Code UI tests.
-    files: ["test/mock-server/**/*.mjs", "e2e-ui/**/*.mjs", "scripts/**/*.mjs"],
+    files: ["test/mock-server/**/*.mjs", "test/real-server/**/*.mjs", "e2e-ui/**/*.mjs", "scripts/**/*.mjs"],
     languageOptions: {
       ecmaVersion: "latest",
       sourceType: "module",

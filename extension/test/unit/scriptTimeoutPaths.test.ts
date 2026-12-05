@@ -64,7 +64,7 @@ describe('a run\'s deadline reaches every request the run makes', () => {
       }
       if (path.endsWith('/records')) {
         // The runner checks that the layout has records before it sends the find.
-        response.end(ok({ data: [{ fieldData: { Notes: 'a note' } }] }));
+        response.end(ok({ data: [{ recordId: '1', fieldData: { Notes: 'a note' } }] }));
         return;
       }
       setTimeout(() => response.end(ok({ scriptResult: 'done', scriptError: '0' })), 400);
@@ -243,7 +243,7 @@ describe('a run\'s deadline reaches every request the run makes', () => {
         return;
       }
       if (path.endsWith('/records')) {
-        setTimeout(() => response.end(ok({ data: [{ fieldData: { Total: 1 } }] })), 400);
+        setTimeout(() => response.end(ok({ data: [{ recordId: '1', fieldData: { Total: 1 } }] })), 400);
         return;
       }
       response.end(ok({ scriptResult: 'done', scriptError: '0' }));
