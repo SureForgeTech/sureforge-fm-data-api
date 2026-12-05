@@ -234,7 +234,7 @@ describe('pages: a form is one page until it is given more', () => {
     // And one that carries a post-submission script anyway - version 6 never had that contract,
     // so the script is dropped and the rest still opens.
     const withScript = intakeDefinitionSchema.parse({ ...saved,
-      postSubmitScript: { name: 'Not part of version 6' } }) as unknown as { postSubmitScript?: unknown };
+      postSubmitScript: { name: 'Not part of version 6' } }) as unknown as { postSubmitScript?: unknown; schemaVersion: number };
     expect(withScript.postSubmitScript).toBeUndefined();
     expect(withScript.schemaVersion).toBe(INTAKE_SCHEMA_VERSION);
   });
