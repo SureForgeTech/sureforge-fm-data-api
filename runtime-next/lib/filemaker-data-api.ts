@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v21. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v22. Preview session security; keep this file identical to the shipped template.
 // Server only: never import this module from a client component.
 
 export interface DataApiRecord {
@@ -244,6 +244,20 @@ export async function dataApiUploadContainer(config: DataApiConfig, layout: stri
   const response = await sendWithRetry(config, 'POST',
     `/databases/${encodeURIComponent(config.database)}/layouts/${encodeURIComponent(layout)}/records/${encodeURIComponent(recordId)}/containers/${encodeURIComponent(fieldName)}`,
     form, fetchFn, timeoutMs).catch(() => undefined);
+  if (!response?.ok) return false;
+  const payload = await response.json().catch(() => undefined) as { messages?: Array<{ code?: string }> } | undefined;
+  return payload?.messages?.[0]?.code === '0';
+}
+
+/**
+ * Run the approved script on the record the write just created. The name comes from the saved
+ * definition - never from a request - and the call is made with the deployment's own account.
+ */
+export async function dataApiRunScript(config: DataApiConfig, layout: string, scriptName: string, param: string,
+  fetchFn: Fetch = fetch, timeoutMs = 60000): Promise<boolean> {
+  const response = await sendWithRetry(config, 'POST',
+    `/databases/${encodeURIComponent(config.database)}/layouts/${encodeURIComponent(layout)}/scripts/${encodeURIComponent(scriptName)}`,
+    { script: { param } }, fetchFn, timeoutMs).catch(() => undefined);
   if (!response?.ok) return false;
   const payload = await response.json().catch(() => undefined) as { messages?: Array<{ code?: string }> } | undefined;
   return payload?.messages?.[0]?.code === '0';

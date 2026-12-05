@@ -10,11 +10,12 @@ import { rememberPreviewSubmission } from '../../../../lib/portal-source';
 import { takeStaged } from '../../../../lib/file-upload';
 import { BoundedRemember } from '../../../../lib/bounded-store';
 import { deployIntakeFiles } from '../../../../lib/filemaker-deploy';
+import { dataApiRunScript } from '../../../../lib/filemaker-data-api';
 import { sendConfirmation } from '../../../../lib/confirmation';
 // A retried submission replays its receipt, its record and its mail outcome; it must not
 // mail twice. The key names the form too - one form's submission is never another's. Bounded
 // like every other store in this process.
-const mailed = new BoundedRemember<string, { email?: { subject: string; text: string }; emailFailed?: true }>(1000);
+const mailed = new BoundedRemember<string, { email?: { subject: string; text: string }; emailFailed?: true; filesFailed?: true; scriptFailed?: true }>(1000);
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -91,6 +92,13 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const statuses: Record<IntakeOutcome['status'], number> = { accepted: 201, invalid: 422, pending: 409,
       uncertain: 409, rejected: 422, capacity: 503, conflict: 409 };
     if (outcome.status !== 'accepted') return reply(outcome, statuses[outcome.status]);
+    // A submission is followed up ONCE. The record stands, and then its files, its one approved
+    // script and its confirmation belong to the FIRST attempt - a replay of the same submission
+    // id returns that attempt's note and never runs the script again on the record it did not
+    // rewrite.
+    const key = `${id}:${String(submission.submissionId)}`;
+    const already = mailed.get(key);
+    if (already) return reply({ ...outcome, ...already }, statuses[outcome.status]);
     // The record stands first; the staged files follow it into their container fields. A file
     // that cannot be attached leaves the record standing and says so - the visitor's answer is
     // never lost to a file problem.
@@ -107,23 +115,30 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         .catch(() => false);
       filesFailed = !attached;
     }
+    // The one approved script runs after the record stands, on the host, through the same
+    // account - and its failure is a note on the success, never a failed submission and never a
+    // second write. The name comes from the saved definition: no request can name a script.
+    let scriptFailed = false;
+    const approved = example.definition.postSubmitScript;
+    if (approved && deployConfig && fmLayout) {
+      const ran = await dataApiRunScript(deployConfig, fmLayout, approved.name, outcome.receipt).catch(() => false);
+      scriptFailed = !ran;
+    }
     // The record is saved; the confirmation is a note on that success. A failure here never
     // fails the submission and never writes again - the same submission id already guards it.
     // A file is not data: its token never rides the record or the confirmation.
     const answers = Object.fromEntries(example.definition.fields.filter((field) => field.kind !== 'file').map((field) =>
       [field.fmFieldName, String((values as Record<string, unknown>)[field.id] ?? '')])) as Record<string, string>;
-    const key = `${id}:${String(submission.submissionId)}`;
-    const already = mailed.get(key);
-    // The store forgets its oldest entry at the bound - never everything at once, which would
-    // hand an old submission a second message - and only when a NEW entry arrives, so a replay
-    // can never evict the very entry it is replaying.
-    if (already) return reply({ ...outcome, ...already }, statuses[outcome.status]);
     const confirmation = await sendConfirmation(example.definition, answers);
-    const noted = confirmation.sent ? {}
+    // The note the first attempt earned is what a replay returns: the mail outcome AND whether
+    // its files or its script failed - a partial success is part of the answer, not only of it.
+    const noted = { ...(confirmation.sent ? {}
       : 'shown' in confirmation ? { email: confirmation.shown, emailFailed: true as const }
-        : { emailFailed: true as const };
+        : { emailFailed: true as const }),
+      ...(filesFailed ? { filesFailed: true as const } : {}),
+      ...(scriptFailed ? { scriptFailed: true as const } : {}) };
     mailed.set(key, noted);
-    return reply({ ...outcome, ...noted, ...(filesFailed ? { filesFailed: true } : {}) }, statuses[outcome.status]);
+    return reply({ ...outcome, ...noted }, statuses[outcome.status]);
   } catch {
     return reply({ error: 'Invalid JSON submission.' }, 400);
   }

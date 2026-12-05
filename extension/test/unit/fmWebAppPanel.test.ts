@@ -384,3 +384,18 @@ describe('a file field in the form editor', () => {
     expect(fields[1]!.maxBytes).toBeUndefined();
   });
 });
+
+describe('the approved script in the form editor', () => {
+  it('saves its name with the app, and nothing when the box is blank', async () => {
+    const { webview, save } = fixture();const { document } = browser(webview.html);
+    (document.querySelector('.post-script') as DomElement).value = 'After submission';
+    (document.getElementById('save') as DomElement).click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(save.mock.calls[0]![0].postSubmitScript).toEqual({ name: 'After submission' });
+    await vi.waitFor(() => expect(document.getElementById('status')?.textContent).toContain('App saved'));
+    (document.querySelector('.post-script') as DomElement).value = '';
+    (document.getElementById('save') as DomElement).click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    expect((save.mock.calls[1]![0] as unknown as Record<string, unknown>).postSubmitScript).toBeUndefined();
+  });
+});
