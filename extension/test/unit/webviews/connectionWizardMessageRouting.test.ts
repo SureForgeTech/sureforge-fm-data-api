@@ -81,9 +81,16 @@ function open(overrides: Overrides = {}) {
     }
   } as never);
 
+  const editingProfile = 'editingProfile' in overrides ? overrides.editingProfile : profile;
+  const stored = new Map<unknown, Record<string, unknown>>();
+  if (editingProfile) stored.set(editingProfile.id, editingProfile);
   const profileStore = {
     listProfiles: vi.fn(async () => [profile]),
-    upsertProfile: vi.fn(async (saved: Record<string, unknown>) => saved)
+    listProfilesSync: () => [...stored.values()],
+    upsertProfile: vi.fn(async (saved: Record<string, unknown>) => {
+      stored.set(saved.id, saved);
+      return saved;
+    })
   };
   const secretStore = {
     getPassword: vi.fn(overrides.getPassword ?? (async () => 'stored password')),
@@ -113,7 +120,7 @@ function open(overrides: Overrides = {}) {
     secretStore as never,
     fmClient as never,
     logger as never,
-    ('editingProfile' in overrides ? overrides.editingProfile : profile) as never
+    editingProfile as never
   );
 
   const send = async (message: unknown): Promise<void> => {
@@ -151,7 +158,7 @@ describe('Connection Wizard: message routing', () => {
       await panel.send({ type: 'ready' });
 
       expect(panel.posted).toContainEqual({ type: 'init', testPolicy: 'warn', restricted: false });
-      expect(panel.posted).toContainEqual({ type: 'loadProfile', targetVersion: 0, payload: profile, hasPassword: true });
+      expect(panel.posted).toContainEqual({ type: 'loadProfile', targetVersion: 0, payload: profile, hasPassword: true, saving: false });
       expect(panel.secretStore.getPassword).toHaveBeenCalledWith('p1');
     });
 
@@ -393,13 +400,17 @@ describe('Connection Wizard: message routing', () => {
       const ui = readFileSync(path.resolve(__dirname, '../../../src/webviews/connectionWizard/ui/index.js'), 'utf8');
       const page = loadPage(html, ui);
       page.send({ type: 'loadProfile', targetVersion: 1, payload: profile, saving: true });
+      const save = page.document.getElementById('saveBtn')!;
+      expect(save.disabled).toBe(true);
       const name = page.document.getElementById('profileName')!;
       name.value = 'Draft connection';
       name.dispatchEvent(new page.window.Event('input', { bubbles: true }));
 
       const saveError = 'The connection was saved, but its password could not be stored.';
-      page.send({ type: 'loadProfile', targetVersion: 1, payload: profile, refreshAfterSave: true, saveError });
+      page.send({ type: 'loadProfile', targetVersion: 1, payload: profile, saving: false, refreshAfterSave: true, saveError });
 
+      expect(save.disabled).toBe(false);
+      expect(save.textContent).toBe('Save Profile');
       expect(name.value).toBe('Draft connection');
       const status = page.document.getElementById('status')?.textContent;
       expect(status).toContain('Reopen the connection');
@@ -463,7 +474,7 @@ describe('Connection Wizard: message routing', () => {
 
       expect(vi.mocked(vscode.window.createWebviewPanel)).toHaveBeenCalledTimes(1);
       expect(panel.reveal).toHaveBeenCalledTimes(1);
-      expect(panel.posted.slice(before)).toContainEqual({ type: 'loadProfile', targetVersion: 1, payload: other, hasPassword: true });
+      expect(panel.posted.slice(before)).toContainEqual({ type: 'loadProfile', targetVersion: 1, payload: other, hasPassword: true, saving: false });
       const webviewPanel = vi.mocked(vscode.window.createWebviewPanel).mock.results.at(-1)?.value;
       expect(webviewPanel?.title).toBe('Edit Profile — Staging');
 

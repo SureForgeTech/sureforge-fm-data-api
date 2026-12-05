@@ -15,6 +15,7 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
   const previousProfile = ctx.editingProfile;
   const name = data.name.trim();
   const isCurrentTarget = () => ctx.targetVersion === targetVersion;
+  const canReply = () => !ctx.disposed && isCurrentTarget();
   const isEditingProfile = (profile: ConnectionProfile) => ctx.editingProfile?.id === profile.id;
   const formChanged = 'The connection form changed before saving. Review the current form and save again.';
   if (previousProfile && ctx.savingProfileIds.has(previousProfile.id)) {
@@ -28,6 +29,21 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
   let attemptedProfile: ConnectionProfile | undefined;
   let savedProfile: ConnectionProfile | undefined;
   let saveError: string | undefined;
+  let staleProfile = false;
+  const readStoredProfile = (id: string) => ctx.profileStore.listProfilesSync().find((profile) => profile.id === id);
+  const stillMatchesStore = (previous: ConnectionProfile): boolean => {
+    const stored = readStoredProfile(previous.id);
+    if (stored && credentialBinding(stored) === credentialBinding(previous) &&
+        profileSecretId(stored) === profileSecretId(previous) &&
+        JSON.stringify(stored.retiredCredentialScopes ?? []) === JSON.stringify(previous.retiredCredentialScopes ?? [])) {
+      return true;
+    }
+    staleProfile = true;
+    saveError = stored
+      ? 'This connection changed since the form was opened. The latest details are now shown. Make your change again.'
+      : 'This connection was removed while the form was open. Open another connection or add a new one.';
+    return false;
+  };
   try {
     const serverValidation = validateServerUrl(data.serverUrl);
     if (!serverValidation.ok) {
@@ -95,6 +111,8 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
       return;
     }
 
+    if (previousProfile && !stillMatchesStore(previousProfile)) return;
+
     const typedSecret = data.authMode === 'direct' ? data.password : data.proxyApiKey;
     const bindingChanged = credentialBindingChanged(ctx, data);
     if (bindingChanged && !(typedSecret && typedSecret.length > 0)) {
@@ -144,6 +162,7 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
       // credential save fails, the old credential can never be paired with the new profile.
       const signal = AbortSignal.timeout(3000);
       await Promise.race([ctx.fmClient.deleteSession(previousProfile, { signal }).catch(() => {}), once(signal, 'abort')]);
+      if (!stillMatchesStore(previousProfile)) return;
       retargetStarted = true;
       await ctx.secretStore.clearProfileSecretsForRetarget(profileSecretId(previousProfile), credentialBinding(profile));
     }
@@ -169,9 +188,9 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
         const credential = data.authMode === 'direct' ? 'password' : 'proxy API key';
         const reason = toUserErrorReason(error, (message) => message.replaceAll(typedSecret, '***'));
         saveError = `The connection was saved, but its ${credential} could not be stored: ${reason}`;
-        if (isCurrentTarget()) {
+        if (canReply()) {
           await ctx.panel.webview.postMessage({ type: 'saveError', message: saveError });
-        } else if (!isEditingProfile(profile)) {
+        } else if (ctx.disposed || !isEditingProfile(profile)) {
           void vscode.window.showErrorMessage(
             `The connection ${notificationText(name)} was saved, but its ${credential} could not be stored. Open it and enter the ${credential} again.`
           );
@@ -184,13 +203,13 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
       else await ctx.secretStore.deletePassword(profileSecretId(profile));
     }
 
-    if (!isCurrentTarget()) return;
+    if (!canReply()) return;
     await ctx.panel.webview.postMessage({
       type: 'saveSuccess',
       message: `Profile "${profile.name}" saved.`
     });
 
-    if (!isCurrentTarget()) return;
+    if (!canReply()) return;
     if (ctx.options.afterSave) {
       const continuation = ctx.options.afterSave;
       ctx.options.afterSave = undefined;
@@ -225,20 +244,23 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
     saveError = retargetedProfileSaved
       ? 'The new address was saved, but its credential was not. Enter the password or proxy API key again before connecting.'
       : toUserErrorMessage(error, 'Failed to save profile.');
-    if (isCurrentTarget()) {
+    const failedProfile = previousProfile ?? savedProfile;
+    if (canReply()) {
       await ctx.panel.webview.postMessage({ type: 'saveError', message: saveError });
-    } else if (!savedProfile || !isEditingProfile(savedProfile)) {
+    } else if (ctx.disposed || !failedProfile || !isEditingProfile(failedProfile)) {
       void vscode.window.showErrorMessage(
         `Could not finish saving the connection ${notificationText(name)}. Check the connection list before trying again.`
       );
     }
   } finally {
     if (previousProfile) ctx.savingProfileIds.delete(previousProfile.id);
-    // Reopening this profile can load its old settings while the save is signing out.
-    if (!isCurrentTarget() && savedProfile && isEditingProfile(savedProfile)) {
-      ctx.editingProfile = savedProfile;
-      ctx.panel.title = `Edit Profile — ${savedProfile.name}`;
-      await sendLoadProfile(ctx, { refreshAfterSave: true, saveError });
+    // A reopened form needs to leave the saving state even when the save did not finish.
+    const profileToReload = previousProfile ?? savedProfile;
+    if (!ctx.disposed && profileToReload && isEditingProfile(profileToReload) && (staleProfile || !isCurrentTarget())) {
+      const stored = readStoredProfile(profileToReload.id);
+      ctx.editingProfile = stored;
+      ctx.panel.title = stored ? `Edit Profile — ${stored.name}` : 'Add Connection Profile';
+      await sendLoadProfile(ctx, { refreshAfterSave: !staleProfile && Boolean(savedProfile), saveError });
     }
   }
 }

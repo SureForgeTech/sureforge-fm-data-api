@@ -42,7 +42,15 @@ We've tested on one server. FileMaker Server versions and setups differ, and ten
    FM_SERVER=https://your.server FM_DATABASE=YourTest FM_ACCOUNT=tester npm run real:check -w extension
    ```
 
-   On Windows with PowerShell 7.1 or later, use `$env:FM_PASSWORD = Read-Host -MaskInput "Password"`.
+   On Windows, run the following in PowerShell. `Read-Host -MaskInput` needs PowerShell 7.1 or newer.
+
+   ```powershell
+   $env:FM_PASSWORD = Read-Host -MaskInput "Password"
+   $env:FM_SERVER = "https://your-server"
+   $env:FM_DATABASE = "YourTest"
+   $env:FM_ACCOUNT = "tester"
+   npm run real:check -w extension
+   ```
 
    Use `npm run real:check` if you run from `extension/`. The script is read-only by default. Set `FM_WRITE=1` to also create, edit and delete one marked record. Choose the test layout and text field with `FM_LAYOUT` and `FM_TEXT_FIELD` if the defaults do not suit your database. Set `FM_HIDE_SERVER=1` to hide the server address in the report. If your password is refused, the script stops after the first failed sign-in. If it works, the script tries one wrong password, which can count toward an account lockout. Set `FM_SKIP_BAD_PASSWORD=1` to skip that second attempt.
 

@@ -17,23 +17,43 @@ const profile = {
 const form = { ...profile, password: ' typed password ' };
 const secondProfile = { ...profile, id: 'p2', name: 'Second', serverUrl: 'https://second.example.com' };
 
-function setup(editing = profile) {
-  const events: string[] = [];
+function makePanel(events: string[]) {
   const posted: Array<Record<string, unknown>> = [];
-  const record = (event: string) => vi.fn<(...args: unknown[]) => Promise<void>>(async () => { events.push(event); });
+  let disposed = false;
   const webview = {
     html: '', cspSource: 'https://wizard.invalid',
     asWebviewUri: (uri: { fsPath: string }) => `https://wizard.invalid${uri.fsPath}`,
     onDidReceiveMessage: vi.fn<(handler: (message: unknown) => void) => void>(),
     postMessage: vi.fn(async (message: Record<string, unknown>) => {
+      if (disposed) throw new Error('Panel is disposed');
       posted.push(message);
       events.push(String(message.type));
       return true;
     })
   };
+  const onDidDispose = vi.fn<(handler: () => void) => void>();
   vi.mocked(vscode.window.createWebviewPanel).mockReturnValue({
-    webview, onDidDispose: vi.fn(), reveal: vi.fn()
+    webview, onDidDispose, reveal: vi.fn(),
+    set title(_title: string) {
+      if (disposed) throw new Error('Panel is disposed');
+    }
   } as never);
+  // Drain the host's fire-and-forget work without a timer or socket.
+  const fire = async (message: unknown) => {
+    webview.onDidReceiveMessage.mock.calls[0]?.[0](message);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  };
+  const close = () => {
+    disposed = true;
+    onDidDispose.mock.calls[0]?.[0]();
+  };
+  return { posted, webview, fire, close };
+}
+
+function setup(editing = profile) {
+  const events: string[] = [];
+  const record = (event: string) => vi.fn<(...args: unknown[]) => Promise<void>>(async () => { events.push(event); });
+  const panel = makePanel(events);
   (ConnectionWizardPanel as unknown as { currentPanel: unknown }).currentPanel = undefined;
   const secrets = {
     getPassword: vi.fn(async () => 'saved password'),
@@ -51,20 +71,25 @@ function setup(editing = profile) {
     forgetProfile: record('forgetProfile')
   };
   Object.assign(client, { createIsolatedClient: vi.fn(() => client) });
-  const upsert = record('upsert');
+  const stored = new Map<string, ConnectionProfile>([[editing.id, editing], [secondProfile.id, secondProfile]]);
+  const upsert = vi.fn(async (saved: ConnectionProfile) => {
+    events.push('upsert');
+    stored.set(saved.id, saved);
+  });
+  const logger = { warn: vi.fn() };
   const show = (target?: ConnectionProfile, options?: ConnectionWizardOptions) => ConnectionWizardPanel.createOrShow(
     { extensionUri: vscode.Uri.file('/ext') } as never,
-    { upsertProfile: upsert, listProfiles: vi.fn(async () => []) } as never,
+    { upsertProfile: upsert, listProfiles: vi.fn(async () => []), listProfilesSync: () => [...stored.values()] } as never,
     secrets as never, client as never,
-    { warn: vi.fn() } as never, target, options
+    logger as never, target, options
   );
   show(editing);
-  // Call the registered receiver, then drain its fire-and-forget work without a timer or socket.
-  const fire = async (message: unknown) => {
-    webview.onDidReceiveMessage.mock.calls[0]?.[0](message);
-    await new Promise<void>((resolve) => setImmediate(resolve));
+  const reopen = (target: ConnectionProfile) => {
+    const next = makePanel(events);
+    show(target);
+    return next;
   };
-  return { events, posted, webview, secrets, client, upsert, fire, show };
+  return { ...panel, events, secrets, client, upsert, stored, logger, show, reopen };
 }
 
 describe('connection wizard extraction characterization', () => {
@@ -156,6 +181,136 @@ describe('connection wizard extraction characterization', () => {
     expect(profileSecretId(updated)).toBe(profileSecretId(saved));
     expect(allProfileSecretIds(updated)).toEqual([profileSecretId(saved), profile.id]);
     expect(h.secrets.setPassword).toHaveBeenCalledOnce();
+  });
+
+  it('refuses a stale name-only save after closing and reopening a connection during a retarget', async () => {
+    const h = setup();
+    const serverUrl = 'https://other.example.com';
+    let finishLogout!: () => void;
+    h.client.deleteSession.mockReturnValueOnce(new Promise<void>((resolve) => { finishLogout = resolve; }));
+    await h.fire({ type: 'save', payload: { ...form, serverUrl } });
+    expect(h.client.deleteSession).toHaveBeenCalledOnce();
+    expect(h.upsert).not.toHaveBeenCalled();
+
+    h.close();
+    const reopened = h.reopen({ ...profile });
+    await reopened.fire({ type: 'ready' });
+    expect(reopened.posted).toContainEqual(expect.objectContaining({ type: 'loadProfile', payload: profile }));
+
+    finishLogout();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    const saved = h.stored.get(profile.id)!;
+    expect(saved.serverUrl).toBe(serverUrl);
+    const secretId = profileSecretId(saved);
+    expect(secretId).not.toBe(profile.id);
+    expect(h.secrets.setPassword).toHaveBeenCalledExactlyOnceWith(secretId, form.password, credentialBinding(saved));
+
+    await reopened.fire({ type: 'save', payload: { ...profile, name: 'Renamed', password: '' } });
+    expect(h.upsert).toHaveBeenCalledOnce();
+    expect(h.stored.get(profile.id)).toMatchObject({ serverUrl, retiredCredentialScopes: [''] });
+    expect(profileSecretId(h.stored.get(profile.id)!)).toBe(secretId);
+    expect(reopened.posted.filter(({ type }) => type === 'loadProfile').at(-1)).toMatchObject({
+      payload: saved, saving: false, saveError: expect.stringContaining('changed since the form was opened')
+    });
+    expect(h.secrets.deleteProxyApiKey).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the account changed', { ...profile, username: 'bob' }],
+    ['the credential scope changed', { ...profile, credentialScope: '11111111-1111-4111-8111-111111111111' }],
+    ['the retired scopes changed', { ...profile, retiredCredentialScopes: [''] }],
+    ['the profile was removed', undefined]
+  ])('refuses a stale save when %s', async (_change, saved) => {
+    const h = setup();
+    if (saved) h.stored.set(profile.id, saved);
+    else h.stored.delete(profile.id);
+
+    await h.fire({ type: 'save', payload: { ...profile, name: 'Renamed', password: '' } });
+
+    expect(h.upsert).not.toHaveBeenCalled();
+    expect(h.secrets.deleteProxyApiKey).not.toHaveBeenCalled();
+    const reload = h.posted.find(({ type }) => type === 'loadProfile');
+    expect(reload?.payload).toEqual(saved);
+    expect(reload?.saving).toBe(false);
+    expect(reload?.saveError).toEqual(expect.stringContaining(saved ? 'changed since the form was opened' : 'was removed'));
+  });
+
+  it('rechecks the stored profile after signing out and before clearing the old credential', async () => {
+    const h = setup();
+    let finishLogout!: () => void;
+    h.client.deleteSession.mockReturnValueOnce(new Promise<void>((resolve) => { finishLogout = resolve; }));
+    await h.fire({ type: 'save', payload: { ...form, serverUrl: 'https://other.example.com' } });
+    expect(h.client.deleteSession).toHaveBeenCalledOnce();
+
+    const saved = { ...profile, serverUrl: 'https://new.example.com' };
+    h.stored.set(profile.id, saved);
+    finishLogout();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    expect(h.upsert).not.toHaveBeenCalled();
+    expect(h.secrets.clearProfileSecretsForRetarget).not.toHaveBeenCalled();
+    expect(h.posted.find(({ type }) => type === 'loadProfile')).toMatchObject({ payload: saved, saving: false });
+  });
+
+  it('reloads and re-enables saving when a pending profile write fails after reopening the same profile', async () => {
+    const h = setup();
+    let failSave!: (error: Error) => void;
+    h.upsert.mockReturnValueOnce(new Promise<void>((_resolve, reject) => { failSave = reject; }));
+    await h.fire({ type: 'save', payload: form });
+    expect(h.upsert).toHaveBeenCalledOnce();
+
+    h.show({ ...profile });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(h.posted).toContainEqual(expect.objectContaining({ type: 'loadProfile', targetVersion: 1, saving: true }));
+
+    failSave(new Error('Profile store unavailable'));
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(h.posted.filter(({ type }) => type === 'loadProfile').at(-1)).toMatchObject({
+      targetVersion: 1, payload: profile, saving: false, saveError: expect.stringContaining('Profile store unavailable')
+    });
+    expect(h.secrets.setPassword).not.toHaveBeenCalled();
+  });
+
+  it('reloads after an interrupted confirmation even if the stored password cannot be read', async () => {
+    const h = setup();
+    let confirmAddress!: (answer: string) => void;
+    vi.mocked(vscode.window.showWarningMessage).mockReturnValueOnce(new Promise<string>((resolve) => { confirmAddress = resolve; }) as never);
+    await h.fire({ type: 'save', payload: { ...form, serverUrl: 'http://other.example.com' } });
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledOnce();
+
+    h.show({ ...profile });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(h.posted).toContainEqual(expect.objectContaining({ type: 'loadProfile', targetVersion: 1, saving: true }));
+
+    h.secrets.getPassword.mockRejectedValueOnce(new Error('Password store unavailable'));
+    confirmAddress('Continue anyway');
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(h.posted.filter(({ type }) => type === 'loadProfile').at(-1)).toMatchObject({
+      targetVersion: 1, payload: profile, saving: false, saveError: expect.stringContaining('connection form changed')
+    });
+    expect(h.upsert).not.toHaveBeenCalled();
+  });
+
+  it('finishes saving the profile and password after the reopened panel closes', async () => {
+    const h = setup();
+    const serverUrl = 'https://other.example.com';
+    let finishLogout!: () => void;
+    h.client.deleteSession.mockReturnValueOnce(new Promise<void>((resolve) => { finishLogout = resolve; }));
+    await h.fire({ type: 'save', payload: { ...form, serverUrl } });
+    expect(h.client.deleteSession).toHaveBeenCalledOnce();
+
+    h.show({ ...profile });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    h.close();
+    h.webview.postMessage.mockClear();
+    finishLogout();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    const saved = h.stored.get(profile.id)!;
+    expect(saved.serverUrl).toBe(serverUrl);
+    expect(h.secrets.setPassword).toHaveBeenCalledExactlyOnceWith(profileSecretId(saved), form.password, credentialBinding(saved));
+    expect(h.webview.postMessage).not.toHaveBeenCalled();
+    expect(h.logger.warn).not.toHaveBeenCalled();
   });
 
   it.each([

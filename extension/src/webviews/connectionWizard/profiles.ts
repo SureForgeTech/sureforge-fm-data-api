@@ -35,22 +35,30 @@ export async function sendLoadProfile(ctx: WizardContext, options: {
   const profile = ctx.editingProfile;
   if (profile) {
     const targetVersion = ctx.targetVersion;
-    const hasPassword = Boolean(await ctx.secretStore.getPassword(profileSecretId(profile)));
-    if (targetVersion !== ctx.targetVersion || profile !== ctx.editingProfile) return;
+    const hasPassword = Boolean(await ctx.secretStore.getPassword(profileSecretId(profile)).catch((error: unknown) => {
+      // The form still needs the save result when credential storage is unavailable.
+      if (!options.saveError && !options.refreshAfterSave) throw error;
+      return undefined;
+    }));
+    if (ctx.disposed || targetVersion !== ctx.targetVersion || profile !== ctx.editingProfile) return;
     await ctx.panel.webview.postMessage({
       type: 'loadProfile',
       targetVersion,
       payload: profile,
       hasPassword,
-      ...(ctx.savingProfileIds.has(profile.id) ? { saving: true } : {}),
+      saving: ctx.savingProfileIds.has(profile.id),
       ...(options.refreshAfterSave ? { refreshAfterSave: true } : {}),
       ...(options.saveError ? { saveError: options.saveError } : {})
     });
-    if (targetVersion !== ctx.targetVersion || profile !== ctx.editingProfile) return;
+    if (ctx.disposed || targetVersion !== ctx.targetVersion || profile !== ctx.editingProfile) return;
     await sendCertificateState(ctx);
     return;
   }
-  await ctx.panel.webview.postMessage({ type: 'loadProfile', ...(options.onlyIfPristine ? { onlyIfPristine: true } : {}) });
+  await ctx.panel.webview.postMessage({
+    type: 'loadProfile',
+    ...(options.onlyIfPristine ? { onlyIfPristine: true } : {}),
+    ...(options.saveError ? { saving: false, saveError: options.saveError } : {})
+  });
   await sendCertificateState(ctx);
 
   const result = await loadConnectionProfileTemplate();

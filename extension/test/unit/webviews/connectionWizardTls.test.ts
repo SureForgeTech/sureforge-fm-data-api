@@ -91,7 +91,7 @@ async function setup(editing?: Record<string, unknown>, client: Record<string, u
   Object.assign(fmClient, { createIsolatedClient: vi.fn(async () => fmClient) });
   ConnectionWizardPanel.createOrShow(
     { extensionUri: { fsPath: '/ext' }, extension: { id: 'x.y' } } as never,
-    { upsertProfile, listProfiles: vi.fn(async () => []) } as never,
+    { upsertProfile, listProfiles: vi.fn(async () => []), listProfilesSync: () => editing ? [editing] : [] } as never,
     new SecretStore(new InMemorySecretStorage() as never),
     fmClient as never,
     { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() } as never,
