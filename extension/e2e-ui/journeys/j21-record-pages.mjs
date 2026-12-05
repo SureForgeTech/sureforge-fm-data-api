@@ -11,6 +11,7 @@ import path from 'node:path';
 
 import { Measurement } from '../lib/report.mjs';
 import { assert, clearCurrentMeasurement, setCurrentMeasurement } from '../lib/session.mjs';
+import { startFromNoApp } from '../lib/flows.mjs';
 
 const J = 'J21 record pages';
 const STARTER = 'Event Registration';
@@ -31,6 +32,7 @@ export async function run(ctx) {
 
   await s.step(J, 'the editor turns on the record pages', 'the list and detail fields are chosen with a rule, and the app saves',
     async () => {
+      await startFromNoApp(s);
       await s.cmd('FileMaker: Create FM Web App');
       await s.pick(STARTER);
       s.choice(`starter: ${STARTER}`);

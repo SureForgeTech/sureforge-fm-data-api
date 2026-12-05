@@ -374,8 +374,8 @@ export async function run(ctx) {
   );
   await s.step(
     J,
-    'MCP delete: typed-record-id confirmation',
-    'deleting asks the user to type the record id; a wrong id deletes nothing; the right id deletes',
+    'MCP delete is preview only: no AI tool deletes a record',
+    'the refusal names the command that can delete, the dry run previews the record, and neither touches it',
     async () => {
       const created = (
         await data.call('POST', '/layouts/Products/records', {
@@ -383,47 +383,26 @@ export async function run(ctx) {
         })
       ).body.response.recordId;
       const exists = async () =>
-        (await data.call('GET', `/layouts/Products/records/${created}`)).body.messages[0].code ===
-        '0';
-      let used = 'none';
-      // One delete attempt: confirm the host-side modal, then type the given id into the input box.
-      const attempt = async (typedId) => {
-        const p = a.callTool({
-          name: 'fm_delete_record',
-          arguments: { layout: 'Products', recordId: created, description: 'e2e' }
-        });
-        await sleep(1500);
-        await s.shot('delete-prompt');
-        if (await s.modalVisible()) {
-          const t = await s.modalText();
-          const buttons = await s.modalButtons();
-          used = `modal "${t.slice(0, 200)}" buttons ${buttons.join('/')}`;
-          await s.modal(buttons.find((b) => /continue|delete|confirm|yes/i.test(b)) ?? buttons[0]);
-        }
-        if (await s.pickerOpen()) {
-          used += ` | input: ${await s.quickInputTitle()} / ${await s.quickInputMessage()}`;
-          await s.inputBox(typedId);
-          await sleep(1000);
-        }
-        return text(await p).slice(0, 140);
-      };
-      // The extension allows 3 write attempts a minute; wait the window out rather than fail on the cap.
-      const attemptUntilNotCapped = async (typedId) => {
-        let out = await attempt(typedId);
-        if (/write cap/i.test(out)) {
-          await sleep(62000);
-          out = await attempt(typedId);
-        }
-        return out;
-      };
-      const wrong = await attemptUntilNotCapped('0000'); // a wrong id deletes nothing
-      const survivedWrongId = await exists();
-      const right = await attemptUntilNotCapped(String(created));
-      const gone = !(await exists());
-      assert(/modal|input/.test(used), 'no confirmation of any kind was shown before the delete');
-      assert(survivedWrongId, `a wrong typed id deleted the record: ${wrong}`);
-      assert(gone, `the right id did not delete the record: ${right}`);
-      return `${used} | wrong id: ${wrong} | right id: ${right} | record deleted: ${gone}`;
+        (await data.call('GET', `/layouts/Products/records/${created}`)).body.messages[0].code === '0';
+      // An AI tool cannot delete a record: FileMaker's DELETE cannot check the record version,
+      // so the tool refuses and names the command that can. There is nothing to confirm and
+      // nothing to type - and both calls below leave the record standing.
+      const refused = text(await a.callTool({
+        name: 'fm_delete_record',
+        arguments: { layout: 'Products', recordId: created, description: 'e2e' }
+      })).slice(0, 200);
+      assert(/unavailable/i.test(refused), `the tool did not refuse the delete: ${refused}`);
+      assert(/FileMaker: Delete Record/.test(refused), `the refusal does not name the manual command: ${refused}`);
+      assert(await exists(), 'the refusal deleted the record');
+      const preview = text(await a.callTool({
+        name: 'fm_delete_record',
+        arguments: { layout: 'Products', recordId: created, dryRun: true, description: 'e2e' }
+      })).slice(0, 300);
+      assert(/wouldDelete/.test(preview), `the dry run did not preview the record: ${preview}`);
+      assert(await exists(), 'the dry run deleted the record');
+      assert(!(await s.modalVisible()) && !(await s.pickerOpen()),
+        'a confirmation was offered for a tool that cannot delete anything');
+      return `refused: ${refused} | dry run previews the record | deleted: ${!(await exists())}`;
     }
   );
   await s.step(

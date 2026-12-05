@@ -12,6 +12,7 @@ import path from 'node:path';
 
 import { Measurement } from '../lib/report.mjs';
 import { assert, clearCurrentMeasurement, setCurrentMeasurement } from '../lib/session.mjs';
+import { startFromNoApp } from '../lib/flows.mjs';
 
 const J = 'J20 multi-step form';
 const STARTER = 'Event Registration';
@@ -40,6 +41,7 @@ export async function run(ctx) {
     'the editor adds a page and moves a field onto it',
     'the form gains a second page with a title, and a field names the page it is on',
     async () => {
+      await startFromNoApp(s);
       await s.cmd('FileMaker: Create FM Web App');
       await s.pick(STARTER);
       s.choice(`starter: ${STARTER}`);

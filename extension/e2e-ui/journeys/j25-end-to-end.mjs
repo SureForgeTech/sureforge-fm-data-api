@@ -28,7 +28,7 @@ import {
   PUBLISH_ACTION,
   PUBLISH_URL_PATH
 } from '../lib/journeyFacts.mjs';
-import { createProfile } from '../lib/flows.mjs';
+import { createProfile, startFromNoApp } from '../lib/flows.mjs';
 import { Measurement } from '../lib/report.mjs';
 import { assert, clearCurrentMeasurement, setCurrentMeasurement } from '../lib/session.mjs';
 
@@ -68,20 +68,19 @@ export async function run(ctx) {
   });
 
   await s.step(J, 'a portal is created from a starter and edited', 'a second page and a conditional field are added and the preview opens', async () => {
+    // The journey creates the app it later submits to, so the wizard must ask where its fields
+    // come from and the mapping below is required, not best-effort: a starter already saved
+    // reopens as it is, and skipping the mapping here would hand the submission step a form with
+    // none of the fields it posts. startFromNoApp clears what earlier journeys of the run left.
+    await startFromNoApp(s);
     await s.cmd('FileMaker: Create FM Web App');
     await s.pick(BENCHMARK_STARTER);
     s.choice(`starter: ${BENCHMARK_STARTER}`);
-    // The source pickers appear only when the app is new: a starter already saved reopens as it
-    // is, and this journey reads whichever way it comes.
-    // The check does not wait on its own - give the picker the moment the harness gives its
-    // own picker checks, so a slowly-opening picker is waited for, never missed.
-    await s.page.waitForTimeout(700);
-    if (await s.pickerOpen()) {
-      await s.pick(BENCHMARK_FIELDS_SOURCE);
-      s.choice(`fields: ${BENCHMARK_FIELDS_SOURCE}`);
-      await s.page.waitForTimeout(700);
-      if (await s.pickerOpen()) { await s.pick(PROFILE);await s.pick(LAYOUT);await s.pickMany([]); }
-    }
+    await s.pick(BENCHMARK_FIELDS_SOURCE);
+    s.choice(`fields: ${BENCHMARK_FIELDS_SOURCE}`);
+    await s.pick(PROFILE);
+    await s.pick(LAYOUT);
+    await s.pickMany([]);
     const editor = await s.webview('#app-form');
     // A second page, and a field that appears only when another equals a value.
     await editor.locator('[data-page-add]').click();
@@ -129,6 +128,11 @@ export async function run(ctx) {
     fs.cpSync(path.join(s.ws, GENERATED_ROOT_FOLDER), path.join(host, 'generated'), { recursive: true });
     for (const file of DEPLOY_FILES) fs.copyFileSync(path.join(deploy, file), path.join(host, file));
     assert(fs.existsSync(path.join(host, 'generated', 'intakes')), 'the saved forms did not travel with the app');
+    // The form the submission below posts to is the one that travels: if the copied app is not
+    // the mapped one, the journey's own body cannot match it and the failure belongs here.
+    const carried = JSON.parse(fs.readFileSync(path.join(host, 'generated', 'intakes', `${INTAKE}.intake.json`), 'utf8'));
+    assert(carried.fields.map((field) => field.id).join(',') === Object.keys(BENCHMARK_SUBMISSION).join(','),
+      `the app that travelled is not the mapped form (fields: ${carried.fields.map((field) => field.id).join(', ')})`);
     cleanups.push(() => fs.rmSync(host, { recursive: true, force: true }));
     s.choice('host: the app and the contract copied out');
     return `deployment contract in ${DEPLOY_FOLDER}, app copied to a host folder`;
@@ -212,5 +216,8 @@ export async function run(ctx) {
   measurement.note('Every choice this journey made is listed in the run record; the user guide describes the same path for a person.');
   report.measure(measurement.end());
   clearCurrentMeasurement();
-  for (const cleanup of cleanups) await cleanup().catch(() => undefined);
+  // A cleanup finishes as anything (the folder one returns nothing), so never chain onto its value.
+  for (const cleanup of cleanups) {
+    try { await cleanup(); } catch { /* the journey is over */ }
+  }
 }

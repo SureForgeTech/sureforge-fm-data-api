@@ -3,6 +3,22 @@ import { assert, markAsserted } from './session.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
+/**
+ * Start from no app. One workspace serves every journey of a run, so an app an earlier journey
+ * saved makes "Create FM Web App" reopen it exactly as it is - no field-source wizard at all -
+ * and this journey would edit and submit to a form it never built. A journey that describes
+ * creating an app needs the wizard's new-app path: close the editor panel (the command would only
+ * reveal the open one) and remove the saved apps and their generated copies first.
+ */
+export async function startFromNoApp(s) {
+  await s.closeAllEditors();
+  const root = path.join(s.ws, '.fmweb');
+  for (const folder of ['intakes', 'intake-layouts', 'deploy']) {
+    fs.rmSync(path.join(root, folder), { recursive: true, force: true });
+    fs.rmSync(path.join(root, 'generated', folder), { recursive: true, force: true });
+  }
+}
+
 /** Create a direct-auth profile through the wizard (test, then save). Returns when the wizard says "saved". */
 export async function createProfile(
   s,

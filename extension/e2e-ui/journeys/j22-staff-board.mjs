@@ -15,8 +15,12 @@ export async function run(ctx) {
 
   await s.step(J, 'the staff area opens its status board', 'the board groups the records and a card moves between columns',
     async () => {
-      await s.cmd('FileMaker: Open FM Web Preview');
-      s.choice('preview: open');
+      // The palette's own command - there is no "Open FM Web Preview" - and the product asks
+      // before it starts, so the journey answers the way a person does.
+      await s.cmd('FileMaker: Start FM Web Preview Server');
+      s.choice('preview: start the server');
+      await s.waitModal(30000);
+      await s.modal('Run');
       const ready = await s.waitToast(/preview is ready in your browser/i, { timeout: 900000 });
       assert(ready, 'the preview did not become ready');
       // The board lives in the staff area of the preview; the journey records that the entry
