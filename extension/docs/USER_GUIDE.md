@@ -206,7 +206,7 @@ This section takes you from a fresh install to a web form that people can fill i
 ### Know the limits first
 
 - **FileMaker Cloud with Claris ID sign-in is not supported.** The published form signs in to the Data API with an account name and password.
-- **What has been tested.** An automated test runs the whole path from install to a submission showing up in the staff area against a stand-in FileMaker server, weekly and before each release. On 2026-12-05, a generated portal passed 26 of 26 HTTP checks against a real FileMaker Server. A contact saved in FileMaker appeared in the public list and the signed-in staff area. The portal ran on the maintainer's own computer. Try your own form with test data before sharing it. [Results and test limits](./COMPATIBILITY.md#real-server-run-on-2026-12-05)
+- **What has been tested.** An automated test runs the whole path from install to a submission showing up in the staff area against a stand-in FileMaker server, weekly and before each release. On 2026-12-05, a generated portal passed 26 of 26 HTTP checks against a real FileMaker Server. A contact saved in FileMaker appeared in the public list and the signed-in staff area. The portal ran on the maintainer's own computer. We have not tested publishing to a public web host. Try your own form with test data before sharing it. [Results and test limits](./COMPATIBILITY.md#real-server-run-on-2026-12-05)
 
 ### Step 1: Install the extension
 
@@ -353,7 +353,7 @@ If you turned on record pages, they are at `/portal/<form id>`.
 
 You need:
 
-- A **FileMaker Server** with the **FileMaker Data API** enabled. Turn it on in the Admin Console under Connectors. See the [server matrix](./COMPATIBILITY.md#server-matrix) for version and sign-in coverage.
+- A **FileMaker Server** with the **FileMaker Data API** enabled. Turn it on in the Admin Console under Connectors. We have not tested FileMaker Cloud, and the extension does not support Claris ID sign-in. [Server matrix](./COMPATIBILITY.md#server-matrix)
 - A server address your computer can reach over **HTTPS**, with a **certificate your computer trusts**. If your server uses FileMaker's default certificate, a company authority's certificate or a self-signed one, the connection wizard can trust it (see [Certificates](#certificates)); a certificate from a public authority needs nothing.
 - A **FileMaker account** whose privilege set has the **`fmrest`** extended privilege (called "Access via FileMaker Data API"). To grant it, open the database in FileMaker Pro, choose File > Manage > Security, edit the account's privilege set, open **Extended Privileges**, and tick `fmrest`. Without it the sign-in fails and can look like a wrong password.
 - **VS Code 1.96 or newer.**
@@ -1499,7 +1499,7 @@ Open an issue at <https://github.com/SureForgeTech/sureforge-fm-data-api/issues>
 
 **Does the extension send data anywhere besides my server?** No. It has no telemetry. It talks only to your FileMaker server or proxy. AI features send data to an AI provider only if you turn them on, and only what a tool returns.
 
-**Which FileMaker versions work?** Server 21 is the primary target. Servers 19, 20 and 22 are expected to work. See the [server matrix and real-server results](./COMPATIBILITY.md) for recorded coverage.
+**Which FileMaker versions work?** Server 21 is the primary target. Servers 19, 20 and 22 are expected to work. We have not tested FileMaker Cloud, and the extension does not support Claris ID sign-in. [Server matrix and real-server results](./COMPATIBILITY.md)
 
 **Does it support OAuth or single sign-on?** No. Direct mode uses an account name and password. If you need another identity flow, put a proxy in front.
 

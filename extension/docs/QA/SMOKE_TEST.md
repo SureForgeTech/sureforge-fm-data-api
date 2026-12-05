@@ -2,7 +2,7 @@
 
 A short manual pass to run on the build you are about to release (and again on the published version). It takes about 20 minutes. The release checklist in [docs/RELEASE.md](../../../docs/RELEASE.md) links here; record the result in the release pull request or in an issue made from the **QA: Smoke test** template.
 
-Run `npm run real:check -w extension` from the repository root as a quick scripted companion on a real test database. It checks the direct client and is read-only by default. Record its pass count, date and FileMaker Server version alongside the manual results. [Script setup](../COMPATIBILITY.md#help-us-test-on-your-server)
+After `npm ci`, run `npm run real:check -w extension` from the repository root against a real test database. It checks the direct client and is read-only by default. Record its pass count, date and FileMaker Server version alongside the manual results. [Script setup](../COMPATIBILITY.md#help-us-test-on-your-server)
 
 ## Set up
 

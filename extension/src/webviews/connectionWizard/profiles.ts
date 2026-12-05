@@ -14,7 +14,11 @@ export async function sendInit(ctx: WizardContext): Promise<void> {
   });
 }
 
-export async function sendLoadProfile(ctx: WizardContext, onlyIfPristine = false): Promise<void> {
+export async function sendLoadProfile(ctx: WizardContext, options: {
+  onlyIfPristine?: boolean;
+  refreshAfterSave?: boolean;
+  saveError?: string;
+} = {}): Promise<void> {
   ctx.templateOrigins.clear();
   ctx.certificateTarget = ctx.editingProfile ? certificateAddress(ctx.editingProfile) : undefined;
   ctx.certState = ctx.editingProfile
@@ -30,17 +34,23 @@ export async function sendLoadProfile(ctx: WizardContext, onlyIfPristine = false
     : { legacy: false };
   const profile = ctx.editingProfile;
   if (profile) {
+    const targetVersion = ctx.targetVersion;
     const hasPassword = Boolean(await ctx.secretStore.getPassword(profileSecretId(profile)));
-    if (profile !== ctx.editingProfile) return;
+    if (targetVersion !== ctx.targetVersion || profile !== ctx.editingProfile) return;
     await ctx.panel.webview.postMessage({
       type: 'loadProfile',
+      targetVersion,
       payload: profile,
-      hasPassword
+      hasPassword,
+      ...(ctx.savingProfileIds.has(profile.id) ? { saving: true } : {}),
+      ...(options.refreshAfterSave ? { refreshAfterSave: true } : {}),
+      ...(options.saveError ? { saveError: options.saveError } : {})
     });
+    if (targetVersion !== ctx.targetVersion || profile !== ctx.editingProfile) return;
     await sendCertificateState(ctx);
     return;
   }
-  await ctx.panel.webview.postMessage({ type: 'loadProfile', ...(onlyIfPristine ? { onlyIfPristine } : {}) });
+  await ctx.panel.webview.postMessage({ type: 'loadProfile', ...(options.onlyIfPristine ? { onlyIfPristine: true } : {}) });
   await sendCertificateState(ctx);
 
   const result = await loadConnectionProfileTemplate();

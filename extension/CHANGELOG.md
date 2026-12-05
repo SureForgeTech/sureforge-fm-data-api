@@ -8,6 +8,8 @@
 - **A script parameter longer than 64 KiB is refused with a message.** It used to run the script with no parameter at all. Over-long saved-query text is refused the same way.
 - **The connection wizard no longer mixes up connections.** A proxy API key typed for one connection could be saved into another, and Add Connection could open still holding the last connection's details. A test result now belongs to the details that were tested: editing the form afterwards, or a result arriving late, no longer marks different details as passed. Trusting the server's certificate during a test keeps the pass.
 - **If the password cannot be stored, the wizard says the connection was saved** and lets you try the password again, instead of creating another copy of the connection on each retry.
+- **Container downloads leave the connection status alone if the extension refuses the download before sending a request.**
+- **A workspace trust notice can stay open while you run the command again.**
 - **The Record Viewer loads the second record you open.** With layouts already listed it could stay on "Loading record..." while Export and Copy still acted on the earlier record.
 - **Layout Mode stays on the layout you were editing** after a reload or when you run Open Layout Mode again. An older layout file keeps one identity instead of being saved as a new file each time it is opened, and opening it no longer writes anything. The designer no longer produces a layout that then refuses to save (an empty object name, or an object dropped above or left of the canvas).
 - **Pages that could get stuck recover:** the Query Builder pager while the save-name box is open, and the Script Runner after a server that does not support the request.
@@ -38,8 +40,8 @@
 
 ### Tested on a real FileMaker Server, and an invitation
 
-- **Tested on a real server on 2026-12-05.** The extension's own client and a generated portal each passed 26 of 26 checks against a real FileMaker Server, including creating, editing and deleting records and saving a contact through a published form. [What was tested](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md)
-- **Help test on your server.** One server is not every server. `npm run real:check -w extension` runs the same checks against your own test database and prints no record values, passwords or tokens. [How to help](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md#help-us-test-on-your-server)
+- **Tested on a real server on 2026-12-05.** The morning client script passed 26 of 26 checks. The expanded script passed 28 of 28 later that day. A generated portal passed 26 of 26 HTTP checks against the same server, including saving a contact through a published form. [What was tested](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md)
+- **Help test on your server.** `npm run real:check -w extension` runs the expanded checks on your test database, with 22 checks in read-only mode. The report omits record values and redacts passwords and tokens from reported data. [How to help](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md#help-us-test-on-your-server)
 
 ## 1.11.1
 

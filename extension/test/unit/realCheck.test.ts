@@ -14,6 +14,11 @@ const host = 'qa.example.invalid:8443';
 const marker = 'ZZ SureForge real-check (safe to delete)';
 const tokenFor = (number: number) => String(number).padStart(24, '0');
 
+it('builds the shared workspace before bundling the real check', () => {
+  const manifest = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+  expect(manifest.scripts['real:check']).toMatch(/^npm run build --prefix \.\.\/shared && esbuild /);
+});
+
 function runCheck(env: Record<string, string | undefined>, options: {
   layout?: Error;
   cleanup?: Error;
@@ -23,10 +28,17 @@ function runCheck(env: Record<string, string | undefined>, options: {
   deleteCode?: string;
   renewal?: Error;
   echoSecrets?: boolean;
+  productName?: string;
+  readBack?: string | Error;
+  sortedValues?: string[];
+  layoutHasRecords?: boolean;
+  wildcardMatches?: boolean;
   keychainError?: Error;
   acceptWrongPassword?: boolean;
+  rejectSuppliedPassword?: boolean;
 } = {}) {
   const output: string[] = [];
+  const supplied = env.FM_PASSWORD ?? 'test-password';
   const passwords = vi.fn<(profileId: string, password: string) => void>();
   const deleteSession = vi.fn();
   const deleteRecord = vi.fn(() => {
@@ -37,8 +49,7 @@ function runCheck(env: Record<string, string | undefined>, options: {
   let now = 0;
   let oldTokenProbes = 0;
   let deletedBehindClient = false;
-  let storage: InMemorySecretStorage;
-  const listLayouts = vi.fn(async () => {
+  const listLayouts = vi.fn(async (storage: InMemorySecretStorage) => {
     if (options.layout) throw options.layout;
     if (deletedBehindClient) {
       if (options.renewal) throw options.renewal;
@@ -47,17 +58,18 @@ function runCheck(env: Record<string, string | undefined>, options: {
     return [' Test Layout '];
   });
   const client = {
-    async createSession() {
-      if (passwords.mock.lastCall?.[1] === 'test-password-wrong' && !options.acceptWrongPassword) {
+    createSession: vi.fn(async (storage: InMemorySecretStorage) => {
+      const wrong = await storage.get('password') === `${supplied}-wrong`;
+      if ((wrong && !options.acceptWrongPassword) || (!wrong && options.rejectSuppliedPassword)) {
         if (options.echoSecrets) {
-          throw Object.assign(new Error('Wrong password'), { status: 401, code: 'test-password-wrong' });
+          throw Object.assign(new Error('Wrong password'), { status: 401, code: `echo ${supplied}-wrong tail` });
         }
         throw Object.assign(new Error('Wrong password'), { code: '212', status: 401 });
       }
-      const value = passwords.mock.lastCall?.[1] === 'test-password-wrong' ? tokenFor(0) : tokenFor(++token);
+      const value = wrong ? tokenFor(0) : tokenFor(++token);
       await storage.store('session', value);
       return value;
-    },
+    }),
     deleteSession,
     listLayouts,
     listScripts: () => [],
@@ -68,45 +80,67 @@ function runCheck(env: Record<string, string | undefined>, options: {
     listRecords(_profile: unknown, _layout: string, request: { offset: number }) {
       const beyond = request.offset > 1 ? options.beyond : undefined;
       if (beyond instanceof Error) throw beyond;
-      return { data: beyond ?? [], dataInfo: { totalRecordCount: 0 } };
+      const data = request.offset === 1 && options.layoutHasRecords
+        ? [{ recordId: '1', fieldData: { ' Test Field ': '' } }]
+        : beyond ?? [];
+      return { data, dataInfo: { totalRecordCount: options.layoutHasRecords ? 1 : 0 } };
     },
-    findRecords(_profile: unknown, _layout: string, request: { query: Record<string, string>[] }) {
+    findRecords: vi.fn((_profile: unknown, _layout: string, request: { query: Record<string, string>[]; sort?: unknown }) => {
       const criterion = request.query[0]?.[' Test Field '];
-      const data = criterion === '*' || criterion === `==${marker} edited`
+      if (request.sort && options.sortedValues) {
+        return { data: options.sortedValues.map((value) => ({ fieldData: { ' Test Field ': value } })) };
+      }
+      const data = (criterion === '*' && options.wildcardMatches !== false) ||
+        criterion === `==${marker} edited` || (request.query[0]?.omit === 'true' && options.layoutHasRecords)
         ? [{ recordId: '1', fieldData: { ' Test Field ': marker } }]
         : [];
       return { data, dataInfo: { foundCount: data.length } };
-    },
+    }),
     createRecord: () => ({ recordId: '1' }),
-    editRecord(_profile: unknown, _layout: string, _id: string, values: Record<string, string>) {
+    editRecord: vi.fn((_profile: unknown, _layout: string, _id: string, values: Record<string, string>) => {
       if (values[' Test Field '] === `${marker} stale`) throw Object.assign(new Error('Stale edit'), { code: '306' });
       return { modId: '1' };
-    },
+    }),
     getRecord(_profile: unknown, _layout: string, id: string) {
       if (id !== '1' || deleteRecord.mock.calls.length > 0) throw missing;
-      return { recordId: id, modId: '0', fieldData: { ' Test Field ': marker } };
+      if (options.readBack instanceof Error) throw options.readBack;
+      return { recordId: id, modId: '0', fieldData: { ' Test Field ': options.readBack ?? marker } };
     }
   };
   const execFileSync = vi.fn(() => { throw options.keychainError; });
   const modules: Record<string, unknown> = {
     'node:child_process': { execFileSync },
-    '../../src/services/fmClient': { FMClient: function () { return client; } },
+    '../../src/services/fmClient': {
+      FMClient: function ({ storage }: { storage: InMemorySecretStorage }) {
+        return {
+          ...client,
+          createSession: () => client.createSession(storage),
+          listLayouts: () => client.listLayouts(storage)
+        };
+      }
+    },
     '../../src/services/secretStore': {
-      SecretStore: function (secretStorage: InMemorySecretStorage) {
-        storage = secretStorage;
-        return { setPassword: async (id: string, value: string) => {
-          passwords(id, value);
-          await storage.store('password', value);
-        } };
+      SecretStore: function (storage: InMemorySecretStorage) {
+        return {
+          storage,
+          setPassword: async (id: string, value: string) => {
+            passwords(id, value);
+            await storage.store('password', value);
+          }
+        };
       }
     },
     '../unit/mocks': { InMemorySecretStorage }
   };
   const delays: number[] = [];
-  const fetch = vi.fn((url: string, init?: { method?: string; headers?: Record<string, string> }) => {
+  const timeout = vi.fn((ms: number) => AbortSignal.timeout(ms));
+  const fetch = vi.fn((url: string, init?: RequestInit) => {
     if (url.endsWith('/productInfo')) {
       return { status: 200, json: async () => ({
-        response: { productInfo: { name: host.toUpperCase(), version: options.echoSecrets ? 'test-password' : undefined } },
+        response: { productInfo: {
+          name: options.productName ?? host.toUpperCase(),
+          version: options.echoSecrets ? `echo ${supplied} tail` : undefined
+        } },
         messages: [{ code: '0' }]
       }) };
     }
@@ -117,9 +151,9 @@ function runCheck(env: Record<string, string | undefined>, options: {
       return { status, ok: status === 200, json: async () => ({ messages: [{ code }] }) };
     }
     if (url.endsWith('/_find')) {
-      return { status: 200, json: async () => ({ messages: [{ code: options.echoSecrets ? tokenFor(1) : '401' }] }) };
+      return { status: 200, json: async () => ({ messages: [{ code: options.echoSecrets ? `echo ${tokenFor(1)} tail` : '401' }] }) };
     }
-    if (init?.headers?.Authorization === `Bearer ${tokenFor(1)}`) {
+    if (new Headers(init?.headers).get('Authorization') === `Bearer ${tokenFor(1)}`) {
       const statuses = options.oldTokenStatuses ?? [401];
       const status = statuses[Math.min(oldTokenProbes++, statuses.length - 1)];
       return { status, json: async () => ({ messages: [{ code: status === 401 ? '952' : '0' }] }) };
@@ -131,7 +165,7 @@ function runCheck(env: Record<string, string | undefined>, options: {
       require: (name: string) => modules[name],
       exports: {},
       URL,
-      AbortSignal,
+      AbortSignal: { timeout, any: AbortSignal.any.bind(AbortSignal) },
       Date: class extends Date { static now() { return now; } },
       setTimeout: (callback: () => void, delay: number) => {
         delays.push(delay);
@@ -147,7 +181,7 @@ function runCheck(env: Record<string, string | undefined>, options: {
       fetch
     });
   });
-  return { finished, output, passwords, deleteSession, listLayouts, fetch, delays, execFileSync };
+  return { finished, output, passwords, deleteSession, deleteRecord, listLayouts, fetch, delays, execFileSync, timeout, client };
 }
 
 it('hides the server address in every line, including a stopped run', async () => {
@@ -157,18 +191,64 @@ it('hides the server address in every line, including a stopped run', async () =
   expect(await finished).toBe(1);
   expect(output).toContainEqual(expect.stringContaining('name=<server>'));
   expect(output).toContainEqual(expect.stringContaining('STOPPED'));
-  expect(output.join('\n')).not.toMatch(/qa\.example\.invalid|test-password/i);
+  expect(output.join('\n')).not.toMatch(/qa\.example\.invalid|8443|test-password/i);
+});
+
+it('hides the whole host before redacting a password that occurs in the host', async () => {
+  const { finished, output } = runCheck({ FM_HIDE_SERVER: '1', FM_PASSWORD: 'qa' }, { productName: `https://${host}` });
+  expect(await finished).toBe(0);
+  expect(output).toContainEqual(expect.stringContaining('Server: <server>'));
+  expect(output).toContainEqual(expect.stringContaining('name=https://<server>'));
+  expect(output.join('\n')).not.toMatch(/qa\.example\.invalid|8443/i);
+});
+
+it('redacts an echoed account name when it contains the password, even alongside a hidden host', async () => {
+  const account = 'tester-qa';
+  const { finished, output } = runCheck({ FM_HIDE_SERVER: '1', FM_ACCOUNT: account, FM_PASSWORD: 'qa' }, {
+    productName: `https://${host} for ${account}`
+  });
+  expect(await finished).toBe(0);
+  expect(output).toContainEqual(expect.stringContaining('Server: <server>'));
+  expect(output).toContainEqual(expect.stringContaining('name=<hidden>'));
+  expect(output.join('\n')).not.toMatch(/tester-qa|qa\.example\.invalid|8443/i);
+});
+
+it('skips a find with matches when records exist but the chosen field is empty', async () => {
+  const { finished, output, client } = runCheck({ FM_TEXT_FIELD: ' Test Field ' }, { layoutHasRecords: true, wildcardMatches: false });
+  expect(await finished).toBe(0);
+  expect(output).toContain('- note: a find with matches returns records: Skipped because the chosen text field is empty in every record. Set FM_TEXT_FIELD to a field with a value.');
+  expect(output.at(-1)).toMatch(/^\d+ passed, 0 failed, 1 skipped$/);
+  expect(client.findRecords).toHaveBeenCalledWith(expect.anything(), ' Test Layout ', { query: [{ ' Test Field ': '*' }], limit: 5 });
+  expect(client.findRecords.mock.calls.some(([, , request]) => request.sort)).toBe(false);
+  expect(output).toContain('- PASS: a find with no matches returns an empty list');
+  expect(output).toContainEqual(expect.stringContaining('PASS: an omit-only find'));
+});
+
+it('fails a find with matches when the layout has no records', async () => {
+  const { finished, output } = runCheck({}, { wildcardMatches: false });
+  expect(await finished).toBe(1);
+  expect(output).toContain('- FAIL: a find with matches returns records (found=0)');
 });
 
 it('skips the failed sign-in only when FM_SKIP_BAD_PASSWORD is set to 1', async () => {
   const regular = runCheck({});
   expect(await regular.finished).toBe(0);
-  expect(regular.passwords).toHaveBeenCalledWith('real', 'test-password-wrong');
+  expect(regular.passwords.mock.calls).toEqual([['real', 'test-password'], ['real', 'test-password-wrong']]);
 
   const skipped = runCheck({ FM_SKIP_BAD_PASSWORD: '1' });
   expect(await skipped.finished).toBe(0);
   expect(skipped.passwords.mock.calls).toEqual([['real', 'test-password']]);
   expect(skipped.output).toContainEqual(expect.stringMatching(/wrong password.*skipped/i));
+});
+
+it('stops after the supplied password is rejected without trying the probe password', async () => {
+  const { finished, output, passwords, client, deleteSession } = runCheck({}, { rejectSuppliedPassword: true });
+  expect(await finished).toBe(1);
+  expect(client.createSession).toHaveBeenCalledOnce();
+  expect(passwords.mock.calls).toEqual([['real', 'test-password']]);
+  expect(deleteSession).not.toHaveBeenCalled();
+  expect(output).toContainEqual(expect.stringContaining('STOPPED: status=401 code=212'));
+  expect(output).not.toContainEqual(expect.stringContaining('wrong password shape'));
 });
 
 it('reports the test marker once when cleanup fails and still signs out', async () => {
@@ -181,6 +261,35 @@ it('reports the test marker once when cleanup fails and still signs out', async 
   ]);
   expect(output.join('\n')).not.toContain('private field value');
   expect(deleteSession).toHaveBeenCalledOnce();
+});
+
+it.each(['private field value', new Error('Record read failed')])(
+  'leaves the record for manual cleanup when the read-back cannot confirm the marker (%s)',
+  async (readBack) => {
+    const { finished, output, deleteRecord, deleteSession, client } = runCheck({ FM_WRITE: '1' }, { readBack });
+    expect(await finished).toBe(1);
+    expect(deleteRecord).not.toHaveBeenCalled();
+    expect(client.editRecord).not.toHaveBeenCalled();
+    expect(deleteSession).toHaveBeenCalledOnce();
+    expect(output).toContainEqual(expect.stringContaining(`Delete the test record with text starting with "${marker}" by hand.`));
+    expect(output.join('\n')).not.toContain('private field value');
+  }
+);
+
+it.each([
+  { sortedValues: ['a', 'é', 'z'], outcome: 'PASS' },
+  { sortedValues: ['z', 'É'], outcome: 'PASS' },
+  { sortedValues: ['Z', 'a'], outcome: 'note' }
+])('reports sorted results as $outcome without printing field values', async ({ sortedValues, outcome }) => {
+  const { finished, output, client } = runCheck({}, { sortedValues });
+  expect(await finished).toBe(0);
+  expect(client.findRecords).toHaveBeenCalledWith(expect.anything(), ' Test Layout ', expect.objectContaining({
+    sort: [{ fieldName: ' Test Field ', sortOrder: 'ascend' }]
+  }));
+  const row = output.find((line) => line.includes('sorted find'));
+  expect(row).toBe(outcome === 'PASS'
+    ? '- PASS: a sorted find comes back in order'
+    : '- note: sorted find: The returned order differed from both comparisons.');
 });
 
 it('signs out when the selected layout throws before the sign-out check', async () => {
@@ -213,11 +322,21 @@ it('polls the replaced session until the first rejection', async () => {
   const { finished, output, fetch, delays } = runCheck({}, { oldTokenStatuses: [200, 200, 401, 200] });
   expect(await finished).toBe(0);
   const probes = fetch.mock.calls.filter(([url, init]) =>
-    url.endsWith('/layouts') && init?.headers?.Authorization === `Bearer ${tokenFor(1)}`);
+    url.endsWith('/layouts') && new Headers(init?.headers).get('Authorization') === `Bearer ${tokenFor(1)}`);
   expect(probes).toHaveLength(3);
   expect(delays).toHaveLength(2);
   expect(delays.reduce((sum, delay) => sum + delay, 0)).toBeLessThan(1500);
   expect(output).toContainEqual(expect.stringContaining('PASS: the replaced session was closed'));
+});
+
+it('sets a timeout and refuses redirects on every raw request', async () => {
+  const { finished, fetch, timeout } = runCheck({});
+  expect(await finished).toBe(0);
+  expect(fetch.mock.calls).toHaveLength(5);
+  for (const [, init] of fetch.mock.calls) {
+    expect(init).toMatchObject({ redirect: 'manual', signal: expect.any(AbortSignal) });
+  }
+  expect(timeout.mock.calls.filter(([ms]) => ms === 20000)).toHaveLength(5);
 });
 
 it('fails when the replaced session is still accepted at the polling deadline', async () => {
@@ -256,12 +375,32 @@ it('fails the expiry check when the next client call throws after deletion', asy
 });
 
 it('redacts passwords and session tokens echoed in report details', async () => {
-  const { finished, output } = runCheck({}, { echoSecrets: true });
-  expect(await finished).toBe(0);
+  const { finished, output } = runCheck({}, {
+    echoSecrets: true,
+    renewal: Object.assign(new Error(`Renewal failed with ${tokenFor(2)}`), { kind: `echo ${tokenFor(2)} tail` })
+  });
+  expect(await finished).toBe(1);
   const report = output.join('\n');
   expect(report).not.toContain('test-password');
   expect(report).not.toContain(tokenFor(1));
-  expect(report).not.toContain(tokenFor(3));
+  expect(report).not.toContain(tokenFor(2));
+  expect(report).not.toContain('echo <hidden>');
+  expect(report).toContain('version=<hidden>');
+  expect(report).toContain('FileMaker code <hidden>');
+  expect(report).toContain('kind=<hidden>');
+});
+
+it.each([
+  { password: 'test', safeMarker: marker },
+  { password: 'a', safeMarker: '<hidden>' }
+])('keeps fixed wording intact when it contains the supplied password $password', async ({ password, safeMarker }) => {
+  const { finished, output } = runCheck({ FM_PASSWORD: password, FM_WRITE: '1' }, {
+    echoSecrets: true, cleanup: new Error('Cannot delete record')
+  });
+  expect(await finished).toBe(1);
+  expect(output).toContain('- PASS: a wrong password gives a readable error (status=401 code=<hidden> kind=-)');
+  expect(output).toContain(`- FAIL: deletes the record again (Delete the test record with text starting with "${safeMarker}" by hand.)`);
+  expect(output).toContain('25 passed, 1 failed');
 });
 
 it('reports a Keychain failure without printing the command output or error', async () => {

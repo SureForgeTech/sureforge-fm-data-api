@@ -49,7 +49,7 @@ If you edited a listed file, copy your edits somewhere safe before you confirm, 
 
 - **Nothing, for most users.** You do not need to change any setting or connection.
 - **Back up your web forms before upgrading.** Copy the `.fmweb` folder of each project that has a web form. A form saved with 1.11.0 is stored in a newer format that 1.10.1 cannot open (see below).
-- **Before you publish,** try your form with test data. On 2026-12-05, a generated portal running on the maintainer's computer saved a contact on a real FileMaker Server. [What was tested and what to check before publishing](./docs/USER_GUIDE.md#build-a-web-form-and-publish-it)
+- **Before you publish,** try your form with test data. On 2026-12-05, a generated portal running on the maintainer's computer saved a contact on a real FileMaker Server. We have not tested publishing to a public web host. [What was tested and what to check before publishing](./docs/USER_GUIDE.md#build-a-web-form-and-publish-it)
 
 ### Roll back to 1.10.1
 

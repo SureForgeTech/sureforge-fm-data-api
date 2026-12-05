@@ -7,16 +7,26 @@ import type { WizardFormData } from './types';
 import type { WizardContext } from './context';
 import { confirmCredentialTargets, credentialBindingChanged, dataTargetChanged } from './credentials';
 import { clearCertificateForChangedAddress, resolveTlsSettings } from './certificates';
+import { sendLoadProfile } from './profiles';
 import { credentialBinding, profileSecretId } from '../../utils/credentialBinding';
 
 export async function handleSave(ctx: WizardContext, data: WizardFormData): Promise<void> {
   const targetVersion = ctx.targetVersion;
   const previousProfile = ctx.editingProfile;
   const isCurrentTarget = () => ctx.targetVersion === targetVersion;
+  const isEditingProfile = (profile: ConnectionProfile) => ctx.editingProfile?.id === profile.id;
   const formChanged = 'The connection form changed before saving. Review the current form and save again.';
+  if (previousProfile && ctx.savingProfileIds.has(previousProfile.id)) {
+    await ctx.panel.webview.postMessage({ type: 'saveError', message: 'This connection is still saving. Wait for it to finish, then review the form.' });
+    return;
+  }
+  if (previousProfile) ctx.savingProfileIds.add(previousProfile.id);
+
   let retargetedProfileSaved = false;
   let retargetStarted = false;
   let attemptedProfile: ConnectionProfile | undefined;
+  let savedProfile: ConnectionProfile | undefined;
+  let saveError: string | undefined;
   try {
     const serverValidation = validateServerUrl(data.serverUrl);
     if (!serverValidation.ok) {
@@ -138,8 +148,10 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
 
     attemptedProfile = profile;
     await ctx.profileStore.upsertProfile(profile);
-    if (isCurrentTarget()) ctx.editingProfile = profile;
+    savedProfile = profile;
     retargetedProfileSaved = bindingChanged;
+    if (!isCurrentTarget() && !isEditingProfile(profile)) return;
+    ctx.editingProfile = profile;
     // New credentials deserve a fresh start: end any pause on automatic sign-ins.
     ctx.fmClient.clearAuthPause?.(profile.id);
     // A changed account or server may see different layouts and fields: drop what was cached.
@@ -155,10 +167,8 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
       } catch (error) {
         const credential = data.authMode === 'direct' ? 'password' : 'proxy API key';
         const reason = toUserErrorReason(error, (message) => message.replaceAll(typedSecret, '***'));
-        await ctx.panel.webview.postMessage({
-          type: 'saveError',
-          message: `The connection was saved, but its ${credential} could not be stored: ${reason}`
-        });
+        saveError = `The connection was saved, but its ${credential} could not be stored: ${reason}`;
+        if (isCurrentTarget()) await ctx.panel.webview.postMessage({ type: 'saveError', message: saveError });
         return;
       }
     }
@@ -167,11 +177,13 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
       else await ctx.secretStore.deletePassword(profileSecretId(profile));
     }
 
+    if (!isCurrentTarget()) return;
     await ctx.panel.webview.postMessage({
       type: 'saveSuccess',
       message: `Profile "${profile.name}" saved.`
     });
 
+    if (!isCurrentTarget()) return;
     if (ctx.options.afterSave) {
       const continuation = ctx.options.afterSave;
       ctx.options.afterSave = undefined;
@@ -195,6 +207,7 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
         } else if (persisted && attemptedProfile &&
                    profileSecretId(persisted) === profileSecretId(attemptedProfile) &&
                    credentialBinding(persisted) === credentialBinding(attemptedProfile)) {
+          savedProfile = persisted;
           if (isCurrentTarget()) ctx.editingProfile = persisted;
           retargetedProfileSaved = true;
         }
@@ -202,12 +215,20 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
         // An unreadable profile store cannot prove which target is saved; keep the block.
       }
     }
-    await ctx.panel.webview.postMessage({
-      type: 'saveError',
-      message: retargetedProfileSaved
-        ? 'The new address was saved, but its credential was not. Enter the password or proxy API key again before connecting.'
-        : toUserErrorMessage(error, 'Failed to save profile.')
-    });
+    saveError = retargetedProfileSaved
+      ? 'The new address was saved, but its credential was not. Enter the password or proxy API key again before connecting.'
+      : toUserErrorMessage(error, 'Failed to save profile.');
+    if (isCurrentTarget() || !savedProfile) {
+      await ctx.panel.webview.postMessage({ type: 'saveError', message: saveError });
+    }
+  } finally {
+    if (previousProfile) ctx.savingProfileIds.delete(previousProfile.id);
+    // Reopening this profile can load its old settings while the save is signing out.
+    if (!isCurrentTarget() && savedProfile && isEditingProfile(savedProfile)) {
+      ctx.editingProfile = savedProfile;
+      ctx.panel.title = `Edit Profile — ${savedProfile.name}`;
+      await sendLoadProfile(ctx, { refreshAfterSave: true, saveError });
+    }
   }
 }
 

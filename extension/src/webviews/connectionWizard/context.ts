@@ -15,6 +15,7 @@ export interface WizardContext {
   readonly logger: Logger;
   readonly options: ConnectionWizardOptions;
   readonly targetVersion: number;
+  readonly savingProfileIds: Set<string>;
   editingProfile: ConnectionProfile | undefined;
   templateOrigins: Set<string>;
   certificateTarget: string | undefined;

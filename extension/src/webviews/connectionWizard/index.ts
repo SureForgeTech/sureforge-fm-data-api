@@ -20,6 +20,7 @@ export class ConnectionWizardPanel {
 
   private editingProfile: ConnectionProfile | undefined;
   private targetVersion = 0;
+  private readonly savingProfileIds = new Set<string>();
   /** Origins that came from the workspace's profile template, not from the user. */
   private templateOrigins = new Set<string>();
   /**
@@ -123,6 +124,7 @@ export class ConnectionWizardPanel {
       options: typeof host.options;
       editingProfile: typeof host.editingProfile;
       targetVersion: typeof host.targetVersion;
+      savingProfileIds: typeof host.savingProfileIds;
       templateOrigins: typeof host.templateOrigins;
       certificateTarget: typeof host.certificateTarget;
       certState: typeof host.certState;

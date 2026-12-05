@@ -151,7 +151,7 @@ describe('Connection Wizard: message routing', () => {
       await panel.send({ type: 'ready' });
 
       expect(panel.posted).toContainEqual({ type: 'init', testPolicy: 'warn', restricted: false });
-      expect(panel.posted).toContainEqual({ type: 'loadProfile', payload: profile, hasPassword: true });
+      expect(panel.posted).toContainEqual({ type: 'loadProfile', targetVersion: 0, payload: profile, hasPassword: true });
       expect(panel.secretStore.getPassword).toHaveBeenCalledWith('p1');
     });
 
@@ -445,7 +445,7 @@ describe('Connection Wizard: message routing', () => {
 
       expect(vi.mocked(vscode.window.createWebviewPanel)).toHaveBeenCalledTimes(1);
       expect(panel.reveal).toHaveBeenCalledTimes(1);
-      expect(panel.posted.slice(before)).toContainEqual({ type: 'loadProfile', payload: other, hasPassword: true });
+      expect(panel.posted.slice(before)).toContainEqual({ type: 'loadProfile', targetVersion: 1, payload: other, hasPassword: true });
       const webviewPanel = vi.mocked(vscode.window.createWebviewPanel).mock.results.at(-1)?.value;
       expect(webviewPanel?.title).toBe('Edit Profile — Staging');
 

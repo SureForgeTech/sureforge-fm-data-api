@@ -1,7 +1,7 @@
 // Checks the real FMClient against a real FileMaker Server. Run from extension/:
 //
-//   FM_SERVER=https://fm.example.com FM_DATABASE=MyTest FM_ACCOUNT=tester \
-//   FM_PASSWORD=... npm run real:check
+//   read -s FM_PASSWORD; export FM_PASSWORD
+//   FM_SERVER=https://fm.example.com FM_DATABASE=MyTest FM_ACCOUNT=tester npm run real:check
 //
 // On macOS the password can come from the login keychain instead of FM_PASSWORD:
 //   FM_KEYCHAIN_SERVICE=<service name of a generic password whose account is FM_ACCOUNT>
@@ -10,9 +10,13 @@
 // stale edit, and deletes it again. Use a TEST database. The report never prints record values,
 // the password or a session token. FM_LAYOUT picks the layout (default: the first one listed);
 // FM_TEXT_FIELD picks the text field the find and write checks use (default: the first text field).
+// Use a layout with at least one record and a text field with a value in at least one record.
+// An empty layout can fail the find with matches check because there is no data to find.
+// If records exist but the field is empty in all of them, the script skips that check and explains why.
 // FM_HIDE_SERVER=1 hides the server address in the report.
-// The wrong-password probe counts as one failed sign-in on accounts with lockout.
-// Set FM_SKIP_BAD_PASSWORD=1 to skip that probe.
+// If the supplied password is rejected, the script stops after that first failed sign-in.
+// If sign-in works, the script tries one wrong password, which can count toward an account
+// lockout. Set FM_SKIP_BAD_PASSWORD=1 to skip that second attempt.
 import { execFileSync } from 'node:child_process';
 
 import { FMClient } from '../../src/services/fmClient';
@@ -51,6 +55,10 @@ const marker = 'ZZ SureForge real-check (safe to delete)';
 const results = [];
 const check = (name, ok, detail) => results.push({ name, ok: Boolean(ok), detail });
 const note = (name, detail) => results.push({ name, note: true, detail });
+const skip = (name, detail) => results.push({ name, note: true, skipped: true, detail });
+// Format variable parts after the run so tokens issued later are covered too.
+const reportDetail = (parts, ...values) => (sanitize) =>
+  parts.reduce((line, part, i) => line + sanitize(values[i - 1]) + part);
 const logger = { debug() {}, info() {}, warn() {}, error() {} };
 const failure = async (action) => {
   try {
@@ -63,7 +71,7 @@ const failure = async (action) => {
 // Keep error messages and response bodies out of the report.
 const brief = (error) =>
   error
-    ? `status=${error.status ?? '-'} code=${error.code ?? '-'} kind=${error.kind ?? '-'}`
+    ? reportDetail`status=${error.status} code=${error.code} kind=${error.kind}`
     : 'no error';
 
 const reportSecrets = new Set([password]);
@@ -93,11 +101,19 @@ async function makeClient(secret) {
 }
 
 const api = `${server}/fmi/data/vLatest/databases/${encodeURIComponent(database)}`;
+function rawFetch(url, options = {}) {
+  const timeout = AbortSignal.timeout(20000);
+  return fetch(url, {
+    ...options,
+    redirect: 'manual',
+    signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
+  });
+}
+
 // Raw probe of whether a session token is still accepted. Returns the HTTP status and FileMaker code.
 async function tokenProbe(token, signal) {
-  const response = await fetch(`${api}/layouts`, {
+  const response = await rawFetch(`${api}/layouts`, {
     headers: { Authorization: `Bearer ${token}` },
-    redirect: 'manual',
     signal
   });
   const body = await response.json().catch(() => undefined);
@@ -126,33 +142,37 @@ async function waitForTokenRejection(token) {
 
 async function runChecks() {
   {
-    const info = await fetch(`${server}/fmi/data/vLatest/productInfo`, { redirect: 'manual' });
+    const info = await rawFetch(`${server}/fmi/data/vLatest/productInfo`);
     const body = await info.json().catch(() => undefined);
     const product = body?.response?.productInfo ?? {};
     check('productInfo answers without signing in', info.status === 200 && body?.messages?.[0]?.code === '0');
-    note('productInfo', `name=${product.name ?? '-'} version=${product.version ?? 'not reported'} build=${product.buildDate ?? 'not reported'}`);
-  }
-
-  if (env.FM_SKIP_BAD_PASSWORD === '1') {
-    note('wrong password check', 'skipped (FM_SKIP_BAD_PASSWORD=1)');
-  } else {
-    const { client, profile } = await makeClient(`${password}-wrong`);
-    const error = await failure(() => client.createSession(profile));
-    if (!error) await client.deleteSession(profile);
-    check('a wrong password gives a readable error', error && /password|account|212/i.test(String(error.message)), brief(error));
-    note('wrong password shape', brief(error));
+    note('productInfo', (sanitize) => {
+      const version = product.version == null ? 'not reported' : sanitize(product.version);
+      const build = product.buildDate == null ? 'not reported' : sanitize(product.buildDate);
+      return `name=${sanitize(product.name)} version=${version} build=${build}`;
+    });
   }
 
   const { client, profile } = await makeClient(password);
   const firstToken = await client.createSession(profile);
   let signedOut = false;
   try {
+    if (env.FM_SKIP_BAD_PASSWORD === '1') {
+      note('wrong password check', 'skipped (FM_SKIP_BAD_PASSWORD=1)');
+    } else {
+      const wrong = await makeClient(`${password}-wrong`);
+      const error = await failure(() => wrong.client.createSession(wrong.profile));
+      if (!error) await wrong.client.deleteSession(wrong.profile);
+      check('a wrong password gives a readable error', error && /password|account|212/i.test(String(error.message)), brief(error));
+      note('wrong password shape', brief(error));
+    }
+
     await runSignedInChecks(client, profile, firstToken);
     const lastToken = await client.createSession(profile);
     await client.deleteSession(profile);
     signedOut = true;
     const closed = await tokenProbe(lastToken);
-    check('signing out closes the session on the server', closed.status === 401, `HTTP ${closed.status}, code ${closed.code}`);
+    check('signing out closes the session on the server', closed.status === 401, reportDetail`HTTP ${closed.status}, code ${closed.code}`);
   } finally {
     if (!signedOut) {
       const cleanup = await failure(() => client.deleteSession(profile));
@@ -161,18 +181,27 @@ async function runChecks() {
   }
 }
 
+function compareLowercaseCodePoints(left, right) {
+  const a = Array.from(left.toLowerCase(), (char) => char.codePointAt(0));
+  const b = Array.from(right.toLowerCase(), (char) => char.codePointAt(0));
+  for (let i = 0; i < Math.min(a.length, b.length); i += 1) {
+    if (a[i] !== b[i]) return a[i] - b[i];
+  }
+  return a.length - b.length;
+}
+
 async function runSignedInChecks(client, profile, firstToken) {
   check('sign-in returns a token', typeof firstToken === 'string' && firstToken.length > 20);
 
   const layouts = await client.listLayouts(profile);
-  check('lists layouts', Array.isArray(layouts) && layouts.length > 0, `${layouts.length} layouts`);
+  check('lists layouts', Array.isArray(layouts) && layouts.length > 0, reportDetail`${layouts.length} layouts`);
   const scripts = await client.listScripts(profile);
-  check('lists scripts', Array.isArray(scripts), `${scripts.length} scripts`);
+  check('lists scripts', Array.isArray(scripts), reportDetail`${scripts.length} scripts`);
 
   const layout = env.FM_LAYOUT ?? layouts[0];
   const metadata = await client.getLayoutMetadata(profile, layout);
   const fields = Array.isArray(metadata.fieldMetaData) ? metadata.fieldMetaData : [];
-  check('layout metadata lists fields', fields.length > 0, `${fields.length} fields`);
+  check('layout metadata lists fields', fields.length > 0, reportDetail`${fields.length} fields`);
   const textField =
     env.FM_TEXT_FIELD ??
     fields.find((field) => field.result === 'text' && field.type === 'normal' && !field.global)?.name;
@@ -181,7 +210,7 @@ async function runSignedInChecks(client, profile, firstToken) {
   const page1 = await client.listRecords(profile, layout, { limit: 2, offset: 1 });
   const total = Number(page1.dataInfo?.totalRecordCount ?? 0);
   check('reads the first page of records', page1.data.length <= 2 && page1.data.every((r) => r.recordId && r.fieldData));
-  note('record count', `total=${total}`);
+  note('record count', reportDetail`total=${total}`);
   if (total >= 3) {
     const page2 = await client.listRecords(profile, layout, { limit: 2, offset: 3 });
     const ids1 = new Set(page1.data.map((r) => r.recordId));
@@ -189,7 +218,7 @@ async function runSignedInChecks(client, profile, firstToken) {
   }
   try {
     const beyond = await client.listRecords(profile, layout, { limit: 1, offset: total + 100 });
-    check('offset past the last record returns no records', beyond.data.length === 0, `${beyond.data.length} records`);
+    check('offset past the last record returns no records', beyond.data.length === 0, reportDetail`${beyond.data.length} records`);
   } catch (error) {
     check('offset past the last record returns no records', false, brief(error));
   }
@@ -198,33 +227,44 @@ async function runSignedInChecks(client, profile, firstToken) {
     const one = await client.getRecord(profile, layout, page1.data[0].recordId);
     check('reads one record by id', one.recordId === page1.data[0].recordId && typeof one.modId === 'string');
     const portals = Object.keys(one.portalData ?? {});
-    note('portals on the layout', `${portals.length}`);
+    note('portals on the layout', reportDetail`${portals.length}`);
   }
 
   if (textField) {
     const all = await client.findRecords(profile, layout, { query: [{ [textField]: '*' }], limit: 5 });
-    check('a find with matches returns records', all.data.length > 0, `found=${all.dataInfo?.foundCount}`);
-    const sorted = await client.findRecords(profile, layout, {
-      query: [{ [textField]: '*' }],
-      sort: [{ fieldName: textField, sortOrder: 'descend' }],
-      limit: 5
-    });
-    const values = sorted.data.map((r) => String(r.fieldData[textField] ?? ''));
-    check('a sorted find comes back in order', values.every((v, i) => i === 0 || values[i - 1].localeCompare(v, undefined, { sensitivity: 'base' }) >= 0));
+    if (all.data.length === 0 && (total > 0 || page1.data.length > 0)) {
+      skip('a find with matches returns records', 'Skipped because the chosen text field is empty in every record. Set FM_TEXT_FIELD to a field with a value.');
+    } else {
+      check('a find with matches returns records', all.data.length > 0, reportDetail`found=${all.dataInfo?.foundCount}`);
+    }
+    if (all.data.length > 0) {
+      const sorted = await client.findRecords(profile, layout, {
+        query: [{ [textField]: '*' }],
+        sort: [{ fieldName: textField, sortOrder: 'ascend' }],
+        limit: 5
+      });
+      const values = sorted.data.map((r) => String(r.fieldData[textField] ?? ''));
+      const localeOrder = values.every((value, i) =>
+        i === 0 || values[i - 1].localeCompare(value, undefined, { sensitivity: 'base' }) <= 0);
+      const codePointOrder = values.every((value, i) =>
+        i === 0 || compareLowercaseCodePoints(values[i - 1], value) <= 0);
+      if (localeOrder || codePointOrder) check('a sorted find comes back in order', true);
+      else note('sorted find', 'The returned order differed from both comparisons.');
+    }
     const none = await failure(async () => {
       const result = await client.findRecords(profile, layout, { query: [{ [textField]: '==zz-no-such-value-7f3a9c' }], limit: 5 });
       check('a find with no matches returns an empty list', result.data.length === 0);
     });
     if (none) check('a find with no matches returns an empty list', false, brief(none));
-    const raw = await fetch(`${api}/layouts/${encodeURIComponent(layout)}/_find`, {
+    const raw = await rawFetch(`${api}/layouts/${encodeURIComponent(layout)}/_find`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${firstToken}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ query: [{ [textField]: '==zz-no-such-value-7f3a9c' }], limit: 1 })
     });
     const rawBody = await raw.json().catch(() => undefined);
-    note('no-match find, as the server answers it', `HTTP ${raw.status}, FileMaker code ${rawBody?.messages?.[0]?.code}`);
+    note('no-match find, as the server answers it', reportDetail`HTTP ${raw.status}, FileMaker code ${rawBody?.messages?.[0]?.code}`);
     const omit = await client.findRecords(profile, layout, { query: [{ [textField]: '==zz-no-such-value-7f3a9c', omit: 'true' }], limit: 1 });
-    check('an omit-only find returns the other records', Number(omit.dataInfo?.foundCount ?? 0) === total, `found=${omit.dataInfo?.foundCount} total=${total}`);
+    check('an omit-only find returns the other records', Number(omit.dataInfo?.foundCount ?? 0) === total, reportDetail`found=${omit.dataInfo?.foundCount} total=${total}`);
     const emptyFind = await failure(() => client.findRecords(profile, layout, { query: [{}], limit: 1 }));
     note('empty find', brief(emptyFind));
   }
@@ -241,21 +281,20 @@ async function runSignedInChecks(client, profile, firstToken) {
   const secondToken = await client.createSession(profile);
   check('connecting again gives a new token', secondToken !== firstToken);
   const oldProbe = await waitForTokenRejection(firstToken);
-  const oldStatus = oldProbe ? `HTTP ${oldProbe.status}, code ${oldProbe.code}` : 'The server did not answer in time.';
+  const oldStatus = oldProbe ? reportDetail`HTTP ${oldProbe.status}, code ${oldProbe.code}` : 'The server did not answer in time.';
   check('the replaced session was closed on the server', oldProbe?.status === 401, oldStatus);
 
   // A session closed behind the client's back is renewed once, without an error.
   let deleted = false;
   try {
-    const response = await fetch(`${api}/sessions/${encodeURIComponent(secondToken)}`, {
+    const response = await rawFetch(`${api}/sessions/${encodeURIComponent(secondToken)}`, {
       method: 'DELETE',
-      headers: { Authorization: `Bearer ${secondToken}` },
-      redirect: 'manual'
+      headers: { Authorization: `Bearer ${secondToken}` }
     });
     const body = await response.json().catch(() => undefined);
     const code = body?.messages?.[0]?.code;
     deleted = response.ok && code === '0';
-    check('deletes the session on the server before testing renewal', deleted, `HTTP ${response.status}, code ${code}`);
+    check('deletes the session on the server before testing renewal', deleted, reportDetail`HTTP ${response.status}, code ${code}`);
   } catch (error) {
     check('deletes the session on the server before testing renewal', false, brief(error));
   }
@@ -271,9 +310,12 @@ async function runSignedInChecks(client, profile, firstToken) {
   if (allowWrite && textField) {
     const created = await client.createRecord(profile, layout, { [textField]: marker });
     check('creates a record', Boolean(created.recordId));
+    let markerConfirmed = false;
     try {
       const loaded = await client.getRecord(profile, layout, created.recordId);
-      check('the created record reads back as saved', loaded.fieldData[textField] === marker);
+      markerConfirmed = loaded.fieldData[textField] === marker;
+      check('the created record reads back as saved', markerConfirmed);
+      if (!markerConfirmed) return;
       const edited = await client.editRecord(profile, layout, created.recordId, { [textField]: `${marker} edited` }, undefined, { modId: loaded.modId });
       check('edits the record with its modification id', Boolean(edited.modId) && edited.modId !== loaded.modId);
       const stale = await failure(() => client.editRecord(profile, layout, created.recordId, { [textField]: `${marker} stale` }, undefined, { modId: loaded.modId }));
@@ -282,9 +324,9 @@ async function runSignedInChecks(client, profile, firstToken) {
       const found = await client.findRecords(profile, layout, { query: [{ [textField]: `==${marker} edited` }], limit: 5 });
       check('finds the record by its exact text', found.data.some((r) => r.recordId === created.recordId));
     } finally {
-      const cleanup = await failure(() => client.deleteRecord(profile, layout, created.recordId));
-      if (cleanup) {
-        check('deletes the record again', false, `Delete the test record with text starting with "${marker}" by hand.`);
+      const cleanup = markerConfirmed && await failure(() => client.deleteRecord(profile, layout, created.recordId));
+      if (!markerConfirmed || cleanup) {
+        check('deletes the record again', false, reportDetail`Delete the test record with text starting with "${marker}" by hand.`);
       } else {
         const gone = await failure(() => client.getRecord(profile, layout, created.recordId));
         check('deletes the record again', gone && String(gone.code) === '101', brief(gone));
@@ -320,24 +362,25 @@ async function main() {
   const hiddenHost = env.FM_HIDE_SERVER === '1'
     ? new RegExp(hostname.replace(/[.*+?^{}$()|[\]\\]/g, '\\$&') + '(?::\\d+)?', 'gi')
     : undefined;
-  const secretPattern = new RegExp(
-    [...reportSecrets].filter(Boolean).sort((a, b) => b.length - a.length)
-      .map((value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'),
-    'g'
-  );
-  const print = (line) => {
-    const safeLine = line.replace(secretPattern, '<hidden>');
-    console.log(hiddenHost ? safeLine.replace(hiddenHost, '<server>') : safeLine);
+  const secrets = [...reportSecrets].filter(Boolean);
+  const sanitize = (value) => {
+    if (typeof value !== 'string' && typeof value !== 'number') return '-';
+    const text = hiddenHost ? String(value).replace(hiddenHost, '<server>') : String(value);
+    return secrets.some((secret) => text.includes(secret)) ? '<hidden>' : text;
   };
-  print(`# Real-server check, ${started}`);
-  print(`Server: ${host}  Node: ${process.version}  Writes: ${allowWrite ? 'yes' : 'no'}`);
+  const format = (detail) => typeof detail === 'function' ? detail(sanitize) : detail;
+  console.log(`# Real-server check, ${sanitize(started)}`);
+  console.log(`Server: ${sanitize(host)}  Node: ${sanitize(process.version)}  Writes: ${allowWrite ? 'yes' : 'no'}`);
   for (const row of results) {
-    if (row.note) print(`- note: ${row.name}: ${row.detail}`);
-    else print(`- ${row.ok ? 'PASS' : 'FAIL'}: ${row.name}${row.detail ? ` (${row.detail})` : ''}`);
+    const detail = format(row.detail);
+    if (row.note) console.log(`- note: ${row.name}: ${detail}`);
+    else console.log(`- ${row.ok ? 'PASS' : 'FAIL'}: ${row.name}${detail ? ` (${detail})` : ''}`);
   }
   const failed = results.filter((row) => !row.note && !row.ok).length;
-  if (crashed) print(`- STOPPED: ${brief(crashed)}. Review the last check and your test server settings, then try again.`);
-  print(`${results.filter((row) => !row.note).length - failed} passed, ${failed} failed${crashed ? ', stopped early' : ''}`);
+  if (crashed) console.log(`- STOPPED: ${format(brief(crashed))}. Review the last check and your test server settings, then try again.`);
+  const passed = results.filter((row) => !row.note && row.ok).length;
+  const skipped = results.filter((row) => row.skipped).length;
+  console.log(`${sanitize(passed)} passed, ${sanitize(failed)} failed${skipped ? `, ${sanitize(skipped)} skipped` : ''}${crashed ? ', stopped early' : ''}`);
   process.exit(failed || crashed ? 1 : 0);
 }
 

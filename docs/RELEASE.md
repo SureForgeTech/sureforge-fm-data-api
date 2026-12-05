@@ -77,7 +77,7 @@ Do this against the release branch (the content that will be tagged), not after 
 - [ ] For this release, check `artifacts/filemaker-data-api-tools-1.11.1.vsix` and `sourcemaps-v1.11.1.tgz`. If HTTPS `git push` fails with a bot login, push over SSH.
 - [ ] On a clean machine or profile, from the release branch, `npm ci && npm run build && npm run package:check` (the package check fails on a clean checkout until the build has run) and install `artifacts/filemaker-data-api-tools-X.Y.Z.vsix`.
 - [ ] Run the [smoke test](../extension/docs/QA/SMOKE_TEST.md). The mock server (`npm run mock:server -w extension`) passes check 5, because it answers the `productInfo` and `databases` calls Test Connection makes; a real FileMaker Server is still needed for check 14 (certificates) and to confirm real-server behavior. Note which you used.
-- [ ] Run `npm run real:check -w extension` against a real test server. Record the date, FileMaker Server version and result (N of M checks passed). If `productInfo` omits the version, ask the server administrator for it. [Script setup](../extension/docs/COMPATIBILITY.md#help-us-test-on-your-server)
+- [ ] After `npm ci`, run `npm run real:check -w extension` from the repository root against a real test server. Record the date, FileMaker Server version and result (N of M checks passed). If `productInfo` omits the version, ask the server administrator for it. [Script setup](../extension/docs/COMPATIBILITY.md#help-us-test-on-your-server)
 - [ ] Run the checks that matter for this release's changes. For a release with a security change, try the failure path too (for example open a repository with a hostile settings file).
 
 ### 4. Merge and publish
