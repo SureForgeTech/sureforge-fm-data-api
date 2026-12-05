@@ -311,6 +311,28 @@ describe('what the review found in the board', () => {
   });
 });
 
+describe('the server says why in its own words', () => {
+  it('shows the refusal a view-only account receives, not a generic failure', async () => {
+    // The fail-before case (the review's P3): the app dropped the error body, so a view-only
+    // account met "The save did not complete" instead of the truth.
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok' }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: [record] }))
+      .mockResolvedValueOnce(json({ status: 'ok', record }))
+      .mockResolvedValueOnce(json({ error: 'This account can read the records but not change them.' }, 403));
+    mount();
+    await submitForm();
+    await click('Open');
+    const values = host.querySelector('form')!;
+    void values;
+    await act(async () => {
+      const save = Array.from(host.querySelectorAll('button')).find((button) => button.textContent === 'Save')!;
+      save.click();
+    });
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('can read the records but not change them');
+  });
+});
+
 describe('a read that fails says so', () => {
   it('does not open the form on the summary when the record cannot be read', async () => {
     // The fail-before case: the detail fell back to the list summary and a save would have

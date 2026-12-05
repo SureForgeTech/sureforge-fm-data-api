@@ -31,9 +31,9 @@ const definition = intakeDefinitionSchema.parse({
 }) as IntakeDefinition;
 const source = {
   all: async () => [
-    { recordId: 'r1', values: { ' Full Name ': 'Ada' } },
-    { recordId: 'r2', values: { ' Full Name ': 'Grace' } },
-    { recordId: 'r3', values: { ' Full Name ': 'Alan' } }
+    { recordId: 'r1', values: { ' Full Name ': 'Ada', CV: 'cv-token-1' } },
+    { recordId: 'r2', values: { ' Full Name ': 'Grace', CV: 'cv-token-2' } },
+    { recordId: 'r3', values: { ' Full Name ': 'Alan', CV: 'cv-token-3' } }
   ]
 };
 
@@ -52,8 +52,10 @@ describe('the record pages', () => {
     expect(html).toContain('Page 1 of 2');
     expect(html).toContain('Ada');
     expect(html).toContain('3 records');
-    // The file field is never on the page - the contract keeps it out of the view.
+    // The file field is never on the page, and neither is the value it holds: the records carry
+    // container references, and a removed allowlist cut would leak them here.
     expect(html).not.toContain('CV');
+    expect(html).not.toContain('cv-token');
     const second = renderToStaticMarkup(await PortalRecords({
       params: Promise.resolve({ id: 'directory' }), searchParams: Promise.resolve({ page: '2' })
     }));

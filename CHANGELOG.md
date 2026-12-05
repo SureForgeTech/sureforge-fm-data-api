@@ -35,7 +35,6 @@ PR title prefix matches the highest-tier label added:
 - A form can have pages: the editor adds, renames, reorders and removes them and moves fields between them, the preview shows one page at a time and only moves on when the page is valid, and going back keeps every answer. A saved one-page form opens and saves exactly as before.
 
 - A form field can appear only while another field equals a value: the editor sets the rule, the form hides the field and omits it from the submission, and the staff edit keeps what was stored.
-- The staff session cookie is a random server-side token: sign-out revokes it, a restart clears every session, and a leaked cookie carries nothing to guess the password against.
 - The staff session cookie is a random server-side token: sign-out revokes it, a restart clears every session, and a leaked cookie carries nothing to guess the password against. Repeated sign-in guesses are held off for a window.
 - The CSV export carries every submission: it pages over the count the server reports up to a documented ceiling of ten thousand rows, and the file and the screen both say exactly what they carry.
 

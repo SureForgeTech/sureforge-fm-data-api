@@ -256,6 +256,22 @@ describe('pages: a form is one page until it is given more', () => {
     }
   });
 
+  it('says WHICH page rule a document breaks', () => {
+    // The fail-before case (the review's P2): each branch stood masked behind its sibling, so
+    // either could be deleted with every suite green. These cases name each message alone.
+    const fields = twoPage().fields;
+    // Every declared page keeps its field; one field names a page that does not exist.
+    expect(() => twoPage({
+      pages: [{ id: 'page-1' }, { id: 'page-2' }],
+      fields: [fields[0], { ...fields[1], pageId: 'page-9' }]
+    })).toThrow(/must belong to a page this form defines/);
+    // No pages at all, and a field claims one.
+    expect(() => twoPage({
+      pages: undefined,
+      fields: fields.map((field) => ({ ...field, pageId: 'page-1' }))
+    })).toThrow(/can name a page only when the form has pages/);
+  });
+
   it('lists the pages in display order with their fields in the order of the form', () => {
     const definition = twoPage({ fields: [
       { id: 'email', fmFieldName: ' Email ', label: 'Email', kind: 'email', required: true, pageId: 'page-2' },
