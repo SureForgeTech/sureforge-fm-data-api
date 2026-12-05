@@ -8,13 +8,14 @@ import { createDeployIntakeAdapter } from '../../../../lib/filemaker-deploy';
 import { deployConfigIncomplete, previewHostAllowed, previewSessionAllowed, sameOrigin } from '../../../../lib/preview-security';
 import { rememberPreviewSubmission } from '../../../../lib/portal-source';
 import { takeStaged } from '../../../../lib/file-upload';
+import { BoundedRemember } from '../../../../lib/bounded-store';
 import { deployIntakeFiles } from '../../../../lib/filemaker-deploy';
 import { dataApiRunScript } from '../../../../lib/filemaker-data-api';
 import { sendConfirmation } from '../../../../lib/confirmation';
 // A retried submission replays its receipt, its record and its mail outcome; it must not
 // mail twice. The key names the form too - one form's submission is never another's. Bounded
 // like every other store in this process.
-const mailed = new Map<string, { email?: { subject: string; text: string }; emailFailed?: true; filesFailed?: true; scriptFailed?: true }>();
+const mailed = new BoundedRemember<string, { email?: { subject: string; text: string }; emailFailed?: true; filesFailed?: true; scriptFailed?: true }>(1000);
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -97,7 +98,6 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     // rewrite.
     const key = `${id}:${String(submission.submissionId)}`;
     const already = mailed.get(key);
-    if (mailed.size >= 1000) mailed.clear();
     if (already) return reply({ ...outcome, ...already }, statuses[outcome.status]);
     // The record stands first; the staged files follow it into their container fields. A file
     // that cannot be attached leaves the record standing and says so - the visitor's answer is

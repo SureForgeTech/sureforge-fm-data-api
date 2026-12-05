@@ -354,6 +354,22 @@ describe('the confirmation settings in the form editor', () => {
   });
 });
 
+describe('the record pickers name the form, not the layout', () => {
+  it('offers no field the form dropped', async () => {
+    // The fail-before case (the review's P2): the fix that made the pickers offer the form's
+    // fields was unpinned - the next edit to that renderer could reopen the dead end where a
+    // picker offered a field the schema refuses.
+    const app = eventRegistrationExample();
+    const extra = { ...app.definition.fields[0]!, id: 'extra', fmFieldName: ' Extra ' };
+    const webview = { cspSource: 'vscode-resource:', asWebviewUri: () => 'vscode-resource:/main.js' } as never;
+    const html = renderAppEditor(webview, context, app.definition, [...app.definition.fields, extra] as never);
+    const page = browser(html);
+    const pickers = [...page.document.querySelectorAll('.list-field'), ...page.document.querySelectorAll('.detail-field')] as DomElement[];
+    expect(pickers.length).toBe(app.definition.fields.length * 2);
+    expect(pickers.some((box) => box.getAttribute('data-field-id') === 'extra')).toBe(false);
+  });
+});
+
 describe('a file field in the form editor', () => {
   it('saves its bounds with it, and nothing without it', async () => {
     const { webview, save } = fixture();const { document } = browser(webview.html);

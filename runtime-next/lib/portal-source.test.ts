@@ -24,7 +24,8 @@ describe('the deployment walk', () => {
       const offset = Number(new URL(target).searchParams.get('_offset') ?? '1');
       const rows = [];
       for (let index = offset; index <= Math.min(250, offset + 199); index += 1) {
-        rows.push({ recordId: `r${index}`, modId: '0', fieldData: { ' Name ': `n${index}` } });
+        // The server sends everything its layout carries; the source must keep only what it named.
+        rows.push({ recordId: `r${index}`, modId: '0', fieldData: { ' Name ': `n${index}`, ' Extra ': `x${index}`, ' Secret ': 's' } });
       }
       return new Response(JSON.stringify({ response: { data: rows, dataInfo: { foundCount: 250 } }, messages: [{ code: '0', message: 'OK' }] }),
         { status: 200 });
@@ -37,7 +38,8 @@ describe('the deployment walk', () => {
     // FileMaker's offset is 1-based: the page after rows 1..200 starts at 201, never at 200.
     expect(seen.some((url) => url.includes('_offset=201'))).toBe(true);
     expect(seen.some((url) => url.includes('_offset=200'))).toBe(false);
-    // And the source reads only the fields it was named.
+    // The source reads only the fields it was named - the extra and the secret never arrive.
     expect(Object.keys(records[0]!.values)).toEqual([' Name ']);
+    expect(JSON.stringify(records)).not.toContain('Secret');
   });
 });

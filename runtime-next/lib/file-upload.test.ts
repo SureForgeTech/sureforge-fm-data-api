@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { intakeDefinitionSchema, INTAKE_SCHEMA_VERSION } from '@fmweb/shared';
 import { stageUpload, takeStaged } from './file-upload';
 
@@ -49,6 +49,23 @@ describe('a file the form accepts', () => {
     // A name with no extension fits nothing the developer allows.
     expect(stageUpload(definition, 'cv', file({ name: 'README' }))).toMatchObject({ status: 'refused', reason: 'wrong-type' });
     expect(stageUpload(definition, 'cv', file({ name: 'x'.repeat(300) + '.pdf' }))).toMatchObject({ status: 'refused', reason: 'shaped' });
+  });
+
+  it('holds the staging area to its ceiling', async () => {
+    // The fail-before case (the review's P2): the 50-file bound was untested - a flood of
+    // uploads could grow the store without limit. A fresh store: the ceiling is about growth
+    // from empty, not about what earlier cases left behind.
+    vi.resetModules();
+    const fresh = await import('./file-upload');
+    const tokens: string[] = [];
+    for (let index = 0; index < 50; index += 1) {
+      const outcome = fresh.stageUpload(definition, 'cv', file({ name: `cv-${index}.pdf`, bytes: Buffer.from('x') }));
+      expect(outcome.status).toBe('ok');
+      if (outcome.status === 'ok') tokens.push(outcome.token);
+    }
+    expect(fresh.stageUpload(definition, 'cv', file({ name: 'one-too-many.pdf' }))).toMatchObject({ status: 'refused', reason: 'shaped' });
+    // The store gives back what it took: the ceiling is about growth, not about keeping.
+    for (const token of tokens) fresh.takeStaged(token, 'cv', definition.id);
   });
 
   it('is staged once for one field and never served from here', () => {
