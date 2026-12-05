@@ -6,7 +6,7 @@ What the project's automated checks are, the limits they enforce, and how depend
 
 | Workflow | When | What it does |
 | --- | --- | --- |
-| `ci.yml` | pull requests, pushes to `main`, tags `v*` | `build-test`, `cross-platform` and `e2e-ui-smoke` (the short first-run smoke) always, and `e2e-ui` (the full real-desktop suite) weekly and for `v*` tags. For `v*` tags also `package`, `publish` (environment `marketplace`), `publish-ovsx` (Open VS X, needs the `OVSX_PAT` secret) and `release`. |
+| `ci.yml` | pull requests, pushes to `main`, tags `v*` | `build-test`, `cross-platform` and `e2e-ui-smoke` (the short first-run smoke) always, and `e2e-ui` (the full real-desktop suite) weekly, on demand, for `v*` tags, and for pull requests that change `extension/e2e-ui/`. For `v*` tags also `package`, `publish` (environment `marketplace`), `publish-ovsx` (Open VS X, needs the `OVSX_PAT` secret) and `release`. |
 | `api-docs.yml` | push to `main` | Builds the documentation website and the TypeDoc API reference and deploys both to GitHub Pages: <https://sureforgetech.github.io/sureforge-fm-data-api/api/>. |
 | `dependency-auto-merge.yml` | Dependabot pull requests | Enables auto-merge for safe dev-dependency updates (see below). |
 | `entra-identity-id.yml` | manual | One-off helper for the Entra publishing setup ([job aid](./JOB_AID_ENTRA_PUBLISHING.md)). Delete it when the setup is done. |
@@ -76,7 +76,9 @@ Two jobs drive a real VS Code (downloaded by `@vscode/test-electron`) through Pl
 
 `e2e-ui-smoke` runs on every pull request, push to `main` and tag. It packages the VSIX and runs one journey, `extension/e2e-ui/journeys/j01b-first-run-happy-path.mjs`, selected with `E2E_ONLY=j01b`: add a profile, test the connection, save it, connect, and run the first query, all against the mock. It is short enough for every pull request, so the first-run path has a repeatable check. The smoke check is required on `main`.
 
-`e2e-ui` runs the full suite (every journey in `extension/e2e-ui/journeys/`) on a weekly schedule and before tagged releases. The tag `package` job depends on it, so a release is never published without a full real-desktop run.
+`e2e-ui` runs the full suite (every journey in `extension/e2e-ui/journeys/`) on a weekly schedule, when started by hand, and before tagged releases. The tag `package` job depends on it, so a release is never published without a full real-desktop run.
+
+It also runs on a pull request that changes anything under `extension/e2e-ui/` (a journey or the harness): such a pull request selects the full suite automatically. The small `e2e-ui-changes` job decides this by comparing the pull request's base and head. If that comparison fails, the full suite runs anyway. Pull requests that do not touch `extension/e2e-ui/` skip the full suite. The full suite is not a required check: read its result before merging a pull request that ran it.
 
 Both jobs upload the run report, screenshots and VS Code logs from `artifacts/e2e-ui/` as a workflow artifact, whether they pass or fail.
 

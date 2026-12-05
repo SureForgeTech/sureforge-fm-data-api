@@ -3,7 +3,7 @@
 These tests drive the **real VS Code desktop app** (downloaded by `@vscode/test-electron`) with the **built VSIX** installed,
 against the **mock FileMaker Data API** (`../test/mock-server`), the way a user would: command palette, webview wizards and
 panels, modal dialogs, status bar, Explorer, settings. They are not part of `npm test`. They need a display and a download of about 300 MB, so pull requests run only the
-short first-run smoke journey (`e2e-ui-smoke`); the strict full suite runs weekly and before tagged releases. Without a
+short first-run smoke journey (`e2e-ui-smoke`); the strict full suite runs weekly, on demand, before tagged releases, and on pull requests that change these tests. Without a
 prerequisite the local runner prints why and exits 0; strict mode exits 1 instead.
 
 ## Run
@@ -31,7 +31,8 @@ a digest. Elsewhere, or for a pinned version, only the download server's own hea
 **CI.** Two jobs run these tests on Ubuntu under `xvfb-run`. `e2e-ui-smoke` runs on every pull request, push to `main`
 and tag: it packages the VSIX and runs one journey, `j01b-first-run-happy-path.mjs` (add a profile, test the
 connection, save it, connect, run the first query), selected with `E2E_ONLY=j01b`. `e2e-ui` runs the full strict suite
-on a weekly schedule and before tagged releases, and tagged releases wait for it before packaging/publishing. The strict
+on a weekly schedule, when started by hand, before tagged releases, and on any pull request that changes
+`extension/e2e-ui/`, and tagged releases wait for it before packaging/publishing. The strict
 suite now also starts the private preview, which installs the shipped template's dependencies from npm — that needs the
 network and minutes. Reports,
 screenshots and VS Code logs are uploaded even on failure. The full job has a 120-minute timeout to allow for the VS Code
