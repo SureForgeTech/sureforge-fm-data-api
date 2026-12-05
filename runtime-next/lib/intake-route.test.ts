@@ -290,9 +290,15 @@ describe('the approved post-submission script', () => {
     const named = { ...app.definition,
       fields: [...app.definition.fields, { id: 'script', fmFieldName: ' Script ', label: 'Script', kind: 'text' }] };
     vi.spyOn(previewIntakes, 'load').mockResolvedValue({ definition: { ...named, postSubmitScript: { name: 'Approved' } } as never, layout: app.layout });
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
     await POST(request({ submissionId: randomUUID(), values: { ...values, script: 'evil-script' } }), context('no-script-3'));
     expect(ran).toHaveBeenCalledTimes(1);
     expect(ran.mock.calls.at(-1)![2]).toBe('Approved');
+    ran.mockClear();
+    vi.spyOn(previewIntakes, 'load').mockResolvedValueOnce({ definition: named as never, layout: app.layout });
     const plain = await POST(request({ submissionId: randomUUID(), values }), context('no-script-2'));
     expect(plain.status).toBe(201);
     expect(ran).not.toHaveBeenCalled();

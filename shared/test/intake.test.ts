@@ -222,6 +222,23 @@ describe('pages: a form is one page until it is given more', () => {
     }
   });
 
+  it('opens a form saved by the release before this one, and saves it back at the new version', () => {
+    // The fail-before case of the version 6 step: the document MUST land on the version it
+    // migrates to. It did not, so every app the previous release saved stopped opening - the
+    // strict schema refused a version 6 document, and nothing in the product could recover it.
+    const saved = { schemaVersion: 6, id: 'registration', layoutId: '11111111-1111-4111-8111-111111111111',
+      environmentId: 'development', title: 'Event registration',
+      fields: [{ id: 'name', fmFieldName: ' Name ', label: 'Your name', kind: 'text', required: true }] };
+    const opened = intakeDefinitionSchema.parse(saved);
+    expect(opened.schemaVersion).toBe(INTAKE_SCHEMA_VERSION);
+    // And one that carries a post-submission script anyway - version 6 never had that contract,
+    // so the script is dropped and the rest still opens.
+    const withScript = intakeDefinitionSchema.parse({ ...saved,
+      postSubmitScript: { name: 'Not part of version 6' } }) as unknown as { postSubmitScript?: unknown };
+    expect(withScript.postSubmitScript).toBeUndefined();
+    expect(withScript.schemaVersion).toBe(INTAKE_SCHEMA_VERSION);
+  });
+
   it('keeps the rules story of each version straight', () => {
     // A version 1 document carries no rules; a version 2 one carries them and the migration is
     // otherwise the identity.

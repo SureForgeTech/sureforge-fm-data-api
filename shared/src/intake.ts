@@ -40,10 +40,11 @@ function migrateIntake(input: unknown): unknown {
   if (input && typeof input === 'object' && !Array.isArray(input)
     && (input as Record<string, unknown>).schemaVersion === 6) {
     // Version 6 carried no post-submission script: one that arrives on it is not part of that
-    // contract.
+    // contract. The document lands on the version it migrates to, like every other step - a
+    // saved app of version 6 must keep opening.
     const plain: Record<string, unknown> = { ...(input as Record<string, unknown>) };
     delete plain.postSubmitScript;
-    return plain;
+    return { ...plain, schemaVersion: INTAKE_SCHEMA_VERSION };
   }
   if (input && typeof input === 'object' && !Array.isArray(input)
     && (input as Record<string, unknown>).schemaVersion === 5) {
