@@ -149,6 +149,15 @@ describe('live FileMaker registration browser behavior', () => {
     act(() => (Array.from(host.querySelectorAll('button')).find(button=>button.textContent==='Register another attendee')!).click());
     expect(sessionStorage.getItem(storageKey())).toBeNull();expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(false);
   });
+  it('still says a file was not attached after a reload, and stores only flags', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ status:'accepted',receipt:'fm-real-123',filesFailed:true },{status:201}));
+    mount('filemaker');fill();await submit();
+    expect(host.textContent).toContain('An uploaded file could not be attached to the record.');
+    expect(JSON.parse(sessionStorage.getItem(storageKey())!)).toEqual({ state:'accepted', id:expect.any(String), receipt:'fm-real-123', filesFailed:true });
+    remount();
+    expect(host.textContent).toContain('fm-real-123');
+    expect(host.textContent).toContain('An uploaded file could not be attached to the record.');
+  });
   it('preserves a pending safety marker before dispatch and locks uncertain attempts across reload', async () => {
     vi.mocked(fetch).mockImplementationOnce(async () => {
       expect(JSON.parse(sessionStorage.getItem(storageKey())!)).toMatchObject({state:'pending',id:expect.any(String)});

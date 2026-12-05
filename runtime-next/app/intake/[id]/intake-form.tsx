@@ -36,7 +36,7 @@ export function IntakeForm({ definition, layout, mode = 'sample' }: { definition
       if (typeof value.id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.id)) throw new Error('Invalid safety state.');
       submissionId.current = value.id;busy.current = true;
       if (value.state === 'accepted' && typeof value.receipt === 'string' && /^[a-z0-9-]{1,80}$/i.test(value.receipt)) {
-        setReceipt(value.receipt);setStatus('accepted');
+        setReceipt(value.receipt);setStatus('accepted');setEmailNote(savedNote(value.emailFailed === true, value.filesFailed === true));
       } else setStatus('uncertain');
     } catch {
       setErrors([{ code: 'shape', message: 'Submission safety state could not be restored. Enable session storage and ask the app operator to check any earlier submission.' }]);
@@ -44,9 +44,16 @@ export function IntakeForm({ definition, layout, mode = 'sample' }: { definition
     }
   }, [mode, attemptKey]);
 
-  function storeAttempt(state: 'pending' | 'accepted', receipt?: string): void {
+  // The note beside a saved record: kept as two flags with the accepted attempt, so a reload
+  // still says what did not happen. Fixed text only; no answer or token is stored.
+  function savedNote(emailFailed: boolean, filesFailed: boolean): string | undefined {
+    const notes = [emailFailed ? 'The confirmation email could not be sent.' : '',
+      filesFailed ? 'An uploaded file could not be attached to the record.' : ''].filter(Boolean);
+    return notes.length ? `Your submission is saved. ${notes.join(' ')}` : undefined;
+  }
+  function storeAttempt(state: 'pending' | 'accepted', receipt?: string, failed: { emailFailed?: true; filesFailed?: true } = {}): void {
     if (mode !== 'filemaker') return;
-    const stored = JSON.stringify({ state, id: submissionId.current, ...(receipt ? { receipt } : {}) });
+    const stored = JSON.stringify({ state, id: submissionId.current, ...(receipt ? { receipt } : {}), ...failed });
     sessionStorage.setItem(attemptKey, stored);
     if (sessionStorage.getItem(attemptKey) !== stored) throw new Error('Safety state unavailable.');
   }
@@ -158,15 +165,15 @@ export function IntakeForm({ definition, layout, mode = 'sample' }: { definition
       const result: unknown = await response.json();
       const body = result && typeof result === 'object' ? result as Record<string, unknown> : {};
       if (response.status === 201 && body.status === 'accepted' && typeof body.receipt === 'string' && /^[a-z0-9-]{1,80}$/i.test(body.receipt)) {
-        storeAttempt('accepted', body.receipt);setReceipt(body.receipt); setStatus('accepted');
-        // The record is saved whatever the email did: the note says which happened.
+        // The record is saved whatever the email did: the note says which happened. A file that
+        // could not be attached is said too: the record stands without it.
         const shown = body.email as { subject?: unknown; text?: unknown } | undefined;
+        const failed = { ...(body.emailFailed === true && !shown ? { emailFailed: true as const } : {}),
+          ...(body.filesFailed === true ? { filesFailed: true as const } : {}) };
+        storeAttempt('accepted', body.receipt, failed);setReceipt(body.receipt); setStatus('accepted');
         setShownEmail(shown && typeof shown.subject === 'string' && typeof shown.text === 'string'
           ? { subject: shown.subject, text: shown.text } : undefined);
-        // A file that could not be attached is said too: the record stands without it.
-        const notes = [body.emailFailed === true && !shown ? 'The confirmation email could not be sent.' : '',
-          body.filesFailed === true ? 'An uploaded file could not be attached to the record.' : ''].filter(Boolean);
-        setEmailNote(notes.length ? `Your submission is saved. ${notes.join(' ')}` : undefined);
+        setEmailNote(savedNote(failed.emailFailed === true, failed.filesFailed === true));
       } else if ((response.status === 422 && ['invalid', 'rejected'].includes(String(body.status)))
         || (response.status === 503 && body.status === 'capacity')) {
         clearAttempt();if (mode === 'filemaker' && body.status === 'rejected') submissionId.current = undefined;
