@@ -700,6 +700,18 @@ it.each([200, 404, 500])('preserves foundCount for an empty page with FileMaker 
   expect(result).toEqual({ data: [], dataInfo: { foundCount: 157, returnedCount: 0, totalRecordCount: 200 } });
 });
 
+it.each([[158, true], [1, false], [undefined, false]] as const)('listRecords treats code 101 on a page past the end as an empty page (offset=%s)', async (offset, empty) => {
+  const axios = new FakeAxios();
+  const secrets = new SecretStore(new InMemorySecretStorage() as never);
+  const profile = createProfile();
+  await secrets.setSessionToken(profile.id, 'token');
+  axios.request.mockRejectedValueOnce({ isAxiosError: true, response: { status: 500, data: { response: {}, messages: [{ code: '101', message: 'Record is missing' }] } } });
+  const client = new FMClient(secrets, { debug() {}, info() {}, warn() {}, error() {} }, 15_000, axios as never);
+  const run = client.listRecords(profile, 'Contacts', { limit: 50, offset });
+  if (empty) expect(await run).toEqual({ data: [], dataInfo: { returnedCount: 0 } });
+  else await expect(run).rejects.toMatchObject({ code: '101' });
+});
+
 describe('record portal totals', () => {
   it.each(['record', 'dataInfo', 'response'] as const)('preserves portalDataInfo supplied on %s in getRecord and findRecords', async (where) => {
     const secrets = new SecretStore(new InMemorySecretStorage() as never);

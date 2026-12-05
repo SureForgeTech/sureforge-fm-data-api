@@ -106,9 +106,18 @@ export async function listRecords(
       return { data, dataInfo: envelope.response.dataInfo, ...scriptErrorsOf(envelope.response) };
     } catch (error) {
       if (isNoRecordsFound(error)) return { data: [], dataInfo: { foundCount: 0, returnedCount: 0 } };
+      // A real server answers a page that starts after the last record with code 101 ("Record is
+      // missing"), not 401 (seen on a real FileMaker Server, 2026-12-05). Paging past the end is
+      // an empty page, not an error. An offset of 1 keeps the error: that is an empty layout or a
+      // real fault.
+      if (isOffsetPastLastRecord(error, options.offset)) return { data: [], dataInfo: { returnedCount: 0 } };
       throw error;
     }
   });
+}
+
+function isOffsetPastLastRecord(error: unknown, offset: number | undefined): boolean {
+  return error instanceof FMClientError && error.code === '101' && typeof offset === 'number' && offset > 1;
 }
 
 export async function findRecords(
