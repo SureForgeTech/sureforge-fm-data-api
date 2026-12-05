@@ -99,7 +99,7 @@ _Release notes prepared 2026-12-05._
 ### Tested
 
 - The full set of automated tests that drive VS Code passes. One of them installs the extension and follows the path to a working published form against a stand-in FileMaker server; it took 89 seconds of machine time.
-- Not yet checked by a person: publishing to a real web host and saving to a real FileMaker server from a published portal.
+- Saving to a real FileMaker Server from a published portal was checked later, on 2026-12-05; publishing to a public web host has still not been checked by us. [Later real-server results](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md)
 
 ## 1.10.1
 
@@ -377,7 +377,7 @@ This release helps you avoid overwriting newer records, makes connection problem
 - Cancelling one request no longer cancels another request's sign-in. Renewed sessions let requests continue while old sessions close in the background.
 - Portal counts stay with the right record, and failed Load more requests can be tried again. Layout Inspector names repeated fields; field choices and server-test counts avoid duplicates. New Layout Mode fields go below existing objects, and narrow query controls stay inside the panel.
 - Error messages hide more passwords, tokens and API keys. Malformed AI hidden-field settings are reported consistently without changing what is hidden. Confirmation dialogs no longer have duplicate Cancel buttons; closing one leaves records and files alone.
-- FileMaker Cloud sign-in with a Claris ID is **not supported**. One real FileMaker server was exercised on 2026-10-21, but its version was not recorded; no server version has a completed recorded smoke test.
+- FileMaker Cloud sign-in with a Claris ID is **not supported**. The 2026-10-21 run used one real FileMaker Server whose version was not recorded. [Current compatibility results](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md)
 
 ### Maintenance
 
