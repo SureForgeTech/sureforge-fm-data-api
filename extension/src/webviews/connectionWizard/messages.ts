@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { toRecord } from '../common/messageValidation';
+import { getOptionalNumberField, toRecord } from '../common/messageValidation';
 import type { WizardFormData } from './types';
 import type { WizardContext } from './context';
 import { sendInit, sendLoadProfile } from './profiles';
@@ -137,12 +137,17 @@ export async function handleMessage(ctx: WizardContext, raw: unknown): Promise<v
       break;
     }
     case 'testConnection': {
+      const requestId = getOptionalNumberField(record, 'requestId');
       const data = parseFormData(record.payload);
       if (!data) {
-        await ctx.panel.webview.postMessage({ type: 'testError', message: 'The form data was not valid.' });
+        await ctx.panel.webview.postMessage({
+          type: 'testError',
+          message: 'The form data was not valid.',
+          ...(requestId === undefined ? {} : { requestId })
+        });
         return;
       }
-      await handleTestConnection(ctx, data);
+      await handleTestConnection(ctx, data, requestId);
       break;
     }
     default:

@@ -64,6 +64,17 @@ describe.skipIf(!JSDOM)('Record Editor Save after its extension host disconnects
     expect(page.document.getElementById('saveButton')?.disabled).toBe(false);
   });
 
+  it('keeps inputs read-only until the save finishes', () => {
+    const { document, send } = savePage();
+    const field = document.getElementById('fieldEditor')!.querySelector('input, textarea')!;
+    expect(field.getAttribute('readonly')).not.toBeNull();
+    send({ type: 'saveReceived' });
+    expect(field.getAttribute('readonly')).not.toBeNull();
+    send({ type: 'saveCancelled' });
+    expect(field.getAttribute('readonly')).toBeNull();
+    expect(field.value).toBe('after');
+  });
+
   it('explains a disconnected panel instead of leaving Saving on screen forever', () => {
     const page = savePage();
     expect(page.document.getElementById('status')?.textContent).toBe('Saving...');
@@ -86,6 +97,19 @@ describe.skipIf(!JSDOM)('Record Editor draft protection', () => {
     document.getElementById('loadButton')!.click();
     expect(posted.at(-1)).toEqual({ type: 'loadRecord', payload: { profileId: 'p', layout: 'Layout', recordId: '1' } });
     expect(posted.some(({ type }) => type === 'confirmDiscardDraft')).toBe(false);
+  });
+
+  it('keeps the current draft and target when the panel is opened for a different record', () => {
+    const { document, send, posted } = editorPage();
+    send({ type: 'init', payload: {
+      profiles: [{ id: 'p', name: 'P' }],
+      defaults: { profileId: 'p', layout: ' Other Layout ', recordId: '42' }
+    } });
+    expect(document.getElementById('layoutSelect')?.value).toBe('Layout');
+    expect(document.getElementById('recordIdInput')?.value).toBe('1');
+    expect(document.getElementById('fieldEditor')?.querySelector('input, textarea')?.value).toBe('after');
+    expect(document.getElementById('status')?.textContent).toContain('Your unsaved changes are still here.');
+    expect(posted.some(({ type }) => type === 'loadRecord')).toBe(false);
   });
 
   it('runs Load on Enter in Record ID and waits for permission to replace a draft', () => {

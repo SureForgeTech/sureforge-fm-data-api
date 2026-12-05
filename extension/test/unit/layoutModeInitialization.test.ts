@@ -4,6 +4,48 @@ import { createBlankLayout } from '../../src/fmweb/layoutSchema';
 import { LayoutModePanel } from '../../src/webviews/layoutMode';
 
 describe('Layout Mode metadata handoff', () => {
+  it('reopens the selected layout on both panel reuse without an ID and webview reload', async () => {
+    let receive: ((message: unknown) => void) | undefined;
+    let dispose: (() => void) | undefined;
+    const postMessage = vi.fn<(message: unknown) => Promise<boolean>>(async () => true);
+    vi.mocked(vscode.window.createWebviewPanel).mockReturnValue({
+      webview: {
+        html: '', cspSource: 'vscode-resource:', asWebviewUri: (uri: unknown) => uri, postMessage,
+        onDidReceiveMessage: (callback: (message: unknown) => void) => { receive = callback; }
+      },
+      onDidDispose: (callback: () => void) => { dispose = callback; }, reveal: vi.fn()
+    } as never);
+    const first = createBlankLayout('First');
+    const selected = createBlankLayout('Selected');
+    const service = {
+      ensureProjectInitialized: vi.fn(async () => ({ name: 'Project' })),
+      loadOrCreateLayout: vi.fn(async (id?: string) => ({ layout: id === selected.id ? selected : first, source: 'existing' })),
+      loadMetadataCache: vi.fn(async () => undefined),
+      getAvailableFields: vi.fn(async () => []),
+      getDesignerLayouts: vi.fn(async () => [])
+    };
+    const open = (layoutId?: string) => LayoutModePanel.createOrShow(
+      { extensionUri: vscode.Uri.file('/ext') } as never, service as never, {} as never, {} as never,
+      { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      { layoutId, assertScriptRunAllowed: async () => true }
+    );
+    try {
+      open(selected.id);
+      receive?.({ type: 'ready' });
+      await vi.waitFor(() => expect(postMessage).toHaveBeenCalledTimes(1));
+      open();
+      await vi.waitFor(() => expect(postMessage).toHaveBeenCalledTimes(2));
+      receive?.({ type: 'ready' });
+      await vi.waitFor(() => expect(postMessage).toHaveBeenCalledTimes(3));
+      expect(service.loadOrCreateLayout.mock.calls).toEqual([[selected.id], [selected.id], [selected.id]]);
+      for (const [message] of postMessage.mock.calls) {
+        expect(message).toMatchObject({ type: 'init', payload: { layout: selected } });
+      }
+    } finally {
+      dispose?.();
+    }
+  });
+
   it.each([['created', ' Source '], ['existing', ' Source '], ['created', undefined], ['existing', undefined]])('passes ordered typed fields for a %s layout with source %s', async (source, fmLayoutName) => {
     let receive: ((message: unknown) => void) | undefined;
     let dispose: (() => void) | undefined;

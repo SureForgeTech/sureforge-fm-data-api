@@ -31,6 +31,9 @@ document.addEventListener('DOMContentLoaded', () => {
   let testPolicy = 'warn';
   /** @type {{state:'untested'|'success'|'failure'|'stale', message?:string, hash?:string}} */
   let testState = { state: 'untested' };
+  let nextTestId = 0;
+  /** @type {{id: number, hash: string} | undefined} */
+  let pendingTest;
   let pendingConfirmedSave = false;
   let populatingForm = false;
   let savedPasswordIdentity;
@@ -128,7 +131,8 @@ document.addEventListener('DOMContentLoaded', () => {
     testBtn.textContent = 'Testing...';
     clearStatus();
 
-    vscode.postMessage({ type: 'testConnection', payload: data });
+    pendingTest = { id: ++nextTestId, hash: hashForm(data) };
+    vscode.postMessage({ type: 'testConnection', payload: data, requestId: pendingTest.id });
   });
 
   // Message handling
@@ -166,31 +170,25 @@ document.addEventListener('DOMContentLoaded', () => {
         break;
 
       case 'testStarted': {
+        if (!pendingTest || pendingTest.id !== message.requestId) break;
         showTestProgress('Reaching server…', message.timeoutMs);
         break;
       }
 
       case 'testProgress': {
+        if (!pendingTest || pendingTest.id !== message.requestId) break;
         showTestProgress(message.phase || 'Working…');
         break;
       }
 
       case 'testSuccess': {
-        const data = collectFormData(false);
-        const hash = data ? hashForm(data) : undefined;
-        testState = { state: 'success', message: message.message, hash };
+        if (!finishTest(message, 'success')) break;
         showStatus('success', message.message || 'Connection successful.');
-        hideTestProgress();
-        renderTestState();
-        testBtn.disabled = false;
-        testBtn.textContent = 'Test Connection';
         break;
       }
 
       case 'testError': {
-        const data = collectFormData(false);
-        const hash = data ? hashForm(data) : undefined;
-        testState = { state: 'failure', message: message.message, hash };
+        if (!finishTest(message, 'failure')) break;
         showStatus('error', message.message || 'Connection failed.');
         if (message.trust) {
           // The actionable message is shown once, here, with the way to act on it.
@@ -203,10 +201,6 @@ document.addEventListener('DOMContentLoaded', () => {
           statusEl.appendChild(document.createElement('br'));
           statusEl.appendChild(trustBtn);
         }
-        hideTestProgress();
-        renderTestState();
-        testBtn.disabled = false;
-        testBtn.textContent = 'Test Connection';
         break;
       }
 
@@ -231,8 +225,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
       case 'loadProfile':
         clearTemplateState();
-        populateForm(message.payload);
-        document.getElementById('password').value = '';
+        pendingTest = undefined;
+        testState = { state: 'untested' };
+        resetTestButton();
+        clearStatus();
+        savedPasswordIdentity = undefined;
+        setFieldValue('password', '');
+        setFieldValue('proxyApiKey', '');
+        document.getElementById('password').placeholder = '';
+        if (!message.payload) {
+          form.querySelectorAll('[aria-invalid]').forEach((input) => input.removeAttribute('aria-invalid'));
+          form.querySelectorAll('details').forEach((details) => { details.open = false; });
+        }
+        populateForm(message.payload ?? {});
         savedPasswordIdentity = message.hasPassword ? passwordIdentity() : undefined;
         document.getElementById('password').placeholder = message.hasPassword ? '••••••• (saved)' : '';
         break;
@@ -387,11 +392,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (profile.authMode === 'proxy') {
       proxyBtn.click();
-      setFieldValue('proxyEndpoint', profile.proxyEndpoint || '');
     } else {
       directBtn.click();
-      setFieldValue('username', profile.username || '');
     }
+    setFieldValue('proxyEndpoint', profile.proxyEndpoint || '');
+    setFieldValue('username', profile.username || '');
     populatingForm = false;
     onFormChanged();
   }
@@ -493,6 +498,29 @@ document.addEventListener('DOMContentLoaded', () => {
   function clearStatus() {
     statusEl.className = 'status';
     statusEl.textContent = '';
+  }
+
+  function resetTestButton() {
+    hideTestProgress();
+    testBtn.disabled = false;
+    testBtn.textContent = 'Test Connection';
+  }
+
+  function finishTest(message, result) {
+    if (!pendingTest || pendingTest.id !== message.requestId) return false;
+    const { hash } = pendingTest;
+    pendingTest = undefined;
+    resetTestButton();
+    const data = collectFormData(false);
+    if (!data || hashForm(data) !== hash) {
+      testState = { state: 'stale' };
+      showStatus('warning', 'The form changed during the test. Test the current values again.');
+      renderTestState();
+      return false;
+    }
+    testState = { state: result, hash };
+    renderTestState();
+    return true;
   }
 
   function onFormChanged() {

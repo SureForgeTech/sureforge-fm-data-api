@@ -1,5 +1,5 @@
 import type { IncomingMessage, RunQueryPayload, SaveQueryPayload, OpenRecordPayload, CopySnippetPayload, UploadContainerPayload } from './types';
-import { getOptionalNumberField, getStringField, toRecord } from '../common/messageValidation';
+import { getOptionalNumberField, getStringField, isStringTooLong, toRecord } from '../common/messageValidation';
 import { parseSnippetDelivery } from '../../snippets/deliver';
 import type { SnippetFormat } from '../../snippets/model';
 
@@ -132,7 +132,7 @@ function parseRunQueryPayload(rawPayload: unknown): RunQueryPayload | undefined 
   }
 
   const findJson = getStringField(payload, 'findJson');
-  if (!findJson) {
+  if (!findJson || isStringTooLong(payload.sortJson)) {
     return undefined;
   }
 

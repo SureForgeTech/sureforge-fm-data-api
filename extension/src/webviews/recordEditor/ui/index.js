@@ -56,6 +56,7 @@ const portalHeading = document.getElementById('portalHeading');
 const portalNote = document.getElementById('portalNote');
 const portalEditor = document.getElementById('portalEditor');
 const fieldInputs = new Map();
+const busyControls = new Map();
 const recordEditorPanel = fieldEditor.closest('.panel');
 const recordEditorHeading = recordEditorPanel ? recordEditorPanel.querySelector('h2') : null;
 const recordEditorContent = recordEditorPanel
@@ -437,6 +438,12 @@ function applyCreated(payload) {
 }
 
 function applyInit(payload) {
+  if (hasUnsavedChanges()) {
+    debouncedMarkDirtyState.cancel();
+    setStatus('Your unsaved changes are still here. Save or discard them, then open the other record again.');
+    return;
+  }
+  if (state.busy) return;
   state.profiles = Array.isArray(payload.profiles) ? payload.profiles : [];
   state.activeProfileId = payload.activeProfileId;
   state.defaults = payload.defaults;
@@ -731,7 +738,7 @@ function buildFieldEditor(keys) {
     const inputCell = document.createElement('td');
     const note = readOnlyNote(key);
     const change = (value) => {
-      if (readOnlyNote(key)) return;
+      if (state.busy || readOnlyNote(key)) return;
       state.draftFieldData[key] = parseEditableValue(value, key);
       debouncedMarkDirtyState();
     };
@@ -765,6 +772,7 @@ function buildFieldEditor(keys) {
   table.appendChild(tbody);
   wrapper.appendChild(table);
   fieldEditor.replaceChildren(wrapper);
+  if (state.busy) lockFieldControls(fieldEditor);
 }
 
 function metadataForField(fields, name) {
@@ -882,6 +890,7 @@ function emptyPortalRow(portal) {
 }
 
 function addPortalRow(portal) {
+  if (state.busy) return;
   if (!state.portalRows[portal]) {
     state.portalRows[portal] = [];
   }
@@ -890,6 +899,7 @@ function addPortalRow(portal) {
 }
 
 function removePortalRow(portal, index) {
+  if (state.busy) return;
   const rows = state.portalRows[portal];
   if (!rows) {
     return;
@@ -926,6 +936,7 @@ function renderPortalEditor() {
     }
     portalEditor.appendChild(renderPortalSection(spec.portal));
   }
+  if (state.busy) lockFieldControls(portalEditor);
 }
 
 function renderPortalSection(portal) {
@@ -974,7 +985,7 @@ function renderPortalRow(portal, row, index) {
     input.setAttribute('aria-label', `${portal} ${field}`);
     input.addEventListener('input', () => {
       const rows = state.portalRows[portal];
-      if (rows && rows[index]) {
+      if (!state.busy && rows && rows[index]) {
         rows[index][field] = input.value;
       }
     });
@@ -1029,4 +1040,21 @@ vscode.postMessage({ type: 'ready' });
 function setBusy(busy) {
   state.busy = busy;
   for (const button of [loadButton, saveButton, createButton, discardButton, profileSelect, layoutSelect]) button.disabled = busy;
+  recordIdInput.readOnly = busy;
+  if (busy) {
+    lockFieldControls(fieldEditor);
+    lockFieldControls(portalEditor);
+  } else {
+    for (const [control, property] of busyControls) control[property] = false;
+    busyControls.clear();
+  }
+}
+
+function lockFieldControls(container) {
+  for (const control of container.querySelectorAll('input, textarea, select, button')) {
+    const property = control.matches('select, button, input[type="checkbox"], input[type="radio"]') ? 'disabled' : 'readOnly';
+    if (control[property]) continue;
+    control[property] = true;
+    busyControls.set(control, property);
+  }
 }

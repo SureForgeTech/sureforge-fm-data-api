@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import type { ConnectionProfile } from '../../types/fm';
 import { validateAccountName, validateDatabaseName, validateServerUrl } from '../../utils/jsonValidate';
-import { toUserErrorMessage } from '../../utils/errorUx';
+import { toUserErrorMessage, toUserErrorReason } from '../../utils/errorUx';
 import type { WizardFormData } from './types';
 import type { WizardContext } from './context';
 import { confirmCredentialTargets, credentialBindingChanged, dataTargetChanged } from './credentials';
@@ -128,34 +128,43 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
     }
 
     attemptedProfile = profile;
+    const isNewProfile = !ctx.editingProfile;
     await ctx.profileStore.upsertProfile(profile);
+    ctx.editingProfile = profile;
     retargetedProfileSaved = bindingChanged;
     // New credentials deserve a fresh start: end any pause on automatic sign-ins.
     ctx.fmClient.clearAuthPause?.(profile.id);
     // A changed account or server may see different layouts and fields: drop what was cached.
     ctx.fmClient.invalidateProfileCache?.(profile.id);
 
-    if (data.authMode === 'direct') {
-      if (data.password && data.password.length > 0) {
-        await ctx.secretStore.setPassword(profileSecretId(profile), data.password, credentialBinding(profile));
+    if (typedSecret) {
+      try {
+        if (data.authMode === 'direct') {
+          await ctx.secretStore.setPassword(profileSecretId(profile), typedSecret, credentialBinding(profile));
+        } else {
+          await ctx.secretStore.setProxyApiKey(profileSecretId(profile), typedSecret, credentialBinding(profile));
+        }
+      } catch (error) {
+        const credential = data.authMode === 'direct' ? 'password' : 'proxy API key';
+        const reason = toUserErrorReason(error, (message) => message.replaceAll(typedSecret, '***'));
+        await ctx.panel.webview.postMessage({
+          type: 'saveError',
+          message: `The connection was saved, but its ${credential} could not be stored: ${reason}`
+        });
+        return;
       }
-      if (!bindingChanged) await ctx.secretStore.deleteProxyApiKey(profileSecretId(profile));
-    } else {
-      if (data.proxyApiKey && data.proxyApiKey.length > 0) {
-        await ctx.secretStore.setProxyApiKey(profileSecretId(profile), data.proxyApiKey, credentialBinding(profile));
-      }
-      if (!bindingChanged) await ctx.secretStore.deletePassword(profileSecretId(profile));
     }
-
-    const isNewProfile = !ctx.editingProfile;
-    ctx.editingProfile = profile;
+    if (!bindingChanged) {
+      if (data.authMode === 'direct') await ctx.secretStore.deleteProxyApiKey(profileSecretId(profile));
+      else await ctx.secretStore.deletePassword(profileSecretId(profile));
+    }
 
     await ctx.panel.webview.postMessage({
       type: 'saveSuccess',
       message: `Profile "${profile.name}" saved.`
     });
 
-    if (isNewProfile && ctx.options.afterSave) {
+    if (ctx.options.afterSave) {
       const continuation = ctx.options.afterSave;
       ctx.options.afterSave = undefined;
       await vscode.commands.executeCommand('filemakerDataApiTools.createFmWebApp', { source: continuation.source, changeSource: true, ...(continuation.starter ? { starter: continuation.starter } : {}) });
@@ -178,6 +187,7 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
         } else if (persisted && attemptedProfile &&
                    profileSecretId(persisted) === profileSecretId(attemptedProfile) &&
                    credentialBinding(persisted) === credentialBinding(attemptedProfile)) {
+          ctx.editingProfile = persisted;
           retargetedProfileSaved = true;
         }
       } catch {

@@ -68,6 +68,7 @@ window.addEventListener('message', (event) => {
       renderResult(message.payload);
       break;
     case 'unsupported':
+      setRunning(false);
       setStatus(message.message || 'Script runner unsupported.', true);
       runButton.disabled = true;
       break;

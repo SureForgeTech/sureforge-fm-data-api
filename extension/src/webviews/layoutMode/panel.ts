@@ -52,6 +52,8 @@ export class LayoutModePanel {
   private static currentPanel: LayoutModePanel | undefined;
 
   private pendingLayoutId: string | undefined;
+  private currentLayoutId: string | undefined;
+  private initVersion = 0;
   private assertScriptRunAllowed: () => Promise<boolean>;
 
   private constructor(
@@ -89,7 +91,7 @@ export class LayoutModePanel {
     const current = LayoutModePanel.currentPanel;
     if (current) {
       current.panel.reveal(column);
-      current.pendingLayoutId = options?.layoutId;
+      current.pendingLayoutId = options?.layoutId ?? current.currentLayoutId ?? current.pendingLayoutId;
       current.assertScriptRunAllowed = options.assertScriptRunAllowed;
       current.dispatch(() => current.sendInitState(), 'init');
       return;
@@ -156,15 +158,21 @@ export class LayoutModePanel {
   }
 
   private async sendInitState(): Promise<void> {
+    const version = ++this.initVersion;
+    const layoutId = this.pendingLayoutId ?? this.currentLayoutId;
     try {
       const project = await this.fmWebProjectService.ensureProjectInitialized();
-      const loaded = await this.fmWebProjectService.loadOrCreateLayout(this.pendingLayoutId);
+      if (version !== this.initVersion) return;
+      const loaded = await this.fmWebProjectService.loadOrCreateLayout(layoutId);
       const metadataCache = await this.fmWebProjectService.loadMetadataCache();
       const templateLayoutNames = (metadataCache?.layoutMetadata ?? []).map((entry) => entry.layoutName);
       const sourceName = loaded.layout.fmLayoutName ?? (loaded.source === 'created' ? templateLayoutNames[0] : undefined);
       const designerLayouts = await this.fmWebProjectService.getDesignerLayouts(loaded.layout.fmLayoutName === undefined ? undefined : [loaded.layout.fmLayoutName]);
       const availableFields = await this.fmWebProjectService.getAvailableFields(loaded.layout.fmLayoutName);
 
+      if (version !== this.initVersion) return;
+      this.currentLayoutId = loaded.layout.id;
+      this.pendingLayoutId = undefined;
       await this.panel.webview.postMessage({
         type: 'init',
         payload: {
@@ -180,10 +188,8 @@ export class LayoutModePanel {
           projectName: project.name
         }
       });
-
-      this.pendingLayoutId = undefined;
     } catch (error) {
-      await this.postError(this.formatError(error));
+      if (version === this.initVersion) await this.postError(this.formatError(error));
     }
   }
 

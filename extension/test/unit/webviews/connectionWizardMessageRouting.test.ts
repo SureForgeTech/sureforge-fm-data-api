@@ -84,8 +84,8 @@ function open(overrides: Overrides = {}) {
   const secretStore = {
     getPassword: vi.fn(overrides.getPassword ?? (async () => 'stored password')),
     getProxyApiKey: vi.fn(async () => undefined),
-    setPassword: vi.fn(async () => undefined),
-    setProxyApiKey: vi.fn(async () => undefined),
+    setPassword: vi.fn<(id: string, password: string, binding: string) => Promise<void>>(async () => undefined),
+    setProxyApiKey: vi.fn<(id: string, apiKey: string, binding: string) => Promise<void>>(async () => undefined),
     deletePassword: vi.fn(async () => undefined),
     deleteProxyApiKey: vi.fn(async () => undefined),
     deleteSessionToken: vi.fn(async () => undefined)
@@ -263,9 +263,10 @@ describe('Connection Wizard: message routing', () => {
     });
 
     it('runs the connection test for "testConnection"', async () => {
-      await panel.send({ type: 'testConnection', payload: form });
+      await panel.send({ type: 'testConnection', payload: form, requestId: 7 });
 
-      expect(panel.posted).toContainEqual({ type: 'testStarted', timeoutMs: 15_000 });
+      expect(panel.posted).toContainEqual({ type: 'testStarted', timeoutMs: 15_000, requestId: 7 });
+      expect(panel.posted).toContainEqual(expect.objectContaining({ type: 'testProgress', requestId: 7 }));
       expect(panel.fmClient.getProductInfo).toHaveBeenCalledWith(
         expect.objectContaining({
           name: 'Production',
@@ -276,6 +277,7 @@ describe('Connection Wizard: message routing', () => {
       expect(panel.fmClient.createSession).toHaveBeenCalledWith(expect.anything(), { userInitiated: true });
       expect(panel.posted).toContainEqual({
         type: 'testSuccess',
+        requestId: 7,
         message: 'Connection successful. Session opened and closed cleanly. Server: FileMaker Server 21.'
       });
     });
@@ -285,6 +287,28 @@ describe('Connection Wizard: message routing', () => {
 
       expect(panel.posted).toContainEqual({ type: 'testError', message: 'The form data was not valid.' });
       expect(panel.fmClient.getProductInfo).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['password', 'setPassword', form],
+      ['proxy API key', 'setProxyApiKey', { ...form, authMode: 'proxy', proxyEndpoint: 'https://proxy.example.com', proxyApiKey: 'test-key' }]
+    ] as const)('retries storing a %s against the already saved profile after a storage failure', async (credential, method, payload) => {
+      panel.close();
+      panel = open({ editingProfile: undefined });
+      const storeCredential = panel.secretStore[method];
+      storeCredential.mockRejectedValueOnce(new Error('Credential store unavailable.'));
+      await panel.send({ type: 'save', payload });
+      expect(panel.posted).toContainEqual({
+        type: 'saveError',
+        message: `The connection was saved, but its ${credential} could not be stored: Credential store unavailable.`
+      });
+      const saved = panel.profileStore.upsertProfile.mock.calls[0]?.[0];
+      expect(saved?.id).toEqual(expect.any(String));
+
+      await panel.send({ type: 'save', payload });
+      expect(panel.profileStore.upsertProfile).toHaveBeenNthCalledWith(2, expect.objectContaining({ id: saved?.id }));
+      expect(storeCredential.mock.calls[1]?.[0]).toBe(storeCredential.mock.calls[0]?.[0]);
+      expect(panel.posted).toContainEqual(expect.objectContaining({ type: 'saveSuccess' }));
     });
   });
 
@@ -378,6 +402,19 @@ describe('Connection Wizard: message routing', () => {
       expect(vi.mocked(vscode.window.createWebviewPanel)).toHaveBeenCalledTimes(1);
       expect(panel.reveal).toHaveBeenCalledTimes(1);
       expect(panel.posted.slice(before)).toContainEqual({ type: 'loadProfile', payload: other, hasPassword: true });
+      const webviewPanel = vi.mocked(vscode.window.createWebviewPanel).mock.results.at(-1)?.value;
+      expect(webviewPanel?.title).toBe('Edit Profile — Staging');
+
+      ConnectionWizardPanel.createOrShow(
+        { extensionUri: { fsPath: '/ext' } } as never,
+        panel.profileStore as never,
+        panel.secretStore as never,
+        panel.fmClient as never,
+        panel.logger as never
+      );
+      await flush();
+      expect(webviewPanel?.title).toBe('Add Connection Profile');
+      expect(panel.posted.slice(before)).toContainEqual({ type: 'loadProfile' });
     });
 
     it('sends the init state again when the workspace is trusted', async () => {

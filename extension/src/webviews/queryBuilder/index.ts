@@ -11,6 +11,7 @@ import { extractLayoutFieldNames } from '../../utils/layoutFields';
 import {
   getOptionalNumberField,
   getStringField,
+  isStringTooLong,
   toRecord
 } from '../common/messageValidation';
 import { isFeatureEnabled } from '../../utils/policySetting';
@@ -232,9 +233,14 @@ export class QueryBuilderPanel {
       copyText: 'Nothing to copy, or the results are too large to copy. Save them as CSV instead.',
       openRecord: 'That row has no record ID to open.'
     };
-    const text = type ? messages[type] : undefined;
+    const payload = value ? toRecord(value.payload) : undefined;
+    let text = type && Object.hasOwn(messages, type) ? messages[type] : undefined;
     if (text) {
-      const payload = value ? toRecord(value.payload) : undefined;
+      if (type === 'openRecord' && isStringTooLong(payload?.recordId)) {
+        text = 'The record ID is too long. Check it and try again.';
+      } else if (type !== 'openRecord' && type !== 'copyText' && isStringTooLong(payload?.sortJson)) {
+        text = 'The sort is too long. Shorten it and try again.';
+      }
       const runId = type === 'runQuery' && payload ? getOptionalNumberField(payload, 'runId') : undefined;
       if (type === 'runQuery') {
         const activeRun = this.query.activeRun;

@@ -15,6 +15,7 @@ import { guardDispatch, requestType } from '../common/dispatch';
 import {
   getOptionalNumberField,
   getStringField,
+  isStringTooLong,
   toRecord
 } from '../common/messageValidation';
 import { isFeatureEnabled, isOfflineModeOn } from '../../utils/policySetting';
@@ -568,6 +569,12 @@ function parseRunPayload(value: unknown): RunScriptPayload | undefined {
   const payload = toRecord(value);
   if (!payload) {
     return undefined;
+  }
+  if (isStringTooLong(payload.scriptParam)) {
+    throw new Error('The script parameter is too long. Shorten it and try again.');
+  }
+  if (isStringTooLong(payload.recordId)) {
+    throw new Error('The record ID is too long. Check it and try again.');
   }
 
   const profileId = getStringField(payload, 'profileId');

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createBlankLayout, type LayoutDefinition, type LayoutObject } from '@fmweb/shared';
@@ -88,7 +88,28 @@ describe('behavior bindings', () => {
 
   afterEach(() => {
     cleanup();
+    vi.useRealTimers();
     Reflect.deleteProperty(globalThis as object, 'acquireVsCodeApi');
+  });
+
+  it('autosaves only after an edit, including when a new init replaces the layout', async () => {
+    const { App } = await import('./main');
+    vi.useFakeTimers();
+    render(<App />);
+    const saveMessages = () => postedMessages.filter((message) => (message as { type: string }).type === 'saveLayout');
+    act(() => initializeDesigner(createBlankLayout('First')));
+    act(() => vi.advanceTimersByTime(1000));
+    expect(saveMessages()).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'rectangle' }));
+    act(() => vi.advanceTimersByTime(1000));
+    expect(saveMessages()).toEqual([expect.objectContaining({
+      payload: { autosave: true, layout: expect.objectContaining({ name: 'First', objects: [expect.any(Object)] }) }
+    })]);
+
+    act(() => initializeDesigner(createBlankLayout('Second')));
+    act(() => vi.advanceTimersByTime(1000));
+    expect(saveMessages()).toHaveLength(1);
   });
 
   it('binds run script actions and sends executeBehavior messages', async () => {

@@ -74,6 +74,11 @@ type IncomingMessage =
   | { type: 'exportRecord' }
   | { type: 'copyRecordRequest'; payload: RecordRequestPayload };
 
+const RECORD_EDITOR_REQUEST_TYPES: ReadonlySet<string> = new Set<IncomingMessage['type']>([
+  'ready', 'confirmDiscardDraft', 'loadLayouts', 'loadRecord', 'validateDraft', 'previewPatch',
+  'saveRecord', 'createRecord', 'loadLayoutFields', 'exportRecord', 'copyRecordRequest'
+]);
+
 export class RecordEditorPanel {
   private readonly requestsInFlight = new Set<string>();
   private static currentPanel: RecordEditorPanel | undefined;
@@ -176,6 +181,12 @@ export class RecordEditorPanel {
   private async handleMessage(message: unknown): Promise<void> {
     const incoming = parseIncomingMessage(message);
     if (!incoming) {
+      const type = requestType(message);
+      if (type && RECORD_EDITOR_REQUEST_TYPES.has(type)) {
+        await this.postError(type === 'createRecord'
+          ? `Could not create the record. Check the field values and use at most ${MAX_CREATE_FIELDS} fields and ${MAX_PORTAL_ROWS_TOTAL} related rows.`
+          : 'The record editor could not read the request. Check the profile, layout and record ID, then try again.');
+      }
       return;
     }
 
@@ -1043,7 +1054,7 @@ function parseIncomingMessage(raw: unknown): IncomingMessage | undefined {
 
 /**
  * Shape-check the related rows of a create request. Returns undefined when absent,
- * null when malformed (the message is dropped, as with other unparseable payloads);
+ * null when malformed (the request is rejected, as with other unparseable payloads);
  * the precise validation and its error messages happen in the create path itself.
  */
 function readCreatePortalData(value: unknown): Record<string, Array<Record<string, unknown>>> | undefined | null {

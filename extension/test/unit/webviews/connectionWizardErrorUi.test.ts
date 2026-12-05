@@ -77,6 +77,14 @@ describe.skipIf(!JSDOM)('Test Connection failure in the wizard page', () => {
 
   const MESSAGE = "This server uses a certificate that is not trusted (FileMaker Server's default certificate is self-signed). You can trust this certificate in the wizard.";
   const occurrences = (text: string, needle: string) => text.split(needle).length - 1;
+  const direct = { name: 'P', serverUrl: 'https://fm.example.com', database: 'D', username: 'u' };
+
+  function testConnection(page: ReturnType<typeof load>) {
+    page.document.getElementById('testBtn')!.click();
+    const request = page.posted.filter(({ type }) => type === 'testConnection').at(-1);
+    expect(request?.requestId).toBeTypeOf('number');
+    return request?.requestId;
+  }
 
   it.each([
     ['modeDirectBtn', 'username', 'Username', 'saveBtn'],
@@ -104,9 +112,11 @@ describe.skipIf(!JSDOM)('Test Connection failure in the wizard page', () => {
   });
 
   it('shows the error once: the badge only says the test failed, the message box has the reason', () => {
-    const { document, send } = load();
+    const page = load();
+    const { document, send } = page;
     send({ type: 'init', testPolicy: 'warn' });
-    send({ type: 'testError', message: MESSAGE, trust: 'trust' });
+    send({ type: 'loadProfile', payload: direct });
+    send({ type: 'testError', requestId: testConnection(page), message: MESSAGE, trust: 'trust' });
 
     expect(document.getElementById('testBadge')?.textContent).toBe('🔴 Test failed');
     expect(document.getElementById('status')?.textContent).toContain(MESSAGE);
@@ -114,12 +124,10 @@ describe.skipIf(!JSDOM)('Test Connection failure in the wizard page', () => {
   });
 
   it('puts the Trust this certificate… action with the error for certificate problems, and it asks for the review', () => {
-    const { document, send, posted } = load();
-    (document.getElementById('profileName') as DomElement).value = 'P';
-    (document.getElementById('serverUrl') as DomElement).value = 'https://fm.example.com';
-    (document.getElementById('database') as DomElement).value = 'D';
-    (document.getElementById('username') as DomElement).value = 'u';
-    send({ type: 'testError', message: MESSAGE, trust: 'trust' });
+    const page = load();
+    const { document, send, posted } = page;
+    send({ type: 'loadProfile', payload: direct });
+    send({ type: 'testError', requestId: testConnection(page), message: MESSAGE, trust: 'trust' });
 
     const button = document.getElementById('trustCertFromErrorBtn') as DomElement;
     expect(button.textContent).toBe('Trust this certificate…');
@@ -129,12 +137,72 @@ describe.skipIf(!JSDOM)('Test Connection failure in the wizard page', () => {
   });
 
   it('a changed certificate says Review and re-trust; other failures get no trust button', () => {
-    const { document, send } = load();
-    send({ type: 'testError', message: 'The certificate changed.', trust: 'retrust' });
+    const page = load();
+    const { document, send } = page;
+    send({ type: 'loadProfile', payload: direct });
+    send({ type: 'testError', requestId: testConnection(page), message: 'The certificate changed.', trust: 'retrust' });
     expect(document.getElementById('trustCertFromErrorBtn')?.textContent).toBe('Review and re-trust');
 
-    send({ type: 'testError', message: 'Nothing is listening on host:443.' });
+    send({ type: 'testError', requestId: testConnection(page), message: 'Nothing is listening on host:443.' });
     expect(document.getElementById('trustCertFromErrorBtn')).toBeNull();
     expect(document.getElementById('status')?.textContent).toBe('Nothing is listening on host:443.');
+  });
+
+  it('clears typed credentials and the test result when the wizard loads a different profile', () => {
+    const page = load();
+    const { document, send } = page;
+    const proxy = { ...direct, authMode: 'proxy', proxyEndpoint: 'https://proxy.example.com' };
+    send({ type: 'loadProfile', payload: proxy });
+    document.getElementById('proxyApiKey')!.value = 'test-key';
+    document.getElementById('password')!.value = 'test-password';
+    send({ type: 'testSuccess', requestId: testConnection(page) });
+    expect(document.getElementById('testBadge')?.textContent).toContain('Test passed');
+
+    send({ type: 'loadProfile', payload: { ...proxy, name: 'Other' } });
+    expect(document.getElementById('profileName')?.value).toBe('Other');
+    expect(document.getElementById('proxyApiKey')?.value).toBe('');
+    expect(document.getElementById('password')?.value).toBe('');
+    expect(document.getElementById('testBadge')?.textContent).toContain('Connection not tested');
+    expect(document.getElementById('status')?.textContent).toBe('');
+  });
+
+  it('resets the form for a new profile and ignores results from the previous profile', () => {
+    const page = load();
+    const { document, send } = page;
+    send({ type: 'loadProfile', payload: {
+      ...direct, authMode: 'proxy', proxyEndpoint: 'https://proxy.example.com', apiBasePath: '/custom', apiVersionPath: 'v2'
+    } });
+    const requestId = testConnection(page);
+    send({ type: 'loadProfile' });
+    send({ type: 'testSuccess', requestId });
+
+    for (const id of ['profileName', 'serverUrl', 'database', 'username', 'proxyEndpoint', 'proxyApiKey', 'password']) {
+      expect(document.getElementById(id)?.value).toBe('');
+    }
+    expect(document.getElementById('apiBasePath')?.value).toBe('/fmi/data');
+    expect(document.getElementById('apiVersionPath')?.value).toBe('vLatest');
+    expect(document.getElementById('modeDirectBtn')?.getAttribute('aria-pressed')).toBe('true');
+    expect(document.getElementById('testBadge')?.textContent).toContain('Connection not tested');
+    expect(document.getElementById('status')?.textContent).toBe('');
+  });
+
+  it.each(['testSuccess', 'testError'])('marks %s stale when the form changed while testing', (type) => {
+    const page = load();
+    const { document, posted, send, window } = page;
+    send({ type: 'init', testPolicy: 'block' });
+    send({ type: 'loadProfile', payload: direct });
+    const requestId = testConnection(page);
+    const username = document.getElementById('username')!;
+    username.value = 'different';
+    username.dispatchEvent(new window.Event('input', { bubbles: true }));
+    send({ type, requestId });
+
+    expect(document.getElementById('testBadge')?.textContent).toContain('Edits since last test');
+    expect(document.getElementById('status')?.textContent).toContain('Test the current values again.');
+    document.getElementById('saveBtn')!.click();
+    expect(posted.some(({ type }) => type === 'save')).toBe(false);
+    send({ type: 'testSuccess', requestId: testConnection(page) });
+    document.getElementById('saveBtn')!.click();
+    expect(posted.at(-1)).toMatchObject({ type: 'save', payload: { username: 'different' } });
   });
 });

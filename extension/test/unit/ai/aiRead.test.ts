@@ -76,6 +76,25 @@ describe('layout consent', () => {
     expect(h.audit.at(0)?.outcome).toBe('declined');
   });
 
+  it.each([true, false])('asks again after a server change when the previous decision was %s', async (firstDecision) => {
+    const h = makeHarness();
+    const read = () => h.service.invoke('fm_describe_layout', { layout: 'Contacts' });
+    h.confirm.mockResolvedValueOnce(firstDecision).mockResolvedValueOnce(!firstDecision);
+    if (firstDecision) await read();
+    else expect(await failure(read())).toMatch(/did not allow/);
+
+    const newProfile = { ...h.profile, serverUrl: 'https://another.example.test' };
+    h.profiles.set(h.profile.id, newProfile);
+    if (firstDecision) {
+      expect(await failure(read())).toMatch(/did not allow/);
+      expect(h.schema.getLayoutSchema).not.toHaveBeenCalledWith(newProfile, 'Contacts');
+    } else {
+      await read();
+      expect(h.schema.getLayoutSchema).toHaveBeenCalledWith(newProfile, 'Contacts');
+    }
+    expect(h.confirm).toHaveBeenCalledTimes(2);
+  });
+
   it('rejects an unknown layout and a layout whose name tools cannot use', async () => {
     const h = makeHarness();
     expect(await failure(h.service.invoke('fm_describe_layout', { layout: 'Nope' }))).toMatch(/Unknown layout/);

@@ -1,4 +1,5 @@
 import { standardControlFor } from '@fmweb/shared/dist/field-standards';
+import { createHash } from 'crypto';
 import { access, mkdir, readdir, readFile, writeFile } from 'fs/promises';
 import path from 'path';
 
@@ -6,6 +7,7 @@ import * as vscode from 'vscode';
 
 import {
   createBlankLayout,
+  layoutDefinitionSchema,
   migrateLayoutDefinition,
   validateLayoutDefinition,
   type LayoutDefinition
@@ -27,6 +29,7 @@ import {
   type FmWebSyncSummary
 } from '../types/fmWeb';
 import { distinctFileName } from '../utils/safeText';
+import { writeFileAtomic } from './aiContextWriter';
 import { assertSafeOutputFolder } from './generatedFileWriter';
 import { resolveConfinedFile } from '../utils/pathConfinement';
 import { designerLayoutMetadata, type DesignerLayoutMetadata } from '../fmweb/fieldMetadata';
@@ -40,6 +43,7 @@ const DEFAULT_FEATURE_FLAGS: FmWebFeatureFlags = {
 
 export class FmWebProjectService {
   private readonly changeListeners = new Set<() => void>();
+  private readonly layoutPaths = new Map<string, string>();
 
   public constructor(
     private readonly profileStore: Pick<ProfileStore, 'setActiveProfileId'>,
@@ -234,7 +238,7 @@ export class FmWebProjectService {
 
     const explicitId = sanitizeLayoutId(layoutId);
     if (explicitId) {
-      const explicitPath = this.getLayoutFilePath(explicitId);
+      const explicitPath = await this.resolveLayoutPath(explicitId);
       if (await exists(explicitPath)) {
         const loaded = await this.readLayoutFromPath(explicitPath);
         return {
@@ -276,8 +280,8 @@ export class FmWebProjectService {
     await this.ensureProjectInitialized();
 
     const validated = validateLayoutDefinition(await this.prepareLayout(layout));
-    const filePath = this.getLayoutFilePath(validated.id);
-    await this.writeJson(filePath, validated);
+    const filePath = await this.resolveLayoutPath(validated.id);
+    await this.writeLayout(filePath, validated);
 
     return filePath;
   }
@@ -372,7 +376,33 @@ export class FmWebProjectService {
 
   private async readLayoutFromPath(filePath: string): Promise<LayoutDefinition> {
     const raw = await readFile(filePath, 'utf8');
-    return migrateLayoutDefinition(JSON.parse(raw));
+    const input = JSON.parse(raw) as { schemaVersion?: unknown } | null;
+    let nextId = 0;
+    const layout = migrateLayoutDefinition(input, () => legacyLayoutId(path.basename(filePath), nextId++));
+    if (input?.schemaVersion !== layout.schemaVersion) {
+      await this.writeLayout(filePath, layout);
+    }
+    const canonicalPath = this.getLayoutFilePath(layout.id);
+    if (filePath !== canonicalPath) this.layoutPaths.set(canonicalPath, filePath);
+    return layout;
+  }
+
+  private async writeLayout(filePath: string, layout: LayoutDefinition): Promise<void> {
+    await assertSafeOutputFolder(filePath, this.requireWorkspaceRoot());
+    await writeFileAtomic(filePath, `${JSON.stringify(layout, null, 2)}\n`);
+  }
+
+  private async resolveLayoutPath(layoutId: string): Promise<string> {
+    const canonicalPath = this.getLayoutFilePath(layoutId);
+    const knownPath = this.layoutPaths.get(canonicalPath);
+    if (knownPath && await exists(knownPath)) return knownPath;
+    if (await exists(canonicalPath)) return canonicalPath;
+
+    const directory = this.getLayoutsDirPath();
+    const entry = (await readdir(directory)).find((name) =>
+      name.endsWith('.layout.json') && legacyLayoutId(name) === layoutId
+    );
+    return entry ? path.join(directory, entry) : canonicalPath;
   }
 
   private getLayoutFilePath(layoutId: string): string {
@@ -625,4 +655,12 @@ function sanitizeLayoutId(raw: string | undefined): string | undefined {
 
   const safe = raw.replace(/[^a-zA-Z0-9-_]/g, '_').slice(0, 120);
   return safe.length > 0 ? safe : undefined;
+}
+
+function legacyLayoutId(fileName: string, index = 0): string {
+  const stem = path.basename(fileName, '.layout.json');
+  if (index === 0 && layoutDefinitionSchema.shape.id.safeParse(stem).success) return stem;
+  const hex = createHash('sha256').update(JSON.stringify([stem, index])).digest('hex');
+  // UUID v8 with the RFC variant. The file name is stable when the project moves.
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }

@@ -158,6 +158,18 @@ describe('Record Editor: message routing', () => {
     expect(panel.fmClient.getRecord).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { fieldData: Object.fromEntries(Array.from({ length: 501 }, (_, i) => [`Field ${i}`, i])) },
+    { fieldData: {}, portalData: { Orders: Array.from({ length: 501 }, () => ({ 'Orders::Name': 'Item' })) } }
+  ])('answers a create request that exceeds the field or row limit', async (data) => {
+    await panel.send({ type: 'createRecord', payload: { profileId: 'p1', layout: 'Contacts', ...data } });
+    expect(panel.posted).toContainEqual({
+      type: 'error',
+      message: 'Could not create the record. Check the field values and use at most 500 fields and 500 related rows.'
+    });
+    expect(panel.fmClient.createRecord).not.toHaveBeenCalled();
+  });
+
   describe('every message reaches its handler', () => {
     it('answers "ready" with the profiles it knows', async () => {
       await panel.send({ type: 'ready' });
@@ -321,7 +333,11 @@ describe('Record Editor: message routing', () => {
     });
   });
 
-  describe('a message the panel cannot use is ignored', () => {
+  describe('messages the panel cannot use', () => {
+    const invalidRequest = {
+      type: 'error',
+      message: 'The record editor could not read the request. Check the profile, layout and record ID, then try again.'
+    };
     it('ignores a message of an unknown type: nothing is posted and no service is called', async () => {
       await panel.send({ type: 'somethingElse', payload: { profileId: 'p1' } });
 
@@ -349,15 +365,15 @@ describe('Record Editor: message routing', () => {
       expect(panel.profileStore.getProfile).not.toHaveBeenCalled();
     });
 
-    it('ignores "loadLayouts" without a profile id', async () => {
+    it('rejects "loadLayouts" without a profile id', async () => {
       await panel.send({ type: 'loadLayouts' });
       await panel.send({ type: 'loadLayouts', profileId: 42 });
 
-      expect(panel.posted).toEqual([]);
+      expect(panel.posted).toEqual([invalidRequest, invalidRequest]);
       expect(panel.fmClient.listLayouts).not.toHaveBeenCalled();
     });
 
-    it('ignores a record request whose payload is not usable', async () => {
+    it('rejects a record request whose payload is not usable', async () => {
       const refused = [
         { type: 'loadRecord', payload: 'not an object' },
         { type: 'loadRecord', payload: { profileId: 'p1', layout: 'Contacts' } },
@@ -369,7 +385,7 @@ describe('Record Editor: message routing', () => {
         await panel.send(message);
       }
 
-      expect(panel.posted).toEqual([]);
+      expect(panel.posted).toEqual(refused.map(() => invalidRequest));
       expect(panel.fmClient.getRecord).not.toHaveBeenCalled();
       expect(panel.fmClient.editRecord).not.toHaveBeenCalled();
       expect(vi.mocked(vscode.env.clipboard.writeText)).not.toHaveBeenCalled();

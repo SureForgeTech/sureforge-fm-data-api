@@ -175,11 +175,12 @@ export function App(): React.JSX.Element {
   const [undoStack, setUndoStack] = React.useState<LayoutExecutedCommand[]>([]);
   const [redoStack, setRedoStack] = React.useState<LayoutExecutedCommand[]>([]);
   const [projectName, setProjectName] = React.useState('FM Web Project');
-  const [isInitialized, setIsInitialized] = React.useState(false);
+  const [saveError, setSaveError] = React.useState<string | undefined>();
   const [guides, setGuides] = React.useState<GuideLine[]>([]);
   const [marqueeRect, setMarqueeRect] = React.useState<Rect | undefined>();
 
   const layoutRef = React.useRef(layout);
+  const initializedLayoutRef = React.useRef<LayoutDefinition | undefined>(undefined);
   const interactionRef = React.useRef<CanvasInteraction | undefined>(undefined);
   const interactionListenersRef = React.useRef<{
     onMove: (event: MouseEvent) => void;
@@ -457,8 +458,8 @@ export function App(): React.JSX.Element {
             payload,
             {
               ...(payload.type === 'field' ? nextStandardFieldPosition(current, fieldMetadata.find((field) => field.name === (payload.fieldName ?? fields[0])) ?? { name: payload.fieldName ?? fields[0] ?? 'Field' }, point) : {
-                x: point ? snapToGrid(point.x, current.canvas.gridSize) : 40,
-                y: point ? snapToGrid(point.y, current.canvas.gridSize) : 40
+                x: point ? Math.max(0, snapToGrid(point.x, current.canvas.gridSize)) : 40,
+                y: point ? Math.max(0, snapToGrid(point.y, current.canvas.gridSize)) : 40
               })
             },
             current,
@@ -678,7 +679,7 @@ export function App(): React.JSX.Element {
 
   const updateSingleSelectedName = React.useCallback(
     (name: string): void => {
-      if (!singleSelectedObject) {
+      if (!singleSelectedObject || name.length === 0) {
         return;
       }
 
@@ -1308,6 +1309,7 @@ export function App(): React.JSX.Element {
 
       if (message.type === 'init') {
         const initialLayout = message.payload.layout;
+        initializedLayoutRef.current = initialLayout;
         layoutRef.current = initialLayout;
         setLayout(initialLayout);
         setFields(message.payload.availableFields);
@@ -1322,13 +1324,15 @@ export function App(): React.JSX.Element {
         setRedoStack([]);
         setSelectedIds([]);
         setGroups({});
-        setIsInitialized(true);
+        setSaveError(undefined);
         log(`Loaded layout ${initialLayout.name}.`);
         return;
       }
 
       if (message.type === 'saveResult') {
-        log(message.payload.message ?? (message.payload.ok ? 'Layout saved.' : 'Save failed.'));
+        const reason = message.payload.message || (message.payload.ok ? 'Layout saved.' : 'Try saving the layout again.');
+        setSaveError(message.payload.ok ? undefined : reason);
+        log(reason);
         return;
       }
 
@@ -1349,7 +1353,7 @@ export function App(): React.JSX.Element {
   }, [log]);
 
   React.useEffect(() => {
-    if (!isInitialized) {
+    if (!initializedLayoutRef.current || layout === initializedLayoutRef.current) {
       return;
     }
 
@@ -1364,7 +1368,7 @@ export function App(): React.JSX.Element {
     }, 850);
 
     return () => window.clearTimeout(timeout);
-  }, [isInitialized, layout]);
+  }, [layout]);
 
   React.useEffect(() => {
     const handler = (event: KeyboardEvent): void => {
@@ -1477,6 +1481,7 @@ export function App(): React.JSX.Element {
           <div>
             <h1>{projectName}</h1>
             <p>{layout.name}</p>
+            {saveError ? <div className="save-error" role="alert">Not saved: {saveError}</div> : null}
           </div>
           <div className="action-row">
             {isNewLayout && layout.objects.length === 0 ? <>

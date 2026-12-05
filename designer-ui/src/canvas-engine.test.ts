@@ -110,6 +110,19 @@ describe('canvas engine interactions', () => {
     expect(resized.height).toBe(72);
   });
 
+  it.each([[60, 40, 0], [69, 49, 3]])('keeps resize guide positions non-negative and whole (%s × %s)', (width, height, expected) => {
+    const object = rectangleObject({ id: 'resized', x: 0, y: 0, width: 80, height: 60, zIndex: 0 });
+    const anchor = rectangleObject({ id: 'anchor', x: 8, y: 8, width, height, zIndex: 1 });
+    const { layout } = computeResizeInteraction({
+      before: makeLayout([object, anchor], 1),
+      id: object.id,
+      handle: 'se',
+      startPoint: { x: 0, y: 0 },
+      nextPoint: { x: 0, y: 0 }
+    });
+    expect(layout.objects[0]).toMatchObject({ x: expected, y: expected });
+  });
+
   it('marquee selection supports replacement and append selection modes', () => {
     const a = rectangleObject({ id: 'a', x: 10, y: 10, width: 20, height: 20, zIndex: 0 });
     const b = rectangleObject({ id: 'b', x: 120, y: 120, width: 20, height: 20, zIndex: 1 });

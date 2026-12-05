@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, writeFile, symlink } from 'fs/promises';
+import { mkdir, readdir, readFile, rm, writeFile, symlink } from 'fs/promises';
 import path from 'path';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -203,6 +203,34 @@ describe('FmWebProjectService', () => {
     const loaded = await service.loadOrCreateLayout(created.layout.id);
     expect(loaded.source).toBe('existing');
     expect(loaded.layout).toEqual(created.layout);
+  });
+
+  it('migrates a legacy layout to stable IDs and saves edits in the original file', async () => {
+    const openProject = () => new FmWebProjectService(createProfileStoreStub(), createFmClientStub(), createSchemaServiceStub(), logger);
+    const service = openProject();
+    await service.initializeProject();
+    const originalPath = path.join(service.getLayoutsDirPath(), 'legacy.layout.json');
+    const legacy = JSON.stringify({
+      name: 'Legacy', fmLayoutName: ' Exact Layout ',
+      objects: [{ type: 'field', fmFieldName: ' Exact Field ' }]
+    });
+    await writeFile(originalPath, legacy);
+
+    const { layout } = await service.loadOrCreateLayout('legacy');
+    expect(layout.fmLayoutName).toBe(' Exact Layout ');
+    expect(layout.objects[0]).toMatchObject({ fmFieldName: ' Exact Field ' });
+    expect(JSON.parse(await readFile(originalPath, 'utf8'))).toMatchObject({ schemaVersion: 1, id: layout.id });
+
+    // Migrating the same original file again gives the same layout and object IDs.
+    await writeFile(originalPath, legacy);
+    const fresh = openProject();
+    const reopened = await fresh.loadOrCreateLayout(layout.id);
+    expect(reopened.layout).toEqual(layout);
+    expect(reopened.filePath).toBe(originalPath);
+    const edited = { ...layout, name: 'Edited' };
+    expect(await fresh.saveLayout(edited)).toBe(originalPath);
+    expect((await openProject().loadOrCreateLayout(layout.id)).layout).toEqual(edited);
+    expect(await readdir(service.getLayoutsDirPath())).toEqual(['legacy.layout.json']);
   });
 
   it('syncs metadata into local cache for offline usage', async () => {

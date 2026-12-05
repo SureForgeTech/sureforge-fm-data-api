@@ -93,6 +93,20 @@ describe('Script Runner: message routing', () => {
     panel.close();
   });
 
+  it.each([
+    ['scriptParam', 'The script parameter is too long.'],
+    ['recordId', 'The record ID is too long.']
+  ])('refuses to run or copy a request with an overlong %s', async (field, reason) => {
+    const payload = { ...script, [field]: '1'.repeat(64 * 1024 + 1) };
+    await panel.send({ type: 'runScript', payload });
+    await panel.send({ type: 'copyCurl', payload });
+
+    const error = { type: 'error', message: expect.stringContaining(reason) };
+    expect(panel.posted).toEqual([error, error]);
+    expect(panel.fmClient.runScript).not.toHaveBeenCalled();
+    expect(vscode.env.clipboard.writeText).not.toHaveBeenCalled();
+  });
+
   it('logs only the script name, exact layout and error code on failure', async () => {
     panel.fmClient.runScript.mockRejectedValue(new FMClientError('private server detail', {
       code: '102', details: { response: 'private response' }

@@ -70,6 +70,24 @@ describe('Script Runner: the scripts the server lists', () => {
     }));
   });
 
+  it('leaves the busy state after an unsupported reply so Run works after reinitialization', () => {
+    const { html } = open(vi.fn());
+    const { document, posted, send } = loadPage(html, uiSource);
+    const init = { type: 'init', payload: { profiles: [profile], activeProfileId: 'p1', scriptRunnerEnabled: true } };
+    send(init);
+    send({ type: 'layoutsLoaded', payload: { profileId: 'p1', layouts: ['Contacts'] } });
+    document.getElementById('scriptNameInput')!.value = 'Go';
+    const run = document.getElementById('runButton')!;
+    run.click();
+    send({ type: 'unsupported', message: 'Script execution is unavailable.' });
+    expect(run.textContent).toBe('Run Script');
+    expect(run.disabled).toBe(true);
+
+    send(init);
+    run.click();
+    expect(posted.filter(({ type }) => type === 'runScript')).toHaveLength(2);
+  });
+
   it('asks the host for the scripts of the profile and suggests them under the name box', async () => {
     const { html } = open(vi.fn());
     const page = loadPage(html, uiSource);

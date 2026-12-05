@@ -65,10 +65,12 @@ export class ConnectionWizardPanel {
     editingProfile?: ConnectionProfile,
     options: ConnectionWizardOptions = {}
   ): void {
+    const title = editingProfile ? `Edit Profile — ${editingProfile.name}` : 'Add Connection Profile';
     const current = ConnectionWizardPanel.currentPanel;
     if (current) {
       current.editingProfile = editingProfile;
       current.options.afterSave = options.afterSave;
+      current.panel.title = title;
       current.panel.reveal(vscode.ViewColumn.One);
       current.dispatch(() => sendLoadProfile(current.host), 'loadProfile');
       return;
@@ -76,7 +78,7 @@ export class ConnectionWizardPanel {
 
     const panel = vscode.window.createWebviewPanel(
       'filemakerConnectionWizard',
-      editingProfile ? `Edit Profile — ${editingProfile.name}` : 'Add Connection Profile',
+      title,
       vscode.ViewColumn.One,
       {
         enableScripts: true,

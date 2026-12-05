@@ -210,18 +210,27 @@ describe.skipIf(!JSDOM)('webview regression checks', () => {
     expect(posted.filter((m) => m.type === type)).toHaveLength(2);
   });
 
-  it('Query Builder disables Save and Run until saving finishes, including a cancelled name dialog', () => {
+  it('Query Builder blocks Save, Run and paging until the Save name dialog closes', () => {
     const view = open('queryBuilder');
     const { document, send, posted } = loadPage(view.html, view.source);
     send({ type: 'init', payload: init }); send({ type: 'layoutsLoaded', payload: layouts });
     document.getElementById('jsonTab')!.click(); document.getElementById('findJson')!.value = '[{"Name":"*"}]';
+    document.getElementById('limitInput')!.value = '2';
+    document.getElementById('runButton')!.click();
+    const query = posted.find(({ type }) => type === 'runQuery')!.payload;
+    send({ type: 'queryResult', payload: { query, result: { data: [{ recordId: '1', fieldData: {} }, { recordId: '2', fieldData: {} }], dataInfo: { foundCount: 7 } } } });
+    const next = document.getElementById('nextButton')!;
     const save = document.getElementById('saveButton')!;
     for (let i = 0; i < 15; i++) save.click();
     expect(posted.filter((m) => m.type === 'saveQuery')).toHaveLength(1);
     expect(save.getAttribute('disabled')).not.toBeNull();
     expect(document.getElementById('runButton')!.getAttribute('disabled')).not.toBeNull();
+    next.click();
+    expect(posted.filter(({ type }) => type === 'runQuery')).toHaveLength(1);
     send({ type: 'querySaveFinished' }); save.click();
     expect(posted.filter((m) => m.type === 'saveQuery')).toHaveLength(2);
+    send({ type: 'querySaveFinished' }); next.click();
+    expect(posted.filter(({ type }) => type === 'runQuery').at(-1)?.payload).toMatchObject({ offset: 3 });
   });
 
   it('Record Editor also auto-loads a supplied ID when layouts are cached', () => {
@@ -266,7 +275,8 @@ describe.skipIf(!JSDOM)('webview regression checks', () => {
     const { document, window, send, posted } = loadPage(view.html, view.source);
     send({ type: 'init', testPolicy: 'warn' });
     send({ type: 'loadProfile', payload: { ...profile, username: 'alice' }, hasPassword: true });
-    document.getElementById('testBtn')!.click(); send({ type: 'testSuccess', message: 'Connected' });
+    document.getElementById('testBtn')!.click();
+    send({ type: 'testSuccess', message: 'Connected', requestId: posted.at(-1)?.requestId });
     expect(document.getElementById('testBadge')!.textContent).toContain('Test passed');
     document.getElementById('password')!.value = 'different';
     (document.getElementById('wizardForm') as unknown as { dispatchEvent(event: unknown): void }).dispatchEvent(new window.Event('input'));

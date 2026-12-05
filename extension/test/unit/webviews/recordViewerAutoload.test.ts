@@ -60,12 +60,30 @@ describe.skipIf(!JSDOM)('Record Viewer opened for a record', () => {
     expect(posted.at(-1)).toEqual({ type: 'loadRecord', payload: { profileId: 'p1', layout: ' Contacts ', recordId: '42' } });
   });
 
+  it('loads the next record on a reused panel using the cached layouts', () => {
+    const { document, send, posted } = loadPage(pageHtml(), uiSource);
+    const openRecord = (layout: string, recordId: string) => send({
+      type: 'init', payload: { profiles, activeProfileId: 'p1', defaults: { profileId: 'p1', layout, recordId } }
+    });
+    openRecord('Orders', '42');
+    send({ type: 'layoutsLoaded', payload: { profileId: 'p1', layouts: ['Orders', ' Contacts '] } });
+    // The previous load can still be in flight when the user opens the next record.
+    openRecord(' Contacts ', '43');
+    expect(posted.filter(({ type }) => type === 'loadLayouts')).toHaveLength(1);
+    expect(posted.filter(({ type }) => type === 'loadRecord').map(({ payload }) => payload)).toEqual([
+      { profileId: 'p1', layout: 'Orders', recordId: '42' },
+      { profileId: 'p1', layout: ' Contacts ', recordId: '43' }
+    ]);
+    send({ type: 'recordLoaded', payload: { profileId: 'p1', layout: ' Contacts ', record: { recordId: '43', fieldData: {} } } });
+    expect(document.getElementById('status')?.textContent).toContain('43');
+  });
+
   it('does not auto-load when the requested layout is not on the list', () => {
     const { document, send, posted } = loadPage(pageHtml(), uiSource);
     send({ type: 'init', payload: { profiles, activeProfileId: 'p1', defaults: { profileId: 'p1', layout: 'Gone', recordId: '42' } } });
     send({ type: 'layoutsLoaded', payload: { profileId: 'p1', layouts: ['Orders'] } });
     expect(posted.some((message) => message.type === 'loadRecord')).toBe(false);
-    expect(document.getElementById('recordIdInput')).toBeTruthy();
+    expect(document.getElementById('status')?.textContent).toContain('The requested layout is unavailable.');
   });
 
   it('opened without a record: the form is shown with an explicit hint, not a loading skeleton', () => {

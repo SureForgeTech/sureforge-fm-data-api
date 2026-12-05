@@ -14,15 +14,16 @@ import { confirmCredentialTargets, credentialBindingChanged } from './credential
 import { clearCertificateForChangedAddress, resolveTlsSettings, certificateAddress, sendCertificateState } from './certificates';
 import { profileSecretId } from '../../utils/credentialBinding';
 
-async function postTestProgress(ctx: WizardContext, phase: string): Promise<void> {
-  await ctx.panel.webview.postMessage({ type: 'testProgress', phase });
-}
-
-export async function handleTestConnection(ctx: WizardContext, data: WizardFormData, offeredTrust = false): Promise<void> {
+export async function handleTestConnection(ctx: WizardContext, data: WizardFormData, requestId?: number, offeredTrust = false): Promise<void> {
+  const postTestMessage = (message: Record<string, unknown>) => ctx.panel.webview.postMessage({
+    ...message,
+    ...(requestId === undefined ? {} : { requestId })
+  });
+  const postTestProgress = (phase: string) => postTestMessage({ type: 'testProgress', phase });
   const timeoutMs = vscode.workspace
     .getConfiguration('filemaker')
     .get<number>('requestTimeoutMs', 15_000);
-  await ctx.panel.webview.postMessage({ type: 'testStarted', timeoutMs });
+  await postTestMessage({ type: 'testStarted', timeoutMs });
 
   // The test runs under a throwaway id with throwaway secrets, so it can never
   // read, overwrite or clear what is saved for a real profile.
@@ -76,7 +77,7 @@ export async function handleTestConnection(ctx: WizardContext, data: WizardFormD
     };
     Object.assign(tempProfile, tls.profileFields);
 
-    await postTestProgress(ctx, 'Preparing credentials…');
+    await postTestProgress('Preparing credentials…');
     const typedSecret = data.authMode === 'direct' ? data.password : data.proxyApiKey;
     const bindingChanged = credentialBindingChanged(ctx, data);
     let secret = typedSecret && typedSecret.length > 0 ? typedSecret : undefined;
@@ -116,31 +117,31 @@ export async function handleTestConnection(ctx: WizardContext, data: WizardFormD
     try {
       if (data.authMode === 'direct') {
         rung = 'server';
-        await postTestProgress(ctx, 'Step 1 of 3: reaching the Data API (TLS and product info)…');
+        await postTestProgress('Step 1 of 3: reaching the Data API (TLS and product info)…');
         const info = await client.getProductInfo(tempProfile);
         product = [info.name, info.version].filter(Boolean).join(' ');
 
         rung = 'databases';
-        await postTestProgress(ctx, 'Step 2 of 3: listing the hosted databases…');
+        await postTestProgress('Step 2 of 3: listing the hosted databases…');
         hosted = await client.listHostedDatabases(tempProfile);
       }
 
       rung = 'sign-in';
-      await postTestProgress(ctx, data.authMode === 'direct' ? 'Step 3 of 3: signing in…' : 'Opening session…');
+      await postTestProgress(data.authMode === 'direct' ? 'Step 3 of 3: signing in…' : 'Opening session…');
       // A test is the user asking for a sign-in, so it goes ahead even if automatic ones are paused.
       await client.createSession(tempProfile, { userInitiated: true });
     } catch (error) {
       throw explainTestFailure(error, rung, hosted);
     }
 
-    await postTestProgress(ctx, 'Cleaning up…');
+    await postTestProgress('Cleaning up…');
     await client.deleteSession(tempProfile);
 
     const notes: string[] = [];
     if (hosted && !hosted.some((name) => name.toLowerCase() === tempProfile.database.toLowerCase())) {
       notes.push(`The server does not list a database called "${tempProfile.database}" (it lists: ${hosted.join(', ') || 'none'}), although sign-in worked.`);
     }
-    await ctx.panel.webview.postMessage({
+    await postTestMessage({
       type: 'testSuccess',
       message: ['Connection successful. Session opened and closed cleanly.', product ? `Server: ${product}.` : '', ...notes]
         .filter(Boolean)
@@ -159,11 +160,11 @@ export async function handleTestConnection(ctx: WizardContext, data: WizardFormD
         ctx.certificateTarget = certificateAddress(data);
     ctx.certState = { pin: { sha256: decision.sha256, allowExpired: decision.allowExpired }, legacy: false };
         await sendCertificateState(ctx);
-        await handleTestConnection(ctx, data, true);
+        await handleTestConnection(ctx, data, requestId, true);
         return;
       }
     }
-    await ctx.panel.webview.postMessage({
+    await postTestMessage({
       type: 'testError',
       message: toUserErrorMessage(error, 'Connection test failed.'),
       // Shown as a button with the error, so a declined or dismissed dialog can be reopened.
