@@ -45,6 +45,8 @@ export interface RequestTrace {
   reauthCount: number;
   cacheHit: boolean;
   endpoint: string;
+  /** Set to false by operations that track when they enter the transport. */
+  requestStarted?: boolean;
 }
 
 /** Optional cancellation, paging and response limits for client requests. */

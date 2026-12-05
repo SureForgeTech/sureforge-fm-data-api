@@ -29,7 +29,7 @@ PR title prefix matches the highest-tier label added:
 ### [FIX]
 
 - Published portal lists and staff CSV exports stop cleanly at the end of the records when FileMaker returns code 101. This fixes “The records could not be read”. Opening a missing record shows “not found”.
-- New submissions appear in the portal list straight away. They could take up to 30 seconds to appear before. Generated forms keep ordinary text fields on one line when FileMaker reports a maximum length of zero.
+- A published portal keeps each record list for up to 30 seconds, so changes made directly in FileMaker can take that long to show, while changes made through the portal show straight away. Generated forms keep ordinary text fields on one line when FileMaker reports a maximum length of zero.
 - FileMaker validation and permission refusals are shown as refusals and leave the form available. Published pages omit developer notices, use the form's own success message, and have descriptive titles. A search with no matches stays on screen with **Show all**.
 - Reconnecting or retargeting a profile signs out its earlier FileMaker session. Direct connections preserve numbers that exceed JavaScript precision, including long calculated decimals such as 10/3. Exports and the record viewer show those values as text.
 - Paging past the last record returns an empty page. An answer from a server that is not the Data API gets a clear message. Cancelling an export stops the request in progress, and the extension explains what to do when password storage is turned off.
@@ -43,6 +43,7 @@ PR title prefix matches the highest-tier label added:
 
 - Published portals require HTTPS for the Data API unless it is on the same computer or `FMWEB_ALLOW_INSECURE_DATA_API=1` is set. Each form defaults to 60 submissions per minute (`FMWEB_INTAKE_MAX_PER_MINUTE`), and an uploaded file waits up to 10 minutes for its form to be submitted.
 - Published portals serve a neutral home page and omit sample forms. Staff pages send `X-Frame-Options: DENY`. List, record and staff pages ask search engines to leave them out of search results.
+- A successful staff sign-in no longer resets the count of failed attempts.
 - Refuse record IDs that would change the request address. The AI access consent shows which API paths AI tools will use.
 
 ## 1.11.1 (2026-12-05)

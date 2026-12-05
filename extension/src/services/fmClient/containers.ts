@@ -261,6 +261,7 @@ export async function downloadContainer(
   control?: ClientRequestControl,
   options?: { maxBytes?: number }
 ): Promise<ContainerDownload> {
+  trace.requestStarted = false;
   if (isProxyProfile(profile)) {
     throw new FMClientError(
       'Saving a container file is not available through a proxy connection yet. Use a direct connection to save it.',
@@ -278,8 +279,10 @@ export async function downloadContainer(
     const response = await withRequestLimits(
       deadline,
       control?.signal,
-      (limits) =>
-        client.httpClient.request({
+      (limits) => {
+        const transport = httpsTransportFor(profile, target.href);
+        trace.requestStarted = true;
+        return client.httpClient.request({
           method: 'GET',
           url: target.href,
           responseType: 'arraybuffer',
@@ -288,8 +291,9 @@ export async function downloadContainer(
           // The streaming route never redirects. Following one could send the session cookie
           // to another server or save a sign-in page as the file.
           maxRedirects: 0,
-          ...httpsTransportFor(profile, target.href)
-        }),
+          ...transport
+        });
+      },
       maxBytes,
       // A large file on a slow link keeps its deadline alive while bytes flow, unless the
       // caller named a deadline of its own.

@@ -31,19 +31,20 @@ const need = (name) => {
 const server = need('FM_SERVER').replace(/\/+$/, '');
 const database = need('FM_DATABASE');
 const account = need('FM_ACCOUNT');
-const password =
-  env.FM_PASSWORD ??
-  (env.FM_KEYCHAIN_SERVICE
-    ? execFileSync(
-        'security',
-        ['find-generic-password', '-s', env.FM_KEYCHAIN_SERVICE, '-a', account, '-w'],
-        { encoding: 'utf8' }
-      ).replace(/\n$/, '')
-    : undefined);
-if (!password) {
-  console.error('Set FM_PASSWORD or FM_KEYCHAIN_SERVICE.');
-  process.exit(2);
+function readPassword() {
+  if (env.FM_PASSWORD !== undefined) return env.FM_PASSWORD;
+  if (!env.FM_KEYCHAIN_SERVICE) return undefined;
+  try {
+    return execFileSync(
+      'security',
+      ['find-generic-password', '-s', env.FM_KEYCHAIN_SERVICE, '-a', account, '-w'],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
+    ).replace(/\n$/, '');
+  } catch {
+    return undefined;
+  }
 }
+const password = readPassword();
 const allowWrite = env.FM_WRITE === '1';
 const marker = 'ZZ SureForge real-check (safe to delete)';
 
@@ -59,14 +60,23 @@ const failure = async (action) => {
     return error;
   }
 };
-// A failure summary that cannot carry record values or secrets.
+// Keep error messages and response bodies out of the report.
 const brief = (error) =>
   error
     ? `status=${error.status ?? '-'} code=${error.code ?? '-'} kind=${error.kind ?? '-'}`
     : 'no error';
 
+const reportSecrets = new Set([password]);
+class CheckSecretStorage extends InMemorySecretStorage {
+  async store(key, value) {
+    // Capture replacement tokens too, including ones issued during automatic renewal.
+    reportSecrets.add(value);
+    await super.store(key, value);
+  }
+}
+
 async function makeClient(secret) {
-  const secrets = new SecretStore(new InMemorySecretStorage());
+  const secrets = new SecretStore(new CheckSecretStorage());
   await secrets.setPassword('real', secret);
   const client = new FMClient(secrets, logger, 20000);
   const profile = {
@@ -84,13 +94,34 @@ async function makeClient(secret) {
 
 const api = `${server}/fmi/data/vLatest/databases/${encodeURIComponent(database)}`;
 // Raw probe of whether a session token is still accepted. Returns the HTTP status and FileMaker code.
-async function tokenProbe(token) {
+async function tokenProbe(token, signal) {
   const response = await fetch(`${api}/layouts`, {
     headers: { Authorization: `Bearer ${token}` },
-    redirect: 'manual'
+    redirect: 'manual',
+    signal
   });
   const body = await response.json().catch(() => undefined);
   return { status: response.status, code: body?.messages?.[0]?.code };
+}
+
+async function waitForTokenRejection(token) {
+  const timeoutMs = 5000;
+  const deadline = Date.now() + timeoutMs;
+  const signal = AbortSignal.timeout(timeoutMs);
+  let probe;
+  do {
+    try {
+      probe = await tokenProbe(token, signal);
+    } catch (error) {
+      if (!signal.aborted) throw error;
+      break;
+    }
+    if (probe.status === 401 || signal.aborted) break;
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) break;
+    await new Promise((resolve) => setTimeout(resolve, Math.min(250, remaining)));
+  } while (Date.now() < deadline && !signal.aborted);
+  return probe;
 }
 
 async function runChecks() {
@@ -107,12 +138,30 @@ async function runChecks() {
   } else {
     const { client, profile } = await makeClient(`${password}-wrong`);
     const error = await failure(() => client.createSession(profile));
+    if (!error) await client.deleteSession(profile);
     check('a wrong password gives a readable error', error && /password|account|212/i.test(String(error.message)), brief(error));
     note('wrong password shape', brief(error));
   }
 
   const { client, profile } = await makeClient(password);
   const firstToken = await client.createSession(profile);
+  let signedOut = false;
+  try {
+    await runSignedInChecks(client, profile, firstToken);
+    const lastToken = await client.createSession(profile);
+    await client.deleteSession(profile);
+    signedOut = true;
+    const closed = await tokenProbe(lastToken);
+    check('signing out closes the session on the server', closed.status === 401, `HTTP ${closed.status}, code ${closed.code}`);
+  } finally {
+    if (!signedOut) {
+      const cleanup = await failure(() => client.deleteSession(profile));
+      if (cleanup) check('signs out after the checks stopped', false, brief(cleanup));
+    }
+  }
+}
+
+async function runSignedInChecks(client, profile, firstToken) {
   check('sign-in returns a token', typeof firstToken === 'string' && firstToken.length > 20);
 
   const layouts = await client.listLayouts(profile);
@@ -138,8 +187,12 @@ async function runChecks() {
     const ids1 = new Set(page1.data.map((r) => r.recordId));
     check('the second page holds different records', page2.data.length > 0 && page2.data.every((r) => !ids1.has(r.recordId)));
   }
-  const beyond = await failure(() => client.listRecords(profile, layout, { limit: 1, offset: total + 100 }));
-  note('offset past the last record', beyond ? brief(beyond) : 'empty result, no error');
+  try {
+    const beyond = await client.listRecords(profile, layout, { limit: 1, offset: total + 100 });
+    check('offset past the last record returns no records', beyond.data.length === 0, `${beyond.data.length} records`);
+  } catch (error) {
+    check('offset past the last record returns no records', false, brief(error));
+  }
 
   if (page1.data[0]) {
     const one = await client.getRecord(profile, layout, page1.data[0].recordId);
@@ -187,15 +240,33 @@ async function runChecks() {
   // Connecting again must close the session it replaces.
   const secondToken = await client.createSession(profile);
   check('connecting again gives a new token', secondToken !== firstToken);
-  await new Promise((resolve) => setTimeout(resolve, 1500));
-  const oldProbe = await tokenProbe(firstToken);
-  check('the replaced session was closed on the server', oldProbe.status === 401, `HTTP ${oldProbe.status}, code ${oldProbe.code}`);
-  note('closed token shape', `HTTP ${oldProbe.status}, FileMaker code ${oldProbe.code}`);
+  const oldProbe = await waitForTokenRejection(firstToken);
+  const oldStatus = oldProbe ? `HTTP ${oldProbe.status}, code ${oldProbe.code}` : 'The server did not answer in time.';
+  check('the replaced session was closed on the server', oldProbe?.status === 401, oldStatus);
 
   // A session closed behind the client's back is renewed once, without an error.
-  await fetch(`${api}/sessions/${secondToken}`, { method: 'DELETE' });
-  const renewed = await failure(() => client.listLayouts(profile));
-  check('a session that expired on the server is renewed for you', !renewed, brief(renewed));
+  let deleted = false;
+  try {
+    const response = await fetch(`${api}/sessions/${encodeURIComponent(secondToken)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${secondToken}` },
+      redirect: 'manual'
+    });
+    const body = await response.json().catch(() => undefined);
+    const code = body?.messages?.[0]?.code;
+    deleted = response.ok && code === '0';
+    check('deletes the session on the server before testing renewal', deleted, `HTTP ${response.status}, code ${code}`);
+  } catch (error) {
+    check('deletes the session on the server before testing renewal', false, brief(error));
+  }
+  if (deleted) {
+    try {
+      await client.listLayouts(profile);
+      check('a session that expired on the server is renewed for you', true);
+    } catch (error) {
+      check('a session that expired on the server is renewed for you', false, brief(error));
+    }
+  }
 
   if (allowWrite && textField) {
     const created = await client.createRecord(profile, layout, { [textField]: marker });
@@ -222,14 +293,22 @@ async function runChecks() {
   } else {
     note('write checks', 'skipped (set FM_WRITE=1 to run them on a test database)');
   }
-
-  const lastToken = await client.createSession(profile);
-  await client.deleteSession(profile);
-  const closed = await tokenProbe(lastToken);
-  check('signing out closes the session on the server', closed.status === 401, `HTTP ${closed.status}, code ${closed.code}`);
 }
 
 async function main() {
+  if (!password) {
+    console.error('Set FM_PASSWORD or check that FM_KEYCHAIN_SERVICE names an accessible password.');
+    process.exit(2);
+    return;
+  }
+  let address;
+  try {
+    address = new URL(server);
+  } catch {
+    console.error('Set FM_SERVER to a valid server URL.');
+    process.exit(2);
+    return;
+  }
   const started = new Date().toISOString();
   let crashed;
   try {
@@ -237,11 +316,19 @@ async function main() {
   } catch (error) {
     crashed = error;
   }
-  const { host, hostname } = new URL(server);
+  const { host, hostname } = address;
   const hiddenHost = env.FM_HIDE_SERVER === '1'
     ? new RegExp(hostname.replace(/[.*+?^{}$()|[\]\\]/g, '\\$&') + '(?::\\d+)?', 'gi')
     : undefined;
-  const print = (line) => console.log(hiddenHost ? line.replace(hiddenHost, '<server>') : line);
+  const secretPattern = new RegExp(
+    [...reportSecrets].filter(Boolean).sort((a, b) => b.length - a.length)
+      .map((value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'),
+    'g'
+  );
+  const print = (line) => {
+    const safeLine = line.replace(secretPattern, '<hidden>');
+    console.log(hiddenHost ? safeLine.replace(hiddenHost, '<server>') : safeLine);
+  };
   print(`# Real-server check, ${started}`);
   print(`Server: ${host}  Node: ${process.version}  Writes: ${allowWrite ? 'yes' : 'no'}`);
   for (const row of results) {
@@ -254,4 +341,7 @@ async function main() {
   process.exit(failed || crashed ? 1 : 0);
 }
 
-void main();
+void main().catch(() => {
+  console.error('The check could not finish its report. Review your test server settings, then try again.');
+  process.exit(1);
+});
