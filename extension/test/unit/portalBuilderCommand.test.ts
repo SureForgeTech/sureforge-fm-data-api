@@ -242,6 +242,7 @@ describe('Build a Portal guided entry', () => {
   });
   it.each(['preview', 'export', 'publish'])('says to create the portal first when %s runs before it exists', async (action) => {
     load.mockRejectedValue(Object.assign(new Error("ENOENT: no such file or directory, lstat '/workspace/.fmweb/intakes/event-registration.intake.json'"), { code: 'ENOENT' }));
+    editable.mockRejectedValue(Object.assign(new Error("ENOENT: no such file or directory, lstat '/workspace/.fmweb/intakes/event-registration.intake.json'"), { code: 'ENOENT' }));
     pick(action);
     await handler()();
     expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining('has not been created yet'));
@@ -249,6 +250,16 @@ describe('Build a Portal guided entry', () => {
     expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
     expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
     expect(existsSync(path.join(workspaceRoot, '.fmweb', 'deploy'))).toBe(false);
+  });
+
+  it('keeps the missing-layout error when the portal exists but its source layout is gone', async () => {
+    load.mockRejectedValue(Object.assign(new Error("ENOENT: no such file or directory, open '/workspace/.fmweb/layouts/custom.layout.json'"), { code: 'ENOENT' }));
+    pick('preview');
+    await handler()();
+    expect(editable).toHaveBeenCalledWith('event-registration');
+    expect(vscode.window.showWarningMessage).not.toHaveBeenCalledWith(expect.stringContaining('has not been created yet'));
+    expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(expect.stringContaining('custom.layout.json'), expect.anything(), expect.anything());
+    expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
   });
 
   it('shows a repairable error for invalid saved data and never starts a preview', async () => {
