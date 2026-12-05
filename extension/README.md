@@ -2,141 +2,154 @@
 
 [![Marketplace version](https://vsmarketplacebadges.dev/version/SureForgeTech.filemaker-data-api-tools.svg)](https://marketplace.visualstudio.com/items?itemName=SureForgeTech.filemaker-data-api-tools) [![Last commit](https://img.shields.io/github/last-commit/SureForgeTech/sureforge-fm-data-api)](https://github.com/SureForgeTech/sureforge-fm-data-api/commits/main) [![License: Apache-2.0](https://img.shields.io/github/license/SureForgeTech/sureforge-fm-data-api)](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/LICENSE)
 
-For Claris FileMaker Server (Data API). FileMaker Cloud sign-in with a Claris ID is not supported yet, and Cloud has not been tried.
+Work with your FileMaker data from VS Code, and turn a FileMaker layout into a web form your customers can fill in.
 
-Create an FM Web app from FileMaker fields, customize an event-registration, feedback, inquiry, appointment or application form without editing JSON, and preview it privately in your browser. Choose sample preview or explicitly confirm **Save to FileMaker** to save real registrations through the extension; credentials stay out of the browser. Connection, query, schema, record and export tools remain available in VS Code.
+It talks to FileMaker Server through the **FileMaker Data API**, the web connection FileMaker Server offers to other programs. It is free, open source and collects no telemetry.
+
+## What you can do
+
+- **Build a web form** from a starter (registration, feedback, inquiry, appointment or application) or from your own FileMaker fields, without writing code.
+- **Preview it privately** in your browser, with sample data or saving real records to FileMaker.
+- **Publish it as a small web app** that keeps working when VS Code is closed, with a signed-in area where your staff review the submissions.
+- **Find, view and edit records** with a visual query builder and record editor.
+- **Run scripts, export and update in bulk, track schema changes** and generate TypeScript code for your own apps.
+- **Let AI tools read your database**, if you switch them on. They are off by default.
 
 ![Connect to a FileMaker server and run a find request in under 10 seconds.](docs/marketplace/connection-wizard.gif)
 
-**Free and open source under Apache-2.0.** The extension collects no telemetry and requires no separate account. See the [SureForge FM Data API product page](https://sureforgetech.com/products/sureforge-fm-data-api/).
+## Get started in 5 steps
 
-Version **1.10.1** protects credentials when a saved connection is pointed at a new destination and makes AI record deletion preview-only. Use **FileMaker: Delete Record** to delete a record yourself. Version 1.10.0 added FM Web form starters, generated client session and script calls, and an easier Command Palette. Read the [upgrade notes](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/UPGRADE.md) for details.
+1. **Install.** In VS Code, open the Extensions view, search for **FileMaker Data API Tools** (publisher SureForgeTech) and select **Install**.
+2. **Open a folder.** Open a folder in VS Code and trust it when VS Code asks. Saved work goes in this folder.
+3. **Connect.** Run **FileMaker: Add Connection Profile** from the Command Palette. Enter your server address, database and account. The wizard tests the connection step by step and keeps the password in your computer's keychain.
+4. **Look at your data.** Run **FileMaker: Open Query Builder**, pick a layout, type what you are looking for and run the find.
+5. **Make a web form.** Run **FileMaker: Create FM Web App**, choose a starter, then choose **Save and preview** to try it in your browser.
 
-We have used it against one of our own FileMaker Servers and a built-in mock of the Data API, and we would love more people to try it on other server versions and setups and tell us what they find. See [Compatibility](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md), and [open an issue](https://github.com/SureForgeTech/sureforge-fm-data-api/issues) with anything you notice. FileMaker Cloud sign-in with a Claris ID is not supported yet, and Cloud has not been tried.
+No server yet? **Try sample fields** in step 5 works without a connection. For a guided tour, run **FileMaker: Open Getting Started Walkthrough**.
 
-## What it does
+## New in 1.11.0: web portals
 
-- **Create an FM Web app**: choose a connection, layout and registration fields, or start with sample fields. Customize the form, then preview sample submissions or confirm real FileMaker saves; reopen the same command to continue editing.
-- **Connect** directly to the FileMaker Data API or through your own proxy. Passwords stay in your operating system keychain.
-- **Find** with a visual query builder or raw JSON, and page, sort and export the results.
-- **Edit** records (create, update, delete, container upload), in a trusted workspace. If someone else changed a record, your save is refused instead of overwriting theirs.
-- **Run scripts** with parameters and see the result.
-- **Copy any request as code**: curl, fetch(), a `.http` file, a Postman collection or TypeScript, from the Query Builder, Script Runner, record panels or the Command Palette. Passwords and tokens are never copied.
-- **Track schema**: capture snapshots, diff them, compare environments, and generate TypeScript types, a typed client and editor snippets.
-- **Batch**: export to JSONL or CSV, or update many records from a CSV or JSON file, with a dry run first.
-- **Control**: workspace trust (Restricted Mode keeps editing, scripts and batch jobs off), an enterprise mode with roles (off by default), an offline metadata mode (off by default), and confirmation before risky actions.
-- **Trust a private server on purpose**: for FileMaker Server's default certificate or a company certificate, review the certificate in the connection wizard and trust exactly that one by its fingerprint. A different certificate later is refused before credentials are sent, including with VS Code's default proxy setting. This needs a direct route; a required proxy is refused with advice. See the User Guide's Certificates section.
-- **AI, off by default**: give AI coding tools your real layout names, let an agent in VS Code or an MCP client (Claude Code, Cursor) read records and, with your approval, change one record at a time, or ask `@filemaker` in the Chat view (read only).
-- **Windows, Linux and macOS**: build, lint, type check and the unit tests run on Windows and Linux in CI.
+Version 1.11.0 turns a form into a complete small web app, called an FM Web portal.
 
-## Product tour
+**Build the form.** In **FileMaker: Create FM Web App**, start from a starter or pick fields from one of your layouts. In the form editor you can:
 
-The screenshots show 1.10.0 with made-up data (names and `example.com` addresses). The Query Builder hero image and connection wizard animation do not show a version.
+- split a long form into **pages**; visitors move on only when a page is filled in correctly, and going back keeps their answers;
+- show a field **only when another answer matches** a value you set;
+- ask for a **file**, saved into a FileMaker container field (a field that holds a file or picture); you set the largest size and the file types allowed;
+- send a **confirmation email** to the address the visitor typed, with your own subject and message;
+- run **one approved FileMaker script** after each submission, on the record just created.
 
-![The query builder on the Contacts layout: field pickers, a populated find request and a preview of the matching rows](docs/marketplace/query-builder-hero.png)
+**Preview it.** **Save and preview** opens the form in your browser with invented data. Choose **Save to FileMaker** and confirm the connection, database and layout to save real records instead. The preview shows a confirmation email rather than sending it, and does not upload files.
 
-The query builder against the Contacts layout: pick the fields, type your criteria, run the find and page through the found rows.
+**Publish it.** Run **FileMaker: Build a Portal** and choose **Prepare for publishing**. You get the web app plus a short guide (`DEPLOY.md`) that lists what your web host must provide: a Node.js 20 or later host behind HTTPS (Node.js is the program that runs the app), the build and start commands, and the settings your host must provide, such as the FileMaker account the app uses. Set them in your host's environment, not in a file. Once it runs on your host, it does not need VS Code.
 
-![The FileMaker sidebar: layouts, fields and the Layout Inspector](docs/marketplace/explorer.png)
+**Review submissions.** Your staff sign in to the portal's staff area to:
 
-The sidebar lists connections, layouts, fields, saved queries and schema snapshots, and the Layout Inspector shows one layout in detail.
+- list submissions and edit one; if someone else changed the record first, the save is refused instead of overwriting their work;
+- move records between columns on a **status board**, grouped by a field you choose;
+- **export** the submissions as a CSV file;
+- use **several staff accounts**, each set to view only or view and edit.
 
-![The query builder: a find on the Contacts layout with sort, paging and results](docs/marketplace/query-builder.png)
+**Show records.** A portal can also have a list page and a detail page over the fields the form allows. You choose whether anyone with the link can see them or only signed-in staff. Uploaded files are never shown on a public page.
 
-The query builder gives you a readable form for FileMaker find requests (or the JSON request itself), with sorting, paging, saved queries and export.
+Also new: the generated TypeScript client can upload a file to a container field and download one, and the **Record Viewer** can save a container field's file to a folder you choose.
 
-![The Copy request menu: curl, fetch(), .http, Postman and TypeScript](docs/marketplace/copy-as-code.png)
-
-**Copy request** turns what you just built into curl, `fetch()`, a `.http` file for REST Client, a Postman collection or TypeScript. The password and session token are never copied.
-
-![The record editor with the fields of one record](docs/marketplace/record-editor.png)
-
-The record editor shows the fields your account can read, previews the update before it is sent, and refuses to save over a record someone else changed. When field details are available, calculation, summary and container fields are read-only; use Upload to Container for containers.
-
-![The connection wizard filled in with example values](docs/marketplace/connection-setup.png)
-
-The connection wizard takes a direct or proxy connection, tests it step by step, and keeps the password in your operating system keychain.
+See [FM Web](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/FM_WEB.md#create-fm-web-app) and the User Guide's [From Marketplace install to a published portal](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/USER_GUIDE.md#from-marketplace-install-to-a-published-portal) for the full walk-through.
 
 ![Layout Mode with six fields placed on a layout](docs/marketplace/layout-mode.png)
 
-Layout Mode places fields from a synced layout on a canvas for an FM Web project. VSIX builds include the template for generating and privately previewing an FM Web app without a source checkout. Older or incomplete installations hide these commands until a complete template is available. Standard field sizes and spacing, an action that arranges the selection into a standard form, one that standardizes it (each undone in one step) and blank, form, two-column and first-portal starter templates keep layouts tidy. The find form, Record Editor and Record Viewer show fields the same way.
+For finer control of the page layout, **FileMaker: Open FM Web Layout Mode** places fields from a layout on a canvas, with standard sizes, spacing and starter templates.
 
-![@filemaker in the Chat view answering a find](docs/marketplace/chat-participant.png)
+## Find and edit records
 
-`@filemaker` in VS Code's Chat view reads the database through the same safety rules as the AI tools, read only. This screenshot was made with a stand-in language model; the records come from the extension.
+![The query builder on the Contacts layout: field pickers, a populated find request and a preview of the matching rows](docs/marketplace/query-builder-hero.png)
+
+- **Query Builder**: pick fields, type criteria, sort, page through the results, save the query or export it. You can also edit the find request as JSON (the text format the Data API uses).
+- **Record Editor and Record Viewer**: see the fields your account can read, preview a change before it is sent, and never save over a record someone else changed. When FileMaker reports field details, calculation, summary and container fields are read-only; use **FileMaker: Upload to Container** for files.
+- **Create and delete**: **FileMaker: Create Record** and **FileMaker: Delete Record**, which asks you to confirm.
+
+![The query builder: a find on the Contacts layout with sort, paging and results](docs/marketplace/query-builder.png)
+
+![The record editor with the fields of one record](docs/marketplace/record-editor.png)
+
+## Browse your database
+
+![The FileMaker sidebar: layouts, fields and the Layout Inspector](docs/marketplace/explorer.png)
+
+The FileMaker sidebar lists your connections, layouts, fields, saved queries and schema snapshots. The Layout Inspector shows one layout in detail. Names are used exactly as FileMaker spells them.
+
+![The connection wizard filled in with example values](docs/marketplace/connection-setup.png)
+
+The connection wizard connects directly to the server or through your own proxy. If your server uses FileMaker's default certificate or a company certificate, the wizard shows it and lets you trust exactly that one. A different certificate later is refused before your password is sent. Trouble connecting? Run **FileMaker: Diagnose Connection**.
+
+## Scripts, bulk work and code
+
+- **Run scripts** with a parameter in **FileMaker: Open Script Runner** and see the result.
+- **Bulk export** a find to CSV or JSONL with **FileMaker: Batch Export (Find)**. **Bulk update** from a CSV or JSON file with **FileMaker: Batch Update from CSV/JSON**, always with a dry run first that changes nothing.
+- **Copy a request as code**: **FileMaker: Copy Request as Code…** gives you curl, `fetch()`, a `.http` file, a Postman collection or TypeScript. Passwords and session tokens are never copied.
+- **Generate code**: **FileMaker: Generate Types for Layout** writes TypeScript types for a layout, and **FileMaker: Generate TypeScript Client** writes a ready-made client for your own web apps.
+
+![The Copy request menu: curl, fetch(), .http, Postman and TypeScript](docs/marketplace/copy-as-code.png)
+
+## Track schema changes
+
+**FileMaker: Capture Schema Snapshot** saves a copy of your layouts' fields. **FileMaker: Diff Schema Snapshots** shows which fields were added, removed or changed, and **FileMaker: Compare Environments** compares, for example, a test server with a live one.
 
 ![Schema Diff after a field was added and another removed](docs/marketplace/schema-diff.png)
 
-Capture schema snapshots and compare them to see which fields were added, removed or changed.
+## AI tools (off by default)
 
-## Security & Trust
+Switch them on with `filemaker.ai.enabled` in your **user** settings (a project's settings cannot switch them on), then choose a connection with **FileMaker: Set AI Access for Connection**. AI tools in VS Code, such as Copilot agent mode, can then list layouts and scripts, find and read records, and explain FileMaker error codes.
 
-- **Credentials stay in your keychain by default**: passwords, API keys and session tokens use VS Code SecretStorage. The optional workspace-state fallback is obfuscation only. Old saved addresses with embedded passwords are cleaned only after secure storage succeeds; Test Connection keeps temporary credentials in memory.
-- **No telemetry, no cloud account**: no telemetry is collected and nothing is sent to the extension's authors — there is no account to sign in to; it talks only to your FileMaker server or your proxy (and an AI provider you switch on yourself, off by default).
-- **Read only in an untrusted folder**: you can browse, read server metadata and run finds. Workspace enterprise configuration and offline schema caches are ignored; comparison, editing, writing and plugins need trust.
-- **Report a vulnerability**: follow the [security policy](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/SECURITY.md) for how to report one.
+- **Read first.** Changing records needs `filemaker.ai.allowWrites`; running scripts needs `filemaker.ai.allowScripts` and a list of approved scripts in `filemaker.ai.scriptAllowlist`.
+- **You approve.** Every change opens a dialog you must accept, one record at a time. AI tools cannot delete records; use **FileMaker: Delete Record** yourself.
+- **Limits and a kill switch.** Reads and writes are capped per minute and per session. One click in the status bar switches everything off, and **FileMaker: Show AI Activity** lists what was done.
+- **Your data goes to the AI provider.** Whatever the tools read is sent to the AI model you chose. Use a FileMaker account with a read-only privilege set; it is the one limit that holds whatever the AI does.
+
+Ask `@filemaker` in VS Code's Chat view to list layouts, describe one, find records or explain an error, read only.
+
+![@filemaker in the Chat view answering a find](docs/marketplace/chat-participant.png)
+
+This screenshot was made with a stand-in language model; the records come from the extension.
+
+**Claude Code, Cursor and other tools outside VS Code** can use the same tools, with the same limits and approvals. Run **FileMaker: Start/Stop AI Server for External Tools**, then **FileMaker: Copy MCP Config for Claude Code / Cursor** and paste the result into your tool's settings. This needs Node.js 18 or newer and works in local VS Code windows only.
+
+**FileMaker: Write AI Context** writes a short local file of your layout, field and script names, so AI coding tools use the real names. It does not need AI tools switched on.
+
+Details: [Using AI with FileMaker](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/USER_GUIDE.md#using-ai-with-filemaker) and [Data handling](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/docs/DATA_HANDLING.md).
 
 ## Requirements
 
-- FileMaker Server with the **Data API** enabled, reachable over HTTPS. FileMaker Cloud sign-in with a Claris ID is not supported yet, and Cloud has not been tried.
-- A FileMaker account whose privilege set has the **`fmrest`** extended privilege.
-- A server certificate your computer trusts. For FileMaker Server's default certificate, a private authority or a self-signed certificate, the connection wizard lets you review the certificate and trust exactly that one (or set a CA file). Trusting a fingerprint works on direct connections with VS Code's default proxy setting too. A required proxy is refused for a pinned connection; custom CA profiles keep their existing routing (see the User Guide, Certificates).
-- VS Code 1.96 or newer on a macOS, Windows or Linux desktop, with a folder open (virtual workspaces such as github.dev are not supported). The AI server for MCP clients does not run in remote windows (SSH, WSL, Dev Containers, Codespaces).
+- **FileMaker Server** with the Data API switched on, reachable over HTTPS.
+- A **FileMaker account** whose privilege set has the `fmrest` extended privilege ("Access via FileMaker Data API").
+- A server certificate your computer trusts, or one you choose to trust in the connection wizard.
+- **VS Code 1.96 or newer** on macOS, Windows or Linux, with a folder open. Browser-only VS Code (such as github.dev) is not supported.
+- For web forms: Node.js with npm on your computer for the preview (it uses port 3000), and a web host that runs Node.js 20 or later behind HTTPS to publish.
 
-See [Compatibility](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md) for server versions, operating systems and what we have tested so far. We use our own FileMaker Server and a mock of the Data API built from Claris's documentation, and reports from other server versions and setups are very welcome: [open an issue](https://github.com/SureForgeTech/sureforge-fm-data-api/issues) with what you find.
+**Not supported:** FileMaker Cloud sign-in with a Claris ID is not supported yet, and FileMaker Cloud has not been tried.
 
-## Install
+## What's tested
 
-1. Open the Extensions view in VS Code.
-2. Search for `FileMaker Data API Tools` (publisher SureForgeTech).
-3. Select **Install**.
+- The automated tests run against a built-in stand-in for the FileMaker Data API (a mock server built from Claris's documentation).
+- Against a real FileMaker Server, we have run limited read-only checks on one of our own servers.
+- **Not yet checked by a person:** saving records to a real FileMaker Server from a portal, and publishing a portal to a real web host.
+- **The one-hour goal:** an automated test walks from installing the extension to a working published form, with a submission showing in the staff area, in about 90 seconds of machine time. Nobody has timed a real person doing it yet.
 
-To install a specific version, download the `.vsix` from the [GitHub releases](https://github.com/SureForgeTech/sureforge-fm-data-api/releases) and run **Extensions: Install from VSIX...**.
+If you try it on your own server, please tell us what happened: see [Compatibility](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md) and [open an issue](https://github.com/SureForgeTech/sureforge-fm-data-api/issues).
 
-## Quick start
+## Privacy and safety
 
-1. Open a trusted workspace folder and run **FileMaker: Create FM Web App**, or use the new-file button above Connections.
-2. Choose **Use FileMaker fields**, select a saved connection and layout, then pick the registration fields. **Try sample fields** works without a connection.
-3. Customize the event title, labels, required rules, choices, field order and branding in the form editor. Choose **Save and preview** for invented sample data, or **Save to FileMaker** and confirm the connection, database and layout. Submit the private browser form to create a real record.
+- **Passwords stay in your keychain.** Passwords, API keys and session tokens are kept in your operating system's keychain, never in settings or logs.
+- **No telemetry, no account.** Nothing is sent to us. The extension talks to your FileMaker server or your proxy; to an AI provider only if you switch AI on; and, when you preview a web form, to the public npm registry to download the form app's packages.
+- **A published portal keeps the FileMaker password on the server.** Visitors' browsers never see it, and a visitor cannot ask for fields or records the form does not allow.
+- **Untrusted folders are read only.** In a folder you have not trusted, you can browse and run finds, but editing, scripts, bulk updates and writing files are off.
+- **Risky actions ask first**, and a save never overwrites a record someone else changed.
 
-Reopen **Create FM Web App** to resume the saved app. **Export app** creates an editable app folder; it does not publish a public website. Sample preview remains synthetic; confirmed FileMaker mode uses persistent submission tracking and never retries an uncertain write automatically. Existing **Build a Portal**, Layout Mode and API commands are still available for advanced work.
+Read the [security overview](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/docs/security.md), [data handling](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/docs/DATA_HANDLING.md) and the [privacy policy](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/PRIVACY.md). To report a security problem, follow the [security policy](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/SECURITY.md).
 
-For Data API work, use **FileMaker: Add Connection Profile**, test and save the connection, then open **FileMaker: Open Query Builder**.
+## Upgrading
 
-For guided steps, run **FileMaker: Open Getting Started Walkthrough**. The full manual is the [User Guide](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/USER_GUIDE.md) (also in VS Code: **FileMaker: Open User Guide**).
-
-## AI tools
-
-Off by default. Turn on `filemaker.ai.enabled` in your **user** settings (a workspace setting cannot), pick a connection with **FileMaker: Set AI Access for Connection**, and AI tools in VS Code (for example Copilot agent mode) can list layouts and scripts, describe a layout, find and read records, and explain error codes. With `filemaker.ai.allowWrites` they can also create, edit and delete one record at a time, and with `filemaker.ai.allowScripts` run scripts you put on `filemaker.ai.scriptAllowlist`. **FileMaker: Write AI Context** writes a short local file of layout, field and script names without needing to turn AI tools on; offline mode and the feature and enterprise AI rules still apply.
-
-**Chat with `@filemaker`.** In VS Code's Chat view, `@filemaker /layouts`, `/describe`, `/find` and `/explain` read the database through the same tools and rules, read only, with everything from the database shown as plain text. See the User Guide, "Chat with @filemaker".
-
-What protects you, and what does not:
-
-- **Read-only first.** Write and script tools are not offered until you switch them on. A connection has to be set to AI access "read" or "write" first. The status bar shows the effective state for the chosen connection.
-- **You approve.** The first read of each layout asks once per session (at most 20 layouts a session). Every write asks in a dialog that VS Code cannot set to "always allow". A write is limited to 10 fields and 200 characters per value so the dialog can show every field name and every new value in full; anything larger is refused. A long old value is shown cut, with the number of characters left out. Delete asks you to type the record id. A record changed in the meantime is not overwritten, and if you switch AI off while a dialog is open, nothing is sent. A call whose values already match the record writes nothing and asks nothing; it still counts one record against the read quota.
-- **Limits.** 50 records per call and 500 per session (reserved before the request is sent, so parallel calls cannot exceed it), 30 calls per minute, 10 write attempts per session and 3 per minute (a declined attempt counts). Switching the kill switch off and on does not reset these; **FileMaker: Start New AI Session** does, after asking you. The status bar item shows the state; one click switches everything off, and switching back on asks you. **FileMaker: Show AI Activity** lists what was done (no field values).
-- **Use a restricted FileMaker account.** FileMaker privilege sets are the only control that does not depend on the AI model or on you. Connect with a dedicated account with a read-only privilege set.
-- **Data goes to the model provider.** Anything a tool returns is sent to the AI model you chose, and can leave through any shell, web or git tool the same agent has. Field values and field names are text from your database; a hostile value or name can try to steer the agent. Container fields, container streaming URLs and the server address are left out of results; other text in a value is passed on.
-- **Hidden fields are best effort.** `filemaker.ai.hiddenFields` hides fields by name from the AI tools and from the file Write AI Context writes (repetitions such as `Salary(2)` included). It does not stop disclosure through a calculation, a summary field or a script.
-- **Keep policy in user settings.** A workspace file can be edited by an agent that has file-editing tools. Put `filemaker.ai.hiddenFields` and enterprise settings such as `filemaker.features.ai.enabled` in your **user** settings (or in an enterprise-managed location), not only in `.vscode/settings.json` or `.vscode/filemaker.config.json`. The `filemaker.ai.*` settings that widen access already ignore workspace values.
-- **Tool names.** The tools are called `fm_list_layouts`, `fm_find_records` and so on. VS Code tool names share one namespace across extensions; the prefix `fm_` makes a clash unlikely.
-
-### Claude Code, Cursor and other MCP clients
-
-The same tools, with the same limits, approvals and dialogs, are available to MCP clients that run outside VS Code. This is off by default and works in local windows only (not Dev Containers, Codespaces, SSH or WSL windows).
-
-1. Turn on `filemaker.ai.enabled` and set up a connection as above, then run **FileMaker: Start/Stop AI Server for External Tools** in the window you want to use. The command always asks in a dialog first (it says the server will start automatically each time you open this workspace); if `filemaker.ai.externalServer.enabled` is off, the same dialog turns it on in your user settings. Nothing can start the server, or make it start automatically, without that dialog. The status bar then shows "MCP".
-2. Run **FileMaker: Copy MCP Config for Claude Code / Cursor** and paste the result into Claude Code's `.mcp.json` (or run `claude mcp add-json filemaker '<the filemaker entry>'`) or into Cursor's `mcp.json`. The config points at a copy of the shim in the extension's storage that is refreshed whenever the server starts, so it keeps working after extension updates. If the copy could not be made, the message says so and you copy the config again after an update.
-3. The client starts a small program (`node .../aiMcpShim.js`) that connects to this window. **Node.js 18 or newer must be on the PATH of the client**; without it the config cannot run.
-
-**The setting is a permission, not a switch.** `filemaker.ai.externalServer.enabled` (user settings only) only allows the server. It does not start it anywhere. The server runs in a window only after you run **Start/Stop AI Server for External Tools** in that window. VS Code then remembers that for that workspace: the server starts again each time you open it, as long as the setting is on, until you run the same command there to stop it. Stopping clears that memory and keeps it stopped, also after a restart. Turning the setting off stops the server in every window where it runs and ends the automatic start for every workspace, including workspaces that are closed at that moment: turning the setting back on does not bring them back, and you start the server there again by running the command. (If you change the setting in a file while no VS Code window is open, the end of the automatic start is noticed the next time a window opens with the setting off.) A window you never started it in never runs it.
-
-Notes: with several VS Code windows running the server, the config names the folder (`--workspace`), and the shim refuses to guess if it matches none or several. Only programs running as you can connect (each VS Code-based product, such as VS Code, Insiders or Cursor, has its own socket folder, so one never touches another's), and each needs the secret token that is kept in a file only you can read; a file from a closed window is never used, and a window whose process cannot be verified is reported and left alone. You get a notification when a program connects, and the status bar shows the number of connections. The name an MCP client gives itself is shown only in **Show AI Activity**, never in a dialog. **Everything the tools return is sent to the AI model provider behind your MCP client**, which is often a different provider from the one VS Code uses; the layout approvals and write dialogs still appear in VS Code.
-
-See `docs/DATA_HANDLING.md` and ADR-0004 for the full list.
-
-Details: [Using AI with FileMaker](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/USER_GUIDE.md#using-ai-with-filemaker) and [Data handling](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/docs/DATA_HANDLING.md).
+Your connections, saved queries and settings carry over. Read the [upgrade notes](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/UPGRADE.md) for what changed between versions. To install an older version, use **Install Specific Version...** in the Extensions view, or download a VSIX file (the extension's install package) from the [GitHub releases](https://github.com/SureForgeTech/sureforge-fm-data-api/releases) and run **Extensions: Install from VSIX...**.
 
 ## Common commands
 
@@ -160,27 +173,18 @@ Details: [Using AI with FileMaker](https://github.com/SureForgeTech/sureforge-fm
 | `FileMaker: Show Effective Settings`    | See which User or Workspace value is in effect and why a workspace value is ignored |
 | `FileMaker: Show Diagnostics`           | Open a redacted report for bug reports                                              |
 
-## Security and privacy
-
-- Passwords, API keys and session tokens live in VS Code SecretStorage (your OS keychain), not in settings or logs.
-- Logs, history and error details hide authorization headers, tokens and passwords.
-- Editing, creating and deleting records, uploading, the Script Runner, batch jobs, writing generated files and plugins need a trusted workspace. Virtual workspaces (such as github.dev) are not supported. A repository can make the extension's policy stricter but never looser.
-- The server certificate is checked. To use FileMaker Server's default certificate or a private authority's, the wizard shows the certificate and you trust that one certificate by its SHA-256 fingerprint (never from a workspace file); a different certificate later is refused on direct connections with VS Code's default proxy setting too, and a pinned connection that has to go through a proxy is refused (see the User Guide, Certificates). A pin is trust on first use: it detects a change (while the pin is applied, see above), it does not prove who you reached the first time.
-- In Restricted Mode (an untrusted folder) you can browse, read metadata and run finds. The connection wizard says so and offers **Manage Workspace Trust**.
-- The extension collects no telemetry. It talks only to your FileMaker server or your proxy.
-
-Read the [security overview](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/docs/security.md), the [data handling notes](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/docs/DATA_HANDLING.md), and the [security policy](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/SECURITY.md) for how to report a vulnerability. What the extension stores and never sends is written down in the [privacy policy](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/PRIVACY.md).
-
 ## Documentation
 
 | I want to... | Read |
 | --- | --- |
+| Read the full manual | [User Guide](https://sureforgetech.github.io/sureforge-fm-data-api/guide/) (also [on GitHub](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/USER_GUIDE.md), or run **FileMaker: Open User Guide**) |
 | Browse the website | [Documentation home](https://sureforgetech.github.io/sureforge-fm-data-api/) |
-| Use the extension | [User Guide](https://sureforgetech.github.io/sureforge-fm-data-api/guide/) |
-| See version changes | [Changelog by version](https://sureforgetech.github.io/sureforge-fm-data-api/changelog/) and [upgrade notes](https://sureforgetech.github.io/sureforge-fm-data-api/upgrade/) |
+| See what changed | [Changelog by version](https://sureforgetech.github.io/sureforge-fm-data-api/changelog/) and [upgrade notes](https://sureforgetech.github.io/sureforge-fm-data-api/upgrade/) |
 | Check supported versions | [Compatibility](https://sureforgetech.github.io/sureforge-fm-data-api/guide/compatibility/) |
-| Report a problem | [Report a bug or request a feature](https://github.com/SureForgeTech/sureforge-fm-data-api/issues) |
+| Report a problem or ask for a feature | [Report a bug or request a feature](https://github.com/SureForgeTech/sureforge-fm-data-api/issues) |
 | Help with the project | [Contributing](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/CONTRIBUTING.md) and [architecture](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/ARCHITECTURE.md) |
+
+More about the product: [SureForge FM Data API product page](https://sureforgetech.com/products/sureforge-fm-data-api/).
 
 ## Optional FileMaker consulting
 

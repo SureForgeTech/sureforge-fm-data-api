@@ -24,6 +24,28 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
+- None.
+
+### [FIX]
+
+- None.
+
+### [INTERNAL]
+
+- None.
+
+### [SECURITY]
+
+- None.
+
+## 1.11.0 (2026-12-05)
+
+### [BREAKING]
+
+- None.
+
+### [FEATURE]
+
 - An app can name one approved FileMaker script to run after each accepted submission, on the record just created. No request can name a script - the name lives in the saved app - and a script that fails leaves the record standing and says so.
 
 - A form can ask for a file: the visitor attaches one and it goes to the FileMaker container field the form maps it to. The developer sets the largest size and the allowed types, and the server refuses anything else. A file is never on a public page - staff reach it through the staff area alone.
