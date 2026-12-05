@@ -132,7 +132,11 @@ export async function run(ctx) {
     // the mapped one, the journey's own body cannot match it and the failure belongs here.
     const carried = JSON.parse(fs.readFileSync(path.join(host, 'generated', 'intakes', `${INTAKE}.intake.json`), 'utf8'));
     assert(carried.fields.map((field) => field.id).join(',') === Object.keys(BENCHMARK_SUBMISSION).join(','),
-      `the app that travelled is not the mapped form (fields: ${carried.fields.map((field) => field.id).join(', ')})`);
+      `the app that travelled does not carry the inputs this journey posts (fields: ${carried.fields.map((field) => field.id).join(', ')})`);
+    // And it maps them to the hosted fields, not merely to four inputs: the ids the product
+    // generates are always field-1..field-n, so only the names can prove the mapping.
+    assert(carried.fields.map((field) => String(field.fmFieldName).trim()).join(',') === BENCHMARK_FIELDS.join(','),
+      `the app that travelled is not the mapped form (it maps: ${carried.fields.map((field) => field.fmFieldName).join(', ')})`);
     cleanups.push(() => fs.rmSync(host, { recursive: true, force: true }));
     s.choice('host: the app and the contract copied out');
     return `deployment contract in ${DEPLOY_FOLDER}, app copied to a host folder`;
