@@ -164,14 +164,40 @@ test('the weekly full real-desktop suite still gates the release package', () =>
   assert.ok(!ci.jobs.package.needs.includes('e2e-ui-smoke'));
 });
 
+// Every job the release package waits for, directly or through another job, must be able to
+// run on a tag: one event-only if anywhere above package skips the whole release silently.
+test('no job above the release package is limited to other events', () => {
+  const seen = new Set();
+  const visit = (name) => {
+    if (seen.has(name)) return;
+    seen.add(name);
+    const needs = ci.jobs[name].needs ?? [];
+    for (const parent of Array.isArray(needs) ? needs : [needs]) {
+      const cond = ci.jobs[parent].if ?? '';
+      assert.doesNotMatch(
+        cond,
+        /^github\.event_name == '(pull_request|schedule|workflow_dispatch|push)'$/,
+        `${parent} is limited to one event, which skips package on a tag`,
+      );
+      visit(parent);
+    }
+  };
+  visit('package');
+  assert.ok(seen.has('e2e-ui-changes'), 'package should wait for the journey-change check');
+});
+
 test('a pull request that changes the journeys runs the full real-desktop suite', () => {
   const changes = ci.jobs['e2e-ui-changes'];
   assert.ok(changes, 'the journey-change check is missing');
-  assert.equal(changes.if, "github.event_name == 'pull_request'");
+  // No job-level if: a skipped job here would carry down through e2e-ui and silently skip
+  // the tag package, publish and release jobs (GitHub skips a job when any job above it
+  // in the chain was skipped). Outside pull requests the step only writes journeys=false.
+  assert.equal(changes.if, undefined);
   assert.equal(changes['runs-on'], 'ubuntu-latest');
   assert.deepEqual(changes.permissions, { contents: 'read' });
   assert.equal(changes.outputs.journeys, '${{ steps.diff.outputs.journeys }}');
   const checkout = changes.steps.find((step) => step.uses?.startsWith('actions/checkout@'));
+  assert.equal(checkout.if, "github.event_name == 'pull_request'");
   assert.equal(checkout.with['persist-credentials'], false);
   // The base commit must be in the clone for the diff to see the pull request's changes.
   assert.equal(checkout.with['fetch-depth'], 0);
@@ -181,6 +207,7 @@ test('a pull request that changes the journeys runs the full real-desktop suite'
   // Untrusted pull request values reach the script only through the environment.
   assert.doesNotMatch(diff.run, /\$\{\{/);
   assert.match(diff.run, /set -euo pipefail/);
+  assert.match(diff.run, /"\$GITHUB_EVENT_NAME" != 'pull_request'/);
   assert.match(diff.run, /git diff --name-only "\$BASE_SHA\.\.\.\$HEAD_SHA" -- extension\/e2e-ui\//);
   assert.match(diff.run, /journeys=true/);
   assert.match(diff.run, /journeys=false/);
