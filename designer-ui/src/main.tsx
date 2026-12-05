@@ -679,7 +679,7 @@ export function App(): React.JSX.Element {
 
   const updateSingleSelectedName = React.useCallback(
     (name: string): void => {
-      if (!singleSelectedObject || name.length === 0) {
+      if (!singleSelectedObject || name.length === 0 || name === singleSelectedObject.name) {
         return;
       }
 
@@ -1678,11 +1678,10 @@ export function App(): React.JSX.Element {
         {singleSelectedObject ? (
           <div className="inspector-field">
             <label>Name</label>
-            <input
-              type="text"
-              aria-label="Object Name"
-              value={singleSelectedObject.name}
-              onChange={(event) => updateSingleSelectedName(event.target.value)}
+            <ObjectNameInput
+              key={singleSelectedObject.id}
+              name={singleSelectedObject.name}
+              onCommit={updateSingleSelectedName}
             />
             <div className="inspector-grid">
               <span>X: {singleSelectedObject.x}</span>
@@ -2102,6 +2101,27 @@ export function App(): React.JSX.Element {
 const rootElement = document.getElementById('root');
 if (rootElement) {
   createRoot(rootElement).render(<App />);
+}
+
+function ObjectNameInput({ name, onCommit }: { name: string; onCommit: (value: string) => void }): React.JSX.Element {
+  const [draft, setDraft] = React.useState<string>();
+  const commit = () => {
+    if (draft !== undefined) onCommit(draft);
+    setDraft(undefined);
+  };
+
+  return (
+    <input
+      type="text"
+      aria-label="Object Name"
+      value={draft ?? name}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' && !event.nativeEvent.isComposing) commit();
+      }}
+    />
+  );
 }
 
 function createObjectFromTool(

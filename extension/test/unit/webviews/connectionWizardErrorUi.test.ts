@@ -186,7 +186,34 @@ describe.skipIf(!JSDOM)('Test Connection failure in the wizard page', () => {
     expect(document.getElementById('status')?.textContent).toBe('');
   });
 
-  it.each(['testSuccess', 'testError'])('marks %s stale when the form changed while testing', (type) => {
+  it.each([undefined, direct])('clears invalid field markers when the wizard loads %j', (payload) => {
+    const { document, send } = load();
+    document.getElementById('testBtn')!.click();
+    const name = document.getElementById('profileName')!;
+    expect(name.getAttribute('aria-invalid')).toBe('true');
+    send({ type: 'loadProfile', payload });
+    expect(name.getAttribute('aria-invalid')).toBeNull();
+  });
+
+  it('counts a successful retry after trusting the server certificate during the test', () => {
+    const page = load();
+    const { document, posted, send } = page;
+    send({ type: 'init', testPolicy: 'block' });
+    send({ type: 'loadProfile', payload: direct });
+    const requestId = testConnection(page);
+    send({ type: 'certificateState', requestId, payload: { pin: { sha256: 'ab'.repeat(32) } } });
+    send({ type: 'testSuccess', requestId });
+
+    expect(document.getElementById('testBadge')?.textContent).toContain('Test passed');
+    document.getElementById('saveBtn')!.click();
+    expect(posted.at(-1)).toMatchObject({ type: 'save' });
+  });
+
+  it.each([
+    ['testSuccess', false],
+    ['testError', false],
+    ['testSuccess', true]
+  ])('marks %s stale after a form edit, with certificate retry %s', (type, retry) => {
     const page = load();
     const { document, posted, send, window } = page;
     send({ type: 'init', testPolicy: 'block' });
@@ -195,6 +222,7 @@ describe.skipIf(!JSDOM)('Test Connection failure in the wizard page', () => {
     const username = document.getElementById('username')!;
     username.value = 'different';
     username.dispatchEvent(new window.Event('input', { bubbles: true }));
+    if (retry) send({ type: 'certificateState', requestId, payload: { pin: { sha256: 'ab'.repeat(32) } } });
     send({ type, requestId });
 
     expect(document.getElementById('testBadge')?.textContent).toContain('Edits since last test');

@@ -438,12 +438,17 @@ function applyCreated(payload) {
 }
 
 function applyInit(payload) {
-  if (hasUnsavedChanges()) {
-    debouncedMarkDirtyState.cancel();
-    setStatus('Your unsaved changes are still here. Save or discard them, then open the other record again.');
+  if (state.busy) {
+    setStatus('Wait for this operation to finish, then open the other record again.');
     return;
   }
-  if (state.busy) return;
+  if (hasUnsavedChanges()) {
+    debouncedMarkDirtyState.cancel();
+    setStatus(state.mode === 'create'
+      ? 'Finish or clear the new record first, then open the other record again.'
+      : 'Your unsaved changes are still here. Save or discard them, then open the other record again.');
+    return;
+  }
   state.profiles = Array.isArray(payload.profiles) ? payload.profiles : [];
   state.activeProfileId = payload.activeProfileId;
   state.defaults = payload.defaults;

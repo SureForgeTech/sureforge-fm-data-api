@@ -208,7 +208,7 @@ document.addEventListener('DOMContentLoaded', () => {
         showStatus('warning', message.message);
         break;
       case 'certificateState':
-        renderCertificateState(message.payload);
+        renderCertificateState(message.payload, message.requestId);
         break;
 
       // The host picked a CA certificate file, or the user cancelled the dialog
@@ -233,8 +233,8 @@ document.addEventListener('DOMContentLoaded', () => {
         setFieldValue('password', '');
         setFieldValue('proxyApiKey', '');
         document.getElementById('password').placeholder = '';
+        form.querySelectorAll('[aria-invalid]').forEach((input) => input.removeAttribute('aria-invalid'));
         if (!message.payload) {
-          form.querySelectorAll('[aria-invalid]').forEach((input) => input.removeAttribute('aria-invalid'));
           form.querySelectorAll('details').forEach((details) => { details.open = false; });
         }
         populateForm(message.payload ?? {});
@@ -275,9 +275,14 @@ document.addEventListener('DOMContentLoaded', () => {
   const convertCertBtn = document.getElementById('convertCertBtn');
   const stopSkippingBtn = document.getElementById('stopSkippingBtn');
 
-  function renderCertificateState(state) {
+  function renderCertificateState(state, requestId) {
+    const test = pendingTest;
+    const data = test && test.id === requestId ? collectFormData(false) : null;
+    // Only the test's own certificate retry can update its snapshot, and only before any form edit.
+    const retry = data && hashForm(data) === test.hash;
     certPin = state && state.pin ? state.pin : undefined;
     legacyTls = Boolean(state && state.legacy);
+    if (retry) test.hash = hashForm(data);
     if (certificateStatus) {
       certificateStatus.textContent = certPin
         ? 'Trusted by you: the certificate with SHA-256 ' + certPin.sha256.toUpperCase().replace(/(..)(?=.)/g, '$1:') +

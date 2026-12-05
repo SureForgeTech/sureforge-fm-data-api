@@ -70,6 +70,34 @@ describe('Script Runner: the scripts the server lists', () => {
     }));
   });
 
+  it.each([
+    ['ctrlKey', 'parameter builder'],
+    ['metaKey', 'parameter builder'],
+    ['ctrlKey', 'copy menu'],
+    ['metaKey', 'copy menu']
+  ])('ignores Enter with %s while the %s is open', (modifier, overlay) => {
+    const { html } = open(vi.fn());
+    const { document, posted, send, window } = loadPage(html, uiSource);
+    send({ type: 'init', payload: { profiles: [profile], activeProfileId: 'p1' } });
+    send({ type: 'layoutsLoaded', payload: { profileId: 'p1', layouts: ['Contacts'] } });
+    document.getElementById('scriptNameInput')!.value = 'Go';
+    const shortcut = (repeat = false) => window.eval(`document.getElementById('runButton').dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'Enter', ${modifier}: true, repeat: ${repeat}, bubbles: true, cancelable: true
+    }))`);
+
+    if (overlay === 'parameter builder') document.getElementById('buildParameterButton')!.click();
+    else window.eval("document.getElementById('copyRequestMenu').open = true");
+    // Cancel the default activation too, since Run Script can still have focus.
+    expect(shortcut()).toBe(false);
+    expect(shortcut(true)).toBe(false);
+    expect(posted.some(({ type }) => type === 'runScript')).toBe(false);
+
+    if (overlay === 'parameter builder') document.getElementById('closeParameterBuilderButton')!.click();
+    else window.eval("document.getElementById('copyRequestMenu').open = false");
+    shortcut();
+    expect(posted.at(-1)).toMatchObject({ type: 'runScript' });
+  });
+
   it('leaves the busy state after an unsupported reply so Run works after reinitialization', () => {
     const { html } = open(vi.fn());
     const { document, posted, send } = loadPage(html, uiSource);

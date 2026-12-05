@@ -140,14 +140,18 @@ describe('Connection wizard certificate trust', () => {
     const h = await setup(undefined, { getProductInfo });
     review.decision = { sha256: PIN, allowExpired: false };
 
-    await h.fire({ type: 'testConnection', payload: form });
+    await h.fire({ type: 'testConnection', payload: form, requestId: 7 });
 
     expect(review.calls).toHaveLength(1);
     expect(review.calls[0]?.[1]).toMatchObject({ networkCode: 'DEPTH_ZERO_SELF_SIGNED_CERT' });
-    expect(h.last('certificateState')?.payload).toMatchObject({ pin: { sha256: PIN, allowExpired: false }, legacy: false });
+    expect(h.last('certificateState')).toMatchObject({
+      requestId: 7,
+      payload: { pin: { sha256: PIN, allowExpired: false }, legacy: false }
+    });
     expect(getProductInfo).toHaveBeenCalledTimes(2);
     expect(getProductInfo.mock.calls[1]?.[0]).toMatchObject({ pinnedCertSha256: PIN });
     expect(h.last('testSuccess')?.message).toMatch(/Connection successful.*FileMaker Server 21\.1/);
+    expect(h.last('testSuccess')).toMatchObject({ requestId: 7 });
 
     // Saving keeps the pin, and never the older blanket flag.
     await h.fire({ type: 'save', payload: form });

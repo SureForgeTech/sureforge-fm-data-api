@@ -106,8 +106,9 @@ closeParameterBuilderButton.addEventListener('click', () => {
 });
 
 window.addEventListener('keydown', (event) => {
-  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.isComposing && !event.repeat) {
+  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.isComposing) {
     event.preventDefault();
+    if (event.repeat || !parameterBuilderPanel.classList.contains('hidden') || document.querySelector('dialog[open], details.menu[open]')) return;
     runButton.click();
   }
 });

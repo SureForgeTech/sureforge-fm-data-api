@@ -158,8 +158,8 @@ export async function handleTestConnection(ctx: WizardContext, data: WizardFormD
       );
       if (decision) {
         ctx.certificateTarget = certificateAddress(data);
-    ctx.certState = { pin: { sha256: decision.sha256, allowExpired: decision.allowExpired }, legacy: false };
-        await sendCertificateState(ctx);
+        ctx.certState = { pin: { sha256: decision.sha256, allowExpired: decision.allowExpired }, legacy: false };
+        await sendCertificateState(ctx, requestId);
         await handleTestConnection(ctx, data, requestId, true);
         return;
       }

@@ -28,7 +28,8 @@ PR title prefix matches the highest-tier label added:
 
 ### [FIX]
 
-- None.
+- [FIX] Extension screens no longer lose typed work or mix up connections: the Record Editor asks before discarding unsaved changes; an over-long script parameter is refused instead of being dropped; the connection wizard keeps each connection's secrets and test result separate; the Record Viewer loads a second record; Layout Mode keeps its layout and an older layout file keeps one identity; stuck pager and Script Runner states recover.
+- [FIX] Usability: messages offer the next step (Open Settings, Manage Workspace Trust, Connect, Show Jobs, Open file), batch jobs announce completion, Connect/Disconnect/Diagnose are on the connection's right-click menu, Enter and Ctrl/Cmd+Enter work in the record and script pages, and wording is plainer throughout.
 
 ### [INTERNAL]
 
@@ -36,7 +37,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [SECURITY]
 
-- None.
+- [SECURITY] AI read consent is tied to the server, database and API paths, so it does not survive a connection being pointed elsewhere; the script approval dialog shows the record id.
 
 ## 1.11.1 (2026-12-05)
 

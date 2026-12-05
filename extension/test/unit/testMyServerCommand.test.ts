@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { registerTestMyServerCommand, SELF_TEST_NOTICE } from '../../src/commands/testMyServer';
+import { FMClientError } from '../../src/services/errors';
 import type * as SelfTestModule from '../../src/services/serverSelfTest';
 import { testMyServer, type SelfTestUi, type SelfTestReport } from '../../src/services/serverSelfTest';
 import { createSelfTestClient } from '../../src/services/serverSelfTestClient';
@@ -98,10 +99,19 @@ describe('Test My Server command wiring and choices', () => {
 
   it('shows a redacted error reason and offers diagnosis for the profile that failed', async () => {
     const h = harness();
-    vi.mocked(testMyServer).mockRejectedValue(new Error('Connection timed out. password=example-only'));
+    vi.mocked(testMyServer).mockRejectedValue(new FMClientError('Connection timed out. password=example-only', { kind: 'timeout' }));
     vi.mocked(vscode.window.showErrorMessage).mockResolvedValueOnce('Diagnose Connection' as never);
     await h.run();
     expect(vscode.window.showErrorMessage).toHaveBeenCalledWith('Test My Server could not finish: Connection timed out. password=***', 'Diagnose Connection');
     expect(vscode.commands.executeCommand).toHaveBeenCalledWith('filemakerDataApiTools.diagnoseConnection', { profileId: 'p' });
+  });
+
+  it('does not include raw exceptions in error messages', async () => {
+    const h = harness();
+    vi.mocked(testMyServer).mockRejectedValue(new Error('An internal exception includes private context.'));
+    await h.run();
+    expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(
+      'Test My Server could not finish. Check the active connection and try again.', 'Diagnose Connection'
+    );
   });
 });

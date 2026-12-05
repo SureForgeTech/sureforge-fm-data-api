@@ -83,17 +83,28 @@ function findHitboxByObjectName(name: string): HTMLDivElement {
 }
 
 describe('designer canvas interactions', () => {
-  it('keeps an object name when the inspector input is emptied', async () => {
+  it('lets the inspector name be cleared while typing and commits on Enter or blur', async () => {
     render(<App />);
     initializeDesigner(buildLayout([
-      rectangleObject({ id: 'rect-1', name: 'Keep me', x: 40, y: 40, width: 100, height: 40, zIndex: 0 })
+      rectangleObject({ id: 'rect-1', name: 'A', x: 40, y: 40, width: 100, height: 40, zIndex: 0 })
     ]));
-    fireEvent.click(await screen.findByRole('button', { name: 'Keep me' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'A' }));
     const input = screen.getByRole<HTMLInputElement>('textbox', { name: 'Object Name' });
     fireEvent.change(input, { target: { value: '' } });
-    expect(input.value).toBe('Keep me');
+    expect(input.value).toBe('');
+    fireEvent.blur(input);
+    expect(input.value).toBe('A');
+
+    fireEvent.change(input, { target: { value: '' } });
+    fireEvent.change(input, { target: { value: 'B' } });
+    expect(screen.getByRole('button', { name: 'A' })).toBeTruthy();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(screen.getByRole('button', { name: 'B' })).toBeTruthy();
+
     fireEvent.change(input, { target: { value: ' New name ' } });
+    fireEvent.blur(input);
     expect(input.value).toBe(' New name ');
+    expect(findHitboxByObjectName('New name').querySelector('.object-name')?.textContent).toBe(' New name ');
   });
 
   it('places tools dropped before the canvas origin at zero on both axes', async () => {

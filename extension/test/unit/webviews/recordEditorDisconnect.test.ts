@@ -112,6 +112,19 @@ describe.skipIf(!JSDOM)('Record Editor draft protection', () => {
     expect(posted.some(({ type }) => type === 'loadRecord')).toBe(false);
   });
 
+  it.each(['loadButton', 'saveButton'])('asks the user to try opening the other record again while %s is busy', (buttonId) => {
+    const { document, send } = editorPage(buttonId === 'saveButton');
+    document.getElementById(buttonId)!.click();
+    expect(document.getElementById(buttonId)?.disabled).toBe(true);
+    send({ type: 'init', payload: {
+      profiles: [{ id: 'p', name: 'P' }],
+      defaults: { profileId: 'p', layout: ' Other Layout ', recordId: '42' }
+    } });
+    expect(document.getElementById('recordIdInput')?.value).toBe('1');
+    expect(document.getElementById('status')?.textContent).toBe('Wait for this operation to finish, then open the other record again.');
+    send({ type: 'saveCancelled' });
+  });
+
   it('runs Load on Enter in Record ID and waits for permission to replace a draft', () => {
     const page = editorPage();
     const { document, posted, send, window } = page;
@@ -171,6 +184,12 @@ describe.skipIf(!JSDOM)('Record Editor draft protection', () => {
     const input = document.getElementById('fieldEditor')!.querySelector('input, textarea')!;
     input.value = 'draft';
     input.dispatchEvent(new window.Event('input'));
+    send({ type: 'init', payload: {
+      profiles: [{ id: 'p', name: 'P' }],
+      defaults: { profileId: 'p', layout: ' Other Layout ', recordId: '42' }
+    } });
+    expect(input.value).toBe('draft');
+    expect(document.getElementById('status')?.textContent).toBe('Finish or clear the new record first, then open the other record again.');
     change();
     expect(posted.at(-1)).toEqual({ type: 'confirmDiscardDraft' });
     send({ type: 'discardDraftConfirmed', confirmed: true });

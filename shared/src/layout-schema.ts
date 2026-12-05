@@ -256,6 +256,10 @@ function detectVersionedInput(input: unknown): { schemaVersion: number; value: u
     };
   }
 
+  if (rawSchemaVersion !== undefined) {
+    throw new Error('The layout has an invalid schema version. Check the layout file and try again.');
+  }
+
   return {
     schemaVersion: 0,
     value: objectInput

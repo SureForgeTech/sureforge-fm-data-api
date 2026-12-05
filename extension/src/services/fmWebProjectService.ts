@@ -1,5 +1,4 @@
 import { standardControlFor } from '@fmweb/shared/dist/field-standards';
-import { createHash } from 'crypto';
 import { access, mkdir, readdir, readFile, writeFile } from 'fs/promises';
 import path from 'path';
 
@@ -7,8 +6,7 @@ import * as vscode from 'vscode';
 
 import {
   createBlankLayout,
-  layoutDefinitionSchema,
-  migrateLayoutDefinition,
+  readLayoutFile,
   validateLayoutDefinition,
   type LayoutDefinition
 } from '../fmweb/layoutSchema';
@@ -43,7 +41,6 @@ const DEFAULT_FEATURE_FLAGS: FmWebFeatureFlags = {
 
 export class FmWebProjectService {
   private readonly changeListeners = new Set<() => void>();
-  private readonly layoutPaths = new Map<string, string>();
 
   public constructor(
     private readonly profileStore: Pick<ProfileStore, 'setActiveProfileId'>,
@@ -238,11 +235,10 @@ export class FmWebProjectService {
 
     const explicitId = sanitizeLayoutId(layoutId);
     if (explicitId) {
-      const explicitPath = await this.resolveLayoutPath(explicitId);
+      const explicitPath = this.getLayoutFilePath(explicitId);
       if (await exists(explicitPath)) {
-        const loaded = await this.readLayoutFromPath(explicitPath);
         return {
-          layout: loaded,
+          layout: await readLayoutFile(explicitPath),
           source: 'existing',
           filePath: explicitPath
         };
@@ -250,18 +246,25 @@ export class FmWebProjectService {
     }
 
     const directory = this.getLayoutsDirPath();
-    const entries = await readdir(directory);
-    const layoutFileName = entries.find((entry) => entry.endsWith('.layout.json'));
+    const entries = (await readdir(directory)).filter((entry) => entry.endsWith('.layout.json'));
+    if (explicitId) {
+      // An unsaved legacy layout can be reopened by its migrated ID before its canonical file exists.
+      for (const entry of entries) {
+        const filePath = path.join(directory, entry);
+        const layout = await readLayoutFile(filePath).catch(() => undefined);
+        if (layout?.id === explicitId) return { layout, source: 'existing', filePath };
+      }
+    }
 
+    const [layoutFileName] = entries;
     if (layoutFileName) {
       const fullPath = path.join(directory, layoutFileName);
-      const loaded = await this.readLayoutFromPath(fullPath);
-
-      return {
-        layout: loaded,
-        source: 'existing',
-        filePath: fullPath
-      };
+      const layout = await readLayoutFile(fullPath);
+      const canonicalPath = this.getLayoutFilePath(layout.id);
+      if (canonicalPath !== fullPath && entries.includes(path.basename(canonicalPath))) {
+        return { layout: await readLayoutFile(canonicalPath), source: 'existing', filePath: canonicalPath };
+      }
+      return { layout, source: 'existing', filePath: fullPath };
     }
 
     const blank = createBlankLayout('Main Layout');
@@ -280,7 +283,7 @@ export class FmWebProjectService {
     await this.ensureProjectInitialized();
 
     const validated = validateLayoutDefinition(await this.prepareLayout(layout));
-    const filePath = await this.resolveLayoutPath(validated.id);
+    const filePath = this.getLayoutFilePath(validated.id);
     await this.writeLayout(filePath, validated);
 
     return filePath;
@@ -374,35 +377,9 @@ export class FmWebProjectService {
     for (const directory of directories) await mkdir(directory, { recursive: true });
   }
 
-  private async readLayoutFromPath(filePath: string): Promise<LayoutDefinition> {
-    const raw = await readFile(filePath, 'utf8');
-    const input = JSON.parse(raw) as { schemaVersion?: unknown } | null;
-    let nextId = 0;
-    const layout = migrateLayoutDefinition(input, () => legacyLayoutId(path.basename(filePath), nextId++));
-    if (input?.schemaVersion !== layout.schemaVersion) {
-      await this.writeLayout(filePath, layout);
-    }
-    const canonicalPath = this.getLayoutFilePath(layout.id);
-    if (filePath !== canonicalPath) this.layoutPaths.set(canonicalPath, filePath);
-    return layout;
-  }
-
   private async writeLayout(filePath: string, layout: LayoutDefinition): Promise<void> {
     await assertSafeOutputFolder(filePath, this.requireWorkspaceRoot());
     await writeFileAtomic(filePath, `${JSON.stringify(layout, null, 2)}\n`);
-  }
-
-  private async resolveLayoutPath(layoutId: string): Promise<string> {
-    const canonicalPath = this.getLayoutFilePath(layoutId);
-    const knownPath = this.layoutPaths.get(canonicalPath);
-    if (knownPath && await exists(knownPath)) return knownPath;
-    if (await exists(canonicalPath)) return canonicalPath;
-
-    const directory = this.getLayoutsDirPath();
-    const entry = (await readdir(directory)).find((name) =>
-      name.endsWith('.layout.json') && legacyLayoutId(name) === layoutId
-    );
-    return entry ? path.join(directory, entry) : canonicalPath;
   }
 
   private getLayoutFilePath(layoutId: string): string {
@@ -655,12 +632,4 @@ function sanitizeLayoutId(raw: string | undefined): string | undefined {
 
   const safe = raw.replace(/[^a-zA-Z0-9-_]/g, '_').slice(0, 120);
   return safe.length > 0 ? safe : undefined;
-}
-
-function legacyLayoutId(fileName: string, index = 0): string {
-  const stem = path.basename(fileName, '.layout.json');
-  if (index === 0 && layoutDefinitionSchema.shape.id.safeParse(stem).success) return stem;
-  const hex = createHash('sha256').update(JSON.stringify([stem, index])).digest('hex');
-  // UUID v8 with the RFC variant. The file name is stable when the project moves.
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }

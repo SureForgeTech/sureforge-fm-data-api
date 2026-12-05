@@ -553,6 +553,8 @@ function profileFingerprint(profile: ConnectionProfile): string {
     profile.id,
     profile.serverUrl,
     profile.database,
+    profile.apiBasePath?.trim() ?? '/fmi/data',
+    profile.apiVersionPath?.trim() ?? 'vLatest',
     profile.authMode,
     profile.username ?? null,
     profile.proxyEndpoint ?? null,

@@ -76,14 +76,19 @@ describe('layout consent', () => {
     expect(h.audit.at(0)?.outcome).toBe('declined');
   });
 
-  it.each([true, false])('asks again after a server change when the previous decision was %s', async (firstDecision) => {
+  it.each([
+    ['serverUrl', 'https://another.example.test', true],
+    ['serverUrl', 'https://another.example.test', false],
+    ['apiBasePath', '/other/data', true],
+    ['apiVersionPath', 'v2', true]
+  ])('asks again after %s changes to %s when the previous decision was %s', async (field, value, firstDecision) => {
     const h = makeHarness();
     const read = () => h.service.invoke('fm_describe_layout', { layout: 'Contacts' });
     h.confirm.mockResolvedValueOnce(firstDecision).mockResolvedValueOnce(!firstDecision);
     if (firstDecision) await read();
     else expect(await failure(read())).toMatch(/did not allow/);
 
-    const newProfile = { ...h.profile, serverUrl: 'https://another.example.test' };
+    const newProfile = { ...h.profile, [field]: value };
     h.profiles.set(h.profile.id, newProfile);
     if (firstDecision) {
       expect(await failure(read())).toMatch(/did not allow/);

@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 
 import type { RoleGuard } from '../enterprise/roleGuard';
+import { FMClientError } from '../services/errors';
 import type { ProfileStore } from '../services/profileStore';
 import type { SecretStore } from '../services/secretStore';
 import type { SettingsService } from '../services/settingsService';
@@ -87,10 +88,10 @@ export function registerTestMyServerCommand(deps: {
       const copy = await vscode.window.showInformationMessage('Server test report is ready. Review it before sharing.', 'Copy report', 'Copy report with server address hidden');
       if (copy) await vscode.env.clipboard.writeText(renderSelfTestReport(report, copy === 'Copy report with server address hidden'));
     } catch (error) {
-      const reason = toUserErrorReason(error, scrub);
-      const action = await vscode.window.showErrorMessage(
-        `Test My Server could not finish: ${reason}`, 'Diagnose Connection'
-      );
+      const message = error instanceof FMClientError
+        ? `Test My Server could not finish: ${toUserErrorReason(error, scrub)}`
+        : 'Test My Server could not finish. Check the active connection and try again.';
+      const action = await vscode.window.showErrorMessage(message, 'Diagnose Connection');
       if (action === 'Diagnose Connection') {
         await vscode.commands.executeCommand('filemakerDataApiTools.diagnoseConnection', { profileId: profile.id });
       }
