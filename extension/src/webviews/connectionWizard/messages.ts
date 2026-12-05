@@ -102,7 +102,7 @@ export async function handleMessage(ctx: WizardContext, raw: unknown): Promise<v
     case 'convertLegacyCertificate': {
       const data = parseFormData(record.payload);
       if (!data) {
-        await ctx.panel.webview.postMessage({ type: 'saveError', message: 'The form data was not valid.' });
+        await ctx.panel.webview.postMessage({ type: 'error', message: 'The form data was not valid.' });
         return;
       }
       await handleReviewCertificate(ctx, data);

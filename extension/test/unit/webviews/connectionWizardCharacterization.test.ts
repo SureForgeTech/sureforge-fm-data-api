@@ -50,7 +50,7 @@ function makePanel(events: string[]) {
   return { posted, webview, fire, close };
 }
 
-function setup(editing = profile) {
+function setup(editing: ConnectionProfile = profile) {
   const events: string[] = [];
   const record = (event: string) => vi.fn<(...args: unknown[]) => Promise<void>>(async () => { events.push(event); });
   const panel = makePanel(events);
@@ -235,6 +235,83 @@ describe('connection wizard extraction characterization', () => {
     expect(reload?.saveError).toEqual(expect.stringContaining(saved ? 'changed since the form was opened' : 'was removed'));
   });
 
+  it('keeps AI access off when an older form renames the connection', async () => {
+    const h = setup({ ...profile, aiAccess: 'write' });
+    h.stored.set(profile.id, { ...profile }); // The store represents "None" without an aiAccess value.
+
+    await h.fire({ type: 'save', payload: { ...profile, name: 'Renamed' } });
+
+    expect(h.stored.get(profile.id)).toMatchObject({ name: 'Renamed' });
+    expect(h.stored.get(profile.id)?.aiAccess).toBeUndefined();
+    expect(h.posted).toContainEqual(expect.objectContaining({ type: 'saveSuccess' }));
+  });
+
+  it.each([
+    ['pins the certificate', {}, { pinnedCertSha256: 'a'.repeat(64) }],
+    ['accepts an expired pin', { pinnedCertSha256: 'a'.repeat(64) }, { pinnedCertAllowExpired: true }],
+    ['stops skipping certificate checks', { allowSelfSigned: true }, { allowSelfSigned: undefined }],
+    ['sets a custom CA file', {}, { caBundlePath: '/certs/new-ca.pem' }]
+  ])('reloads the form when another command %s', async (_change, before, after) => {
+    const editing = { ...profile, ...before };
+    const h = setup(editing);
+    await h.fire({ type: 'ready' });
+    const saved: ConnectionProfile = { ...editing, ...after };
+    h.stored.set(profile.id, saved);
+
+    await h.fire({ type: 'save', payload: { ...profile, name: 'Renamed' } });
+
+    expect(h.upsert).not.toHaveBeenCalled();
+    expect(h.posted.filter(({ type }) => type === 'loadProfile').at(-1)).toMatchObject({
+      payload: saved, saving: false, saveError: expect.stringContaining('The latest details are now shown')
+    });
+    expect(h.posted.at(-1)).toEqual({
+      type: 'certificateState',
+      payload: {
+        legacy: saved.allowSelfSigned === true,
+        pin: saved.pinnedCertSha256
+          ? { sha256: saved.pinnedCertSha256, allowExpired: saved.pinnedCertAllowExpired === true }
+          : undefined
+      }
+    });
+  });
+
+  it.each(['closed', 'on another connection', 'switched during reload', 'closed after removal'])(
+    'notifies the user when a stale save fails and the wizard is %s',
+    async (screen) => {
+      const h = setup();
+      let finishLogout!: () => void;
+      h.client.deleteSession.mockReturnValueOnce(new Promise<void>((resolve) => { finishLogout = resolve; }));
+      await h.fire({ type: 'save', payload: { ...form, serverUrl: 'https://other.example.com' } });
+      expect(h.client.deleteSession).toHaveBeenCalledOnce();
+
+      let finishReload!: () => void;
+      if (screen.startsWith('closed')) h.close();
+      else if (screen === 'on another connection') h.show(secondProfile);
+      else h.secrets.getPassword.mockReturnValueOnce(new Promise<string>((resolve) => {
+        finishReload = () => resolve('saved password');
+      }));
+      if (screen === 'closed after removal') h.stored.delete(profile.id);
+      else h.stored.set(profile.id, { ...profile, serverUrl: 'https://new.example.com' });
+      finishLogout();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      if (screen === 'switched during reload') {
+        expect(h.secrets.getPassword).toHaveBeenCalledOnce();
+        h.show(secondProfile);
+        finishReload();
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      }
+
+      expect(h.upsert).not.toHaveBeenCalled();
+      expect(h.secrets.clearProfileSecretsForRetarget).not.toHaveBeenCalled();
+      expect(h.posted).not.toContainEqual(expect.objectContaining({ saveError: expect.any(String) }));
+      expect(vscode.window.showErrorMessage).toHaveBeenCalledExactlyOnceWith(
+        screen === 'closed after removal'
+          ? 'Could not save the connection Production because it was removed. Open another connection or add a new one.'
+          : 'Could not save the connection Production because it changed while the form was open. Reopen the connection and try again.'
+      );
+    }
+  );
+
   it('rechecks the stored profile after signing out and before clearing the old credential', async () => {
     const h = setup();
     let finishLogout!: () => void;
@@ -252,6 +329,30 @@ describe('connection wizard extraction characterization', () => {
     expect(h.posted.find(({ type }) => type === 'loadProfile')).toMatchObject({ payload: saved, saving: false });
   });
 
+  it.each(['succeeds', 'fails'])('keeps a newly added profile in the saving state until its write %s', async (outcome) => {
+    const h = setup();
+    h.show();
+    let finishWrite!: () => void;
+    let failWrite!: (error: Error) => void;
+    h.upsert.mockImplementationOnce((added) => {
+      h.stored.set(added.id, added);
+      return new Promise<void>((resolve, reject) => { finishWrite = resolve; failWrite = reject; });
+    });
+    await h.fire({ type: 'save', payload: form });
+    expect(h.upsert).toHaveBeenCalledOnce();
+    const added = h.upsert.mock.calls[0]![0];
+    expect(added.id).not.toBe(profile.id);
+
+    h.show(added);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(h.posted.filter(({ type }) => type === 'loadProfile').at(-1)).toMatchObject({ payload: added, saving: true });
+
+    if (outcome === 'fails') failWrite(new Error('Profile store unavailable'));
+    else finishWrite();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(h.posted.filter(({ type }) => type === 'loadProfile').at(-1)).toMatchObject({ payload: added, saving: false });
+  });
+
   it('reloads and re-enables saving when a pending profile write fails after reopening the same profile', async () => {
     const h = setup();
     let failSave!: (error: Error) => void;
@@ -266,7 +367,7 @@ describe('connection wizard extraction characterization', () => {
     failSave(new Error('Profile store unavailable'));
     await new Promise<void>((resolve) => setImmediate(resolve));
     expect(h.posted.filter(({ type }) => type === 'loadProfile').at(-1)).toMatchObject({
-      targetVersion: 1, payload: profile, saving: false, saveError: expect.stringContaining('Profile store unavailable')
+      targetVersion: 1, payload: profile, saving: false, preserveDraft: true, saveError: expect.stringContaining('Profile store unavailable')
     });
     expect(h.secrets.setPassword).not.toHaveBeenCalled();
   });
@@ -500,8 +601,8 @@ describe('connection wizard extraction characterization', () => {
     expect(h.posted).toEqual([
       { type: 'saveError', message: 'The form data was not valid.' },
       { type: 'testError', message: 'The form data was not valid.' },
-      { type: 'saveError', message: 'The form data was not valid.' },
-      { type: 'saveError', message: 'The form data was not valid.' }
+      { type: 'error', message: 'The form data was not valid.' },
+      { type: 'error', message: 'The form data was not valid.' }
     ]);
     expect(h.upsert).not.toHaveBeenCalled();
     expect(h.secrets.setPassword).not.toHaveBeenCalled();

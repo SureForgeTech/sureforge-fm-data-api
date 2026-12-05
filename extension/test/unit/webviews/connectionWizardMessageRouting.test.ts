@@ -218,7 +218,7 @@ describe('Connection Wizard: message routing', () => {
       async (type) => {
         await panel.send({ type, payload: { ...form, serverUrl: 'not a url' } });
 
-        expect(panel.posted).toContainEqual({ type: 'saveError', message: 'Server URL is invalid.' });
+        expect(panel.posted).toContainEqual({ type: 'error', message: 'Server URL is invalid.' });
       }
     );
 
@@ -395,6 +395,30 @@ describe('Connection Wizard: message routing', () => {
   });
 
   describe('the panel is opened once and reused', () => {
+    it.skipIf(!JSDOM).each(['matching target', 'different target'])('handles edits after a failed save on reopening (%s)', (target) => {
+      const html = vi.mocked(vscode.window.createWebviewPanel).mock.results.at(-1)?.value.webview.html;
+      const ui = readFileSync(path.resolve(__dirname, '../../../src/webviews/connectionWizard/ui/index.js'), 'utf8');
+      const page = loadPage(html, ui);
+      page.send({ type: 'init', testPolicy: 'off' });
+      page.send({ type: 'loadProfile', targetVersion: 1, payload: profile, saving: true });
+      const save = page.document.getElementById('saveBtn')!;
+      const name = page.document.getElementById('profileName')!;
+      expect(save.disabled).toBe(true);
+      name.value = 'Draft connection';
+      name.dispatchEvent(new page.window.Event('input', { bubbles: true }));
+
+      const matches = target === 'matching target';
+      const saveError = 'The profile store is unavailable. Try saving again.';
+      page.send({ type: 'loadProfile', targetVersion: matches ? 1 : 2, payload: profile, saving: false, preserveDraft: true, saveError });
+
+      expect(save.disabled).toBe(false);
+      expect(save.textContent).toBe('Save Profile');
+      expect(name.value).toBe(matches ? 'Draft connection' : profile.name);
+      expect(page.document.getElementById('status')?.textContent).toBe(saveError);
+      save.click();
+      expect(page.posted.at(-1)).toMatchObject({ type: 'save', payload: { name: name.value } });
+    });
+
     it.skipIf(!JSDOM)('shows the save error and reopen message while keeping edits made after reopening', () => {
       const html = vi.mocked(vscode.window.createWebviewPanel).mock.results.at(-1)?.value.webview.html;
       const ui = readFileSync(path.resolve(__dirname, '../../../src/webviews/connectionWizard/ui/index.js'), 'utf8');

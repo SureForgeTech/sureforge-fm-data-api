@@ -137,10 +137,12 @@ export class ConnectionWizardPanel {
     current.dispatch(async () => {
       if (current.replacing || ConnectionWizardPanel.currentPanel !== current) return;
       current.replacing = true;
+      const targetVersion = current.targetVersion;
+      const isCurrent = () => ConnectionWizardPanel.currentPanel === current && current.targetVersion === targetVersion;
       try {
         current.panel.reveal(vscode.ViewColumn.One);
         const edited = await current.checkDraft();
-        if (ConnectionWizardPanel.currentPanel !== current) return;
+        if (!isCurrent()) return;
         if (edited === undefined) {
           void vscode.window.showWarningMessage('Could not check for unsaved connection details. Try opening the wizard again.');
           return;
@@ -154,7 +156,7 @@ export class ConnectionWizardPanel {
             { modal: true },
             'Replace'
           );
-          if (answer !== 'Replace' || ConnectionWizardPanel.currentPanel !== current) return;
+          if (answer !== 'Replace' || !isCurrent()) return;
         }
         // A fresh panel keeps any credentials from the old form out of the new one.
         if (pending) current.options.afterSave = undefined;

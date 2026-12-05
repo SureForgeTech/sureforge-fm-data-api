@@ -318,7 +318,7 @@ describe('Connection wizard certificate trust', () => {
   it('refuses a review for an http address', async () => {
     const h = await setup();
     await h.fire({ type: 'reviewCertificate', payload: { ...form, serverUrl: 'http://localhost:8080' } });
-    expect(h.last('saveError')?.message).toMatch(/only apply to https/);
+    expect(h.last('error')?.message).toMatch(/only apply to https/);
     expect(review.calls).toHaveLength(0);
   });
 
@@ -385,7 +385,7 @@ describe('Connection wizard certificate trust', () => {
     await h.fire({ type: 'reviewCertificate', payload: fromTemplate });
     expect(String(vi.mocked(vscode.window.showWarningMessage).mock.calls[0]?.[0])).toMatch(/came from the workspace file/);
     expect(review.calls).toHaveLength(0);
-    expect(h.last('saveError')?.message).toMatch(/did not confirm/);
+    expect(h.last('error')?.message).toMatch(/did not confirm/);
 
     review.decision = { sha256: PIN, allowExpired: false };
     vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Continue' as never);

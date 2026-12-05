@@ -259,10 +259,14 @@ document.addEventListener('DOMContentLoaded', () => {
         if (message.onlyIfPristine && formRevision !== 0) break;
         saveBtn.disabled = message.saving === true;
         saveBtn.textContent = saveBtn.disabled ? 'Saving...' : 'Save Profile';
-        if (message.refreshAfterSave && loadedTargetVersion === message.targetVersion && formRevision !== 0) {
-          formStale = true;
+        if ((message.refreshAfterSave || message.preserveDraft) && loadedTargetVersion === message.targetVersion && formRevision !== savedRevision) {
           pendingSaveRevision = undefined;
-          showStatus('error', message.saveError ? `${message.saveError} ${reopenMessage}` : reopenMessage);
+          if (message.refreshAfterSave) {
+            formStale = true;
+            showStatus('error', message.saveError ? `${message.saveError} ${reopenMessage}` : reopenMessage);
+          } else {
+            showStatus('error', message.saveError);
+          }
           break;
         }
         loadedTargetVersion = message.targetVersion;

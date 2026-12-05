@@ -1,6 +1,6 @@
 // Checks the real FMClient against a real FileMaker Server. Run from extension/:
 //
-//   read -s FM_PASSWORD; export FM_PASSWORD
+//   IFS= read -rs FM_PASSWORD; export FM_PASSWORD
 //   FM_SERVER=https://fm.example.com FM_DATABASE=MyTest FM_ACCOUNT=tester npm run real:check
 //
 // On macOS the password can come from the login keychain instead of FM_PASSWORD:
@@ -10,9 +10,9 @@
 // stale edit, and deletes it again. Use a TEST database. The report never prints record values,
 // the password or a session token. FM_LAYOUT picks the layout (default: the first one listed);
 // FM_TEXT_FIELD picks the text field the find and write checks use (default: the first text field).
-// Use a layout with at least one record and a text field with a value in at least one record.
+// Use a layout with at least three records for the full paging check and a text field with a value.
 // An empty layout can fail the find with matches check because there is no data to find.
-// If records exist but the field is empty in all of them, the script skips that check and explains why.
+// If the find returns no matches and the field is empty on the first page, the check is skipped.
 // FM_HIDE_SERVER=1 hides the server address in the report.
 // If the supplied password is rejected, the script stops after that first failed sign-in.
 // If sign-in works, the script tries one wrong password, which can count toward an account
@@ -215,6 +215,8 @@ async function runSignedInChecks(client, profile, firstToken) {
     const page2 = await client.listRecords(profile, layout, { limit: 2, offset: 3 });
     const ids1 = new Set(page1.data.map((r) => r.recordId));
     check('the second page holds different records', page2.data.length > 0 && page2.data.every((r) => !ids1.has(r.recordId)));
+  } else {
+    skip('the second page holds different records', 'Skipped because the layout has fewer than three records. Use a layout with at least three records to check a second page.');
   }
   try {
     const beyond = await client.listRecords(profile, layout, { limit: 1, offset: total + 100 });
@@ -231,9 +233,10 @@ async function runSignedInChecks(client, profile, firstToken) {
   }
 
   if (textField) {
+    const firstPageTextIsEmpty = page1.data.length > 0 && page1.data.every((r) => String(r.fieldData[textField] ?? '') === '');
     const all = await client.findRecords(profile, layout, { query: [{ [textField]: '*' }], limit: 5 });
-    if (all.data.length === 0 && (total > 0 || page1.data.length > 0)) {
-      skip('a find with matches returns records', 'Skipped because the chosen text field is empty in every record. Set FM_TEXT_FIELD to a field with a value.');
+    if (firstPageTextIsEmpty && all.data.length === 0) {
+      skip('a find with matches returns records', 'Skipped because the chosen text field is empty on the first page. Set FM_TEXT_FIELD to a field with a value and run the check again.');
     } else {
       check('a find with matches returns records', all.data.length > 0, reportDetail`found=${all.dataInfo?.foundCount}`);
     }

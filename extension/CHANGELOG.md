@@ -8,6 +8,7 @@
 - **A script parameter longer than 64 KiB is refused with a message.** It used to run the script with no parameter at all. Over-long saved-query text is refused the same way.
 - **The connection wizard no longer mixes up connections.** A proxy API key typed for one connection could be saved into another, and Add Connection could open still holding the last connection's details. A test result now belongs to the details that were tested: editing the form afterwards, or a result arriving late, no longer marks different details as passed. Trusting the server's certificate during a test keeps the pass.
 - **If the password cannot be stored, the wizard says the connection was saved** and lets you try the password again, instead of creating another copy of the connection on each retry.
+- **An older open connection form can no longer undo a newer save.** If the connection changed since the form was opened, the save is refused and the form shows the latest details. AI access and certificate choices made elsewhere are kept. Save no longer stays on "Saving..." after a failed save, and the form keeps your edits if a save fails after you reopen the connection.
 - **Container downloads leave the connection status alone if the extension refuses the download before sending a request.**
 - **A workspace trust notice can stay open while you run the command again.**
 - **The Record Viewer loads the second record you open.** With layouts already listed it could stay on "Loading record..." while Export and Copy still acted on the earlier record.

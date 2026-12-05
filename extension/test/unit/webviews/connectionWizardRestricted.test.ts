@@ -56,10 +56,16 @@ function open(trusted: boolean, prefill?: ConnectionWizardPrefill, editingProfil
     return stub.panel as never;
   });
   (ConnectionWizardPanel as unknown as { currentPanel: unknown }).currentPanel = undefined;
+  const profiles = new Map<string, ConnectionProfile>();
+  if (editingProfile) profiles.set(editingProfile.id, editingProfile);
   const show = (nextPrefill?: ConnectionWizardPrefill, profile?: ConnectionProfile,
     continuation?: ConnectionWizardOptions['afterSave']) => ConnectionWizardPanel.createOrShow(
     { extensionUri: { fsPath: '/ext' }, extension: { id: 'x.y' } } as never,
-    { upsertProfile: vi.fn(), listProfiles: vi.fn(async () => []) } as never,
+    {
+      upsertProfile: vi.fn(async (saved: ConnectionProfile) => { profiles.set(saved.id, saved); }),
+      listProfiles: vi.fn(async () => [...profiles.values()]),
+      listProfilesSync: () => [...profiles.values()]
+    } as never,
     new SecretStore(new InMemorySecretStorage() as never),
     {} as never,
     { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() } as never,
@@ -76,11 +82,15 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 5));
 describe('connection wizard in Restricted Mode', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it.each(['save', 'reviewCertificate', 'testConnection'])('rejects malformed %s messages with a reply', async (type) => {
+  it.each([
+    ['save', 'saveError'],
+    ['reviewCertificate', 'error'],
+    ['testConnection', 'testError']
+  ])('rejects malformed %s messages with a reply', async (type, errorType) => {
     const { posted, send } = open(true);
     send({ type, payload: [] });
     await flush();
-    expect(posted).toContainEqual({ type: type === 'testConnection' ? 'testError' : 'saveError', message: 'The form data was not valid.' });
+    expect(posted).toContainEqual({ type: errorType, message: 'The form data was not valid.' });
   });
 
   it.each([
@@ -222,6 +232,47 @@ describe('connection wizard in Restricted Mode', () => {
     });
 
     const profile: ConnectionProfile = { ...prefill, id: 'p1', name: 'Saved profile', authMode: 'direct' };
+
+    it('keeps the newly opened connection when an older Replace prompt is answered', async () => {
+      const wizard = open(true);
+      const page = wizard.attachPage();
+      await vi.waitFor(() => expect(wizard.posted).toContainEqual({ type: 'loadProfile' }));
+      type(page, 'profileName', 'Draft connection');
+      let acceptReplace!: () => void;
+      vi.mocked(vscode.window.showWarningMessage).mockReturnValueOnce(new Promise<string>((resolve) => {
+        acceptReplace = () => resolve('Replace');
+      }) as never);
+      wizard.show(prefill);
+      await vi.waitFor(prompt);
+
+      wizard.show(undefined, profile);
+      await vi.waitFor(() => expect(page.document.getElementById('profileName')?.value).toBe(profile.name));
+      acceptReplace();
+      await flush();
+
+      expect(wizard.panels).toHaveLength(1);
+      expect(wizard.panel.dispose).not.toHaveBeenCalled();
+    });
+
+    it('keeps Save disabled when a certificate review fails during a pending save', async () => {
+      const wizard = open(true, undefined, profile);
+      const page = wizard.attachPage();
+      await vi.waitFor(() => expect(page.document.getElementById('profileName')?.value).toBe(profile.name));
+      page.send({ type: 'init', testPolicy: 'off' });
+      const save = page.document.getElementById('saveBtn')!;
+      save.click();
+      expect(page.posted.at(-1)?.type).toBe('save');
+
+      // The save has been submitted by the page. Leave its reply pending while reviewing.
+      type(page, 'serverUrl', 'not a URL');
+      page.document.getElementById('reviewCertBtn')!.click();
+      expect(page.posted.at(-1)?.type).toBe('reviewCertificate');
+      wizard.send(page.posted.at(-1));
+
+      await vi.waitFor(() => expect(page.document.getElementById('status')?.textContent).toBe('Server URL is invalid.'));
+      expect(save.disabled).toBe(true);
+      expect(save.textContent).toBe('Saving...');
+    });
 
     it.each([
       { edited: false, saved: false },
