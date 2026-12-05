@@ -145,6 +145,26 @@ describe.skipIf(!JSDOM)('Record Editor draft protection', () => {
     expect(posted.at(-1)).toEqual({ type: 'loadRecord', payload: { profileId: 'p', layout: 'Layout', recordId: '42' } });
   });
 
+  it.each([false, true])('returns focus to Load after the discard confirmation answers %s', (confirmed) => {
+    const { document, posted, send } = editorPage();
+    const load = document.getElementById('loadButton')!;
+    load.focus();
+    load.click();
+    expect(posted.at(-1)).toEqual({ type: 'confirmDiscardDraft' });
+    document.getElementById('validateButton')!.focus();
+
+    send({ type: 'discardDraftConfirmed', confirmed });
+    expect(document.activeElement).toBe(load);
+    expect(posted.some(({ type }) => type === 'loadRecord')).toBe(confirmed);
+    if (confirmed) {
+      expect(load.getAttribute('aria-disabled')).toBe('true');
+      load.click();
+      expect(posted.filter(({ type }) => type === 'loadRecord')).toHaveLength(1);
+      send({ type: 'error', message: 'The record could not be loaded.' });
+      expect(load.getAttribute('aria-disabled')).toBeNull();
+    }
+  });
+
   it.each([
     ['profileSelect', 'p', 'other'],
     ['layoutSelect', 'Layout', ' Other Layout ']
@@ -159,13 +179,17 @@ describe.skipIf(!JSDOM)('Record Editor draft protection', () => {
 
     change();
     expect(posted.at(-1)).toEqual({ type: 'confirmDiscardDraft' });
+    document.getElementById('validateButton')!.focus();
     send({ type: 'discardDraftConfirmed', confirmed: false });
+    expect(document.activeElement).toBe(select);
     expect(select.value).toBe(before);
     expect(draft()).toBe('after');
     expect(posted.some(({ profileId }) => profileId === 'other')).toBe(false);
 
     change();
+    document.getElementById('validateButton')!.focus();
     send({ type: 'discardDraftConfirmed', confirmed: true });
+    expect(document.activeElement).toBe(select);
     expect(select.value).toBe(next);
     expect(draft()).toBe('before');
     if (id === 'profileSelect') expect(posted.at(-1)).toEqual({ type: 'loadLayouts', profileId: 'other' });
@@ -189,11 +213,35 @@ describe.skipIf(!JSDOM)('Record Editor draft protection', () => {
       defaults: { profileId: 'p', layout: ' Other Layout ', recordId: '42' }
     } });
     expect(input.value).toBe('draft');
-    expect(document.getElementById('status')?.textContent).toBe('Finish or clear the new record first, then open the other record again.');
+    expect(document.getElementById('status')?.textContent).toBe('Create the record or click Discard Changes, then open the other record again.');
     change();
     expect(posted.at(-1)).toEqual({ type: 'confirmDiscardDraft' });
     send({ type: 'discardDraftConfirmed', confirmed: true });
     expect(posted.at(-1)).toEqual({ type: 'loadLayoutFields', payload: { profileId: 'p', layout: ' Other Layout ' } });
+  });
+
+  it('offers Discard Changes in create mode and clears the new record after confirmation', () => {
+    const { document, posted, send, window } = loadPage(pageHtml(), uiSource);
+    send({ type: 'init', payload: { profiles: [{ id: 'p', name: 'P' }], activeProfileId: 'p', defaults: { mode: 'create' } } });
+    send({ type: 'layoutsLoaded', payload: { profileId: 'p', layouts: ['Layout'] } });
+    send({ type: 'layoutFields', payload: { profileId: 'p', layout: 'Layout', fields: [{ name: ' Name ', type: 'text' }] } });
+    const field = () => document.getElementById('fieldEditor')!.querySelector('input, textarea')!;
+    field().value = 'draft';
+    field().dispatchEvent(new window.Event('input'));
+
+    const discard = document.getElementById('discardButton')!;
+    expect(discard.classList.contains('hidden')).toBe(false);
+    discard.click();
+    expect(posted.at(-1)).toEqual({ type: 'confirmDiscardDraft' });
+    send({ type: 'discardDraftConfirmed', confirmed: false });
+    expect(field().value).toBe('draft');
+
+    discard.click();
+    send({ type: 'discardDraftConfirmed', confirmed: true });
+    expect(field().value).toBe('');
+    expect(document.getElementById('status')?.textContent).toBe('Draft changes discarded.');
+    document.getElementById('createButton')!.click();
+    expect(posted.some(({ type }) => type === 'createRecord')).toBe(false);
   });
 
   it('explains the edit flow and labels the preview and full record', () => {

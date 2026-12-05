@@ -82,7 +82,7 @@ describe.skipIf(!JSDOM)('Test Connection failure in the wizard page', () => {
   function testConnection(page: ReturnType<typeof load>) {
     page.document.getElementById('testBtn')!.click();
     const request = page.posted.filter(({ type }) => type === 'testConnection').at(-1);
-    expect(request?.requestId).toBeTypeOf('number');
+    expect(request).toBeDefined();
     return request?.requestId;
   }
 
@@ -184,6 +184,25 @@ describe.skipIf(!JSDOM)('Test Connection failure in the wizard page', () => {
     expect(document.getElementById('modeDirectBtn')?.getAttribute('aria-pressed')).toBe('true');
     expect(document.getElementById('testBadge')?.textContent).toContain('Connection not tested');
     expect(document.getElementById('status')?.textContent).toBe('');
+  });
+
+  it('ignores a test result from before a reload even when a new test is pending', () => {
+    const before = load();
+    before.send({ type: 'loadProfile', payload: direct });
+    const oldRequestId = testConnection(before);
+
+    const after = load();
+    after.send({ type: 'init', testPolicy: 'block' });
+    after.send({ type: 'loadProfile', payload: { ...direct, username: 'different' } });
+    const requestId = testConnection(after);
+    after.send({ type: 'testSuccess', requestId: oldRequestId });
+    expect(after.document.getElementById('testBadge')?.textContent).toContain('Connection not tested');
+    expect(after.document.getElementById('testBtn')?.textContent).toBe('Testing...');
+    expect(requestId).not.toBe(oldRequestId);
+    expect(requestId).toMatch(/^[a-f0-9]{32}$/);
+
+    after.send({ type: 'testSuccess', requestId });
+    expect(after.document.getElementById('testBadge')?.textContent).toContain('Test passed');
   });
 
   it.each([undefined, direct])('clears invalid field markers when the wizard loads %j', (payload) => {

@@ -31,11 +31,11 @@ document.addEventListener('DOMContentLoaded', () => {
   let testPolicy = 'warn';
   /** @type {{state:'untested'|'success'|'failure'|'stale', message?:string, hash?:string}} */
   let testState = { state: 'untested' };
-  let nextTestId = 0;
-  /** @type {{id: number, hash: string} | undefined} */
+  /** @type {{id: string, hash: string} | undefined} */
   let pendingTest;
   let pendingConfirmedSave = false;
   let populatingForm = false;
+  let formEdited = false;
   let savedPasswordIdentity;
   function passwordIdentity() {
     const origin = (value) => { try { return new URL(value).origin; } catch { return value; } };
@@ -44,6 +44,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Mode toggle
   directBtn.addEventListener('click', () => {
+    if (!populatingForm && authMode !== 'direct') formEdited = true;
     authMode = 'direct';
     directBtn.classList.add('active');
     proxyBtn.classList.remove('active');
@@ -55,6 +56,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   proxyBtn.addEventListener('click', () => {
+    if (!populatingForm && authMode !== 'proxy') formEdited = true;
     authMode = 'proxy';
     proxyBtn.classList.add('active');
     directBtn.classList.remove('active');
@@ -79,9 +81,13 @@ document.addEventListener('DOMContentLoaded', () => {
   // Track every input edit
   form.addEventListener('input', (event) => {
     if (event.target instanceof HTMLInputElement) event.target.removeAttribute('aria-invalid');
+    formEdited = true;
     onFormChanged();
   });
-  form.addEventListener('change', onFormChanged);
+  form.addEventListener('change', () => {
+    formEdited = true;
+    onFormChanged();
+  });
 
   // Pressing Enter inside an <input> in a <form> would otherwise trigger a
   // navigation/reload of the webview. The CSP blocks inline onsubmit, so we
@@ -131,7 +137,9 @@ document.addEventListener('DOMContentLoaded', () => {
     testBtn.textContent = 'Testing...';
     clearStatus();
 
-    pendingTest = { id: ++nextTestId, hash: hashForm(data) };
+    const randomBytes = window.crypto.getRandomValues(new Uint8Array(16));
+    const requestId = Array.from(randomBytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+    pendingTest = { id: requestId, hash: hashForm(data) };
     vscode.postMessage({ type: 'testConnection', payload: data, requestId: pendingTest.id });
   });
 
@@ -217,13 +225,21 @@ document.addEventListener('DOMContentLoaded', () => {
       case 'caBundlePicked': {
         const caBundlePath = /** @type {HTMLInputElement|null} */ (document.getElementById('caBundlePath'));
         if (caBundlePath) {
-          caBundlePath.value = typeof message.path === 'string' ? message.path : '';
+          const path = typeof message.path === 'string' ? message.path : '';
+          if (caBundlePath.value !== path) formEdited = true;
+          caBundlePath.value = path;
         }
         onFormChanged();
         break;
       }
 
+      case 'refreshAddProfile':
+        if (!formEdited) vscode.postMessage({ type: 'refreshAddProfile' });
+        break;
+
       case 'loadProfile':
+        if (message.onlyIfPristine && formEdited) break;
+        formEdited = false;
         clearTemplateState();
         pendingTest = undefined;
         testState = { state: 'untested' };
@@ -243,6 +259,7 @@ document.addEventListener('DOMContentLoaded', () => {
         break;
 
       case 'loadTemplate':
+        if (formEdited) break;
         populateForm(message.payload && message.payload.template);
         applyTemplateState(message.payload);
         break;

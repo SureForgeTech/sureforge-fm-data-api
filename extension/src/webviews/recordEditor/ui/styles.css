@@ -30,6 +30,11 @@ textarea {
   gap: 8px;
 }
 
+#loadButton[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .status {
   margin: 8px 0 0;
   color: var(--muted);

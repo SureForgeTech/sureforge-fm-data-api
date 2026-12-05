@@ -1,8 +1,12 @@
+import { readFileSync } from 'fs';
+import path from 'path';
+
 import * as vscode from 'vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ConnectionWizardPanel } from '../../../src/webviews/connectionWizard';
 import { credentialBinding } from '../../../src/utils/credentialBinding';
+import { JSDOM, loadPage } from '../../helpers/jsdomPage';
 
 /**
  * Which message of the Connection Wizard reaches which service, what the panel answers, and what
@@ -262,11 +266,11 @@ describe('Connection Wizard: message routing', () => {
       expect(panel.posted).toContainEqual({ type: 'certificateState', payload: { pin: undefined, legacy: false } });
     });
 
-    it('runs the connection test for "testConnection"', async () => {
-      await panel.send({ type: 'testConnection', payload: form, requestId: 7 });
+    it.each([7, 'cb209ee1-9fee-4c63-9c2d-7db062a82bb7'])('runs the connection test and echoes request ID %s', async (requestId) => {
+      await panel.send({ type: 'testConnection', payload: form, requestId });
 
-      expect(panel.posted).toContainEqual({ type: 'testStarted', timeoutMs: 15_000, requestId: 7 });
-      expect(panel.posted).toContainEqual(expect.objectContaining({ type: 'testProgress', requestId: 7 }));
+      expect(panel.posted).toContainEqual({ type: 'testStarted', timeoutMs: 15_000, requestId });
+      expect(panel.posted).toContainEqual(expect.objectContaining({ type: 'testProgress', requestId }));
       expect(panel.fmClient.getProductInfo).toHaveBeenCalledWith(
         expect.objectContaining({
           name: 'Production',
@@ -277,7 +281,7 @@ describe('Connection Wizard: message routing', () => {
       expect(panel.fmClient.createSession).toHaveBeenCalledWith(expect.anything(), { userInitiated: true });
       expect(panel.posted).toContainEqual({
         type: 'testSuccess',
-        requestId: 7,
+        requestId,
         message: 'Connection successful. Session opened and closed cleanly. Server: FileMaker Server 21.'
       });
     });
@@ -384,6 +388,46 @@ describe('Connection Wizard: message routing', () => {
   });
 
   describe('the panel is opened once and reused', () => {
+    it.skipIf(!JSDOM).each([false, true])('reopens Add Connection with an edited form: %s', async (edited) => {
+      vi.mocked(vscode.workspace.fs.readFile).mockRejectedValue({ code: 'FileNotFound' });
+      panel.close();
+      panel = open({ editingProfile: undefined });
+      const html = vi.mocked(vscode.window.createWebviewPanel).mock.results.at(-1)?.value.webview.html;
+      const ui = readFileSync(path.resolve(__dirname, '../../../src/webviews/connectionWizard/ui/index.js'), 'utf8');
+      const page = loadPage(html, ui);
+      await panel.send(page.posted[0]);
+      panel.posted.splice(0).forEach(page.send);
+      const name = page.document.getElementById('profileName')!;
+      if (edited) {
+        name.value = 'Draft connection';
+        name.dispatchEvent(new page.window.Event('input', { bubbles: true }));
+      }
+      page.document.getElementById('testBtn')!.click();
+      expect(page.document.getElementById('status')?.textContent).toContain('is required.');
+      page.posted.length = 0;
+
+      ConnectionWizardPanel.createOrShow(
+        { extensionUri: { fsPath: '/ext' } } as never,
+        panel.profileStore as never,
+        panel.secretStore as never,
+        panel.fmClient as never,
+        panel.logger as never
+      );
+      await flush();
+      panel.posted.splice(0).forEach(page.send);
+      for (const message of page.posted.splice(0)) await panel.send(message);
+      panel.posted.splice(0).forEach(page.send);
+
+      expect(panel.reveal).toHaveBeenCalledOnce();
+      expect(name.value).toBe(edited ? 'Draft connection' : '');
+      if (edited) {
+        expect(page.document.getElementById('status')?.textContent).toContain('Server URL is required.');
+      } else {
+        expect(name.getAttribute('aria-invalid')).toBeNull();
+        expect(page.document.getElementById('status')?.textContent).toBe('');
+      }
+    });
+
     it('reveals the open panel and sends the new profile instead of opening a second one', async () => {
       await panel.send({ type: 'ready' });
       const before = panel.posted.length;

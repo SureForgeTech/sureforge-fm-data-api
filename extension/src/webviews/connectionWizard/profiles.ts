@@ -14,7 +14,7 @@ export async function sendInit(ctx: WizardContext): Promise<void> {
   });
 }
 
-export async function sendLoadProfile(ctx: WizardContext): Promise<void> {
+export async function sendLoadProfile(ctx: WizardContext, onlyIfPristine = false): Promise<void> {
   ctx.templateOrigins.clear();
   ctx.certificateTarget = ctx.editingProfile ? certificateAddress(ctx.editingProfile) : undefined;
   ctx.certState = ctx.editingProfile
@@ -40,7 +40,7 @@ export async function sendLoadProfile(ctx: WizardContext): Promise<void> {
     await sendCertificateState(ctx);
     return;
   }
-  await ctx.panel.webview.postMessage({ type: 'loadProfile' });
+  await ctx.panel.webview.postMessage({ type: 'loadProfile', ...(onlyIfPristine ? { onlyIfPristine } : {}) });
   await sendCertificateState(ctx);
 
   const result = await loadConnectionProfileTemplate();

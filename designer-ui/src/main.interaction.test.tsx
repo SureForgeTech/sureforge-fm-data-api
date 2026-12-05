@@ -107,6 +107,33 @@ describe('designer canvas interactions', () => {
     expect(findHitboxByObjectName('New name').querySelector('.object-name')?.textContent).toBe(' New name ');
   });
 
+  it.each(['object list', 'another canvas object', 'empty canvas'])('commits the name draft when selection changes through %s', async (target) => {
+    const { container } = render(<App />);
+    initializeDesigner(buildLayout([
+      rectangleObject({ id: 'rect-1', name: 'A', x: 40, y: 40, width: 100, height: 40, zIndex: 0 }),
+      rectangleObject({ id: 'rect-2', name: 'B', x: 180, y: 40, width: 100, height: 40, zIndex: 1 })
+    ]));
+    fireEvent.click(await screen.findByRole('button', { name: 'A' }));
+    const input = screen.getByRole<HTMLInputElement>('textbox', { name: 'Object Name' });
+    fireEvent.change(input, { target: { value: ' New name ' } });
+
+    if (target === 'object list') {
+      fireEvent.click(screen.getByRole('button', { name: 'B' }));
+    } else if (target === 'another canvas object') {
+      fireEvent.mouseDown(findHitboxByObjectName('B'), { button: 0, clientX: 180, clientY: 40 });
+      fireEvent.mouseMove(window, { clientX: 224, clientY: 40 });
+      fireEvent.mouseUp(window);
+      expect(findHitboxByObjectName('B').style.left).toBe('224px');
+    } else {
+      fireEvent.mouseDown(container.querySelector('.canvas-scroll')!, { button: 0, clientX: 320, clientY: 100 });
+      fireEvent.mouseUp(window);
+      expect(screen.queryByRole('textbox', { name: 'Object Name' })).toBeNull();
+    }
+
+    expect(findHitboxByObjectName('New name').querySelector('.object-name')?.textContent).toBe(' New name ');
+    expect(screen.getByRole('button', { name: 'B' })).toBeTruthy();
+  });
+
   it('places tools dropped before the canvas origin at zero on both axes', async () => {
     const { container } = render(<App />);
     initializeDesigner(buildLayout([]));

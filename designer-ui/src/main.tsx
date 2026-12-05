@@ -679,26 +679,24 @@ export function App(): React.JSX.Element {
 
   const updateSingleSelectedName = React.useCallback(
     (name: string): void => {
-      if (!singleSelectedObject || name.length === 0 || name === singleSelectedObject.name) {
+      const object = layoutRef.current.objects.find((item) => item.id === singleSelectedObject?.id);
+      if (layoutRef.current.id !== layout.id || !object || name.length === 0 || name === object.name) {
         return;
       }
 
-      executeLayoutCommand({
-        label: 'Rename object',
-        apply: (current) => ({
-          ...current,
-          objects: current.objects.map((item) =>
-            item.id === singleSelectedObject.id
-              ? {
-                  ...item,
-                  name
-                }
-              : item
-          )
-        })
+      const rename = (current: LayoutDefinition): LayoutDefinition => ({
+        ...current,
+        objects: current.objects.map((item) => item.id === object.id ? { ...item, name } : item)
       });
+      executeLayoutCommand({ label: 'Rename object', apply: rename });
+
+      // Mouse-down can start a drag or resize before the inspector commits its draft.
+      const interaction = interactionRef.current;
+      if (interaction?.kind === 'drag' || interaction?.kind === 'resize') {
+        interaction.before = rename(interaction.before);
+      }
     },
-    [executeLayoutCommand, singleSelectedObject]
+    [executeLayoutCommand, layout.id, singleSelectedObject]
   );
 
   const updateSingleSelectedField = React.useCallback(
@@ -2105,17 +2103,26 @@ if (rootElement) {
 
 function ObjectNameInput({ name, onCommit }: { name: string; onCommit: (value: string) => void }): React.JSX.Element {
   const [draft, setDraft] = React.useState<string>();
+  const pendingCommit = React.useRef<(() => void) | undefined>(undefined);
   const commit = () => {
-    if (draft !== undefined) onCommit(draft);
+    const apply = pendingCommit.current;
+    pendingCommit.current = undefined;
+    apply?.();
     setDraft(undefined);
   };
+
+  React.useLayoutEffect(() => () => pendingCommit.current?.(), []);
 
   return (
     <input
       type="text"
       aria-label="Object Name"
       value={draft ?? name}
-      onChange={(event) => setDraft(event.target.value)}
+      onChange={(event) => {
+        const value = event.target.value;
+        pendingCommit.current = () => onCommit(value);
+        setDraft(value);
+      }}
       onBlur={commit}
       onKeyDown={(event) => {
         if (event.key === 'Enter' && !event.nativeEvent.isComposing) commit();

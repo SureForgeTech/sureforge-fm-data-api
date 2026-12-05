@@ -14,7 +14,7 @@ import { confirmCredentialTargets, credentialBindingChanged } from './credential
 import { clearCertificateForChangedAddress, resolveTlsSettings, certificateAddress, sendCertificateState } from './certificates';
 import { profileSecretId } from '../../utils/credentialBinding';
 
-export async function handleTestConnection(ctx: WizardContext, data: WizardFormData, requestId?: number, offeredTrust = false): Promise<void> {
+export async function handleTestConnection(ctx: WizardContext, data: WizardFormData, requestId?: string | number, offeredTrust = false): Promise<void> {
   const postTestMessage = (message: Record<string, unknown>) => ctx.panel.webview.postMessage({
     ...message,
     ...(requestId === undefined ? {} : { requestId })

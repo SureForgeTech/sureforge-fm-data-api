@@ -105,11 +105,12 @@ window.addEventListener('message', (event) => {
       applyLayouts(message.payload);
       break;
     case 'discardDraftConfirmed': {
-      const replace = pendingDiscard;
-      if (!replace) break;
+      if (!pendingDiscard) break;
+      const { opener, replace } = pendingDiscard;
       pendingDiscard = undefined;
       setBusy(false);
       if (message.confirmed === true) replace(true);
+      opener.focus();
       break;
     }
     case 'recordLoaded':
@@ -145,14 +146,14 @@ window.addEventListener('message', (event) => {
   }
 });
 
-function replaceDraft(replace) {
+function replaceDraft(opener, replace) {
   if (state.busy || pendingDiscard) return;
   if (!hasUnsavedChanges()) {
     replace(false);
     return;
   }
 
-  pendingDiscard = replace;
+  pendingDiscard = { opener, replace };
   setBusy(true);
   vscode.postMessage({ type: 'confirmDiscardDraft' });
 }
@@ -163,11 +164,8 @@ function changeSelection(select, previous, apply) {
 
   // The draft stays with its original selection while the confirmation is open.
   select.value = previous;
-  replaceDraft((discard) => {
-    if (discard) {
-      discardDraft();
-      setStatus('Draft changes discarded.');
-    }
+  replaceDraft(select, (discard) => {
+    if (discard) discardDraft();
     select.value = next;
     hideConflict();
     apply(next);
@@ -200,9 +198,9 @@ loadButton.addEventListener('click', () => {
   const payload = collectBasePayload();
   if (!payload) return;
 
-  replaceDraft(() => {
+  replaceDraft(loadButton, (discard) => {
     debouncedMarkDirtyState.cancel();
-    setBusy(true);
+    setBusy(true, discard);
     vscode.postMessage({ type: 'loadRecord', payload });
     setStatus('Loading record...');
   });
@@ -246,12 +244,13 @@ saveButton.addEventListener('click', () => {
 });
 
 discardButton.addEventListener('click', () => {
-  if (!state.loaded) {
-    return;
+  if (state.mode === 'create') {
+    replaceDraft(discardButton, (discard) => {
+      if (discard) discardDraft();
+    });
+  } else if (state.loaded) {
+    discardDraft();
   }
-
-  discardDraft();
-  setStatus('Draft changes discarded.');
 });
 
 function discardDraft() {
@@ -261,6 +260,7 @@ function discardDraft() {
   patchPreview.textContent = '';
   renderFieldEditor();
   renderPortalEditor();
+  setStatus('Draft changes discarded.');
 }
 
 exportButton.addEventListener('click', () => {
@@ -348,7 +348,7 @@ function applyMode() {
   const creating = state.mode === 'create';
   recordIdRow.classList.toggle('hidden', creating);
   createButton.classList.toggle('hidden', !creating);
-  for (const button of [loadButton, previewButton, saveButton, discardButton, exportButton, copyRecordMenu]) {
+  for (const button of [loadButton, previewButton, saveButton, exportButton, copyRecordMenu]) {
     button.classList.toggle('hidden', creating);
   }
   if (recordEditorHeading) {
@@ -445,7 +445,7 @@ function applyInit(payload) {
   if (hasUnsavedChanges()) {
     debouncedMarkDirtyState.cancel();
     setStatus(state.mode === 'create'
-      ? 'Finish or clear the new record first, then open the other record again.'
+      ? 'Create the record or click Discard Changes, then open the other record again.'
       : 'Your unsaved changes are still here. Save or discard them, then open the other record again.');
     return;
   }
@@ -1042,9 +1042,13 @@ function setStatus(message, isError = false) {
 
 vscode.postMessage({ type: 'ready' });
 
-function setBusy(busy) {
+function setBusy(busy, keepLoadFocusable = false) {
   state.busy = busy;
-  for (const button of [loadButton, saveButton, createButton, discardButton, profileSelect, layoutSelect]) button.disabled = busy;
+  for (const control of [saveButton, createButton, discardButton, profileSelect, layoutSelect]) control.disabled = busy;
+  // After confirmation, Load needs to accept focus while its click handler blocks a second request.
+  loadButton.disabled = busy && !keepLoadFocusable;
+  if (busy && keepLoadFocusable) loadButton.setAttribute('aria-disabled', 'true');
+  else loadButton.removeAttribute('aria-disabled');
   recordIdInput.readOnly = busy;
   if (busy) {
     lockFieldControls(fieldEditor);

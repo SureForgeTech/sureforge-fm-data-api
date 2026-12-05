@@ -68,11 +68,19 @@ export class ConnectionWizardPanel {
     const title = editingProfile ? `Edit Profile — ${editingProfile.name}` : 'Add Connection Profile';
     const current = ConnectionWizardPanel.currentPanel;
     if (current) {
+      const reopeningAdd = !current.editingProfile && !editingProfile;
       current.editingProfile = editingProfile;
       current.options.afterSave = options.afterSave;
       current.panel.title = title;
       current.panel.reveal(vscode.ViewColumn.One);
-      current.dispatch(() => sendLoadProfile(current.host), 'loadProfile');
+      current.dispatch(async () => {
+        if (reopeningAdd) {
+          // Only the webview knows whether it has an unsaved draft.
+          await current.panel.webview.postMessage({ type: 'refreshAddProfile' });
+        } else {
+          await sendLoadProfile(current.host);
+        }
+      }, 'loadProfile');
       return;
     }
 

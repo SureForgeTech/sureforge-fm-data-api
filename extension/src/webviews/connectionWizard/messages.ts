@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { getOptionalNumberField, toRecord } from '../common/messageValidation';
+import { getOptionalNumberField, getStringField, toRecord } from '../common/messageValidation';
 import type { WizardFormData } from './types';
 import type { WizardContext } from './context';
 import { sendInit, sendLoadProfile } from './profiles';
@@ -83,6 +83,9 @@ export async function handleMessage(ctx: WizardContext, raw: unknown): Promise<v
       await sendInit(ctx);
       await sendLoadProfile(ctx);
       break;
+    case 'refreshAddProfile':
+      if (!ctx.editingProfile) await sendLoadProfile(ctx, true);
+      break;
     case 'manageWorkspaceTrust':
       await vscode.commands.executeCommand('workbench.trust.manage');
       break;
@@ -137,7 +140,8 @@ export async function handleMessage(ctx: WizardContext, raw: unknown): Promise<v
       break;
     }
     case 'testConnection': {
-      const requestId = getOptionalNumberField(record, 'requestId');
+      const requestId = getStringField(record, 'requestId', { maxLength: 36 })
+        ?? getOptionalNumberField(record, 'requestId');
       const data = parseFormData(record.payload);
       if (!data) {
         await ctx.panel.webview.postMessage({
