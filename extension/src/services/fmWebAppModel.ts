@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import { createBlankLayout, intakeDefinitionSchema, runtimeFieldKind, type IntakeDefinition, type IntakeField, type LayoutDefinition } from '@fmweb/shared';
+import { createBlankLayout, intakeDefinitionSchema, readOnlyFieldKind, runtimeFieldKind, type IntakeDefinition, type IntakeField, type LayoutDefinition } from '@fmweb/shared';
 import { standardControlFor } from '@fmweb/shared/dist/field-standards';
 import type { DesignerFieldMetadata } from '../fmweb/fieldMetadata';
 
@@ -7,6 +7,15 @@ export function writableAppFields(fields: DesignerFieldMetadata[]): DesignerFiel
   const names = new Set<string>();
   return fields.filter((field) => {
     if (!field.name || names.has(field.name) || (field.kind && field.kind !== 'normal') || standardControlFor(field).readOnly) return false;
+    names.add(field.name);return true;
+  });
+}
+
+/** The container fields a file field can map to, once each by exact name. */
+export function containerAppFields(fields: DesignerFieldMetadata[]): DesignerFieldMetadata[] {
+  const names = new Set<string>();
+  return fields.filter((field) => {
+    if (!field.name || names.has(field.name) || readOnlyFieldKind(field) !== 'container') return false;
     names.add(field.name);return true;
   });
 }
@@ -25,7 +34,10 @@ const EVENT_REGISTRATION_COPY = {
 };
 
 export function registrationAppFromFields(layoutName: string, fields: DesignerFieldMetadata[], options: RegistrationAppOptions = {}): { definition: IntakeDefinition; layout: LayoutDefinition } {
-  if (!fields.length || fields.length > 100 || writableAppFields(fields).length !== fields.length) throw new Error('Choose between 1 and 100 writable, nonglobal fields.');
+  // A container is chosen for a file field: the visitor's file goes into it.
+  const containers = new Set(containerAppFields(fields).map((field) => field.name));
+  if (!fields.length || fields.length > 100
+    || writableAppFields(fields).length + containers.size !== fields.length) throw new Error('Choose between 1 and 100 writable, nonglobal fields.');
   const copy = options.copy ?? EVENT_REGISTRATION_COPY;
   const layout = createBlankLayout(copy.title, layoutName);
   layout.canvas.width = 640;
@@ -34,14 +46,15 @@ export function registrationAppFromFields(layoutName: string, fields: DesignerFi
     const options = field.options && field.options.length <= 100 && field.options.every((item) => item.length > 0 && item.length <= 200)
       ? [...new Set(field.options)] : undefined;
     const type = (field.type ?? '').trim().toLowerCase();
-    const kind: IntakeField['kind'] = options?.length ? 'select' : control.kind === 'textarea' ? 'textarea'
+    const container = containers.has(field.name);
+    const kind: IntakeField['kind'] = container ? 'file' : options?.length ? 'select' : control.kind === 'textarea' ? 'textarea'
       : type === 'number' ? 'number' : type === 'date' ? 'date' : /email/i.test(field.name) ? 'email' : 'text';
     const input = { id: `field-${index + 1}`, fmFieldName: field.name, label: field.name.slice(0, 200), kind,
       required: field.required === true, helpText: '', maxLength: field.maxLength && field.maxLength > 0 ? Math.min(10000, field.maxLength) : 2000,
       options: kind === 'select' ? options : undefined };
     layout.objects.push({ type: 'field', id: randomUUID(), name: input.label, fmFieldName: field.name,
       x: 24, y: 24 + index * 80, width: 560, height: 34, zIndex: index,
-      anchors: { top: true, left: true, right: false, bottom: false }, kind: 'normal',
+      anchors: { top: true, left: true, right: false, bottom: false }, kind: container ? 'container' : 'normal',
       format: kind === 'number' ? 'number' : kind === 'date' ? 'date' : 'text', label: input.label,
       labelPosition: 'top', required: input.required, multiline: kind === 'textarea',
       displayType: kind === 'select' ? 'dropdown' : 'editBox', options: input.options });
@@ -66,7 +79,7 @@ export function editableAppFields(definition: IntakeDefinition, layout: LayoutDe
     seen.add(object.fmFieldName);
     fields.push({ id: `field-${object.id.replace(/-/g, '')}`, fmFieldName: object.fmFieldName,
       label: (object.label || object.fmFieldName).slice(0, 200), required: object.required, helpText: object.helpText ?? '',
-      maxLength: 2000, kind: object.options?.length ? 'select' : object.multiline ? 'textarea' : object.format === 'number' ? 'number' : object.format === 'date' ? 'date' : 'text',
+      maxLength: 2000, kind: runtimeFieldKind(object) === 'container' ? 'file' : object.options?.length ? 'select' : object.multiline ? 'textarea' : object.format === 'number' ? 'number' : object.format === 'date' ? 'date' : 'text',
       options: object.options?.length ? object.options : undefined });
   }
   return fields;

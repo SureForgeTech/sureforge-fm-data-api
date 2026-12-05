@@ -55,6 +55,8 @@ PR title prefix matches the highest-tier label added:
 
 ### [FIX]
 
+- Create FM Web App offers a layout's container fields (listed last, "for a file upload") and opens a chosen one as a file field. Before, the picker left containers out, so a file field could not be set up from FileMaker fields.
+
 - Build a Portal says to create the portal first, instead of a raw file-not-found error, when Preview, Export or Prepare for publishing runs before the portal exists.
 
 - Apps saved by the release before this one keep opening. A step of the version 7 upgrade left them at the old version, and the editor and the portal both refused them with no way back.

@@ -228,8 +228,10 @@ export async function waitAppSaved(editor, { timeout = 30000 } = {}) {
   const status = editor.locator('#status');
   const t0 = Date.now();
   for (;;) {
-    const text = ((await status.innerText().catch(() => '')) || '').replace(/\s+/g, ' ').trim();
-    const failed = await status.evaluate((el) => el.classList.contains('error')).catch(() => false);
+    // Text and class in one read: the status can change between two reads.
+    const { text, failed } = await status
+      .evaluate((el) => ({ text: (el.textContent || '').replace(/\s+/g, ' ').trim(), failed: el.classList.contains('error') }))
+      .catch(() => ({ text: '', failed: false }));
     if (failed) throw new Error(`the editor refused the save: ${text}`);
     if (/^App saved\b/i.test(text)) return text;
     if (Date.now() - t0 > timeout) throw new Error(`the editor never said "App saved."; its status reads: ${text || '(empty)'}`);
