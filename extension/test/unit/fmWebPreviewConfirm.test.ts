@@ -22,7 +22,7 @@ vi.mock('../../src/services/fmWebPreviewProcess', () => ({
 
 /** The preview asks before running npm in a private template copy. */
 
-function start() {
+function start(extraFields: Array<Record<string, unknown>> = []) {
   const generator = {
     inspectPreviewFiles: vi.fn(async () => [] as string[]),
     removePreviewFiles: vi.fn(async () => undefined),
@@ -48,7 +48,7 @@ function start() {
   registerFmWebProjectCommands({
     context: { globalStorageUri: { fsPath: '/tmp/registration-command-test-storage' } } as never,
     profileStore: { getActiveProfileId: () => 'p1', getProfile: async () => ({ id: 'p1', name: 'Registration QA', database: 'Events', authMode: 'direct', serverUrl: 'https://fm.example.com/fmi' }) } as never,
-    fmClient: { createRecord: vi.fn(), listRecords: vi.fn(), getRecord: vi.fn(), editRecord: vi.fn(), getLayoutMetadata: async () => ({ fieldMetaData: eventRegistrationExample().definition.fields.map((field) => ({ name: field.fmFieldName, type: 'normal', result: 'text' })) }) } as never,
+    fmClient: { createRecord: vi.fn(), listRecords: vi.fn(), getRecord: vi.fn(), editRecord: vi.fn(), getLayoutMetadata: async () => ({ fieldMetaData: [...eventRegistrationExample().definition.fields.map((field) => ({ name: field.fmFieldName, type: 'normal', result: 'text' })), ...extraFields] }) } as never,
     schemaService: {} as never,
     fmWebProjectService: { getWorkspaceRoot: () => '/workspace', readProjectConfig: async () => ({ activeProfileId: 'p1' }) } as never,
     fmWebRuntimeGenerator: generator as never,
@@ -169,6 +169,24 @@ describe('FM Web preview', () => {
     expect(bridge.setRegistrationHandler).toHaveBeenCalledOnce();
     expect(bridge.setStaffHandler).toHaveBeenCalledOnce();
     expect(processStart).toHaveBeenCalledWith(expect.any(Map), expect.any(Map), 'http://127.0.0.1:1234', 'session-token', 'https://fm.example.com/fmi', intakes, layouts, 'event-registration', 'filemaker');
+  });
+  it.each([
+    ['a stored container', { name: 'CV', type: 'normal', result: 'container' }, true],
+    ['a global container', { name: 'CV', type: 'normal', result: 'container', global: true }, false],
+    ['a calculated container', { name: 'CV', type: 'calculation', result: 'container' }, false],
+    ['a text field', { name: 'CV', type: 'normal', result: 'text' }, false]
+  ])('enables saves for a file field on %s only when it is a stored container', async (_label, cv, enabled) => {
+    const app = eventRegistrationExample();
+    const definition = { ...app.definition, fields: [...app.definition.fields, { id: 'cv', fmFieldName: 'CV', label: 'CV', kind: 'file' }] };
+    // The form maps CV to a container box on its layout; only FileMaker's answer differs per case.
+    const box = app.layout.objects.find((object) => object.type === 'field')!;
+    const layout = { ...app.layout, objects: [...app.layout.objects, { ...box, id: 'b1111111-1111-4111-8111-0000000000cc', y: 900, name: 'CV', label: 'CV', accessibleLabel: 'CV', fmFieldName: 'CV', kind: 'container', required: false }] };
+    portalSnapshot.mockResolvedValueOnce({ intakes: new Map([['event-registration.intake.json', Buffer.from(JSON.stringify(definition))]]),
+      layouts: new Map([[`${app.layout.id}.layout.json`, Buffer.from(JSON.stringify(layout))]]) });
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValue('Enable FileMaker saves' as never);
+    const { run, bridge } = start([cv]);await run({ intakeId: 'event-registration', registrationMode: 'filemaker' });
+    if (enabled) expect(bridge.setRegistrationHandler).toHaveBeenCalledOnce();
+    else expect(bridge.setRegistrationHandler).not.toHaveBeenCalled();
   });
   it('does not enable FileMaker writes if the confirmation is declined', async () => {
     const app = eventRegistrationExample();portalSnapshot.mockResolvedValueOnce({ intakes: new Map([['event-registration.intake.json', Buffer.from(JSON.stringify(app.definition))]]), layouts: new Map([[`${app.layout.id}.layout.json`, Buffer.from(JSON.stringify(app.layout))]]) });

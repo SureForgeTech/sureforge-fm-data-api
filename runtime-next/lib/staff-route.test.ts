@@ -279,6 +279,32 @@ describe('the staff review endpoint', () => {
     vi.stubEnv('FMWEB_STAFF_SECRET', secret);
   });
 
+  it('lets staff edit a deployed record whose form requires a file, and never writes the container', async () => {
+    // Staff never re-upload the file, so the required file is not required again on an edit.
+    const app = eventRegistrationExample();
+    const box = app.layout.objects.find((object) => object.type === 'field')!;
+    app.definition.fields.push({ id: 'cv', fmFieldName: 'CV', label: 'CV', kind: 'file', required: true } as never);
+    app.layout.objects.push({ ...box, id: 'b1111111-1111-4111-8111-0000000000cc', y: 900, name: 'CV', label: 'CV', accessibleLabel: 'CV', fmFieldName: 'CV', kind: 'container', required: true } as never);
+    vi.spyOn(previewIntakes, 'load').mockResolvedValue(app as never);
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+    vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+    vi.mocked(deployStaffEdit).mockClear().mockResolvedValue({ status: 'ok', modId: '9' });
+    const values = { name: 'Grace', email: 'g@b.test', session: 'Morning', notes: '' };
+    for (const sent of [values, { ...values, cv: 'x' }, { ...values, cv: '' }]) {
+      const edited = await POST(request({ action: 'edit', recordId: '1', modId: '2', values: sent }, { cookie: staffCookie() }), context());
+      expect(edited.status).toBe(200);
+    }
+    expect(vi.mocked(deployStaffEdit)).toHaveBeenCalledTimes(3);
+    for (const call of vi.mocked(deployStaffEdit).mock.calls) expect(Object.keys(call[4] as object)).not.toContain('CV');
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+  });
+
   it('refuses a cross-origin post even with both cookies', async () => {
     const response = await POST(request({ action: 'list' }, {
       cookie: `fmweb_preview=${session}; ${staffCookie()}`,

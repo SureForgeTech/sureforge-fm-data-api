@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v22. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v23. Preview session security; keep this file identical to the shipped template.
 // Server only: never import this module from a client component.
 import type { IntakeAdapter } from './intake-submission';
 import { dataApiCreateRecord, dataApiEditRecord, dataApiGetRecord, dataApiListRecords, dataApiUploadContainer, type DataApiConfig } from './filemaker-data-api';

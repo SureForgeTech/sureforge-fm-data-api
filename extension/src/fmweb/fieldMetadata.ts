@@ -1,10 +1,12 @@
-import { layoutFieldKind, recordFieldRequired } from '@fmweb/shared/dist/record-edit';
+import { fieldType, layoutFieldKind, recordFieldRequired } from '@fmweb/shared/dist/record-edit';
 import type { StandardFieldMetadata } from '@fmweb/shared/dist/field-standards';
 import { extractValueLists } from '../utils/valueListParser';
 import { extractFieldsFromMetadata } from '../services/schemaService';
 
 export interface DesignerFieldMetadata extends StandardFieldMetadata {
   kind?: ReturnType<typeof layoutFieldKind>;
+  /** A global field: the kind of a global container reads 'container', so the flag is kept apart. */
+  global?: boolean;
   required?: boolean;
   options?: string[];
 }
@@ -23,6 +25,7 @@ export function designerLayoutMetadata(layoutName: string, metadata: Record<stri
     name: field.name,
     type: field.result ?? field.type,
     kind: layoutFieldKind(field),
+    global: field.global === true || fieldType(field.global) === 'true' || fieldType(field.type) === 'global' || undefined,
     required: recordFieldRequired(field),
     options: Array.isArray(field.values) ? field.values.map((value) => value && typeof value === 'object' ? String((value as Record<string, unknown>).value ?? '') : String(value)) : valueLists.find((list) => list.name === field.valueList)?.values.map((item) => item.value),
     maxLength: typeof field.maxLength === 'number' ? field.maxLength

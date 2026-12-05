@@ -11,11 +11,16 @@ export function writableAppFields(fields: DesignerFieldMetadata[]): DesignerFiel
   });
 }
 
-/** The container fields a file field can map to, once each by exact name. */
+/**
+ * The container fields a file field can map to, once each by exact name. Only a stored container
+ * takes a file: a calculation whose result is a container cannot be written, and a global one does
+ * not stay with the record.
+ */
 export function containerAppFields(fields: DesignerFieldMetadata[]): DesignerFieldMetadata[] {
   const names = new Set<string>();
   return fields.filter((field) => {
-    if (!field.name || names.has(field.name) || readOnlyFieldKind(field) !== 'container') return false;
+    if (!field.name || names.has(field.name) || field.global || readOnlyFieldKind(field) !== 'container'
+      || (field.kind !== undefined && field.kind !== 'container')) return false;
     names.add(field.name);return true;
   });
 }

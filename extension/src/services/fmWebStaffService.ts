@@ -1,4 +1,4 @@
-import { intakeLayout, validateIntakeSubmission, type IntakeDefinition, type LayoutDefinition } from '@fmweb/shared';
+import { intakeLayout, staffEditDefinition, validateIntakeSubmission, type IntakeDefinition, type LayoutDefinition } from '@fmweb/shared';
 import type { ConnectionProfile } from '../types/fm';
 import type { FMClient } from './fmClient';
 
@@ -138,8 +138,9 @@ export class FmWebStaffService {
       return { status: 'invalid', errors: [] };
     }
     if (!this.boundForm(value)) return { status: 'invalid', errors: [] };
-    // The same validation the public form runs: only the form's own inputs, its own rules.
-    const checked = validateIntakeSubmission(this.target.definition, value.values);
+    // The same validation the public form runs: only the form's own inputs, its own rules. Staff
+    // never re-upload a file, so a required file field is not required again here.
+    const checked = validateIntakeSubmission(staffEditDefinition(this.target.definition), value.values);
     if (!checked.valid) return { status: 'invalid', errors: checked.errors };
     try { await this.target.assertAllowed(); await this.target.assertEditAllowed(); } catch { return { status: 'rejected' }; }
     try {

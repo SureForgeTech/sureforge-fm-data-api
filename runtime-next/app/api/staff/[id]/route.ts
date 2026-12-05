@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v22. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v23. Preview session security; keep this file identical to the shipped template.
 import type { NextRequest } from 'next/server';
 import { previewIntakes } from '../../../../lib/intake-registry';
 import { deployConfigIncomplete, deployMode, previewHostAllowed, previewSessionAllowed, sameOrigin } from '../../../../lib/preview-security';
@@ -17,7 +17,7 @@ import {
   staffSignInScope,
   staffSignInWait
 } from '../../../../lib/staff-session';
-import { validateIntakeSubmission } from '@fmweb/shared';
+import { staffEditDefinition, validateIntakeSubmission } from '@fmweb/shared';
 import { dataApiConfig } from '../../../../lib/filemaker-data-api';
 import { deployStaffEdit, deployStaffGet, deployStaffList } from '../../../../lib/filemaker-deploy';
 import {
@@ -134,7 +134,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       if (deployment) {
         // The deployment writes with its own account: the form's validation runs here, where
         // there is no extension to run it. In the preview the extension validates the same way.
-        const checked = validateIntakeSubmission(example.definition, payload.values);
+        const checked = validateIntakeSubmission(staffEditDefinition(example.definition), payload.values);
         if (!checked.valid) return reply({ status: 'invalid', errors: checked.errors }, 422);
         result = await deployStaffEdit(deployment, layout!, payload.recordId, payload.modId, checked.fieldData) as StaffHandoffResult;
       } else {
