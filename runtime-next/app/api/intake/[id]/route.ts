@@ -6,7 +6,7 @@ import { createSyntheticIntakeAdapter, IntakeSubmissionService, type IntakeOutco
 import { submitFileMakerRegistration } from '../../../../lib/filemaker-intake-adapter';
 import { dataApiConfig } from '../../../../lib/filemaker-data-api';
 import { createDeployIntakeAdapter } from '../../../../lib/filemaker-deploy';
-import { deployConfigIncomplete, previewHostAllowed, previewSessionAllowed, sameOrigin } from '../../../../lib/preview-security';
+import { deployConfigIncomplete, PORTAL_UNAVAILABLE, previewHostAllowed, previewSessionAllowed, sameOrigin } from '../../../../lib/preview-security';
 import { forgetPortalRecords, rememberPreviewSubmission } from '../../../../lib/portal-source';
 import { reserveStaged, stagedFile, takeStaged } from '../../../../lib/file-upload';
 import { IntakeRateLimiter } from '../../../../lib/intake-rate-limit';
@@ -31,7 +31,7 @@ const reply = (value: object, status: number, headers: Record<string, string> = 
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }): Promise<Response> {
   if (deployConfigIncomplete()) {
     // A half-configured deployment must fail loudly: inventing data would be a lie.
-    return reply({ error: 'The deployment account is incomplete. Set every FMWEB_DATA_ name on the host.' }, 503);
+    return reply({ error: PORTAL_UNAVAILABLE }, 503);
   }
   if (!previewHostAllowed(request)) return reply({ error: 'Preview Host is not allowed.' }, 403);
   if (!previewSessionAllowed(request)) return reply({ error: 'Preview session is required.' }, 401);

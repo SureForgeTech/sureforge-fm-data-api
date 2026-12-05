@@ -1,7 +1,7 @@
 import type { NextRequest } from 'next/server';
 import { previewIntakes } from '../../../../../lib/intake-registry';
 import { stageUpload, UPLOAD_BODY_CAP } from '../../../../../lib/file-upload';
-import { deployConfigIncomplete, previewHostAllowed, previewSessionAllowed, sameOrigin } from '../../../../../lib/preview-security';
+import { deployConfigIncomplete, PORTAL_UNAVAILABLE, previewHostAllowed, previewSessionAllowed, sameOrigin } from '../../../../../lib/preview-security';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -38,7 +38,7 @@ async function cappedForm(request: NextRequest): Promise<FormData | undefined | 
  */
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }): Promise<Response> {
   if (deployConfigIncomplete()) {
-    return reply({ error: 'The deployment account is incomplete. Set every FMWEB_DATA_ names on the host.' }, 503);
+    return reply({ error: PORTAL_UNAVAILABLE }, 503);
   }
   if (!previewHostAllowed(request)) return reply({ error: 'Preview Host is not allowed.' }, 403);
   if (!previewSessionAllowed(request)) return reply({ error: 'Preview session is required.' }, 401);

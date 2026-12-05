@@ -26,7 +26,7 @@ export function createDeployIntakeAdapter(config: DataApiConfig, layout: string,
         return created ? { status: 'accepted', receipt: `fm-${created.recordId}` } : { status: 'uncertain' };
       } catch (error) {
         const code = (error as { code?: string } | null)?.code;
-        return typeof code === 'string' && /^-?\d+$/.test(code) && Number(code) !== 0
+        return typeof code === 'string' && /^\d+$/.test(code) && Number(code) > 0
           ? { status: 'rejected' } : { status: 'uncertain' };
       }
     }

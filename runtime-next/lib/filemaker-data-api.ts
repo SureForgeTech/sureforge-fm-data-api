@@ -25,8 +25,14 @@ export interface DataApiConfig {
 }
 
 let reportedInsecureEndpoint = false;
+export const INSECURE_DATA_API = 'FileMaker Data API connection refused because FMWEB_DATA_API_URL uses plain HTTP. Use HTTPS, or set FMWEB_ALLOW_INSECURE_DATA_API=1 for a private network.';
 
 export function dataApiConfig(environment: Readonly<Record<string, string | undefined>> = process.env): DataApiConfig | undefined {
+  const result = readDataApiConfig(environment);
+  return result === 'insecure-http' ? undefined : result;
+}
+
+export function readDataApiConfig(environment: Readonly<Record<string, string | undefined>> = process.env): DataApiConfig | 'insecure-http' | undefined {
   const endpoint = environment.FMWEB_DATA_API_URL ?? '';
   const database = environment.FMWEB_DATA_DATABASE ?? '';
   const username = environment.FMWEB_DATA_USERNAME ?? '';
@@ -39,10 +45,10 @@ export function dataApiConfig(environment: Readonly<Record<string, string | unde
     if (url.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
       && environment.FMWEB_ALLOW_INSECURE_DATA_API !== '1') {
       if (!reportedInsecureEndpoint) {
-        console.error('FileMaker Data API connection refused. Set FMWEB_DATA_API_URL to an HTTPS URL, or set FMWEB_ALLOW_INSECURE_DATA_API=1 to allow plain HTTP.');
+        console.error(INSECURE_DATA_API);
         reportedInsecureEndpoint = true;
       }
-      return undefined;
+      return 'insecure-http';
     }
   } catch {
     return undefined;

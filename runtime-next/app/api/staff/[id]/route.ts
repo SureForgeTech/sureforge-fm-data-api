@@ -1,7 +1,7 @@
 // fmweb-managed: runtime template v25. Preview session security; keep this file identical to the shipped template.
 import type { NextRequest } from 'next/server';
 import { previewIntakes } from '../../../../lib/intake-registry';
-import { deployConfigIncomplete, deployMode, previewHostAllowed, previewSessionAllowed, sameOrigin } from '../../../../lib/preview-security';
+import { deployConfigError, deployMode, previewHostAllowed, previewSessionAllowed, sameOrigin } from '../../../../lib/preview-security';
 import {
   clearStaffSessionCookie,
   issueStaffSession,
@@ -44,10 +44,8 @@ function gate(request: NextRequest, post: boolean): Response | undefined {
 }
 
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }): Promise<Response> {
-  if (deployConfigIncomplete()) {
-    // A half-configured deployment must fail loudly: inventing data would be a lie.
-    return reply({ error: 'The deployment account is incomplete. Set every FMWEB_DATA_ name on the host.' }, 503);
-  }
+  const configError = deployConfigError();
+  if (configError) return reply({ error: configError }, 503);
   const refused = gate(request, true);
   if (refused) return refused;
   const { id } = await context.params;
@@ -152,9 +150,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
 }
 
 export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }): Promise<Response> {
-  if (deployConfigIncomplete()) {
-    return reply({ error: 'The deployment account is incomplete. Set every FMWEB_DATA_ name on the host.' }, 503);
-  }
+  const configError = deployConfigError();
+  if (configError) return reply({ error: configError }, 503);
   const refused = gate(request, false);
   if (refused) return refused;
   const { id } = await context.params;

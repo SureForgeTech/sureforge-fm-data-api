@@ -306,4 +306,17 @@ describe('the deployment handoff', () => {
       await expect(createDeployIntakeAdapter(config, 'L', fetchFn).createRecord({})).resolves.toEqual({ status: 'uncertain' });
     }
   });
+
+  it.each(['-1', -1, undefined, 'invalid'])('keeps a submission with code %s uncertain without writing again', async (code) => {
+    const seen: Array<{ url: string }> = [];
+    const fetchFn = stubFetch(500, { messages: [{ code }] }, seen);
+    const form = new IntakeSubmissionService(eventRegistrationExample().definition,
+      createDeployIntakeAdapter(config, ' Registrations ', fetchFn));
+    const id = randomUUID();
+    const values = { name: 'Ada', email: 'ada@example.test', session: 'Morning' };
+
+    expect(await form.submit(id, values)).toEqual({ status: 'uncertain' });
+    expect(await form.submit(id, values)).toEqual({ status: 'uncertain' });
+    expect(seen.filter(({ url }) => url.endsWith('/records'))).toHaveLength(1);
+  });
 });

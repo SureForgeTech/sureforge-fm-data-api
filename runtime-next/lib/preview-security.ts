@@ -3,7 +3,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { open } from 'node:fs/promises';
 import type { NextRequest } from 'next/server';
-import { dataApiConfig } from './filemaker-data-api';
+import { dataApiConfig, INSECURE_DATA_API, readDataApiConfig } from './filemaker-data-api';
 
 export const SESSION_COOKIE = 'fmweb_preview';
 const digest = (value: string) => createHash('sha256').update(value).digest();
@@ -23,9 +23,21 @@ export function deployMode(): boolean {
 
 /** True when the server-side account is named but incomplete: a deployment half-configured. */
 export function deployConfigIncomplete(): boolean {
+  return deployConfigError() !== undefined;
+}
+
+export const PORTAL_UNAVAILABLE = 'This portal is temporarily unavailable. Try again later.';
+
+/** Safe deployment diagnostics for the staff API and the server log. */
+export function deployConfigError(): string | undefined {
+  if (process.env.FMWEB_PREVIEW_SESSION) return undefined;
   const named = ['FMWEB_DATA_API_URL', 'FMWEB_DATA_DATABASE', 'FMWEB_DATA_USERNAME', 'FMWEB_DATA_PASSWORD']
     .some((name) => Boolean(process.env[name]));
-  return !process.env.FMWEB_PREVIEW_SESSION && named && dataApiConfig(process.env) === undefined;
+  if (!named) return undefined;
+  const config = readDataApiConfig();
+  if (config === 'insecure-http') return INSECURE_DATA_API;
+  if (!config) return 'The deployment account is incomplete. Check the FileMaker Data API settings on the host.';
+  return undefined;
 }
 
 /** A post must come from the page it serves, over whatever scheme the deployment uses. */

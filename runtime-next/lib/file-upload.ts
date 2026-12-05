@@ -26,8 +26,8 @@ const STAGED_SECONDS = 600;
 /** The largest body this surface will read at all, whatever the form allows. */
 export const UPLOAD_BODY_CAP = 10 * 1024 * 1024;
 /** Extensions that are never a document, whatever a name or a type claims. */
-const EXECUTABLE = ['.php', '.phtml', '.exe', '.dll', '.sh', '.bash', '.js', '.mjs', '.bat', '.cmd', '.com', '.scr', '.jar', '.msi', '.ps1',
-  '.html', '.htm', '.svg', '.hta', '.vbs'];
+const EXECUTABLE = ['.php', '.phtml', '.exe', '.dll', '.sh', '.bash', '.js', '.mjs', '.bat', '.cmd', '.com', '.scr', '.jar', '.msi', '.ps1', '.hta', '.vbs'];
+const ACTIVE_CONTENT = ['.html', '.htm', '.svg'];
 
 /** The names a type family carries: a file admitted by type alone must look the part. */
 function familyOf(declared: string): string[] | undefined {
@@ -71,10 +71,10 @@ export function stageUpload(definition: IntakeDefinition, fieldId: unknown, file
   const declared = typeof file.type === 'string' ? file.type.toLowerCase() : '';
   if (EXECUTABLE.includes(extension)) return { status: 'refused', reason: 'wrong-type' };
   const allowed = (field.accept ?? []).map((token) => token.toLowerCase());
+  const extensionFits = allowed.includes(extension);
+  if (ACTIVE_CONTENT.includes(extension) && !extensionFits) return { status: 'refused', reason: 'wrong-type' };
   if (allowed.length) {
-    const extensionTokens = allowed.filter((token) => token.startsWith('.'));
     const typeTokens = allowed.filter((token) => !token.startsWith('.'));
-    const extensionFits = extensionTokens.includes(extension);
     const typeFits = typeTokens.some((token) => declared === token
       || (token.endsWith('/*') && declared.startsWith(token.slice(0, -1))));
     if (!extensionFits && !typeFits) return { status: 'refused', reason: 'wrong-type' };

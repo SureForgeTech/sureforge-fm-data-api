@@ -140,18 +140,31 @@ describe('FM Web runtime template', () => {
     const gen = generator();
     await gen.generateRuntimeAppTemplate();
     const root = gen.getGeneratedRuntimeRoot();
-    const protectedFiles = ['package-lock.json', '.env.production', 'custom/package-lock.json', 'custom/.env.local',
+    const lockfiles = ['package-lock.json', 'yarn.lock', 'pnpm-lock.yaml', 'npm-shrinkwrap.json', 'bun.lockb'];
+    const protectedFiles = [...lockfiles, ...lockfiles.map((name) => `custom/${name}`), '.env.production', 'custom/.env.local',
       'custom/.next/keep', 'custom/node_modules/keep'];
     for (const name of protectedFiles) {
       await mkdir(path.dirname(path.join(root, name)), { recursive: true });
       await writeFile(path.join(root, name), 'preserve this');
     }
-    await writeFile(path.join(root, 'custom', 'unprotected.ts'), 'review this');
+    await mkdir(path.join(root, 'unexpected', 'nested'), { recursive: true });
+    // A literal backslash is part of a filename on POSIX.
+    if (path.sep === '/') await writeFile(path.join(root, 'custom', 'archive\\readme.txt'), 'review this');
+    await Promise.all(Array.from({ length: 40 }, async (_, index) => {
+      await writeFile(path.join(root, 'custom', `unprotected-${index}.ts`), 'review this');
+      await writeFile(path.join(root, 'unexpected', 'nested', `unprotected-${index}.ts`), 'review this');
+    }));
     const files = await gen.inspectPreviewFiles({ forRegeneration: true });
-    expect(files).toEqual(['custom/unprotected.ts']);
+    expect(files).toEqual(['custom', 'unexpected']);
     await gen.removePreviewFiles(files);
+    expect((await readdir(path.join(root, 'custom'))).sort()).toEqual(
+      [...lockfiles, '.env.local', '.next', 'node_modules'].sort()
+    );
+    await expect(lstat(path.join(root, 'unexpected'))).rejects.toMatchObject({ code: 'ENOENT' });
     for (const name of protectedFiles) expect(await readFile(path.join(root, name), 'utf8')).toBe('preserve this');
-    await expect(gen.removePreviewFiles(['package-lock.json'])).rejects.toThrow('Cannot remove lockfiles or environment files');
+    for (const name of lockfiles) {
+      await expect(gen.removePreviewFiles([name])).rejects.toThrow('Cannot remove lockfiles or environment files');
+    }
     await expect(gen.removePreviewFiles(['custom/.env.local'])).rejects.toThrow('Cannot remove lockfiles or environment files');
   });
 

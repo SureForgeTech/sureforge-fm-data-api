@@ -6,6 +6,11 @@ import { NextRequest } from 'next/server';
 import { proxy } from '../proxy';
 import { previewHostAllowed, previewSessionAllowed, sameOrigin } from './preview-security';
 import { POST } from '../app/api/bridge/[route]/route';
+import { POST as submit } from '../app/api/intake/[id]/route';
+import { POST as upload } from '../app/api/intake/[id]/upload/route';
+import { GET as list } from '../app/api/portal/[id]/route';
+import { GET as detail } from '../app/api/portal/[id]/record/[recordId]/route';
+import { GET as staffExport, POST as staffAction } from '../app/api/staff/[id]/route';
 
 let dir: string;
 const secret = 'test-private-bridge-canary';
@@ -141,5 +146,41 @@ describe('A8 private preview', () => {
     vi.stubEnv('FMWEB_LAUNCH_CODE', launch);
     vi.stubEnv('FMWEB_LAUNCH_EXPIRES', String(Date.now() + 120000));
     vi.stubEnv('FMWEB_LAUNCH_STATE', path.join(dir, 'used'));
+  });
+
+  it('keeps an HTTP configuration refusal generic for visitors and actionable for staff operators', async () => {
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', undefined);
+    vi.stubEnv('FMWEB_ALLOW_INSECURE_DATA_API', undefined);
+    vi.stubEnv('FMWEB_DATA_API_URL', 'http://fm.example.invalid/server-only-path');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'test-value');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const visitorError = 'This portal is temporarily unavailable. Try again later.';
+      const operatorError = 'FileMaker Data API connection refused because FMWEB_DATA_API_URL uses plain HTTP. Use HTTPS, or set FMWEB_ALLOW_INSECURE_DATA_API=1 for a private network.';
+      const context = { params: Promise.resolve({ id: 'event-registration', recordId: 'r1' }) };
+      const endpoints = [
+        ['POST', '/api/intake/event-registration', submit, visitorError],
+        ['POST', '/api/intake/event-registration/upload', upload, visitorError],
+        ['GET', '/api/portal/event-registration', list, visitorError],
+        ['GET', '/api/portal/event-registration/record/r1', detail, visitorError],
+        ['GET', '/api/staff/event-registration', staffExport, operatorError],
+        ['POST', '/api/staff/event-registration', staffAction, operatorError]
+      ] as const;
+      for (const [method, url, handler, error] of endpoints) {
+        const request = new NextRequest(`https://portal.example.invalid${url}`, { method });
+        for (const response of [await proxy(request), await handler(request, context)]) {
+          expect(response.status).toBe(503);
+          expect(await response.json()).toEqual({ error });
+        }
+      }
+      const page = await proxy(new NextRequest('https://portal.example.invalid/intake/event-registration'));
+      expect(page.status).toBe(503);
+      expect(await page.text()).toBe(visitorError);
+      expect(log).toHaveBeenCalledExactlyOnceWith(operatorError);
+    } finally {
+      log.mockRestore();
+    }
   });
 });

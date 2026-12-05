@@ -185,6 +185,37 @@ describe('live FileMaker registration browser behavior', () => {
   });
 });
 
+describe('published intake forms', () => {
+  function mountPublished(id = 'contact') {
+    const example = eventRegistrationExample();
+    const definition = { ...example.definition, id, successMessage: 'Thank you. We received your details.' };
+    act(() => root.render(React.createElement(IntakeForm, { ...example, definition, mode: 'filemaker', published: true })));
+  }
+
+  it.each([['contact', 'Submit another'], ['event-registration', 'Register another attendee']])(
+    'shows the saved confirmation and follow-up button for %s', async (id, label) => {
+      vi.mocked(fetch).mockResolvedValueOnce(Response.json({ status: 'accepted', receipt: 'fm-42' }, { status: 201 }));
+      mountPublished(id);
+      expect(host.textContent).not.toContain('Live FileMaker submission');
+      fill();
+      await submit();
+      expect(host.querySelector('[role="status"]')?.textContent).toContain('Thank you. We received your details. Reference: fm-42');
+      click(label);
+      expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(false);
+    }
+  );
+
+  it('tells visitors who to contact when a submission may already be saved', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ status: 'uncertain' }, { status: 409 }));
+    mountPublished();
+    fill();
+    await submit();
+    expect(host.querySelector('[role="status"]')?.textContent).toContain('Contact the organisation before submitting again.');
+    expect(host.querySelector('[role="status"]')?.textContent).not.toContain('FileMaker');
+    expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
+  });
+});
+
 describe('conditional questions', () => {
   function mountWithRule() {
     const example = eventRegistrationExample();

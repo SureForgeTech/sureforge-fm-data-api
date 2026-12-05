@@ -318,7 +318,7 @@ export function registerFmWebProjectCommands(
           const listing = files.map((file) => displayText(file, Infinity)).join('\n');
           if (listing.length > 12000) throw new Error('Too many runtime files to show safely. Regenerate fewer files at a time.');
           const choice = await vscode.window.showWarningMessage(
-            `Regenerate the runtime from the shipped template? This deletes exactly the files and folders listed below.\n\n${listing}`,
+            `Regenerate the runtime from the shipped template? This removes the listed files and folder contents, keeping lockfiles, environment files, dependencies and build output.\n\n${listing}`,
             { modal: true }, 'Regenerate from template'
           );
           if (choice !== 'Regenerate from template') return false;

@@ -77,6 +77,22 @@ describe('a file the form accepts', () => {
     }
   );
 
+  it('allows explicitly listed active-content extensions while keeping the executable block', () => {
+    const svg = file({ name: 'picture.SVG', type: 'image/svg+xml' });
+    const html = file({ name: 'page.html', type: 'text/html' });
+    const directory = {
+      ...definition,
+      fields: definition.fields.map((field) => field.id === 'cv' ? { ...field, accept: ['.svg', '.html', '.exe', '.vbs'] } : field)
+    };
+
+    expect(stageUpload(definition, 'cv', svg)).toEqual({ status: 'refused', reason: 'wrong-type' });
+    expect(stageUpload(directory, 'cv', svg)).toMatchObject({ status: 'ok' });
+    expect(stageUpload(directory, 'cv', html)).toMatchObject({ status: 'ok' });
+    for (const name of ['program.exe', 'script.vbs']) {
+      expect(stageUpload(directory, 'cv', file({ name }))).toEqual({ status: 'refused', reason: 'wrong-type' });
+    }
+  });
+
   it('is staged once for one field and never served from here', () => {
     // The token is what the submission carries; the bytes leave only through the write path.
     const outcome = stageUpload(definition, 'cv', file());

@@ -63,7 +63,7 @@ describe('the deployment data api adapter', () => {
       };
       expect(dataApiConfig(environment)).toBeUndefined();
       expect(dataApiConfig({ ...environment, FMWEB_ALLOW_INSECURE_DATA_API: 'true' })).toBeUndefined();
-      expect(log).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Set FMWEB_DATA_API_URL to an HTTPS URL'));
+      expect(log).toHaveBeenCalledExactlyOnceWith('FileMaker Data API connection refused because FMWEB_DATA_API_URL uses plain HTTP. Use HTTPS, or set FMWEB_ALLOW_INSECURE_DATA_API=1 for a private network.');
       expect(JSON.stringify(log.mock.calls)).not.toMatch(/private-path|test-password-canary/);
       expect(dataApiConfig({ ...environment, FMWEB_ALLOW_INSECURE_DATA_API: '1' })?.endpoint).toBe(environment.FMWEB_DATA_API_URL);
       for (const host of ['localhost', '127.0.0.1', '[::1]']) {
