@@ -1,12 +1,13 @@
-# Step 2 — Connect
+# Connect
 
 ![The FileMaker sidebar after connecting: a layout, its fields and the Layout Inspector](../marketplace/explorer.png)
 
 Right after you save a profile, the wizard offers a **Connect Now** action —
-click it to open a session immediately. You can also connect later: use the
-**Connect** button in the welcome view, run **FileMaker: Connect** from the
-Command Palette (`Ctrl/Cmd+Shift+P`), or right-click the profile in the
-FileMaker sidebar and choose **Connect**.
+click it to open a session immediately. To connect later, right-click a saved
+profile in **Connections** and choose **Connect**, use **Connect** in the
+**Layout Inspector** welcome view, or run **FileMaker: Connect** from the
+Command Palette (`Ctrl/Cmd+Shift+P`). If you have no profiles, choose
+**Add Connection Profile** in the **Connections** welcome view.
 
 What you'll see:
 
@@ -29,4 +30,4 @@ Under the hood the extension is:
 > and **Details…**. The Details document is redacted but includes the
 > retry chain and the failing endpoint — useful for filing bug reports.
 
-For a plain-words connection report without signing in, run **FileMaker: Diagnose Connection**. Once connected, **FileMaker: Test My Server** can run a separate read-only check; its optional scratch-record and script tests ask separately.
+To check a connection without signing in, right-click a profile and choose **Diagnose Connection**, or run **FileMaker: Diagnose Connection** from the Command Palette. To end a session, right-click the connected profile and choose **Disconnect**. Once connected, **FileMaker: Test My Server** can run a separate read-only check; its optional scratch-record and script tests ask separately.

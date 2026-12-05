@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { ProfileStore } from '../../src/services/profileStore';
 import type { ConnectionProfile, SavedQuery } from '../../src/types/fm';
@@ -20,6 +20,14 @@ function createProfile(id: string): ConnectionProfile {
 }
 
 describe('ProfileStore', () => {
+  it('logs a missing profile ID for troubleshooting', async () => {
+    const debug = vi.fn();
+    const store = new ProfileStore(new InMemoryMemento() as never, new InMemoryMemento() as never, undefined, { debug });
+
+    expect(await store.getProfile('removed-profile')).toBeUndefined();
+    expect(debug).toHaveBeenCalledWith('Connection profile not found.', { profileId: 'removed-profile' });
+  });
+
   it('performs CRUD for profiles and active profile', async () => {
     const globalState = new InMemoryMemento();
     const workspaceState = new InMemoryMemento();

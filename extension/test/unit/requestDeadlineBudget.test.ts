@@ -43,7 +43,7 @@ describe.each([['envelope', requestWithAuth], ['raw', requestWithAuthRaw]] as co
     const { client, ensure, http } = setup();
     ensure.mockImplementationOnce(async () => { vi.setSystemTime(600); return 'token'; });
     await send(client, profile, request);
-    expect(ensure).toHaveBeenCalledWith(profile, { timeoutMs: 1000, signal: undefined }, ...(_name === 'envelope' ? [undefined] : []));
+    expect(ensure).toHaveBeenCalledWith(profile, { timeoutMs: 1000, signal: undefined });
     expect(http).toHaveBeenCalledWith(expect.objectContaining({ timeout: 400 }));
   });
 
@@ -86,7 +86,7 @@ describe.each([['envelope', requestWithAuth], ['raw', requestWithAuthRaw]] as co
     renew.mockImplementationOnce(async () => { vi.setSystemTime(Date.now() + 300); });
     await send(client, profile, request);
     expect(renew).toHaveBeenCalledWith(profile, 'token', { signal: undefined, timeoutMs: 700 });
-    expect(ensure).toHaveBeenLastCalledWith(profile, { signal: undefined, timeoutMs: 400 }, ...(_name === 'envelope' ? [undefined] : []));
+    expect(ensure).toHaveBeenLastCalledWith(profile, { signal: undefined, timeoutMs: 400 });
     expect(http.mock.calls.map((call) => call[0].timeout)).toEqual([900, 300]);
   });
 

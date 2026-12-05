@@ -57,6 +57,7 @@ export class FMClient {
    * one would end its request at a deadline it never asked for.
    */
   private readonly inFlightRefresh = new Map<string, { promise: Promise<string>; timeoutMs: number; binding: string; secretId: string }>();
+  private readonly sessionSaves = new Map<string, Promise<void>>();
   private readonly health = new Map<string, SessionHealth>();
   private readonly invalidationListeners = new Set<(profileId: string) => void>();
   private readonly healthListeners = new Set<(profileId: string, health: SessionHealth | undefined) => void>();
@@ -216,7 +217,9 @@ export class FMClient {
         this.secretStore.assertProfileBinding(profileSecretId(profile), binding);
         if (!password) {
           throw new FMClientError(
-            'No password found for profile. Edit the connection profile to set a password.'
+            this.secretStore.isPersistenceDisabled()
+              ? 'Password storage is switched off by filemaker.secrets.fallback. Set it to vscode-only if VS Code can store secrets, or workspace-state if it cannot. Then edit the connection profile and enter the password again.'
+              : 'No password found for profile. Edit the connection profile to set a password.'
           );
         }
 
@@ -250,7 +253,7 @@ export class FMClient {
             );
           }
 
-          await this.secretStore.setSessionToken(profileSecretId(profile), token, binding);
+          await this.saveDirectSession(profile, token, binding);
           this.sessionTracker.markIssued(profile.id, this.now());
           this.invalidateProfileCache(profile.id);
           this.authPauses.delete(profile.id);
@@ -284,6 +287,12 @@ export class FMClient {
   }
 
   public async deleteSession(profile: ConnectionProfile, control?: ClientRequestControl): Promise<void> {
+    const token = await this.secretStore.getSessionToken(profileSecretId(profile));
+    if (!token) {
+      this.setHealth(profile.id, undefined);
+      return;
+    }
+
     await this.withHistory(
       {
         profileId: profile.id,
@@ -291,20 +300,11 @@ export class FMClient {
         endpoint: 'DELETE /sessions/{token}'
       },
       async (trace) => {
-        const token = await this.secretStore.getSessionToken(profileSecretId(profile));
-
-        if (!token) {
-          return;
-        }
-
         try {
           if (isProxyProfile(profile)) {
             await this.proxyClient.deleteSession(profile, control?.signal);
           } else {
-            // Use the existing token directly. Without skipProactiveRefresh, an in-flight
-            // refresh window during disconnect could create a new session, then this DELETE
-            // would target the old token while authenticating with the new one — orphaning
-            // the new server-side session.
+            // Authenticate with the same token the DELETE targets, even if the saved token changes.
             await this.requestWithAuth<Record<string, unknown>>(
               profile,
               {
@@ -315,7 +315,7 @@ export class FMClient {
               },
               false,
               trace,
-              { skipProactiveRefresh: true }
+              token
             );
           }
         } catch (error) {
@@ -430,9 +430,12 @@ export class FMClient {
     control?: ClientRequestControl,
     options?: { maxBytes?: number }
   ): Promise<ContainerDownload> {
-    return downloadContainer(this.context, profile, containerUrl, control, {
-      maxBytes: options?.maxBytes ?? control?.maxResponseBytes
-    });
+    return this.withHistory(
+      { profileId: profile.id, operation: 'downloadContainer', endpoint: 'GET /Streaming_SSL/{file}' },
+      (trace) => downloadContainer(this.context, profile, containerUrl, trace, control, {
+        maxBytes: options?.maxBytes ?? control?.maxResponseBytes
+      })
+    );
   }
 
   /**
@@ -688,24 +691,15 @@ export class FMClient {
 
   private async ensureSessionToken(
     profile: ConnectionProfile,
-    control?: ClientRequestControl,
-    options?: { skipProactiveRefresh?: boolean }
+    control?: ClientRequestControl
   ): Promise<string> {
     const binding = credentialBinding(profile);
     this.secretStore.assertProfileBinding(profileSecretId(profile), binding);
     const existing = await this.secretStore.getSessionToken(profileSecretId(profile));
     this.secretStore.assertProfileBinding(profileSecretId(profile), binding);
 
-    // Allow callers (e.g., deleteSession) to opt out of proactive refresh so they can use
-    // the existing token rather than creating a new session that gets orphaned on the server.
-    const skipProactive = options?.skipProactiveRefresh === true;
-
-    if (existing && (skipProactive || this.proactiveSuspended.has(profile.id) || !this.shouldRefreshSession(profile.id))) {
+    if (existing && (this.proactiveSuspended.has(profile.id) || !this.shouldRefreshSession(profile.id))) {
       return existing;
-    }
-
-    if (!existing && skipProactive) {
-      // Fall through to createSession — there's no token to delete.
     }
 
     // Per-profile mutex to coalesce concurrent refreshes. Without this, parallel requests
@@ -746,10 +740,6 @@ export class FMClient {
       // that asked for longer.
       timeoutMs: control?.timeoutMs
     })
-      .then((token) => {
-        if (existing && existing !== token) void this.retireSession(profile, existing);
-        return token;
-      })
       .catch((error) => {
         if (!existing) {
           throw error;
@@ -783,6 +773,24 @@ export class FMClient {
       effectiveTimeout(control?.timeoutMs, this.timeoutMs),
       this.timeoutAdvice(control)
     );
+  }
+
+  private async saveDirectSession(profile: ConnectionProfile, token: string, binding: string): Promise<void> {
+    const secretId = profileSecretId(profile);
+    // Overlapping sign-ins must each retire the token they actually replace.
+    const previousSave = this.sessionSaves.get(secretId);
+    const save = (async () => {
+      await previousSave?.catch(() => {});
+      const previousToken = await this.secretStore.getSessionToken(secretId).catch(() => undefined);
+      await this.secretStore.setSessionToken(secretId, token, binding);
+      if (previousToken && previousToken !== token) void this.retireSession(profile, previousToken);
+    })();
+    this.sessionSaves.set(secretId, save);
+    try {
+      await save;
+    } finally {
+      if (this.sessionSaves.get(secretId) === save) this.sessionSaves.delete(secretId);
+    }
   }
 
   private async retireSession(profile: ConnectionProfile, token: string): Promise<void> {
@@ -874,9 +882,9 @@ export class FMClient {
     request: RequestOptions,
     retryOn401 = true,
     trace?: RequestTrace,
-    authOptions?: { skipProactiveRefresh?: boolean }
+    existingToken?: string
   ): Promise<DataApiEnvelope<TResponse>> {
-    return requestWithAuth(this.context, profile, request, retryOn401, trace, authOptions);
+    return requestWithAuth(this.context, profile, request, retryOn401, trace, existingToken);
   }
 
   private async requestWithAuthRaw<TResponse extends Record<string, unknown>>(

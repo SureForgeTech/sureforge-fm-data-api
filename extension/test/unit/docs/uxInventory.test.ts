@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
 import { intakeStarters } from '@fmweb/shared';
@@ -12,12 +12,40 @@ const manifest = JSON.parse(readFileSync(path.join(root, 'extension/package.json
     commands: Array<{ command: string; title: string; category: string }>;
     menus: { commandPalette: Array<{ command: string; when?: string }> };
     configuration: Array<{ properties: Record<string, unknown> }>;
-    keybindings: Array<{ command: string; key: string }>;
+    keybindings: Array<{ command: string; key: string; mac?: string }>;
     walkthroughs: Array<{ steps: Array<{ description: string }> }>;
   };
 };
 const inventory = readFileSync(path.join(root, 'docs/UX_INVENTORY.md'), 'utf8');
 const readme = readFileSync(path.join(root, 'extension/README.md'), 'utf8');
+
+const walkthroughFolder = path.join(root, 'extension/docs/walkthroughs');
+const walkthrough = (name: string) => readFileSync(path.join(walkthroughFolder, name), 'utf8');
+
+it('points readers to the advanced commands and the shipped query shortcut', () => {
+  const powerUserSetting = 'filemaker.advanced.powerUserMode';
+  expect(manifest.contributes.configuration.some(({ properties }) => powerUserSetting in properties)).toBe(true);
+  for (const guide of [readme, walkthrough('generate-types.md'), walkthrough('query-builder.md')]) {
+    expect(guide).toMatch(/Advanced Tools.*FileMaker: Start Here/);
+    expect(guide).toContain(powerUserSetting);
+  }
+  const query = manifest.contributes.keybindings.find(({ command }) => command === 'filemakerDataApiTools.openQueryBuilder');
+  expect(query).toMatchObject({ key: 'ctrl+alt+q', mac: 'cmd+alt+q' });
+  expect(walkthrough('query-builder.md')).toMatch(/Ctrl\+Alt\+Q[\s\S]*Cmd\+Option\+Q/);
+});
+
+it('describes the connection actions and uses step headings without numbers', () => {
+  const connect = walkthrough('test-connect.md');
+  expect(connect).toMatch(/Connect.*\n.*Layout Inspector.*welcome view/);
+  expect(connect).toMatch(/Add Connection Profile.*Connections.*welcome view/);
+  expect(connect).toContain('choose **Disconnect**');
+  for (const file of readdirSync(walkthroughFolder).filter((name) => name.endsWith('.md'))) {
+    expect(walkthrough(file)).not.toMatch(/^# Step \d+/);
+  }
+  expect(manifest.contributes.walkthroughs.flatMap((entry) => entry.steps).some((step) =>
+    step.description.startsWith('Sign in to your server. Brief network failures are retried for you, and the sign-in is kept fresh while you work.')
+  )).toBe(true);
+});
 
 const palette = new Map(
   manifest.contributes.menus.commandPalette.map((entry) => [entry.command, entry.when ?? 'true'])

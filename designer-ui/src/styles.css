@@ -56,6 +56,11 @@ body,
   color: var(--vscode-editorWidget-foreground, var(--vscode-foreground, #555555));
 }
 
+.save-error {
+  color: var(--vscode-errorForeground, #a1260d);
+  overflow-wrap: anywhere;
+}
+
 .action-row {
   display: flex;
   flex-wrap: wrap;

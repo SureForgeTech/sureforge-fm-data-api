@@ -66,9 +66,10 @@ export async function clearCertificateForChangedAddress(ctx: WizardContext, data
   }
 }
 
-export async function sendCertificateState(ctx: WizardContext): Promise<void> {
+export async function sendCertificateState(ctx: WizardContext, requestId?: string | number): Promise<void> {
   await ctx.panel.webview.postMessage({
     type: 'certificateState',
+    ...(requestId === undefined ? {} : { requestId }),
     payload: {
       pin: ctx.certState.pin,
       legacy: ctx.certState.legacy

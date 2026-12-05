@@ -59,7 +59,7 @@ entry is always visible. Counting the manifest's clauses gives:
 | One connection, power-user mode and saved schema snapshots | 66 |
 
 The rows differ in one context key each: a saved connection (`filemaker.hasProfiles`), the
-power-user setting (`filemaker.powerUserMode`) and a saved schema snapshot
+power-user context key (`filemaker.powerUserMode`) and a saved schema snapshot
 (`filemaker.hasSchemaSnapshots`). The other keys the manifest uses — `filemaker.enterpriseMode`,
 `filemaker.ai.active`, `filemaker.fmWebProjectInitialized` and `filemaker.fmWebPreviewAvailable` —
 are counted as off in every row, because none of them is part of a first run. The rows also assume

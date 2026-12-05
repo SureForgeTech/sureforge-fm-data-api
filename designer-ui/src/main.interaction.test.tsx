@@ -83,6 +83,88 @@ function findHitboxByObjectName(name: string): HTMLDivElement {
 }
 
 describe('designer canvas interactions', () => {
+  it('lets the inspector name be cleared while typing and commits on Enter or blur', async () => {
+    render(<App />);
+    initializeDesigner(buildLayout([
+      rectangleObject({ id: 'rect-1', name: 'A', x: 40, y: 40, width: 100, height: 40, zIndex: 0 })
+    ]));
+    fireEvent.click(await screen.findByRole('button', { name: 'A' }));
+    const input = screen.getByRole<HTMLInputElement>('textbox', { name: 'Object Name' });
+    fireEvent.change(input, { target: { value: '' } });
+    expect(input.value).toBe('');
+    fireEvent.blur(input);
+    expect(input.value).toBe('A');
+
+    fireEvent.change(input, { target: { value: '' } });
+    fireEvent.change(input, { target: { value: 'B' } });
+    expect(screen.getByRole('button', { name: 'A' })).toBeTruthy();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(screen.getByRole('button', { name: 'B' })).toBeTruthy();
+
+    fireEvent.change(input, { target: { value: ' New name ' } });
+    fireEvent.blur(input);
+    expect(input.value).toBe(' New name ');
+    expect(findHitboxByObjectName('New name').querySelector('.object-name')?.textContent).toBe(' New name ');
+  });
+
+  it.each(['object list', 'another canvas object', 'empty canvas'])('commits the name draft when selection changes through %s', async (target) => {
+    const { container } = render(<App />);
+    initializeDesigner(buildLayout([
+      rectangleObject({ id: 'rect-1', name: 'A', x: 40, y: 40, width: 100, height: 40, zIndex: 0 }),
+      rectangleObject({ id: 'rect-2', name: 'B', x: 180, y: 40, width: 100, height: 40, zIndex: 1 })
+    ]));
+    fireEvent.click(await screen.findByRole('button', { name: 'A' }));
+    const input = screen.getByRole<HTMLInputElement>('textbox', { name: 'Object Name' });
+    fireEvent.change(input, { target: { value: ' New name ' } });
+
+    if (target === 'object list') {
+      fireEvent.click(screen.getByRole('button', { name: 'B' }));
+    } else if (target === 'another canvas object') {
+      fireEvent.mouseDown(findHitboxByObjectName('B'), { button: 0, clientX: 180, clientY: 40 });
+      fireEvent.mouseMove(window, { clientX: 224, clientY: 40 });
+      fireEvent.mouseUp(window);
+      expect(findHitboxByObjectName('B').style.left).toBe('224px');
+    } else {
+      fireEvent.mouseDown(container.querySelector('.canvas-scroll')!, { button: 0, clientX: 320, clientY: 100 });
+      fireEvent.mouseUp(window);
+      expect(screen.queryByRole('textbox', { name: 'Object Name' })).toBeNull();
+    }
+
+    expect(findHitboxByObjectName('New name').querySelector('.object-name')?.textContent).toBe(' New name ');
+    expect(screen.getByRole('button', { name: 'B' })).toBeTruthy();
+  });
+
+  it('places tools dropped before the canvas origin at zero on both axes', async () => {
+    const { container } = render(<App />);
+    initializeDesigner(buildLayout([]));
+    await screen.findByText('Interaction Test Layout');
+    const canvas = container.querySelector('.canvas-scroll')!;
+    const event = new MouseEvent('drop', { bubbles: true, cancelable: true, clientX: -32, clientY: -16 });
+    Object.defineProperty(event, 'dataTransfer', { value: { getData: () => '{"type":"rectangle"}' } });
+    fireEvent(canvas, event);
+
+    const hitbox = findHitboxByObjectName('rectangle-1');
+    expect(hitbox.style.left).toBe('0px');
+    expect(hitbox.style.top).toBe('0px');
+  });
+
+  it('shows a save failure by the layout name until a save succeeds', async () => {
+    render(<App />);
+    initializeDesigner(buildLayout([]));
+    await screen.findByText('Interaction Test Layout');
+    const saveResult = (ok: boolean, message: string) => window.dispatchEvent(new MessageEvent('message', {
+      origin: window.location.origin, data: { type: 'saveResult', payload: { ok, message } }
+    }));
+    saveResult(false, 'Could not write the layout file.');
+    expect((await screen.findByRole('alert')).textContent).toBe('Not saved: Could not write the layout file.');
+    fireEvent.click(screen.getByRole('button', { name: 'Arrange standard form' }));
+    expect(screen.getByRole('alert')).toBeDefined();
+    saveResult(false, '');
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Not saved: Try saving the layout again.'));
+    saveResult(true, 'Layout saved.');
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
   it('supports drag with undo/redo via toolbar buttons', async () => {
     render(<App />);
 

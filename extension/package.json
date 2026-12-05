@@ -159,7 +159,7 @@
           {
             "id": "connect",
             "title": "Connect and verify",
-            "description": "Open a session against the Data API. Transient failures retry with exponential backoff and the token refreshes proactively before expiry.\n[Connect](command:filemakerDataApiTools.connect)",
+            "description": "Sign in to your server. Brief network failures are retried for you, and the sign-in is kept fresh while you work.\n[Connect](command:filemakerDataApiTools.connect)",
             "media": {
               "markdown": "docs/walkthroughs/test-connect.md"
             },
@@ -656,6 +656,21 @@
           "command": "filemakerDataApiTools.disconnect",
           "when": "view == filemakerExplorer && viewItem == fmProfileConnected",
           "group": "inline@2"
+        },
+        {
+          "command": "filemakerDataApiTools.connect",
+          "when": "view == filemakerExplorer && viewItem == fmProfile",
+          "group": "0_connection@1"
+        },
+        {
+          "command": "filemakerDataApiTools.disconnect",
+          "when": "view == filemakerExplorer && viewItem == fmProfileConnected",
+          "group": "0_connection@1"
+        },
+        {
+          "command": "filemakerDataApiTools.diagnoseConnection",
+          "when": "view == filemakerExplorer && viewItem =~ /^fmProfile/",
+          "group": "0_connection@2"
         },
         {
           "command": "filemakerDataApiTools.editConnectionProfile",
@@ -2178,7 +2193,7 @@
     "notices:check": "node ./scripts/generate-third-party-notices.mjs --check",
     "build": "npm run build:designer-ui && npm run clean && npm run bundle:extension && npm run bundle:schema-diff-worker && npm run bundle:ai-mcp-shim && npm run copy:webviews && npm run copy:fmweb-template",
     "watch": "tsc -w -p .",
-    "lint": "eslint \"src/**/*.ts\" \"src/webviews/*/ui/*.js\" \"test/**/*.ts\" \"test/mock-server/**/*.mjs\" \"e2e-ui/**/*.mjs\" --max-warnings=0",
+    "lint": "eslint \"src/**/*.ts\" \"src/webviews/*/ui/*.js\" \"test/**/*.ts\" \"test/mock-server/**/*.mjs\" \"test/real-server/**/*.mjs\" \"e2e-ui/**/*.mjs\" --max-warnings=0",
     "format": "prettier --write \"**/*.{ts,js,json,md,css,html}\"",
     "format:check": "prettier --check \"**/*.{ts,js,json,md,css,html}\"",
     "docs:api": "typedoc --options typedoc.json",
@@ -2188,6 +2203,7 @@
     "mock:manifest": "node test/mock-server/lib/manifest.mjs",
     "test:e2e-ui": "node e2e-ui/run.mjs",
     "mock:check": "esbuild test/mock-server/client-check.mjs --bundle --platform=node --format=cjs --alias:vscode=./test/mock-server/vscode-stub.mjs --outfile=.mock-check/client-check.cjs --log-level=warning && node .mock-check/client-check.cjs",
+    "real:check": "esbuild test/real-server/real-check.mjs --bundle --platform=node --format=cjs --alias:vscode=./test/mock-server/vscode-stub.mjs --outfile=.mock-check/real-check.cjs --log-level=warning && node .mock-check/real-check.cjs",
     "vscode:prepublish": "npm run build",
     "typecheck": "tsc -p tsconfig.vitest.json --noEmit && tsc -p tsconfig.query-builder-ui.json --noEmit",
     "package:vsix": "node ./scripts/package-vsix.mjs",

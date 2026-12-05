@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 
 import {
   ConnectionStatusBar,
+  showConnectionQuickPick,
   computeConnectionStatus
 } from '../../../src/views/connectionStatusBar';
 import type { ConnectionProfile } from '../../../src/types/fm';
@@ -200,4 +201,12 @@ describe('ConnectionStatusBar version wiring', () => {
     expect(item.tooltip).toBe('Connected to Prod (Sales). Click for actions.\nFileMaker Data API Tools v3.2.1');
     bar.dispose();
   });
+});
+
+it('labels the Connections action in the connection status menu', async () => {
+  await showConnectionQuickPick({ getActiveProfileId: () => undefined, listProfiles: async () => [] } as never);
+  expect(vscode.window.showQuickPick).toHaveBeenCalledWith(
+    expect.arrayContaining([expect.objectContaining({ label: '$(list-tree) Show Connections' })]),
+    expect.anything()
+  );
 });

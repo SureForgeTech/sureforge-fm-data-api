@@ -292,8 +292,8 @@ export function computeResizeInteraction(args: ResizeInteractionArgs): { layout:
     candidate.id === id
       ? {
           ...candidate,
-          x: guideResult.rect.x,
-          y: guideResult.rect.y,
+          x: Math.max(0, Math.round(guideResult.rect.x)),
+          y: Math.max(0, Math.round(guideResult.rect.y)),
           width: guideResult.rect.width,
           height: guideResult.rect.height
         }

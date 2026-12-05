@@ -153,6 +153,10 @@ describe('layout migrations', () => {
     })).toThrow(`Layout schema version ${CURRENT_LAYOUT_SCHEMA_VERSION + 1} is newer than supported version ${CURRENT_LAYOUT_SCHEMA_VERSION}.`);
   });
 
+  it.each([null, '1', -1, 1.5])('rejects a damaged schema version of %j', (schemaVersion) => {
+    expect(() => migrateLayoutDefinition({ ...createBlankLayout('Current'), schemaVersion })).toThrow('invalid schema version');
+  });
+
   it('creates schema-valid UUIDs when native randomUUID is unavailable', () => {
     vi.stubGlobal('crypto', undefined);
     vi.spyOn(Math, 'random').mockReturnValue(0);

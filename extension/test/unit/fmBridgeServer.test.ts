@@ -85,6 +85,7 @@ describe('FmBridgeServer', () => {
     expect(prompt[0]).toContain('" Script "');
     expect(prompt[0]).toContain('" Layout "');
     expect(prompt[0]).toContain('Parameter (10 UTF-16 code units): " \\n\\"Run\\"\\t\\u202e "');
+    expect(prompt[0]).toContain('Record id: (not supplied)');
     expect(prompt[0]).toContain('Connection: "Local Profile" ("example.com")');
     expect(prompt[0]).toContain('came from a layout file');
     expect(prompt.slice(1)).toEqual([{ modal: true }, 'Run script']);
@@ -218,9 +219,23 @@ describe('FmBridgeServer', () => {
       payload: { layout: ' . ', scriptName: ' .. ', recordId: ' 00123 ' }
     });
     expect(result.status).toBe(200);
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+      expect.stringContaining('Record id: "00123"'), { modal: true }, 'Run script'
+    );
     expect(client.runScript).toHaveBeenCalledWith(profile, {
       layout: ' . ', scriptName: ' .. ', scriptParam: undefined, recordId: '00123'
     }, { signal: expect.any(AbortSignal) });
+  });
+
+  it('escapes format characters in the script record ID shown for approval', async () => {
+    const client = createFmClientStub();
+    const server = new FmBridgeServer(createProfileStoreStub(), client, createFmWebProjectServiceStub(), logger);
+    const recordId = '1\u202e2';
+    const result = await invokeBridgeRequest(server, '/fm/runScript', { payload: { layout: 'L', scriptName: 'S', recordId } });
+    expect(result.status).toBe(200);
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+      expect.stringContaining('Record id: "1\\u202e2"'), { modal: true }, 'Run script'
+    );
   });
 
   it.each(['', '   ', '\n', ' \tkeep\r\nme \n'])('passes the script parameter %j through unchanged', async (scriptParam) => {

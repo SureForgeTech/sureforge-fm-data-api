@@ -3,7 +3,7 @@ import { isProxyProfile } from '../../types/fm';
 import { FMClientError, toFMClientError } from '../errors';
 import { normalizeError } from '../../utils/normalizeError';
 import { buildProfileCacheKey } from '../../utils/profileCacheKey';
-import { assertUsableUrlName } from '../../utils/urlSegment';
+import { assertUsableRecordId, assertUsableUrlName } from '../../utils/urlSegment';
 import { NOT_DATA_API_CODE } from '../responseGuard';
 import type { ClientRequestControl } from './types';
 import type { ClientContext } from './context';
@@ -51,6 +51,7 @@ export async function runScript(
     async (trace) => {
       assertUsableUrlName(request.scriptName, 'script');
       assertUsableUrlName(request.layout, 'layout');
+      if (request.recordId !== undefined) assertUsableRecordId(request.recordId);
       if (isProxyProfile(profile)) {
         const result = await client.proxyClient.runScript(profile, request, control?.signal, remainingTimeout());
         return { ...result, response: scriptResponse(result.response) };

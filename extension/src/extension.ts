@@ -216,7 +216,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       void vscode.window.showWarningMessage(text);
     }
   });
-  const profileStore = new ProfileStore(context.globalState, context.workspaceState, secretStore);
+  const profileStore = new ProfileStore(context.globalState, context.workspaceState, secretStore, logger);
   await profileStore.listProfiles();
   const offlineModeService = new OfflineModeService(logger);
   const environmentSetStore = new EnvironmentSetStore(context.workspaceState);

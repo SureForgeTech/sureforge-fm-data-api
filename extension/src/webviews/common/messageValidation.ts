@@ -138,14 +138,14 @@ export function getStringField(
   options?: { maxLength?: number }
 ): string | undefined {
   const raw = value[field];
-  if (typeof raw !== 'string') {
-    return undefined;
-  }
-  const limit = options?.maxLength ?? DEFAULT_MAX_STRING_FIELD_LENGTH;
-  if (raw.length > limit) {
-    return undefined;
-  }
-  return raw;
+  return typeof raw === 'string' && !isStringTooLong(raw, options?.maxLength) ? raw : undefined;
+}
+
+export function isStringTooLong(
+  value: unknown,
+  maxLength = DEFAULT_MAX_STRING_FIELD_LENGTH
+): boolean {
+  return typeof value === 'string' && value.length > maxLength;
 }
 
 export function getOptionalBooleanField(

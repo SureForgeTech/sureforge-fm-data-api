@@ -63,6 +63,7 @@ const RECORD_EDIT_DISABLED_MESSAGE =
 
 type IncomingMessage =
   | { type: 'ready' }
+  | { type: 'confirmDiscardDraft' }
   | { type: 'loadLayouts'; profileId: string }
   | { type: 'loadRecord'; payload: LoadRecordPayload }
   | { type: 'validateDraft'; payload: DraftPayload }
@@ -72,6 +73,11 @@ type IncomingMessage =
   | { type: 'loadLayoutFields'; payload: { profileId: string; layout: string } }
   | { type: 'exportRecord' }
   | { type: 'copyRecordRequest'; payload: RecordRequestPayload };
+
+const RECORD_EDITOR_REQUEST_TYPES: ReadonlySet<string> = new Set<IncomingMessage['type']>([
+  'ready', 'confirmDiscardDraft', 'loadLayouts', 'loadRecord', 'validateDraft', 'previewPatch',
+  'saveRecord', 'createRecord', 'loadLayoutFields', 'exportRecord', 'copyRecordRequest'
+]);
 
 export class RecordEditorPanel {
   private readonly requestsInFlight = new Set<string>();
@@ -175,6 +181,24 @@ export class RecordEditorPanel {
   private async handleMessage(message: unknown): Promise<void> {
     const incoming = parseIncomingMessage(message);
     if (!incoming) {
+      const type = requestType(message);
+      if (type && RECORD_EDITOR_REQUEST_TYPES.has(type)) {
+        await this.postError(type === 'createRecord'
+          ? `Could not create the record. Check the field values and use at most ${MAX_CREATE_FIELDS} fields and ${MAX_PORTAL_ROWS_TOTAL} related rows.`
+          : 'The record editor could not read the request. Check the profile, layout and record ID, then try again.');
+      }
+      return;
+    }
+
+    if (incoming.type === 'confirmDiscardDraft') {
+      let confirmed = false;
+      try {
+        confirmed = await vscode.window.showWarningMessage(
+          'Discard your unsaved changes?', { modal: true }, 'Discard Changes'
+        ) === 'Discard Changes';
+      } finally {
+        await this.panel.webview.postMessage({ type: 'discardDraftConfirmed', confirmed });
+      }
       return;
     }
 
@@ -439,7 +463,7 @@ export class RecordEditorPanel {
     }
 
     const confirmation = await vscode.window.showWarningMessage(
-      `Save ${preview.changedFields.length} field changes to record ${payload.recordId}? (${preview.changedFields.join(', ')})\nRollback guidance: export the current record before save, then reapply previous values if needed.`,
+      `Save ${preview.changedFields.length} field changes to record ${payload.recordId}? (${preview.changedFields.join(', ')})\nThis cannot be undone automatically. Export the record first if you may need the old values.`,
       { modal: true },
       'Save'
     );
@@ -879,7 +903,7 @@ export class RecordEditorPanel {
   <div class="container">
     <header class="header">
       <h1>FileMaker Record Editor</h1>
-      <p>Load a record, edit fieldData, preview patch JSON, and save safely.</p>
+      <p>Load a record, change its fields, review what will be sent, then save.</p>
     </header>
 
     <section class="panel">
@@ -898,7 +922,7 @@ export class RecordEditorPanel {
       <div class="actions">
         <button class="secondary" id="loadButton">Load</button>
         <button class="secondary" id="validateButton">Validate</button>
-        <button class="secondary" id="previewButton">Preview Update JSON</button>
+        <button class="secondary" id="previewButton">Preview changes</button>
         <button id="saveButton">Save</button>
         <button id="createButton" class="hidden">Create Record</button>
         <button class="secondary" id="discardButton">Discard Changes</button>
@@ -921,9 +945,9 @@ export class RecordEditorPanel {
       <h3 id="portalHeading" class="hidden">Related Rows</h3>
       <p id="portalNote" class="status hidden" role="note"></p>
       <div id="portalEditor"></div>
-      <h3>Patch Preview</h3>
+      <h3>Changes to be sent</h3>
       <pre id="patchPreview" class="raw"></pre>
-      <h3>Raw Record JSON</h3>
+      <h3>Full record (JSON)</h3>
       <pre id="rawRecord" class="raw"></pre>
     </section>
   </div>
@@ -947,7 +971,7 @@ function parseIncomingMessage(raw: unknown): IncomingMessage | undefined {
     return undefined;
   }
 
-  if (type === 'ready') {
+  if (type === 'ready' || type === 'confirmDiscardDraft') {
     return { type };
   }
 
@@ -1030,7 +1054,7 @@ function parseIncomingMessage(raw: unknown): IncomingMessage | undefined {
 
 /**
  * Shape-check the related rows of a create request. Returns undefined when absent,
- * null when malformed (the message is dropped, as with other unparseable payloads);
+ * null when malformed (the request is rejected, as with other unparseable payloads);
  * the precise validation and its error messages happen in the create path itself.
  */
 function readCreatePortalData(value: unknown): Record<string, Array<Record<string, unknown>>> | undefined | null {
