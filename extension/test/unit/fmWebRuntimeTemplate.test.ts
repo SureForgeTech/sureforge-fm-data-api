@@ -442,6 +442,29 @@ describe('FM Web runtime template', () => {
     expect(second.updated).toEqual([]);
   });
 
+  it('refreshes the 1.11.0 submission store, which refused every submission after 1,000, and keeps an edited copy', async () => {
+    const legacy = await readFile(path.join(extensionDir, 'test/fixtures/legacy-intake-submission.ts.txt'), 'utf8');
+    expect(normalizedHash(Buffer.from(legacy))).toBe('2bf2a5ad3acb5e8883c26695d1d4ac2c49902e4a394366e6e5772f0ca05a0f02');
+    const store = path.join(dir, 'runtime-next', 'lib', 'intake-submission.ts');
+    await mkdir(path.dirname(store), { recursive: true });
+    await writeFile(store, legacy);
+    const legacyRoute = await readFile(path.join(extensionDir, 'test/fixtures/legacy-intake-route.ts.txt'), 'utf8');
+    expect(normalizedHash(Buffer.from(legacyRoute))).toBe('f9bea4addcc59f6f72e48a64305ceef52f7ddd6bbf5bb6a9dc25d480cad5a4f6');
+    const route = path.join(dir, 'runtime-next', 'app', 'api', 'intake', '[id]', 'route.ts');
+    await mkdir(path.dirname(route), { recursive: true });
+    await writeFile(route, legacyRoute);
+    const first = await generator().generateRuntimeAppTemplate();
+    expect(first.updated).toEqual(expect.arrayContaining(['lib/intake-submission.ts', 'app/api/intake/[id]/route.ts']));
+    expect(first.needsManualUpdate).toEqual([]);
+    expect(await readFile(store, 'utf8')).toContain('forgetOldestAccepted');
+    expect(await readFile(route, 'utf8')).toContain('${outcome.receipt}');
+
+    await writeFile(store, `${legacy}\n// my change\n`);
+    const edited = await generator().generateRuntimeAppTemplate();
+    expect(edited.needsManualUpdate).toContain('lib/intake-submission.ts');
+    expect(await readFile(store, 'utf8')).toContain('// my change');
+  });
+
   it.each([
     ['legacy-runtime-page.tsx.txt', '0da7442c0152dd6bc59d53741a7bca633723afad470e5afb095e73590412b266'],
     ['v1.0.0-runtime-page.tsx.txt', '645ed91229d76841ea407279e6d0472f9d8af64dd3dcd4313c7aa566789ae814']

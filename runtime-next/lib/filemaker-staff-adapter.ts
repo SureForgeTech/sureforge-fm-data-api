@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v23. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v24. Preview session security; keep this file identical to the shipped template.
 import type { IntakeField } from '@fmweb/shared';
 
 export interface StaffRecord {

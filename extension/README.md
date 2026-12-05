@@ -41,7 +41,7 @@ Version 1.11.0 turns a form into a complete small web app, called an FM Web port
 
 **Preview it.** **Save and preview sample** opens the form in your browser with invented data. Choose **Save to FileMaker** and confirm the connection, database and layout to save real records instead. The preview shows a confirmation email rather than sending it, and does not upload files.
 
-**Publish it.** Run **FileMaker: Build a Portal** and choose **Prepare for publishing**. You get the web app plus a short guide (`DEPLOY.md`) that lists what you need: a Node.js 20 or later host behind HTTPS (Node.js is the program that runs the app), the build and start commands, and the settings your host must provide, such as the FileMaker account the app uses. Set them in your host's environment, not in a file. Once it runs on your host, it does not need VS Code.
+**Publish it.** Run **FileMaker: Build a Portal** and choose **Prepare for publishing**. You get the web app plus a short guide (`DEPLOY.md`) that lists what you need: a Node.js 20.9 or later host behind HTTPS (Node.js is the program that runs the app), the build and start commands, and the settings your host must provide, such as the FileMaker account the app uses. Set them in your host's environment, not in a file. Once it runs on your host, it does not need VS Code.
 
 **Review submissions.** Your staff sign in to the portal's staff area to:
 
@@ -124,7 +124,7 @@ Details: [Using AI with FileMaker](https://github.com/SureForgeTech/sureforge-fm
 - A **FileMaker account** whose privilege set has the `fmrest` extended privilege ("Access via FileMaker Data API").
 - A server certificate your computer trusts, or one you choose to trust in the connection wizard.
 - **VS Code 1.96 or newer** on macOS, Windows or Linux, with a folder open. Browser-only VS Code (such as github.dev) is not supported.
-- For web forms: Node.js with npm on your computer for the preview (it uses port 3000), and a web host that runs Node.js 20 or later behind HTTPS to publish.
+- For web forms: Node.js with npm on your computer for the preview (it uses port 3000), and a web host that runs Node.js 20.9 or later behind HTTPS to publish.
 
 **Not supported:** FileMaker Cloud sign-in with a Claris ID is not supported yet, and FileMaker Cloud has not been tried.
 

@@ -38,6 +38,28 @@ PR title prefix matches the highest-tier label added:
 
 - None.
 
+## 1.11.1 (2026-12-05)
+
+### [BREAKING]
+
+- None.
+
+### [FEATURE]
+
+- None.
+
+### [FIX]
+
+- A published web form no longer turns away new submissions after taking 1,000 since its last restart; it forgets the oldest saved one instead, and never forgets a submission whose result was unclear. Prepare for publishing stops when the regenerate step is cancelled. Docs now say the published app needs Node.js 20.9 or later.
+
+### [INTERNAL]
+
+- None.
+
+### [SECURITY]
+
+- None.
+
 ## 1.11.0 (2026-12-05)
 
 ### [BREAKING]

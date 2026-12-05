@@ -1,3 +1,4 @@
+// fmweb-managed: runtime template v24. Public form submission; keep this file identical to the shipped template.
 import type { NextRequest } from 'next/server';
 import { hiddenFieldIds } from '@fmweb/shared';
 import { previewIntakes } from '../../../../lib/intake-registry';
@@ -95,8 +96,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     // A submission is followed up ONCE. The record stands, and then its files, its one approved
     // script and its confirmation belong to the FIRST attempt - a replay of the same submission
     // id returns that attempt's note and never runs the script again on the record it did not
-    // rewrite.
-    const key = `${id}:${String(submission.submissionId)}`;
+    // rewrite. The receipt is part of the key: a submission id the duplicate protection has
+    // forgotten makes a NEW record, and that record is followed up on its own, never handed the
+    // old record's note.
+    const key = `${id}:${String(submission.submissionId)}:${outcome.receipt}`;
     const already = mailed.get(key);
     if (already) return reply({ ...outcome, ...already }, statuses[outcome.status]);
     // The record stands first; the staged files follow it into their container fields. A file
