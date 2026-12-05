@@ -8,7 +8,7 @@ import { createDeployIntakeAdapter } from '../../../../lib/filemaker-deploy';
 import { deployConfigIncomplete, previewHostAllowed, previewSessionAllowed, sameOrigin } from '../../../../lib/preview-security';
 import { rememberPreviewSubmission } from '../../../../lib/portal-source';
 import { takeStaged } from '../../../../lib/file-upload';
-import { BoundedRemember } from '../../../../lib/staff-session';
+import { BoundedRemember } from '../../../../lib/bounded-store';
 import { deployIntakeFiles } from '../../../../lib/filemaker-deploy';
 import { sendConfirmation } from '../../../../lib/confirmation';
 // A retried submission replays its receipt, its record and its mail outcome; it must not
