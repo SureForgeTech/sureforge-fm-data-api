@@ -12,7 +12,7 @@ Your connections, saved queries, settings and forms carry over. No command or se
 
 ### Portal files the extension generated earlier
 
-The generated app moves to template version 24. The fix is in `lib/intake-submission.ts` and `app/api/intake/[id]/route.ts`, which the extension now updates for you. **Prepare for publishing** first asks to delete and regenerate the app's files; if you edited any of them, copy your edits somewhere safe before you confirm, then copy them back into the new files. **Export app scaffold** keeps your edits instead: it replaces unedited 1.11.0 copies of those two files, and a file you edited is left alone and listed, and you copy the fix across by hand.
+The generated app moves to template version 24. The fix is in `lib/intake-submission.ts` and `app/api/intake/[id]/route.ts`. When you generate again (**Prepare for publishing**, **Export app scaffold** or **Export app**), the extension lists every app file that differs from the new version, these two included, and asks to delete them before it writes the new copies. If you cancel, nothing is generated. If you edited any listed file, copy your edits somewhere safe before you confirm, then copy them back into the new files.
 
 ### Anything you need to do
 
@@ -33,9 +33,9 @@ Your connections, saved queries and settings carry over. No command or setting w
 
 ### Portal files the extension generated earlier
 
-The app the extension generates (in `.fmweb/generated/runtime-next`) moves to a new version of its built-in files (template version 23). Portal files the extension generated earlier are updated the next time you generate, unless you edited them, in which case they are left alone and listed. You generate when you choose **Prepare for publishing**, **Export app** or **Export app scaffold**, or run **FileMaker: Generate FM Web Next.js App**.
+The app the extension generates (in `.fmweb/generated/runtime-next`) moves to a new version of its built-in files (template version 23). Portal files the extension generated earlier are replaced the next time you generate. You generate when you choose **Prepare for publishing**, **Export app** or **Export app scaffold**, or run **FileMaker: Generate FM Web Next.js App**. It first lists every app file that differs from the new version and asks to delete them; if you cancel, nothing is generated.
 
-If a file you edited is listed, compare it with the new version and copy your changes across by hand. A file you edited may not have the new features until you do. The private preview is not affected: it always runs a clean copy of the new files.
+If you edited a listed file, copy your edits somewhere safe before you confirm, then copy them back into the new file. The private preview is not affected: it always runs a clean copy of the new files.
 
 ### Anything you need to do
 
