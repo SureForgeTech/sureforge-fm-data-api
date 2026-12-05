@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Portal lists and staff exports work at the end of the records.** FileMaker can return error 101 when the portal reaches the end. The portal now finishes reading instead of showing “The records could not be read”. Opening a missing record now shows “not found”.
+- **New submissions show up straight away.** A new entry appears in the list as soon as it is saved. It could take up to 30 seconds before. Generated forms keep ordinary text fields on one line when FileMaker reports a maximum length of zero.
+- **A refused submission leaves the form available.** If FileMaker refuses a submission because of validation rules or permissions, the form says it was refused and stays available.
+- **Clearer published pages.** Pages have descriptive titles, omit developer notices and show your form's own success message. A search with no matches stays on screen with **Show all**. List, record and staff pages ask search engines to leave them out of search results.
+- **Published portal settings.** The Data API address must use HTTPS unless it is on the same computer or you set `FMWEB_ALLOW_INSECURE_DATA_API=1`. Each form accepts up to 60 submissions a minute by default. Use `FMWEB_INTAKE_MAX_PER_MINUTE` to change that. Submit the form within 10 minutes of uploading a file.
+- **Published routes and staff pages.** The published home page is neutral and sample forms are unavailable. Staff pages send `X-Frame-Options: DENY` to prevent embedding.
+- **Upgrading a published portal.** Regenerate and redeploy the portal to get runtime template version 25. Regeneration keeps your lockfile. Publishing stops if you skipped the data export step. [Upgrade steps](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/UPGRADE.md#upgrading-a-published-portal-unreleased)
+- **More reliable connections and exports.** Reconnecting or pointing a profile at a different server signs out the earlier session. On direct connections, exports and the record viewer show numbers that exceed JavaScript precision as exact text, including long calculated decimals such as 10/3. Paging past the last record gives an empty page, and an answer from a server without the Data API gives a clearer message. Record IDs that would change the request address are refused. Cancelling an export stops the current request, and the extension explains what to do when password storage is off.
+- **Clearer screens and keyboard controls.** The connection wizard, Test My Server, record editor, query builder and layout designer use clearer wording and states. Focus and invalid-field marking work better with a keyboard and screen reader, including Ctrl/Cmd+Enter where supported. The AI access prompt lists the API paths the tools will use.
+- **Help test FileMaker Server.** The documentation records the 2026-12-05 real-server run and explains how to run `npm run real:check -w extension` on your own test server. [How to help](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md#help-us-test-on-your-server)
+
 ## 1.11.1
 
 _Release notes prepared 2026-12-05._
@@ -59,8 +70,7 @@ _Release notes prepared 2026-12-05._
 
 ### Tested
 
-- The full set of automated tests that drive VS Code passes. One of them installs the extension and follows the path to a working published form against a stand-in FileMaker server; it took 89 seconds of machine time.
-- Not yet checked by a person: publishing to a real web host and saving to a real FileMaker server from a published portal.
+- The full set of automated tests that drive VS Code passes. One of them installs the extension and follows the path to a working published form against a stand-in FileMaker server; it took 89 seconds of machine time. [Later real-server results](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md)
 
 ## 1.10.1
 
@@ -338,7 +348,7 @@ This release helps you avoid overwriting newer records, makes connection problem
 - Cancelling one request no longer cancels another request's sign-in. Renewed sessions let requests continue while old sessions close in the background.
 - Portal counts stay with the right record, and failed Load more requests can be tried again. Layout Inspector names repeated fields; field choices and server-test counts avoid duplicates. New Layout Mode fields go below existing objects, and narrow query controls stay inside the panel.
 - Error messages hide more passwords, tokens and API keys. Malformed AI hidden-field settings are reported consistently without changing what is hidden. Confirmation dialogs no longer have duplicate Cancel buttons; closing one leaves records and files alone.
-- FileMaker Cloud sign-in with a Claris ID is **not supported**. One real FileMaker server was exercised on 2026-10-21, but its version was not recorded; no server version has a completed recorded smoke test.
+- FileMaker Cloud sign-in with a Claris ID is **not supported**. The 2026-10-21 run used one real FileMaker Server whose version was not recorded. [Current compatibility results](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md)
 
 ### Maintenance
 

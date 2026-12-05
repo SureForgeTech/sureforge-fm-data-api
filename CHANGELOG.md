@@ -24,19 +24,26 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
-- None.
+- Clarify the connection wizard, Test My Server, record editor, query builder and layout designer. Improve keyboard and screen-reader use with better focus, invalid-field marking and Ctrl/Cmd+Enter.
 
 ### [FIX]
 
-- None.
+- Published portal lists and staff CSV exports stop cleanly at the end of the records when FileMaker returns code 101. This fixes “The records could not be read”. Opening a missing record shows “not found”.
+- New submissions appear in the portal list straight away. They could take up to 30 seconds to appear before. Generated forms keep ordinary text fields on one line when FileMaker reports a maximum length of zero.
+- FileMaker validation and permission refusals are shown as refusals and leave the form available. Published pages omit developer notices, use the form's own success message, and have descriptive titles. A search with no matches stays on screen with **Show all**.
+- Reconnecting or retargeting a profile signs out its earlier FileMaker session. Direct connections preserve numbers that exceed JavaScript precision, including long calculated decimals such as 10/3. Exports and the record viewer show those values as text.
+- Paging past the last record returns an empty page. An answer from a server that is not the Data API gets a clear message. Cancelling an export stops the request in progress, and the extension explains what to do when password storage is turned off.
+- Regenerating keeps the portal's lockfile. Publishing stops and asks you to run the data export step if you skipped it. Regenerate and redeploy to get runtime template version 25.
 
 ### [INTERNAL]
 
-- None.
+- Add `npm run real:check -w extension`, record the 2026-12-05 real-server run and invite others to run the checks on their test servers.
 
 ### [SECURITY]
 
-- None.
+- Published portals require HTTPS for the Data API unless it is on the same computer or `FMWEB_ALLOW_INSECURE_DATA_API=1` is set. Each form defaults to 60 submissions per minute (`FMWEB_INTAKE_MAX_PER_MINUTE`), and an uploaded file waits up to 10 minutes for its form to be submitted.
+- Published portals serve a neutral home page and omit sample forms. Staff pages send `X-Frame-Options: DENY`. List, record and staff pages ask search engines to leave them out of search results.
+- Refuse record IDs that would change the request address. The AI access consent shows which API paths AI tools will use.
 
 ## 1.11.1 (2026-12-05)
 

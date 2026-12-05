@@ -10,6 +10,9 @@
 // stale edit, and deletes it again. Use a TEST database. The report never prints record values,
 // the password or a session token. FM_LAYOUT picks the layout (default: the first one listed);
 // FM_TEXT_FIELD picks the text field the find and write checks use (default: the first text field).
+// FM_HIDE_SERVER=1 hides the server address in the report.
+// The wrong-password probe counts as one failed sign-in on accounts with lockout.
+// Set FM_SKIP_BAD_PASSWORD=1 to skip that probe.
 import { execFileSync } from 'node:child_process';
 
 import { FMClient } from '../../src/services/fmClient';
@@ -99,7 +102,9 @@ async function runChecks() {
     note('productInfo', `name=${product.name ?? '-'} version=${product.version ?? 'not reported'} build=${product.buildDate ?? 'not reported'}`);
   }
 
-  {
+  if (env.FM_SKIP_BAD_PASSWORD === '1') {
+    note('wrong password check', 'skipped (FM_SKIP_BAD_PASSWORD=1)');
+  } else {
     const { client, profile } = await makeClient(`${password}-wrong`);
     const error = await failure(() => client.createSession(profile));
     check('a wrong password gives a readable error', error && /password|account|212/i.test(String(error.message)), brief(error));
@@ -206,9 +211,13 @@ async function runChecks() {
       const found = await client.findRecords(profile, layout, { query: [{ [textField]: `==${marker} edited` }], limit: 5 });
       check('finds the record by its exact text', found.data.some((r) => r.recordId === created.recordId));
     } finally {
-      await client.deleteRecord(profile, layout, created.recordId);
-      const gone = await failure(() => client.getRecord(profile, layout, created.recordId));
-      check('deletes the record again', gone && String(gone.code) === '101', brief(gone));
+      const cleanup = await failure(() => client.deleteRecord(profile, layout, created.recordId));
+      if (cleanup) {
+        check('deletes the record again', false, `Delete the test record with text starting with "${marker}" by hand.`);
+      } else {
+        const gone = await failure(() => client.getRecord(profile, layout, created.recordId));
+        check('deletes the record again', gone && String(gone.code) === '101', brief(gone));
+      }
     }
   } else {
     note('write checks', 'skipped (set FM_WRITE=1 to run them on a test database)');
@@ -228,16 +237,20 @@ async function main() {
   } catch (error) {
     crashed = error;
   }
-  const host = new URL(server).host;
-  console.log(`# Real-server check, ${started}`);
-  console.log(`Server: ${env.FM_HIDE_SERVER === '1' ? '(hidden)' : host}  Node: ${process.version}  Writes: ${allowWrite ? 'yes' : 'no'}`);
+  const { host, hostname } = new URL(server);
+  const hiddenHost = env.FM_HIDE_SERVER === '1'
+    ? new RegExp(hostname.replace(/[.*+?^{}$()|[\]\\]/g, '\\$&') + '(?::\\d+)?', 'gi')
+    : undefined;
+  const print = (line) => console.log(hiddenHost ? line.replace(hiddenHost, '<server>') : line);
+  print(`# Real-server check, ${started}`);
+  print(`Server: ${host}  Node: ${process.version}  Writes: ${allowWrite ? 'yes' : 'no'}`);
   for (const row of results) {
-    if (row.note) console.log(`- note: ${row.name}: ${row.detail}`);
-    else console.log(`- ${row.ok ? 'PASS' : 'FAIL'}: ${row.name}${row.detail ? ` (${row.detail})` : ''}`);
+    if (row.note) print(`- note: ${row.name}: ${row.detail}`);
+    else print(`- ${row.ok ? 'PASS' : 'FAIL'}: ${row.name}${row.detail ? ` (${row.detail})` : ''}`);
   }
   const failed = results.filter((row) => !row.note && !row.ok).length;
-  if (crashed) console.log(`- STOPPED: ${brief(crashed)} ${String(crashed?.message ?? crashed).slice(0, 200)}`);
-  console.log(`${results.filter((row) => !row.note).length - failed} passed, ${failed} failed${crashed ? ', stopped early' : ''}`);
+  if (crashed) print(`- STOPPED: ${brief(crashed)}. Review the last check and your test server settings, then try again.`);
+  print(`${results.filter((row) => !row.note).length - failed} passed, ${failed} failed${crashed ? ', stopped early' : ''}`);
   process.exit(failed || crashed ? 1 : 0);
 }
 

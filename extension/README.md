@@ -131,11 +131,24 @@ Details: [Using AI with FileMaker](https://github.com/SureForgeTech/sureforge-fm
 ## What's tested
 
 - The automated tests run against a built-in stand-in for the FileMaker Data API (a mock server built from Claris's documentation).
-- Against a real FileMaker Server, we have run limited read-only checks on one of our own servers.
-- **Not yet checked by a person:** saving records to a real FileMaker Server from a portal, and publishing a portal to a real web host.
+- On 2026-12-05, the extension's client and a generated portal each passed 26 of 26 checks against one real FileMaker Server, including saving records. The portal ran on the maintainer's own computer. [Test results and coverage](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md)
 - **The one-hour goal:** an automated test walks from installing the extension to a working published form, with a submission showing in the staff area, in about 90 seconds of machine time (89 seconds in the run that passed on 5 December 2026). Nobody has timed a real person doing it yet.
 
-If you try it on your own server, please tell us what happened: see [Compatibility](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md) and [open an issue](https://github.com/SureForgeTech/sureforge-fm-data-api/issues).
+## Help us test on your server
+
+We've tested on one server. FileMaker Server versions and setups differ, and ten minutes from you helps everyone.
+
+1. Use a test database with disposable data. Keep production data out of the test.
+2. In a clone of the repository, run `npm ci` at the root. Run the check from `extension/`.
+
+   ```bash
+   FM_SERVER=https://your.server FM_DATABASE=YourTest FM_ACCOUNT=tester FM_PASSWORD=... npm run real:check
+   ```
+
+   The script is read-only by default. Set `FM_WRITE=1` to also create, edit and delete one marked record. Set `FM_HIDE_SERVER=1` to hide the address. On macOS, set `FM_KEYCHAIN_SERVICE` to read the password from Keychain instead of passing `FM_PASSWORD`. Set `FM_SKIP_BAD_PASSWORD=1` if a failed sign-in could lock your account.
+
+   Without a clone, select your test connection in VS Code, run **FileMaker: Test My Server** and choose **Run read-only test**. It checks sign-in, layout and record reads, a search with no matches, and sign-out. You can copy the report with the server address hidden.
+3. Share your FileMaker Server version, operating system, whether you use a self-hosted server or Cloud, the pass/fail line or VS Code test result, and anything that surprised you. The reports omit record values, passwords and tokens. [Open a QA smoke test issue](https://github.com/SureForgeTech/sureforge-fm-data-api/issues/new/choose)
 
 ## Privacy and safety
 
