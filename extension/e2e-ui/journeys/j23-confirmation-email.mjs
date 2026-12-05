@@ -5,6 +5,7 @@
 // runtime tests' work (lib/confirmation.test.ts walks the whole SMTP protocol against a stub).
 import { Measurement } from '../lib/report.mjs';
 import { clearCurrentMeasurement, setCurrentMeasurement } from '../lib/session.mjs';
+import { startFromNoApp } from '../lib/flows.mjs';
 
 const J = 'J23 confirmation email';
 
@@ -15,6 +16,7 @@ export async function run(ctx) {
 
   await s.step(J, 'the editor sets a confirmation and the preview shows it', 'the message the visitor would get appears with the success screen',
     async () => {
+      await startFromNoApp(s);
       await s.cmd('FileMaker: Create FM Web App');
       await s.pick('Event Registration');
       s.choice('starter: Event Registration');

@@ -25,6 +25,7 @@ import {
 } from '../lib/journeyFacts.mjs';
 import { Measurement } from '../lib/report.mjs';
 import { assert, clearCurrentMeasurement, setCurrentMeasurement } from '../lib/session.mjs';
+import { startFromNoApp } from '../lib/flows.mjs';
 
 const J = 'J19 one-hour benchmark';
 const PROFILE = 'Benchmark Host';
@@ -88,6 +89,7 @@ export async function run(ctx) {
     'the form is mapped to the hosted fields',
     'the starter, the connection and the layout are chosen, and the editor lists the mapped fields',
     async () => {
+      await startFromNoApp(s);
       await s.cmd('FileMaker: Create FM Web App');
       await s.pick(BENCHMARK_STARTER);
       await s.pick(BENCHMARK_FIELDS_SOURCE);
@@ -161,18 +163,30 @@ export async function run(ctx) {
   );
 
   // The launch code is single use, and the browser the preview opened may have redeemed it first.
-  const folder = [...previewFolders()].find((name) => !before.has(name));
-  assert(folder, 'the preview wrote no private folder');
-  const privateFiles = path.join(os.tmpdir(), folder);
-  const linkFile = path.join(privateFiles, 'launch-url');
-  assert(fs.existsSync(linkFile), 'the preview wrote no private launch link');
-  const link = fs.readFileSync(linkFile, 'utf8').trim();
-  const opened = await fetch(link, { redirect: 'manual' });
-  const cookie = opened.headers
-    .getSetCookie()
-    .map((value) => value.split(';')[0])
-    .join('; ');
-  const origin = new URL(link).origin;
+  // This is a step of its own: a preview that wrote no folder names THIS step in the report, it
+  // does not crash the journey out of every step that follows it.
+  const opened = {};
+  await s.step(
+    J,
+    'the preview wrote its private folder and launch link',
+    'the private folder carries the one-time launch link, and the link opens a session',
+    async () => {
+      const folder = [...previewFolders()].find((name) => !before.has(name));
+      assert(folder, 'the preview wrote no private folder');
+      opened.privateFiles = path.join(os.tmpdir(), folder);
+      const linkFile = path.join(opened.privateFiles, 'launch-url');
+      assert(fs.existsSync(linkFile), 'the preview wrote no private launch link');
+      opened.link = fs.readFileSync(linkFile, 'utf8').trim();
+      const response = await fetch(opened.link, { redirect: 'manual' });
+      opened.cookie = response.headers
+        .getSetCookie()
+        .map((value) => value.split(';')[0])
+        .join('; ');
+      opened.origin = new URL(opened.link).origin;
+      return `${opened.origin} opened`;
+    }
+  );
+  const { privateFiles, cookie, origin } = opened;
 
   if (!cookie) {
     measurement.note(
@@ -235,7 +249,7 @@ export async function run(ctx) {
       }
     );
     // The link is redeemed once; the file has no reason to keep it afterwards.
-    fs.rmSync(linkFile, { force: true });
+    fs.rmSync(path.join(privateFiles, 'launch-url'), { force: true });
   }
 
   if (previewMs > 0) {

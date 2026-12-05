@@ -5,6 +5,7 @@
 // Code: the kind, the bounds, and the save.
 import { Measurement } from '../lib/report.mjs';
 import { clearCurrentMeasurement, setCurrentMeasurement } from '../lib/session.mjs';
+import { startFromNoApp } from '../lib/flows.mjs';
 
 const J = 'J24 file field';
 
@@ -14,6 +15,7 @@ export async function run(ctx) {
   setCurrentMeasurement(measurement);
 
   await s.step(J, 'the editor sets a file field with its bounds', 'the kind and the bounds save with the form', async () => {
+    await startFromNoApp(s);
     await s.cmd('FileMaker: Create FM Web App');
     await s.pick('Application');
     s.choice('starter: Application');
