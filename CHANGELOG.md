@@ -24,6 +24,8 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
+- An app can name one approved FileMaker script to run after each accepted submission, on the record just created. No request can name a script - the name lives in the saved app - and a script that fails leaves the record standing and says so.
+
 - A form can ask for a file: the visitor attaches one and it goes to the FileMaker container field the form maps it to. The developer sets the largest size and the allowed types, and the server refuses anything else. A file is never on a public page - staff reach it through the staff area alone.
 
 - A form can send a confirmation email to the address the visitor typed, with a subject and message of the developer's choosing. The record is saved first: a confirmation that cannot be sent leaves the record standing and says so, and a retried submit never writes a second record. The preview shows the message instead of sending it.
@@ -52,6 +54,8 @@ PR title prefix matches the highest-tier label added:
 - The generated TypeScript client can put a file into a container field: the upload carries the record version when you give one, and picks one repetition of a repeating field.
 
 ### [FIX]
+
+- Apps saved by the release before this one keep opening. A step of the version 7 upgrade left them at the old version, and the editor and the portal both refused them with no way back.
 
 - The staff list says when the submissions are too large to list, instead of calling them unavailable.
 

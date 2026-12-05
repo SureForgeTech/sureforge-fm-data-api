@@ -117,3 +117,28 @@ describe('the file reaches its container field', () => {
       'Applications', 'not-our-receipt', [], fetchFn)).toBe(false);
   });
 });
+
+describe('the approved script call', () => {
+  it('runs the named script on the record, through the deployment account', async () => {
+    const { dataApiRunScript } = await import('./filemaker-data-api');
+    const { resetDataApiSessions } = await import('./filemaker-data-api');
+    resetDataApiSessions();
+    const seen: Array<{ url: string; body?: string }> = [];
+    const fetchFn = (async (url: string | URL | Request, init?: RequestInit) => {
+      seen.push({ url: String(url), ...(typeof init?.body === 'string' ? { body: init.body } : {}) });
+      const payload = String(url).endsWith('/sessions')
+        ? { response: { token: 'sess' }, messages: [{ code: '0', message: 'OK' }] }
+        : { response: { scriptResult: 'ok' }, messages: [{ code: '0', message: 'OK' }] };
+      return new Response(JSON.stringify(payload), { status: 200 });
+    }) as unknown as typeof fetch;
+    const config = { endpoint: 'https://fm.example.invalid/fmi/data/vLatest', database: 'App', username: 'u', password: 'p' };
+    expect(await dataApiRunScript(config, 'Applications', 'After submission', 'fm-1001', fetchFn)).toBe(true);
+    const call = seen.find((entry) => entry.url.includes('/scripts/After%20submission'));
+    expect(call).toBeTruthy();
+    expect(call!.body).toContain('fm-1001');
+    // A refusal is a refusal - the caller turns it into a note, never a lost record.
+    resetDataApiSessions();
+    const refused = (async () => new Response(JSON.stringify({ messages: [{ code: '9', message: 'no' }] }), { status: 200 })) as unknown as typeof fetch;
+    expect(await dataApiRunScript(config, 'Applications', 'After submission', 'fm-1002', refused)).toBe(false);
+  });
+});

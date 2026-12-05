@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { previewIntakes } from './intake-registry';
 import { eventRegistrationExample } from './registration-example';
 import { POST } from '../app/api/intake/[id]/route';
+import type * as DataApi from './filemaker-data-api';
 import type * as Deploy from './filemaker-deploy';
 import { createDeployIntakeAdapter } from './filemaker-deploy';
 
@@ -26,6 +27,10 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs();vi.unstubAllGlobals(); });
 
+vi.mock('./filemaker-data-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof DataApi>()),
+  dataApiRunScript: vi.fn(async () => true)
+}));
 vi.mock('./filemaker-deploy', async (importOriginal) => ({
   ...(await importOriginal<typeof Deploy>()),
   createDeployIntakeAdapter: vi.fn(() => ({ createRecord: vi.fn(async () => ({ status: 'accepted' as const, receipt: 'fm-42' })) }))
@@ -251,6 +256,101 @@ describe('the mail outcome is one per form and per submission', () => {
     const response = await POST(request({ submissionId: randomUUID(), values }), context('dead-relay'));
     expect(response.status).toBe(201);
     expect(await response.json()).toMatchObject({ status: 'accepted', emailFailed: true });
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_REGISTRATION_MODE', 'sample');
+  });
+});
+
+describe('the approved post-submission script', () => {
+  it('runs once after the record stands, and its failure is a note on the success', async () => {
+    const app = eventRegistrationExample();
+    const withScript = { ...app.definition, postSubmitScript: { name: 'After submission' } };
+    vi.spyOn(previewIntakes, 'load').mockResolvedValue({ definition: withScript as never, layout: app.layout });
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_REGISTRATION_MODE', 'sample');
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+    const { dataApiRunScript } = await import('./filemaker-data-api');
+    const ran = vi.mocked(dataApiRunScript).mockResolvedValueOnce(true);
+    const ok = await POST(request({ submissionId: randomUUID(), values }), context('script-form'));
+    expect(ok.status).toBe(201);
+    expect(ran).toHaveBeenCalledTimes(1);
+    expect(ran.mock.calls[0]![2]).toBe('After submission');
+    // A failing script leaves the record standing and says so - never a lost answer.
+    vi.mocked(dataApiRunScript).mockResolvedValueOnce(false);
+    const noted = await POST(request({ submissionId: randomUUID(), values }), context('script-form'));
+    expect(noted.status).toBe(201);
+    expect(await noted.json()).toMatchObject({ status: 'accepted', scriptFailed: true });
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_REGISTRATION_MODE', 'sample');
+  });
+
+  it('runs once per accepted submission - a replay never runs it again', async () => {
+    // The fail-before case: the script call sat in front of the replay guard, so a POST repeated
+    // with the same submission id re-ran the script on the record that was not rewritten - and
+    // the replay's reply dropped the note the first attempt had earned.
+    const app = eventRegistrationExample();
+    const withScript = { ...app.definition, postSubmitScript: { name: 'After submission' } };
+    vi.spyOn(previewIntakes, 'load').mockResolvedValue({ definition: withScript as never, layout: app.layout });
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_REGISTRATION_MODE', 'sample');
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+    const { dataApiRunScript } = await import('./filemaker-data-api');
+    const ran = vi.mocked(dataApiRunScript).mockResolvedValueOnce(false);
+    const submissionId = randomUUID();
+    const first = await POST(request({ submissionId, values }), context('script-replay'));
+    expect(first.status).toBe(201);
+    // The script failed on the first attempt; the record stands and the reply says so.
+    expect(await first.json()).toMatchObject({ status: 'accepted', scriptFailed: true });
+    const replay = await POST(request({ submissionId, values }), context('script-replay'));
+    expect(replay.status).toBe(201);
+    expect(ran).toHaveBeenCalledTimes(1);
+    // And the replay answers with the note the first attempt earned, not a bare success.
+    expect(await replay.json()).toMatchObject({ status: 'accepted', scriptFailed: true });
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_REGISTRATION_MODE', 'sample');
+  });
+
+  it('takes its name from the saved app alone', async () => {
+    // The acceptance: no request can name a script - the envelope refuses every key it does not
+    // know, and a form that names none runs none.
+    const app = eventRegistrationExample();
+    vi.spyOn(previewIntakes, 'load').mockResolvedValue({ definition: app.definition, layout: app.layout });
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_REGISTRATION_MODE', 'sample');
+    const { dataApiRunScript } = await import('./filemaker-data-api');
+    const ran = vi.mocked(dataApiRunScript);
+    ran.mockClear();
+    const crafted = await POST(request({ submissionId: randomUUID(), values, script: 'evil-script' } as never), context('no-script'));
+    expect(crafted.status).toBe(400);
+    // And the sharpest shape: a form that HAS a field called "script". The visitor's answer is
+    // data - it can never become the name the server runs.
+    const named = { ...app.definition,
+      fields: [...app.definition.fields, { id: 'script', fmFieldName: ' Script ', label: 'Script', kind: 'text' }] };
+    vi.spyOn(previewIntakes, 'load').mockResolvedValue({ definition: { ...named, postSubmitScript: { name: 'Approved' } } as never, layout: app.layout });
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+    await POST(request({ submissionId: randomUUID(), values: { ...values, script: 'evil-script' } }), context('no-script-3'));
+    expect(ran).toHaveBeenCalledTimes(1);
+    expect(ran.mock.calls.at(-1)![2]).toBe('Approved');
+    ran.mockClear();
+    vi.spyOn(previewIntakes, 'load').mockResolvedValueOnce({ definition: named as never, layout: app.layout });
+    const plain = await POST(request({ submissionId: randomUUID(), values }), context('no-script-2'));
+    expect(plain.status).toBe(201);
+    expect(ran).not.toHaveBeenCalled();
     vi.unstubAllEnvs();
     vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
     vi.stubEnv('FMWEB_REGISTRATION_MODE', 'sample');
