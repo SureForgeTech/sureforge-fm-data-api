@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
-import { dirname } from 'path';
+import { basename, dirname } from 'path';
+import { notificationText } from '../utils/errorUx';
 
 import type { FMClient } from '../services/fmClient';
 import type { Logger } from '../services/logger';
@@ -9,6 +10,7 @@ import type { TypeGenService } from '../services/typeGenService';
 import { resolveConfinedWorkspaceFile } from '../services/typeGenService';
 import type { ConnectionProfile } from '../types/fm';
 import {
+  ensureTrustedWorkspace,
   parseLayoutArg,
   promptForLayout,
   resolveProfileFromArg,
@@ -29,7 +31,7 @@ export function registerTypeGenCommands(deps: RegisterTypeGenCommandsDeps): vsco
 
   return [
     vscode.commands.registerCommand('filemakerDataApiTools.generateTypesForLayout', async (arg: unknown) => {
-      if (!ensureTrustedWorkspace()) {
+      if (!(await ensureTrustedWorkspace('Generating types'))) {
         return;
       }
 
@@ -60,7 +62,7 @@ export function registerTypeGenCommands(deps: RegisterTypeGenCommandsDeps): vsco
     }),
 
     vscode.commands.registerCommand('filemakerDataApiTools.generateTypesForAllLayouts', async (arg: unknown) => {
-      if (!ensureTrustedWorkspace()) {
+      if (!(await ensureTrustedWorkspace('Generating types'))) {
         return;
       }
 
@@ -73,7 +75,20 @@ export function registerTypeGenCommands(deps: RegisterTypeGenCommandsDeps): vsco
         const artifacts = await withProgressNotification(`Generating types for every layout in ${profile.name}…`, () =>
           typeGenService.generateTypesForAllLayouts(profile)
         );
-        vscode.window.showInformationMessage(`Generated ${artifacts.length} layout type files.`);
+        const first = artifacts[0];
+        if (!first) {
+          void vscode.window.showInformationMessage('No layout type files were saved.');
+          return;
+        }
+        const count = artifacts.length;
+        const folder = dirname(first.filePath);
+        const action = await vscode.window.showInformationMessage(
+          `Saved ${count} layout type ${count === 1 ? 'file' : 'files'} to ${notificationText(basename(folder))}.`,
+          'Open Folder'
+        );
+        if (action === 'Open Folder') {
+          await vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(folder));
+        }
       } catch (error) {
         await showCommandError(error, {
           fallbackMessage: 'Type generation failed for all layouts.',
@@ -84,7 +99,7 @@ export function registerTypeGenCommands(deps: RegisterTypeGenCommandsDeps): vsco
     }),
 
     vscode.commands.registerCommand('filemakerDataApiTools.generateSnippetsForLayout', async (arg: unknown) => {
-      if (!ensureTrustedWorkspace()) {
+      if (!(await ensureTrustedWorkspace('Generating snippets'))) {
         return;
       }
 
@@ -115,7 +130,7 @@ export function registerTypeGenCommands(deps: RegisterTypeGenCommandsDeps): vsco
     }),
 
     vscode.commands.registerCommand('filemakerDataApiTools.generateTypeScriptClient', async (arg: unknown) => {
-      if (!ensureTrustedWorkspace()) {
+      if (!(await ensureTrustedWorkspace('Generating a TypeScript client'))) {
         return;
       }
 
@@ -152,7 +167,7 @@ export function registerTypeGenCommands(deps: RegisterTypeGenCommandsDeps): vsco
     }),
 
     vscode.commands.registerCommand('filemakerDataApiTools.openGeneratedTypesFolder', async () => {
-      if (!ensureTrustedWorkspace()) {
+      if (!(await ensureTrustedWorkspace('Opening the generated types folder'))) {
         return;
       }
 
@@ -207,22 +222,6 @@ async function promptForOutputDirectory(): Promise<string | undefined> {
   return uris?.[0]?.fsPath;
 }
 
-function ensureTrustedWorkspace(): boolean {
-  if (vscode.workspace.isTrusted) {
-    return true;
-  }
-
-  void vscode.window.showWarningMessage(
-    'Workspace is untrusted. File output generation is disabled. Trust the workspace to enable this feature.',
-    'Learn More'
-  ).then((selection) => {
-    if (selection === 'Learn More') {
-      void vscode.env.openExternal(vscode.Uri.parse('https://code.visualstudio.com/docs/editor/workspace-trust'));
-    }
-  });
-
-  return false;
-}
 
 async function openGeneratedFile(path: string): Promise<void> {
   const uri = vscode.Uri.file(path);

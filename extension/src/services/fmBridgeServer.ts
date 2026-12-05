@@ -385,10 +385,12 @@ export class FmBridgeServer {
     const layout = requireString(payload.layout, 'layout');
     const script = requireString(payload.scriptName, 'scriptName');
     const parameter = typeof payload.scriptParam === 'string' ? payload.scriptParam : undefined;
+    const recordId = readString(payload.recordId);
     const target = profile.authMode === 'proxy' ? profile.proxyEndpoint ?? profile.serverUrl : profile.serverUrl;
     const host = new URL(target).host;
     const message = [
       `Run script ${confirmationText(script, 'Script name', 512)} on layout ${confirmationText(layout, 'Layout name', 512)}?`,
+      `Record id: ${recordId === undefined ? '(not supplied)' : confirmationText(recordId, 'Record id', 4000)}`,
       `Parameter (${parameter?.length ?? 0} UTF-16 code units): ${parameter === undefined ? '(not supplied)' : confirmationText(parameter, 'Parameter', 2048)}`,
       `Connection: ${confirmationText(profile.name, 'Connection name', 512)} (${confirmationText(host, 'Server host', 512)})`,
       'This request came from a layout file in your workspace.'

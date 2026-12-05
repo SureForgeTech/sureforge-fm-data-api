@@ -38,6 +38,10 @@ const EVENT_REGISTRATION_COPY = {
   submitLabel: 'Register', successMessage: 'Sample registration accepted. No FileMaker record was created.'
 };
 
+/** Field names that read like free, multi-line text. */
+const LONG_TEXT_NAME = /\b(?:notes?|comments?|descriptions?|messages?|details?|remarks?|address(?:es)?|instructions?|summar(?:y|ies)|feedback|bio|body)\b/i;
+const ONE_LINE_ADDRESS = /\b(?:(?:web|ip)[ -]+address|url)\b/i;
+
 export function registrationAppFromFields(layoutName: string, fields: DesignerFieldMetadata[], options: RegistrationAppOptions = {}): { definition: IntakeDefinition; layout: LayoutDefinition } {
   // A container is chosen for a file field: the visitor's file goes into it.
   const containers = new Set(containerAppFields(fields).map((field) => field.name));
@@ -47,13 +51,19 @@ export function registrationAppFromFields(layoutName: string, fields: DesignerFi
   const layout = createBlankLayout(copy.title, layoutName);
   layout.canvas.width = 640;
   const inputs = fields.map((field, index) => {
-    const control = standardControlFor(field);
+    // A real FileMaker Server reports `maxCharacters: 0` (no limit) for every ordinary text field,
+    // so "no limit" alone must not turn First Name into a multi-line box on a public form. A form
+    // field is multi-line when something else says so, or when its name reads like long text.
+    const control = standardControlFor(field.maxLength === 0 ? { ...field, maxLength: undefined } : field);
     const options = field.options && field.options.length <= 100 && field.options.every((item) => item.length > 0 && item.length <= 200)
       ? [...new Set(field.options)] : undefined;
     const type = (field.type ?? '').trim().toLowerCase();
     const container = containers.has(field.name);
-    const kind: IntakeField['kind'] = container ? 'file' : options?.length ? 'select' : control.kind === 'textarea' ? 'textarea'
-      : type === 'number' ? 'number' : type === 'date' ? 'date' : /email/i.test(field.name) ? 'email' : 'text';
+    const kind: IntakeField['kind'] = container ? 'file' : options?.length ? 'select'
+      : type === 'number' || type === 'date' ? type : /email/i.test(field.name) ? 'email'
+      : ONE_LINE_ADDRESS.test(field.name) ? 'text'
+      : control.kind === 'textarea' || (field.maxLength === 0 && !/\bcount\s*$/i.test(field.name) && LONG_TEXT_NAME.test(field.name))
+        ? 'textarea' : 'text';
     const input = { id: `field-${index + 1}`, fmFieldName: field.name, label: field.name.slice(0, 200), kind,
       required: field.required === true, helpText: '', maxLength: field.maxLength && field.maxLength > 0 ? Math.min(10000, field.maxLength) : 2000,
       options: kind === 'select' ? options : undefined };

@@ -33,6 +33,12 @@ describe('Connection wizard HTML/JS structural contract', () => {
     }
   });
 
+  it('names the certificate group and explains the required database and account', () => {
+    expect(wizardHtmlSource).toMatch(/role="group" aria-labelledby="certificateTrustHeading">\s*<div id="certificateTrustHeading">Trusted server certificate<\/div>/);
+    expect(wizardHtmlSource).toContain('The database name as hosted, without .fmp12.');
+    expect(wizardHtmlSource).toContain('A FileMaker account whose privilege set allows "Access via FileMaker Data API" (fmrest).');
+  });
+
   it('HTML template emits a <form id="wizardForm"> element', () => {
     // The form id is what the UI script looks up. Without this, input/change/submit
     // listeners cannot install and the wizard breaks silently.

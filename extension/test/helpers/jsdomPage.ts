@@ -14,6 +14,7 @@ export interface DomElement {
   classList: { contains(token: string): boolean };
   dispatchEvent(event: unknown): boolean;
   click(): void;
+  focus(): void;
   contains(other: unknown): boolean;
   querySelectorAll(selector: string): DomElement[];
   querySelector(selector: string): DomElement | null;
@@ -24,13 +25,14 @@ export interface JsdomWindow {
   document: {
     getElementById(id: string): DomElement | null;
     body: { textContent: string | null };
+    activeElement: DomElement | null;
     dispatchEvent(event: unknown): boolean;
     querySelectorAll(selector: string): DomElement[];
   };
   eval(code: string): void;
   dispatchEvent(event: unknown): boolean;
   MessageEvent: new (type: string, init: { data: unknown; origin?: string }) => unknown;
-  Event: new (type: string) => unknown;
+  Event: new (type: string, init?: { bubbles: boolean }) => unknown;
   location: { origin: string };
 }
 type JsdomCtor = new (html: string, options: { runScripts: string; url: string }) => { window: JsdomWindow };

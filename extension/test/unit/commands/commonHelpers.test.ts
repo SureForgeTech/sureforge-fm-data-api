@@ -84,7 +84,7 @@ describe('resolveProfileFromArg', () => {
     const result = await resolveProfileFromArg({ profileId: 'missing' }, store as never);
     expect(result).toBeUndefined();
     expect(vscode.window.showErrorMessage as ReturnType<typeof vi.fn>).toHaveBeenCalledWith(
-      expect.stringContaining('missing')
+      'That connection no longer exists. Refresh the Connections view.'
     );
   });
 
@@ -221,7 +221,7 @@ describe('layout selection', () => {
     );
     expect(result).toBeUndefined();
     expect(client.listLayouts).not.toHaveBeenCalled();
-    expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(expect.stringContaining('missing'));
+    expect(vscode.window.showErrorMessage).toHaveBeenCalledWith('That connection no longer exists. Refresh the Connections view.');
   });
 
   it('shows progress and identifies the profile and database in the layout picker', async () => {

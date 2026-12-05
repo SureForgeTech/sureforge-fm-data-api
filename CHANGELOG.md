@@ -24,27 +24,25 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
-- Clarify the connection wizard, Test My Server, record editor, query builder and layout designer. Improve keyboard and screen-reader use with better focus, invalid-field marking and Ctrl/Cmd+Enter.
+- None.
 
 ### [FIX]
 
-- Published portal lists and staff CSV exports stop cleanly at the end of the records when FileMaker returns code 101. This fixes “The records could not be read”. Opening a missing record shows “not found”.
-- A published portal keeps each record list for up to 30 seconds, so changes made directly in FileMaker can take that long to show, while changes made through the portal show straight away. Generated forms keep ordinary text fields on one line when FileMaker reports a maximum length of zero.
-- FileMaker validation and permission refusals are shown as refusals and leave the form available. Published pages omit developer notices, use the form's own success message, and have descriptive titles. A search with no matches stays on screen with **Show all**.
-- Reconnecting or retargeting a profile signs out its earlier FileMaker session. Direct connections preserve numbers that exceed JavaScript precision, including long calculated decimals such as 10/3. Exports and the record viewer show those values as text.
-- Paging past the last record returns an empty page. An answer from a server that is not the Data API gets a clear message. Cancelling an export stops the request in progress, and the extension explains what to do when password storage is turned off.
-- Regenerating keeps the portal's lockfile. Publishing stops and asks you to run the data export step if you skipped it. Regenerate and redeploy to get runtime template version 25.
+- [FIX] Reconnecting or retargeting a connection signs out its earlier FileMaker session. Direct connections keep numbers too long for JavaScript exactly as FileMaker sent them, including long calculated decimals such as 10/3; exports and the record viewer show those values as text.
+- [FIX] Paging past the last record returns an empty page (a real FileMaker Server answers that with error 101). An answer that is not the Data API gets a clear message. Cancelling an export stops the request in progress. Container download failures and switched-off password storage are explained plainly. A download refused before any request leaves the connection's status alone, and number columns sort correctly when values differ only beyond JavaScript precision.
+- [FIX] Published portals: a record list is kept for up to 30 seconds, so a change made directly in FileMaker can take that long to show (changes made through the portal show at once); a successful staff sign-in no longer resets the count of failed attempts.
+- [FIX] Extension screens no longer lose typed work or mix up connections: the Record Editor asks before discarding unsaved changes; an over-long script parameter is refused instead of being dropped; the connection wizard keeps each connection's secrets and test result separate; the Record Viewer loads a second record; Layout Mode keeps its layout and an older layout file keeps one identity; stuck pager and Script Runner states recover.
+- [FIX] Usability: messages offer the next step (Open Settings, Manage Workspace Trust, Connect, Show Jobs, Open file), batch jobs announce completion, Connect/Disconnect/Diagnose are on the connection's right-click menu, Enter and Ctrl/Cmd+Enter work in the record and script pages, and wording is plainer throughout.
+- **For portals already published, regenerate and redeploy to get template 25.** A plain HTTP Data API address on another computer makes the portal show “temporarily unavailable.” Use HTTPS or set `FMWEB_ALLOW_INSECURE_DATA_API=1` on a private network. Each form accepts up to 60 new submissions per minute by default. Set `FMWEB_INTAKE_MAX_PER_MINUTE` to change the limit. Uploads ending in `.svg`, `.html`, or `.htm` are refused unless the form's accepted-file list names the extension. An upload waits up to 10 minutes for submission. When 50 files are waiting, the next upload drops the oldest. Published portals leave out the sample forms, sample home page, and developer notices. Testing on a real FileMaker Server on 2026-12-05 found that error 101 at the end of paging broke record lists and staff CSV exports. Both now finish, unknown records say “not found,” new submissions and staff edits show up in the list right away, and one-line fields stay on one line. The form reports refused submissions and keeps the answers editable. FileMaker account and server faults show that the portal is unavailable, and staff see a clear message if a record was deleted before they saved. Search stays visible after an empty result and offers “Show all.” Pages have titles, and list, record, and staff pages ask search engines to leave them out. Staff pages and staff-only record views cannot be framed. Regenerating keeps lockfiles, and Prepare for publishing stops if the portal data export was skipped.
 
 ### [INTERNAL]
 
-- Add `npm run real:check -w extension`, record the 2026-12-05 real-server run and invite others to run the checks on their test servers.
+- [INTERNAL] Add `npm run real:check -w extension`, a read-mostly check against a real FileMaker Server; the documentation records the 2026-12-05 real-server run (extension client and a generated portal, 26 of 26 checks each) and invites others to run the checks on their own test servers.
 
 ### [SECURITY]
 
-- Published portals require HTTPS for the Data API unless it is on the same computer or `FMWEB_ALLOW_INSECURE_DATA_API=1` is set. Each form defaults to 60 submissions per minute (`FMWEB_INTAKE_MAX_PER_MINUTE`), and an uploaded file waits up to 10 minutes for its form to be submitted.
-- Published portals serve a neutral home page and omit sample forms. Staff pages send `X-Frame-Options: DENY`. List, record and staff pages ask search engines to leave them out of search results.
-- A successful staff sign-in no longer resets the count of failed attempts.
-- Refuse record IDs that would change the request address. The AI access consent shows which API paths AI tools will use.
+- [SECURITY] Record ids that would change the request address are refused before anything is sent.
+- [SECURITY] AI read consent is tied to the server, database and API paths, so it does not survive a connection being pointed elsewhere; the script approval dialog shows the record id.
 
 ## 1.11.1 (2026-12-05)
 

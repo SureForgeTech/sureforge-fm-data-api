@@ -79,9 +79,8 @@ export function registerSchemaSnapshotCommands(
         });
 
         refreshExplorer();
-        vscode.window.showInformationMessage(
-          `Captured schema snapshot ${snapshot.id.slice(0, 8)} for ${layout}.`
-        );
+        logger.debug('Saved a schema snapshot.', { snapshotId: snapshot.id });
+        vscode.window.showInformationMessage(`Saved a schema snapshot of ${layout}.`);
       } catch (error) {
         await showCommandError(error, {
           fallbackMessage: 'Failed to capture schema snapshot.',

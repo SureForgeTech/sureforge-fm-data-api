@@ -111,6 +111,19 @@ describe('Query Builder: message routing', () => {
     (QueryBuilderPanel as unknown as { currentPanel: unknown }).currentPanel = undefined;
   });
 
+  it('refuses an overlong sort instead of running the query unsorted', async () => {
+    await panel.send({ type: 'runQuery', payload: { ...runPayload, sortJson: ' '.repeat(64 * 1024 + 1), runId: 9 } });
+    expect(panel.posted).toContainEqual({ type: 'error', message: 'The sort is too long. Shorten it and try again.', runId: 9 });
+    expect(panel.fmClient.findRecords).not.toHaveBeenCalled();
+    expect(panel.fmClient.listRecords).not.toHaveBeenCalled();
+  });
+
+  it('reports an overlong record ID when opening a query result', async () => {
+    await panel.send({ type: 'openRecord', payload: { ...runPayload, recordId: '1'.repeat(64 * 1024 + 1) } });
+    expect(panel.posted).toContainEqual({ type: 'error', message: 'The record ID is too long. Check it and try again.' });
+    expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
+  });
+
   describe('every message reaches its handler', () => {
     it('answers "ready" with the init state and the history', async () => {
       await panel.send({ type: 'ready' });

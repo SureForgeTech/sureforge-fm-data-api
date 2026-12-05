@@ -449,7 +449,7 @@ describe('Connection wizard credential safety', () => {
       await h.fire({ type: 'save', payload: { ...form, serverUrl: 'https://new.example.com', password: 'replacement' } });
 
       expect(h.upsertProfile).toHaveBeenCalledWith(expect.objectContaining({ serverUrl: 'https://new.example.com' }));
-      expect(lastMessage(h, 'saveError')).toMatch(/new address was saved.*credential was not/);
+      expect(lastMessage(h, 'saveError')).toBe('The connection was saved, but its password could not be stored: Credential store unavailable');
       expect(await h.secrets.getPassword('p1')).toBeUndefined();
       expect(await h.secrets.getSessionToken('p1')).toBeUndefined();
     });

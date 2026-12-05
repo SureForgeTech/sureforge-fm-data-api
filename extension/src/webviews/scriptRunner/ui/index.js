@@ -68,6 +68,7 @@ window.addEventListener('message', (event) => {
       renderResult(message.payload);
       break;
     case 'unsupported':
+      setRunning(false);
       setStatus(message.message || 'Script runner unsupported.', true);
       runButton.disabled = true;
       break;
@@ -102,6 +103,14 @@ applyParameterButton.addEventListener('click', () => {
 
 closeParameterBuilderButton.addEventListener('click', () => {
   closeParameterBuilder();
+});
+
+window.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.isComposing) {
+    event.preventDefault();
+    if (event.repeat || !parameterBuilderPanel.classList.contains('hidden') || document.querySelector('dialog[open], details.menu[open]')) return;
+    runButton.click();
+  }
 });
 
 runButton.addEventListener('click', () => {

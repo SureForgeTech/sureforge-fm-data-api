@@ -5,7 +5,7 @@ import type { FMClient } from '../services/fmClient';
 import type { Logger } from '../services/logger';
 import type { ProfileStore } from '../services/profileStore';
 import type { OfflineModeService } from '../offline/offlineModeService';
-import { resolveProfileFromArg, showCommandError } from './common';
+import { ensureTrustedWorkspace, resolveProfileFromArg, showCommandError, withProgressNotification } from './common';
 
 interface RegisterOfflineCommandsDeps {
   profileStore: ProfileStore;
@@ -48,22 +48,23 @@ export function registerOfflineCommands(deps: RegisterOfflineCommandsDeps): vsco
         return;
       }
 
-      if (!vscode.workspace.isTrusted) {
-        vscode.window.showWarningMessage('Workspace is untrusted. Offline cache refresh is disabled.');
+      if (!(await ensureTrustedWorkspace('Refreshing the offline cache'))) {
         return;
       }
 
       try {
-        const result = await offlineModeService.refreshCache(
-          profile,
-          async () => fmClient.listLayouts(profile),
-          async (layout) => fmClient.getLayoutMetadata(profile, layout)
+        const result = await withProgressNotification('Saving layouts for offline use…', () =>
+          offlineModeService.refreshCache(
+            profile,
+            async () => fmClient.listLayouts(profile),
+            async (layout) => fmClient.getLayoutMetadata(profile, layout)
+          )
         );
 
         refreshExplorer();
 
         vscode.window.showInformationMessage(
-          `Offline metadata cache refreshed for ${profile.name}. Cached=${result.cached}, failed=${result.failed}.`
+          `Saved ${result.cached} layouts for offline use${result.failed ? `; ${result.failed} could not be read` : ''}.`
         );
       } catch (error) {
         await showCommandError(error, {

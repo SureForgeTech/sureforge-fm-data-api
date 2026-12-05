@@ -62,11 +62,27 @@ function start(extraFields: Array<Record<string, unknown>> = []) {
     ([id]) => id === 'filemakerDataApiTools.startFmWebPreviewServer'
   );
   const handler = registered[registered.length - 1]?.[1] as (arg?: unknown) => Promise<void>;
-  const regenerate = vi.mocked(vscode.commands.registerCommand).mock.calls.filter(([id]) => id === 'filemakerDataApiTools.generateFmWebNextApp').pop()?.[1] as () => Promise<void>;
+  const regenerate = vi.mocked(vscode.commands.registerCommand).mock.calls.filter(([id]) => id === 'filemakerDataApiTools.generateFmWebNextApp').pop()?.[1] as (options?: { forPublishing: boolean }) => Promise<unknown>;
   return { run: handler, regenerate, terminal, generator, bridge };
 }
 
 describe('FM Web preview', () => {
+  it.each(['skip', 'cancel'])('reports incomplete portal data to Prepare for publishing after %s', async (action) => {
+    const { regenerate } = start();
+    if (action === 'skip') portalExport.mockResolvedValueOnce(['event-registration.intake.json']);
+    else portalExport.mockRejectedValueOnce(new GenerationCancelledError());
+    await expect(regenerate({ forPublishing: true })).resolves.toBe('portal-data-incomplete');
+  });
+
+  it('passes Prepare for publishing every form ID in the exported snapshot', async () => {
+    const { regenerate } = start();
+    portalSnapshot.mockResolvedValueOnce({
+      intakes: new Map([['event-registration.intake.json', Buffer.from('{}')], ['feedback-request.intake.json', Buffer.from('{}')]]),
+      layouts: new Map()
+    });
+    await expect(regenerate({ forPublishing: true })).resolves.toEqual({ formIds: ['event-registration', 'feedback-request'] });
+  });
+
   it('reports completed runtime generation and edited-file warnings when only portal data export is cancelled', async () => {
     const { regenerate, generator } = start();
     generator.generateRuntimeAppTemplate.mockResolvedValueOnce({ created: ['app/page.tsx'], updated: [], skipped: [], needsManualUpdate: ['shared/src/index.ts'] });
@@ -327,13 +343,28 @@ describe('FM Web preview', () => {
     expect(generator.generateRuntimeAppTemplate).not.toHaveBeenCalled();
   });
 
-  it('refuses in an untrusted workspace without asking', async () => {
-    (vscode.workspace as unknown as { isTrusted: boolean }).isTrusted = false;
-    const { run, terminal } = start();
+  it.each([
+    ['buildPortal', 'Building a portal'],
+    ['initializeFmWebProject', 'Setting up an FM Web project'],
+    ['syncFmWebMetadata', 'Syncing FM Web metadata'],
+    ['openLayoutMode', 'Layout Mode'],
+    ['generateFmWebNextApp', 'Generating the FM Web app'],
+    ['generateFmWebLayoutPage', 'Generating an FM Web layout page'],
+    ['startFmWebPreviewServer', 'Starting the FM Web preview']
+  ])('%s offers to manage trust before proceeding in an untrusted workspace', async (command, action) => {
+    (vscode.workspace as { isTrusted: boolean }).isTrusted = false;
+    const { generator, bridge } = start();
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Manage Workspace Trust' as never);
+    const handler = vi.mocked(vscode.commands.registerCommand).mock.calls
+      .find(([id]) => id === `filemakerDataApiTools.${command}`)![1];
+    await handler();
 
-    await run();
-
-    expect(terminal.sendText).not.toHaveBeenCalled();
-    expect(vi.mocked(vscode.window.showWarningMessage).mock.calls[0]?.[0]).toMatch(/Workspace trust is required/);
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledExactlyOnceWith(
+      `${action} needs a trusted workspace.`, 'Manage Workspace Trust'
+    );
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith('workbench.trust.manage');
+    expect(bridge.ensureStarted).not.toHaveBeenCalled();
+    expect(generator.generateRuntimeAppTemplate).not.toHaveBeenCalled();
+    expect(generator.generateLayoutPage).not.toHaveBeenCalled();
   });
 });

@@ -175,11 +175,12 @@ export function App(): React.JSX.Element {
   const [undoStack, setUndoStack] = React.useState<LayoutExecutedCommand[]>([]);
   const [redoStack, setRedoStack] = React.useState<LayoutExecutedCommand[]>([]);
   const [projectName, setProjectName] = React.useState('FM Web Project');
-  const [isInitialized, setIsInitialized] = React.useState(false);
+  const [saveError, setSaveError] = React.useState<string | undefined>();
   const [guides, setGuides] = React.useState<GuideLine[]>([]);
   const [marqueeRect, setMarqueeRect] = React.useState<Rect | undefined>();
 
   const layoutRef = React.useRef(layout);
+  const initializedLayoutRef = React.useRef<LayoutDefinition | undefined>(undefined);
   const interactionRef = React.useRef<CanvasInteraction | undefined>(undefined);
   const interactionListenersRef = React.useRef<{
     onMove: (event: MouseEvent) => void;
@@ -457,8 +458,8 @@ export function App(): React.JSX.Element {
             payload,
             {
               ...(payload.type === 'field' ? nextStandardFieldPosition(current, fieldMetadata.find((field) => field.name === (payload.fieldName ?? fields[0])) ?? { name: payload.fieldName ?? fields[0] ?? 'Field' }, point) : {
-                x: point ? snapToGrid(point.x, current.canvas.gridSize) : 40,
-                y: point ? snapToGrid(point.y, current.canvas.gridSize) : 40
+                x: point ? Math.max(0, snapToGrid(point.x, current.canvas.gridSize)) : 40,
+                y: point ? Math.max(0, snapToGrid(point.y, current.canvas.gridSize)) : 40
               })
             },
             current,
@@ -678,26 +679,24 @@ export function App(): React.JSX.Element {
 
   const updateSingleSelectedName = React.useCallback(
     (name: string): void => {
-      if (!singleSelectedObject) {
+      const object = layoutRef.current.objects.find((item) => item.id === singleSelectedObject?.id);
+      if (layoutRef.current.id !== layout.id || !object || name.length === 0 || name === object.name) {
         return;
       }
 
-      executeLayoutCommand({
-        label: 'Rename object',
-        apply: (current) => ({
-          ...current,
-          objects: current.objects.map((item) =>
-            item.id === singleSelectedObject.id
-              ? {
-                  ...item,
-                  name
-                }
-              : item
-          )
-        })
+      const rename = (current: LayoutDefinition): LayoutDefinition => ({
+        ...current,
+        objects: current.objects.map((item) => item.id === object.id ? { ...item, name } : item)
       });
+      executeLayoutCommand({ label: 'Rename object', apply: rename });
+
+      // Mouse-down can start a drag or resize before the inspector commits its draft.
+      const interaction = interactionRef.current;
+      if (interaction?.kind === 'drag' || interaction?.kind === 'resize') {
+        interaction.before = rename(interaction.before);
+      }
     },
-    [executeLayoutCommand, singleSelectedObject]
+    [executeLayoutCommand, layout.id, singleSelectedObject]
   );
 
   const updateSingleSelectedField = React.useCallback(
@@ -1308,6 +1307,7 @@ export function App(): React.JSX.Element {
 
       if (message.type === 'init') {
         const initialLayout = message.payload.layout;
+        initializedLayoutRef.current = initialLayout;
         layoutRef.current = initialLayout;
         setLayout(initialLayout);
         setFields(message.payload.availableFields);
@@ -1322,13 +1322,15 @@ export function App(): React.JSX.Element {
         setRedoStack([]);
         setSelectedIds([]);
         setGroups({});
-        setIsInitialized(true);
+        setSaveError(undefined);
         log(`Loaded layout ${initialLayout.name}.`);
         return;
       }
 
       if (message.type === 'saveResult') {
-        log(message.payload.message ?? (message.payload.ok ? 'Layout saved.' : 'Save failed.'));
+        const reason = message.payload.message || (message.payload.ok ? 'Layout saved.' : 'Try saving the layout again.');
+        setSaveError(message.payload.ok ? undefined : reason);
+        log(reason);
         return;
       }
 
@@ -1349,7 +1351,7 @@ export function App(): React.JSX.Element {
   }, [log]);
 
   React.useEffect(() => {
-    if (!isInitialized) {
+    if (!initializedLayoutRef.current || layout === initializedLayoutRef.current) {
       return;
     }
 
@@ -1364,7 +1366,7 @@ export function App(): React.JSX.Element {
     }, 850);
 
     return () => window.clearTimeout(timeout);
-  }, [isInitialized, layout]);
+  }, [layout]);
 
   React.useEffect(() => {
     const handler = (event: KeyboardEvent): void => {
@@ -1477,6 +1479,7 @@ export function App(): React.JSX.Element {
           <div>
             <h1>{projectName}</h1>
             <p>{layout.name}</p>
+            {saveError ? <div className="save-error" role="alert">Not saved: {saveError}</div> : null}
           </div>
           <div className="action-row">
             {isNewLayout && layout.objects.length === 0 ? <>
@@ -1673,11 +1676,10 @@ export function App(): React.JSX.Element {
         {singleSelectedObject ? (
           <div className="inspector-field">
             <label>Name</label>
-            <input
-              type="text"
-              aria-label="Object Name"
-              value={singleSelectedObject.name}
-              onChange={(event) => updateSingleSelectedName(event.target.value)}
+            <ObjectNameInput
+              key={singleSelectedObject.id}
+              name={singleSelectedObject.name}
+              onCommit={updateSingleSelectedName}
             />
             <div className="inspector-grid">
               <span>X: {singleSelectedObject.x}</span>
@@ -2097,6 +2099,36 @@ export function App(): React.JSX.Element {
 const rootElement = document.getElementById('root');
 if (rootElement) {
   createRoot(rootElement).render(<App />);
+}
+
+function ObjectNameInput({ name, onCommit }: { name: string; onCommit: (value: string) => void }): React.JSX.Element {
+  const [draft, setDraft] = React.useState<string>();
+  const pendingCommit = React.useRef<(() => void) | undefined>(undefined);
+  const commit = () => {
+    const apply = pendingCommit.current;
+    pendingCommit.current = undefined;
+    apply?.();
+    setDraft(undefined);
+  };
+
+  React.useLayoutEffect(() => () => pendingCommit.current?.(), []);
+
+  return (
+    <input
+      type="text"
+      aria-label="Object Name"
+      value={draft ?? name}
+      onChange={(event) => {
+        const value = event.target.value;
+        pendingCommit.current = () => onCommit(value);
+        setDraft(value);
+      }}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' && !event.nativeEvent.isComposing) commit();
+      }}
+    />
+  );
 }
 
 function createObjectFromTool(

@@ -1,10 +1,12 @@
-import { mkdir, readFile, rm, writeFile, symlink } from 'fs/promises';
+import { mkdir, readdir, readFile, rm, writeFile, symlink } from 'fs/promises';
 import path from 'path';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { createBlankLayout } from '../../src/fmweb/layoutSchema';
 import type { ConnectionProfile } from '../../src/types/fm';
 import { FmWebProjectService } from '../../src/services/fmWebProjectService';
+import { FmWebRuntimeGenerator } from '../../src/services/fmWebRuntimeGenerator';
 
 const WORKSPACE_ROOT = '/tmp/workspace';
 
@@ -77,8 +79,6 @@ describe('FmWebProjectService', () => {
       ], valueLists: [{ name: 'Statuses', values: [{ value: 'Active' }, { value: 'Closed' }] }] })
     }), createSchemaServiceStub(), logger);
     await service.initializeProject(); await service.syncMetadata(profile);
-    const { createBlankLayout } = await import('../../src/fmweb/layoutSchema');
-    const { FmWebRuntimeGenerator } = await import('../../src/services/fmWebRuntimeGenerator');
     const layout = createBlankLayout('Web', ' Layout ');
     layout.objects = [' Calc ', 'Summary', 'Photo', 'Global', 'Notes', 'Status', 'When'].map((name, i) => ({
       id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, name, fmFieldName: name, type: 'field',
@@ -203,6 +203,71 @@ describe('FmWebProjectService', () => {
     const loaded = await service.loadOrCreateLayout(created.layout.id);
     expect(loaded.source).toBe('existing');
     expect(loaded.layout).toEqual(created.layout);
+  });
+
+  it('opens a legacy layout without writing and saves edits to its canonical file', async () => {
+    const openProject = () => new FmWebProjectService(createProfileStoreStub(), createFmClientStub(), createSchemaServiceStub(), logger);
+    const service = openProject();
+    await service.initializeProject();
+    const originalPath = path.join(service.getLayoutsDirPath(), '000-legacy.layout.json');
+    const legacy = JSON.stringify({
+      name: 'Legacy', fmLayoutName: ' Exact Layout ',
+      objects: [{ type: 'field', fmFieldName: ' Exact Field ' }]
+    });
+    await writeFile(originalPath, legacy);
+
+    const { layout } = await service.loadOrCreateLayout('000-legacy');
+    expect(layout.fmLayoutName).toBe(' Exact Layout ');
+    expect(layout.objects[0]).toMatchObject({ fmFieldName: ' Exact Field ' });
+    expect(await readFile(originalPath, 'utf8')).toBe(legacy);
+    expect(await readdir(service.getLayoutsDirPath())).toEqual(['000-legacy.layout.json']);
+
+    const fresh = openProject();
+    const reopened = await fresh.loadOrCreateLayout(layout.id);
+    expect(reopened.layout).toEqual(layout);
+    expect(reopened.filePath).toBe(originalPath);
+    const runtime = new FmWebRuntimeGenerator({} as never, fresh, logger);
+    expect(await runtime.listLayoutDefinitions()).toEqual([{ id: layout.id, name: 'Legacy', filePath: originalPath }]);
+    expect(await runtime.generateLayoutPage(layout.id)).toMatchObject({ id: layout.id, sourcePath: originalPath });
+    await writeFile(originalPath, legacy.replace('Legacy', 'Different content'));
+    expect((await fresh.loadOrCreateLayout('000-legacy')).layout.id).not.toBe(layout.id);
+    await writeFile(originalPath, legacy);
+
+    const canonicalPath = path.join(service.getLayoutsDirPath(), `${layout.id}.layout.json`);
+    const edited = { ...layout, name: 'Edited' };
+    expect(await fresh.saveLayout(edited)).toBe(canonicalPath);
+    expect(await readFile(originalPath, 'utf8')).toBe(legacy);
+    expect(await openProject().loadOrCreateLayout(layout.id)).toMatchObject({ layout: edited, filePath: canonicalPath });
+    expect(await openProject().loadOrCreateLayout()).toMatchObject({ layout: edited, filePath: canonicalPath });
+    expect(await runtime.listLayoutDefinitions()).toEqual([{ id: layout.id, name: 'Edited', filePath: canonicalPath }]);
+  });
+
+  it('leaves a current layout with a damaged schema version untouched', async () => {
+    const service = new FmWebProjectService(createProfileStoreStub(), createFmClientStub(), createSchemaServiceStub(), logger);
+    await service.initializeProject();
+    const layout = createBlankLayout('Damaged');
+    const filePath = path.join(service.getLayoutsDirPath(), `${layout.id}.layout.json`);
+    const damaged = JSON.stringify({ ...layout, schemaVersion: '1' });
+    await writeFile(filePath, damaged);
+
+    await expect(service.loadOrCreateLayout(layout.id)).rejects.toThrow('invalid schema version');
+    expect(await readFile(filePath, 'utf8')).toBe(damaged);
+  });
+
+  it('saves to the canonical layout file after opening a copy with the same ID', async () => {
+    const service = new FmWebProjectService(createProfileStoreStub(), createFmClientStub(), createSchemaServiceStub(), logger);
+    await service.initializeProject();
+    const layout = createBlankLayout('Original');
+    const canonicalPath = await service.saveLayout(layout);
+    const copyPath = path.join(service.getLayoutsDirPath(), '000-copy.layout.json');
+    const copy = JSON.stringify({ ...layout, name: 'Copy' });
+    await writeFile(copyPath, copy);
+
+    const opened = await service.loadOrCreateLayout('000-copy');
+    expect(opened.layout.id).toBe(layout.id);
+    expect(await service.saveLayout({ ...opened.layout, name: 'Edited' })).toBe(canonicalPath);
+    expect(await readFile(copyPath, 'utf8')).toBe(copy);
+    expect((await service.loadOrCreateLayout(layout.id)).layout.name).toBe('Edited');
   });
 
   it('syncs metadata into local cache for offline usage', async () => {

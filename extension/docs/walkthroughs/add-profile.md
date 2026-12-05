@@ -1,4 +1,4 @@
-# Step 1 — Add a connection profile
+# Add a connection profile
 
 ![The connection wizard filled in with example values](../marketplace/connection-setup.png)
 

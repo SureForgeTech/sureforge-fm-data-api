@@ -1,4 +1,6 @@
+import { basename } from 'path';
 import * as vscode from 'vscode';
+import { notificationText } from '../../utils/errorUx';
 import type { FileMakerRecord } from '../../types/fm';
 import { recordsToCsv } from '../../utils/exportCsv';
 import { exportColumns, exportRow, portalNotes } from '../../utils/exportRecords';
@@ -43,7 +45,7 @@ export async function exportResultsJsonFile(context: QueryBuilderContext): Promi
 
   await vscode.workspace.fs.writeFile(uri, Buffer.from(JSON.stringify(context.lastResult, null, 2), 'utf8'));
 
-  vscode.window.showInformationMessage('Exported query results JSON file.');
+  await showExportSaved(uri);
 }
 
 export async function exportResultsCsvFile(context: QueryBuilderContext): Promise<void> {
@@ -75,7 +77,18 @@ export async function exportResultsCsvFile(context: QueryBuilderContext): Promis
   const file = await atomicExport(uri.fsPath);
   try { await file.write(csv); await file.close(); }
   catch (error) { await file.abort(); throw error; }
-  vscode.window.showInformationMessage('Exported query results CSV file.');
+  await showExportSaved(uri);
+}
+
+async function showExportSaved(uri: vscode.Uri): Promise<void> {
+  const action = await vscode.window.showInformationMessage(
+    `Saved results to ${notificationText(basename(uri.fsPath))}.`, 'Open', 'Reveal in Finder/Explorer'
+  );
+  if (action === 'Open') {
+    await vscode.commands.executeCommand('vscode.open', uri);
+  } else if (action === 'Reveal in Finder/Explorer') {
+    await vscode.commands.executeCommand('revealFileInOS', uri);
+  }
 }
 
 export function toCsvRows(result: QueryExecutionResult): Array<Map<string, unknown>> {

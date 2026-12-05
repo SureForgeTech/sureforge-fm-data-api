@@ -174,7 +174,7 @@ export type LayoutDefinition = z.infer<typeof layoutDefinitionSchema>;
 interface LayoutMigration {
   from: number;
   to: number;
-  migrate: (input: unknown) => unknown;
+  migrate: (input: unknown, createId: () => string) => unknown;
 }
 
 const migrations: LayoutMigration[] = [
@@ -189,7 +189,7 @@ export function validateLayoutDefinition(input: unknown): LayoutDefinition {
   return layoutDefinitionSchema.parse(input);
 }
 
-export function migrateLayoutDefinition(input: unknown): LayoutDefinition {
+export function migrateLayoutDefinition(input: unknown, createId = createUuid): LayoutDefinition {
   const withVersion = detectVersionedInput(input);
 
   if (withVersion.schemaVersion > CURRENT_LAYOUT_SCHEMA_VERSION) {
@@ -207,17 +207,17 @@ export function migrateLayoutDefinition(input: unknown): LayoutDefinition {
       throw new Error(`No migration registered for schema version ${currentVersion}.`);
     }
 
-    currentValue = migration.migrate(currentValue);
+    currentValue = migration.migrate(currentValue, createId);
     currentVersion = migration.to;
   }
 
   return validateLayoutDefinition(currentValue);
 }
 
-export function createBlankLayout(name: string, fmLayoutName?: string): LayoutDefinition {
+export function createBlankLayout(name: string, fmLayoutName?: string, id = createUuid()): LayoutDefinition {
   return {
     schemaVersion: CURRENT_LAYOUT_SCHEMA_VERSION,
-    id: createUuid(),
+    id,
     name,
     fmLayoutName,
     canvas: {
@@ -256,23 +256,27 @@ function detectVersionedInput(input: unknown): { schemaVersion: number; value: u
     };
   }
 
+  if (rawSchemaVersion !== undefined) {
+    throw new Error('The layout has an invalid schema version. Check the layout file and try again.');
+  }
+
   return {
     schemaVersion: 0,
     value: objectInput
   };
 }
 
-function migrateFromLegacy(input: unknown): LayoutDefinition {
+function migrateFromLegacy(input: unknown, createId: () => string): LayoutDefinition {
   const objectInput = input && typeof input === 'object' && !Array.isArray(input) ? (input as Record<string, unknown>) : {};
   const name = typeof objectInput.name === 'string' && objectInput.name.trim().length > 0 ? objectInput.name.trim() : 'Untitled Layout';
 
   return {
-    ...createBlankLayout(name, typeof objectInput.fmLayoutName === 'string' ? objectInput.fmLayoutName : undefined),
-    objects: normalizeLegacyObjects(objectInput.objects)
+    ...createBlankLayout(name, typeof objectInput.fmLayoutName === 'string' ? objectInput.fmLayoutName : undefined, createId()),
+    objects: normalizeLegacyObjects(objectInput.objects, createId)
   };
 }
 
-function normalizeLegacyObjects(rawObjects: unknown): LayoutObject[] {
+function normalizeLegacyObjects(rawObjects: unknown, createId: () => string): LayoutObject[] {
   if (!Array.isArray(rawObjects)) {
     return [];
   }
@@ -288,7 +292,7 @@ function normalizeLegacyObjects(rawObjects: unknown): LayoutObject[] {
     const type = typeof objectValue.type === 'string' ? objectValue.type : 'rectangle';
 
     const base = {
-      id: typeof objectValue.id === 'string' ? objectValue.id : createUuid(),
+      id: typeof objectValue.id === 'string' ? objectValue.id : createId(),
       name: typeof objectValue.name === 'string' ? objectValue.name : `${type}-${normalized.length + 1}`,
       x: toInt(objectValue.x, 0),
       y: toInt(objectValue.y, 0),

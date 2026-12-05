@@ -203,7 +203,7 @@ export async function showConnectionQuickPick(
   }
   items.push(
     {
-      label: '$(list-tree) Open FileMaker Explorer',
+      label: '$(list-tree) Show Connections',
       action: 'explorer'
     },
     {

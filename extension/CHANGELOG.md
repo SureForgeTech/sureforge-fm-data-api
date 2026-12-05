@@ -2,17 +2,44 @@
 
 ## Unreleased
 
-- **Portal lists and staff exports work at the end of the records.** FileMaker can return error 101 when the portal reaches the end. The portal now finishes reading instead of showing “The records could not be read”. Opening a missing record now shows “not found”.
-- **Portal changes show up straight away.** A published portal keeps each record list for up to 30 seconds, so changes made directly in FileMaker can take that long to show, while changes made through the portal show straight away. Generated forms keep ordinary text fields on one line when FileMaker reports a maximum length of zero.
-- **A refused submission leaves the form available.** If FileMaker refuses a submission because of validation rules or permissions, the form says it was refused and stays available.
-- **Clearer published pages.** Pages have descriptive titles, omit developer notices and show your form's own success message. A search with no matches stays on screen with **Show all**. List, record and staff pages ask search engines to leave them out of search results.
-- **Published portal settings.** The Data API address must use HTTPS unless it is on the same computer or you set `FMWEB_ALLOW_INSECURE_DATA_API=1`. Each form accepts up to 60 submissions a minute by default. Use `FMWEB_INTAKE_MAX_PER_MINUTE` to change that. Submit the form within 10 minutes of uploading a file.
-- **Published routes and staff pages.** The published home page is neutral and sample forms are unavailable. Staff pages send `X-Frame-Options: DENY` to prevent embedding.
-- **Staff sign-in.** A successful staff sign-in no longer resets the count of failed attempts.
-- **Upgrading a published portal.** Regenerate and redeploy the portal to get runtime template version 25. Regeneration keeps your lockfile. Publishing stops if you skipped the data export step. [Upgrade steps](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/UPGRADE.md#upgrading-a-published-portal-unreleased)
-- **More reliable connections and exports.** Reconnecting or pointing a profile at a different server signs out the earlier session. On direct connections, exports and the record viewer show numbers that exceed JavaScript precision as exact text, including long calculated decimals such as 10/3. Paging past the last record gives an empty page, and an answer from a server without the Data API gives a clearer message. Record IDs that would change the request address are refused. Cancelling an export stops the current request, and the extension explains what to do when password storage is off.
-- **Clearer screens and keyboard controls.** The connection wizard, Test My Server, record editor, query builder and layout designer use clearer wording and states. Focus and invalid-field marking work better with a keyboard and screen reader, including Ctrl/Cmd+Enter where supported. The AI access prompt lists the API paths the tools will use.
-- **Help test FileMaker Server.** The documentation records the 2026-12-05 real-server run and explains how to run `npm run real:check -w extension` on your own test server. [How to help](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md#help-us-test-on-your-server)
+### Fixes
+
+- **Typed work is no longer lost without warning.** The Record Editor asks before it replaces unsaved changes when you load another record or switch connection or layout. Fields are locked while a save is running, so nothing typed is overwritten.
+- **A script parameter longer than 64 KiB is refused with a message.** It used to run the script with no parameter at all. Over-long saved-query text is refused the same way.
+- **The connection wizard no longer mixes up connections.** A proxy API key typed for one connection could be saved into another, and Add Connection could open still holding the last connection's details. A test result now belongs to the details that were tested: editing the form afterwards, or a result arriving late, no longer marks different details as passed. Trusting the server's certificate during a test keeps the pass.
+- **If the password cannot be stored, the wizard says the connection was saved** and lets you try the password again, instead of creating another copy of the connection on each retry.
+- **The Record Viewer loads the second record you open.** With layouts already listed it could stay on "Loading record..." while Export and Copy still acted on the earlier record.
+- **Layout Mode stays on the layout you were editing** after a reload or when you run Open Layout Mode again. An older layout file keeps one identity instead of being saved as a new file each time it is opened, and opening it no longer writes anything. The designer no longer produces a layout that then refuses to save (an empty object name, or an object dropped above or left of the canvas).
+- **Pages that could get stuck recover:** the Query Builder pager while the save-name box is open, and the Script Runner after a server that does not support the request.
+- **AI access asks again when a connection is pointed somewhere else.** Consent to read a layout is tied to the server, database and API paths, not only to the connection's name. The script approval dialog now shows the record the script will run on.
+- **Findings from a real FileMaker Server on 2026-12-05.** Record lists and staff CSV exports now finish when FileMaker returns error 101 at the end of paging. An unknown record shows “not found,” and staff saving a record that was deleted see that it no longer exists. New submissions and staff edits show up in the record list right away. One-line fields such as names and email addresses stay on one line.
+- **Form replies and search.** When a submission is refused, the form says so and keeps the answers available to edit. FileMaker server and account faults show that the portal is temporarily unavailable. A form links directly to its record list when the list is public. The search box stays on screen when no records match, with a “Show all” link to clear the search.
+- **Preparing to publish.** Regenerating the app keeps lockfiles and environment files. The export drops copies of forms deleted from the project. Prepare for publishing stops if the portal data export was skipped. Run it again and confirm the export before deploying.
+- **More reliable connections and exports.** Connecting again, or pointing a connection at a different server, signs out the earlier session. On direct connections, numbers too long for JavaScript are kept exactly, including long calculated decimals such as 10/3; exports and the record viewer show those values as text, and such columns still sort in number order. Paging past the last record gives an empty page, and an answer from a server without the Data API gives a clearer message. Record ids that would change the request address are refused. Cancelling an export stops the current request, and the extension explains what to do when password storage is off.
+
+### Easier to use
+
+- **Messages say what to do next.** Messages about a switched-off feature name the setting and offer **Open Settings**; messages about an untrusted workspace use one wording and offer **Manage Workspace Trust**; "connect first" messages offer **Connect**. Internal ids are no longer shown.
+- **Batch jobs tell you when they finish,** with a **Show Jobs** button, and exports name the saved file with **Open** and reveal buttons.
+- **Connect, Disconnect and Diagnose Connection are on a connection's right-click menu.**
+- **Refreshing the offline copy shows progress** and ends with how many layouts were saved. The stale-copy notice has a **Refresh now** button.
+- **Keyboard:** Enter in the Record ID box loads the record; Ctrl+Enter (Cmd+Enter on a Mac) runs a script, with the same confirmation as the button.
+- **Plainer wording** in the connection wizard hints, the Record Editor ("Preview changes", "Changes to be sent"), delete and batch confirmations, Test My Server and the first-run walkthroughs. The README says which commands appear only with power-user mode on.
+- **Screen readers:** a field marked invalid in the wizard is cleared when the form is reused.
+### For portals already published
+
+**Regenerate and redeploy to get template 25.**
+
+- **Data API connection.** If the FileMaker Data API address uses plain HTTP on another computer, the portal shows “temporarily unavailable.” Use HTTPS, or set `FMWEB_ALLOW_INSECURE_DATA_API=1` on a private network.
+- **Submission limits.** Each form accepts up to 60 new submissions per minute by default. Set `FMWEB_INTAKE_MAX_PER_MINUTE` on the host to change the limit.
+- **File uploads.** The form refuses `.svg`, `.html`, and `.htm` files unless its accepted-file list names the extension. An uploaded file waits up to 10 minutes for the form to be submitted. When 50 files are waiting, the next upload drops the oldest.
+- **Published pages.** The sample forms, sample home page, and developer notices stay in the preview. Portal pages have titles. List, record, and staff pages ask search engines to leave them out. Staff pages and staff-only record views cannot be embedded in another page.
+- **A published record list is kept for up to 30 seconds.** A change made directly in FileMaker can take that long to show; changes made through the portal show at once. A successful staff sign-in no longer resets the count of failed attempts.
+
+### Tested on a real FileMaker Server, and an invitation
+
+- **Tested on a real server on 2026-12-05.** The extension's own client and a generated portal each passed 26 of 26 checks against a real FileMaker Server, including creating, editing and deleting records and saving a contact through a published form. [What was tested](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md)
+- **Help test on your server.** One server is not every server. `npm run real:check -w extension` runs the same checks against your own test database and prints no record values, passwords or tokens. [How to help](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md#help-us-test-on-your-server)
 
 ## 1.11.1
 
@@ -71,7 +98,8 @@ _Release notes prepared 2026-12-05._
 
 ### Tested
 
-- The full set of automated tests that drive VS Code passes. One of them installs the extension and follows the path to a working published form against a stand-in FileMaker server; it took 89 seconds of machine time. [Later real-server results](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md)
+- The full set of automated tests that drive VS Code passes. One of them installs the extension and follows the path to a working published form against a stand-in FileMaker server; it took 89 seconds of machine time.
+- Not yet checked by a person: publishing to a real web host and saving to a real FileMaker server from a published portal.
 
 ## 1.10.1
 
@@ -349,7 +377,7 @@ This release helps you avoid overwriting newer records, makes connection problem
 - Cancelling one request no longer cancels another request's sign-in. Renewed sessions let requests continue while old sessions close in the background.
 - Portal counts stay with the right record, and failed Load more requests can be tried again. Layout Inspector names repeated fields; field choices and server-test counts avoid duplicates. New Layout Mode fields go below existing objects, and narrow query controls stay inside the panel.
 - Error messages hide more passwords, tokens and API keys. Malformed AI hidden-field settings are reported consistently without changing what is hidden. Confirmation dialogs no longer have duplicate Cancel buttons; closing one leaves records and files alone.
-- FileMaker Cloud sign-in with a Claris ID is **not supported**. The 2026-10-21 run used one real FileMaker Server whose version was not recorded. [Current compatibility results](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md)
+- FileMaker Cloud sign-in with a Claris ID is **not supported**. One real FileMaker server was exercised on 2026-10-21, but its version was not recorded; no server version has a completed recorded smoke test.
 
 ### Maintenance
 

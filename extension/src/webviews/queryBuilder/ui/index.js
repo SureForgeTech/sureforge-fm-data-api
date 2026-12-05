@@ -736,7 +736,7 @@ nextButton.addEventListener('click', () => {
 /** Pages through the query whose results are on screen, even if the form has been edited since. */
 function runShownQueryAt(offset, limit) {
   const query = state.lastResult && state.lastResult.query;
-  if (!query || state.running) {
+  if (!query || state.running || state.savingQuery) {
     return;
   }
   offsetInput.value = String(offset);

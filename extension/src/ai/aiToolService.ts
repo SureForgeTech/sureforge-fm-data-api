@@ -385,7 +385,7 @@ export class AiToolService {
         throw new AiToolError('The connection for AI use changed.');
       }
       const settings = this.deps.settings();
-      if (env.trace.layout !== undefined && !this.layoutAllowed(settings, env.profile.id, env.trace.layout)) {
+      if (env.trace.layout !== undefined && !this.layoutAllowed(settings, env.profile, env.trace.layout)) {
         throw new AiToolError('The layout is no longer approved for AI reads.');
       }
       if (env.trace.script !== undefined && !(settings.scriptAllowlist[env.profile.id] ?? []).includes(env.trace.script)) {
@@ -401,8 +401,8 @@ export class AiToolService {
   }
 
   /** A layout may be read if the user listed it for this connection or approved it this session. */
-  private layoutAllowed(settings: AiSettings, profileId: string, layout: string): boolean {
-    return (settings.readableLayouts[profileId] ?? []).includes(layout) || this.consented.has(`${profileId}\u0000${layout}`);
+  private layoutAllowed(settings: AiSettings, profile: ConnectionProfile, layout: string): boolean {
+    return (settings.readableLayouts[profile.id] ?? []).includes(layout) || this.consented.has(layoutConsentKey(profile, layout));
   }
 
   // ---------------------------------------------------------------------------------------
@@ -419,7 +419,7 @@ export class AiToolService {
     }
     env.trace.layout = layout;
 
-    const key = `${env.profile.id}\u0000${layout}`;
+    const key = layoutConsentKey(env.profile, layout);
     const preset = this.deps.settings().readableLayouts[env.profile.id] ?? [];
     if (preset.includes(layout) || this.consented.has(key)) {
       return;
@@ -543,12 +543,18 @@ export class AiToolService {
   }
 }
 
-/** What identifies the target of a write: a profile edited during a dialog is not the one approved. */
+function layoutConsentKey(profile: ConnectionProfile, layout: string): string {
+  return `${profileFingerprint(profile)}\u0000${layout}`;
+}
+
+/** Identifies the connection target covered by an approval. */
 function profileFingerprint(profile: ConnectionProfile): string {
   return JSON.stringify([
     profile.id,
     profile.serverUrl,
     profile.database,
+    profile.apiBasePath?.trim() ?? '/fmi/data',
+    profile.apiVersionPath?.trim() ?? 'vLatest',
     profile.authMode,
     profile.username ?? null,
     profile.proxyEndpoint ?? null,

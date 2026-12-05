@@ -8,6 +8,8 @@ It talks to FileMaker Server through the **FileMaker Data API**, the web connect
 
 ## What you can do
 
+If a command is missing from the Command Palette, look under **Advanced Tools** in **FileMaker: Start Here**, or turn on `filemaker.advanced.powerUserMode` in Settings.
+
 - **Build a web form** from a starter (registration, feedback, inquiry, appointment or application) or from your own FileMaker fields, without writing code.
 - **Preview it privately** in your browser, with sample data or saving real records to FileMaker.
 - **Publish it as a small web app** that keeps working when VS Code is closed, with a signed-in area where your staff review the submissions.

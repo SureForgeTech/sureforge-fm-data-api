@@ -1,9 +1,12 @@
 'use client';
 
+// fmweb-managed: runtime template v25. Keep this file identical to the shipped template.
 import * as React from 'react';
 import { LayoutContainer, hiddenFieldIds, intakePageLayout, intakePages, type IntakeDefinition, type IntakeValidationError, type LayoutDefinition, validateIntakePage, validateIntakeSubmission } from '@fmweb/shared';
 
-export function IntakeForm({ definition, layout, mode = 'sample' }: { definition: IntakeDefinition; layout: LayoutDefinition; mode?: 'sample' | 'filemaker' }): React.JSX.Element {
+export function IntakeForm({ definition, layout, mode = 'sample', published = false }: {
+  definition: IntakeDefinition; layout: LayoutDefinition; mode?: 'sample' | 'filemaker'; published?: boolean;
+}): React.JSX.Element {
   const [values, setValues] = React.useState<Record<string, string>>({});
   const [pageIndex, setPageIndex] = React.useState(0);
   const pages = React.useMemo(() => intakePages(definition), [definition]);
@@ -174,12 +177,20 @@ export function IntakeForm({ definition, layout, mode = 'sample' }: { definition
         setShownEmail(shown && typeof shown.subject === 'string' && typeof shown.text === 'string'
           ? { subject: shown.subject, text: shown.text } : undefined);
         setEmailNote(savedNote(failed.emailFailed === true, failed.filesFailed === true));
+      } else if (response.status === 429) {
+        clearAttempt();
+        setErrors([{ code: 'value', message: 'This form is receiving too many submissions. Wait a moment and try again.' }]);
+        busy.current = false; setStatus('editing');
+      } else if (response.status === 503 && body.status === 'unavailable') {
+        clearAttempt();
+        setErrors([{ code: 'value', message: 'This portal is temporarily unavailable. Try again later.' }]);
+        busy.current = false; setStatus('editing');
       } else if ((response.status === 422 && ['invalid', 'rejected'].includes(String(body.status)))
         || (response.status === 503 && body.status === 'capacity')) {
         clearAttempt();if (mode === 'filemaker' && body.status === 'rejected') submissionId.current = undefined;
-        setErrors([{ code: 'value', message: body.status === 'capacity'
+        setErrors(body.status === 'invalid' && Array.isArray(body.errors) ? body.errors : [{ code: 'value', message: body.status === 'capacity'
           ? mode === 'filemaker' ? 'The submission service reached its safety limit. Keep your values and contact the app operator.' : 'The sample preview reached its limit. Restart the preview to continue.'
-          : 'The submission was not accepted. Review your values and the form definition before trying again.' }]);
+          : 'Your submission was refused. Check your answers and try again. If it still fails, contact the form owner.' }]);
         busy.current = false; setStatus('editing');
       } else setStatus('uncertain');
     } catch { setStatus('uncertain'); }
@@ -200,7 +211,7 @@ export function IntakeForm({ definition, layout, mode = 'sample' }: { definition
   return <section aria-label={definition.title} style={{ borderTop: `6px solid ${definition.branding?.accentColor ?? '#215EA6'}`, paddingTop: 16 }}>
     {definition.branding?.organizationName ? <p>{definition.branding.organizationName}</p> : null}
     <h1>{definition.title}</h1><p>{definition.description}</p>
-    <p role="note">{mode === 'filemaker' ? 'Live FileMaker submission. Submitting this form creates a real record in the approved FileMaker connection.' : 'Private sample preview. Use invented details. Duplicate protection lasts only while this preview process runs.'}</p>
+    {!published ? <p role="note">{mode === 'filemaker' ? 'Live FileMaker submission. Submitting this form creates a real record in the approved FileMaker connection.' : 'Private sample preview. Use invented details. Duplicate protection lasts only while this preview process runs.'}</p> : null}
     {errors.length ? <div ref={summary} role="alert" tabIndex={-1}>
       <h2>Check your submission</h2><ul>{errors.map((error, index) => <li key={index}>
         {error.fieldId ? <button type="button" onClick={() => focusError(error.fieldId!)}>
@@ -244,15 +255,19 @@ export function IntakeForm({ definition, layout, mode = 'sample' }: { definition
       </div>
     </form>
     <div role="status" aria-live="polite">
-      {status === 'accepted' ? <p>{mode === 'filemaker' ? 'Submission saved to FileMaker.' : definition.successMessage} Reference: {receipt}</p> : null}
+      {status === 'accepted' ? <p>{!published && mode === 'filemaker' ? 'Submission saved to FileMaker.' : definition.successMessage} Reference: {receipt}</p> : null}
     {status === 'accepted' && emailNote ? <p role="note">{emailNote}</p> : null}
     {status === 'accepted' && shownEmail ? <section aria-label="The confirmation email">
       <h2>The confirmation email (not sent)</h2>
       <p><strong>Subject:</strong> {shownEmail.subject}</p>
       <pre style={{ whiteSpace: 'pre-wrap' }}>{shownEmail.text}</pre>
     </section> : null}
-      {mode === 'filemaker' && status === 'accepted' ? <button type="button" onClick={startAnother}>Register another attendee</button> : null}
-      {status === 'uncertain' ? <p>{mode === 'filemaker'
+      {mode === 'filemaker' && status === 'accepted' ? <button type="button" onClick={startAnother}>
+        {definition.id === 'event-registration' ? 'Register another attendee' : 'Submit another'}
+      </button> : null}
+      {status === 'uncertain' ? <p>{published
+        ? 'We could not confirm whether your submission was saved. Contact the organisation before submitting again.'
+        : mode === 'filemaker'
         ? 'The submission outcome is uncertain. Keep this page open and ask the app operator to check FileMaker before submitting again. A record may already exist. Nothing was retried automatically.'
         : 'The submission outcome is uncertain. Keep this page open. This sample has no outcome lookup; reloading or restarting the preview loses duplicate protection and resubmitting could create another submission. Nothing was retried automatically.'}</p> : null}
     </div>

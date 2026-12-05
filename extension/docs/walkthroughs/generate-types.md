@@ -1,4 +1,6 @@
-# Step 5 — Generate typed code
+# Generate typed code
+
+If a command is missing from the Command Palette, look under **Advanced Tools** in **FileMaker: Start Here**, or turn on `filemaker.advanced.powerUserMode` in Settings.
 
 Turn layout metadata into code you can use in your own project:
 

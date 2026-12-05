@@ -56,6 +56,7 @@ const portalHeading = document.getElementById('portalHeading');
 const portalNote = document.getElementById('portalNote');
 const portalEditor = document.getElementById('portalEditor');
 const fieldInputs = new Map();
+const busyControls = new Map();
 const recordEditorPanel = fieldEditor.closest('.panel');
 const recordEditorHeading = recordEditorPanel ? recordEditorPanel.querySelector('h2') : null;
 const recordEditorContent = recordEditorPanel
@@ -65,6 +66,9 @@ const recordEditorSkeleton = createLoadingSkeleton(['short', 'long', 'medium', '
 const debouncedMarkDirtyState = debounce(markDirtyState, 200);
 let recordEditorReady = false;
 let saveAcknowledgementTimer;
+let pendingDiscard;
+let selectedProfile;
+let selectedLayout;
 
 function clearSaveAcknowledgement() {
   clearTimeout(saveAcknowledgementTimer);
@@ -100,6 +104,15 @@ window.addEventListener('message', (event) => {
     case 'layoutsLoaded':
       applyLayouts(message.payload);
       break;
+    case 'discardDraftConfirmed': {
+      if (!pendingDiscard) break;
+      const { opener, replace } = pendingDiscard;
+      pendingDiscard = undefined;
+      setBusy(false);
+      if (message.confirmed === true) replace(true);
+      opener.focus();
+      break;
+    }
     case 'recordLoaded':
       applyRecord(message.payload);
       revealRecordEditor();
@@ -133,26 +146,64 @@ window.addEventListener('message', (event) => {
   }
 });
 
+function replaceDraft(opener, replace) {
+  if (state.busy || pendingDiscard) return;
+  if (!hasUnsavedChanges()) {
+    replace(false);
+    return;
+  }
+
+  pendingDiscard = { opener, replace };
+  setBusy(true);
+  vscode.postMessage({ type: 'confirmDiscardDraft' });
+}
+
+function changeSelection(select, previous, apply) {
+  const next = select.value;
+  if (next === previous) return;
+
+  // The draft stays with its original selection while the confirmation is open.
+  select.value = previous;
+  replaceDraft(select, (discard) => {
+    if (discard) discardDraft();
+    select.value = next;
+    hideConflict();
+    apply(next);
+  });
+}
+
 layoutSelect.addEventListener('change', () => {
-  hideConflict();
-  requestCreateFields();
+  changeSelection(layoutSelect, selectedLayout, (layout) => {
+    selectedLayout = layout;
+    requestCreateFields();
+  });
 });
 
 profileSelect.addEventListener('change', () => {
-  hideConflict();
-  loadLayouts(profileSelect.value);
+  changeSelection(profileSelect, selectedProfile, (profileId) => {
+    selectedProfile = profileId;
+    loadLayouts(profileId);
+  });
+});
+
+recordIdInput.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && !event.isComposing && !event.repeat) {
+    event.preventDefault();
+    loadButton.click();
+  }
 });
 
 loadButton.addEventListener('click', () => {
   if (state.busy) return;
   const payload = collectBasePayload();
-  if (!payload) {
-    return;
-  }
+  if (!payload) return;
 
-  setBusy(true);
-  vscode.postMessage({ type: 'loadRecord', payload });
-  setStatus('Loading record...');
+  replaceDraft(loadButton, (discard) => {
+    debouncedMarkDirtyState.cancel();
+    setBusy(true, discard);
+    vscode.postMessage({ type: 'loadRecord', payload });
+    setStatus('Loading record...');
+  });
 });
 
 validateButton.addEventListener('click', () => {
@@ -193,15 +244,24 @@ saveButton.addEventListener('click', () => {
 });
 
 discardButton.addEventListener('click', () => {
-  if (!state.loaded) {
-    return;
+  if (state.mode === 'create') {
+    replaceDraft(discardButton, (discard) => {
+      if (discard) discardDraft();
+    });
+  } else if (state.loaded) {
+    discardDraft();
   }
+});
 
+function discardDraft() {
   debouncedMarkDirtyState.cancel();
   state.draftFieldData = { ...state.originalFieldData };
+  state.portalRows = Object.create(null);
+  patchPreview.textContent = '';
   renderFieldEditor();
+  renderPortalEditor();
   setStatus('Draft changes discarded.');
-});
+}
 
 exportButton.addEventListener('click', () => {
   vscode.postMessage({ type: 'exportRecord' });
@@ -288,7 +348,7 @@ function applyMode() {
   const creating = state.mode === 'create';
   recordIdRow.classList.toggle('hidden', creating);
   createButton.classList.toggle('hidden', !creating);
-  for (const button of [loadButton, previewButton, saveButton, discardButton, exportButton, copyRecordMenu]) {
+  for (const button of [loadButton, previewButton, saveButton, exportButton, copyRecordMenu]) {
     button.classList.toggle('hidden', creating);
   }
   if (recordEditorHeading) {
@@ -337,6 +397,7 @@ function applyLayoutFields(payload) {
       state.draftFieldData[field.name] = '';
     }
   }
+  state.originalFieldData = { ...state.draftFieldData };
   fieldInputs.clear();
   renderFieldEditor();
   renderPortalEditor();
@@ -377,6 +438,17 @@ function applyCreated(payload) {
 }
 
 function applyInit(payload) {
+  if (state.busy) {
+    setStatus('Wait for this operation to finish, then open the other record again.');
+    return;
+  }
+  if (hasUnsavedChanges()) {
+    debouncedMarkDirtyState.cancel();
+    setStatus(state.mode === 'create'
+      ? 'Create the record or click Discard Changes, then open the other record again.'
+      : 'Your unsaved changes are still here. Save or discard them, then open the other record again.');
+    return;
+  }
   state.profiles = Array.isArray(payload.profiles) ? payload.profiles : [];
   state.activeProfileId = payload.activeProfileId;
   state.defaults = payload.defaults;
@@ -566,6 +638,7 @@ function renderProfiles() {
   const selected =
     (state.defaults && state.defaults.profileId) || state.activeProfileId || state.profiles[0].id;
   profileSelect.value = selected;
+  selectedProfile = profileSelect.value;
   if (state.defaults && state.defaults.recordId) {
     recordIdInput.value = state.defaults.recordId;
   }
@@ -580,6 +653,7 @@ function renderLayouts(layouts, preferredLayout) {
     option.value = '';
     option.textContent = 'No layouts';
     layoutSelect.appendChild(option);
+    selectedLayout = layoutSelect.value;
     return;
   }
 
@@ -596,6 +670,7 @@ function renderLayouts(layouts, preferredLayout) {
   } else {
     layoutSelect.value = layouts[0];
   }
+  selectedLayout = layoutSelect.value;
   requestCreateFields();
 }
 
@@ -668,7 +743,7 @@ function buildFieldEditor(keys) {
     const inputCell = document.createElement('td');
     const note = readOnlyNote(key);
     const change = (value) => {
-      if (readOnlyNote(key)) return;
+      if (state.busy || readOnlyNote(key)) return;
       state.draftFieldData[key] = parseEditableValue(value, key, state.originalFieldData[key]);
       debouncedMarkDirtyState();
     };
@@ -702,6 +777,7 @@ function buildFieldEditor(keys) {
   table.appendChild(tbody);
   wrapper.appendChild(table);
   fieldEditor.replaceChildren(wrapper);
+  if (state.busy) lockFieldControls(fieldEditor);
 }
 
 function metadataForField(fields, name) {
@@ -734,9 +810,13 @@ function fieldPresentation(name) {
 }
 
 
+function hasUnsavedChanges() {
+  return JSON.stringify(state.originalFieldData) !== JSON.stringify(state.draftFieldData)
+    || Object.values(state.portalRows).some((rows) => rows.length > 0);
+}
+
 function markDirtyState() {
-  const changed = JSON.stringify(state.originalFieldData) !== JSON.stringify(state.draftFieldData);
-  if (changed) {
+  if (hasUnsavedChanges()) {
     setStatus('Draft has unsaved changes.');
   }
 }
@@ -827,6 +907,7 @@ function emptyPortalRow(portal) {
 }
 
 function addPortalRow(portal) {
+  if (state.busy) return;
   if (!state.portalRows[portal]) {
     state.portalRows[portal] = [];
   }
@@ -835,6 +916,7 @@ function addPortalRow(portal) {
 }
 
 function removePortalRow(portal, index) {
+  if (state.busy) return;
   const rows = state.portalRows[portal];
   if (!rows) {
     return;
@@ -871,6 +953,7 @@ function renderPortalEditor() {
     }
     portalEditor.appendChild(renderPortalSection(spec.portal));
   }
+  if (state.busy) lockFieldControls(portalEditor);
 }
 
 function renderPortalSection(portal) {
@@ -919,7 +1002,7 @@ function renderPortalRow(portal, row, index) {
     input.setAttribute('aria-label', `${portal} ${field}`);
     input.addEventListener('input', () => {
       const rows = state.portalRows[portal];
-      if (rows && rows[index]) {
+      if (!state.busy && rows && rows[index]) {
         rows[index][field] = input.value;
       }
     });
@@ -971,7 +1054,28 @@ function setStatus(message, isError = false) {
 
 vscode.postMessage({ type: 'ready' });
 
-function setBusy(busy) {
+function setBusy(busy, keepLoadFocusable = false) {
   state.busy = busy;
-  for (const button of [loadButton, saveButton, createButton, discardButton, profileSelect, layoutSelect]) button.disabled = busy;
+  for (const control of [saveButton, createButton, discardButton, profileSelect, layoutSelect]) control.disabled = busy;
+  // After confirmation, Load needs to accept focus while its click handler blocks a second request.
+  loadButton.disabled = busy && !keepLoadFocusable;
+  if (busy && keepLoadFocusable) loadButton.setAttribute('aria-disabled', 'true');
+  else loadButton.removeAttribute('aria-disabled');
+  recordIdInput.readOnly = busy;
+  if (busy) {
+    lockFieldControls(fieldEditor);
+    lockFieldControls(portalEditor);
+  } else {
+    for (const [control, property] of busyControls) control[property] = false;
+    busyControls.clear();
+  }
+}
+
+function lockFieldControls(container) {
+  for (const control of container.querySelectorAll('input, textarea, select, button')) {
+    const property = control.matches('select, button, input[type="checkbox"], input[type="radio"]') ? 'disabled' : 'readOnly';
+    if (control[property]) continue;
+    control[property] = true;
+    busyControls.set(control, property);
+  }
 }
