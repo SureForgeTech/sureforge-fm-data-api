@@ -3,8 +3,8 @@ import type { DataApiEnvelope, DataApiListRecordsResponse } from '../../types/da
 import { isProxyProfile } from '../../types/fm';
 import { FMClientError } from '../errors';
 import { assertFindCriteria } from '../../utils/findCriteria';
-import { assertUsableUrlName } from '../../utils/urlSegment';
-import { extractScriptErrors } from '../responseGuard';
+import { assertUsableRecordId, assertUsableUrlName } from '../../utils/urlSegment';
+import { assertRecordList, extractScriptErrors, invalidResponseShape } from '../responseGuard';
 import type { ClientRequestControl } from './types';
 import type { ClientContext } from './context';
 import { scriptErrorsOf } from './response';
@@ -25,6 +25,7 @@ export async function getRecord(
     },
     async (trace) => {
       assertUsableUrlName(layout, 'layout');
+      assertUsableRecordId(recordId);
       if (isProxyProfile(profile)) {
         if (control?.portal) throw new FMClientError('Loading more portal rows is unavailable through this proxy. Use a direct connection.');
         return client.proxyClient.getRecord(profile, layout, recordId, control?.signal);
@@ -58,12 +59,10 @@ export async function getRecord(
         });
       }
 
-      const record = envelope.response.data?.[0];
-      if (!record) {
-        throw new FMClientError('Record not found in FileMaker response payload.', {
-          details: envelope
-        });
-      }
+      const records = envelope.response.data;
+      assertRecordList(records, 'FileMaker');
+      const record = records[0];
+      if (!record) throw invalidResponseShape('FileMaker', 'the requested record');
 
       return {
         ...withPortalInfo(record, envelope.response.dataInfo, envelope.response.portalDataInfo),
@@ -102,7 +101,9 @@ export async function listRecords(
         signal: control?.signal,
         timeoutMs: control?.timeoutMs, maxResponseBytes: control?.maxResponseBytes
       }, true, trace);
-      return { data: envelope.response.data ?? [], dataInfo: envelope.response.dataInfo, ...scriptErrorsOf(envelope.response) };
+      const data = envelope.response.data ?? [];
+      assertRecordList(data, 'FileMaker');
+      return { data, dataInfo: envelope.response.dataInfo, ...scriptErrorsOf(envelope.response) };
     } catch (error) {
       if (isNoRecordsFound(error)) return { data: [], dataInfo: { foundCount: 0, returnedCount: 0 } };
       throw error;
@@ -191,9 +192,11 @@ export async function findRecords(
         throw error;
       }
 
+      const data = envelope.response.data ?? [];
+      assertRecordList(data, 'FileMaker');
       return {
-        data: (envelope.response.data ?? []).map((record) => withPortalInfo(record, (envelope.response.data?.length === 1) ? envelope.response.dataInfo : undefined,
-          (envelope.response.data?.length === 1) ? envelope.response.portalDataInfo : undefined)),
+        data: data.map((record) => withPortalInfo(record, data.length === 1 ? envelope.response.dataInfo : undefined,
+          data.length === 1 ? envelope.response.portalDataInfo : undefined)),
         dataInfo: envelope.response.dataInfo,
         ...scriptErrorsOf(envelope.response)
       };

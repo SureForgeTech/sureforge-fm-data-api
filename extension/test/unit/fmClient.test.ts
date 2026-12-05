@@ -27,6 +27,109 @@ function createProfile(): ConnectionProfile {
 }
 
 describe('FMClient (unit)', () => {
+  it('retires the previous token after Connect saves its replacement, even if logout fails', async () => {
+    const profile = createProfile();
+    const secrets = new SecretStore(new InMemorySecretStorage() as never);
+    await secrets.setPassword(profile.id, 'test-password');
+    await secrets.setSessionToken(profile.id, 'old-token');
+    const http = new FakeAxios();
+    const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    let savedBeforeLogout: string | undefined;
+    http.request.mockImplementation(async ({ method }) => {
+      if (method === 'DELETE') {
+        savedBeforeLogout = await secrets.getSessionToken(profile.id);
+        throw new Error('Failed to delete old-token');
+      }
+      return createAxiosResponse({ data: { response: { token: 'replacement-token' }, messages: [{ code: '0' }] } });
+    });
+    const client = new FMClient(secrets, logger, 3000, http as never);
+
+    await expect(client.createSession(profile, { userInitiated: true })).resolves.toBe('replacement-token');
+    expect(http.request).toHaveBeenCalledTimes(2);
+    expect(http.request).toHaveBeenLastCalledWith(expect.objectContaining({
+      method: 'DELETE', url: expect.stringMatching(/\/sessions\/old-token$/), headers: { Authorization: 'Bearer old-token' }
+    }));
+    expect(savedBeforeLogout).toBe('replacement-token');
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('Could not close the previous FileMaker session'));
+    expect(JSON.stringify(logger.warn.mock.calls)).not.toContain('old-token');
+
+    await client.createSession(profile, { userInitiated: true });
+    expect(http.request).toHaveBeenCalledTimes(3);
+  });
+
+  it('retires each replaced token when two sign-ins overlap', async () => {
+    const profile = createProfile();
+    const secrets = new SecretStore(new InMemorySecretStorage() as never);
+    await secrets.setPassword(profile.id, 'test-password');
+    await secrets.setSessionToken(profile.id, 'original');
+    const store = secrets.setSessionToken.bind(secrets);
+    let release!: () => void;
+    const pendingWrite = new Promise<void>((resolve) => { release = resolve; });
+    vi.spyOn(secrets, 'setSessionToken').mockImplementationOnce(async (...args) => {
+      await pendingWrite;
+      await store(...args);
+    });
+    const http = new FakeAxios();
+    http.request.mockImplementation(async () => createAxiosResponse({ data: { response: {}, messages: [{ code: '0' }] } }));
+    for (const token of ['first', 'second']) {
+      http.request.mockResolvedValueOnce(createAxiosResponse({ data: { response: { token }, messages: [{ code: '0' }] } }));
+    }
+    const client = new FMClient(secrets, { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }, 3000, http as never);
+
+    const first = client.createSession(profile);
+    await vi.waitFor(() => expect(secrets.setSessionToken).toHaveBeenCalledTimes(1));
+    const second = client.createSession(profile);
+    await vi.waitFor(() => expect(http.request).toHaveBeenCalledTimes(2));
+    release();
+    await expect(Promise.all([first, second])).resolves.toEqual(['first', 'second']);
+    await expect(secrets.getSessionToken(profile.id)).resolves.toBe('second');
+    expect(http.request.mock.calls.filter(([request]) => request.method === 'DELETE').map(([request]) => request.url.split('/').at(-1)))
+      .toEqual(['original', 'first']);
+  });
+
+  it('explains how to re-enable password storage when it is switched off', async () => {
+    const profile = createProfile();
+    const storage = new InMemorySecretStorage();
+    const secrets = new SecretStore(storage as never, { fallbackMode: 'disabled' });
+    const http = new FakeAxios();
+    const client = new FMClient(secrets, { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }, 3000, http as never);
+    await secrets.setPassword(profile.id, 'test-password');
+
+    await expect(client.createSession(profile)).rejects.toThrow(/switched off by filemaker\.secrets\.fallback.*vscode-only.*workspace-state.*enter the password again/);
+    expect(http.request).not.toHaveBeenCalled();
+  });
+
+  it.each(['get', 'list', 'find'])('reports malformed %s response records as a FileMaker response error', async (operation) => {
+    const profile = createProfile();
+    const secrets = new SecretStore(new InMemorySecretStorage() as never);
+    await secrets.setSessionToken(profile.id, 'test-token');
+    const http = new FakeAxios();
+    const client = new FMClient(secrets, { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }, 3000, http as never);
+    http.request.mockResolvedValue(createAxiosResponse({ data: { response: { data: [{ recordId: '1' }] }, messages: [{ code: '0' }] } }));
+
+    const result = operation === 'get' ? client.getRecord(profile, 'Contacts', '1')
+      : operation === 'list' ? client.listRecords(profile, 'Contacts')
+        : client.findRecords(profile, 'Contacts', { query: [{ Name: 'A' }] });
+    await expect(result).rejects.toMatchObject({ code: 'NOT_DATA_API_RESPONSE', message: expect.stringContaining('record ID and fields') });
+  });
+
+  it.each(['.', '..', '1/2', '1?2', '1#2'])('refuses record ID %s before signing in or sending any operation', async (recordId) => {
+    const profile = createProfile();
+    const http = new FakeAxios();
+    const secrets = new SecretStore(new InMemorySecretStorage() as never);
+    const client = new FMClient(secrets, { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }, 3000, http as never);
+    for (const operation of [
+      client.getRecord(profile, 'Contacts', recordId),
+      client.editRecord(profile, 'Contacts', recordId, { Name: 'A' }),
+      client.deleteRecord(profile, 'Contacts', recordId),
+      client.uploadContainer(profile, 'Contacts', recordId, ' Photo ', { fileName: 'photo.png', content: Buffer.from('x') }),
+      client.runScript(profile, { layout: 'Contacts', scriptName: ' Echo ', recordId })
+    ]) {
+      await expect(operation).rejects.toThrow('Copy the record ID from FileMaker');
+    }
+    expect(http.request).not.toHaveBeenCalled();
+  });
+
   it('does not save a late session from the old address after retargeting', async () => {
     const profile = createProfile();
     const newProfile = { ...profile, serverUrl: 'https://other.example.com' };
@@ -95,7 +198,7 @@ describe('FMClient (unit)', () => {
       const profile = createProfile();
       await secrets.setSessionToken(profile.id, 'tok');
       const http = new FakeAxios();
-      http.request.mockResolvedValue(reply({ scriptError: '0', scriptResult: 'done', data: [{ fieldData: { Private: 'hidden' } }], dataInfo: { foundCount: 1 } }));
+      http.request.mockResolvedValue(reply({ scriptError: '0', scriptResult: 'done', data: [{ recordId: '1', fieldData: { Private: 'hidden' } }], dataInfo: { foundCount: 1 } }));
       http.request.mockResolvedValueOnce(reply({ fieldMetaData: fields }));
       const client = new FMClient(secrets, { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }, 3000, http as never);
       return { client, profile, http };

@@ -1,5 +1,5 @@
 import type { DataApiEnvelope } from '../types/dataApi';
-import type { ScriptErrorReport } from '../types/fm';
+import type { FileMakerRecord, ScriptErrorReport } from '../types/fm';
 import { docsUrlForCode, getFileMakerErrorInfo } from '../utils/fileMakerCodes';
 import { plainTextPreview } from '../utils/plainText';
 import { redactValue } from '../utils/redact';
@@ -7,6 +7,32 @@ import { FMClientError } from './errors';
 
 /** Code on errors raised when a 2xx answer is not Data API JSON. */
 export const NOT_DATA_API_CODE = 'NOT_DATA_API_RESPONSE';
+
+export function isJsonObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+export function isRecordId(value: unknown): boolean {
+  return typeof value === 'string' || typeof value === 'number';
+}
+
+export function invalidResponseShape(source: 'FileMaker' | 'Proxy', expected: string): FMClientError {
+  const setting = source === 'Proxy' ? 'the proxy endpoint' : 'the FileMaker Server address and layout';
+  return new FMClientError(`${source} returned a response without ${expected}. Check ${setting} and try again.`, {
+    code: NOT_DATA_API_CODE, kind: 'server', isRetryable: false
+  });
+}
+
+export function assertRecord(value: unknown, source: 'FileMaker' | 'Proxy'): asserts value is FileMakerRecord {
+  if (!isJsonObject(value) || !isJsonObject(value.fieldData) || !isRecordId(value.recordId)) {
+    throw invalidResponseShape(source, 'a valid record with a record ID and fields');
+  }
+}
+
+export function assertRecordList(value: unknown, source: 'FileMaker' | 'Proxy'): asserts value is FileMakerRecord[] {
+  if (!Array.isArray(value)) throw invalidResponseShape(source, 'a list of records');
+  for (const record of value) assertRecord(record, source);
+}
 
 export type { ScriptErrorReport };
 

@@ -57,6 +57,7 @@ export class FMClient {
    * one would end its request at a deadline it never asked for.
    */
   private readonly inFlightRefresh = new Map<string, { promise: Promise<string>; timeoutMs: number; binding: string; secretId: string }>();
+  private readonly sessionSaves = new Map<string, Promise<void>>();
   private readonly health = new Map<string, SessionHealth>();
   private readonly invalidationListeners = new Set<(profileId: string) => void>();
   private readonly healthListeners = new Set<(profileId: string, health: SessionHealth | undefined) => void>();
@@ -216,7 +217,9 @@ export class FMClient {
         this.secretStore.assertProfileBinding(profileSecretId(profile), binding);
         if (!password) {
           throw new FMClientError(
-            'No password found for profile. Edit the connection profile to set a password.'
+            this.secretStore.isPersistenceDisabled()
+              ? 'Password storage is switched off by filemaker.secrets.fallback. Set it to vscode-only if VS Code can store secrets, or workspace-state if it cannot. Then edit the connection profile and enter the password again.'
+              : 'No password found for profile. Edit the connection profile to set a password.'
           );
         }
 
@@ -250,7 +253,7 @@ export class FMClient {
             );
           }
 
-          await this.secretStore.setSessionToken(profileSecretId(profile), token, binding);
+          await this.saveDirectSession(profile, token, binding);
           this.sessionTracker.markIssued(profile.id, this.now());
           this.invalidateProfileCache(profile.id);
           this.authPauses.delete(profile.id);
@@ -430,9 +433,12 @@ export class FMClient {
     control?: ClientRequestControl,
     options?: { maxBytes?: number }
   ): Promise<ContainerDownload> {
-    return downloadContainer(this.context, profile, containerUrl, control, {
-      maxBytes: options?.maxBytes ?? control?.maxResponseBytes
-    });
+    return this.withHistory(
+      { profileId: profile.id, operation: 'downloadContainer', endpoint: 'GET /Streaming_SSL/{file}' },
+      (trace) => downloadContainer(this.context, profile, containerUrl, trace, control, {
+        maxBytes: options?.maxBytes ?? control?.maxResponseBytes
+      })
+    );
   }
 
   /**
@@ -746,10 +752,6 @@ export class FMClient {
       // that asked for longer.
       timeoutMs: control?.timeoutMs
     })
-      .then((token) => {
-        if (existing && existing !== token) void this.retireSession(profile, existing);
-        return token;
-      })
       .catch((error) => {
         if (!existing) {
           throw error;
@@ -783,6 +785,24 @@ export class FMClient {
       effectiveTimeout(control?.timeoutMs, this.timeoutMs),
       this.timeoutAdvice(control)
     );
+  }
+
+  private async saveDirectSession(profile: ConnectionProfile, token: string, binding: string): Promise<void> {
+    const secretId = profileSecretId(profile);
+    // Overlapping sign-ins must each retire the token they actually replace.
+    const previousSave = this.sessionSaves.get(secretId);
+    const save = (async () => {
+      await previousSave?.catch(() => {});
+      const previousToken = await this.secretStore.getSessionToken(secretId).catch(() => undefined);
+      await this.secretStore.setSessionToken(secretId, token, binding);
+      if (previousToken && previousToken !== token) void this.retireSession(profile, previousToken);
+    })();
+    this.sessionSaves.set(secretId, save);
+    try {
+      await save;
+    } finally {
+      if (this.sessionSaves.get(secretId) === save) this.sessionSaves.delete(secretId);
+    }
   }
 
   private async retireSession(profile: ConnectionProfile, token: string): Promise<void> {

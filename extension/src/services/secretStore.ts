@@ -86,6 +86,10 @@ export class SecretStore {
     return this.get(profileKey(PASSWORD_PREFIX, profileId));
   }
 
+  public isPersistenceDisabled(): boolean {
+    return this.fallbackMode === 'disabled';
+  }
+
   public async deletePassword(profileId: string): Promise<void> {
     await this.delete(profileKey(PASSWORD_PREFIX, profileId));
   }

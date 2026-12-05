@@ -11,6 +11,7 @@ import { parseDataApiEnvelope } from '../responseGuard';
 import type { RequestOptions, RequestTrace } from './types';
 import type { ClientContext } from './context';
 import { normalizeHeaders } from './response';
+import { parseResponseJson } from './responseJson';
 
 /** Each step spends the same per-request budget; unusable overrides keep the shared behaviour. */
 export function requestTimeoutBudget(timeoutMs: number | undefined): () => number | undefined {
@@ -59,6 +60,7 @@ export async function requestWithAuth<TResponse extends Record<string, unknown>>
     const config: AxiosRequestConfig = {
       method: request.method,
       url: buildEndpoint(profile, request.path),
+      transformResponse: [parseResponseJson],
       headers: {
         Accept: 'application/json',
         'Content-Type': 'application/json',
@@ -141,6 +143,7 @@ export async function requestWithAuthRaw<TResponse extends Record<string, unknow
     const config: AxiosRequestConfig = {
       method: request.method,
       url: buildEndpoint(profile, request.path),
+      transformResponse: [parseResponseJson],
       headers: {
         Accept: 'application/json',
         'Content-Type': 'application/json',

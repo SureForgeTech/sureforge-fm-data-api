@@ -33,6 +33,7 @@ import { numericText } from '../utils/numericText';
 import { fieldsForGeneration } from '../utils/generatedFields';
 import { fieldType, metadataForField, readOnlyFieldKind } from '../utils/fieldAccess';
 import { stableStringify } from '../utils/hash';
+import { recordIdUrlError } from '../utils/urlSegment';
 
 interface BatchServiceOptions {
   roleGuard?: Pick<RoleGuard, 'getFeatureGuard'>;
@@ -122,6 +123,9 @@ export class BatchService {
     const pendingCsv: FileMakerRecord[] = [];
     let unknownColumnValues = 0;
     const unknownColumns = new Set<string>();
+    const find = (body: FindRecordsRequest) => job?.signal
+      ? this.fmClient.findRecords(profile, layout, body, { signal: job.signal })
+      : this.fmClient.findRecords(profile, layout, body);
     const startCsv = async (records: FileMakerRecord[]) => {
       const names = [...new Set([
         ...(fields?.map((field) => field.name) ?? []),
@@ -153,11 +157,11 @@ export class BatchService {
         this.assertBatchAllowed(false);
         const remaining = maxRecords - exported;
         const limit = Math.min(pageSize, remaining);
-        const page = await this.fmClient.findRecords(profile, layout, {
-          ...request,
-          limit,
-          offset
+        const page = await find({ ...request, limit, offset }).catch((error: unknown) => {
+          if (job?.signal?.aborted) return undefined;
+          throw error;
         });
+        if (!page || job?.signal?.aborted) break;
 
         const records = (page.data ?? []).slice(0, remaining);
         if ((page.data?.length ?? 0) > remaining) truncated = true;
@@ -203,7 +207,7 @@ export class BatchService {
       if (exported >= maxRecords && !truncated && !job?.isCancellationRequested()) {
         try {
           this.assertBatchAllowed(false);
-          const probe = await this.fmClient.findRecords(profile, layout, { ...request, limit: 1, offset });
+          const probe = await find({ ...request, limit: 1, offset });
           truncated = (probe?.data?.length ?? 0) > 0;
         } catch (error) {
           if (error instanceof BatchPolicyError) throw error;
@@ -314,7 +318,7 @@ export class BatchService {
     }
     if (dryRun) {
       const failures = queue.flatMap((entry) => {
-        const reason = duplicates.has(entry) ? duplicateReason : nulTextError(entry.fieldData);
+        const reason = duplicates.has(entry) ? duplicateReason : recordIdUrlError(entry.recordId) ?? nulTextError(entry.fieldData);
         return reason ? [{ recordId: entry.recordId, reason }] : [];
       });
       return {
@@ -462,8 +466,8 @@ export class BatchService {
     fields: ReturnType<typeof extractFieldsFromMetadata>,
     job?: JobContext
   ): Promise<void> {
-    const nulError = nulTextError(entry.fieldData);
-    if (nulError) throw new Error(nulError);
+    const invalidRow = recordIdUrlError(entry.recordId) ?? nulTextError(entry.fieldData);
+    if (invalidRow) throw new Error(invalidRow);
     if (Object.keys(entry.fieldData).length === 0) return;
     let attempt = 0;
     let lastFailure: unknown;

@@ -23,6 +23,7 @@ import { docsUrlForCode, getFileMakerErrorInfo } from '../utils/fileMakerCodes';
 import { normalizeError } from '../utils/normalizeError';
 import { redactValue } from '../utils/redact';
 import { httpsTransportFor, pinBypassedByHost } from './tlsAgent';
+import { assertRecord, assertRecordList, invalidResponseShape, isJsonObject, isRecordId, NOT_DATA_API_CODE } from './responseGuard';
 
 /**
  * What a proxy answers. On failure (`ok: false`, with HTTP status 200 or an error status) the proxy
@@ -35,8 +36,8 @@ import { httpsTransportFor, pinBypassedByHost } from './tlsAgent';
 interface ProxyEnvelope<T> {
   ok?: boolean;
   data?: T;
-  error?: string;
-  message?: string;
+  error?: unknown;
+  message?: unknown;
   details?: unknown;
   fmCode?: string | number;
   status?: number;
@@ -138,10 +139,7 @@ export class ProxyClient {
       signal
     );
 
-    if (!data.record) {
-      throw new FMClientError('Proxy response did not include a record object.');
-    }
-
+    assertRecord(data.record, 'Proxy');
     return data.record;
   }
 
@@ -154,10 +152,8 @@ export class ProxyClient {
     assertFindCriteria(body.query);
     const data = await this.invoke<ProxyFindResponse>(profile, 'findRecords', { layout, body }, signal);
 
-    if (!data.result) {
-      throw new FMClientError('Proxy response did not include a find result payload.');
-    }
-
+    if (!isJsonObject(data.result)) throw invalidResponseShape('Proxy', 'a find result');
+    assertRecordList(data.result.data, 'Proxy');
     return data.result;
   }
 
@@ -183,10 +179,9 @@ export class ProxyClient {
       timeoutMs
     );
 
-    if (!data.result) {
-      throw new FMClientError('Proxy response did not include a runScript result payload.');
+    if (!isJsonObject(data.result) || !isJsonObject(data.result.response) || !Array.isArray(data.result.messages)) {
+      throw invalidResponseShape('Proxy', 'a script result with a response and messages');
     }
-
     return data.result;
   }
 
@@ -205,11 +200,7 @@ export class ProxyClient {
       ...(modId !== undefined ? { modId } : {})
     }, signal);
 
-    if (!data.result) {
-      throw new FMClientError('Proxy response did not include an editRecord result payload.');
-    }
-
-    return data.result;
+    return recordWriteResult(data.result);
   }
 
   public async createRecord(
@@ -228,11 +219,7 @@ export class ProxyClient {
       signal
     );
 
-    if (!data.result) {
-      throw new FMClientError('Proxy response did not include a createRecord result payload.');
-    }
-
-    return data.result;
+    return recordWriteResult(data.result);
   }
 
   public async deleteRecord(
@@ -251,11 +238,7 @@ export class ProxyClient {
       signal
     );
 
-    if (!data.result) {
-      throw new FMClientError('Proxy response did not include a deleteRecord result payload.');
-    }
-
-    return data.result;
+    return recordWriteResult(data.result);
   }
 
   public async uploadContainer(
@@ -282,11 +265,7 @@ export class ProxyClient {
       options?.signal
     );
 
-    if (!data.result) {
-      throw new FMClientError('Proxy response did not include an uploadContainer result payload.');
-    }
-
-    return data.result;
+    return recordWriteResult(data.result);
   }
 
   private async invoke<T>(
@@ -346,23 +325,23 @@ export class ProxyClient {
       ), undefined, action === 'uploadContainer' ? 'upload' : ['getRecord', 'findRecords'].includes(action), transport.transport, uploadBytes);
 
       const responseData = response.data;
-      if (responseData === undefined || responseData === null || typeof responseData === 'string') {
+      if (!isJsonObject(responseData)) {
         throw new FMClientError(
           `The proxy did not return JSON (HTTP ${response.status}). A web page, firewall or sign-in page may be answering instead of the proxy: check the proxy endpoint address.`,
-          { status: response.status, code: 'NOT_DATA_API_RESPONSE', kind: 'server', isRetryable: false }
+          { status: response.status, code: NOT_DATA_API_CODE, kind: 'server', isRetryable: false }
         );
       }
 
-      if (this.isProxyEnvelope(responseData)) {
+      if (this.isProxyEnvelope<T>(responseData)) {
         if (responseData.ok === false) {
           throw proxyFailure(responseData, response.status);
         }
 
-        if (responseData.data === undefined) {
-          throw new FMClientError('Proxy response envelope did not include a data field.');
+        if (!isJsonObject(responseData.data)) {
+          throw invalidResponseShape('Proxy', 'a data object');
         }
 
-        return responseData.data;
+        return responseData.data as T;
       }
 
       return responseData as T;
@@ -415,9 +394,18 @@ export class ProxyClient {
   }
 }
 
+function recordWriteResult(result: EditRecordResult | undefined): EditRecordResult {
+  if (!isJsonObject(result) || !isRecordId(result.recordId)) {
+    throw invalidResponseShape('Proxy', 'a record write result with a record ID');
+  }
+  return result;
+}
+
 /** A failure reported by the proxy, rebuilt as the error direct mode would have raised. */
 function proxyFailure(envelope: ProxyEnvelope<unknown>, httpStatus: number | undefined): FMClientError {
-  const text = envelope.error ?? envelope.message ?? 'Proxy request failed.';
+  const text = typeof envelope.error === 'string' ? envelope.error
+    : typeof envelope.message === 'string' ? envelope.message
+      : 'The proxy reported an error. Check the proxy endpoint and try again.';
   const fmCode = envelope.fmCode === undefined ? undefined : String(envelope.fmCode);
   const status = typeof envelope.status === 'number' ? envelope.status : httpStatus;
   if (fmCode === undefined) {

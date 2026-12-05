@@ -352,6 +352,7 @@ export interface JobRuntimeState<T = unknown> extends JobSummary {
 }
 
 export interface JobContext {
+  readonly signal?: AbortSignal;
   reportProgress(percent: number, details?: string): void;
   log(level: 'info' | 'warn' | 'error', message: string): void;
   isCancellationRequested(): boolean;

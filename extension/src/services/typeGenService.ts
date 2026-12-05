@@ -290,13 +290,13 @@ export class TypeGenService {
     const findResponseTypeName = `${baseName}FindResponse`;
 
     const rawTypeRows = fields
-      .map(renderFieldRow)
+      .map((field) => renderFieldRow(field, true))
       .join('\n');
 
     const friendlyRows = nameMap.mappings
       .map(
         (mapping) =>
-          `${fieldDoc(findField(fields, mapping.rawName))}  ${mapping.friendlyName}?: ${toTsType(findField(fields, mapping.rawName))}; // ${commentText(mapping.rawName)}`
+          `${fieldDoc(findField(fields, mapping.rawName), true)}  ${mapping.friendlyName}?: ${toTsType(findField(fields, mapping.rawName), true)}; // ${commentText(mapping.rawName)}`
       )
       .join('\n');
 
@@ -366,7 +366,7 @@ interface GeneratedClientSchema {
   fields: FileMakerFieldMetadata[];
 }
 
-function toTsType(field: FileMakerFieldMetadata | undefined): string {
+function toTsType(field: FileMakerFieldMetadata | undefined, preservesPrecision = false): string {
   if (!field) {
     return 'unknown';
   }
@@ -374,7 +374,7 @@ function toTsType(field: FileMakerFieldMetadata | undefined): string {
   const type = `${field.result ?? field.type ?? ''}`.toLowerCase();
 
   if (type.includes('number') || type.includes('integer') || type.includes('float') || type.includes('decimal')) {
-    return 'number';
+    return preservesPrecision ? 'number | string' : 'number';
   }
 
   if (type.includes('boolean')) {
@@ -396,10 +396,12 @@ function toTsType(field: FileMakerFieldMetadata | undefined): string {
   return 'unknown';
 }
 
-function fieldDoc(field: FileMakerFieldMetadata | undefined): string {
+function fieldDoc(field: FileMakerFieldMetadata | undefined, preservesPrecision = false): string {
   const type = String(field?.result ?? field?.type ?? '').toLowerCase();
   if (toTsType(field) === 'number') {
-    return '  /** FileMaker numbers beyond 2^53 can lose precision in JavaScript. */\n';
+    return preservesPrecision
+      ? '  /** The extension returns exact text when JavaScript would round this number. */\n'
+      : '  /** FileMaker numbers beyond 2^53 can lose precision in JavaScript. */\n';
   }
   if (/date|time/.test(type)) {
     return '  /** FileMaker date/time text uses the server locale; parse with that format. */\n';
@@ -410,8 +412,8 @@ function fieldDoc(field: FileMakerFieldMetadata | undefined): string {
   return '';
 }
 
-function renderFieldRow(field: FileMakerFieldMetadata): string {
-  return `${fieldDoc(field)}  ${JSON.stringify(field.name)}?: ${toTsType(field)};`;
+function renderFieldRow(field: FileMakerFieldMetadata, preservesPrecision: boolean): string {
+  return `${fieldDoc(field, preservesPrecision)}  ${JSON.stringify(field.name)}?: ${toTsType(field, preservesPrecision)};`;
 }
 
 function normalizeLayouts(layouts: string[]): string[] {
@@ -440,7 +442,7 @@ function renderClientTypes(
   const layoutBlocks = schemas.map((schema) => {
     const suffix = typeSuffixForLayout(layoutNames, schema.layout);
     const rows = fieldsForGeneration(schema.fields)
-      .map(renderFieldRow)
+      .map((field) => renderFieldRow(field, false))
       .join('\n');
 
     return `export interface ${suffix}FieldData {
