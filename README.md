@@ -21,12 +21,14 @@ It works with FileMaker Server through the Data API. FileMaker Cloud sign-in wit
 We've tested on one server. FileMaker Server versions and setups differ, and ten minutes from you helps everyone.
 
 1. Use a test database with disposable data. Keep production data out of the test.
-2. In a clone of this repository, run `npm ci` at the root. On macOS, use `FM_KEYCHAIN_SERVICE` to read a password from Keychain. Otherwise, use the silent prompt below to keep the password out of shell history.
+2. In a clone of this repository, run `npm ci` at the root. On macOS, use `FM_KEYCHAIN_SERVICE` to read a password from Keychain. Otherwise, use the prompt for your shell to keep the password out of shell history.
 
    ```bash
    read -s FM_PASSWORD; export FM_PASSWORD
    FM_SERVER=https://your.server FM_DATABASE=YourTest FM_ACCOUNT=tester npm run real:check -w extension
    ```
+
+   On Windows with PowerShell 7.1 or later, use `$env:FM_PASSWORD = Read-Host -MaskInput "Password"`.
 
    The script is read-only by default. Set `FM_WRITE=1` to also create, edit and delete one marked record. Set `FM_HIDE_SERVER=1` to hide the address. If your password is refused, the script stops after the first failed sign-in. If it works, the script tries one wrong password. Set `FM_SKIP_BAD_PASSWORD=1` to skip that second attempt.
 

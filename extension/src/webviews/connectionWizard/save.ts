@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { once } from 'node:events';
 import type { ConnectionProfile } from '../../types/fm';
 import { validateAccountName, validateDatabaseName, validateServerUrl } from '../../utils/jsonValidate';
-import { toUserErrorMessage, toUserErrorReason } from '../../utils/errorUx';
+import { notificationText, toUserErrorMessage, toUserErrorReason } from '../../utils/errorUx';
 import type { WizardFormData } from './types';
 import type { WizardContext } from './context';
 import { confirmCredentialTargets, credentialBindingChanged, dataTargetChanged } from './credentials';
@@ -13,6 +13,7 @@ import { credentialBinding, profileSecretId } from '../../utils/credentialBindin
 export async function handleSave(ctx: WizardContext, data: WizardFormData): Promise<void> {
   const targetVersion = ctx.targetVersion;
   const previousProfile = ctx.editingProfile;
+  const name = data.name.trim();
   const isCurrentTarget = () => ctx.targetVersion === targetVersion;
   const isEditingProfile = (profile: ConnectionProfile) => ctx.editingProfile?.id === profile.id;
   const formChanged = 'The connection form changed before saving. Review the current form and save again.';
@@ -76,7 +77,9 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
 
     // In proxy mode the key goes to the proxy, which then talks to serverUrl: check both.
     const target = data.authMode === 'proxy' ? proxyEndpoint : serverValidation.value;
-    if (!(await confirmCredentialTargets(ctx, [target, serverValidation.value]))) {
+    const confirmed = await confirmCredentialTargets(ctx, [target, serverValidation.value]);
+    if (!isCurrentTarget()) throw new Error(formChanged);
+    if (!confirmed) {
       await ctx.panel.webview.postMessage({
         type: 'saveError',
         message: 'Not saved: you did not confirm the server address.'
@@ -84,7 +87,6 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
       return;
     }
 
-    if (!isCurrentTarget()) throw new Error(formChanged);
     await clearCertificateForChangedAddress(ctx, data);
     const tls = await resolveTlsSettings(ctx, data);
     if (!isCurrentTarget()) throw new Error(formChanged);
@@ -112,7 +114,7 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
       retiredCredentialScopes: bindingChanged && previousProfile
         ? [...new Set([...(previousProfile.retiredCredentialScopes ?? []), previousProfile.credentialScope ?? ''])]
         : previousProfile?.retiredCredentialScopes,
-      name: data.name.trim(),
+      name,
       authMode: data.authMode,
       serverUrl: serverValidation.value!,
       database: dbValidation.value!,
@@ -150,8 +152,7 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
     await ctx.profileStore.upsertProfile(profile);
     savedProfile = profile;
     retargetedProfileSaved = bindingChanged;
-    if (!isCurrentTarget() && !isEditingProfile(profile)) return;
-    ctx.editingProfile = profile;
+    if (isCurrentTarget() || isEditingProfile(profile)) ctx.editingProfile = profile;
     // New credentials deserve a fresh start: end any pause on automatic sign-ins.
     ctx.fmClient.clearAuthPause?.(profile.id);
     // A changed account or server may see different layouts and fields: drop what was cached.
@@ -168,7 +169,13 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
         const credential = data.authMode === 'direct' ? 'password' : 'proxy API key';
         const reason = toUserErrorReason(error, (message) => message.replaceAll(typedSecret, '***'));
         saveError = `The connection was saved, but its ${credential} could not be stored: ${reason}`;
-        if (isCurrentTarget()) await ctx.panel.webview.postMessage({ type: 'saveError', message: saveError });
+        if (isCurrentTarget()) {
+          await ctx.panel.webview.postMessage({ type: 'saveError', message: saveError });
+        } else if (!isEditingProfile(profile)) {
+          void vscode.window.showErrorMessage(
+            `The connection ${notificationText(name)} was saved, but its ${credential} could not be stored. Open it and enter the ${credential} again.`
+          );
+        }
         return;
       }
     }
@@ -218,8 +225,12 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
     saveError = retargetedProfileSaved
       ? 'The new address was saved, but its credential was not. Enter the password or proxy API key again before connecting.'
       : toUserErrorMessage(error, 'Failed to save profile.');
-    if (isCurrentTarget() || !savedProfile) {
+    if (isCurrentTarget()) {
       await ctx.panel.webview.postMessage({ type: 'saveError', message: saveError });
+    } else if (!savedProfile || !isEditingProfile(savedProfile)) {
+      void vscode.window.showErrorMessage(
+        `Could not finish saving the connection ${notificationText(name)}. Check the connection list before trying again.`
+      );
     }
   } finally {
     if (previousProfile) ctx.savingProfileIds.delete(previousProfile.id);

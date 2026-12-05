@@ -388,6 +388,24 @@ describe('Connection Wizard: message routing', () => {
   });
 
   describe('the panel is opened once and reused', () => {
+    it.skipIf(!JSDOM)('shows the save error and reopen message while keeping edits made after reopening', () => {
+      const html = vi.mocked(vscode.window.createWebviewPanel).mock.results.at(-1)?.value.webview.html;
+      const ui = readFileSync(path.resolve(__dirname, '../../../src/webviews/connectionWizard/ui/index.js'), 'utf8');
+      const page = loadPage(html, ui);
+      page.send({ type: 'loadProfile', targetVersion: 1, payload: profile, saving: true });
+      const name = page.document.getElementById('profileName')!;
+      name.value = 'Draft connection';
+      name.dispatchEvent(new page.window.Event('input', { bubbles: true }));
+
+      const saveError = 'The connection was saved, but its password could not be stored.';
+      page.send({ type: 'loadProfile', targetVersion: 1, payload: profile, refreshAfterSave: true, saveError });
+
+      expect(name.value).toBe('Draft connection');
+      const status = page.document.getElementById('status')?.textContent;
+      expect(status).toContain('Reopen the connection');
+      expect(status).toContain(saveError);
+    });
+
     it.skipIf(!JSDOM).each([false, true])('reopens Add Connection with an edited form: %s', async (edited) => {
       vi.mocked(vscode.workspace.fs.readFile).mockRejectedValue({ code: 'FileNotFound' });
       panel.close();

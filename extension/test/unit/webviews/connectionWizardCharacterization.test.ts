@@ -15,6 +15,7 @@ const profile = {
   apiBasePath: '/fmi/data', apiVersionPath: 'vLatest', username: 'alice'
 };
 const form = { ...profile, password: ' typed password ' };
+const secondProfile = { ...profile, id: 'p2', name: 'Second', serverUrl: 'https://second.example.com' };
 
 function setup(editing = profile) {
   const events: string[] = [];
@@ -159,8 +160,8 @@ describe('connection wizard extraction characterization', () => {
 
   it.each([
     ['Add Connection', undefined],
-    ['editing another connection', { ...profile, id: 'p2', name: 'Second', serverUrl: 'https://second.example.com' }]
-  ])('keeps the wizard on %s when a previous save finishes', async (_action, nextProfile) => {
+    ['editing another connection', secondProfile]
+  ])('finishes saving a new address and password while the wizard is on %s', async (_action, nextProfile) => {
     const h = setup();
     let finishLogout!: () => void;
     h.client.deleteSession.mockImplementationOnce(() => new Promise<void>((resolve) => { finishLogout = resolve; }));
@@ -169,11 +170,16 @@ describe('connection wizard extraction characterization', () => {
     expect(h.upsert).not.toHaveBeenCalled();
 
     h.show(nextProfile, { afterSave: { source: 'draft' } });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    const messageCount = h.posted.length;
     finishLogout();
     await new Promise<void>((resolve) => setImmediate(resolve));
-    expect(h.upsert).toHaveBeenNthCalledWith(1, expect.objectContaining({ id: profile.id, serverUrl: 'https://other.example.com' }));
-    expect(h.posted).not.toContainEqual(expect.objectContaining({ type: 'saveSuccess' }));
-    expect(h.posted).not.toContainEqual(expect.objectContaining({ type: 'loadProfile', refreshAfterSave: true }));
+    const saved = h.upsert.mock.calls[0]?.[0] as ConnectionProfile;
+    expect(saved).toMatchObject({ id: profile.id, serverUrl: 'https://other.example.com' });
+    expect(h.secrets.setPassword).toHaveBeenCalledExactlyOnceWith(profileSecretId(saved), form.password, credentialBinding(saved));
+    expect(h.client.clearAuthPause).toHaveBeenCalledExactlyOnceWith(saved.id);
+    expect(h.client.invalidateProfileCache).toHaveBeenCalledExactlyOnceWith(saved.id);
+    expect(h.posted).toHaveLength(messageCount);
     expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
 
     const nextForm = nextProfile ?? { ...form, name: 'New Connection', serverUrl: 'https://new.example.com' };
@@ -191,8 +197,39 @@ describe('connection wizard extraction characterization', () => {
     }
   });
 
+  it.each(['direct', 'proxy'] as const)('stores a new %s connection credential after opening an existing connection during Add', async (authMode) => {
+    const h = setup();
+    h.show();
+    let finishSave!: () => void;
+    h.upsert.mockReturnValueOnce(new Promise<void>((resolve) => { finishSave = resolve; }));
+    const payload = { ...form, authMode, proxyEndpoint: 'https://proxy.example.com', proxyApiKey: ' typed proxy key ' };
+
+    await h.fire({ type: 'save', payload });
+    expect(h.upsert).toHaveBeenCalledOnce();
+    const saved = h.upsert.mock.calls[0]?.[0] as ConnectionProfile;
+    expect(saved.id).not.toBe(profile.id);
+
+    h.show(secondProfile);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(h.posted).toContainEqual(expect.objectContaining({ type: 'loadProfile', payload: secondProfile }));
+    const messageCount = h.posted.length;
+    finishSave();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    if (authMode === 'direct') {
+      expect(h.secrets.setPassword).toHaveBeenCalledExactlyOnceWith(profileSecretId(saved), payload.password, credentialBinding(saved));
+      expect(h.secrets.setProxyApiKey).not.toHaveBeenCalled();
+    } else {
+      expect(h.secrets.setProxyApiKey).toHaveBeenCalledExactlyOnceWith(profileSecretId(saved), payload.proxyApiKey, credentialBinding(saved));
+      expect(h.secrets.setPassword).not.toHaveBeenCalled();
+    }
+    expect(h.client.clearAuthPause).toHaveBeenCalledExactlyOnceWith(saved.id);
+    expect(h.client.invalidateProfileCache).toHaveBeenCalledExactlyOnceWith(saved.id);
+    expect(h.posted).toHaveLength(messageCount);
+  });
+
   it.each(['profile', 'credential', 'credential failure', 'reply'])(
-    'leaves the new continuation in place when a save is waiting on its %s',
+    'leaves the new continuation in place when a password-only save is waiting on its %s',
     async (pending) => {
       const h = setup();
       let finishSave!: () => void;
@@ -209,23 +246,46 @@ describe('connection wizard extraction characterization', () => {
       }
 
       await h.fire({ type: 'save', payload: form });
-      const nextProfile = { ...profile, id: 'p2', name: 'Second' };
-      h.show(nextProfile, { afterSave: { source: 'filemaker' } });
+      h.show(secondProfile, { afterSave: { source: 'filemaker' } });
       if (pending === 'credential failure') failSave(new Error('Password store unavailable'));
       else finishSave();
       await new Promise<void>((resolve) => setImmediate(resolve));
       expect(h.posted.filter((message) => message.type === 'saveSuccess')).toHaveLength(pending === 'reply' ? 1 : 0);
       expect(h.posted).not.toContainEqual(expect.objectContaining({ type: 'saveError' }));
-      if (pending === 'profile') expect(h.secrets.setPassword).not.toHaveBeenCalled();
+      expect(h.secrets.setPassword).toHaveBeenCalledExactlyOnceWith(profileSecretId(profile), form.password, credentialBinding(profile));
+      if (pending === 'credential failure') {
+        expect(vscode.window.showErrorMessage).toHaveBeenCalledExactlyOnceWith(
+          'The connection Production was saved, but its password could not be stored. Open it and enter the password again.'
+        );
+      } else {
+        expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
+      }
       expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
       expect(vscode.window.showInformationMessage).not.toHaveBeenCalled();
 
-      await h.fire({ type: 'save', payload: { ...nextProfile, password: form.password } });
+      await h.fire({ type: 'save', payload: { ...secondProfile, password: form.password } });
       expect(vscode.commands.executeCommand).toHaveBeenCalledExactlyOnceWith(
         'filemakerDataApiTools.createFmWebApp', { source: 'filemaker', changeSource: true }
       );
     }
   );
+
+  it('reports a profile write failure in a notification after opening another connection', async () => {
+    const h = setup();
+    let failSave!: (error: Error) => void;
+    h.upsert.mockReturnValueOnce(new Promise<void>((_resolve, reject) => { failSave = reject; }));
+    await h.fire({ type: 'save', payload: form });
+    expect(h.upsert).toHaveBeenCalledOnce();
+
+    h.show(secondProfile);
+    failSave(new Error('Profile store unavailable'));
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    expect(vscode.window.showErrorMessage).toHaveBeenCalledExactlyOnceWith(
+      'Could not finish saving the connection Production. Check the connection list before trying again.'
+    );
+    expect(h.posted).not.toContainEqual(expect.objectContaining({ type: 'saveError' }));
+  });
 
   it('retries a new profile save with the same id when storing its password fails', async () => {
     const h = setup();
@@ -242,18 +302,19 @@ describe('connection wizard extraction characterization', () => {
     expect(h.posted).toContainEqual(expect.objectContaining({ type: 'saveSuccess' }));
   });
 
-  it('stops a save still confirming its address when the wizard switches profiles', async () => {
+  it.each(['Continue anyway', undefined])('stops a save confirming its address when the wizard switches profiles (%s)', async (answer) => {
     const h = setup();
-    let confirmAddress!: (answer: string) => void;
-    const confirmation = new Promise<string>((resolve) => { confirmAddress = resolve; });
+    let confirmAddress!: (answer: string | undefined) => void;
+    const confirmation = new Promise<string | undefined>((resolve) => { confirmAddress = resolve; });
     vi.mocked(vscode.window.showWarningMessage).mockReturnValueOnce(confirmation as never);
     await h.fire({ type: 'save', payload: { ...form, serverUrl: 'http://other.example.com' } });
     expect(vscode.window.showWarningMessage).toHaveBeenCalled();
 
-    const nextProfile = { ...profile, id: 'p2' };
-    h.show(nextProfile);
-    confirmAddress('Continue anyway');
-    await vi.waitFor(() => expect(h.posted).toContainEqual(expect.objectContaining({ type: 'saveError' })));
+    h.show(secondProfile);
+    confirmAddress(answer);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(expect.stringContaining(profile.name));
+    expect(h.posted).not.toContainEqual(expect.objectContaining({ type: 'saveError' }));
     expect(h.upsert).not.toHaveBeenCalled();
     expect(h.client.deleteSession).not.toHaveBeenCalled();
   });

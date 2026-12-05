@@ -250,7 +250,7 @@ document.addEventListener('DOMContentLoaded', () => {
         saveBtn.textContent = saveBtn.disabled ? 'Saving...' : 'Save Profile';
         if (message.refreshAfterSave && loadedTargetVersion === message.targetVersion && formEdited) {
           formStale = true;
-          showStatus('error', reopenMessage);
+          showStatus('error', message.saveError ? `${message.saveError} ${reopenMessage}` : reopenMessage);
           break;
         }
         loadedTargetVersion = message.targetVersion;
