@@ -118,3 +118,31 @@ describe('the deployment walk', () => {
     expect(JSON.stringify(records)).not.toContain('Secret');
   });
 });
+
+describe('forgetPortalRecords', () => {
+  it('makes the next list read the records afresh for that form only', async () => {
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', '');
+    let reads = 0;
+    const fetchFn = (async (url: string | URL | Request) => {
+      const target = String(url);
+      if (target.endsWith('/sessions')) return new Response(JSON.stringify({ response: { token: 't' }, messages: [{ code: '0', message: 'OK' }] }), { status: 200 });
+      const first = !target.includes('_offset');
+      if (first) reads += 1;
+      return new Response(JSON.stringify({ response: { data: first ? [{ recordId: '1', modId: '0', fieldData: { Name: 'Ada' } }] : [] }, messages: [{ code: '0', message: 'OK' }] }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const { forgetPortalRecords } = await import('./portal-source');
+    await portalSourceFor(form('walk-a'), 'L', 'list', fetchFn)!.all();
+    await portalSourceFor(form('walk-a'), 'L', 'list', fetchFn)!.all();
+    await portalSourceFor(form('walk-b'), 'L', 'list', fetchFn)!.all();
+    expect(reads).toBe(2);
+    forgetPortalRecords('walk-a');
+    await portalSourceFor(form('walk-a'), 'L', 'list', fetchFn)!.all();
+    await portalSourceFor(form('walk-b'), 'L', 'list', fetchFn)!.all();
+    expect(reads).toBe(3);
+    vi.unstubAllEnvs();
+  });
+});

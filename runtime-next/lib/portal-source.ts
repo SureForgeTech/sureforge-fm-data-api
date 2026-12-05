@@ -58,6 +58,14 @@ function cachedWalk(key: string, read: PortalSource['all']): Promise<PortalSourc
   return entry.records;
 }
 
+/** Drop one form's cached record lists, so its pages read the records afresh. A walk still in flight is left to finish. */
+export function forgetPortalRecords(intakeId: string): void {
+  const prefix = `${JSON.stringify([intakeId]).slice(0, -1)},`;
+  for (const [key, entry] of walks) {
+    if (key.startsWith(prefix) && entry.expiresAt !== undefined) walks.delete(key);
+  }
+}
+
 /**
  * The deployment source: the form's own layout through the least-privilege account. It walks the
  * records to the ceiling and reduces each to the fields named here - the allowlist decides those,

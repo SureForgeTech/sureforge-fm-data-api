@@ -147,6 +147,21 @@ describe('the deployment data api adapter', () => {
     expect(seen[2]!.url).toContain('/layouts/L/records?_limit=200');
   });
 
+  it('answers as a real server does past the last record and for an unknown record (HTTP 500, code 101)', async () => {
+    const missing = JSON.stringify({ response: {}, messages: [{ code: '101', message: 'Record is missing' }] });
+    const fetchFn = (async (url: string | URL | Request) => String(url).endsWith('/sessions')
+      ? new Response(JSON.stringify({ response: { token: 'sess-1' }, messages: [{ code: '0', message: 'OK' }] }), { status: 200 })
+      : new Response(missing, { status: 500 })) as unknown as typeof fetch;
+
+    // A page that starts after the last record is an empty page, not a failed read.
+    expect(await dataApiListRecords(config, 'L', 200, 39, fetchFn)).toEqual({ records: [] });
+    // The first page keeps the failure: code 101 there is not "past the end".
+    await expect(dataApiListRecords(config, 'L', 200, undefined, fetchFn)).rejects.toMatchObject({ code: '101' });
+    await expect(dataApiListRecords(config, 'L', 200, 1, fetchFn)).rejects.toMatchObject({ code: '101' });
+    // An unknown record id is "no such record".
+    expect(await dataApiGetRecord(config, 'L', '999999', fetchFn)).toBeUndefined();
+  });
+
   it('maps a version conflict and a refusal, and never follows a redirect', async () => {
     // 306 names the refusal whatever HTTP status carried it: the body code is what says so.
     const conflict = stubFetch(400, { messages: [{ code: '306', message: 'Record has changed' }] });

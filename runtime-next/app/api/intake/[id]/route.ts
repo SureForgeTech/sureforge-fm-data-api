@@ -7,7 +7,7 @@ import { submitFileMakerRegistration } from '../../../../lib/filemaker-intake-ad
 import { dataApiConfig } from '../../../../lib/filemaker-data-api';
 import { createDeployIntakeAdapter } from '../../../../lib/filemaker-deploy';
 import { deployConfigIncomplete, previewHostAllowed, previewSessionAllowed, sameOrigin } from '../../../../lib/preview-security';
-import { rememberPreviewSubmission } from '../../../../lib/portal-source';
+import { forgetPortalRecords, rememberPreviewSubmission } from '../../../../lib/portal-source';
 import { reserveStaged, stagedFile, takeStaged } from '../../../../lib/file-upload';
 import { IntakeRateLimiter } from '../../../../lib/intake-rate-limit';
 import { BoundedRemember } from '../../../../lib/bounded-store';
@@ -116,6 +116,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       }
     }
     for (const file of reserved.values()) file.finish(outcome.status === 'accepted');
+    // A visitor who just added a record expects to see it: the record pages read it afresh.
+    if (outcome.status === 'accepted') forgetPortalRecords(id);
     if (outcome.status === 'rate-limited') {
       return reply({ error: 'This form is receiving too many submissions. Wait a moment and try again.' },
         429, { 'Retry-After': String(outcome.retryAfter) });

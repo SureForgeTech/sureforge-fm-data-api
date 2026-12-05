@@ -235,9 +235,18 @@ export async function dataApiCreateRecord(config: DataApiConfig, layout: string,
 export async function dataApiListRecords(config: DataApiConfig, layout: string, limit: number, offset?: number,
   fetchFn: Fetch = fetch, timeoutMs = 30000): Promise<{ records: DataApiRecord[]; foundCount?: number }> {
   const page = `_limit=${Math.min(500, Math.max(1, limit))}` + (offset !== undefined ? `&_offset=${Math.max(1, Math.floor(offset))}` : '');
-  const response = await call(config, 'GET',
-    `/databases/${encodeURIComponent(config.database)}/layouts/${encodeURIComponent(layout)}/records?${page}`,
-    undefined, fetchFn, timeoutMs);
+  let response: Record<string, unknown> | undefined;
+  try {
+    response = await call(config, 'GET',
+      `/databases/${encodeURIComponent(config.database)}/layouts/${encodeURIComponent(layout)}/records?${page}`,
+      undefined, fetchFn, timeoutMs);
+  } catch (error) {
+    // A real FileMaker Server answers a page that starts after the last record with HTTP 500 and
+    // code 101 ("Record is missing"), not with an empty page (seen on a real server, 2026-12-05).
+    // Past the end is an empty page; the first page keeps the error.
+    if (!(offset !== undefined && offset > 1 && (error as { code?: string }).code === '101')) throw error;
+    response = {};
+  }
   // The found count is what says there is more than the page holds.
   const info = response?.dataInfo && typeof response.dataInfo === 'object' && !Array.isArray(response.dataInfo)
     ? response.dataInfo as Record<string, unknown> : undefined;
@@ -249,10 +258,17 @@ export async function dataApiListRecords(config: DataApiConfig, layout: string, 
 
 export async function dataApiGetRecord(config: DataApiConfig, layout: string, recordId: string,
   fetchFn: Fetch = fetch, timeoutMs = 30000): Promise<DataApiRecord | undefined> {
-  const response = await call(config, 'GET',
-    `/databases/${encodeURIComponent(config.database)}/layouts/${encodeURIComponent(layout)}/records/${encodeURIComponent(recordId)}`,
-    undefined, fetchFn, timeoutMs);
-  return oneRecord(response);
+  try {
+    const response = await call(config, 'GET',
+      `/databases/${encodeURIComponent(config.database)}/layouts/${encodeURIComponent(layout)}/records/${encodeURIComponent(recordId)}`,
+      undefined, fetchFn, timeoutMs);
+    return oneRecord(response);
+  } catch (error) {
+    // A real FileMaker Server answers an unknown record id with HTTP 500 and code 101, not 404
+    // (seen on a real server, 2026-12-05): that is "no such record", not a failed read.
+    if ((error as { code?: string }).code === '101') return undefined;
+    throw error;
+  }
 }
 
 /**
