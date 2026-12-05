@@ -205,10 +205,50 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-  # Run the slow real-desktop journeys on a weekly schedule and before tagged releases, not on
+  # Says whether a pull request changes the real-desktop journeys or their harness
+  # (extension/e2e-ui/). Such a pull request runs the full suite below, so a journey cannot
+  # merge without having run. Other pull requests skip this job's work and the full suite.
+  e2e-ui-changes:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      journeys: ${{ steps.diff.outputs.journeys }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      # A failed diff fails this job, and the full suite then runs anyway (see e2e-ui's if).
+      - name: Look for changed journey files
+        id: diff
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          changed="$(git diff --name-only "$BASE_SHA...$HEAD_SHA" -- extension/e2e-ui/)"
+          if [ -n "$changed" ]; then
+            printf 'Journey files changed:\n%s\n' "$changed"
+            echo 'journeys=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'No journey files changed.'
+            echo 'journeys=false' >> "$GITHUB_OUTPUT"
+          fi
+
+  # Run the slow real-desktop journeys on a weekly schedule, on demand, before tagged releases,
+  # and on pull requests that change the journeys (or when that check itself failed). Not on
   # every PR. The tag package job depends on this strict run before it can publish.
   e2e-ui:
-    if: github.event_name == 'schedule' || startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    needs: e2e-ui-changes
+    if: >-
+      !cancelled() && (github.event_name == 'schedule' || startsWith(github.ref, 'refs/tags/v') ||
+      github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' &&
+      (needs.e2e-ui-changes.outputs.journeys == 'true' || needs.e2e-ui-changes.result == 'failure')))
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:

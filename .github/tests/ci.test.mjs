@@ -94,11 +94,18 @@ test('strict E2E fails instead of skipping when its VSIX prerequisite is absent'
   }
 });
 
-test('strict real VS Code E2E runs weekly, on demand and before release packaging', () => {
+// When the full real-desktop suite runs: weekly, on demand, for release tags, and on a pull
+// request that changes the journeys or their harness (or whose change check itself failed).
+const E2E_FULL_IF =
+  "!cancelled() && (github.event_name == 'schedule' || startsWith(github.ref, 'refs/tags/v') || " +
+  "github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && " +
+  "(needs.e2e-ui-changes.outputs.journeys == 'true' || needs.e2e-ui-changes.result == 'failure')))";
+
+test('strict real VS Code E2E runs weekly, on demand, before release packaging and on journey PRs', () => {
   assert.deepEqual(ci.on.schedule, [{ cron: '0 8 * * 1' }]);
   const job = ci.jobs['e2e-ui'];
   assert.ok(Object.hasOwn(ci.on, 'workflow_dispatch'));
-  assert.equal(job.if, "github.event_name == 'schedule' || startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'");
+  assert.equal(job.if, E2E_FULL_IF);
   assert.equal(job['runs-on'], 'ubuntu-latest');
   assert.equal(job['timeout-minutes'], 120);
   assert.deepEqual(job.permissions, { contents: 'read' });
@@ -153,8 +160,34 @@ test('the weekly full real-desktop suite still gates the release package', () =>
   // for every journey, and the smoke job is not a second release gate.
   const job = ci.jobs['e2e-ui'];
   assert.ok(Object.hasOwn(ci.on, 'workflow_dispatch'));
-  assert.equal(job.if, "github.event_name == 'schedule' || startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'");
+  assert.equal(job.if, E2E_FULL_IF);
   assert.ok(!ci.jobs.package.needs.includes('e2e-ui-smoke'));
+});
+
+test('a pull request that changes the journeys runs the full real-desktop suite', () => {
+  const changes = ci.jobs['e2e-ui-changes'];
+  assert.ok(changes, 'the journey-change check is missing');
+  assert.equal(changes.if, "github.event_name == 'pull_request'");
+  assert.equal(changes['runs-on'], 'ubuntu-latest');
+  assert.deepEqual(changes.permissions, { contents: 'read' });
+  assert.equal(changes.outputs.journeys, '${{ steps.diff.outputs.journeys }}');
+  const checkout = changes.steps.find((step) => step.uses?.startsWith('actions/checkout@'));
+  assert.equal(checkout.with['persist-credentials'], false);
+  // The base commit must be in the clone for the diff to see the pull request's changes.
+  assert.equal(checkout.with['fetch-depth'], 0);
+  const diff = changes.steps.find((step) => step.id === 'diff');
+  assert.equal(diff.env.BASE_SHA, '${{ github.event.pull_request.base.sha }}');
+  assert.equal(diff.env.HEAD_SHA, '${{ github.event.pull_request.head.sha }}');
+  // Untrusted pull request values reach the script only through the environment.
+  assert.doesNotMatch(diff.run, /\$\{\{/);
+  assert.match(diff.run, /set -euo pipefail/);
+  assert.match(diff.run, /git diff --name-only "\$BASE_SHA\.\.\.\$HEAD_SHA" -- extension\/e2e-ui\//);
+  assert.match(diff.run, /journeys=true/);
+  assert.match(diff.run, /journeys=false/);
+
+  const full = ci.jobs['e2e-ui'];
+  assert.equal(full.needs, 'e2e-ui-changes');
+  assert.equal(full.if, E2E_FULL_IF);
 });
 
 test('the root lint and coverage gates reach every workspace', () => {
