@@ -199,6 +199,17 @@ describe('ProxyClient', () => {
       expect(result.data[0]?.fieldData).toEqual({ Name: 'Bob' });
       scope.done();
     });
+
+    it('returns an empty list when the find result omits data', async () => {
+      const findResult = { dataInfo: { foundCount: 0 } };
+      const scope = nock(PROXY_URL)
+        .post(PROXY_PATH, (body: Record<string, unknown>) => body.action === 'findRecords')
+        .reply(200, { ok: true, data: { result: findResult } });
+
+      await expect(createClient().findRecords(createProfile(), 'Contacts', { query: [{ Name: 'Bob' }] }))
+        .resolves.toEqual({ ...findResult, data: [] });
+      scope.done();
+    });
   });
 
   describe('editRecord', () => {
@@ -255,6 +266,17 @@ describe('ProxyClient', () => {
       expect(result.response).toEqual({ scriptResult: 'done' });
       scope.done();
     });
+
+    it('returns the script response when the result omits messages', async () => {
+      const scriptResult = { response: { scriptError: '0', scriptResult: 'done' } };
+      const scope = nock(PROXY_URL)
+        .post(PROXY_PATH, (body: Record<string, unknown>) => body.action === 'runScript')
+        .reply(200, { ok: true, data: { result: scriptResult } });
+
+      await expect(createClient().runScript(createProfile(), { layout: 'Contacts', scriptName: 'MyScript' }))
+        .resolves.toEqual({ ...scriptResult, messages: [] });
+      scope.done();
+    });
   });
 
   describe('missing proxy endpoint', () => {
@@ -282,6 +304,16 @@ describe('ProxyClient', () => {
       const result = await client.createRecord(createProfile(), 'Contacts', { Name: 'New' });
 
       expect(result.recordId).toBe('99');
+      scope.done();
+    });
+
+    it('still requires a record ID from the create result', async () => {
+      const scope = nock(PROXY_URL)
+        .post(PROXY_PATH, (body: Record<string, unknown>) => body.action === 'createRecord')
+        .reply(200, { ok: true, data: { result: { response: {} } } });
+
+      await expect(createClient().createRecord(createProfile(), 'Contacts', { Name: 'New' }))
+        .rejects.toMatchObject({ code: 'NOT_DATA_API_RESPONSE' });
       scope.done();
     });
   });
@@ -338,6 +370,28 @@ describe('ProxyClient', () => {
       expect(result.recordId).toBe('42');
       scope.done();
     });
+  });
+
+  it.each(['editRecord', 'deleteRecord', 'uploadContainer'] as const)('uses the requested ID when %s omits it', async (action) => {
+    const writeResult = {
+      messages: [{ code: '0', message: 'OK' }],
+      response: action === 'editRecord' ? { modId: '2' } : {}
+    };
+    const scope = nock(PROXY_URL)
+      .post(PROXY_PATH, (body: Record<string, unknown>) => body.action === action)
+      .reply(200, { ok: true, data: { result: writeResult } });
+    const client = createClient();
+    const profile = createProfile();
+    const actions = {
+      editRecord: () => client.editRecord(profile, 'Contacts', '42', { Name: 'Updated' }),
+      deleteRecord: () => client.deleteRecord(profile, 'Contacts', '42'),
+      uploadContainer: () => client.uploadContainer(profile, 'Contacts', '42', 'Attachment', {
+        fileName: 'report.pdf', content: Buffer.from('pdf-bytes')
+      })
+    };
+
+    await expect(actions[action]()).resolves.toEqual({ ...writeResult, recordId: '42' });
+    scope.done();
   });
 });
 

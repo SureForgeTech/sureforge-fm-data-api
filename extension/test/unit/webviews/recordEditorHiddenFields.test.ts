@@ -113,6 +113,28 @@ describe.skipIf(!JSDOM)('Record Editor: fields the account cannot see', () => {
     expect(posted.at(-1)).toMatchObject({ type: 'previewPatch', payload: { layout: ' Layout ', draftFieldData: { ' Text ': '10.50', Number: 10.5, Date: '10.50' } } });
   });
 
+  it('preserves a loaded number when its exact text is re-entered and keeps a different exact value', () => {
+    const { window, document, send, posted } = loadPage(pageHtml(), uiSource);
+    send({ type: 'init', payload: { profiles: [{ id: 'p', name: 'Test' }], activeProfileId: 'p' } });
+    send({ type: 'layoutsLoaded', payload: { profileId: 'p', layouts: [' Layout '] } });
+    document.getElementById('recordIdInput')!.value = '1';
+    send({ type: 'recordLoaded', payload: { profileId: 'p', layout: ' Layout ', record: { recordId: '1', fieldData: { ' Total ': 9007199254740992 } },
+      presentationFields: [{ name: ' Total ', type: 'number' }] } });
+    const enterValue = (value: string) => {
+      window.eval(`{
+        const input = document.querySelector('#fieldEditor input, #fieldEditor textarea');
+        input.value = ${JSON.stringify(value)};
+        input.dispatchEvent(new Event('input'));
+      }`);
+      document.getElementById('previewButton')!.click();
+    };
+
+    enterValue('9007199254740992');
+    expect(posted.at(-1)).toMatchObject({ type: 'previewPatch', payload: { draftFieldData: { ' Total ': 9007199254740992 } } });
+    enterValue('9007199254740993');
+    expect(posted.at(-1)).toMatchObject({ type: 'previewPatch', payload: { draftFieldData: { ' Total ': '9007199254740993' } } });
+  });
+
 });
 
 it.skipIf(!JSDOM)('keeps prototype-like fields in new-record forms and create payloads', () => {

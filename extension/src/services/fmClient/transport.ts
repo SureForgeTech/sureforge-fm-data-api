@@ -38,7 +38,7 @@ export async function requestWithAuth<TResponse extends Record<string, unknown>>
   request: RequestOptions,
   retryOn401 = true,
   trace?: RequestTrace,
-  authOptions?: { skipProactiveRefresh?: boolean },
+  existingToken?: string,
   remainingTimeout = requestTimeoutBudget(request.timeoutMs)
 ): Promise<DataApiEnvelope<TResponse>> {
   if (trace) {
@@ -48,7 +48,7 @@ export async function requestWithAuth<TResponse extends Record<string, unknown>>
   // The session work a request needs shares its deadline: a sign-in that the server takes longer
   // than the shared timeout to answer must not end a run that asked for longer.
   checkCancellation(request.signal);
-  const token = await client.ensureSessionToken(profile, { signal: request.signal, timeoutMs: remainingTimeout() }, authOptions);
+  const token = existingToken ?? await client.ensureSessionToken(profile, { signal: request.signal, timeoutMs: remainingTimeout() });
   client.assertProfileBinding?.(profile);
   // The deadline in force: the request's own when it asked for a usable one, the shared timeout
   // otherwise. The advice names it when it is not the shared one.

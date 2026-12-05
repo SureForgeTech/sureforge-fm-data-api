@@ -60,27 +60,16 @@ interface ProxyGetRecordResponse {
 }
 
 interface ProxyFindResponse {
-  result?: FindRecordsResult;
+  result?: Omit<FindRecordsResult, 'data'> & { data?: FindRecordsResult['data'] };
 }
 
 interface ProxyRunScriptResponse {
-  result?: RunScriptResult;
+  result?: Omit<RunScriptResult, 'messages'> & { messages?: RunScriptResult['messages'] };
 }
 
-interface ProxyEditRecordResponse {
-  result?: EditRecordResult;
-}
-
-interface ProxyCreateRecordResponse {
-  result?: EditRecordResult;
-}
-
-interface ProxyDeleteRecordResponse {
-  result?: EditRecordResult;
-}
-
-interface ProxyUploadContainerResponse {
-  result?: EditRecordResult;
+type ProxyRecordWriteResult = Omit<EditRecordResult, 'recordId'> & { recordId?: string };
+interface ProxyRecordWriteResponse {
+  result?: ProxyRecordWriteResult;
 }
 
 export interface ProxyUploadContainerOptions {
@@ -153,8 +142,9 @@ export class ProxyClient {
     const data = await this.invoke<ProxyFindResponse>(profile, 'findRecords', { layout, body }, signal);
 
     if (!isJsonObject(data.result)) throw invalidResponseShape('Proxy', 'a find result');
-    assertRecordList(data.result.data, 'Proxy');
-    return data.result;
+    const records = data.result.data ?? [];
+    assertRecordList(records, 'Proxy');
+    return { ...data.result, data: records };
   }
 
   public async getLayoutMetadata(
@@ -179,10 +169,12 @@ export class ProxyClient {
       timeoutMs
     );
 
-    if (!isJsonObject(data.result) || !isJsonObject(data.result.response) || !Array.isArray(data.result.messages)) {
-      throw invalidResponseShape('Proxy', 'a script result with a response and messages');
+    if (!isJsonObject(data.result) || !isJsonObject(data.result.response)) {
+      throw invalidResponseShape('Proxy', 'a script result with a response');
     }
-    return data.result;
+    const messages = data.result.messages ?? [];
+    if (!Array.isArray(messages)) throw invalidResponseShape('Proxy', 'a valid script message list');
+    return { ...data.result, messages };
   }
 
   public async editRecord(
@@ -193,14 +185,14 @@ export class ProxyClient {
     signal?: AbortSignal,
     modId?: string
   ): Promise<EditRecordResult> {
-    const data = await this.invoke<ProxyEditRecordResponse>(profile, 'editRecord', {
+    const data = await this.invoke<ProxyRecordWriteResponse>(profile, 'editRecord', {
       layout,
       recordId,
       fieldData: fieldDataPartial,
       ...(modId !== undefined ? { modId } : {})
     }, signal);
 
-    return recordWriteResult(data.result);
+    return recordWriteResult(data.result, recordId);
   }
 
   public async createRecord(
@@ -209,7 +201,7 @@ export class ProxyClient {
     fieldData: Record<string, unknown>,
     signal?: AbortSignal
   ): Promise<EditRecordResult> {
-    const data = await this.invoke<ProxyCreateRecordResponse>(
+    const data = await this.invoke<ProxyRecordWriteResponse>(
       profile,
       'createRecord',
       {
@@ -228,7 +220,7 @@ export class ProxyClient {
     recordId: string,
     signal?: AbortSignal
   ): Promise<EditRecordResult> {
-    const data = await this.invoke<ProxyDeleteRecordResponse>(
+    const data = await this.invoke<ProxyRecordWriteResponse>(
       profile,
       'deleteRecord',
       {
@@ -238,7 +230,7 @@ export class ProxyClient {
       signal
     );
 
-    return recordWriteResult(data.result);
+    return recordWriteResult(data.result, recordId);
   }
 
   public async uploadContainer(
@@ -249,7 +241,7 @@ export class ProxyClient {
     file: ContainerUploadFile,
     options?: ProxyUploadContainerOptions
   ): Promise<EditRecordResult> {
-    const data = await this.invoke<ProxyUploadContainerResponse>(
+    const data = await this.invoke<ProxyRecordWriteResponse>(
       profile,
       'uploadContainer',
       {
@@ -265,7 +257,7 @@ export class ProxyClient {
       options?.signal
     );
 
-    return recordWriteResult(data.result);
+    return recordWriteResult(data.result, recordId);
   }
 
   private async invoke<T>(
@@ -394,11 +386,15 @@ export class ProxyClient {
   }
 }
 
-function recordWriteResult(result: EditRecordResult | undefined): EditRecordResult {
-  if (!isJsonObject(result) || !isRecordId(result.recordId)) {
+function recordWriteResult(result: ProxyRecordWriteResult | undefined, requestedId?: string): EditRecordResult {
+  if (!isJsonObject(result)) {
+    throw invalidResponseShape('Proxy', 'a record write result');
+  }
+  const recordId = result.recordId ?? requestedId;
+  if (recordId === undefined || !isRecordId(recordId)) {
     throw invalidResponseShape('Proxy', 'a record write result with a record ID');
   }
-  return result;
+  return { ...result, recordId };
 }
 
 /** A failure reported by the proxy, rebuilt as the error direct mode would have raised. */

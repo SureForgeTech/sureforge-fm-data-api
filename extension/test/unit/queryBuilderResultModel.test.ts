@@ -29,6 +29,28 @@ describe('Query Builder result model', () => {
     expect(model.sortRecords(records)).toBe(records);
   });
 
+  it('sorts numbers together with exact decimal text in both directions', () => {
+    const values = [2.5, '2.3333333333333333', 10, -5, '-3.3333333333333333'];
+    const records = values.map((Value) => ({ fieldData: { Value }, Value }));
+    const ascending = [-5, '-3.3333333333333333', '2.3333333333333333', 2.5, 10];
+
+    expect(model.sortRecords(records, { column: 'Value', direction: 'ascending' }).map((row) => row.Value))
+      .toEqual(ascending);
+    expect(model.sortRecords(records, { column: 'Value', direction: 'descending' }).map((row) => row.Value))
+      .toEqual([...ascending].reverse());
+  });
+
+  it('breaks ties between rounded numbers by their exact text and keeps natural text ordering', () => {
+    const values = ['2.3333333333333334', 2.3333333333333335, '2.33333333333333340', '2.3333333333333333'];
+    const records = values.map((Value) => ({ fieldData: { Value }, Value }));
+    expect(model.sortRecords(records, { column: 'Value', direction: 'ascending' }).map((row) => row.Value))
+      .toEqual(['2.3333333333333333', '2.3333333333333334', '2.33333333333333340', 2.3333333333333335]);
+
+    const labels = ['Item 10', 'Item 2', 'alpha'].map((Value) => ({ fieldData: { Value }, Value }));
+    expect(model.sortRecords(labels, { column: 'Value', direction: 'ascending' }).map((row) => row.Value))
+      .toEqual(['alpha', 'Item 2', 'Item 10']);
+  });
+
   it('sorts FileMaker dates chronologically and safely renders complex values', () => {
     const dates = [
       { fieldData: { Date: '12/31/2025' } },

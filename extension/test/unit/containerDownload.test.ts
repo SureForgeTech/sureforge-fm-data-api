@@ -17,9 +17,10 @@ const profile = {
   authMode: 'direct'
 } as ConnectionProfile;
 
-async function harness() {
+async function harness(hasSession = true) {
   const secrets = new SecretStore(new InMemorySecretStorage() as never);
-  await secrets.setSessionToken('p1', 'tok-abc');
+  if (hasSession) await secrets.setSessionToken('p1', 'tok-abc');
+  else await secrets.setPassword('p1', 'test-password');
   const http = { request: vi.fn() };
   const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
   const record = vi.fn(async () => {});
@@ -195,6 +196,21 @@ describe('saving a container file', () => {
     await expect(client.downloadContainer(profile, LINK, { timeoutMs: 1500 })).rejects.toMatchObject({
       kind, message: expect.stringContaining(advice)
     });
+  });
+
+  it('keeps certificate trust guidance when sign-in fails before the download', async () => {
+    const { client, http } = await harness(false);
+    http.request.mockImplementation(async (config) => {
+      throw new AxiosError('Sign-in failed', 'FM_CERT_PIN_MISMATCH', config);
+    });
+
+    await expect(client.downloadContainer({ ...profile, username: 'test-user' }, LINK)).rejects.toMatchObject({
+      kind: 'certificate',
+      networkCode: 'FM_CERT_PIN_MISMATCH',
+      message: expect.stringContaining('Review and re-trust')
+    });
+    expect(http.request).toHaveBeenCalledTimes(1);
+    expect(http.request).toHaveBeenCalledWith(expect.objectContaining({ method: 'POST', url: expect.stringMatching(/\/sessions$/) }));
   });
 
   it('resolves the link against the profile server and refuses what does not resolve there', () => {

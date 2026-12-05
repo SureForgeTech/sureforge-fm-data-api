@@ -25,7 +25,7 @@ export interface ClientContext {
     request: RequestOptions,
     retryOn401?: boolean,
     trace?: RequestTrace,
-    authOptions?: { skipProactiveRefresh?: boolean }
+    existingToken?: string
   ): Promise<DataApiEnvelope<TResponse>>;
   requestWithAuthRaw<TResponse extends Record<string, unknown>>(
     profile: ConnectionProfile,
@@ -39,8 +39,7 @@ export interface ClientContext {
   }>;
   ensureSessionToken(
     profile: ConnectionProfile,
-    control?: ClientRequestControl,
-    options?: { skipProactiveRefresh?: boolean }
+    control?: ClientRequestControl
   ): Promise<string>;
   renewRejectedSession(
     profile: ConnectionProfile,

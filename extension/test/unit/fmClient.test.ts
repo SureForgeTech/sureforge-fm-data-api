@@ -27,6 +27,42 @@ function createProfile(): ConnectionProfile {
 }
 
 describe('FMClient (unit)', () => {
+  it.each(['direct', 'proxy'] as const)('skips %s logout and its history entry when there is no stored token', async (authMode) => {
+    const profile = { ...createProfile(), authMode };
+    const secrets = new SecretStore(new InMemorySecretStorage() as never);
+    await secrets.setPassword(profile.id, 'test-password');
+    const http = new FakeAxios();
+    const proxy = { deleteSession: vi.fn() };
+    const history = { record: vi.fn() };
+    const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const client = new FMClient(secrets, logger, 3000, http as never, proxy as never, history);
+
+    await client.deleteSession(profile);
+
+    expect(http.request).not.toHaveBeenCalled();
+    expect(proxy.deleteSession).not.toHaveBeenCalled();
+    expect(history.record).not.toHaveBeenCalled();
+  });
+
+  it('uses the same stored token for the logout path and authorization without signing in', async () => {
+    const profile = createProfile();
+    const secrets = new SecretStore(new InMemorySecretStorage() as never);
+    await secrets.setPassword(profile.id, 'test-password');
+    const readToken = vi.spyOn(secrets, 'getSessionToken').mockResolvedValueOnce('old-token');
+    const http = new FakeAxios();
+    http.request.mockResolvedValue(createAxiosResponse({ data: { response: {}, messages: [{ code: '0' }] } }));
+    const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const client = new FMClient(secrets, logger, 3000, http as never);
+
+    await client.deleteSession(profile);
+
+    expect(readToken).toHaveBeenCalledTimes(1);
+    expect(http.request).toHaveBeenCalledTimes(1);
+    expect(http.request).toHaveBeenCalledWith(expect.objectContaining({
+      method: 'DELETE', url: expect.stringMatching(/\/sessions\/old-token$/), headers: expect.objectContaining({ Authorization: 'Bearer old-token' })
+    }));
+  });
+
   it('retires the previous token after Connect saves its replacement, even if logout fails', async () => {
     const profile = createProfile();
     const secrets = new SecretStore(new InMemorySecretStorage() as never);

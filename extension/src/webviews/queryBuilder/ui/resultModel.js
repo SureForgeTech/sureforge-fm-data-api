@@ -8,6 +8,7 @@
   /** @typedef {Record<string, unknown> & { recordId?: unknown, fieldData?: Record<string, unknown> }} QueryRecord */
   /** @typedef {{ column: string, direction: 'ascending' | 'descending' }} ResultSort */
   const US_DATE_PATTERN = /^\d{1,2}\/\d{1,2}\/\d{4}(?: \d{1,2}:\d{2}(?::\d{2})?)?$/;
+  const DECIMAL_PATTERN = /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$/;
 
   /** @param {unknown} value */
   function toCellValue(value) {
@@ -23,9 +24,24 @@
     return data[column];
   }
 
+  /** @param {unknown} value */
+  function asNumber(value) {
+    if (typeof value === 'number') return value;
+    return typeof value === 'string' && DECIMAL_PATTERN.test(value) ? Number(value) : NaN;
+  }
+
   /** @param {unknown} left @param {unknown} right @param {Intl.Collator} collator */
   function compareCells(left, right, collator) {
-    if (typeof left === 'number' && typeof right === 'number') return left - right;
+    const leftNumber = asNumber(left);
+    const rightNumber = asNumber(right);
+    if (!Number.isNaN(leftNumber) && !Number.isNaN(rightNumber)) {
+      if (leftNumber < rightNumber) return -1;
+      if (leftNumber > rightNumber) return 1;
+      // Different exact decimals can round to the same JavaScript number.
+      const leftText = toCellValue(left);
+      const rightText = toCellValue(right);
+      return leftText < rightText ? -1 : leftText > rightText ? 1 : 0;
+    }
     if (typeof left === 'string' && typeof right === 'string' && US_DATE_PATTERN.test(left) && US_DATE_PATTERN.test(right)) {
       const leftTime = Date.parse(left);
       const rightTime = Date.parse(right);

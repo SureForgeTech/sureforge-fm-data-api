@@ -669,7 +669,7 @@ function buildFieldEditor(keys) {
     const note = readOnlyNote(key);
     const change = (value) => {
       if (readOnlyNote(key)) return;
-      state.draftFieldData[key] = parseEditableValue(value, key);
+      state.draftFieldData[key] = parseEditableValue(value, key, state.originalFieldData[key]);
       debouncedMarkDirtyState();
     };
     const input = typeof FieldStandards !== 'undefined'
@@ -776,9 +776,10 @@ function toEditableValue(value) {
   return JSON.stringify(value);
 }
 
-function parseEditableValue(value, name) {
+function parseEditableValue(value, name, original) {
   const metadata = metadataForField(state.presentationFields, name);
   if (normalizedType(metadata.result || metadata.type) !== 'number') return value;
+  if ((typeof original === 'number' || typeof original === 'string') && String(original) === value) return original;
   // Keep this decimal check in step with utils/numericText.ts (covered by parity tests).
   const match = /^[-+]?(\d+(?:\.\d*)?|\.\d+)(?:[eE]([-+]?\d+))?$/.exec(value);
   if (!match) return value;

@@ -287,6 +287,12 @@ export class FMClient {
   }
 
   public async deleteSession(profile: ConnectionProfile, control?: ClientRequestControl): Promise<void> {
+    const token = await this.secretStore.getSessionToken(profileSecretId(profile));
+    if (!token) {
+      this.setHealth(profile.id, undefined);
+      return;
+    }
+
     await this.withHistory(
       {
         profileId: profile.id,
@@ -294,20 +300,11 @@ export class FMClient {
         endpoint: 'DELETE /sessions/{token}'
       },
       async (trace) => {
-        const token = await this.secretStore.getSessionToken(profileSecretId(profile));
-
-        if (!token) {
-          return;
-        }
-
         try {
           if (isProxyProfile(profile)) {
             await this.proxyClient.deleteSession(profile, control?.signal);
           } else {
-            // Use the existing token directly. Without skipProactiveRefresh, an in-flight
-            // refresh window during disconnect could create a new session, then this DELETE
-            // would target the old token while authenticating with the new one — orphaning
-            // the new server-side session.
+            // Authenticate with the same token the DELETE targets, even if the saved token changes.
             await this.requestWithAuth<Record<string, unknown>>(
               profile,
               {
@@ -318,7 +315,7 @@ export class FMClient {
               },
               false,
               trace,
-              { skipProactiveRefresh: true }
+              token
             );
           }
         } catch (error) {
@@ -694,24 +691,15 @@ export class FMClient {
 
   private async ensureSessionToken(
     profile: ConnectionProfile,
-    control?: ClientRequestControl,
-    options?: { skipProactiveRefresh?: boolean }
+    control?: ClientRequestControl
   ): Promise<string> {
     const binding = credentialBinding(profile);
     this.secretStore.assertProfileBinding(profileSecretId(profile), binding);
     const existing = await this.secretStore.getSessionToken(profileSecretId(profile));
     this.secretStore.assertProfileBinding(profileSecretId(profile), binding);
 
-    // Allow callers (e.g., deleteSession) to opt out of proactive refresh so they can use
-    // the existing token rather than creating a new session that gets orphaned on the server.
-    const skipProactive = options?.skipProactiveRefresh === true;
-
-    if (existing && (skipProactive || this.proactiveSuspended.has(profile.id) || !this.shouldRefreshSession(profile.id))) {
+    if (existing && (this.proactiveSuspended.has(profile.id) || !this.shouldRefreshSession(profile.id))) {
       return existing;
-    }
-
-    if (!existing && skipProactive) {
-      // Fall through to createSession — there's no token to delete.
     }
 
     // Per-profile mutex to coalesce concurrent refreshes. Without this, parallel requests
@@ -894,9 +882,9 @@ export class FMClient {
     request: RequestOptions,
     retryOn401 = true,
     trace?: RequestTrace,
-    authOptions?: { skipProactiveRefresh?: boolean }
+    existingToken?: string
   ): Promise<DataApiEnvelope<TResponse>> {
-    return requestWithAuth(this.context, profile, request, retryOn401, trace, authOptions);
+    return requestWithAuth(this.context, profile, request, retryOn401, trace, existingToken);
   }
 
   private async requestWithAuthRaw<TResponse extends Record<string, unknown>>(

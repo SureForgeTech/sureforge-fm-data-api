@@ -534,7 +534,12 @@ function sameWrittenValue(left: unknown, right: unknown, numeric: boolean): bool
     return numericText(/^[-+]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(numberText)
       ? numberText.replace(/,/g, '') : numberText);
   };
-  return stableStringify(normalize(left)) === stableStringify(normalize(right));
+  const leftValue = normalize(left);
+  const rightValue = normalize(right);
+  // A value kept as text during import can come back as a number. Its exact text must match.
+  if (numeric && typeof leftValue === 'number' && typeof rightValue === 'string') return String(leftValue) === rightValue;
+  if (numeric && typeof leftValue === 'string' && typeof rightValue === 'number') return leftValue === String(rightValue);
+  return stableStringify(leftValue) === stableStringify(rightValue);
 }
 
 class BatchPolicyError extends Error {}
