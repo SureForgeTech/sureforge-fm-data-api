@@ -7,6 +7,7 @@ import type { SecretStore } from '../../services/secretStore';
 import type { ConnectionProfile } from '../../types/fm';
 import { buildWebviewCsp, createNonce } from '../common/csp';
 import { guardDispatch, requestType } from '../common/dispatch';
+import { toRecord } from '../common/messageValidation';
 import { versionFooterHtml } from '../../about/runtimeVersion';
 import type { CertificateState, ConnectionWizardOptions } from './types';
 import type { WizardContext } from './context';
@@ -15,10 +16,15 @@ import { sendInit, sendLoadProfile } from './profiles';
 
 export type { ConnectionWizardTestPolicy } from './types';
 
+const DRAFT_CHECK_TIMEOUT_MS = 2000;
+
 export class ConnectionWizardPanel {
   private static currentPanel: ConnectionWizardPanel | undefined;
 
   private editingProfile: ConnectionProfile | undefined;
+  private replacing = false;
+  private draftCheckId = 0;
+  private finishDraftCheck?: (edited?: boolean) => void;
   /** Origins that came from the workspace's profile template, not from the user. */
   private templateOrigins = new Set<string>();
   /**
@@ -48,10 +54,20 @@ export class ConnectionWizardPanel {
     });
     this.panel.onDidDispose(() => {
       trustListener.dispose();
-      ConnectionWizardPanel.currentPanel = undefined;
+      this.finishDraftCheck?.();
+      if (ConnectionWizardPanel.currentPanel === this) {
+        ConnectionWizardPanel.currentPanel = undefined;
+      }
     });
 
     this.panel.webview.onDidReceiveMessage((message: unknown) => {
+      const record = toRecord(message);
+      if (record?.type === 'draftState') {
+        if (record.requestId === this.draftCheckId && typeof record.edited === 'boolean') {
+          this.finishDraftCheck?.(record.edited);
+        }
+        return;
+      }
       this.dispatch(() => handleMessage(this.host, message), requestType(message));
     });
   }
@@ -83,33 +99,80 @@ export class ConnectionWizardPanel {
       }, 'loadProfile');
       return;
     }
-    // Starting or leaving an ADK add flow must discard the previous form and its credentials.
-    current?.panel.dispose();
+    const openPanel = () => {
+      const panel = vscode.window.createWebviewPanel(
+        'filemakerConnectionWizard',
+        title,
+        vscode.ViewColumn.One,
+        {
+          enableScripts: true,
+          retainContextWhenHidden: true,
+          localResourceRoots: [
+            vscode.Uri.joinPath(context.extensionUri, 'dist', 'webviews', 'connectionWizard', 'ui')
+          ]
+        }
+      );
 
-    const panel = vscode.window.createWebviewPanel(
-      'filemakerConnectionWizard',
-      title,
-      vscode.ViewColumn.One,
-      {
-        enableScripts: true,
-        retainContextWhenHidden: true,
-        localResourceRoots: [
-          vscode.Uri.joinPath(context.extensionUri, 'dist', 'webviews', 'connectionWizard', 'ui')
-        ]
+      ConnectionWizardPanel.currentPanel = new ConnectionWizardPanel(
+        panel,
+        context,
+        profileStore,
+        secretStore,
+        fmClient,
+        logger,
+        editingProfile,
+        options
+      );
+    };
+
+    if (!current) {
+      openPanel();
+      return;
+    }
+    current.dispatch(async () => {
+      if (current.replacing || ConnectionWizardPanel.currentPanel !== current) return;
+      current.replacing = true;
+      try {
+        current.panel.reveal(vscode.ViewColumn.One);
+        const edited = await current.checkDraft();
+        if (ConnectionWizardPanel.currentPanel !== current) return;
+        if (edited === undefined) {
+          void vscode.window.showWarningMessage('Could not check for unsaved connection details. Try opening the wizard again.');
+          return;
+        }
+        if (edited) {
+          const answer = await vscode.window.showWarningMessage(
+            'Replace the connection details you were typing?', { modal: true }, 'Replace'
+          );
+          if (answer !== 'Replace' || ConnectionWizardPanel.currentPanel !== current) return;
+        }
+        // A fresh panel keeps any credentials from the old form out of the new one.
+        current.panel.dispose();
+        openPanel();
+      } finally {
+        current.replacing = false;
       }
-    );
-
-    ConnectionWizardPanel.currentPanel = new ConnectionWizardPanel(
-      panel,
-      context,
-      profileStore,
-      secretStore,
-      fmClient,
-      logger,
-      editingProfile,
-      options
-    );
+    }, 'replaceWizard');
   }
+
+  private checkDraft(): Promise<boolean | undefined> {
+    const requestId = ++this.draftCheckId;
+    return new Promise((resolve) => {
+      const finish = (edited?: boolean) => {
+        if (this.finishDraftCheck !== finish) return;
+        clearTimeout(timeout);
+        this.finishDraftCheck = undefined;
+        resolve(edited);
+      };
+      const timeout = setTimeout(finish, DRAFT_CHECK_TIMEOUT_MS);
+      this.finishDraftCheck = finish;
+      // An accepted post does not guarantee the page received it. Keep the form if it cannot reply.
+      void Promise.resolve()
+        .then(() => this.panel.webview.postMessage({ type: 'checkDraft', requestId }))
+        .then((posted) => { if (!posted) finish(); }, () => finish());
+    });
+  }
+
   /** A checked view of the same panel state; no services or secrets are copied. */
   private get host(): WizardContext {
     // eslint-disable-next-line @typescript-eslint/no-this-alias -- Type queries check the private members exposed to modules.

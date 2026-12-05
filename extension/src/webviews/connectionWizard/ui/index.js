@@ -35,7 +35,10 @@ document.addEventListener('DOMContentLoaded', () => {
   let pendingTest;
   let pendingConfirmedSave = false;
   let populatingForm = false;
-  let formEdited = false;
+  let formRevision = 0;
+  let savedRevision = 0;
+  /** @type {number | undefined} */
+  let pendingSaveRevision;
   let savedPasswordIdentity;
   function passwordIdentity() {
     const origin = (value) => { try { return new URL(value).origin; } catch { return value; } };
@@ -44,7 +47,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Mode toggle
   directBtn.addEventListener('click', () => {
-    if (!populatingForm && authMode !== 'direct') formEdited = true;
+    if (!populatingForm && authMode !== 'direct') formRevision++;
     authMode = 'direct';
     directBtn.classList.add('active');
     proxyBtn.classList.remove('active');
@@ -56,7 +59,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   proxyBtn.addEventListener('click', () => {
-    if (!populatingForm && authMode !== 'proxy') formEdited = true;
+    if (!populatingForm && authMode !== 'proxy') formRevision++;
     authMode = 'proxy';
     proxyBtn.classList.add('active');
     directBtn.classList.remove('active');
@@ -81,11 +84,11 @@ document.addEventListener('DOMContentLoaded', () => {
   // Track every input edit
   form.addEventListener('input', (event) => {
     if (event.target instanceof HTMLInputElement) event.target.removeAttribute('aria-invalid');
-    formEdited = true;
+    formRevision++;
     onFormChanged();
   });
   form.addEventListener('change', () => {
-    formEdited = true;
+    formRevision++;
     onFormChanged();
   });
 
@@ -120,6 +123,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     pendingConfirmedSave = false;
+    pendingSaveRevision = formRevision;
     saveBtn.disabled = true;
     saveBtn.textContent = 'Saving...';
     clearStatus();
@@ -166,12 +170,15 @@ document.addEventListener('DOMContentLoaded', () => {
         break;
 
       case 'saveSuccess':
+        if (pendingSaveRevision !== undefined) savedRevision = pendingSaveRevision;
+        pendingSaveRevision = undefined;
         showStatus('success', message.message || 'Profile saved successfully.');
         saveBtn.disabled = false;
         saveBtn.textContent = 'Save Profile';
         break;
 
       case 'saveError':
+        pendingSaveRevision = undefined;
         showStatus('error', message.message || 'Failed to save profile.');
         saveBtn.disabled = false;
         saveBtn.textContent = 'Save Profile';
@@ -226,20 +233,25 @@ document.addEventListener('DOMContentLoaded', () => {
         const caBundlePath = /** @type {HTMLInputElement|null} */ (document.getElementById('caBundlePath'));
         if (caBundlePath) {
           const path = typeof message.path === 'string' ? message.path : '';
-          if (caBundlePath.value !== path) formEdited = true;
+          if (caBundlePath.value !== path) formRevision++;
           caBundlePath.value = path;
         }
         onFormChanged();
         break;
       }
 
+      case 'checkDraft':
+        vscode.postMessage({ type: 'draftState', requestId: message.requestId, edited: formRevision !== savedRevision });
+        break;
+
       case 'refreshAddProfile':
-        if (!formEdited) vscode.postMessage({ type: 'refreshAddProfile' });
+        if (formRevision === 0) vscode.postMessage({ type: 'refreshAddProfile' });
         break;
 
       case 'loadProfile':
-        if (message.onlyIfPristine && formEdited) break;
-        formEdited = false;
+        if (message.onlyIfPristine && formRevision !== 0) break;
+        formRevision = savedRevision = 0;
+        pendingSaveRevision = undefined;
         clearTemplateState();
         pendingTest = undefined;
         testState = { state: 'untested' };
@@ -259,7 +271,7 @@ document.addEventListener('DOMContentLoaded', () => {
         break;
 
       case 'loadTemplate':
-        if (formEdited) break;
+        if (formRevision !== 0) break;
         populateForm(message.payload && message.payload.template);
         applyTemplateState(message.payload);
         break;
