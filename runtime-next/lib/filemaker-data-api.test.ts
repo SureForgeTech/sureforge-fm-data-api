@@ -218,6 +218,11 @@ describe('the deployment data api adapter', () => {
     }
   });
 
+  it('treats HTTP 500 with code 101 as a record that disappeared before the edit', async () => {
+    const fetchFn = stubFetch(500, { messages: [{ code: '101', message: 'Record is missing' }] });
+    await expect(dataApiEditRecord(config, 'L', '1', { Name: 'G' }, '2', fetchFn)).resolves.toBeUndefined();
+  });
+
   it('fails loudly when a refused token blocks the write, not as a validation refusal', async () => {
     const fetchFn = vi.fn(async (url: string | URL | Request, _init?: RequestInit) => {
       const target = String(url);

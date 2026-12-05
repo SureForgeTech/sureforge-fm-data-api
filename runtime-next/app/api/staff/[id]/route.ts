@@ -19,6 +19,7 @@ import {
 import { staffEditDefinition, validateIntakeSubmission } from '@fmweb/shared';
 import { dataApiConfig } from '../../../../lib/filemaker-data-api';
 import { deployStaffEdit, deployStaffGet, deployStaffList } from '../../../../lib/filemaker-deploy';
+import { forgetPortalRecords } from '../../../../lib/portal-source';
 import {
   staffCsvHeader,
   staffCsvRow,
@@ -139,6 +140,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       } else {
         result = await staffEditRecord(id, payload.recordId, payload.modId, payload.values);
       }
+      if (result.status === 'ok') forgetPortalRecords(id);
     } else {
       return reply({ error: 'Invalid request.' }, 400);
     }

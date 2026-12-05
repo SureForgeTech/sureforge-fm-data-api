@@ -181,6 +181,10 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
         clearAttempt();
         setErrors([{ code: 'value', message: 'This form is receiving too many submissions. Wait a moment and try again.' }]);
         busy.current = false; setStatus('editing');
+      } else if (response.status === 503 && body.status === 'unavailable') {
+        clearAttempt();
+        setErrors([{ code: 'value', message: 'This portal is temporarily unavailable. Try again later.' }]);
+        busy.current = false; setStatus('editing');
       } else if ((response.status === 422 && ['invalid', 'rejected'].includes(String(body.status)))
         || (response.status === 503 && body.status === 'capacity')) {
         clearAttempt();if (mode === 'filemaker' && body.status === 'rejected') submissionId.current = undefined;

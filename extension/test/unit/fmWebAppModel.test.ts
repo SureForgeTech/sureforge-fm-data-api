@@ -22,13 +22,23 @@ describe('FM Web app field selection', () => {
       autoEnter: false, fourDigitYear: false, maxRepeat: 1, maxCharacters, notEmpty: false, numeric: false, timeOfDay: false,
       repetitionStart: 1, repetitionEnd: 1 });
     const fields = designerLayoutMetadata('Contact Details', { fieldMetaData: [
-      real('First Name'), real('Last Name'), real('Website'), real('Notes'), real('Delivery Address'), real('Essay', 5000)
+      real('First Name'), real('Last Name'), real('Website'), real('Email Address'), real('IP Address'),
+      real('Web Address'), real('Keynote'), real('Order Details Count'), real('Notes'), real('Delivery Address'), real('Essay', 5000)
     ] }).fields;
     const app = registrationAppFromFields('Contact Details', writableAppFields(fields));
     expect(app.definition.fields.map((field) => [field.fmFieldName, field.kind])).toEqual([
       ['First Name', 'text'], ['Last Name', 'text'], ['Website', 'text'],
+      ['Email Address', 'email'], ['IP Address', 'text'], ['Web Address', 'text'],
+      ['Keynote', 'text'], ['Order Details Count', 'text'],
       ['Notes', 'textarea'], ['Delivery Address', 'textarea'], ['Essay', 'textarea']
     ]);
+  });
+  it('uses number and date controls even when the field name suggests long text', () => {
+    const app = registrationAppFromFields('Contacts', [
+      { name: 'Number of Notes', type: 'number', maxLength: 0 },
+      { name: 'Message Date', type: 'date', maxLength: 0 }
+    ]);
+    expect(app.definition.fields.map((field) => field.kind)).toEqual(['number', 'date']);
   });
   it('excludes readonly/global/container fields and duplicate exact names', () => {
     expect(writableAppFields([{ name: 'Writable' }, { name: 'Writable' }, { name: 'Calc', kind: 'calculation' },

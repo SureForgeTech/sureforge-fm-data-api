@@ -2,14 +2,14 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { stableRecordStringify, validateIntakeSubmission, type IntakeDefinition, type IntakeValidationError } from '@fmweb/shared';
 
-export type IntakeAdapterResult = { status: 'accepted'; receipt: string } | { status: 'rejected' | 'uncertain' };
+export type IntakeAdapterResult = { status: 'accepted'; receipt: string } | { status: 'rejected' | 'uncertain' | 'unavailable' };
 export interface IntakeAdapter {
   createRecord(fieldData: Readonly<Record<string, string | number>>): Promise<IntakeAdapterResult>;
 }
 export type IntakeOutcome =
   | { status: 'accepted'; receipt: string }
   | IntakeAdmissionRefusal
-  | { status: 'pending' | 'uncertain' | 'rejected' | 'capacity' | 'conflict' };
+  | { status: 'pending' | 'uncertain' | 'rejected' | 'unavailable' | 'capacity' | 'conflict' };
 type IntakeAdmissionRefusal =
   | { status: 'invalid'; errors: IntakeValidationError[] }
   | { status: 'rate-limited'; retryAfter: number };
@@ -51,9 +51,9 @@ export class IntakeSubmissionService {
     this.attempts.set(submissionId, attempt);
     try {
       const result = await this.adapter.createRecord(checked.fieldData);
-      if (result.status === 'rejected') {
+      if (result.status === 'rejected' || result.status === 'unavailable') {
         this.attempts.delete(submissionId);
-        return { status: 'rejected' };
+        return { status: result.status };
       }
       attempt.outcome = result.status === 'accepted' && /^[a-z0-9-]{1,80}$/i.test(result.receipt)
         ? { status: 'accepted', receipt: result.receipt } : { status: 'uncertain' };

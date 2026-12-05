@@ -123,7 +123,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         429, { 'Retry-After': String(outcome.retryAfter) });
     }
     const statuses = { accepted: 201, invalid: 422, pending: 409,
-      uncertain: 409, rejected: 422, capacity: 503, conflict: 409 };
+      uncertain: 409, rejected: 422, unavailable: 503, capacity: 503, conflict: 409 };
     if (outcome.status !== 'accepted') return reply(outcome, statuses[outcome.status]);
     // A submission is followed up ONCE. The record stands, and then its files, its one approved
     // script and its confirmation belong to the FIRST attempt - a replay of the same submission
@@ -151,6 +151,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         const attached = await deployIntakeFiles(deployConfig, fmLayout, outcome.receipt,
           staged.map((entry) => ({ fieldName: entry.field.fmFieldName, name: entry.file.name, type: entry.file.type, bytes: entry.file.bytes })))
           .catch(() => false);
+        // A partial upload can change the record even if a later attachment fails.
+        forgetPortalRecords(id);
         filesFailed ||= !attached;
       } else if (staged.length && process.env.FMWEB_REGISTRATION_MODE === 'filemaker') {
         // The local preview saves the record to FileMaker but has no account to upload the file
@@ -165,6 +167,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       if (approved && deployConfig && fmLayout) {
         const ran = await dataApiRunScript(deployConfig, fmLayout, approved.name, outcome.receipt).catch(() => false);
         scriptFailed = !ran;
+        forgetPortalRecords(id);
       }
       // The record is saved; the confirmation is a note on that success. A failure here never
       // fails the submission and never writes again - the same submission id already guards it.

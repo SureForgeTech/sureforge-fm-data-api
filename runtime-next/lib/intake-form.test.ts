@@ -119,7 +119,8 @@ describe('registration form workflow', () => {
     [{ error: 'Too many requests' }, 429, 'Wait a moment and try again.'],
     [{ status: 'invalid', errors: [{ fieldId: 'name', code: 'value', message: 'Upload this file again before submitting.' }] },
       422, 'Upload this file again before submitting.'],
-    [{ status: 'capacity' }, 503, 'reached its limit']
+    [{ status: 'capacity' }, 503, 'reached its limit'],
+    [{ status: 'unavailable' }, 503, 'This portal is temporarily unavailable. Try again later.']
   ])('keeps values editable after a definite refusal and preserves the identifier on retry', async (body, status, message) => {
     vi.mocked(fetch).mockResolvedValueOnce(Response.json(body, { status })).mockResolvedValueOnce(accepted());
     mount();fill();await submit();expect(host.textContent).toContain(message);

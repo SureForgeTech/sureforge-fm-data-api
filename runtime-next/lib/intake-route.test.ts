@@ -7,6 +7,7 @@ import { POST } from '../app/api/intake/[id]/route';
 import type * as DataApi from './filemaker-data-api';
 import type * as Deploy from './filemaker-deploy';
 import { createDeployIntakeAdapter } from './filemaker-deploy';
+import * as portalSource from './portal-source';
 import { stageUpload } from './file-upload';
 import { intakeDefinitionSchema } from '@fmweb/shared';
 
@@ -66,6 +67,20 @@ describe('conditional questions on the public write', () => {
     expect(Object.keys(written)).not.toContain('Notes');
     vi.unstubAllEnvs();
   });
+});
+
+it('returns HTTP 503 when the deployment account cannot take a submission', async () => {
+  const app = eventRegistrationExample();
+  vi.mocked(previewIntakes.load).mockResolvedValueOnce(app);
+  vi.stubEnv('FMWEB_PREVIEW_SESSION', undefined);
+  vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+  vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+  vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+  vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+  vi.mocked(createDeployIntakeAdapter).mockReturnValueOnce({ createRecord: vi.fn().mockResolvedValue({ status: 'unavailable' }) });
+  const response = await POST(request(), context('unavailable-form'));
+  expect(response.status).toBe(503);
+  expect(await response.json()).toEqual({ status: 'unavailable' });
 });
 
 describe('a tampered record request', () => {
@@ -296,11 +311,16 @@ describe('the approved post-submission script', () => {
     vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
     vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
     const { dataApiRunScript } = await import('./filemaker-data-api');
-    const ran = vi.mocked(dataApiRunScript).mockResolvedValueOnce(true);
+    const forget = vi.spyOn(portalSource, 'forgetPortalRecords');
+    const ran = vi.mocked(dataApiRunScript).mockImplementationOnce(async () => {
+      expect(forget).toHaveBeenCalledExactlyOnceWith('script-form');
+      return true;
+    });
     const ok = await POST(request({ submissionId: randomUUID(), values }), context('script-form'));
     expect(ok.status).toBe(201);
     expect(ran).toHaveBeenCalledTimes(1);
     expect(ran.mock.calls[0]![2]).toBe('After submission');
+    expect(forget.mock.calls).toEqual([['script-form'], ['script-form']]);
     // A failing script leaves the record standing and says so - never a lost answer.
     vi.mocked(dataApiRunScript).mockResolvedValueOnce(false);
     const noted = await POST(request({ submissionId: randomUUID(), values }), context('script-form'));
@@ -529,9 +549,11 @@ describe('deployment intake endpoint', () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(
       url.endsWith('/sessions') ? { response: { token: 'test-session' } } : { messages: [{ code: '0' }] }
     )));
+    const forget = vi.spyOn(portalSource, 'forgetPortalRecords');
     const accepted = await POST(request(submitted), context(id));
     expect(accepted.status).toBe(201);
     expect(await accepted.json()).toEqual({ status: 'accepted', receipt: 'fm-42', filesFailed: true });
+    expect(forget.mock.calls).toEqual([[id], [id]]);
     expect((await POST(request(submitted), context(id))).status).toBe(201);
     expect(writes.createRecord).toHaveBeenCalledOnce();
   });

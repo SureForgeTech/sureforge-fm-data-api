@@ -50,7 +50,7 @@ function cachedWalk(key: string, read: PortalSource['all']): Promise<PortalSourc
       entry.expiresAt = Date.now() + WALK_TTL_MS;
       return records;
     }, (error: unknown) => {
-      walks.delete(key);
+      if (walks.get(key) === entry) walks.delete(key);
       throw error;
     })
   };
@@ -58,11 +58,11 @@ function cachedWalk(key: string, read: PortalSource['all']): Promise<PortalSourc
   return entry.records;
 }
 
-/** Drop one form's cached record lists, so its pages read the records afresh. A walk still in flight is left to finish. */
+/** Drop one form's record lists, including in-flight walks that can still finish for their callers. */
 export function forgetPortalRecords(intakeId: string): void {
   const prefix = `${JSON.stringify([intakeId]).slice(0, -1)},`;
-  for (const [key, entry] of walks) {
-    if (key.startsWith(prefix) && entry.expiresAt !== undefined) walks.delete(key);
+  for (const key of walks.keys()) {
+    if (key.startsWith(prefix)) walks.delete(key);
   }
 }
 

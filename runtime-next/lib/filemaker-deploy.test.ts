@@ -268,8 +268,11 @@ describe('the deployment handoff', () => {
   it('maps a version conflict and a refusal on the write', async () => {
     const conflict = stubFetch(400, { messages: [{ code: '306', message: 'changed' }] });
     expect(await deployStaffEdit(config, 'L', '1', '2', { ' Full Name ': 'Grace' }, conflict)).toEqual({ status: 'conflict' });
-    const gone = stubFetch(404, {});
-    expect(await deployStaffEdit(config, 'L', '1', '2', { ' Full Name ': 'Grace' }, gone)).toEqual({ status: 'invalid' });
+    for (const gone of [stubFetch(404, {}), stubFetch(500, { messages: [{ code: '101' }] })]) {
+      expect(await deployStaffEdit(config, 'L', '1', '2', { ' Full Name ': 'Grace' }, gone)).toEqual({
+        status: 'invalid', errors: [{ message: 'This record no longer exists. Return to the list to see the remaining records.' }]
+      });
+    }
     const down = vi.fn(async () => { throw new Error('offline'); }) as unknown as typeof fetch;
     expect(await deployStaffEdit(config, 'L', '1', '2', {}, down)).toEqual({ status: 'uncertain' });
     expect(await deployStaffGet(config, 'L', fields, '1', down)).toEqual({ status: 'uncertain' });
@@ -283,9 +286,33 @@ describe('the deployment handoff', () => {
     expect(await adapter.createRecord({})).toEqual({ status: 'uncertain' });
   });
 
-  it.each(['500', '511', 102, '301', '401'])('treats a FileMaker refusal with code %s on HTTP 500 as rejected', async (code) => {
+  it.each(['500', '511', '201', '301', '401'])('treats a FileMaker refusal with code %s on HTTP 500 as rejected', async (code) => {
     const refused = stubFetch(500, { messages: [{ code, message: 'Private upstream detail' }] });
     await expect(createDeployIntakeAdapter(config, 'L', refused).createRecord({})).resolves.toEqual({ status: 'rejected' });
+  });
+
+  it.each(['100', 102, '105', '205', '210', '211', '213', '214', '956', '959', '1701'])('reports FileMaker setup and server fault %s as unavailable', async (code) => {
+    const fetchFn = stubFetch(500, { messages: [{ code }] });
+    await expect(createDeployIntakeAdapter(config, 'L', fetchFn).createRecord({})).resolves.toEqual({ status: 'unavailable' });
+  });
+
+  it.each([200, 401])('reports unavailable when sign-in fails with code 212 over HTTP %s', async (status) => {
+    const fetchFn = vi.fn(async () => Response.json({ messages: [{ code: '212' }] }, { status }));
+    await expect(createDeployIntakeAdapter(config, 'L', fetchFn).createRecord({})).resolves.toEqual({ status: 'unavailable' });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([['9', 500], ['802', 500], ['952', 401]] as const)('reports code %s as unavailable and allows a retry after recovery', async (code, status) => {
+    const seen: Array<{ url: string }> = [];
+    let fetchFn = stubFetch(status, { messages: [{ code, message: 'Private upstream detail' }] }, seen);
+    const form = new IntakeSubmissionService(eventRegistrationExample().definition,
+      createDeployIntakeAdapter(config, ' Registrations ', (...args) => fetchFn(...args)), 1);
+    const id = randomUUID();
+    const values = { name: 'Ada', email: 'ada@example.test', session: 'Morning' };
+    await expect(form.submit(id, values)).resolves.toEqual({ status: 'unavailable' });
+    expect(seen.filter(({ url }) => url.endsWith('/records'))).toHaveLength(code === '952' ? 2 : 1);
+    fetchFn = stubFetch(200, envelope({ recordId: '54' }));
+    await expect(form.submit(id, values)).resolves.toEqual({ status: 'accepted', receipt: 'fm-54' });
   });
 
   it('frees an attempt slot after a coded 500 refusal and keeps its details private', async () => {

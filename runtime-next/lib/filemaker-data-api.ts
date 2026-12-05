@@ -99,7 +99,12 @@ async function openSession(config: DataApiConfig, fetchFn: Fetch, timeoutMs: num
   const parsed: unknown = text.length <= 65536 ? JSON.parse(text) : undefined;
   const token = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
     ? (parsed as { response?: { token?: unknown } }).response?.token : undefined;
-  if (typeof token !== 'string' || !token) throw new Error('FileMaker did not issue a session token.');
+  if (typeof token !== 'string' || !token) {
+    const failure = statusFailure(response);
+    failure.message = 'FileMaker did not issue a session token.';
+    if (parsed) failure.code = messageCode(text);
+    throw failure;
+  }
   return token;
 }
 
@@ -320,14 +325,13 @@ export async function dataApiEditRecord(config: DataApiConfig, layout: string, r
   );
   const text = await response.text();
   // 306 is FileMaker's refusal to overwrite a record that changed since the version read. It
-  // rides on whatever status the server chose; the code in the body is what names it - and so
-  // does code 401: no record matched, whatever status carried it, so the write did not happen.
-  if (messageCode(text) === '306') return 'conflict';
-  if (messageCode(text) === '401') return undefined;
-  if (response.status === 404) return undefined;
+  // rides on whatever status the server chose, as do 401 (no match) and 101 (record missing).
+  const code = messageCode(text);
+  if (code === '306') return 'conflict';
+  if (code === '401' || code === '101' || response.status === 404) return undefined;
   if (!response.ok) {
     const failure = statusFailure(response);
-    failure.code = messageCode(text);
+    failure.code = code;
     throw failure;
   }
   const parsed: unknown = text.length <= 1024 * 1024 ? JSON.parse(text) : undefined;
