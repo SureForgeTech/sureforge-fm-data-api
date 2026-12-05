@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v24. Public form submission; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v25. Public form submission; keep this file identical to the shipped template.
 import type { NextRequest } from 'next/server';
 import { hiddenFieldIds } from '@fmweb/shared';
 import { previewIntakes } from '../../../../lib/intake-registry';
@@ -6,9 +6,10 @@ import { createSyntheticIntakeAdapter, IntakeSubmissionService, type IntakeOutco
 import { submitFileMakerRegistration } from '../../../../lib/filemaker-intake-adapter';
 import { dataApiConfig } from '../../../../lib/filemaker-data-api';
 import { createDeployIntakeAdapter } from '../../../../lib/filemaker-deploy';
-import { deployConfigIncomplete, previewHostAllowed, previewSessionAllowed, sameOrigin } from '../../../../lib/preview-security';
-import { rememberPreviewSubmission } from '../../../../lib/portal-source';
-import { takeStaged } from '../../../../lib/file-upload';
+import { deployConfigIncomplete, PORTAL_UNAVAILABLE, previewHostAllowed, previewSessionAllowed, sameOrigin } from '../../../../lib/preview-security';
+import { forgetPortalRecords, rememberPreviewSubmission } from '../../../../lib/portal-source';
+import { reserveStaged, stagedFile, takeStaged } from '../../../../lib/file-upload';
+import { IntakeRateLimiter } from '../../../../lib/intake-rate-limit';
 import { BoundedRemember } from '../../../../lib/bounded-store';
 import { deployIntakeFiles } from '../../../../lib/filemaker-deploy';
 import { dataApiRunScript } from '../../../../lib/filemaker-data-api';
@@ -16,17 +17,21 @@ import { sendConfirmation } from '../../../../lib/confirmation';
 // A retried submission replays its receipt, its record and its mail outcome; it must not
 // mail twice. The key names the form too - one form's submission is never another's. Bounded
 // like every other store in this process.
-const mailed = new BoundedRemember<string, { email?: { subject: string; text: string }; emailFailed?: true; filesFailed?: true; scriptFailed?: true }>(1000);
+type Followup = { email?: { subject: string; text: string }; emailFailed?: true; filesFailed?: true; scriptFailed?: true };
+const mailed = new BoundedRemember<string, Followup>(1000);
+const followingUp = new Map<string, Promise<Followup>>();
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 const services = new Map<string, IntakeSubmissionService>();
-const reply = (value: object, status: number) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } });
+const limiter = new IntakeRateLimiter();
+const reply = (value: object, status: number, headers: Record<string, string> = {}) =>
+  Response.json(value, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
 
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }): Promise<Response> {
   if (deployConfigIncomplete()) {
     // A half-configured deployment must fail loudly: inventing data would be a lie.
-    return reply({ error: 'The deployment account is incomplete. Set every FMWEB_DATA_ name on the host.' }, 503);
+    return reply({ error: PORTAL_UNAVAILABLE }, 503);
   }
   if (!previewHostAllowed(request)) return reply({ error: 'Preview Host is not allowed.' }, 403);
   if (!previewSessionAllowed(request)) return reply({ error: 'Preview session is required.' }, 401);
@@ -61,6 +66,26 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const values = Object.fromEntries(Object.entries(submission.values as Record<string, unknown>).filter(([id]) => !hidden.has(id)));
     let outcome: IntakeOutcome;
     const deployment = dataApiConfig();
+    const requiredFiles = example.definition.fields.filter((field) => field.kind === 'file' && field.required && !hidden.has(field.id));
+    const reserved = new Map<string, NonNullable<ReturnType<typeof reserveStaged>>>();
+    const admit = () => {
+      const now = Date.now();
+      const errors = requiredFiles.filter((field) => {
+        const token = values[field.id];
+        return typeof token !== 'string' || !stagedFile(token, field.id, id, now);
+      })
+        .map((field) => ({ fieldId: field.id, code: 'value' as const, message: 'Upload this file again before submitting.' }));
+      if (errors.length) return { status: 'invalid' as const, errors };
+      if (deployment) {
+        const retryAfter = limiter.admit(id, process.env.FMWEB_INTAKE_MAX_PER_MINUTE, now);
+        if (retryAfter) return { status: 'rate-limited' as const, retryAfter };
+      }
+      for (const field of requiredFiles) {
+        const file = reserveStaged(values[field.id] as string, field.id, id, now);
+        if (file) reserved.set(field.id, file);
+      }
+      return undefined;
+    };
     if (deployment) {
       // A deployed portal writes through its own server-side account: the same validation and
       // duplicate protection as the sample preview, with a real create behind it.
@@ -73,7 +98,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         service = new IntakeSubmissionService(example.definition, createDeployIntakeAdapter(deployment, layout));
         services.set(`deploy:${id}`, service);
       }
-      outcome = await service.submit(submission.submissionId, values);
+      outcome = await service.submit(submission.submissionId, values, admit);
     } else if (process.env.FMWEB_REGISTRATION_MODE === 'filemaker') {
       outcome = await submitFileMakerRegistration(id, submission.submissionId, values);
     } else {
@@ -82,7 +107,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         service = new IntakeSubmissionService(example.definition, createSyntheticIntakeAdapter());
         services.set(id, service);
       }
-      outcome = await service.submit(submission.submissionId, values);
+      outcome = await service.submit(submission.submissionId, values, admit);
       if (outcome.status === 'accepted') {
         // The preview's record pages show what this preview accepted: no FileMaker, no lies.
         rememberPreviewSubmission(id, outcome.receipt,
@@ -90,8 +115,15 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
             .map((field) => [field.fmFieldName, values[field.id] as string])));
       }
     }
-    const statuses: Record<IntakeOutcome['status'], number> = { accepted: 201, invalid: 422, pending: 409,
-      uncertain: 409, rejected: 422, capacity: 503, conflict: 409 };
+    for (const file of reserved.values()) file.finish(outcome.status === 'accepted');
+    // A visitor who just added a record expects to see it: the record pages read it afresh.
+    if (outcome.status === 'accepted') forgetPortalRecords(id);
+    if (outcome.status === 'rate-limited') {
+      return reply({ error: 'This form is receiving too many submissions. Wait a moment and try again.' },
+        429, { 'Retry-After': String(outcome.retryAfter) });
+    }
+    const statuses = { accepted: 201, invalid: 422, pending: 409,
+      uncertain: 409, rejected: 422, unavailable: 503, capacity: 503, conflict: 409 };
     if (outcome.status !== 'accepted') return reply(outcome, statuses[outcome.status]);
     // A submission is followed up ONCE. The record stands, and then its files, its one approved
     // script and its confirmation belong to the FIRST attempt - a replay of the same submission
@@ -102,50 +134,64 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const key = `${id}:${String(submission.submissionId)}:${outcome.receipt}`;
     const already = mailed.get(key);
     if (already) return reply({ ...outcome, ...already }, statuses[outcome.status]);
-    // The record stands first; the staged files follow it into their container fields. A file
-    // that cannot be attached leaves the record standing and says so - the visitor's answer is
-    // never lost to a file problem.
-    const staged = example.definition.fields.filter((field) => field.kind === 'file')
-      .map((field) => ({ field, file: takeStaged((values as Record<string, unknown>)[field.id], field.id, id) }))
-      .filter((entry): entry is { field: typeof example.definition.fields[number]; file: NonNullable<ReturnType<typeof takeStaged>> } => !!entry.file);
-    let filesFailed = staged.length < example.definition.fields.filter((field) => field.kind === 'file'
-      && String((values as Record<string, unknown>)[field.id] ?? '') !== '').length;
-    const deployConfig = dataApiConfig();
-    const fmLayout = example.layout.fmLayoutName;
-    if (staged.length && deployConfig && fmLayout) {
-      const attached = await deployIntakeFiles(deployConfig, fmLayout, outcome.receipt,
-        staged.map((entry) => ({ fieldName: entry.field.fmFieldName, name: entry.file.name, type: entry.file.type, bytes: entry.file.bytes })))
-        .catch(() => false);
-      filesFailed = !attached;
-    } else if (staged.length && process.env.FMWEB_REGISTRATION_MODE === 'filemaker') {
-      // The local preview saves the record to FileMaker but has no account to upload the file
-      // with: the record stands without it, and the visitor is told so instead of nothing.
-      filesFailed = true;
+    const pending = followingUp.get(key);
+    if (pending) return reply({ ...outcome, ...await pending }, statuses[outcome.status]);
+    const followup = (async (): Promise<Followup> => {
+      // The record stands first; the staged files follow it into their container fields. A file
+      // that cannot be attached leaves the record standing and says so - the visitor's answer is
+      // never lost to a file problem.
+      const staged = example.definition.fields.filter((field) => field.kind === 'file')
+        .map((field) => ({ field, file: reserved.get(field.id)?.file ?? takeStaged(values[field.id], field.id, id) }))
+        .filter((entry): entry is { field: typeof example.definition.fields[number]; file: NonNullable<ReturnType<typeof takeStaged>> } => !!entry.file);
+      let filesFailed = staged.length < example.definition.fields.filter((field) => field.kind === 'file'
+        && String((values as Record<string, unknown>)[field.id] ?? '') !== '').length;
+      const deployConfig = dataApiConfig();
+      const fmLayout = example.layout.fmLayoutName;
+      if (staged.length && deployConfig && fmLayout) {
+        const attached = await deployIntakeFiles(deployConfig, fmLayout, outcome.receipt,
+          staged.map((entry) => ({ fieldName: entry.field.fmFieldName, name: entry.file.name, type: entry.file.type, bytes: entry.file.bytes })))
+          .catch(() => false);
+        // A partial upload can change the record even if a later attachment fails.
+        forgetPortalRecords(id);
+        filesFailed ||= !attached;
+      } else if (staged.length && process.env.FMWEB_REGISTRATION_MODE === 'filemaker') {
+        // The local preview saves the record to FileMaker but has no account to upload the file
+        // with: the record stands without it, and the visitor is told so instead of nothing.
+        filesFailed = true;
+      }
+      // The one approved script runs after the record stands, on the host, through the same
+      // account - and its failure is a note on the success, never a failed submission and never a
+      // second write. The name comes from the saved definition: no request can name a script.
+      let scriptFailed = false;
+      const approved = example.definition.postSubmitScript;
+      if (approved && deployConfig && fmLayout) {
+        const ran = await dataApiRunScript(deployConfig, fmLayout, approved.name, outcome.receipt).catch(() => false);
+        scriptFailed = !ran;
+        forgetPortalRecords(id);
+      }
+      // The record is saved; the confirmation is a note on that success. A failure here never
+      // fails the submission and never writes again - the same submission id already guards it.
+      // A file is not data: its token never rides the record or the confirmation.
+      const answers = Object.fromEntries(example.definition.fields.filter((field) => field.kind !== 'file').map((field) =>
+        [field.fmFieldName, String((values as Record<string, unknown>)[field.id] ?? '')])) as Record<string, string>;
+      const confirmation = await sendConfirmation(example.definition, answers);
+      // The note the first attempt earned is what a replay returns: the mail outcome AND whether
+      // its files or its script failed - a partial success is part of the answer, not only of it.
+      const noted = { ...(confirmation.sent ? {}
+        : 'shown' in confirmation ? { email: confirmation.shown, emailFailed: true as const }
+          : { emailFailed: true as const }),
+        ...(filesFailed ? { filesFailed: true as const } : {}),
+        ...(scriptFailed ? { scriptFailed: true as const } : {}) };
+      return noted;
+    })();
+    followingUp.set(key, followup);
+    try {
+      const noted = await followup;
+      mailed.set(key, noted);
+      return reply({ ...outcome, ...noted }, statuses[outcome.status]);
+    } finally {
+      followingUp.delete(key);
     }
-    // The one approved script runs after the record stands, on the host, through the same
-    // account - and its failure is a note on the success, never a failed submission and never a
-    // second write. The name comes from the saved definition: no request can name a script.
-    let scriptFailed = false;
-    const approved = example.definition.postSubmitScript;
-    if (approved && deployConfig && fmLayout) {
-      const ran = await dataApiRunScript(deployConfig, fmLayout, approved.name, outcome.receipt).catch(() => false);
-      scriptFailed = !ran;
-    }
-    // The record is saved; the confirmation is a note on that success. A failure here never
-    // fails the submission and never writes again - the same submission id already guards it.
-    // A file is not data: its token never rides the record or the confirmation.
-    const answers = Object.fromEntries(example.definition.fields.filter((field) => field.kind !== 'file').map((field) =>
-      [field.fmFieldName, String((values as Record<string, unknown>)[field.id] ?? '')])) as Record<string, string>;
-    const confirmation = await sendConfirmation(example.definition, answers);
-    // The note the first attempt earned is what a replay returns: the mail outcome AND whether
-    // its files or its script failed - a partial success is part of the answer, not only of it.
-    const noted = { ...(confirmation.sent ? {}
-      : 'shown' in confirmation ? { email: confirmation.shown, emailFailed: true as const }
-        : { emailFailed: true as const }),
-      ...(filesFailed ? { filesFailed: true as const } : {}),
-      ...(scriptFailed ? { scriptFailed: true as const } : {}) };
-    mailed.set(key, noted);
-    return reply({ ...outcome, ...noted }, statuses[outcome.status]);
   } catch {
     return reply({ error: 'Invalid JSON submission.' }, 400);
   }

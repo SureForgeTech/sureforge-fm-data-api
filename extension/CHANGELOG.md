@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### For portals already published
+
+**Regenerate and redeploy to get template 25.**
+
+- **Data API connection.** If the FileMaker Data API address uses plain HTTP on another computer, the portal shows “temporarily unavailable.” Use HTTPS, or set `FMWEB_ALLOW_INSECURE_DATA_API=1` on a private network.
+- **Submission limits.** Each form accepts up to 60 new submissions per minute by default. Set `FMWEB_INTAKE_MAX_PER_MINUTE` on the host to change the limit.
+- **File uploads.** The form refuses `.svg`, `.html`, and `.htm` files unless its accepted-file list names the extension. An uploaded file waits up to 10 minutes for the form to be submitted. When 50 files are waiting, the next upload drops the oldest.
+- **Published pages.** The sample forms, sample home page, and developer notices stay in the preview. Portal pages have titles. List, record, and staff pages ask search engines to leave them out. Staff pages and staff-only record views cannot be embedded in another page.
+
+### Fixes
+
+- **Findings from a real FileMaker Server on 2026-12-05.** Record lists and staff CSV exports now finish when FileMaker returns error 101 at the end of paging. An unknown record shows “not found,” and staff saving a record that was deleted see that it no longer exists. New submissions and staff edits show up in the record list right away. One-line fields such as names and email addresses stay on one line.
+- **Form replies and search.** When a submission is refused, the form says so and keeps the answers available to edit. FileMaker server and account faults show that the portal is temporarily unavailable. A form links directly to its record list when the list is public. The search box stays on screen when no records match, with a “Show all” link to clear the search.
+- **Preparing to publish.** Regenerating the app keeps lockfiles and environment files. The export drops copies of forms deleted from the project. Prepare for publishing stops if the portal data export was skipped. Run it again and confirm the export before deploying.
+
 ## 1.11.1
 
 _Release notes prepared 2026-12-05._

@@ -54,6 +54,65 @@ describe('the deployment data api adapter', () => {
       FMWEB_DATA_DATABASE: '', FMWEB_DATA_USERNAME: 'u', FMWEB_DATA_PASSWORD: 'p' })).toBeUndefined();
   });
 
+  it('refuses remote plain HTTP by default and logs only the setting names and next step', () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const environment = {
+        FMWEB_DATA_API_URL: 'http://fm.example.invalid/private-path',
+        FMWEB_DATA_DATABASE: 'Events', FMWEB_DATA_USERNAME: 'u', FMWEB_DATA_PASSWORD: 'test-password-canary'
+      };
+      expect(dataApiConfig(environment)).toBeUndefined();
+      expect(dataApiConfig({ ...environment, FMWEB_ALLOW_INSECURE_DATA_API: 'true' })).toBeUndefined();
+      expect(log).toHaveBeenCalledExactlyOnceWith('FileMaker Data API connection refused because FMWEB_DATA_API_URL uses plain HTTP. Use HTTPS, or set FMWEB_ALLOW_INSECURE_DATA_API=1 for a private network.');
+      expect(JSON.stringify(log.mock.calls)).not.toMatch(/private-path|test-password-canary/);
+      expect(dataApiConfig({ ...environment, FMWEB_ALLOW_INSECURE_DATA_API: '1' })?.endpoint).toBe(environment.FMWEB_DATA_API_URL);
+      for (const host of ['localhost', '127.0.0.1', '[::1]']) {
+        const endpoint = `http://${host}:8090/fmi/data/vLatest`;
+        expect(dataApiConfig({ ...environment, FMWEB_DATA_API_URL: endpoint })?.endpoint).toBe(endpoint);
+      }
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it('shares a cold or refreshing sign-in across concurrent requests', async () => {
+    let signIns = 0;
+    let expired = false;
+    const fetchFn = vi.fn(async (url, init) => {
+      if (String(url).endsWith('/sessions')) {
+        signIns += 1;
+        return Response.json(envelope({ token: `session-${signIns}` }));
+      }
+      if (expired && new Headers(init?.headers).get('Authorization') === 'Bearer session-1') {
+        return Response.json({}, { status: 401 });
+      }
+      return Response.json(envelope({ data: [] }));
+    }) as typeof fetch;
+    const read = () => dataApiListRecords(config, 'L', 10, undefined, fetchFn);
+    await Promise.all([read(), read(), read()]);
+    expect(signIns).toBe(1);
+    expired = true;
+    await Promise.all([read(), read(), read()]);
+    expect(signIns).toBe(2);
+  });
+
+  it('shares a failed sign-in and allows a later request to open a new session', async () => {
+    let signIns = 0;
+    const fetchFn = vi.fn(async (url) => {
+      if (String(url).endsWith('/sessions')) {
+        signIns += 1;
+        return signIns === 1 ? new Response(null, { status: 503 }) : Response.json(envelope({ token: 'new-session' }));
+      }
+      return Response.json(envelope({ data: [] }));
+    }) as typeof fetch;
+    const read = () => dataApiListRecords(config, 'L', 10, undefined, fetchFn);
+    const failed = await Promise.allSettled([read(), read()]);
+    expect(failed.map((result) => result.status)).toEqual(['rejected', 'rejected']);
+    expect(signIns).toBe(1);
+    await expect(read()).resolves.toEqual({ records: [] });
+    expect(signIns).toBe(2);
+  });
+
   it('creates a record with the layout named and ISO dates, over basic auth', async () => {
     const seen: Array<{ url: string; method: string; headers: Headers; body?: string }> = [];
     const fetchFn = stubFetch(200, envelope({ recordId: '42', modId: '1' }), seen);
@@ -86,6 +145,21 @@ describe('the deployment data api adapter', () => {
     expect(page.foundCount).toBe(4312);
     expect(page.records).toHaveLength(1);
     expect(seen[2]!.url).toContain('/layouts/L/records?_limit=200');
+  });
+
+  it('answers as a real server does past the last record and for an unknown record (HTTP 500, code 101)', async () => {
+    const missing = JSON.stringify({ response: {}, messages: [{ code: '101', message: 'Record is missing' }] });
+    const fetchFn = (async (url: string | URL | Request) => String(url).endsWith('/sessions')
+      ? new Response(JSON.stringify({ response: { token: 'sess-1' }, messages: [{ code: '0', message: 'OK' }] }), { status: 200 })
+      : new Response(missing, { status: 500 })) as unknown as typeof fetch;
+
+    // A page that starts after the last record is an empty page, not a failed read.
+    expect(await dataApiListRecords(config, 'L', 200, 39, fetchFn)).toEqual({ records: [] });
+    // The first page keeps the failure: code 101 there is not "past the end".
+    await expect(dataApiListRecords(config, 'L', 200, undefined, fetchFn)).rejects.toMatchObject({ code: '101' });
+    await expect(dataApiListRecords(config, 'L', 200, 1, fetchFn)).rejects.toMatchObject({ code: '101' });
+    // An unknown record id is "no such record".
+    expect(await dataApiGetRecord(config, 'L', '999999', fetchFn)).toBeUndefined();
   });
 
   it('maps a version conflict and a refusal, and never follows a redirect', async () => {
@@ -142,6 +216,11 @@ describe('the deployment data api adapter', () => {
       }) as unknown as typeof fetch;
       expect(await dataApiEditRecord(config, 'L', '1', { Name: 'G' }, '2', fetchFn)).toBeUndefined();
     }
+  });
+
+  it('treats HTTP 500 with code 101 as a record that disappeared before the edit', async () => {
+    const fetchFn = stubFetch(500, { messages: [{ code: '101', message: 'Record is missing' }] });
+    await expect(dataApiEditRecord(config, 'L', '1', { Name: 'G' }, '2', fetchFn)).resolves.toBeUndefined();
   });
 
   it('fails loudly when a refused token blocks the write, not as a validation refusal', async () => {

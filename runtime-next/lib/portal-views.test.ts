@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { intakeDefinitionSchema, INTAKE_SCHEMA_VERSION } from '@fmweb/shared';
 import { portalDetail, portalList, portalView, type PortalSourceRecord } from './portal-views';
 
@@ -22,7 +22,7 @@ const records: PortalSourceRecord[] = [
   { recordId: 'r3', values: { ' Full Name ': 'Alan', ' Biography ': 'third', ' Status ': 'Published', ' Internal Note ': 'z' } },
   { recordId: 'r4', values: { ' Full Name ': 'Kate', ' Biography ': 'fourth', ' Status ': 'Published', ' Internal Note ': 'w' } }
 ];
-const source = { all: async () => records };
+const source = { all: async () => records, get: async (id: string) => records.find((record) => record.recordId === id) };
 
 describe('what a record page may show', () => {
   it('shows only the allowed fields and only the records the rules permit', async () => {
@@ -67,7 +67,8 @@ describe('what a record page may show', () => {
   });
 
   it('gives one record only when the rules permit it', async () => {
-    const detail = await portalDetail(definition, source, 'r1');
+    const all = vi.fn(source.all);
+    const detail = await portalDetail(definition, { ...source, all }, 'r1');
     expect(detail.status === 'ok' && Object.keys(detail.record.values).sort()).toEqual(['bio', 'name']);
     expect(JSON.stringify(detail)).not.toContain('Internal');
     // The Draft is not a record here whatever the link says, and neither is anything unknown.
@@ -75,10 +76,12 @@ describe('what a record page may show', () => {
     for (const id of ['r9', '../../etc/passwd', '', 'r1; DELETE', 42 as unknown as string]) {
       expect((await portalDetail(definition, source, id)).status).toBe('not-found');
     }
+    expect(all).not.toHaveBeenCalled();
   });
 
   it('reports an unreadable source as uncertain, never as an empty page', async () => {
-    const failing = { all: async () => { throw new Error('the server is down'); } };
+    const fail = async () => { throw new Error('the server is down'); };
+    const failing = { all: fail, get: fail };
     expect(await portalList(definition, 'list', failing)).toEqual({ status: 'uncertain' });
     expect(await portalDetail(definition, failing, 'r1')).toEqual({ status: 'uncertain' });
   });

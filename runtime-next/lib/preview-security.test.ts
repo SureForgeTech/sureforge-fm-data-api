@@ -3,9 +3,17 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
+import { intakeDefinitionSchema } from '@fmweb/shared';
 import { proxy } from '../proxy';
+import { previewIntakes } from './intake-registry';
+import { eventRegistrationExample } from './registration-example';
 import { previewHostAllowed, previewSessionAllowed, sameOrigin } from './preview-security';
 import { POST } from '../app/api/bridge/[route]/route';
+import { POST as submit } from '../app/api/intake/[id]/route';
+import { POST as upload } from '../app/api/intake/[id]/upload/route';
+import { GET as list } from '../app/api/portal/[id]/route';
+import { GET as detail } from '../app/api/portal/[id]/record/[recordId]/route';
+import { GET as staffExport, POST as staffAction } from '../app/api/staff/[id]/route';
 
 let dir: string;
 const secret = 'test-private-bridge-canary';
@@ -26,9 +34,42 @@ beforeEach(async () => {
   vi.stubEnv('FMWEB_LAUNCH_EXPIRES', String(Date.now() + 120000));
   vi.stubEnv('FMWEB_LAUNCH_STATE', path.join(dir, 'used'));
 });
-afterEach(async () => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); await rm(dir, { recursive: true, force: true }); });
+afterEach(async () => { vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); await rm(dir, { recursive: true, force: true }); });
 
 describe('A8 private preview', () => {
+  it.each(['preview', 'deployment'])('sets frame protection on staff pages and staff-only record views in %s', async (mode) => {
+    if (mode === 'deployment') {
+      vi.stubEnv('FMWEB_PREVIEW_SESSION', undefined);
+      vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+      vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+      vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+      vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+    }
+    const pageRequest = (url: string) => mode === 'preview' ? request(url, session) : new NextRequest(`https://portal.example.invalid${url}`);
+    const staff = await proxy(pageRequest('/staff/event-registration'));
+    expect(staff.headers.get('X-Frame-Options')).toBe('DENY');
+    expect(staff.headers.get('Content-Security-Policy')).toBe("frame-ancestors 'none'");
+    const example = eventRegistrationExample();
+    vi.spyOn(previewIntakes, 'load').mockImplementation(async (id) => {
+      const staffList = id === 'staff-list';
+      return { ...example, definition: intakeDefinitionSchema.parse({ ...example.definition, id, views: {
+        list: { fields: ['name'], access: staffList ? 'staff' : 'public' },
+        detail: { fields: ['name'], access: staffList ? 'public' : 'staff' }
+      } }) };
+    });
+    for (const url of ['/portal/staff-list', '/portal/%73taff-detail/record/1/']) {
+      const response = await proxy(pageRequest(url));
+      expect(response.status).toBe(200);
+      expect(response.headers.get('X-Frame-Options')).toBe('DENY');
+      expect(response.headers.get('Content-Security-Policy')).toBe("frame-ancestors 'none'");
+    }
+    for (const url of ['/intake/staff-list', '/portal/staff-detail', '/portal/staff-list/record/1']) {
+      const response = await proxy(pageRequest(url));
+      expect(response.status).toBe(200);
+      expect(response.headers.get('X-Frame-Options')).toBeNull();
+      expect(response.headers.get('Content-Security-Policy')).toBeNull();
+    }
+  });
   it('requires a cookie for pages, assets, and the proxy route', async () => {
     for (const url of ['/', '/layouts/example', '/_next/static/chunk.js', '/api/bridge/find']) {
       expect((await proxy(request(url))).status).toBe(401);
@@ -135,5 +176,41 @@ describe('A8 private preview', () => {
     vi.stubEnv('FMWEB_LAUNCH_CODE', launch);
     vi.stubEnv('FMWEB_LAUNCH_EXPIRES', String(Date.now() + 120000));
     vi.stubEnv('FMWEB_LAUNCH_STATE', path.join(dir, 'used'));
+  });
+
+  it('keeps an HTTP configuration refusal generic for visitors and actionable for staff operators', async () => {
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', undefined);
+    vi.stubEnv('FMWEB_ALLOW_INSECURE_DATA_API', undefined);
+    vi.stubEnv('FMWEB_DATA_API_URL', 'http://fm.example.invalid/server-only-path');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'test-value');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const visitorError = 'This portal is temporarily unavailable. Try again later.';
+      const operatorError = 'FileMaker Data API connection refused because FMWEB_DATA_API_URL uses plain HTTP. Use HTTPS, or set FMWEB_ALLOW_INSECURE_DATA_API=1 for a private network.';
+      const context = { params: Promise.resolve({ id: 'event-registration', recordId: 'r1' }) };
+      const endpoints = [
+        ['POST', '/api/intake/event-registration', submit, visitorError],
+        ['POST', '/api/intake/event-registration/upload', upload, visitorError],
+        ['GET', '/api/portal/event-registration', list, visitorError],
+        ['GET', '/api/portal/event-registration/record/r1', detail, visitorError],
+        ['GET', '/api/staff/event-registration', staffExport, operatorError],
+        ['POST', '/api/staff/event-registration', staffAction, operatorError]
+      ] as const;
+      for (const [method, url, handler, error] of endpoints) {
+        const request = new NextRequest(`https://portal.example.invalid${url}`, { method });
+        for (const response of [await proxy(request), await handler(request, context)]) {
+          expect(response.status).toBe(503);
+          expect(await response.json()).toEqual({ error });
+        }
+      }
+      const page = await proxy(new NextRequest('https://portal.example.invalid/intake/event-registration'));
+      expect(page.status).toBe(503);
+      expect(await page.text()).toBe(visitorError);
+      expect(log).toHaveBeenCalledExactlyOnceWith(operatorError);
+    } finally {
+      log.mockRestore();
+    }
   });
 });

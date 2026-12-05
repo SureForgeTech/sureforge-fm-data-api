@@ -1,7 +1,7 @@
 import type { NextRequest } from 'next/server';
 import { previewIntakes } from '../../../../../../lib/intake-registry';
 import { portalDetail, portalView } from '../../../../../../lib/portal-views';
-import { deployConfigIncomplete, previewHostAllowed, previewSessionAllowed } from '../../../../../../lib/preview-security';
+import { deployConfigIncomplete, PORTAL_UNAVAILABLE, previewHostAllowed, previewSessionAllowed } from '../../../../../../lib/preview-security';
 import { staffSignedIn } from '../../../../../../lib/staff-session';
 import { portalSourceFor } from '../../../../../../lib/portal-source';
 
@@ -16,7 +16,7 @@ const reply = (value: object, status: number) => Response.json(value, { status, 
 export async function GET(request: NextRequest,
   context: { params: Promise<{ id: string; recordId: string }> }): Promise<Response> {
   if (deployConfigIncomplete()) {
-    return reply({ error: 'The deployment account is incomplete. Set every FMWEB_DATA_ name on the host.' }, 503);
+    return reply({ error: PORTAL_UNAVAILABLE }, 503);
   }
   if (!previewHostAllowed(request)) return reply({ error: 'Preview Host is not allowed.' }, 403);
   if (!previewSessionAllowed(request)) return reply({ error: 'Preview session is required.' }, 401);
@@ -29,7 +29,7 @@ export async function GET(request: NextRequest,
     return reply({ error: 'Staff sign-in is required.' }, 401);
   }
   const source = portalSourceFor(example.definition, example.layout.fmLayoutName ?? '', 'detail');
-  if (!source) return reply({ error: 'The deployment account is incomplete. Set every FMWEB_DATA_ name on the host.' }, 503);
+  if (!source) return reply({ error: PORTAL_UNAVAILABLE }, 503);
   const outcome = await portalDetail(example.definition, source, recordId);
   if (outcome.status === 'uncertain') return reply({ error: 'The record could not be read.' }, 502);
   if (outcome.status === 'not-found') return reply({ error: 'No such record.' }, 404);
