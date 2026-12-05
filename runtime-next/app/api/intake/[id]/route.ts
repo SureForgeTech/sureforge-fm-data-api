@@ -14,7 +14,7 @@ import { sendConfirmation } from '../../../../lib/confirmation';
 // A retried submission replays its receipt, its record and its mail outcome; it must not
 // mail twice. The key names the form too - one form's submission is never another's. Bounded
 // like every other store in this process.
-const mailed = new Map<string, { email?: { subject: string; text: string }; emailFailed?: true }>();
+const mailed = new Map<string, { email?: { subject: string; text: string }; emailFailed?: true; filesFailed?: true; scriptFailed?: true }>();
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -91,6 +91,14 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const statuses: Record<IntakeOutcome['status'], number> = { accepted: 201, invalid: 422, pending: 409,
       uncertain: 409, rejected: 422, capacity: 503, conflict: 409 };
     if (outcome.status !== 'accepted') return reply(outcome, statuses[outcome.status]);
+    // A submission is followed up ONCE. The record stands, and then its files, its one approved
+    // script and its confirmation belong to the FIRST attempt - a replay of the same submission
+    // id returns that attempt's note and never runs the script again on the record it did not
+    // rewrite.
+    const key = `${id}:${String(submission.submissionId)}`;
+    const already = mailed.get(key);
+    if (mailed.size >= 1000) mailed.clear();
+    if (already) return reply({ ...outcome, ...already }, statuses[outcome.status]);
     // The record stands first; the staged files follow it into their container fields. A file
     // that cannot be attached leaves the record standing and says so - the visitor's answer is
     // never lost to a file problem.
@@ -121,17 +129,16 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     // A file is not data: its token never rides the record or the confirmation.
     const answers = Object.fromEntries(example.definition.fields.filter((field) => field.kind !== 'file').map((field) =>
       [field.fmFieldName, String((values as Record<string, unknown>)[field.id] ?? '')])) as Record<string, string>;
-    const key = `${id}:${String(submission.submissionId)}`;
-    const already = mailed.get(key);
-    if (mailed.size >= 1000) mailed.clear();
-    if (already) return reply({ ...outcome, ...already }, statuses[outcome.status]);
     const confirmation = await sendConfirmation(example.definition, answers);
-    const noted = confirmation.sent ? {}
+    // The note the first attempt earned is what a replay returns: the mail outcome AND whether
+    // its files or its script failed - a partial success is part of the answer, not only of it.
+    const noted = { ...(confirmation.sent ? {}
       : 'shown' in confirmation ? { email: confirmation.shown, emailFailed: true as const }
-        : { emailFailed: true as const };
+        : { emailFailed: true as const }),
+      ...(filesFailed ? { filesFailed: true as const } : {}),
+      ...(scriptFailed ? { scriptFailed: true as const } : {}) };
     mailed.set(key, noted);
-    return reply({ ...outcome, ...noted, ...(filesFailed ? { filesFailed: true } : {}),
-      ...(scriptFailed ? { scriptFailed: true } : {}) }, statuses[outcome.status]);
+    return reply({ ...outcome, ...noted }, statuses[outcome.status]);
   } catch {
     return reply({ error: 'Invalid JSON submission.' }, 400);
   }
