@@ -20,6 +20,8 @@ interface Attempt {
  * forgets its OLDEST accepted attempt, so a busy form keeps taking submissions. An attempt still in
  * flight or with an uncertain result (the record may exist) is never forgotten: forgetting it could
  * let a resend create a second record. It refuses only when no accepted attempt is left to forget.
+ * Room is made when an attempt is admitted, so the bound counts admitted attempts: an admitted
+ * attempt that FileMaker then rejects has still pushed out the oldest accepted one.
  */
 export class IntakeSubmissionService {
   private readonly attempts = new Map<string, Attempt>();

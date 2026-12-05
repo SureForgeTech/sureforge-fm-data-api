@@ -448,10 +448,16 @@ describe('FM Web runtime template', () => {
     const store = path.join(dir, 'runtime-next', 'lib', 'intake-submission.ts');
     await mkdir(path.dirname(store), { recursive: true });
     await writeFile(store, legacy);
+    const legacyRoute = await readFile(path.join(extensionDir, 'test/fixtures/legacy-intake-route.ts.txt'), 'utf8');
+    expect(normalizedHash(Buffer.from(legacyRoute))).toBe('f9bea4addcc59f6f72e48a64305ceef52f7ddd6bbf5bb6a9dc25d480cad5a4f6');
+    const route = path.join(dir, 'runtime-next', 'app', 'api', 'intake', '[id]', 'route.ts');
+    await mkdir(path.dirname(route), { recursive: true });
+    await writeFile(route, legacyRoute);
     const first = await generator().generateRuntimeAppTemplate();
-    expect(first.updated).toContain('lib/intake-submission.ts');
+    expect(first.updated).toEqual(expect.arrayContaining(['lib/intake-submission.ts', 'app/api/intake/[id]/route.ts']));
     expect(first.needsManualUpdate).toEqual([]);
     expect(await readFile(store, 'utf8')).toContain('forgetOldestAccepted');
+    expect(await readFile(route, 'utf8')).toContain('${outcome.receipt}');
 
     await writeFile(store, `${legacy}\n// my change\n`);
     const edited = await generator().generateRuntimeAppTemplate();

@@ -12,7 +12,7 @@ Your connections, saved queries, settings and forms carry over. No command or se
 
 ### Portal files the extension generated earlier
 
-The generated app moves to template version 24. The fix is in `lib/intake-submission.ts`, which the extension now updates for you: the next time you generate, the 1.11.0 copy is replaced, unless you edited it. If you edited it, it is left alone and listed, and you need to copy the fix across by hand.
+The generated app moves to template version 24. The fix is in `lib/intake-submission.ts` and `app/api/intake/[id]/route.ts`, which the extension now updates for you. **Prepare for publishing** first asks to delete and regenerate the app's files; if you edited any of them, copy your edits somewhere safe before you confirm, then copy them back into the new files. **Export app scaffold** keeps your edits instead: it replaces unedited 1.11.0 copies of those two files, and a file you edited is left alone and listed, and you copy the fix across by hand.
 
 ### Anything you need to do
 

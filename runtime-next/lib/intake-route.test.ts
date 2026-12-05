@@ -340,6 +340,57 @@ describe('the approved post-submission script', () => {
     vi.stubEnv('FMWEB_REGISTRATION_MODE', 'sample');
   });
 
+  it('follows up a NEW record made by a forgotten submission id, never with the old record\'s note', async () => {
+    // A busy form forgets its oldest accepted submission. A resend of that id makes a new record,
+    // and the new record gets its own script run and its own note: the reply must not replay the
+    // note the old record earned.
+    const app = eventRegistrationExample();
+    const withScript = { ...app.definition, postSubmitScript: { name: 'After submission' } };
+    vi.spyOn(previewIntakes, 'load').mockResolvedValue({ definition: withScript as never, layout: app.layout });
+    let receipt = 0;
+    vi.mocked(createDeployIntakeAdapter).mockImplementationOnce(() => ({
+      createRecord: vi.fn(async () => ({ status: 'accepted' as const, receipt: `fm-${++receipt}` }))
+    }));
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_REGISTRATION_MODE', 'sample');
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+    const { dataApiRunScript } = await import('./filemaker-data-api');
+    const ran = vi.mocked(dataApiRunScript);
+    ran.mockClear();
+    ran.mockResolvedValueOnce(false);
+    const submissionId = randomUUID();
+    const first = await POST(request({ submissionId, values }), context('script-forgotten'));
+    expect(await first.json()).toMatchObject({ status: 'accepted', receipt: 'fm-1', scriptFailed: true });
+    // 999 newer submissions fill both memories to their bound of 1,000.
+    for (let index = 0; index < 999; index += 1) {
+      expect((await POST(request({ submissionId: randomUUID(), values }), context('script-forgotten'))).status).toBe(201);
+    }
+    // The next one pushes the first out of the duplicate protection, and is held in its script
+    // run - so the follow-up memory, which only moves on once a follow-up finishes, still has the
+    // first submission's note.
+    ran.mockClear();
+    let release!: (value: boolean) => void;
+    ran.mockImplementationOnce(() => new Promise<boolean>((resolve) => { release = resolve; }));
+    const held = POST(request({ submissionId: randomUUID(), values }), context('script-forgotten'));
+    await vi.waitFor(() => expect(ran).toHaveBeenCalledTimes(1));
+    ran.mockResolvedValueOnce(true);
+    const again = await POST(request({ submissionId, values }), context('script-forgotten'));
+    const body = await again.json() as Record<string, unknown>;
+    expect(body).toMatchObject({ status: 'accepted', receipt: 'fm-1002' });
+    expect(body.scriptFailed).toBeUndefined();
+    expect(ran).toHaveBeenCalledTimes(2);
+    expect(ran.mock.calls[1]![3]).toBe('fm-1002');
+    release(true);
+    expect((await held).status).toBe(201);
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_REGISTRATION_MODE', 'sample');
+  }, 60000);
+
   it('takes its name from the saved app alone', async () => {
     // The acceptance: no request can name a script - the envelope refuses every key it does not
     // know, and a form that names none runs none.
