@@ -78,7 +78,7 @@ Two jobs drive a real VS Code (downloaded by `@vscode/test-electron`) through Pl
 
 `e2e-ui` runs the full suite (every journey in `extension/e2e-ui/journeys/`) on a weekly schedule, when started by hand, and before tagged releases. The tag `package` job depends on it, so a release is never published without a full real-desktop run.
 
-It also runs on a pull request that changes anything under `extension/e2e-ui/` (a journey or the harness), so a new or changed journey cannot merge without having run. The small `e2e-ui-changes` job decides this by comparing the pull request's base and head. If that comparison fails, the full suite runs anyway. Pull requests that do not touch `extension/e2e-ui/` skip the full suite. The full suite is not a required check: read its result before merging a pull request that ran it.
+It also runs on a pull request that changes anything under `extension/e2e-ui/` (a journey or the harness): such a pull request selects the full suite automatically. The small `e2e-ui-changes` job decides this by comparing the pull request's base and head. If that comparison fails, the full suite runs anyway. Pull requests that do not touch `extension/e2e-ui/` skip the full suite. The full suite is not a required check: read its result before merging a pull request that ran it.
 
 Both jobs upload the run report, screenshots and VS Code logs from `artifacts/e2e-ui/` as a workflow artifact, whether they pass or fail.
 

@@ -3,7 +3,7 @@
 These tests drive the **real VS Code desktop app** (downloaded by `@vscode/test-electron`) with the **built VSIX** installed,
 against the **mock FileMaker Data API** (`../test/mock-server`), the way a user would: command palette, webview wizards and
 panels, modal dialogs, status bar, Explorer, settings. They are not part of `npm test`. They need a display and a download of about 300 MB, so pull requests run only the
-short first-run smoke journey (`e2e-ui-smoke`); the strict full suite runs weekly, before tagged releases, and on pull requests that change these tests. Without a
+short first-run smoke journey (`e2e-ui-smoke`); the strict full suite runs weekly, on demand, before tagged releases, and on pull requests that change these tests. Without a
 prerequisite the local runner prints why and exits 0; strict mode exits 1 instead.
 
 ## Run
