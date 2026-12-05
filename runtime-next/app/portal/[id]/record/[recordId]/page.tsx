@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
@@ -14,9 +15,16 @@ async function staffOpen(): Promise<boolean> {
   return staffSignedIn({ headers: { get: (name: string) => name.toLowerCase() === 'cookie' ? jar.toString() : null } });
 }
 
-export default async function PortalRecord({ params }: {
+type PortalRecordProps = {
   params: Promise<{ id: string; recordId: string }>;
-}): Promise<React.JSX.Element> {
+};
+
+export async function generateMetadata({ params }: PortalRecordProps): Promise<Metadata> {
+  const example = await previewIntakes.load((await params).id);
+  return { title: example?.definition.title, robots: { index: false } };
+}
+
+export default async function PortalRecord({ params }: PortalRecordProps): Promise<React.JSX.Element> {
   const { id, recordId } = await params;
   const example = await previewIntakes.load(id);
   if (!example?.definition.views?.detail) notFound();
@@ -32,17 +40,17 @@ export default async function PortalRecord({ params }: {
   const found = outcome.status === 'ok' ? outcome : undefined;
   if (!found) {
     if (outcome.status === 'uncertain') {
-      return <main style={{ maxWidth: 688, margin: '0 auto', padding: 24 }}>
+      return <main className="portal-records" style={{ maxWidth: 688, margin: '0 auto', padding: 24 }}>
         <p><Link href={`/portal/${id}`}>← {example.definition.title}</Link></p>
         <p role="alert">The record could not be read. Try again shortly.</p>
       </main>;
     }
     notFound();
   }
-  return <main style={{ maxWidth: 688, margin: '0 auto', padding: 24 }}>
+  return <main className="portal-records" style={{ maxWidth: 688, margin: '0 auto', padding: 24 }}>
     <p><Link href={`/portal/${id}`}>← {example.definition.title}</Link></p>
     <h1>{view.fields[0] ? found.record.values[view.fields[0].id] : example.definition.title}</h1>
-    <dl>{view.fields.map((field) => <div key={field.id}>
+    <dl className="portal-record-details">{view.fields.map((field) => <div key={field.id}>
       <dt>{field.label}</dt><dd>{found.record.values[field.id]}</dd>
     </div>)}</dl>
   </main>;

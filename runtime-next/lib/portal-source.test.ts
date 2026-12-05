@@ -1,6 +1,9 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { intakeDefinitionSchema } from '@fmweb/shared';
 import { resetDataApiSessions } from './filemaker-data-api';
-import { deployPortalSource } from './portal-source';
+import { deployPortalSource, forgetPortalRecords, portalSourceFor } from './portal-source';
+import { portalDetail } from './portal-views';
+import { eventRegistrationExample } from './registration-example';
 
 const config = {
   endpoint: 'https://fm.example.invalid/fmi/data/vLatest',
@@ -10,8 +13,80 @@ const config = {
 };
 
 beforeEach(() => { resetDataApiSessions(); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
+
+function enableDeploy() {
+  vi.stubEnv('FMWEB_PREVIEW_SESSION', '');
+  vi.stubEnv('FMWEB_DATA_API_URL', config.endpoint);
+  vi.stubEnv('FMWEB_DATA_DATABASE', config.database);
+  vi.stubEnv('FMWEB_DATA_USERNAME', config.username);
+  vi.stubEnv('FMWEB_DATA_PASSWORD', config.password);
+}
+function form(id: string) {
+  return intakeDefinitionSchema.parse({
+    ...eventRegistrationExample().definition, id,
+    views: {
+      list: { fields: ['name'] },
+      detail: { fields: ['name'], filter: [{ fieldId: 'session', equals: 'Morning' }] }
+    }
+  });
+}
+const envelope = (response: unknown) => Response.json({ response, messages: [{ code: '0' }] });
 
 describe('the deployment walk', () => {
+  it('shares the in-flight list walk and reuses it for thirty seconds per form and view', async () => {
+    enableDeploy();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(50_000);
+    const fetchFn = vi.fn(async (url) => String(url).endsWith('/sessions')
+      ? envelope({ token: 'test-session' }) : envelope({ data: [] })) as typeof fetch;
+    const read = (id: string, view: 'list' | 'detail' = 'list') => portalSourceFor(form(id), ' Contacts ', view, fetchFn)!.all();
+    const a = read('cached-form');
+    const b = read('cached-form');
+    expect(a).toBe(b);
+    await Promise.all([a, b]);
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+    clock.mockReturnValue(79_999);
+    await read('cached-form');
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+    await read('cached-form', 'detail');
+    await read('another-form');
+    expect(fetchFn).toHaveBeenCalledTimes(4);
+    clock.mockReturnValue(80_000);
+    await read('cached-form');
+    expect(fetchFn).toHaveBeenCalledTimes(5);
+  });
+
+  it('evicts an old result at the cache ceiling and retries a failed walk', async () => {
+    enableDeploy();
+    let fail = false;
+    const fetchFn = vi.fn(async (url) => {
+      if (String(url).endsWith('/sessions')) return envelope({ token: 'test-session' });
+      return fail ? new Response(null, { status: 503 }) : envelope({ data: [] });
+    }) as typeof fetch;
+    const read = (id: string) => portalSourceFor(form(id), ' Contacts ', 'list', fetchFn)!.all();
+    for (let i = 0; i < 17; i += 1) await read(`bounded-cache-${i}`);
+    fail = true;
+    await expect(read('bounded-cache-0')).rejects.toThrow();
+    fail = false;
+    await expect(read('bounded-cache-0')).resolves.toEqual([]);
+    expect(fetchFn).toHaveBeenCalledTimes(20);
+  });
+
+  it('reads details by record ID and applies the detail filter and field allow-list', async () => {
+    enableDeploy();
+    const fetchFn = vi.fn(async (url) => {
+      const target = String(url);
+      if (target.endsWith('/sessions')) return envelope({ token: 'test-session' });
+      const recordId = target.split('/').at(-1);
+      return envelope({ data: [{ recordId, fieldData: { ' Full Name ': 'Ada', Session: recordId === '1' ? 'Morning' : 'Afternoon', Notes: 'private' } }] });
+    }) as typeof fetch;
+    const definition = form('direct-record-form');
+    const source = portalSourceFor(definition, ' Contacts ', 'detail', fetchFn)!;
+    await expect(portalDetail(definition, source, '1')).resolves.toEqual({ status: 'ok', record: { recordId: '1', values: { name: 'Ada' } } });
+    await expect(portalDetail(definition, source, '2')).resolves.toEqual({ status: 'not-found' });
+    expect(vi.mocked(fetchFn).mock.calls.map(([url]) => String(url).split('/').at(-1))).toEqual(['sessions', '1', '2']);
+  });
+
   it('reads every page once, with a 1-based offset and no repeated boundary record', async () => {
     // The fail-before case: an offset that is off by one repeats the last record of every page.
     const seen: string[] = [];
@@ -41,5 +116,65 @@ describe('the deployment walk', () => {
     // The source reads only the fields it was named - the extra and the secret never arrive.
     expect(Object.keys(records[0]!.values)).toEqual([' Name ']);
     expect(JSON.stringify(records)).not.toContain('Secret');
+  });
+});
+
+describe('forgetPortalRecords', () => {
+  it.each([200, 503])('drops an in-flight walk that finishes with HTTP %s without losing the fresh walk', async (status) => {
+    enableDeploy();
+    let markStarted!: () => void;
+    const started = new Promise<void>((resolve) => { markStarted = resolve; });
+    let finishOldPage!: (response: Response) => void;
+    const oldPage = new Promise<Response>((resolve) => { finishOldPage = resolve; });
+    const rows = (name: string) => envelope({ data: [{ recordId: '1', fieldData: { ' Full Name ': name } }] });
+    let reads = 0;
+    const fetchFn: typeof fetch = async (url) => {
+      const target = new URL(String(url));
+      if (target.pathname.endsWith('/sessions')) return envelope({ token: 'test-session' });
+      if (target.searchParams.has('_offset')) return envelope({ data: [] });
+      if (++reads === 1) {
+        markStarted();
+        return oldPage;
+      }
+      return rows('Updated');
+    };
+    const id = `in-flight-form-${status}`;
+    const source = portalSourceFor(form(id), 'L', 'list', fetchFn)!;
+    const stale = source.all();
+    await started;
+    forgetPortalRecords(id);
+    const fresh = source.all();
+    finishOldPage(status === 200 ? rows('Original') : new Response(null, { status }));
+    if (status === 200) await expect(stale).resolves.toEqual([{ recordId: '1', values: { ' Full Name ': 'Original' } }]);
+    else await expect(stale).rejects.toThrow('HTTP 503');
+    await expect(fresh).resolves.toEqual([{ recordId: '1', values: { ' Full Name ': 'Updated' } }]);
+    expect(source.all()).toBe(fresh);
+    expect(reads).toBe(2);
+    forgetPortalRecords(id);
+  });
+
+  it('makes the next list read the records afresh for that form only', async () => {
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', '');
+    let reads = 0;
+    const fetchFn = (async (url: string | URL | Request) => {
+      const target = String(url);
+      if (target.endsWith('/sessions')) return new Response(JSON.stringify({ response: { token: 't' }, messages: [{ code: '0', message: 'OK' }] }), { status: 200 });
+      const first = !target.includes('_offset');
+      if (first) reads += 1;
+      return new Response(JSON.stringify({ response: { data: first ? [{ recordId: '1', modId: '0', fieldData: { Name: 'Ada' } }] : [] }, messages: [{ code: '0', message: 'OK' }] }), { status: 200 });
+    }) as unknown as typeof fetch;
+    await portalSourceFor(form('walk-a'), 'L', 'list', fetchFn)!.all();
+    await portalSourceFor(form('walk-a'), 'L', 'list', fetchFn)!.all();
+    await portalSourceFor(form('walk-b'), 'L', 'list', fetchFn)!.all();
+    expect(reads).toBe(2);
+    forgetPortalRecords('walk-a');
+    await portalSourceFor(form('walk-a'), 'L', 'list', fetchFn)!.all();
+    await portalSourceFor(form('walk-b'), 'L', 'list', fetchFn)!.all();
+    expect(reads).toBe(3);
+    vi.unstubAllEnvs();
   });
 });

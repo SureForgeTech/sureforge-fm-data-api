@@ -1,9 +1,10 @@
+// fmweb-managed: runtime template v25. Keep this file identical to the shipped template.
 // Where a portal's records come from: the deployment's FileMaker account through the server-side
 // Data API adapter, or - in the private preview - the submissions this preview accepted. Either
 // way the browser never talks to the source: it asks the portal, and the portal decides what it
 // may see.
 import type { IntakeDefinition } from '@fmweb/shared';
-import { dataApiConfig, dataApiListRecords, type DataApiConfig } from './filemaker-data-api';
+import { dataApiConfig, dataApiGetRecord, dataApiListRecords, type DataApiConfig, type DataApiRecord } from './filemaker-data-api';
 import { deployMode } from './preview-security';
 import { portalView, type PortalSource, type PortalSourceRecord } from './portal-views';
 
@@ -20,11 +21,50 @@ export function rememberPreviewSubmission(intakeId: string, recordId: string,
 }
 
 export function previewPortalSource(intakeId: string): PortalSource {
-  return { all: async () => [...(previewSubmissions.get(intakeId) ?? [])] };
+  return {
+    all: async () => [...(previewSubmissions.get(intakeId) ?? [])],
+    get: async (recordId) => previewSubmissions.get(intakeId)?.find((record) => record.recordId === recordId)
+  };
 }
 
 /** The documented bound of a record walk: the same order of ceiling as the staff export. */
 const RECORD_CEILING = 10000;
+const WALK_TTL_MS = 30_000;
+const MAX_CACHED_WALKS = 16;
+const walks = new Map<string, { records: Promise<PortalSourceRecord[]>; expiresAt?: number }>();
+
+function cachedWalk(key: string, read: PortalSource['all']): Promise<PortalSourceRecord[]> {
+  const now = Date.now();
+  for (const [id, entry] of walks) {
+    if (entry.expiresAt !== undefined && entry.expiresAt <= now) walks.delete(id);
+  }
+  const held = walks.get(key);
+  if (held) return held.records;
+  if (walks.size >= MAX_CACHED_WALKS) {
+    const oldestFinished = Array.from(walks).find(([, entry]) => entry.expiresAt !== undefined);
+    if (!oldestFinished) return Promise.reject(new Error('Record lists are busy. Try again shortly.'));
+    walks.delete(oldestFinished[0]);
+  }
+  const entry: { records: Promise<PortalSourceRecord[]>; expiresAt?: number } = {
+    records: read().then((records) => {
+      entry.expiresAt = Date.now() + WALK_TTL_MS;
+      return records;
+    }, (error: unknown) => {
+      if (walks.get(key) === entry) walks.delete(key);
+      throw error;
+    })
+  };
+  walks.set(key, entry);
+  return entry.records;
+}
+
+/** Drop one form's record lists, including in-flight walks that can still finish for their callers. */
+export function forgetPortalRecords(intakeId: string): void {
+  const prefix = `${JSON.stringify([intakeId]).slice(0, -1)},`;
+  for (const key of walks.keys()) {
+    if (key.startsWith(prefix)) walks.delete(key);
+  }
+}
 
 /**
  * The deployment source: the form's own layout through the least-privilege account. It walks the
@@ -33,20 +73,24 @@ const RECORD_CEILING = 10000;
  */
 export function deployPortalSource(config: DataApiConfig, layout: string,
   fieldNames: ReadonlyArray<string>, fetchFn?: typeof fetch): PortalSource {
+  const wanted = new Set(fieldNames);
+  const select = (record: DataApiRecord): PortalSourceRecord => ({
+    recordId: record.recordId,
+    values: Object.fromEntries(Object.entries(record.fieldData).filter(([name]) => wanted.has(name)))
+  });
   return {
+    async get(recordId) {
+      const record = await dataApiGetRecord(config, layout, recordId, fetchFn);
+      return record?.recordId === recordId ? select(record) : undefined;
+    },
     async all(): Promise<PortalSourceRecord[]> {
-      const wanted = new Set(fieldNames);
       const records: PortalSourceRecord[] = [];
       let offset: number | undefined;
       for (;;) {
         const page = await dataApiListRecords(config, layout, 200, offset, fetchFn);
         for (const record of page.records) {
           if (records.length >= RECORD_CEILING) return records;
-          const values: Record<string, unknown> = {};
-          for (const [name, value] of Object.entries(record.fieldData ?? {})) {
-            if (wanted.has(name)) values[name] = value;
-          }
-          records.push({ recordId: record.recordId, values });
+          records.push(select(record));
         }
         // Only an empty page ends the walk; a page the server capped must not end it early.
         if (page.records.length === 0 || records.length >= RECORD_CEILING) return records;
@@ -69,7 +113,9 @@ export function portalSourceFor(definition: IntakeDefinition, layoutName: string
   if (deployMode()) {
     const config = dataApiConfig();
     if (!config) return undefined;
-    return deployPortalSource(config, layoutName, names, fetchFn);
+    const source = deployPortalSource(config, layoutName, names, fetchFn);
+    const key = JSON.stringify([definition.id, kind, config.endpoint, config.database, config.username, layoutName, names]);
+    return { get: source.get, all: () => cachedWalk(key, source.all) };
   }
   return previewPortalSource(definition.id);
 }

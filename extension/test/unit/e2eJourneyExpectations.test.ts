@@ -327,7 +327,8 @@ describe('the one-hour benchmark journey', () => {
     const starter = intakeStarters.find((item) => item.label === BENCHMARK_STARTER);
     expect(starter, BENCHMARK_STARTER).toBeTruthy();
     expect(PUBLISH_URL_PATH).toBe(`/intake/${starter!.id}`);
-    expect(projectSource).toContain('intake/${formId}');
+    expect(projectSource).toContain('intake/${id}');
+    expect(projectSource).toContain('publicFormIds.map');
   });
 
   it('pre-maps exactly the fields the journey confirms', async () => {

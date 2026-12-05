@@ -1,6 +1,6 @@
-// fmweb-managed: runtime template v24. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v25. Preview session security; keep this file identical to the shipped template.
 // Server only: never import this module from a client component.
-import type { IntakeAdapter } from './intake-submission';
+import type { IntakeAdapter, IntakeAdapterResult } from './intake-submission';
 import { dataApiCreateRecord, dataApiEditRecord, dataApiGetRecord, dataApiListRecords, dataApiUploadContainer, type DataApiConfig } from './filemaker-data-api';
 
 export interface DeployField {
@@ -13,6 +13,12 @@ export interface DeployRecord {
   values: Record<string, string>;
 }
 
+const UNAVAILABLE_CREATE_CODES = new Set([
+  '9', '205', // The account cannot create records.
+  '210', '211', '212', '213', '214', '952', // The account or session was refused.
+  '100', '102', '105', '802', '956', '959', '1701' // The database, layout, fields, or server are unavailable.
+]);
+
 /**
  * The deployment mode's write seam: the same shape the extension's registration service
  * produces, over the server-side Data API adapter instead of the preview bridge. The intake
@@ -20,15 +26,15 @@ export interface DeployRecord {
  */
 export function createDeployIntakeAdapter(config: DataApiConfig, layout: string, fetchFn?: typeof fetch): IntakeAdapter {
   return {
-    async createRecord(fieldData): Promise<{ status: 'accepted'; receipt: string } | { status: 'rejected' | 'uncertain' }> {
+    async createRecord(fieldData): Promise<IntakeAdapterResult> {
       try {
         const created = await dataApiCreateRecord(config, layout, { ...fieldData }, fetchFn);
-        return created ? { status: 'accepted', receipt: `fm-${created.recordId}` } : { status: 'rejected' };
+        return created ? { status: 'accepted', receipt: `fm-${created.recordId}` } : { status: 'uncertain' };
       } catch (error) {
-        // A 4xx answer is a definite refusal - the write did not happen. Anything else cannot
-        // establish whether it did.
-        const status = (error as { status?: number }).status;
-        return typeof status === 'number' && status < 500 ? { status: 'rejected' } : { status: 'uncertain' };
+        const code = (error as { code?: string } | null)?.code;
+        if (code && UNAVAILABLE_CREATE_CODES.has(code)) return { status: 'unavailable' };
+        return typeof code === 'string' && /^\d+$/.test(code) && Number(code) > 0
+          ? { status: 'rejected' } : { status: 'uncertain' };
       }
     }
   };
@@ -147,11 +153,13 @@ export async function deployStaffEdit(
   modId: string,
   fieldData: Readonly<Record<string, string | number>>,
   fetchFn?: typeof fetch
-): Promise<{ status: 'ok'; modId?: string } | { status: 'conflict' | 'rejected' | 'uncertain' | 'invalid' }> {
+): Promise<{ status: 'ok'; modId?: string } | { status: 'conflict' | 'uncertain' }
+  | { status: 'invalid'; errors: Array<{ message: string }> }> {
   try {
     const result = await dataApiEditRecord(config, layout, recordId, { ...fieldData }, modId, fetchFn);
     if (result === 'conflict') return { status: 'conflict' };
-    return result ? { status: 'ok', ...(result.modId !== undefined ? { modId: result.modId } : {}) } : { status: 'invalid' };
+    return result ? { status: 'ok', ...(result.modId !== undefined ? { modId: result.modId } : {}) }
+      : { status: 'invalid', errors: [{ message: 'This record no longer exists. Return to the list to see the remaining records.' }] };
   } catch {
     return { status: 'uncertain' };
   }
