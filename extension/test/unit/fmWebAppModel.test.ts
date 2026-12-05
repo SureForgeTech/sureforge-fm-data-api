@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { eventRegistrationExample, intakeLayout } from '@fmweb/shared';
+import { designerLayoutMetadata } from '../../src/fmweb/fieldMetadata';
 import { containerAppFields, editableAppFields, registrationAppFromFields, writableAppFields } from '../../src/services/fmWebAppModel';
 
 describe('FM Web app field selection', () => {
@@ -35,6 +36,17 @@ describe('FM Web app field selection', () => {
     expect(editableAppFields(app.definition, app.layout).find((field) => field.fmFieldName === 'Resume')?.kind).toBe('file');
     // A calculation is still refused.
     expect(() => registrationAppFromFields('Applicants', [...picked, { name: 'Calc', kind: 'calculation' }])).toThrow('writable');
+  });
+  it('offers only a stored, nonglobal container for a file, as FileMaker reports fields', () => {
+    const live = designerLayoutMetadata('Applicants', { response: { fieldMetaData: [
+      { name: 'Resume', type: 'normal', result: 'container' },
+      { name: 'Photo Calc', type: 'calculation', result: 'container' },
+      { name: 'Logo', type: 'normal', result: 'container', global: true },
+      { name: 'Full Name', type: 'normal', result: 'text' }
+    ] } }).fields;
+    expect(containerAppFields(live).map((field) => field.name)).toEqual(['Resume']);
+    // A global container cannot be saved with the record either.
+    expect(() => registrationAppFromFields('Applicants', live.filter((field) => field.name === 'Logo'))).toThrow();
   });
   it('keeps selected field identities while exposing unchecked source fields for reselection', () => {
     const app = eventRegistrationExample();

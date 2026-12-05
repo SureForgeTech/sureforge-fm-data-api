@@ -2,7 +2,7 @@ import { intakeDefinitionSchema, intakeStarters, layoutDefinitionSchema, stableR
 import { FmWebRegistrationService } from '../services/fmWebRegistrationService';
 import { FmWebStaffService } from '../services/fmWebStaffService';
 import { designerLayoutMetadata } from '../fmweb/fieldMetadata';
-import { writableAppFields } from '../services/fmWebAppModel';
+import { containerAppFields, writableAppFields } from '../services/fmWebAppModel';
 import { bridgeRouteRefusal } from '../utils/bridgePolicy';
 import { mkdir, readFile, realpath, writeFile } from 'fs/promises';
 import path from 'path';
@@ -431,8 +431,12 @@ export function registerFmWebProjectCommands(
           const layout = layoutDefinitionSchema.parse(JSON.parse(source.toString('utf8')));
           if (!layout.fmLayoutName) throw new Error('Choose a FileMaker layout before enabling saves.');
           const metadata = await fmClient.getLayoutMetadata(profile, layout.fmLayoutName, { recordHistory: false });
-          const writable = new Set(writableAppFields(designerLayoutMetadata(layout.fmLayoutName, metadata).fields).map((field) => field.name));
-          if (definition.fields.some((field) => !writable.has(field.fmFieldName))) throw new Error('The form contains fields that are missing, global or read-only on this connection. Choose FileMaker fields again.');
+          const live = designerLayoutMetadata(layout.fmLayoutName, metadata).fields;
+          const writable = new Set(writableAppFields(live).map((field) => field.name));
+          // A file field takes a stored container; every other field a writable, nonglobal one.
+          const containers = new Set(containerAppFields(live).map((field) => field.name));
+          if (definition.fields.some((field) => field.kind !== 'file' && !writable.has(field.fmFieldName))) throw new Error('The form contains fields that are missing, global or read-only on this connection. Choose FileMaker fields again.');
+          if (definition.fields.some((field) => field.kind === 'file' && !containers.has(field.fmFieldName))) throw new Error('A file field must map to a stored, nonglobal container field on this connection. Choose FileMaker fields again.');
           const refusal = bridgeRouteRefusal('/submitRegistration', vscode.workspace.getConfiguration('filemaker'), roleGuard);
           if (refusal) throw new Error(refusal);
           registration = { definition, layout };

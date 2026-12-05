@@ -114,6 +114,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         staged.map((entry) => ({ fieldName: entry.field.fmFieldName, name: entry.file.name, type: entry.file.type, bytes: entry.file.bytes })))
         .catch(() => false);
       filesFailed = !attached;
+    } else if (staged.length && process.env.FMWEB_REGISTRATION_MODE === 'filemaker') {
+      // The local preview saves the record to FileMaker but has no account to upload the file
+      // with: the record stands without it, and the visitor is told so instead of nothing.
+      filesFailed = true;
     }
     // The one approved script runs after the record stands, on the host, through the same
     // account - and its failure is a note on the success, never a failed submission and never a

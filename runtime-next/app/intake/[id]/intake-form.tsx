@@ -163,9 +163,10 @@ export function IntakeForm({ definition, layout, mode = 'sample' }: { definition
         const shown = body.email as { subject?: unknown; text?: unknown } | undefined;
         setShownEmail(shown && typeof shown.subject === 'string' && typeof shown.text === 'string'
           ? { subject: shown.subject, text: shown.text } : undefined);
-        setEmailNote(body.emailFailed === true
-          ? shown ? undefined : 'Your submission is saved. The confirmation email could not be sent.'
-          : undefined);
+        // A file that could not be attached is said too: the record stands without it.
+        const notes = [body.emailFailed === true && !shown ? 'The confirmation email could not be sent.' : '',
+          body.filesFailed === true ? 'An uploaded file could not be attached to the record.' : ''].filter(Boolean);
+        setEmailNote(notes.length ? `Your submission is saved. ${notes.join(' ')}` : undefined);
       } else if ((response.status === 422 && ['invalid', 'rejected'].includes(String(body.status)))
         || (response.status === 503 && body.status === 'capacity')) {
         clearAttempt();if (mode === 'filemaker' && body.status === 'rejected') submissionId.current = undefined;

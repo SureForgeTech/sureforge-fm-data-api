@@ -179,6 +179,25 @@ describe('the files follow the record, never the other way round', () => {
   });
 });
 
+describe('a file in the local FileMaker preview', () => {
+  it('says the file was not attached: the preview saves the record but cannot upload', async () => {
+    const app = eventRegistrationExample();
+    const withFile = { ...app.definition, id: 'files-preview',
+      fields: [{ id: 'cv', fmFieldName: 'CV', label: 'CV', kind: 'file' }, ...app.definition.fields] };
+    vi.spyOn(previewIntakes, 'load').mockResolvedValue({ definition: withFile as never, layout: app.layout });
+    // The local FileMaker preview: the record goes over the private bridge, which answers accepted.
+    vi.stubEnv('FMWEB_REGISTRATION_MODE', 'filemaker');vi.stubEnv('FMWEB_BRIDGE_URL', 'http://127.0.0.1:43210/fm');vi.stubEnv('FMWEB_BRIDGE_TOKEN', 'private-server-token');
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(Response.json({ status: 'accepted', receipt: 'fm-7' })));
+    const { stageUpload } = await import('./file-upload');
+    const staged = stageUpload(withFile as never, 'cv', { name: 'cv.pdf', type: 'application/pdf', bytes: Buffer.from('x') });
+    expect(staged.status).toBe('ok');
+    const response = await POST(request({ submissionId: randomUUID(),
+      values: { ...values, cv: staged.status === 'ok' ? staged.token : '' } }), context('files-preview'));
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ status: 'accepted', filesFailed: true });
+  });
+});
+
 describe('a portal with a list but no detail', () => {
   it('answers 404 at the record route too', async () => {
     // The fail-before case (the review's P2): the guard was right but nothing held it.

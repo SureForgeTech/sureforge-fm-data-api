@@ -4,6 +4,10 @@
 
 - Create FM Web App now offers a layout's container fields when you choose FileMaker fields, so a form can ask for a file. Before, the picker left containers out, and a file field had nothing to map to. A chosen container opens as a file field.
 
+- Only a stored container field can take a file. A calculated or global container is no longer offered, and "Enable FileMaker saves" in the preview now accepts a form with a file field instead of calling it read-only.
+
+- When a visitor's file could not be attached to the saved record, the form now says so. The local preview saves the record to FileMaker but does not upload files; a published portal does.
+
 - Build a Portal no longer shows a raw "no such file or directory" error when you preview, export or prepare a portal you have not created yet. It says which step comes first: Create or resume the app.
 
 - Apps saved by the release before this one keep opening. A step of the version 7 upgrade left them at the old version, and the editor and the portal both refused them with no way back.
