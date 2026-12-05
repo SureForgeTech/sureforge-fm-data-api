@@ -24,6 +24,8 @@ import { LayoutModePanel } from '../webviews/layoutMode';
 import { createFmWebApp } from './createFmWebApp';
 import { ensureTrustedWorkspace, resolveProfileFromArg, showCommandError } from './common';
 
+type PublishingExport = { formIds: string[] } | 'portal-data-incomplete';
+
 interface RegisterFmWebProjectCommandDeps {
   context: vscode.ExtensionContext;
   profileStore: ProfileStore;
@@ -130,57 +132,62 @@ export function registerFmWebProjectCommands(
           }
         }
         if (action.action === 'export' || action.action === 'publish') {
-          const generated = await vscode.commands.executeCommand<boolean | undefined>('filemakerDataApiTools.generateFmWebNextApp');
-          if (action.action === 'publish' && generated !== true) {
+          if (action.action === 'export') {
+            await vscode.commands.executeCommand('filemakerDataApiTools.generateFmWebNextApp');
+            return;
+          }
+          const generated = await vscode.commands.executeCommand<PublishingExport | false | undefined>('filemakerDataApiTools.generateFmWebNextApp', { forPublishing: true });
+          if (generated === 'portal-data-incomplete') {
+            void vscode.window.showWarningMessage('Publishing was not prepared: the portal data export was not completed. Run Prepare for publishing again and confirm the portal data export.');
+            return;
+          }
+          if (!generated) {
             // A cancelled or failed regenerate leaves the OLD app in place: a fresh deployment
             // guide beside it would read as "ready" for an app that was never updated.
             void vscode.window.showWarningMessage('Publishing was not prepared: the app was not regenerated, so it may still be an older version. Run Prepare for publishing again and confirm the regenerate step.');
             return;
           }
-          if (action.action === 'publish') {
-            // The guided deployment path for one supported server runtime: the generated app
-            // plus the environment contract and a pre-flight report. The secrets themselves
-            // are never written anywhere the repository or the browser bundle can read.
-            // Beside the generated app, not inside it: regenerating the app must not delete the
-            // deployment contract the operator was handed.
-            // The root and the destination must share one spelling: a resolved temp path (the
-            // 8.3 form on Windows) would otherwise read as outside the workspace.
-            const deployRoot = await realpath(fmWebProjectService.getWorkspaceRoot() ?? '.');
-            const destination = path.join(deployRoot, '.fmweb', 'deploy');
-            // The contract's folder is beside the generated app and is created here: nothing
-            // else makes it, and a write without it fails the whole step. It is also the one
-            // write path in this file, so it gets the same link refusals as every other: a link
-            // planted at the folder or at either file could redirect these writes elsewhere.
-            // The check runs before the folder is created: a link planted at .fmweb must not
-            // let mkdir create the folder outside the workspace. It tolerates the missing
-            // components and refuses the planted ones.
-            await assertSafeOutputFolder(destination, deployRoot);
-            await mkdir(destination, { recursive: true });
-            for (const target of [path.join(destination, 'DEPLOY.md'), path.join(destination, '.env.example')]) {
-              await refuseSymlink(target);
-            }
-            const source = await intakes.layoutForEdit(starter.id);
-            const layout = source.valid
-              ? layoutDefinitionSchema.parse(JSON.parse(await readFile(source.filePath, 'utf8')))
-              : undefined;
-            await writeFile(path.join(destination, 'DEPLOY.md'), deployGuide(starter.id, layout?.fmLayoutName), { flag: 'w' });
-            await writeFile(path.join(destination, '.env.example'), deployEnvExample(), { flag: 'w' });
-            const ready = Boolean(layout?.fmLayoutName);
-            const sampleWording = /no filemaker record was created|invented|sample/i.test(
-              `${saved.definition.successMessage} ${saved.definition.title}`
-            );
-            const message = `Publishing folder is ready in ${destination}. DEPLOY.md names the one supported runtime and the environment the host must set.`
-              + (ready
-                ? ` The form writes to the FileMaker layout ${displayText(layout!.fmLayoutName!, Infinity)}.`
-                : ' Choose a FileMaker layout for the form before publishing: the deployment writes to it by name.')
-              + (sampleWording
-                ? ' The form still carries the sample wording: edit its title and success message before publishing, or visitors will read that no record was created.'
-                : '')
-              + ' Secrets belong in the host\'s environment, never in files or the browser bundle.';
-            if (ready) void vscode.window.showInformationMessage(message);
-            else void vscode.window.showWarningMessage(message);
-            return;
+          // The guided deployment path for one supported server runtime: the generated app
+          // plus the environment contract and a pre-flight report. The secrets themselves
+          // are never written anywhere the repository or the browser bundle can read.
+          // Beside the generated app, not inside it: regenerating the app must not delete the
+          // deployment contract the operator was handed.
+          // The root and the destination must share one spelling: a resolved temp path (the
+          // 8.3 form on Windows) would otherwise read as outside the workspace.
+          const deployRoot = await realpath(fmWebProjectService.getWorkspaceRoot() ?? '.');
+          const destination = path.join(deployRoot, '.fmweb', 'deploy');
+          // The contract's folder is beside the generated app and is created here: nothing
+          // else makes it, and a write without it fails the whole step. It is also the one
+          // write path in this file, so it gets the same link refusals as every other: a link
+          // planted at the folder or at either file could redirect these writes elsewhere.
+          // The check runs before the folder is created: a link planted at .fmweb must not
+          // let mkdir create the folder outside the workspace. It tolerates the missing
+          // components and refuses the planted ones.
+          await assertSafeOutputFolder(destination, deployRoot);
+          await mkdir(destination, { recursive: true });
+          for (const target of [path.join(destination, 'DEPLOY.md'), path.join(destination, '.env.example')]) {
+            await refuseSymlink(target);
           }
+          const source = await intakes.layoutForEdit(starter.id);
+          const layout = source.valid
+            ? layoutDefinitionSchema.parse(JSON.parse(await readFile(source.filePath, 'utf8')))
+            : undefined;
+          await writeFile(path.join(destination, 'DEPLOY.md'), deployGuide(starter.id, generated.formIds, layout?.fmLayoutName), { flag: 'w' });
+          await writeFile(path.join(destination, '.env.example'), deployEnvExample(), { flag: 'w' });
+          const ready = Boolean(layout?.fmLayoutName);
+          const sampleWording = /no filemaker record was created|invented|sample/i.test(
+            `${saved.definition.successMessage} ${saved.definition.title}`
+          );
+          const message = `Publishing folder is ready in ${destination}. DEPLOY.md names the one supported runtime and the environment the host must set.`
+            + (ready
+              ? ` The form writes to the FileMaker layout ${displayText(layout!.fmLayoutName!, Infinity)}.`
+              : ' Choose a FileMaker layout for the form before publishing: the deployment writes to it by name.')
+            + (sampleWording
+              ? ' The form still carries the sample wording: edit its title and success message before publishing, or visitors will read that no record was created.'
+              : '')
+            + ' Secrets belong in the host\'s environment, never in files or the browser bundle.';
+          if (ready) void vscode.window.showInformationMessage(message);
+          else void vscode.window.showWarningMessage(message);
         } else if (action.action === 'preview') {
           // The preview opens the app the user picked. Without it the browser lands on the
           // template's home page, whose links only reach the two starters it knows.
@@ -287,19 +294,19 @@ export function registerFmWebProjectCommands(
       }
     }),
 
-    vscode.commands.registerCommand('filemakerDataApiTools.generateFmWebNextApp', async () => {
+    vscode.commands.registerCommand('filemakerDataApiTools.generateFmWebNextApp', async (options?: { forPublishing?: boolean }) => {
       if (!(await ensureTrustedWorkspace('Generating the FM Web app'))) {
         return;
       }
 
       try {
         const portalFiles = await intakes.previewFiles('export');
-        const files = await fmWebRuntimeGenerator.inspectPreviewFiles();
+        const files = await fmWebRuntimeGenerator.inspectPreviewFiles({ forRegeneration: true });
         if (files.length) {
           const listing = files.map((file) => displayText(file, Infinity)).join('\n');
           if (listing.length > 12000) throw new Error('Too many runtime files to show safely. Regenerate fewer files at a time.');
           const choice = await vscode.window.showWarningMessage(
-            `Regenerate the runtime from the shipped template? This deletes exactly these files or folders (including their contents):\n\n${listing}`,
+            `Regenerate the runtime from the shipped template? This removes the listed files and folder contents, keeping lockfiles, environment files, dependencies and build output.\n\n${listing}`,
             { modal: true }, 'Regenerate from template'
           );
           if (choice !== 'Regenerate from template') return false;
@@ -312,12 +319,18 @@ export function registerFmWebProjectCommands(
         warnAboutEditedManagedFiles(summary.needsManualUpdate);
         try {
           const skippedPortalFiles = await intakes.exportSnapshot(portalFiles);
-          if (skippedPortalFiles.length) void vscode.window.showWarningMessage('Some existing portal data files were preserved. The exported app uses those saved copies; review them before running it.');
+          if (skippedPortalFiles.length) {
+            if (options?.forPublishing) return 'portal-data-incomplete';
+            void vscode.window.showWarningMessage('Some existing portal data files were preserved. The exported app uses those saved copies; review them before running it.');
+          }
         } catch (error) {
           if (!(error instanceof GenerationCancelledError)) throw error;
+          if (options?.forPublishing) return 'portal-data-incomplete';
           void vscode.window.showInformationMessage('The runtime app was generated. Only portal data export was cancelled; existing exported data was preserved.');
         }
-        // Prepare for publishing goes on only when the app really was regenerated.
+        if (options?.forPublishing) {
+          return { formIds: [...portalFiles.intakes.keys()].map((name) => name.slice(0, -'.intake.json'.length)) };
+        }
         return true;
       } catch (error) {
         await showCommandError(error, {
@@ -502,7 +515,8 @@ export function registerFmWebProjectCommands(
 }
 
 /** The deployment guide written into the generated app: one supported runtime, no secrets in files. */
-function deployGuide(formId: string, fmLayoutName: string | undefined): string {
+function deployGuide(formId: string, publicFormIds: string[], fmLayoutName: string | undefined): string {
+  const publicForms = publicFormIds.map((id) => `  - \`/intake/${id}\``).join('\n');
   return `# Publishing this portal
 
 The one supported server runtime is a Node.js host (Node 20.9 or later) running this app's
@@ -517,7 +531,7 @@ npx next build
 npm start
 \`\`\`
 
-The generated app has no lockfile yet: run \`npm install --package-lock-only\` once and keep
+If the generated app has no lockfile, run \`npm install --package-lock-only\` once and keep
 the lockfile for reproducible deploys. The start script pins the server to \`127.0.0.1:3000\`:
 point your HTTPS proxy there - the app sends credentials and session cookies and must not be
 served over plain HTTP. The proxy must forward the ORIGINAL Host header (nginx:
@@ -538,6 +552,8 @@ browser bundle can read.
 | \`FMWEB_DATA_DATABASE\` | The database that holds the form's layout |
 | \`FMWEB_DATA_USERNAME\` | A dedicated, least-privilege account for this portal |
 | \`FMWEB_DATA_PASSWORD\` | Its password |
+| \`FMWEB_ALLOW_INSECURE_DATA_API\` | Use HTTPS for the Data API. Plain HTTP is refused except on localhost, 127.0.0.1 or ::1, or when this setting is explicitly set to \`1\`. |
+| \`FMWEB_INTAKE_MAX_PER_MINUTE\` | A positive whole number of new submissions allowed per minute per form. The default is 60. |
 | \`FMWEB_STAFF_SECRET\` | The staff sign-in password for \`/staff/${formId}\` |
 | \`FMWEB_STAFF_ACCOUNTS\` | Named staff accounts with roles: \`alice=<secret>:edit,bob=<secret>:view\`. An account is revoked by taking it out and restarting; its sessions die with it. A name or a secret may not be given twice. |
 | \`FMWEB_MAIL_SMTP_URL\` | The operator's own mail relay (\`smtp://host:587\` or \`smtps://host:465\`) for the confirmation email. Without it the preview shows the message instead of sending it. |
@@ -555,15 +571,17 @@ ${fmLayoutName
 
 ## What the deployment serves
 
-- The public form at \`/intake/${formId}\` - anyone with the link can submit, and it writes
-  only its mapped fields.
+- Anyone with a link to one of these public forms can submit. Each form writes only its mapped fields.
+${publicForms}
+- Delete any saved form you do not want public before publishing, then run Prepare for publishing again.
+- The built-in submission limit applies per server process. Set a per-IP limit at your reverse proxy or web application firewall.
 - The staff review at \`/staff/${formId}\` - signed in with \`FMWEB_STAFF_SECRET\` or a named account; it lists,
   edits and exports the form's submissions over the same mapped fields, and every edit
   carries the record version so a record that changed under the edit is never overwritten.
   The sign-in cookie is a random server-side token that dies with its expiry - the password never travels in a cookie - and a leaked cookie can be revoked at sign-out. A restart of the host clears every session, and repeated sign-in guesses are held off across the deployment for a window. The sessions live in the server's memory: run the app as the one process these instructions describe (two replicas behind the proxy would each hold their own sessions). Choose a long, random \`FMWEB_STAFF_SECRET\` anyway: it is the password a guesser attacks.
 - Copy the generated folder as ONE unit: the app reads its saved forms and layouts from beside
   it (\`.fmweb/generated/runtime-next\` with its \`intakes\` and \`intake-layouts\` siblings).
-  An app copied alone falls back to its sample form, not to your saved one.
+  Copy the saved forms and layouts with the app so visitors can open the forms you published.
 - The post-submission script the app names (if any) runs once per accepted submission, on the
   record just created, through the account above. It is the ONE approved script - no request
   can name a different one - and a failure is a note on a saved record, never a lost answer.

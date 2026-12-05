@@ -1,13 +1,12 @@
-// fmweb-managed: runtime template v24. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v25. Preview session security; keep this file identical to the shipped template.
 import type { NextRequest } from 'next/server';
 import { previewIntakes } from '../../../../lib/intake-registry';
-import { deployConfigIncomplete, deployMode, previewHostAllowed, previewSessionAllowed, sameOrigin } from '../../../../lib/preview-security';
+import { deployConfigError, deployMode, previewHostAllowed, previewSessionAllowed, sameOrigin } from '../../../../lib/preview-security';
 import {
   clearStaffSessionCookie,
   issueStaffSession,
   revokeStaffSession,
   staffToken,
-  clearStaffSignInFailures,
   recordStaffSignInFailure,
   staffIdentityFor,
   staffPasswordAccepted,
@@ -20,6 +19,7 @@ import {
 import { staffEditDefinition, validateIntakeSubmission } from '@fmweb/shared';
 import { dataApiConfig } from '../../../../lib/filemaker-data-api';
 import { deployStaffEdit, deployStaffGet, deployStaffList } from '../../../../lib/filemaker-deploy';
+import { forgetPortalRecords } from '../../../../lib/portal-source';
 import {
   staffCsvHeader,
   staffCsvRow,
@@ -45,10 +45,8 @@ function gate(request: NextRequest, post: boolean): Response | undefined {
 }
 
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }): Promise<Response> {
-  if (deployConfigIncomplete()) {
-    // A half-configured deployment must fail loudly: inventing data would be a lie.
-    return reply({ error: 'The deployment account is incomplete. Set every FMWEB_DATA_ name on the host.' }, 503);
-  }
+  const configError = deployConfigError();
+  if (configError) return reply({ error: configError }, 503);
   const refused = gate(request, true);
   if (refused) return refused;
   const { id } = await context.params;
@@ -97,10 +95,12 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         recordStaffSignInFailure(scope);
         return reply({ error: 'That staff password is not accepted.' }, 401);
       }
-      clearStaffSignInFailures(scope);
+      const fields = example.definition.fields.map(({ id, fmFieldName, label, kind, required, maxLength, options }) => ({
+        id, fmFieldName, label, kind, required, maxLength, options: options ?? []
+      }));
       // The cookie carries a random token the server holds: sign-out revokes it, a rotation of
       // the account's secret retires it, and the account's role travels with the session.
-      return reply({ status: 'ok' }, 200, { 'Set-Cookie': staffSessionCookie(issueStaffSession(signedIn), deployMode()) });
+      return reply({ status: 'ok', fields }, 200, { 'Set-Cookie': staffSessionCookie(issueStaffSession(signedIn), deployMode()) });
     }
 
     if (payload.action === 'signOut') {
@@ -140,6 +140,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       } else {
         result = await staffEditRecord(id, payload.recordId, payload.modId, payload.values);
       }
+      if (result.status === 'ok') forgetPortalRecords(id);
     } else {
       return reply({ error: 'Invalid request.' }, 400);
     }
@@ -151,9 +152,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
 }
 
 export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }): Promise<Response> {
-  if (deployConfigIncomplete()) {
-    return reply({ error: 'The deployment account is incomplete. Set every FMWEB_DATA_ name on the host.' }, 503);
-  }
+  const configError = deployConfigError();
+  if (configError) return reply({ error: configError }, 503);
   const refused = gate(request, false);
   if (refused) return refused;
   const { id } = await context.params;

@@ -1,7 +1,7 @@
 import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eventRegistrationExample } from './registration-example';
 import { PreviewIntakeRegistry } from './intake-registry';
 let root: string;
@@ -15,8 +15,20 @@ async function files() {
   await writeFile(layout, JSON.stringify(example.layout));return { form, layout };
 }
 beforeEach(async () => { root = await mkdtemp(path.join(tmpdir(), 'fmweb-registry-')); });
-afterEach(async () => { await rm(root, { recursive: true, force: true }); });
+afterEach(async () => { vi.unstubAllEnvs(); await rm(root, { recursive: true, force: true }); });
 describe('private portal definition registry', () => {
+  it('serves only exported forms in deployment, including explicitly saved starter IDs', async () => {
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', '');
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'test-value');
+    const registry = new PreviewIntakeRegistry(root);
+    expect(await registry.load(id)).toBeUndefined();
+    await files();
+    expect(await registry.load('feedback-request')).toBeUndefined();
+    expect((await registry.load(id))?.definition.title).toBe('Saved custom event');
+  });
   it('loads built-in starter only when there is no saved intake folder', async () => {
     const registry = new PreviewIntakeRegistry(root);
     expect((await registry.load(id))?.definition.title).toBe(example.definition.title);

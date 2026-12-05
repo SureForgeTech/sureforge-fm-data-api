@@ -9,6 +9,7 @@ import { resolveConfinedFile } from '../utils/pathConfinement';
 import { renameReplacing } from '../utils/renameReplacing';
 
 export interface PortalPreviewFiles { intakes: Map<string, Buffer>; layouts: Map<string, Buffer> }
+const INTAKE_FILENAME = /^[a-z][a-z0-9_-]{0,63}\.intake\.json$/;
 
 export interface SavedIntake {
   definition: IntakeDefinition;
@@ -200,7 +201,7 @@ export class FmWebIntakeService {
     const files: Array<{ path: string; content: string }> = [];
     for (const [folder, entries] of [['intakes', snapshot.intakes], ['intake-layouts', snapshot.layouts]] as const) {
       for (const [name, bytes] of entries) {
-        const safeName = folder === 'intakes' ? /^[a-z][a-z0-9_-]{0,63}\.intake\.json$/ : /^[0-9a-f-]{36}\.layout\.json$/i;
+        const safeName = folder === 'intakes' ? INTAKE_FILENAME : /^[0-9a-f-]{36}\.layout\.json$/i;
         if (!safeName.test(name) || bytes.length > 1048576) throw new Error('Invalid portal export filename or size.');
         const target = await this.confined(path.join(this.project.getProjectRoot(), 'generated', folder, name));
         const parsed: unknown = JSON.parse(bytes.toString('utf8'));
@@ -211,7 +212,44 @@ export class FmWebIntakeService {
       }
     }
     // Saved/exported JSON is data owned by the user. A marker from older layout generation must not grant overwrite permission.
-    return writeGeneratedFiles(files, await realpath(this.project.getWorkspaceRoot()!), { confirmExisting: true });
+    const skipped = await writeGeneratedFiles(files, await realpath(this.project.getWorkspaceRoot()!), { confirmExisting: true });
+    const projectRoot = this.project.getProjectRoot();
+    const exported = path.dirname(await this.confined(path.join(projectRoot, 'generated', 'intakes', 'check.intake.json')));
+    const saved = path.dirname(await this.confined(path.join(projectRoot, 'intakes', 'check.intake.json')));
+    const entries = await readdir(exported, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    });
+    for (const entry of entries) {
+      const name = entry.name;
+      if (!entry.isFile() || !INTAKE_FILENAME.test(name) || snapshot.intakes.has(name)) continue;
+      const target = await this.confined(path.join(exported, name));
+      const info = await lstat(target);
+      if (!info.isFile() || info.size > 1048576) continue;
+      const raw = await this.read(target).catch((error: unknown) => {
+        if (error instanceof SyntaxError) return undefined;
+        throw error;
+      });
+      const form = intakeDefinitionSchema.safeParse(raw);
+      if (!form.success || form.data.environmentId !== 'sample' || name !== `${form.data.id}.intake.json`) continue;
+      // A form saved while the export dialog was open belongs in the next export.
+      const sourceExists = await lstat(path.join(saved, name)).then(() => true, (error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return false;
+        throw error;
+      });
+      if (sourceExists || info.nlink > 1) {
+        skipped.push(target);
+        continue;
+      }
+      await this.confined(target);
+      const current = await lstat(target);
+      if (!current.isFile() || current.dev !== info.dev || current.ino !== info.ino || current.nlink > 1
+        || current.mtimeMs !== info.mtimeMs || current.size !== info.size) {
+        throw new Error('An exported portal changed during generation. Run the command again.');
+      }
+      await rm(target);
+    }
+    return skipped;
   }
 
   public async previewFiles(purpose: 'preview' | 'export' = 'preview'): Promise<PortalPreviewFiles> {

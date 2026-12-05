@@ -115,8 +115,12 @@ describe('registration form workflow', () => {
     await submit();expect(fetch).toHaveBeenCalledTimes(2);expect(host.textContent).toContain('sample-success');
   });
   it.each([
-    [{ status: 'invalid' }, 422, 'not accepted'], [{ status: 'rejected' }, 422, 'not accepted'],
-    [{ status: 'capacity' }, 503, 'reached its limit']
+    [{ status: 'invalid' }, 422, 'Your submission was refused'], [{ status: 'rejected' }, 422, 'Your submission was refused'],
+    [{ error: 'Too many requests' }, 429, 'Wait a moment and try again.'],
+    [{ status: 'invalid', errors: [{ fieldId: 'name', code: 'value', message: 'Upload this file again before submitting.' }] },
+      422, 'Upload this file again before submitting.'],
+    [{ status: 'capacity' }, 503, 'reached its limit'],
+    [{ status: 'unavailable' }, 503, 'This portal is temporarily unavailable. Try again later.']
   ])('keeps values editable after a definite refusal and preserves the identifier on retry', async (body, status, message) => {
     vi.mocked(fetch).mockResolvedValueOnce(Response.json(body, { status })).mockResolvedValueOnce(accepted());
     mount();fill();await submit();expect(host.textContent).toContain(message);
@@ -179,6 +183,37 @@ describe('live FileMaker registration browser behavior', () => {
     vi.mocked(fetch).mockResolvedValueOnce(Response.json({ status:'rejected' },{status:422})).mockResolvedValueOnce(Response.json({ status:'accepted',receipt:'fm-real-123' },{status:201}));
     mount('filemaker');fill();await submit();expect(sessionStorage.getItem(storageKey())).toBeNull();await submit();
     const ids = vi.mocked(fetch).mock.calls.map(([,init])=>JSON.parse(String(init?.body)).submissionId);expect(ids[1]).not.toBe(ids[0]);expect(fetch).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('published intake forms', () => {
+  function mountPublished(id = 'contact') {
+    const example = eventRegistrationExample();
+    const definition = { ...example.definition, id, successMessage: 'Thank you. We received your details.' };
+    act(() => root.render(React.createElement(IntakeForm, { ...example, definition, mode: 'filemaker', published: true })));
+  }
+
+  it.each([['contact', 'Submit another'], ['event-registration', 'Register another attendee']])(
+    'shows the saved confirmation and follow-up button for %s', async (id, label) => {
+      vi.mocked(fetch).mockResolvedValueOnce(Response.json({ status: 'accepted', receipt: 'fm-42' }, { status: 201 }));
+      mountPublished(id);
+      expect(host.textContent).not.toContain('Live FileMaker submission');
+      fill();
+      await submit();
+      expect(host.querySelector('[role="status"]')?.textContent).toContain('Thank you. We received your details. Reference: fm-42');
+      click(label);
+      expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(false);
+    }
+  );
+
+  it('tells visitors who to contact when a submission may already be saved', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ status: 'uncertain' }, { status: 409 }));
+    mountPublished();
+    fill();
+    await submit();
+    expect(host.querySelector('[role="status"]')?.textContent).toContain('Contact the organisation before submitting again.');
+    expect(host.querySelector('[role="status"]')?.textContent).not.toContain('FileMaker');
+    expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
   });
 });
 

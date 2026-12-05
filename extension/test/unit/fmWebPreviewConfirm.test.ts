@@ -62,11 +62,27 @@ function start(extraFields: Array<Record<string, unknown>> = []) {
     ([id]) => id === 'filemakerDataApiTools.startFmWebPreviewServer'
   );
   const handler = registered[registered.length - 1]?.[1] as (arg?: unknown) => Promise<void>;
-  const regenerate = vi.mocked(vscode.commands.registerCommand).mock.calls.filter(([id]) => id === 'filemakerDataApiTools.generateFmWebNextApp').pop()?.[1] as () => Promise<void>;
+  const regenerate = vi.mocked(vscode.commands.registerCommand).mock.calls.filter(([id]) => id === 'filemakerDataApiTools.generateFmWebNextApp').pop()?.[1] as (options?: { forPublishing: boolean }) => Promise<unknown>;
   return { run: handler, regenerate, terminal, generator, bridge };
 }
 
 describe('FM Web preview', () => {
+  it.each(['skip', 'cancel'])('reports incomplete portal data to Prepare for publishing after %s', async (action) => {
+    const { regenerate } = start();
+    if (action === 'skip') portalExport.mockResolvedValueOnce(['event-registration.intake.json']);
+    else portalExport.mockRejectedValueOnce(new GenerationCancelledError());
+    await expect(regenerate({ forPublishing: true })).resolves.toBe('portal-data-incomplete');
+  });
+
+  it('passes Prepare for publishing every form ID in the exported snapshot', async () => {
+    const { regenerate } = start();
+    portalSnapshot.mockResolvedValueOnce({
+      intakes: new Map([['event-registration.intake.json', Buffer.from('{}')], ['feedback-request.intake.json', Buffer.from('{}')]]),
+      layouts: new Map()
+    });
+    await expect(regenerate({ forPublishing: true })).resolves.toEqual({ formIds: ['event-registration', 'feedback-request'] });
+  });
+
   it('reports completed runtime generation and edited-file warnings when only portal data export is cancelled', async () => {
     const { regenerate, generator } = start();
     generator.generateRuntimeAppTemplate.mockResolvedValueOnce({ created: ['app/page.tsx'], updated: [], skipped: [], needsManualUpdate: ['shared/src/index.ts'] });

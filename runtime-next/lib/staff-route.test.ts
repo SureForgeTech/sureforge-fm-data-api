@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as staffAdapter from './filemaker-staff-adapter';
 import { previewIntakes } from './intake-registry';
+import * as portalSource from './portal-source';
 import { eventRegistrationExample } from './registration-example';
 import { clearStaffSignInFailures, issueStaffSession, staffSessionCookie, staffSignInScope, staffSignInWait } from './staff-session';
 import { staffEditRecord, staffGetRecord, staffList } from './filemaker-staff-adapter';
@@ -103,6 +104,28 @@ describe('a view-only staff account', () => {
     clearStaffSignInFailures('staff');
     vi.stubEnv('FMWEB_STAFF_ACCOUNTS', '');
     vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+  });
+
+  it('keeps failed attempts in the shared window after successful viewer sign-ins', async () => {
+    vi.stubEnv('FMWEB_STAFF_SECRET', '');
+    vi.stubEnv('FMWEB_STAFF_ACCOUNTS', `alice=${secret}:edit,bob=${viewerSecret}:view`);
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(60_000);
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const guess = await POST(request({ action: 'signIn', password: 'wrong' }), context());
+      expect(guess.status).toBe(401);
+      expect(await guess.json()).not.toHaveProperty('fields');
+      if (attempt < 9) {
+        const signedIn = await POST(request({ action: 'signIn', password: viewerSecret }), context());
+        expect(signedIn.status).toBe(200);
+        expect(await signedIn.json()).toMatchObject({ status: 'ok', fields: [
+          expect.objectContaining({ fmFieldName: ' Full Name ' }),
+          ...eventRegistrationExample().definition.fields.slice(1).map(() => expect.any(Object))
+        ] });
+      }
+    }
+    expect((await POST(request({ action: 'signIn', password: viewerSecret }), context())).status).toBe(429);
+    clock.mockReturnValue(60_000 + 20 * 60_000);
+    expect((await POST(request({ action: 'signIn', password: viewerSecret }), context())).status).toBe(200);
   });
 });
 
@@ -253,6 +276,7 @@ describe('the staff review endpoint', () => {
     vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
     vi.stubEnv('FMWEB_STAFF_SECRET', secret);
     const cookie = { cookie: `${staffCookie()}` };
+    const forget = vi.spyOn(portalSource, 'forgetPortalRecords');
     vi.mocked(deployStaffList).mockResolvedValue({ status: 'ok', records: [] });
     vi.mocked(deployStaffEdit).mockResolvedValue({ status: 'ok', modId: '9' });
 
@@ -266,10 +290,16 @@ describe('the staff review endpoint', () => {
     expect(opened.status).toBe(200);
     expect(vi.mocked(deployStaffGet)).toHaveBeenCalled();
 
-    const edited = await POST(request({
+    expect(forget).not.toHaveBeenCalled();
+    const edit = {
       action: 'edit', recordId: '1', modId: '2', values: { name: 'Grace', email: 'g@b.test', session: 'Morning', notes: '' }
-    }, cookie), context());
+    };
+    vi.mocked(deployStaffEdit).mockResolvedValueOnce({ status: 'conflict' });
+    expect((await POST(request(edit, cookie), context())).status).toBe(409);
+    expect(forget).not.toHaveBeenCalled();
+    const edited = await POST(request(edit, cookie), context());
     expect(edited.status).toBe(200);
+    expect(forget).toHaveBeenCalledExactlyOnceWith('event-registration');
     // The deployment write is validated by the form's own rules before it is dispatched.
     expect(vi.mocked(deployStaffEdit)).toHaveBeenCalledWith(
       expect.anything(), ' Registrations ', '1', '2', expect.objectContaining({ ' Full Name ': 'Grace' })

@@ -1,7 +1,9 @@
+// fmweb-managed: runtime template v25. Keep this file identical to the shipped template.
 import { intakeDefinitionSchema, intakeLayout, migrateIntakeSource, starterById, type IntakeDefinition, type LayoutDefinition } from '@fmweb/shared';
 import { constants } from 'node:fs';
 import { lstat, open, realpath } from 'node:fs/promises';
 import path from 'node:path';
+import { deployConfigIncomplete, deployMode } from './preview-security';
 
 export interface PreviewIntake { definition: IntakeDefinition; layout: LayoutDefinition }
 const MAX_BYTES = 1048576;
@@ -69,6 +71,7 @@ export class PreviewIntakeRegistry {
 
   /** The synthetic starter for an identifier the catalogue knows, or nothing. */
   private starter(id: string): PreviewIntake | undefined {
+    if (deployMode() || deployConfigIncomplete()) return undefined;
     const starter = starterById(id);
     return starter ? starter.example() : undefined;
   }
