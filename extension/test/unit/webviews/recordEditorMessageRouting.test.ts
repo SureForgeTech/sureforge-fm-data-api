@@ -148,6 +148,16 @@ describe('Record Editor: message routing', () => {
     (RecordEditorPanel as unknown as { currentPanel: unknown }).currentPanel = undefined;
   });
 
+  it.each([undefined, 'Discard Changes'])('returns the modal discard decision to the page (%s)', async (action) => {
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(action as never);
+    await panel.send({ type: 'confirmDiscardDraft' });
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+      'Discard your unsaved changes?', { modal: true }, 'Discard Changes'
+    );
+    expect(panel.posted).toContainEqual({ type: 'discardDraftConfirmed', confirmed: action === 'Discard Changes' });
+    expect(panel.fmClient.getRecord).not.toHaveBeenCalled();
+  });
+
   describe('every message reaches its handler', () => {
     it('answers "ready" with the profiles it knows', async () => {
       await panel.send({ type: 'ready' });
@@ -278,6 +288,10 @@ describe('Record Editor: message routing', () => {
 
       await panel.send({ type: 'saveRecord', payload: draftPayload });
 
+      expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+        expect.stringContaining('This cannot be undone automatically. Export the record first if you may need the old values.'),
+        { modal: true }, 'Save'
+      );
       expect(panel.fmClient.editRecord).toHaveBeenCalledWith(
         profile,
         'Contacts',

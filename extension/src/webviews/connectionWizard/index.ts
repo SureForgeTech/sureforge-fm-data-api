@@ -214,7 +214,7 @@ export class ConnectionWizardPanel {
         <input id="database" type="text" required aria-required="true"
                aria-describedby="database-hint"
                placeholder="MyDatabase" />
-        <div id="database-hint" class="hint">The hosted FileMaker database file name.</div>
+        <div id="database-hint" class="hint">The database name as hosted, without .fmp12.</div>
       </div>
       <!--
         API Base Path and API Version are correct out of the box for 99% of
@@ -252,8 +252,8 @@ export class ConnectionWizardPanel {
           <button type="button" id="pickCaBundle" class="secondary" aria-label="Browse for a CA certificate file">Browse…</button>
           <div id="caBundlePath-hint" class="hint">Optional. Absolute path to a PEM file with the certificate authority that signed your server's certificate. It is added to the certificates this computer already trusts (the built-in public list and, where VS Code can read it, the operating system's store), so public servers still work. This is the safe way to trust a private server.</div>
         </div>
-        <div class="field">
-          <label>Trusted server certificate</label>
+        <div class="field" role="group" aria-labelledby="certificateTrustHeading">
+          <div id="certificateTrustHeading">Trusted server certificate</div>
           <div id="certificateStatus" class="hint" role="status">No certificate has been trusted by hand. The server's certificate is checked the normal way.</div>
           <div class="inline-actions">
             <button type="button" id="reviewCertBtn" class="secondary">Review server certificate…</button>
@@ -279,7 +279,7 @@ export class ConnectionWizardPanel {
         <input id="username" type="text" required aria-required="true"
                aria-describedby="username-hint"
                placeholder="api_user" autocomplete="username" />
-        <div id="username-hint" class="hint">The FileMaker account with fmrest privilege.</div>
+        <div id="username-hint" class="hint">A FileMaker account whose privilege set allows "Access via FileMaker Data API" (fmrest).</div>
       </div>
       <div class="field">
         <label for="password">Password</label>

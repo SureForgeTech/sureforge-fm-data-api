@@ -65,6 +65,9 @@ const recordEditorSkeleton = createLoadingSkeleton(['short', 'long', 'medium', '
 const debouncedMarkDirtyState = debounce(markDirtyState, 200);
 let recordEditorReady = false;
 let saveAcknowledgementTimer;
+let pendingDiscard;
+let selectedProfile;
+let selectedLayout;
 
 function clearSaveAcknowledgement() {
   clearTimeout(saveAcknowledgementTimer);
@@ -100,6 +103,14 @@ window.addEventListener('message', (event) => {
     case 'layoutsLoaded':
       applyLayouts(message.payload);
       break;
+    case 'discardDraftConfirmed': {
+      const replace = pendingDiscard;
+      if (!replace) break;
+      pendingDiscard = undefined;
+      setBusy(false);
+      if (message.confirmed === true) replace(true);
+      break;
+    }
     case 'recordLoaded':
       applyRecord(message.payload);
       revealRecordEditor();
@@ -133,26 +144,67 @@ window.addEventListener('message', (event) => {
   }
 });
 
+function replaceDraft(replace) {
+  if (state.busy || pendingDiscard) return;
+  if (!hasUnsavedChanges()) {
+    replace(false);
+    return;
+  }
+
+  pendingDiscard = replace;
+  setBusy(true);
+  vscode.postMessage({ type: 'confirmDiscardDraft' });
+}
+
+function changeSelection(select, previous, apply) {
+  const next = select.value;
+  if (next === previous) return;
+
+  // The draft stays with its original selection while the confirmation is open.
+  select.value = previous;
+  replaceDraft((discard) => {
+    if (discard) {
+      discardDraft();
+      setStatus('Draft changes discarded.');
+    }
+    select.value = next;
+    hideConflict();
+    apply(next);
+  });
+}
+
 layoutSelect.addEventListener('change', () => {
-  hideConflict();
-  requestCreateFields();
+  changeSelection(layoutSelect, selectedLayout, (layout) => {
+    selectedLayout = layout;
+    requestCreateFields();
+  });
 });
 
 profileSelect.addEventListener('change', () => {
-  hideConflict();
-  loadLayouts(profileSelect.value);
+  changeSelection(profileSelect, selectedProfile, (profileId) => {
+    selectedProfile = profileId;
+    loadLayouts(profileId);
+  });
+});
+
+recordIdInput.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && !event.isComposing && !event.repeat) {
+    event.preventDefault();
+    loadButton.click();
+  }
 });
 
 loadButton.addEventListener('click', () => {
   if (state.busy) return;
   const payload = collectBasePayload();
-  if (!payload) {
-    return;
-  }
+  if (!payload) return;
 
-  setBusy(true);
-  vscode.postMessage({ type: 'loadRecord', payload });
-  setStatus('Loading record...');
+  replaceDraft(() => {
+    debouncedMarkDirtyState.cancel();
+    setBusy(true);
+    vscode.postMessage({ type: 'loadRecord', payload });
+    setStatus('Loading record...');
+  });
 });
 
 validateButton.addEventListener('click', () => {
@@ -197,11 +249,18 @@ discardButton.addEventListener('click', () => {
     return;
   }
 
-  debouncedMarkDirtyState.cancel();
-  state.draftFieldData = { ...state.originalFieldData };
-  renderFieldEditor();
+  discardDraft();
   setStatus('Draft changes discarded.');
 });
+
+function discardDraft() {
+  debouncedMarkDirtyState.cancel();
+  state.draftFieldData = { ...state.originalFieldData };
+  state.portalRows = Object.create(null);
+  patchPreview.textContent = '';
+  renderFieldEditor();
+  renderPortalEditor();
+}
 
 exportButton.addEventListener('click', () => {
   vscode.postMessage({ type: 'exportRecord' });
@@ -337,6 +396,7 @@ function applyLayoutFields(payload) {
       state.draftFieldData[field.name] = '';
     }
   }
+  state.originalFieldData = { ...state.draftFieldData };
   fieldInputs.clear();
   renderFieldEditor();
   renderPortalEditor();
@@ -566,6 +626,7 @@ function renderProfiles() {
   const selected =
     (state.defaults && state.defaults.profileId) || state.activeProfileId || state.profiles[0].id;
   profileSelect.value = selected;
+  selectedProfile = profileSelect.value;
   if (state.defaults && state.defaults.recordId) {
     recordIdInput.value = state.defaults.recordId;
   }
@@ -580,6 +641,7 @@ function renderLayouts(layouts, preferredLayout) {
     option.value = '';
     option.textContent = 'No layouts';
     layoutSelect.appendChild(option);
+    selectedLayout = layoutSelect.value;
     return;
   }
 
@@ -596,6 +658,7 @@ function renderLayouts(layouts, preferredLayout) {
   } else {
     layoutSelect.value = layouts[0];
   }
+  selectedLayout = layoutSelect.value;
   requestCreateFields();
 }
 
@@ -734,9 +797,13 @@ function fieldPresentation(name) {
 }
 
 
+function hasUnsavedChanges() {
+  return JSON.stringify(state.originalFieldData) !== JSON.stringify(state.draftFieldData)
+    || Object.values(state.portalRows).some((rows) => rows.length > 0);
+}
+
 function markDirtyState() {
-  const changed = JSON.stringify(state.originalFieldData) !== JSON.stringify(state.draftFieldData);
-  if (changed) {
+  if (hasUnsavedChanges()) {
     setStatus('Draft has unsaved changes.');
   }
 }

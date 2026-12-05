@@ -1,4 +1,4 @@
-# Step 3 — Run your first query
+# Run your first query
 
 ![The Query Builder after a find](../marketplace/query-builder.png)
 
@@ -15,8 +15,8 @@ layout row open the Query Builder and create a new record.
 ## Powerful: the Query Builder
 
 Run **FileMaker: Open Query Builder**, or right-click a layout and choose
-**Open Query Builder**. To give it a shortcut, search for it in
-**Keyboard Shortcuts** (`Ctrl/Cmd+K Ctrl/Cmd+S`). The Query Builder lets you:
+**Open Query Builder**. You can also press `Ctrl+Alt+Q` on Windows and Linux or
+`Cmd+Option+Q` on macOS. The Query Builder lets you:
 
 - pick a profile and layout from dropdowns
 - build the find with a **form**: choose a field (the layout's field names
@@ -37,5 +37,4 @@ Saved queries are scoped per workspace by default. Use
 via Git or chat, or change `filemaker.savedQueries.scope` to `global` to
 make them follow you between workspaces.
 
-The full command list is in the Command Palette under the **FileMaker**
-category.
+If a command is missing from the Command Palette, look under **Advanced Tools** in **FileMaker: Start Here**, or turn on `filemaker.advanced.powerUserMode` in Settings.

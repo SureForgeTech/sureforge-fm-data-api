@@ -104,6 +104,13 @@ closeParameterBuilderButton.addEventListener('click', () => {
   closeParameterBuilder();
 });
 
+window.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.isComposing && !event.repeat) {
+    event.preventDefault();
+    runButton.click();
+  }
+});
+
 runButton.addEventListener('click', () => {
   if (state.running) return;
   const payload = collectPayload(true);

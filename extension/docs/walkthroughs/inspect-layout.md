@@ -1,4 +1,4 @@
-# Step 4 — Inspect a layout
+# Inspect a layout
 
 ![The FileMaker sidebar with a layout, its fields and the Layout Inspector](../marketplace/explorer.png)
 

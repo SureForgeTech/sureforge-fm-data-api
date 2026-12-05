@@ -51,6 +51,15 @@ describe.skipIf(!JSDOM)('Record Viewer opened for a record', () => {
     expect(posted.filter((message) => message.type === 'loadRecord')).toHaveLength(1);
   });
 
+  it('loads the entered record on Enter', () => {
+    const { document, send, posted, window } = loadPage(pageHtml(), uiSource);
+    send({ type: 'init', payload: { profiles, activeProfileId: 'p1' } });
+    send({ type: 'layoutsLoaded', payload: { profileId: 'p1', layouts: [' Contacts '] } });
+    document.getElementById('recordIdInput')!.value = '42';
+    window.eval(`document.getElementById('recordIdInput').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }))`);
+    expect(posted.at(-1)).toEqual({ type: 'loadRecord', payload: { profileId: 'p1', layout: ' Contacts ', recordId: '42' } });
+  });
+
   it('does not auto-load when the requested layout is not on the list', () => {
     const { document, send, posted } = loadPage(pageHtml(), uiSource);
     send({ type: 'init', payload: { profiles, activeProfileId: 'p1', defaults: { profileId: 'p1', layout: 'Gone', recordId: '42' } } });

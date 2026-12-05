@@ -7,7 +7,7 @@ import type { Logger } from '../services/logger';
 import type { ProfileStore } from '../services/profileStore';
 import type { SettingsService } from '../services/settingsService';
 import type { ConnectionProfile, EnvironmentCompareResult, EnvironmentSet } from '../types/fm';
-import { openJsonDocument, showCommandError, withProgressNotification } from './common';
+import { ensureTrustedWorkspace, openJsonDocument, showCommandError, withProgressNotification } from './common';
 import { EnvironmentComparePanel } from '../webviews/environmentCompare';
 
 interface RegisterEnterpriseCommandsDeps {
@@ -84,11 +84,10 @@ export function registerEnterpriseCommands(deps: RegisterEnterpriseCommandsDeps)
     }),
 
     vscode.commands.registerCommand('filemakerDataApiTools.compareEnvironments', async (arg: unknown) => {
-      if (!vscode.workspace.isTrusted) {
-        vscode.window.showWarningMessage('Environment comparison is disabled in an untrusted workspace.');
+      if (!(await ensureTrustedWorkspace('Comparing environments'))) {
         return;
       }
-      const environmentSet = await resolveEnvironmentSet(arg, environmentSetStore);
+      const environmentSet = await resolveEnvironmentSet(arg, environmentSetStore, logger);
       if (!environmentSet) {
         return;
       }
@@ -116,12 +115,11 @@ export function registerEnterpriseCommands(deps: RegisterEnterpriseCommandsDeps)
     vscode.commands.registerCommand(
       'filemakerDataApiTools.diffLayoutAcrossEnvironments',
       async (arg: unknown) => {
-        if (!vscode.workspace.isTrusted) {
-          vscode.window.showWarningMessage('Environment comparison is disabled in an untrusted workspace.');
+        if (!(await ensureTrustedWorkspace('Comparing environments'))) {
           return;
         }
         const parsed = parseSetAndLayoutArg(arg);
-        const environmentSet = await resolveEnvironmentSet(parsed, environmentSetStore);
+        const environmentSet = await resolveEnvironmentSet(parsed, environmentSetStore, logger);
         if (!environmentSet) {
           return;
         }
@@ -170,13 +168,12 @@ export function registerEnterpriseCommands(deps: RegisterEnterpriseCommandsDeps)
             return;
           }
 
-          const environmentSet = await resolveEnvironmentSet(arg, environmentSetStore);
+          const environmentSet = await resolveEnvironmentSet(arg, environmentSetStore, logger);
 
           let result = lastCompareResult;
 
           if (environmentSet) {
-            if (!vscode.workspace.isTrusted) {
-              vscode.window.showWarningMessage('Environment comparison is disabled in an untrusted workspace.');
+            if (!(await ensureTrustedWorkspace('Comparing environments'))) {
               return;
             }
             const profiles = await resolveProfilesForSet(environmentSet, profileStore);
@@ -235,7 +232,7 @@ export function registerEnterpriseCommands(deps: RegisterEnterpriseCommandsDeps)
     ),
 
     vscode.commands.registerCommand('filemakerDataApiTools.openEnvironmentSetJson', async (arg: unknown) => {
-      const environmentSet = await resolveEnvironmentSet(arg, environmentSetStore);
+      const environmentSet = await resolveEnvironmentSet(arg, environmentSetStore, logger);
       if (!environmentSet) {
         return;
       }
@@ -247,14 +244,16 @@ export function registerEnterpriseCommands(deps: RegisterEnterpriseCommandsDeps)
 
 async function resolveEnvironmentSet(
   arg: unknown,
-  environmentSetStore: EnvironmentSetStore
+  environmentSetStore: EnvironmentSetStore,
+  logger: Logger
 ): Promise<EnvironmentSet | undefined> {
   const parsed = parseSetAndLayoutArg(arg);
 
   if (parsed.environmentSetId) {
     const byId = await environmentSetStore.getEnvironmentSet(parsed.environmentSetId);
     if (!byId) {
-      vscode.window.showErrorMessage(`Environment set ${parsed.environmentSetId} not found.`);
+      logger.debug('Environment set not found.', { environmentSetId: parsed.environmentSetId });
+      vscode.window.showErrorMessage('That environment set no longer exists. Refresh the Connections view.');
       return undefined;
     }
 

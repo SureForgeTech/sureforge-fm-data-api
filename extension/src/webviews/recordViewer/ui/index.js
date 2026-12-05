@@ -83,6 +83,13 @@ profileSelect.addEventListener('change', () => {
   requestLayouts(profileSelect.value);
 });
 
+recordIdInput.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && !event.isComposing && !event.repeat) {
+    event.preventDefault();
+    loadButton.click();
+  }
+});
+
 loadButton.addEventListener('click', () => {
   const payload = collectPayload();
   if (!payload) {

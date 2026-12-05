@@ -74,7 +74,10 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // Track every input edit
-  form.addEventListener('input', onFormChanged);
+  form.addEventListener('input', (event) => {
+    if (event.target instanceof HTMLInputElement) event.target.removeAttribute('aria-invalid');
+    onFormChanged();
+  });
   form.addEventListener('change', onFormChanged);
 
   // Pressing Enter inside an <input> in a <form> would otherwise trigger a
@@ -173,7 +176,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       case 'testSuccess': {
-        const data = collectFormData();
+        const data = collectFormData(false);
         const hash = data ? hashForm(data) : undefined;
         testState = { state: 'success', message: message.message, hash };
         showStatus('success', message.message || 'Connection successful.');
@@ -185,7 +188,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       case 'testError': {
-        const data = collectFormData();
+        const data = collectFormData(false);
         const hash = data ? hashForm(data) : undefined;
         testState = { state: 'failure', message: message.message, hash };
         showStatus('error', message.message || 'Connection failed.');
@@ -306,17 +309,30 @@ document.addEventListener('DOMContentLoaded', () => {
     pickCaBundleBtn.addEventListener('click', () => vscode.postMessage({ type: 'pickCaBundle' }));
   }
 
-  function collectFormData() {
+  function collectFormData(reportMissing = true) {
+    const requiredFields = [
+      ['profileName', 'Profile name'],
+      ['serverUrl', 'Server URL'],
+      ['database', 'Database name'],
+      authMode === 'direct' ? ['username', 'Username'] : ['proxyEndpoint', 'Proxy endpoint']
+    ];
+    const missing = requiredFields.find(([id]) => !getValue(id));
+    if (missing) {
+      if (reportMissing) {
+        const [id, label] = missing;
+        const input = document.getElementById(id);
+        input.setAttribute('aria-invalid', 'true');
+        showStatus('error', `${label} is required.`);
+        input.focus();
+      }
+      return null;
+    }
+
     const name = getValue('profileName');
     const serverUrl = getValue('serverUrl');
     const database = getValue('database');
     const apiBasePath = getValue('apiBasePath');
     const apiVersionPath = getValue('apiVersionPath');
-
-    if (!name || !serverUrl || !database) {
-      showStatus('error', 'Profile name, server URL, and database are required.');
-      return null;
-    }
 
     const data = {
       name,
@@ -331,19 +347,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (authMode === 'direct') {
       const username = getValue('username');
       const password = getValue('password');
-      if (!username) {
-        showStatus('error', 'Username is required for direct mode.');
-        return null;
-      }
       return { ...data, username, password };
     }
 
     const proxyEndpoint = getValue('proxyEndpoint');
     const proxyApiKey = getValue('proxyApiKey');
-    if (!proxyEndpoint) {
-      showStatus('error', 'Proxy endpoint is required for proxy mode.');
-      return null;
-    }
     return { ...data, proxyEndpoint, proxyApiKey };
   }
 
@@ -496,7 +504,7 @@ document.addEventListener('DOMContentLoaded', () => {
     vscode.postMessage({ type: 'addressChanged', payload: { authMode, serverUrl: getValue('serverUrl'), proxyEndpoint: getValue('proxyEndpoint') } });
     pendingConfirmedSave = false;
     if (testState.state === 'success' || testState.state === 'failure') {
-      const data = collectFormData();
+      const data = collectFormData(false);
       const newHash = data ? hashForm(data) : undefined;
       if (newHash !== testState.hash) {
         testState = { state: 'stale', message: testState.message };

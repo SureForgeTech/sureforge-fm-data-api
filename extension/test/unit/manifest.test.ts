@@ -79,6 +79,22 @@ describe('extension manifest UX contract', () => {
     }
   });
 
+  it('offers profile connection actions on right-click', () => {
+    const entries = menus['view/item/context'] ?? [];
+    for (const name of ['connect', 'disconnect']) {
+      const inline = entries.find((entry) => entry.command === id(name) && entry.group?.startsWith('inline'));
+      expect(inline).toBeDefined();
+      expect(entries).toContainEqual({
+        command: id(name), when: inline?.when, group: '0_connection@1'
+      });
+    }
+    expect(entries).toContainEqual({
+      command: id('diagnoseConnection'),
+      when: 'view == filemakerExplorer && viewItem =~ /^fmProfile/',
+      group: '0_connection@2'
+    });
+  });
+
   it('only references contributed commands from menus and keybindings', () => {
     for (const [menu, entries] of Object.entries(menus)) {
       for (const entry of entries) {

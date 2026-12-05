@@ -54,12 +54,13 @@ describe('schema snapshot commands', () => {
   beforeEach(resetCommandMocks);
 
   it('captures the exact layout metadata and refreshes the explorer', async () => {
-    const { schemaService, snapshotStore, refreshExplorer } = setup();
+    const { schemaService, snapshotStore, refreshExplorer, log } = setup();
     await command('captureSchemaSnapshot')(arg);
     expect(schemaService.getLayoutSchema).toHaveBeenCalledWith(profile, layout);
     expect(snapshotStore.captureSnapshot).toHaveBeenCalledWith({ profileId: profile.id, layout, source: 'manual', metadata });
     expect(refreshExplorer).toHaveBeenCalledOnce();
-    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(`Captured schema snapshot newer-id for ${layout}.`);
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(`Saved a schema snapshot of ${layout}.`);
+    expect(log.debug).toHaveBeenCalledWith('Saved a schema snapshot.', { snapshotId: newer.id });
   });
 
   it.each(['captureSchemaSnapshot', 'diffSchemaSnapshots', 'diffAgainstLatestSnapshot'])(

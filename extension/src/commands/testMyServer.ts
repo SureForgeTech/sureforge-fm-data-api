@@ -8,6 +8,7 @@ import type { Logger } from '../services/logger';
 import { testMyServer, renderSelfTestReport } from '../services/serverSelfTest';
 import { isFeatureEnabled, isOfflineModeOn } from '../utils/policySetting';
 import { redactString } from '../utils/redact';
+import { toUserErrorReason } from '../utils/errorUx';
 
 export const SELF_TEST_NOTICE = 'This will check product info and server version without login, log in with your stored credentials, try the database list, count layouts and scripts, read field details for the first 3 layouts, read at most 1 record with Get records on a layout you choose, get that record, try a no-match find on a text field you choose, log out and check that the old session is refused. It never prints passwords or tokens, record values or script results. It does not test containers or batches. It changes no data unless you choose the write test and confirm a SCRATCH layout in a second dialog. That test creates, gets, edits, tries a stale edit and deletes one test record, with cleanup if a step fails. Scripts are skipped unless you type a name and parameter and confirm; a script may change data. Cancel stops further tests; cleanup and logout are still attempted. Use a test file: server-side triggers and automatic fields can have effects even when reading.';
 
@@ -37,12 +38,15 @@ export function registerTestMyServerCommand(deps: {
     const id = profileStore.getActiveProfileId();
     const profile = id ? await profileStore.getProfile(id) : undefined;
     if (!profile) {
-      await vscode.window.showInformationMessage('Choose an active FileMaker connection first.');
+      const action = await vscode.window.showInformationMessage('Connect to a FileMaker server first.', 'Connect');
+      if (action === 'Connect') await vscode.commands.executeCommand('filemakerDataApiTools.connect');
       return;
     }
+    let scrub = redactString;
     try {
       const { createSelfTestClient } = await import('../services/serverSelfTestClient');
       const client = await createSelfTestClient(profile, secretStore, logger, settingsService.getRequestTimeoutMs());
+      scrub = (message) => redactString(client.scrub(message));
       const report = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'FileMaker: Test My Server', cancellable: true }, async (progress, cancellation) => {
         const controller = new AbortController();
         if (cancellation.isCancellationRequested) controller.abort();
@@ -72,7 +76,7 @@ export function registerTestMyServerCommand(deps: {
             },
             confirmScript: async (name) => await vscode.window.showWarningMessage(`Run script "${name}" with the parameter you entered? It may change data or have other effects.`, { modal: true }, 'Run this script') === 'Run this script',
             allowed,
-            progress: (message) => progress.report({ message: redactString(client.scrub(message)) })
+            progress: (message) => progress.report({ message: scrub(message) })
           }, controller.signal);
         } finally { subscription.dispose(); }
       });
@@ -82,8 +86,14 @@ export function registerTestMyServerCommand(deps: {
       await vscode.window.showTextDocument(document);
       const copy = await vscode.window.showInformationMessage('Server test report is ready. Review it before sharing.', 'Copy report', 'Copy report with server address hidden');
       if (copy) await vscode.env.clipboard.writeText(renderSelfTestReport(report, copy === 'Copy report with server address hidden'));
-    } catch {
-      await vscode.window.showErrorMessage('Test My Server could not finish. Check the active connection and try again.');
+    } catch (error) {
+      const reason = toUserErrorReason(error, scrub);
+      const action = await vscode.window.showErrorMessage(
+        `Test My Server could not finish: ${reason}`, 'Diagnose Connection'
+      );
+      if (action === 'Diagnose Connection') {
+        await vscode.commands.executeCommand('filemakerDataApiTools.diagnoseConnection', { profileId: profile.id });
+      }
     }
   });
 }

@@ -15,18 +15,21 @@ interface DomElement {
   textContent: string | null;
   click(): void;
   contains(other: unknown): boolean;
+  dispatchEvent(event: unknown): boolean;
+  getAttribute(name: string): string | null;
 }
 interface JsdomWindow {
   document: {
     getElementById(id: string): DomElement | null;
     body: { textContent: string | null };
+    activeElement: DomElement | null;
     querySelectorAll(selector: string): Array<{ remove(): void }>;
     dispatchEvent(event: unknown): boolean;
   };
   eval(code: string): void;
   dispatchEvent(event: unknown): boolean;
   MessageEvent: new (type: string, init: { data: unknown; origin?: string }) => unknown;
-  Event: new (type: string) => unknown;
+  Event: new (type: string, init?: { bubbles: boolean }) => unknown;
   location: { origin: string };
 }
 type JsdomCtor = new (html: string, options: { runScripts: string; url: string }) => { window: JsdomWindow };
@@ -74,6 +77,31 @@ describe.skipIf(!JSDOM)('Test Connection failure in the wizard page', () => {
 
   const MESSAGE = "This server uses a certificate that is not trusted (FileMaker Server's default certificate is self-signed). You can trust this certificate in the wizard.";
   const occurrences = (text: string, needle: string) => text.split(needle).length - 1;
+
+  it.each([
+    ['modeDirectBtn', 'username', 'Username', 'saveBtn'],
+    ['modeProxyBtn', 'proxyEndpoint', 'Proxy endpoint', 'testBtn']
+  ])('focuses and marks the first empty field in %s, then clears the marker on input', (mode, lastId, label, buttonId) => {
+    const { document, posted, window } = load();
+    document.getElementById(mode)!.click();
+    const button = document.getElementById(buttonId)!;
+    for (const [id, field, value] of [
+      ['profileName', 'Profile name', 'Test'],
+      ['serverUrl', 'Server URL', 'https://host.invalid'],
+      ['database', 'Database name', 'Database'],
+      [lastId, label, 'test']
+    ]) {
+      button.click();
+      const input = document.getElementById(id!)!;
+      expect(document.getElementById('status')?.textContent).toContain(`${field} is required.`);
+      expect(document.activeElement).toBe(input);
+      expect(input.getAttribute('aria-invalid')).toBe('true');
+      input.value = value!;
+      input.dispatchEvent(new window.Event('input', { bubbles: true }));
+      expect(input.getAttribute('aria-invalid')).toBeNull();
+    }
+    expect(posted.some(({ type }) => type === 'saveProfile' || type === 'testConnection')).toBe(false);
+  });
 
   it('shows the error once: the badge only says the test failed, the message box has the reason', () => {
     const { document, send } = load();

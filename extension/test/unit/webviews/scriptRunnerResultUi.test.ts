@@ -53,6 +53,23 @@ describe('Script Runner: the scripts the server lists', () => {
     (vscode.workspace as unknown as { isTrusted: boolean }).isTrusted = true;
   });
 
+  it.each(['ctrlKey', 'metaKey'])('sends the same run request on Enter with %s', (modifier) => {
+    const { html } = open(vi.fn());
+    const { document, posted, send, window } = loadPage(html, uiSource);
+    send({ type: 'init', payload: { profiles: [profile], activeProfileId: 'p1', scriptRunnerEnabled: true } });
+    send({ type: 'layoutsLoaded', payload: { profileId: 'p1', layouts: [' Contacts '] } });
+    document.getElementById('scriptNameInput')!.value = ' Go ';
+    window.eval(`document.getElementById('scriptNameInput').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
+    expect(posted.some(({ type }) => type === 'runScript')).toBe(false);
+    window.eval(`document.getElementById('scriptNameInput').dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'Enter', ${modifier}: true, bubbles: true, cancelable: true
+    }))`);
+    expect(posted.at(-1)).toEqual(expect.objectContaining({
+      type: 'runScript',
+      payload: expect.objectContaining({ profileId: 'p1', layout: ' Contacts ', scriptName: ' Go ' })
+    }));
+  });
+
   it('asks the host for the scripts of the profile and suggests them under the name box', async () => {
     const { html } = open(vi.fn());
     const page = loadPage(html, uiSource);

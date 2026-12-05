@@ -168,7 +168,7 @@ describe('Record Editor create mode (stubbed services)', () => {
     expect(panel.last('layoutFields')?.payload).toMatchObject({ fields });
   });
 
-  it.skipIf(!JSDOM)('guards a real form submission after switching to a layout whose fields failed to load', async () => {
+  it.skipIf(!JSDOM)('discards the old draft and rejects a create if the new layout fields could not load', async () => {
     const getFields = vi.fn().mockResolvedValueOnce({ supported: true, fields, fromCache: false })
       .mockRejectedValue(new Error('Connection timed out.'));
     panel = openPanel({
@@ -182,12 +182,13 @@ describe('Record Editor create mode (stubbed services)', () => {
     await panel.send(page.posted.find((message) => message.type === 'loadLayoutFields'));
     page.send(panel.last('layoutFields'));
     page.window.eval("const input = document.querySelector('#fieldEditor input, #fieldEditor textarea'); input.value = 'Ada'; input.dispatchEvent(new Event('input')); const layout = document.getElementById('layoutSelect'); layout.value = 'Other'; layout.dispatchEvent(new Event('change'));");
-    await panel.send(page.posted.filter((message) => message.type === 'loadLayoutFields').at(-1));
+    expect(page.posted.at(-1)).toEqual({ type: 'confirmDiscardDraft' });
+    page.send({ type: 'discardDraftConfirmed', confirmed: true });
+    await panel.send(page.posted.at(-1));
     page.send(panel.last('error'));
     page.document.getElementById('createButton')!.click();
-    const submission = page.posted.find((message) => message.type === 'createRecord');
-    expect(submission).toMatchObject({ payload: { layout: 'Other', fieldData: { Name: 'Ada' } } });
-    await panel.send(submission);
+    expect(page.posted.some((message) => message.type === 'createRecord')).toBe(false);
+    await panel.send({ type: 'createRecord', payload: { profileId: 'p1', layout: 'Other', fieldData: { Name: 'Ada' } } });
     expect(panel.last('error')?.message).toBe("Could not load the layout's fields: Connection timed out. Try again.");
     page.send(panel.last('error'));
     expect(page.document.getElementById('createButton')!.getAttribute('disabled')).toBeNull();

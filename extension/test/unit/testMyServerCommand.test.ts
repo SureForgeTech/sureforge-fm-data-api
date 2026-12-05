@@ -88,9 +88,20 @@ describe('Test My Server command wiring and choices', () => {
     expect(vscode.env.clipboard.writeText).toHaveBeenCalledWith(expect.stringContaining('HTTP 500, code 401'));
   });
 
-  it('does not include raw exceptions in error messages', async () => {
-    const h = harness(); vi.mocked(testMyServer).mockRejectedValue(new Error('password=secret'));
+  it('offers Connect when there is no active connection', async () => {
+    const h = harness({ profile: false });
+    vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce('Connect' as never);
     await h.run();
-    expect(vscode.window.showErrorMessage).toHaveBeenCalledWith('Test My Server could not finish. Check the active connection and try again.');
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith('Connect to a FileMaker server first.', 'Connect');
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith('filemakerDataApiTools.connect');
+  });
+
+  it('shows a redacted error reason and offers diagnosis for the profile that failed', async () => {
+    const h = harness();
+    vi.mocked(testMyServer).mockRejectedValue(new Error('Connection timed out. password=example-only'));
+    vi.mocked(vscode.window.showErrorMessage).mockResolvedValueOnce('Diagnose Connection' as never);
+    await h.run();
+    expect(vscode.window.showErrorMessage).toHaveBeenCalledWith('Test My Server could not finish: Connection timed out. password=***', 'Diagnose Connection');
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith('filemakerDataApiTools.diagnoseConnection', { profileId: 'p' });
   });
 });

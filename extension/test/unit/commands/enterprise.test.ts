@@ -55,7 +55,7 @@ describe('enterprise commands', () => {
     const { profiles, store, service } = await setup();
     (vscode.workspace as { isTrusted: boolean }).isTrusted = false;
     await command(name)(arg);
-    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining('untrusted workspace'));
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith('Comparing environments needs a trusted workspace.', 'Manage Workspace Trust');
     expect(store.getEnvironmentSet).not.toHaveBeenCalled();
     expect(profiles.listProfiles).not.toHaveBeenCalled();
     expect(service.compareEnvironmentSet).not.toHaveBeenCalled();
@@ -67,7 +67,7 @@ describe('enterprise commands', () => {
     const { profiles, service } = await setup();
     (vscode.workspace as { isTrusted: boolean }).isTrusted = false;
     await command('exportEnvironmentComparisonReport')(arg);
-    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining('untrusted workspace'));
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith('Comparing environments needs a trusted workspace.', 'Manage Workspace Trust');
     expect(profiles.listProfiles).not.toHaveBeenCalled();
     expect(service.compareEnvironmentSet).not.toHaveBeenCalled();
     expect(vscode.window.showSaveDialog).not.toHaveBeenCalled();
@@ -111,10 +111,11 @@ describe('enterprise commands', () => {
   });
 
   it.each(['compareEnvironments', 'diffLayoutAcrossEnvironments', 'openEnvironmentSetJson'])('%s reports a missing set without calling the service', async (name) => {
-    const { store, service } = await setup();
+    const { store, service, log } = await setup();
     store.getEnvironmentSet.mockResolvedValue(undefined);
     await command(name)(arg);
-    expect(vscode.window.showErrorMessage).toHaveBeenCalledWith('Environment set set1 not found.');
+    expect(vscode.window.showErrorMessage).toHaveBeenCalledWith('That environment set no longer exists. Refresh the Connections view.');
+    expect(log.debug).toHaveBeenCalledWith('Environment set not found.', { environmentSetId: environmentSet.id });
     expect(service.compareEnvironmentSet).not.toHaveBeenCalled();
     expect(service.diffLayoutAcrossEnvironments).not.toHaveBeenCalled();
     expect(vscode.workspace.openTextDocument).not.toHaveBeenCalled();

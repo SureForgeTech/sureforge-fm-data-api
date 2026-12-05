@@ -22,7 +22,7 @@ import type { SchemaService } from '../services/schemaService';
 import type { RoleGuard } from '../enterprise/roleGuard';
 import { LayoutModePanel } from '../webviews/layoutMode';
 import { createFmWebApp } from './createFmWebApp';
-import { resolveProfileFromArg, showCommandError } from './common';
+import { ensureTrustedWorkspace, resolveProfileFromArg, showCommandError } from './common';
 
 interface RegisterFmWebProjectCommandDeps {
   context: vscode.ExtensionContext;
@@ -68,8 +68,8 @@ export function registerFmWebProjectCommands(
       finally { appStarting = false; }
     }),
     vscode.commands.registerCommand('filemakerDataApiTools.buildPortal', async () => {
-      if (!vscode.workspace.isTrusted) {
-        void vscode.window.showWarningMessage('Workspace trust is required to build a portal.'); return;
+      if (!(await ensureTrustedWorkspace('Building a portal'))) {
+        return;
       }
       try {
         // The starter names the app, so it comes first, the way the wizard asks for it.
@@ -194,10 +194,7 @@ export function registerFmWebProjectCommands(
       }
     }),
     vscode.commands.registerCommand('filemakerDataApiTools.initializeFmWebProject', async () => {
-      if (!vscode.workspace.isTrusted) {
-        vscode.window.showWarningMessage(
-          'Workspace trust is required to initialize an FM Web project.'
-        );
+      if (!(await ensureTrustedWorkspace('Setting up an FM Web project'))) {
         return;
       }
 
@@ -235,10 +232,7 @@ export function registerFmWebProjectCommands(
     }),
 
     vscode.commands.registerCommand('filemakerDataApiTools.syncFmWebMetadata', async (arg: unknown) => {
-      if (!vscode.workspace.isTrusted) {
-        vscode.window.showWarningMessage(
-          'Workspace trust is required to sync FM Web metadata.'
-        );
+      if (!(await ensureTrustedWorkspace('Syncing FM Web metadata'))) {
         return;
       }
 
@@ -267,10 +261,7 @@ export function registerFmWebProjectCommands(
     }),
 
     vscode.commands.registerCommand('filemakerDataApiTools.openLayoutMode', async (arg: unknown) => {
-      if (!vscode.workspace.isTrusted) {
-        vscode.window.showWarningMessage(
-          'Workspace trust is required for Layout Mode because layout files are written to .fmweb.'
-        );
+      if (!(await ensureTrustedWorkspace('Layout Mode'))) {
         return;
       }
 
@@ -297,10 +288,7 @@ export function registerFmWebProjectCommands(
     }),
 
     vscode.commands.registerCommand('filemakerDataApiTools.generateFmWebNextApp', async () => {
-      if (!vscode.workspace.isTrusted) {
-        vscode.window.showWarningMessage(
-          'Workspace trust is required to generate the FM Web runtime template.'
-        );
+      if (!(await ensureTrustedWorkspace('Generating the FM Web app'))) {
         return;
       }
 
@@ -341,10 +329,7 @@ export function registerFmWebProjectCommands(
     }),
 
     vscode.commands.registerCommand('filemakerDataApiTools.generateFmWebLayoutPage', async (arg: unknown) => {
-      if (!vscode.workspace.isTrusted) {
-        vscode.window.showWarningMessage(
-          'Workspace trust is required to generate FM Web layout runtime artifacts.'
-        );
+      if (!(await ensureTrustedWorkspace('Generating an FM Web layout page'))) {
         return;
       }
 
@@ -387,10 +372,7 @@ export function registerFmWebProjectCommands(
     }),
 
     vscode.commands.registerCommand('filemakerDataApiTools.startFmWebPreviewServer', async (arg: unknown) => {
-      if (!vscode.workspace.isTrusted) {
-        vscode.window.showWarningMessage(
-          'Workspace trust is required to start FM Web preview services.'
-        );
+      if (!(await ensureTrustedWorkspace('Starting the FM Web preview'))) {
         return;
       }
 
