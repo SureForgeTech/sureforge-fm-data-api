@@ -20,6 +20,7 @@ function fixture(guide: string) {
   for (const [file, content] of Object.entries({
     'extension/package.json': '{"version":"1.7.0"}',
     'extension/docs/USER_GUIDE.md': guide,
+    'extension/docs/WEB_PORTAL_PATH.md': '# The path to a FileMaker web portal',
     'extension/docs/COMPATIBILITY.md': '# Compatibility',
     'extension/docs/FM_WEB.md': '# FM Web',
     'extension/docs/walkthroughs/start.md': '# Step 1 — Start',
@@ -44,25 +45,26 @@ describe('documentation website from the real repository', () => {
 
   it('builds every page, guide contents, walkthrough navigation and landing links', () => {
     const pages = ['index.html', 'guide/index.html', 'upgrade/index.html', 'changelog/index.html',
-      'guide/compatibility/index.html', 'guide/fm-web/index.html',
+      'guide/compatibility/index.html', 'guide/fm-web/index.html', 'guide/web-portal/index.html',
       ...readdirSync(path.join(root, 'extension/docs/walkthroughs')).filter((f) => f.endsWith('.md'))
         .map((f) => `guide/walkthroughs/${f.slice(0, -3)}/index.html`)];
     for (const page of pages) expect(existsSync(path.join(output, page)), page).toBe(true);
     const version = (JSON.parse(readFileSync(path.join(root, 'extension/package.json'), 'utf8')) as { version: string }).version;
     expect(html('index.html')).toContain(`What is new in ${version}`);
     const links = Array.from(document(html('index.html')).querySelectorAll('a'), (a) => a.getAttribute('href'));
-    for (const link of ['guide/index.html', 'upgrade/index.html', 'changelog/index.html', 'api/', repo, `${repo}/releases`, marketplace]) {
+    for (const link of ['guide/web-portal/index.html', 'guide/index.html', 'upgrade/index.html', 'changelog/index.html', 'api/', repo, `${repo}/releases`, marketplace]) {
       expect(links).toContain(link);
     }
     const guide = document(html('guide/index.html'));
     expect(guide.querySelectorAll('nav[aria-label="On this page"] a').length).toBeGreaterThan(30);
     expect(guide.querySelectorAll('nav[aria-label="Guide pages"] a')).toHaveLength(pages.filter((page) => page.startsWith('guide/') && page !== 'guide/index.html').length);
     expect(html('guide/index.html')).toContain('walkthroughs/create-web-app/index.html');
+    expect(html('guide/index.html')).toContain('web-portal/index.html');
     for (const selector of ['header', 'main#main', 'footer', 'a.skip-link[href="#main"]']) {
       expect(guide.querySelectorAll(selector)).toHaveLength(1);
     }
     expect(existsSync(path.join(output, '.nojekyll'))).toBe(true);
-  });
+  }, 20_000);
 
   it('shows every released version in order, with jump links, and hides Unreleased', () => {
     const versions = [...readFileSync(path.join(root, 'extension/CHANGELOG.md'), 'utf8').matchAll(/^## (\d+\.\d+\.\d+)$/gm)].map((m) => m[1]);

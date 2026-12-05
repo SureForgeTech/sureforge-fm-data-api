@@ -11,9 +11,20 @@ const MAX_EXISTING_FILE_BYTES = 5 * 1024 * 1024;
 
 export type SectionWriteMode = 'created' | 'replaced' | 'appended';
 
+interface SectionMarkers {
+  start: string;
+  end: string;
+  name: string;
+  preserveEndOfLine?: boolean;
+}
+
+const AI_CONTEXT_MARKERS: SectionMarkers = {
+  start: AI_CONTEXT_START_MARKER, end: AI_CONTEXT_END_MARKER, name: 'filemaker-ai-context'
+};
+
 export class MarkersMissingError extends Error {
-  public constructor() {
-    super('The file exists but has no filemaker-ai-context section.');
+  public constructor(section = AI_CONTEXT_MARKERS.name) {
+    super(`The file exists but has no ${section} section.`);
     this.name = 'MarkersMissingError';
   }
 }
@@ -28,36 +39,39 @@ export class MarkersMissingError extends Error {
 export function applyMarkerSection(
   existing: string | undefined,
   wrappedText: string,
-  allowAppend: boolean
+  allowAppend: boolean,
+  markers: SectionMarkers = AI_CONTEXT_MARKERS
 ): { text: string; mode: SectionWriteMode } {
   let wrapped = wrappedText;
   if (existing === undefined || existing.length === 0) {
     return { text: wrapped, mode: 'created' };
   }
 
-  const starts = countOccurrences(existing, AI_CONTEXT_START_MARKER);
-  const ends = countOccurrences(existing, AI_CONTEXT_END_MARKER);
+  const starts = countOccurrences(existing, markers.start);
+  const ends = countOccurrences(existing, markers.end);
   if (starts === 0 && ends === 0) {
     if (!allowAppend) {
-      throw new MarkersMissingError();
+      throw new MarkersMissingError(markers.name);
     }
     const eol = detectEol(existing);
     const separator = existing.endsWith('\n\n') ? '' : existing.endsWith('\n') ? eol : `${eol}${eol}`;
     return { text: `${existing}${separator}${toEol(wrapped, eol)}`, mode: 'appended' };
   }
 
-  const startIndex = existing.indexOf(AI_CONTEXT_START_MARKER);
-  const endIndex = existing.indexOf(AI_CONTEXT_END_MARKER);
+  const startIndex = existing.indexOf(markers.start);
+  const endIndex = existing.indexOf(markers.end);
   if (starts !== 1 || ends !== 1 || endIndex < startIndex) {
     throw new Error(
-      'The file has a malformed filemaker-ai-context section (a missing, repeated or reversed marker). Fix or remove the markers and run the command again.'
+      `The file has a malformed ${markers.name} section (a missing, repeated or reversed marker). Fix or remove the markers and run the command again.`
     );
   }
   const eol = detectEol(existing.slice(startIndex, endIndex));
   wrapped = toEol(wrapped, eol === '\n' ? detectEol(existing) : eol);
 
-  let tailStart = endIndex + AI_CONTEXT_END_MARKER.length;
-  if (existing[tailStart] === '\r' && existing[tailStart + 1] === '\n') {
+  let tailStart = endIndex + markers.end.length;
+  if (markers.preserveEndOfLine) {
+    wrapped = wrapped.replace(/\r?\n$/, '');
+  } else if (existing[tailStart] === '\r' && existing[tailStart + 1] === '\n') {
     tailStart += 2;
   } else if (existing[tailStart] === '\n') {
     tailStart += 1;

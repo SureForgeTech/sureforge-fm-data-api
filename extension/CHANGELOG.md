@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Web portal setup
+
+- Start the connection wizard from a hosted file in an ADK project, or use a saved connection to that file. Add web portal guidance for coding agents to `AGENTS.md` from the Command Palette. The new web portal guide walks through preparing the FileMaker file, testing and publishing. The ADK steps follow Claris's Developer Preview docs and have yet to be tested with the kit installed.
+
 ### For portals already published
 
 **Regenerate and redeploy to get template 25.**

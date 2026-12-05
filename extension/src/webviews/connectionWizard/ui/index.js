@@ -400,7 +400,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function applyTemplateState(payload) {
     clearTemplateState();
-    showTemplateBanner(Array.isArray(payload && payload.hosts) ? payload.hosts : []);
+    showTemplateBanner(Array.isArray(payload && payload.hosts) ? payload.hosts : [], payload?.sourcePath);
 
     const lockedFields = Array.isArray(payload && payload.lockedFields)
       ? payload.lockedFields
@@ -418,7 +418,7 @@ document.addEventListener('DOMContentLoaded', () => {
     templateLockedFields.clear();
   }
 
-  function showTemplateBanner(hosts) {
+  function showTemplateBanner(hosts, sourcePath) {
     let banner = document.getElementById('profileTemplateBanner');
     if (!banner) {
       banner = document.createElement('div');
@@ -433,11 +433,12 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
     // The workspace file chose this address, not you. Name it so it can be checked.
-    banner.textContent =
-      'Using template from .filemaker/profile-template.json.' +
-      (hosts.length > 0
-        ? ' It points at ' + hosts.join(', ') + '. Check that this is your server before entering a password.'
-        : '');
+    banner.textContent = sourcePath === 'adk.json'
+      ? 'Details read from adk.json. The ADK signs in with a full-access account; for a web portal use an account limited to the Data API.'
+      : 'Using template from .filemaker/profile-template.json.' +
+        (hosts.length > 0
+          ? ' It points at ' + hosts.join(', ') + '. Check that this is your server before entering a password.'
+          : '');
     banner.style.display = '';
   }
 

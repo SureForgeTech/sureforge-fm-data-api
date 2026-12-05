@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import type { ConnectionProfile } from '../../types/fm';
 import { isUnencryptedRemoteUrl } from '../../utils/jsonValidate';
 import { PROFILE_TEMPLATE_RELATIVE_PATH } from '../../services/profileTemplate';
+import { ADK_PROJECT_FILE } from '../../services/adkProject';
 import type { WizardContext } from './context';
 import type { WizardFormData } from './types';
 import { credentialBinding } from '../../utils/credentialBinding';
@@ -80,8 +81,9 @@ async function confirmCredentialTarget(ctx: WizardContext, target: string | unde
   }
 
   if (ctx.templateOrigins.has(origin) && !(await isKnownOrigin(ctx, origin))) {
+    const source = ctx.options.prefill ? ADK_PROJECT_FILE : PROFILE_TEMPLATE_RELATIVE_PATH;
     const answer = await vscode.window.showWarningMessage(
-      `Your credentials would go to ${origin}.\n\nThis address came from the workspace file ${PROFILE_TEMPLATE_RELATIVE_PATH}, not from you. Only continue if you trust this server.`,
+      `Your credentials would go to ${origin}.\n\nThis address came from the workspace file ${source}, not from you. Only continue if you trust this server.`,
       { modal: true },
       'Continue'
     );

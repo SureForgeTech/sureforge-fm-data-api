@@ -4,6 +4,7 @@ import { originOf } from './credentials';
 import type { WizardContext } from './context';
 import { certificateAddress, sendCertificateState } from './certificates';
 import { profileSecretId } from '../../utils/credentialBinding';
+import { ADK_PROJECT_FILE } from '../../services/adkProject';
 
 export async function sendInit(ctx: WizardContext): Promise<void> {
   await ctx.panel.webview.postMessage({
@@ -38,6 +39,23 @@ export async function sendLoadProfile(ctx: WizardContext): Promise<void> {
     return;
   }
   await sendCertificateState(ctx);
+
+  if (ctx.options.prefill) {
+    if (!vscode.workspace.isTrusted) return;
+    const { serverUrl, database, username } = ctx.options.prefill;
+    const origin = originOf(serverUrl);
+    if (origin) ctx.templateOrigins.add(origin);
+    await ctx.panel.webview.postMessage({
+      type: 'loadTemplate',
+      payload: {
+        template: { serverUrl, database, username },
+        sourcePath: ADK_PROJECT_FILE,
+        hosts: [...ctx.templateOrigins],
+        lockedFields: []
+      }
+    });
+    return;
+  }
 
   const result = await loadConnectionProfileTemplate();
   if (result.warning) {

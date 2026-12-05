@@ -2,7 +2,9 @@
 
 [![Marketplace version](https://vsmarketplacebadges.dev/version/SureForgeTech.filemaker-data-api-tools.svg)](https://marketplace.visualstudio.com/items?itemName=SureForgeTech.filemaker-data-api-tools) [![Marketplace installs](https://vsmarketplacebadges.dev/installs/SureForgeTech.filemaker-data-api-tools.svg)](https://marketplace.visualstudio.com/items?itemName=SureForgeTech.filemaker-data-api-tools) [![License: Apache-2.0](https://img.shields.io/github/license/SureForgeTech/sureforge-fm-data-api)](LICENSE)
 
-This repository holds the source of **FileMaker Data API Tools**, a free VS Code extension for FileMaker developers. With it you can:
+Build, test and publish web portals for FileMaker with **FileMaker Data API Tools**, a free VS Code extension. It works alongside Claris's Agentic Development Kit (ADK) through the project folder, based on the Developer Preview docs and still awaiting a test with the kit installed. [The path to a FileMaker web portal](extension/docs/WEB_PORTAL_PATH.md)
+
+With the extension you can:
 
 - build a web form from your FileMaker fields, preview it, and publish it as a small web app with a staff area for reviewing submissions;
 - find, view and edit records, run scripts, export and update in bulk, and track schema changes;
@@ -22,7 +24,7 @@ It works with FileMaker Server through the Data API. FileMaker Cloud sign-in wit
 | --- | --- |
 | Browse the website | [Documentation home](https://sureforgetech.github.io/sureforge-fm-data-api/), [User Guide](https://sureforgetech.github.io/sureforge-fm-data-api/guide/) and [Changelog by version](https://sureforgetech.github.io/sureforge-fm-data-api/changelog/) |
 | Use the extension | [User Guide](extension/docs/USER_GUIDE.md) |
-| Build a web form or portal | [FM Web guide](extension/docs/FM_WEB.md#create-fm-web-app) |
+| Build a web form or portal | [The path to a FileMaker web portal](extension/docs/WEB_PORTAL_PATH.md), [FM Web guide](extension/docs/FM_WEB.md#create-fm-web-app) |
 | Common questions | [FAQ](extension/docs/FAQ.md) |
 | Fix a connection problem | [Troubleshooting](extension/docs/TROUBLESHOOTING.md) |
 | Get help or report a bug | [Support](SUPPORT.md) |

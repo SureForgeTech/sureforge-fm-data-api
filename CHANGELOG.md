@@ -24,7 +24,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
-- None.
+- [FEATURE] Start a FileMaker connection from a hosted ADK project, add web portal guidance to AGENTS.md, and follow the new guide from planning through publishing.
 
 ### [FIX]
 

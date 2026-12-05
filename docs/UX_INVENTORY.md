@@ -9,8 +9,8 @@ Every number below is measured from the manifest and the sources, and each one s
 reproduce it. Four things changed while it was being written, all delivered the same day: the
 starter set grew from two to five in pull request #590 (proposal 4 below), the home learned to name
 every command in #593 (proposal 1), the home gained a filter in #595 (proposal 2), and the palette
-was shortened to the everyday set in #596 (proposal 3). The figures in this revision are the ones
-in force at `5b76cea`. A test
+was shortened to the everyday set in #596 (proposal 3). The command counts include the two commands
+added on 2026-12-05. A test
 (`extension/test/unit/docs/uxInventory.test.ts`) recomputes the sizes and counts this document
 states — the manifest's own sizes, the four rows of the visibility table, the everyday set and the
 three documents it is written down in — and fails when this document and the code disagree.
@@ -36,12 +36,12 @@ asking for, and the ones marked **Done the same day** have been delivered since.
 
 ### Commands and settings
 
-The manifest declares **82 commands** and **55 configuration properties**, in one `FileMaker`
+The manifest declares **84 commands** and **55 configuration properties**, in one `FileMaker`
 command category. To reproduce:
 
 ```console
 $ node -e "const p=require('./extension/package.json').contributes;console.log(p.commands.length)"
-82
+84
 $ node -e "const p=require('./extension/package.json').contributes;console.log(p.configuration.flatMap(s=>Object.keys(s.properties)).length)"
 55
 ```
@@ -62,8 +62,9 @@ The rows differ in one context key each: a saved connection (`filemaker.hasProfi
 power-user setting (`filemaker.powerUserMode`) and a saved schema snapshot
 (`filemaker.hasSchemaSnapshots`). The other keys the manifest uses — `filemaker.enterpriseMode`,
 `filemaker.ai.active`, `filemaker.fmWebProjectInitialized` and `filemaker.fmWebPreviewAvailable` —
-are counted as off in every row, because none of them is part of a first run. To reproduce the
-table, run the test that recomputes it from the manifest:
+are counted as off in every row, because none of them is part of a first run. The rows also assume
+no workspace folder. A trusted folder adds the guidance command, and an ADK project folder adds
+the connection command. To reproduce the table, run the test that recomputes it from the manifest:
 
 ```console
 $ npm test -w extension -- uxInventory
@@ -73,13 +74,13 @@ Every one of them is a flat `FileMaker: …` entry, apart from three that are hi
 on purpose (`Copy Layout Name`, `Copy Field Name` and `Refresh Connections` carry `when: false`).
 **VS Code cannot group the Command Palette**: its `commandPalette` menu is registered without
 submenu support, so a `submenu` on a `commandPalette` entry is refused and dropped. The manifest
-registers the palette as a plain list of 69 entries, each with only a `command` and a `when`, so the
+registers the palette as a plain list of 71 entries, each with only a `command` and a `when`, so the
 levers the extension has are `when` clauses or fewer commands.
 
 ### The home names every command
 
 The FileMaker home is the curated launcher, and its own lead text says "Everything else is under
-Advanced Tools". Its catalogue names **all 82 commands**: the four journeys, the advanced sections
+Advanced Tools". Its catalogue names **all 84 commands**: the four journeys, the advanced sections
 and the tool sections. When this was measured it named 34 of the 82, and 22 of the rest were
 reachable only from the Command Palette. Pull request #593 added the missing entries, each with the
 description the User Guide's command table already gives it, and a test checks that every
@@ -141,7 +142,7 @@ which is the shortest route to a working result.
   resumes), but the recovery is invisible until it happens.
 - The prompt-drafting route and the FileMaker-fields route sit in one list, so a user who wants a
   form for a colleague has to read both options to know which is which.
-- The everyday set itself needs a connection: 17 of its 31 commands are gated on
+- The everyday set itself needs a connection: 17 of its 33 commands are gated on
   `filemaker.hasProfiles` and one more needs a saved schema snapshot, so a fresh install shows 13
   of them in the palette. The other 51
   commands are off the everyday palette: 48 of them sit behind `filemaker.advanced.powerUserMode`
@@ -212,7 +213,7 @@ while this inventory was being written; the fifth is still open.
    User Guide's command table already gives it, and a test now checks that every contributed command
    is named.
 2. **Give the home a filter.** When this was measured the home had no search, so it could not hold
-   every one of the 82 commands.
+   every one of the 84 commands.
    *Acceptance:* a filter box hides non-matching entries; the panel still runs only allowlisted
    commands.
    **Done the same day:** the home gained a **Find a command** box that hides the entries that do not
@@ -225,10 +226,10 @@ while this inventory was being written; the fifth is still open.
    removed, only moved.
    *Acceptance:* a connected user sees the everyday set in the palette; the rest are behind the
    existing power-user setting; every command still runs.
-   **Done the same day:** the palette now shows 31 everyday commands — the 25 from those three
-   documents, plus **Start Here**, which opens the home, plus the five the User Guide's command table
-   already marks as always available or always shown, or as shown with a profile: **Cancel Job**,
-   **Show Jobs**, **Copy Connection Diagnosis for Bug Report**, **Disconnect** and **List Layouts**.
+   **Done the same day:** the palette now shows 33 everyday commands — the 25 from those three
+   documents, plus **Start Here**, which opens the home, plus the seven listed in the User Guide's command table
+   for jobs, connections and agent guidance: **Cancel Job**, **Show Jobs**, **Copy Connection Diagnosis for Bug Report**,
+   **Disconnect**, **List Layouts**, **Connect to the FileMaker File in This ADK Project** and **Add Web Portal Guidance for AI Agents**.
    The other 48 sit behind `filemaker.advanced.powerUserMode`, and three more stay out of the palette
    on purpose because they only work on a sidebar item. A test derives the everyday set from the
    same three documents and checks the rule, so the set cannot drift away from the documents it comes

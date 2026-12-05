@@ -66,13 +66,15 @@ export class ConnectionWizardPanel {
     options: ConnectionWizardOptions = {}
   ): void {
     const current = ConnectionWizardPanel.currentPanel;
-    if (current) {
+    if (current && !options.prefill && !current.options.prefill) {
       current.editingProfile = editingProfile;
       current.options.afterSave = options.afterSave;
       current.panel.reveal(vscode.ViewColumn.One);
       current.dispatch(() => sendLoadProfile(current.host), 'loadProfile');
       return;
     }
+    // Starting or leaving an ADK add flow must discard the previous form and its credentials.
+    current?.panel.dispose();
 
     const panel = vscode.window.createWebviewPanel(
       'filemakerConnectionWizard',

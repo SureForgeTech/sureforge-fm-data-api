@@ -4,6 +4,8 @@ Plan prepared November 2, 2026. Proposed delivery sequence; dates and effort est
 
 ## Vision
 
+2026-12-05. Our goal is to give FileMaker developers the best path to build, test and run web portals over the Data API. Claris's ADK covers agent-driven work inside FileMaker. This project complements it through the project folder, reading `adk.json` and adding optional portal guidance to `AGENTS.md`. This follows Claris's Developer Preview documentation. The extension team has yet to try it with the kit installed.
+
 Help FileMaker developers extend their existing solutions with intake portals, business websites, simple commerce and reliable integrations. VS Code is an additional workspace for developing the web experience, testing its API contracts and delivering its automation. FileMaker remains the home of the existing solution, data and business processes.
 
 Suggested product introduction:

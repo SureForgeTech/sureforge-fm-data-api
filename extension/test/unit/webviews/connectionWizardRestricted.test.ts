@@ -6,16 +6,18 @@ import * as vscode from 'vscode';
 
 import { SecretStore } from '../../../src/services/secretStore';
 import { ConnectionWizardPanel } from '../../../src/webviews/connectionWizard';
+import type { ConnectionWizardPrefill } from '../../../src/webviews/connectionWizard/types';
 import { JSDOM, loadPage } from '../../helpers/jsdomPage';
 import { InMemorySecretStorage } from '../mocks';
 
 const uiSource = readFileSync(path.resolve(__dirname, '../../../src/webviews/connectionWizard/ui/index.js'), 'utf8');
 
-function open(trusted: boolean) {
+function open(trusted: boolean, prefill?: ConnectionWizardPrefill) {
   (vscode.workspace as unknown as { isTrusted: boolean }).isTrusted = trusted;
   let onMessage: ((message: unknown) => void) | undefined;
   let onGrant: (() => void) | undefined;
   const posted: Array<Record<string, unknown>> = [];
+  const dispose = vi.fn();
   vi.mocked(vscode.workspace.onDidGrantWorkspaceTrust).mockImplementation(((cb: () => void) => ((onGrant = cb), { dispose: vi.fn() })) as never);
   vi.mocked(vscode.window.createWebviewPanel).mockReturnValue({
     webview: {
@@ -25,18 +27,21 @@ function open(trusted: boolean) {
     },
     onDidDispose: vi.fn(() => ({ dispose: vi.fn() })),
     reveal: vi.fn(),
-    dispose: vi.fn()
+    dispose
   } as never);
   (ConnectionWizardPanel as unknown as { currentPanel: unknown }).currentPanel = undefined;
-  ConnectionWizardPanel.createOrShow(
+  const show = (nextPrefill?: ConnectionWizardPrefill) => ConnectionWizardPanel.createOrShow(
     { extensionUri: { fsPath: '/ext' }, extension: { id: 'x.y' } } as never,
     { upsertProfile: vi.fn(), listProfiles: vi.fn(async () => []) } as never,
     new SecretStore(new InMemorySecretStorage() as never),
     {} as never,
-    { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() } as never
+    { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() } as never,
+    undefined,
+    { prefill: nextPrefill }
   );
+  show(prefill);
   const html = (vi.mocked(vscode.window.createWebviewPanel).mock.results.at(-1)?.value as { webview: { html: string } }).webview.html;
-  return { html, posted, send: (m: unknown) => onMessage?.(m), grant: () => onGrant?.() };
+  return { html, posted, show, dispose, send: (m: unknown) => onMessage?.(m), grant: () => onGrant?.() };
 }
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 5));
@@ -88,6 +93,36 @@ describe('connection wizard in Restricted Mode', () => {
     expect(posted.filter((m) => m.type === 'init').at(-1)?.restricted).toBe(false);
   });
 
+  it('sends editable ADK details through the template path only in a trusted Add wizard', async () => {
+    const prefill = { serverUrl: 'https://fm.example.test', database: ' Contacts ', username: 'reader' };
+    const trusted = open(true, prefill);
+    trusted.send({ type: 'ready' });
+    await vi.waitFor(() => expect(trusted.posted).toContainEqual({
+      type: 'loadTemplate', payload: {
+        template: prefill, sourcePath: 'adk.json', hosts: ['https://fm.example.test'], lockedFields: []
+      }
+    }));
+    expect(trusted.posted.map((message) => message.type)).toEqual(['init', 'certificateState', 'loadTemplate']);
+    trusted.send({ type: 'testConnection', payload: {
+      name: 'Portal', authMode: 'direct', ...prefill, apiBasePath: '/fmi/data', apiVersionPath: 'vLatest', password: 'test-value'
+    } });
+    await vi.waitFor(() => expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+      expect.stringContaining('workspace file adk.json'), { modal: true }, 'Continue'
+    ));
+
+    const restricted = open(false, prefill);
+    restricted.send({ type: 'ready' });
+    await vi.waitFor(() => expect(restricted.posted.map((message) => message.type)).toEqual(['init', 'certificateState']));
+  });
+
+  it('opens a fresh form when entering or leaving the ADK flow', () => {
+    const wizard = open(true);
+    wizard.show({ serverUrl: 'https://fm.example.test', database: 'Contacts' });
+    wizard.show();
+    expect(wizard.dispose).toHaveBeenCalledTimes(2);
+    expect(vscode.window.createWebviewPanel).toHaveBeenCalledTimes(3);
+  });
+
   describe.skipIf(!JSDOM)('the page', () => {
     const notice = (restricted: boolean | undefined) => {
       const { html } = open(!restricted);
@@ -95,6 +130,21 @@ describe('connection wizard in Restricted Mode', () => {
       page.send({ type: 'init', testPolicy: 'warn', restricted });
       return page;
     };
+
+    it('shows the ADK account guidance and keeps the prefilled fields editable', () => {
+      const page = notice(false);
+      const template = { serverUrl: 'https://fm.example.test', database: ' Contacts ', username: 'reader' };
+      page.send({ type: 'loadTemplate', payload: { template, sourcePath: 'adk.json', lockedFields: [] } });
+      for (const [id, value] of Object.entries({ ...template, password: '' })) {
+        const field = page.document.getElementById(id);
+        expect(field?.value).toBe(value);
+        expect(field?.getAttribute('readonly')).toBeNull();
+      }
+      expect(page.document.getElementById('profileTemplateBanner')?.textContent).toBe(
+        'Details read from adk.json. The ADK signs in with a full-access account; for a web portal use an account limited to the Data API.'
+      );
+      expect(page.posted.map((message) => message.type)).not.toContain('testConnection');
+    });
 
     it('shows the notice at the top, says what is limited, and offers Manage Workspace Trust', () => {
       const page = notice(true);

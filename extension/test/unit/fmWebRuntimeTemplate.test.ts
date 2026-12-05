@@ -20,6 +20,8 @@ vi.mock('fs/promises', async (importOriginal) => {
 import { standardFieldSize } from '@fmweb/shared/dist/field-standards';
 import { createBlankLayout } from '../../src/fmweb/layoutSchema';
 import { FmBridgeServer } from '../../src/services/fmBridgeServer';
+import { FmWebIntakeService } from '../../src/services/fmWebIntakeService';
+import { FmWebProjectService } from '../../src/services/fmWebProjectService';
 import {
   FmWebRuntimeGenerator,
   MANAGED_TEMPLATE_FILES,
@@ -166,6 +168,41 @@ describe('FM Web runtime template', () => {
       await expect(gen.removePreviewFiles([name])).rejects.toThrow('Cannot remove lockfiles or environment files');
     }
     await expect(gen.removePreviewFiles(['custom/.env.local'])).rejects.toThrow('Cannot remove lockfiles or environment files');
+  });
+
+  it('regenerates and exports inside .fmweb while leaving the ADK project byte-identical', async () => {
+    const files = new Map([
+      ['adk.json', Buffer.from('{"version":1,"files":{},"apps":{}}\r\n')],
+      ['AGENTS.md', Buffer.from('# ADK project\nKeep these rules.\n')],
+      ['webviewer-apps/sample/src/app.tsx', Buffer.from('export const title = "Keep this app";\n')],
+      ['vendor/@adk/fmdapi/asset', Buffer.from([0, 255, 14])]
+    ]);
+    for (const [file, bytes] of files) {
+      const target = path.join(dir, file);
+      await mkdir(path.dirname(target), { recursive: true });
+      await writeFile(target, bytes);
+    }
+    const project = new FmWebProjectService(
+      { setActiveProfileId: vi.fn() },
+      { listLayouts: vi.fn(), getLayoutMetadata: vi.fn(), listScripts: vi.fn() },
+      { getLayoutSchema: vi.fn() }, logger
+    );
+    vi.spyOn(project, 'getWorkspaceRoot').mockReturnValue(dir);
+    vi.spyOn(project, 'isWorkspaceTrusted').mockReturnValue(true);
+    const gen = new FmWebRuntimeGenerator({ extensionUri: { fsPath: extensionDir } } as never, project, logger);
+    const intakes = new FmWebIntakeService(project);
+    await intakes.ensureEventStarter();
+    await gen.generateRuntimeAppTemplate();
+    const unexpected = path.join(gen.getGeneratedRuntimeRoot(), 'unexpected');
+    await mkdir(unexpected);
+    await writeFile(path.join(unexpected, 'old.js'), 'remove this file');
+    const changes = await gen.inspectPreviewFiles({ forRegeneration: true });
+    expect(changes).toEqual(['unexpected']);
+    await gen.removePreviewFiles(changes);
+    await gen.generateRuntimeAppTemplate();
+    expect(await intakes.exportSnapshot(await intakes.previewFiles('export'))).toEqual([]);
+    expect(await readdir(path.join(dir, '.fmweb', 'generated', 'intakes'))).toEqual(['event-registration.intake.json']);
+    for (const [file, bytes] of files) expect(await readFile(path.join(dir, file))).toEqual(bytes);
   });
 
   it('compares known file sizes before reading content, but still detects equal-size edits', async () => {

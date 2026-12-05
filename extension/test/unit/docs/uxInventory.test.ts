@@ -35,16 +35,18 @@ const CONTEXT_KEYS = [
   'filemaker.enterpriseMode',
   'filemaker.ai.active',
   'filemaker.fmWebProjectInitialized',
-  'filemaker.fmWebPreviewAvailable'
+  'filemaker.fmWebPreviewAvailable',
+  'filemaker.hasAdkProject',
+  'isWorkspaceTrusted',
+  'workspaceFolderCount != 0'
 ];
 
 /**
  * The terms of a `when` clause: the context keys it asks for, joined by `&&`. VS Code's grammar
- * allows more than that, and this model evaluates only this much.
+ * allows more than that. This model also recognizes the workspace folder count check.
  */
 function whenTerms(when: string): string[] {
   expect(when, 'a when clause uses ||, which this model does not evaluate').not.toContain('||');
-  expect(when, 'a when clause uses an operator, which this model does not evaluate').not.toMatch(/[!<>=]/);
   const terms = when.split('&&').map((term) => term.trim());
   for (const term of terms) {
     expect(CONTEXT_KEYS.includes(term), `a when clause uses an unknown context key: ${term}`).toBe(true);
@@ -53,11 +55,14 @@ function whenTerms(when: string): string[] {
 }
 
 /** How many commands the palette shows with the given context. */
-function visibleCount(profile: boolean, power: boolean, snapshots: boolean): number {
+function visibleCount(profile: boolean, power: boolean, snapshots: boolean, trustedFolder = false, adk = false): number {
   const context: Record<string, boolean> = {
     'filemaker.hasProfiles': profile,
     'filemaker.powerUserMode': power,
     'filemaker.hasSchemaSnapshots': snapshots,
+    'filemaker.hasAdkProject': adk,
+    'isWorkspaceTrusted': trustedFolder,
+    'workspaceFolderCount != 0': trustedFolder || adk,
     // Off in every counted state: an enterprise server, the AI tools, an initialised FM Web
     // project and its preview.
     'filemaker.enterpriseMode': false,
@@ -194,6 +199,13 @@ describe('the UX inventory', () => {
     expect(stated('One connection')).toBe(visibleCount(true, false, false));
     expect(stated('One connection and `filemaker.advanced.powerUserMode`')).toBe(visibleCount(true, true, false));
     expect(stated('One connection, power-user mode and saved schema snapshots')).toBe(visibleCount(true, true, true));
+  });
+
+  it('counts guidance in a trusted folder and the connection command when an ADK project is present', () => {
+    const baseline = visibleCount(false, false, false);
+    expect(visibleCount(false, false, false, true)).toBe(baseline + 1);
+    expect(visibleCount(false, false, false, false, true)).toBe(baseline + 1);
+    expect(visibleCount(false, false, false, true, true)).toBe(baseline + 2);
   });
 
   it('states the everyday commands the palette shows without the power-user setting', () => {
@@ -399,7 +411,7 @@ describe('the UX inventory', () => {
     const byCommand = new Map(manifest.contributes.commands.map((entry) => [entry.command, entry.title]));
     // The proposal names them in one sentence; check that sentence, not the whole document.
     const sentence = statedMatch(
-      /plus the ([A-Za-z]+) the User Guide's command table\s+already marks[\s\S]*?\.\n/,
+      /plus the ([A-Za-z]+) listed in the User Guide's command table[\s\S]*?\.\n/,
       'the sentence that names the everyday commands the three documents do not cover'
     );
     expect(numberIn(sentence[1]!)).toBe(extra.length);
