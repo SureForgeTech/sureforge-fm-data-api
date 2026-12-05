@@ -63,7 +63,8 @@ describe('batch update safety', () => {
   });
   it.each([
     ['number', '10.50', '10.5'], ['number', '1e2', 100], ['number', 10.5, '10.500'],
-    ['number', '1,000', '1000'], ['number', '10.5 \t', 10.5], ['text', 'a\r\nb\rc', 'a\nb\nc']
+    ['number', '1,000', '1000'], ['number', '10.5 \t', 10.5],
+    ['number', '9007199254740992', 9007199254740992], ['text', 'a\r\nb\rc', 'a\nb\nc']
   ])('confirms a lost reply after FileMaker normalizes a %s field from %j to %j', async (resultType, sent, stored) => {
     const { service, editRecord, getRecord, getLayoutMetadata } = setup();
     getLayoutMetadata.mockResolvedValue({ fieldMetaData: [{ ...fields[0], result: resultType }] });
@@ -78,7 +79,8 @@ describe('batch update safety', () => {
   it.each([
     ['text', '007', '7'], ['text', '02134', '2134'], ['text', 'Ada  \t', 'Ada'],
     ['text', 'Ada\n', 'Ada'], ['text', 'Ada\u00a0', 'Ada'], ['text', ' Ada', 'Ada'],
-    ['number', '9007199254740993', '9007199254740992'], ['number', '1,00', '100'],
+    ['number', '9007199254740993', '9007199254740992'],
+    ['number', '9007199254740993', 9007199254740992], ['number', '1,00', '100'],
     ['number', '9,007,199,254,740,993', '9007199254740992'],
     ['text', '', 0], ['text', null, ''], ['text', 'a\nb', 'ab'],
     ['date', '01/02/2026', '02/01/2026'], ['timestamp', '007', '7'],

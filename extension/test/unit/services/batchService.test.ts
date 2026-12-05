@@ -3,10 +3,14 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import axios from 'axios';
 
 import { BatchService, inferExportFormat, parseBatchUpdateInput } from '../../../src/services/batchService';
 import { FMClientError } from '../../../src/services/errors';
-import type { FMClient } from '../../../src/services/fmClient';
+import { FMClient } from '../../../src/services/fmClient';
+import { JobRunner } from '../../../src/services/jobRunner';
+import { SecretStore } from '../../../src/services/secretStore';
+import { InMemorySecretStorage } from '../mocks';
 import type {
   BatchUpdateEntry,
   ConnectionProfile,
@@ -59,6 +63,21 @@ it.each(['a\0b', 'A\0B\0C'])('flags NUL rows in a batch dry run without writing:
   expect(editRecord).not.toHaveBeenCalled();
 });
 
+it.each([true, false])('reports invalid CSV and JSON record IDs as row failures (dry run %s)', async (dryRun) => {
+  const editRecord = vi.fn().mockResolvedValue({});
+  const service = new BatchService(createFmClient({ editRecord }));
+  const entries = [
+    ...parseBatchUpdateInput('recordId,Name\n .. ,A\n1/2,B\n6,C', 'csv'),
+    ...parseBatchUpdateInput('[{"recordId":"1?2","fieldData":{"Name":"D"}},{"recordId":"1#2","fieldData":{"Name":"E"}}]', 'json')
+  ];
+  const result = await service.batchUpdate(profile(), 'Contacts', entries, { dryRun });
+  expect(result.failureCount).toBe(4);
+  expect(result.failures.map((failure) => failure.recordId).sort()).toEqual(['..', '1#2', '1/2', '1?2']);
+  expect(result.failures.every((failure) => failure.reason.includes('Copy the record ID from FileMaker'))).toBe(true);
+  expect(editRecord).toHaveBeenCalledTimes(dryRun ? 0 : 1);
+  if (!dryRun) expect(editRecord).toHaveBeenCalledWith(expect.anything(), 'Contacts', '6', { Name: 'C' });
+});
+
 it.each(['csv', 'json'].flatMap((format) => ['A\0B', 'A\0B\0C'].map((value) => ({ format, value }))))('refuses a whole NUL $format import row without retry and continues with other rows: $value', async ({ format, value }) => {
   const editRecord = vi.fn().mockResolvedValue({});
   const service = new BatchService(createFmClient({ editRecord } as never));
@@ -83,6 +102,53 @@ describe('BatchService.batchExportFind', () => {
 
   afterEach(async () => {
     await rm(dir, { recursive: true, force: true });
+  });
+
+  it.each(['page', 'probe'])('aborts an in-flight export %s when the job is cancelled', async (stage) => {
+    let signal: AbortSignal | undefined;
+    const findRecords = vi.fn(async (_profile, _layout, _body, control?: { signal: AbortSignal }) => {
+      signal = control?.signal;
+      return new Promise<FindRecordsResult>((_resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(new Error('Cancelled')), { once: true });
+      });
+    });
+    if (stage === 'probe') findRecords.mockResolvedValueOnce(findResult([record('1', { Name: 'A' })]));
+    const service = new BatchService(createFmClient({ findRecords }));
+    const runner = new JobRunner({ get: (_key: string, fallback: unknown) => fallback, update: vi.fn() } as never);
+    const outputPath = join(dir, 'cancelled.jsonl');
+    const job = runner.startJob('Export', (context) => service.batchExportFind(profile(), 'Contacts', { query: [{}] }, {
+      outputPath, format: 'jsonl', maxRecords: 1
+    }, context));
+
+    await vi.waitFor(() => expect(signal).toBeInstanceOf(AbortSignal));
+    job.cancel();
+    expect(signal?.aborted).toBe(true);
+    await vi.waitFor(() => expect(job.getState()).toMatchObject({ status: 'cancelled', result: { cancelled: true, exportedRecords: 0, truncated: false } }));
+    await expect(readFile(outputPath)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('round-trips high-precision FileMaker numbers through CSV as exact text', async () => {
+    const integer = '12345678901234567890';
+    const decimal = '0.12345678901234567890123';
+    const fields = [' Exact integer ', ' Exact decimal ', 'Small'];
+    const adapter = vi.fn(async (config) => {
+      const response = config.url.endsWith('/_find')
+        ? `{"data":[{"recordId":"1","fieldData":{" Exact integer ":${integer}," Exact decimal ":${decimal},"Small":0.25}}]}`
+        : JSON.stringify({ fieldMetaData: fields.map((name) => ({ name, result: 'number' })) });
+      return { status: 200, statusText: 'OK', headers: {}, config, data: `{"response":${response},"messages":[{"code":"0"}]}` };
+    });
+    const secrets = new SecretStore(new InMemorySecretStorage() as never);
+    await secrets.setSessionToken(profile().id, 'test-token');
+    const client = new FMClient(secrets, { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }, 3000, axios.create({ adapter }));
+    const editRecord = vi.spyOn(client, 'editRecord').mockResolvedValue({ recordId: '1', messages: [], response: {} });
+    const service = new BatchService(client);
+    const outputPath = join(dir, 'precise.csv');
+
+    await service.batchExportFind(profile(), 'Contacts', { query: [{ Small: '*' }] }, { outputPath, format: 'csv', maxRecords: 100 });
+    const csv = await readFile(outputPath, 'utf8');
+    expect(csv).toContain(`${integer},${decimal},0.25`);
+    await service.batchUpdate(profile(), 'Contacts', parseBatchUpdateInput(csv, 'csv'), { dryRun: false });
+    expect(editRecord).toHaveBeenCalledWith(expect.anything(), 'Contacts', '1', { ' Exact integer ': integer, ' Exact decimal ': decimal, Small: 0.25 });
   });
 
   it('streams CSV to disk and reports exportedRecords on happy path', async () => {

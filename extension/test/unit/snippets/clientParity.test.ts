@@ -83,18 +83,20 @@ describe('a copied request is the request FMClient sends', () => {
 
   for (const name of names) {
     it(`address, method and body for ${JSON.stringify(name).slice(0, 40)}`, async () => {
+      // Layout and field names can contain delimiters that are refused in record IDs.
+      const recordId = /[/#?]/.test(name) ? '42' : name;
       const operations: SnippetOperation[] = [
         { kind: 'find', layout: name, request: { query: [{ [name]: name }], limit: 5, offset: 2 } },
-        { kind: 'getRecord', layout: name, recordId: name },
+        { kind: 'getRecord', layout: name, recordId },
         { kind: 'createRecord', layout: name, fieldData: { [name]: name } },
-        { kind: 'editRecord', layout: name, recordId: name, fieldData: { [name]: name } },
-        { kind: 'deleteRecord', layout: name, recordId: name },
+        { kind: 'editRecord', layout: name, recordId, fieldData: { [name]: name } },
+        { kind: 'deleteRecord', layout: name, recordId },
         { kind: 'layoutMetadata', layout: name },
-        { kind: 'uploadContainer', layout: name, recordId: name, fieldName: name, fieldRepetition: 3 }
+        { kind: 'uploadContainer', layout: name, recordId, fieldName: name, fieldRepetition: 3 }
       ];
       for (const operation of operations) {
-        // The client trims names before an upload; the copied request sends what it was given.
-        if (operation.kind === 'uploadContainer' && name !== name.trim()) {
+        // Upload trims the record ID. The copied request sends it as given.
+        if (operation.kind === 'uploadContainer' && recordId !== recordId.trim()) {
           continue;
         }
         // Writes containing NUL are refused by the shared client; read requests still

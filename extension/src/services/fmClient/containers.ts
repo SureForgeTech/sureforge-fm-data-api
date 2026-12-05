@@ -1,9 +1,10 @@
 import { randomUUID } from 'crypto';
 import type { ConnectionProfile, ContainerUploadFile, EditRecordResult } from '../../types/fm';
 import { isProxyProfile } from '../../types/fm';
-import { FMClientError } from '../errors';
-import { assertUsableUrlName } from '../../utils/urlSegment';
-import type { ClientRequestControl, FMClientContainerUploadOptions } from './types';
+import { FMClientError, toFMClientError } from '../errors';
+import { normalizeError } from '../../utils/normalizeError';
+import { assertUsableRecordId, assertUsableUrlName } from '../../utils/urlSegment';
+import type { ClientRequestControl, FMClientContainerUploadOptions, RequestTrace } from './types';
 import {
   DEFAULT_MAX_RESPONSE_BYTES,
   effectiveTimeout,
@@ -30,6 +31,7 @@ export async function uploadContainer(
   const normalizedFieldName = fieldName;
   assertUsableUrlName(normalizedLayout, 'layout');
   assertUsableUrlName(normalizedFieldName, 'field');
+  assertUsableRecordId(normalizedRecordId);
   const normalizedFileName = file.fileName.trim();
   const content = normalizeUploadContent(file.content);
 
@@ -255,6 +257,7 @@ export async function downloadContainer(
   client: ClientContext,
   profile: ConnectionProfile,
   containerUrl: string,
+  trace: RequestTrace,
   control?: ClientRequestControl,
   options?: { maxBytes?: number }
 ): Promise<ContainerDownload> {
@@ -265,13 +268,13 @@ export async function downloadContainer(
     );
   }
   const target = resolveContainerDownloadUrl(profile.serverUrl, containerUrl);
-  const token = await client.ensureSessionToken(profile, control);
   const maxBytes = options?.maxBytes ?? DEFAULT_MAX_RESPONSE_BYTES;
   const deadline = effectiveTimeout(control?.timeoutMs, client.timeoutMs);
   // A download may run for minutes: note the deadline so a retired TLS agent keeps its socket,
   // and let a transfer renew the deadline only when the caller did not name one of its own.
   noteRequestTimeout(deadline);
   try {
+    const token = await client.ensureSessionToken(profile, control);
     const response = await withRequestLimits(
       deadline,
       control?.signal,
@@ -316,6 +319,20 @@ export async function downloadContainer(
         { code: 'CONTAINER_LINK_EXPIRED', details: { status } }
       );
     }
-    throw error;
+    const fallbackMessage = 'Could not download the container file';
+    const failure = normalizeError(error, {
+      fallbackMessage,
+      operation: trace.operation,
+      requestId: trace.requestId,
+      endpoint: trace.endpoint,
+      timeoutOverride: hasOwnDeadline(control?.timeoutMs)
+    });
+    // A streaming URL can hold credentials in its path, and a server can echo it in its answer.
+    throw client.explainPinnedFailure(profile, toFMClientError({
+      ...failure,
+      message: /\/Streaming_SSL\//i.test(failure.message) ? `${fallbackMessage}. Try again or re-read the record for a current link.` : failure.message,
+      details: undefined,
+      safeHeaders: undefined
+    }));
   }
 }

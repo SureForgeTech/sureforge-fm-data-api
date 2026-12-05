@@ -85,12 +85,37 @@ describe('connection wizard extraction characterization', () => {
     h.events.length = 0;
     await h.fire({ type: 'save', payload: { ...form, serverUrl: 'https://other.example.com' } });
     expect(h.events).toEqual([
-      'certificateState', 'certificateNotice', 'clearProfileSecretsForRetarget', 'upsert',
+      'certificateState', 'certificateNotice', 'deleteSession', 'clearProfileSecretsForRetarget', 'upsert',
       'clearAuthPause', 'invalidateProfileCache', 'setPassword', 'saveSuccess'
     ]);
     expect(h.upsert).toHaveBeenCalledWith(expect.not.objectContaining({ pinnedCertSha256: expect.anything() }));
+    expect(h.client.deleteSession).toHaveBeenCalledWith(expect.objectContaining({ serverUrl: profile.serverUrl }), { signal: expect.any(AbortSignal) });
     const retargeted = h.upsert.mock.calls[0]?.[0] as ConnectionProfile;
     expect(h.secrets.setPassword).toHaveBeenCalledWith(profileSecretId(retargeted), ' typed password ', credentialBinding(retargeted));
+  });
+
+  it('saves a retargeted profile even when logout fails', async () => {
+    const h = setup(profile);
+    h.client.deleteSession.mockRejectedValueOnce(new Error('The old server is unavailable.'));
+    await h.fire({ type: 'save', payload: { ...form, database: 'New Database' } });
+    expect(h.client.deleteSession).toHaveBeenCalledWith(profile, { signal: expect.any(AbortSignal) });
+    expect(h.posted).toContainEqual(expect.objectContaining({ type: 'saveSuccess' }));
+  });
+
+  it('continues retargeting after the old logout reaches its deadline', async () => {
+    const h = setup(profile);
+    const controller = new AbortController();
+    const deadline = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(controller.signal);
+    try {
+      h.client.deleteSession.mockImplementationOnce(() => new Promise(() => {}));
+      await h.fire({ type: 'save', payload: { ...form, database: 'New Database' } });
+      expect(h.client.deleteSession).toHaveBeenCalled();
+      expect(h.upsert).not.toHaveBeenCalled();
+      controller.abort();
+      await vi.waitFor(() => expect(h.posted).toContainEqual(expect.objectContaining({ type: 'saveSuccess' })));
+    } finally {
+      deadline.mockRestore();
+    }
   });
 
   it('keeps the Test Connection ladder, replies and throwaway cleanup in order', async () => {

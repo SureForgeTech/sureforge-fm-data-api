@@ -2,7 +2,7 @@ import type { ConnectionProfile, EditRecordResult } from '../../types/fm';
 import { isProxyProfile } from '../../types/fm';
 import { FMClientError } from '../errors';
 import { assertNoNulText } from '../../utils/nulText';
-import { assertUsableUrlName } from '../../utils/urlSegment';
+import { assertUsableRecordId, assertUsableUrlName } from '../../utils/urlSegment';
 import type { ClientRequestControl, CreateRecordOptions, EditRecordOptions } from './types';
 import type { ClientContext } from './context';
 import { scriptErrorsOf } from './response';
@@ -26,6 +26,7 @@ export async function editRecord(
     },
     async (trace) => {
       assertUsableUrlName(layout, 'layout');
+      assertUsableRecordId(recordId);
       assertNoNulText(fieldDataPartial);
       if (isProxyProfile(profile)) {
         return client.proxyClient.editRecord(
@@ -186,6 +187,7 @@ export async function deleteRecord(
     },
     async (trace) => {
       assertUsableUrlName(layout, 'layout');
+      assertUsableRecordId(recordId);
       if (isProxyProfile(profile)) {
         return client.proxyClient.deleteRecord(profile, layout, recordId, control?.signal);
       }

@@ -744,7 +744,7 @@ function buildFieldEditor(keys) {
     const note = readOnlyNote(key);
     const change = (value) => {
       if (state.busy || readOnlyNote(key)) return;
-      state.draftFieldData[key] = parseEditableValue(value, key);
+      state.draftFieldData[key] = parseEditableValue(value, key, state.originalFieldData[key]);
       debouncedMarkDirtyState();
     };
     const input = typeof FieldStandards !== 'undefined'
@@ -856,9 +856,10 @@ function toEditableValue(value) {
   return JSON.stringify(value);
 }
 
-function parseEditableValue(value, name) {
+function parseEditableValue(value, name, original) {
   const metadata = metadataForField(state.presentationFields, name);
   if (normalizedType(metadata.result || metadata.type) !== 'number') return value;
+  if ((typeof original === 'number' || typeof original === 'string') && String(original) === value) return original;
   // Keep this decimal check in step with utils/numericText.ts (covered by parity tests).
   const match = /^[-+]?(\d+(?:\.\d*)?|\.\d+)(?:[eE]([-+]?\d+))?$/.exec(value);
   if (!match) return value;
@@ -868,6 +869,8 @@ function parseEditableValue(value, name) {
   const digits = mantissa.replace('.', '').replace(/^0+/, '');
   if (!digits) return number;
   if (number === 0) return value;
+  const [roundTripMantissa, roundTripExponent = '0'] = String(Math.abs(number)).split('e');
+  if (decimalIdentity(mantissa, Number(match[2] || 0)) !== decimalIdentity(roundTripMantissa, Number(roundTripExponent))) return value;
   const places = digits.length + Number(match[2] || 0) - (mantissa.split('.')[1]?.length || 0);
   if (places < 16) return number;
   if (places > 16) return value;
@@ -875,6 +878,15 @@ function parseEditableValue(value, name) {
   if (integer < '9007199254740991') return number;
   if (integer === '9007199254740991' && /^0*$/.test(digits.slice(places))) return number;
   return value;
+}
+
+function decimalIdentity(mantissa, exponent) {
+  const fractionLength = mantissa.split('.')[1]?.length || 0;
+  const digits = mantissa.replace('.', '').replace(/^0+/, '');
+  let end = digits.length;
+  while (digits.charCodeAt(end - 1) === 48) end--;
+  const significant = digits.slice(0, end);
+  return `${significant}:${exponent - fractionLength + digits.length - significant.length}`;
 }
 
 function clone(value) {

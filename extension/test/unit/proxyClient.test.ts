@@ -171,9 +171,7 @@ describe('ProxyClient', () => {
         .reply(200, { ok: true, data: {} });
 
       const client = createClient();
-      await expect(client.getRecord(createProfile(), 'Contacts', '999')).rejects.toThrow(
-        'Proxy response did not include a record object.'
-      );
+      await expect(client.getRecord(createProfile(), 'Contacts', '999')).rejects.toMatchObject({ code: 'NOT_DATA_API_RESPONSE' });
       scope.done();
     });
   });
@@ -199,6 +197,17 @@ describe('ProxyClient', () => {
 
       expect(result.data).toHaveLength(1);
       expect(result.data[0]?.fieldData).toEqual({ Name: 'Bob' });
+      scope.done();
+    });
+
+    it('returns an empty list when the find result omits data', async () => {
+      const findResult = { dataInfo: { foundCount: 0 } };
+      const scope = nock(PROXY_URL)
+        .post(PROXY_PATH, (body: Record<string, unknown>) => body.action === 'findRecords')
+        .reply(200, { ok: true, data: { result: findResult } });
+
+      await expect(createClient().findRecords(createProfile(), 'Contacts', { query: [{ Name: 'Bob' }] }))
+        .resolves.toEqual({ ...findResult, data: [] });
       scope.done();
     });
   });
@@ -233,7 +242,7 @@ describe('ProxyClient', () => {
       const client = createClient();
       await expect(
         client.editRecord(createProfile(), 'Contacts', '42', { Name: 'X' })
-      ).rejects.toThrow('Proxy response did not include an editRecord result payload.');
+      ).rejects.toMatchObject({ code: 'NOT_DATA_API_RESPONSE' });
       scope.done();
     });
   });
@@ -255,6 +264,17 @@ describe('ProxyClient', () => {
       });
 
       expect(result.response).toEqual({ scriptResult: 'done' });
+      scope.done();
+    });
+
+    it('returns the script response when the result omits messages', async () => {
+      const scriptResult = { response: { scriptError: '0', scriptResult: 'done' } };
+      const scope = nock(PROXY_URL)
+        .post(PROXY_PATH, (body: Record<string, unknown>) => body.action === 'runScript')
+        .reply(200, { ok: true, data: { result: scriptResult } });
+
+      await expect(createClient().runScript(createProfile(), { layout: 'Contacts', scriptName: 'MyScript' }))
+        .resolves.toEqual({ ...scriptResult, messages: [] });
       scope.done();
     });
   });
@@ -284,6 +304,16 @@ describe('ProxyClient', () => {
       const result = await client.createRecord(createProfile(), 'Contacts', { Name: 'New' });
 
       expect(result.recordId).toBe('99');
+      scope.done();
+    });
+
+    it('still requires a record ID from the create result', async () => {
+      const scope = nock(PROXY_URL)
+        .post(PROXY_PATH, (body: Record<string, unknown>) => body.action === 'createRecord')
+        .reply(200, { ok: true, data: { result: { response: {} } } });
+
+      await expect(createClient().createRecord(createProfile(), 'Contacts', { Name: 'New' }))
+        .rejects.toMatchObject({ code: 'NOT_DATA_API_RESPONSE' });
       scope.done();
     });
   });
@@ -341,6 +371,55 @@ describe('ProxyClient', () => {
       scope.done();
     });
   });
+
+  it.each(['editRecord', 'deleteRecord', 'uploadContainer'] as const)('uses the requested ID when %s omits it', async (action) => {
+    const writeResult = {
+      messages: [{ code: '0', message: 'OK' }],
+      response: action === 'editRecord' ? { modId: '2' } : {}
+    };
+    const scope = nock(PROXY_URL)
+      .post(PROXY_PATH, (body: Record<string, unknown>) => body.action === action)
+      .reply(200, { ok: true, data: { result: writeResult } });
+    const client = createClient();
+    const profile = createProfile();
+    const actions = {
+      editRecord: () => client.editRecord(profile, 'Contacts', '42', { Name: 'Updated' }),
+      deleteRecord: () => client.deleteRecord(profile, 'Contacts', '42'),
+      uploadContainer: () => client.uploadContainer(profile, 'Contacts', '42', 'Attachment', {
+        fileName: 'report.pdf', content: Buffer.from('pdf-bytes')
+      })
+    };
+
+    await expect(actions[action]()).resolves.toEqual({ ...writeResult, recordId: '42' });
+    scope.done();
+  });
+});
+
+it('validates record, find, script and write payloads from the proxy', async () => {
+  const http = new FakeAxios();
+  const client = new ProxyClient(createSecretStore(), createLogger(), 5000, http as never);
+  const profile = createProfile();
+  http.post.mockResolvedValueOnce({ status: 200, data: { ok: true, data: { record: { recordId: '1', fieldData: [] } } } });
+  await expect(client.getRecord(profile, 'Contacts', '1')).rejects.toMatchObject({ code: 'NOT_DATA_API_RESPONSE' });
+  http.post.mockResolvedValueOnce({ status: 200, data: { ok: true, data: { result: { data: [{ recordId: '1' }] } } } });
+  await expect(client.findRecords(profile, 'Contacts', { query: [{ Name: '*' }] })).rejects.toMatchObject({ code: 'NOT_DATA_API_RESPONSE' });
+  http.post.mockResolvedValueOnce({ status: 200, data: { ok: true, data: { result: 'done' } } });
+  await expect(client.runScript(profile, { layout: 'Contacts', scriptName: 'Example' })).rejects.toMatchObject({ code: 'NOT_DATA_API_RESPONSE' });
+  http.post.mockResolvedValueOnce({ status: 200, data: { ok: true, data: { result: { recordId: false } } } });
+  await expect(client.deleteRecord(profile, 'Contacts', '1')).rejects.toMatchObject({ code: 'NOT_DATA_API_RESPONSE' });
+  http.post.mockResolvedValueOnce({ status: 200, data: { ok: true, data: { record: { recordId: 1, fieldData: {} } } } });
+  await expect(client.getRecord(profile, 'Contacts', '1')).resolves.toMatchObject({ recordId: 1 });
+});
+
+it('uses readable text when a proxy failure supplies a non-string error', async () => {
+  const http = new FakeAxios();
+  const client = new ProxyClient(createSecretStore(), createLogger(), 5000, http as never);
+  http.post.mockResolvedValueOnce({ status: 200, data: { ok: false, error: { reason: 'unknown' }, fmCode: '306' } });
+  await expect(client.createSession(createProfile())).rejects.toMatchObject({
+    code: '306', message: expect.stringContaining('The proxy reported an error. Check the proxy endpoint and try again.')
+  });
+  http.post.mockResolvedValueOnce({ status: 200, data: { ok: false, error: {}, message: 'Proxy unavailable.' } });
+  await expect(client.createSession(createProfile())).rejects.toThrow('Proxy unavailable.');
 });
 
 describe('ProxyClient keeps what FileMaker said (proxy error envelope)', () => {

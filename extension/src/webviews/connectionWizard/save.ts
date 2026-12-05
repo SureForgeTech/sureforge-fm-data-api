@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { once } from 'node:events';
 import type { ConnectionProfile } from '../../types/fm';
 import { validateAccountName, validateDatabaseName, validateServerUrl } from '../../utils/jsonValidate';
 import { toUserErrorMessage, toUserErrorReason } from '../../utils/errorUx';
@@ -120,11 +121,14 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
       profile.proxyEndpoint = proxyEndpoint;
     }
 
-    if (bindingChanged) {
+    if (bindingChanged && ctx.editingProfile) {
+      const previousProfile = ctx.editingProfile;
       // Clear old credentials before changing their destination. If clearing or the new
       // credential save fails, the old credential can never be paired with the new profile.
+      const signal = AbortSignal.timeout(3000);
+      await Promise.race([ctx.fmClient.deleteSession(previousProfile, { signal }).catch(() => {}), once(signal, 'abort')]);
       retargetStarted = true;
-      await ctx.secretStore.clearProfileSecretsForRetarget(profileSecretId(ctx.editingProfile!), credentialBinding(profile));
+      await ctx.secretStore.clearProfileSecretsForRetarget(profileSecretId(previousProfile), credentialBinding(profile));
     }
 
     attemptedProfile = profile;

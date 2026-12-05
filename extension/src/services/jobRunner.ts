@@ -19,7 +19,7 @@ type JobListener = (job: JobRuntimeState) => void;
 
 export class JobRunner {
   private readonly activeJobs = new Map<string, JobRuntimeState>();
-  private readonly jobControllers = new Map<string, { cancelled: boolean }>();
+  private readonly jobControllers = new Map<string, AbortController>();
   private readonly listeners = new Set<JobListener>();
   private readonly getRecentLimit: () => number;
 
@@ -42,7 +42,7 @@ export class JobRunner {
       progress: 0,
       logs: []
     };
-    const controller = { cancelled: false };
+    const controller = new AbortController();
 
     this.activeJobs.set(id, state);
     this.jobControllers.set(id, controller);
@@ -61,9 +61,9 @@ export class JobRunner {
     const controller = this.jobControllers.get(id);
     const state = this.activeJobs.get(id);
     if (!controller || !state || !['queued', 'running'].includes(state.status)) return false;
-    controller.cancelled = true;
     state.status = 'cancelling';
     state.details = 'Cancelling; waiting for requests already sent to finish.';
+    controller.abort();
     this.emit(state);
     return true;
   }
@@ -87,13 +87,14 @@ export class JobRunner {
 
   private async runTask<T>(
     state: JobRuntimeState<T>,
-    controller: { cancelled: boolean },
+    controller: AbortController,
     task: JobTask<T>
   ): Promise<void> {
     state.status = 'running';
     this.emit(state);
 
     const context: JobContext = {
+      signal: controller.signal,
       reportProgress: (percent, details) => {
         state.progress = clampProgress(percent);
         if (details) {
@@ -110,14 +111,14 @@ export class JobRunner {
         state.logs.push(entry);
         this.emit(state);
       },
-      isCancellationRequested: () => controller.cancelled
+      isCancellationRequested: () => controller.signal.aborted
     };
 
     try {
       const result = await task(context);
 
       state.result = result;
-      if (controller.cancelled) {
+      if (controller.signal.aborted) {
         state.status = 'cancelled';
         state.details = cancelledDetails(result);
       } else {
@@ -129,7 +130,7 @@ export class JobRunner {
         }
       }
     } catch (error) {
-      if (controller.cancelled) {
+      if (controller.signal.aborted) {
         state.status = 'cancelled';
         state.details = cancelledDetails(undefined);
       } else {

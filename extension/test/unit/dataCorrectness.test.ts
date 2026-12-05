@@ -50,6 +50,7 @@ it('Record Editor uses field result type rather than JSON guesses', async () => 
   for (const value of values) expect(parse(value, 'Text')).toBe(value);
   expect(parse('10.50', 'Number')).toBe(10.5);
   expect(parse('9007199254740993', 'Number')).toBe('9007199254740993');
+  expect(parse('0.12345678901234567890123', 'Number')).toBe('0.12345678901234567890123');
   for (const value of ['10.50', '.5', '1.', '+1e2', '-0', '9007199254740991', '9007199254740991.0', '9007199254740991.1', '9.0071992547409911e15', '9007199254740992', '10000000000000000', '10000000000000000000', '1e309', '1e-999', 'NaN', 'Infinity', ' ', 'true']) {
     expect(parse(value, 'Number')).toBe(numericText(value));
   }

@@ -35,3 +35,16 @@ export function assertUsableUrlName(name: string, kind: string, error?: (message
     });
   }
 }
+
+/** Record IDs must stay a single path segment, including when passed through a proxy. */
+export function recordIdUrlError(recordId: string): string | undefined {
+  if (isDotSegment(recordId) || /[/#?]/.test(recordId)) {
+    return 'This record ID cannot be used in a web address. Copy the record ID from FileMaker and try again.';
+  }
+  return undefined;
+}
+
+export function assertUsableRecordId(recordId: string): void {
+  const message = recordIdUrlError(recordId);
+  if (message) throw new FMClientError(message, { code: 'NAME_NOT_USABLE_IN_URL', kind: 'validation', isRetryable: false });
+}

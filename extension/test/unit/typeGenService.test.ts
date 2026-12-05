@@ -126,8 +126,10 @@ describe('TypeGenService', () => {
     const content = await readFile(artifact.filePath, 'utf8');
     expect(content).toContain('"firstName": "First Name"');
     expect(content).toContain('"Age"?: number;');
+    expect(content).toContain('age?: number;');
     expect(content).toContain('" Photo "?: string;');
     expect(content).toContain('"Repeats(3)"?: number;');
+    expect(content).not.toContain('The extension returns exact text');
     expect(content).not.toContain('"Repeats"?:');
   });
 
