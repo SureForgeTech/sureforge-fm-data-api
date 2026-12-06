@@ -4,7 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IntakeForm } from '../app/intake/[id]/intake-form';
-import { intakePageLayout } from '@fmweb/shared';
+import { intakeDefinitionSchema, intakePageLayout } from '@fmweb/shared';
 import { eventRegistrationExample } from './registration-example';
 
 let host: HTMLDivElement;let root: Root;
@@ -192,6 +192,34 @@ describe('published intake forms', () => {
     const definition = { ...example.definition, id, successMessage: 'Thank you. We received your details.' };
     act(() => root.render(React.createElement(IntakeForm, { ...example, definition, mode: 'filemaker', published: true })));
   }
+
+  it('shows a failed email notice without rendering preview text', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ status: 'accepted', receipt: 'fm-42', emailFailed: true,
+      email: { subject: 'Preview subject', text: 'Preview message' } }, { status: 201 }));
+    mountPublished();
+    fill();
+    await submit();
+    expect(host.textContent).toContain('The confirmation email could not be sent.');
+    expect(host.querySelector('[aria-label="The confirmation email"]')).toBeNull();
+  });
+
+  it('identifies the file field before the server reads the upload', async () => {
+    const example = eventRegistrationExample();
+    const definition = intakeDefinitionSchema.parse({ ...example.definition, fields: [...example.definition.fields,
+      { id: 'cv', fmFieldName: 'CV', label: 'CV', kind: 'file' }] });
+    const field = example.layout.objects.find((object) => object.type === 'field')!;
+    const layout = { ...example.layout, objects: [...example.layout.objects, { ...field, id: crypto.randomUUID(), name: 'CV', fmFieldName: 'CV' }] };
+    act(() => root.render(React.createElement(IntakeForm, { definition, layout, mode: 'filemaker', published: true })));
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ token: 'test-upload' }, { status: 201 }));
+    const input = host.querySelector('input[type="file"]')!;
+    const file = new File(['example'], 'cv.pdf', { type: 'application/pdf' });
+    Object.defineProperty(input, 'files', { value: [file] });
+    await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(fetch).toHaveBeenCalledExactlyOnceWith('/api/intake/event-registration/upload?field=cv', expect.objectContaining({ method: 'POST' }));
+    const body = vi.mocked(fetch).mock.calls[0]?.[1]?.body as FormData;
+    expect(body.get('field')).toBe('cv');
+    expect(body.get('file')).toEqual(file);
+  });
 
   it.each([['contact', 'Submit another'], ['event-registration', 'Register another attendee']])(
     'shows the saved confirmation and follow-up button for %s', async (id, label) => {

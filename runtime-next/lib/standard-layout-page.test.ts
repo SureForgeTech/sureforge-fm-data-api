@@ -27,6 +27,17 @@ function fixture(): LayoutDefinition {
 }
 
 describe('web layout view page', () => {
+  it('returns not found before loading a developer layout in a published portal', async () => {
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', undefined);
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.test');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Test');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'test-password');
+    vi.mocked(loadLayoutDefinition).mockClear().mockResolvedValue(fixture());
+    await expect(LayoutPage({ params: Promise.resolve({ id: 'layout' }) }))
+      .rejects.toMatchObject({ digest: 'NEXT_HTTP_ERROR_FALLBACK;404' });
+    expect(loadLayoutDefinition).not.toHaveBeenCalled();
+  });
   it('awaits Next route promises before reading identifiers and query values', async () => {
     vi.mocked(loadLayoutDefinition).mockResolvedValue(fixture());
     const route = await LayoutPage({

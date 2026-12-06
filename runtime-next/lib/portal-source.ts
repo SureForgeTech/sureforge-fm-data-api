@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v25. Keep this file identical to the shipped template.
+// fmweb-managed: runtime template v26. Keep this file identical to the shipped template.
 // Where a portal's records come from: the deployment's FileMaker account through the server-side
 // Data API adapter, or - in the private preview - the submissions this preview accepted. Either
 // way the browser never talks to the source: it asks the portal, and the portal decides what it

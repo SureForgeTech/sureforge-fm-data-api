@@ -45,12 +45,15 @@
 
 ### For portals already published
 
-**Regenerate and redeploy to get template 25.**
+**Regenerate and redeploy to get template 26.**
 
 - **Data API connection.** If the FileMaker Data API address uses plain HTTP on another computer, the portal shows “temporarily unavailable.” Use HTTPS, or set `FMWEB_ALLOW_INSECURE_DATA_API=1` on a private network.
 - **Submission limits.** Each form accepts up to 60 new submissions per minute by default. Set `FMWEB_INTAKE_MAX_PER_MINUTE` on the host to change the limit.
-- **File uploads.** The form refuses `.svg`, `.html`, and `.htm` files unless its accepted-file list names the extension. An uploaded file waits up to 10 minutes for the form to be submitted. When 50 files are waiting, the next upload drops the oldest.
+- **File uploads.** The form refuses `.svg`, `.html`, and `.htm` files unless its accepted-file list names the extension. An uploaded file waits up to 10 minutes for the form to be submitted. When 50 files are waiting, new uploads are refused until some are submitted or expire; waiting files are never dropped. Uploads have their own per-minute limit, the same number as submissions, at most four are read at once, and a file larger than the field allows is refused before it is read. More risky file types are refused unless the form's list names them: macro-enabled Office files, scripts, shortcuts, installers and disk images.
 - **Published pages.** The sample forms, sample home page, and developer notices stay in the preview. Portal pages have titles. List, record, and staff pages ask search engines to leave them out. Staff pages and staff-only record views cannot be embedded in another page.
+- **Confirmation emails can't be used to send spam.** The subject no longer contains what the visitor typed, and one address gets at most three confirmations an hour. Without a mail server, a published form no longer shows the email text to the visitor.
+- **The portal's log on the host names FileMaker's reason** when it refuses the portal, with the next step, for example code 212 (wrong account name or password) or 105 (layout missing). Visitors still see the same general message. No record values or passwords are logged.
+- **Safer pages.** No page can be embedded in another site, browsers are told not to guess file types, published HTTPS portals ask browsers to always use HTTPS, and the developer layout pages return "not found" once published. Staff record addresses are checked before anything is sent to FileMaker.
 - **A published record list is kept for up to 30 seconds.** A change made directly in FileMaker can take that long to show; changes made through the portal show at once. A successful staff sign-in no longer resets the count of failed attempts.
 
 ### Tested on a real FileMaker Server, and an invitation

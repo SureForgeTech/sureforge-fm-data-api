@@ -3,6 +3,7 @@
 /** The FM Web template files the packaged extension must carry, relative to the template root. */
 export const REQUIRED_TEMPLATE_FILES = ['runtime-next/package.json', 'runtime-next/preview-server.mjs',
   'runtime-next/app/intake/[id]/page.tsx', 'runtime-next/app/api/intake/[id]/route.ts',
+  'runtime-next/lib/protective-headers.mjs', 'runtime-next/lib/protective-headers.d.mts',
   'shared/package.json', 'shared/src/index.ts', 'shared/src/intake.ts', 'manifest.json'];
 import { createRequire } from 'node:module';
 

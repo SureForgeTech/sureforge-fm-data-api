@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v25. Keep this file identical to the shipped template.
+// fmweb-managed: runtime template v26. Keep this file identical to the shipped template.
 import Link from 'next/link';
 import type { JSX } from 'react';
 import { deployConfigIncomplete, deployMode } from '../lib/preview-security';
