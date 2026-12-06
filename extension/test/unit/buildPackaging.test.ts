@@ -125,6 +125,7 @@ describe('VSIX contents', () => {
   // requiring a file, so it must not be derived from the validator it checks.
   const templateFiles = ['runtime-next/package.json', 'runtime-next/preview-server.mjs',
     'runtime-next/app/intake/[id]/page.tsx', 'runtime-next/app/api/intake/[id]/route.ts',
+    'runtime-next/lib/protective-headers.mjs', 'runtime-next/lib/protective-headers.d.mts',
     'shared/package.json', 'shared/src/index.ts', 'shared/src/intake.ts', 'manifest.json'];
   const templates: string[] = templateFiles.map((file) => `dist/fmweb-template/${file}`);
 

@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v25. Keep this file identical to the shipped template.
+// fmweb-managed: runtime template v26. Keep this file identical to the shipped template.
 // A visitor's file: accepted here or refused here, on the server, by the bounds the developer
 // set. Nothing staged is ever served to the public - the file reaches FileMaker's container
 // through the deployment's own account, and staff read it through the staff area alone.
@@ -25,9 +25,26 @@ const STAGED_FILES = 50;
 const STAGED_SECONDS = 600;
 /** The largest body this surface will read at all, whatever the form allows. */
 export const UPLOAD_BODY_CAP = 10 * 1024 * 1024;
-/** Extensions that are never a document, whatever a name or a type claims. */
+/** The existing executable block applies even to explicitly listed types. */
 const EXECUTABLE = ['.php', '.phtml', '.exe', '.dll', '.sh', '.bash', '.js', '.mjs', '.bat', '.cmd', '.com', '.scr', '.jar', '.msi', '.ps1', '.hta', '.vbs'];
-const ACTIVE_CONTENT = ['.html', '.htm', '.svg'];
+const EXPLICIT_ONLY = [
+  '.docm', '.xlsm', '.pptm', '.dotm', '.xltm', '.potm', '.ppsm', '.xlam', '.sldm',
+  '.wsf', '.wsh', '.vbe', '.jse', '.psm1', '.pif', '.reg', '.lnk', '.url', '.inf', '.cpl', '.msc',
+  '.gadget', '.py', '.pl', '.rb', '.command', '.applescript', '.scpt',
+  '.iso', '.img', '.dmg', '.pkg', '.mpkg', '.msp', '.app', '.apk', '.appx', '.msix', '.deb', '.rpm',
+  '.html', '.htm', '.svg', '.xhtml', '.xht', '.svgz', '.mht', '.mhtml', '.shtml', '.xml', '.xsl'
+];
+
+export function fileSizeLimit(field: { maxBytes?: number }): number {
+  return field.maxBytes ?? 2 * 1024 * 1024;
+}
+
+export function stagingFull(now = Date.now()): boolean {
+  for (const [key, entry] of staged) {
+    if (entry.expiresAt <= now && !entry.reserved) staged.delete(key);
+  }
+  return staged.size >= STAGED_FILES;
+}
 
 /** The names a type family carries: a file admitted by type alone must look the part. */
 function familyOf(declared: string): string[] | undefined {
@@ -40,7 +57,7 @@ function familyOf(declared: string): string[] | undefined {
 
 export type UploadOutcome =
   | { status: 'ok'; token: string }
-  | { status: 'refused'; reason: 'no-field' | 'too-large' | 'wrong-type' | 'empty' | 'shaped' };
+  | { status: 'refused'; reason: 'no-field' | 'too-large' | 'wrong-type' | 'empty' | 'shaped' | 'full' };
 
 const extensionOf = (name: string): string => {
   name = name.replace(/[. ]+$/, '');
@@ -53,7 +70,7 @@ const extensionOf = (name: string): string => {
  * set and a type list the developer set - a request cannot name a bigger size or a wider type.
  */
 export function stageUpload(definition: IntakeDefinition, fieldId: unknown, file: {
-  name?: unknown; type?: unknown; size?: unknown; bytes?: unknown
+  name?: unknown; type?: unknown; bytes?: unknown
 }, now = Date.now()): UploadOutcome {
   const form = intakeDefinitionSchema.parse(definition);
   const field = form.fields.find((candidate) => candidate.id === fieldId && candidate.kind === 'file');
@@ -61,9 +78,9 @@ export function stageUpload(definition: IntakeDefinition, fieldId: unknown, file
   if (typeof file.name !== 'string' || file.name.length > 200 || /[/\\\r\n\0]/.test(file.name)) {
     return { status: 'refused', reason: 'shaped' };
   }
-  if (!(file.bytes instanceof Uint8Array) || file.bytes.length === 0) return { status: 'refused', reason: 'empty' };
-  const bytes = Buffer.from(file.bytes);
-  if (bytes.length > (field.maxBytes ?? 2 * 1024 * 1024)) return { status: 'refused', reason: 'too-large' };
+  const data = file.bytes;
+  if (!(data instanceof Uint8Array || data instanceof ArrayBuffer) || data.byteLength === 0) return { status: 'refused', reason: 'empty' };
+  if (data.byteLength > fileSizeLimit(field)) return { status: 'refused', reason: 'too-large' };
   // The type list is the developer's and every signal must fit it: the name's extension AND the
   // declared type, never either one alone - a name claiming one thing cannot ride a type
   // claiming another. An executable extension is never a document, whatever anything claims.
@@ -72,7 +89,7 @@ export function stageUpload(definition: IntakeDefinition, fieldId: unknown, file
   if (EXECUTABLE.includes(extension)) return { status: 'refused', reason: 'wrong-type' };
   const allowed = (field.accept ?? []).map((token) => token.toLowerCase());
   const extensionFits = allowed.includes(extension);
-  if (ACTIVE_CONTENT.includes(extension) && !extensionFits) return { status: 'refused', reason: 'wrong-type' };
+  if (EXPLICIT_ONLY.includes(extension) && !extensionFits) return { status: 'refused', reason: 'wrong-type' };
   if (allowed.length) {
     const typeTokens = allowed.filter((token) => !token.startsWith('.'));
     const typeFits = typeTokens.some((token) => declared === token
@@ -82,13 +99,9 @@ export function stageUpload(definition: IntakeDefinition, fieldId: unknown, file
     // claim one thing while the type claims another.
     if (!extensionFits && !familyOf(declared)?.includes(extension)) return { status: 'refused', reason: 'wrong-type' };
   }
-  for (const [key, entry] of staged) {
-    if (entry.expiresAt <= now) staged.delete(key);
-  }
-  if (staged.size >= STAGED_FILES) {
-    const oldest = staged.keys().next();
-    if (!oldest.done) staged.delete(oldest.value);
-  }
+  if (stagingFull(now)) return { status: 'refused', reason: 'full' };
+  // File.arrayBuffer() supplies a fresh buffer the staging store can take ownership of.
+  const bytes = data instanceof ArrayBuffer ? Buffer.from(data, 0, data.byteLength) : Buffer.from(data);
   const token = cryptoToken();
   staged.set(token, { formId: form.id, fieldId: field.id, file: { name: file.name, type: typeof file.type === 'string' ? file.type : '', bytes }, expiresAt: now + STAGED_SECONDS * 1000 });
   return { status: 'ok', token };
@@ -110,7 +123,7 @@ export function stagedFile(token: string, fieldId: string, formId: string, now: 
   return availableEntry(token, fieldId, formId, now)?.file;
 }
 
-/** Hold a required file through the write, even if its staging slot expires or is evicted. */
+/** Hold a required file through the write, even if its staging slot expires. */
 export function reserveStaged(token: string, fieldId: string, formId: string, now: number): {
   file: StagedFile; finish(consumed: boolean): void;
 } | undefined {

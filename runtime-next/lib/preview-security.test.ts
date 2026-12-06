@@ -3,10 +3,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
-import { intakeDefinitionSchema } from '@fmweb/shared';
-import { proxy } from '../proxy';
-import { previewIntakes } from './intake-registry';
-import { eventRegistrationExample } from './registration-example';
+import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server';
+import { config, proxy } from '../proxy';
+import nextConfig from '../next.config';
 import { previewHostAllowed, previewSessionAllowed, sameOrigin } from './preview-security';
 import { POST } from '../app/api/bridge/[route]/route';
 import { POST as submit } from '../app/api/intake/[id]/route';
@@ -37,7 +36,7 @@ beforeEach(async () => {
 afterEach(async () => { vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); await rm(dir, { recursive: true, force: true }); });
 
 describe('A8 private preview', () => {
-  it.each(['preview', 'deployment'])('sets frame protection on staff pages and staff-only record views in %s', async (mode) => {
+  it.each(['preview', 'deployment'])('sets protective headers on public, staff, and error responses in %s', async (mode) => {
     if (mode === 'deployment') {
       vi.stubEnv('FMWEB_PREVIEW_SESSION', undefined);
       vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
@@ -46,29 +45,41 @@ describe('A8 private preview', () => {
       vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
     }
     const pageRequest = (url: string) => mode === 'preview' ? request(url, session) : new NextRequest(`https://portal.example.invalid${url}`);
-    const staff = await proxy(pageRequest('/staff/event-registration'));
-    expect(staff.headers.get('X-Frame-Options')).toBe('DENY');
-    expect(staff.headers.get('Content-Security-Policy')).toBe("frame-ancestors 'none'");
-    const example = eventRegistrationExample();
-    vi.spyOn(previewIntakes, 'load').mockImplementation(async (id) => {
-      const staffList = id === 'staff-list';
-      return { ...example, definition: intakeDefinitionSchema.parse({ ...example.definition, id, views: {
-        list: { fields: ['name'], access: staffList ? 'staff' : 'public' },
-        detail: { fields: ['name'], access: staffList ? 'public' : 'staff' }
-      } }) };
-    });
-    for (const url of ['/portal/staff-list', '/portal/%73taff-detail/record/1/']) {
+    for (const url of ['/staff/event-registration', '/portal/event-registration', '/intake/event-registration', '/absent', '/api/portal/list']) {
       const response = await proxy(pageRequest(url));
       expect(response.status).toBe(200);
       expect(response.headers.get('X-Frame-Options')).toBe('DENY');
       expect(response.headers.get('Content-Security-Policy')).toBe("frame-ancestors 'none'");
+      expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
+      expect(response.headers.get('Referrer-Policy')).toBe('strict-origin-when-cross-origin');
+      expect(response.headers.get('Strict-Transport-Security')).toBe(mode === 'deployment' ? 'max-age=31536000' : null);
     }
-    for (const url of ['/intake/staff-list', '/portal/staff-detail', '/portal/staff-list/record/1']) {
-      const response = await proxy(pageRequest(url));
-      expect(response.status).toBe(200);
-      expect(response.headers.get('X-Frame-Options')).toBeNull();
-      expect(response.headers.get('Content-Security-Policy')).toBeNull();
+    const refused = await proxy(pageRequest('/intake/event-registration?launch=wrong'));
+    expect(refused.status).toBe(401);
+    expect(refused.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(refused.headers.get('X-Frame-Options')).toBe('DENY');
+    const http = await proxy(new NextRequest('http://portal.example.invalid/'));
+    expect(http.headers.get('Strict-Transport-Security')).toBeNull();
+    if (mode === 'preview') {
+      const https = new NextRequest('https://localhost:3000/', { headers: { host: 'localhost:3000', cookie: `fmweb_preview=${session}` } });
+      expect((await proxy(https)).headers.get('Strict-Transport-Security')).toBeNull();
     }
+  });
+
+  it('configures protective headers before routing and disables the framework header', async () => {
+    expect(nextConfig.poweredByHeader).toBe(false);
+    expect(await nextConfig.headers()).toEqual([{ source: '/:path*', headers: [
+      { key: 'X-Content-Type-Options', value: 'nosniff' },
+      { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+      { key: 'X-Frame-Options', value: 'DENY' },
+      { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" }
+    ] }]);
+  });
+
+  it('lets the upload route enforce its limits before Next buffers request bodies', () => {
+    expect(unstable_doesMiddlewareMatch({ config, url: '/api/intake/event-registration/upload?field=cv' })).toBe(false);
+    expect(unstable_doesMiddlewareMatch({ config, url: '/api/intake/event-registration' })).toBe(true);
+    expect(unstable_doesMiddlewareMatch({ config, url: '/api/bridge/find' })).toBe(true);
   });
   it('requires a cookie for pages, assets, and the proxy route', async () => {
     for (const url of ['/', '/layouts/example', '/_next/static/chunk.js', '/api/bridge/find']) {

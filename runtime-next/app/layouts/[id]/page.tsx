@@ -1,9 +1,10 @@
-// fmweb-managed: runtime template v25. Field presentation uses the shared designer rules.
+// fmweb-managed: runtime template v26. Field presentation uses the shared designer rules.
 import { serverOrigin, standardFieldsCss } from '@fmweb/shared';
 import { notFound } from 'next/navigation';
 import type { JSX } from 'react';
 
 import { loadLayoutDefinition } from '../../../lib/layout-loader';
+import { deployMode } from '../../../lib/preview-security';
 import { RuntimeLayoutClient } from './runtime-layout-client';
 
 interface LayoutPageProps {
@@ -14,6 +15,7 @@ interface LayoutPageProps {
 }
 
 export default async function LayoutPage({ params, searchParams }: LayoutPageProps): Promise<JSX.Element> {
+  if (deployMode()) notFound();
   const { id } = await params;
   const query = await searchParams;
   const layout = await loadLayoutDefinition(id);

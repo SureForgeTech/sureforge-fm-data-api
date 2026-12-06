@@ -43,6 +43,9 @@ export async function buildFmWebTemplate(repositoryRoot, outputRoot) {
     if (lockfile) await copy(path.join('runtime-next', 'package-lock.json'));
     await sourceTree(path.join('runtime-next', 'app'));
     await sourceTree(path.join('runtime-next', 'lib'));
+    for (const file of ['runtime-next/lib/protective-headers.mjs', 'runtime-next/lib/protective-headers.d.mts']) {
+      if (!Object.hasOwn(hashes, file)) throw new Error(`${file} is missing from the FM Web template. Restore it and run the build again.`);
+    }
     await copy(path.join('shared', 'package.json'));
     await sourceTree(path.join('shared', 'src'));
     await writeFile(path.join(staging, 'manifest.json'), `${JSON.stringify({ schemaVersion: 1, files: hashes }, null, 2)}\n`);

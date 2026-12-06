@@ -439,6 +439,7 @@ describe('FM Web runtime template', () => {
   const bridgeClientPath = () => path.join(dir, 'runtime-next', 'lib', 'bridge-client.ts');
 
   it('generates the managed files with the current template version marker', async () => {
+    expect(RUNTIME_TEMPLATE_VERSION).toBe(26);
     const summary = await generator().generateRuntimeAppTemplate();
     expect(summary.created).toContain('lib/bridge-client.ts');
     for (const file of ['lib/bridge-client.ts', 'lib/runtime-data.ts', 'lib/runtime-behavior.ts', 'app/layouts/[id]/runtime-layout-client.tsx']) {
@@ -601,9 +602,35 @@ describe('FM Web runtime template', () => {
 
   it('records the hash of every managed file in the template, so a template change cannot ship without deciding about older copies', async () => {
     for (const [file, hashes] of Object.entries(SHIPPED_MARKED_HASHES)) {
-      const current = normalizedHash(await readFile(path.resolve(extensionDir, '..', 'runtime-next', file)));
+      const source = await readFile(path.resolve(extensionDir, '..', 'runtime-next', file));
+      expect(source.toString('utf8').split(/\r?\n/).slice(0, 5).join('\n'), file)
+        .toMatch(new RegExp(`fmweb-managed: runtime template v${RUNTIME_TEMPLATE_VERSION}\\b`));
+      const current = normalizedHash(source);
       expect(hashes, `${file}: bump RUNTIME_TEMPLATE_VERSION and ADD this hash (keep the older ones): ${current}`).toContain(current);
     }
+  });
+
+  it('refreshes the v25 Next config and installs the protective headers it imports', async () => {
+    const gen = generator();
+    const root = gen.getGeneratedRuntimeRoot();
+    const config = 'next.config.ts';
+    const previous = "// Generated apps transpile their copy of the shared source package directly.\nexport default { transpilePackages: ['@fmweb/shared'] };\n";
+    await mkdir(root, { recursive: true });
+    await writeFile(path.join(root, config), previous);
+
+    const summary = await gen.generateRuntimeAppTemplate();
+    expect(summary.updated).toContain(config);
+    expect(summary.needsManualUpdate).toEqual([]);
+    expect(await readFile(path.join(root, config), 'utf8')).toContain('./lib/protective-headers.mjs');
+    for (const file of ['lib/protective-headers.mjs', 'lib/protective-headers.d.mts']) {
+      expect(summary.created).toContain(file);
+      expect(await readFile(path.join(root, file))).toEqual(await readFile(path.join(extensionDir, '..', 'runtime-next', file)));
+    }
+
+    const edited = `${previous}// Local change\n`;
+    await writeFile(path.join(root, config), edited);
+    expect((await gen.generateRuntimeAppTemplate()).needsManualUpdate).toEqual([config]);
+    expect(await readFile(path.join(root, config), 'utf8')).toBe(edited);
   });
 
   it('refreshes newly managed v24 portal files and preserves local changes to those files', async () => {
@@ -667,7 +694,7 @@ describe('FM Web runtime template', () => {
         const full = path.join(dir, entry.name);
         if (entry.isDirectory()) {
           if (entry.name !== 'node_modules' && entry.name !== '.next') walk(full);
-        } else if (/\.(ts|tsx|mjs|js|css)$/.test(entry.name) && !entry.name.includes('.test.')) {
+        } else if (/\.(ts|tsx|mts|mjs|js|css)$/.test(entry.name) && !entry.name.includes('.test.')) {
           const source = readFileSync(full, 'utf8');
           if (source.includes(`fmweb-managed: runtime template v${RUNTIME_TEMPLATE_VERSION}`)) {
             marked.push(path.relative(root, full).split(path.sep).join('/'));

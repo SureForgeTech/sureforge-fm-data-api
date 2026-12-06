@@ -8,6 +8,7 @@ import type * as DataApi from './filemaker-data-api';
 import type * as Deploy from './filemaker-deploy';
 import { createDeployIntakeAdapter } from './filemaker-deploy';
 import * as portalSource from './portal-source';
+import * as mail from './mail';
 import { stageUpload } from './file-upload';
 import { intakeDefinitionSchema } from '@fmweb/shared';
 
@@ -493,6 +494,44 @@ describe('deployment intake endpoint', () => {
     vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
     vi.mocked(createDeployIntakeAdapter).mockClear();
   }
+
+  it('saves all submissions when a recipient reaches the email limit', async () => {
+    deployForTest();
+    vi.stubEnv('FMWEB_MAIL_SMTP_URL', 'smtp://relay.invalid');
+    vi.stubEnv('FMWEB_MAIL_FROM', 'portal@example.test');
+    const app = eventRegistrationExample();
+    const id = 'recipient-limit-form';
+    const definition = intakeDefinitionSchema.parse({ ...app.definition, id,
+      confirmation: { addressFieldId: 'email', subject: 'Thanks, {name}', body: 'We received it.' } });
+    vi.spyOn(previewIntakes, 'load').mockResolvedValue({ ...app, definition });
+    const send = vi.spyOn(mail, 'sendMail').mockResolvedValue(undefined);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const response = await POST(request({ submissionId: randomUUID(), values: { ...values, email: 'recipient-limit@example.test' } }), context(id));
+      expect(response.status).toBe(201);
+      expect(await response.json()).toEqual({ status: 'accepted', receipt: 'fm-42', ...(attempt === 3 ? { emailFailed: true } : {}) });
+    }
+    expect(send).toHaveBeenCalledTimes(3);
+    expect(log).toHaveBeenCalledOnce();
+    const adapter = vi.mocked(createDeployIntakeAdapter).mock.results[0]?.value;
+    expect(adapter.createRecord).toHaveBeenCalledTimes(4);
+  });
+
+  it('saves the submission without returning an email preview on a published portal', async () => {
+    deployForTest();
+    vi.stubEnv('FMWEB_MAIL_SMTP_URL', undefined);
+    vi.stubEnv('FMWEB_MAIL_FROM', undefined);
+    const app = eventRegistrationExample();
+    const id = 'missing-mail-form';
+    const definition = intakeDefinitionSchema.parse({ ...app.definition, id,
+      confirmation: { addressFieldId: 'email', subject: 'Thanks', body: 'Preview text' } });
+    vi.spyOn(previewIntakes, 'load').mockResolvedValue({ ...app, definition });
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const response = await POST(request(), context(id));
+    expect(response.status).toBe(201);
+    expect(await response.json()).toEqual({ status: 'accepted', receipt: 'fm-42', emailFailed: true });
+    expect(log).toHaveBeenCalledExactlyOnceWith('fmweb: The confirmation email was skipped. Set FMWEB_MAIL_SMTP_URL and FMWEB_MAIL_FROM on the host to send confirmations.');
+  });
 
   it('rate limits new valid submissions while letting known attempts replay', async () => {
     deployForTest();

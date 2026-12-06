@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v25. Public form rate limit; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v26. Public form rate limit; keep this file identical to the shipped template.
 const WINDOW_MS = 60_000;
 const DEFAULT_MAX = 60;
 

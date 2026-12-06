@@ -99,7 +99,7 @@ describe('private preview intake landing', () => {
     expect(server).toContain('createPreviewLandingRedirect(session, process.env.FMWEB_PREVIEW_INTAKE_ID)');
     expect(server.indexOf('previewGateStatus(request, session)')).toBeLessThan(server.indexOf('landingRedirect(request)'));
     expect(server.indexOf('landingRedirect(request)')).toBeLessThan(server.indexOf('handle(request, response)'));
-    expect(server).toContain("response.writeHead(303, { Location: destination, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' })");
+    expect(server).toContain("response.writeHead(303, { ...protectiveHeaders, Location: destination, 'Cache-Control': 'no-store' })");
   });
 });
 
@@ -116,6 +116,10 @@ describe('answer for a page that failed to render', () => {
     expect(response.getHeader('content-length')).toBeUndefined();
     expect(response.getHeader('content-type')).toBe('text/plain; charset=utf-8');
     expect(response.getHeader('cache-control')).toBe('no-store');
+    expect(response.getHeader('x-content-type-options')).toBe('nosniff');
+    expect(response.getHeader('referrer-policy')).toBe('strict-origin-when-cross-origin');
+    expect(response.getHeader('x-frame-options')).toBe('DENY');
+    expect(response.getHeader('content-security-policy')).toBe("frame-ancestors 'none'");
     expect(response.writableEnded).toBe(true);
   });
 

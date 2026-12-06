@@ -1,6 +1,6 @@
 'use client';
 
-// fmweb-managed: runtime template v25. Keep this file identical to the shipped template.
+// fmweb-managed: runtime template v26. Keep this file identical to the shipped template.
 import * as React from 'react';
 import { LayoutContainer, hiddenFieldIds, intakePageLayout, intakePages, type IntakeDefinition, type IntakeValidationError, type LayoutDefinition, validateIntakePage, validateIntakeSubmission } from '@fmweb/shared';
 
@@ -99,7 +99,7 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
     const body = new FormData();
     body.append('field', field.id);
     body.append('file', file);
-    const response = await fetch(`/api/intake/${definition.id}/upload`, { method: 'POST', body, cache: 'no-store' })
+    const response = await fetch(`/api/intake/${definition.id}/upload?field=${encodeURIComponent(field.id)}`, { method: 'POST', body, cache: 'no-store' })
       .catch(() => undefined);
     const outcome = response?.ok ? await response.json().catch(() => undefined) as { token?: string } | undefined : undefined;
     if (!outcome?.token) {
@@ -170,7 +170,7 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
       if (response.status === 201 && body.status === 'accepted' && typeof body.receipt === 'string' && /^[a-z0-9-]{1,80}$/i.test(body.receipt)) {
         // The record is saved whatever the email did: the note says which happened. A file that
         // could not be attached is said too: the record stands without it.
-        const shown = body.email as { subject?: unknown; text?: unknown } | undefined;
+        const shown = published ? undefined : body.email as { subject?: unknown; text?: unknown } | undefined;
         const failed = { ...(body.emailFailed === true && !shown ? { emailFailed: true as const } : {}),
           ...(body.filesFailed === true ? { filesFailed: true as const } : {}) };
         storeAttempt('accepted', body.receipt, failed);setReceipt(body.receipt); setStatus('accepted');

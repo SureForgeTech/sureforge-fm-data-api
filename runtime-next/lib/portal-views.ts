@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v25. Keep this file identical to the shipped template.
+// fmweb-managed: runtime template v26. Keep this file identical to the shipped template.
 // The portal's record pages: what a list and a detail page may show, decided by the saved
 // definition and enforced here on the server. The browser sends a page number and a search
 // phrase; it never sends fields, rules or a layout, so there is nothing in a request to widen.
@@ -103,11 +103,15 @@ export async function portalList(definition: IntakeDefinition, kind: 'list', sou
   };
 }
 
+export function validRecordId(recordId: unknown): recordId is string {
+  return typeof recordId === 'string' && /^[a-z0-9-]{1,120}$/i.test(recordId);
+}
+
 /** One record the definition permits, or nothing: a record outside the rules is not a record here. */
 export async function portalDetail(definition: IntakeDefinition, source: PortalSource,
   recordId: string): Promise<{ status: 'ok'; record: PortalRecord } | { status: 'not-found' | 'uncertain' }> {
   const view = portalView(definition, 'detail');
-  if (typeof recordId !== 'string' || !/^[a-z0-9-]{1,120}$/i.test(recordId)) return { status: 'not-found' };
+  if (!validRecordId(recordId)) return { status: 'not-found' };
   let found: PortalSourceRecord | undefined;
   try {
     found = await source.get(recordId);

@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v25. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v26. Preview session security; keep this file identical to the shipped template.
 // Server only: never import this module from a client component.
 
 export interface DataApiRecord {
@@ -114,6 +114,30 @@ function statusFailure(response: Response): Error & { status?: number; code?: st
   return failure;
 }
 
+const REFUSAL_HELP: Record<string, [reason: string, nextStep: string]> = {
+  '101': ['record missing', 'Refresh the record list.'],
+  '102': ['field missing', 'Check whether a field was renamed and regenerate the portal if needed.'],
+  '105': ['layout missing', 'Check whether the layout was renamed and regenerate the portal.'],
+  '212': ['wrong account name or password', 'Check FMWEB_DATA_USERNAME and FMWEB_DATA_PASSWORD on the host.'],
+  '306': ['record changed', 'Reload the record before editing it again.'],
+  '401': ['no records found', 'Refresh the record list.'],
+  '802': ['file closed or fmrest privilege missing', 'Open the file and check that the account’s privilege set includes fmrest.'],
+  '952': ['session expired', 'Try again. The portal renews the session once when FileMaker returns HTTP 401.'],
+  '956': ['no free Data API sessions', 'Free a Data API session on FileMaker Server and try again.']
+};
+
+function reportDataApiFailure(operation: string, error: unknown): void {
+  // Only the short numeric code is safe to include. Upstream messages can contain record data.
+  const code = (error as { code?: unknown } | null)?.code;
+  const check = 'Check FileMaker Server and the portal’s Data API settings.';
+  if (typeof code !== 'string' || !/^-?\d{1,4}$/.test(code) || code === '0') {
+    console.error(`fmweb: The FileMaker request for ${operation} failed. ${check}`);
+    return;
+  }
+  const help = REFUSAL_HELP[code];
+  console.error(`fmweb: FileMaker refused ${operation} (code ${code}${help ? `: ${help[0]}` : ''}). ${help?.[1] ?? check}`);
+}
+
 /** The code in the body is what names a FileMaker refusal, whatever HTTP status carried it. */
 function messageCode(text: string): string | undefined {
   try {
@@ -179,21 +203,19 @@ async function call(
   path: string,
   body: unknown,
   fetchFn: Fetch,
-  timeoutMs: number
+  timeoutMs: number,
+  missing?: 'list' | 'record'
 ): Promise<Record<string, unknown> | undefined> {
-  return read(await sendWithRetry(config, method, path, body, fetchFn, timeoutMs), method === 'GET');
+  return read(await sendWithRetry(config, method, path, body, fetchFn, timeoutMs), missing);
 }
 
-async function read(response: Response, allowMissing: boolean): Promise<Record<string, unknown> | undefined> {
-  // 404 is a definite "no such record"; a refused token after the retry is a failure to read,
-  // not an empty answer - saying so keeps "no submissions" meaning there are none.
-  if (allowMissing && response.status === 404) return undefined;
+async function read(response: Response, missing?: 'list' | 'record'): Promise<Record<string, unknown> | undefined> {
   const text = await response.text();
   const code = messageCode(text);
-  // Code 401 means "nothing matched" on any HTTP status - a past-the-end offset among them -
-  // and the repository's failure-mode record (S13) requires it be accepted. It becomes an
-  // empty answer here; every other refusal still throws.
-  if (allowMissing && code === '401') return {};
+  // An uncoded 404 and a list with no matches are both empty results. A FileMaker code
+  // otherwise takes precedence over the HTTP status.
+  if (missing && response.status === 404 && (!code || code === '0')) return undefined;
+  if (missing === 'list' && code === '401') return {};
   if (!response.ok) {
     const failure = statusFailure(response);
     failure.code = code;
@@ -237,7 +259,10 @@ export async function dataApiCreateRecord(config: DataApiConfig, layout: string,
   fetchFn: Fetch = fetch, timeoutMs = 30000): Promise<{ recordId: string; modId?: string } | undefined> {
   const response = await call(config, 'POST',
     `/databases/${encodeURIComponent(config.database)}/layouts/${encodeURIComponent(layout)}/records`,
-    { fieldData, dateformats: 2 }, fetchFn, timeoutMs);
+    { fieldData, dateformats: 2 }, fetchFn, timeoutMs).catch((error: unknown) => {
+    reportDataApiFailure('the new record', error);
+    throw error;
+  });
   const recordId = typeof response?.recordId === 'string' ? response.recordId : undefined;
   if (!recordId) return undefined;
   return { recordId, ...(typeof response?.modId === 'string' ? { modId: response.modId } : {}) };
@@ -250,12 +275,15 @@ export async function dataApiListRecords(config: DataApiConfig, layout: string, 
   try {
     response = await call(config, 'GET',
       `/databases/${encodeURIComponent(config.database)}/layouts/${encodeURIComponent(layout)}/records?${page}`,
-      undefined, fetchFn, timeoutMs);
+      undefined, fetchFn, timeoutMs, 'list');
   } catch (error) {
     // A real FileMaker Server answers a page that starts after the last record with HTTP 500 and
     // code 101 ("Record is missing"), not with an empty page (seen on a real server, 2026-12-05).
     // Past the end is an empty page; the first page keeps the error.
-    if (!(offset !== undefined && offset > 1 && (error as { code?: string }).code === '101')) throw error;
+    if (!(offset !== undefined && offset > 1 && (error as { code?: string } | null)?.code === '101')) {
+      reportDataApiFailure('the record list', error);
+      throw error;
+    }
     response = {};
   }
   // The found count is what says there is more than the page holds.
@@ -272,12 +300,14 @@ export async function dataApiGetRecord(config: DataApiConfig, layout: string, re
   try {
     const response = await call(config, 'GET',
       `/databases/${encodeURIComponent(config.database)}/layouts/${encodeURIComponent(layout)}/records/${encodeURIComponent(recordId)}`,
-      undefined, fetchFn, timeoutMs);
+      undefined, fetchFn, timeoutMs, 'record');
     return oneRecord(response);
   } catch (error) {
     // A real FileMaker Server answers an unknown record id with HTTP 500 and code 101, not 404
     // (seen on a real server, 2026-12-05): that is "no such record", not a failed read.
-    if ((error as { code?: string }).code === '101') return undefined;
+    reportDataApiFailure('the record read', error);
+    const code = (error as { code?: string } | null)?.code;
+    if (code === '101' || code === '401') return undefined;
     throw error;
   }
 }
@@ -315,31 +345,20 @@ export async function dataApiRunScript(config: DataApiConfig, layout: string, sc
 export async function dataApiEditRecord(config: DataApiConfig, layout: string, recordId: string,
   fieldData: Record<string, unknown>, modId: string, fetchFn: Fetch = fetch, timeoutMs = 30000):
   Promise<{ recordId: string; modId?: string } | 'conflict' | undefined> {
-  const response = await sendWithRetry(
-    config,
-    'PATCH',
-    `/databases/${encodeURIComponent(config.database)}/layouts/${encodeURIComponent(layout)}/records/${encodeURIComponent(recordId)}`,
-    { fieldData, modId, dateformats: 2 },
-    fetchFn,
-    timeoutMs
-  );
-  const text = await response.text();
-  // 306 is FileMaker's refusal to overwrite a record that changed since the version read. It
-  // rides on whatever status the server chose, as do 401 (no match) and 101 (record missing).
-  const code = messageCode(text);
-  if (code === '306') return 'conflict';
-  if (code === '401' || code === '101' || response.status === 404) return undefined;
-  if (!response.ok) {
-    const failure = statusFailure(response);
-    failure.code = code;
-    throw failure;
+  try {
+    const response = await call(config, 'PATCH',
+      `/databases/${encodeURIComponent(config.database)}/layouts/${encodeURIComponent(layout)}/records/${encodeURIComponent(recordId)}`,
+      { fieldData, modId, dateformats: 2 }, fetchFn, timeoutMs, 'record');
+    if (!response) return undefined;
+    return {
+      recordId,
+      ...(typeof response.modId === 'string' ? { modId: response.modId } : {})
+    };
+  } catch (error) {
+    reportDataApiFailure('the record edit', error);
+    const code = (error as { code?: string } | null)?.code;
+    if (code === '306') return 'conflict';
+    if (code === '401' || code === '101') return undefined;
+    throw error;
   }
-  const parsed: unknown = text.length <= 1024 * 1024 ? JSON.parse(text) : undefined;
-  const envelope = (parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}) as { response?: unknown; messages?: unknown };
-  const result = envelope.response && typeof envelope.response === 'object' ? envelope.response as Record<string, unknown> : {};
-
-  return {
-    recordId,
-    ...(typeof result.modId === 'string' ? { modId: result.modId } : {})
-  };
 }
