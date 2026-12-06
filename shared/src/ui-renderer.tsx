@@ -476,7 +476,8 @@ function renderFieldDisplayControl(props: {
   }
 
   // FileMaker returns dates in its server format. A browser date input would discard it.
-  return <input {...common} type={props.object.intake?.masked ? 'password' : 'text'} inputMode={props.object.format === 'number' ? 'decimal' : undefined}
+  return <input {...common} type={props.object.intake?.masked ? 'password' : 'text'}
+    autoComplete={props.object.intake?.masked ? 'new-password' : undefined} inputMode={props.object.format === 'number' ? 'decimal' : undefined}
     value={props.value} readOnly={disabled} onChange={(event) => props.onChange(event.currentTarget.value)} />;
 }
 

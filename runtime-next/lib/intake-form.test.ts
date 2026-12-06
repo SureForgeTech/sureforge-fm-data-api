@@ -580,6 +580,8 @@ it('renders masked parent and related inputs while submitting exact text values'
   act(() => root.render(React.createElement(IntakeForm, { definition, layout: intakeLayout(definition, example.layout) })));
   const inputs = [...host.querySelectorAll<HTMLInputElement>('input[type="password"]')];
   expect(inputs).toHaveLength(2);
+  // The browser must not offer or fill a saved password (for example a staff sign-in) here.
+  for (const input of inputs) expect(input.getAttribute('autocomplete')).toBe('new-password');
   change('Your name', ' parent value ');change('Children 1: Secret', ' related value ' + 'x'.repeat(120));
   expect(host.querySelectorAll('input[type="password"]')).toHaveLength(2);
   expect(host.querySelector('textarea')).toBeNull();
