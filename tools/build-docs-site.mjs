@@ -72,6 +72,7 @@ export function buildDocsSite({ root = fileURLToPath(new URL('../', import.meta.
   if (!current) throw new Error(`Version ${version} is missing from extension/CHANGELOG.md`);
   const definitions = [
     ['extension/docs/USER_GUIDE.md', 'guide/index.html', 'User Guide'],
+    ['extension/docs/WEB_PORTAL_PATH.md', 'guide/web-portal/index.html', 'Web portal path'],
     ['extension/UPGRADE.md', 'upgrade/index.html', 'Upgrade notes'],
     ['extension/CHANGELOG.md', 'changelog/index.html', 'Changelog'],
     ['extension/docs/COMPATIBILITY.md', 'guide/compatibility/index.html', 'Compatibility'],
@@ -145,7 +146,7 @@ export function buildDocsSite({ root = fileURLToPath(new URL('../', import.meta.
     }
   }
   const navigation = (destination, entries, label) => `<nav aria-label="${escape(label)}"><ul>${entries.map(([title, href]) => `<li><a href="${escape(relative(destination, href))}">${escape(title)}</a></li>`).join('')}</ul></nav>`;
-  const mainLinks = [['Home', 'index.html'], ['User Guide', 'guide/index.html'], ['Upgrade notes', 'upgrade/index.html'], ['Changelog', 'changelog/index.html'], ['API reference', 'api/']];
+  const mainLinks = [['Home', 'index.html'], ['Web portal path', 'guide/web-portal/index.html'], ['User Guide', 'guide/index.html'], ['Upgrade notes', 'upgrade/index.html'], ['Changelog', 'changelog/index.html'], ['API reference', 'api/']];
   function shell(destination, title, body, guideNavigation = '') {
     const nav = navigation(destination, mainLinks, 'Main');
     return `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(title)} · FileMaker Data API Tools</title><style>${stylesheet}</style></head><body>
@@ -169,7 +170,7 @@ export function buildDocsSite({ root = fileURLToPath(new URL('../', import.meta.
   const summarySource = current.source.replace(/^##[^\n]*\n/, '').replace(/^_Released[^\n]*\n/m, '').trim().split(/\r?\n\s*\r?\n/)[0];
   const summary = parse(summarySource);
   rewriteTokens(summary.tokens, { ...pages.get('extension/CHANGELOG.md'), destination: 'index.html' });
-  write('index.html', shell('index.html', 'Home', `<h1>FileMaker Data API Tools</h1><p>Work with a FileMaker database from VS Code: connect to a server, find and edit records, compare layouts, export data, and understand connection problems. The extension is free, open source, and has no telemetry.</p><p>Current version: <strong>${escape(version)}</strong></p>${navigation('index.html', mainLinks.slice(1), 'Documentation')}<h2>What is new in ${escape(version)}</h2>${markdown.renderer.render(summary.tokens, markdown.options, {})}<p><a href="changelog/index.html#${escape(slug(version))}">Read all changes in ${escape(version)}</a></p>`));
+  write('index.html', shell('index.html', 'Home', `<h1>FileMaker Data API Tools</h1><p>Build, test and publish web portals for FileMaker from VS Code. Use the same extension to find and edit records, compare layouts, export data, and diagnose connection problems. The extension is free, open source, and has no telemetry.</p><p>Current version: <strong>${escape(version)}</strong></p>${navigation('index.html', mainLinks.slice(1), 'Documentation')}<h2>What is new in ${escape(version)}</h2>${markdown.renderer.render(summary.tokens, markdown.options, {})}<p><a href="changelog/index.html#${escape(slug(version))}">Read all changes in ${escape(version)}</a></p>`));
   for (const file of readdirSync(path.join(root, 'extension/docs/marketplace'), { withFileTypes: true }).filter((entry) => entry.isFile() && entry.name.endsWith('.png'))) {
     copyImage(`extension/docs/marketplace/${file.name}`);
   }

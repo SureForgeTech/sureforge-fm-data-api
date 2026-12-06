@@ -208,6 +208,8 @@
       { "command": "filemakerDataApiTools.createFmWebApp", "title": "Create FM Web App", "category": "FileMaker", "icon": "$(new-file)" },
       { "command": "filemakerDataApiTools.startHere", "title": "Start Here", "category": "FileMaker", "icon": "$(home)" },
       { "command": "filemakerDataApiTools.buildPortal", "title": "Build a Portal", "category": "FileMaker" },
+      { "command": "filemakerDataApiTools.adkConnect", "title": "Connect to the FileMaker File in This ADK Project", "category": "FileMaker" },
+      { "command": "filemakerDataApiTools.writeAgentPortalGuidance", "title": "Add Web Portal Guidance for AI Agents", "category": "FileMaker" },
       {
         "command": "filemakerDataApiTools.testMyServer",
         "title": "Test My Server",
@@ -862,6 +864,8 @@
         }
       ],
       "commandPalette": [
+        { "command": "filemakerDataApiTools.adkConnect", "when": "filemaker.hasAdkProject" },
+        { "command": "filemakerDataApiTools.writeAgentPortalGuidance", "when": "workspaceFolderCount != 0 && isWorkspaceTrusted" },
         {
           "command": "filemakerDataApiTools.testMyServer",
           "when": "filemaker.hasProfiles"

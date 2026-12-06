@@ -24,7 +24,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
-- None.
+- [FEATURE] Start a FileMaker connection from a hosted ADK project, add web portal guidance to AGENTS.md, and follow the new guide from planning through publishing.
 
 ### [FIX]
 
@@ -33,6 +33,7 @@ PR title prefix matches the highest-tier label added:
 - [FIX] Published portals: a record list is kept for up to 30 seconds, so a change made directly in FileMaker can take that long to show (changes made through the portal show at once); a successful staff sign-in no longer resets the count of failed attempts.
 - [FIX] Extension screens no longer lose typed work or mix up connections: the Record Editor asks before discarding unsaved changes; an over-long script parameter is refused instead of being dropped; the connection wizard keeps each connection's secrets and test result separate; the Record Viewer loads a second record; Layout Mode keeps its layout and an older layout file keeps one identity; stuck pager and Script Runner states recover.
 - [FIX] Usability: messages offer the next step (Open Settings, Manage Workspace Trust, Connect, Show Jobs, Open file), batch jobs announce completion, Connect/Disconnect/Diagnose are on the connection's right-click menu, Enter and Ctrl/Cmd+Enter work in the record and script pages, and wording is plainer throughout.
+- [FIX] The connection wizard refuses a save from a form opened before the connection last changed and shows the latest details; AI access and certificate choices made elsewhere are kept; Save recovers after a failed save and keeps edits typed since.
 - [FIX] A workspace trust notice can stay open while you run the command again.
 - **For portals already published, regenerate and redeploy to get template 25.** A plain HTTP Data API address on another computer makes the portal show “temporarily unavailable.” Use HTTPS or set `FMWEB_ALLOW_INSECURE_DATA_API=1` on a private network. Each form accepts up to 60 new submissions per minute by default. Set `FMWEB_INTAKE_MAX_PER_MINUTE` to change the limit. Uploads ending in `.svg`, `.html`, or `.htm` are refused unless the form's accepted-file list names the extension. An upload waits up to 10 minutes for submission. When 50 files are waiting, the next upload drops the oldest. Published portals leave out the sample forms, sample home page, and developer notices. Testing on a real FileMaker Server on 2026-12-05 found that error 101 at the end of paging broke record lists and staff CSV exports. Both now finish, unknown records say “not found,” new submissions and staff edits show up in the list right away, and one-line fields stay on one line. The form reports refused submissions and keeps the answers editable. FileMaker account and server faults show that the portal is unavailable, and staff see a clear message if a record was deleted before they saved. Search stays visible after an empty result and offers “Show all.” Pages have titles, and list, record, and staff pages ask search engines to leave them out. Staff pages and staff-only record views cannot be framed. Regenerating keeps lockfiles, and Prepare for publishing stops if the portal data export was skipped.
 

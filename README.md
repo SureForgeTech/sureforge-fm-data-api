@@ -2,7 +2,9 @@
 
 [![Marketplace version](https://vsmarketplacebadges.dev/version/SureForgeTech.filemaker-data-api-tools.svg)](https://marketplace.visualstudio.com/items?itemName=SureForgeTech.filemaker-data-api-tools) [![Marketplace installs](https://vsmarketplacebadges.dev/installs/SureForgeTech.filemaker-data-api-tools.svg)](https://marketplace.visualstudio.com/items?itemName=SureForgeTech.filemaker-data-api-tools) [![License: Apache-2.0](https://img.shields.io/github/license/SureForgeTech/sureforge-fm-data-api)](LICENSE)
 
-This repository holds the source of **FileMaker Data API Tools**, a free VS Code extension for FileMaker developers. With it you can:
+Build, test and publish web portals for FileMaker with **FileMaker Data API Tools**, a free VS Code extension. It works alongside Claris's Agentic Development Kit (ADK) through the project folder, based on the Developer Preview docs and still awaiting a test with the kit installed. [The path to a FileMaker web portal](extension/docs/WEB_PORTAL_PATH.md)
+
+With the extension you can:
 
 - build a web form from your FileMaker fields, preview it, and publish it as a small web app with a staff area for reviewing submissions;
 - find, view and edit records, run scripts, export and update in bulk, and track schema changes;
@@ -20,11 +22,11 @@ It works with FileMaker Server through the Data API. FileMaker Cloud sign-in wit
 
 We've tested on one server. FileMaker Server versions and setups differ, and ten minutes from you helps everyone.
 
-1. Use a test database with disposable data. Keep production data out of the test.
+1. Use a test database with disposable data. Keep production data out of the test. The layout needs at least three records for the full paging check.
 2. In a clone of this repository, run `npm ci` at the root. On macOS, use `FM_KEYCHAIN_SERVICE` to read a password from Keychain. Otherwise, use the prompt for your shell to keep the password out of shell history.
 
    ```bash
-   read -s FM_PASSWORD; export FM_PASSWORD
+   IFS= read -rs FM_PASSWORD; export FM_PASSWORD
    FM_SERVER=https://your.server FM_DATABASE=YourTest FM_ACCOUNT=tester npm run real:check -w extension
    ```
 
@@ -32,13 +34,13 @@ We've tested on one server. FileMaker Server versions and setups differ, and ten
 
    ```powershell
    $env:FM_PASSWORD = Read-Host -MaskInput "Password"
-   $env:FM_SERVER = "https://your-server"
+   $env:FM_SERVER = "https://your.server"
    $env:FM_DATABASE = "YourTest"
    $env:FM_ACCOUNT = "tester"
    npm run real:check -w extension
    ```
 
-   The script is read-only by default. Set `FM_WRITE=1` to also create, edit and delete one marked record. Set `FM_HIDE_SERVER=1` to hide the address. If your password is refused, the script stops after the first failed sign-in. If it works, the script tries one wrong password. Set `FM_SKIP_BAD_PASSWORD=1` to skip that second attempt.
+   The script is read-only by default. Set `FM_WRITE=1` to also create, edit and delete one marked record. The script skips the write checks if it cannot find a text field. It uses `FM_TEXT_FIELD` when set and otherwise uses the first regular, non-global text field on the layout selected by `FM_LAYOUT`. Set `FM_HIDE_SERVER=1` to hide the address. If your password is refused, the script stops after the first failed sign-in. If it works, the script tries one wrong password. Set `FM_SKIP_BAD_PASSWORD=1` to skip that second attempt.
 
    Without a clone, select your test connection in VS Code, run **FileMaker: Test My Server** and choose **Run read-only test**. It checks sign-in, layout and record reads, a search with no matches, and sign-out. You can copy the report with the server address hidden.
 3. Share your FileMaker Server version, operating system, whether you use a self-hosted server or Cloud, the pass/fail line or VS Code test result, and anything that surprised you. The reports omit record values, passwords and tokens. [Open a QA smoke test issue](https://github.com/SureForgeTech/sureforge-fm-data-api/issues/new/choose)
@@ -49,7 +51,7 @@ We've tested on one server. FileMaker Server versions and setups differ, and ten
 | --- | --- |
 | Browse the website | [Documentation home](https://sureforgetech.github.io/sureforge-fm-data-api/), [User Guide](https://sureforgetech.github.io/sureforge-fm-data-api/guide/) and [Changelog by version](https://sureforgetech.github.io/sureforge-fm-data-api/changelog/) |
 | Use the extension | [User Guide](extension/docs/USER_GUIDE.md) |
-| Build a web form or portal | [FM Web guide](extension/docs/FM_WEB.md#create-fm-web-app) |
+| Build a web form or portal | [The path to a FileMaker web portal](extension/docs/WEB_PORTAL_PATH.md), [FM Web guide](extension/docs/FM_WEB.md#create-fm-web-app) |
 | Common questions | [FAQ](extension/docs/FAQ.md) |
 | Fix a connection problem | [Troubleshooting](extension/docs/TROUBLESHOOTING.md) |
 | Get help or report a bug | [Support](SUPPORT.md) |

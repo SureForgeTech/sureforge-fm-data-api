@@ -293,6 +293,12 @@ export const FILEMAKER_TOOL_SECTIONS: HomeSection[] = [
     description: 'The connections you have, and what to do with each of them.',
     entries: [
       {
+        id: 'adk-connect',
+        label: 'Connect to the FileMaker File in This ADK Project',
+        description: 'Fill in the connection wizard from a hosted file in adk.json, or use a saved connection.',
+        command: 'filemakerDataApiTools.adkConnect'
+      },
+      {
         id: 'copy-connection-diagnosis',
         label: 'Copy Connection Diagnosis for Bug Report',
         description: 'Copies the latest connection diagnosis, with a choice to hide the server address.',
@@ -487,6 +493,12 @@ export const FILEMAKER_TOOL_SECTIONS: HomeSection[] = [
     title: 'FM Web projects',
     description: 'The project that holds the web app, its layouts and its preview.',
     entries: [
+      {
+        id: 'write-agent-portal-guidance',
+        label: 'Add Web Portal Guidance for AI Agents',
+        description: 'Add or update web portal instructions in AGENTS.md after you confirm.',
+        command: 'filemakerDataApiTools.writeAgentPortalGuidance'
+      },
       {
         id: 'generate-fm-web-layout-page',
         label: 'Generate FM Web Layout Page',

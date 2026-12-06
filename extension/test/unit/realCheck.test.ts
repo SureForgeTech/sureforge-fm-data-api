@@ -32,6 +32,7 @@ function runCheck(env: Record<string, string | undefined>, options: {
   readBack?: string | Error;
   sortedValues?: string[];
   layoutHasRecords?: boolean;
+  firstPageText?: string;
   wildcardMatches?: boolean;
   keychainError?: Error;
   acceptWrongPassword?: boolean;
@@ -81,7 +82,7 @@ function runCheck(env: Record<string, string | undefined>, options: {
       const beyond = request.offset > 1 ? options.beyond : undefined;
       if (beyond instanceof Error) throw beyond;
       const data = request.offset === 1 && options.layoutHasRecords
-        ? [{ recordId: '1', fieldData: { ' Test Field ': '' } }]
+        ? [{ recordId: '1', fieldData: { ' Test Field ': options.firstPageText ?? '' } }]
         : beyond ?? [];
       return { data, dataInfo: { totalRecordCount: options.layoutHasRecords ? 1 : 0 } };
     },
@@ -216,12 +217,20 @@ it('redacts an echoed account name when it contains the password, even alongside
 it('skips a find with matches when records exist but the chosen field is empty', async () => {
   const { finished, output, client } = runCheck({ FM_TEXT_FIELD: ' Test Field ' }, { layoutHasRecords: true, wildcardMatches: false });
   expect(await finished).toBe(0);
-  expect(output).toContain('- note: a find with matches returns records: Skipped because the chosen text field is empty in every record. Set FM_TEXT_FIELD to a field with a value.');
-  expect(output.at(-1)).toMatch(/^\d+ passed, 0 failed, 1 skipped$/);
+  expect(output).toContain('- note: a find with matches returns records: Skipped because the chosen text field is empty on the first page. Set FM_TEXT_FIELD to a field with a value and run the check again.');
+  expect(output.at(-1)).toMatch(/^\d+ passed, 0 failed, 2 skipped$/);
   expect(client.findRecords).toHaveBeenCalledWith(expect.anything(), ' Test Layout ', { query: [{ ' Test Field ': '*' }], limit: 5 });
   expect(client.findRecords.mock.calls.some(([, , request]) => request.sort)).toBe(false);
   expect(output).toContain('- PASS: a find with no matches returns an empty list');
   expect(output).toContainEqual(expect.stringContaining('PASS: an omit-only find'));
+});
+
+it('fails an empty wildcard find when the first page has a text value', async () => {
+  const { finished, output } = runCheck({ FM_TEXT_FIELD: ' Test Field ' }, {
+    layoutHasRecords: true, firstPageText: 'Sample', wildcardMatches: false
+  });
+  expect(await finished).toBe(1);
+  expect(output).toContain('- FAIL: a find with matches returns records (found=0)');
 });
 
 it('fails a find with matches when the layout has no records', async () => {
@@ -305,6 +314,13 @@ it('also signs out the session if the wrong password was unexpectedly accepted',
   expect(await finished).toBe(1);
   expect(deleteSession).toHaveBeenCalledTimes(2);
   expect(output).toContainEqual(expect.stringContaining('FAIL: a wrong password'));
+});
+
+it('reports why it skipped the second page when there are fewer than three records', async () => {
+  const { finished, output } = runCheck({}, { layoutHasRecords: true, firstPageText: 'Sample' });
+  expect(await finished).toBe(0);
+  expect(output).toContain('- note: the second page holds different records: Skipped because the layout has fewer than three records. Use a layout with at least three records to check a second page.');
+  expect(output.at(-1)).toMatch(/^\d+ passed, 0 failed, 1 skipped$/);
 });
 
 it.each([
@@ -400,7 +416,7 @@ it.each([
   expect(await finished).toBe(1);
   expect(output).toContain('- PASS: a wrong password gives a readable error (status=401 code=<hidden> kind=-)');
   expect(output).toContain(`- FAIL: deletes the record again (Delete the test record with text starting with "${safeMarker}" by hand.)`);
-  expect(output).toContain('25 passed, 1 failed');
+  expect(output).toContain('25 passed, 1 failed, 1 skipped');
 });
 
 it('reports a Keychain failure without printing the command output or error', async () => {

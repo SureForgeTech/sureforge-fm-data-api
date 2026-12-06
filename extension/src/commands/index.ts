@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 
 import { registerConnectionDiagnosticCommands } from './diagnoseConnection';
+import { registerAdkConnect } from './adkConnect';
 import { allProfileSecretIds } from '../utils/credentialBinding';
 
 import { reviewAndTrustCertificate, withPinnedCertificate } from '../services/certificateTrust';
@@ -92,6 +93,13 @@ export function registerCoreCommands(deps: RegisterCoreCommandDeps): vscode.Disp
 
   return [
     ...registerConnectionDiagnosticCommands(deps),
+    registerAdkConnect(profileStore, async (prefill) => {
+      if (await roleGuard.assertFeature('writeOperations', 'Add Connection Profile')) {
+        ConnectionWizardPanel.createOrShow(context, profileStore, secretStore, fmClient, logger, undefined, {
+          getTestPolicy: deps.getConnectionWizardTestPolicy, prefill
+        });
+      }
+    }),
     vscode.commands.registerCommand('filemakerDataApiTools.addConnectionProfile', async (arg: unknown) => {
       if (!(await roleGuard.assertFeature('writeOperations', 'Add Connection Profile'))) {
         return;

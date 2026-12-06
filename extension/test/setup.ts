@@ -19,6 +19,7 @@ vi.mock('vscode', () => {
       })),
       onDidGrantWorkspaceTrust: vi.fn(() => ({ dispose: vi.fn() })),
       onDidChangeConfiguration: vi.fn(() => ({ dispose: vi.fn() })),
+      onDidChangeWorkspaceFolders: vi.fn(() => ({ dispose: vi.fn() })),
       openTextDocument: vi.fn(),
       createFileSystemWatcher: vi.fn(() => ({
         onDidChange: vi.fn(() => ({ dispose: vi.fn() })),

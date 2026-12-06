@@ -87,12 +87,12 @@ export async function handleReviewCertificate(ctx: WizardContext, data: WizardFo
   const proxyValidation = data.authMode === 'proxy' ? validateServerUrl(data.proxyEndpoint ?? '', 'Proxy endpoint') : undefined;
   const target = data.authMode === 'proxy' ? proxyValidation : serverValidation;
   if (!target?.ok || !target.value) {
-    await ctx.panel.webview.postMessage({ type: 'saveError', message: target?.error ?? 'Enter a valid server address first.' });
+    await ctx.panel.webview.postMessage({ type: 'error', message: target?.error ?? 'Enter a valid server address first.' });
     return;
   }
   if (!/^https:/i.test(target.value)) {
     await ctx.panel.webview.postMessage({
-      type: 'saveError',
+      type: 'error',
       message: 'Certificates only apply to https:// addresses.'
     });
     return;
@@ -101,7 +101,7 @@ export async function handleReviewCertificate(ctx: WizardContext, data: WizardFo
   // is confirmed first (the review connects to it).
   if (!(await confirmCredentialTargets(ctx, [target.value, serverValidation.value]))) {
     await ctx.panel.webview.postMessage({
-      type: 'saveError',
+      type: 'error',
       message: 'Not reviewed: you did not confirm the server address.'
     });
     return;

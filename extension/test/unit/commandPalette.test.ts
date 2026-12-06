@@ -30,6 +30,8 @@ const ALWAYS_AVAILABLE = [
   'filemakerDataApiTools.cancelJob',
   'filemakerDataApiTools.showJobs',
   'filemakerDataApiTools.copyConnectionDiagnosis',
+  'filemakerDataApiTools.adkConnect',
+  'filemakerDataApiTools.writeAgentPortalGuidance',
   'filemakerDataApiTools.disconnect',
   'filemakerDataApiTools.listLayouts'
 ];
@@ -81,6 +83,8 @@ describe('the Command Palette', () => {
     // profile, or a saved snapshot. None of them gained the power-user setting, and none of
     // them lost what they needed.
     const expected: Record<string, string> = {
+      'filemakerDataApiTools.adkConnect': 'filemaker.hasAdkProject',
+      'filemakerDataApiTools.writeAgentPortalGuidance': 'workspaceFolderCount != 0 && isWorkspaceTrusted',
       'filemakerDataApiTools.connect': 'filemaker.hasProfiles',
       'filemakerDataApiTools.testMyServer': 'filemaker.hasProfiles',
       'filemakerDataApiTools.openQueryBuilder': 'filemaker.hasProfiles',

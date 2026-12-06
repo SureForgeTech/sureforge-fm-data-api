@@ -27,6 +27,8 @@ import { registerChatParticipant } from './ai/chat/chatRegistration';
 import { registerAiMcpCommands, watchExternalServerSetting } from './commands/aiMcp';
 import { AiStatusBar, auditLogPath, registerAiToolCommands } from './commands/aiTools';
 import { registerAiContextCommands } from './commands/aiContext';
+import { watchAdkProjects } from './commands/adkConnect';
+import { registerAgentPortalGuidance } from './commands/agentPortalGuidance';
 import { registerSchemaSnapshotCommands } from './commands/schemaSnapshots';
 import { registerHomeCommands } from './commands/home';
 import { registerCopyRequestCommands } from './commands/copyRequest';
@@ -746,6 +748,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     ...recordEditDisposables,
     ...typeGenDisposables,
     ...aiContextDisposables,
+    registerAgentPortalGuidance(),
+    watchAdkProjects(logger),
     ...aiDisposables,
     ...batchDisposables,
     ...jobsDisposables,

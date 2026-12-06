@@ -1,0 +1,162 @@
+import { lstat, mkdtemp, readFile, rm, symlink, writeFile } from 'fs/promises';
+import { tmpdir } from 'os';
+import { join } from 'path';
+
+import * as vscode from 'vscode';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { registerAgentPortalGuidance, WRITE_AGENT_PORTAL_GUIDANCE } from '../../../src/commands/agentPortalGuidance';
+import { AGENT_PORTAL_GUIDANCE } from '../../../src/services/agentPortalGuidance';
+import type * as AiContextWriter from '../../../src/services/aiContextWriter';
+
+vi.mock('../../../src/services/aiContextWriter', async (importOriginal) => ({
+  ...await importOriginal<typeof AiContextWriter>(),
+  isTrackedByGit: vi.fn(async () => true)
+}));
+
+const workspace = vscode.workspace as { workspaceFolders: readonly vscode.WorkspaceFolder[]; isTrusted: boolean };
+const originalFolders = workspace.workspaceFolders;
+const start = '<!-- filemaker-data-api-tools:web-portal:start -->';
+const end = '<!-- filemaker-data-api-tools:web-portal:end -->';
+const section = `${start}\n${AGENT_PORTAL_GUIDANCE}\n${end}`;
+
+describe('FileMaker: Add Web Portal Guidance for AI Agents', () => {
+  let root: string;
+  let target: string;
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    root = await mkdtemp(join(tmpdir(), 'fm-adk-guidance-'));
+    target = join(root, 'AGENTS.md');
+    workspace.workspaceFolders = [{ name: 'ADK Test', uri: vscode.Uri.file(root), index: 0 }];
+    workspace.isTrusted = true;
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValue('Write Guidance' as never);
+  });
+
+  afterEach(async () => {
+    workspace.workspaceFolders = originalFolders;
+    workspace.isTrusted = true;
+    await rm(root, { recursive: true, force: true });
+  });
+
+  async function run() {
+    registerAgentPortalGuidance();
+    const command = vi.mocked(vscode.commands.registerCommand).mock.calls.find(([id]) => id === WRITE_AGENT_PORTAL_GUIDANCE)?.[1];
+    if (!command) throw new Error('Portal guidance command was not registered');
+    await command();
+  }
+
+  it('names the file before writing it and warns when Git tracks it', async () => {
+    vi.mocked(vscode.window.showWarningMessage).mockImplementationOnce((async () => {
+      await expect(lstat(target)).rejects.toMatchObject({ code: 'ENOENT' });
+      return 'Write Guidance';
+    }) as never);
+    await run();
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+      expect.stringMatching(/AGENTS\.md\?.*Git tracks this file/), { modal: true }, 'Write Guidance'
+    );
+    expect(await readFile(target, 'utf8')).toBe(`${section}\n`);
+  });
+
+  it('appends to an ADK AGENTS.md and the second run leaves the same file in place', async () => {
+    const original = '# ADK rules\r\n\r\nKeep these rules.\r\n';
+    await writeFile(target, original);
+    await run();
+    const expected = `${original}\r\n${section.replace(/\n/g, '\r\n')}\r\n`;
+    expect(await readFile(target, 'utf8')).toBe(expected);
+    const before = await lstat(target);
+
+    await run();
+    expect(await readFile(target, 'utf8')).toBe(expected);
+    expect((await lstat(target)).ino).toBe(before.ino);
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledOnce();
+  });
+
+  it('updates only the existing marked section and preserves text and its line endings around it', async () => {
+    const before = '\uFEFF# ADK rules\r\n\r\n';
+    const after = '\r\n## Other guidance\nKeep this text.\n';
+    await writeFile(target, `${before}${start}\nOutdated rules\n${end}${after}`);
+    await run();
+    expect(await readFile(target, 'utf8')).toBe(`${before}${section.replace(/\n/g, '\r\n')}${after}`);
+  });
+
+  it.each([
+    ['````markdown', '```', '````'],
+    ['~~~markdown', '```', '~~~~']
+  ])('ignores example markers inside %s and updates only the real section on later runs', async (opening, inner, closing) => {
+    const example = ['# ADK rules', opening, inner, start, 'Example only', end, closing, ''].join('\n');
+    await writeFile(target, example);
+    await run();
+    expect(await readFile(target, 'utf8')).toBe(`${example}\n${section}\n`);
+
+    await writeFile(target, `${example}\n${start}\nPrevious guidance\n${end}\n`);
+    await run();
+    expect(await readFile(target, 'utf8')).toBe(`${example}\n${section}\n`);
+  });
+
+  it('ends an open fence before appending the guidance', async () => {
+    const example = ['```markdown', start, end, ''].join('\n');
+    await writeFile(target, example);
+    await run();
+    expect(await readFile(target, 'utf8')).toBe(example + '```\n\n' + section + '\n');
+  });
+
+  it.each([start, `${end}\n${start}`, `${start}\n${start}\n${end}`,
+    `${start.replace('start', 'strt')}\n${end.replace('end', 'nd')}`, `Inline ${start}\n${end}`])(
+    'refuses damaged marker case %# before asking to write', async (damaged) => {
+      const original = `# ADK rules\n${damaged}\n`;
+      await writeFile(target, original);
+      await run();
+      expect(await readFile(target, 'utf8')).toBe(original);
+      expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
+      expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(expect.stringMatching(/marker/i));
+    }
+  );
+
+  it('refuses to write in an untrusted workspace', async () => {
+    workspace.isTrusted = false;
+    await run();
+    expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(expect.stringContaining('Trust this workspace'));
+    expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
+    await expect(lstat(target)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it.skipIf(process.platform === 'win32')('refuses an AGENTS.md symlink before asking to write', async () => {
+    const other = join(root, 'other.md');
+    await writeFile(other, 'Keep this file.');
+    await symlink(other, target);
+    await run();
+    expect(await readFile(other, 'utf8')).toBe('Keep this file.');
+    expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
+    expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(expect.stringContaining('symbolic link'));
+  });
+
+  it('leaves the file alone when the user cancels or edits it during confirmation', async () => {
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(undefined);
+    await run();
+    await expect(lstat(target)).rejects.toMatchObject({ code: 'ENOENT' });
+    vi.mocked(vscode.window.showWarningMessage).mockImplementationOnce((async () => {
+      await writeFile(target, 'Another editor created this file.');
+      return 'Write Guidance';
+    }) as never);
+    await run();
+    expect(await readFile(target, 'utf8')).toBe('Another editor created this file.');
+    expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(expect.stringContaining('changed while'));
+  });
+
+  it('pins the guidance about the two tools, their commands, files, secrets and real-server checks', () => {
+    for (const text of [
+      '## Web portals over the FileMaker Data API (FileMaker Data API Tools)',
+      '`filemaker` CLI and `adk` tools', 'skip hand-written Data API fetch code and Web Viewer apps',
+      'dedicated account', '`fmrest` extended privilege', "Per Claris's documentation, the ADK uses a [Full Access] account", 'stored, non-global',
+      'value lists', 'Never trim them', 'regenerate and retest',
+      '.fmweb/intakes/<form-id>.intake.json', '.fmweb/layouts/<layout-id>.layout.json', '.fmweb/generated/runtime-next/',
+      '.fmweb/generated/intakes/', '.fmweb/generated/intake-layouts/', '.fmweb/deploy/DEPLOY.md', 'fmweb-managed',
+      'FileMaker: Create FM Web App', 'FileMaker: Build a Portal', 'Preview saved portal',
+      'FileMaker: Start FM Web Preview Server', 'Prepare for publishing',
+      'HTTPS', 'FMWEB_DATA_API_URL', 'FMWEB_DATA_DATABASE', 'FMWEB_DATA_USERNAME', 'FMWEB_DATA_PASSWORD', 'FMWEB_STAFF_SECRET',
+      'test database', 'error 101', 'code 401 with HTTP 200', 'maximum length of 0',
+      "Per Claris's documentation, `adk mcp` works through FileMaker Pro", 'read-only unless the user allows writes', 'yet to try it'
+    ]) expect(AGENT_PORTAL_GUIDANCE).toContain(text);
+  });
+});

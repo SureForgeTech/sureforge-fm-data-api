@@ -82,6 +82,7 @@ The **FileMaker home** leads to the everyday commands: **Build a Web App**, **Co
 | Show Effective Settings | Shows the settings in effect and where their values come from, aligned with other screens, with single-line buttons to open User or Workspace Settings. | Always shown. |
 | About / Show Version | Shows installed extension, build and editor details. | Always shown. |
 | Add Connection Profile | Opens the connection wizard to test a connection and save a new profile. | Always shown; needs write operations allowed by offline mode and policy. |
+| Connect to the FileMaker File in This ADK Project | Reads the root `adk.json` and offers a saved connection or fills in the wizard for a hosted file. | Shown when a workspace folder has an `adk.json`. Filling in the wizard from the project needs workspace trust. [ADK preview status](WEB_PORTAL_PATH.md#working-with-clariss-agentic-development-kit) |
 | Edit Connection Profile | Opens a saved profile in the connection wizard, where you can trust or forget a certificate without changing a VS Code setting. | Shown in power-user mode with a profile; needs an unlocked profile and write operations allowed. |
 | Remove Connection Profile | Removes a profile, its saved queries and secrets after confirmation. | Shown in power-user mode with a profile; needs an unlocked profile and write operations allowed. |
 | Connect | Signs in, selects the active profile and offers a layout for inspection. | Shown with a profile. |
@@ -112,6 +113,7 @@ The **FileMaker home** leads to the everyday commands: **Build a Web App**, **Co
 | Diff Against Latest Snapshot | Compares current layout fields with its latest saved snapshot. | Shown in power-user mode when snapshots exist; needs a snapshot and current layout metadata. |
 | Open Schema Snapshot JSON | Opens a saved schema snapshot as JSON. | Shown in power-user mode when snapshots exist. |
 | Write AI Context | Writes selected layout schemas and script names to an AI context Markdown file. | Shown with a profile; writing inside the workspace needs trust; follows feature and enterprise AI rules and offline mode, without needing AI tools on. |
+| Add Web Portal Guidance for AI Agents | Adds or refreshes a marked section in `AGENTS.md` after you confirm. | Needs an open, trusted workspace folder. |
 | Generate Types for Layout | Writes and opens TypeScript types for one layout. | Shown with a profile; needs workspace trust and a layout. |
 | Generate Types for All Layouts | Writes TypeScript types for every layout in the profile. | Shown in power-user mode with a profile; needs workspace trust. |
 | Generate Snippets for Layout | Writes and opens editor snippets for a layout. | Shown in power-user mode with a profile; needs workspace trust and a layout. |
@@ -186,6 +188,8 @@ Why the trust dialog and not a CA file: the default certificate has no host name
 ---
 
 ## Build a web form and publish it
+
+For the full path from preparing the FileMaker file to running the portal, start with [The path to a FileMaker web portal](WEB_PORTAL_PATH.md).
 
 This section takes you from a fresh install to a web form that people can fill in. Each answer they send is saved as a new record in your FileMaker file. If you only want to try it, stop after step 7.
 

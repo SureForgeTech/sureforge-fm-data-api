@@ -6,7 +6,15 @@ export interface CertificateState {
 
 export type ConnectionWizardTestPolicy = 'off' | 'warn' | 'block';
 
+export interface ConnectionWizardPrefill {
+  serverUrl: string;
+  database: string;
+  username?: string;
+}
+
 export interface ConnectionWizardOptions {
+  /** Details from adk.json, available only when adding a profile in a trusted workspace. */
+  prefill?: ConnectionWizardPrefill;
   /** One-shot continuation after credentials have been saved successfully. */
   afterSave?: { source: 'filemaker' | 'draft'; starter?: string };
   /** Resolved at message time so settings updates flow live. */

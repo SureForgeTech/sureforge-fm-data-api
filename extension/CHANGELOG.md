@@ -8,6 +8,7 @@
 - **A script parameter longer than 64 KiB is refused with a message.** It used to run the script with no parameter at all. Over-long saved-query text is refused the same way.
 - **The connection wizard no longer mixes up connections.** A proxy API key typed for one connection could be saved into another, and Add Connection could open still holding the last connection's details. A test result now belongs to the details that were tested: editing the form afterwards, or a result arriving late, no longer marks different details as passed. Trusting the server's certificate during a test keeps the pass.
 - **If the password cannot be stored, the wizard says the connection was saved** and lets you try the password again, instead of creating another copy of the connection on each retry.
+- **An older open connection form can no longer undo a newer save.** If the connection changed since the form was opened, the save is refused and the form shows the latest details. AI access and certificate choices made elsewhere are kept. Save no longer stays on "Saving..." after a failed save, and the form keeps your edits if a save fails after you reopen the connection.
 - **Container downloads leave the connection status alone if the extension refuses the download before sending a request.**
 - **A workspace trust notice can stay open while you run the command again.**
 - **The Record Viewer loads the second record you open.** With layouts already listed it could stay on "Loading record..." while Export and Copy still acted on the earlier record.
@@ -28,6 +29,10 @@
 - **Keyboard:** Enter in the Record ID box loads the record; Ctrl+Enter (Cmd+Enter on a Mac) runs a script, with the same confirmation as the button.
 - **Plainer wording** in the connection wizard hints, the Record Editor ("Preview changes", "Changes to be sent"), delete and batch confirmations, Test My Server and the first-run walkthroughs. The README says which commands appear only with power-user mode on.
 - **Screen readers:** a field marked invalid in the wizard is cleared when the form is reused.
+### Web portal setup
+
+- Start the connection wizard from a hosted file in an ADK project, or use a saved connection to that file. Add web portal guidance for coding agents to `AGENTS.md` from the Command Palette. The new web portal guide walks through preparing the FileMaker file, testing and publishing. The ADK steps follow Claris's Developer Preview docs and have yet to be tested with the kit installed.
+
 ### For portals already published
 
 **Regenerate and redeploy to get template 25.**
