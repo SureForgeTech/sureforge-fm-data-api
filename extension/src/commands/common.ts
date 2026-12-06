@@ -96,7 +96,7 @@ export async function pickProfile(
 }
 
 export const NO_LAYOUTS_MESSAGE =
-  "This account can't see any layouts. In FileMaker, check that its privilege set has 'Access via FileMaker Data API' (fmrest) and can view layouts.";
+  "This account can't see any layouts. In FileMaker, check that its privilege set can view at least one layout.";
 
 export async function promptForLayout(
   profile: ConnectionProfile,

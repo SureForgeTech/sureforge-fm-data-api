@@ -1274,7 +1274,7 @@
             "enumDescriptions": [
               "No fallback: if VS Code SecretStorage fails, saving or reading a secret fails with an error (default).",
               "Keep an obfuscated copy in workspace state, keyed from this machine's id. This is obfuscation, not protection against anyone who can read the workspace state on this machine; use it only where SecretStorage is unavailable (headless or remote agents).",
-              "Don't save passwords. Direct connections can't sign in; for testing only."
+              "Don't save passwords or proxy API keys. Connections can't sign in; for testing only."
             ],
             "default": "vscode-only",
             "scope": "application",

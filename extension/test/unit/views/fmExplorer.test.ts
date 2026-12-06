@@ -160,6 +160,36 @@ describe('FMExplorerProvider', () => {
       expect(children).toEqual([]);
     });
 
+    it('shows the welcome view with no connections even when jobs were saved earlier', async () => {
+      const deps = createMockDeps();
+      deps.jobRunner.listRecentJobs.mockReturnValue([
+        { id: 'saved', name: 'Export', status: 'completed', progress: 100, startedAt: '2026-01-01' }
+      ]);
+      const provider = createProvider(deps);
+      expect(await provider.getChildren()).toEqual([]);
+
+      deps.offlineModeService.isOfflineModeEnabled.mockReturnValue(true);
+      deps.environmentSetStore.listEnvironmentSets.mockResolvedValue([{ id: 'set', name: 'Old set' }]);
+      expect(await provider.getChildren()).toEqual([]);
+    });
+
+    it('shows only in-progress jobs when no connections are configured', async () => {
+      const deps = createMockDeps();
+      const running = { id: 'live', name: 'Export', status: 'running', progress: 50, startedAt: '2026-01-02' };
+      deps.jobRunner.listRecentJobs.mockReturnValue([
+        { id: 'saved', name: 'Old export', status: 'completed', progress: 100, startedAt: '2026-01-01' }
+      ]);
+      deps.jobRunner.listJobs.mockReturnValue([running]);
+      const provider = createProvider(deps);
+
+      const [root] = await provider.getChildren();
+      expect(root?.kind).toBe('jobsRoot');
+      expect((await provider.getChildren(root)).map(({ jobId }) => jobId)).toEqual(['live']);
+
+      deps.jobRunner.listJobs.mockReturnValue([{ ...running, status: 'completed', progress: 100 }]);
+      expect(await provider.getChildren()).toEqual([]);
+    });
+
     it('returns profile nodes when profiles exist', async () => {
       const deps = createMockDeps();
       deps.profileStore.listProfiles.mockResolvedValue([
@@ -214,8 +244,14 @@ describe('FMExplorerProvider', () => {
 
     it('shows the final cancellation count in the Jobs list', async () => {
       const deps = createMockDeps();
+      deps.profileStore.listProfiles.mockResolvedValue([
+        { id: 'p1', name: 'Dev', serverUrl: 'https://x', database: 'D', authMode: 'direct' }
+      ]);
       deps.jobRunner.listRecentJobs.mockReturnValue([{ id: 'j1', name: 'Update', status: 'cancelled', details: 'Cancelled after 2 of 4', progress: 50, startedAt: '2026-01-01' }]);
-      const children = await createProvider(deps).getChildren(new FMExplorerItem({ kind: 'jobsRoot', label: 'Jobs' }));
+      const provider = createProvider(deps);
+      const jobs = (await provider.getChildren()).find(({ kind }) => kind === 'jobsRoot');
+      expect(jobs).toBeDefined();
+      const children = await provider.getChildren(jobs);
       expect(children[0]?.description).toContain('Cancelled after 2 of 4');
     });
 
@@ -236,6 +272,9 @@ describe('FMExplorerProvider', () => {
 
     it('includes offline badge when offline mode is enabled', async () => {
       const deps = createMockDeps();
+      deps.profileStore.listProfiles.mockResolvedValue([
+        { id: 'p1', name: 'Dev', serverUrl: 'https://x', database: 'D', authMode: 'direct' }
+      ]);
       deps.offlineModeService.isOfflineModeEnabled.mockReturnValue(true);
       const provider = createProvider(deps);
       const children = await provider.getChildren();
@@ -271,7 +310,8 @@ describe('FMExplorerProvider', () => {
       deps.fmClient.hasSession.mockReturnValue(true);
       deps.profileStore.getProfile.mockResolvedValue({ id: 'p1' });
       const rows = await createProvider(deps).getChildren(new FMExplorerItem({ kind: 'profile', label: 'Test', profileId: 'p1' }));
-      expect(rows.find(({ label }) => label === 'No layouts found')?.tooltip).toContain("'Access via FileMaker Data API' (fmrest) and can view layouts.");
+      const message = "This account can't see any layouts. In FileMaker, check that its privilege set can view at least one layout.";
+      expect(rows.find(({ label }) => label === 'No layouts found')).toMatchObject({ description: message, tooltip: message });
     });
 
     it('says why the layouts could not be loaded', async () => {

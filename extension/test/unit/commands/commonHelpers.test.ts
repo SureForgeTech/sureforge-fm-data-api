@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ConnectionProfile } from '../../../src/types/fm';
@@ -25,6 +27,8 @@ vi.mock('vscode', () => {
 });
 
 import * as vscode from 'vscode';
+
+const NO_LAYOUTS_TEXT = "This account can't see any layouts. In FileMaker, check that its privilege set can view at least one layout.";
 
 interface MockProfileStore {
   profiles: ConnectionProfile[];
@@ -232,7 +236,7 @@ describe('layout selection', () => {
     vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(action as never);
     expect(await promptForLayout(profile, { listLayouts: async () => [] } as never)).toBeUndefined();
     expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
-      "This account can't see any layouts. In FileMaker, check that its privilege set has 'Access via FileMaker Data API' (fmrest) and can view layouts.",
+      NO_LAYOUTS_TEXT,
       'Edit Connection', 'Diagnose Connection'
     );
     expect(vscode.commands.executeCommand).toHaveBeenCalledWith(`filemakerDataApiTools.${command}`, { profileId: profile.id });
@@ -287,9 +291,15 @@ describe('layout selection', () => {
     } as never);
     expect(result).toBeUndefined();
     expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
-      expect.stringContaining('Access via FileMaker Data API'), 'Edit Connection', 'Diagnose Connection'
+      NO_LAYOUTS_TEXT, 'Edit Connection', 'Diagnose Connection'
     );
     expect(vscode.window.showQuickPick).not.toHaveBeenCalled();
+  });
+
+  it('quotes the same empty-layout message in the failure modes guide', () => {
+    const guide = readFileSync(resolve(__dirname, '../../../../docs/FILEMAKER_FAILURE_MODES.md'), 'utf8');
+    const passage = guide.split('\n').find((line) => line.startsWith('| 3.1 |'));
+    expect(passage).toContain(`"${NO_LAYOUTS_TEXT}"`);
   });
 });
 

@@ -137,6 +137,12 @@ export class FMExplorerProvider implements vscode.TreeDataProvider<FMExplorerIte
   }
 
   private async getRootItems(): Promise<FMExplorerItem[]> {
+    const profiles = await this.profileStore.listProfiles();
+    const hasProfiles = profiles.length > 0;
+    const jobs = this.getVisibleJobs(hasProfiles);
+    // VS Code shows the Add Connection welcome view only when the tree is empty.
+    if (!hasProfiles && jobs.length === 0) return [];
+
     const items: FMExplorerItem[] = [];
     const offlineActive = this.offlineModeService.isOfflineModeEnabled();
 
@@ -157,22 +163,6 @@ export class FMExplorerProvider implements vscode.TreeDataProvider<FMExplorerIte
       );
     }
 
-    const profiles = await this.profileStore.listProfiles();
-
-    // Empty-state path: when the user has no profiles yet and nothing else is
-    // demanding attention (offline badge, env sets, jobs), return zero children
-    // so VS Code renders the contributes.viewsWelcome markdown (which holds the
-    // primary "Add Connection Profile" / "Open Walkthrough" CTAs). Putting any
-    // root node here suppresses viewsWelcome and leaves new users staring at
-    // empty collapsibles instead of a real call to action.
-    if (profiles.length === 0) {
-      const envSets = await this.environmentSetStore.listEnvironmentSets();
-      const jobs = this.getVisibleJobs();
-      if (!offlineActive && envSets.length === 0 && jobs.length === 0) {
-        return [];
-      }
-    }
-
     // Hide Environment Sets entirely until the user has at least one set or
     // we're in a state where env-set children are meaningful. Same idea for
     // Jobs: don't surface a node that's just going to say "No active jobs".
@@ -189,7 +179,6 @@ export class FMExplorerProvider implements vscode.TreeDataProvider<FMExplorerIte
       );
     }
 
-    const jobs = this.getVisibleJobs();
     if (jobs.length > 0) {
       items.push(
         new FMExplorerItem({
@@ -202,7 +191,7 @@ export class FMExplorerProvider implements vscode.TreeDataProvider<FMExplorerIte
       );
     }
 
-    if (profiles.length > 0) {
+    if (hasProfiles) {
       const profileItems = await this.getProfileItems();
       items.push(...profileItems);
     }
@@ -304,14 +293,18 @@ export class FMExplorerProvider implements vscode.TreeDataProvider<FMExplorerIte
     ];
   }
 
-  private getVisibleJobs(): JobSummary[] {
+  private getVisibleJobs(includeHistory: boolean): JobSummary[] {
     const active = this.jobRunner.listJobs();
+    if (!includeHistory) {
+      return active.filter(({ status }) => ['queued', 'running', 'cancelling'].includes(status));
+    }
     const activeIds = new Set(active.map((job) => job.id));
     return [...active, ...this.jobRunner.listRecentJobs().filter((job) => !activeIds.has(job.id))];
   }
 
   private async getJobItems(): Promise<FMExplorerItem[]> {
-    const jobs = this.getVisibleJobs();
+    const profiles = await this.profileStore.listProfiles();
+    const jobs = this.getVisibleJobs(profiles.length > 0);
     if (jobs.length === 0) {
       return [
         new FMExplorerItem({

@@ -825,15 +825,18 @@ function parseCsv(content: string, delimiter: string, headerOnly = false): strin
   };
   const finishRow = () => {
     finishCell();
-    if (rows[0] && row.length > rows[0].length) {
-      throw new Error(`Line ${rowLine} has more cells than the header. Check for extra separators and put cells that contain a separator in double quotes.`);
+    if (row.some((cell) => cell.trim().length > 0)) {
+      const header = rows[0];
+      if (header && row.length > header.length && row.slice(header.length).some((cell) => cell !== '')) {
+        throw new Error(`Line ${rowLine} has more cells than the header. Check for extra separators and put cells that contain a separator in double quotes.`);
+      }
+      rows.push(row);
     }
-    if (row.some((cell) => cell.trim().length > 0)) rows.push(row);
     row = [];
   };
 
   for (let i = 0; i < content.length; i += 1) {
-    const char = content[i];
+    const char = content.charAt(i);
     const next = content[i + 1];
     if (quoteLine !== undefined) {
       if (char === '"' && next === '"') {
@@ -854,9 +857,10 @@ function parseCsv(content: string, delimiter: string, headerOnly = false): strin
       if (char === '\r' && next === '\n') i += 1;
       line += 1;
       rowLine = line;
-    } else if (char === '"' && (value.length > 0 || closedQuote)) {
-      throw new Error(`This file has a stray quote mark on line ${line}. Put the whole cell in double quotes and double any quote inside it ("12"" pipe"), then try again.`);
+    } else if (closedQuote ? /\S/.test(char) : char === '"' && /\S/.test(value)) {
+      throw new Error(`This file has a stray quote mark on line ${line}. Put double quotes around the whole cell, leave no text after the closing quote, and double any quote inside the cell ("12"" pipe"). Then try again.`);
     } else if (char === '"') {
+      value = '';
       quoteLine = line;
     } else {
       value += char;

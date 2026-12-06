@@ -23,7 +23,7 @@ it('describes the affected settings in plain words', () => {
   const props = Object.assign({}, ...manifest.contributes.configuration.map(({ properties }) => properties)) as
     (typeof manifest.contributes.configuration)[number]['properties'];
   expect(props['filemaker.secrets.fallback']?.enumDescriptions?.[2])
-    .toBe("Don't save passwords. Direct connections can't sign in; for testing only.");
+    .toBe("Don't save passwords or proxy API keys. Connections can't sign in; for testing only.");
   expect(props['filemaker.offline.staleCacheWarnHours']?.markdownDescription).toContain('Applies only in offline mode.');
   expect(props['filemaker.performance.mode']?.enumDescriptions?.[1]).toContain('one record per line');
   expect(props['filemaker.schema.cacheTtlSeconds']?.description)

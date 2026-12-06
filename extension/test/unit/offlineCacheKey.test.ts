@@ -345,6 +345,34 @@ it('reuses an unchanged file and removes only unlisted cache data after concurre
   }
 });
 
+it.each(['missing', 'corrupt', 'invalid'])('keeps existing cache data during a save with a %s index', async (indexState) => {
+  const root = await mkdtemp(join(tmpdir(), 'fm-cache-recover-'));
+  const dir = join(root, '.vscode/filemaker/offline-metadata');
+  const indexPath = join(dir, 'index.json');
+  const service = createTestService(root);
+  const profile = { id: 'p', name: 'P', serverUrl: 'https://example.test', database: 'DB', authMode: 'direct' as const };
+  try {
+    await service.cacheLayoutMetadata(profile, ' Old Layout ', { version: 1 });
+    const [entry] = await service.listCacheEntries();
+    const cachePath = join(dir, entry!.fileName);
+    const original = await readFile(cachePath, 'utf8');
+    if (indexState === 'missing') {
+      await rm(indexPath);
+    } else {
+      await writeFile(indexPath, indexState === 'corrupt' ? '{' : '{"items":null}');
+    }
+
+    expect(await service.listCacheEntries()).toEqual([]);
+    expect(await service.getCachedLayoutMetadata(profile, ' Old Layout ')).toBeUndefined();
+    await service.cacheLayoutMetadata(profile, ' New Layout ', { version: 2 });
+
+    expect(await readFile(cachePath, 'utf8')).toBe(original);
+    expect(await service.getCachedLayoutMetadata(profile, ' New Layout ')).toMatchObject({ metadata: { version: 2 } });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 it('finishes the current offline layout before stopping a cancelled refresh', async () => {
   const root = await mkdtemp(join(tmpdir(), 'fm-cache-cancel-'));
   try {

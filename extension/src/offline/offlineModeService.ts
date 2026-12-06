@@ -133,11 +133,12 @@ export class OfflineModeService {
     const hashAlgorithm = this.getConfiguration().get<string>('schema.hashAlgorithm', 'sha256');
     const hash = hashObjectWithAlgorithm(metadata, hashAlgorithm);
     const capturedAt = new Date().toISOString();
-    const index = await this.readIndex(OFFLINE_INDEX_FILE);
+    const previousIndex = await this.readIndex(OFFLINE_INDEX_FILE);
+    const previousItems = previousIndex?.items ?? [];
     const key = cacheKey(profile.id, profile.database, profile.apiBasePath, profile.apiVersionPath, layout);
     const matchesLayout = (item: OfflineIndexRecord) =>
       cacheKey(item.profileId, item.database, item.apiBasePath, item.apiVersionPath, item.layout) === key;
-    const existing = index.items.find(matchesLayout);
+    const existing = previousItems.find(matchesLayout);
     let fileName: string;
     if (existing?.hash === hash && await this.readCachedMetadata(existing)) {
       fileName = existing.fileName;
@@ -161,7 +162,7 @@ export class OfflineModeService {
       await writeFile(await this.confinedCacheFile(fileName), JSON.stringify(payload, null, 2), { encoding: 'utf8', flag: 'wx' });
     }
 
-    const retained = index.items.filter((item) => !matchesLayout(item));
+    const retained = previousItems.filter((item) => !matchesLayout(item));
     retained.unshift({
       profileId: profile.id,
       database: profile.database,
@@ -173,7 +174,10 @@ export class OfflineModeService {
       fileName
     });
 
-    index.items = retained.slice(0, 1000);
+    const index: OfflineIndexDocument = {
+      schemaVersion: previousIndex?.schemaVersion ?? OFFLINE_SCHEMA_VERSION,
+      items: retained.slice(0, 1000)
+    };
     const indexPath = await this.confinedCacheFile(OFFLINE_INDEX_FILE);
     const tempIndex = await this.confinedCacheFile(`index-${randomUUID()}.tmp`);
     await writeFile(tempIndex, JSON.stringify(index, null, 2), { encoding: 'utf8', flag: 'wx' });
@@ -183,6 +187,9 @@ export class OfflineModeService {
       await unlink(tempIndex).catch(() => undefined);
       throw error;
     }
+
+    // The previous index may have referenced files that are still recoverable.
+    if (!previousIndex) return;
 
     const liveFiles = new Set(index.items.map((item) => item.fileName));
     const entries = await readdir(dirname(indexPath), { withFileTypes: true });
@@ -211,7 +218,7 @@ export class OfflineModeService {
     const index = await this.readIndex(OFFLINE_INDEX_FILE);
     const key = cacheKey(profile.id, profile.database, profile.apiBasePath, profile.apiVersionPath, layout);
 
-    const match = index.items.find(
+    const match = index?.items.find(
       (item) =>
         cacheKey(item.profileId, item.database, item.apiBasePath, item.apiVersionPath, item.layout) === key
     );
@@ -303,7 +310,7 @@ export class OfflineModeService {
     }
 
     const index = await this.readIndex(OFFLINE_INDEX_FILE);
-    return [...index.items];
+    return [...(index?.items ?? [])];
   }
 
   private getCacheDir(): string | undefined {
@@ -343,7 +350,7 @@ export class OfflineModeService {
     return (await resolveConfinedFile(join(OFFLINE_CACHE_DIR, fileName), root, [root])).path;
   }
 
-  private async readIndex(fileName: string): Promise<OfflineIndexDocument> {
+  private async readIndex(fileName: string): Promise<OfflineIndexDocument | undefined> {
     try {
       const raw = await readFile(await this.confinedCacheFile(fileName), 'utf8');
       const parsed = JSON.parse(raw) as OfflineIndexDocument;
@@ -358,10 +365,7 @@ export class OfflineModeService {
         items: parsed.items.filter((item): item is OfflineIndexRecord => isOfflineIndexRecord(item))
       };
     } catch {
-      return {
-        schemaVersion: OFFLINE_SCHEMA_VERSION,
-        items: []
-      };
+      return undefined;
     }
   }
 }
