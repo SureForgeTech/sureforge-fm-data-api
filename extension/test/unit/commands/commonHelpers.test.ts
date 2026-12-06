@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ConnectionProfile } from '../../../src/types/fm';
@@ -25,6 +27,8 @@ vi.mock('vscode', () => {
 });
 
 import * as vscode from 'vscode';
+
+const NO_LAYOUTS_TEXT = "This account can't see any layouts. In FileMaker, check that its privilege set can view at least one layout.";
 
 interface MockProfileStore {
   profiles: ConnectionProfile[];
@@ -224,6 +228,20 @@ describe('layout selection', () => {
     expect(vscode.window.showErrorMessage).toHaveBeenCalledWith('That connection no longer exists. Refresh the Connections view.');
   });
 
+  it.each([
+    ['Edit Connection', 'editConnectionProfile'],
+    ['Diagnose Connection', 'diagnoseConnection']
+  ])('offers %s when the account cannot see any layouts', async (action, command) => {
+    const profile = createProfile();
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(action as never);
+    expect(await promptForLayout(profile, { listLayouts: async () => [] } as never)).toBeUndefined();
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+      NO_LAYOUTS_TEXT,
+      'Edit Connection', 'Diagnose Connection'
+    );
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith(`filemakerDataApiTools.${command}`, { profileId: profile.id });
+  });
+
   it('shows progress and identifies the profile and database in the layout picker', async () => {
     const profile = createProfile();
     const client = { listLayouts: vi.fn().mockResolvedValue(['Contacts']) };
@@ -267,15 +285,21 @@ describe('layout selection', () => {
     expect(vscode.window.showQuickPick).not.toHaveBeenCalled();
   });
 
-  it('identifies the connection when no layouts are available', async () => {
+  it('returns without showing a picker when no layouts are available', async () => {
     const result = await promptForLayout(createProfile(), {
       listLayouts: vi.fn().mockResolvedValue([])
     } as never);
     expect(result).toBeUndefined();
     expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
-      expect.stringContaining('TestDB')
+      NO_LAYOUTS_TEXT, 'Edit Connection', 'Diagnose Connection'
     );
     expect(vscode.window.showQuickPick).not.toHaveBeenCalled();
+  });
+
+  it('quotes the same empty-layout message in the failure modes guide', () => {
+    const guide = readFileSync(resolve(__dirname, '../../../../docs/FILEMAKER_FAILURE_MODES.md'), 'utf8');
+    const passage = guide.split('\n').find((line) => line.startsWith('| 3.1 |'));
+    expect(passage).toContain(`"${NO_LAYOUTS_TEXT}"`);
   });
 });
 

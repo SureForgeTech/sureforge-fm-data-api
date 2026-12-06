@@ -8,14 +8,18 @@ import { installAgentReplacedPolicy } from '../services/proxySupport';
 import { setSystemCertificatePolicy, hostReplacesAgentFor } from '../services/tlsAgent';
 import type { ConnectionProfile } from '../types/fm';
 import { redactString } from '../utils/redact';
-import { parseProfileId } from './common';
+import { parseProfileId, showOfflineModeNotice } from './common';
 
 interface DiagnosticCommandDeps { profileStore: ProfileStore; fmClient: FMClient; roleGuard: RoleGuard }
 
 export function registerConnectionDiagnosticCommands(deps: DiagnosticCommandDeps): vscode.Disposable[] {
   let latest: DiagnosticReport | undefined;
   const copy = async () => {
-    if (!latest) { await vscode.window.showInformationMessage('Run FileMaker: Diagnose Connection first.'); return; }
+    if (!latest) {
+      const action = await vscode.window.showInformationMessage('Run FileMaker: Diagnose Connection first.', 'Diagnose Connection');
+      if (action === 'Diagnose Connection') await vscode.commands.executeCommand('filemakerDataApiTools.diagnoseConnection');
+      return;
+    }
     const choice = await vscode.window.showQuickPick(['Yes, hide it', 'No, include it'], { title: 'Hide the server address?' });
     if (!choice) return;
     await vscode.env.clipboard.writeText(buildDiagnosticReport(latest, choice === 'Yes, hide it'));
@@ -28,7 +32,7 @@ export function registerConnectionDiagnosticCommands(deps: DiagnosticCommandDeps
         // This is read-only: Connect and the wizard do not gate it on writeOperations.
         // Offline mode is still respected before even a DNS lookup.
         if (deps.roleGuard.isOfflineModeEnabled()) {
-          await vscode.window.showWarningMessage('Offline mode is enabled. Turn it off before diagnosing a connection.');
+          await showOfflineModeNotice('Offline mode is on. Turn it off to diagnose the connection.', true);
           return;
         }
         const profiles = await deps.profileStore.listProfiles();

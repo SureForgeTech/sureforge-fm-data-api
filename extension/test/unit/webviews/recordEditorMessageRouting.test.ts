@@ -216,6 +216,21 @@ describe('Record Editor: message routing', () => {
       expect(panel.posted).toContainEqual({ type: 'draftValidated', payload: { valid: true, errors: [] } });
     });
 
+    it('identifies the first actual field box when a required repeating field has no value', async () => {
+      panel.schemaService.getFields.mockResolvedValueOnce({
+        supported: true, fields: [{ name: ' Date ', required: true, repetitions: 3 }]
+      });
+      await panel.send({ type: 'loadRecord', payload: { profileId: 'p1', layout: 'Contacts', recordId: '7' } });
+      await panel.send({
+        type: 'validateDraft',
+        payload: { ...draftPayload, draftFieldData: { ' Date (3)': '12/6/2026', ' Date (2)': '' } }
+      });
+      expect(panel.posted).toContainEqual({
+        type: 'draftValidated',
+        payload: { valid: false, errors: [{ field: ' Date (2)', message: 'Field is required by metadata hints.' }] }
+      });
+    });
+
     it('answers "previewPatch" with the fields that changed', async () => {
       await panel.send({ type: 'previewPatch', payload: draftPayload });
 
@@ -494,7 +509,7 @@ describe('Record Editor: message routing', () => {
 
       await panel.send({ type: 'saveRecord', payload: draftPayload });
 
-      expect(panel.posted).toContainEqual({ type: 'error', message: 'Offline mode is enabled; record writes are disabled.' });
+      expect(panel.posted).toContainEqual({ type: 'error', message: "Offline mode is on, so changes can't be sent. Turn it off from the Offline item in Connections." });
       expect(panel.fmClient.editRecord).not.toHaveBeenCalled();
     });
 

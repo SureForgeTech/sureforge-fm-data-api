@@ -108,7 +108,12 @@ export function registerSchemaSnapshotCommands(
           layout
         });
         if (snapshots.length < 2) {
-          vscode.window.showInformationMessage('At least two snapshots are required to diff.');
+          const action = await vscode.window.showInformationMessage(
+            'You need two snapshots of this layout to compare. Capture another after the layout changes.', 'Capture Snapshot'
+          );
+          if (action === 'Capture Snapshot') {
+            await vscode.commands.executeCommand('filemakerDataApiTools.captureSchemaSnapshot', { profileId: profile.id, layout });
+          }
           return;
         }
 
@@ -179,7 +184,10 @@ export function registerSchemaSnapshotCommands(
 
         const latest = await snapshotStore.getLatestSnapshot(profile.id, layout);
         if (!latest) {
-          vscode.window.showInformationMessage('No snapshot found. Capture one first.');
+          const action = await vscode.window.showInformationMessage('No snapshot found. Capture one first.', 'Capture Snapshot');
+          if (action === 'Capture Snapshot') {
+            await vscode.commands.executeCommand('filemakerDataApiTools.captureSchemaSnapshot', { profileId: profile.id, layout });
+          }
           return;
         }
 

@@ -184,10 +184,6 @@ function applyInit(payload) {
   buildParameterButton.disabled = !state.scriptRunnerEnabled || !state.parameterBuilderEnabled;
   buildParameterButton.classList.toggle('hidden', !state.parameterBuilderEnabled);
 
-  if (!state.scriptRunnerEnabled) {
-    setStatus('Script runner is disabled by setting.', true);
-  }
-
   if (!state.parameterBuilderEnabled) {
     closeParameterBuilder();
   }
@@ -198,7 +194,8 @@ function applyInit(payload) {
     recordIdInput.value = state.defaults.recordId;
   }
 
-  setStatus('Ready.');
+  if (state.scriptRunnerEnabled) setStatus('Ready.');
+  else setStatus('Script Runner is off. To turn it on, enable filemaker.features.scriptRunner.enabled.', true);
 }
 
 function renderProfiles() {

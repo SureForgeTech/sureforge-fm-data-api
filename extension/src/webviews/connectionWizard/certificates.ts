@@ -1,5 +1,5 @@
 import type { ConnectionProfile } from '../../types/fm';
-import { validateServerUrl } from '../../utils/jsonValidate';
+import { addDefaultHttpsScheme, validateServerUrl } from '../../utils/jsonValidate';
 import { validateCaBundleFile } from '../../utils/tlsProfile';
 import { reviewAndTrustCertificate } from '../../services/certificateTrust';
 import { originOf, confirmCredentialTargets } from './credentials';
@@ -39,7 +39,7 @@ export async function resolveTlsSettings(
 }
 
 export function certificateAddress(data: Pick<WizardFormData, 'authMode' | 'serverUrl' | 'proxyEndpoint'>): string | undefined {
-  const server = originOf(data.serverUrl);
+  const server = originOf(addDefaultHttpsScheme(data.serverUrl));
   return data.authMode === 'proxy' ? `${server}|${originOf(data.proxyEndpoint)}` : server;
 }
 
@@ -83,7 +83,7 @@ export async function sendCertificateState(ctx: WizardContext, requestId?: strin
  */
 export async function handleReviewCertificate(ctx: WizardContext, data: WizardFormData): Promise<void> {
   await clearCertificateForChangedAddress(ctx, data);
-  const serverValidation = validateServerUrl(data.serverUrl);
+  const serverValidation = validateServerUrl(data.serverUrl, undefined, { defaultHttps: true });
   const proxyValidation = data.authMode === 'proxy' ? validateServerUrl(data.proxyEndpoint ?? '', 'Proxy endpoint') : undefined;
   const target = data.authMode === 'proxy' ? proxyValidation : serverValidation;
   if (!target?.ok || !target.value) {

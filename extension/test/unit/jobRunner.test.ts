@@ -120,7 +120,8 @@ it.each([999, 1000, 1001, 12000])('persists bounded batch lists of %s entries an
     expect(saved[key]).toEqual(result[key].slice(0, 1000));
     expect(saved[`${key}Truncated`]).toBe(count > 1000 ? true : undefined);
   }
-  expect(runner.listJobs()[0]?.result).toEqual(result);
+  expect(runner.listJobs()).toEqual([]);
+  expect(runner.listRecentJobs()[0]?.result).toEqual(result);
 });
 
 it('reports a cancelled export as no file written even when rows were fetched', async () => {
@@ -131,4 +132,41 @@ it('reports a cancelled export as no file written even when rows were fetched', 
   await new Promise((resolve) => setImmediate(resolve));
   expect(handle.getState().details).toBe('Cancelled; no file was written');
   expect(jobStatusText(runner.getRecentSummaries()[0]!)).toBe('Cancelled; no file was written');
+});
+
+it('keeps the first 500 log lines and reuses that snapshot on progress updates', async () => {
+  const runner = new JobRunner(new InMemoryMemento() as never);
+  const snapshots: unknown[] = [];
+  runner.onDidChange((job) => {
+    if (job.details === 'Progress') snapshots.push(job.logs, runner.listJobs()[0]?.logs);
+  });
+  const handle = runner.startJob('Large batch', async (context) => {
+    for (let line = 1; line <= 523; line += 1) context.log('info', `Line ${line}`);
+    context.reportProgress(1, 'Progress');
+    context.reportProgress(2, 'Progress');
+    context.reportProgress(3, 'Done');
+  });
+  await waitFor(() => runner.listJobs().length === 0);
+  expect(snapshots).toHaveLength(4);
+  for (const logs of snapshots) expect(logs).toBe(snapshots[0]);
+  expect(handle.getState().logs.map(({ message }) => message)).toEqual(
+    Array.from({ length: 500 }, (_, index) => `Line ${index + 1}`)
+  );
+  expect(runner.listRecentJobs()[0]).toMatchObject({ logNotice: '23 more lines not shown', status: 'completed' });
+});
+
+it('waits for summary storage before releasing jobs and keeps concurrent completions', async () => {
+  const memento = new InMemoryMemento();
+  const save = memento.update.bind(memento);
+  let release!: () => void;
+  const blocked = new Promise<void>((resolve) => { release = resolve; });
+  memento.update = async (key, value) => { await blocked; await save(key, value); };
+  const runner = new JobRunner(memento as never);
+  runner.startJob('First', async () => 'first');
+  runner.startJob('Second', async () => 'second');
+  await waitFor(() => runner.listJobs().every((job) => job.status === 'completed'));
+  expect(runner.listJobs()).toHaveLength(2);
+  release();
+  await waitFor(() => runner.listJobs().length === 0);
+  expect(runner.getRecentSummaries().map(({ name }) => name)).toEqual(['Second', 'First']);
 });

@@ -85,7 +85,8 @@ it.each([
   await new Promise((resolve) => setImmediate(resolve));
   expect(handle.getState().details).toBe(expected);
   expect(runner.getRecentSummaries()[0]?.details).toBe(expected);
-  const explorer = new FMExplorerProvider({} as never, {} as never, {} as never, {} as never, {} as never, runner, {} as never, {} as never, {} as never);
+  const profileStore = { listProfiles: async () => [{ id: 'p1' }] };
+  const explorer = new FMExplorerProvider(profileStore as never, {} as never, {} as never, {} as never, {} as never, runner, {} as never, {} as never, {} as never);
   const tree = await explorer.getChildren(new FMExplorerItem({ kind: 'jobsRoot', label: 'Jobs' }));
   expect(tree[0]?.description).toContain(expected);
   expect(tree[0]?.tooltip).toContain(expected);

@@ -34,3 +34,19 @@ describe('Refresh Schema Cache', () => {
     expect(refreshExplorer).toHaveBeenCalledTimes(1);
   });
 });
+
+it('opens the metadata setting when it is the reason field details are unavailable', async () => {
+  vi.clearAllMocks();
+  const message = 'Field details are off.';
+  registerSchemaCommands({
+    profileStore: { getProfile: async () => ({ id: 'p' }) } as never,
+    fmClient: {} as never,
+    schemaService: { getLayoutSchema: async () => ({ supported: false, message, unavailableReason: 'setting' }) } as never,
+    logger: {} as never, refreshExplorer: vi.fn()
+  });
+  vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce('Open Settings' as never);
+  const callback = vi.mocked(vscode.commands.registerCommand).mock.calls.find(([id]) => id === 'filemakerDataApiTools.openLayoutMetadata')![1];
+  await callback({ profileId: 'p', layout: ' Layout ' });
+  expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(message, 'Open Settings');
+  expect(vscode.commands.executeCommand).toHaveBeenCalledWith('workbench.action.openSettings', 'filemaker.schema.metadataEnabled');
+});

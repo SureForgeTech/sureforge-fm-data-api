@@ -11,6 +11,8 @@ import { isFeatureEnabled, isOfflineModeOn } from '../utils/policySetting';
 import { redactString } from '../utils/redact';
 import { toUserErrorReason } from '../utils/errorUx';
 
+import { showOfflineModeNotice } from './common';
+
 export const SELF_TEST_NOTICE = 'This will check product info and server version without login, log in with your stored credentials, try the database list, count layouts and scripts, read field details for the first 3 layouts, read at most 1 record with Get records on a layout you choose, get that record, try a no-match find on a text field you choose, log out and check that the old session is refused. It never prints passwords or tokens, record values or script results. It does not test containers or batches. It changes no data unless you choose the write test and confirm a SCRATCH layout in a second dialog. That test creates, gets, edits, tries a stale edit and deletes one test record, with cleanup if a step fails. Scripts are skipped unless you type a name and parameter and confirm; a script may change data. Cancel stops further tests; cleanup and logout are still attempted. Use a test file: server-side triggers and automatic fields can have effects even when reading.';
 
 export function registerTestMyServerCommand(deps: {
@@ -33,7 +35,7 @@ export function registerTestMyServerCommand(deps: {
         : isFeatureEnabled(config, 'features.scriptRunner.enabled') && roleGuard.getFeatureGuard('scriptRunner').allowed;
     };
     if (!allowed('read')) {
-      await vscode.window.showInformationMessage('Test My Server needs a connection. Turn off offline mode first.');
+      await showOfflineModeNotice('Test My Server needs a connection. Turn off offline mode first.');
       return;
     }
     const id = profileStore.getActiveProfileId();

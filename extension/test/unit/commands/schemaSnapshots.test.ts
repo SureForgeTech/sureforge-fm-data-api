@@ -104,8 +104,12 @@ describe('schema snapshot commands', () => {
   it('requires at least two snapshots', async () => {
     const { snapshotStore } = setup();
     snapshotStore.listSnapshots.mockResolvedValue([older]);
+    vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce('Capture Snapshot' as never);
     await command('diffSchemaSnapshots')(arg);
-    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith('At least two snapshots are required to diff.');
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
+      'You need two snapshots of this layout to compare. Capture another after the layout changes.', 'Capture Snapshot'
+    );
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith('filemakerDataApiTools.captureSchemaSnapshot', arg);
     expect(vscode.window.showQuickPick).not.toHaveBeenCalled();
     expect(diffSchemaSnapshotsInWorker).not.toHaveBeenCalled();
   });
@@ -126,7 +130,8 @@ describe('schema snapshot commands', () => {
     const offers = vi.mocked(vscode.window.showQuickPick).mock.calls[1]![0] as unknown as Array<{ snapshot: unknown }>;
     expect(offers.map((item) => item.snapshot)).toEqual([newer]);
     expect(diffSchemaSnapshotsInWorker).toHaveBeenCalledWith(older, newer,
-      [expect.objectContaining({ name: ' Field ' })], [expect.objectContaining({ name: ' Field ' })], undefined);
+      [expect.objectContaining({ name: ' Field ' })], [expect.objectContaining({ name: ' Field ' })],
+      expect.objectContaining({ isCancellationRequested: false }));
     expect(vscode.window.withProgress).toHaveBeenCalledWith(expect.objectContaining({ cancellable: true, title: 'Diffing schema snapshots' }), expect.any(Function));
     expect(SchemaDiffPanel.createOrShow).toHaveBeenCalledWith(context, diff, log);
   });
@@ -179,8 +184,10 @@ describe('schema snapshot commands', () => {
   it('explains when there is no latest snapshot', async () => {
     const { snapshotStore, schemaService } = setup();
     snapshotStore.getLatestSnapshot.mockResolvedValue(undefined);
+    vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce('Capture Snapshot' as never);
     await command('diffAgainstLatestSnapshot')(arg);
-    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith('No snapshot found. Capture one first.');
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith('No snapshot found. Capture one first.', 'Capture Snapshot');
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith('filemakerDataApiTools.captureSchemaSnapshot', arg);
     expect(schemaService.getLayoutSchema).not.toHaveBeenCalled();
   });
 

@@ -23,7 +23,7 @@ export function registerJobsCommands({ jobRunner }: RegisterJobsCommandsDeps): v
     vscode.commands.registerCommand('filemakerDataApiTools.showJobs', async (arg?: { jobId?: string }) => {
       const active = jobRunner.listJobs();
       const ids = new Set(active.map((job) => job.id));
-      const recent = jobRunner.getRecentSummaries().filter((job) => !ids.has(job.id));
+      const recent = jobRunner.listRecentJobs().filter((job) => !ids.has(job.id));
       const jobs: JobSummary[] = [...active, ...recent];
       if (!jobs.length) { vscode.window.showInformationMessage('No jobs found.'); return; }
       const picked = arg?.jobId ? jobs.find((job) => job.id === arg.jobId) : undefined;

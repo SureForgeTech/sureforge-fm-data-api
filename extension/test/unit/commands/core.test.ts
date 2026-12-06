@@ -581,6 +581,19 @@ describe('registerCoreCommands', () => {
     });
   });
 
+  it('opens settings before requesting a layout when Script Runner is off', async () => {
+    const deps = createSelectionDeps();
+    vi.mocked(vscode.workspace.getConfiguration).mockReturnValueOnce({
+      get: (key: string, fallback: unknown) => key === 'features.scriptRunner.enabled' ? false : fallback
+    } as never);
+    vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce('Open Settings' as never);
+    registerScriptRunnerCommands(deps);
+    await command('openScriptRunner')({ profileId: profile.id });
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith('workbench.action.openSettings', 'filemaker.features.scriptRunner.enabled');
+    expect(vscode.window.showQuickPick).not.toHaveBeenCalled();
+    expect(vscode.window.showInputBox).not.toHaveBeenCalled();
+  });
+
   const panels = [
     { name: 'openRecordViewer', register: registerCoreCommands, panel: RecordViewerPanel },
     { name: 'openRecordEditor', register: registerRecordEditCommands, panel: RecordEditorPanel },
@@ -613,13 +626,18 @@ describe('registerCoreCommands', () => {
   );
 
   it.each(panels)(
-    '$name accepts a blank record ID to browse',
+    '$name accepts a blank record ID',
     async ({ name, register, panel }) => {
       const deps = createSelectionDeps();
       const open = vi.spyOn(panel, 'createOrShow').mockImplementation(() => {});
       register(deps);
       vi.mocked(vscode.window.showInputBox).mockResolvedValueOnce('  ');
       await command(name)({ profileId: profile.id, layout: 'Contacts' });
+      if (name === 'openRecordViewer') {
+        expect(vscode.window.showInputBox).toHaveBeenCalledWith(expect.objectContaining({
+          prompt: 'FileMaker record ID (Get(RecordID)). Leave blank to enter it in the viewer.'
+        }));
+      }
       expect(open).toHaveBeenCalledOnce();
       expect(open.mock.calls[0]?.at(-1)).toEqual({
         profileId: profile.id,

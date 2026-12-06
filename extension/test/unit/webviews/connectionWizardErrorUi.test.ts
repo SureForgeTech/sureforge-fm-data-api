@@ -86,6 +86,26 @@ describe.skipIf(!JSDOM)('Test Connection failure in the wizard page', () => {
     return request?.requestId;
   }
 
+  it('marks and focuses the server address when saving or testing returns a field error', () => {
+    const page = load();
+    const input = page.document.getElementById('serverUrl')!;
+    const message = 'Server URL must be a full address such as https://fm.example.com.';
+    page.send({ type: 'saveError', field: 'serverUrl', message });
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(page.document.activeElement).toBe(input);
+    expect(page.document.body.textContent).toContain(message);
+    page.send({ type: 'loadProfile', payload: direct });
+    const requestId = testConnection(page);
+    page.document.getElementById('database')!.dispatchEvent(new page.window.Event('input'));
+    page.send({ type: 'testError', requestId, field: 'serverUrl', message });
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(page.document.activeElement).toBe(input);
+  });
+
+  it('describes where the password goes', () => {
+    expect(pageHtml()).toContain("Saved in your computer's password store (Keychain, Credential Manager) through VS Code. Never saved in your project files.");
+  });
+
   it.each([
     ['modeDirectBtn', 'username', 'Username', 'saveBtn'],
     ['modeProxyBtn', 'proxyEndpoint', 'Proxy endpoint', 'testBtn']

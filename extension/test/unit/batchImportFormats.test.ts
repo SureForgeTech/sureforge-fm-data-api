@@ -24,6 +24,48 @@ describe('the shapes a batch update file can be in', () => {
     expect(entries[1]!.recordId).toBe('2');
   });
 
+  it.each([
+    ['recordId,Size\r\n1,12" pipe\r\n2,3" pipe', /stray quote mark on line 2.*double quotes around the whole cell/],
+    ['recordId,Size\n1,"two\nlines"y', /stray quote mark on line 3.*leave no text after the closing quote/],
+    ['recordId,Size\n1,"two\nlines"\n2,"left open', /starts with a double quote on line 4 but never closes/],
+    ['recordId,Size\n1,"two\nlines"\n2,3,extra', /Line 4 has more cells than the header/],
+    ['recordId,Size\n1,3,,extra', /Line 2 has more cells than the header/]
+  ])('refuses a malformed CSV instead of dropping or joining cells (%s)', (csv, error) => {
+    expect(() => parseBatchUpdateInput(csv, 'csv')).toThrow(error);
+  });
+
+  it('keeps line breaks, doubled quotes, and exact field names in valid CSV', () => {
+    const csv = 'recordId," Size "\r\n1,"12"" pipe\r\nsecond line"\r\n2,10';
+    expect(parseBatchUpdateInput(csv, 'csv').map(({ fieldData }) => fieldData)).toEqual([
+      { ' Size ': '12" pipe\r\nsecond line' }, { ' Size ': '10' }
+    ]);
+  });
+
+  it('drops spaces and tabs before opening quotes while preserving the exact cell text', () => {
+    const csv = 'recordId, \t" Size "\n1, " x "\n2, x';
+    expect(parseBatchUpdateInput(csv, 'csv').map(({ fieldData }) => fieldData)).toEqual([
+      { ' Size ': ' x ' }, { ' Size ': ' x' }
+    ]);
+  });
+
+  it('ignores empty extra cells at the end of a batch row', () => {
+    expect(parseBatchUpdateInput('recordId,Size\n1,2,\n2,3,,""', 'csv')).toEqual([
+      { recordId: '1', fieldData: { Size: '2' } }, { recordId: '2', fieldData: { Size: '3' } }
+    ]);
+  });
+
+  it('ignores spaces and tabs after a closing quote and extra cells holding only spaces', () => {
+    expect(parseBatchUpdateInput('recordId,"Size" \t\n1,"x" ,  \n2,"y"\t', 'csv')).toEqual([
+      { recordId: '1', fieldData: { Size: 'x' } }, { recordId: '2', fieldData: { Size: 'y' } }
+    ]);
+  });
+
+  it('skips a row made only of separators', () => {
+    expect(parseBatchUpdateInput('recordId,Size\n,,,\n1,2\n,,,', 'csv')).toEqual([
+      { recordId: '1', fieldData: { Size: '2' } }
+    ]);
+  });
+
   it('reads a semicolon-delimited CSV when the developer says so', () => {
     const csv = 'recordId;Name;Created\n1;Ada;"02/10/2026"\n';
 

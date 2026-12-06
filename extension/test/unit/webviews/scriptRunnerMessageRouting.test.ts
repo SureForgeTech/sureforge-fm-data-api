@@ -344,6 +344,17 @@ describe('Script Runner: message routing', () => {
       });
     });
 
+    it('explains how to turn offline mode off when asked to run a script', async () => {
+      vi.mocked(vscode.workspace.getConfiguration).mockReturnValue({
+        get: (key: string, fallback?: unknown) => (key === 'offline.mode' ? true : fallback)
+      } as never);
+      await panel.send({ type: 'runScript', payload: script });
+      expect(panel.posted).toContainEqual({
+        type: 'unsupported',
+        message: "Offline mode is on, so changes can't be sent. Turn it off from the Offline item in Connections."
+      });
+    });
+
     it('reads no scripts in offline mode, and offers none', async () => {
       vi.mocked(vscode.workspace.getConfiguration).mockReturnValue({
         get: (key: string, fallback?: unknown) => (key === 'offline.mode' ? true : fallback)

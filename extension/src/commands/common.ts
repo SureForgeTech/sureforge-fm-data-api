@@ -5,6 +5,7 @@ import type { FMClient } from '../services/fmClient';
 import type { ProfileStore } from '../services/profileStore';
 import type { ConnectionProfile } from '../types/fm';
 import { type ShowErrorOptions, showErrorWithDetails, toUserErrorMessage } from '../utils/errorUx';
+import { openSettingsTab } from '../settings/effectiveSettings';
 import { describeTlsSettings } from '../utils/tlsProfile';
 
 export interface ProfileCommandArg {
@@ -94,6 +95,9 @@ export async function pickProfile(
   return picked?.profile;
 }
 
+export const NO_LAYOUTS_MESSAGE =
+  "This account can't see any layouts. In FileMaker, check that its privilege set can view at least one layout.";
+
 export async function promptForLayout(
   profile: ConnectionProfile,
   fmClient: FMClient
@@ -116,9 +120,12 @@ export async function promptForLayout(
   }
 
   if (layouts.length === 0) {
-    vscode.window.showWarningMessage(
-      `No layouts available for "${profile.name}" (${profile.database}).`
-    );
+    const action = await vscode.window.showWarningMessage(NO_LAYOUTS_MESSAGE, 'Edit Connection', 'Diagnose Connection');
+    if (action === 'Edit Connection') {
+      await vscode.commands.executeCommand('filemakerDataApiTools.editConnectionProfile', { profileId: profile.id });
+    } else if (action === 'Diagnose Connection') {
+      await vscode.commands.executeCommand('filemakerDataApiTools.diagnoseConnection', { profileId: profile.id });
+    }
     return undefined;
   }
 
@@ -200,6 +207,20 @@ export async function ensureTrustedWorkspace(action: string): Promise<boolean> {
     // The notice and its action run independently of the blocked command.
   });
   return false;
+}
+
+export async function showOfflineModeNotice(message: string, warning = false): Promise<void> {
+  const setting = vscode.workspace.getConfiguration('filemaker').inspect?.<boolean>('offline.mode');
+  const workspaceKeepsItOn = setting?.workspaceValue === true || setting?.workspaceFolderValue === true;
+  const actions = ['Turn Off Offline Mode', ...(workspaceKeepsItOn ? ['Open Workspace Settings'] : [])];
+  const action = warning
+    ? await vscode.window.showWarningMessage(message, ...actions)
+    : await vscode.window.showInformationMessage(message, ...actions);
+  if (action === 'Turn Off Offline Mode') {
+    await vscode.commands.executeCommand('filemakerDataApiTools.toggleOfflineMode', false);
+  } else if (action === 'Open Workspace Settings') {
+    await openSettingsTab('workspace', 'filemaker.offline.mode');
+  }
 }
 
 export async function showDisabledSetting(feature: string, setting: string): Promise<void> {

@@ -7,6 +7,7 @@ import { redactString, redactValue } from '../utils/redact';
 
 const JOBS_RECENT_KEY = 'filemaker.jobs.recent';
 const DEFAULT_RECENT_LIMIT = 25;
+const JOB_LOG_LIMIT = 500;
 
 export interface JobHandle<T = unknown> {
   id: string;
@@ -19,6 +20,8 @@ type JobListener = (job: JobRuntimeState) => void;
 
 export class JobRunner {
   private readonly activeJobs = new Map<string, JobRuntimeState>();
+  private readonly recentJobs = new Map<string, JobRuntimeState>();
+  private summaryWrites = Promise.resolve();
   private readonly jobControllers = new Map<string, AbortController>();
   private readonly listeners = new Set<JobListener>();
   private readonly getRecentLimit: () => number;
@@ -40,7 +43,7 @@ export class JobRunner {
       startedAt: new Date().toISOString(),
       status: 'queued',
       progress: 0,
-      logs: []
+      logs: Object.freeze([])
     };
     const controller = new AbortController();
 
@@ -53,7 +56,7 @@ export class JobRunner {
     return {
       id,
       cancel: () => { this.cancelJob(id); },
-      getState: () => ({ ...state, logs: [...state.logs] })
+      getState: () => ({ ...state })
     };
   }
 
@@ -70,12 +73,19 @@ export class JobRunner {
 
   public listJobs(): JobRuntimeState[] {
     return Array.from(this.activeJobs.values())
-      .map((job) => ({ ...job, logs: [...job.logs] }))
+      .map((job) => ({ ...job }))
       .sort((left, right) => right.startedAt.localeCompare(left.startedAt));
   }
 
   public getRecentSummaries(): JobSummary[] {
     return this.workspaceState.get<JobSummary[]>(JOBS_RECENT_KEY, []);
+  }
+
+  public listRecentJobs(): JobSummary[] {
+    return this.getRecentSummaries().map((summary) => {
+      const job = this.recentJobs.get(summary.id);
+      return job ? { ...job } : summary;
+    });
   }
 
   public onDidChange(listener: JobListener): vscode.Disposable {
@@ -93,6 +103,7 @@ export class JobRunner {
     state.status = 'running';
     this.emit(state);
 
+    let omittedLogLines = 0;
     const context: JobContext = {
       signal: controller.signal,
       reportProgress: (percent, details) => {
@@ -103,12 +114,17 @@ export class JobRunner {
         this.emit(state);
       },
       log: (level, message) => {
-        const entry: JobLogEntry = {
-          timestamp: new Date().toISOString(),
-          level,
-          message: sanitizeLogMessage(message)
-        };
-        state.logs.push(entry);
+        if (state.logs.length < JOB_LOG_LIMIT) {
+          const entry: JobLogEntry = {
+            timestamp: new Date().toISOString(),
+            level,
+            message: sanitizeLogMessage(message)
+          };
+          state.logs = Object.freeze([...state.logs, Object.freeze(entry)]);
+        } else {
+          omittedLogLines += 1;
+          state.logNotice = `${omittedLogLines} more ${omittedLogLines === 1 ? 'line' : 'lines'} not shown`;
+        }
         this.emit(state);
       },
       isCancellationRequested: () => controller.signal.aborted
@@ -141,8 +157,20 @@ export class JobRunner {
       if (state.details?.startsWith('Cancelling')) state.details = state.status === 'cancelled' ? cancelledDetails(state.result) : state.status;
       state.finishedAt = new Date().toISOString();
       this.emit(state);
-      await this.persistSummary(state);
       this.jobControllers.delete(state.id);
+      this.summaryWrites = this.summaryWrites.then(async () => {
+        await this.persistSummary(state);
+        this.recentJobs.set(state.id, state);
+        const retained = new Set(this.getRecentSummaries().map((job) => job.id));
+        for (const id of this.recentJobs.keys()) {
+          if (!retained.has(id)) this.recentJobs.delete(id);
+        }
+        this.activeJobs.delete(state.id);
+        this.emit(state);
+      }).catch(() => {
+        // Keep the finished job available in this session if saving the summary fails.
+      });
+      await this.summaryWrites;
     }
   }
 
@@ -166,7 +194,7 @@ export class JobRunner {
   }
 
   private emit(job: JobRuntimeState): void {
-    const cloned = { ...job, logs: [...job.logs] };
+    const cloned = { ...job };
     for (const listener of this.listeners) {
       listener(cloned);
     }

@@ -218,7 +218,7 @@ describe('Connection Wizard: message routing', () => {
       async (type) => {
         await panel.send({ type, payload: { ...form, serverUrl: 'not a url' } });
 
-        expect(panel.posted).toContainEqual({ type: 'error', message: 'Server URL is invalid.' });
+        expect(panel.posted).toContainEqual({ type: 'error', message: 'Server URL must be a full address such as https://fm.example.com.' });
       }
     );
 

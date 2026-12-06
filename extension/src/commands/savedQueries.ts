@@ -29,7 +29,8 @@ export function registerSavedQueriesCommands(
     vscode.commands.registerCommand('filemakerDataApiTools.saveCurrentQuery', async () => {
       const posted = QueryBuilderPanel.requestSaveCurrentQuery();
       if (!posted) {
-        vscode.window.showInformationMessage('Open Query Builder first to save the current query.');
+        const action = await vscode.window.showInformationMessage('Open Query Builder first to save the current query.', 'Open Query Builder');
+        if (action === 'Open Query Builder') await vscode.commands.executeCommand('filemakerDataApiTools.openQueryBuilder');
       }
     }),
 

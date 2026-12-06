@@ -786,16 +786,16 @@ function isBatchUpdateEntryLike(value: unknown): boolean {
  * is a comma-delimited file.
  */
 function looksLikeSemicolonCsv(content: string): boolean {
-  const firstLine = content.replace(/^\uFEFF/, '').split(/\r?\n/)[0] ?? '';
-  if (!firstLine.includes(';')) {
-    return false;
-  }
-  const semicolonHeaders = parseCsv(firstLine, ';')[0] ?? [];
-  if (!semicolonHeaders.some((header) => /^(?:_{2,})?recordId$/.test(header))) {
-    return false;
-  }
-  const commaHeaders = parseCsv(firstLine)[0] ?? [];
-  return !commaHeaders.some((header) => /^(?:_{2,})?recordId$/.test(header));
+  const csv = content.replace(/^\uFEFF/, '');
+  if (!csv.includes(';')) return false;
+  const hasRecordId = (delimiter: string) => {
+    try {
+      return parseCsv(csv, delimiter, true)[0]?.some((header) => /^(?:_{2,})?recordId$/.test(header)) ?? false;
+    } catch {
+      return false;
+    }
+  };
+  return hasRecordId(';') && !hasRecordId(',');
 }
 
 function looksLikeJsonl(content: string, requireMultipleLines: boolean): boolean {
@@ -809,53 +809,69 @@ function looksLikeJsonl(content: string, requireMultipleLines: boolean): boolean
   });
 }
 
-function parseCsv(content: string, delimiter = ','): string[][] {
+function parseCsv(content: string, delimiter: string, headerOnly = false): string[][] {
   const rows: string[][] = [];
-  let currentRow: string[] = [];
-  let currentValue = '';
-  let inQuotes = false;
+  let row: string[] = [];
+  let value = '';
+  let line = 1;
+  let rowLine = 1;
+  let quoteLine: number | undefined;
+  let closedQuote = false;
+
+  const finishCell = () => {
+    row.push(value);
+    value = '';
+    closedQuote = false;
+  };
+  const finishRow = () => {
+    finishCell();
+    if (row.some((cell) => cell.trim().length > 0)) {
+      const header = rows[0];
+      if (header && row.length > header.length && row.slice(header.length).some((cell) => cell.trim() !== '')) {
+        throw new Error(`Line ${rowLine} has more cells than the header. Check for extra separators and put cells that contain a separator in double quotes.`);
+      }
+      rows.push(row);
+    }
+    row = [];
+  };
 
   for (let i = 0; i < content.length; i += 1) {
-    const char = content[i];
-    const nextChar = content[i + 1];
-
-    if (char === '"') {
-      if (inQuotes && nextChar === '"') {
-        currentValue += '"';
+    const char = content.charAt(i);
+    const next = content[i + 1];
+    if (quoteLine !== undefined) {
+      if (char === '"' && next === '"') {
+        value += '"';
         i += 1;
+      } else if (char === '"') {
+        quoteLine = undefined;
+        closedQuote = true;
       } else {
-        inQuotes = !inQuotes;
+        value += char;
+        if (char === '\n' || (char === '\r' && next !== '\n')) line += 1;
       }
-      continue;
-    }
-
-    if (char === delimiter && !inQuotes) {
-      currentRow.push(currentValue);
-      currentValue = '';
-      continue;
-    }
-
-    if ((char === '\n' || char === '\r') && !inQuotes) {
-      if (char === '\r' && nextChar === '\n') {
-        i += 1;
-      }
-
-      currentRow.push(currentValue);
-      rows.push(currentRow);
-      currentRow = [];
-      currentValue = '';
-      continue;
-    }
-
-    currentValue += char;
+    } else if (char === delimiter) {
+      finishCell();
+    } else if (char === '\r' || char === '\n') {
+      finishRow();
+      if (headerOnly && rows.length) return rows;
+      if (char === '\r' && next === '\n') i += 1;
+      line += 1;
+      rowLine = line;
+    } else if (closedQuote ? /\S/.test(char) : char === '"' && /\S/.test(value)) {
+      throw new Error(`This file has a stray quote mark on line ${line}. Put double quotes around the whole cell, leave no text after the closing quote, and double any quote inside the cell ("12"" pipe"). Then try again.`);
+    } else if (char === '"') {
+      value = '';
+      quoteLine = line;
+    } else if (!closedQuote) {
+      value += char;
+    } // Whitespace after a closing quote is ignored, like whitespace before an opening one.
   }
 
-  if (currentValue.length > 0 || currentRow.length > 0) {
-    currentRow.push(currentValue);
-    rows.push(currentRow);
+  if (quoteLine !== undefined) {
+    throw new Error(`A cell starts with a double quote on line ${quoteLine} but never closes. Add the closing double quote and try again.`);
   }
-
-  return rows.filter((row) => row.some((cell) => cell.trim().length > 0));
+  if (value.length || row.length || closedQuote) finishRow();
+  return rows;
 }
 
 function normalizeBatchUpdateEntry(input: unknown): BatchUpdateEntry {

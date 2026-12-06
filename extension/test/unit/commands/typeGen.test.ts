@@ -31,6 +31,16 @@ function setup() {
 describe('type generation commands', () => {
   beforeEach(resetCommandMocks);
 
+  it('offers Cancel and reports the number of completed layouts', async () => {
+    setup();
+    vi.mocked(vscode.window.withProgress).mockImplementationOnce(async (_options, task) =>
+      task({ report: vi.fn() }, { isCancellationRequested: true, onCancellationRequested: vi.fn() })
+    );
+    await command('generateTypesForAllLayouts')(arg);
+    expect(vscode.window.withProgress).toHaveBeenCalledWith(expect.objectContaining({ cancellable: true }), expect.any(Function));
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith('Type generation cancelled. Saved types for 1 layout.');
+  });
+
   it.each(commands)('%s refuses Restricted Mode before reading profiles or writing files', async (name) => {
     const { profiles, client, service } = setup();
     (vscode.workspace as unknown as { isTrusted: boolean }).isTrusted = false;
@@ -98,7 +108,7 @@ describe('type generation commands', () => {
     const { service } = setup();
     vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce('Open Folder' as never);
     await command('generateTypesForAllLayouts')(arg);
-    expect(service.generateTypesForAllLayouts).toHaveBeenCalledWith(profile);
+    expect(service.generateTypesForAllLayouts).toHaveBeenCalledWith(profile, expect.objectContaining({ isCancellationRequested: false }));
     expect(vscode.window.showInformationMessage).toHaveBeenCalledWith('Saved 1 layout type file to generated.', 'Open Folder');
     expect(vscode.commands.executeCommand).toHaveBeenCalledWith('revealFileInOS', expect.objectContaining({ fsPath: join('/tmp', 'generated') }));
     expect(vscode.workspace.openTextDocument).not.toHaveBeenCalled();

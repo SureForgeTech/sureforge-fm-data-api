@@ -40,6 +40,15 @@ textarea {
   color: var(--muted);
 }
 
+#fieldEditor [aria-invalid='true'] {
+  border-color: var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground));
+}
+
+.field-validation-error {
+  margin: 4px 0 0;
+  color: var(--vscode-errorForeground);
+}
+
 .loading-skeleton {
   display: flex;
   flex-direction: column;

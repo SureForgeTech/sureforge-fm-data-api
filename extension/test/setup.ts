@@ -49,6 +49,7 @@ vi.mock('vscode', () => {
         text: '',
         tooltip: '',
         show: vi.fn(),
+        hide: vi.fn(),
         dispose: vi.fn()
       })),
       createWebviewPanel: vi.fn(),

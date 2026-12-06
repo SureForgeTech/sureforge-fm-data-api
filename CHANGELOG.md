@@ -29,6 +29,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [FIX]
 
+- [FIX] Batch update refuses a CSV with a stray quote and names the line; large jobs keep 500 log lines; the offline layout copy deletes old files; the stale-cache warning shows only in offline mode; messages offer the next step; offline refresh and type generation can be cancelled; the connection form adds https:// to bare addresses.
 - [FIX] Build a Portal's Create and Edit open the form editor. The web portal guide covers server setup, a least-privilege account, certificates, hosting, limits, upkeep and published-portal troubleshooting; DEPLOY.md lists record pages. Real-server runs on 2026-12-05 and 2026-12-06 are recorded, and a real-server test report form invites others to help.
 - [FIX] ADK connections accept both hosted address spellings and an optional file extension, reject names with invisible formatting characters, and show icon notation as text in file labels. Portal guidance preserves fenced code examples, and the connection wizard explains how to retry a blocked open request.
 - [FIX] Reconnecting or retargeting a connection signs out its earlier FileMaker session. Direct connections keep numbers too long for JavaScript exactly as FileMaker sent them, including long calculated decimals such as 10/3; exports and the record viewer show those values as text.

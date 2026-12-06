@@ -87,6 +87,9 @@ describe('Schema metadata integration (mocked HTTP)', () => {
     const result = await schemaService.getFields(profile, 'Contacts');
 
     expect(result.supported).toBe(false);
-    expect(result.message).toContain('not supported');
+    expect(result).toMatchObject({
+      unavailableReason: 'server',
+      message: "This server doesn't share field details for this layout. Field lists, types and snapshots aren't available."
+    });
   });
 });

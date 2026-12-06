@@ -49,15 +49,17 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
     return undefined;
   };
   try {
-    const serverValidation = validateServerUrl(data.serverUrl);
+    const serverValidation = validateServerUrl(data.serverUrl, undefined, { defaultHttps: true });
     if (!serverValidation.ok) {
       await ctx.panel.webview.postMessage({
         type: 'saveError',
-        message: serverValidation.error ?? 'Invalid server URL.'
+        field: 'serverUrl',
+        message: serverValidation.error
       });
       return;
     }
 
+    data = { ...data, serverUrl: serverValidation.value! };
     const dbValidation = validateDatabaseName(data.database);
     if (!dbValidation.ok) {
       await ctx.panel.webview.postMessage({

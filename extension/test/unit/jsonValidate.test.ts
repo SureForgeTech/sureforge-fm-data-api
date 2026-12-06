@@ -85,6 +85,19 @@ describe('validateServerUrl', () => {
     expect(validateServerUrl('http://127.0.0.1:18080').ok).toBe(true);
   });
 
+  it.each([
+    ['fm.example.com:8443', 'https://fm.example.com:8443'],
+    ['[::1]:8443', 'https://[::1]:8443'],
+    ['http://fm.example.com', 'http://fm.example.com']
+  ])('fills in HTTPS for a bare host without changing explicit HTTP (%s)', (typed, url) => {
+    expect(validateServerUrl(typed, undefined, { defaultHttps: true })).toEqual({ ok: true, value: url });
+  });
+
+  it.each(['not a URL', 'ftp://fm.example.com'])('shows an example when the server address is invalid (%s)', (typed) => {
+    expect(validateServerUrl(typed, undefined, { defaultHttps: true }).error)
+      .toBe('Server URL must be a full address such as https://fm.example.com.');
+  });
+
   it('rejects a username or password in the address', () => {
     const result = validateServerUrl('https://admin:Hunter2@fm.example.com');
     expect(result.ok).toBe(false);

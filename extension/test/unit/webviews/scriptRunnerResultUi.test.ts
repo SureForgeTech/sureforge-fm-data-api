@@ -53,6 +53,14 @@ describe('Script Runner: the scripts the server lists', () => {
     (vscode.workspace as unknown as { isTrusted: boolean }).isTrusted = true;
   });
 
+  it('keeps the disabled explanation visible after opening the page', () => {
+    const { html } = open(vi.fn());
+    const { document, send } = loadPage(html, uiSource);
+    send({ type: 'init', payload: { profiles: [profile], activeProfileId: 'p1', scriptRunnerEnabled: false } });
+    expect(document.getElementById('runButton')!.disabled).toBe(true);
+    expect(document.getElementById('status')!.textContent).toContain('Script Runner is off.');
+  });
+
   it.each(['ctrlKey', 'metaKey'])('sends the same run request on Enter with %s', (modifier) => {
     const { html } = open(vi.fn());
     const { document, posted, send, window } = loadPage(html, uiSource);

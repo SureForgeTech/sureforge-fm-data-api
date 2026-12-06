@@ -1,3 +1,4 @@
+import type { CancellationToken } from 'vscode';
 import { createHash } from 'crypto';
 import { constants } from 'fs';
 import { lstat, open, readdir, readFile } from 'fs/promises';
@@ -50,12 +51,17 @@ export class TypeGenService {
     return this.generateLayoutTypes(profile, layout, fileStem === undefined ? undefined : { catalogStem: fileStem });
   }
 
-  public async generateTypesForAllLayouts(profile: ConnectionProfile): Promise<GeneratedLayoutArtifacts[]> {
+  public async generateTypesForAllLayouts(
+    profile: ConnectionProfile,
+    token?: Pick<CancellationToken, 'isCancellationRequested'>
+  ): Promise<GeneratedLayoutArtifacts[]> {
+    if (token?.isCancellationRequested) return [];
     const layouts = await this.fmClient.listLayouts(profile);
     const artifacts: GeneratedLayoutArtifacts[] = [];
     const fileStems = allocateLayoutFileStems(layouts);
 
     for (const [index, layout] of layouts.entries()) {
+      if (token?.isCancellationRequested) break;
       try {
         artifacts.push(await this.generateLayoutTypes(profile, layout, catalogNaming(layouts, fileStems, index)));
       } catch (error) {

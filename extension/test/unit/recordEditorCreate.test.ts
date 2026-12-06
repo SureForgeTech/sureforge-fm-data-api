@@ -250,7 +250,9 @@ describe('Record Editor create mode (stubbed services)', () => {
     createRecord.mockClear();
     await panel.send({ type: 'createRecord', payload: { profileId: 'p1', layout: ' Layout ', fieldData: { ' Name ': 'Ada' } } });
     expect(createRecord).not.toHaveBeenCalled();
-    expect(panel.last('error')?.message).toContain('Global: Field is required');
+    expect(panel.last('error')).toMatchObject({
+      validation: { valid: false, errors: [{ field: 'Global', message: 'Field is required by metadata hints.' }] }
+    });
   });
 
   it('filters read-only repetition values in the host create handler and keeps exact editable names', async () => {
@@ -476,6 +478,43 @@ describe('Record Editor create mode (stubbed services)', () => {
     expect(html).toContain('id="createButton"');
     expect(html).toContain('id="recordIdRow"');
     expect(html).toContain('id="portalEditor"');
+  });
+
+  it.skipIf(!JSDOM)('links separate validation messages to the exact invalid field boxes', () => {
+    const html = (vi.mocked(vscode.window.createWebviewPanel).mock.results.at(-1)?.value as { webview: { html: string } }).webview.html;
+    const page = loadPage(html, readFileSync(path.resolve(__dirname, '../../src/webviews/recordEditor/ui/index.js'), 'utf8'));
+    page.send({ type: 'init', payload: { profiles: [{ id: 'p1', name: 'P' }], activeProfileId: 'p1', defaults: { mode: 'create', profileId: 'p1', layout: 'People' } } });
+    page.send({ type: 'layoutsLoaded', payload: { profileId: 'p1', layouts: ['People'] } });
+    expect(page.document.getElementById('fieldEditor')!.textContent).toContain('Load a record, or choose a layout to create one.');
+    page.send({
+      type: 'layoutFields',
+      payload: {
+        profileId: 'p1', layout: 'People', fields: [{ name: ' Count ', global: true }, { name: 'Date' }, { name: 'Notes' }],
+        metadataSupported: true
+      }
+    });
+
+    const inputs = Array.from(page.document.querySelectorAll('#fieldEditor .fm-field-control'));
+    const count = inputs.find((input) => input.getAttribute('aria-label') === ' Count ')!;
+    const date = inputs.find((input) => input.getAttribute('aria-label') === 'Date')!;
+    const notes = inputs.find((input) => input.getAttribute('aria-label') === 'Notes')!;
+    const help = count.getAttribute('aria-describedby');
+    page.send({ type: 'draftValidated', payload: { valid: false, errors: [
+      { field: ' Count ', message: 'Enter a number.' }, { field: 'Date', message: 'Enter a date.' }
+    ] } });
+    for (const [input, message] of [[count, 'Enter a number.'], [date, 'Enter a date.']] as const) {
+      expect(input.getAttribute('aria-invalid')).toBe('true');
+      const errorId = input.getAttribute('aria-describedby')!.split(' ').at(-1)!;
+      expect(page.document.getElementById(errorId)?.textContent).toBe(message);
+    }
+    expect(notes.getAttribute('aria-invalid')).toBeNull();
+    count.value = '1';
+    count.dispatchEvent(new page.window.Event('input', { bubbles: true }));
+    expect(count.getAttribute('aria-invalid')).toBeNull();
+    expect(count.getAttribute('aria-describedby')).toBe(help);
+    expect(date.getAttribute('aria-invalid')).toBe('true');
+    page.send({ type: 'draftValidated', payload: { valid: true, errors: [] } });
+    expect(date.getAttribute('aria-invalid')).toBeNull();
   });
 
   it.skipIf(!JSDOM)('shows related-row editors in create mode and submits them as portalData', () => {
