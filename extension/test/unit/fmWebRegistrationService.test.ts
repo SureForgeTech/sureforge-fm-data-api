@@ -1,10 +1,10 @@
 import * as filesystem from 'fs/promises';
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { link, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { eventRegistrationExample } from '@fmweb/shared';
+import { eventRegistrationExample, stableRecordStringify, validateIntakeSubmission } from '@fmweb/shared';
 import { FmWebRegistrationService } from '../../src/services/fmWebRegistrationService';
 
 vi.mock('fs/promises', async (importOriginal) => {
@@ -166,4 +166,36 @@ describe('FileMaker registration service durable write boundary', () => {
     await expect(service.submit(request)).rejects.toThrow('private directory');expect(createRecord).not.toHaveBeenCalled();
     expect(await readdir(outside)).toEqual([]);
   });
+});
+
+it('validates related choices, writes rows with the parent, and fingerprints rows in the durable ledger', async () => {
+  const { target, request, createRecord } = fixture();
+  target.definition.related = [{ id: 'phones', portal: 'Phone Numbers', label: 'Phones', helpText: '', minRows: 0, maxRows: 5,
+    fields: [
+      { id: 'number', fmFieldName: 'Phone Numbers::Number', label: 'Number', kind: 'text', required: true, helpText: '', maxLength: 20 },
+      { id: 'type', fmFieldName: 'Phone Numbers::Type', label: 'Type', kind: 'select', options: ['Work', 'Home'], required: false, helpText: '', maxLength: 20 },
+      { id: 'since', fmFieldName: 'Phone Numbers::Since', label: 'Since', kind: 'date', required: false, helpText: '', maxLength: 20 }
+    ] }];
+  const service = new FmWebRegistrationService(target);
+  expect(await service.submit({ ...request, values: { ...request.values, phones: [{ number: '555-0100', type: 'NotAType' }] } })).toMatchObject({ status: 'invalid', errors: [{ fieldId: 'phones.0.type' }] });
+  expect(createRecord).not.toHaveBeenCalled();
+  const values = { ...request.values, phones: [{ number: '555-0100', type: 'Work', since: '2026-12-06' }] };
+  expect(await service.submit({ ...request, values })).toEqual({ status: 'accepted', receipt: 'fm-42' });
+  expect(createRecord).toHaveBeenCalledOnce();
+  expect(createRecord.mock.calls[0]![4]).toEqual({ dateFormats: 0, portalData: { 'Phone Numbers': [{ 'Phone Numbers::Number': '555-0100', 'Phone Numbers::Type': 'Work', 'Phone Numbers::Since': '12/06/2026' }] } });
+  expect(await new FmWebRegistrationService(target).submit({ ...request, values })).toEqual({ status: 'accepted', receipt: 'fm-42' });
+  expect(await service.submit({ ...request, values: { ...values, phones: [{ number: '555-0101' }] } })).toEqual({ status: 'conflict' });
+  expect(() => new FmWebRegistrationService({ ...target, profile: { ...target.profile, authMode: 'proxy' } })).toThrow('direct Data API connection');
+});
+
+it('replays durable receipts made before the additive related-row schema migration', async () => {
+  const { target, request, service, createRecord } = fixture();
+  const checked = validateIntakeSubmission(target.definition, request.values);
+  if (!checked.valid) throw new Error('Fixture must be valid.');
+  const targetHash = createHash('sha256').update(stableRecordStringify({ profile: target.profile, definition: { ...target.definition, schemaVersion: 7 }, layout: target.layout })).digest('hex');
+  const fingerprint = createHash('sha256').update(targetHash).update(stableRecordStringify(checked.fieldData)).digest('hex');
+  await mkdir(target.ledgerRoot);
+  await writeFile(path.join(target.ledgerRoot, `${request.submissionId}.json`), JSON.stringify({ fingerprint, status: 'accepted', receipt: 'fm-42' }));
+  expect(await service.submit(request)).toEqual({ status: 'accepted', receipt: 'fm-42' });
+  expect(createRecord).not.toHaveBeenCalled();
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createBlankLayout, layoutDefinitionSchema } from '../src/layout-schema';
-import { hiddenFieldIds, INTAKE_SCHEMA_VERSION, staffEditDefinition, intakeDefinitionSchema, intakeLayout, intakePageLayout, intakePages, validateIntakePage, validateIntakeSubmission, type IntakeDefinition } from '../src/intake';
+import { intakeRelatedRecords, intakeRelatedRowLayout, hiddenFieldIds, INTAKE_SCHEMA_VERSION, staffEditDefinition, intakeDefinitionSchema, intakeLayout, intakePageLayout, intakePages, validateIntakePage, validateIntakeSubmission, type IntakeDefinition } from '../src/intake';
 import { eventRegistrationExample } from '../src/intake-starters';
 
 function form(overrides: Record<string, unknown> = {}): IntakeDefinition {
@@ -457,6 +457,202 @@ describe('the form as a staff edit checks it', () => {
   });
 });
 
+describe('related intake rows', () => {
+  const group = { id: 'phones', portal: 'Phone Numbers', label: 'Phone Numbers', fields: [
+    { id: 'number', fmFieldName: 'Phone Numbers::Number', label: 'Number', kind: 'text', required: true, maxLength: 12 },
+    { id: 'type', fmFieldName: 'Phone Numbers::Type', label: 'Type', kind: 'select', options: ['Work', 'Home'] }
+  ] };
+  const relatedForm = (extra: Record<string, unknown> = {}) => form({ schemaVersion: INTAKE_SCHEMA_VERSION, related: [group], ...extra });
+  it.each(['radio', 'checkbox'] as const)('migrates schema 7 while preserving the %s display and exact choices', (display) => {
+    const definition = relatedForm({ schemaVersion: 7, fields: [{ id: 'choice', fmFieldName: ' Choice ', label: 'Choice', kind: 'select', display, options: [' One ', 'Two'] }] });
+    expect(definition.schemaVersion).toBe(8);
+    expect(definition.related).toBeUndefined();
+    expect(definition.fields[0]).toMatchObject({ fmFieldName: ' Choice ', display, options: [' One ', 'Two'] });
+    expect(intakeLayout(definition, source(definition)).objects[0]).toMatchObject({ displayType: display });
+  });
+  it('applies choice display restrictions to related fields too', () => {
+    for (const field of [
+      { ...group.fields[0], display: 'radio' },
+      { ...group.fields[1], display: 'checkbox', options: ['One\nTwo'] },
+      { ...group.fields[1], display: 'checkbox', options: ['One\rTwo'] }
+    ]) expect(() => relatedForm({ related: [{ ...group, fields: [field] }] })).toThrow();
+  });
+  it('validates each checkbox line in related rows on submission and page checks', () => {
+    const definition = relatedForm({ related: [{ ...group, fields: [{ ...group.fields[1], display: 'checkbox' }] }] });
+    for (const check of [validateIntakeSubmission, (form: IntakeDefinition, values: unknown) => validateIntakePage(form, values, 'page-1')]) {
+      expect(check(definition, { name: 'Ada', phones: [{ type: 'Work\nHome' }] })).toMatchObject({ valid: true,
+        portalData: { 'Phone Numbers': [{ 'Phone Numbers::Type': 'Work\rHome' }] } });
+      for (const type of ['Work\rOther', 'Work\rWork', '\n']) {
+        expect(check(definition, { name: 'Ada', phones: [{ type }] })).toMatchObject({ valid: false, errors: [{ fieldId: 'phones.0.type', code: 'value' }] });
+      }
+    }
+  });
+  it.each(['dropdown', 'radio', 'checkbox'] as const)('keeps a whitespace %s choice when deciding whether a related row is blank', (display) => {
+    const definition = relatedForm({ related: [{ ...group, minRows: 1, fields: [{ ...group.fields[1], display, options: [' '], required: true }] }] });
+    expect(validateIntakeSubmission(definition, { name: 'Ada', phones: [{ type: ' ' }] })).toMatchObject({ valid: true,
+      portalData: { 'Phone Numbers': [{ 'Phone Numbers::Type': ' ' }] } });
+  });
+  it('adds bounded groups without changing old saved forms or trusting new properties on old versions', () => {
+    const definition = relatedForm();
+    expect(definition.related?.[0]).toMatchObject({ minRows: 0, maxRows: 5, helpText: '' });
+    const old = relatedForm({ schemaVersion: 7 });
+    expect(old.schemaVersion).toBe(INTAKE_SCHEMA_VERSION);
+    expect(old.related).toBeUndefined();
+    expect(validateIntakeSubmission(old, { name: 'Ada' })).toEqual({ valid: true, fieldData: { ' Name ': 'Ada' } });
+    const spaced = { ...group, portal: ' Phones ', fields: [{ ...group.fields[0], fmFieldName: ' Phones :: Number ' }] };
+    expect(relatedForm({ related: [spaced] }).related?.[0].portal).toBe(' Phones ');
+    expect(relatedForm({ related: [spaced] }).related?.[0].fields[0].fmFieldName).toBe(' Phones :: Number ');
+    expect(relatedForm({ related: [{ ...group, portal: 'Phones on form', tableOccurrence: 'Phone Numbers' }] }).related?.[0].portal).toBe('Phones on form');
+  });
+  it('rejects unknown prefixes, duplicate ids and mappings, restricted fields and bad bounds', () => {
+    for (const related of [
+      [{ ...group, id: 'name' }], [group, { ...group, portal: 'Other' }], [group, group],
+      [{ ...group, fields: [{ ...group.fields[0], fmFieldName: 'Unknown::Number' }] }],
+      [{ ...group, fields: [group.fields[0], group.fields[0]] }],
+      ...[{ minRows: -1 }, { minRows: 11 }, { maxRows: 0 }, { maxRows: 21 }, { minRows: 3, maxRows: 2 }, { fields: [] },
+        { fields: Array.from({ length: 11 }, (_, i) => ({ ...group.fields[0], id: `f${i}`, fmFieldName: `Phone Numbers::N${i}` })) },
+        { pageId: 'no-page' }, ...['file', 'text'].map((kind) => ({ fields: [{ ...group.fields[0], kind, showWhen: { fieldId: 'name', equals: 'yes' } }] })),
+        { fields: [{ ...group.fields[0], pageId: 'no-page' }] }, { fields: [{ ...group.fields[1], options: undefined }] }
+      ].map((extra) => [{ ...group, ...extra }]),
+      Array.from({ length: 6 }, () => group)
+    ]) expect(() => relatedForm({ related })).toThrow();
+  });
+  it('drops blank rows before counting, preserves exact values, and omits portalData with no rows', () => {
+    expect(validateIntakeSubmission(relatedForm(), { name: 'Ada', phones: [{}, { number: ' \t', type: '' }] }))
+      .toEqual({ valid: true, fieldData: { ' Name ': 'Ada' } });
+    expect(validateIntakeSubmission(relatedForm(), { name: 'Ada', phones: [{}, { number: ' 555-0100 ', type: 'Work' }] }))
+      .toEqual({ valid: true, fieldData: { ' Name ': 'Ada' }, portalData: { 'Phone Numbers': [{ 'Phone Numbers::Number': ' 555-0100 ', 'Phone Numbers::Type': 'Work' }] } });
+    const required = relatedForm({ related: [{ ...group, minRows: 1, maxRows: 1 }] });
+    expect(validateIntakeSubmission(required, { name: 'Ada', phones: [{}, { number: '1' }, { number: ' \t' }] }))
+      .toMatchObject({ valid: true, portalData: { 'Phone Numbers': [{ 'Phone Numbers::Number': '1' }] } });
+    expect(validateIntakeSubmission(required, { name: 'Ada', phones: Array(21).fill({}) }))
+      .toMatchObject({ valid: false, errors: [{ fieldId: 'phones', code: 'length' }] });
+    expect(validateIntakeSubmission(required, { name: 'Ada', phones: [{ number: '' }] }))
+      .toMatchObject({ valid: false, errors: [{ fieldId: 'phones', code: 'length' }] });
+    expect(validateIntakeSubmission(required, { name: 'Ada', phones: [{ number: '1' }, {}, { number: '2' }] }))
+      .toMatchObject({ valid: false, errors: [{ fieldId: 'phones', code: 'length' }] });
+  });
+  it('rejects shapes, unknown keys, accessors and out-of-list choices with submitted row indexes', () => {
+    for (const phones of [null, {}, 'text']) expect(validateIntakeSubmission(relatedForm(), { name: 'Ada', phones }))
+      .toMatchObject({ valid: false, errors: [{ fieldId: 'phones', code: 'shape' }] });
+    for (const row of [null, [], 'text', Object.create({ number: '1' })]) expect(validateIntakeSubmission(relatedForm(), { name: 'Ada', phones: [row] }))
+      .toMatchObject({ valid: false, errors: [{ fieldId: 'phones.0', code: 'shape' }] });
+    expect(validateIntakeSubmission(relatedForm(), { name: 'Ada', phones: [{}, { type: 'NotAType' }] }))
+      .toMatchObject({ valid: false, errors: [{ fieldId: 'phones.1.number', code: 'required' }, { fieldId: 'phones.1.type', code: 'value' }] });
+    expect(validateIntakeSubmission(relatedForm(), { name: 'Ada', phones: [{ number: '1234567890123', other: '' }] }))
+      .toMatchObject({ valid: false, errors: [{ fieldId: 'phones.0.other', code: 'unknown' }, { fieldId: 'phones.0.number', code: 'length' }] });
+    expect(validateIntakeSubmission(relatedForm(), { name: 'Ada', phones: new Array(1) })).toMatchObject({ valid: false, errors: [{ fieldId: 'phones.0', code: 'shape' }] });
+    const getter = Object.defineProperty({}, 'number', { enumerable: true, get() { throw new Error('Do not read'); } });
+    expect(validateIntakeSubmission(relatedForm(), { name: 'Ada', phones: [getter] }))
+      .toMatchObject({ valid: false, errors: [{ fieldId: 'phones.0.number', code: 'type' }] });
+  });
+  it('refuses oversized groups with one error without inspecting their rows', () => {
+    const unreadable = new Proxy({}, { ownKeys() { throw new Error('Do not scan oversized groups'); } });
+    for (const phones of [Array(16000).fill(0), Array(21).fill(unreadable)]) {
+      const result = validateIntakeSubmission(relatedForm(), { name: 'Ada', phones });
+      expect(result.valid).toBe(false);
+      if (!result.valid) expect(result.errors).toHaveLength(1);
+      expect(result).toEqual({ valid: false,
+        errors: [{ fieldId: 'phones', code: 'length', message: 'Enter between 0 and 5 rows.' }] });
+    }
+  });
+  it('caps unknown keys and invalid field errors at twenty per group', () => {
+    const unknown = Object.fromEntries(Array.from({ length: 3000 }, (_, index) => [`unknown${index}`, '']));
+    const definition = relatedForm({ related: [{ ...group, maxRows: 20 }] });
+    for (const phones of [[unknown], Array.from({ length: 20 }, () => ({ number: 'x'.repeat(13), type: 'invalid' }))]) {
+      for (const result of [validateIntakeSubmission(definition, { name: 'Ada', phones }), validateIntakePage(definition, { name: 'Ada', phones }, 'page-1')]) {
+        expect(result.valid).toBe(false);
+        if (!result.valid) expect(result.errors).toHaveLength(20);
+      }
+    }
+  });
+  it('caps the whole result at fifty errors for submission and page validation', () => {
+    const related = Array.from({ length: 5 }, (_, index) => ({ ...group, id: `group${index}`, portal: `Portal${index}`,
+      fields: [{ ...group.fields[0], fmFieldName: `Portal${index}::Number` }], maxRows: 20 }));
+    const definition = relatedForm({ related });
+    const values = Object.fromEntries(related.map((item) => [item.id, Array(20).fill(null)]));
+    const topLevel = relatedForm({ fields: Array.from({ length: 100 }, (_, index) => ({ ...form().fields[0], id: `f${index}`, fmFieldName: `Field${index}` })) });
+    for (const [candidate, input] of [[definition, values], [topLevel, {}]] as const) {
+      for (const result of [validateIntakeSubmission(candidate, input), validateIntakePage(candidate, input, 'page-1')]) {
+        expect(result.valid).toBe(false);
+        if (!result.valid) {
+          expect(result.errors).toHaveLength(50);
+          for (const item of related) expect(result.errors.filter((error) => error.fieldId?.startsWith(`${item.id}.`)).length).toBeLessThanOrEqual(20);
+        }
+      }
+    }
+  });
+  it('validates number, email and date fields with the parent field rules', () => {
+    for (const [kind, value] of [['email', 'bad'], ['number', 'Infinity'], ['date', '2026-02-30']]) {
+      const definition = relatedForm({ related: [{ ...group, fields: [{ ...group.fields[0], kind }] }] });
+      expect(validateIntakeSubmission(definition, { name: 'Ada', phones: [{ number: value }] }))
+        .toMatchObject({ valid: false, errors: [{ fieldId: 'phones.0.number', code: 'value' }] });
+    }
+  });
+  it('follows page rules, checks rows on their page, and keeps them out of staff edits', () => {
+    const pages = [{ id: 'first' }, { id: 'rows' }];
+    const definition = relatedForm({ pages, fields: [{ ...form().fields[0], pageId: 'first' }], related: [{ ...group, minRows: 1, pageId: 'rows' }] });
+    expect(validateIntakePage(definition, { name: 'Ada' }, 'first')).toMatchObject({ valid: true });
+    expect(validateIntakeSubmission(staffEditDefinition(definition), { name: 'Ada' })).toMatchObject({ valid: true });
+    expect(validateIntakePage(definition, { name: 'Ada' }, 'rows')).toMatchObject({ valid: false, errors: [{ fieldId: 'phones' }] });
+    expect(() => relatedForm({ pages, fields: [{ ...form().fields[0], pageId: 'first' }], related: [group] })).toThrow();
+    // Staff edit validation must not require minimum related rows again or silently discard offered rows.
+    const edit = staffEditDefinition(relatedForm({ related: [{ ...group, minRows: 1 }] }));
+    expect(validateIntakeSubmission(edit, { name: 'Ada' })).toMatchObject({ valid: true });
+    expect(validateIntakeSubmission(edit, { name: 'Ada', phones: [] })).toMatchObject({ valid: false, errors: [{ code: 'unknown' }] });
+  });
+});
+
+describe('related row display mapping', () => {
+  const definition = () => form({ schemaVersion: INTAKE_SCHEMA_VERSION, related: [{ id: 'phones', portal: 'Phone Numbers', label: 'Phone Numbers', fields: [
+    { id: 'number', fmFieldName: 'Phone Numbers::Number', label: 'Number', kind: 'text', required: true },
+    { id: 'type', fmFieldName: 'Phone Numbers::Type', label: 'Type', kind: 'select', options: ['Work', 'Home'] },
+    { id: 'count', fmFieldName: 'Phone Numbers::Count', label: 'Count', kind: 'number' },
+    { id: 'since', fmFieldName: 'Phone Numbers::Since', label: 'Since', kind: 'date' },
+    { id: 'notes', fmFieldName: 'Phone Numbers::Notes', label: 'Notes', kind: 'textarea' }
+  ] }] });
+  it('maps only allowed row fields as text and retains valid record ids', () => {
+    const form = definition();
+    const related = intakeRelatedRecords(form, { 'Phone Numbers': [
+      { recordId: '168', 'Phone Numbers::Number': ' 555-0100 ', 'Phone Numbers::Count': 2, 'Phone Numbers::Type': { secret: 'hidden' }, 'Phone Numbers::Notes': 'x'.repeat(10001), Secret: 'hidden' },
+      { recordId: '169', 'Phone Numbers::Count': Infinity }, { recordId: 'not-an-id' }, null, [], { 'Phone Numbers::Number': 'no-id' }
+    ], Other: [{ recordId: '1', Secret: 'hidden' }] });
+    expect(related).toEqual({ phones: [{ recordId: '168', values: { number: ' 555-0100 ', count: '2', notes: 'x'.repeat(10000) } }, { recordId: '169', values: {} }] });
+    expect(intakeRelatedRecords(form)).toEqual({ phones: [] });
+    expect(intakeRelatedRecords(form, { 'Phone Numbers': {} })).toEqual({ phones: [] });
+    expect(intakeRelatedRecords({ ...form, related: undefined })).toEqual({});
+  });
+  it('marks fields required only in rows that must exist', () => {
+    const form = definition();
+    const group = { ...form.related![0], minRows: 1 };
+    const first = intakeRelatedRowLayout(form, source(form), group, 0, 0);
+    const extra = intakeRelatedRowLayout(form, source(form), group, 0, 1);
+    expect(first.objects[0]).toMatchObject({ required: true });
+    expect(first.objects[1]).toMatchObject({ required: false });
+    expect(extra.objects[0]).toMatchObject({ required: false });
+    const started = intakeRelatedRowLayout(form, source(form), group, 0, 1, true);
+    expect(started.objects[0]).toMatchObject({ required: true });
+    expect(started.objects[1]).toMatchObject({ required: false });
+    expect(group.fields[0].required).toBe(true);
+  });
+  it('reuses the parent renderer layout with stable distinct ids and numbered accessible labels', () => {
+    const form = definition();
+    const group = form.related![0];
+    const layout = source(form);
+    const first = intakeRelatedRowLayout(form, layout, group, 0, 0);
+    const second = intakeRelatedRowLayout(form, layout, group, 0, 1);
+    expect(layoutDefinitionSchema.parse(second)).toEqual(second);
+    expect(second.objects[0]).toMatchObject({ accessibleLabel: 'Phone Numbers 2: Number', label: 'Number', required: false });
+    expect(second.objects[1]).toMatchObject({ displayType: 'dropdown', options: ['Work', 'Home'] });
+    expect(second.objects[2]).toMatchObject({ format: 'number' });
+    expect(second.objects[3]).toMatchObject({ format: 'date', dateFormat: 'iso' });
+    expect(second.objects[4]).toMatchObject({ multiline: true });
+    expect(first.objects[0].id).not.toBe(second.objects[0].id);
+    expect(second.objects[0].id).toBe(intakeRelatedRowLayout(form, layout, group, 0, 1).objects[0].id);
+    expect(second.fieldOrder).toEqual(group.fields.map((field) => field.fmFieldName));
+  });
+});
+
 describe('intake choice styles', () => {
   it.each(['\r', '\n', '\r\n'])('normalizes checkbox answers separated by %j without changing option text', (separator) => {
     const definition = field('select', { display: 'checkbox', options: [' One ', 'Two'], required: true });
@@ -493,4 +689,14 @@ describe('intake choice styles', () => {
     expect(() => field('text', { display: 'radio' })).toThrow('Only selections');
     expect(() => field('select', { display: 'password', options: ['One'] })).toThrow();
   });
+});
+
+it('allows masked text fields on parent and related forms and rejects masking other kinds', () => {
+  expect(field('text', { masked: true }).fields[0]).toMatchObject({ masked: true });
+  for (const kind of ['email', 'number', 'date', 'textarea', 'select', 'file']) {
+    expect(() => field(kind, { masked: true, ...(kind === 'select' ? { options: ['One'] } : {}) })).toThrow();
+  }
+  const related = { id: 'children', portal: 'Children', label: 'Children', fields: [{ id: 'secret', fmFieldName: 'Children::Secret', label: 'Secret', kind: 'text', masked: true }] };
+  expect(form({ schemaVersion: INTAKE_SCHEMA_VERSION, related: [related] }).related![0].fields[0]).toMatchObject({ masked: true });
+  expect(() => form({ schemaVersion: INTAKE_SCHEMA_VERSION, related: [{ ...related, fields: [{ ...related.fields[0], kind: 'textarea' }] }] })).toThrow();
 });

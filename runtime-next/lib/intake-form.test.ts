@@ -411,6 +411,117 @@ describe('what the review found in the paged form', () => {
   });
 });
 
+describe('related row controls', () => {
+  function mountRelated(minRows = 0, maxRows = 2, paged = false, display?: 'checkbox' | 'radio') {
+    const example = eventRegistrationExample();
+    example.definition.related = [{ id: 'phones', portal: 'Phone Numbers', label: 'Phone Numbers', helpText: 'Add your numbers.', minRows, maxRows,
+      fields: [
+        { id: 'number', fmFieldName: 'Phone Numbers::Number', label: 'Number', kind: 'text', required: true, helpText: '', maxLength: 20 },
+        { id: 'type', fmFieldName: 'Phone Numbers::Type', label: 'Type', kind: 'select', display, options: ['Work', 'Home'], required: display !== undefined, helpText: '', maxLength: 20 }
+      ] }];
+    if (paged) {
+      example.definition.pages = [{ id: 'parent', title: 'Contact', description: '' }, { id: 'rows', title: 'Numbers', description: '' }];
+      example.definition.fields = example.definition.fields.map((field) => ({ ...field, pageId: 'parent' }));
+      example.definition.related[0].pageId = 'rows';
+    }
+    act(() => root.render(React.createElement(IntakeForm, example)));
+  }
+  it.each(['checkbox', 'radio'] as const)('renders related %s choices, focuses an invalid answer and submits exact row values', async (display) => {
+    mountRelated(1, 2, false, display);fill();
+    change('Phone Numbers 1: Number', '555-0100');
+    await submit();
+    expect(fetch).not.toHaveBeenCalled();
+    const group = host.querySelector(`#related-phones [role="${display === 'checkbox' ? 'group' : 'radiogroup'}"]`)!;
+    expect(group.getAttribute('aria-invalid')).toBe('true');
+    const error = [...host.querySelectorAll<HTMLButtonElement>('[role="alert"] button')].find((button) => button.textContent?.startsWith('Phone Numbers 1: Type:'))!;
+    act(() => error.click());
+    const inputs = [...group.querySelectorAll<HTMLInputElement>(`input[type="${display}"]`)];
+    expect(document.activeElement).toBe(inputs[0]);
+    act(() => inputs[0].click());act(() => inputs[1].click());
+    await submit();
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]!.body)).values.phones)
+      .toEqual([{ number: '555-0100', type: display === 'checkbox' ? 'Work\rHome' : 'Home' }]);
+  });
+  it('caches row layouts across edits until required indicators change', async () => {
+    const shared = await import('@fmweb/shared');
+    const infer = vi.spyOn(shared, 'intakeRelatedRowLayout');
+    mountRelated();
+    const initial = infer.mock.calls.length;
+    expect(initial).toBeGreaterThan(0);
+    change('Your name', 'Ada');
+    expect(infer).toHaveBeenCalledTimes(initial);
+    change('Phone Numbers 1: Number', '1');
+    expect(infer).toHaveBeenCalledTimes(initial + 1);
+    change('Phone Numbers 1: Number', '12');
+    expect(infer).toHaveBeenCalledTimes(initial + 1);
+    change('Phone Numbers 1: Number', '');
+    expect(infer).toHaveBeenCalledTimes(initial + 1);
+  });
+  it('starts with one empty row, adds and removes keyboard-accessible inputs, and sends row values', async () => {
+    mountRelated();fill();
+    expect(host.querySelector('legend')?.textContent).toBe('Submission details');
+    expect(host.textContent).toContain('Add your numbers.');
+    expect(host.querySelector('[aria-label="Phone Numbers 1: Number"]')).not.toBeNull();
+    change('Phone Numbers 1: Number', '555-0100');
+    change('Phone Numbers 1: Type', 'Work');
+    click('Add another');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Phone Numbers 2: Number');
+    expect((Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Add another'))?.disabled).toBe(true);
+    change('Phone Numbers 2: Number', '555-0101');
+    const remove = host.querySelector<HTMLButtonElement>('[aria-label="Remove Phone Numbers row 1"]')!;
+    act(() => remove.click());
+    expect(host.querySelector('[aria-label="Phone Numbers 2: Number"]')).toBeNull();
+    expect((host.querySelector('[aria-label="Phone Numbers 1: Number"]') as HTMLInputElement).value).toBe('555-0101');
+    await submit();
+    expect(JSON.parse(vi.mocked(fetch).mock.calls[0][1]!.body as string).values.phones).toEqual([{ number: '555-0101' }]);
+  });
+  it('names each group action and marks fields required once an extra row is started', async () => {
+    mountRelated(1, 3);fill();
+    change('Phone Numbers 1: Number', '555-0100');
+    const add = host.querySelector<HTMLButtonElement>('[aria-label="Add another Phone Numbers row"]');
+    expect(add).not.toBeNull();
+    expect(host.querySelector('[aria-label="Remove Phone Numbers row 1"]')).not.toBeNull();
+    expect(host.querySelector('[aria-label="Phone Numbers 1: Number"]')?.getAttribute('aria-required')).toBe('true');
+    expect(host.querySelector('[aria-label="Phone Numbers 1: Type"]')?.getAttribute('aria-required')).not.toBe('true');
+    act(() => add!.click());
+    expect(host.querySelector('[aria-label="Remove Phone Numbers row 2"]')).not.toBeNull();
+    expect(host.querySelector('[aria-label="Phone Numbers 2: Number"]')?.getAttribute('aria-required')).not.toBe('true');
+    change('Phone Numbers 2: Type', 'Work');
+    expect(host.querySelector('[aria-label="Phone Numbers 2: Number"]')?.getAttribute('aria-required')).toBe('true');
+    expect(host.querySelector('[aria-label="Phone Numbers 2: Number"]')?.closest('[data-fm-field-id]')?.textContent).toContain('*');
+    change('Phone Numbers 2: Type', '');
+    expect(host.querySelector('[aria-label="Phone Numbers 2: Number"]')?.getAttribute('aria-required')).not.toBe('true');
+    change('Phone Numbers 2: Type', 'Work');
+    await submit();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(host.querySelector('[aria-label="Phone Numbers 2: Number"]')?.getAttribute('aria-invalid')).toBe('true');
+  });
+  it('starts with the minimum rows, prevents removing them, and puts errors on the right row input', async () => {
+    mountRelated(2, 3);fill();
+    const removes = host.querySelectorAll<HTMLButtonElement>('[aria-label^="Remove Phone Numbers row"]');
+    expect(removes).toHaveLength(2);expect([...removes].every((button) => button.disabled)).toBe(true);
+    change('Phone Numbers 2: Type', 'Home');
+    await submit();
+    expect(fetch).not.toHaveBeenCalled();
+    const input = host.querySelector('[aria-label="Phone Numbers 2: Number"]')!;
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(input.getAttribute('aria-errormessage')!)?.textContent).toBe('This field is required.');
+    const error = [...host.querySelectorAll<HTMLButtonElement>('[role="alert"] button')].find((button) => button.textContent?.startsWith('Phone Numbers 2: Number:'))!;
+    act(() => error.click());expect(document.activeElement).toBe(input);
+  });
+  it('renders related groups on their page and validates rows before submission', async () => {
+    mountRelated(1, 2, true);fill();
+    expect(host.querySelector('[aria-label="Phone Numbers 1: Number"]')).toBeNull();
+    await submit();
+    expect(host.textContent).toContain('Page 2 of 2');
+    expect(host.querySelector('[aria-label="Phone Numbers 1: Number"]')).not.toBeNull();
+    await submit();expect(fetch).not.toHaveBeenCalled();
+    expect(host.textContent).toContain('Enter between 1 and 2 rows.');
+    change('Phone Numbers 1: Number', '555-0100');await submit();expect(fetch).toHaveBeenCalledOnce();
+  });
+});
+
 it.each(['radio', 'checkbox'] as const)('submits public %s answers using the shared renderer and focuses its error', async (display) => {
   const example = eventRegistrationExample();
   const { intakeLayout } = await import('@fmweb/shared');
@@ -458,4 +569,43 @@ it.each([true, false])('shows a conditional checkbox question and submits only v
   }
   await submit();
   expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0]![1]?.body)).values.notes).toBe(shown ? 'Keep this answer' : undefined);
+});
+
+it('renders masked parent and related inputs while submitting exact text values', async () => {
+  const example = eventRegistrationExample();
+  const { intakeLayout, INTAKE_SCHEMA_VERSION } = await import('@fmweb/shared');
+  const definition = intakeDefinitionSchema.parse({ ...example.definition, schemaVersion: INTAKE_SCHEMA_VERSION,
+    fields: [{ ...example.definition.fields[0], kind: 'text', masked: true }],
+    related: [{ id: 'children', portal: 'Children', label: 'Children', fields: [{ id: 'secret', fmFieldName: 'Children::Secret', label: 'Secret', kind: 'text', masked: true }] }] });
+  act(() => root.render(React.createElement(IntakeForm, { definition, layout: intakeLayout(definition, example.layout) })));
+  const inputs = [...host.querySelectorAll<HTMLInputElement>('input[type="password"]')];
+  expect(inputs).toHaveLength(2);
+  // The browser must not offer or fill a saved password (for example a staff sign-in) here.
+  for (const input of inputs) expect(input.getAttribute('autocomplete')).toBe('new-password');
+  change('Your name', ' parent value ');change('Children 1: Secret', ' related value ' + 'x'.repeat(120));
+  expect(host.querySelectorAll('input[type="password"]')).toHaveLength(2);
+  expect(host.querySelector('textarea')).toBeNull();
+  await submit();
+  expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]!.body)).values).toEqual({ name: ' parent value ', children: [{ secret: ' related value ' + 'x'.repeat(120) }] });
+});
+
+it('lets visitors clear optional radio answers on parent and related forms', async () => {
+  const example = eventRegistrationExample();
+  const { intakeLayout, INTAKE_SCHEMA_VERSION } = await import('@fmweb/shared');
+  const choice = { id: 'choice', fmFieldName: 'Choice', label: 'Choice', kind: 'select', display: 'radio', options: [' One ', 'Two'], required: false };
+  const definition = intakeDefinitionSchema.parse({ ...example.definition, schemaVersion: INTAKE_SCHEMA_VERSION, fields: [choice],
+    related: [{ id: 'children', portal: 'Children', label: 'Children', fields: [{ ...choice, fmFieldName: 'Children::Choice' }] }] });
+  const sourceField = example.layout.objects.find((object) => object.type === 'field')!;
+  act(() => root.render(React.createElement(IntakeForm, { definition, layout: intakeLayout(definition, { ...example.layout,
+    objects: [{ ...sourceField, fmFieldName: 'Choice' }] }) })));
+  for (const group of host.querySelectorAll('[role="radiogroup"]')) {
+    const inputs = [...group.querySelectorAll<HTMLInputElement>('input')];
+    const empty = inputs.find((input) => input.value === '');
+    expect(empty?.parentElement?.textContent).toContain('No answer');
+    act(() => inputs.find((input) => input.value === ' One ')!.click());
+    expect(inputs.find((input) => input.value === ' One ')!.checked).toBe(true);
+    act(() => empty!.click());expect(empty!.checked).toBe(true);
+  }
+  await submit();
+  expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]!.body)).values).toEqual({ choice: '', children: [{ choice: '' }] });
 });

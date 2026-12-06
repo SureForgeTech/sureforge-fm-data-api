@@ -1,10 +1,11 @@
 // fmweb-managed: runtime template v27. Preview session security; keep this file identical to the shipped template.
-import type { IntakeField } from '@fmweb/shared';
+import type { IntakeField, IntakeRelatedRecords } from '@fmweb/shared';
 
 export interface StaffRecord {
   recordId: string;
   modId?: string;
   values: Record<string, string>;
+  related?: IntakeRelatedRecords;
 }
 
 const MAX_REPLY_BYTES = 8 * 1024 * 1024;
@@ -103,7 +104,7 @@ function sanitizeRecords(records: unknown[]): StaffRecord[] {
   return out;
 }
 
-function sanitizeRecord(entry: unknown): StaffRecord | undefined {
+function sanitizeRecord(entry: unknown, includeRelated = true): StaffRecord | undefined {
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return undefined;
   const value = entry as Record<string, unknown>;
   if (typeof value.recordId !== 'string' || !/^\d{1,80}$/.test(value.recordId)) return undefined;
@@ -117,7 +118,8 @@ function sanitizeRecord(entry: unknown): StaffRecord | undefined {
   return {
     recordId: value.recordId,
     ...(typeof value.modId === 'string' && /^\d{1,80}$/.test(value.modId) ? { modId: value.modId } : {}),
-    values
+    values,
+    ...(includeRelated && value.related && typeof value.related === 'object' && !Array.isArray(value.related) ? { related: Object.fromEntries(Object.entries(value.related).slice(0, 5).map(([id, rows]) => [id, (Array.isArray(rows) ? rows : []).slice(0, MAX_HANDOFF_RECORDS).map((row: unknown) => sanitizeRecord(row, false)).filter((row): row is StaffRecord => row !== undefined)])) } : {})
   };
 }
 

@@ -111,6 +111,40 @@ describe('synthetic registration and submission outcomes', () => {
   });
 });
 
+it('includes related rows in duplicate protection and keeps them in the synthetic adapter', async () => {
+  const definition = eventRegistrationExample().definition;
+  definition.related = [{ id: 'phones', portal: 'Phones', label: 'Phones', helpText: '', minRows: 0, maxRows: 5,
+    fields: [{ id: 'number', fmFieldName: 'Phones::Number', label: 'Number', kind: 'text', required: true, helpText: '', maxLength: 20 }] }];
+  const adapter = createSyntheticIntakeAdapter();
+  const createRecord = vi.spyOn(adapter, 'createRecord');
+  const service = new IntakeSubmissionService(definition, adapter);
+  const id = randomUUID();
+  const result = await service.submit(id, { ...values, phones: [{ number: '555-0100' }] });
+  expect(result.status).toBe('accepted');
+  expect(await service.submit(id, { ...values, phones: [{ number: '555-0101' }] })).toEqual({ status: 'conflict' });
+  expect(createRecord).toHaveBeenCalledOnce();
+  expect([...adapter.records.values()][0].portalData).toEqual({ Phones: [{ 'Phones::Number': '555-0100' }] });
+});
+
+it('fingerprints normalized parent and related checkbox answers together', async () => {
+  const definition = eventRegistrationExample().definition;
+  definition.fields.find((field) => field.id === 'session')!.display = 'checkbox';
+  definition.related = [{ id: 'phones', portal: ' Phones ', label: 'Phones', helpText: '', minRows: 0, maxRows: 5,
+    fields: [{ id: 'type', fmFieldName: ' Phones ::Type ', label: 'Type', kind: 'select', display: 'checkbox', options: [' Work ', 'Home'], required: true, helpText: '', maxLength: 2000 }] }];
+  const adapter = createSyntheticIntakeAdapter();
+  const createRecord = vi.spyOn(adapter, 'createRecord');
+  const service = new IntakeSubmissionService(definition, adapter);
+  const id = randomUUID();
+  const input = { ...values, session: 'Morning\nAfternoon', phones: [{ type: ' Work \nHome' }] };
+  const first = await service.submit(id, input);
+  expect(first.status).toBe('accepted');
+  expect(createRecord).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ Session: 'Morning\rAfternoon' }), { ' Phones ': [{ ' Phones ::Type ': ' Work \rHome' }] });
+  expect(await service.submit(id, { ...input, session: 'Morning\r\nAfternoon', phones: [{ type: ' Work \r\nHome' }] })).toEqual(first);
+  expect(await service.submit(id, { ...input, phones: [{ type: 'Home' }] })).toEqual({ status: 'conflict' });
+  expect(await service.submit(id, { ...input, session: 'Morning' })).toEqual({ status: 'conflict' });
+  expect(createRecord).toHaveBeenCalledOnce();
+});
+
 it.each(['pending', 'uncertain', 'rejected', 'capacity', 'conflict'] as const)('lets the durable bridge resolve its %s outcome on retry', async (status) => {
   const bridge = vi.fn<(...args: [string, unknown]) => Promise<IntakeOutcome>>()
     .mockResolvedValueOnce({ status }).mockResolvedValue({ status: 'accepted', receipt: 'fm-1' });

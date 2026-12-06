@@ -1,6 +1,7 @@
 'use client';
 
 // fmweb-managed: runtime template v27. Preview session security; keep this file identical to the shipped template.
+import type { IntakeRelatedRecords } from '@fmweb/shared';
 import { useState } from 'react';
 import { checkboxSelection, intakeValueMatches } from '@fmweb/shared';
 
@@ -20,7 +21,10 @@ interface StaffRecordView {
   recordId: string;
   modId?: string;
   values: Record<string, string>;
+  related?: IntakeRelatedRecords;
 }
+
+interface StaffRelatedGroup { id: string; label: string; fields: Array<{ id: string; label: string }> }
 
 type View =
   | { kind: 'signIn'; error?: string; busy?: boolean }
@@ -36,6 +40,7 @@ async function staffCall(intakeId: string, payload: Record<string, unknown>): Pr
 }
 
 export function StaffApp({ intakeId, title }: { intakeId: string; title: string }): React.JSX.Element {
+  const [related, setRelated] = useState<StaffRelatedGroup[]>([]);
   const [fields, setFields] = useState<StaffField[]>([]);
   const [view, setView] = useState<View>({ kind: 'signIn', busy: false });
   const list = (view.kind === 'list' || view.kind === 'board' || view.kind === 'detail') ? view.records : [];
@@ -94,12 +99,12 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
       setView({ kind: 'signIn', error: 'That staff password is not accepted.', busy: false });
       return;
     }
-    const body = await response.json().catch(() => undefined) as { fields?: StaffField[] } | undefined;
+    const body = await response.json().catch(() => undefined) as { fields?: StaffField[]; related?: StaffRelatedGroup[] } | undefined;
     if (!Array.isArray(body?.fields)) {
       setView({ kind: 'signIn', error: 'The staff form could not be loaded. Try signing in again.' });
       return;
     }
-    setFields(body.fields);
+    setFields(body.fields);setRelated(body.related ?? []);
     await loadList();
   };
 
@@ -221,6 +226,14 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
                   onBack={() => void loadList()}
                   onSave={(values) => void save(view.record, values)}
                 />
+                {related.length ? <p>Staff can view related rows but cannot edit them yet.</p> : null}
+                {related.map((group) => <section key={group.id} aria-label={group.label}>
+                  <h3>{group.label}</h3>
+                  {(view.record.related?.[group.id] ?? []).map((row) => <div key={row.recordId}>
+                    <p>Row {row.recordId}</p>
+                    <dl>{group.fields.map((field) => <div key={field.id}><dt>{field.label}</dt><dd style={{ whiteSpace: 'pre-wrap' }}>{row.values[field.id] ?? ''}</dd></div>)}</dl>
+                  </div>)}
+                </section>)}
               </div>
             </div>}
       </>}

@@ -260,7 +260,7 @@ function fieldValueOf(values: Record<string, unknown> | undefined, name: string)
 
 function controlMetadata(object: FieldLayoutObject, value?: unknown) {
   return { name: object.fmFieldName, type: object.metadata?.result || object.result || object.metadata?.type || object.format,
-    kind: runtimeFieldKind(object), displayType: object.displayType, multiline: object.multiline,
+    kind: runtimeFieldKind(object), displayType: object.displayType, multiline: object.multiline, freeText: object.intake?.masked,
     options: object.options, value };
 }
 
@@ -452,7 +452,7 @@ function renderFieldDisplayControl(props: {
     const selected = checkbox ? props.value.split(/\r\n|\r|\n/) : [props.value];
     const original = checkbox ? props.originalValue.split(/\r\n|\r|\n/).filter(Boolean) : [props.originalValue].filter(Boolean);
     const options = props.mode === 'designer' && !checkbox ? props.options.slice(0, 2)
-      : Array.from(new Set([...props.options, ...(checkbox || !props.creating ? [...original, ...selected.filter(Boolean)] : [])]));
+      : Array.from(new Set([...(!checkbox && props.creating && props.object.intake && !props.object.required ? [''] : []), ...props.options, ...(checkbox || !props.creating ? [...original, ...selected.filter(Boolean)] : [])]));
     return <div className={common.className} role={checkbox ? 'group' : 'radiogroup'}
       aria-label={`${common['aria-label']}${checkbox && props.object.required ? ' (required)' : ''}`} aria-describedby={description}
       aria-invalid={common['aria-invalid']} aria-errormessage={common['aria-errormessage']}
@@ -464,7 +464,7 @@ function renderFieldDisplayControl(props: {
           onChange={(event) => props.onChange(checkbox
             ? checkboxSelection(props.originalValue, event.currentTarget.checked ? [...selected, option] : selected.filter((value) => value !== option))
             : option)} />
-        <span>{option === '' ? '(empty)' : option}</span>
+        <span>{option === '' ? props.creating && props.object.intake ? 'No answer' : '(empty)' : option}</span>
       </label>)}
     </div>;
   }
@@ -476,7 +476,8 @@ function renderFieldDisplayControl(props: {
   }
 
   // FileMaker returns dates in its server format. A browser date input would discard it.
-  return <input {...common} type="text" inputMode={props.object.format === 'number' ? 'decimal' : undefined}
+  return <input {...common} type={props.object.intake?.masked ? 'password' : 'text'}
+    autoComplete={props.object.intake?.masked ? 'new-password' : undefined} inputMode={props.object.format === 'number' ? 'decimal' : undefined}
     value={props.value} readOnly={disabled} onChange={(event) => props.onChange(event.currentTarget.value)} />;
 }
 

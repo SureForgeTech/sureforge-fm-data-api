@@ -43,6 +43,8 @@
 - **Screen readers:** a field marked invalid in the wizard is cleared when the form is reused.
 ### Web portal setup
 
+- **Forms can collect related records.** Pick a portal from the FileMaker layout (for example Phone Numbers) and visitors can add one or more rows, which are saved into that portal with the new record in one step. You set how many rows are allowed and which are required. The portal checks every row itself, including value-list choices that FileMaker would accept without checking. Staff see the rows read-only. The publishing guide lists the extra privilege the account needs.
+- **Concealed fields stay hidden on web forms.** A FileMaker field set to conceal what is typed (like a password box) is now a masked input on the web form, not a plain text box. An optional radio question also gets a "No answer" choice so a visitor can clear it.
 - **Forms keep FileMaker's control styles.** A field shown on the layout as radio buttons, checkboxes or a calendar becomes radio buttons, a checkbox set (several answers, saved one per line as FileMaker does) or a date picker on the web form. You can switch a choice field between drop-down, radio buttons and checkboxes in the form editor.
 - **Value-list dividers are no longer choices.** The "-" line FileMaker uses to separate a value list is left out of forms and pickers.
 - **A file must be uploaded again if its upload has expired or was already used,** instead of the form saving the record without the file.

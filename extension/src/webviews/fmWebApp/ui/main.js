@@ -11,6 +11,10 @@
       const included = row.querySelector('.include').checked;
       row.querySelectorAll('input:not(.include), select, textarea').forEach(control => { control.disabled = !included; });
     });
+    document.querySelectorAll('.app-related').forEach(row => {
+      const included = row.querySelector('.include-related').checked;
+      row.querySelectorAll('input:not(.include-related), select, textarea').forEach(control => { control.disabled = !included; });
+    });
   }
   function pageList() {
     return Array.from(pagesHost.querySelectorAll('.app-page')).map(block => ({
@@ -20,7 +24,7 @@
   // The field rows offer exactly the pages that exist; a page change keeps each field's place.
   function syncPageSelects() {
     const pages = pageList();
-    document.querySelectorAll('.app-field').forEach(row => {
+    document.querySelectorAll('.app-field, .app-related').forEach(row => {
       const select = row.querySelector('.pageof');
       const chosen = select.value;
       select.innerHTML = '';
@@ -68,7 +72,7 @@
     const index = blocks.indexOf(block);
     const fallback = blocks[index - 1] || blocks[index + 1];
     block.querySelectorAll('input, select, button').forEach(control => { control.disabled = true; });
-    document.querySelectorAll('.app-field').forEach(row => {
+    document.querySelectorAll('.app-field, .app-related').forEach(row => {
       const select = row.querySelector('.pageof');
       if (select.value === block.dataset.pageId) select.value = fallback.dataset.pageId;
     });
@@ -100,7 +104,7 @@
       const kind = row.querySelector('.kind').value;
       const showWhen = row.querySelector('.showwhen').value;
       return { ...original, label: row.querySelector('.field-label').value,
-        kind, helpText: row.querySelector('.help').value, required: row.querySelector('.required').checked,
+        kind, masked: kind === 'text' ? original.masked : undefined, helpText: row.querySelector('.help').value, required: row.querySelector('.required').checked,
         maxLength: Number(row.querySelector('.max-length').value),
         maxBytes: kind === 'file' ? Math.min(10485760, Math.max(1, Number(row.querySelector('.max-bytes').value) || 2097152)) : undefined,
         accept: kind === 'file' ? row.querySelector('.accept').value.split(',').map((value) => value.trim()).filter(Boolean) : undefined,
@@ -109,6 +113,15 @@
         showWhen: showWhen ? { fieldId: showWhen, equals: row.querySelector('.showwhen-value').value } : undefined,
         pageId: emitPages ? row.querySelector('.pageof').value : undefined };
     });
+    const related = Array.from(document.querySelectorAll('.app-related')).filter(row => row.querySelector('.include-related').checked).map(row => {
+      const original = model.related[Number(row.dataset.related)];
+      return { ...original, label: row.querySelector('.related-label').value, helpText: row.querySelector('.related-help').value,
+        minRows: Number(row.querySelector('.related-min').value), maxRows: Number(row.querySelector('.related-max').value),
+        pageId: emitPages ? row.querySelector('.pageof').value : undefined,
+        fields: Array.from(row.querySelectorAll('.related-field:checked')).map(box => original.fields[Number(box.dataset.field)]) };
+    });
+    if (related.length > 5) { status.textContent = 'A form can include up to 5 related portals';status.className = 'error';status.focus();return; }
+    if (related.some(group => group.fields.length > 10)) { status.textContent = 'Choose up to 10 fields from one portal';status.className = 'error';status.focus();return; }
     if (!form.reportValidity()) return;
     if (!fields.length || fields.length > 100) { status.textContent = 'Choose between 1 and 100 fields.';status.className = 'error';status.focus();return; }
     busy = true;form.querySelectorAll('input, select, textarea, button').forEach(control => { control.disabled = true; });
@@ -116,7 +129,7 @@
     const definition = { ...model.definition, title: document.getElementById('title').value,
       description: document.getElementById('description').value, submitLabel: document.getElementById('submit-label').value,
       successMessage: document.getElementById('success-message').value,
-      branding: { organizationName: document.getElementById('organization').value, accentColor: document.getElementById('accent').value }, fields };
+      branding: { organizationName: document.getElementById('organization').value, accentColor: document.getElementById('accent').value }, fields, related: related.length ? related : undefined };
     // The record pages show the checked fields and nothing else; the detail keeps the list's
     // rule, so the list and its detail can never disagree about which records exist.
     const listFields = Array.from(document.querySelectorAll('.list-field:checked')).map(box => box.dataset.fieldId);

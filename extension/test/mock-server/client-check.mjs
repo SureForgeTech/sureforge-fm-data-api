@@ -6,10 +6,16 @@ import { createRequire } from 'node:module';
 import net from 'node:net';
 import path from 'node:path';
 
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { randomUUID } from 'node:crypto';
+import { intakeDefinitionSchema } from '@fmweb/shared';
+import { designerLayoutMetadata, designerPortalMetadata } from '../../src/fmweb/fieldMetadata';
+import { registrationAppFromFields, editableRelatedGroups } from '../../src/services/fmWebAppModel';
+import { FmWebRegistrationService } from '../../src/services/fmWebRegistrationService';
+import { FmWebStaffService } from '../../src/services/fmWebStaffService';
 import { FMClient } from '../../src/services/fmClient';
 import { SecretStore } from '../../src/services/secretStore';
-import { designerLayoutMetadata } from '../../src/fmweb/fieldMetadata';
-import { registrationAppFromFields } from '../../src/services/fmWebAppModel';
 import { extractLayoutFieldNames } from '../../src/utils/layoutFields';
 import { InMemorySecretStorage } from '../unit/mocks';
 
@@ -620,11 +626,48 @@ async function runEndpointChecks() {
   });
 }
 
+async function runRelatedFormCheck() {
+  const root = await mkdtemp(path.join(tmpdir(), 'fmweb-related-mock-'));
+  try {
+    const { client, profile } = await makeClient();
+    profile.database = 'Quality';
+    const metadata = await client.getLayoutMetadata(profile, 'Customers');
+    const parentFields = designerLayoutMetadata('Customers', metadata).fields.filter((field) => ['FirstName', 'LastName'].includes(field.name));
+    const app = registrationAppFromFields('Customers', parentFields, { portals: designerPortalMetadata(metadata) });
+    const group = editableRelatedGroups(app.definition, app.layout).find((item) => item.portal === 'Orders');
+    check('portal form builder reads related value-list options', group?.fields.find((field) => field.fmFieldName === 'Orders::Status')?.kind === 'select');
+    const fields = group.fields.filter((field) => ['Orders::Notes', 'Orders::Status'].includes(field.fmFieldName));
+    app.definition = intakeDefinitionSchema.parse({ ...app.definition, related: [{ ...group, fields }] });
+    let creates = 0;
+    const target = { ...app, profile, ledgerRoot: path.join(root, 'receipts'), assertAllowed: async () => {},
+      createRecord: (...args) => { creates++;return client.createRecord(...args); } };
+    const service = new FmWebRegistrationService(target);
+    const values = Object.fromEntries(app.definition.fields.map((field) => [field.id, 'Synthetic Related Test']));
+    const statusField = fields.find((field) => field.fmFieldName === 'Orders::Status');
+    const noteField = fields.find((field) => field.fmFieldName === 'Orders::Notes');
+    const row = { [statusField.id]: statusField.options[0], [noteField.id]: 'Synthetic portal row' };
+    const request = { intakeId: app.definition.id, submissionId: randomUUID(), values: { ...values, [group.id]: [row] } };
+    const refused = await service.submit({ ...request, values: { ...request.values, [group.id]: [{ ...row, [statusField.id]: 'NotAType' }] } });
+    check('portal form refuses a choice before contacting FileMaker', refused.status === 'invalid' && creates === 0);
+    const result = await service.submit(request);
+    check('portal form creates its parent and rows once', result.status === 'accepted' && creates === 1);
+    const recordId = result.receipt?.slice(3);
+    const stored = await client.getRecord(profile, 'Customers', recordId);
+    check('portal form related rows survive a FileMaker read', stored.portalData?.Orders?.some((item) => item['Orders::Notes'] === 'Synthetic portal row' && item['Orders::Status'] === row[statusField.id]));
+    const staff = new FmWebStaffService({ ...app, profile, assertAllowed: async () => {}, assertEditAllowed: async () => {},
+      getRecord: client.getRecord.bind(client), listRecords: client.listRecords.bind(client), editRecord: client.editRecord.bind(client) });
+    const read = await staff.handle({ route: 'staffGetRecord', payload: { recordId } });
+    check('staff get returns mapped related rows with record ids', read.record?.related?.[group.id]?.some((item) => item.recordId && item.values[noteField.id] === 'Synthetic portal row'));
+    await client.deleteSession(profile);
+  } finally { await rm(root, { recursive: true, force: true }); }
+}
+
 async function main() {
   const mock = await startMock();
   let exitCode = 0;
   try {
     await runChecks();
+    await runRelatedFormCheck();
     await runEndpointChecks();
   } catch (error) {
     console.error('check run failed:', error);

@@ -442,7 +442,7 @@ describe('FM Web runtime template', () => {
     expect(RUNTIME_TEMPLATE_VERSION).toBe(27);
     const summary = await generator().generateRuntimeAppTemplate();
     expect(summary.created).toContain('lib/bridge-client.ts');
-    for (const file of ['lib/bridge-client.ts', 'lib/runtime-data.ts', 'lib/runtime-behavior.ts', 'app/layouts/[id]/runtime-layout-client.tsx',
+    for (const file of ['lib/intake-submission.ts', 'lib/filemaker-data-api.ts', 'lib/filemaker-deploy.ts', 'lib/bridge-client.ts', 'lib/runtime-data.ts', 'lib/runtime-behavior.ts', 'app/layouts/[id]/runtime-layout-client.tsx',
       'app/api/intake/[id]/route.ts', 'app/api/staff/[id]/route.ts', 'app/staff/[id]/staff-app.tsx', 'lib/portal-views.ts']) {
       const source = await readFile(path.join(dir, 'runtime-next', file), 'utf8');
       expect(source, file).toContain(`fmweb-managed: runtime template v${RUNTIME_TEMPLATE_VERSION}`);
@@ -601,7 +601,7 @@ describe('FM Web runtime template', () => {
     });
   });
 
-  it('keeps the current marker on files that shipped with a marker', async () => {
+  it('keeps the current marker on every shipped file', async () => {
     for (const file of Object.keys(SHIPPED_MARKED_HASHES)) {
       const source = await readFile(path.resolve(extensionDir, '..', 'runtime-next', file));
       expect(source.toString('utf8').split(/\r?\n/).slice(0, 5).join('\n'), file)
@@ -768,7 +768,7 @@ describe('FM Web runtime template', () => {
         content = Buffer.from(`${JSON.stringify({ ...withoutMonorepoTooling(pkg), main: 'src/index.ts', types: 'src/index.ts', scripts: {} }, null, 2)}\n`);
       }
       // Template 27 is unreleased: these changed sources must not enter the shipped history.
-      if (RUNTIME_TEMPLATE_VERSION === 27 && ['src/intake.ts', 'src/index.ts', 'src/ui-renderer.tsx'].includes(file)) {
+      if (RUNTIME_TEMPLATE_VERSION === 27 && ['src/intake.ts', 'src/index.ts', 'src/ui-renderer.tsx', 'src/layout-schema.ts'].includes(file)) {
         expect(hashes.length, file).toBeGreaterThan(0);
         expect(hashes, file).not.toContain(normalizedHash(content));
       } else expect(hashes, file).toContain(normalizedHash(content));

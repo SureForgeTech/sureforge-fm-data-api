@@ -1,10 +1,12 @@
 // fmweb-managed: runtime template v27. Preview session security; keep this file identical to the shipped template.
+import type { IntakePortalData } from '@fmweb/shared';
 // Server only: never import this module from a client component.
 
 export interface DataApiRecord {
   recordId: string;
   modId?: string;
   fieldData: Record<string, unknown>;
+  portalData?: Record<string, unknown>;
 }
 
 /**
@@ -241,7 +243,8 @@ function oneRecord(response: Record<string, unknown> | undefined): DataApiRecord
     recordId: row.recordId,
     ...(typeof row.modId === 'string' ? { modId: row.modId } : {}),
     fieldData: row.fieldData && typeof row.fieldData === 'object' && !Array.isArray(row.fieldData)
-      ? row.fieldData as Record<string, unknown> : {}
+      ? row.fieldData as Record<string, unknown> : {},
+    ...(row.portalData && typeof row.portalData === 'object' && !Array.isArray(row.portalData) ? { portalData: row.portalData as Record<string, unknown> } : {})
   };
 }
 
@@ -256,10 +259,10 @@ function records(response: Record<string, unknown> | undefined): DataApiRecord[]
 }
 
 export async function dataApiCreateRecord(config: DataApiConfig, layout: string, fieldData: Record<string, unknown>,
-  fetchFn: Fetch = fetch, timeoutMs = 30000): Promise<{ recordId: string; modId?: string } | undefined> {
+  fetchFn: Fetch = fetch, timeoutMs = 30000, portalData?: IntakePortalData): Promise<{ recordId: string; modId?: string } | undefined> {
   const response = await call(config, 'POST',
     `/databases/${encodeURIComponent(config.database)}/layouts/${encodeURIComponent(layout)}/records`,
-    { fieldData, dateformats: 2 }, fetchFn, timeoutMs).catch((error: unknown) => {
+    { fieldData, ...(portalData ? { portalData } : {}), dateformats: 2 }, fetchFn, timeoutMs).catch((error: unknown) => {
     reportDataApiFailure('the new record', error);
     throw error;
   });

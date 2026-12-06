@@ -2,12 +2,31 @@
 
 // fmweb-managed: runtime template v27. Keep this file identical to the shipped template.
 import * as React from 'react';
-import { LayoutContainer, hiddenFieldIds, intakePageLayout, intakePages, type IntakeDefinition, type IntakeValidationError, type LayoutDefinition, validateIntakePage, validateIntakeSubmission } from '@fmweb/shared';
+import { LayoutContainer, intakeRelatedRowLayout, hiddenFieldIds, intakePageLayout, intakePages, type IntakeDefinition, type IntakeValidationError, type LayoutDefinition, validateIntakePage, validateIntakeSubmission } from '@fmweb/shared';
 
 export function IntakeForm({ definition, layout, mode = 'sample', published = false }: {
   definition: IntakeDefinition; layout: LayoutDefinition; mode?: 'sample' | 'filemaker'; published?: boolean;
 }): React.JSX.Element {
   const [values, setValues] = React.useState<Record<string, string>>({});
+  const initialRows = (): Record<string, Array<Record<string, string>>> => Object.fromEntries((definition.related ?? []).map((group) => [group.id, Array.from({ length: Math.max(group.minRows, 1) }, () => ({}))]));
+  const [relatedValues, setRelatedValues] = React.useState(initialRows);
+  const relatedRowLayout = React.useMemo(() => {
+    const cached = new Map<string, LayoutDefinition>();
+    return (group: NonNullable<IntakeDefinition['related']>[number], rowIndex: number, rowHasValues = false): LayoutDefinition => {
+      const groupIndex = definition.related!.indexOf(group);
+      const key = `${groupIndex}.${rowIndex}.${rowHasValues}`;
+      let row = cached.get(key);
+      if (!row) {
+        row = intakeRelatedRowLayout(definition, layout, group, groupIndex, rowIndex, rowHasValues);
+        cached.set(key, row);
+      }
+      return row;
+    };
+  }, [definition, layout]);
+  const relatedFocus = React.useRef<string | undefined>(undefined);
+  React.useEffect(() => {
+    if (relatedFocus.current) { const target = relatedFocus.current;relatedFocus.current = undefined;focusField(target); }
+  }, [relatedValues]);
   const [pageIndex, setPageIndex] = React.useState(0);
   const pages = React.useMemo(() => intakePages(definition), [definition]);
   const page = pages[Math.min(pageIndex, pages.length - 1)]!;
@@ -68,7 +87,7 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
   function startAnother(): void {
     try {
       clearAttempt();submissionId.current = undefined;busy.current = false;
-      setValues({});setErrors([]);setReceipt('');setStatus('editing');
+      setValues({});setRelatedValues(initialRows());setErrors([]);setReceipt('');setStatus('editing');
     } catch { setErrors([{ code: 'shape', message: 'Enable session storage before starting another submission.' }]); }
   }
   React.useEffect(() => { if (errors.length) summary.current?.focus(); }, [errors]);
@@ -125,7 +144,7 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
   function validateCurrentPage(): IntakeValidationError[] {
     // Every answer is in view when the rules decide what is hidden - exactly as at the final
     // submission - while only this page's fields are checked.
-    const checked = validateIntakePage(definition, values, page.id);
+    const checked = validateIntakePage(definition, { ...values, ...relatedValues }, page.id);
     return checked.valid ? [] : checked.errors;
   }
 
@@ -142,7 +161,7 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
     busy.current = true;
     // A hidden field is not part of the submission: the rule chose to leave it out.
     const hidden = hiddenFieldIds(definition, values);
-    const submitted = Object.fromEntries(Object.entries(values).filter(([id]) => !hidden.has(id)));
+    const submitted = { ...Object.fromEntries(Object.entries(values).filter(([id]) => !hidden.has(id))), ...relatedValues };
     const checked = validateIntakeSubmission(definition, submitted);
     if (!checked.valid) { busy.current = false; setErrors(checked.errors); return; }
     setErrors([]); setStatus('submitting');
@@ -197,13 +216,24 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
   }
 
   function focusField(fieldId: string): void {
+    const relatedInput = document.getElementById(`related-${fieldId.split('.')[0]}`);
+    if (relatedInput) {
+      const [groupId, row, inputId] = fieldId.split('.');
+      const group = definition.related?.find((item) => item.id === groupId);
+      const field = group?.fields.find((item) => item.id === inputId);
+      const rowLayout = field && group ? relatedRowLayout(group, Number(row)) : undefined;
+      const object = rowLayout?.objects.find((item) => item.type === 'field' && item.fmFieldName === field?.fmFieldName);
+      const control = object ? document.getElementById(`field-input-${object.id}`) : relatedInput.querySelector<HTMLElement>('input, select, textarea, button');
+      control?.focus();return;
+    }
     const field = definition.fields.find((item) => item.id === fieldId);
     const object = layout.objects.find((item) => item.type === 'field' && item.fmFieldName === field?.fmFieldName);
     if (object) document.getElementById(`field-input-${object.id}`)?.focus();
   }
   function focusError(fieldId: string): void {
     const field = definition.fields.find((item) => item.id === fieldId);
-    const onPage = pages.findIndex((candidate) => candidate.fields.some((item) => item.id === field?.id));
+    const group = definition.related?.find((item) => item.id === fieldId.split('.')[0]);
+    const onPage = pages.findIndex((candidate) => candidate.fields.some((item) => item.id === field?.id) || (group && (!definition.pages || group.pageId === candidate.id)));
     if (onPage >= 0 && onPage !== pageIndex) { pendingFocus.current = fieldId;setPageIndex(onPage); }
     else focusField(fieldId);
   }
@@ -215,7 +245,11 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
     {errors.length ? <div ref={summary} role="alert" tabIndex={-1}>
       <h2>Check your submission</h2><ul>{errors.map((error, index) => <li key={index}>
         {error.fieldId ? <button type="button" onClick={() => focusError(error.fieldId!)}>
-          {definition.fields.find((field) => field.id === error.fieldId)?.label}: {error.message}
+          {definition.fields.find((field) => field.id === error.fieldId)?.label ?? (() => {
+            const [id, row, fieldId] = error.fieldId!.split('.');
+            const group = definition.related?.find((item) => item.id === id);
+            return group ? row === undefined ? group.label : `${group.label} ${Number(row) + 1}${fieldId ? `: ${group.fields.find((field) => field.id === fieldId)?.label ?? ''}` : ''}` : '';
+          })()}: {error.message}
         </button> : error.message}
       </li>)}</ul>
     </div> : null}
@@ -247,6 +281,38 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
         </label>
         {uploads[field.id] ? <span role="status"> {uploads[field.id]} is ready to submit.</span> : null}
       </p>)}
+      {(definition.related ?? []).filter((group) => !definition.pages || group.pageId === page.id).map((group) => {
+        const rows = relatedValues[group.id] ?? [];
+        return <fieldset key={group.id} id={`related-${group.id}`} disabled={locked}>
+          <legend>{group.label}</legend>
+          {group.helpText ? <p>{group.helpText}</p> : null}
+          {errors.filter((error) => error.fieldId === group.id).map((error, index) => <p key={index} role="alert">{error.message}</p>)}
+          {rows.map((row, rowIndex) => {
+            const rowHasValues = group.fields.some((field) => field.kind === 'select' ? Boolean(row[field.id]) : Boolean(row[field.id]?.trim()));
+            const rowLayout = relatedRowLayout(group, rowIndex, rowHasValues);
+            return <div key={rowIndex} id={`related-${group.id}.${rowIndex}`}>
+              <p>{group.label} {rowIndex + 1}</p>
+              <div style={{ overflow: 'visible', width: '100%' }}>
+                <LayoutContainer layout={rowLayout} mode="runtime" runtimeData={{ creating: true, editing: !locked,
+                  viewport: { width, height: rowLayout.canvas.height },
+                  fieldValues: Object.fromEntries(group.fields.map((field) => [field.fmFieldName, row[field.id] ?? ''])),
+                  fieldErrors: Object.fromEntries(group.fields.flatMap((field) => {
+                    const error = errors.find((item) => item.fieldId === `${group.id}.${rowIndex}.${field.id}`);
+                    return error ? [[field.fmFieldName, error.message]] : [];
+                  })),
+                  onFieldChange: (name, value) => {
+                    const field = group.fields.find((item) => item.fmFieldName === name);
+                    if (field && !busy.current) setRelatedValues((current) => ({ ...current, [group.id]: current[group.id].map((item, index) => index === rowIndex ? { ...item, [field.id]: String(value) } : item) }));
+                  }
+                }} />
+              </div>
+              <button type="button" aria-label={`Remove ${group.label} row ${rowIndex + 1}`} disabled={rows.length <= group.minRows}
+                onClick={() => { relatedFocus.current = group.id;setRelatedValues((current) => ({ ...current, [group.id]: current[group.id].filter((_, index) => index !== rowIndex) }));setErrors([]); }}>Remove</button>
+            </div>;
+          })}
+          <button type="button" aria-label={`Add another ${group.label} row`} disabled={rows.length >= group.maxRows} onClick={() => { relatedFocus.current = `${group.id}.${rows.length}.${group.fields[0]!.id}`;setRelatedValues((current) => ({ ...current, [group.id]: [...current[group.id], {}] })); }}>Add another</button>
+        </fieldset>;
+      })}
       <div className="form-actions">
         {paged && pageIndex > 0 ? <button type="button" disabled={locked} onClick={() => { setErrors([]);setPageIndex((current) => Math.max(0, current - 1)); }}>Back</button> : null}
         <button type="submit" disabled={locked}>{status === 'submitting' ? 'Submitting…'

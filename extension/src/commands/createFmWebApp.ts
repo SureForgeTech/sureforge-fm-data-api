@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { eventRegistrationExample, intakeStarters, starterById, type IntakeDefinition, type IntakeStarter, type LayoutDefinition } from '@fmweb/shared';
-import { designerLayoutMetadata } from '../fmweb/fieldMetadata';
+import { designerLayoutMetadata, designerPortalMetadata } from '../fmweb/fieldMetadata';
 import { FmWebAppPanel } from '../webviews/fmWebApp';
 import { FmWebIntakeService, type SavedIntake } from '../services/fmWebIntakeService';
 import { containerAppFields, registrationAppFromFields, writableAppFields } from '../services/fmWebAppModel';
@@ -144,12 +144,12 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
         canPickMany: true, ignoreFocusOut: true
       });
       if (!fields) return;
-      model = registrationAppFromFields(selected.name, fields.map((item) => item.field), { id: appId, copy: starter?.copy });
+      model = registrationAppFromFields(selected.name, fields.map((item) => item.field), { id: appId, copy: starter?.copy, portals: designerPortalMetadata(metadata) });
     }
   }
   if (saved && options.changeSource) {
     const previous = saved;
-    model = { ...model!, definition: { ...previous.definition, layoutId: model!.layout.id, fields: model!.definition.fields.map((field) => {
+    model = { ...model!, definition: { ...previous.definition, layoutId: model!.layout.id, related: previous.layout.fmLayoutName === model!.layout.fmLayoutName ? previous.definition.related : undefined, fields: model!.definition.fields.map((field) => {
       const existing = previous.layout.fmLayoutName === model!.layout.fmLayoutName
         ? previous.definition.fields.find((item) => item.fmFieldName === field.fmFieldName) : undefined;
       return existing ? { ...existing, id: field.id, fmFieldName: field.fmFieldName } : field;
