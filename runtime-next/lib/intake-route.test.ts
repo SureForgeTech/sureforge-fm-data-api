@@ -866,24 +866,35 @@ it('answers a repeat sent while the local FileMaker preview is still saving with
   vi.stubEnv('FMWEB_BRIDGE_URL', 'http://127.0.0.1:43210/fm');
   vi.stubEnv('FMWEB_BRIDGE_TOKEN', 'test-bridge-token');
   const app = eventRegistrationExample();
-  const definition = intakeDefinitionSchema.parse({ ...app.definition, id: 'pending-preview-replay' });
+  const definition = intakeDefinitionSchema.parse({ ...app.definition, id: 'pending-preview-replay', fields: [
+    ...app.definition.fields, { id: 'cv', fmFieldName: 'CV', kind: 'file', label: 'CV' }
+  ] });
   vi.mocked(previewIntakes.load).mockResolvedValue({ ...app, definition });
+  const staged = stageUpload(definition, 'cv', { name: 'cv.pdf', type: 'application/pdf', bytes: Buffer.from('x') });
+  if (staged.status !== 'ok') throw new Error('Test upload was refused.');
   let finish!: () => void;
   const call = vi.fn(() => new Promise<Response>((resolve) => {
     finish = () => resolve(Response.json({ status: 'accepted', receipt: 'fm-pending' }));
   }));
   vi.stubGlobal('fetch', call);
-  const body = { submissionId: randomUUID(), values };
+  const body = { submissionId: randomUUID(), values: { ...values, cv: staged.token } };
   const first = POST(request(body), context(definition.id));
   await vi.waitFor(() => expect(call).toHaveBeenCalledOnce());
   const repeat = await POST(request(body), context(definition.id));
   expect(repeat.status).toBe(409);
   expect(await repeat.json()).toMatchObject({ status: 'pending' });
   expect(call).toHaveBeenCalledOnce();
+  // The reserved upload is not handed to a different submission while the first is saving.
+  const other = await POST(request({ ...body, submissionId: randomUUID() }), context(definition.id));
+  expect(other.status).toBe(422);
+  expect(call).toHaveBeenCalledOnce();
   finish();
-  expect((await first).status).toBe(201);
+  const firstReply = await first;
+  expect(firstReply.status).toBe(201);
+  const receipt = await firstReply.json();
+  expect(receipt).toMatchObject({ status: 'accepted', receipt: 'fm-pending' });
   const after = await POST(request(body), context(definition.id));
   expect(after.status).toBe(201);
-  expect(await after.json()).toEqual({ status: 'accepted', receipt: 'fm-pending' });
+  expect(await after.json()).toEqual(receipt);
   expect(call).toHaveBeenCalledOnce();
 });
