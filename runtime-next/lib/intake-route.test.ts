@@ -860,3 +860,30 @@ it('refuses a stale optional upload before calling the local FileMaker preview b
   expect(accepted.status).toBe(201);
   expect(call).toHaveBeenCalledOnce();
 });
+
+it('answers a repeat sent while the local FileMaker preview is still saving with pending, and saves once', async () => {
+  vi.stubEnv('FMWEB_REGISTRATION_MODE', 'filemaker');
+  vi.stubEnv('FMWEB_BRIDGE_URL', 'http://127.0.0.1:43210/fm');
+  vi.stubEnv('FMWEB_BRIDGE_TOKEN', 'test-bridge-token');
+  const app = eventRegistrationExample();
+  const definition = intakeDefinitionSchema.parse({ ...app.definition, id: 'pending-preview-replay' });
+  vi.mocked(previewIntakes.load).mockResolvedValue({ ...app, definition });
+  let finish!: () => void;
+  const call = vi.fn(() => new Promise<Response>((resolve) => {
+    finish = () => resolve(Response.json({ status: 'accepted', receipt: 'fm-pending' }));
+  }));
+  vi.stubGlobal('fetch', call);
+  const body = { submissionId: randomUUID(), values };
+  const first = POST(request(body), context(definition.id));
+  await vi.waitFor(() => expect(call).toHaveBeenCalledOnce());
+  const repeat = await POST(request(body), context(definition.id));
+  expect(repeat.status).toBe(409);
+  expect(await repeat.json()).toMatchObject({ status: 'pending' });
+  expect(call).toHaveBeenCalledOnce();
+  finish();
+  expect((await first).status).toBe(201);
+  const after = await POST(request(body), context(definition.id));
+  expect(after.status).toBe(201);
+  expect(await after.json()).toEqual({ status: 'accepted', receipt: 'fm-pending' });
+  expect(call).toHaveBeenCalledOnce();
+});
