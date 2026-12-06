@@ -47,16 +47,16 @@ PR title prefix matches the highest-tier label added:
 ### [FEATURE]
 
 - [FEATURE] Portal forms can collect related records: a contact's phone numbers, email addresses or addresses are saved into the FileMaker portal rows together with the contact, with each row checked on the server. Staff can see the rows.
-- [FIX] Web forms hide what is typed into a FileMaker field set to conceal its contents, and an optional radio question can be cleared with a "No answer" choice.
-- [FIX] Date fields on web forms, including FileMaker calendar fields, now open the browser's date picker instead of a plain text box.
-- [FIX] Staff can edit records that have a date: the staff screen read FileMaker dates in month/day/year order, so saving was refused and the date box showed blank (clearing it then erased the date). Published record pages and the staff export now show dates as YYYY-MM-DD; existing list or detail filter rules on a date field written as MM/DD/YYYY keep matching.
 - [FEATURE] Portal forms keep FileMaker's control styles: radio buttons, checkbox sets with several answers (saved the way FileMaker stores them) and date pickers, instead of turning every choice into a drop-down.
 - [FEATURE] Open the Web Portal Guide from the extension, including from the new first walkthrough step and the Build a Portal picker. An ADK project gets a walkthrough step for connecting and adding guidance for coding agents.
 - [FEATURE] Start a FileMaker connection from a hosted ADK project, add web portal guidance to AGENTS.md, and follow the new guide from planning through publishing.
 
 ### [FIX]
 
-- A published web form no longer turns away new submissions after taking 1,000 since its last restart; it forgets the oldest saved one instead, and never forgets a submission whose result was unclear. Prepare for publishing stops when the regenerate step is cancelled. Docs now say the published app needs Node.js 20.9 or later.
+- [FIX] Web forms hide what is typed into a FileMaker field set to conceal its contents, and an optional radio question can be cleared with a "No answer" choice.
+- [FIX] Date fields on web forms, including FileMaker calendar fields, now open the browser's date picker instead of a plain text box.
+- [FIX] Staff can edit records that have a date: the staff screen read FileMaker dates in month/day/year order, so saving was refused and the date box showed blank (clearing it then erased the date). Published record pages and the staff export now show dates as YYYY-MM-DD; existing list or detail filter rules on a date field written as MM/DD/YYYY keep matching.
+- [FIX] A published web form no longer turns away new submissions after taking 1,000 since its last restart; it forgets the oldest saved one instead, and never forgets a submission whose result was unclear. Prepare for publishing stops when the regenerate step is cancelled. Docs now say the published app needs Node.js 20.9 or later.
 - [FIX] Portal forms no longer offer a value list's "-" divider as a choice, and a photo or file that was already used must be uploaded again instead of the contact being saved without it.
 - [FIX] Batch update refuses a CSV with a stray quote and names the line; large jobs keep 500 log lines; the offline layout copy deletes old files; the stale-cache warning shows only in offline mode; messages offer the next step; offline refresh and type generation can be cancelled; the connection form adds https:// to bare addresses.
 - [FIX] Build a Portal's Create and Edit open the form editor. The web portal guide covers server setup, a least-privilege account, certificates, hosting, limits, upkeep and published-portal troubleshooting; DEPLOY.md lists record pages. Real-server runs on 2026-12-05 and 2026-12-06 are recorded, and a real-server test report form invites others to help.
