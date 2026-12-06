@@ -209,10 +209,22 @@ describe('a file in the local FileMaker preview', () => {
     const { stageUpload } = await import('./file-upload');
     const staged = stageUpload(withFile as never, 'cv', { name: 'cv.pdf', type: 'application/pdf', bytes: Buffer.from('x') });
     expect(staged.status).toBe('ok');
-    const response = await POST(request({ submissionId: randomUUID(),
-      values: { ...values, cv: staged.status === 'ok' ? staged.token : '' } }), context('files-preview'));
+    const body = { submissionId: randomUUID(), values: { ...values, cv: staged.status === 'ok' ? staged.token : '' } };
+    const response = await POST(request(body), context('files-preview'));
     expect(response.status).toBe(201);
-    expect(await response.json()).toMatchObject({ status: 'accepted', filesFailed: true });
+    const receipt = await response.json();
+    expect(receipt).toMatchObject({ status: 'accepted', filesFailed: true });
+    const replay = await POST(request(body), context('files-preview'));
+    expect(replay.status).toBe(201);
+    expect(await replay.json()).toEqual(receipt);
+    expect(fetch).toHaveBeenCalledOnce();
+    // The consumed token remains unavailable to a new submission.
+    const fresh = await POST(request({ ...body, submissionId: randomUUID() }), context('files-preview'));
+    expect(fresh.status).toBe(422);
+    expect(fetch).toHaveBeenCalledOnce();
+    const changed = await POST(request({ ...body, values: { ...body.values, name: 'Someone else' } }), context('files-preview'));
+    expect(changed.status).toBe(409);
+    expect(await changed.json()).toEqual({ status: 'conflict' });
   });
 });
 
@@ -568,7 +580,7 @@ describe('deployment intake endpoint', () => {
     const wrongForm = stageUpload({ ...definition, id: 'wrong-form' }, 'cv', file);
     const wrongField = stageUpload(definition, 'other', file);
     const expired = stageUpload(definition, 'cv', file, Date.now() - 600_000);
-    const submitted = { submissionId: randomUUID(), values: { ...values, cv: 'absent-token', other: 'absent-optional-token' } };
+    const submitted = { submissionId: randomUUID(), values: { ...values, cv: 'absent-token', other: '' } };
     for (const token of ['absent-token', ...[wrongForm, wrongField, expired].map((outcome) => {
       if (outcome.status !== 'ok') throw new Error('Test upload was refused.');
       return outcome.token;
@@ -591,18 +603,18 @@ describe('deployment intake endpoint', () => {
     const forget = vi.spyOn(portalSource, 'forgetPortalRecords');
     const accepted = await POST(request(submitted), context(id));
     expect(accepted.status).toBe(201);
-    expect(await accepted.json()).toEqual({ status: 'accepted', receipt: 'fm-42', filesFailed: true });
+    expect(await accepted.json()).toEqual({ status: 'accepted', receipt: 'fm-42' });
     expect(forget.mock.calls).toEqual([[id], [id]]);
     expect((await POST(request(submitted), context(id))).status).toBe(201);
     expect(writes.createRecord).toHaveBeenCalledOnce();
   });
 
-  it('keeps a required file through a slow write and attaches it once across concurrent replays', async () => {
+  it.each([true, false])('keeps a staged file through a slow write and attaches it once across concurrent replays (required=%s)', async (required) => {
     deployForTest();
     const app = eventRegistrationExample();
-    const id = 'slow-required-file';
+    const id = `slow-file-${required}`;
     const definition = intakeDefinitionSchema.parse({
-      ...app.definition, id, fields: [...app.definition.fields, { id: 'cv', fmFieldName: 'CV', kind: 'file', label: 'CV', required: true }]
+      ...app.definition, id, fields: [...app.definition.fields, { id: 'cv', fmFieldName: 'CV', kind: 'file', label: 'CV', required }]
     });
     vi.spyOn(previewIntakes, 'load').mockResolvedValue({ ...app, definition });
     const file = { name: 'cv.pdf', bytes: Buffer.from('test') };
@@ -801,4 +813,108 @@ it('validates related choices and forwards rows on the deployed public submissio
   body.values.phones[0].type = 'Work';
   expect((await POST(request(body), context(app.definition.id))).status).toBe(201);
   expect(createRecord).toHaveBeenCalledExactlyOnceWith(expect.anything(), { Phones: [{ 'Phones::Type': 'Work' }] });
+});
+
+it('refuses missing, expired or consumed optional upload tokens before any record write, allowing an empty upload', async () => {
+  vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+  vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+  vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+  vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+  const app = eventRegistrationExample();
+  const id = 'optional-upload-check';
+  const definition = intakeDefinitionSchema.parse({ ...app.definition, id, fields: [
+    ...app.definition.fields, { id: 'cv', fmFieldName: ' CV ', kind: 'file', label: 'CV' }
+  ] });
+  vi.mocked(previewIntakes.load).mockResolvedValue({ ...app, definition });
+  const file = { name: 'cv.pdf', bytes: Buffer.from('test') };
+  const expired = stageUpload(definition, 'cv', file, Date.now() - 600_000);
+  const consumed = stageUpload(definition, 'cv', file);
+  if (expired.status !== 'ok' || consumed.status !== 'ok') throw new Error('Test upload was refused.');
+  const { takeStaged } = await import('./file-upload');
+  expect(takeStaged(consumed.token, 'cv', id)).toBeDefined();
+  const createRecord = vi.fn().mockResolvedValue({ status: 'accepted', receipt: 'fm-optional' });
+  vi.mocked(createDeployIntakeAdapter).mockReturnValueOnce({ createRecord });
+  for (const cv of ['missing-token', expired.token, consumed.token]) {
+    const response = await POST(request({ submissionId: randomUUID(), values: { ...values, cv } }), context(id));
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ status: 'invalid', errors: [
+      { fieldId: 'cv', code: 'value', message: 'Upload this file again before submitting.' }
+    ] });
+    expect(createRecord).not.toHaveBeenCalled();
+  }
+  for (const answers of [values, { ...values, cv: '' }]) {
+    expect((await POST(request({ submissionId: randomUUID(), values: answers }), context(id))).status).toBe(201);
+  }
+  expect(createRecord).toHaveBeenCalledTimes(2);
+});
+
+it('keeps normalized checkbox answers on the synthetic preview record', async () => {
+  const app = eventRegistrationExample();
+  const definition = intakeDefinitionSchema.parse({ ...app.definition, id: 'preview-checkbox', fields: app.definition.fields.map((field) =>
+    field.id === 'session' ? { ...field, display: 'checkbox' } : field) });
+  vi.mocked(previewIntakes.load).mockResolvedValue({ ...app, definition });
+  const remember = vi.spyOn(portalSource, 'rememberPreviewSubmission');
+  const response = await POST(request({ submissionId: randomUUID(), values: { ...values, session: 'Morning\nAfternoon' } }), context(definition.id));
+  expect(response.status).toBe(201);
+  expect(remember).toHaveBeenCalledWith(definition.id, expect.any(String), expect.objectContaining({ Session: 'Morning\rAfternoon' }));
+});
+
+it('refuses a stale optional upload before calling the local FileMaker preview bridge', async () => {
+  vi.stubEnv('FMWEB_REGISTRATION_MODE', 'filemaker');
+  vi.stubEnv('FMWEB_BRIDGE_URL', 'http://127.0.0.1:43210/fm');
+  vi.stubEnv('FMWEB_BRIDGE_TOKEN', 'test-bridge-token');
+  const app = eventRegistrationExample();
+  const definition = intakeDefinitionSchema.parse({ ...app.definition, id: 'optional-preview-file', fields: [
+    ...app.definition.fields, { id: 'cv', fmFieldName: 'CV', kind: 'file', label: 'CV' }
+  ] });
+  vi.mocked(previewIntakes.load).mockResolvedValue({ ...app, definition });
+  const call = vi.fn(async () => Response.json({ status: 'accepted', receipt: 'fm-optional-preview' }));
+  vi.stubGlobal('fetch', call);
+  const refused = await POST(request({ submissionId: randomUUID(), values: { ...values, cv: 'stale' } }), context(definition.id));
+  expect(refused.status).toBe(422);
+  expect(await refused.json()).toMatchObject({ status: 'invalid', errors: [
+    { fieldId: 'cv', message: 'Upload this file again before submitting.' }
+  ] });
+  expect(call).not.toHaveBeenCalled();
+  const accepted = await POST(request({ submissionId: randomUUID(), values: { ...values, cv: '' } }), context(definition.id));
+  expect(accepted.status).toBe(201);
+  expect(call).toHaveBeenCalledOnce();
+});
+
+it('answers a repeat sent while the local FileMaker preview is still saving with pending, and saves once', async () => {
+  vi.stubEnv('FMWEB_REGISTRATION_MODE', 'filemaker');
+  vi.stubEnv('FMWEB_BRIDGE_URL', 'http://127.0.0.1:43210/fm');
+  vi.stubEnv('FMWEB_BRIDGE_TOKEN', 'test-bridge-token');
+  const app = eventRegistrationExample();
+  const definition = intakeDefinitionSchema.parse({ ...app.definition, id: 'pending-preview-replay', fields: [
+    ...app.definition.fields, { id: 'cv', fmFieldName: 'CV', kind: 'file', label: 'CV' }
+  ] });
+  vi.mocked(previewIntakes.load).mockResolvedValue({ ...app, definition });
+  const staged = stageUpload(definition, 'cv', { name: 'cv.pdf', type: 'application/pdf', bytes: Buffer.from('x') });
+  if (staged.status !== 'ok') throw new Error('Test upload was refused.');
+  let finish!: () => void;
+  const call = vi.fn(() => new Promise<Response>((resolve) => {
+    finish = () => resolve(Response.json({ status: 'accepted', receipt: 'fm-pending' }));
+  }));
+  vi.stubGlobal('fetch', call);
+  const body = { submissionId: randomUUID(), values: { ...values, cv: staged.token } };
+  const first = POST(request(body), context(definition.id));
+  await vi.waitFor(() => expect(call).toHaveBeenCalledOnce());
+  const repeat = await POST(request(body), context(definition.id));
+  expect(repeat.status).toBe(409);
+  expect(await repeat.json()).toMatchObject({ status: 'pending' });
+  expect(call).toHaveBeenCalledOnce();
+  // The reserved upload is not handed to a different submission while the first is saving.
+  const other = await POST(request({ ...body, submissionId: randomUUID() }), context(definition.id));
+  expect(other.status).toBe(422);
+  expect(call).toHaveBeenCalledOnce();
+  finish();
+  const firstReply = await first;
+  expect(firstReply.status).toBe(201);
+  const receipt = await firstReply.json();
+  expect(receipt).toMatchObject({ status: 'accepted', receipt: 'fm-pending' });
+  const after = await POST(request(body), context(definition.id));
+  expect(after.status).toBe(201);
+  expect(await after.json()).toEqual(receipt);
+  expect(call).toHaveBeenCalledOnce();
 });

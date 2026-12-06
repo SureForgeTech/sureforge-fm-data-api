@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import { createSyntheticIntakeAdapter, IntakeSubmissionService } from './intake-submission';
+import { createSyntheticIntakeAdapter, IntakeSubmissionService, type IntakeOutcome } from './intake-submission';
 import { eventRegistrationExample } from './registration-example';
 
 const values = { name: 'Sample Attendee', email: 'sample@example.test', session: 'Morning', notes: 'Synthetic details only' };
@@ -124,4 +124,51 @@ it('includes related rows in duplicate protection and keeps them in the syntheti
   expect(await service.submit(id, { ...values, phones: [{ number: '555-0101' }] })).toEqual({ status: 'conflict' });
   expect(createRecord).toHaveBeenCalledOnce();
   expect([...adapter.records.values()][0].portalData).toEqual({ Phones: [{ 'Phones::Number': '555-0100' }] });
+});
+
+it('fingerprints normalized parent and related checkbox answers together', async () => {
+  const definition = eventRegistrationExample().definition;
+  definition.fields.find((field) => field.id === 'session')!.display = 'checkbox';
+  definition.related = [{ id: 'phones', portal: ' Phones ', label: 'Phones', helpText: '', minRows: 0, maxRows: 5,
+    fields: [{ id: 'type', fmFieldName: ' Phones ::Type ', label: 'Type', kind: 'select', display: 'checkbox', options: [' Work ', 'Home'], required: true, helpText: '', maxLength: 2000 }] }];
+  const adapter = createSyntheticIntakeAdapter();
+  const createRecord = vi.spyOn(adapter, 'createRecord');
+  const service = new IntakeSubmissionService(definition, adapter);
+  const id = randomUUID();
+  const input = { ...values, session: 'Morning\nAfternoon', phones: [{ type: ' Work \nHome' }] };
+  const first = await service.submit(id, input);
+  expect(first.status).toBe('accepted');
+  expect(createRecord).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ Session: 'Morning\rAfternoon' }), { ' Phones ': [{ ' Phones ::Type ': ' Work \rHome' }] });
+  expect(await service.submit(id, { ...input, session: 'Morning\r\nAfternoon', phones: [{ type: ' Work \r\nHome' }] })).toEqual(first);
+  expect(await service.submit(id, { ...input, phones: [{ type: 'Home' }] })).toEqual({ status: 'conflict' });
+  expect(await service.submit(id, { ...input, session: 'Morning' })).toEqual({ status: 'conflict' });
+  expect(createRecord).toHaveBeenCalledOnce();
+});
+
+it.each(['pending', 'uncertain', 'rejected', 'capacity', 'conflict'] as const)('lets the durable bridge resolve its %s outcome on retry', async (status) => {
+  const bridge = vi.fn<(...args: [string, unknown]) => Promise<IntakeOutcome>>()
+    .mockResolvedValueOnce({ status }).mockResolvedValue({ status: 'accepted', receipt: 'fm-1' });
+  const service = new IntakeSubmissionService(eventRegistrationExample().definition, bridge);
+  const id = randomUUID();
+  const admit = vi.fn(() => undefined);
+  expect(await service.submit(id, values, admit)).toEqual({ status });
+  expect(await service.submit(id, values, admit)).toEqual({ status: 'accepted', receipt: 'fm-1' });
+  expect(await service.submit(id, values, admit)).toEqual({ status: 'accepted', receipt: 'fm-1' });
+  expect(bridge).toHaveBeenCalledTimes(2);
+  expect(bridge).toHaveBeenLastCalledWith(id, values);
+  expect(admit).toHaveBeenCalledTimes(2);
+});
+
+it('passes normalized checkbox selections to the synthetic adapter and replays equivalent line endings', async () => {
+  const app = eventRegistrationExample();
+  const definition = { ...app.definition, fields: app.definition.fields.map((field) => field.id === 'session'
+    ? { ...field, display: 'checkbox' as const } : field) };
+  const createRecord = vi.fn(createSyntheticIntakeAdapter().createRecord);
+  const service = new IntakeSubmissionService(definition, { createRecord });
+  const id = randomUUID();
+  const result = await service.submit(id, { ...values, session: 'Morning\nAfternoon' });
+  expect(result.status).toBe('accepted');
+  expect(createRecord).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ Session: 'Morning\rAfternoon' }));
+  expect(await service.submit(id, { ...values, session: 'Morning\r\nAfternoon' })).toEqual(result);
+  expect(createRecord).toHaveBeenCalledOnce();
 });

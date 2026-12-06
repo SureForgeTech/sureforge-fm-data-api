@@ -208,8 +208,9 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
       const [groupId, row, inputId] = fieldId.split('.');
       const group = definition.related?.find((item) => item.id === groupId);
       const field = group?.fields.find((item) => item.id === inputId);
-      const label = field && group ? `${group.label} ${Number(row) + 1}: ${field.label}` : undefined;
-      const control = label ? Array.from(relatedInput.querySelectorAll<HTMLElement>('[aria-label]')).find((item) => item.getAttribute('aria-label') === label) : relatedInput.querySelector<HTMLElement>('input, select, textarea, button');
+      const rowLayout = field && group ? intakeRelatedRowLayout(definition, layout, group, definition.related!.indexOf(group), Number(row)) : undefined;
+      const object = rowLayout?.objects.find((item) => item.type === 'field' && item.fmFieldName === field?.fmFieldName);
+      const control = object ? document.getElementById(`field-input-${object.id}`) : relatedInput.querySelector<HTMLElement>('input, select, textarea, button');
       control?.focus();return;
     }
     const field = definition.fields.find((item) => item.id === fieldId);

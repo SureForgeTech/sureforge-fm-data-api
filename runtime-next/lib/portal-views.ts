@@ -1,9 +1,10 @@
-// fmweb-managed: runtime template v26. Keep this file identical to the shipped template.
+// fmweb-managed: runtime template v27. Keep this file identical to the shipped template.
 // The portal's record pages: what a list and a detail page may show, decided by the saved
 // definition and enforced here on the server. The browser sends a page number and a search
 // phrase; it never sends fields, rules or a layout, so there is nothing in a request to widen.
 import {
   intakeDefinitionSchema,
+  type IntakeField,
   type IntakeDefinition
 } from '@fmweb/shared';
 
@@ -35,7 +36,7 @@ const MAX_SEARCH = 200;
  * the form's terms. This is the whole allowlist - the sources read more, this returns less.
  */
 export function portalView(definition: IntakeDefinition, kind: 'list' | 'detail'): {
-  fields: Array<{ id: string; fmFieldName: string; label: string }>;
+  fields: Array<{ id: string; fmFieldName: string; label: string; display?: IntakeField['display'] }>;
   filter: Array<{ id: string; fmFieldName: string; equals: string }>;
   pageSize: number;
   access: 'public' | 'staff';
@@ -48,7 +49,7 @@ export function portalView(definition: IntakeDefinition, kind: 'list' | 'detail'
     fields: view.fields.map((id) => {
       const field = byId.get(id);
       if (!field) throw new Error('A record view may show only fields of this form.');
-      return { id: field.id, fmFieldName: field.fmFieldName, label: field.label };
+      return { id: field.id, fmFieldName: field.fmFieldName, label: field.label, ...(field.kind === 'select' && field.display === 'checkbox' ? { display: field.display } : {}) };
     }),
     filter: view.filter.map((rule) => {
       const field = byId.get(rule.fieldId);
@@ -73,7 +74,10 @@ function searched(view: ReturnType<typeof portalView>, record: PortalSourceRecor
 function allowed(view: ReturnType<typeof portalView>, record: PortalSourceRecord): PortalRecord {
   return {
     recordId: record.recordId,
-    values: Object.fromEntries(view.fields.map((field) => [field.id, String(record.values[field.fmFieldName] ?? '')]))
+    values: Object.fromEntries(view.fields.map((field) => {
+      const value = String(record.values[field.fmFieldName] ?? '');
+      return [field.id, field.display === 'checkbox' ? value.split(/\r\n|\r|\n/).join(', ') : value];
+    }))
   };
 }
 

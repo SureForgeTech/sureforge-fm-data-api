@@ -3,12 +3,15 @@
 // fmweb-managed: runtime template v27. Preview session security; keep this file identical to the shipped template.
 import type { IntakeRelatedRecords } from '@fmweb/shared';
 import { useState } from 'react';
+import { checkboxSelection, intakeValueMatches } from '@fmweb/shared';
 
 export interface StaffField {
   id: string;
   fmFieldName: string;
   label: string;
   kind: 'text' | 'email' | 'number' | 'date' | 'textarea' | 'select' | 'file';
+  display?: 'dropdown' | 'radio' | 'checkbox';
+  showWhen?: { fieldId: string; equals: string };
   required: boolean;
   maxLength: number;
   options: string[];
@@ -179,7 +182,8 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
         <th /></tr></thead>
       <tbody>{list.map((record) => <tr key={record.recordId}>
         <td>{record.recordId}</td>
-        {fields.map((field) => <td key={field.id}>{record.values[field.fmFieldName] ?? ''}</td>)}
+        {fields.map((field) => <td key={field.id}>{field.kind === 'select' && field.display === 'checkbox'
+          ? (record.values[field.fmFieldName] ?? '').split(/\r\n|\r|\n/).join(', ') : record.values[field.fmFieldName] ?? ''}</td>)}
         <td><button type="button" onClick={() => void onOpen(record)}>{openLabel}</button></td>
       </tr>)}</tbody>
     </table>;
@@ -290,9 +294,29 @@ function DetailForm({ fields, values, busy, onChange, onBack, onSave }: {
   onBack: () => void;
   onSave: (values: Record<string, string>) => void;
 }): React.JSX.Element {
+  const visibleFields = fields.filter((field) => {
+    const rule = field.showWhen;
+    if (!rule) return true;
+    const controller = fields.find((candidate) => candidate.id === rule.fieldId);
+    return intakeValueMatches(controller, controller ? values[controller.fmFieldName] : undefined, rule.equals);
+  });
   return <form onSubmit={(event) => { event.preventDefault(); onSave(values); }}>
     <button type="button" onClick={onBack}>Back to the list</button>
-    {fields.map((field) => <p key={field.id}>
+    {visibleFields.map((field) => field.kind === 'select' && (field.display === 'radio' || field.display === 'checkbox')
+      ? <fieldset key={field.id} role={field.display === 'radio' ? 'radiogroup' : undefined} aria-labelledby={`choice-${field.id}-label`}>
+        <legend id={`choice-${field.id}-label`}>{field.label}{field.required ? ' (required)' : ''}</legend>
+        {Array.from(new Set([...field.options, ...(field.display === 'checkbox' ? (values[field.fmFieldName] ?? '').split(/\r\n|\r|\n/).filter(Boolean)
+          : [values[field.fmFieldName] ?? '', ...(field.required ? [] : [''])].filter((item) => item !== '' || !field.required))])).map((option) => {
+          const value = values[field.fmFieldName] ?? '';
+          const selected = value.split(/\r\n|\r|\n/).filter(Boolean);
+          return <label key={option}><input type={field.display === 'checkbox' ? 'checkbox' : 'radio'}
+            name={`choice-${field.id}`} value={option} checked={field.display === 'checkbox' ? selected.includes(option) : value === option}
+            onChange={(event) => onChange(field.fmFieldName, field.display === 'checkbox'
+              ? checkboxSelection(value, event.target.checked ? [...selected, option] : selected.filter((item) => item !== option)).replace(/\r\n|\n/g, '\r')
+              : option)} />{option === '' ? '(empty)' : option}</label>;
+        })}
+      </fieldset>
+      : <p key={field.id}>
       <label>{field.label}{field.required ? ' *' : ''}
         {field.kind === 'file'
           ? <input readOnly value={values[field.fmFieldName] ?? ''} />

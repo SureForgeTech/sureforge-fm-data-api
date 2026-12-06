@@ -378,7 +378,14 @@ async function runEndpointChecks() {
     200,
     '0'
   );
-  expectCall('GET layout metadata', await call('GET', L('Customers'), { token: t }), 200, '0');
+  const metadata = await call('GET', L('Customers'), { token: t });
+  expectCall('GET layout metadata', metadata, 200, '0');
+  const choiceFields = designerLayoutMetadata('Customers', metadata.json).fields.filter((field) => ['Status', 'Region', 'Joined'].includes(field.name));
+  const choiceForm = registrationAppFromFields('Customers', choiceFields).definition;
+  check('layout metadata keeps FileMaker radio, checkbox and calendar controls',
+    choiceForm.fields.find((field) => field.fmFieldName === 'Status')?.display === 'radio'
+      && choiceForm.fields.find((field) => field.fmFieldName === 'Region')?.display === 'checkbox'
+      && choiceForm.fields.find((field) => field.fmFieldName === 'Joined')?.kind === 'date');
   expectCall(
     'GET records',
     await call('GET', `${L('Customers')}/records?_limit=2&_offset=3`, { token: t }),

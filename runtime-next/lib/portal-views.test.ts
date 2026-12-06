@@ -94,3 +94,12 @@ describe('what a record page may show', () => {
     expect(view.pageSize).toBe(2);
   });
 });
+
+it('shows checkbox answers with commas on both record pages while preserving other text', async () => {
+  const form = intakeDefinitionSchema.parse({ ...definition, fields: definition.fields.map((field) =>
+    field.id === 'name' ? { ...field, kind: 'select', display: 'checkbox', options: ['One', 'Two'] } : field) });
+  const source = { all: async () => [{ recordId: 'r1', values: { ' Full Name ': 'One\rTwo', ' Status ': 'Published', ' Biography ': 'Line\nTwo' } }],
+    get: async () => (await source.all())[0] };
+  expect(await portalList(form, 'list', source)).toMatchObject({ status: 'ok', records: [{ values: { name: 'One, Two' } }] });
+  expect(await portalDetail(form, source, 'r1')).toMatchObject({ status: 'ok', record: { values: { name: 'One, Two', bio: 'Line\nTwo' } } });
+});

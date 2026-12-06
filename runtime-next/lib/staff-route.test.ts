@@ -461,3 +461,29 @@ it('provides related group labels at sign-in and binds deployed staff get to the
   expect((await POST(request(edit, cookie), context())).status).toBe(200);
   expect((await POST(request({ ...edit, values: { ...edit.values, phones: [] } }, cookie), context())).status).toBe(422);
 });
+
+it('hands checkbox display to staff and normalizes their edit before the FileMaker write', async () => {
+  vi.unstubAllEnvs();
+  vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+  vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+  vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+  vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+  vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+  const app = eventRegistrationExample();
+  const definition = { ...app.definition, fields: app.definition.fields.map((field) => field.id === 'session'
+    ? { ...field, display: 'checkbox' as const }
+    : field.id === 'notes' ? { ...field, showWhen: { fieldId: 'session', equals: 'Afternoon' } } : field) };
+  vi.mocked(previewIntakes.load).mockResolvedValue({ ...app, definition });
+  const signed = await POST(request({ action: 'signIn', password: secret }), context());
+  expect(signed.status).toBe(200);
+  expect(await signed.json()).toMatchObject({ fields: expect.arrayContaining([
+    expect.objectContaining({ id: 'session', display: 'checkbox' }),
+    expect.objectContaining({ id: 'notes', showWhen: { fieldId: 'session', equals: 'Afternoon' } })
+  ]) });
+  vi.mocked(deployStaffEdit).mockClear().mockResolvedValue({ status: 'ok', modId: '4' });
+  const response = await POST(request({ action: 'edit', recordId: '1', modId: '3', values: {
+    name: 'Ada', email: 'a@b.test', session: 'Morning\r\nAfternoon'
+  } }, { cookie: staffCookie() }), context());
+  expect(response.status).toBe(200);
+  expect(deployStaffEdit).toHaveBeenCalledWith(expect.anything(), ' Registrations ', '1', '3', expect.objectContaining({ Session: 'Morning\rAfternoon' }));
+});

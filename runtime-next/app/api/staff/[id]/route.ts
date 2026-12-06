@@ -95,8 +95,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         recordStaffSignInFailure(scope);
         return reply({ error: 'That staff password is not accepted.' }, 401);
       }
-      const fields = example.definition.fields.map(({ id, fmFieldName, label, kind, required, maxLength, options }) => ({
-        id, fmFieldName, label, kind, required, maxLength, options: options ?? []
+      const fields = example.definition.fields.map(({ id, fmFieldName, label, kind, required, maxLength, options, display, showWhen }) => ({
+        id, fmFieldName, label, kind, required, maxLength, display, showWhen, options: options ?? []
       }));
       // The cookie carries a random token the server holds: sign-out revokes it, a rotation of
       // the account's secret retires it, and the account's role travels with the session.

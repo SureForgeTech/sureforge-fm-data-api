@@ -412,12 +412,12 @@ describe('what the review found in the paged form', () => {
 });
 
 describe('related row controls', () => {
-  function mountRelated(minRows = 0, maxRows = 2, paged = false) {
+  function mountRelated(minRows = 0, maxRows = 2, paged = false, display?: 'checkbox' | 'radio') {
     const example = eventRegistrationExample();
     example.definition.related = [{ id: 'phones', portal: 'Phone Numbers', label: 'Phone Numbers', helpText: 'Add your numbers.', minRows, maxRows,
       fields: [
         { id: 'number', fmFieldName: 'Phone Numbers::Number', label: 'Number', kind: 'text', required: true, helpText: '', maxLength: 20 },
-        { id: 'type', fmFieldName: 'Phone Numbers::Type', label: 'Type', kind: 'select', options: ['Work', 'Home'], required: false, helpText: '', maxLength: 20 }
+        { id: 'type', fmFieldName: 'Phone Numbers::Type', label: 'Type', kind: 'select', display, options: ['Work', 'Home'], required: display !== undefined, helpText: '', maxLength: 20 }
       ] }];
     if (paged) {
       example.definition.pages = [{ id: 'parent', title: 'Contact', description: '' }, { id: 'rows', title: 'Numbers', description: '' }];
@@ -426,6 +426,23 @@ describe('related row controls', () => {
     }
     act(() => root.render(React.createElement(IntakeForm, example)));
   }
+  it.each(['checkbox', 'radio'] as const)('renders related %s choices, focuses an invalid answer and submits exact row values', async (display) => {
+    mountRelated(1, 2, false, display);fill();
+    change('Phone Numbers 1: Number', '555-0100');
+    await submit();
+    expect(fetch).not.toHaveBeenCalled();
+    const group = host.querySelector(`#related-phones [role="${display === 'checkbox' ? 'group' : 'radiogroup'}"]`)!;
+    expect(group.getAttribute('aria-invalid')).toBe('true');
+    const error = [...host.querySelectorAll<HTMLButtonElement>('[role="alert"] button')].find((button) => button.textContent?.startsWith('Phone Numbers 1: Type:'))!;
+    act(() => error.click());
+    const inputs = [...group.querySelectorAll<HTMLInputElement>(`input[type="${display}"]`)];
+    expect(document.activeElement).toBe(inputs[0]);
+    act(() => inputs[0].click());act(() => inputs[1].click());
+    await submit();
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]!.body)).values.phones)
+      .toEqual([{ number: '555-0100', type: display === 'checkbox' ? 'Work\rHome' : 'Home' }]);
+  });
   it('starts with one empty row, adds and removes keyboard-accessible inputs, and sends row values', async () => {
     mountRelated();fill();
     expect(host.querySelector('legend')?.textContent).toBe('Submission details');
@@ -484,4 +501,53 @@ describe('related row controls', () => {
     expect(host.textContent).toContain('Enter between 1 and 2 rows.');
     change('Phone Numbers 1: Number', '555-0100');await submit();expect(fetch).toHaveBeenCalledOnce();
   });
+});
+
+it.each(['radio', 'checkbox'] as const)('submits public %s answers using the shared renderer and focuses its error', async (display) => {
+  const example = eventRegistrationExample();
+  const { intakeLayout } = await import('@fmweb/shared');
+  const definition = intakeDefinitionSchema.parse({ ...example.definition, fields: example.definition.fields.map((field) =>
+    field.id === 'session' ? { ...field, display } : field) });
+  const layout = intakeLayout(definition, example.layout);
+  act(() => root.render(React.createElement(IntakeForm, { definition, layout })));
+  const fresh = [...host.querySelectorAll<HTMLInputElement>(`input[type="${display}"]`)];
+  expect(fresh.map((input) => input.value)).toEqual(['Morning', 'Afternoon']);
+  expect(fresh.every((input) => !input.checked)).toBe(true);
+  change('Your name', 'Ada');change('Email address', 'a@b.test');
+  await submit();
+  expect(fetch).not.toHaveBeenCalled();
+  const group = host.querySelector(`[role="${display === 'radio' ? 'radiogroup' : 'group'}"]`)!;
+  expect(group.getAttribute('aria-invalid')).toBe('true');
+  const errorLink = Array.from(host.querySelectorAll<HTMLButtonElement>('[role="alert"] button'))
+    .find((button) => button.textContent?.includes('Workshop session'))!;
+  act(() => errorLink.click());
+  const inputs = [...group.querySelectorAll<HTMLInputElement>(`input[type="${display}"]`)];
+  expect(document.activeElement).toBe(inputs[0]);
+  act(() => { inputs.find((input) => input.value === 'Morning')!.click(); });
+  act(() => { inputs.find((input) => input.value === 'Afternoon')!.click(); });
+  await submit();
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0]![1]?.body)).values.session)
+    .toBe(display === 'checkbox' ? 'Morning\rAfternoon' : 'Afternoon');
+});
+
+it.each([true, false])('shows a conditional checkbox question and submits only visible answers (shown: %j)', async (shown) => {
+  const example = eventRegistrationExample();
+  const { intakeLayout } = await import('@fmweb/shared');
+  const definition = intakeDefinitionSchema.parse({ ...example.definition, fields: example.definition.fields.map((field) =>
+    field.id === 'session' ? { ...field, display: 'checkbox' }
+      : field.id === 'notes' ? { ...field, showWhen: { fieldId: 'session', equals: 'Afternoon' } } : field) });
+  act(() => root.render(React.createElement(IntakeForm, { definition, layout: intakeLayout(definition, example.layout) })));
+  expect(host.querySelector('textarea')).toBeNull();
+  change('Your name', 'Ada');change('Email address', 'a@b.test');
+  act(() => host.querySelector<HTMLInputElement>('input[value="Morning"]')!.click());
+  act(() => host.querySelector<HTMLInputElement>('input[value="Afternoon"]')!.click());
+  expect(host.querySelector('textarea')).not.toBeNull();
+  change('Anything we should know?', 'Keep this answer');
+  if (!shown) {
+    act(() => host.querySelector<HTMLInputElement>('input[value="Afternoon"]')!.click());
+    expect(host.querySelector('textarea')).toBeNull();
+  }
+  await submit();
+  expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0]![1]?.body)).values.notes).toBe(shown ? 'Keep this answer' : undefined);
 });

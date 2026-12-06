@@ -29,7 +29,8 @@ interface Attempt {
 export class IntakeSubmissionService {
   private readonly attempts = new Map<string, Attempt>();
 
-  constructor(private readonly definition: IntakeDefinition, private readonly adapter: IntakeAdapter,
+  constructor(private readonly definition: IntakeDefinition,
+    private readonly adapter: IntakeAdapter | ((submissionId: string, input: unknown) => Promise<IntakeOutcome>),
     private readonly capacity = 1000) {}
 
   async submit(submissionId: string, input: unknown, admit?: () => IntakeAdmissionRefusal | undefined): Promise<IntakeOutcome> {
@@ -50,10 +51,12 @@ export class IntakeSubmissionService {
     const attempt: Attempt = { fingerprint, outcome: { status: 'pending' } };
     this.attempts.set(submissionId, attempt);
     try {
-      const result = await this.adapter.createRecord(checked.fieldData, ...(checked.portalData ? [checked.portalData] : []));
-      if (result.status === 'rejected' || result.status === 'unavailable') {
+      // The local bridge validates the original form answers and owns durable duplicate protection.
+      const result = await (typeof this.adapter === 'function'
+        ? this.adapter(submissionId, input) : this.adapter.createRecord(checked.fieldData, ...(checked.portalData ? [checked.portalData] : [])));
+      if (result.status !== 'accepted' && (typeof this.adapter === 'function' || result.status !== 'uncertain')) {
         this.attempts.delete(submissionId);
-        return { status: result.status };
+        return result;
       }
       attempt.outcome = result.status === 'accepted' && /^[a-z0-9-]{1,80}$/i.test(result.receipt)
         ? { status: 'accepted', receipt: result.receipt } : { status: 'uncertain' };

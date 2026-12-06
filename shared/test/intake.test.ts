@@ -194,6 +194,22 @@ describe('conditional questions', () => {
     expect(hiddenFieldIds(definition, { name: 'Ada' }).size).toBe(0);
     expect(hiddenFieldIds(definition, {}).has('note')).toBe(true);
   });
+
+  it.each(['\r', '\n', '\r\n'])('matches checkbox visibility against each exact chosen line (%j)', (separator) => {
+    const definition = intakeDefinitionSchema.parse({ ...eventRegistrationExample().definition,
+      fields: [
+        { id: 'choices', fmFieldName: ' Choices ', label: 'Choices', kind: 'select', display: 'checkbox', options: ['One', ' Two ', 'Three'] },
+        { id: 'note', fmFieldName: ' Note ', label: 'Note', kind: 'text', required: true, showWhen: { fieldId: 'choices', equals: ' Two ' } }
+      ] });
+    const values = { choices: `One${separator} Two ${separator}Three` };
+    expect(hiddenFieldIds(definition, values).size).toBe(0);
+    expect(validateIntakeSubmission(definition, values).valid).toBe(false);
+    expect(hiddenFieldIds(definition, { choices: 'One\rTwo' }).has('note')).toBe(true);
+    expect(hiddenFieldIds(definition, {}).has('note')).toBe(true);
+    const plain = { ...definition, fields: definition.fields.map((field) => field.id === 'choices'
+      ? { ...field, kind: 'text' as const, display: undefined, options: undefined } : field) };
+    expect(hiddenFieldIds(plain, values).has('note')).toBe(true);
+  });
 });
 
 describe('pages: a form is one page until it is given more', () => {
@@ -447,6 +463,35 @@ describe('related intake rows', () => {
     { id: 'type', fmFieldName: 'Phone Numbers::Type', label: 'Type', kind: 'select', options: ['Work', 'Home'] }
   ] };
   const relatedForm = (extra: Record<string, unknown> = {}) => form({ schemaVersion: INTAKE_SCHEMA_VERSION, related: [group], ...extra });
+  it.each(['radio', 'checkbox'] as const)('migrates schema 7 while preserving the %s display and exact choices', (display) => {
+    const definition = relatedForm({ schemaVersion: 7, fields: [{ id: 'choice', fmFieldName: ' Choice ', label: 'Choice', kind: 'select', display, options: [' One ', 'Two'] }] });
+    expect(definition.schemaVersion).toBe(8);
+    expect(definition.related).toBeUndefined();
+    expect(definition.fields[0]).toMatchObject({ fmFieldName: ' Choice ', display, options: [' One ', 'Two'] });
+    expect(intakeLayout(definition, source(definition)).objects[0]).toMatchObject({ displayType: display });
+  });
+  it('applies choice display restrictions to related fields too', () => {
+    for (const field of [
+      { ...group.fields[0], display: 'radio' },
+      { ...group.fields[1], display: 'checkbox', options: ['One\nTwo'] },
+      { ...group.fields[1], display: 'checkbox', options: ['One\rTwo'] }
+    ]) expect(() => relatedForm({ related: [{ ...group, fields: [field] }] })).toThrow();
+  });
+  it('validates each checkbox line in related rows on submission and page checks', () => {
+    const definition = relatedForm({ related: [{ ...group, fields: [{ ...group.fields[1], display: 'checkbox' }] }] });
+    for (const check of [validateIntakeSubmission, (form: IntakeDefinition, values: unknown) => validateIntakePage(form, values, 'page-1')]) {
+      expect(check(definition, { name: 'Ada', phones: [{ type: 'Work\nHome' }] })).toMatchObject({ valid: true,
+        portalData: { 'Phone Numbers': [{ 'Phone Numbers::Type': 'Work\rHome' }] } });
+      for (const type of ['Work\rOther', 'Work\rWork', '\n']) {
+        expect(check(definition, { name: 'Ada', phones: [{ type }] })).toMatchObject({ valid: false, errors: [{ fieldId: 'phones.0.type', code: 'value' }] });
+      }
+    }
+  });
+  it('keeps a whitespace checkbox choice when deciding whether a related row is blank', () => {
+    const definition = relatedForm({ related: [{ ...group, minRows: 1, fields: [{ ...group.fields[1], display: 'checkbox', options: [' '], required: true }] }] });
+    expect(validateIntakeSubmission(definition, { name: 'Ada', phones: [{ type: ' ' }] })).toMatchObject({ valid: true,
+      portalData: { 'Phone Numbers': [{ 'Phone Numbers::Type': ' ' }] } });
+  });
   it('adds bounded groups without changing old saved forms or trusting new properties on old versions', () => {
     const definition = relatedForm();
     expect(definition.related?.[0]).toMatchObject({ minRows: 0, maxRows: 5, helpText: '' });
@@ -598,5 +643,43 @@ describe('related row display mapping', () => {
     expect(first.objects[0].id).not.toBe(second.objects[0].id);
     expect(second.objects[0].id).toBe(intakeRelatedRowLayout(form, layout, group, 0, 1).objects[0].id);
     expect(second.fieldOrder).toEqual(group.fields.map((field) => field.fmFieldName));
+  });
+});
+
+describe('intake choice styles', () => {
+  it.each(['\r', '\n', '\r\n'])('normalizes checkbox answers separated by %j without changing option text', (separator) => {
+    const definition = field('select', { display: 'checkbox', options: [' One ', 'Two'], required: true });
+    expect(validateIntakeSubmission(definition, { value: ` One ${separator}Two` })).toMatchObject({
+      valid: true, fieldData: { ' Exact::Field ': ' One \rTwo' }
+    });
+    expect(validateIntakeSubmission(definition, { value: ' One ' }).valid).toBe(true);
+  });
+  it.each(['One\rOther', 'One\rOne', 'One\nOne', '\n', 'One\r'])('refuses invalid or repeated checkbox lines %j', (value) => {
+    expect(validateIntakeSubmission(field('select', { display: 'checkbox', options: ['One', 'Two'] }), { value }))
+      .toMatchObject({ valid: false, errors: [{ fieldId: 'value', code: 'value' }] });
+  });
+  it.each(['One\nTwo', 'One\rTwo'])('refuses a checkbox choice holding a line break %j, but not a drop-down one', (option) => {
+    expect(() => validateIntakeSubmission(field('select', { display: 'checkbox', options: [option] }), { value: '' })).toThrow(/line break/);
+    expect(() => validateIntakeSubmission(field('select', { options: [option] }), { value: '' })).not.toThrow();
+  });
+  it('requires at least one checkbox answer and writes an optional empty selection as empty text', () => {
+    const definition = field('select', { display: 'checkbox', options: ['One'], required: true });
+    for (const input of [{}, { value: '' }]) {
+      expect(validateIntakeSubmission(definition, input)).toMatchObject({ valid: false, errors: [{ code: 'required' }] });
+    }
+    expect(validateIntakeSubmission(field('select', { display: 'checkbox', options: ['One'] }), { value: '' }))
+      .toMatchObject({ valid: true, fieldData: { ' Exact::Field ': '' } });
+    expect(validateIntakeSubmission(field('select', { display: 'checkbox', options: [' '] , required: true }), { value: ' ' }).valid).toBe(true);
+  });
+  it.each([undefined, 'dropdown', 'radio'])('keeps %s choices single-valued and old saved forms readable', (display) => {
+    const definition = field('select', { display, options: ['One', 'Two'], required: true });
+    expect(definition.schemaVersion).toBe(INTAKE_SCHEMA_VERSION);
+    expect(validateIntakeSubmission(definition, { value: 'Two' }).valid).toBe(true);
+    for (const value of ['One\rTwo', 'Other', '']) expect(validateIntakeSubmission(definition, { value }).valid).toBe(false);
+    expect(intakeLayout(definition, source(definition)).objects[0]).toMatchObject({ displayType: display ?? 'dropdown' });
+  });
+  it('limits display styles to choice fields', () => {
+    expect(() => field('text', { display: 'radio' })).toThrow('Only selections');
+    expect(() => field('select', { display: 'password', options: ['One'] })).toThrow();
   });
 });
