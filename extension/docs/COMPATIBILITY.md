@@ -9,6 +9,7 @@ These runs used one self-hosted FileMaker Server over HTTPS with a publicly trus
 ### Real-server run on 2026-12-06
 
 - The extension client passed **28 of 28 checks** with `npm run real:check -w extension`. It signed in, listed layouts, read metadata, listed and found records, created and read back a record, edited it with its modification ID and deleted it. A stale edit was refused with code 306. Sign-out closed the session, and FileMaker refused the old token with code 952.
+- A portal generated with the current portal template (version 26) passed **26 of 26 HTTP checks** against the same database, run on the maintainer's own computer. It covered the form, list, search, record page, a new contact, duplicate and cross-site refusals, and staff sign-in. The pages also sent the new protective headers (no framing, no referrer, no content sniffing), and the layouts page was not served. The test contact was deleted afterwards.
 - A connection made from a Claris ADK `adk.json` file passed **22 of 22 checks**. This tested the connection from that file. The ADK kit itself has yet to be tried.
 
 ### Real-server run on 2026-12-05
