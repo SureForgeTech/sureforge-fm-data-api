@@ -48,6 +48,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [SECURITY]
 
+- [SECURITY] Private web portal preview: a page on another site can no longer open the preview's live-reload connection, and one failed page no longer stops the whole preview.
 - [SECURITY] Record ids that would change the request address are refused before anything is sent.
 - [SECURITY] AI read consent is tied to the server, database and API paths, so it does not survive a connection being pointed elsewhere; the script approval dialog shows the record id.
 

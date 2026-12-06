@@ -1,4 +1,4 @@
-import type { IncomingMessage } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 
 export function previewGateStatus(
   request: Pick<IncomingMessage, 'headers' | 'method' | 'url'>,
@@ -10,3 +10,5 @@ export function createPreviewLandingRedirect(
   session: string | undefined,
   intakeId: string | undefined
 ): (request: Pick<IncomingMessage, 'headers' | 'method' | 'url'>) => string | undefined;
+
+export function answerFailedRequest(response: ServerResponse): void;

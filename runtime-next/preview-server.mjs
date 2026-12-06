@@ -6,7 +6,7 @@
 import { EventEmitter } from 'node:events';
 import { createServer } from 'node:http';
 import next from 'next';
-import { createPreviewLandingRedirect, previewGateStatus } from './lib/preview-gate.mjs';
+import { answerFailedRequest, createPreviewLandingRedirect, previewGateStatus } from './lib/preview-gate.mjs';
 
 const hostname = '127.0.0.1';
 const port = 3000;
@@ -38,7 +38,11 @@ const server = createServer((request, response) => {
     response.end();
     return;
   }
-  void handle(request, response);
+  handle(request, response).catch((error) => {
+    // Without this, one failed page render would stop the whole preview.
+    console.error('Preview request failed:', error);
+    answerFailedRequest(response);
+  });
 });
 server.on('upgrade', (request, socket, head) => {
   if (previewGateStatus(request, session, true) !== 200) {
