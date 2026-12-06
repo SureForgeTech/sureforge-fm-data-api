@@ -50,6 +50,93 @@ function mockListLayoutsResponse() {
   });
 }
 
+function gate() {
+  let open!: () => void;
+  const promise = new Promise<void>((resolve) => { open = resolve; });
+  return { promise, open };
+}
+
+async function expiredSession() {
+  const axios = new FakeAxios();
+  const secretStore = new SecretStore(new InMemorySecretStorage() as never);
+  const profile = createProfile();
+  await secretStore.setPassword(profile.id, 'pass');
+  await secretStore.setSessionToken(profile.id, 'expired-token');
+  const client = new FMClient(secretStore, createLogger(), 15_000, axios as never);
+  const signInStarted = gate();
+  const allowSignIn = gate();
+  let signIns = 0;
+  axios.request.mockImplementation(async (config) => {
+    if (config.method === 'POST') {
+      signIns += 1;
+      signInStarted.open();
+      await allowSignIn.promise;
+      return mockSessionResponse(`renewed-token-${signIns}`);
+    }
+    if (config.headers.Authorization === 'Bearer expired-token' && config.method === 'GET') {
+      throw {
+        isAxiosError: true,
+        response: { status: 401, data: { messages: [{ code: '952', message: 'Invalid token' }] } }
+      };
+    }
+    return mockListLayoutsResponse();
+  });
+  return { profile, client, secretStore, signInStarted, allowSignIn, signIns: () => signIns };
+}
+
+describe('FMClient session renewal after expiry', () => {
+  it.each([2, 5])('signs in once for %i concurrent requests when token reads return late', async (requestCount) => {
+    const h = await expiredSession();
+    const retrying = h.client.listLayouts(h.profile);
+    // The expired token has been deleted. Hold the responses to reads of the empty slot
+    // until the first request has renewed its session and retried successfully.
+    await h.signInStarted.promise;
+    const readToken = h.secretStore.getSessionToken.bind(h.secretStore);
+    const readsFinished = gate();
+    const returnSnapshots = gate();
+    const getToken = vi.spyOn(h.secretStore, 'getSessionToken');
+    let snapshots = 0;
+    for (let i = 1; i < requestCount; i += 1) {
+      getToken.mockImplementationOnce(async (id) => {
+        const token = await readToken(id);
+        snapshots += 1;
+        if (snapshots === requestCount - 1) readsFinished.open();
+        await returnSnapshots.promise;
+        return token;
+      });
+    }
+
+    const overlapping = Promise.all(Array.from({ length: requestCount - 1 }, () => h.client.listLayouts(h.profile)));
+    await readsFinished.promise;
+    h.allowSignIn.open();
+    const renewedLayouts = await retrying.finally(returnSnapshots.open);
+    expect([renewedLayouts, ...await overlapping]).toEqual(Array.from({ length: requestCount }, () => ['Contacts']));
+    expect(h.signIns()).toBe(1);
+  });
+
+  it('reuses the replacement when a rejected request receives a stale token read', async () => {
+    const h = await expiredSession();
+    const readToken = h.secretStore.getSessionToken.bind(h.secretStore);
+    const readRejectedToken = gate();
+    const returnSnapshot = gate();
+    vi.spyOn(h.secretStore, 'getSessionToken')
+      .mockImplementationOnce(readToken)
+      .mockImplementationOnce(async (id) => {
+        const rejected = await readToken(id);
+        readRejectedToken.open();
+        await returnSnapshot.promise;
+        return rejected;
+      });
+
+    const delayed = h.client.listLayouts(h.profile);
+    await readRejectedToken.promise;
+    h.allowSignIn.open();
+    const renewedLayouts = await h.client.listLayouts(h.profile).finally(returnSnapshot.open);
+    expect([renewedLayouts, await delayed]).toEqual([['Contacts'], ['Contacts']]);
+    expect(h.signIns()).toBe(1);
+  });
+});
+
 describe('FMClient — proactive session refresh (#47)', () => {
   it('reuses a fresh in-memory token without recreating the session', async () => {
     const axios = new FakeAxios();

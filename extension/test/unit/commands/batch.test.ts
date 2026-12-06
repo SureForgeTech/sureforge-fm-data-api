@@ -286,7 +286,7 @@ describe('batch commands', () => {
     expect(JSON.parse(doc.content)).toEqual({ dryRun: true, totalEntries: 1, layout, dateFormat: 0, dateFormatLabel: "the server's own default (US order)", sample: entries, flaggedRows: [], rowsWithModId: 0, rowsChecked: 0, skippedColumns: [], warnings: [] });
     expect(context.log).toHaveBeenCalledWith('info', 'Batch update completed. Attempted=1, success=1, failures=0');
     expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
-      'Batch update dry run finished: 1 rows checked, 0 with errors.', 'Show Jobs'
+      'Batch update dry run finished: 1 row checked, 0 with errors.', 'Show Jobs'
     );
   });
 

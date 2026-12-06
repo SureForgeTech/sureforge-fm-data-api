@@ -106,13 +106,46 @@ describe('FileMaker: Add Web Portal Guidance for AI Agents', () => {
     expect(await readFile(target, 'utf8')).toBe(`${example}\n${section}\n`);
   });
 
-  it('updates the existing guidance below a fenced list item in place', async () => {
-    const before = ['# ADK rules', '', '- ```bash', '  echo example', '  ```', '', ''].join('\n');
+  it.each([['~~~text', `  ${start}`], ['```text', '  example']])('appends after an open %s list continuation fence and replaces the section on the next run', async (opening, example) => {
+    const original = ['- Notes', '', `  ${opening}`, example, '', 'Outside the list.'].join('\n');
+    await writeFile(target, original);
+    await run();
+    const appended = `${original}\n\n${section}\n`;
+    expect(await readFile(target, 'utf8')).toBe(appended);
+    expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
+
+    await writeFile(target, `${original}\n\n${start}\nPrevious guidance\n${end}\n`);
+    await run();
+    expect(await readFile(target, 'utf8')).toBe(appended);
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledTimes(2);
+    expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
+  });
+
+  it('ends a nested list fence at its parent and still recognizes a fence in the parent', async () => {
+    const original = [
+      '- Notes', '  - Nested item', '', '    ~~~text', '    example', `    ${start}`,
+      '', '  Parent item again.', '', '  ```text', `  ${end}`, '', 'Outside the list.'
+    ].join('\n');
+    await writeFile(target, original);
+    await run();
+    expect(await readFile(target, 'utf8')).toBe(`${original}\n\n${section}\n`);
+  });
+
+  it('updates the existing guidance below an explicitly closed continuation fence in place', async () => {
+    const before = ['# ADK rules', '', '- Notes', '', '  ```bash', '  echo example', '  ```', '', 'Outside the list.', '', ''].join('\n');
     const after = '\n## More guidance\n';
     await writeFile(target, `${before}${start}\nPrevious guidance\n${end}${after}`);
     await run();
     expect(await readFile(target, 'utf8')).toBe(`${before}${section}${after}`);
     expect(vscode.window.showWarningMessage).toHaveBeenCalledOnce();
+  });
+
+  it('updates guidance after a short list item with a closed fence', async () => {
+    const before = ['# ADK rules', '', '- ```bash', '  echo example', '  ```', '', ''].join('\n');
+    await writeFile(target, `${before}${start}\nPrevious guidance\n${end}`);
+    await run();
+    expect(await readFile(target, 'utf8')).toBe(`${before}${section}`);
+    expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -138,8 +171,13 @@ describe('FileMaker: Add Web Portal Guidance for AI Agents', () => {
     expect(await readFile(target, 'utf8')).toBe(`${example}${section}\n`);
   });
 
-  it('refuses to write when a top-level fence remains open', async () => {
-    const original = ['```markdown', start, end, '- ```'].join('\n');
+  it.each([
+    ['at the start of the file', ['```markdown', start, end, '- ```']],
+    ['at the left edge after a list', ['- Notes', '', '~~~text', start, end]],
+    ['at the left edge after a list fence', ['- Notes', '', '  ~~~text', '  example', '~~~', start, end]],
+    ['after a thematic break', ['- - -', '', '  ~~~text', start, end]]
+  ])('refuses to write when a top-level fence remains open %s', async (_description, lines) => {
+    const original = lines.join('\n');
     await writeFile(target, original);
     await run();
     expect(await readFile(target, 'utf8')).toBe(original);
@@ -147,6 +185,26 @@ describe('FileMaker: Add Web Portal Guidance for AI Agents', () => {
     expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(
       'Could not write web portal guidance to AGENTS.md. The Markdown file has an unclosed code fence. Close the fence and run the command again.'
     );
+  });
+
+  it.each([
+    ['an ordered list marker following plain text', ['text', '2. x'], '   ```markdown'],
+    ['an ordered list marker that cannot interrupt a paragraph', ['# Rules', '', 'Example of the marked section:', '2. keep this'], '   ```markdown'],
+    ['an empty list item followed by a blank line', ['- '], '  ```markdown'],
+    ['an empty ordered item followed by a blank line', ['1. '], '   ```markdown'],
+    ['an empty list item directly after a paragraph', ['Example of the marked section:', '- '], '  ```markdown'],
+    ['an empty list item below a title', ['Title', '- '], '  ```markdown'],
+    ['a list marker inside an HTML block', ['<div>', '2. x'], '   ```markdown'],
+    ['an earlier list fence and a non-interrupting ordered list marker', ['- ```bash', '  example', '  ```', '', 'Example:', '2. x'], '   ```']
+  ])('preserves the code example after %s and appends real guidance', async (_description, before, opening) => {
+    const original = [
+      ...before, '', opening, start, 'old', end, '```', '', 'More text', '', '```bash', 'echo hi', '```'
+    ].join('\n');
+    await writeFile(target, original);
+    await run();
+    expect(await readFile(target, 'utf8')).toBe(`${original}\n\n${section}\n`);
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledOnce();
+    expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
   });
 
   it.each([start, `${end}\n${start}`, `${start}\n${start}\n${end}`,

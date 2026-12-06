@@ -1,6 +1,7 @@
 import { execFile } from 'child_process';
 import { randomBytes } from 'crypto';
 import { chmod, mkdir, readFile, rm, stat, writeFile } from 'fs/promises';
+import type MarkdownItParser from 'markdown-it';
 import { dirname, join } from 'path';
 
 import { AI_CONTEXT_END_MARKER, AI_CONTEXT_START_MARKER } from './aiContextRenderer';
@@ -48,9 +49,10 @@ export function applyMarkerSection(
     return { text: wrapped, mode: 'created' };
   }
 
-  const { starts, ends } = markers.markdownMarkerName
-    ? findMarkdownMarkers(existing, markers, markers.markdownMarkerName)
-    : { starts: findOccurrences(existing, markers.start), ends: findOccurrences(existing, markers.end) };
+  const markdown = markers.markdownMarkerName ? findMarkdownMarkers(existing, markers) : undefined;
+  const { starts, ends } = markdown ?? {
+    starts: findOccurrences(existing, markers.start), ends: findOccurrences(existing, markers.end)
+  };
   const [startIndex] = starts;
   const [endIndex] = ends;
   if (startIndex === undefined && endIndex === undefined) {
@@ -59,7 +61,11 @@ export function applyMarkerSection(
     }
     const eol = detectEol(existing);
     const separator = existing.endsWith('\n\n') ? '' : existing.endsWith('\n') ? eol : `${eol}${eol}`;
-    return { text: `${existing}${separator}${toEol(wrapped, eol)}`, mode: 'appended' };
+    const prefix = existing + separator;
+    wrapped = toEol(wrapped, eol);
+    const text = prefix + wrapped;
+    if (markdown) verifyMarkdownUpdate(text, markers, prefix, wrapped, '', true);
+    return { text, mode: 'appended' };
   }
 
   if (starts.length !== 1 || ends.length !== 1 || startIndex === undefined || endIndex === undefined || endIndex < startIndex) {
@@ -79,10 +85,14 @@ export function applyMarkerSection(
     tailStart += 1;
   }
 
-  return {
-    text: `${existing.slice(0, startIndex)}${wrapped}${existing.slice(tailStart)}`,
-    mode: 'replaced'
-  };
+  if (markdown?.codeBlocks.some((block) => block.start < tailStart && block.end > startIndex)) {
+    throw new Error('The existing guidance section contains a code block. Move it outside the section and run the command again.');
+  }
+  const prefix = existing.slice(0, startIndex);
+  const suffix = existing.slice(tailStart);
+  const text = prefix + wrapped + suffix;
+  if (markdown) verifyMarkdownUpdate(text, markers, prefix, wrapped, suffix);
+  return { text, mode: 'replaced' };
 }
 
 /** The line ending of the first line break in `text` (`\n` when there is none). */
@@ -105,75 +115,69 @@ function findOccurrences(text: string, needle: string): number[] {
   return offsets;
 }
 
-type FenceContainer = 'quote' | number;
+function findMarkdownMarkers(text: string, markers: SectionMarkers) {
+  // Keep the parser out of extension activation. A literal require also lets esbuild bundle it.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const MarkdownIt = require('markdown-it') as typeof MarkdownItParser;
+  const bom = text.startsWith('\uFEFF') ? 1 : 0;
+  const parser = new MarkdownIt('commonmark');
+  const maxNesting = parser.options.maxNesting ?? Infinity;
+  const tokens = parser.parse(text.slice(bom).replace(/\r\n?/g, '\n'), {});
 
-function contentInsideFence(line: string, containers: readonly FenceContainer[]): string | undefined {
-  let content = line;
-  for (const container of containers) {
-    if (container === 'quote') {
-      const prefix = /^ {0,3}> ?/.exec(content)?.[0];
-      if (!prefix) return undefined;
-      content = content.slice(prefix.length);
-    } else {
-      // Blank lines can separate blocks in a list item without keeping its indentation.
-      if (!content.startsWith(' '.repeat(container)) && /[^ ]/.test(content)) return undefined;
-      content = content.slice(container);
+  // Map parser line numbers back to offsets in the original text, including its BOM and CRs.
+  const lineOffsets = [bom];
+  for (const match of text.matchAll(/\r\n?|\n/g)) {
+    lineOffsets.push(match.index + match[0].length);
+  }
+  const protectedLines = new Uint8Array(lineOffsets.length);
+  const codeBlocks: Array<{ start: number; end: number; type: 'fence' | 'code_block' }> = [];
+  // Block tokens inside lists and quotes are part of the same flat token stream.
+  for (const { type, map, level } of tokens) {
+    // At this depth the parser can skip source lines without reporting their code blocks.
+    if (level + 1 >= maxNesting && (type === 'list_item_open' || type === 'blockquote_open')) {
+      throw new Error('The Markdown file has too many nested lists or quotes to check safely. Reduce the nesting and run the command again.');
+    }
+    if (!map) continue;
+    const [start, end] = map;
+    if (type === 'fence' || type === 'code_block') {
+      protectedLines.fill(1, start, end);
+      codeBlocks.push({ start: lineOffsets[start]!, end: lineOffsets[end] ?? text.length, type });
+    } else if (type === 'html_block') {
+      // The marker comment can start its own HTML block.
+      protectedLines.fill(1, start + 1, end);
     }
   }
-  return content;
-}
 
-function expandMarkdownTabs(line: string): string {
-  let addedSpaces = 0;
-  return line.replace(/\t/g, (_tab, offset: number) => {
-    const width = 4 - (offset + addedSpaces) % 4;
-    addedSpaces += width - 1;
-    return ' '.repeat(width);
-  });
-}
-
-function findMarkdownMarkers(text: string, markers: SectionMarkers, markerName: string) {
   const starts: number[] = [];
   const ends: number[] = [];
-  let openFence: { delimiter: string; containers: FenceContainer[] } | undefined;
-  const containerMarker = /^ {0,3}(?:(> ?)|(?:[-+*]|\d{1,9}[.)]) {1,4}(?! ))/;
-  const bom = text.startsWith('\uFEFF') ? 1 : 0;
-  for (const match of text.slice(bom).matchAll(/[^\r\n]*(?:\r\n|\r|\n|$)/g)) {
-    const line = match[0].replace(/\r?\n$|\r$/, '');
-    let content = expandMarkdownTabs(line);
-    if (openFence) {
-      const inside = contentInsideFence(content, openFence.containers);
-      if (inside !== undefined) {
-        const closing = /^ {0,3}(`{3,}|~{3,}) *$/.exec(inside)?.[1];
-        if (closing && closing[0] === openFence.delimiter[0] && closing.length >= openFence.delimiter.length) {
-          openFence = undefined;
-        }
-        continue;
-      }
-      // Recheck the first line outside the container for a new fence or a real marker.
-      openFence = undefined;
-    }
-    const containers: FenceContainer[] = [];
-    for (let marker = containerMarker.exec(content); marker; marker = containerMarker.exec(content)) {
-      containers.push(marker[1] ? 'quote' : marker[0].length);
-      content = content.slice(marker[0].length);
-    }
-    const [, delimiter, info = ''] = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(content) ?? [];
-    if (delimiter && (delimiter[0] === '~' || !info.includes('`'))) {
-      openFence = { delimiter, containers };
-      continue;
-    }
-    const offset = match.index + bom;
+  for (const [index, offset] of lineOffsets.entries()) {
+    if (protectedLines[index]) continue;
+    const line = text.slice(offset, lineOffsets[index + 1]).replace(/\r\n?$|\n$/, '');
     if (line === markers.start) starts.push(offset);
     else if (line === markers.end) ends.push(offset);
-    else if (line.includes(markerName)) {
+    else if (markers.markdownMarkerName && line.includes(markers.markdownMarkerName)) {
       throw new Error(`The file has a damaged ${markers.name} marker. Fix or remove the markers and run the command again.`);
     }
   }
-  if (openFence?.containers.length === 0) {
+  return { starts, ends, codeBlocks };
+}
+
+function verifyMarkdownUpdate(
+  text: string, markers: SectionMarkers, prefix: string, wrapped: string, suffix: string, appending = false
+): void {
+  const { starts, ends, codeBlocks } = findMarkdownMarkers(text, markers);
+  const start = prefix.length;
+  const end = start + wrapped.replace(/\r?\n$/, '').length - markers.end.length;
+  if (
+    starts.length === 1 && starts[0] === start && ends.length === 1 && ends[0] === end &&
+    text.slice(0, start) === prefix && text.slice(start + wrapped.length) === suffix
+  ) {
+    return;
+  }
+  if (appending && codeBlocks.some((block) => block.type === 'fence' && block.start <= start && block.end > start)) {
     throw new Error('The Markdown file has an unclosed code fence. Close the fence and run the command again.');
   }
-  return { starts, ends };
+  throw new Error('The Markdown section could not be updated safely. Check the section markers and surrounding Markdown, then run the command again.');
 }
 
 /**

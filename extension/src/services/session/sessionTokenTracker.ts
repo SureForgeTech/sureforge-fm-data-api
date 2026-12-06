@@ -24,7 +24,7 @@ export const DEFAULT_SESSION_MAX_AGE_MS = 14 * 60 * 1000;
 export const DEFAULT_SESSION_REFRESH_LEAD_MS = 30 * 1000;
 
 export class SessionTokenTracker {
-  private readonly issuedAt = new Map<string, number>();
+  private readonly issuance = new Map<string, { readonly at: number }>();
   private readonly defaultMaxAgeMs: number;
   private readonly defaultRefreshLeadMs: number;
 
@@ -36,17 +36,22 @@ export class SessionTokenTracker {
 
   /** Record that a token was issued at `now` (defaults to Date.now()). */
   public markIssued(profileId: string, now: number = Date.now()): void {
-    this.issuedAt.set(profileId, now);
+    this.issuance.set(profileId, { at: now });
   }
 
   /** Forget the issuance window — call on deleteSession / 401-driven invalidation. */
   public clear(profileId: string): void {
-    this.issuedAt.delete(profileId);
+    this.issuance.delete(profileId);
   }
 
   /** Visible for diagnostics. */
   public getIssuedAt(profileId: string): number | undefined {
-    return this.issuedAt.get(profileId);
+    return this.issuance.get(profileId)?.at;
+  }
+
+  /** Each saved session has its own identity, even when two are issued in the same millisecond. */
+  public getIssuance(profileId: string): { readonly at: number } | undefined {
+    return this.issuance.get(profileId);
   }
 
   /**
@@ -80,7 +85,7 @@ export class SessionTokenTracker {
       return false;
     }
 
-    const issuedAt = this.issuedAt.get(profileId);
+    const issuedAt = this.getIssuedAt(profileId);
     if (issuedAt === undefined) {
       return false;
     }

@@ -14,7 +14,7 @@ function session(out: string, writeOutput = true) {
     closeAllEditors: vi.fn(), dismissToasts: vi.fn(), cmd: vi.fn(),
     pickerOpen: vi.fn().mockResolvedValue(false), quickInputOpen: vi.fn(),
     inputBox: vi.fn(), pick: vi.fn(), modalVisible: vi.fn().mockResolvedValue(false),
-    waitToast: vi.fn(async () => {
+    waitToast: vi.fn(async (): Promise<string> => {
       if (!writeOutput) return 'Batch export failed: export failed. Show Jobs';
       writeFileSync(out, 'complete');
       return 'Batch export finished: 220 records. Show Jobs';
@@ -42,6 +42,17 @@ describe('headless batch journey prompts', () => {
     expect(s.pick.mock.calls).toEqual(ext === 'csv' ? [['Standard CSV']] : []);
     expect(s.waitToast).toHaveBeenCalledOnce();
     expect(s.helper).not.toHaveBeenCalled();
+  });
+
+  it('accepts the completion notice for one exported record', async () => {
+    const out = output('csv');
+    const s = session(out);
+    const notice = 'Batch export finished: 1 record. Show Jobs';
+    s.waitToast.mockImplementationOnce(async () => {
+      writeFileSync(out, 'complete');
+      return notice;
+    });
+    await expect(batchExport(s, 'Customers', '[{"CustomerID":"1"}]', out, { records: 1 })).resolves.toBe(notice);
   });
 
   it('reports job details when the export reports a failure', async () => {
