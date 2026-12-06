@@ -107,20 +107,22 @@ function findOccurrences(text: string, needle: string): number[] {
 
 type FenceContainer = 'quote' | number;
 
-function contentInsideFence(line: string, containers: readonly FenceContainer[]): string | undefined {
+function matchMarkdownContainers(line: string, containers: readonly FenceContainer[]) {
   let content = line;
+  let matched = 0;
   for (const container of containers) {
     if (container === 'quote') {
       const prefix = /^ {0,3}> ?/.exec(content)?.[0];
-      if (!prefix) return undefined;
+      if (!prefix) break;
       content = content.slice(prefix.length);
     } else {
       // Blank lines can separate blocks in a list item without keeping its indentation.
-      if (!content.startsWith(' '.repeat(container)) && /[^ ]/.test(content)) return undefined;
+      if (!content.startsWith(' '.repeat(container)) && /[^ ]/.test(content)) break;
       content = content.slice(container);
     }
+    matched++;
   }
-  return content;
+  return { content, matched };
 }
 
 function expandMarkdownTabs(line: string): string {
@@ -135,32 +137,32 @@ function expandMarkdownTabs(line: string): string {
 function findMarkdownMarkers(text: string, markers: SectionMarkers, markerName: string) {
   const starts: number[] = [];
   const ends: number[] = [];
-  let openFence: { delimiter: string; containers: FenceContainer[] } | undefined;
+  const containers: FenceContainer[] = [];
+  let openFence: string | undefined;
   const containerMarker = /^ {0,3}(?:(> ?)|(?:[-+*]|\d{1,9}[.)]) {1,4}(?! ))/;
+  const thematicBreak = /^ {0,3}(?:(?:- *){3,}|(?:\* *){3,})$/;
   const bom = text.startsWith('\uFEFF') ? 1 : 0;
   for (const match of text.slice(bom).matchAll(/[^\r\n]*(?:\r\n|\r|\n|$)/g)) {
     const line = match[0].replace(/\r?\n$|\r$/, '');
-    let content = expandMarkdownTabs(line);
-    if (openFence) {
-      const inside = contentInsideFence(content, openFence.containers);
-      if (inside !== undefined) {
-        const closing = /^ {0,3}(`{3,}|~{3,}) *$/.exec(inside)?.[1];
-        if (closing && closing[0] === openFence.delimiter[0] && closing.length >= openFence.delimiter.length) {
-          openFence = undefined;
-        }
-        continue;
+    const { content: remaining, matched } = matchMarkdownContainers(expandMarkdownTabs(line), containers);
+    if (openFence && matched === containers.length) {
+      const closing = /^ {0,3}(`{3,}|~{3,}) *$/.exec(remaining)?.[1];
+      if (closing && closing[0] === openFence[0] && closing.length >= openFence.length) {
+        openFence = undefined;
       }
-      // Recheck the first line outside the container for a new fence or a real marker.
-      openFence = undefined;
+      continue;
     }
-    const containers: FenceContainer[] = [];
-    for (let marker = containerMarker.exec(content); marker; marker = containerMarker.exec(content)) {
+    // A dedent can end a fence and its list item while leaving a parent item open.
+    openFence = undefined;
+    containers.length = matched;
+    let content = remaining;
+    for (let marker = containerMarker.exec(content); marker && !thematicBreak.test(content); marker = containerMarker.exec(content)) {
       containers.push(marker[1] ? 'quote' : marker[0].length);
       content = content.slice(marker[0].length);
     }
     const [, delimiter, info = ''] = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(content) ?? [];
     if (delimiter && (delimiter[0] === '~' || !info.includes('`'))) {
-      openFence = { delimiter, containers };
+      openFence = delimiter;
       continue;
     }
     const offset = match.index + bom;
@@ -170,7 +172,7 @@ function findMarkdownMarkers(text: string, markers: SectionMarkers, markerName: 
       throw new Error(`The file has a damaged ${markers.name} marker. Fix or remove the markers and run the command again.`);
     }
   }
-  if (openFence?.containers.length === 0) {
+  if (openFence && containers.length === 0) {
     throw new Error('The Markdown file has an unclosed code fence. Close the fence and run the command again.');
   }
   return { starts, ends };

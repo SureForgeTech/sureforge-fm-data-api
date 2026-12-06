@@ -106,6 +106,23 @@ describe('FileMaker: Add Web Portal Guidance for AI Agents', () => {
     expect(await readFile(target, 'utf8')).toBe(`${example}\n${section}\n`);
   });
 
+  it.each(['~~~text', '```text'])('appends after an open %s fence on a list continuation line', async (opening) => {
+    const original = ['- Notes', '', `  ${opening}`, '  example', `  ${start}`, '', 'Outside the list.'].join('\n');
+    await writeFile(target, original);
+    await run();
+    expect(await readFile(target, 'utf8')).toBe(`${original}\n\n${section}\n`);
+  });
+
+  it('ends a nested list fence at its parent and still recognizes a fence in the parent', async () => {
+    const original = [
+      '- Notes', '  - Nested item', '', '    ~~~text', '    example', `    ${start}`,
+      '', '  Parent item again.', '', '  ```text', `  ${end}`, '', 'Outside the list.'
+    ].join('\n');
+    await writeFile(target, original);
+    await run();
+    expect(await readFile(target, 'utf8')).toBe(`${original}\n\n${section}\n`);
+  });
+
   it('updates the existing guidance below a fenced list item in place', async () => {
     const before = ['# ADK rules', '', '- ```bash', '  echo example', '  ```', '', ''].join('\n');
     const after = '\n## More guidance\n';
@@ -138,8 +155,13 @@ describe('FileMaker: Add Web Portal Guidance for AI Agents', () => {
     expect(await readFile(target, 'utf8')).toBe(`${example}${section}\n`);
   });
 
-  it('refuses to write when a top-level fence remains open', async () => {
-    const original = ['```markdown', start, end, '- ```'].join('\n');
+  it.each([
+    ['at the start of the file', ['```markdown', start, end, '- ```']],
+    ['at the left edge after a list', ['- Notes', '', '~~~text', start, end]],
+    ['at the left edge after a list fence', ['- Notes', '', '  ~~~text', '  example', '~~~', start, end]],
+    ['after a thematic break', ['- - -', '', '  ~~~text', start, end]]
+  ])('refuses to write when a top-level fence remains open %s', async (_description, lines) => {
+    const original = lines.join('\n');
     await writeFile(target, original);
     await run();
     expect(await readFile(target, 'utf8')).toBe(original);

@@ -168,7 +168,7 @@ export async function batchExport(s, layout, findJson, out, { records } = {}) {
   const count = records ?? '\\d+';
   let notice;
   try {
-    notice = await waitBatchCompletion(s, new RegExp(`Batch export finished: ${count} records\\.`));
+    notice = await waitBatchCompletion(s, new RegExp(`Batch export finished: ${count} records?\\.`));
   } catch (error) {
     throw new Error(`${error instanceof Error ? error.message : String(error)}. Job details: ${await jobDetails(s, layout)}`);
   }
