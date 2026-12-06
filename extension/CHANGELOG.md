@@ -4,6 +4,7 @@
 
 ### Fixes
 
+- **The private web portal preview is sturdier.** A web page on another site can no longer open the preview's live-reload connection, and if one page fails to load the preview shows an error for that page instead of stopping.
 - **Typed work is no longer lost without warning.** The Record Editor asks before it replaces unsaved changes when you load another record or switch connection or layout. Fields are locked while a save is running, so nothing typed is overwritten.
 - **A script parameter longer than 64 KiB is refused with a message.** It used to run the script with no parameter at all. Over-long saved-query text is refused the same way.
 - **The connection wizard no longer mixes up connections.** A proxy API key typed for one connection could be saved into another, and Add Connection could open still holding the last connection's details. A test result now belongs to the details that were tested: editing the form afterwards, or a result arriving late, no longer marks different details as passed. Trusting the server's certificate during a test keeps the pass.

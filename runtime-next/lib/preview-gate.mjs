@@ -3,6 +3,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 
 const SESSION_COOKIE = 'fmweb_preview';
 const HOSTS = ['127.0.0.1:3000', 'localhost:3000'];
+const ORIGINS = HOSTS.map((host) => `http://${host}`);
 const digest = (value) => createHash('sha256').update(value).digest();
 
 function sessionCookie(header) {
@@ -15,7 +16,8 @@ function sessionCookie(header) {
 
 /**
  * The private preview's gate for EVERY request and WebSocket upgrade, before Next sees it:
- * 200 lets it through, 403 is a wrong Host, 401 is a missing or wrong session cookie.
+ * 200 lets it through, 403 is a wrong Host (or, for a WebSocket upgrade, a browser page from
+ * another site), 401 is a missing or wrong session cookie.
  *
  * The only thing let through without the cookie is the first page load carrying a launch
  * code (`GET /?launch=...`); proxy.ts then checks the code and sets the cookie. The match is
@@ -23,6 +25,10 @@ function sessionCookie(header) {
  */
 export function previewGateStatus(request, session, upgrade = false) {
   if (!HOSTS.includes(request.headers.host ?? '')) return 403;
+  // Browsers send Origin on every WebSocket handshake. A page on another site must not open the
+  // hot-reload socket, even if the browser would attach the session cookie.
+  const origin = request.headers.origin;
+  if (upgrade && origin !== undefined && !ORIGINS.includes(origin)) return 403;
   const cookie = sessionCookie(request.headers.cookie);
   if (cookie && session && timingSafeEqual(digest(cookie), digest(session))) return 200;
   const target = request.url ?? '';

@@ -18,6 +18,7 @@ PR title prefix matches the highest-tier label added:
 
 ## Unreleased
 
+- `[SECURITY]` Private web portal preview: a page on another site can no longer open the preview's live-reload connection, and one failed page no longer stops the whole preview.
 ### [BREAKING]
 
 - None.
