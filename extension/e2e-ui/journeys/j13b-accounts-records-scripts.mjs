@@ -97,9 +97,11 @@ export async function run(ctx) {
       await expandTreeRow(s, 'Sales Limited');
       await s.page.waitForTimeout(1500);
       const rows = await s.allTreeRows();
-      if (!rows.includes('Contacts') || rows.includes('Invoices'))
+      // A hovered row also carries its inline action labels (for example "Contacts Open Query Builder").
+      const layoutRow = (name) => rows.some((r) => r === name || r.startsWith(`${name} `));
+      if (!layoutRow('Contacts') || layoutRow('Invoices'))
         throw new Error(`rows: ${rows.join(' | ')}`);
-      return `layouts shown: ${rows.filter((r) => /^(Contacts|Invoices)$/.test(r)).join(', ')}`;
+      return `layouts shown: ${['Contacts', 'Invoices'].filter(layoutRow).join(', ')}`;
     }
   );
   let wv;
