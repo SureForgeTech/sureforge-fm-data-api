@@ -1,7 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { createPreviewLandingRedirect, previewGateStatus } from './preview-gate.mjs';
+import { describe, expect, it, vi } from 'vitest';
+import { createServer, request as httpRequest, ServerResponse, IncomingMessage } from 'node:http';
+import { Socket } from 'node:net';
+import { answerFailedRequest, createPreviewLandingRedirect, previewGateStatus } from './preview-gate.mjs';
 
 const session = 's'.repeat(64);
 const request = (url: string, cookie?: string, host = '127.0.0.1:3000', method = 'GET', origin?: string) =>
@@ -56,7 +58,7 @@ describe('private preview gate in front of Next', () => {
     expect(server).toContain('httpServer: gatedUpgrades');
     expect(server).not.toContain('getUpgradeHandler');
     expect(server).not.toContain('void handle(');
-    expect(server).toMatch(/handle\(request, response\)\.catch\(/);
+    expect(server).toMatch(/handle\(request, response\)\.catch\([\s\S]*?answerFailedRequest\(response\)/);
     expect(server.match(/previewGateStatus\(request, session(?:, true)?\)/g)).toHaveLength(2);
     expect(server.indexOf('previewGateStatus(request, session)')).toBeLessThan(server.indexOf('handle(request, response)'));
     expect(server.indexOf('previewGateStatus(request, session, true)')).toBeLessThan(server.indexOf("gatedUpgrades.emit('upgrade', request, socket, head)"));
@@ -98,5 +100,61 @@ describe('private preview intake landing', () => {
     expect(server.indexOf('previewGateStatus(request, session)')).toBeLessThan(server.indexOf('landingRedirect(request)'));
     expect(server.indexOf('landingRedirect(request)')).toBeLessThan(server.indexOf('handle(request, response)'));
     expect(server).toContain("response.writeHead(303, { Location: destination, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' })");
+  });
+});
+
+describe('answer for a page that failed to render', () => {
+  const fresh = () => new ServerResponse(new IncomingMessage(new Socket()));
+
+  it('replaces headers Next set but did not send with a plain 500', () => {
+    const response = fresh();
+    response.setHeader('Content-Encoding', 'gzip');
+    response.setHeader('Content-Length', '999');
+    answerFailedRequest(response);
+    expect(response.statusCode).toBe(500);
+    expect(response.getHeader('content-encoding')).toBeUndefined();
+    expect(response.getHeader('content-length')).toBeUndefined();
+    expect(response.getHeader('content-type')).toBe('text/plain; charset=utf-8');
+    expect(response.getHeader('cache-control')).toBe('no-store');
+    expect(response.writableEnded).toBe(true);
+  });
+
+  it('ends the connection instead of appending text after part of the page went out', () => {
+    const response = fresh();
+    response.writeHead(200, { 'Content-Type': 'text/html' });
+    const destroy = vi.spyOn(response, 'destroy');
+    const end = vi.spyOn(response, 'end');
+    answerFailedRequest(response);
+    expect(destroy).toHaveBeenCalledOnce();
+    expect(end).not.toHaveBeenCalled();
+    expect(response.statusCode).toBe(200);
+  });
+
+  it('leaves a finished reply alone', () => {
+    const response = fresh();
+    response.end('done');
+    const destroy = vi.spyOn(response, 'destroy');
+    const writeHead = vi.spyOn(response, 'writeHead');
+    answerFailedRequest(response);
+    expect(destroy).not.toHaveBeenCalled();
+    expect(writeHead).not.toHaveBeenCalled();
+  });
+
+  it('sends the 500 and message over a real connection', async () => {
+    const server = createServer((_req, res) => { res.setHeader('Content-Encoding', 'gzip'); answerFailedRequest(res); });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as { port: number };
+    try {
+      const reply = await new Promise<{ status?: number; encoding?: string; body: string }>((resolve, reject) => {
+        httpRequest({ host: '127.0.0.1', port, path: '/' }, (res) => {
+          let body = '';
+          res.setEncoding('utf8').on('data', (chunk) => { body += chunk; }).on('end', () =>
+            resolve({ status: res.statusCode, encoding: res.headers['content-encoding'], body }));
+        }).on('error', reject).end();
+      });
+      expect(reply).toEqual({ status: 500, encoding: undefined, body: 'This page failed to load. Reload it, or start the preview again from VS Code.' });
+    } finally {
+      server.close();
+    }
   });
 });

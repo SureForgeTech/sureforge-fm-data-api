@@ -48,3 +48,17 @@ export function createPreviewLandingRedirect(session, intakeId) {
     return destination;
   };
 }
+
+/** Answer a request whose page failed to render, whatever state its response is in. */
+export function answerFailedRequest(response) {
+  if (response.writableEnded) return;
+  // Part of the page already went out: end the connection rather than append text to it.
+  if (response.headersSent) {
+    response.destroy();
+    return;
+  }
+  // Drop any headers Next set but did not send (compression, length) before the plain reply.
+  for (const name of response.getHeaderNames()) response.removeHeader(name);
+  response.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+  response.end('This page failed to load. Reload it, or start the preview again from VS Code.');
+}

@@ -6,7 +6,7 @@
 import { EventEmitter } from 'node:events';
 import { createServer } from 'node:http';
 import next from 'next';
-import { createPreviewLandingRedirect, previewGateStatus } from './lib/preview-gate.mjs';
+import { answerFailedRequest, createPreviewLandingRedirect, previewGateStatus } from './lib/preview-gate.mjs';
 
 const hostname = '127.0.0.1';
 const port = 3000;
@@ -41,16 +41,7 @@ const server = createServer((request, response) => {
   handle(request, response).catch((error) => {
     // Without this, one failed page render would stop the whole preview.
     console.error('Preview request failed:', error);
-    if (response.writableEnded) return;
-    // Part of the page already went out: end the connection rather than append text to it.
-    if (response.headersSent) {
-      response.destroy();
-      return;
-    }
-    // Drop any headers Next set but did not send (compression, length) before the plain reply.
-    for (const name of response.getHeaderNames()) response.removeHeader(name);
-    response.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
-    response.end('This page failed to load. Reload it, or run FileMaker: Start FM Web Preview Server again.');
+    answerFailedRequest(response);
   });
 });
 server.on('upgrade', (request, socket, head) => {
