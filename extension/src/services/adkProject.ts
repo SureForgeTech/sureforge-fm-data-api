@@ -5,6 +5,8 @@ import { join } from 'path';
 export const ADK_PROJECT_FILE = 'adk.json';
 export const ADK_MAX_BYTES = 256 * 1024;
 const CONTROL = /[\p{Cc}\u2028\u2029]/u;
+// Keep joiners used in writing systems and emoji, and reject blank Hangul fillers.
+const INVISIBLE_NAME_CHARACTER = /(?![\u200c\u200d])[\p{Cf}\u115f\u1160\u3164\uffa0]/u;
 const HOST_CHARACTERS_ISSUE = 'A server name in adk.json contains characters that are not allowed.';
 const NAME_ISSUE = 'A FileMaker file name in adk.json must contain 1 to 255 characters with no control or invisible format characters.';
 const TARGET_ISSUE = 'Use an fmnet address or a local .fmp12 path for each FileMaker file.';
@@ -22,7 +24,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 function isName(value: string): boolean {
-  return value.length > 0 && value.length <= 255 && !CONTROL.test(value) && !/\p{Cf}/u.test(value);
+  return value.length > 0 && value.length <= 255 && !CONTROL.test(value) && !INVISIBLE_NAME_CHARACTER.test(value);
 }
 
 function canonicalHost(writtenHost: string): string | undefined {

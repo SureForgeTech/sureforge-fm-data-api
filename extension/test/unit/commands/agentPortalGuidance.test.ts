@@ -116,10 +116,30 @@ describe('FileMaker: Add Web Portal Guidance for AI Agents', () => {
   });
 
   it.each([
-    ['a plain fence', ['```markdown', start, end, '- ```'].join('\n')],
-    ['a list fence', ['- ```bash', '  echo example'].join('\n')],
-    ['a quote fence after a guidance section', [section, '', '> ```markdown', '> Example'].join('\n')]
-  ])('refuses to write when the file ends inside %s', async (_description, original) => {
+    ['quote followed by a blank line', '> ```\n> code\n\nplain text'],
+    ['quote followed by unquoted text', '> ```\n> code\nplain text'],
+    ['list item followed by a blank line', '- ```\n  code\n\ntext'],
+    ['list item followed by another item', '- ```\n  code\n- text'],
+    ['valid ordered list item', '2024. ```\n      code\n\ntext'],
+    ['list item at end of file', '- ```bash\n  echo example'],
+    ['quote at end of file', '> ```markdown\n> Example'],
+    ['an overlong ordered list marker', '1234567890. ````'],
+    ['an indented code block in a list item', '-     ````']
+  ])('writes guidance after %s', async (_description, example) => {
+    await writeFile(target, example);
+    await run();
+    expect(await readFile(target, 'utf8')).toBe(`${example}\n\n${section}\n`);
+  });
+
+  it('updates guidance in place following an implicitly closed quote fence', async () => {
+    const example = '> ```markdown\n> Example\n\n';
+    await writeFile(target, `${example}${start}\nPrevious guidance\n${end}\n`);
+    await run();
+    expect(await readFile(target, 'utf8')).toBe(`${example}${section}\n`);
+  });
+
+  it('refuses to write when a top-level fence remains open', async () => {
+    const original = ['```markdown', start, end, '- ```'].join('\n');
     await writeFile(target, original);
     await run();
     expect(await readFile(target, 'utf8')).toBe(original);

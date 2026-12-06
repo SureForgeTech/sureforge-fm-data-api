@@ -352,20 +352,51 @@ describe('extension lazy FM runtime loading', () => {
     disposeSubscriptions(context);
   });
 
-  it.each([
-    ['openWelcomeWalkthrough', 'getting-started walkthrough'],
-    ['openUserGuide', 'user guide'],
-    ['openWebPortalPath', 'web portal guide']
-  ])('%s logs a host command failure without rejecting', async (name, surface) => {
+  it('logs a walkthrough command failure without rejecting', async () => {
     const { Logger } = await import('../../src/services/logger');
     const warn = vi.spyOn(Logger.prototype, 'warn');
     const { activate } = await import('../../src/extension');
     const context = createActivationContext();
     await activate(context);
     vi.mocked(vscode.commands.executeCommand).mockRejectedValueOnce(new Error('host unavailable'));
-    await expect(registeredCommand(`filemakerDataApiTools.${name}`)()).resolves.toBeUndefined();
-    expect(warn).toHaveBeenCalledWith(`Failed to open ${surface}.`, expect.anything());
+    await expect(registeredCommand('filemakerDataApiTools.openWelcomeWalkthrough')()).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalledWith('Failed to open getting-started walkthrough.', expect.anything());
     disposeSubscriptions(context);
+  });
+
+  describe.each([
+    ['openUserGuide', 'USER_GUIDE.md', 'User Guide'],
+    ['openWebPortalPath', 'WEB_PORTAL_PATH.md', 'Web Portal Guide']
+  ])('%s when Markdown preview fails', (command, filename, title) => {
+    async function activateWithFailedPreview() {
+      const { activate } = await import('../../src/extension');
+      const context = createActivationContext();
+      vi.mocked(vscode.commands.executeCommand).mockImplementation(async (id) => {
+        if (id === 'markdown.showPreview') throw new Error('Preview unavailable');
+        return undefined;
+      });
+      await activate(context);
+      return context;
+    }
+
+    it('opens the guide as a text document', async () => {
+      const context = await activateWithFailedPreview();
+      const document = {} as vscode.TextDocument;
+      vi.mocked(vscode.workspace.openTextDocument).mockResolvedValueOnce(document);
+      await registeredCommand(`filemakerDataApiTools.${command}`)();
+      expect(vscode.workspace.openTextDocument).toHaveBeenCalledWith(expect.objectContaining({ fsPath: `docs/${filename}` }));
+      expect(vscode.window.showTextDocument).toHaveBeenCalledExactlyOnceWith(document);
+      expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
+      disposeSubscriptions(context);
+    });
+
+    it('names the guide if it also fails to open as text', async () => {
+      const context = await activateWithFailedPreview();
+      vi.mocked(vscode.workspace.openTextDocument).mockRejectedValueOnce(new Error('Guide unavailable'));
+      await expect(registeredCommand(`filemakerDataApiTools.${command}`)()).resolves.toBeUndefined();
+      expect(vscode.window.showErrorMessage).toHaveBeenCalledExactlyOnceWith(`Could not open the ${title}. Reload VS Code and try again.`);
+      disposeSubscriptions(context);
+    });
   });
 
   it.each([true, false])('only marks the first-run walkthrough shown after it opens (host succeeds=%s)', async (succeeds) => {

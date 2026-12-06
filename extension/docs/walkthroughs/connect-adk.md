@@ -4,4 +4,4 @@ Open the folder containing `adk.json` in VS Code. Run **FileMaker: Connect to th
 
 Run **FileMaker: Add Web Portal Guidance for AI Agents** to add the portal steps to the project's `AGENTS.md`.
 
-These steps follow Claris's Developer Preview docs and have yet to be tested with the kit installed. See the [ADK section of the Web Portal Guide](../WEB_PORTAL_PATH.md#working-with-clariss-agentic-development-kit).
+These steps follow Claris's Developer Preview docs and have yet to be tested with the kit installed. [Open the Web Portal Guide](command:filemakerDataApiTools.openWebPortalPath) and look for the Claris ADK section.

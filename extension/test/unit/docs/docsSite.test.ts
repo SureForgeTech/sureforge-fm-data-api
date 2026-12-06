@@ -66,6 +66,12 @@ describe('documentation website from the real repository', () => {
     expect(existsSync(path.join(output, '.nojekyll'))).toBe(true);
   }, 20_000);
 
+  it.each(['portal-path', 'connect-adk'])('links from the published %s walkthrough to the web portal guide', (step) => {
+    const walkthrough = document(html(`guide/walkthroughs/${step}/index.html`));
+    expect(walkthrough.querySelectorAll('main a[href="../../web-portal/index.html"]')[0]?.textContent)
+      .toBe('Open the Web Portal Guide');
+  });
+
   it('shows every released version in order, with jump links, and hides Unreleased', () => {
     const versions = [...readFileSync(path.join(root, 'extension/CHANGELOG.md'), 'utf8').matchAll(/^## (\d+\.\d+\.\d+)$/gm)].map((m) => m[1]);
     const page = document(html('changelog/index.html'));
@@ -141,6 +147,7 @@ it.each([
   ['missing page', '[broken](./absent.md)', /broken internal link.*absent\.md/i],
   ['missing anchor', '[broken](#absent)', /broken internal link.*#absent/i],
   ['external link outside the allowlist', '[outside](https://example.com/guide)', /unsupported external link.*example\.com/i],
+  ['unhandled VS Code command', '[outside](command:filemakerDataApiTools.openUserGuide)', /unsupported external link/i],
   ['repository lookalike', '[outside](https://github.com/SureForgeTech/sureforge-fm-data-api.evil/guide)', /unsupported external link/i],
   ['previous repository name lookalike', '[outside](https://github.com/SureForgeTech/filemaker-data-api-for-vs-code.evil/guide)', /unsupported external link/i],
   ['missing image', '![broken](./absent.png)', /missing image.*absent\.png/i]

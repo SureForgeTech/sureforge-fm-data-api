@@ -22,7 +22,7 @@ export class ConnectionWizardPanel {
   private static currentPanel: ConnectionWizardPanel | undefined;
 
   private editingProfile: ConnectionProfile | undefined;
-  private replacing = false;
+  private replacing: 'checkingDraft' | 'prompting' | undefined;
   private draftCheckId = 0;
   private finishDraftCheck?: (edited?: boolean) => void;
   private targetVersion = 0;
@@ -137,10 +137,12 @@ export class ConnectionWizardPanel {
     current.dispatch(async () => {
       if (ConnectionWizardPanel.currentPanel !== current) return;
       if (current.replacing) {
-        void vscode.window.showInformationMessage('Finish the current connection wizard request, then try again.');
+        if (current.replacing === 'prompting') {
+          void vscode.window.showInformationMessage('Finish the current connection wizard request, then try again.');
+        }
         return;
       }
-      current.replacing = true;
+      current.replacing = 'checkingDraft';
       const targetVersion = current.targetVersion;
       const isCurrent = () => ConnectionWizardPanel.currentPanel === current && current.targetVersion === targetVersion;
       try {
@@ -155,6 +157,7 @@ export class ConnectionWizardPanel {
         const carryAfterSave = pending && !edited && !current.editingProfile && !editingProfile;
         if (edited || (pending && !carryAfterSave)) {
           const replace = edited ? 'Replace the connection details you were typing?' : 'Replace this connection form?';
+          current.replacing = 'prompting';
           const answer = await vscode.window.showWarningMessage(
             replace + (pending ? ' The new form will not continue to the portal builder after you save.' : ''),
             { modal: true },
@@ -167,7 +170,7 @@ export class ConnectionWizardPanel {
         current.panel.dispose();
         openPanel(carryAfterSave ? { ...options, afterSave: options.afterSave ?? pending } : options);
       } finally {
-        current.replacing = false;
+        current.replacing = undefined;
       }
     }, 'replaceWizard');
   }

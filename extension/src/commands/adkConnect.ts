@@ -11,6 +11,11 @@ const HAS_ADK_PROJECT = 'filemaker.hasAdkProject';
 const ADD_CONNECTION = 'filemakerDataApiTools.addConnectionProfile';
 const ADD_LABEL = 'Add Connection Profile';
 
+function escapePickerIcons(text: string): string {
+  // Match VS Code's icon name and optional modifier, including an existing escape.
+  return text.replace(/\\?\$\([a-z0-9-]+(?:~[a-z]+)?\)/gi, (icon) => icon.startsWith('\\') ? icon : `\\${icon}`);
+}
+
 export function watchAdkProjects(logger: FailureLogger): vscode.Disposable {
   let revision = 0;
   let watchers: vscode.Disposable[] = [];
@@ -55,11 +60,11 @@ export function registerAdkConnect(
       project: await readAdkProject(folder.uri.fsPath)
     })));
     const entries = projects.flatMap(({ folder, project }) => (project?.files ?? []).map((file) => ({
-      label: file.key.replaceAll('$(', '\\$('),
-      description: folder.name,
-      detail: file.kind === 'hosted'
+      label: escapePickerIcons(file.key),
+      description: escapePickerIcons(folder.name),
+      detail: escapePickerIcons(file.kind === 'hosted'
         ? file.host + (file.writtenHost ? ` (written as ${file.writtenHost} in adk.json)` : '')
-        : 'Local FileMaker file',
+        : 'Local FileMaker file'),
       file
     })));
     if (entries.length === 0) {

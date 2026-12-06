@@ -950,6 +950,19 @@ function registerWalkthroughCommands(
   context: vscode.ExtensionContext,
   logger: { warn: (message: string, meta?: unknown) => void }
 ): void {
+  const openGuide = (filename: string, title: string) => async () => {
+    const uri = vscode.Uri.joinPath(context.extensionUri, 'docs', filename);
+    try {
+      await vscode.commands.executeCommand('markdown.showPreview', uri);
+    } catch {
+      try {
+        await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri));
+      } catch (error) {
+        logger.warn(`Failed to open the ${title}.`, { error });
+        void vscode.window.showErrorMessage(`Could not open the ${title}. Reload VS Code and try again.`);
+      }
+    }
+  };
   context.subscriptions.push(
     vscode.commands.registerCommand('filemakerDataApiTools.openWelcomeWalkthrough', async () => {
       try {
@@ -962,22 +975,8 @@ function registerWalkthroughCommands(
         logger.warn('Failed to open getting-started walkthrough.', { error });
       }
     }),
-    vscode.commands.registerCommand('filemakerDataApiTools.openUserGuide', async () => {
-      try {
-        const uri = vscode.Uri.joinPath(context.extensionUri, 'docs', 'USER_GUIDE.md');
-        await vscode.commands.executeCommand('markdown.showPreview', uri);
-      } catch (error) {
-        logger.warn('Failed to open user guide.', { error });
-      }
-    }),
-    vscode.commands.registerCommand('filemakerDataApiTools.openWebPortalPath', async () => {
-      try {
-        const uri = vscode.Uri.joinPath(context.extensionUri, 'docs', 'WEB_PORTAL_PATH.md');
-        await vscode.commands.executeCommand('markdown.showPreview', uri);
-      } catch (error) {
-        logger.warn('Failed to open web portal guide.', { error });
-      }
-    }),
+    vscode.commands.registerCommand('filemakerDataApiTools.openUserGuide', openGuide('USER_GUIDE.md', 'User Guide')),
+    vscode.commands.registerCommand('filemakerDataApiTools.openWebPortalPath', openGuide('WEB_PORTAL_PATH.md', 'Web Portal Guide')),
     registerShowDiagnosticsCommand(context),
     registerAboutCommand(context)
   );

@@ -49,6 +49,12 @@ describe('extension manifest UX contract', () => {
     expect(adk?.description).toContain('Developer Preview docs');
   });
 
+  it.each(['portal-path', 'connect-adk'])('opens the portal guide from %s walkthrough media', (stepId) => {
+    const media = walkthroughs[0]!.steps.find((step) => step.id === stepId)?.media?.markdown;
+    expect(media).toBeDefined();
+    expect(readFileSync(join(extensionRoot, media!), 'utf8')).toContain(`(command:${id('openWebPortalPath')})`);
+  });
+
   it('offers diagnosis and its copy command even before any profile exists', () => {
     for (const name of ['diagnoseConnection', 'copyConnectionDiagnosis']) {
       expect(commandIds.has(id(name))).toBe(true);

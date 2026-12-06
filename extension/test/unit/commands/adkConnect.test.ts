@@ -6,6 +6,7 @@ import * as vscode from 'vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ADK_CONNECT_COMMAND, registerAdkConnect, watchAdkProjects } from '../../../src/commands/adkConnect';
+import * as adkProject from '../../../src/services/adkProject';
 import type { ConnectionProfile } from '../../../src/types/fm';
 
 const workspace = vscode.workspace as { workspaceFolders: readonly vscode.WorkspaceFolder[]; isTrusted: boolean };
@@ -65,20 +66,40 @@ describe('FileMaker: Connect to the FileMaker File in This ADK Project', () => {
     });
   });
 
-  it('escapes codicons in project file labels while using the selected file details as written', async () => {
+  it('escapes only complete codicons in file labels and folder names while preserving connection values', async () => {
+    workspace.workspaceFolders = [{ ...workspace.workspaceFolders[0]!, name: 'Kit $(folder) \\$(lock) a$(b' }];
     await files({
-      First: { target: 'fmnet://one.example.test/First' },
-      ' $(warning) $(lock) ': { target: 'fmnet://two.example.test/%24(lock)', username: ' reader ' }
+      'a$(b': { target: 'fmnet://one.example.test/First' },
+      ' $(warning) $(sync~spin) $(with space) ': { target: 'fmnet://two.example.test/%20%24(lock)%20', username: ' reader ' }
     });
     vi.mocked(vscode.window.showQuickPick).mockImplementationOnce((async (items: unknown[]) => items[1]) as never);
     await run();
     expect(vscode.window.showQuickPick).toHaveBeenCalledWith([
-      expect.objectContaining({ label: 'First' }),
-      expect.objectContaining({ label: ' \\$(warning) \\$(lock) ' })
+      expect.objectContaining({ label: 'a$(b', description: 'Kit \\$(folder) \\$(lock) a$(b' }),
+      expect.objectContaining({ label: ' \\$(warning) \\$(sync~spin) $(with space) ' })
     ], expect.anything());
     expect(openWizard).toHaveBeenCalledExactlyOnceWith({
-      serverUrl: 'https://two.example.test', database: '$(lock)', username: ' reader '
+      serverUrl: 'https://two.example.test', database: ' $(lock) ', username: ' reader '
     });
+  });
+
+  it('escapes codicons in picker details', async () => {
+    const readProject = vi.spyOn(adkProject, 'readAdkProject').mockResolvedValueOnce({
+      files: [
+        { key: 'First', kind: 'hosted', database: 'First', host: 'one.example.test', writtenHost: '$(warning)' },
+        { key: 'Second', kind: 'local', database: 'Second' }
+      ],
+      issues: []
+    });
+    try {
+      await run();
+      expect(vscode.window.showQuickPick).toHaveBeenCalledWith([
+        expect.objectContaining({ detail: 'one.example.test (written as \\$(warning) in adk.json)' }),
+        expect.objectContaining({ detail: 'Local FileMaker file' })
+      ], expect.anything());
+    } finally {
+      readProject.mockRestore();
+    }
   });
 
   it('shows canonical hosts in the picker and prefills the selected canonical server', async () => {

@@ -233,6 +233,25 @@ describe('connection wizard in Restricted Mode', () => {
 
     const profile: ConnectionProfile = { ...prefill, id: 'p1', name: 'Saved profile', authMode: 'direct' };
 
+    it('ignores a duplicate request while the first request checks for unsaved edits', async () => {
+      const wizard = open(true);
+      wizard.show(prefill);
+      await vi.waitFor(() => expect(wizard.posted).toContainEqual({ type: 'checkDraft', requestId: 1 }));
+      wizard.show({ ...prefill, database: 'Other' });
+      await flush();
+      expect(vscode.window.showInformationMessage).not.toHaveBeenCalled();
+      expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
+      expect(wizard.posted.filter(({ type }) => type === 'checkDraft')).toHaveLength(1);
+
+      wizard.send({ type: 'draftState', requestId: 1, edited: false });
+      await vi.waitFor(() => expect(wizard.panels).toHaveLength(2));
+      const replacement = wizard.panels[1]!;
+      replacement.send({ type: 'ready' });
+      await vi.waitFor(() => expect(replacement.posted).toContainEqual(expect.objectContaining({
+        type: 'loadTemplate', payload: expect.objectContaining({ template: prefill })
+      })));
+    });
+
     it('tells the user to finish an open replacement request before retrying', async () => {
       const wizard = open(true);
       let dismiss!: () => void;

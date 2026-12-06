@@ -47,14 +47,28 @@ describe('adk.json', () => {
     expect(parse(project({ A: { target } }))).toEqual([{ key: 'A', kind: 'hosted', host: 'host', database }]);
   });
 
-  it.each(['\u202e', '\u2066', '\u200b', '\u200f', '\uFEFF', '\u{E0001}'])(
-    'rejects invisible format character case %# in keys, database names and usernames',
-    (format) => {
+  it.each([' می\u200Cخواهم ', ' 👨\u200D👩\u200D👧\u200D👦 '])('preserves names with joiners and spaces: %s', (name) => {
+    expect(parse(project({
+      [name]: { target: `fmnet://host/${encodeURIComponent(name)}`, username: name },
+      Local: { target: `/somewhere/${name}.fmp12` }
+    }))).toEqual([
+      { key: name, kind: 'hosted', host: 'host', database: name, username: name },
+      { key: 'Local', kind: 'local', database: name }
+    ]);
+  });
+
+  it.each([
+    '\u202a', '\u202b', '\u202c', '\u202d', '\u202e', '\u2066', '\u2067', '\u2068', '\u2069',
+    '\u200e', '\u200f', '\u061c', '\u200b', '\u2060', '\u2061', '\u2062', '\u2063', '\u2064',
+    '\uFEFF', '\u{E0001}', '\u0000', '\u0085', '\u2028', '\u2029', '\u115f', '\u1160', '\u3164', '\uffa0'
+  ])(
+    'rejects hidden or control character case %# in keys, database names and usernames',
+    (character) => {
       expect(parse(project({
-        [`File${format}`]: { target: 'ok.fmp12' },
-        Hosted: { target: `fmnet://host/DB${encodeURIComponent(format)}.fmp12` },
-        Local: { target: `DB${format}.fmp12` },
-        User: { target: 'ok.fmp12', username: `reader${format}` },
+        [`File${character}`]: { target: 'ok.fmp12' },
+        Hosted: { target: `fmnet://host/DB${encodeURIComponent(character)}.fmp12` },
+        Local: { target: `DB${character}.fmp12` },
+        User: { target: 'ok.fmp12', username: `reader${character}` },
         Good: { target: 'ok.fmp12' }
       }))).toEqual([{ key: 'Good', kind: 'local', database: 'ok' }]);
     }
