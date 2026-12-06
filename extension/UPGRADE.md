@@ -34,9 +34,10 @@ When you generate again (**Prepare for publishing**, **Export app scaffold**, **
 
 ### Roll back to 1.11.0
 
-1. Download the 1.11.0 `.vsix` from [GitHub releases](https://github.com/SureForgeTech/sureforge-fm-data-api/releases) and run **Extensions: Install from VSIX...** in VS Code, or use **Install Specific Version...** in the Extensions view and pick 1.11.0.
-2. Restore the `.fmweb` backup made before upgrading. Forms saved with 1.12.0 need that older copy; later form edits will need to be made again.
-3. Copy any files you edited or added in `.fmweb/generated/runtime-next`, along with `.env.local` and `package-lock.json`, somewhere safe. Then delete that folder and generate the app again with 1.11.0, and copy back only the files you still need. Your connections, saved queries and settings carry over.
+1. Copy any files you edited or added in `.fmweb/generated/runtime-next`, along with `.env.local` and `package-lock.json`, somewhere safe.
+2. Download the 1.11.0 `.vsix` from [GitHub releases](https://github.com/SureForgeTech/sureforge-fm-data-api/releases) and run **Extensions: Install from VSIX...** in VS Code, or use **Install Specific Version...** in the Extensions view and pick 1.11.0.
+3. Restore the `.fmweb` backup made before upgrading. Forms saved with 1.12.0 need that older copy; later form edits will need to be made again.
+4. Delete `.fmweb/generated/runtime-next` and generate the app again with 1.11.0, then copy back only the files you still need. Your connections, saved queries and settings carry over.
 
 A published portal keeps running on its host. Rolling back the extension does not change it; redeploy the older app if you also need to roll back the portal. That brings back the 1,000-submission limit and the other problems fixed in 1.12.0.
 
