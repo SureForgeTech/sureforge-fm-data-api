@@ -2,29 +2,44 @@
 
 What to do, and what will look different, when you move from one version to the next. Each section lists only changes you can notice. For everything else, see the [Changelog](./CHANGELOG.md).
 
-## Upgrading a published portal (Unreleased)
+## Upgrading from 1.11.0 to 1.12.0
 
-Regenerate your portal with **Prepare for publishing** and redeploy it to get runtime template version 25. Regeneration keeps your lockfile. Run the data export step before publishing or publishing will stop and ask you to export.
-
-- Use an HTTPS Data API address. A published portal accepts plain `http://` only if the address is on the same computer or you set `FMWEB_ALLOW_INSECURE_DATA_API=1`.
-- Each form accepts up to 60 submissions per minute by default. Set `FMWEB_INTAKE_MAX_PER_MINUTE` to change the limit. Submit the form within 10 minutes of uploading a file.
-- Published portals have a neutral home page and no sample forms. Staff pages send `X-Frame-Options: DENY`, so open them directly instead of embedding them in another page.
-
-## Upgrading from 1.11.0 to 1.11.1
-
-Your connections, saved queries, settings and forms carry over. No command or setting was added, removed or renamed.
+Your connections, saved queries, settings and existing forms carry over. Three commands were added: **FileMaker: Open the Web Portal Guide**, **FileMaker: Connect to the FileMaker File in This ADK Project** and **FileMaker: Add Web Portal Guidance for AI Agents**. No command was removed or renamed. No setting was added, removed or renamed, and setting defaults are unchanged.
 
 ### What you will notice
 
-- **A busy published form keeps taking submissions.** In 1.11.0, a published form turned away every new submission once it had taken 1,000 since the app last started, until someone restarted the app. It now keeps working. It still recognises a recent resent submission, so a resend does not create a second record.
+- **Forms keep FileMaker control styles.** Radio buttons, checkbox sets and calendar fields become the same kinds of controls on the web form. In the form editor, **Choice style** switches a choice field between a drop-down, radio buttons and checkboxes. Checkbox answers are saved one per line, as FileMaker stores them. Value-list dividers are left out, and an optional radio question has a **No answer** choice.
+- **Collect related rows.** Include a portal from the FileMaker layout, choose its fields and set the minimum and maximum rows. Visitors can add rows such as phone numbers or email addresses, saved together with the parent record. Staff can view these rows but cannot edit them yet.
+- **Date pickers and concealed fields.** Date fields, including a FileMaker drop-down calendar, use the browser's date picker. A field set to conceal what is typed becomes a masked input. An existing value that is not a plain date stays visible as text.
+- **Staff can edit dated records.** Staff can change or clear a date without losing it during another edit. Staff pages, public record pages and the staff CSV export show dates in year-month-day order. Existing date filter rules written as MM/DD/YYYY still match the same records.
+- **A busy published form keeps taking submissions.** In 1.11.0, a form stopped after 1,000 submissions since the app last started. It now forgets the oldest saved submission and keeps working. While a submission is still remembered, resending it with the same answers does not create a second record; a submission whose save result was unclear is not forgotten while the app runs. This protection is kept in memory: once a submission has been forgotten, or after the app restarts, resending it can create a second record, so check FileMaker before resubmitting after an unclear result or a restart. If all 1,000 remembered submissions are still being saved or have unclear results, the form turns new submissions away until some of those saves finish or the app restarts.
+- **Published portals use HTTPS for FileMaker.** A plain HTTP Data API address on another computer shows “temporarily unavailable.” Use HTTPS, or set `FMWEB_ALLOW_INSECURE_DATA_API=1` on a private network. An address on the same computer is allowed.
+- **Submission and upload limits.** Each form accepts up to 60 new submissions per minute by default; set `FMWEB_INTAKE_MAX_PER_MINUTE` on the host to change it. Uploads have the same per-minute limit, wait up to 10 minutes for submission and must be uploaded again after expiry or use. With 50 files waiting, new uploads are refused until some are submitted or expire. Risky file types need an explicit entry in the form's accepted-file list.
+- **Published pages and replies.** The home page is neutral and sample forms and developer pages are unavailable. Pages cannot be embedded in another page. Record lists can take up to 30 seconds to show changes made directly in FileMaker; portal changes show at once. Search stays visible when nothing matches. A refused submission keeps the answers available to edit. Confirmation emails limit repeated mail to one address and keep visitor text out of the subject. Without a mail server, published forms no longer show email text to visitors.
+- **Clearer setup and safer edits.** Build a Portal's Create and Edit open the form editor. The Record Editor asks before discarding unsaved work, and the connection wizard refuses an older form's save if the connection has changed. Messages offer the next step. Connect, Disconnect and Diagnose Connection are also on a connection's right-click menu.
 
 ### Portal files the extension generated earlier
 
-The generated app moves to template version 24. The fix is in `lib/intake-submission.ts` and `app/api/intake/[id]/route.ts`. When you generate again (**Prepare for publishing**, **Export app scaffold** or **Export app**), the extension lists every app file that differs from the new version, these two included, and asks to delete them before it writes the new copies. If you cancel, nothing is generated. If you edited any listed file, copy your edits somewhere safe before you confirm, then copy them back into the new files.
+The app in `.fmweb/generated/runtime-next` moves to **template version 27**. New or updated files include `lib/intake-submission.ts`, `app/api/intake/[id]/route.ts`, the form at `app/intake/[id]/intake-form.tsx`, `lib/filemaker-deploy.ts`, `lib/filemaker-staff-adapter.ts`, `lib/portal-source.ts` and `lib/protective-headers.mjs`, along with the upload, record and staff pages and handlers.
+
+When you generate again (**Prepare for publishing**, **Export app scaffold**, **Export app** or **FileMaker: Generate FM Web Next.js App**), the extension lists every app file that differs from the new version and asks to delete it before writing the new copy. If you cancel, nothing is generated and Prepare for publishing stops. If you edited a listed file, copy your edits somewhere safe before confirming, then copy them back into the new files. A listed folder is deleted with everything in it, including files the list does not name, so copy the whole folder if you added files to it. Regeneration keeps lockfiles and environment files. Complete the portal data export when asked; Prepare for publishing stops if you skip it. Forms deleted from the project are removed from the export.
 
 ### Anything you need to do
 
-If you published a form with 1.11.0, choose **Prepare for publishing** in **FileMaker: Build a Portal** again, then put the new app on your web host the same way as before. The published app also needs Node.js 20.9 or later (earlier guides said 20).
+- **For an existing published portal, regenerate and redeploy.** Choose **Prepare for publishing** in **FileMaker: Build a Portal**, complete the export and put the new app on your host the same way as before. Updating the extension alone does not update a published portal.
+- **Use Node.js 20.9 or later on the host.** Earlier guides said 20.
+- **For related rows, allow Create on each related table as well as the parent table.** Check the portal account's privileges before publishing. See [Related rows on a form](./docs/FM_WEB.md#related-rows-on-a-form).
+- **Back up your forms before saving them with 1.12.0.** Copy the project's `.fmweb` folder. The newer form format cannot be opened by 1.11.0; keep the backup if you might roll back.
+- **Try your form with test data.** The template-27 runs on 2026-12-06 used one real FileMaker Server from the maintainer's computer, not a public web host. [Results and limits](./docs/COMPATIBILITY.md#real-server-run-on-2026-12-06)
+
+### Roll back to 1.11.0
+
+1. Copy any files you edited or added in `.fmweb/generated/runtime-next`, along with `.env.local` and `package-lock.json`, somewhere safe.
+2. Download the 1.11.0 `.vsix` from [GitHub releases](https://github.com/SureForgeTech/sureforge-fm-data-api/releases) and run **Extensions: Install from VSIX...** in VS Code, or use **Install Specific Version...** in the Extensions view and pick 1.11.0.
+3. Restore the `.fmweb` backup made before upgrading. Forms saved with 1.12.0 need that older copy; later form edits will need to be made again.
+4. Delete `.fmweb/generated/runtime-next` and generate the app again with 1.11.0, then copy back only the files you still need. Your connections, saved queries and settings carry over.
+
+A published portal keeps running on its host. Rolling back the extension does not change it; redeploy the older app if you also need to roll back the portal. That brings back the 1,000-submission limit and the other problems fixed in 1.12.0.
 
 ## Upgrading from 1.10.1 to 1.11.0
 

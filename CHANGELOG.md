@@ -24,16 +24,39 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
+- None.
+
+### [FIX]
+
+- None.
+
+### [INTERNAL]
+
+- None.
+
+### [SECURITY]
+
+- None.
+
+## 1.12.0 (2026-12-06)
+
+### [BREAKING]
+
+- None.
+
+### [FEATURE]
+
 - [FEATURE] Portal forms can collect related records: a contact's phone numbers, email addresses or addresses are saved into the FileMaker portal rows together with the contact, with each row checked on the server. Staff can see the rows.
-- [FIX] Web forms hide what is typed into a FileMaker field set to conceal its contents, and an optional radio question can be cleared with a "No answer" choice.
-- [FIX] Date fields on web forms, including FileMaker calendar fields, now open the browser's date picker instead of a plain text box.
-- [FIX] Staff can edit records that have a date: the staff screen read FileMaker dates in month/day/year order, so saving was refused and the date box showed blank (clearing it then erased the date). Published record pages and the staff export now show dates as YYYY-MM-DD; existing list or detail filter rules on a date field written as MM/DD/YYYY keep matching.
 - [FEATURE] Portal forms keep FileMaker's control styles: radio buttons, checkbox sets with several answers (saved the way FileMaker stores them) and date pickers, instead of turning every choice into a drop-down.
 - [FEATURE] Open the Web Portal Guide from the extension, including from the new first walkthrough step and the Build a Portal picker. An ADK project gets a walkthrough step for connecting and adding guidance for coding agents.
 - [FEATURE] Start a FileMaker connection from a hosted ADK project, add web portal guidance to AGENTS.md, and follow the new guide from planning through publishing.
 
 ### [FIX]
 
+- [FIX] Web forms hide what is typed into a FileMaker field set to conceal its contents, and an optional radio question can be cleared with a "No answer" choice.
+- [FIX] Date fields on web forms, including FileMaker calendar fields, now open the browser's date picker instead of a plain text box.
+- [FIX] Staff can edit records that have a date: the staff screen read FileMaker dates in month/day/year order, so saving was refused and the date box showed blank (clearing it then erased the date). Published record pages and the staff export now show dates as YYYY-MM-DD; existing list or detail filter rules on a date field written as MM/DD/YYYY keep matching.
+- [FIX] A published web form no longer turns away new submissions after taking 1,000 since its last restart; it forgets the oldest saved one instead, and never forgets a submission whose result was unclear. Prepare for publishing stops when the regenerate step is cancelled. Docs now say the published app needs Node.js 20.9 or later.
 - [FIX] Portal forms no longer offer a value list's "-" divider as a choice, and a photo or file that was already used must be uploaded again instead of the contact being saved without it.
 - [FIX] Batch update refuses a CSV with a stray quote and names the line; large jobs keep 500 log lines; the offline layout copy deletes old files; the stale-cache warning shows only in offline mode; messages offer the next step; offline refresh and type generation can be cancelled; the connection form adds https:// to bare addresses.
 - [FIX] Build a Portal's Create and Edit open the form editor. The web portal guide covers server setup, a least-privilege account, certificates, hosting, limits, upkeep and published-portal troubleshooting; DEPLOY.md lists record pages. Real-server runs on 2026-12-05 and 2026-12-06 are recorded, and a real-server test report form invites others to help.
@@ -48,40 +71,18 @@ PR title prefix matches the highest-tier label added:
 - [FIX] Batch update confirmation and finished notices use the singular for one record or row; the desktop journeys follow the current batch, snapshot and trust messages.
 - [FIX] After a session expires, concurrent requests share one new sign-in instead of signing in twice. The AGENTS.md guidance writer reads Markdown with a CommonMark parser (markdown-it, now bundled, with its licence notices).
 - [FIX] A workspace trust notice can stay open while you run the command again.
-- **For portals already published, regenerate and redeploy to get template 25.** A plain HTTP Data API address on another computer makes the portal show “temporarily unavailable.” Use HTTPS or set `FMWEB_ALLOW_INSECURE_DATA_API=1` on a private network. Each form accepts up to 60 new submissions per minute by default. Set `FMWEB_INTAKE_MAX_PER_MINUTE` to change the limit. Uploads ending in `.svg`, `.html`, or `.htm` are refused unless the form's accepted-file list names the extension. An upload waits up to 10 minutes for submission. When 50 files are waiting, the next upload drops the oldest. Published portals leave out the sample forms, sample home page, and developer notices. Testing on a real FileMaker Server on 2026-12-05 found that error 101 at the end of paging broke record lists and staff CSV exports. Both now finish, unknown records say “not found,” new submissions and staff edits show up in the list right away, and one-line fields stay on one line. The form reports refused submissions and keeps the answers editable. FileMaker account and server faults show that the portal is unavailable, and staff see a clear message if a record was deleted before they saved. Search stays visible after an empty result and offers “Show all.” Pages have titles, and list, record, and staff pages ask search engines to leave them out. Staff pages and staff-only record views cannot be framed. Regenerating keeps lockfiles, and Prepare for publishing stops if the portal data export was skipped.
+- **For portals already published, regenerate and redeploy to get template 27.** A plain HTTP Data API address on another computer makes the portal show “temporarily unavailable.” Use HTTPS or set `FMWEB_ALLOW_INSECURE_DATA_API=1` on a private network. Each form accepts up to 60 new submissions per minute by default. Set `FMWEB_INTAKE_MAX_PER_MINUTE` to change the limit. Uploads ending in `.svg`, `.html`, or `.htm` are refused unless the form's accepted-file list names the extension. An upload waits up to 10 minutes for submission. When 50 files are waiting, new uploads are refused until some are submitted or expire; waiting files are never dropped. Published portals leave out the sample forms, sample home page, and developer notices. Testing on a real FileMaker Server on 2026-12-05 found that error 101 at the end of paging broke record lists and staff CSV exports. Both now finish, unknown records say “not found,” new submissions and staff edits show up in the list right away, and one-line fields stay on one line. The form reports refused submissions and keeps the answers editable. FileMaker account and server faults show that the portal is unavailable, and staff see a clear message if a record was deleted before they saved. Search stays visible after an empty result and offers “Show all.” Pages have titles, and list, record, and staff pages ask search engines to leave them out. Staff pages and staff-only record views cannot be framed. Regenerating keeps lockfiles, and Prepare for publishing stops if the portal data export was skipped.
 
 ### [INTERNAL]
 
-- [INTERNAL] Add `npm run real:check -w extension` to check a real FileMaker Server using a test database. On 2026-12-05, the morning script passed 26 of 26 checks and the expanded script passed 28 of 28 later that day. A generated portal passed 26 of 26 HTTP checks against the same server.
+- [INTERNAL] Add `npm run real:check -w extension` to check a real FileMaker Server using a test database. On 2026-12-05, the morning script passed 26 of 26 checks and the expanded script passed 28 of 28 later that day. A generated portal passed 26 of 26 HTTP checks against the same server. On 2026-12-06, the client passed 28 of 28; later template-27 portal runs passed 54 of 54 HTTP checks for an all-controls contact form, 7 of 7 for concealed fields and 34 of 34 for dates. These used one self-hosted FileMaker Server (version not recorded) and the Contacts test database, ran on the maintainer's computer rather than a public web host, and deleted all test records afterwards.
 
 ### [SECURITY]
 
-- [SECURITY] Published portals (template 26): confirmation emails keep visitor text out of the subject and send at most three per address an hour; uploads are rate-limited, size-checked before reading, never drop waiting files and refuse more risky types; every page refuses framing and sends nosniff (HSTS when published over HTTPS); developer layout pages are hidden once published; staff record ids are checked; the host log names FileMaker's refusal code and next step.
+- [SECURITY] Published portals (template 27): confirmation emails keep visitor text out of the subject and send at most three per address an hour; uploads are rate-limited, size-checked before reading, never drop waiting files and refuse more risky types; every page refuses framing and sends nosniff (HSTS when published over HTTPS); developer layout pages are hidden once published; staff record ids are checked; the host log names FileMaker's refusal code and next step.
 - [SECURITY] Private web portal preview: a page on another site can no longer open the preview's live-reload connection, and one failed page no longer stops the whole preview.
 - [SECURITY] Record ids that would change the request address are refused before anything is sent.
 - [SECURITY] AI read consent is tied to the server, database and API paths, so it does not survive a connection being pointed elsewhere; the script approval dialog shows the record id.
-
-## 1.11.1 (2026-12-05)
-
-### [BREAKING]
-
-- None.
-
-### [FEATURE]
-
-- None.
-
-### [FIX]
-
-- A published web form no longer turns away new submissions after taking 1,000 since its last restart; it forgets the oldest saved one instead, and never forgets a submission whose result was unclear. Prepare for publishing stops when the regenerate step is cancelled. Docs now say the published app needs Node.js 20.9 or later.
-
-### [INTERNAL]
-
-- None.
-
-### [SECURITY]
-
-- None.
 
 ## 1.11.0 (2026-12-05)
 

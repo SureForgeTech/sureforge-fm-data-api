@@ -29,6 +29,16 @@ If a command is missing from the Command Palette, look under **Advanced Tools** 
 
 No server yet? **Try sample fields** in step 5 works without a connection. For a guided tour, run **FileMaker: Open Getting Started Walkthrough**.
 
+## New in 1.12.0
+
+- Web forms keep FileMaker radio buttons, checkbox sets and date pickers. Concealed fields become masked inputs.
+- Collect related rows, such as phone numbers and email addresses, and save them with the parent record. Staff can view the rows.
+- Staff can edit and clear dates; record pages and staff exports show dates in year-month-day order.
+- Published forms keep taking submissions after 1,000, with many connection, editing and publishing fixes.
+- Open the Web Portal Guide from the extension for help with setup and publishing.
+
+For an existing published portal, regenerate and redeploy to get template 27. Read [Upgrading from 1.11.0 to 1.12.0](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/UPGRADE.md#upgrading-from-1110-to-1120) first.
+
 ## New in 1.11.0: web portals
 
 Version 1.11.0 turns a form into a complete small web app, called an FM Web portal.
