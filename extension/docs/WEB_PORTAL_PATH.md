@@ -45,7 +45,7 @@ To reopen this guide in VS Code, run **FileMaker: Open the Web Portal Guide** or
 | Host | Support |
 | --- | --- |
 | Server or virtual machine behind HTTPS | Works with Node.js 20.9 or later. Use systemd or pm2 on Linux, or a service wrapper on Windows. |
-| Container behind HTTPS | Works with the same Node.js version. Keep the whole generated folder together inside the container or on a mounted volume. Run `npx next build` first, from the generated app folder. `npm start` listens only inside its own container (127.0.0.1). If the proxy runs in a separate container, start the app with `npx next start --hostname 0.0.0.0 --port 3000` instead. Keep the app's port private and send visitor traffic through the proxy. |
+| Container behind HTTPS | Works with the same Node.js version. Keep the whole generated folder together inside the container or on a mounted volume. In the `runtime-next` folder, run `npm install` and then `npx next build` first. `npm start` listens only inside its own container (127.0.0.1). If the proxy runs in a separate container, start the app with `npx next start --hostname 0.0.0.0 --port 3000` instead. Keep the app's port private and send visitor traffic through the proxy. |
 | Serverless functions, such as Vercel or Netlify Functions | Unsupported. The portal needs one long-running process. Staff sessions live in memory, and the app reads its forms from files beside it. |
 
 On the FileMaker Server machine, port 443 is already used by FileMaker's web server. Run the portal on another port behind an HTTPS reverse proxy. The proxy must pass the browser's original `Host` header, including any port.
