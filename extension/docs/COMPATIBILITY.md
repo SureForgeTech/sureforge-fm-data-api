@@ -9,8 +9,16 @@ These runs used one self-hosted FileMaker Server over HTTPS with a publicly trus
 ### Real-server run on 2026-12-06
 
 - The extension client passed **28 of 28 checks** with `npm run real:check -w extension`. It signed in, listed layouts, read metadata, listed and found records, created and read back a record, edited it with its modification ID and deleted it. A stale edit was refused with code 306. Sign-out closed the session, and FileMaker refused the old token with code 952.
-- A portal generated with the current portal template (version 26) passed **26 of 26 HTTP checks** against the same database, run on the maintainer's own computer. It covered the form, list, search, record page and a new contact; a resent submission created only one contact, a cross-site submission was refused, and staff sign-in worked. Separate checks showed the pages sent the new protective headers (no framing, no referrer, no content sniffing) and the layouts page was not served. The test contact was deleted afterwards, leaving 38 records as before.
+- A portal generated with portal template version 26 (an earlier run that day) passed **26 of 26 HTTP checks** against the same database, run on the maintainer's own computer. It covered the form, list, search, record page and a new contact; a resent submission created only one contact, a cross-site submission was refused, and staff sign-in worked. Separate checks showed the pages sent the new protective headers (no framing, no referrer, no content sniffing) and the layouts page was not served. The test contact was deleted afterwards, leaving 38 records as before.
 - A connection made from a Claris ADK `adk.json` file passed **22 of 22 checks**. This tested the connection from that file. The ADK kit itself has yet to be tried.
+
+Later runs on 2026-12-06 used a portal generated from main with **template 27**, against the same self-hosted FileMaker Server and the **Contacts** test database. The server version was not recorded. These portals ran on the maintainer's own computer, not a public web host.
+
+- **All-controls contact form: 54 of 54 HTTP checks passed.** The checks covered radio buttons, checkbox sets, a drop-down, required fields, help text, show-when rules, file upload, pages, branding, phone and email portal rows, a public record page, view-only and editing staff, stale-edit refusal and cleanup.
+- **Concealed-field form: 7 of 7 checks passed.** The form used a FileMaker field set to conceal typed values.
+- **Date picker: 34 of 34 checks passed.** A FileMaker date field shown as a drop-down calendar refused bad dates, saved 29 Feb 2024 and read it back. The public page and staff area showed `2024-02-29`. View-only staff could not change it; editing staff could change and clear it, and other edits left it untouched.
+
+All records created by these later runs were deleted afterwards.
 
 ### Real-server run on 2026-12-05
 

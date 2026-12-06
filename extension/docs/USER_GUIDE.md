@@ -1,6 +1,6 @@
 # FileMaker Data API Tools: User Guide
 
-This is the manual for FileMaker developers who use the extension to work with a FileMaker database from VS Code. It covers version 1.11.0. To see what changed, read [What's new](#whats-new); older changes are listed there too, version by version. The screenshots were taken with version 1.10.0 and made-up data. You can open this guide from VS Code with **FileMaker: Open User Guide**.
+This is the manual for FileMaker developers who use the extension to work with a FileMaker database from VS Code. It covers version 1.12.0. To see what changed, read [What's new](#whats-new); older changes are listed there too, version by version. The screenshots were taken with version 1.10.0 and made-up data. You can open this guide from VS Code with **FileMaker: Open User Guide**.
 
 You can also read the [User Guide on the website](https://sureforgetech.github.io/sureforge-fm-data-api/guide/), the [upgrade notes](https://sureforgetech.github.io/sureforge-fm-data-api/upgrade/) and the [changelog by version](https://sureforgetech.github.io/sureforge-fm-data-api/changelog/). The website follows the guide in this repository and is rebuilt when changes reach the main branch. The [privacy policy](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/PRIVACY.md) says what the extension stores and never sends.
 
@@ -13,7 +13,7 @@ Command names below are the titles you see in the Command Palette (`Cmd+Shift+P`
 1. [First run in 10 minutes](#first-run-in-10-minutes)
 2. [Build a web form and publish it](#build-a-web-form-and-publish-it)
 3. [Before you start](#before-you-start)
-4. [What's new](#whats-new), starting with [New in 1.11](#new-in-111)
+4. [What's new](#whats-new), starting with [New in 1.12](#new-in-112)
 5. [Install](#install)
 6. [Connect to a server](#connect-to-a-server)
 7. [The FileMaker sidebar](#the-filemaker-sidebar)
@@ -250,6 +250,8 @@ The starter also names your app. Pick the same starter later to reopen it.
 
 If no folder is open or no connection is saved yet, the wizard offers to set one up, then carries on where you were.
 
+FileMaker radio buttons, checkbox sets and drop-down calendars keep their control styles on the web form. Date fields open the browser's date picker; fields set to conceal typed values become masked inputs. Value-list dividers are left out of the choices.
+
 ### Step 6: Edit the form
 
 The form editor opens. You do not need to edit any JSON.
@@ -262,6 +264,10 @@ The form editor opens. You do not need to edit any JSON.
 - **Record pages** (optional): a list page and a detail page that show the records, using only the fields you pick. Set a rule so that only matching records are listed. For each page choose who can open it: **Anyone with the link** or **Signed-in staff only**.
 - **Confirmation email** (optional): pick the email field to send to, and write the subject and the message. The message can include answers from the form.
 - **Post-submission script** (optional): name one FileMaker script for the published form to run on each new record. Nobody filling in the form can choose a different script. If the script fails, the record is still saved; the visitor is not told.
+
+For a choice field, use **Choice style** to pick **Drop-down**, **Radio buttons** or **Checkboxes**. Checkboxes allow several answers, saved one per line as FileMaker stores them. An optional radio question includes **No answer** so visitors can clear it.
+
+To collect related rows, find the portal under **Related rows**, select **Include this portal**, choose its fields and set **Minimum rows** and **Maximum rows**. Visitors can add rows, such as phone numbers, that are saved with the parent record. Staff can view these rows but cannot edit them. The FileMaker account needs permission to create records in each related table as well as the parent table; see [Related rows on a form](FM_WEB.md#related-rows-on-a-form).
 
 Choose **Save app** to keep your changes. To start again with other fields, choose **Choose FileMaker fields** or **Try sample fields**. Your saved app does not change until you save.
 
@@ -399,6 +405,17 @@ Several settings (everything under `filemaker.ai.*` except `hiddenFields`) are r
 ## What's new
 
 Each version's changes are listed below, newest first. The [upgrade notes](../UPGRADE.md) say what to do when you move from one version to the next.
+
+### New in 1.12
+
+- **FileMaker control styles on web forms.** Keep radio buttons, checkbox sets and date pickers, or change a choice field's style in the form editor. Concealed fields use masked inputs.
+- **Related rows.** A form can collect phone numbers, email addresses or other rows from a FileMaker portal and save them with the parent record. Staff can view the rows.
+- **Dates work throughout the portal.** Staff can edit and clear dates; public pages and staff exports show dates in year-month-day order.
+- **Published forms keep working after 1,000 submissions.** Uploads, confirmation emails and published pages also have safer limits and clearer replies.
+- **Clearer setup and fewer lost edits.** The Record Editor asks before replacing unsaved work, and the connection wizard keeps saves and test results with the right connection. More messages offer the next step.
+- **Portal and ADK guidance.** Open the Web Portal Guide from the extension, connect from a hosted Claris ADK project or add web portal guidance for coding agents. The ADK kit itself still needs testing.
+
+Published portals need to be regenerated and redeployed to get template 27. Read [Upgrading from 1.11.0 to 1.12.0](../UPGRADE.md#upgrading-from-1110-to-1120) for the steps and rollback advice.
 
 ### New in 1.11
 

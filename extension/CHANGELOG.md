@@ -2,8 +2,17 @@
 
 ## Unreleased
 
+## 1.12.0
+
+_Release notes prepared 2026-12-06._
+
+**More capable web forms, with many fixes.** Forms keep FileMaker control styles, collect related rows, offer date pickers and mask concealed fields. Staff can edit records that have dates. Read [UPGRADE.md](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/UPGRADE.md), "Upgrading from 1.11.0 to 1.12.0", before updating a published portal.
+
 ### Fixes
 
+- **A published form no longer stops after 1,000 submissions.** In 1.11.0 it turned away every new submission once it had taken 1,000 since the app last started, until someone restarted the app. It now forgets the oldest saved submission instead, so it keeps working. A recent resent submission is still recognised and does not create a second record. A submission whose result was unclear (the record may or may not have been saved) is never forgotten, so resending it cannot create a second record. When you prepare the form for publishing again, the fixed files replace the 1.11.0 copies; if you edited them, save your edits first, because the extension asks to delete changed files before it writes new ones.
+- **Prepare for publishing stops if you cancel the regenerate step.** It used to write the deployment guide and say the folder was ready even though the app had not been updated. The **Export app scaffold** description no longer says it keeps your edits: like every regenerate, it lists changed files and asks before replacing them.
+- **The right Node.js version.** The published app needs Node.js 20.9 or later. The README, the User Guide and the generated `DEPLOY.md` said 20.
 - **Batch update refuses a spreadsheet with a stray quote mark** and names the line, instead of quietly merging rows and writing the merged text to FileMaker.
 - **Very large batch jobs no longer slow the extension down:** each job keeps its first 500 log lines and a count of the rest.
 - **The saved copy of your layouts no longer piles up old files** in the project folder.
@@ -60,7 +69,7 @@
 
 ### For portals already published
 
-**Regenerate and redeploy to get template 26.**
+**Regenerate and redeploy to get template 27.**
 
 - **Data API connection.** If the FileMaker Data API address uses plain HTTP on another computer, the portal shows “temporarily unavailable.” Use HTTPS, or set `FMWEB_ALLOW_INSECURE_DATA_API=1` on a private network.
 - **Submission limits.** Each form accepts up to 60 new submissions per minute by default. Set `FMWEB_INTAKE_MAX_PER_MINUTE` on the host to change the limit.
@@ -73,21 +82,9 @@
 
 ### Tested on a real FileMaker Server, and an invitation
 
-- Real-server runs on 2026-12-05 and 2026-12-06 are recorded. Helping test now starts with **Test My Server**, asks people to try building and publishing a portal too, and a short report form makes sharing results easy.
+- Real-server runs on 2026-12-05 and 2026-12-06 are recorded. On 2026-12-06, the extension client passed 28 of 28 checks. Later portal runs with template 27 passed 54 of 54 HTTP checks for an all-controls contact form, 7 of 7 for concealed fields and 34 of 34 for a date picker, including staff date edits and clearing. These used one self-hosted FileMaker Server and the Contacts test database; the server version was not recorded. The portals ran on the maintainer's own computer, not a public web host, and all test records were deleted afterwards. Helping test now starts with **Test My Server**, asks people to try building and publishing a portal too, and a short report form makes sharing results easy.
 - **Tested on a real server on 2026-12-05.** The morning client script passed 26 of 26 checks. The expanded script passed 28 of 28 later that day. A generated portal passed 26 of 26 HTTP checks against the same server, including saving a contact through a published form. [What was tested](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md)
 - **Help test on your server.** `npm run real:check -w extension` runs the expanded checks on your test database, with 22 checks in read-only mode. The report omits record values and redacts passwords and tokens from reported data. [How to help](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md#help-us-test-on-your-server)
-
-## 1.11.1
-
-_Release notes prepared 2026-12-05._
-
-**A fix for busy web forms.** Read [UPGRADE.md](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/UPGRADE.md), "Upgrading from 1.11.0 to 1.11.1", if you published a form with 1.11.0.
-
-### Fixes
-
-- **A published form no longer stops after 1,000 submissions.** In 1.11.0 it turned away every new submission once it had taken 1,000 since the app last started, until someone restarted the app. It now forgets the oldest saved submission instead, so it keeps working. A recent resent submission is still recognised and does not create a second record. A submission whose result was unclear (the record may or may not have been saved) is never forgotten, so resending it cannot create a second record. When you prepare the form for publishing again, the fixed files replace the 1.11.0 copies; if you edited them, save your edits first, because the extension asks to delete changed files before it writes new ones.
-- **Prepare for publishing stops if you cancel the regenerate step.** It used to write the deployment guide and say the folder was ready even though the app had not been updated. The **Export app scaffold** description no longer says it keeps your edits: like every regenerate, it lists changed files and asks before replacing them.
-- **The right Node.js version.** The published app needs Node.js 20.9 or later. The README, the User Guide and the generated `DEPLOY.md` said 20.
 
 ## 1.11.0
 
