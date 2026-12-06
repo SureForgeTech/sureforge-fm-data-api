@@ -590,10 +590,11 @@ Create a privilege set only for the portal.
 - **Records**. Allow Create on the form's table. Allow View only for records the list or staff
   area should show. Use a record-level calculation to limit them. Allow Edit only where staff
   edit or the form uploads to a container after record creation. Deny Delete.
-- **Layouts**. Allow only the portal's layouts.
+- **Layouts**. Allow only the portal's layouts. The layout itself can be view only; set
+  **Records via this layout** to modifiable so the portal can create records.
 - **Value lists**. Allow only those on the portal's layouts.
 - **Scripts**. Allow only the post-submission script, if you use one.
-- **Extended privileges**. Enable only \`fmrest\`.
+- **Extended privileges**. Enable only \`fmrest\` (Access via FileMaker Data API).
 
 The portal's record rule filters what it shows. The FileMaker privilege set is the limit that
 holds if anything else fails. Real-server testing so far used a full-access account. Test your
