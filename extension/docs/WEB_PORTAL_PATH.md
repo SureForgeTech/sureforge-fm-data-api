@@ -5,15 +5,15 @@ Use FileMaker Data API Tools in VS Code to build a web form or a small portal th
 To reopen this guide in VS Code, run **FileMaker: Open the Web Portal Guide** or choose **Read the web portal guide** in **FileMaker: Build a Portal**.
 
 1. **Decide what visitors may see and do.** List the fields a visitor can submit and the records they may see. Decide what only signed-in staff may view or edit.
-2. **Prepare the FileMaker file.** Check FileMaker Server. Turn on the FileMaker Data API in **Admin Console → Connectors** and [install a trusted certificate](#filemaker-server-certificate). In FileMaker Pro, choose **File → Manage → Security**, edit the portal's privilege set, open **Extended Privileges** and tick `fmrest`.
+2. **Prepare the FileMaker file.** Check FileMaker Server. Turn on the FileMaker Data API in **Admin Console → Connectors** and [install a trusted certificate](#filemaker-server-certificate). The account and privilege set are set up in FileMaker Pro under **File → Manage → Security**, as listed below.
    - Make a dedicated FileMaker layout for each portal. Put only the fields the portal may read or write on that layout. The Data API exposes the fields on the layout.
    - Use stored, non-global container fields for uploads. Attach value lists to the layout's fields for drop-downs.
    - Create a dedicated account and a privilege set only for the portal. Check each area in the privilege set:
      - **Records**. Allow Create on the form's table. Allow View only for records the list or staff area should show. Use a record-level calculation to limit them. Allow Edit only where staff edit or the form uploads to a container after record creation. Deny Delete.
-     - **Layouts**. Allow only the portal's layout.
-     - **Value lists**. Allow only those on the layout.
+     - **Layouts**. Allow only the portal's layouts, with records set to modifiable so the portal can create them.
+     - **Value lists**. Allow only those on the portal's layouts.
      - **Scripts**. Allow only the post-submission script, if you use one.
-     - **Extended privileges**. Enable only `fmrest`.
+     - **Extended privileges**. Enable only `fmrest` (Access via FileMaker Data API).
    - The portal's record rule filters what it shows. The FileMaker privilege set is the limit that holds if anything else fails. Real-server testing so far used a full-access account. Test your dedicated account before sharing the portal.
    - Keep exact layout, field and script names, including any spaces.
 3. **Connect.** Run **FileMaker: Add Connection Profile**, enter the HTTPS address and the portal account, then test and save. For a hosted file listed in an ADK project, you can start with **FileMaker: Connect to the FileMaker File in This ADK Project**.
@@ -45,7 +45,7 @@ To reopen this guide in VS Code, run **FileMaker: Open the Web Portal Guide** or
 | Host | Support |
 | --- | --- |
 | Server or virtual machine behind HTTPS | Works with Node.js 20.9 or later. Use systemd or pm2 on Linux, or a service wrapper on Windows. |
-| Container behind HTTPS | Works with the same Node.js version. Keep the whole generated folder together inside the container or on a mounted volume. If the proxy runs in a separate container, bind the app to its container's network interface. Keep the app's port private and send visitor traffic through the proxy. |
+| Container behind HTTPS | Works with the same Node.js version. Keep the whole generated folder together inside the container or on a mounted volume. `npm start` listens only inside its own container (127.0.0.1). If the proxy runs in a separate container, start the app with `npx next start --hostname 0.0.0.0 --port 3000` instead. Keep the app's port private and send visitor traffic through the proxy. |
 | Serverless functions, such as Vercel or Netlify Functions | Unsupported. The portal needs one long-running process. Staff sessions live in memory, and the app reads its forms from files beside it. |
 
 On the FileMaker Server machine, port 443 is already used by FileMaker's web server. Run the portal on another port behind an HTTPS reverse proxy. The proxy must pass the browser's original `Host` header, including any port.
