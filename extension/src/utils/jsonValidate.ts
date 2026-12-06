@@ -86,7 +86,7 @@ export function parseOptionalPositiveInteger(value: string | undefined, label: s
 export function validateServerUrl(
   value: string,
   label = 'Server URL',
-  options: { allowCredentials?: boolean } = {}
+  options: { allowCredentials?: boolean; defaultHttps?: boolean } = {}
 ): JsonValidationResult<string> {
   const trimmed = value.trim();
   if (!trimmed) {
@@ -96,12 +96,16 @@ export function validateServerUrl(
     };
   }
 
+  const fullAddressError = label === 'Server URL'
+    ? 'Server URL must be a full address such as https://fm.example.com.'
+    : `${label} is invalid.`;
+  const address = options.defaultHttps ? addDefaultHttpsScheme(trimmed) : trimmed;
   try {
-    const parsed = new URL(trimmed);
+    const parsed = new URL(address);
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
       return {
         ok: false,
-        error: `${label} must start with http:// or https://.`
+        error: label === 'Server URL' ? fullAddressError : `${label} must start with http:// or https://.`
       };
     }
 
@@ -126,9 +130,19 @@ export function validateServerUrl(
   } catch {
     return {
       ok: false,
-      error: `${label} is invalid.`
+      error: fullAddressError
     };
   }
+}
+
+/** Add HTTPS to a bare server address, including a host and port. */
+export function addDefaultHttpsScheme(value: string): string {
+  const trimmed = value.trim();
+  const hasScheme = /^https?:/i.test(trimmed) ||
+    (/^[a-z][a-z\d+.-]*:/i.test(trimmed) && !/^[^:/]+:\d+(?:[/?#]|$)/.test(trimmed));
+  return trimmed && !hasScheme && !trimmed.includes('://') && !/^[/?#\\]/.test(trimmed)
+    ? `https://${trimmed}`
+    : trimmed;
 }
 
 /** True for http://127.0.0.1, http://localhost and http://[::1], where cleartext never leaves the machine. */

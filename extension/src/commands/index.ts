@@ -515,7 +515,7 @@ export function registerCoreCommands(deps: RegisterCoreCommandDeps): vscode.Disp
       }
       const enteredRecordId = await vscode.window.showInputBox({
         title: 'Open Record Viewer',
-        prompt: 'Record ID (optional; leave blank to browse)',
+        prompt: 'FileMaker record ID (Get(RecordID)). Leave blank to enter it in the viewer.',
         ignoreFocusOut: true,
         validateInput: (value) => value.trim() ? validateRecordId(value).error : undefined
       });

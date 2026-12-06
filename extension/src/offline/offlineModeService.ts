@@ -1,6 +1,7 @@
 import { isPlainJsonFileName } from '../utils/safeText';
-import { mkdir, readFile, writeFile } from 'fs/promises';
-import { join } from 'path';
+import { randomUUID } from 'crypto';
+import { lstat, mkdir, readdir, readFile, rename, unlink, writeFile } from 'fs/promises';
+import { dirname, join } from 'path';
 
 import * as vscode from 'vscode';
 
@@ -13,6 +14,7 @@ import { isOfflineModeOn } from '../utils/policySetting';
 const OFFLINE_CACHE_DIR = '.vscode/filemaker/offline-metadata';
 const OFFLINE_INDEX_FILE = 'index.json';
 const OFFLINE_SCHEMA_VERSION = 1;
+const CACHE_DATA_FILE = /^[A-Za-z0-9_.-]*__[A-Za-z0-9_.-]*__\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z(?:-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})?\.json$/;
 
 interface OfflineIndexRecord {
   profileId: string;
@@ -46,6 +48,7 @@ interface OfflineModeServiceOptions {
 }
 
 export class OfflineModeService {
+  private cacheWrites = Promise.resolve();
   private readonly getWorkspaceRoot: () => string | undefined;
   private readonly getConfiguration: () => vscode.WorkspaceConfiguration;
   private readonly isWorkspaceTrusted: () => boolean;
@@ -110,48 +113,55 @@ export class OfflineModeService {
     return 'another settings source';
   }
 
-  public async cacheLayoutMetadata(
+  public cacheLayoutMetadata(
     profile: ConnectionProfile,
     layout: string,
     metadata: Record<string, unknown>
   ): Promise<void> {
-    const dir = await this.ensureCacheDir();
-    if (!dir) {
-      return;
-    }
+    const write = this.cacheWrites.then(() => this.writeLayoutMetadata(profile, layout, metadata));
+    this.cacheWrites = write.catch(() => undefined);
+    return write;
+  }
+
+  private async writeLayoutMetadata(
+    profile: ConnectionProfile,
+    layout: string,
+    metadata: Record<string, unknown>
+  ): Promise<void> {
+    if (!(await this.ensureCacheDir())) return;
 
     const hashAlgorithm = this.getConfiguration().get<string>('schema.hashAlgorithm', 'sha256');
     const hash = hashObjectWithAlgorithm(metadata, hashAlgorithm);
     const capturedAt = new Date().toISOString();
-
-    const safeProfileId = sanitizeFileName(profile.id);
-    const safeLayout = sanitizeFileName(layout);
-    const fileName = `${safeProfileId}__${safeLayout}__${capturedAt.replace(/[:.]/g, '-')}.json`;
-
-    const payload = {
-      schemaVersion: OFFLINE_SCHEMA_VERSION,
-      profile: {
-        id: profile.id,
-        database: profile.database,
-        apiBasePath: profile.apiBasePath ?? '/fmi/data',
-        apiVersionPath: profile.apiVersionPath ?? 'vLatest'
-      },
-      layout,
-      capturedAt,
-      hash,
-      hashAlgorithm,
-      metadata
-    };
-
-    await writeFile(await this.confinedCacheFile(fileName), JSON.stringify(payload, null, 2), 'utf8');
-
     const index = await this.readIndex(OFFLINE_INDEX_FILE);
     const key = cacheKey(profile.id, profile.database, profile.apiBasePath, profile.apiVersionPath, layout);
+    const matchesLayout = (item: OfflineIndexRecord) =>
+      cacheKey(item.profileId, item.database, item.apiBasePath, item.apiVersionPath, item.layout) === key;
+    const existing = index.items.find(matchesLayout);
+    let fileName: string;
+    if (existing?.hash === hash && await this.readCachedMetadata(existing)) {
+      fileName = existing.fileName;
+    } else {
+      const stamp = capturedAt.replace(/[:.]/g, '-');
+      fileName = `${sanitizeFileName(profile.id)}__${sanitizeFileName(layout)}__${stamp}-${randomUUID()}.json`;
+      const payload = {
+        schemaVersion: OFFLINE_SCHEMA_VERSION,
+        profile: {
+          id: profile.id,
+          database: profile.database,
+          apiBasePath: profile.apiBasePath ?? '/fmi/data',
+          apiVersionPath: profile.apiVersionPath ?? 'vLatest'
+        },
+        layout,
+        capturedAt,
+        hash,
+        hashAlgorithm,
+        metadata
+      };
+      await writeFile(await this.confinedCacheFile(fileName), JSON.stringify(payload, null, 2), { encoding: 'utf8', flag: 'wx' });
+    }
 
-    const retained = index.items.filter((item) => {
-      return cacheKey(item.profileId, item.database, item.apiBasePath, item.apiVersionPath, item.layout) !== key;
-    });
-
+    const retained = index.items.filter((item) => !matchesLayout(item));
     retained.unshift({
       profileId: profile.id,
       database: profile.database,
@@ -164,7 +174,26 @@ export class OfflineModeService {
     });
 
     index.items = retained.slice(0, 1000);
-    await writeFile(await this.confinedCacheFile(OFFLINE_INDEX_FILE), JSON.stringify(index, null, 2), 'utf8');
+    const indexPath = await this.confinedCacheFile(OFFLINE_INDEX_FILE);
+    const tempIndex = await this.confinedCacheFile(`index-${randomUUID()}.tmp`);
+    await writeFile(tempIndex, JSON.stringify(index, null, 2), { encoding: 'utf8', flag: 'wx' });
+    try {
+      await rename(tempIndex, indexPath);
+    } catch (error) {
+      await unlink(tempIndex).catch(() => undefined);
+      throw error;
+    }
+
+    const liveFiles = new Set(index.items.map((item) => item.fileName));
+    const entries = await readdir(dirname(indexPath), { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isFile() || !CACHE_DATA_FILE.test(entry.name) || liveFiles.has(entry.name)) continue;
+      try {
+        await unlink(await this.confinedCacheFile(entry.name));
+      } catch {
+        this.logger.warn('Could not remove an old offline metadata cache file.');
+      }
+    }
   }
 
   public async getCachedLayoutMetadata(
@@ -187,17 +216,22 @@ export class OfflineModeService {
         cacheKey(item.profileId, item.database, item.apiBasePath, item.apiVersionPath, item.layout) === key
     );
 
-    if (!match) {
-      return undefined;
-    }
+    return match && this.readCachedMetadata(match);
+  }
 
+  private async readCachedMetadata(match: OfflineIndexRecord): Promise<{
+    metadata: Record<string, unknown>;
+    hash: string;
+    capturedAt: string;
+  } | undefined> {
     try {
-      const raw = await readFile(await this.confinedCacheFile(match.fileName), 'utf8');
+      const file = await this.confinedCacheFile(match.fileName);
+      if (!(await lstat(file)).isFile()) return undefined;
+      const raw = await readFile(file, 'utf8');
       const parsed = JSON.parse(raw) as {
         metadata?: Record<string, unknown>;
         hash?: string;
         hashAlgorithm?: string;
-        capturedAt?: string;
       };
 
       if (!parsed.metadata || typeof parsed.metadata !== 'object') {
@@ -219,7 +253,7 @@ export class OfflineModeService {
       return {
         metadata: parsed.metadata,
         hash,
-        capturedAt: typeof parsed.capturedAt === 'string' ? parsed.capturedAt : match.capturedAt
+        capturedAt: match.capturedAt
       };
     } catch (error) {
       this.logger.warn('Failed to read offline metadata cache file.', {
@@ -233,17 +267,19 @@ export class OfflineModeService {
   public async refreshCache(
     profile: ConnectionProfile,
     listLayouts: () => Promise<string[]>,
-    loadMetadata: (layout: string) => Promise<Record<string, unknown>>
+    loadMetadata: (layout: string) => Promise<Record<string, unknown>>,
+    token?: Pick<vscode.CancellationToken, 'isCancellationRequested'>
   ): Promise<{ cached: number; failed: number }> {
     if (!this.isWorkspaceTrusted()) {
       throw new Error('Workspace is untrusted. Offline cache refresh is disabled.');
     }
 
-    const layouts = await listLayouts();
+    const layouts = token?.isCancellationRequested ? [] : await listLayouts();
     let cached = 0;
     let failed = 0;
 
     for (const layout of layouts) {
+      if (token?.isCancellationRequested) break;
       try {
         const metadata = await loadMetadata(layout);
         await this.cacheLayoutMetadata(profile, layout, metadata);
@@ -359,5 +395,5 @@ function cacheKey(
 }
 
 function sanitizeFileName(value: string): string {
-  return value.replace(/[^A-Za-z0-9_.-]+/g, '_');
+  return value.replace(/[^A-Za-z0-9_.-]+/g, '_').slice(0, 80);
 }

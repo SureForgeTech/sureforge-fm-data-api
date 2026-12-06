@@ -11,6 +11,9 @@ interface SchemaCacheEntry {
   value: SchemaMetadataResult;
 }
 
+export const UNSUPPORTED_METADATA_MESSAGE =
+  "This server doesn't share field details for this layout. Field lists, types and snapshots aren't available.";
+
 export class SchemaService {
   private readonly cache = new Map<string, SchemaCacheEntry>();
   private readonly getCacheTtlMs: () => number;
@@ -66,7 +69,8 @@ export class SchemaService {
         supported: false,
         fromCache: false,
         fields: [],
-        message: 'Schema metadata lookups are disabled by setting filemaker.schema.metadataEnabled.'
+        unavailableReason: 'setting',
+        message: 'Field details are off. To see them, enable filemaker.schema.metadataEnabled.'
       };
     }
 
@@ -80,7 +84,8 @@ export class SchemaService {
           supported: false,
           fromCache: false,
           fields: [],
-          message: 'Offline mode is enabled and no cached metadata is available for this layout.'
+          unavailableReason: 'offline',
+          message: 'Offline mode is on and there are no saved field details for this layout. Refresh the offline copy when you can reach the server.'
         };
       }
 
@@ -149,7 +154,8 @@ export class SchemaService {
           supported: false,
           fromCache: false,
           fields: [],
-          message: 'Metadata is not supported on this server/profile.'
+          unavailableReason: 'server',
+          message: UNSUPPORTED_METADATA_MESSAGE
         };
 
         this.cache.set(cacheKey, {

@@ -384,7 +384,7 @@ export class ConnectionWizardPanel {
         <input id="password" type="password"
                aria-describedby="password-hint"
                autocomplete="current-password" />
-        <div id="password-hint" class="hint">Stored securely in VS Code SecretStorage. Never written to disk.</div>
+        <div id="password-hint" class="hint">Saved in your computer's password store (Keychain, Credential Manager) through VS Code. Never saved in your project files.</div>
       </div>
     </div>
 

@@ -58,10 +58,32 @@ describe('Diagnose Connection command', () => {
     expect(diagnostics.runConnectionDiagnostics).toHaveBeenCalledWith(expect.objectContaining({ serverUrl: 'https://quick.example.test' }), expect.any(Object), expect.any(Object), expect.any(AbortSignal));
   });
   it('refuses offline mode before selecting an address or probing', async () => {
-    const { run, deps } = setup(); deps.roleGuard.isOfflineModeEnabled.mockReturnValue(true); await run();
+    const { run, deps } = setup(); deps.roleGuard.isOfflineModeEnabled.mockReturnValue(true);
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Turn Off Offline Mode' as never);
+    await run();
     expect(deps.profileStore.listProfiles).not.toHaveBeenCalled(); expect(diagnostics.runConnectionDiagnostics).not.toHaveBeenCalled();
-    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining('Offline mode'));
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining('Offline mode'), 'Turn Off Offline Mode');
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith('filemakerDataApiTools.toggleOfflineMode', false);
   });
+  it('opens workspace settings filtered to offline mode when the workspace keeps it on', async () => {
+    const { run, deps } = setup();
+    deps.roleGuard.isOfflineModeEnabled.mockReturnValue(true);
+    vi.mocked(vscode.workspace.getConfiguration).mockReturnValueOnce({ inspect: () => ({ workspaceFolderValue: true }) } as never);
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Open Workspace Settings' as never);
+    await run();
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+      expect.stringContaining('Offline mode'), 'Turn Off Offline Mode', 'Open Workspace Settings'
+    );
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith('workbench.action.openWorkspaceSettings', { query: '@id:filemaker.offline.mode' });
+  });
+
+  it('offers to run a diagnosis when there is no report to copy', async () => {
+    const { copy } = setup();
+    vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce('Diagnose Connection' as never);
+    await copy();
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith('filemakerDataApiTools.diagnoseConnection');
+  });
+
   it('rechecks offline mode after dialogs', async () => {
     const { run, deps } = setup(); deps.roleGuard.isOfflineModeEnabled.mockReturnValueOnce(false).mockReturnValue(true); await run();
     expect(diagnostics.runConnectionDiagnostics).not.toHaveBeenCalled();
@@ -110,7 +132,7 @@ describe('Diagnose Connection command', () => {
   });
   it('explains that a report is needed before copying', async () => {
     const { copy } = setup(); await copy(); expect(vscode.env.clipboard.writeText).not.toHaveBeenCalled();
-    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(expect.stringContaining('first'));
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(expect.stringContaining('first'), 'Diagnose Connection');
   });
   it('handles errors without including raw profile or server secrets', async () => {
     const { run } = setup(); vi.mocked(diagnostics.runConnectionDiagnostics).mockRejectedValue(new Error('password-secret')); await run();

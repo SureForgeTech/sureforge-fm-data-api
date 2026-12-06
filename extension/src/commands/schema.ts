@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 import type { FMClient } from '../services/fmClient';
 import type { Logger } from '../services/logger';
 import type { ProfileStore } from '../services/profileStore';
-import type { SchemaService } from '../services/schemaService';
+import { UNSUPPORTED_METADATA_MESSAGE, type SchemaService } from '../services/schemaService';
 import {
   openJsonDocument,
   parseLayoutArg,
@@ -41,9 +41,15 @@ export function registerSchemaCommands(deps: RegisterSchemaCommandDeps): vscode.
         const metadataResult = await schemaService.getLayoutSchema(profile, layout);
 
         if (!metadataResult.supported) {
-          vscode.window.showInformationMessage(
-            metadataResult.message ?? 'Metadata is not supported for this profile/server.'
-          );
+          const message = metadataResult.message ?? UNSUPPORTED_METADATA_MESSAGE;
+          if (metadataResult.unavailableReason === 'setting') {
+            const action = await vscode.window.showInformationMessage(message, 'Open Settings');
+            if (action === 'Open Settings') {
+              await vscode.commands.executeCommand('workbench.action.openSettings', 'filemaker.schema.metadataEnabled');
+            }
+          } else {
+            await vscode.window.showInformationMessage(message);
+          }
           return;
         }
 

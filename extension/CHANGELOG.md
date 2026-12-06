@@ -4,6 +4,10 @@
 
 ### Fixes
 
+- **Batch update refuses a spreadsheet with a stray quote mark** and names the line, instead of quietly merging rows and writing the merged text to FileMaker.
+- **Very large batch jobs no longer slow the extension down:** each job keeps its first 500 log lines and a count of the rest.
+- **The saved copy of your layouts no longer piles up old files** in the project folder.
+- **No more "Cache stale" warning unless offline mode is on.**
 - **The private web portal preview is sturdier.** A web page on another site can no longer open the preview's live-reload connection, and if one page fails to load the preview shows an error for that page instead of stopping.
 - **Typed work is no longer lost without warning.** The Record Editor asks before it replaces unsaved changes when you load another record or switch connection or layout. Fields are locked while a save is running, so nothing typed is overwritten.
 - **A script parameter longer than 64 KiB is refused with a message.** It used to run the script with no parameter at all. Over-long saved-query text is refused the same way.
@@ -26,6 +30,10 @@
 
 ### Easier to use
 
+- Messages give a way forward: "offline mode is on" offers **Turn Off Offline Mode**; "no layouts found" says to check the account's fmrest privilege and offers **Edit Connection** and **Diagnose Connection**; snapshot, diagnosis and saved-query notices offer the step they need; a switched-off Script Runner says so and offers **Open Settings**; the field-details row says why details are missing.
+- Refreshing the offline copy and generating types for all layouts can be cancelled.
+- The connection form adds `https://` to a bare server address and points at the box when the address is wrong. The password note says where passwords are really kept.
+- The Record Editor marks each field with a problem, and Record Viewer says plainly that it opens one record by its ID. Several setting descriptions are plainer.
 - **Messages say what to do next.** Messages about a switched-off feature name the setting and offer **Open Settings**; messages about an untrusted workspace use one wording and offer **Manage Workspace Trust**; "connect first" messages offer **Connect**. Internal ids are no longer shown.
 - **Batch jobs tell you when they finish,** with a **Show Jobs** button, and exports name the saved file with **Open** and reveal buttons.
 - **Connect, Disconnect and Diagnose Connection are on a connection's right-click menu.**

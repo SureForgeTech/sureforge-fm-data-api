@@ -101,7 +101,7 @@ describe('connection wizard extraction characterization', () => {
     try {
       const { webview } = setup();
       // Includes the shared stylesheet link with a fixed nonce, version and resource root.
-      expect(createHash('sha256').update(webview.html).digest('hex')).toBe('e4a25864936fa3089965c019fe75bf34efffc93a094f36b3fd61277cdde1c8c1');
+      expect(createHash('sha256').update(webview.html).digest('hex')).toBe('15bb49bf8f398d5166aa62629302c7bc73deea7b87b48225e0e22dade5e37ea9');
     } finally {
       nonce.mockRestore();
     }
@@ -573,6 +573,29 @@ describe('connection wizard extraction characterization', () => {
     expect(h.posted).not.toContainEqual(expect.objectContaining({ type: 'saveError' }));
     expect(h.upsert).not.toHaveBeenCalled();
     expect(h.client.deleteSession).not.toHaveBeenCalled();
+  });
+
+  it('uses HTTPS for a bare address when testing and saving', async () => {
+    const h = setup();
+    const payload = { ...form, serverUrl: 'new.example.com:8443' };
+    await h.fire({ type: 'testConnection', payload });
+    expect(h.client.createSession).toHaveBeenCalledWith(
+      expect.objectContaining({ serverUrl: 'https://new.example.com:8443' }), { userInitiated: true }
+    );
+    await h.fire({ type: 'save', payload });
+    expect(h.upsert).toHaveBeenCalledWith(expect.objectContaining({ serverUrl: 'https://new.example.com:8443' }));
+  });
+
+  it('identifies the Server URL field in both kinds of validation reply', async () => {
+    const h = setup();
+    const payload = { ...form, serverUrl: 'not an address' };
+    await h.fire({ type: 'testConnection', payload, requestId: '1' });
+    await h.fire({ type: 'save', payload });
+    const message = 'Server URL must be a full address such as https://fm.example.com.';
+    expect(h.posted).toContainEqual({ type: 'testError', field: 'serverUrl', message, requestId: '1' });
+    expect(h.posted).toContainEqual({ type: 'saveError', field: 'serverUrl', message });
+    expect(h.client.createSession).not.toHaveBeenCalled();
+    expect(h.upsert).not.toHaveBeenCalled();
   });
 
   it('keeps the Test Connection ladder, replies and throwaway cleanup in order', async () => {

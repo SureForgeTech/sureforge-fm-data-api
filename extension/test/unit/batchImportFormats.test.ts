@@ -24,6 +24,22 @@ describe('the shapes a batch update file can be in', () => {
     expect(entries[1]!.recordId).toBe('2');
   });
 
+  it.each([
+    ['recordId,Size\r\n1,12" pipe\r\n2,3" pipe', /stray quote mark on line 2/],
+    ['recordId,Size\n1,"two\nlines"\n2,"left open', /starts with a double quote on line 4 but never closes/],
+    ['recordId,Size\n1,"two\nlines"\n2,3,extra', /Line 4 has more cells than the header/],
+    ['recordId,Size\n1,3,', /Line 2 has more cells than the header/]
+  ])('refuses a malformed CSV instead of dropping or joining cells (%s)', (csv, error) => {
+    expect(() => parseBatchUpdateInput(csv, 'csv')).toThrow(error);
+  });
+
+  it('keeps line breaks, doubled quotes, and exact field names in valid CSV', () => {
+    const csv = 'recordId," Size "\r\n1,"12"" pipe\r\nsecond line"\r\n2,10';
+    expect(parseBatchUpdateInput(csv, 'csv').map(({ fieldData }) => fieldData)).toEqual([
+      { ' Size ': '12" pipe\r\nsecond line' }, { ' Size ': '10' }
+    ]);
+  });
+
   it('reads a semicolon-delimited CSV when the developer says so', () => {
     const csv = 'recordId;Name;Created\n1;Ada;"02/10/2026"\n';
 

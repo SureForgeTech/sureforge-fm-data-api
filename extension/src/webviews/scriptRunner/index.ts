@@ -303,7 +303,7 @@ export class ScriptRunnerPanel {
     if (offlineMode) {
       await this.postMessage({
         type: 'unsupported',
-        message: 'Offline mode is enabled; script execution is disabled.'
+        message: 'Offline mode is on, so changes can\'t be sent. Turn it off from the Offline item in Connections.'
       });
       return;
     }

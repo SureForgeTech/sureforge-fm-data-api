@@ -274,7 +274,7 @@ export async function run(ctx) {
   await s.step(
     J,
     '1.23b Data API off after connecting: layout metadata',
-    'must not be reported as "Metadata is not supported on this server" and cached',
+    'checks that a failed request never becomes a saved result saying the server does not share field details',
     async () => {
       await clear();
       await connectNow();
@@ -296,7 +296,7 @@ export async function run(ctx) {
       const after = (await s.page.locator('.pane-body').allInnerTexts())
         .join(' ')
         .replace(/\s+/g, ' ');
-      if (/unavailable|not supported/i.test(body) && /unavailable|not supported/i.test(after))
+      if (/unavailable|not supported|doesn't share field details/i.test(body) && /unavailable|not supported|doesn't share field details/i.test(after))
         throw new Error(
           `a bare 404 became "metadata unavailable" and stayed cached after the server recovered (confirms S3). First: ${body.slice(0, 200)} | after recovery: ${after.slice(0, 200)}`
         );

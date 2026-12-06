@@ -55,6 +55,14 @@ describe('saved query commands', () => {
     expect(vscode.window.showInformationMessage).toHaveBeenCalledTimes(posted ? 0 : 1);
   });
 
+  it('opens Query Builder from the save notice when the panel is closed', async () => {
+    setup();
+    vi.mocked(QueryBuilderPanel.requestSaveCurrentQuery).mockReturnValue(false);
+    vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce('Open Query Builder' as never);
+    await command('saveCurrentQuery')();
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith('filemakerDataApiTools.openQueryBuilder');
+  });
+
   it('runs the saved request with exact layout, field and query names and marks it run', async () => {
     const { client, store } = setup();
     await command('runSavedQuery')({ savedQueryId: query.id });

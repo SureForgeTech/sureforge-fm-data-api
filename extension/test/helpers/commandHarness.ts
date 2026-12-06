@@ -36,7 +36,9 @@ export function resetCommandMocks(): void {
   vi.mocked(vscode.window.showWarningMessage).mockResolvedValue(undefined);
   vi.mocked(vscode.window.showErrorMessage).mockResolvedValue(undefined);
   vi.mocked(vscode.workspace.openTextDocument).mockResolvedValue({} as never);
-  vi.mocked(vscode.window.withProgress).mockImplementation(((_options: unknown, task: () => unknown) => task()) as never);
+  vi.mocked(vscode.window.withProgress).mockImplementation(async (_options, task) =>
+    task({ report: vi.fn() }, { isCancellationRequested: false, onCancellationRequested: vi.fn(() => ({ dispose: vi.fn() })) })
+  );
   const workspace = vscode.workspace as unknown as { isTrusted: boolean; workspaceFolders: unknown };
   workspace.isTrusted = true;
   workspace.workspaceFolders = [{ uri: vscode.Uri.file(join('/tmp', 'workspace')) }];

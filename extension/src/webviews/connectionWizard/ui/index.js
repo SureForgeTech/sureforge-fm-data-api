@@ -187,6 +187,7 @@ document.addEventListener('DOMContentLoaded', () => {
       case 'saveError':
         pendingSaveRevision = undefined;
         showStatus('error', message.message || 'Failed to save profile.');
+        if (message.field === 'serverUrl') markInvalidField('serverUrl');
         saveBtn.disabled = false;
         saveBtn.textContent = 'Save Profile';
         break;
@@ -212,6 +213,7 @@ document.addEventListener('DOMContentLoaded', () => {
       case 'testError': {
         if (!finishTest(message, 'failure')) break;
         showStatus('error', message.message || 'Connection failed.');
+        if (message.field === 'serverUrl') markInvalidField('serverUrl');
         if (message.trust) {
           // The actionable message is shown once, here, with the way to act on it.
           const trustBtn = document.createElement('button');
@@ -370,6 +372,12 @@ document.addEventListener('DOMContentLoaded', () => {
     pickCaBundleBtn.addEventListener('click', () => vscode.postMessage({ type: 'pickCaBundle' }));
   }
 
+  function markInvalidField(id) {
+    const input = document.getElementById(id);
+    input.setAttribute('aria-invalid', 'true');
+    input.focus();
+  }
+
   function collectFormData(reportMissing = true) {
     const requiredFields = [
       ['profileName', 'Profile name'],
@@ -381,10 +389,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (missing) {
       if (reportMissing) {
         const [id, label] = missing;
-        const input = document.getElementById(id);
-        input.setAttribute('aria-invalid', 'true');
         showStatus('error', `${label} is required.`);
-        input.focus();
+        markInvalidField(id);
       }
       return null;
     }

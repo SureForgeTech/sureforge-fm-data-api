@@ -1274,7 +1274,7 @@
             "enumDescriptions": [
               "No fallback: if VS Code SecretStorage fails, saving or reading a secret fails with an error (default).",
               "Keep an obfuscated copy in workspace state, keyed from this machine's id. This is obfuscation, not protection against anyone who can read the workspace state on this machine; use it only where SecretStorage is unavailable (headless or remote agents).",
-              "Do not store secrets at all; enter credentials each time (development only)."
+              "Don't save passwords. Direct connections can't sign in; for testing only."
             ],
             "default": "vscode-only",
             "scope": "application",
@@ -1416,7 +1416,7 @@
             ],
             "enumDescriptions": [
               "Default paging and concurrency.",
-              "Larger pages and adaptive concurrency for big exports; batch exports are written as JSON Lines."
+              "Faster exports of large record sets; batch exports are saved one record per line (JSON Lines)."
             ],
             "default": "standard",
             "scope": "application",
@@ -1435,8 +1435,8 @@
             "type": "number",
             "default": 300,
             "minimum": 10,
-            "description": "Per workspace. Schema metadata cache TTL in seconds.",
-            "markdownDescription": "**Per workspace.** Schema metadata cache TTL in seconds.",
+            "description": "Per workspace. How long, in seconds, field lists are reused before being read from the server again.",
+            "markdownDescription": "**Per workspace.** How long, in seconds, field lists are reused before being read from the server again.",
             "order": 0
           },
           "filemaker.schema.metadataEnabled": {
@@ -1512,8 +1512,8 @@
             "default": 20,
             "minimum": 1,
             "maximum": 1000,
-            "description": "User settings only. Sustained requests-per-second cap on the local FM bridge server. Throttled requests get HTTP 429 with Retry-After. Default 20.",
-            "markdownDescription": "**User settings only.** Sustained requests-per-second cap on the local FM bridge server. Throttled requests get HTTP 429 with Retry-After. Default 20.",
+            "description": "User settings only. How many requests the local FM bridge can handle per second over time. When requests come in too quickly, they must wait and try again. Default 20.",
+            "markdownDescription": "**User settings only.** How many requests the local FM bridge can handle per second over time. When requests come in too quickly, they must wait and try again. Default 20.",
             "order": 0
           },
           "filemaker.fmWeb.bridge.rateLimitBurst": {
@@ -1522,8 +1522,8 @@
             "default": 60,
             "minimum": 1,
             "maximum": 10000,
-            "description": "User settings only. Burst capacity for the bridge token bucket — max requests permitted in a single instant. Default 60.",
-            "markdownDescription": "**User settings only.** Burst capacity for the bridge token bucket — max requests permitted in a single instant. Default 60.",
+            "description": "User settings only. How many requests the local FM bridge can accept at once after a pause. Default 60.",
+            "markdownDescription": "**User settings only.** How many requests the local FM bridge can accept at once after a pause. Default 60.",
             "order": 1
           },
           "filemaker.fmWeb.bridge.requestBudget": {
@@ -1532,8 +1532,8 @@
             "default": 10000,
             "minimum": 100,
             "maximum": 10000000,
-            "description": "User settings only. Hard cap on total bridge requests per session token. After exhaustion, restart the bridge to reset. Default 10000.",
-            "markdownDescription": "**User settings only.** Hard cap on total bridge requests per session token. After exhaustion, restart the bridge to reset. Default 10000.",
+            "description": "User settings only. How many requests the local FM bridge accepts in one session. Restart the bridge when you reach the limit. Default 10000.",
+            "markdownDescription": "**User settings only.** How many requests the local FM bridge accepts in one session. Restart the bridge when you reach the limit. Default 10000.",
             "order": 2
           }
         }
@@ -1554,8 +1554,8 @@
             "type": "number",
             "default": 24,
             "minimum": 0,
-            "description": "Per workspace. Hours after which the schema metadata cache is considered stale. The status bar shows a warning and a one-time toast is emitted. Set to 0 to disable the stale-cache warning.",
-            "markdownDescription": "**Per workspace.** Hours after which the schema metadata cache is considered stale. The status bar shows a warning and a one-time toast is emitted. Set to 0 to disable the stale-cache warning.",
+            "description": "Per workspace. How old the saved layout details can be, in hours, before you see a warning. Applies only in offline mode. Set to 0 to turn off the warning.",
+            "markdownDescription": "**Per workspace.** How old the saved layout details can be, in hours, before you see a warning. Applies only in offline mode. Set to 0 to turn off the warning.",
             "order": 1
           }
         }

@@ -1,11 +1,12 @@
 import * as vscode from 'vscode';
 
+import { openSettingsTab } from '../settings/effectiveSettings';
 import type { RoleGuard } from '../enterprise/roleGuard';
 import type { FMClient } from '../services/fmClient';
 import type { Logger } from '../services/logger';
 import type { ProfileStore } from '../services/profileStore';
 import type { OfflineModeService } from '../offline/offlineModeService';
-import { ensureTrustedWorkspace, resolveProfileFromArg, showCommandError, withProgressNotification } from './common';
+import { ensureTrustedWorkspace, resolveProfileFromArg, showCommandError } from './common';
 
 interface RegisterOfflineCommandsDeps {
   profileStore: ProfileStore;
@@ -20,19 +21,23 @@ export function registerOfflineCommands(deps: RegisterOfflineCommandsDeps): vsco
   const { profileStore, fmClient, offlineModeService, roleGuard, logger, refreshExplorer } = deps;
 
   return [
-    vscode.commands.registerCommand('filemakerDataApiTools.toggleOfflineMode', async () => {
+    vscode.commands.registerCommand('filemakerDataApiTools.toggleOfflineMode', async (enabled?: boolean) => {
       try {
-        const result = await offlineModeService.toggleOfflineMode();
+        const result = await offlineModeService.toggleOfflineMode(enabled === false ? false : undefined);
         await roleGuard.applyContexts();
         refreshExplorer();
         // Report the mode that is really in effect: a workspace setting can keep it on.
-        vscode.window.showInformationMessage(
-          result.effective
-            ? result.keptOnBy
-              ? `Offline mode is still on because of ${result.keptOnBy}. Your own setting is off; change it there to turn offline mode off.`
-              : 'Offline mode enabled.'
-            : 'Offline mode disabled.'
-        );
+        if (result.keptOnBy) {
+          const message = `Offline mode is still on because of ${result.keptOnBy}. Change it there to turn offline mode off.`;
+          if (result.keptOnBy === 'the workspace settings' || result.keptOnBy === 'the workspace folder settings') {
+            const action = await vscode.window.showInformationMessage(message, 'Open Workspace Settings');
+            if (action === 'Open Workspace Settings') await openSettingsTab('workspace', 'filemaker.offline.mode');
+          } else {
+            void vscode.window.showInformationMessage(message);
+          }
+        } else {
+          void vscode.window.showInformationMessage(result.effective ? 'Offline mode enabled.' : 'Offline mode disabled.');
+        }
       } catch (error) {
         await showCommandError(error, {
           fallbackMessage: 'Failed to change offline mode.',
@@ -53,18 +58,23 @@ export function registerOfflineCommands(deps: RegisterOfflineCommandsDeps): vsco
       }
 
       try {
-        const result = await withProgressNotification('Saving layouts for offline use…', () =>
-          offlineModeService.refreshCache(
-            profile,
-            async () => fmClient.listLayouts(profile),
-            async (layout) => fmClient.getLayoutMetadata(profile, layout)
-          )
+        const { result, cancelled } = await vscode.window.withProgress(
+          { location: vscode.ProgressLocation.Notification, title: 'FileMaker: Saving layouts for offline use…', cancellable: true },
+          async (_progress, token) => {
+            const result = await offlineModeService.refreshCache(
+              profile,
+              async () => fmClient.listLayouts(profile),
+              async (layout) => fmClient.getLayoutMetadata(profile, layout),
+              token
+            );
+            return { result, cancelled: token.isCancellationRequested };
+          }
         );
 
         refreshExplorer();
 
         vscode.window.showInformationMessage(
-          `Saved ${result.cached} layouts for offline use${result.failed ? `; ${result.failed} could not be read` : ''}.`
+          `${cancelled ? 'Refresh cancelled. ' : ''}Saved ${result.cached} ${result.cached === 1 ? 'layout' : 'layouts'} for offline use${result.failed ? `. Could not read ${result.failed}` : ''}.`
         );
       } catch (error) {
         await showCommandError(error, {

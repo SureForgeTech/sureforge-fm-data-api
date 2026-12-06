@@ -54,17 +54,15 @@ describe('computeOfflineStatus', () => {
     expect(status.stale).toBe(false);
   });
 
-  it('marks cache stale and visible when threshold exceeded even when offline=false', () => {
+  it('hides an old offline copy when offline mode is off', () => {
     const old = new Date(now.getTime() - 30 * 60 * 60 * 1000); // 30 hours ago
     const status = computeOfflineStatus(
       { offlineMode: false, newestCapturedAt: old },
       24,
       now
     );
-    expect(status.visible).toBe(true);
-    expect(status.stale).toBe(true);
-    expect(status.text).toContain('Cache stale');
-    expect(status.text).toContain('1d');
+    expect(status.visible).toBe(false);
+    expect(status.stale).toBe(false);
   });
 
   it('shows offline label with no-cache when offline=true and no entries cached', () => {
@@ -89,7 +87,7 @@ describe('computeOfflineStatus', () => {
   it('treats threshold edge inclusively (>= staleHours = stale)', () => {
     const exactly24h = new Date(now.getTime() - 24 * 60 * 60 * 1000);
     const status = computeOfflineStatus(
-      { offlineMode: false, newestCapturedAt: exactly24h },
+      { offlineMode: true, newestCapturedAt: exactly24h },
       24,
       now
     );
@@ -102,7 +100,7 @@ describe('Offline cache warning', () => {
     vi.clearAllMocks();
     vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(action as never);
     const bar = new OfflineStatusBar({
-      isOfflineModeEnabled: () => false,
+      isOfflineModeEnabled: () => true,
       listCacheEntries: async () => [{ capturedAt: new Date(Date.now() - 25 * 3_600_000).toISOString() }]
     } as never, { getStaleHours: () => 24 });
     await bar.refresh();
@@ -118,4 +116,15 @@ describe('Offline cache warning', () => {
     }
     bar.dispose();
   });
+});
+
+it('does not send a stale warning while online', async () => {
+  vi.clearAllMocks();
+  const bar = new OfflineStatusBar({
+    isOfflineModeEnabled: () => false,
+    listCacheEntries: async () => [{ capturedAt: new Date(Date.now() - 25 * 3_600_000).toISOString() }]
+  } as never, { getStaleHours: () => 24 });
+  await bar.refresh();
+  expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
+  bar.dispose();
 });

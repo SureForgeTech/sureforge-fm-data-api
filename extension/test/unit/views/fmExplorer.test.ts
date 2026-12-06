@@ -25,7 +25,7 @@ function createMockDeps() {
     },
     jobRunner: {
       listJobs: vi.fn().mockReturnValue([]),
-      getJobSummaries: vi.fn().mockReturnValue([])
+      listRecentJobs: vi.fn().mockReturnValue([])
     },
     environmentSetStore: {
       listEnvironmentSets: vi.fn().mockResolvedValue([])
@@ -106,12 +106,23 @@ describe('FMExplorerProvider', () => {
     });
 
     it.each([
-      [{ supported: false, fields: [] }, 'Metadata not supported on this server/profile.'],
+      [{ supported: false, fields: [] }, "This server doesn't share field details for this layout. Field lists, types and snapshots aren't available."],
       [{ supported: true, fields: [], message: 'No fields on layout' }, 'No field metadata found']
     ])('distinguishes unavailable metadata from an empty field list', async (schema, label) => {
       const { provider } = setup(schema);
       const children = await provider.getChildren(new FMExplorerItem({ kind: 'fieldsRoot', label: 'Fields', profileId: 'p1', layoutName: 'L' }));
       expect(children.map((child) => child.label)).toEqual([label]);
+    });
+    it.each([
+      ['setting', 'Turn on field details in settings.'],
+      ['offline', 'No field details were saved for offline use.']
+    ])('shows the actual %s reason and only opens the setting when it applies', async (reason, message) => {
+      const { provider } = setup({ supported: false, fields: [], unavailableReason: reason, message });
+      const [row] = await provider.getChildren(new FMExplorerItem({ kind: 'fieldsRoot', label: 'Fields', profileId: 'p1', layoutName: 'L' }));
+      expect(row?.label).toBe(message);
+      expect(row?.command).toEqual(reason === 'setting' ? {
+        command: 'workbench.action.openSettings', title: 'Open Settings', arguments: ['filemaker.schema.metadataEnabled']
+      } : undefined);
     });
     it('names the failure in each of the field and value-list branches', async () => {
       const { provider, getFields } = setup(undefined);
@@ -203,7 +214,7 @@ describe('FMExplorerProvider', () => {
 
     it('shows the final cancellation count in the Jobs list', async () => {
       const deps = createMockDeps();
-      deps.jobRunner.listJobs.mockReturnValue([{ id: 'j1', name: 'Update', status: 'cancelled', details: 'Cancelled after 2 of 4', progress: 50, startedAt: '2026-01-01' }]);
+      deps.jobRunner.listRecentJobs.mockReturnValue([{ id: 'j1', name: 'Update', status: 'cancelled', details: 'Cancelled after 2 of 4', progress: 50, startedAt: '2026-01-01' }]);
       const children = await createProvider(deps).getChildren(new FMExplorerItem({ kind: 'jobsRoot', label: 'Jobs' }));
       expect(children[0]?.description).toContain('Cancelled after 2 of 4');
     });
@@ -255,6 +266,14 @@ describe('FMExplorerProvider', () => {
       expect(children.length).toBeGreaterThan(0);
     });
 
+    it('explains which FileMaker privileges to check when the layout list is empty', async () => {
+      const deps = createMockDeps();
+      deps.fmClient.hasSession.mockReturnValue(true);
+      deps.profileStore.getProfile.mockResolvedValue({ id: 'p1' });
+      const rows = await createProvider(deps).getChildren(new FMExplorerItem({ kind: 'profile', label: 'Test', profileId: 'p1' }));
+      expect(rows.find(({ label }) => label === 'No layouts found')?.tooltip).toContain("'Access via FileMaker Data API' (fmrest) and can view layouts.");
+    });
+
     it('says why the layouts could not be loaded', async () => {
       const deps = createMockDeps();
       deps.fmClient.hasSession.mockReturnValue(true);
@@ -267,6 +286,7 @@ describe('FMExplorerProvider', () => {
       );
 
       const failure = children.find((child) => child.label === 'Failed to load layouts');
+      expect(failure?.command).toMatchObject({ command: 'filemakerDataApiTools.diagnoseConnection', arguments: [{ profileId: 'p1' }] });
       expect(failure?.description).toBe('Insufficient privileges (code 9)');
       expect(failure?.tooltip).toContain('output channel');
     });

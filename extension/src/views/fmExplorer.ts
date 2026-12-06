@@ -8,13 +8,14 @@ import type { JobRunner } from '../services/jobRunner';
 import type { Logger } from '../services/logger';
 import type { ProfileStore } from '../services/profileStore';
 import type { SavedQueriesStore } from '../services/savedQueriesStore';
-import type { SchemaService } from '../services/schemaService';
+import { UNSUPPORTED_METADATA_MESSAGE, type SchemaService } from '../services/schemaService';
 import type { SchemaSnapshotStore } from '../services/schemaSnapshotStore';
-import type { ConnectionProfile, FileMakerFieldMetadata, JobRuntimeState } from '../types/fm';
+import type { ConnectionProfile, FileMakerFieldMetadata, JobSummary } from '../types/fm';
 import { toShortErrorSummary, toUserErrorMessage } from '../utils/errorUx';
 import { fieldType, layoutFieldKind } from '@fmweb/shared/dist/record-edit';
 import { extractValueLists } from '../utils/valueListParser';
 import { describeTlsSettings } from '../utils/tlsProfile';
+import { NO_LAYOUTS_MESSAGE } from '../commands/common';
 
 export type ExplorerNodeKind =
   | 'offlineBadge'
@@ -166,7 +167,7 @@ export class FMExplorerProvider implements vscode.TreeDataProvider<FMExplorerIte
     // empty collapsibles instead of a real call to action.
     if (profiles.length === 0) {
       const envSets = await this.environmentSetStore.listEnvironmentSets();
-      const jobs = this.jobRunner.listJobs();
+      const jobs = this.getVisibleJobs();
       if (!offlineActive && envSets.length === 0 && jobs.length === 0) {
         return [];
       }
@@ -188,7 +189,7 @@ export class FMExplorerProvider implements vscode.TreeDataProvider<FMExplorerIte
       );
     }
 
-    const jobs = this.jobRunner.listJobs();
+    const jobs = this.getVisibleJobs();
     if (jobs.length > 0) {
       items.push(
         new FMExplorerItem({
@@ -303,8 +304,14 @@ export class FMExplorerProvider implements vscode.TreeDataProvider<FMExplorerIte
     ];
   }
 
+  private getVisibleJobs(): JobSummary[] {
+    const active = this.jobRunner.listJobs();
+    const activeIds = new Set(active.map((job) => job.id));
+    return [...active, ...this.jobRunner.listRecentJobs().filter((job) => !activeIds.has(job.id))];
+  }
+
   private async getJobItems(): Promise<FMExplorerItem[]> {
-    const jobs = this.jobRunner.listJobs();
+    const jobs = this.getVisibleJobs();
     if (jobs.length === 0) {
       return [
         new FMExplorerItem({
@@ -319,7 +326,7 @@ export class FMExplorerProvider implements vscode.TreeDataProvider<FMExplorerIte
     return jobs.map((job) => this.toJobTreeItem(job));
   }
 
-  private toJobTreeItem(job: JobRuntimeState): FMExplorerItem {
+  private toJobTreeItem(job: JobSummary): FMExplorerItem {
     return new FMExplorerItem({
       kind: 'job',
       label: job.name,
@@ -405,7 +412,8 @@ export class FMExplorerProvider implements vscode.TreeDataProvider<FMExplorerIte
           new FMExplorerItem({
             kind: 'placeholder',
             label: 'No layouts found',
-            description: 'Check profile permissions or API endpoint.',
+            description: NO_LAYOUTS_MESSAGE,
+            tooltip: NO_LAYOUTS_MESSAGE,
             iconPath: new vscode.ThemeIcon('warning')
           })
         );
@@ -434,14 +442,19 @@ export class FMExplorerProvider implements vscode.TreeDataProvider<FMExplorerIte
         error
       });
 
-      const failure = explorerFailureText(error, 'Use FileMaker: Connect, then refresh explorer.');
+      const failure = explorerFailureText(error, 'Click this row to diagnose the connection.');
       children.push(
         new FMExplorerItem({
           kind: 'placeholder',
           label: EXPLORER_FAILURE_LABELS.layouts,
           description: failure.description,
           tooltip: failure.tooltip,
-          iconPath: new vscode.ThemeIcon('error')
+          iconPath: new vscode.ThemeIcon('error'),
+          command: {
+            command: 'filemakerDataApiTools.diagnoseConnection',
+            title: 'Diagnose Connection',
+            arguments: [{ profileId }]
+          }
         })
       );
     }
@@ -609,8 +622,13 @@ export class FMExplorerProvider implements vscode.TreeDataProvider<FMExplorerIte
         return [
           new FMExplorerItem({
             kind: 'placeholder',
-            label: 'Metadata not supported on this server/profile.',
-            description: 'Open Layout Metadata for raw endpoint response.',
+            label: schema.message ?? UNSUPPORTED_METADATA_MESSAGE,
+            tooltip: schema.message ?? UNSUPPORTED_METADATA_MESSAGE,
+            command: schema.unavailableReason === 'setting' ? {
+              command: 'workbench.action.openSettings',
+              title: 'Open Settings',
+              arguments: ['filemaker.schema.metadataEnabled']
+            } : undefined,
             iconPath: new vscode.ThemeIcon('warning')
           })
         ];

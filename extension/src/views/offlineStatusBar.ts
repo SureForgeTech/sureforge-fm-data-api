@@ -32,19 +32,16 @@ export function computeOfflineStatus(
   staleHours: number,
   now: Date = new Date()
 ): OfflineStatusModel {
+  if (!snapshot.offlineMode) return { visible: false, text: '', tooltip: '', stale: false };
+
   const ageHours =
     snapshot.newestCapturedAt !== undefined
       ? (now.getTime() - snapshot.newestCapturedAt.getTime()) / 3_600_000
       : undefined;
   const stale = staleHours > 0 && ageHours !== undefined && ageHours >= staleHours;
 
-  if (!snapshot.offlineMode && !stale) {
-    return { visible: false, text: '', tooltip: '', stale: false };
-  }
-
   const ageLabel = ageHours !== undefined ? formatAge(ageHours) : 'no cache';
-  const prefix = snapshot.offlineMode ? '$(database) Offline' : '$(warning) Cache stale';
-  const text = `${prefix} · ${ageLabel}`;
+  const text = `$(database) Offline · ${ageLabel}`;
   const tooltip = stale
     ? `FileMaker offline metadata cache is ${ageLabel} old. Click to refresh.`
     : 'FileMaker offline mode active. Click to refresh cache.';
@@ -88,7 +85,6 @@ export class OfflineStatusBar implements vscode.Disposable {
   }
 
   public async refresh(): Promise<void> {
-    const offlineMode = this.offlineModeService.isOfflineModeEnabled();
     const entries = await this.offlineModeService.listCacheEntries().catch(() => []);
 
     const newest = entries.reduce<Date | undefined>((acc, entry) => {
@@ -101,7 +97,7 @@ export class OfflineStatusBar implements vscode.Disposable {
     }, undefined);
 
     const status = computeOfflineStatus(
-      { offlineMode, newestCapturedAt: newest },
+      { offlineMode: this.offlineModeService.isOfflineModeEnabled(), newestCapturedAt: newest },
       this.options.getStaleHours()
     );
 

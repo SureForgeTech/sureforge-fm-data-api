@@ -39,7 +39,7 @@ describe('SchemaService.getLayoutSchema', () => {
     const result = await svc.getLayoutSchema(profile(), 'Contacts');
     expect(result.supported).toBe(false);
     expect(result.fromCache).toBe(false);
-    expect(result.message).toMatch(/disabled/i);
+    expect(result).toMatchObject({ unavailableReason: 'setting', message: expect.stringContaining('filemaker.schema.metadataEnabled') });
     expect(fmClient.getLayoutMetadata).not.toHaveBeenCalled();
   });
 
@@ -104,7 +104,10 @@ describe('SchemaService.getLayoutSchema', () => {
     const second = await svc.getLayoutSchema(profile(), 'Contacts');
 
     expect(first.supported).toBe(false);
-    expect(first.message).toMatch(/not supported/i);
+    expect(first).toMatchObject({
+      unavailableReason: 'server',
+      message: "This server doesn't share field details for this layout. Field lists, types and snapshots aren't available."
+    });
     expect(getLayoutMetadata).toHaveBeenCalledTimes(1); // second served from cache
     expect(second.fromCache).toBe(true);
   });
@@ -178,7 +181,7 @@ describe('SchemaService.getLayoutSchema', () => {
 
     const result = await svc.getLayoutSchema(profile(), 'Contacts');
     expect(result.supported).toBe(false);
-    expect(result.message).toMatch(/offline/i);
+    expect(result).toMatchObject({ unavailableReason: 'offline', message: expect.stringContaining('no saved field details for this layout') });
   });
 
   it('returns the server schema and caches it when the optional offline cache cannot be written', async () => {

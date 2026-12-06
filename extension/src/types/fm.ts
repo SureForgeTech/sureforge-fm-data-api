@@ -160,6 +160,7 @@ export interface ValueList {
 
 export interface SchemaMetadataResult {
   supported: boolean;
+  unavailableReason?: 'setting' | 'offline' | 'server';
   fromCache: boolean;
   message?: string;
   metadata?: Record<string, unknown>;
@@ -347,7 +348,8 @@ export interface JobSummary {
 }
 
 export interface JobRuntimeState<T = unknown> extends JobSummary {
-  logs: JobLogEntry[];
+  logs: readonly Readonly<JobLogEntry>[];
+  logNotice?: string;
   result?: T;
 }
 

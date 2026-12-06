@@ -72,9 +72,18 @@ export function registerTypeGenCommands(deps: RegisterTypeGenCommandsDeps): vsco
       }
 
       try {
-        const artifacts = await withProgressNotification(`Generating types for every layout in ${profile.name}…`, () =>
-          typeGenService.generateTypesForAllLayouts(profile)
+        const { artifacts, cancelled } = await vscode.window.withProgress(
+          { location: vscode.ProgressLocation.Notification, title: `FileMaker: Generating types for every layout in ${profile.name}…`, cancellable: true },
+          async (_progress, token) => {
+            const artifacts = await typeGenService.generateTypesForAllLayouts(profile, token);
+            return { artifacts, cancelled: token.isCancellationRequested };
+          }
         );
+        if (cancelled) {
+          const count = artifacts.length;
+          void vscode.window.showInformationMessage(`Type generation cancelled. Saved types for ${count} ${count === 1 ? 'layout' : 'layouts'}.`);
+          return;
+        }
         const first = artifacts[0];
         if (!first) {
           void vscode.window.showInformationMessage('No layout type files were saved.');

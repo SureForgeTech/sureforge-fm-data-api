@@ -88,7 +88,7 @@ export const FILEMAKER_HOME_SECTIONS: HomeSection[] = [
       {
         id: 'open-record-viewer',
         label: 'Open Record Viewer',
-        description: 'Read the records of a layout.',
+        description: 'Open one record by its record ID. To browse records, use Query Builder.',
         command: 'filemakerDataApiTools.openRecordViewer'
       },
       {

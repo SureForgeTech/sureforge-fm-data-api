@@ -57,6 +57,14 @@ describe('Test My Server command wiring and choices', () => {
     expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(SELF_TEST_NOTICE, { modal: true }, 'Run read-only test');
   });
 
+  it('offers to turn off offline mode before testing the server', async () => {
+    const h = harness({ offline: true });
+    vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce('Turn Off Offline Mode' as never);
+    await h.run();
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith('filemakerDataApiTools.toggleOfflineMode', false);
+    expect(createSelfTestClient).not.toHaveBeenCalled();
+  });
+
   it.each([{ offline: true }, { profile: false }])('does not construct a client or make requests when unavailable: %j', async (options) => {
     const h = harness(options); await h.run();
     expect(createSelfTestClient).not.toHaveBeenCalled();

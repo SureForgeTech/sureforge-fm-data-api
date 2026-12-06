@@ -541,7 +541,7 @@ void run;
       await inTempDir(async (root) => {
         const { state, fm, service } = await setup(root);
         state.offline = true;
-        await expect(service.generateTypesForLayout(createProfile(), 'Sales')).rejects.toThrow(/no cached metadata/);
+        await expect(service.generateTypesForLayout(createProfile(), 'Sales')).rejects.toThrow(/no saved field details/);
         expect(fm.listLayouts).not.toHaveBeenCalled();
       });
     });
@@ -914,4 +914,27 @@ describe('offline numeric catalog filename boundary', () => {
       await rm(root, { recursive: true, force: true });
     }
   });
+});
+
+it('writes the current layout then stops type generation at the next layout after cancellation', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fm-types-cancel-'));
+  try {
+    const token = { isCancellationRequested: false };
+    const getLayoutSchema = vi.fn(async () => {
+      token.isCancellationRequested = true;
+      return { supported: true, fields: [], metadata: {} };
+    });
+    const service = new TypeGenService(
+      { isOfflineModeEnabled: () => false, getLayoutSchema } as never,
+      { listLayouts: async () => [' First ', 'Second'] } as never,
+      { warn: vi.fn() } as never,
+      { getWorkspaceRoot: () => root }
+    );
+    const artifacts = await service.generateTypesForAllLayouts(createProfile(), token);
+    expect(artifacts.map(({ layout }) => layout)).toEqual([' First ']);
+    expect(getLayoutSchema).toHaveBeenCalledExactlyOnceWith(createProfile(), ' First ');
+    expect(await readFile(artifacts[0]!.filePath, 'utf8')).toContain(' First ');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

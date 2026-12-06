@@ -1,3 +1,4 @@
+import { recordFieldKey } from '@fmweb/shared/dist/record-edit';
 import { NUL_TEXT_WARNING, nulTextFields, removeNulText } from '../../utils/nulText';
 import { designerLayoutMetadata } from '../../fmweb/fieldMetadata';
 import * as vscode from 'vscode';
@@ -9,7 +10,7 @@ import type { Logger } from '../../services/logger';
 import type { ProfileStore } from '../../services/profileStore';
 import { RecordEditService } from '../../services/recordEditService';
 import type { SchemaService } from '../../services/schemaService';
-import type { ConnectionProfile, EditRecordResult, FileMakerFieldMetadata, FileMakerRecord } from '../../types/fm';
+import type { ConnectionProfile, EditRecordResult, FileMakerFieldMetadata, FileMakerRecord, RecordDraftValidationResult } from '../../types/fm';
 import { isProxyProfile } from '../../types/fm';
 import { extractPortalSpecs, sanitizeCreatePortalData, stripPortalPrefix, type CreatePortalData, type PortalRowSpec, MAX_PORTAL_ROWS_TOTAL } from '../../utils/createPortalRows';
 import { buildWebviewCsp, createNonce, profileImageSources, serverOrigin } from '../common/csp';
@@ -27,6 +28,16 @@ import { describeScriptErrors } from '../../services/responseGuard';
 import { isFeatureEnabled, isOfflineModeOn } from '../../utils/policySetting';
 import { versionFooterHtml } from '../../about/runtimeVersion';
 import { editableFieldData, metadataForField } from '../../utils/fieldAccess';
+
+const OFFLINE_WRITE_MESSAGE =
+  "Offline mode is on, so changes can't be sent. Turn it off from the Offline item in Connections.";
+
+function validationForFieldInputs(validation: RecordDraftValidationResult, fields: Record<string, unknown>): RecordDraftValidationResult {
+  return {
+    ...validation,
+    errors: validation.errors.map((error) => ({ ...error, field: recordFieldKey(fields, error.field) }))
+  };
+}
 
 interface RecordEditorOpenOptions {
   profileId?: string;
@@ -279,7 +290,7 @@ export class RecordEditorPanel {
       return false;
     }
     if (isOfflineModeOn(configuration)) {
-      await this.postError('Offline mode is enabled; record writes are disabled.');
+      await this.postError(OFFLINE_WRITE_MESSAGE);
       return false;
     }
     const policy = new RoleGuard(this.logger);
@@ -395,7 +406,7 @@ export class RecordEditorPanel {
 
     await this.panel.webview.postMessage({
       type: 'draftValidated',
-      payload: validation
+      payload: validationForFieldInputs(validation, payload.draftFieldData)
     });
   }
 
@@ -409,7 +420,7 @@ export class RecordEditorPanel {
 
   private async saveRecord(payload: DraftPayload): Promise<void> {
     if (isOfflineModeOn(vscode.workspace.getConfiguration('filemaker'))) {
-      await this.postError('Offline mode is enabled; record writes are disabled.');
+      await this.postError(OFFLINE_WRITE_MESSAGE);
       return;
     }
 
@@ -620,7 +631,7 @@ export class RecordEditorPanel {
 
   private async handleCreateRecord(payload: CreateRecordPayload): Promise<void> {
     if (isOfflineModeOn(vscode.workspace.getConfiguration('filemaker'))) {
-      await this.postError('Offline mode is enabled; record writes are disabled.');
+      await this.postError(OFFLINE_WRITE_MESSAGE);
       return;
     }
     if (this.saving) {
@@ -723,7 +734,10 @@ export class RecordEditorPanel {
 
     const validation = this.recordEditService.validateDraft(nonEmptyFields, known);
     if (!validation.valid) {
-      await this.postError(validation.errors.map((item) => `${item.field}: ${item.message}`).join(' | '));
+      await this.panel.webview.postMessage({
+        type: 'error',
+        validation: validationForFieldInputs(validation, payload.fieldData)
+      });
       return;
     }
 

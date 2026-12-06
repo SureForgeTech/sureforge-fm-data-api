@@ -128,6 +128,9 @@ describe('offline mode integration', () => {
 
     const result = await schemaService.getLayoutSchema(profile, 'Contacts');
     expect(result.supported).toBe(false);
-    expect(result.message).toContain('Offline mode is enabled');
+    expect(result).toMatchObject({
+      unavailableReason: 'offline',
+      message: expect.stringContaining('no saved field details for this layout')
+    });
   });
 });

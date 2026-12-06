@@ -312,7 +312,7 @@ describe('connection wizard in Restricted Mode', () => {
       expect(page.posted.at(-1)?.type).toBe('reviewCertificate');
       wizard.send(page.posted.at(-1));
 
-      await vi.waitFor(() => expect(page.document.getElementById('status')?.textContent).toBe('Server URL is invalid.'));
+      await vi.waitFor(() => expect(page.document.getElementById('status')?.textContent).toBe('Server URL must be a full address such as https://fm.example.com.'));
       expect(save.disabled).toBe(true);
       expect(save.textContent).toBe('Saving...');
     });

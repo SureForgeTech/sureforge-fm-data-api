@@ -101,9 +101,11 @@ describe('Toggle Offline Mode command', () => {
   });
 
   it('does not claim it is disabled when a workspace setting keeps it on', async () => {
+    vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce('Open Workspace Settings' as never);
     const message = await run({ globalValue: true, workspaceValue: true });
     expect(message).toContain('still on because of the workspace settings');
     expect(message).not.toContain('disabled');
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith('workbench.action.openWorkspaceSettings', { query: '@id:filemaker.offline.mode' });
   });
 });
 
@@ -131,17 +133,26 @@ describe('Refresh Offline Metadata Cache command', () => {
 
   it.each([
     [0, 'Saved 3 layouts for offline use.'],
-    [2, 'Saved 3 layouts for offline use; 2 could not be read.']
+    [2, 'Saved 3 layouts for offline use. Could not read 2.']
   ])('shows progress and reports the saved and unread layouts (%s)', async (failed, message) => {
     const { client, refreshExplorer } = setup(failed);
     await command('refreshOfflineCache')({ profileId: profile.id });
     expect(vscode.window.withProgress).toHaveBeenCalledWith(
-      { location: vscode.ProgressLocation.Notification, title: 'FileMaker: Saving layouts for offline use…' },
+      { location: vscode.ProgressLocation.Notification, title: 'FileMaker: Saving layouts for offline use…', cancellable: true },
       expect.any(Function)
     );
     expect(client.getLayoutMetadata).toHaveBeenCalledWith(profile, layout);
     expect(refreshExplorer).toHaveBeenCalledOnce();
     expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(message);
+  });
+
+  it('reports the number saved when the refresh is cancelled', async () => {
+    setup(0);
+    vi.mocked(vscode.window.withProgress).mockImplementationOnce(async (_options, task) =>
+      task({ report: vi.fn() }, { isCancellationRequested: true, onCancellationRequested: vi.fn() })
+    );
+    await command('refreshOfflineCache')({ profileId: profile.id });
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith('Refresh cancelled. Saved 3 layouts for offline use.');
   });
 
   it('offers to manage workspace trust before refreshing', async () => {

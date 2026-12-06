@@ -139,7 +139,8 @@ window.addEventListener('message', (event) => {
       showConflict(message.payload);
       break;
     case 'error':
-      setStatus(message.message || 'Unknown error.', true);
+      if (message.validation) applyValidation(message.validation);
+      else setStatus(message.message || 'Unknown error.', true);
       break;
     default:
       break;
@@ -524,15 +525,47 @@ function applyValidation(payload) {
     return;
   }
 
+  for (const input of fieldInputs.values()) clearFieldError(input);
   if (payload.valid) {
     setStatus('Draft is valid.');
     return;
   }
 
-  const details = Array.isArray(payload.errors)
-    ? payload.errors.map((item) => `${item.field}: ${item.message}`).join(' | ')
-    : 'Validation failed.';
-  setStatus(details, true);
+  const errors = payload.errors ?? [];
+  const unmatched = [];
+  for (const { field, message } of errors) {
+    const input = fieldInputs.get(field);
+    if (!input) {
+      unmatched.push(`${field}: ${message}`);
+      continue;
+    }
+
+    const id = `${input.id}-error`;
+    let error = document.getElementById(id);
+    if (!error) {
+      error = document.createElement('p');
+      error.id = id;
+      error.className = 'field-validation-error';
+      input.parentElement.appendChild(error);
+      const describedBy = input.getAttribute('aria-describedby');
+      input.setAttribute('aria-describedby', describedBy ? `${describedBy} ${id}` : id);
+      input.setAttribute('aria-invalid', 'true');
+    }
+    error.textContent = error.textContent ? `${error.textContent} ${message}` : message;
+  }
+  const summary = unmatched.length < errors.length ? 'Check the marked fields and try again.' : 'Check the field values and try again.';
+  setStatus([summary, ...unmatched].join(' '), true);
+}
+
+function clearFieldError(input) {
+  const id = `${input.id}-error`;
+  const error = document.getElementById(id);
+  if (!error) return;
+  error.remove();
+  input.removeAttribute('aria-invalid');
+  const describedBy = input.getAttribute('aria-describedby').split(/\s+/).filter((part) => part !== id);
+  if (describedBy.length) input.setAttribute('aria-describedby', describedBy.join(' '));
+  else input.removeAttribute('aria-describedby');
 }
 
 function applyPatchPreview(payload) {
@@ -702,7 +735,7 @@ function showEmptyFieldEditor() {
   fieldInputs.clear();
   const empty = document.createElement('p');
   empty.className = 'empty';
-  empty.textContent = 'No fieldData available.';
+  empty.textContent = 'Load a record, or choose a layout to create one.';
   fieldEditor.replaceChildren(empty);
 }
 
@@ -744,6 +777,7 @@ function buildFieldEditor(keys) {
     const note = readOnlyNote(key);
     const change = (value) => {
       if (state.busy || readOnlyNote(key)) return;
+      clearFieldError(fieldInputs.get(key));
       state.draftFieldData[key] = parseEditableValue(value, key, state.originalFieldData[key]);
       debouncedMarkDirtyState();
     };
@@ -1052,6 +1086,7 @@ function setStatus(message, isError = false) {
   statusEl.classList.toggle('error', isError);
 }
 
+showEmptyFieldEditor();
 vscode.postMessage({ type: 'ready' });
 
 function setBusy(busy, keepLoadFocusable = false) {

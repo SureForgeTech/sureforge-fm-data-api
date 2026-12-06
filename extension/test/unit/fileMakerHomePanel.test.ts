@@ -227,3 +227,8 @@ describe('FileMaker home', () => {
     }
   });
 });
+
+it('sets the expectation that Record Viewer opens one record by ID', () => {
+  const entry = FILEMAKER_HOME_SECTIONS.flatMap(({ entries }) => entries).find(({ id }) => id === 'open-record-viewer');
+  expect(entry?.description).toBe('Open one record by its record ID. To browse records, use Query Builder.');
+});

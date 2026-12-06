@@ -5,7 +5,7 @@ import type * as vscode from 'vscode';
 // since cacheKey is a private module function. We test by verifying round-trip behavior.
 
 import { OfflineModeService } from '../../src/offline/offlineModeService';
-import { mkdir, mkdtemp, readFile, writeFile, rm } from 'fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, writeFile, rm, symlink } from 'fs/promises';
 import { join } from 'path';
 import { tmpdir } from 'os';
 import { randomUUID } from 'crypto';
@@ -306,4 +306,59 @@ describe('offline cache key consistency', () => {
     expect(resultA!.metadata).toEqual({ path: 'standard' });
     expect(resultB!.metadata).toEqual({ path: 'custom' });
   });
+});
+
+it('reuses an unchanged file and removes only unlisted cache data after concurrent refreshes', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fm-cache-cleanup-'));
+  const dir = join(root, '.vscode/filemaker/offline-metadata');
+  const service = createTestService(root);
+  const profile = { id: 'p', name: 'P', serverUrl: 'https://example.test', database: 'DB', authMode: 'direct' as const };
+  const legacyOrphan = 'p__Old__2026-12-06T08-21-47-018Z.json';
+  const link = 'p__Link__2026-12-06T08-21-47-024Z.json';
+  const target = join(root, 'outside.json');
+  try {
+    await service.cacheLayoutMetadata(profile, ' Layout ', { version: 1 });
+    const [first] = await service.listCacheEntries();
+    const original = await readFile(join(dir, first!.fileName), 'utf8');
+    await writeFile(join(dir, legacyOrphan), '{}');
+    await writeFile(join(dir, 'keep.json'), '{}');
+    await writeFile(target, 'keep outside');
+    await symlink(target, join(dir, link), 'file');
+    await service.cacheLayoutMetadata(profile, ' Layout ', { version: 1 });
+    expect((await service.listCacheEntries())[0]?.fileName).toBe(first!.fileName);
+    expect(await readFile(join(dir, first!.fileName), 'utf8')).toBe(original);
+
+    await Promise.all([
+      service.cacheLayoutMetadata(profile, ' Layout ', { version: 2 }),
+      service.cacheLayoutMetadata(profile, 'Layout', { version: 3 })
+    ]);
+    const entries = await service.listCacheEntries();
+    expect(entries).toHaveLength(2);
+    expect(await service.getCachedLayoutMetadata(profile, ' Layout ')).toMatchObject({ metadata: { version: 2 } });
+    expect(await service.getCachedLayoutMetadata(profile, 'Layout')).toMatchObject({ metadata: { version: 3 } });
+    expect((await readdir(dir)).sort()).toEqual([
+      '.gitignore', 'index.json', 'keep.json', link, ...entries.map((entry) => entry.fileName)
+    ].sort());
+    expect(await readFile(target, 'utf8')).toBe('keep outside');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it('finishes the current offline layout before stopping a cancelled refresh', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fm-cache-cancel-'));
+  try {
+    const service = createTestService(root);
+    const profile = { id: 'p', name: 'P', serverUrl: 'https://example.test', database: 'DB', authMode: 'direct' as const };
+    const token = { isCancellationRequested: false };
+    const load = vi.fn<(layout: string) => Promise<{ version: number }>>(async () => {
+      token.isCancellationRequested = true;
+      return { version: 1 };
+    });
+    expect(await service.refreshCache(profile, async () => [' First ', 'Second'], load, token)).toEqual({ cached: 1, failed: 0 });
+    expect(load.mock.calls).toEqual([[' First ']]);
+    expect((await service.listCacheEntries()).map(({ layout }) => layout)).toEqual([' First ']);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

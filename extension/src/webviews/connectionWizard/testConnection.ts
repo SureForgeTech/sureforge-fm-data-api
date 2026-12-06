@@ -37,10 +37,12 @@ export async function handleTestConnection(ctx: WizardContext, data: WizardFormD
   let client: FMClient | undefined;
 
   try {
-    const serverValidation = validateServerUrl(data.serverUrl);
+    const serverValidation = validateServerUrl(data.serverUrl, undefined, { defaultHttps: true });
     if (!serverValidation.ok) {
-      throw new Error(serverValidation.error ?? 'Invalid server URL.');
+      await postTestMessage({ type: 'testError', field: 'serverUrl', message: serverValidation.error });
+      return;
     }
+    data = { ...data, serverUrl: serverValidation.value! };
     const dbValidation = validateDatabaseName(data.database);
     if (!dbValidation.ok) {
       throw new Error(dbValidation.error ?? 'Invalid database name.');

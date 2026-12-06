@@ -224,6 +224,20 @@ describe('layout selection', () => {
     expect(vscode.window.showErrorMessage).toHaveBeenCalledWith('That connection no longer exists. Refresh the Connections view.');
   });
 
+  it.each([
+    ['Edit Connection', 'editConnectionProfile'],
+    ['Diagnose Connection', 'diagnoseConnection']
+  ])('offers %s when the account cannot see any layouts', async (action, command) => {
+    const profile = createProfile();
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(action as never);
+    expect(await promptForLayout(profile, { listLayouts: async () => [] } as never)).toBeUndefined();
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+      "This account can't see any layouts. In FileMaker, check that its privilege set has 'Access via FileMaker Data API' (fmrest) and can view layouts.",
+      'Edit Connection', 'Diagnose Connection'
+    );
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith(`filemakerDataApiTools.${command}`, { profileId: profile.id });
+  });
+
   it('shows progress and identifies the profile and database in the layout picker', async () => {
     const profile = createProfile();
     const client = { listLayouts: vi.fn().mockResolvedValue(['Contacts']) };
@@ -267,13 +281,13 @@ describe('layout selection', () => {
     expect(vscode.window.showQuickPick).not.toHaveBeenCalled();
   });
 
-  it('identifies the connection when no layouts are available', async () => {
+  it('returns without showing a picker when no layouts are available', async () => {
     const result = await promptForLayout(createProfile(), {
       listLayouts: vi.fn().mockResolvedValue([])
     } as never);
     expect(result).toBeUndefined();
     expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
-      expect.stringContaining('TestDB')
+      expect.stringContaining('Access via FileMaker Data API'), 'Edit Connection', 'Diagnose Connection'
     );
     expect(vscode.window.showQuickPick).not.toHaveBeenCalled();
   });
