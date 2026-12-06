@@ -36,7 +36,7 @@ describe('intake date instructions', () => {
         environmentId: 'sample', title: 'Registration', fields: [{ id: 'date', fmFieldName: ' Date ', label: 'Event date', kind: 'date', required: true, helpText: 'Choose the workshop date.' }] });
       act(() => root.render(<LayoutContainer layout={intakeLayout(definition, layout)} mode="runtime"
         runtimeData={{ creating: true, editing: true, fieldValues: {} }} />));
-      expect(host.textContent).toContain('Use YYYY-MM-DD');
+      expect(host.textContent).toContain('Choose a date, or type it as YYYY-MM-DD.');
       expect(host.textContent).toContain('Choose the workshop date.');
       expect(host.querySelector('input')?.getAttribute('aria-label')).toBe('Event date');
       expect(host.querySelector('input')?.getAttribute('aria-required')).toBe('true');
@@ -66,7 +66,7 @@ describe('intake date instructions', () => {
       expect(host.textContent).toContain("Use the server's date format");
       // Layouts that keep FileMaker's server date format stay a text box.
       expect(host.querySelector('input')?.getAttribute('type')).toBe('text');
-      expect(host.textContent).not.toContain('Use YYYY-MM-DD');
+      expect(host.textContent).not.toContain('Choose a date');
       expect(host.querySelector('input')?.getAttribute('aria-label')).toBe(' Date ');
       expect(host.querySelector('input')?.hasAttribute('aria-invalid')).toBe(false);
     } finally { act(() => root.unmount());host.remove(); }

@@ -16,7 +16,7 @@ export interface DataApiRecord {
  * browser never sees these credentials, and the operations here are deliberately few - create
  * one record, read records of one layout, edit one record with its version.
  *
- * Dates are sent as ISO 8601 (`dateformats: 2`), matching the YYYY-MM-DD the forms validate.
+ * Dates are sent and read as ISO 8601 (`dateformats` 2), matching the YYYY-MM-DD the forms validate.
  */
 export interface DataApiConfig {
   /** e.g. https://fm.example.invalid/fmi/data/vLatest */
@@ -273,7 +273,9 @@ export async function dataApiCreateRecord(config: DataApiConfig, layout: string,
 
 export async function dataApiListRecords(config: DataApiConfig, layout: string, limit: number, offset?: number,
   fetchFn: Fetch = fetch, timeoutMs = 30000): Promise<{ records: DataApiRecord[]; foundCount?: number }> {
-  const page = `_limit=${Math.min(500, Math.max(1, limit))}` + (offset !== undefined ? `&_offset=${Math.max(1, Math.floor(offset))}` : '');
+  // Dates come back as ISO 8601 (dateformats=2), the same YYYY-MM-DD the app writes and validates:
+  // a staff edit of a dated record would otherwise be refused, or blank the date.
+  const page = `_limit=${Math.min(500, Math.max(1, limit))}` + (offset !== undefined ? `&_offset=${Math.max(1, Math.floor(offset))}` : '') + '&dateformats=2';
   let response: Record<string, unknown> | undefined;
   try {
     response = await call(config, 'GET',
@@ -302,7 +304,7 @@ export async function dataApiGetRecord(config: DataApiConfig, layout: string, re
   fetchFn: Fetch = fetch, timeoutMs = 30000): Promise<DataApiRecord | undefined> {
   try {
     const response = await call(config, 'GET',
-      `/databases/${encodeURIComponent(config.database)}/layouts/${encodeURIComponent(layout)}/records/${encodeURIComponent(recordId)}`,
+      `/databases/${encodeURIComponent(config.database)}/layouts/${encodeURIComponent(layout)}/records/${encodeURIComponent(recordId)}?dateformats=2`,
       undefined, fetchFn, timeoutMs, 'record');
     return oneRecord(response);
   } catch (error) {

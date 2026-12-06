@@ -145,6 +145,10 @@ describe('the deployment data api adapter', () => {
     expect(page.foundCount).toBe(4312);
     expect(page.records).toHaveLength(1);
     expect(seen[2]!.url).toContain('/layouts/L/records?_limit=200');
+    // Reads ask for ISO dates, the YYYY-MM-DD the forms write and validate: without it a staff edit of
+    // a dated record is refused ("Enter a real date"), and the date box shows it blank.
+    expect(new URL(seen[1]!.url).searchParams.get('dateformats')).toBe('2');
+    expect(new URL(seen[2]!.url).searchParams.get('dateformats')).toBe('2');
   });
 
   it('answers as a real server does past the last record and for an unknown record (HTTP 500, code 101)', async () => {

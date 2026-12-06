@@ -632,7 +632,7 @@ async function runRelatedFormCheck() {
     const { client, profile } = await makeClient();
     profile.database = 'Quality';
     const metadata = await client.getLayoutMetadata(profile, 'Customers');
-    const parentFields = designerLayoutMetadata('Customers', metadata).fields.filter((field) => ['FirstName', 'LastName'].includes(field.name));
+    const parentFields = designerLayoutMetadata('Customers', metadata).fields.filter((field) => ['FirstName', 'LastName', 'Joined'].includes(field.name));
     const app = registrationAppFromFields('Customers', parentFields, { portals: designerPortalMetadata(metadata) });
     const group = editableRelatedGroups(app.definition, app.layout).find((item) => item.portal === 'Orders');
     check('portal form builder reads related value-list options', group?.fields.find((field) => field.fmFieldName === 'Orders::Status')?.kind === 'select');
@@ -642,7 +642,7 @@ async function runRelatedFormCheck() {
     const target = { ...app, profile, ledgerRoot: path.join(root, 'receipts'), assertAllowed: async () => {},
       createRecord: (...args) => { creates++;return client.createRecord(...args); } };
     const service = new FmWebRegistrationService(target);
-    const values = Object.fromEntries(app.definition.fields.map((field) => [field.id, 'Synthetic Related Test']));
+    const values = Object.fromEntries(app.definition.fields.map((field) => [field.id, field.kind === 'date' ? '2024-02-29' : 'Synthetic Related Test']));
     const statusField = fields.find((field) => field.fmFieldName === 'Orders::Status');
     const noteField = fields.find((field) => field.fmFieldName === 'Orders::Notes');
     const row = { [statusField.id]: statusField.options[0], [noteField.id]: 'Synthetic portal row' };
@@ -658,6 +658,13 @@ async function runRelatedFormCheck() {
       getRecord: client.getRecord.bind(client), listRecords: client.listRecords.bind(client), editRecord: client.editRecord.bind(client) });
     const read = await staff.handle({ route: 'staffGetRecord', payload: { recordId } });
     check('staff get returns mapped related rows with record ids', read.record?.related?.[group.id]?.some((item) => item.recordId && item.values[noteField.id] === 'Synthetic portal row'));
+    check('staff get returns a date in ISO order', read.record?.values.Joined === '2024-02-29');
+    const dateField = app.definition.fields.find((field) => field.fmFieldName === 'Joined');
+    const edited = await staff.handle({ route: 'staffEditRecord', payload: {
+      recordId, modId: read.record?.modId, values: { ...values, [dateField.id]: '2026-03-04' }
+    } });
+    check('staff edits a dated record without clearing its date', edited.status === 'ok'
+      && (await client.getRecord(profile, 'Customers', recordId)).fieldData.Joined === '03/04/2026');
     await client.deleteSession(profile);
   } finally { await rm(root, { recursive: true, force: true }); }
 }

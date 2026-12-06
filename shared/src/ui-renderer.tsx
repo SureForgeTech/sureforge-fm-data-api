@@ -128,7 +128,7 @@ export function LayoutContainer({
 function runtimeFieldNote(object: LayoutObject, editing = false): string | undefined {
   if (object.type !== 'field') return undefined;
   return [fieldKindNote(runtimeFieldKind(object)), editing && object.format === 'date'
-    ? object.dateFormat === 'iso' ? 'Use YYYY-MM-DD (for example 2026-11-16).'
+    ? object.dateFormat === 'iso' ? 'Choose a date, or type it as YYYY-MM-DD.'
       : "Use the server's date format, keeping the same order and separators." : undefined, object.helpText].filter(Boolean).join(' ') || undefined;
 }
 

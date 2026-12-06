@@ -108,6 +108,8 @@ export interface FMClientSessionOptions {
 export interface EditRecordOptions {
   /** The record's modification id as loaded; the edit is refused if the record has changed since. */
   modId?: string;
+  /** Date order of the supplied values: 0 = US, 1 = file locale, 2 = ISO; overrides the setting. */
+  dateFormats?: 0 | 1 | 2;
 }
 
 /** Optional extras for a create. */

@@ -14,7 +14,8 @@ export async function getRecord(
   profile: ConnectionProfile,
   layout: string,
   recordId: string,
-  control?: ClientRequestControl
+  control?: ClientRequestControl,
+  options?: { dateFormats?: 0 | 1 | 2 }
 ): Promise<LoadedRecord> {
   return client.withHistory(
     {
@@ -28,14 +29,16 @@ export async function getRecord(
       assertUsableRecordId(recordId);
       if (isProxyProfile(profile)) {
         if (control?.portal) throw new FMClientError('Loading more portal rows is unavailable through this proxy. Use a direct connection.');
+        if (options?.dateFormats !== undefined && options.dateFormats !== 0) {
+          throw new FMClientError('This proxy connection cannot use the requested date order. Use a direct Data API connection.');
+        }
         return client.proxyClient.getRecord(profile, layout, recordId, control?.signal);
       }
 
-      // The server's own default is the US order. The option is sent only when the developer
-      // asked for another one, so a server that does not know it is never asked about it.
-      const dateFormats = client.dateFormats();
+      // Preserve the developer's setting unless the caller needs a known date order.
+      const dateFormats = options?.dateFormats ?? client.dateFormats();
       const params = { ...(control?.portal ? portalPagingParams(control.portal, '_') : {}) };
-      if (dateFormats) params.dateformats = dateFormats;
+      if (options?.dateFormats !== undefined || dateFormats) params.dateformats = dateFormats;
       const envelope = await client.requestWithAuth<DataApiListRecordsResponse>(
         profile,
         {
@@ -78,7 +81,7 @@ export async function listRecords(
   client: ClientContext,
   profile: ConnectionProfile,
   layout: string,
-  options: { limit?: number; offset?: number; sort?: FindRecordsRequest['sort'] } = {},
+  options: { limit?: number; offset?: number; sort?: FindRecordsRequest['sort']; dateFormats?: 0 | 1 | 2 } = {},
   control?: ClientRequestControl
 ): Promise<FindRecordsResult> {
   return client.withHistory({ profileId: profile.id, operation: 'listRecords', layout, endpoint: `GET /layouts/${layout}/records` }, async (trace) => {
@@ -90,10 +93,9 @@ export async function listRecords(
     if (options.limit !== undefined) params._limit = options.limit;
     if (options.offset !== undefined) params._offset = options.offset;
     if (options.sort?.length) params._sort = JSON.stringify(options.sort);
-    // The server's own default is the US order; the option is sent only when the developer asked
-    // for another one.
-    const dateFormats = client.dateFormats();
-    if (dateFormats) params.dateformats = dateFormats;
+    // Preserve the developer's setting unless the caller needs a known date order.
+    const dateFormats = options.dateFormats ?? client.dateFormats();
+    if (options.dateFormats !== undefined || dateFormats) params.dateformats = dateFormats;
     try {
       const envelope = await client.requestWithAuth<DataApiListRecordsResponse>(profile, {
         method: 'GET', path: `/layouts/${encodeURIComponent(layout)}/records`, params,
