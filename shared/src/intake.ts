@@ -100,6 +100,7 @@ const intakeFieldSchema = z.strictObject({
   required: z.boolean().default(false),
   helpText: z.string().max(1000).default(''),
   maxLength: z.number().int().min(1).max(10000).default(2000),
+  display: z.enum(['dropdown', 'radio', 'checkbox']).optional(),
   options: z.array(z.string().min(1).max(200)).min(1).max(100).optional(),
   /**
    * Show this field only while another field equals a value - one dependency level, no cycles.
@@ -115,6 +116,9 @@ const intakeFieldSchema = z.strictObject({
   maxBytes: z.number().int().min(1).max(10 * 1024 * 1024).optional(),
   accept: z.array(z.string().min(1).max(32)).max(20).optional()
 }).superRefine((field, context) => {
+  if (field.display !== undefined && field.kind !== 'select') {
+    context.addIssue({ code: 'custom', path: ['display'], message: 'Only selections have a choice display style.' });
+  }
   if (field.kind === 'select' && !field.options) {
     context.addIssue({ code: 'custom', path: ['options'], message: 'A selection needs allowed options.' });
   }
@@ -407,19 +411,23 @@ function checkFields(
     const error = (code: IntakeValidationError['code'], message: string): void => {
       errors.push({ fieldId: field.id, code, message });
     };
+    const checkbox = field.kind === 'select' && field.display === 'checkbox';
     if (descriptor && (!('value' in descriptor) || typeof value !== 'string')) {
       error('type', 'Enter a text value.');
-    } else if (field.required && !hidden.has(field.id) && (value === undefined || (value as string).trim() === '')) {
+    } else if (field.required && !hidden.has(field.id) && (value === undefined || (checkbox ? value === '' : (value as string).trim() === ''))) {
       error('required', 'This field is required.');
     } else if (value !== undefined) {
-      const text = value as string;
+      const text = checkbox ? (value as string).replace(/\r\n|\n/g, '\r') : value as string;
+      const choices = checkbox && text !== '' ? text.split('\r') : [];
       if (text.length > field.maxLength) error('length', `Use at most ${field.maxLength} characters.`);
       else if (text.includes('\0')) error('value', 'Remove the NUL character before submitting.');
       else if (text !== '' && field.kind === 'email' && !email.safeParse(text).success) error('value', 'Enter a valid email address.');
       else if (text !== '' && field.kind === 'number'
         && (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text) || !Number.isFinite(Number(text)))) error('value', 'Enter a finite decimal number.');
       else if (text !== '' && field.kind === 'date' && !validIsoDate(text)) error('value', 'Enter a real date in YYYY-MM-DD format.');
-      else if (text !== '' && field.kind === 'select' && !field.options!.includes(text)) error('value', 'Choose one of the listed options.');
+      else if (checkbox && (choices.some((choice) => !field.options!.includes(choice)) || new Set(choices).size !== choices.length))
+        error('value', 'Choose each listed option at most once.');
+      else if (!checkbox && text !== '' && field.kind === 'select' && !field.options!.includes(text)) error('value', 'Choose one of the listed options.');
       // A file is not data: its value is a staging token and the container gets the bytes
       // separately, so it never rides the record.
       else if (field.kind !== 'file') fieldData[field.fmFieldName] = field.kind === 'number' ? numericText(text) : text;
@@ -458,7 +466,7 @@ export function intakeLayout(definition: IntakeDefinition, source: LayoutDefinit
       format: field.kind === 'number' ? 'number' as const : field.kind === 'date' ? 'date' as const : 'text' as const,
       dateFormat: field.kind === 'date' ? 'iso' as const : undefined,
       label: field.label, accessibleLabel: field.label, helpText: field.helpText, labelPosition: 'top' as const, required: field.required,
-      displayType: field.kind === 'select' ? 'dropdown' as const : 'editBox' as const,
+      displayType: field.kind === 'select' ? (field.display ?? 'dropdown') : 'editBox' as const,
       options: field.options, multiline: field.kind === 'textarea'
     };
     y += stackStep(field);
@@ -469,7 +477,9 @@ export function intakeLayout(definition: IntakeDefinition, source: LayoutDefinit
 }
 
 const fieldHeight = (field: IntakeField): number =>
-  field.kind === 'textarea' ? FIELD_LAYOUT.multilineHeight : FIELD_LAYOUT.inputHeight;
+  field.kind === 'textarea' ? FIELD_LAYOUT.multilineHeight
+    : field.kind === 'select' && (field.display === 'checkbox' || field.display === 'radio')
+      ? Math.max(FIELD_LAYOUT.inputHeight, (field.options?.length ?? 1) * FIELD_LAYOUT.optionHeight) : FIELD_LAYOUT.inputHeight;
 /** How far one stacked field advances the next, in the shared designer's spacing. */
 const stackStep = (field: IntakeField): number => fieldHeight(field) + FIELD_LAYOUT.labelSpace + FIELD_LAYOUT.rowGap;
 

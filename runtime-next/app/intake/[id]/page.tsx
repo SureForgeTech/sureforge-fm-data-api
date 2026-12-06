@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v26. Keep this file identical to the shipped template.
+// fmweb-managed: runtime template v27. Keep this file identical to the shipped template.
 import { standardFieldsCss } from '@fmweb/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';

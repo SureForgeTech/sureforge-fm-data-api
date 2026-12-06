@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v26. Keep this file identical to the shipped template.
+// fmweb-managed: runtime template v27. Keep this file identical to the shipped template.
 // The confirmation email: what it says and who it goes to, decided by the saved definition and
 // the visitor's own answers - and nothing in a request. A line break in an answer can never
 // become a header; a failure here never touches the record that was already saved.

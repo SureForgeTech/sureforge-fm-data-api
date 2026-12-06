@@ -1,13 +1,15 @@
 'use client';
 
-// fmweb-managed: runtime template v26. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v27. Preview session security; keep this file identical to the shipped template.
 import { useState } from 'react';
+import { checkboxValue } from '@fmweb/shared';
 
 export interface StaffField {
   id: string;
   fmFieldName: string;
   label: string;
   kind: 'text' | 'email' | 'number' | 'date' | 'textarea' | 'select' | 'file';
+  display?: 'dropdown' | 'radio' | 'checkbox';
   required: boolean;
   maxLength: number;
   options: string[];
@@ -174,7 +176,8 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
         <th /></tr></thead>
       <tbody>{list.map((record) => <tr key={record.recordId}>
         <td>{record.recordId}</td>
-        {fields.map((field) => <td key={field.id}>{record.values[field.fmFieldName] ?? ''}</td>)}
+        {fields.map((field) => <td key={field.id}>{field.kind === 'select' && field.display === 'checkbox'
+          ? (record.values[field.fmFieldName] ?? '').split(/\r\n|\r|\n/).join(', ') : record.values[field.fmFieldName] ?? ''}</td>)}
         <td><button type="button" onClick={() => void onOpen(record)}>{openLabel}</button></td>
       </tr>)}</tbody>
     </table>;
@@ -279,7 +282,20 @@ function DetailForm({ fields, values, busy, onChange, onBack, onSave }: {
 }): React.JSX.Element {
   return <form onSubmit={(event) => { event.preventDefault(); onSave(values); }}>
     <button type="button" onClick={onBack}>Back to the list</button>
-    {fields.map((field) => <p key={field.id}>
+    {fields.map((field) => field.kind === 'select' && (field.display === 'radio' || field.display === 'checkbox')
+      ? <fieldset key={field.id} aria-required={field.required || undefined}>
+        <legend>{field.label}{field.required ? ' *' : ''}</legend>
+        {Array.from(new Set([...field.options, ...(field.display === 'checkbox' ? (values[field.fmFieldName] ?? '').split(/\r\n|\r|\n/).filter(Boolean) : [values[field.fmFieldName] ?? ''])])).map((option) => {
+          const value = values[field.fmFieldName] ?? '';
+          const selected = value.split(/\r\n|\r|\n/).filter(Boolean);
+          return <label key={option}><input type={field.display === 'checkbox' ? 'checkbox' : 'radio'}
+            name={`choice-${field.id}`} value={option} checked={field.display === 'checkbox' ? selected.includes(option) : value === option}
+            onChange={(event) => onChange(field.fmFieldName, field.display === 'checkbox'
+              ? checkboxValue(value, event.target.checked ? [...selected, option] : selected.filter((item) => item !== option)).replace(/\r\n|\n/g, '\r')
+              : option)} />{option === '' ? '(empty)' : option}</label>;
+        })}
+      </fieldset>
+      : <p key={field.id}>
       <label>{field.label}{field.required ? ' *' : ''}
         {field.kind === 'file'
           ? <input readOnly value={values[field.fmFieldName] ?? ''} />

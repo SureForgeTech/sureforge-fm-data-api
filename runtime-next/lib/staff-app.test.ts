@@ -365,3 +365,44 @@ describe('a read that fails says so', () => {
     expect(vi.mocked(fetch).mock.calls.some((call) => String(call[1]?.body ?? '').includes('"edit"'))).toBe(false);
   });
 });
+
+it.each(['checkbox', 'radio'] as const)('opens and saves staff %s choices with exact field names', async (display) => {
+  const choice: StaffField = { id: 'choice', fmFieldName: ' Choice ', label: 'Choices', kind: 'select', display,
+    options: ['One', 'Two'], required: true, maxLength: 2000 };
+  const opened = { ...record, values: { ' Choice ': 'One' } };
+  vi.mocked(fetch)
+    .mockResolvedValueOnce(json({ status: 'ok', fields: [choice] }))
+    .mockResolvedValueOnce(json({ status: 'ok', records: [opened] }))
+    .mockResolvedValueOnce(json({ status: 'ok', record: opened }))
+    .mockResolvedValueOnce(json({ status: 'ok', modId: '4' }));
+  mount();await submitForm();await click('Open');
+  expect(host.querySelector('legend')?.textContent).toBe('Choices *');
+  const inputs = [...host.querySelectorAll<HTMLInputElement>(`input[type="${display}"]`)];
+  expect(inputs).toHaveLength(2);expect(inputs[0]!.checked).toBe(true);
+  await act(async () => { inputs[1]!.click(); });
+  await click('Save');
+  expect(JSON.parse(String(vi.mocked(fetch).mock.calls.at(-1)![1]!.body))).toMatchObject({
+    action: 'edit', values: { choice: display === 'checkbox' ? 'One\rTwo' : 'Two' }
+  });
+  expect(host.textContent).toContain('Saved.');
+  expect(host.querySelector<HTMLInputElement>(`input[value="Two"]`)?.checked).toBe(true);
+});
+
+it('lists checkbox answers with commas and lets staff clear the selection to empty text', async () => {
+  const choice: StaffField = { id: 'choice', fmFieldName: ' Choice ', label: 'Choices', kind: 'select', display: 'checkbox',
+    options: ['One', 'Two'], required: false, maxLength: 2000 };
+  const opened = { ...record, values: { ' Choice ': 'One\nTwo' } };
+  vi.mocked(fetch)
+    .mockResolvedValueOnce(json({ status: 'ok', fields: [choice] }))
+    .mockResolvedValueOnce(json({ status: 'ok', records: [opened] }))
+    .mockResolvedValueOnce(json({ status: 'ok', record: opened }))
+    .mockResolvedValueOnce(json({ status: 'ok', modId: '4' }));
+  mount();await submitForm();
+  expect(host.querySelector('table')?.textContent).toContain('One, Two');
+  await click('Open');
+  expect([...host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].every((input) => input.checked)).toBe(true);
+  await act(async () => { host.querySelector<HTMLInputElement>('input[value="One"]')!.click(); });
+  await act(async () => { host.querySelector<HTMLInputElement>('input[value="Two"]')!.click(); });
+  await click('Save');
+  expect(JSON.parse(String(vi.mocked(fetch).mock.calls.at(-1)![1]!.body)).values).toEqual({ choice: '' });
+});

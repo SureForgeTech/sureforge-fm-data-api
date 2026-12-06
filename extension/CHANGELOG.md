@@ -43,6 +43,9 @@
 - **Screen readers:** a field marked invalid in the wizard is cleared when the form is reused.
 ### Web portal setup
 
+- **Forms keep FileMaker's control styles.** A field shown on the layout as radio buttons, checkboxes or a calendar becomes radio buttons, a checkbox set (several answers, saved one per line as FileMaker does) or a date picker on the web form. You can switch a choice field between drop-down, radio buttons and checkboxes in the form editor.
+- **Value-list dividers are no longer choices.** The "-" line FileMaker uses to separate a value list is left out of forms and pickers.
+- **A file must be uploaded again if its upload has expired or was already used,** instead of the form saving the record without the file.
 - **Build a Portal's Create and Edit open the form editor**, not a raw file. Opening the saved file is still there for repairs.
 - **The web portal guide covers publishing for real:** turning on the Data API and fmrest, a least-privilege account checklist, the FileMaker Server certificate a published portal needs, which web hosts work and how to keep the portal running, what a portal does today, upkeep after renaming fields, and a troubleshooting section for a published portal. The generated DEPLOY.md lists record pages and who can open them.
 - Open the Web Portal Guide from Connections, the Getting Started walkthrough, the FileMaker home, the Command Palette, or Build a Portal. ADK projects also get a walkthrough step for connecting and adding guidance for coding agents.

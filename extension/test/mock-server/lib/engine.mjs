@@ -358,11 +358,11 @@ export function createEngine(options = {}) {
     return {
       name: def.name,
       type: def.type,
-      displayType: def.valueList
+      displayType: def.displayType ?? (def.valueList
         ? 'popupMenu'
         : def.result === 'container'
           ? 'container'
-          : 'editText',
+          : 'editText'),
       result: def.result,
       global: def.global,
       autoEnter: Boolean(def.autoEnter),

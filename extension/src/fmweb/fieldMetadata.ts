@@ -27,14 +27,15 @@ export function designerLayoutMetadata(layoutName: string, metadata: Record<stri
     kind: layoutFieldKind(field),
     global: field.global === true || fieldType(field.global) === 'true' || fieldType(field.type) === 'global' || undefined,
     required: recordFieldRequired(field),
-    options: Array.isArray(field.values) ? field.values.map((value) => value && typeof value === 'object' ? String((value as Record<string, unknown>).value ?? '') : String(value)) : valueLists.find((list) => list.name === field.valueList)?.values.map((item) => item.value),
+    options: Array.isArray(field.values) ? field.values.map((value) => value && typeof value === 'object' ? String((value as Record<string, unknown>).value ?? '') : String(value)).filter((value) => value !== '-') : valueLists.find((list) => list.name === field.valueList)?.values.map((item) => item.value),
     maxLength: typeof field.maxLength === 'number' ? field.maxLength
       : typeof field.maxCharacters === 'number' ? field.maxCharacters : undefined,
     height: typeof field.height === 'number' ? field.height : undefined,
     displayType: typeof field.displayType === 'string' ? field.displayType : undefined,
     multiline: field.multiline === true || ['textarea', 'multiline'].includes(String(field.displayType ?? '').toLowerCase().replace(/[ -]/g, ''))
       || ['longtext', 'multilinetext', 'multiline'].includes(String(field.result ?? field.type ?? '').toLowerCase().replace(/[ -]/g, '')),
-    optionCount: Array.isArray(field.values) ? field.values.length
+    optionCount: Array.isArray(field.values) ? field.values.filter((value) =>
+      (value && typeof value === 'object' ? String((value as Record<string, unknown>).value ?? '') : String(value)) !== '-').length
       : valueLists.find((list) => list.name === field.valueList)?.values.length
         ?? (typeof field.optionCount === 'number' ? field.optionCount : undefined)
   }));

@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v26. Keep this file identical to the shipped template.
+// fmweb-managed: runtime template v27. Keep this file identical to the shipped template.
 import { intakeDefinitionSchema, intakeLayout, migrateIntakeSource, starterById, type IntakeDefinition, type LayoutDefinition } from '@fmweb/shared';
 import { constants } from 'node:fs';
 import { lstat, open, realpath } from 'node:fs/promises';

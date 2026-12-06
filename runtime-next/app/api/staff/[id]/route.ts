@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v26. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v27. Preview session security; keep this file identical to the shipped template.
 import type { NextRequest } from 'next/server';
 import { previewIntakes } from '../../../../lib/intake-registry';
 import { deployConfigError, deployMode, previewHostAllowed, previewSessionAllowed, sameOrigin } from '../../../../lib/preview-security';
@@ -95,8 +95,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         recordStaffSignInFailure(scope);
         return reply({ error: 'That staff password is not accepted.' }, 401);
       }
-      const fields = example.definition.fields.map(({ id, fmFieldName, label, kind, required, maxLength, options }) => ({
-        id, fmFieldName, label, kind, required, maxLength, options: options ?? []
+      const fields = example.definition.fields.map(({ id, fmFieldName, label, kind, required, maxLength, options, display }) => ({
+        id, fmFieldName, label, kind, required, maxLength, display, options: options ?? []
       }));
       // The cookie carries a random token the server holds: sign-out revokes it, a rotation of
       // the account's secret retires it, and the account's role travels with the session.

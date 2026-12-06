@@ -410,3 +410,28 @@ describe('what the review found in the paged form', () => {
     expect(document.activeElement).toBe(host.querySelector('[aria-label="Your name"]'));
   });
 });
+
+it.each(['radio', 'checkbox'] as const)('submits public %s answers using the shared renderer and focuses its error', async (display) => {
+  const example = eventRegistrationExample();
+  const { intakeLayout } = await import('@fmweb/shared');
+  const definition = intakeDefinitionSchema.parse({ ...example.definition, fields: example.definition.fields.map((field) =>
+    field.id === 'session' ? { ...field, display } : field) });
+  const layout = intakeLayout(definition, example.layout);
+  act(() => root.render(React.createElement(IntakeForm, { definition, layout })));
+  change('Your name', 'Ada');change('Email address', 'a@b.test');
+  await submit();
+  expect(fetch).not.toHaveBeenCalled();
+  const group = host.querySelector(`[role="${display === 'radio' ? 'radiogroup' : 'group'}"]`)!;
+  expect(group.getAttribute('aria-invalid')).toBe('true');
+  const errorLink = Array.from(host.querySelectorAll<HTMLButtonElement>('[role="alert"] button'))
+    .find((button) => button.textContent?.includes('Workshop session'))!;
+  act(() => errorLink.click());
+  const inputs = [...group.querySelectorAll<HTMLInputElement>(`input[type="${display}"]`)];
+  expect(document.activeElement).toBe(inputs[0]);
+  act(() => { inputs.find((input) => input.value === 'Morning')!.click(); });
+  act(() => { inputs.find((input) => input.value === 'Afternoon')!.click(); });
+  await submit();
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0]![1]?.body)).values.session)
+    .toBe(display === 'checkbox' ? 'Morning\rAfternoon' : 'Afternoon');
+});

@@ -100,3 +100,45 @@ describe('FM Web app field selection', () => {
     expect(fields.map((field) => field.fmFieldName)).toContain('Email Address');
   });
 });
+
+it('removes dividers from inline metadata, named lists and directly supplied form choices', () => {
+  const fields = designerLayoutMetadata(' Titles ', { response: {
+    fieldMetaData: [
+      { name: ' Title ', type: 'normal', result: 'text', valueList: 'Title' },
+      { name: 'Inline', type: 'normal', result: 'text', values: ['-', 'A', { value: '-' }, { value: ' B ' }] }
+    ], valueLists: [{ name: 'Title', type: 'customList', values: ['Mr.', 'Mrs.', 'Ms.', '-', 'Prof.', '-'].map((value) => ({ value, displayValue: value })) }]
+  } }).fields;
+  expect(fields.map((field) => field.options)).toEqual([['Mr.', 'Mrs.', 'Ms.', 'Prof.'], ['A', ' B ']]);
+  expect(fields.map((field) => field.optionCount)).toEqual([4, 2]);
+  const app = registrationAppFromFields(' Titles ', [...fields, { name: 'Direct', options: ['-', ' - ', 'Choice', '-'] }]);
+  expect(app.definition.fields.map((field) => field.options)).toEqual([['Mr.', 'Mrs.', 'Ms.', 'Prof.'], ['A', ' B '], [' - ', 'Choice']]);
+  expect(app.layout.objects[0]).toMatchObject({ fmFieldName: ' Title ' });
+});
+
+it.each([
+  ['checkBox', 'text', ['One', 'Two'], 'select', 'checkbox', 'checkbox'],
+  ['radioButtons', 'text', ['One', 'Two'], 'select', 'radio', 'radio'],
+  ['popupList', 'text', ['One'], 'select', undefined, 'dropdown'],
+  ['popupMenu', 'text', ['One'], 'select', undefined, 'dropdown'],
+  ['selectionList', 'text', ['One'], 'select', undefined, 'dropdown'],
+  ['calendar', 'text', ['One'], 'date', undefined, 'editBox'],
+  ['calendar', 'date', undefined, 'date', undefined, 'editBox'],
+  ['calendar', 'number', undefined, 'number', undefined, 'editBox'],
+  ['secureText', 'text', undefined, 'text', undefined, 'editBox'],
+  ['editText', 'text', undefined, 'text', undefined, 'editBox']
+] as const)('maps FileMaker %s on %s fields into the intake and layout', (displayType, type, options, kind, display, layoutDisplay) => {
+  const app = registrationAppFromFields(' Layout ', [{ name: ' Exact ', type, displayType, options: options ? [...options] : undefined }]);
+  expect(app.definition.fields[0]).toMatchObject({ fmFieldName: ' Exact ', kind });
+  expect(app.definition.fields[0]?.display).toBe(display);
+  expect(app.layout.objects[0]).toMatchObject({ displayType: layoutDisplay });
+  expect(intakeLayout(app.definition, app.layout).objects[0]).toMatchObject({ displayType: layoutDisplay });
+  expect(editableAppFields({ ...app.definition, fields: [] }, app.layout)[0]?.display).toBe(display);
+});
+
+it('keeps secure text controls as plain text even when the field name suggests another kind', () => {
+  const app = registrationAppFromFields('Layout', [
+    { name: 'Email', type: 'text', displayType: 'secureText', maxLength: 0 },
+    { name: 'Notes', type: 'text', displayType: 'secureText', maxLength: 0 }
+  ]);
+  expect(app.definition.fields.map((field) => field.kind)).toEqual(['text', 'text']);
+});

@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v26. Submission duplicate protection; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v27. Submission duplicate protection; keep this file identical to the shipped template.
 import { createHash, randomUUID } from 'node:crypto';
 import { stableRecordStringify, validateIntakeSubmission, type IntakeDefinition, type IntakeValidationError } from '@fmweb/shared';
 

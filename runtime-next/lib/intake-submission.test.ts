@@ -110,3 +110,17 @@ describe('synthetic registration and submission outcomes', () => {
     expect(await service.submit(randomUUID(), values)).toEqual({ status: 'accepted', receipt: 'sample-next' });
   });
 });
+
+it('passes normalized checkbox selections to the synthetic adapter and replays equivalent line endings', async () => {
+  const app = eventRegistrationExample();
+  const definition = { ...app.definition, fields: app.definition.fields.map((field) => field.id === 'session'
+    ? { ...field, display: 'checkbox' as const } : field) };
+  const createRecord = vi.fn(createSyntheticIntakeAdapter().createRecord);
+  const service = new IntakeSubmissionService(definition, { createRecord });
+  const id = randomUUID();
+  const result = await service.submit(id, { ...values, session: 'Morning\nAfternoon' });
+  expect(result.status).toBe('accepted');
+  expect(createRecord).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ Session: 'Morning\rAfternoon' }));
+  expect(await service.submit(id, { ...values, session: 'Morning\r\nAfternoon' })).toEqual(result);
+  expect(createRecord).toHaveBeenCalledOnce();
+});
