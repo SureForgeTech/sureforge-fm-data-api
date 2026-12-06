@@ -54,6 +54,12 @@ describe('the shapes a batch update file can be in', () => {
     ]);
   });
 
+  it('ignores spaces and tabs after a closing quote and extra cells holding only spaces', () => {
+    expect(parseBatchUpdateInput('recordId,"Size" \t\n1,"x" ,  \n2,"y"\t', 'csv')).toEqual([
+      { recordId: '1', fieldData: { Size: 'x' } }, { recordId: '2', fieldData: { Size: 'y' } }
+    ]);
+  });
+
   it('skips a row made only of separators', () => {
     expect(parseBatchUpdateInput('recordId,Size\n,,,\n1,2\n,,,', 'csv')).toEqual([
       { recordId: '1', fieldData: { Size: '2' } }

@@ -827,7 +827,7 @@ function parseCsv(content: string, delimiter: string, headerOnly = false): strin
     finishCell();
     if (row.some((cell) => cell.trim().length > 0)) {
       const header = rows[0];
-      if (header && row.length > header.length && row.slice(header.length).some((cell) => cell !== '')) {
+      if (header && row.length > header.length && row.slice(header.length).some((cell) => cell.trim() !== '')) {
         throw new Error(`Line ${rowLine} has more cells than the header. Check for extra separators and put cells that contain a separator in double quotes.`);
       }
       rows.push(row);
@@ -862,9 +862,9 @@ function parseCsv(content: string, delimiter: string, headerOnly = false): strin
     } else if (char === '"') {
       value = '';
       quoteLine = line;
-    } else {
+    } else if (!closedQuote) {
       value += char;
-    }
+    } // Whitespace after a closing quote is ignored, like whitespace before an opening one.
   }
 
   if (quoteLine !== undefined) {

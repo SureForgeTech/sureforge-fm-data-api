@@ -30,7 +30,7 @@
 
 ### Easier to use
 
-- Messages give a way forward: "offline mode is on" offers **Turn Off Offline Mode**; "no layouts found" says to check the account's fmrest privilege and offers **Edit Connection** and **Diagnose Connection**; snapshot, diagnosis and saved-query notices offer the step they need; a switched-off Script Runner says so and offers **Open Settings**; the field-details row says why details are missing.
+- Messages give a way forward: "offline mode is on" offers **Turn Off Offline Mode**; "no layouts found" says to check that the account can view at least one layout and offers **Edit Connection** and **Diagnose Connection**; snapshot, diagnosis and saved-query notices offer the step they need; a switched-off Script Runner says so and offers **Open Settings**; the field-details row says why details are missing.
 - Refreshing the offline copy and generating types for all layouts can be cancelled.
 - The connection form adds `https://` to a bare server address and points at the box when the address is wrong. The password note says where passwords are really kept.
 - The Record Editor marks each field with a problem, and Record Viewer says plainly that it opens one record by its ID. Several setting descriptions are plainer.
