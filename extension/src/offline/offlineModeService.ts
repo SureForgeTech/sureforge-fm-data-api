@@ -1,3 +1,4 @@
+import type { Dirent } from 'fs';
 import { isPlainJsonFileName } from '../utils/safeText';
 import { randomUUID } from 'crypto';
 import { lstat, mkdir, readdir, readFile, rename, unlink, writeFile } from 'fs/promises';
@@ -191,8 +192,15 @@ export class OfflineModeService {
     // The previous index may have referenced files that are still recoverable.
     if (!previousIndex) return;
 
+    // Cleanup is best effort: the new data and index are already saved.
     const liveFiles = new Set(index.items.map((item) => item.fileName));
-    const entries = await readdir(dirname(indexPath), { withFileTypes: true });
+    let entries: Dirent[];
+    try {
+      entries = await readdir(dirname(indexPath), { withFileTypes: true });
+    } catch {
+      this.logger.warn('Could not list the offline metadata cache folder to remove old files.');
+      return;
+    }
     for (const entry of entries) {
       if (!entry.isFile() || !CACHE_DATA_FILE.test(entry.name) || liveFiles.has(entry.name)) continue;
       try {
@@ -215,22 +223,38 @@ export class OfflineModeService {
       return undefined;
     }
 
-    const index = await this.readIndex(OFFLINE_INDEX_FILE);
     const key = cacheKey(profile.id, profile.database, profile.apiBasePath, profile.apiVersionPath, layout);
-
-    const match = index?.items.find(
+    const findMatch = async () => (await this.readIndex(OFFLINE_INDEX_FILE))?.items.find(
       (item) =>
         cacheKey(item.profileId, item.database, item.apiBasePath, item.apiVersionPath, item.layout) === key
     );
 
-    return match && this.readCachedMetadata(match);
+    const match = await findMatch();
+    if (!match) return undefined;
+    const first = await this.readCachedMetadata(match, true);
+    if (first !== 'missing') return first;
+    // A save for this layout replaced the file after the index was read: follow the new index once.
+    const replacement = await findMatch();
+    return replacement && replacement.fileName !== match.fileName
+      ? this.readCachedMetadata(replacement)
+      : undefined;
   }
 
   private async readCachedMetadata(match: OfflineIndexRecord): Promise<{
     metadata: Record<string, unknown>;
     hash: string;
     capturedAt: string;
-  } | undefined> {
+  } | undefined>;
+  private async readCachedMetadata(match: OfflineIndexRecord, reportMissing: true): Promise<{
+    metadata: Record<string, unknown>;
+    hash: string;
+    capturedAt: string;
+  } | undefined | 'missing'>;
+  private async readCachedMetadata(match: OfflineIndexRecord, reportMissing = false): Promise<{
+    metadata: Record<string, unknown>;
+    hash: string;
+    capturedAt: string;
+  } | undefined | 'missing'> {
     try {
       const file = await this.confinedCacheFile(match.fileName);
       if (!(await lstat(file)).isFile()) return undefined;
@@ -263,6 +287,7 @@ export class OfflineModeService {
         capturedAt: match.capturedAt
       };
     } catch (error) {
+      if (reportMissing && (error as NodeJS.ErrnoException | null)?.code === 'ENOENT') return 'missing';
       this.logger.warn('Failed to read offline metadata cache file.', {
         fileName: match.fileName,
         error

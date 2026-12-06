@@ -5,7 +5,7 @@ import type * as vscode from 'vscode';
 // since cacheKey is a private module function. We test by verifying round-trip behavior.
 
 import { OfflineModeService } from '../../src/offline/offlineModeService';
-import { mkdir, mkdtemp, readFile, readdir, writeFile, rm, symlink } from 'fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, readdir, writeFile, rm, symlink } from 'fs/promises';
 import { join } from 'path';
 import { tmpdir } from 'os';
 import { randomUUID } from 'crypto';
@@ -387,6 +387,45 @@ it('finishes the current offline layout before stopping a cancelled refresh', as
     expect(load.mock.calls).toEqual([[' First ']]);
     expect((await service.listCacheEntries()).map(({ layout }) => layout)).toEqual([' First ']);
   } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it('follows the new index once when a save replaces the file being read', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fm-cache-replaced-'));
+  const service = createTestService(root);
+  const profile = { id: 'p', name: 'P', serverUrl: 'https://example.test', database: 'DB', authMode: 'direct' as const };
+  try {
+    await service.cacheLayoutMetadata(profile, 'Layout', { version: 1 });
+    const internal = service as unknown as { readIndex: (name: string) => Promise<unknown> };
+    const staleIndex = await internal.readIndex('index.json');
+    await service.cacheLayoutMetadata(profile, 'Layout', { version: 2 });
+    const realReadIndex = internal.readIndex.bind(service);
+    const spy = vi.spyOn(internal, 'readIndex').mockImplementationOnce(async () => staleIndex);
+    try {
+      expect(await service.getCachedLayoutMetadata(profile, 'Layout')).toMatchObject({ metadata: { version: 2 } });
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await realReadIndex('index.json')).toBeTruthy();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('still reports a save as done when the cache folder cannot be listed', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fm-cache-unlisted-'));
+  const dir = join(root, '.vscode/filemaker/offline-metadata');
+  const service = createTestService(root);
+  const profile = { id: 'p', name: 'P', serverUrl: 'https://example.test', database: 'DB', authMode: 'direct' as const };
+  try {
+    await service.cacheLayoutMetadata(profile, 'Layout', { version: 1 });
+    await chmod(dir, 0o300);
+    await expect(service.cacheLayoutMetadata(profile, 'Layout', { version: 2 })).resolves.toBeUndefined();
+    await chmod(dir, 0o700);
+    expect(await service.getCachedLayoutMetadata(profile, 'Layout')).toMatchObject({ metadata: { version: 2 } });
+  } finally {
+    await chmod(dir, 0o700).catch(() => undefined);
     await rm(root, { recursive: true, force: true });
   }
 });
