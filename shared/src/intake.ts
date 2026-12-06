@@ -116,6 +116,9 @@ const intakeFieldSchema = z.strictObject({
   maxBytes: z.number().int().min(1).max(10 * 1024 * 1024).optional(),
   accept: z.array(z.string().min(1).max(32)).max(20).optional()
 }).superRefine((field, context) => {
+  if (field.display === 'checkbox' && field.options?.some((option) => /[\r\n]/.test(option))) {
+    context.addIssue({ code: 'custom', path: ['options'], message: 'A checkbox choice cannot contain a line break.' });
+  }
   if (field.display !== undefined && field.kind !== 'select') {
     context.addIssue({ code: 'custom', path: ['display'], message: 'Only selections have a choice display style.' });
   }

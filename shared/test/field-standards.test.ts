@@ -39,6 +39,10 @@ describe('standard field presentation rules', () => {
     expect(checkboxValue(' B \r\nA\nUnlisted\r', ['A', ' B ', 'C', 'Unlisted'])).toBe(' B \r\nA\nUnlisted\rC\r');
     expect(checkboxValue('A\rB', ['B', 'A'])).toBe('A\rB');
     expect(checkboxValue('A', [])).toBe('');
+    // Unticking a later choice leaves no separator behind; a stored trailing one is kept.
+    expect(checkboxValue('One\rTwo', ['One'])).toBe('One');
+    expect(checkboxValue('One\r\nTwo\r\nThree', ['One', 'Three'])).toBe('One\r\nThree');
+    expect(checkboxValue('One\rTwo\r', ['One'])).toBe('One\r');
   });
 
   it('orders only returned fields, numerically grouping repetitions and retaining exact names', () => {

@@ -468,8 +468,12 @@ export function createEngine(options = {}) {
       )
         throw err(500);
       if (def.result === 'number' && v !== '' && !Number.isFinite(Number(v))) throw err(502);
-      if (def.valueList && v !== '' && !db.valueLists[def.valueList]?.includes(String(v)))
-        throw err(506);
+      if (def.valueList && v !== '') {
+        const list = db.valueLists[def.valueList] ?? [];
+        // A checkbox set stores one answer per line: each answer must be on the list, once.
+        const answers = def.displayType === 'checkBox' ? String(v).split('\r') : [String(v)];
+        if (answers.some((a) => !list.includes(a)) || new Set(answers).size !== answers.length) throw err(506);
+      }
       if (def.notEmpty && String(v).trim() === '') throw err(509);
       if (
         def.unique &&

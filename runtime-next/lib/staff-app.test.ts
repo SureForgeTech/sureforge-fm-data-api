@@ -391,6 +391,24 @@ it.each(['checkbox', 'radio'] as const)('opens and saves staff %s choices with e
   expect(host.querySelector<HTMLInputElement>(`input[value="Two"]`)?.checked).toBe(true);
 });
 
+it.each([false, true])('offers an empty radio choice to clear an optional answer (required: %s)', async (required) => {
+  const choice: StaffField = { id: 'choice', fmFieldName: ' Choice ', label: 'Choices', kind: 'select', display: 'radio',
+    options: ['One', 'Two'], required, maxLength: 2000 };
+  const opened = { ...record, values: { ' Choice ': 'One' } };
+  vi.mocked(fetch)
+    .mockResolvedValueOnce(json({ status: 'ok', fields: [choice] }))
+    .mockResolvedValueOnce(json({ status: 'ok', records: [opened] }))
+    .mockResolvedValueOnce(json({ status: 'ok', record: opened }))
+    .mockResolvedValueOnce(json({ status: 'ok', modId: '4' }));
+  mount();await submitForm();await click('Open');
+  const inputs = [...host.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+  expect(inputs.map((input) => input.value)).toEqual(required ? ['One', 'Two'] : ['One', 'Two', '']);
+  if (required) return;
+  await act(async () => { inputs[2]!.click(); });
+  await click('Save');
+  expect(JSON.parse(String(vi.mocked(fetch).mock.calls.at(-1)![1]!.body))).toMatchObject({ action: 'edit', values: { choice: '' } });
+});
+
 it('lists checkbox answers with commas and lets staff clear the selection to empty text', async () => {
   const choice: StaffField = { id: 'choice', fmFieldName: ' Choice ', label: 'Choices', kind: 'select', display: 'checkbox',
     options: ['One', 'Two'], required: false, maxLength: 2000 };

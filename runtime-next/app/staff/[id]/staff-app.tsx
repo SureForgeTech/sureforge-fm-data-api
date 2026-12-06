@@ -292,7 +292,8 @@ function DetailForm({ fields, values, busy, onChange, onBack, onSave }: {
     {visibleFields.map((field) => field.kind === 'select' && (field.display === 'radio' || field.display === 'checkbox')
       ? <fieldset key={field.id} role={field.display === 'radio' ? 'radiogroup' : undefined} aria-labelledby={`choice-${field.id}-label`}>
         <legend id={`choice-${field.id}-label`}>{field.label}{field.required ? ' (required)' : ''}</legend>
-        {Array.from(new Set([...field.options, ...(field.display === 'checkbox' ? (values[field.fmFieldName] ?? '').split(/\r\n|\r|\n/).filter(Boolean) : [values[field.fmFieldName] ?? ''])])).map((option) => {
+        {Array.from(new Set([...field.options, ...(field.display === 'checkbox' ? (values[field.fmFieldName] ?? '').split(/\r\n|\r|\n/).filter(Boolean)
+          : [values[field.fmFieldName] ?? '', ...(field.required ? [] : [''])].filter((item) => item !== '' || !field.required))])).map((option) => {
           const value = values[field.fmFieldName] ?? '';
           const selected = value.split(/\r\n|\r|\n/).filter(Boolean);
           return <label key={option}><input type={field.display === 'checkbox' ? 'checkbox' : 'radio'}

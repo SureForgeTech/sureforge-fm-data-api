@@ -133,6 +133,9 @@ export function checkboxValue(original: string, values: readonly string[]): stri
   for (let index = 0; index < parts.length; index += 2) {
     if (parts[index] === '' || selected.has(parts[index])) result += parts[index] + (parts[index + 1] ?? '');
   }
+  // Removing the last kept choice's successor must not leave its separator behind, unless the
+  // stored value itself ended with one.
+  if (!/(?:\r\n|\r|\n)$/.test(original)) result = result.replace(/(?:\r\n|\r|\n)$/, '');
   const added = [...selected].filter((value) => !before.has(value));
   if (added.length) {
     const trailing = /(?:\r\n|\r|\n)$/.exec(result || original)?.[0] ?? '';

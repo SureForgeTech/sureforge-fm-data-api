@@ -469,6 +469,10 @@ describe('intake choice styles', () => {
     expect(validateIntakeSubmission(field('select', { display: 'checkbox', options: ['One', 'Two'] }), { value }))
       .toMatchObject({ valid: false, errors: [{ fieldId: 'value', code: 'value' }] });
   });
+  it.each(['One\nTwo', 'One\rTwo'])('refuses a checkbox choice holding a line break %j, but not a drop-down one', (option) => {
+    expect(() => validateIntakeSubmission(field('select', { display: 'checkbox', options: [option] }), { value: '' })).toThrow(/line break/);
+    expect(() => validateIntakeSubmission(field('select', { options: [option] }), { value: '' })).not.toThrow();
+  });
   it('requires at least one checkbox answer and writes an optional empty selection as empty text', () => {
     const definition = field('select', { display: 'checkbox', options: ['One'], required: true });
     for (const input of [{}, { value: '' }]) {
