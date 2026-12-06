@@ -25,7 +25,7 @@ import { createFmWebApp } from './createFmWebApp';
 import { ensureTrustedWorkspace, resolveProfileFromArg, showCommandError } from './common';
 
 type RecordPage = { path: string; access: 'public' | 'staff' };
-type PublishingExport = { formIds: string[]; recordPages: RecordPage[] };
+type PublishingExport = { formIds: string[]; recordPages: RecordPage[]; hasRelated: boolean };
 
 interface RegisterFmWebProjectCommandDeps {
   context: vscode.ExtensionContext;
@@ -169,7 +169,7 @@ export function registerFmWebProjectCommands(
           const layout = source.valid
             ? layoutDefinitionSchema.parse(JSON.parse(await readFile(source.filePath, 'utf8')))
             : undefined;
-          await writeFile(path.join(destination, 'DEPLOY.md'), deployGuide(starter.id, generated, layout?.fmLayoutName, Boolean(saved.definition.related?.length)), { flag: 'w' });
+          await writeFile(path.join(destination, 'DEPLOY.md'), deployGuide(starter.id, generated, layout?.fmLayoutName, generated.hasRelated), { flag: 'w' });
           await writeFile(path.join(destination, '.env.example'), deployEnvExample(), { flag: 'w' });
           const ready = Boolean(layout?.fmLayoutName);
           const sampleWording = /no filemaker record was created|invented|sample/i.test(
@@ -325,15 +325,17 @@ export function registerFmWebProjectCommands(
         if (options?.forPublishing) {
           const formIds: string[] = [];
           const recordPages: RecordPage[] = [];
+          let hasRelated = false;
           for (const raw of portalFiles.intakes.values()) {
-            const { id, views } = intakeDefinitionSchema.parse(JSON.parse(raw.toString('utf8')));
+            const { id, views, related } = intakeDefinitionSchema.parse(JSON.parse(raw.toString('utf8')));
             formIds.push(id);
+            hasRelated ||= Boolean(related?.length);
             if (views?.list) recordPages.push({ path: `/portal/${id}`, access: views.list.access });
             if (views?.detail && views.detail.access !== views.list?.access) {
               recordPages.push({ path: `/portal/${id}/record/<record-id>`, access: views.detail.access });
             }
           }
-          return { formIds, recordPages };
+          return { formIds, recordPages, hasRelated };
         }
         return true;
       } catch (error) {

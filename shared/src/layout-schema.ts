@@ -55,6 +55,12 @@ const fieldObjectSchema = objectBaseSchema.extend({
   metadata: z.object({ type: z.string().optional(), result: z.string().optional() }).optional(),
   result: z.string().optional(),
   multiline: z.boolean().default(false).optional(),
+  /** Retain inferred form settings when source fields are unchecked and later selected again. */
+  intake: z.object({
+    kind: z.enum(['text', 'email', 'number', 'date', 'textarea', 'select', 'file']),
+    maxLength: z.number().int().min(1).max(10000),
+    masked: z.literal(true).optional()
+  }).refine((field) => !field.masked || field.kind === 'text', { message: 'Only text fields can be masked.' }).optional(),
   options: z.array(z.string()).optional(),
   label: z.string().optional(),
   accessibleLabel: z.string().max(200).optional(),

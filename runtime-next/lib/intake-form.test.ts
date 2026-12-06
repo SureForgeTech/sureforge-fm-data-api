@@ -443,6 +443,21 @@ describe('related row controls', () => {
     expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]!.body)).values.phones)
       .toEqual([{ number: '555-0100', type: display === 'checkbox' ? 'Work\rHome' : 'Home' }]);
   });
+  it('caches row layouts across edits until required indicators change', async () => {
+    const shared = await import('@fmweb/shared');
+    const infer = vi.spyOn(shared, 'intakeRelatedRowLayout');
+    mountRelated();
+    const initial = infer.mock.calls.length;
+    expect(initial).toBeGreaterThan(0);
+    change('Your name', 'Ada');
+    expect(infer).toHaveBeenCalledTimes(initial);
+    change('Phone Numbers 1: Number', '1');
+    expect(infer).toHaveBeenCalledTimes(initial + 1);
+    change('Phone Numbers 1: Number', '12');
+    expect(infer).toHaveBeenCalledTimes(initial + 1);
+    change('Phone Numbers 1: Number', '');
+    expect(infer).toHaveBeenCalledTimes(initial + 1);
+  });
   it('starts with one empty row, adds and removes keyboard-accessible inputs, and sends row values', async () => {
     mountRelated();fill();
     expect(host.querySelector('legend')?.textContent).toBe('Submission details');
@@ -461,7 +476,7 @@ describe('related row controls', () => {
     await submit();
     expect(JSON.parse(vi.mocked(fetch).mock.calls[0][1]!.body as string).values.phones).toEqual([{ number: '555-0101' }]);
   });
-  it('names each group action and marks only minimum-row fields required', async () => {
+  it('names each group action and marks fields required once an extra row is started', async () => {
     mountRelated(1, 3);fill();
     change('Phone Numbers 1: Number', '555-0100');
     const add = host.querySelector<HTMLButtonElement>('[aria-label="Add another Phone Numbers row"]');
@@ -473,7 +488,11 @@ describe('related row controls', () => {
     expect(host.querySelector('[aria-label="Remove Phone Numbers row 2"]')).not.toBeNull();
     expect(host.querySelector('[aria-label="Phone Numbers 2: Number"]')?.getAttribute('aria-required')).not.toBe('true');
     change('Phone Numbers 2: Type', 'Work');
+    expect(host.querySelector('[aria-label="Phone Numbers 2: Number"]')?.getAttribute('aria-required')).toBe('true');
+    expect(host.querySelector('[aria-label="Phone Numbers 2: Number"]')?.closest('[data-fm-field-id]')?.textContent).toContain('*');
+    change('Phone Numbers 2: Type', '');
     expect(host.querySelector('[aria-label="Phone Numbers 2: Number"]')?.getAttribute('aria-required')).not.toBe('true');
+    change('Phone Numbers 2: Type', 'Work');
     await submit();
     expect(fetch).not.toHaveBeenCalled();
     expect(host.querySelector('[aria-label="Phone Numbers 2: Number"]')?.getAttribute('aria-invalid')).toBe('true');
@@ -550,4 +569,41 @@ it.each([true, false])('shows a conditional checkbox question and submits only v
   }
   await submit();
   expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0]![1]?.body)).values.notes).toBe(shown ? 'Keep this answer' : undefined);
+});
+
+it('renders masked parent and related inputs while submitting exact text values', async () => {
+  const example = eventRegistrationExample();
+  const { intakeLayout, INTAKE_SCHEMA_VERSION } = await import('@fmweb/shared');
+  const definition = intakeDefinitionSchema.parse({ ...example.definition, schemaVersion: INTAKE_SCHEMA_VERSION,
+    fields: [{ ...example.definition.fields[0], kind: 'text', masked: true }],
+    related: [{ id: 'children', portal: 'Children', label: 'Children', fields: [{ id: 'secret', fmFieldName: 'Children::Secret', label: 'Secret', kind: 'text', masked: true }] }] });
+  act(() => root.render(React.createElement(IntakeForm, { definition, layout: intakeLayout(definition, example.layout) })));
+  const inputs = [...host.querySelectorAll<HTMLInputElement>('input[type="password"]')];
+  expect(inputs).toHaveLength(2);
+  change('Your name', ' parent value ');change('Children 1: Secret', ' related value ' + 'x'.repeat(120));
+  expect(host.querySelectorAll('input[type="password"]')).toHaveLength(2);
+  expect(host.querySelector('textarea')).toBeNull();
+  await submit();
+  expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]!.body)).values).toEqual({ name: ' parent value ', children: [{ secret: ' related value ' + 'x'.repeat(120) }] });
+});
+
+it('lets visitors clear optional radio answers on parent and related forms', async () => {
+  const example = eventRegistrationExample();
+  const { intakeLayout, INTAKE_SCHEMA_VERSION } = await import('@fmweb/shared');
+  const choice = { id: 'choice', fmFieldName: 'Choice', label: 'Choice', kind: 'select', display: 'radio', options: [' One ', 'Two'], required: false };
+  const definition = intakeDefinitionSchema.parse({ ...example.definition, schemaVersion: INTAKE_SCHEMA_VERSION, fields: [choice],
+    related: [{ id: 'children', portal: 'Children', label: 'Children', fields: [{ ...choice, fmFieldName: 'Children::Choice' }] }] });
+  const sourceField = example.layout.objects.find((object) => object.type === 'field')!;
+  act(() => root.render(React.createElement(IntakeForm, { definition, layout: intakeLayout(definition, { ...example.layout,
+    objects: [{ ...sourceField, fmFieldName: 'Choice' }] }) })));
+  for (const group of host.querySelectorAll('[role="radiogroup"]')) {
+    const inputs = [...group.querySelectorAll<HTMLInputElement>('input')];
+    const empty = inputs.find((input) => input.value === '');
+    expect(empty?.parentElement?.textContent).toContain('No answer');
+    act(() => inputs.find((input) => input.value === ' One ')!.click());
+    expect(inputs.find((input) => input.value === ' One ')!.checked).toBe(true);
+    act(() => empty!.click());expect(empty!.checked).toBe(true);
+  }
+  await submit();
+  expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]!.body)).values).toEqual({ choice: '', children: [{ choice: '' }] });
 });

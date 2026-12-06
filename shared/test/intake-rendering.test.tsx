@@ -93,7 +93,7 @@ it.each(['radio', 'checkbox'] as const)('renders accessible intake %s choices wi
   } finally { act(() => root.unmount());host.remove(); }
 });
 
-it('shows only listed radio options on a fresh intake and reserves room for those rows', () => {
+it('offers No answer on optional radio inputs and reserves room for every choice', () => {
   (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   const host = document.createElement('div');document.body.appendChild(host);const root = createRoot(host);
   try {
@@ -108,8 +108,10 @@ it('shows only listed radio options on a fresh intake and reserves room for thos
     act(() => root.render(<LayoutContainer layout={derived} mode="runtime"
       runtimeData={{ creating: true, editing: true, fieldValues: {} }} />));
     const inputs = [...host.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
-    expect(inputs.map((input) => input.value)).toEqual(['One', 'Two', 'Three']);
-    expect(inputs.every((input) => !input.checked)).toBe(true);
+    expect(inputs.map((input) => input.value)).toEqual(['', 'One', 'Two', 'Three']);
+    expect(inputs[0].checked).toBe(true);
+    expect(inputs.slice(1).every((input) => !input.checked)).toBe(true);
+    expect(host.textContent).toContain('No answer');
     expect(host.textContent).not.toContain('(empty)');
     expect(derived.objects[0].height).toBe(inputs.length * 24);
     // Existing records still offer their exact stored value when the list changes.

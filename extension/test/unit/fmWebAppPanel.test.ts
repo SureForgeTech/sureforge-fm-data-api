@@ -489,3 +489,15 @@ it.each([
   await vi.waitFor(() => expect(webview.postMessage).toHaveBeenCalledWith({ type: 'error', message }));
   expect(save).not.toHaveBeenCalled();
 });
+
+
+it.each(['text', 'email'] as const)('keeps masking only while the editor saves input type %s', async (kind) => {
+  const app = eventRegistrationExample();
+  app.definition.fields[0] = { ...app.definition.fields[0]!, kind: 'text', masked: true };
+  const { webview, save } = fixture(undefined, app);
+  const { document } = browser(webview.html);
+  (document.querySelector('.kind') as DomElement).value = kind;
+  (document.querySelector('#save') as DomElement).click();
+  await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+  expect(save.mock.calls[0]![0].fields[0]?.masked).toBe(kind === 'text' ? true : undefined);
+});

@@ -10,6 +10,19 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
   const [values, setValues] = React.useState<Record<string, string>>({});
   const initialRows = (): Record<string, Array<Record<string, string>>> => Object.fromEntries((definition.related ?? []).map((group) => [group.id, Array.from({ length: Math.max(group.minRows, 1) }, () => ({}))]));
   const [relatedValues, setRelatedValues] = React.useState(initialRows);
+  const relatedRowLayout = React.useMemo(() => {
+    const cached = new Map<string, LayoutDefinition>();
+    return (group: NonNullable<IntakeDefinition['related']>[number], rowIndex: number, rowHasValues = false): LayoutDefinition => {
+      const groupIndex = definition.related!.indexOf(group);
+      const key = `${groupIndex}.${rowIndex}.${rowHasValues}`;
+      let row = cached.get(key);
+      if (!row) {
+        row = intakeRelatedRowLayout(definition, layout, group, groupIndex, rowIndex, rowHasValues);
+        cached.set(key, row);
+      }
+      return row;
+    };
+  }, [definition, layout]);
   const relatedFocus = React.useRef<string | undefined>(undefined);
   React.useEffect(() => {
     if (relatedFocus.current) { const target = relatedFocus.current;relatedFocus.current = undefined;focusField(target); }
@@ -208,7 +221,7 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
       const [groupId, row, inputId] = fieldId.split('.');
       const group = definition.related?.find((item) => item.id === groupId);
       const field = group?.fields.find((item) => item.id === inputId);
-      const rowLayout = field && group ? intakeRelatedRowLayout(definition, layout, group, definition.related!.indexOf(group), Number(row)) : undefined;
+      const rowLayout = field && group ? relatedRowLayout(group, Number(row)) : undefined;
       const object = rowLayout?.objects.find((item) => item.type === 'field' && item.fmFieldName === field?.fmFieldName);
       const control = object ? document.getElementById(`field-input-${object.id}`) : relatedInput.querySelector<HTMLElement>('input, select, textarea, button');
       control?.focus();return;
@@ -270,13 +283,13 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
       </p>)}
       {(definition.related ?? []).filter((group) => !definition.pages || group.pageId === page.id).map((group) => {
         const rows = relatedValues[group.id] ?? [];
-        const groupIndex = definition.related!.indexOf(group);
         return <fieldset key={group.id} id={`related-${group.id}`} disabled={locked}>
           <legend>{group.label}</legend>
           {group.helpText ? <p>{group.helpText}</p> : null}
           {errors.filter((error) => error.fieldId === group.id).map((error, index) => <p key={index} role="alert">{error.message}</p>)}
           {rows.map((row, rowIndex) => {
-            const rowLayout = intakeRelatedRowLayout(definition, layout, group, groupIndex, rowIndex);
+            const rowHasValues = group.fields.some((field) => field.kind === 'select' ? Boolean(row[field.id]) : Boolean(row[field.id]?.trim()));
+            const rowLayout = relatedRowLayout(group, rowIndex, rowHasValues);
             return <div key={rowIndex} id={`related-${group.id}.${rowIndex}`}>
               <p>{group.label} {rowIndex + 1}</p>
               <div style={{ overflow: 'visible', width: '100%' }}>

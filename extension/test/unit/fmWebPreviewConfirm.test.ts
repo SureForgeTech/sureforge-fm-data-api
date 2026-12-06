@@ -82,14 +82,14 @@ describe('FM Web preview', () => {
       { ...definition, views: { list: { fields, access: 'public' }, detail: { fields, access: 'staff' } } },
       { ...definition, id: 'feedback-request', views: { list: { fields, access: 'staff' } } },
       { ...definition, id: 'application', views: { detail: { fields, access: 'public' } } },
-      { ...definition, id: 'service-inquiry', views: undefined }
+      { ...definition, id: 'service-inquiry', views: undefined, related: [{ id: 'children', portal: 'Children', label: 'Children', fields: [{ id: 'name', fmFieldName: 'Children::Name', label: 'Name', kind: 'text' }] }] }
     ];
     portalSnapshot.mockResolvedValueOnce({
       intakes: new Map(forms.map((form) => [`${form.id}.intake.json`, Buffer.from(JSON.stringify(form))])),
       layouts: new Map()
     });
     await expect(regenerate({ forPublishing: true })).resolves.toEqual({
-      formIds: ['event-registration', 'feedback-request', 'application', 'service-inquiry'],
+      formIds: ['event-registration', 'feedback-request', 'application', 'service-inquiry'], hasRelated: true,
       recordPages: [
         { path: '/portal/event-registration', access: 'public' },
         { path: '/portal/event-registration/record/<record-id>', access: 'staff' },

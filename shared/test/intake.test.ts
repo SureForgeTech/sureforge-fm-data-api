@@ -487,8 +487,8 @@ describe('related intake rows', () => {
       }
     }
   });
-  it('keeps a whitespace checkbox choice when deciding whether a related row is blank', () => {
-    const definition = relatedForm({ related: [{ ...group, minRows: 1, fields: [{ ...group.fields[1], display: 'checkbox', options: [' '], required: true }] }] });
+  it.each(['dropdown', 'radio', 'checkbox'] as const)('keeps a whitespace %s choice when deciding whether a related row is blank', (display) => {
+    const definition = relatedForm({ related: [{ ...group, minRows: 1, fields: [{ ...group.fields[1], display, options: [' '], required: true }] }] });
     expect(validateIntakeSubmission(definition, { name: 'Ada', phones: [{ type: ' ' }] })).toMatchObject({ valid: true,
       portalData: { 'Phone Numbers': [{ 'Phone Numbers::Type': ' ' }] } });
   });
@@ -523,6 +523,10 @@ describe('related intake rows', () => {
     expect(validateIntakeSubmission(relatedForm(), { name: 'Ada', phones: [{}, { number: ' 555-0100 ', type: 'Work' }] }))
       .toEqual({ valid: true, fieldData: { ' Name ': 'Ada' }, portalData: { 'Phone Numbers': [{ 'Phone Numbers::Number': ' 555-0100 ', 'Phone Numbers::Type': 'Work' }] } });
     const required = relatedForm({ related: [{ ...group, minRows: 1, maxRows: 1 }] });
+    expect(validateIntakeSubmission(required, { name: 'Ada', phones: [{}, { number: '1' }, { number: ' \t' }] }))
+      .toMatchObject({ valid: true, portalData: { 'Phone Numbers': [{ 'Phone Numbers::Number': '1' }] } });
+    expect(validateIntakeSubmission(required, { name: 'Ada', phones: Array(21).fill({}) }))
+      .toMatchObject({ valid: false, errors: [{ fieldId: 'phones', code: 'length' }] });
     expect(validateIntakeSubmission(required, { name: 'Ada', phones: [{ number: '' }] }))
       .toMatchObject({ valid: false, errors: [{ fieldId: 'phones', code: 'length' }] });
     expect(validateIntakeSubmission(required, { name: 'Ada', phones: [{ number: '1' }, {}, { number: '2' }] }))
@@ -544,7 +548,7 @@ describe('related intake rows', () => {
   });
   it('refuses oversized groups with one error without inspecting their rows', () => {
     const unreadable = new Proxy({}, { ownKeys() { throw new Error('Do not scan oversized groups'); } });
-    for (const phones of [Array(16000).fill(0), Array(6).fill(unreadable)]) {
+    for (const phones of [Array(16000).fill(0), Array(21).fill(unreadable)]) {
       const result = validateIntakeSubmission(relatedForm(), { name: 'Ada', phones });
       expect(result.valid).toBe(false);
       if (!result.valid) expect(result.errors).toHaveLength(1);
@@ -626,6 +630,9 @@ describe('related row display mapping', () => {
     expect(first.objects[0]).toMatchObject({ required: true });
     expect(first.objects[1]).toMatchObject({ required: false });
     expect(extra.objects[0]).toMatchObject({ required: false });
+    const started = intakeRelatedRowLayout(form, source(form), group, 0, 1, true);
+    expect(started.objects[0]).toMatchObject({ required: true });
+    expect(started.objects[1]).toMatchObject({ required: false });
     expect(group.fields[0].required).toBe(true);
   });
   it('reuses the parent renderer layout with stable distinct ids and numbered accessible labels', () => {
@@ -682,4 +689,14 @@ describe('intake choice styles', () => {
     expect(() => field('text', { display: 'radio' })).toThrow('Only selections');
     expect(() => field('select', { display: 'password', options: ['One'] })).toThrow();
   });
+});
+
+it('allows masked text fields on parent and related forms and rejects masking other kinds', () => {
+  expect(field('text', { masked: true }).fields[0]).toMatchObject({ masked: true });
+  for (const kind of ['email', 'number', 'date', 'textarea', 'select', 'file']) {
+    expect(() => field(kind, { masked: true, ...(kind === 'select' ? { options: ['One'] } : {}) })).toThrow();
+  }
+  const related = { id: 'children', portal: 'Children', label: 'Children', fields: [{ id: 'secret', fmFieldName: 'Children::Secret', label: 'Secret', kind: 'text', masked: true }] };
+  expect(form({ schemaVersion: INTAKE_SCHEMA_VERSION, related: [related] }).related![0].fields[0]).toMatchObject({ masked: true });
+  expect(() => form({ schemaVersion: INTAKE_SCHEMA_VERSION, related: [{ ...related, fields: [{ ...related.fields[0], kind: 'textarea' }] }] })).toThrow();
 });

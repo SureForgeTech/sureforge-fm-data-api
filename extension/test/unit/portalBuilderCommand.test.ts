@@ -98,11 +98,9 @@ describe('Build a Portal guided entry', () => {
     expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
   });
 
-  it('adds the related-table create privilege to publishing instructions only for related forms', async () => {
-    pick('publish');vi.mocked(vscode.commands.executeCommand).mockResolvedValue(exportedForms);
+  it('adds the related-table create privilege when another exported form has related rows', async () => {
+    pick('publish');vi.mocked(vscode.commands.executeCommand).mockResolvedValue({ ...exportedForms, hasRelated: true });
     const definition = eventRegistrationExample().definition;
-    definition.related = [{ id: 'phones', portal: 'Phones', label: 'Phones', helpText: '', minRows: 0, maxRows: 5,
-      fields: [{ id: 'number', fmFieldName: 'Phones::Number', label: 'Number', kind: 'text', required: false, helpText: '', maxLength: 20 }] }];
     load.mockResolvedValue({ definition });
     vi.mocked(filesystem.readFile).mockResolvedValue(JSON.stringify(eventRegistrationExample().layout) as never);
     await handler()();

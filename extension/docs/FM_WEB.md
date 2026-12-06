@@ -139,7 +139,7 @@ The form definition uses `environmentId: "sample"` and carries no connection cre
 A FileMaker portal holds related rows, such as a contact’s phone numbers or addresses.
 In the form editor, include a portal and choose its writable fields. Visitors can add
 and remove rows. A form allows up to five groups, 1–10 fields per group, a minimum of
-0–10 rows and a maximum of 1–20 rows (five by default). Blank rows do not count.
+0–10 rows and a maximum of 1–20 rows (five by default). Blank rows do not count toward the minimum or maximum.
 The server checks required fields, types, lengths and allowed choices: FileMaker can
 store a value outside its value list. The parent and its rows are saved in one create
 request. The account needs permission to create records in each related table as well

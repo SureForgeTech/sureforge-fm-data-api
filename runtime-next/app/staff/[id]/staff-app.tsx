@@ -231,7 +231,7 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
                   <h3>{group.label}</h3>
                   {(view.record.related?.[group.id] ?? []).map((row) => <div key={row.recordId}>
                     <p>Row {row.recordId}</p>
-                    <dl>{group.fields.map((field) => <div key={field.id}><dt>{field.label}</dt><dd>{row.values[field.id] ?? ''}</dd></div>)}</dl>
+                    <dl>{group.fields.map((field) => <div key={field.id}><dt>{field.label}</dt><dd style={{ whiteSpace: 'pre-wrap' }}>{row.values[field.id] ?? ''}</dd></div>)}</dl>
                   </div>)}
                 </section>)}
               </div>

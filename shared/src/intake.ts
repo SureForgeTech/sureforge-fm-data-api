@@ -110,6 +110,7 @@ const intakeFieldBase = z.strictObject({
   label: z.string().min(1).max(200),
   kind: z.enum(['text', 'email', 'number', 'date', 'textarea', 'select', 'file']),
   required: z.boolean().default(false),
+  masked: z.literal(true).optional(),
   helpText: z.string().max(1000).default(''),
   maxLength: z.number().int().min(1).max(10000).default(2000),
   display: z.enum(['dropdown', 'radio', 'checkbox']).optional(),
@@ -129,6 +130,9 @@ const intakeFieldBase = z.strictObject({
   accept: z.array(z.string().min(1).max(32)).max(20).optional()
 });
 const intakeFieldSchema = intakeFieldBase.superRefine((field, context) => {
+  if (field.masked && field.kind !== 'text') {
+    context.addIssue({ code: 'custom', path: ['masked'], message: 'Only text fields can be masked.' });
+  }
   if (field.display === 'checkbox' && field.options?.some((option) => /[\r\n]/.test(option))) {
     context.addIssue({ code: 'custom', path: ['options'], message: 'A checkbox choice cannot contain a line break.' });
   }
@@ -152,6 +156,9 @@ const intakeFieldSchema = intakeFieldBase.superRefine((field, context) => {
 const relatedFieldSchema = intakeFieldBase.omit({ showWhen: true, pageId: true, maxBytes: true, accept: true }).extend({
   kind: z.enum(['text', 'email', 'number', 'date', 'textarea', 'select'])
 }).superRefine((field, context) => {
+  if (field.masked && field.kind !== 'text') {
+    context.addIssue({ code: 'custom', path: ['masked'], message: 'Only text fields can be masked.' });
+  }
   if (field.display === 'checkbox' && field.options?.some((option) => /[\r\n]/.test(option))) {
     context.addIssue({ code: 'custom', path: ['options'], message: 'A checkbox choice cannot contain a line break.' });
   }
@@ -498,7 +505,7 @@ function checkRelated(groups: IntakeRelatedGroup[], descriptors: PropertyDescrip
     if (!Array.isArray(rows)) {
       errors.push({ fieldId: group.id, code: 'shape', message: 'Submit related rows as an array.' }); continue;
     }
-    if (rows.length > group.maxRows) {
+    if (rows.length > 20) {
       errors.push({ fieldId: group.id, code: 'length', message: `Enter between ${group.minRows} and ${group.maxRows} rows.` }); continue;
     }
     let count = 0;
@@ -516,8 +523,11 @@ function checkRelated(groups: IntakeRelatedGroup[], descriptors: PropertyDescrip
       if (errors.length >= errorLimit) break;
       // Only plain empty text counts as blank. Invalid values and accessors still need validation.
       if (Object.entries(entries).every(([id, entry]) => 'value' in entry && typeof entry.value === 'string'
-        && (group.fields.find((field) => field.id === id)?.display === 'checkbox' ? entry.value === '' : entry.value.trim() === ''))) continue;
+        && (group.fields.find((field) => field.id === id)?.kind === 'select' ? entry.value === '' : entry.value.trim() === ''))) continue;
       count++;
+      if (count > group.maxRows) {
+        errors.push({ fieldId: group.id, code: 'length', message: `Enter between ${group.minRows} and ${group.maxRows} rows.` }); break;
+      }
       const checked = checkFields(entries, group.fields, new Set());
       errors.push(...checked.errors.slice(0, errorLimit - errors.length).map((error) => ({ ...error, fieldId: `${group.id}.${index}.${error.fieldId}` })));
       kept.push(checked.fieldData);
@@ -560,7 +570,7 @@ function checkFields(
     const checkbox = field.kind === 'select' && field.display === 'checkbox';
     if (descriptor && (!('value' in descriptor) || typeof value !== 'string')) {
       error('type', 'Enter a text value.');
-    } else if (field.required && !hidden.has(field.id) && (value === undefined || (checkbox ? value === '' : (value as string).trim() === ''))) {
+    } else if (field.required && !hidden.has(field.id) && (value === undefined || (field.kind === 'select' ? value === '' : (value as string).trim() === ''))) {
       error('required', 'This field is required.');
     } else if (value !== undefined) {
       const text = checkbox ? (value as string).replace(/\r\n|\n/g, '\r') : value as string;
@@ -613,7 +623,8 @@ export function intakeLayout(definition: IntakeDefinition, source: LayoutDefinit
       dateFormat: field.kind === 'date' ? 'iso' as const : undefined,
       label: field.label, accessibleLabel: field.label, helpText: field.helpText, labelPosition: 'top' as const, required: field.required,
       displayType: field.kind === 'select' ? (field.display ?? 'dropdown') : 'editBox' as const,
-      options: field.options, multiline: field.kind === 'textarea'
+      options: field.options, multiline: field.kind === 'textarea',
+      intake: { kind: field.kind, maxLength: field.maxLength, masked: field.masked }
     };
     y += stackStep(field);
     return object;
@@ -625,7 +636,7 @@ export function intakeLayout(definition: IntakeDefinition, source: LayoutDefinit
 const fieldHeight = (field: IntakeField): number =>
   field.kind === 'textarea' ? FIELD_LAYOUT.multilineHeight
     : field.kind === 'select' && (field.display === 'checkbox' || field.display === 'radio')
-      ? Math.max(FIELD_LAYOUT.inputHeight, (field.options?.length ?? 1) * FIELD_LAYOUT.optionHeight) : FIELD_LAYOUT.inputHeight;
+      ? Math.max(FIELD_LAYOUT.inputHeight, ((field.options?.length ?? 1) + (field.display === 'radio' && !field.required ? 1 : 0)) * FIELD_LAYOUT.optionHeight) : FIELD_LAYOUT.inputHeight;
 /** How far one stacked field advances the next, in the shared designer's spacing. */
 const stackStep = (field: IntakeField): number => fieldHeight(field) + FIELD_LAYOUT.labelSpace + FIELD_LAYOUT.rowGap;
 
@@ -653,8 +664,8 @@ export function intakePageLayout(definition: IntakeDefinition, layout: LayoutDef
 
 
 /** Related row inputs use the same renderer, controls and spacing as the parent form. */
-export function intakeRelatedRowLayout(definition: IntakeDefinition, layout: LayoutDefinition, group: IntakeRelatedGroup, groupIndex: number, rowIndex: number): LayoutDefinition {
-  const fields = group.fields.map((field) => ({ ...field, required: field.required && rowIndex < group.minRows }));
+export function intakeRelatedRowLayout(definition: IntakeDefinition, layout: LayoutDefinition, group: IntakeRelatedGroup, groupIndex: number, rowIndex: number, rowHasValues = false): LayoutDefinition {
+  const fields = group.fields.map((field) => ({ ...field, required: field.required && (rowIndex < group.minRows || rowHasValues) }));
   const source: LayoutDefinition = { ...layout, objects: fields.map((field, index) => ({
     type: 'field' as const, id: `00000000-0000-4000-8000-${String(groupIndex * 10000 + rowIndex * 100 + index).padStart(12, '0')}`,
     name: field.label, fmFieldName: field.fmFieldName, x: 24, y: 24, width: 560, height: 34, zIndex: index,
