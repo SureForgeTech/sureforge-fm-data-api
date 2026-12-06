@@ -1,7 +1,8 @@
-// fmweb-managed: runtime template v25. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v26. Preview session security; keep this file identical to the shipped template.
 // Server only: never import this module from a client component.
 import type { IntakeAdapter, IntakeAdapterResult } from './intake-submission';
 import { dataApiCreateRecord, dataApiEditRecord, dataApiGetRecord, dataApiListRecords, dataApiUploadContainer, type DataApiConfig } from './filemaker-data-api';
+import { validRecordId } from './portal-views';
 
 export interface DeployField {
   fmFieldName: string;
@@ -121,6 +122,7 @@ export async function deployStaffGet(
   recordId: string,
   fetchFn?: typeof fetch
 ): Promise<{ status: 'ok'; record: DeployRecord } | { status: 'rejected' | 'uncertain' | 'invalid' }> {
+  if (!validRecordId(recordId)) return { status: 'invalid' };
   try {
     const record = await dataApiGetRecord(config, layout, recordId, fetchFn);
     return record ? { status: 'ok', record: shape(fields, record) } : { status: 'invalid' };
@@ -155,6 +157,9 @@ export async function deployStaffEdit(
   fetchFn?: typeof fetch
 ): Promise<{ status: 'ok'; modId?: string } | { status: 'conflict' | 'uncertain' }
   | { status: 'invalid'; errors: Array<{ message: string }> }> {
+  if (!validRecordId(recordId)) {
+    return { status: 'invalid', errors: [{ message: 'This record ID is invalid. Return to the list and open the record again.' }] };
+  }
   try {
     const result = await dataApiEditRecord(config, layout, recordId, { ...fieldData }, modId, fetchFn);
     if (result === 'conflict') return { status: 'conflict' };

@@ -51,10 +51,7 @@ describe('a file the form accepts', () => {
     expect(stageUpload(definition, 'cv', file({ name: 'x'.repeat(300) + '.pdf' }))).toMatchObject({ status: 'refused', reason: 'shaped' });
   });
 
-  it('holds the staging area to its ceiling', async () => {
-    // The fail-before case (the review's P2): the 50-file bound was untested - a flood of
-    // uploads could grow the store without limit. A fresh store: the ceiling is about growth
-    // from empty, not about what earlier cases left behind.
+  it('refuses a new upload when full and preserves all waiting files', async () => {
     vi.resetModules();
     const fresh = await import('./file-upload');
     const tokens: string[] = [];
@@ -63,19 +60,27 @@ describe('a file the form accepts', () => {
       expect(outcome.status).toBe('ok');
       if (outcome.status === 'ok') tokens.push(outcome.token);
     }
-    const newest = fresh.stageUpload(definition, 'cv', file({ name: 'one-more.pdf' }));
-    expect(newest.status).toBe('ok');
-    expect(fresh.takeStaged(tokens[0], 'cv', definition.id)).toBeUndefined();
-    for (const token of tokens.slice(1)) expect(fresh.takeStaged(token, 'cv', definition.id)).toBeDefined();
-    if (newest.status === 'ok') expect(fresh.takeStaged(newest.token, 'cv', definition.id)?.name).toBe('one-more.pdf');
+    expect(fresh.stageUpload(definition, 'cv', file())).toEqual({ status: 'refused', reason: 'full' });
+    for (const token of tokens) expect(fresh.takeStaged(token, 'cv', definition.id)).toBeDefined();
+    expect(fresh.stageUpload(definition, 'cv', file())).toMatchObject({ status: 'ok' });
   });
 
-  it.each(['evil.exe.', 'evil.exe . ', 'page.html', 'page.htm', 'picture.svg', 'app.hta', 'app.vbs'])(
+  it.each(['evil.exe.', 'evil.exe . ', 'page.html', 'page.htm', 'picture.svg', 'app.hta', 'app.vbs',
+    'letter.DOCM', 'addin.xlam', 'shortcut.lnk', 'source.py', 'disk.iso', 'installer.pkg', 'page.xaml.xht', 'archive.mhtml', 'diagram.svgz'])(
     'blocks active content named %s even if the form accepts every file type', (name) => {
       const unrestricted = { ...definition, fields: definition.fields.map((field) => ({ ...field, accept: undefined })) };
       expect(stageUpload(unrestricted, 'cv', file({ name }))).toEqual({ status: 'refused', reason: 'wrong-type' });
     }
   );
+
+  it('still accepts ordinary office files and allows explicitly listed extensions', () => {
+    const withAccept = (accept?: string[]) => ({ ...definition,
+      fields: definition.fields.map((field) => field.kind === 'file' ? { ...field, accept } : field) });
+    expect(stageUpload(withAccept(), 'cv', file({ name: 'letter.docx' }))).toMatchObject({ status: 'ok' });
+    expect(stageUpload(withAccept(['text/*']), 'cv', file({ name: 'data.xml', type: 'text/xml' })))
+      .toEqual({ status: 'refused', reason: 'wrong-type' });
+    expect(stageUpload(withAccept(['.xml']), 'cv', file({ name: 'data.xml', type: 'text/xml' }))).toMatchObject({ status: 'ok' });
+  });
 
   it('allows explicitly listed active-content extensions while keeping the executable block', () => {
     const svg = file({ name: 'picture.SVG', type: 'image/svg+xml' });
@@ -165,5 +170,14 @@ describe('the approved script call', () => {
     resetDataApiSessions();
     const refused = (async () => new Response(JSON.stringify({ messages: [{ code: '9', message: 'no' }] }), { status: 200 })) as unknown as typeof fetch;
     expect(await dataApiRunScript(config, 'Applications', 'After submission', 'fm-1002', refused)).toBe(false);
+  });
+});
+
+describe('upload time limit', () => {
+  it('allows 30 seconds plus one second per 128 KiB the field allows', async () => {
+    const { uploadReadTimeoutMs } = await import('./file-upload');
+    expect(uploadReadTimeoutMs(0)).toBe(30_000);
+    expect(uploadReadTimeoutMs(2 * 1024 * 1024)).toBe(46_000);
+    expect(uploadReadTimeoutMs(10 * 1024 * 1024 + 4096)).toBe(111_000);
   });
 });

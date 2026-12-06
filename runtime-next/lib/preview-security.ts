@@ -1,9 +1,10 @@
-// fmweb-managed: runtime template v25. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v26. Preview session security; keep this file identical to the shipped template.
 // Server only: never import this module from a client component.
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { open } from 'node:fs/promises';
 import type { NextRequest } from 'next/server';
 import { dataApiConfig, INSECURE_DATA_API, readDataApiConfig } from './filemaker-data-api';
+import { protectiveHeaders } from './protective-headers.mjs';
 
 export const SESSION_COOKIE = 'fmweb_preview';
 const digest = (value: string) => createHash('sha256').update(value).digest();
@@ -17,8 +18,14 @@ const equal = (value: string | undefined, expected: string | undefined) =>
  * host and session gates exactly as they were. A half-configured account is not a deployment;
  * the routes say so rather than falling back to invented data.
  */
-export function deployMode(): boolean {
-  return !process.env.FMWEB_PREVIEW_SESSION && dataApiConfig(process.env) !== undefined;
+export function deployMode(environment: Readonly<Record<string, string | undefined>> = process.env): boolean {
+  return !environment.FMWEB_PREVIEW_SESSION && dataApiConfig(environment) !== undefined;
+}
+
+export function portalResponseHeaders(request: NextRequest): Record<string, string> {
+  return request.nextUrl.protocol === 'https:' && deployMode()
+    ? { ...protectiveHeaders, 'Strict-Transport-Security': 'max-age=31536000' }
+    : { ...protectiveHeaders };
 }
 
 /** True when the server-side account is named but incomplete: a deployment half-configured. */

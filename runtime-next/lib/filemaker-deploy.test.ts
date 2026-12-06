@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import {
   createDeployIntakeAdapter,
@@ -11,6 +11,7 @@ import {
 import { resetDataApiSessions } from './filemaker-data-api';
 import { IntakeSubmissionService } from './intake-submission';
 import { eventRegistrationExample } from './registration-example';
+import { deployPortalSource } from './portal-source';
 
 const config = {
   endpoint: 'https://fm.example.invalid/fmi/data/vLatest',
@@ -35,9 +36,55 @@ function stubFetch(status: number, body: unknown, seen: Array<{ url: string; bod
 beforeEach(() => {
   resetDataApiSessions();
 });
+afterEach(() => { vi.restoreAllMocks(); });
 const envelope = (response: unknown) => ({ response, messages: [{ code: '0', message: 'OK' }] });
 
 describe('the deployment handoff', () => {
+  it.each(['.', '..', '', '1/2', 'a'.repeat(121)])('refuses invalid staff record ID %j before contacting FileMaker', async (id) => {
+    const fetchFn = vi.fn();
+    await expect(deployStaffGet(config, 'L', fields, id, fetchFn)).resolves.toEqual({ status: 'invalid' });
+    await expect(deployStaffEdit(config, 'L', id, '1', {}, fetchFn)).resolves.toMatchObject({ status: 'invalid' });
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it('logs one safe diagnostic when FileMaker refuses the create account', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const fetchFn = vi.fn(async () => Response.json({ messages: [{ code: '212', message: 'private-password private-field private-token' }] }, { status: 401 }));
+    const adapter = createDeployIntakeAdapter({ ...config, password: 'private-password' }, 'L', fetchFn);
+    await expect(adapter.createRecord({ ' Full Name ': 'private-field' })).resolves.toEqual({ status: 'unavailable' });
+    expect(log).toHaveBeenCalledExactlyOnceWith('fmweb: FileMaker refused the new record (code 212: wrong account name or password). Check FMWEB_DATA_USERNAME and FMWEB_DATA_PASSWORD on the host.');
+  });
+
+  it.each([
+    { code: '802', status: 500, operation: 'the record list', hint: 'privilege set includes fmrest',
+      run: (fetchFn: typeof fetch) => expect(deployPortalSource(config, 'L', [], fetchFn).all()).rejects.toMatchObject({ code: '802' }) },
+    { code: '105', status: 404, operation: 'the record read', hint: 'layout was renamed and regenerate the portal',
+      run: (fetchFn: typeof fetch) => expect(deployPortalSource(config, 'L', [], fetchFn).get('1')).rejects.toMatchObject({ code: '105' }) },
+    { code: '102', status: 200, operation: 'the record edit', hint: 'field was renamed',
+      run: (fetchFn: typeof fetch) => expect(deployStaffEdit(config, 'L', '1', '2', { ' Full Name ': 'private-field' }, fetchFn)).resolves.toEqual({ status: 'uncertain' }) },
+    { code: '952', status: 401, operation: 'the record read', hint: 'renews the session once',
+      run: (fetchFn: typeof fetch) => expect(deployStaffGet(config, 'L', fields, '1', fetchFn)).resolves.toEqual({ status: 'uncertain' }) },
+    { code: '956', status: 500, operation: 'the record list', hint: 'Free a Data API session',
+      run: (fetchFn: typeof fetch) => expect(deployStaffList(config, 'L', fields, false, fetchFn)).resolves.toEqual({ status: 'uncertain' }) }
+  ])('logs only the safe code and next step for $operation (code $code)', async ({ code, status, operation, hint, run }) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const fetchFn = stubFetch(status, { messages: [{ code, message: 'private-field private-password sess-1' }] });
+    await run(fetchFn);
+    if (code === '952') expect(fetchFn).toHaveBeenCalledTimes(4);
+    expect(log).toHaveBeenCalledOnce();
+    const [message] = log.mock.calls[0]!;
+    expect(message).toContain(`FileMaker refused ${operation} (code ${code}:`);
+    expect(message).toContain(hint);
+    expect(message).not.toMatch(/private-field|private-password|sess-1|\r|\n/);
+  });
+
+  it('treats FileMaker code 401 as an empty list without logging an error', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const fetchFn = stubFetch(500, { messages: [{ code: '401', message: 'No records were found' }] });
+    await expect(deployStaffList(config, 'L', fields, false, fetchFn)).resolves.toEqual({ status: 'ok', records: [] });
+    await expect(deployPortalSource(config, 'L', [], fetchFn).all()).resolves.toEqual([]);
+    expect(log).not.toHaveBeenCalled();
+  });
   it('creates through the intake seam and reports the receipt the form shows', async () => {
     const fetchFn = stubFetch(200, envelope({ recordId: '42' }));
     const adapter = createDeployIntakeAdapter(config, ' Registrations ', fetchFn);

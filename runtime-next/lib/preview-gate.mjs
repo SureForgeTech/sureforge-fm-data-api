@@ -1,5 +1,7 @@
+// fmweb-managed: runtime template v26. Keep this file identical to the shipped template.
 // Plain JavaScript on purpose: preview-server.mjs runs under Node before Next compiles anything.
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { protectiveHeaders } from './protective-headers.mjs';
 
 const SESSION_COOKIE = 'fmweb_preview';
 const HOSTS = ['127.0.0.1:3000', 'localhost:3000'];
@@ -59,6 +61,6 @@ export function answerFailedRequest(response) {
   }
   // Drop any headers Next set but did not send (compression, length) before the plain reply.
   for (const name of response.getHeaderNames()) response.removeHeader(name);
-  response.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+  response.writeHead(500, { ...protectiveHeaders, 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
   response.end('This page failed to load. Reload it, or start the preview again from VS Code.');
 }

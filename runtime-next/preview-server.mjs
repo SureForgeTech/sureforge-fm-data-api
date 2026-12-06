@@ -1,3 +1,4 @@
+// fmweb-managed: runtime template v26. Keep this file identical to the shipped template.
 // The private preview started from VS Code runs this instead of `next dev`.
 //
 // `next dev` answers its own development endpoints (hot reload WebSocket, /_next/*, /__nextjs_*)
@@ -7,6 +8,7 @@ import { EventEmitter } from 'node:events';
 import { createServer } from 'node:http';
 import next from 'next';
 import { answerFailedRequest, createPreviewLandingRedirect, previewGateStatus } from './lib/preview-gate.mjs';
+import { protectiveHeaders } from './lib/protective-headers.mjs';
 
 const hostname = '127.0.0.1';
 const port = 3000;
@@ -28,13 +30,13 @@ const handle = app.getRequestHandler();
 const server = createServer((request, response) => {
   const status = previewGateStatus(request, session);
   if (status !== 200) {
-    response.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+    response.writeHead(status, { ...protectiveHeaders, 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
     response.end(refusals[status]);
     return;
   }
   const destination = landingRedirect(request);
   if (destination) {
-    response.writeHead(303, { Location: destination, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+    response.writeHead(303, { ...protectiveHeaders, Location: destination, 'Cache-Control': 'no-store' });
     response.end();
     return;
   }
