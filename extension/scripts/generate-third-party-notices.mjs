@@ -68,6 +68,15 @@ function packageOfInput(inputPath) {
   };
 }
 
+/** Node's lookup order for a package installed for `fromDir`: its own node_modules, then each parent's. */
+function findPackageDir(fromDir, name) {
+  for (let dir = fromDir; ; dir = path.dirname(dir)) {
+    const candidate = path.join(dir, 'node_modules', name);
+    if (existsSync(path.join(candidate, 'package.json'))) return candidate;
+    if (path.dirname(dir) === dir) return undefined;
+  }
+}
+
 function licenseFilesOf(dir) {
   return readdirSync(dir)
     .filter((entry) => /^(licen[sc]e(?:-mit)?|copying|notice)(\.(md|txt|markdown))?$/i.test(entry))
@@ -147,6 +156,19 @@ export async function collectBundledPackages() {
       const entry = found.get(pkg.dir) ?? { ...pkg, bundles: new Set() };
       entry.bundles.add(bundleName);
       found.set(pkg.dir, entry);
+    }
+  }
+
+  // Some packages ship prebuilt files that inline another package's code, so esbuild never sees
+  // that package as an input. Declare those here so its notice is still included.
+  const INLINED_DEPENDENCIES = { 'markdown-it': ['entities'] };
+  for (const entry of [...found.values()]) {
+    for (const inlined of INLINED_DEPENDENCIES[entry.name] ?? []) {
+      const dir = findPackageDir(entry.dir, inlined);
+      if (!dir) throw new Error(`${entry.name} inlines ${inlined}, but ${inlined} is not installed.`);
+      const existing = found.get(dir) ?? { name: inlined, dir, bundles: new Set() };
+      for (const bundle of entry.bundles) existing.bundles.add(bundle);
+      found.set(dir, existing);
     }
   }
 
