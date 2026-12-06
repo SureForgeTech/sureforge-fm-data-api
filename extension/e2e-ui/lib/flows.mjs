@@ -155,7 +155,7 @@ export async function answerFileDialog(s, absPath, { timeout = 10000 } = {}) {
 }
 
 /** Batch export prompts, including the CSV choice after the save dialog. */
-export async function batchExport(s, layout, findJson, out) {
+export async function batchExport(s, layout, findJson, out, { records } = {}) {
   fs.rmSync(out, { force: true });
   await s.closeAllEditors();
   await s.dismissToasts();
@@ -165,17 +165,53 @@ export async function batchExport(s, layout, findJson, out) {
   await s.inputBox('', { timeout: 10000, prompt: /Sort JSON/ });
   await answerFileDialog(s, out, { timeout: 15000 });
   if (path.extname(out).toLowerCase() === '.csv') await s.pick('Standard CSV');
-  await s.waitToast(/Started job/i, { timeout: 15000 });
-  for (let i = 0; i < 60 && !fs.existsSync(out); i += 1) await s.page.waitForTimeout(500);
-  if (!fs.existsSync(out)) {
-    // A start toast says nothing about success. Preserve the actual job error/output path in the report.
+  const count = records ?? '\\d+';
+  let notice;
+  try {
+    notice = await waitBatchCompletion(s, new RegExp(`Batch export finished: ${count} records\\.`));
+  } catch (error) {
+    throw new Error(`${error instanceof Error ? error.message : String(error)}. Job details: ${await jobDetails(s, layout)}`);
+  }
+  if (!fs.existsSync(out)) throw new Error(`No export at ${out} after ${notice}. Job details: ${await jobDetails(s, layout)}`);
+  return notice;
+}
+
+/** Keep the job's own error in the report when an export does not finish as expected. */
+async function jobDetails(s, layout) {
+  try {
     await s.cmd('FileMaker: Show Jobs');
     await s.pick(`Batch Export ${layout}`);
     await s.pick('View details');
     const { text } = await s.helper('activeDocumentText');
-    throw new Error(`No export at ${out}. Job details: ${text}`);
+    return text;
+  } catch (error) {
+    return `(could not read job details: ${error instanceof Error ? error.message : String(error)})`;
   }
+}
+
+/** Wait for this job's outcome. A start notice alone cannot establish that the job ran successfully. */
+export async function waitBatchCompletion(s, finished) {
+  const outcome = new RegExp(`${finished.source}|Batch (?:export|update) failed:`, finished.flags);
+  const notice = await s.waitToast(outcome, { timeout: 45000 });
+  assert(finished.test(notice), `Unexpected batch outcome: ${notice}`);
+  assert(notice.includes('Show Jobs'), `Batch notice did not offer Show Jobs: ${notice}`);
+  return notice;
+}
+
+export async function confirmBatchUpdate(s, rows) {
+  const message = await s.waitModal(15000);
+  assert(message.includes(`Update ${rows} ${rows === 1 ? "record" : "records"} on`), message);
+  await s.modal(`Update ${rows} ${rows === 1 ? "record" : "records"}`);
+}
+
+export async function captureSchemaSnapshot(s, layout) {
+  await s.dismissToasts();
+  await s.cmd('FileMaker: Capture Schema Snapshot');
+  await answerPickers(s, ['Mock Quality', layout]);
+  const escapedLayout = layout.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const notice = await s.waitToast(new RegExp(`Saved a schema snapshot of ${escapedLayout}\\.`), { timeout: 20000 });
   markAsserted();
+  return notice;
 }
 
 const wtext = async (wv, sel) =>

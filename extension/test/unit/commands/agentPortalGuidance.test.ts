@@ -94,11 +94,59 @@ describe('FileMaker: Add Web Portal Guidance for AI Agents', () => {
     expect(await readFile(target, 'utf8')).toBe(`${example}\n${section}\n`);
   });
 
-  it('ends an open fence before appending the guidance', async () => {
-    const example = ['```markdown', start, end, ''].join('\n');
+  it.each([
+    ['- ```bash', '  ', '  ```'],
+    ['123. ~~~markdown', '     ', '     ~~~'],
+    ['> ```markdown', '> ', '> ```'],
+    ['> - ```markdown', '>   ', '>   ```']
+  ])('preserves the fence opened by %s and appends after it', async (opening, prefix, closing) => {
+    const example = ['# ADK rules', '', opening, prefix + start, prefix + end, closing, ''].join('\n');
     await writeFile(target, example);
     await run();
-    expect(await readFile(target, 'utf8')).toBe(example + '```\n\n' + section + '\n');
+    expect(await readFile(target, 'utf8')).toBe(`${example}\n${section}\n`);
+  });
+
+  it('updates the existing guidance below a fenced list item in place', async () => {
+    const before = ['# ADK rules', '', '- ```bash', '  echo example', '  ```', '', ''].join('\n');
+    const after = '\n## More guidance\n';
+    await writeFile(target, `${before}${start}\nPrevious guidance\n${end}${after}`);
+    await run();
+    expect(await readFile(target, 'utf8')).toBe(`${before}${section}${after}`);
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['quote followed by a blank line', '> ```\n> code\n\nplain text'],
+    ['quote followed by unquoted text', '> ```\n> code\nplain text'],
+    ['list item followed by a blank line', '- ```\n  code\n\ntext'],
+    ['list item followed by another item', '- ```\n  code\n- text'],
+    ['valid ordered list item', '2024. ```\n      code\n\ntext'],
+    ['list item at end of file', '- ```bash\n  echo example'],
+    ['quote at end of file', '> ```markdown\n> Example'],
+    ['an overlong ordered list marker', '1234567890. ````'],
+    ['an indented code block in a list item', '-     ````']
+  ])('writes guidance after %s', async (_description, example) => {
+    await writeFile(target, example);
+    await run();
+    expect(await readFile(target, 'utf8')).toBe(`${example}\n\n${section}\n`);
+  });
+
+  it('updates guidance in place following an implicitly closed quote fence', async () => {
+    const example = '> ```markdown\n> Example\n\n';
+    await writeFile(target, `${example}${start}\nPrevious guidance\n${end}\n`);
+    await run();
+    expect(await readFile(target, 'utf8')).toBe(`${example}${section}\n`);
+  });
+
+  it('refuses to write when a top-level fence remains open', async () => {
+    const original = ['```markdown', start, end, '- ```'].join('\n');
+    await writeFile(target, original);
+    await run();
+    expect(await readFile(target, 'utf8')).toBe(original);
+    expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
+    expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(
+      'Could not write web portal guidance to AGENTS.md. The Markdown file has an unclosed code fence. Close the fence and run the command again.'
+    );
   });
 
   it.each([start, `${end}\n${start}`, `${start}\n${start}\n${end}`,

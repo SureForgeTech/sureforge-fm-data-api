@@ -37,6 +37,43 @@ describe('adk.json', () => {
     ]);
   });
 
+  it.each([
+    ['fmnet://host/Name.fmp12', 'Name'],
+    ['fmnet://host/%20Name%20.fmp12.FmP12', ' Name .fmp12'],
+    ['fmnet://host/Name.fmp12%20', 'Name.fmp12 '],
+    ['fmnet:/host/Name', 'Name'],
+    ['fmnet:/host:5003/%20Name%20.FMP12', ' Name ']
+  ])('reads %s as the exact database name %j', (target, database) => {
+    expect(parse(project({ A: { target } }))).toEqual([{ key: 'A', kind: 'hosted', host: 'host', database }]);
+  });
+
+  it.each([' می\u200Cخواهم ', ' 👨\u200D👩\u200D👧\u200D👦 '])('preserves names with joiners and spaces: %s', (name) => {
+    expect(parse(project({
+      [name]: { target: `fmnet://host/${encodeURIComponent(name)}`, username: name },
+      Local: { target: `/somewhere/${name}.fmp12` }
+    }))).toEqual([
+      { key: name, kind: 'hosted', host: 'host', database: name, username: name },
+      { key: 'Local', kind: 'local', database: name }
+    ]);
+  });
+
+  it.each([
+    '\u202a', '\u202b', '\u202c', '\u202d', '\u202e', '\u2066', '\u2067', '\u2068', '\u2069',
+    '\u200e', '\u200f', '\u061c', '\u200b', '\u2060', '\u2061', '\u2062', '\u2063', '\u2064',
+    '\uFEFF', '\u{E0001}', '\u0000', '\u0085', '\u2028', '\u2029', '\u115f', '\u1160', '\u3164', '\uffa0'
+  ])(
+    'rejects hidden or control character case %# in keys, database names and usernames',
+    (character) => {
+      expect(parse(project({
+        [`File${character}`]: { target: 'ok.fmp12' },
+        Hosted: { target: `fmnet://host/DB${encodeURIComponent(character)}.fmp12` },
+        Local: { target: `DB${character}.fmp12` },
+        User: { target: 'ok.fmp12', username: `reader${character}` },
+        Good: { target: 'ok.fmp12' }
+      }))).toEqual([{ key: 'Good', kind: 'local', database: 'ok' }]);
+    }
+  );
+
   it('accepts a project without apps', () => {
     expect(parse({ version: 1, files: { A: { target: 'a.fmp12' } } })).toEqual([
       { key: 'A', kind: 'local', database: 'a' }
@@ -90,7 +127,8 @@ describe('adk.json', () => {
     'fmnet://host/one%2Ftwo', 'fmnet://host/one%5ctwo',
     'fmnet://host/a\nb', 'fmnet://host/one/two', 'fmnet://host/db?other', 'fmnet://host/db#other',
     'fmnet://user@host/db', 'fmnet://[invalid]/db', 'fmnet://host:65536/db', 'fmnet://host:0/db',
-    'fmnet://host:abc/db', 'fmnet://host/', 'fmnet:local.fmp12', 'https://example.test/local.fmp12',
+    'fmnet://host:abc/db', 'fmnet://host/', 'fmnet:///host/DB', 'fmnet://host/.fmp12',
+    'fmnet:local.fmp12', 'https://example.test/local.fmp12',
     `fmnet://host/${'a'.repeat(256)}`, `fmnet://${'a.'.repeat(127)}b/db`, 'local.txt', '.fmp12'
   ])('rejects invalid targets %#', (target) => {
     expect(parse(project({ A: { target } }))).toEqual([]);

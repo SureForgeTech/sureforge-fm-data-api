@@ -37,7 +37,7 @@ test('the first-run journey removes its profile before later journeys use the sa
   assert.deepEqual(profiles, ['Mock Quality']);
 });
 
-test('the CSV journey answers the format picker before expecting a started job', async (t) => {
+test('the CSV journey answers the format picker and reads the completed export', async (t) => {
   const ws = mkdtempSync(join(tmpdir(), 'fm-journey-headless-'));
   t.after(() => rmSync(ws, { recursive: true, force: true }));
   let stage = 'idle';
@@ -74,13 +74,17 @@ test('the CSV journey answers the format picker before expecting a started job',
       } else {
         assert.equal(stage, 'CSV format');
         assert.equal(choice, 'Standard CSV');
-        stage = 'started';
+        stage = 'exporting';
       }
     },
     waitToast: async (pattern) => {
-      assert.equal(stage, 'started', 'the format prompt is still waiting for an answer');
-      assert.match('Started job 12345678 for batch export.', pattern);
-      writeFileSync(output, 'CustomerID,Notes\nC1,Example\n');
+      assert.equal(stage, 'exporting', 'the format prompt is still waiting for an answer');
+      assert.doesNotMatch('Show Jobs Batch export started.', pattern);
+      const finished = 'Show Jobs Batch export finished: 220 records.';
+      assert.match(finished, pattern);
+      const rows = Array.from({ length: 220 }, (_, i) => `C${i + 1},Example`);
+      writeFileSync(output, `CustomerID,Notes\n${rows.join('\n')}\n`);
+      return finished;
     }
   };
   const ctx = { s, profileMain: true, mock: {
@@ -89,5 +93,5 @@ test('the CSV journey answers the format picker before expecting a started job',
   } };
   await batch(ctx);
   assert.deepEqual(choices, ['Customers', 'Standard CSV']);
-  assert.equal(ctx.csvRows.body.length, 1);
+  assert.equal(ctx.csvRows.body.length, 220);
 });

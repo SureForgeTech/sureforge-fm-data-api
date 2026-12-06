@@ -9,6 +9,7 @@
 - **The connection wizard no longer mixes up connections.** A proxy API key typed for one connection could be saved into another, and Add Connection could open still holding the last connection's details. A test result now belongs to the details that were tested: editing the form afterwards, or a result arriving late, no longer marks different details as passed. Trusting the server's certificate during a test keeps the pass.
 - **If the password cannot be stored, the wizard says the connection was saved** and lets you try the password again, instead of creating another copy of the connection on each retry.
 - **An older open connection form can no longer undo a newer save.** If the connection changed since the form was opened, the save is refused and the form shows the latest details. AI access and certificate choices made elsewhere are kept. Save no longer stays on "Saving..." after a failed save, and the form keeps your edits if a save fails after you reopen the connection.
+- **Claris ADK projects:** file names written with joining characters (Persian, Arabic, several Indic scripts, emoji sequences) are accepted, while invisible direction-changing characters are still refused. The web portal and user guides open as plain text if the Markdown preview is unavailable, instead of doing nothing.
 - **Container downloads leave the connection status alone if the extension refuses the download before sending a request.**
 - **A workspace trust notice can stay open while you run the command again.**
 - **The Record Viewer loads the second record you open.** With layouts already listed it could stay on "Loading record..." while Export and Copy still acted on the earlier record.
@@ -30,6 +31,10 @@
 - **Plainer wording** in the connection wizard hints, the Record Editor ("Preview changes", "Changes to be sent"), delete and batch confirmations, Test My Server and the first-run walkthroughs. The README says which commands appear only with power-user mode on.
 - **Screen readers:** a field marked invalid in the wizard is cleared when the form is reused.
 ### Web portal setup
+
+- Open the Web Portal Guide from Connections, the Getting Started walkthrough, the FileMaker home, the Command Palette, or Build a Portal. ADK projects also get a walkthrough step for connecting and adding guidance for coding agents.
+- Hosted ADK addresses work with either `fmnet:/` or `fmnet://` and an optional `.fmp12` suffix. Names with invisible formatting characters are refused, and project file labels show icon notation as text.
+- Portal guidance keeps existing Markdown code examples intact and asks you to close an unfinished code fence before writing. The connection wizard explains when to finish a pending request or close the wizard tab and try again.
 
 - Start the connection wizard from a hosted file in an ADK project, or use a saved connection to that file. Add web portal guidance for coding agents to `AGENTS.md` from the Command Palette. The new web portal guide walks through preparing the FileMaker file, testing and publishing. The ADK steps follow Claris's Developer Preview docs and have yet to be tested with the kit installed.
 

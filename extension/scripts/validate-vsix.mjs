@@ -28,6 +28,11 @@ export async function validateVsix(file) {
       throw new Error(`VSIX is missing dist/${bundle}`);
     }
   }
+  for (const doc of ['WEB_PORTAL_PATH.md', 'walkthroughs/portal-path.md', 'walkthroughs/connect-adk.md']) {
+    if (!entries.has(`extension/docs/${doc}`)) {
+      throw new Error(`VSIX is missing docs/${doc}`);
+    }
+  }
   for (const template of REQUIRED_TEMPLATE_FILES) {
     if (!entries.has(`extension/dist/fmweb-template/${template}`)) {
       throw new Error(`VSIX is missing the FM Web template file: ${template}`);

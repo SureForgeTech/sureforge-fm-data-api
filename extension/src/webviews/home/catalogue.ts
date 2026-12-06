@@ -24,6 +24,12 @@ export const FILEMAKER_HOME_SECTIONS: HomeSection[] = [
     description: 'Make a web form that writes to FileMaker, without editing code or JSON.',
     entries: [
       {
+        id: 'open-web-portal-guide',
+        label: 'Open the Web Portal Guide',
+        description: 'Plan your portal, prepare FileMaker, and follow the steps through publishing.',
+        command: 'filemakerDataApiTools.openWebPortalPath'
+      },
+      {
         id: 'create-fm-web-app',
         label: 'Create FM Web App',
         description: 'Choose a starter, pick sample data or your own layout, then preview the form.',

@@ -14,7 +14,11 @@ function session(out: string, writeOutput = true) {
     closeAllEditors: vi.fn(), dismissToasts: vi.fn(), cmd: vi.fn(),
     pickerOpen: vi.fn().mockResolvedValue(false), quickInputOpen: vi.fn(),
     inputBox: vi.fn(), pick: vi.fn(), modalVisible: vi.fn().mockResolvedValue(false),
-    waitToast: vi.fn(async () => { if (writeOutput) writeFileSync(out, 'complete'); }),
+    waitToast: vi.fn(async () => {
+      if (!writeOutput) return 'Batch export failed: export failed. Show Jobs';
+      writeFileSync(out, 'complete');
+      return 'Batch export finished: 220 records. Show Jobs';
+    }),
     helper: vi.fn().mockResolvedValue({ text: '{"status":"failed","details":"export failed"}' }),
     page: { waitForTimeout: vi.fn(), locator: () => ({ first: () => ({ fill }) }), keyboard: { press: vi.fn() } }
   };
@@ -40,7 +44,7 @@ describe('headless batch journey prompts', () => {
     expect(s.helper).not.toHaveBeenCalled();
   });
 
-  it('reports job details when a Started toast is followed by no file', async () => {
+  it('reports job details when the export reports a failure', async () => {
     const out = output('csv');
     const s = session(out, false);
     await expect(batchExport(s, 'Customers', '[{"CustomerID":"*"}]', out))

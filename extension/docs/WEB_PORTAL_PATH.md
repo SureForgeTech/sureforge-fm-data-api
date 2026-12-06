@@ -2,6 +2,8 @@
 
 Use FileMaker Data API Tools in VS Code to build a web form or a small portal that people can use in their browsers. FileMaker Server keeps the data. Your web host runs the portal after you close VS Code.
 
+To reopen this guide in VS Code, run **FileMaker: Open the Web Portal Guide** or choose **Read the web portal guide** in **FileMaker: Build a Portal**.
+
 1. **Decide what visitors may see and do.** List the fields a visitor can submit and the records they may see. Decide what only signed-in staff may view or edit.
 2. **Prepare the FileMaker file.** Do this by hand in FileMaker or with Claris's ADK and an agent (see [the preview status below](#working-with-clariss-agentic-development-kit)).
    - Make a dedicated FileMaker layout for each portal. Put only the fields the portal may read or write on that layout. The Data API exposes the fields on the layout.
@@ -27,6 +29,6 @@ WebDirect puts your FileMaker layouts and workflows in a browser as a FileMaker 
 
 This guide uses Claris's published documentation for the Developer Preview as of December 2026. The extension team has yet to try it with the ADK installed. The preview may change, and reports from your setup are welcome. [Report an issue](https://github.com/SureForgeTech/sureforge-fm-data-api/issues/new/choose)
 
-- Open the ADK project folder in VS Code. The connection command appears when a workspace folder has an `adk.json` at its root. Pick a file if prompted. In a trusted workspace, the wizard fills in the hosted file's HTTPS server, database and optional account name. It can also offer a saved connection to the same server and database. Check the details, enter the dedicated portal account and decide when to test and save. To use a local file with the Data API, first host it on FileMaker Server.
+- Open the ADK project folder in VS Code. The connection command and the **Connect from your Claris ADK project** walkthrough step appear when a workspace folder has an `adk.json` at its root. Pick a file if prompted. In a trusted workspace, the wizard fills in the hosted file's HTTPS server, database and optional account name. It can also offer a saved connection to the same server and database. Check the details, enter the dedicated portal account and decide when to test and save. To use a local file with the Data API, first host it on FileMaker Server.
 - Run **FileMaker: Add Web Portal Guidance for AI Agents** in a trusted workspace to put the portal steps in the folder's `AGENTS.md`. The command asks before writing, updates its own marked section, and keeps the rest of the file.
 - The extension reads `adk.json` without changing it. Portal generation runs under `.fmweb/`, leaving the ADK's root files, `webviewer-apps/` and `vendor/@adk/` alone.

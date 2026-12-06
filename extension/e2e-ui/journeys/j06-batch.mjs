@@ -6,14 +6,17 @@ import {
   answerFileDialog,
   answerPickers,
   batchExport,
+  confirmBatchUpdate,
   connect,
   createProfile,
-  ensureProfileCommands
+  ensureProfileCommands,
+  waitBatchCompletion
 } from '../lib/flows.mjs';
 import { parseCsv } from '../lib/csv.mjs';
 import { assert } from '../lib/session.mjs';
 
 const J = 'J06 batch';
+const productUpdateFinished = /Batch update finished: 3 updated, 1 failed\./;
 
 export async function run(ctx) {
   const { s, mock } = ctx;
@@ -31,10 +34,9 @@ export async function run(ctx) {
   await s.step(
     J,
     'Batch Export (Find) all Customers to CSV',
-    'job starts; file has a header and 220 data rows; hostile values survive quoting',
+    'the completion notice offers Show Jobs and the CSV has a header and 220 data rows',
     async () => {
-      await batchExport(s, 'Customers', '[{"CustomerID":"*"}]', csvOut);
-      assert(fs.existsSync(csvOut), 'no CSV written');
+      const notice = await batchExport(s, 'Customers', '[{"CustomerID":"*"}]', csvOut, { records: 220 });
       const rows = parseCsv(fs.readFileSync(csvOut, 'utf8'));
       const header = rows[0];
       assert(
@@ -42,8 +44,9 @@ export async function run(ctx) {
         `header: ${header.slice(0, 8)}`
       );
       const body = rows.slice(1).filter((r) => r.length > 1);
+      assert(body.length === 220, `exported ${body.length} data rows instead of 220`);
       ctx.csvRows = { header, body };
-      return `${header.length} columns, ${body.length} data rows (expected 220)`;
+      return `${notice} | ${header.length} columns, ${body.length} data rows`;
     }
   );
   await s.step(
@@ -51,16 +54,17 @@ export async function run(ctx) {
     'CSV: formula starters are neutralised, multi-line and Unicode intact',
     'cells beginning = + - @ tab CR are prefixed with an apostrophe; other text unchanged',
     async () => {
+      assert(ctx.csvRows, 'the Customers CSV export did not produce rows to check');
       const { header, body } = ctx.csvRows;
       const n = header.indexOf('Notes');
-      const ids = man.databases.Quality.tables.Customers.conditions['csv-formula'];
-      const byId = new Map(body.map((r) => [r[header.indexOf('CustomerID')], r]));
       const raw = body.map((r) => r[n]);
       const bad = raw.filter((c) => /^[=+\-@\t\r]/.test(c));
       const multi = raw.filter((c) => c.includes('\n')).length;
       const cjk = body.some((r) => r.join('|').includes('山田太郎'));
+      assert(bad.length === 0, `${bad.length} Notes cells still begin with a formula starter`);
+      assert(multi > 0, 'multi-line text missing from Notes');
       assert(cjk, 'CJK text missing');
-      return `un-neutralised formula cells in Notes: ${bad.length}${bad.length ? ' e.g. ' + JSON.stringify(bad.slice(0, 3)) : ''}; multi-line cells: ${multi}; csv-formula records: ${ids.length}`;
+      return `un-neutralised formula cells in Notes: ${bad.length}; multi-line cells: ${multi}`;
     }
   );
   await s.step(
@@ -69,14 +73,19 @@ export async function run(ctx) {
     'JSONL has one valid JSON object per line; hostile field names appear as columns',
     async () => {
       const jl = path.join(s.ws, 'customers.jsonl');
-      await batchExport(s, 'Customers', '[{"CustomerID":"*"}]', jl);
+      await batchExport(s, 'Customers', '[{"CustomerID":"*"}]', jl, { records: 220 });
       const lines = fs.readFileSync(jl, 'utf8').split('\n').filter(Boolean);
-      lines.forEach((l) => JSON.parse(l));
+      assert(lines.length === 220, `exported ${lines.length} JSONL lines instead of 220`);
+      for (const line of lines) {
+        const record = JSON.parse(line);
+        assert(record && typeof record === 'object' && !Array.isArray(record), 'JSONL row is not an object');
+      }
       const hostile = path.join(s.ws, 'hostile.csv');
       await batchExport(s, 'Hostile', '[{"Name":"*"}]', hostile);
       const header = parseCsv(fs.readFileSync(hostile, 'utf8'))[0];
       const missing = man.hostileFieldNames.filter((n) => !header.includes(n));
-      return `JSONL lines: ${lines.length}; hostile columns present ${header.length}, names missing from header: ${JSON.stringify(missing)}`;
+      assert(missing.length === 0, `hostile field names missing from header: ${JSON.stringify(missing)}`);
+      return `JSONL lines: ${lines.length}; hostile CSV columns: ${header.length}`;
     }
   );
 
@@ -89,6 +98,7 @@ export async function run(ctx) {
   );
   const batchUpdate = async (file, mode, layout = 'Products') => {
     await s.closeAllEditors();
+    await s.dismissToasts();
     await s.cmd('FileMaker: Batch Update from CSV/JSON');
     await answerPickers(s, ['Mock Quality', layout]);
     await answerFileDialog(s, file, { timeout: 15000 });
@@ -97,7 +107,6 @@ export async function run(ctx) {
     await s.page.locator('.quick-input-box input').first().fill(''); // the path typed into the file dialog is still in the filter box
     await s.page.waitForTimeout(300);
     await s.pick(mode);
-    return s;
   };
   await s.step(
     J,
@@ -106,12 +115,12 @@ export async function run(ctx) {
     async () => {
       const before = (await mock.log()).filter((l) => l.method === 'PATCH').length;
       await batchUpdate(upd, 'Dry-run');
-      await s.waitToast(/Started job/i, { timeout: 15000 });
-      await s.page.waitForTimeout(3000);
+      const notice = await waitBatchCompletion(s, /Batch update dry run finished: 4 rows checked, 0 with errors\./);
       const after = (await mock.log()).filter((l) => l.method === 'PATCH').length;
       assert(after === before, `PATCH requests during dry run: ${after - before}`);
       const tabs = await s.editorTabs();
-      return `tabs: ${tabs.join(', ')}`;
+      assert(tabs.some((tab) => /Untitled-\d+/.test(tab)), `dry-run preview did not open: ${tabs.join(', ')}`);
+      return `${notice} | preview: ${tabs.join(', ')}`;
     }
   );
   await s.step(
@@ -123,26 +132,24 @@ export async function run(ctx) {
       const p0 = await patches();
       await batchUpdate(upd, 'Execute');
       const text = await s.waitModal(15000);
-      assert(/4 records/.test(text), text);
+      assert(/Update 4 records on/.test(text), text);
+      assert((await s.modalButtons()).includes('Update 4 records'), 'confirmation did not offer Update 4 records');
       await s.modal('Cancel');
       await s.page.waitForTimeout(1500);
       assert((await patches()) === p0, 'writes after Cancel');
       await batchUpdate(upd, 'Execute');
-      await s.waitModal(15000);
-      await s.modal('Execute');
+      await confirmBatchUpdate(s, 4);
       await s.waitModal(15000);
       assert(/no modId column/.test(await s.modalText()), await s.modalText());
       await s.modal('Continue');
-      await s.waitToast(/Started job/i, { timeout: 15000 });
-      await s.page.waitForTimeout(5000);
+      const notice = await waitBatchCompletion(s, productUpdateFinished);
       const a = await data.record('Products', pids[0]);
       const b = await data.record('Products', pids[1]);
       assert(
         a.fieldData.Name === 'Batch renamed A' && b.fieldData.Name === 'Batch renamed B',
         `values: ${a.fieldData.Name} / ${b.fieldData.Name}`
       );
-      const toasts = await s.toasts();
-      return `PATCHes: ${(await patches()) - p0}; toasts: ${toasts.join(' || ')}`;
+      return `PATCHes: ${(await patches()) - p0} | ${notice}`;
     }
   );
   await s.step(
@@ -150,12 +157,12 @@ export async function run(ctx) {
     'Show Jobs: results of the update',
     'the job list shows the finished update with success/failure counts',
     async () => {
-      await s.page.locator('.statusbar-item', { hasText: 'FM Jobs' }).first().click();
-      await s.page.waitForTimeout(1500);
-      const items = (await s.pickerOpen()) ? await s.pickerItems() : [];
-      const tabs = await s.editorTabs();
-      if (items.length) await s.escape();
-      return `jobs picker: ${items.slice(0, 4).join(' | ')} tabs: ${tabs.join(', ')}`;
+      await s.clickToastButton('Show Jobs', { notification: productUpdateFinished });
+      const items = await s.pickerItems();
+      await s.escape();
+      const job = items.find((item) => /Batch Update Products \(completed with 1 failed row\).*3 succeeded, 1 failed/.test(item));
+      assert(job, `finished Products update missing from Jobs: ${items.slice(0, 4).join(' | ')}`);
+      return job;
     }
   );
   await s.step(
@@ -171,19 +178,18 @@ export async function run(ctx) {
       const small = rows.filter(
         (r, i) => i === 0 || r[header.indexOf('CustomerID')] === before.fieldData.CustomerID
       );
+      assert(small.length === 2, `expected one round-trip row, found ${small.length - 1}`);
       const file = path.join(s.ws, 'roundtrip.csv');
       fs.writeFileSync(
         file,
         small.map((r) => r.map((c) => `"${c.replace(/"/g, '""')}"`).join(',')).join('\n')
       );
       await batchUpdate(file, 'Execute', 'Customers');
-      await s.waitModal(15000);
-      await s.modal('Execute');
+      await confirmBatchUpdate(s, 1);
       await s.waitModal(15000);
       assert(/rows have modId/.test(await s.modalText()), await s.modalText());
       await s.modal('Check for newer changes (recommended)');
-      await s.waitToast(/Started job/i, { timeout: 15000 });
-      await s.page.waitForTimeout(5000);
+      await waitBatchCompletion(s, /Batch update finished: 1 updated, 0 failed\./);
       const after = await data.record('Customers', id);
       const changed = Object.keys(before.fieldData).filter(
         (k) => String(before.fieldData[k]) !== String(after.fieldData[k])

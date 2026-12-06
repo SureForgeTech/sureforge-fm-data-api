@@ -338,21 +338,21 @@ describe('batch commands', () => {
     const target = { ...profile, serverUrl: 'bare-hostname' };
     profiles.getProfile.mockResolvedValue(target);
     updateInputs(false);
-    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Update 1 records' as never).mockResolvedValueOnce('Continue' as never);
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Update 1 record' as never).mockResolvedValueOnce('Continue' as never);
     await command('batchUpdateFromFile')(arg);
-    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining(`server ${displayText(target.serverUrl)}.`), { modal: true }, 'Update 1 records');
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining(`server ${displayText(target.serverUrl)}.`), { modal: true }, 'Update 1 record');
     expect(tasks).toHaveLength(1);
     await tasks[0]!({ log: vi.fn(), isCancellationRequested: () => false } as never);
     expect(batchService.batchUpdate).toHaveBeenCalledWith(target, layout, entries, { dryRun: false, concurrency: 3 }, expect.anything());
   });
 
-  it.each([undefined, 'Cancel', 'Update 1 records'])('requires a destructive modal before executing updates (%s)', async (choice) => {
+  it.each([undefined, 'Cancel', 'Update 1 record'])('requires a destructive modal before executing updates (%s)', async (choice) => {
     const { tasks, jobRunner, batchService } = setup();
     updateInputs(false);
     vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(choice as never).mockResolvedValueOnce('Continue' as never);
     await command('batchUpdateFromFile')(arg);
-    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining(`Execute batch update for 1 records on ${displayText(layout)}?`), { modal: true }, 'Update 1 records');
-    if (choice === 'Update 1 records') {
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining(`Update 1 record on ${displayText(layout)}?`), { modal: true }, 'Update 1 record');
+    if (choice === 'Update 1 record') {
       expect(vscode.window.showInformationMessage).toHaveBeenCalledWith('Batch update started.', 'Show Jobs');
       const context = { log: vi.fn(), isCancellationRequested: () => false };
       await tasks[0]!(context as never);
@@ -370,7 +370,7 @@ describe('batch commands', () => {
     updateInputs(false);
     const versioned = [{ ...entries[0], modId: '7' }];
     vi.mocked(vscode.workspace.fs.readFile).mockResolvedValue(Buffer.from(JSON.stringify(versioned)));
-    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Update 1 records' as never).mockResolvedValueOnce(choice as never);
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Update 1 record' as never).mockResolvedValueOnce(choice as never);
     await command('batchUpdateFromFile')(arg);
     expect(vscode.window.showWarningMessage).toHaveBeenLastCalledWith(expect.stringContaining('newer changes'), { modal: true }, 'Check for newer changes (recommended)', 'Overwrite even if changed');
     if (!choice) expect(jobRunner.startJob).not.toHaveBeenCalled();
@@ -383,7 +383,7 @@ describe('batch commands', () => {
   it.each([undefined, 'Continue'])('warns before running a handmade file without versions (%s)', async (choice) => {
     const { tasks, jobRunner, batchService } = setup();
     updateInputs(false);
-    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Update 1 records' as never).mockResolvedValueOnce(choice as never);
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Update 1 record' as never).mockResolvedValueOnce(choice as never);
     await command('batchUpdateFromFile')(arg);
     expect(vscode.window.showWarningMessage).toHaveBeenLastCalledWith('This file has no modId column, so updates cannot detect newer changes. Continue without the check?', { modal: true }, 'Continue');
     if (choice !== 'Continue') expect(jobRunner.startJob).not.toHaveBeenCalled();
@@ -444,11 +444,11 @@ describe('batch commands', () => {
     profiles.getProfile.mockResolvedValue(target);
     const targetLayout = ' Layout\nExecute anyway?\u202e ';
     updateInputs(false);
-    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Update 1 records' as never).mockResolvedValueOnce('Continue' as never);
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Update 1 record' as never).mockResolvedValueOnce('Continue' as never);
     await command('batchUpdateFromFile')({ ...arg, layout: targetLayout });
     const message = vi.mocked(vscode.window.showWarningMessage).mock.calls[0]![0];
     expect(message).toContain('This cannot be undone automatically. Export the records first if you may need the old values.');
-    expect(message.split('\n')[0]).toBe(`Execute batch update for 1 records on ${displayText(targetLayout)}? Profile ${displayText(target.name)}, server "example.invalid:8443".`);
+    expect(message.split('\n')[0]).toBe(`Update 1 record on ${displayText(targetLayout)}? Profile ${displayText(target.name)}, server "example.invalid:8443".`);
     expect(message).not.toContain('password');
     await tasks[0]!({ log: vi.fn(), isCancellationRequested: () => false } as never);
     expect(batchService.batchUpdate).toHaveBeenCalledWith(target, targetLayout, entries, expect.anything(), expect.anything());

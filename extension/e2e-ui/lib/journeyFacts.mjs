@@ -6,13 +6,14 @@
 // failing on a machine nobody looks at.
 
 /**
- * The walkthrough's steps, in the order the walkthrough offers them.
+ * The walkthrough's steps for a fresh workspace, in the order it offers them.
  *
  * The first-run journey checks that each of these is on the walkthrough page. The list is held
  * here so a unit test can compare it with the manifest, which is where the walkthrough is
  * declared.
  */
 export const WALKTHROUGH_STEPS = [
+  'The path to a web portal',
   'Create an FM Web app',
   'Add a connection profile',
   'Connect and verify',

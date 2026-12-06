@@ -86,7 +86,10 @@ describe('THIRD_PARTY_NOTICES.txt', () => {
 
 // Exercise real ZIPs, not the source file list: .vscodeignore and vsce decide what ships.
 describe('VSIX contents', () => {
-  const required = ['dist/extension.js', 'dist/aiMcpShim.js', 'dist/schemaDiffWorker.js', 'dist/webviews/fmWebApp/ui/main.js'];
+  const required = [
+    'dist/extension.js', 'dist/aiMcpShim.js', 'dist/schemaDiffWorker.js', 'dist/webviews/fmWebApp/ui/main.js',
+    'docs/WEB_PORTAL_PATH.md', 'docs/walkthroughs/portal-path.md', 'docs/walkthroughs/connect-adk.md'
+  ];
   const layout = 'dist/webviews/layoutMode/ui/index.js';
   // This list is spelled out here on purpose: it is the guard against a validator that stops
   // requiring a file, so it must not be derived from the validator it checks.

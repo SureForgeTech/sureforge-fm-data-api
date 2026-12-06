@@ -22,7 +22,7 @@ export class ConnectionWizardPanel {
   private static currentPanel: ConnectionWizardPanel | undefined;
 
   private editingProfile: ConnectionProfile | undefined;
-  private replacing = false;
+  private replacing: 'checkingDraft' | 'prompting' | undefined;
   private draftCheckId = 0;
   private finishDraftCheck?: (edited?: boolean) => void;
   private targetVersion = 0;
@@ -135,8 +135,14 @@ export class ConnectionWizardPanel {
       return;
     }
     current.dispatch(async () => {
-      if (current.replacing || ConnectionWizardPanel.currentPanel !== current) return;
-      current.replacing = true;
+      if (ConnectionWizardPanel.currentPanel !== current) return;
+      if (current.replacing) {
+        if (current.replacing === 'prompting') {
+          void vscode.window.showInformationMessage('Finish the current connection wizard request, then try again.');
+        }
+        return;
+      }
+      current.replacing = 'checkingDraft';
       const targetVersion = current.targetVersion;
       const isCurrent = () => ConnectionWizardPanel.currentPanel === current && current.targetVersion === targetVersion;
       try {
@@ -144,13 +150,14 @@ export class ConnectionWizardPanel {
         const edited = await current.checkDraft();
         if (!isCurrent()) return;
         if (edited === undefined) {
-          void vscode.window.showWarningMessage('Could not check for unsaved connection details. Try opening the wizard again.');
+          void vscode.window.showWarningMessage('Could not check for unsaved connection details. Close the wizard tab and try again.');
           return;
         }
         const pending = options.prefill ? current.options.afterSave : undefined;
         const carryAfterSave = pending && !edited && !current.editingProfile && !editingProfile;
         if (edited || (pending && !carryAfterSave)) {
           const replace = edited ? 'Replace the connection details you were typing?' : 'Replace this connection form?';
+          current.replacing = 'prompting';
           const answer = await vscode.window.showWarningMessage(
             replace + (pending ? ' The new form will not continue to the portal builder after you save.' : ''),
             { modal: true },
@@ -163,7 +170,7 @@ export class ConnectionWizardPanel {
         current.panel.dispose();
         openPanel(carryAfterSave ? { ...options, afterSave: options.afterSave ?? pending } : options);
       } finally {
-        current.replacing = false;
+        current.replacing = undefined;
       }
     }, 'replaceWizard');
   }

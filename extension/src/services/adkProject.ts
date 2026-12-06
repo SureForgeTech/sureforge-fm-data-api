@@ -5,8 +5,10 @@ import { join } from 'path';
 export const ADK_PROJECT_FILE = 'adk.json';
 export const ADK_MAX_BYTES = 256 * 1024;
 const CONTROL = /[\p{Cc}\u2028\u2029]/u;
+// Keep joiners used in writing systems and emoji, and reject blank Hangul fillers.
+const INVISIBLE_NAME_CHARACTER = /(?![\u200c\u200d])[\p{Cf}\u115f\u1160\u3164\uffa0]/u;
 const HOST_CHARACTERS_ISSUE = 'A server name in adk.json contains characters that are not allowed.';
-const NAME_ISSUE = 'A FileMaker file name in adk.json must contain 1 to 255 characters with no control characters.';
+const NAME_ISSUE = 'A FileMaker file name in adk.json must contain 1 to 255 characters with no control or invisible format characters.';
 const TARGET_ISSUE = 'Use an fmnet address or a local .fmp12 path for each FileMaker file.';
 
 type AdkTarget = { database: string } &
@@ -22,7 +24,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 function isName(value: string): boolean {
-  return value.length > 0 && value.length <= 255 && !CONTROL.test(value);
+  return value.length > 0 && value.length <= 255 && !CONTROL.test(value) && !INVISIBLE_NAME_CHARACTER.test(value);
 }
 
 function canonicalHost(writtenHost: string): string | undefined {
@@ -41,7 +43,7 @@ function canonicalHost(writtenHost: string): string | undefined {
 function parseTarget(target: string): AdkTarget | string {
   if (/^fmnet:/i.test(target)) {
     // Parse the authority separately so URL path normalization cannot change the FileMaker name.
-    const match = /^fmnet:\/\/([^/]*)(?:\/(.*))?$/is.exec(target);
+    const match = /^fmnet:\/{1,2}([^/]*)(?:\/(.*))?$/is.exec(target);
     if (!match) return TARGET_ISSUE;
     const [, authority = '', encoded = ''] = match;
     if (!authority) return 'An fmnet address in adk.json is missing its server name.';
@@ -58,7 +60,7 @@ function parseTarget(target: string): AdkTarget | string {
     if (/[?#]/.test(encoded)) return 'Write question marks and number signs in an fmnet file name as %3F and %23.';
     let database: string;
     try {
-      database = decodeURIComponent(encoded.replace(/%(?![\da-f]{2})/gi, '%25'));
+      database = decodeURIComponent(encoded.replace(/%(?![\da-f]{2})/gi, '%25')).replace(/\.fmp12$/i, '');
     } catch {
       return 'A FileMaker file name in adk.json contains invalid percent-encoded text.';
     }
@@ -102,7 +104,7 @@ export function parseAdkProject(bytes: Uint8Array, reportIssue?: (message: strin
     }
     const username = typeof entry.username === 'string' ? entry.username : undefined;
     if (username && !isName(username)) {
-      reportIssue?.('A user name in adk.json must have at most 255 characters and no control characters.');
+      reportIssue?.('A user name in adk.json must have at most 255 characters and no control or invisible format characters.');
       continue;
     }
     files.push({ key, ...target, username });

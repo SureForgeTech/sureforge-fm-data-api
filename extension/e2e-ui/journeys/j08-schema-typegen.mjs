@@ -4,6 +4,7 @@ import path from 'node:path';
 
 import {
   answerPickers,
+  captureSchemaSnapshot,
   connect,
   createProfile,
   ensureProfileCommands,
@@ -34,13 +35,8 @@ export async function run(ctx) {
   await s.step(
     J,
     'Capture Schema Snapshot (Products)',
-    'toast "Captured schema snapshot"; snapshot appears under the layout in the Explorer',
-    async () => {
-      await s.cmd('FileMaker: Capture Schema Snapshot');
-      await answerPickers(s, ['Mock Quality', 'Products']);
-      const t = await s.waitToast(/Captured schema snapshot/i, { timeout: 20000 });
-      return t;
-    }
+    'the notification says "Saved a schema snapshot of Products."',
+    () => captureSchemaSnapshot(s, 'Products')
   );
   await s.step(
     J,
@@ -59,37 +55,21 @@ export async function run(ctx) {
       });
       await s.cmd('FileMaker: Refresh Schema Cache').catch(() => {});
       await s.page.waitForTimeout(800);
-      await s.cmd('FileMaker: Capture Schema Snapshot');
-      await answerPickers(s, ['Mock Quality', 'Products']);
-      await s.waitToast(/Captured schema snapshot/i, { timeout: 20000 });
+      await captureSchemaSnapshot(s, 'Products');
       await s.dismissToasts();
       await s.cmd('FileMaker: Diff Schema Snapshots');
-      await answerPickers(s, ['Mock Quality', 'Products'], { max: 6 });
-      // two snapshot pickers (older, newer): choose the first listed each time
-      for (let i = 0; i < 2; i += 1) {
-        if (await s.pickerOpen()) {
-          const items = await s.pickerItems();
-          await s.pick(items[0].split(' ')[0]);
-          await s.page.waitForTimeout(500);
-        }
-      }
-      await s.page.waitForTimeout(3000);
-      const tabNow = (await s.editorTabs()).join(', ');
-      let text = '';
-      for (const f of s.page.frames()) {
-        if (!/fake\.html/.test(f.url())) continue;
-        try {
-          const t = await f.locator('body').innerText();
-          if (/Schema Diff/.test(t)) text = t;
-        } catch {
-          /* detached */
-        }
-      }
-      assert(
-        /NewColumn/.test(text) && /Description/.test(text),
-        `tabs ${tabNow}; diff panel text: ${text.replace(/\s+/g, ' ').slice(0, 300)}`
-      );
-      return text.replace(/\s+/g, ' ').slice(0, 240);
+      await s.pick('Products');
+      // The newest snapshot is listed first. Pick its predecessor as the old schema.
+      const [newer, older] = await s.pickerItems();
+      assert(older && newer, 'the snapshot picker did not offer both Products snapshots');
+      await s.pick(older);
+      await s.pick(newer);
+      const diff = await s.webview('#sideBySide');
+      const added = diff.locator('.field-cell.added.after .field-title', { hasText: /^NewColumn$/ });
+      const removed = diff.locator('.field-cell.removed.before .field-title', { hasText: /^Description$/ });
+      await added.waitFor({ timeout: 15000 });
+      await removed.waitFor({ timeout: 15000 });
+      return 'NewColumn was added and Description was removed.';
     }
   );
   await s.step(

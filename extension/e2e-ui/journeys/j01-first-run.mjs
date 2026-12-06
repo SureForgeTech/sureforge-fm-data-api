@@ -73,8 +73,8 @@ export async function run({ s }) {
   );
   await s.step(
     J,
-    'walkthrough shows its six steps',
-    'steps: create an app, add profile, connect, query, inspect layout, generate types',
+    'walkthrough shows the steps for a fresh workspace',
+    WALKTHROUGH_STEPS.join(', '),
     async () => {
       const text = await s.page
         .locator(

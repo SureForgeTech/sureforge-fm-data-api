@@ -107,6 +107,9 @@ export function buildDocsSite({ root = fileURLToPath(new URL('../', import.meta.
   function rewrite(url, page, image = false) {
     if (/^(?:[a-z][\w+.-]*:|\/\/)/i.test(url)) {
       if (image) throw new Error(`Images must be local: ${page.file}: ${url}`);
+      if (url === 'command:filemakerDataApiTools.openWebPortalPath') {
+        return rewrite(relative(page.file, 'extension/docs/WEB_PORTAL_PATH.md'), page);
+      }
       if (url === previousRepository || url.startsWith(`${previousRepository}/`)) {
         url = repository + url.slice(previousRepository.length);
       }
