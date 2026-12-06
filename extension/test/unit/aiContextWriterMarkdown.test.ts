@@ -128,7 +128,7 @@ describe('applyMarkerSection in Markdown', () => {
     expect(counts.appended).toBeGreaterThan(100);
     expect(counts.replaced).toBeGreaterThan(100);
     expect(counts.refused).toBeGreaterThan(100);
-  });
+  }, 60_000); // About 1 s locally; slow Windows CI runners have taken over 5 s.
 });
 
 function inspect(text: string) {
