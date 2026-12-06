@@ -355,10 +355,10 @@ export async function dataApiEditRecord(config: DataApiConfig, layout: string, r
       ...(typeof response.modId === 'string' ? { modId: response.modId } : {})
     };
   } catch (error) {
-    reportDataApiFailure('the record edit', error);
     const code = (error as { code?: string } | null)?.code;
     if (code === '306') return 'conflict';
     if (code === '401' || code === '101') return undefined;
+    reportDataApiFailure('the record edit', error);
     throw error;
   }
 }

@@ -146,3 +146,11 @@ export function takeStaged(token: unknown, fieldId: string, formId: string, now 
   if (file) staged.delete(token);
   return file;
 }
+
+// An upload's whole body must arrive within 30 seconds plus one second per 128 KiB it may hold
+// (about 1 Mbit/s): 46 seconds for the 2 MB default, about 110 seconds at the 10 MB maximum.
+const UPLOAD_READ_BASE_MS = 30_000;
+const UPLOAD_READ_BYTES_PER_SECOND = 128 * 1024;
+export function uploadReadTimeoutMs(cap: number): number {
+  return UPLOAD_READ_BASE_MS + Math.ceil(cap / UPLOAD_READ_BYTES_PER_SECOND) * 1000;
+}

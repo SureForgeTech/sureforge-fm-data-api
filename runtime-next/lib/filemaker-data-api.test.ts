@@ -180,7 +180,13 @@ describe('the deployment data api adapter', () => {
     const conflictOn500 = stubFetch(500, { messages: [{ code: '306', message: 'Record has changed' }] });
     expect(await dataApiEditRecord(config, 'L', '1', { Name: 'G' }, '2', conflictOn500)).toBe('conflict');
     const gone = stubFetch(404, {});
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
     expect(await dataApiEditRecord(config, 'L', '1', { Name: 'G' }, '2', gone)).toBeUndefined();
+    expect(await dataApiEditRecord(config, 'L', '1', { Name: 'G' }, '2',
+      stubFetch(500, { messages: [{ code: '101', message: 'Record is missing' }] }))).toBeUndefined();
+    // A version conflict or a missing record is an ordinary outcome, not a refusal to log.
+    expect(quiet).not.toHaveBeenCalled();
+    quiet.mockRestore();
     const seen: Array<{ url: string; method: string; headers: Headers; body?: string }> = [];
     const redirected = stubFetch(302, {}, seen);
     await expect(dataApiCreateRecord(config, 'L', {}, redirected)).rejects.toThrow();

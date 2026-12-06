@@ -1,7 +1,7 @@
 // fmweb-managed: runtime template v26. Keep this file identical to the shipped template.
 import type { NextRequest } from 'next/server';
 import { previewIntakes } from '../../../../../lib/intake-registry';
-import { fileSizeLimit, stageUpload, stagingFull, UPLOAD_BODY_CAP } from '../../../../../lib/file-upload';
+import { fileSizeLimit, stageUpload, stagingFull, UPLOAD_BODY_CAP, uploadReadTimeoutMs } from '../../../../../lib/file-upload';
 import { IntakeRateLimiter } from '../../../../../lib/intake-rate-limit';
 import { deployConfigIncomplete, deployMode, PORTAL_UNAVAILABLE, portalResponseHeaders, previewHostAllowed, previewSessionAllowed, sameOrigin } from '../../../../../lib/preview-security';
 
@@ -9,7 +9,6 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 const uploadLimiter = new IntakeRateLimiter();
 const MAX_ACTIVE_UPLOADS = 4;
-const UPLOAD_READ_TIMEOUT_MS = 45_000;
 // Content-Length includes the multipart boundaries, headers and field ID as well as the file.
 const MULTIPART_ALLOWANCE = 4096;
 const WAITING_UPLOADS = 'Too many uploads are waiting. Try again in a few minutes.';
@@ -26,7 +25,7 @@ async function cappedForm(request: NextRequest, cap: number): Promise<FormData |
   const timer = setTimeout(() => {
     timedOut = true;
     void reader.cancel().catch(() => undefined);
-  }, UPLOAD_READ_TIMEOUT_MS);
+  }, uploadReadTimeoutMs(cap));
   try {
     for (;;) {
       const { value, done } = await reader.read();

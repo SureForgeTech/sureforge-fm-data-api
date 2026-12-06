@@ -114,7 +114,7 @@ describe('the upload endpoint enforces the field bounds', () => {
     expect((await POST(pdf(), context())).status).toBe(201);
   });
 
-  it('cancels slow bodies and frees the upload slots after 45 seconds total', async () => {
+  it('cancels slow bodies and frees the upload slots once the time for the allowed size is up', async () => {
     vi.useFakeTimers();
     const url = 'http://127.0.0.1:3000/api/intake/event-registration/upload';
     const bodies = Array.from({ length: 4 }, () => {
@@ -131,11 +131,12 @@ describe('the upload endpoint enforces the field bounds', () => {
     try {
       await vi.advanceTimersByTimeAsync(30_000);
       for (const { controller } of bodies) controller.enqueue(new Uint8Array([1]));
-      await vi.advanceTimersByTimeAsync(14_999);
+      // Every limit is at least 31 seconds, so the slots are still held here.
+      await vi.advanceTimersByTimeAsync(500);
       for (const { cancel } of bodies) expect(cancel).not.toHaveBeenCalled();
       expect((await POST(pdf(), context())).status).toBe(503);
 
-      await vi.advanceTimersByTimeAsync(1);
+      await vi.advanceTimersByTimeAsync(120_000);
       for (const { cancel } of bodies) expect(cancel).toHaveBeenCalledOnce();
       for (const response of await Promise.all(pending)) {
         expect(response.status).toBe(408);

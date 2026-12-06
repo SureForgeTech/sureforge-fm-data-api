@@ -172,3 +172,12 @@ describe('the approved script call', () => {
     expect(await dataApiRunScript(config, 'Applications', 'After submission', 'fm-1002', refused)).toBe(false);
   });
 });
+
+describe('upload time limit', () => {
+  it('allows 30 seconds plus one second per 128 KiB the field allows', async () => {
+    const { uploadReadTimeoutMs } = await import('./file-upload');
+    expect(uploadReadTimeoutMs(0)).toBe(30_000);
+    expect(uploadReadTimeoutMs(2 * 1024 * 1024)).toBe(46_000);
+    expect(uploadReadTimeoutMs(10 * 1024 * 1024 + 4096)).toBe(111_000);
+  });
+});
