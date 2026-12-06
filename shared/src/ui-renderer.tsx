@@ -5,6 +5,17 @@ import { baseFieldName, orderFields } from './field-order';
 
 import type { FieldLayoutObject, LayoutDefinition, LayoutObject, PortalLayoutObject } from './layout-schema';
 
+
+/**
+ * The stored text of a checkbox set after a change. Unticking a later choice must not leave its
+ * separator behind ("One\r" would read as a blank answer); a separator the stored value already
+ * ended with is kept, so an untouched field is never rewritten.
+ */
+export function checkboxSelection(original: string, values: readonly string[]): string {
+  const next = checkboxValue(original, values);
+  return /(?:\r\n|\r|\n)$/.test(original) ? next : next.replace(/(?:\r\n|\r|\n)$/, '');
+}
+
 export interface RuntimeLayoutData {
   /** The profile server origin only; never credentials or a session token. */
   serverOrigin?: string;
@@ -451,7 +462,7 @@ function renderFieldDisplayControl(props: {
         <input id={index === 0 ? props.inputId : `${props.inputId}-${index}`} type={checkbox ? 'checkbox' : 'radio'}
           name={`choice-${props.object.id}`} value={option} checked={selected.includes(option)} disabled={disabled}
           onChange={(event) => props.onChange(checkbox
-            ? checkboxValue(props.originalValue, event.currentTarget.checked ? [...selected, option] : selected.filter((value) => value !== option))
+            ? checkboxSelection(props.originalValue, event.currentTarget.checked ? [...selected, option] : selected.filter((value) => value !== option))
             : option)} />
         <span>{option === '' ? '(empty)' : option}</span>
       </label>)}

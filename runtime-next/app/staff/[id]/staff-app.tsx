@@ -2,7 +2,7 @@
 
 // fmweb-managed: runtime template v27. Preview session security; keep this file identical to the shipped template.
 import { useState } from 'react';
-import { checkboxValue, intakeValueMatches } from '@fmweb/shared';
+import { checkboxSelection, intakeValueMatches } from '@fmweb/shared';
 
 export interface StaffField {
   id: string;
@@ -299,7 +299,7 @@ function DetailForm({ fields, values, busy, onChange, onBack, onSave }: {
           return <label key={option}><input type={field.display === 'checkbox' ? 'checkbox' : 'radio'}
             name={`choice-${field.id}`} value={option} checked={field.display === 'checkbox' ? selected.includes(option) : value === option}
             onChange={(event) => onChange(field.fmFieldName, field.display === 'checkbox'
-              ? checkboxValue(value, event.target.checked ? [...selected, option] : selected.filter((item) => item !== option)).replace(/\r\n|\n/g, '\r')
+              ? checkboxSelection(value, event.target.checked ? [...selected, option] : selected.filter((item) => item !== option)).replace(/\r\n|\n/g, '\r')
               : option)} />{option === '' ? '(empty)' : option}</label>;
         })}
       </fieldset>

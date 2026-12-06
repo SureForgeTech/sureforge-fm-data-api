@@ -118,3 +118,13 @@ it('shows only listed radio options on a fresh intake and reserves room for thos
     expect(host.querySelector<HTMLInputElement>('input[value=" Stored "]')?.checked).toBe(true);
   } finally { act(() => root.unmount());host.remove(); }
 });
+
+describe('checkbox selection text', () => {
+  it('leaves no separator behind when a later choice is unticked, and keeps a stored trailing one', async () => {
+    const { checkboxSelection } = await import('../src/ui-renderer');
+    expect(checkboxSelection('One\rTwo', ['One'])).toBe('One');
+    expect(checkboxSelection('One\r\nTwo\r\nThree', ['One', 'Three'])).toBe('One\r\nThree');
+    expect(checkboxSelection('One\rTwo\r', ['One'])).toBe('One\r');
+    expect(checkboxSelection('One', ['One', 'Two'])).toBe('One\rTwo');
+  });
+});

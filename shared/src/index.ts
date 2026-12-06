@@ -16,7 +16,7 @@ export type {
   PortalLayoutObject
 } from './layout-schema';
 
-export { LayoutContainer, applyAnchoredRuntimeRect, computePortalVisibleRange } from './ui-renderer';
+export { LayoutContainer, applyAnchoredRuntimeRect, checkboxSelection, computePortalVisibleRange } from './ui-renderer';
 export type { LayoutRendererProps, RuntimeLayoutData } from './ui-renderer';
 
 export { FIELD_LAYOUT, standardFieldSize, standardFieldsCss, applyStandardField, standardControlFor, checkboxValue, createStandardControl, serverOrigin, orderFields } from './field-standards';
