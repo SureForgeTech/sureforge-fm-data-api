@@ -70,7 +70,7 @@ function packageOfInput(inputPath) {
 
 function licenseFilesOf(dir) {
   return readdirSync(dir)
-    .filter((entry) => /^(licen[sc]e|copying|notice)(\.(md|txt|markdown))?$/i.test(entry))
+    .filter((entry) => /^(licen[sc]e(?:-mit)?|copying|notice)(\.(md|txt|markdown))?$/i.test(entry))
     .sort();
 }
 
