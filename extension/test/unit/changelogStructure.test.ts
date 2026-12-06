@@ -36,12 +36,12 @@ it('makes 1.7.0 notes available to the release helper and preserves earlier user
 it('agrees on the package version, release instructions and current user guide', () => {
   const manifest = JSON.parse(readExtension('package.json')) as { version: string };
   const lock = JSON.parse(readRoot('package-lock.json')) as { packages: Record<string, { version: string }> };
-  expect(manifest.version).toBe('1.11.1');
+  expect(manifest.version).toBe('1.12.0');
   expect(lock.packages.extension?.version).toBe(manifest.version);
   const jobAid = readRoot('docs/JOB_AID_MANUAL_RELEASE.md');
-  expect(jobAid).toContain("grep -c 'Upgrading from 1.11.0 to 1.11.1' artifacts/RELEASE_NOTES_v1.11.1.md");
-  expect(jobAid).toContain("--grep='^\\[patch\\] Release 1\\.11\\.1'");
-  expect(readExtension('docs/USER_GUIDE.md')).toContain('### New in 1.11');
+  expect(jobAid).toContain("grep -c 'Upgrading from 1.11.0 to 1.12.0' artifacts/RELEASE_NOTES_v1.12.0.md");
+  expect(jobAid).toContain("--grep='^\\[minor\\] Release 1\\.12\\.0'");
+  expect(readExtension('docs/USER_GUIDE.md')).toContain('### New in 1.12');
 });
 
 
