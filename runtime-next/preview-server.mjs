@@ -41,8 +41,13 @@ const server = createServer((request, response) => {
   handle(request, response).catch((error) => {
     // Without this, one failed page render would stop the whole preview.
     console.error('Preview request failed:', error);
-    if (!response.headersSent) response.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
-    response.end('This page failed to load. See the preview output in VS Code for details.');
+    // Part of the page already went out: end the connection rather than append text to it.
+    if (response.headersSent) {
+      response.destroy();
+      return;
+    }
+    response.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+    response.end('This page failed to load. Stop and restart the preview from VS Code.');
   });
 });
 server.on('upgrade', (request, socket, head) => {
