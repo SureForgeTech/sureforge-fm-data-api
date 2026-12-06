@@ -106,6 +106,7 @@ function findOccurrences(text: string, needle: string): number[] {
 }
 
 type FenceContainer = 'quote' | number;
+const markdownLines = /([^\r\n]*)(?:\r\n|\r|\n|$)/g;
 
 function matchMarkdownContainers(line: string, containers: readonly FenceContainer[]) {
   let content = line;
@@ -134,38 +135,80 @@ function expandMarkdownTabs(line: string): string {
   });
 }
 
+function markdownFenceOpening(line: string): string | undefined {
+  const [, delimiter, info = ''] = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line) ?? [];
+  return delimiter && (delimiter[0] === '~' || !info.includes('`')) ? delimiter : undefined;
+}
+
+function closesMarkdownFence(line: string, openFence: string): boolean {
+  const closing = /^ {0,3}(`{3,}|~{3,}) *$/.exec(line)?.[1];
+  return closing !== undefined && closing[0] === openFence[0] && closing.length >= openFence.length;
+}
+
+function checkTopLevelFences(
+  text: string, bom: number, markerOffsets: ReadonlySet<number>, listFenceOpeners: ReadonlySet<number>
+): void {
+  let openFence: string | undefined;
+  const possibleListFences = new Map<string, string>();
+  for (const match of text.slice(bom).matchAll(markdownLines)) {
+    const line = expandMarkdownTabs(match[1] ?? '');
+    const offset = match.index + bom;
+    if ((openFence || possibleListFences.size > 0) && markerOffsets.has(offset)) {
+      throw new Error('The Markdown file has ambiguous code blocks. Close the code block explicitly and run the command again.');
+    }
+
+    for (const [kind, opening] of possibleListFences) {
+      if (closesMarkdownFence(line, opening)) possibleListFences.delete(kind);
+    }
+
+    if (openFence) {
+      if (closesMarkdownFence(line, openFence)) openFence = undefined;
+    } else {
+      openFence = markdownFenceOpening(line);
+    }
+
+    // An earlier list fence can change which raw delimiters the strict scan sees as closing.
+    // Check each possible raw opening from the list-aware scan independently. For each
+    // delimiter kind, closing the longest opening also closes all shorter ones.
+    if (listFenceOpeners.has(offset)) {
+      const opening = markdownFenceOpening(line);
+      if (opening) {
+        const kind = opening.charAt(0);
+        if (opening.length > (possibleListFences.get(kind)?.length ?? 0)) possibleListFences.set(kind, opening);
+      }
+    }
+  }
+}
+
 function findMarkdownMarkers(text: string, markers: SectionMarkers, markerName: string) {
   const starts: number[] = [];
   const ends: number[] = [];
   const containers: FenceContainer[] = [];
+  const listFenceOpeners = new Set<number>();
   let openFence: string | undefined;
   const containerMarker = /^ {0,3}(?:(> ?)|(?:[-+*]|\d{1,9}[.)]) {1,4}(?! ))/;
   const thematicBreak = /^ {0,3}(?:(?:- *){3,}|(?:\* *){3,})$/;
   const bom = text.startsWith('\uFEFF') ? 1 : 0;
-  for (const match of text.slice(bom).matchAll(/[^\r\n]*(?:\r\n|\r|\n|$)/g)) {
-    const line = match[0].replace(/\r?\n$|\r$/, '');
+  for (const match of text.slice(bom).matchAll(markdownLines)) {
+    const line = match[1] ?? '';
     const { content: remaining, matched } = matchMarkdownContainers(expandMarkdownTabs(line), containers);
     if (openFence && matched === containers.length) {
-      const closing = /^ {0,3}(`{3,}|~{3,}) *$/.exec(remaining)?.[1];
-      if (closing && closing[0] === openFence[0] && closing.length >= openFence.length) {
-        openFence = undefined;
-      }
+      if (closesMarkdownFence(remaining, openFence)) openFence = undefined;
       continue;
     }
     // A dedent can end a fence and its list item while leaving a parent item open.
-    openFence = undefined;
     containers.length = matched;
     let content = remaining;
     for (let marker = containerMarker.exec(content); marker && !thematicBreak.test(content); marker = containerMarker.exec(content)) {
       containers.push(marker[1] ? 'quote' : marker[0].length);
       content = content.slice(marker[0].length);
     }
-    const [, delimiter, info = ''] = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(content) ?? [];
-    if (delimiter && (delimiter[0] === '~' || !info.includes('`'))) {
-      openFence = delimiter;
+    openFence = markdownFenceOpening(content);
+    const offset = match.index + bom;
+    if (openFence) {
+      if (containers.length > 0) listFenceOpeners.add(offset);
       continue;
     }
-    const offset = match.index + bom;
     if (line === markers.start) starts.push(offset);
     else if (line === markers.end) ends.push(offset);
     else if (line.includes(markerName)) {
@@ -175,6 +218,8 @@ function findMarkdownMarkers(text: string, markers: SectionMarkers, markerName: 
   if (openFence && containers.length === 0) {
     throw new Error('The Markdown file has an unclosed code fence. Close the fence and run the command again.');
   }
+  // A line that looks like a list item can leave the following fence at the top level.
+  if (starts.length || ends.length) checkTopLevelFences(text, bom, new Set([...starts, ...ends]), listFenceOpeners);
   return { starts, ends };
 }
 

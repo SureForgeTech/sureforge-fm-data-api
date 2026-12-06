@@ -19,6 +19,7 @@ const originalFolders = workspace.workspaceFolders;
 const start = '<!-- filemaker-data-api-tools:web-portal:start -->';
 const end = '<!-- filemaker-data-api-tools:web-portal:end -->';
 const section = `${start}\n${AGENT_PORTAL_GUIDANCE}\n${end}`;
+const ambiguousFenceError = 'Could not write web portal guidance to AGENTS.md. The Markdown file has ambiguous code blocks. Close the code block explicitly and run the command again.';
 
 describe('FileMaker: Add Web Portal Guidance for AI Agents', () => {
   let root: string;
@@ -106,11 +107,18 @@ describe('FileMaker: Add Web Portal Guidance for AI Agents', () => {
     expect(await readFile(target, 'utf8')).toBe(`${example}\n${section}\n`);
   });
 
-  it.each(['~~~text', '```text'])('appends after an open %s fence on a list continuation line', async (opening) => {
-    const original = ['- Notes', '', `  ${opening}`, '  example', `  ${start}`, '', 'Outside the list.'].join('\n');
+  it.each([['~~~text', `  ${start}`], ['```text', '  example']])('appends after an open %s list continuation fence and refuses to change the section on the next run', async (opening, example) => {
+    const original = ['- Notes', '', `  ${opening}`, example, '', 'Outside the list.'].join('\n');
     await writeFile(target, original);
     await run();
-    expect(await readFile(target, 'utf8')).toBe(`${original}\n\n${section}\n`);
+    const appended = `${original}\n\n${section}\n`;
+    expect(await readFile(target, 'utf8')).toBe(appended);
+    expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
+
+    await run();
+    expect(await readFile(target, 'utf8')).toBe(appended);
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledOnce();
+    expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(ambiguousFenceError);
   });
 
   it('ends a nested list fence at its parent and still recognizes a fence in the parent', async () => {
@@ -123,13 +131,22 @@ describe('FileMaker: Add Web Portal Guidance for AI Agents', () => {
     expect(await readFile(target, 'utf8')).toBe(`${original}\n\n${section}\n`);
   });
 
-  it('updates the existing guidance below a fenced list item in place', async () => {
-    const before = ['# ADK rules', '', '- ```bash', '  echo example', '  ```', '', ''].join('\n');
+  it('updates the existing guidance below an explicitly closed continuation fence in place', async () => {
+    const before = ['# ADK rules', '', '- Notes', '', '  ```bash', '  echo example', '  ```', '', 'Outside the list.', '', ''].join('\n');
     const after = '\n## More guidance\n';
     await writeFile(target, `${before}${start}\nPrevious guidance\n${end}${after}`);
     await run();
     expect(await readFile(target, 'utf8')).toBe(`${before}${section}${after}`);
     expect(vscode.window.showWarningMessage).toHaveBeenCalledOnce();
+  });
+
+  it('preserves guidance when a short list item closer can also open a top-level fence', async () => {
+    const original = ['# ADK rules', '', '- ```bash', '  echo example', '  ```', '', start, 'Previous guidance', end].join('\n');
+    await writeFile(target, original);
+    await run();
+    expect(await readFile(target, 'utf8')).toBe(original);
+    expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
+    expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(ambiguousFenceError);
   });
 
   it.each([
@@ -169,6 +186,23 @@ describe('FileMaker: Add Web Portal Guidance for AI Agents', () => {
     expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(
       'Could not write web portal guidance to AGENTS.md. The Markdown file has an unclosed code fence. Close the fence and run the command again.'
     );
+  });
+
+  it.each([
+    ['an ordered list marker that cannot interrupt a paragraph', ['# Rules', '', 'Example of the marked section:', '2. keep this'], '   ```markdown'],
+    ['an empty list item followed by a blank line', ['- '], '  ```markdown'],
+    ['an empty list item directly after a paragraph', ['Example of the marked section:', '- '], '  ```markdown'],
+    ['a list marker inside an HTML block', ['<div>', '2. x'], '   ```markdown'],
+    ['an earlier list fence and a non-interrupting ordered list marker', ['- ```bash', '  example', '  ```', '', 'Example:', '2. x'], '   ```']
+  ])('preserves the code example after %s', async (_description, before, opening) => {
+    const original = [
+      ...before, '', opening, start, 'old', end, '```', '', 'More text', '', '```bash', 'echo hi', '```'
+    ].join('\n');
+    await writeFile(target, original);
+    await run();
+    expect(await readFile(target, 'utf8')).toBe(original);
+    expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
+    expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(ambiguousFenceError);
   });
 
   it.each([start, `${end}\n${start}`, `${start}\n${start}\n${end}`,
