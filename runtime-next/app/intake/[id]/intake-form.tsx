@@ -292,11 +292,11 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
                   }
                 }} />
               </div>
-              <button type="button" aria-label={`Remove ${group.label} ${rowIndex + 1}`} disabled={rows.length <= group.minRows}
+              <button type="button" aria-label={`Remove ${group.label} row ${rowIndex + 1}`} disabled={rows.length <= group.minRows}
                 onClick={() => { relatedFocus.current = group.id;setRelatedValues((current) => ({ ...current, [group.id]: current[group.id].filter((_, index) => index !== rowIndex) }));setErrors([]); }}>Remove</button>
             </div>;
           })}
-          <button type="button" disabled={rows.length >= group.maxRows} onClick={() => { relatedFocus.current = `${group.id}.${rows.length}.${group.fields[0]!.id}`;setRelatedValues((current) => ({ ...current, [group.id]: [...current[group.id], {}] })); }}>Add another</button>
+          <button type="button" aria-label={`Add another ${group.label} row`} disabled={rows.length >= group.maxRows} onClick={() => { relatedFocus.current = `${group.id}.${rows.length}.${group.fields[0]!.id}`;setRelatedValues((current) => ({ ...current, [group.id]: [...current[group.id], {}] })); }}>Add another</button>
         </fieldset>;
       })}
       <div className="form-actions">

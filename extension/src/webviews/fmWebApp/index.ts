@@ -60,6 +60,8 @@ export class FmWebAppPanel {
       // The friendly prefix stays, but the schema's own message must not be swallowed: a
       // visibility rule conflict says so instead of pointing at labels and character limits.
       if (!checked.success) {
+        if (checked.error.issues.some((issue) => issue.code === 'too_big' && issue.path.length === 1 && issue.path[0] === 'related')) throw new Error('A form can include up to 5 related portals');
+        if (checked.error.issues.some((issue) => issue.code === 'too_big' && issue.path.length === 3 && issue.path[0] === 'related' && issue.path[2] === 'fields')) throw new Error('Choose up to 10 fields from one portal');
         throw new Error(`Check the form title, labels and character limits. Single-choice fields need 1–100 unique choices, each at most 200 characters. ${checked.error.issues.map((issue) => issue.message).join(' ')}`);
       }
       const definition = checked.data;
@@ -143,7 +145,7 @@ ${related.map((group, index) => `<fieldset class="app-related" data-related="${i
 <label>Minimum rows<input class="related-min" type="number" min="0" max="10" value="${group.minRows}" required /></label>
 <label>Maximum rows<input class="related-max" type="number" min="1" max="20" value="${group.maxRows}" required /></label>
 <label>Page<select class="pageof">${pages.map((page) => `<option value="${escapeHtml(page.id)}"${group.pageId === page.id ? ' selected' : ''}>${escapeHtml(page.title || page.id)}</option>`).join('')}</select></label>
-${group.fields.map((field, fieldIndex) => `<label><input type="checkbox" class="related-field" data-field="${fieldIndex}" ${!definition.related?.some((item) => item.id === group.id) || definition.related.find((item) => item.id === group.id)?.fields.some((item) => item.fmFieldName === field.fmFieldName) ? 'checked' : ''}/> ${escapeHtml(field.label)} <code>${escapeHtml(field.fmFieldName)}</code></label>`).join('')}
+${group.fields.map((field, fieldIndex) => `<label><input type="checkbox" class="related-field" data-field="${fieldIndex}" ${(definition.related?.some((item) => item.id === group.id) ? definition.related.find((item) => item.id === group.id)?.fields.some((item) => item.fmFieldName === field.fmFieldName) : fieldIndex < 10) ? 'checked' : ''}/> ${escapeHtml(field.label)} <code>${escapeHtml(field.fmFieldName)}</code></label>`).join('')}
 </fieldset>`).join('')}` : ''}<h2>Form fields</h2><p>Uncheck fields to exclude them. Use Move up or Move down to change their order. FileMaker names stay unchanged.</p>
 <div id="fields">${fields.map((field, index) => `<fieldset class="app-field" data-field="${index}"><legend>${escapeHtml(field.label)}</legend>
 <div class="field-title"><input type="checkbox" id="include-${index}" class="include" ${selected.has(field.id) ? 'checked' : ''}/><label for="include-${index}">Include field</label></div><p>FileMaker field: <code>${escapeHtml(field.fmFieldName)}</code></p>

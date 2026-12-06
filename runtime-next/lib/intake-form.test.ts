@@ -437,16 +437,33 @@ describe('related row controls', () => {
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Phone Numbers 2: Number');
     expect((Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Add another'))?.disabled).toBe(true);
     change('Phone Numbers 2: Number', '555-0101');
-    const remove = host.querySelector<HTMLButtonElement>('[aria-label="Remove Phone Numbers 1"]')!;
+    const remove = host.querySelector<HTMLButtonElement>('[aria-label="Remove Phone Numbers row 1"]')!;
     act(() => remove.click());
     expect(host.querySelector('[aria-label="Phone Numbers 2: Number"]')).toBeNull();
     expect((host.querySelector('[aria-label="Phone Numbers 1: Number"]') as HTMLInputElement).value).toBe('555-0101');
     await submit();
     expect(JSON.parse(vi.mocked(fetch).mock.calls[0][1]!.body as string).values.phones).toEqual([{ number: '555-0101' }]);
   });
+  it('names each group action and marks only minimum-row fields required', async () => {
+    mountRelated(1, 3);fill();
+    change('Phone Numbers 1: Number', '555-0100');
+    const add = host.querySelector<HTMLButtonElement>('[aria-label="Add another Phone Numbers row"]');
+    expect(add).not.toBeNull();
+    expect(host.querySelector('[aria-label="Remove Phone Numbers row 1"]')).not.toBeNull();
+    expect(host.querySelector('[aria-label="Phone Numbers 1: Number"]')?.getAttribute('aria-required')).toBe('true');
+    expect(host.querySelector('[aria-label="Phone Numbers 1: Type"]')?.getAttribute('aria-required')).not.toBe('true');
+    act(() => add!.click());
+    expect(host.querySelector('[aria-label="Remove Phone Numbers row 2"]')).not.toBeNull();
+    expect(host.querySelector('[aria-label="Phone Numbers 2: Number"]')?.getAttribute('aria-required')).not.toBe('true');
+    change('Phone Numbers 2: Type', 'Work');
+    expect(host.querySelector('[aria-label="Phone Numbers 2: Number"]')?.getAttribute('aria-required')).not.toBe('true');
+    await submit();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(host.querySelector('[aria-label="Phone Numbers 2: Number"]')?.getAttribute('aria-invalid')).toBe('true');
+  });
   it('starts with the minimum rows, prevents removing them, and puts errors on the right row input', async () => {
     mountRelated(2, 3);fill();
-    const removes = host.querySelectorAll<HTMLButtonElement>('[aria-label^="Remove Phone Numbers"]');
+    const removes = host.querySelectorAll<HTMLButtonElement>('[aria-label^="Remove Phone Numbers row"]');
     expect(removes).toHaveLength(2);expect([...removes].every((button) => button.disabled)).toBe(true);
     change('Phone Numbers 2: Type', 'Home');
     await submit();

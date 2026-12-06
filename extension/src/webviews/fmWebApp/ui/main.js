@@ -119,6 +119,8 @@
         pageId: emitPages ? row.querySelector('.pageof').value : undefined,
         fields: Array.from(row.querySelectorAll('.related-field:checked')).map(box => original.fields[Number(box.dataset.field)]) };
     });
+    if (related.length > 5) { status.textContent = 'A form can include up to 5 related portals';status.className = 'error';status.focus();return; }
+    if (related.some(group => group.fields.length > 10)) { status.textContent = 'Choose up to 10 fields from one portal';status.className = 'error';status.focus();return; }
     if (!form.reportValidity()) return;
     if (!fields.length || fields.length > 100) { status.textContent = 'Choose between 1 and 100 fields.';status.className = 'error';status.focus();return; }
     busy = true;form.querySelectorAll('input, select, textarea, button').forEach(control => { control.disabled = true; });

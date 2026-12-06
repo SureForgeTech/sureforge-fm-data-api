@@ -417,3 +417,73 @@ it('lets the developer include a portal and choose its mapped fields in the edit
   expect(save.mock.calls[0]![0].related?.[0]).toMatchObject({ portal: 'Phone Numbers', label: 'Your phone numbers', minRows: 1, maxRows: 3, fields: [{ fmFieldName: 'Phone Numbers::Number' }] });
   expect(save.mock.calls[0]![0].related?.[0]!.fields).toHaveLength(1);
 });
+
+function manyPortalApp() {
+  return import('../../src/services/fmWebAppModel').then(({ registrationAppFromFields }) => registrationAppFromFields('Contacts', [{ name: 'Name' }], {
+    portals: Array.from({ length: 6 }, (_, index) => ({ name: `Portal${index}`, fields: Array.from({ length: 11 }, (_, field) => ({ name: `Portal${index}::Field${field}` })) }))
+  }));
+}
+
+it('offers portals as opt-in choices and preselects at most ten fields per new portal', async () => {
+  const { webview, save } = fixture(undefined, await manyPortalApp());
+  const { document } = browser(webview.html);
+  const portals = document.querySelectorAll('.app-related');
+  expect(portals).toHaveLength(6);
+  for (const portal of portals) {
+    expect((portal.querySelector('.include-related') as DomElement).checked).toBe(false);
+    expect(portal.querySelectorAll('.related-field:checked')).toHaveLength(10);
+    expect(portal.querySelectorAll('.related-field')).toHaveLength(11);
+  }
+  (document.querySelector('#save') as DomElement).click();
+  await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+  expect(save.mock.calls[0]![0].related).toBeUndefined();
+});
+
+it('keeps a saved portal selection even when the chosen field is past the first ten', async () => {
+  const app = await manyPortalApp();
+  const { editableRelatedGroups } = await import('../../src/services/fmWebAppModel');
+  const group = editableRelatedGroups(app.definition, app.layout)[0]!;
+  app.definition.related = [{ ...group, fields: [group.fields[10]!] }];
+  const { webview, save } = fixture(undefined, app);
+  const { document } = browser(webview.html);
+  expect((document.querySelector('.include-related') as DomElement).checked).toBe(true);
+  const checked = document.querySelectorAll('.app-related')[0]!.querySelectorAll('.related-field:checked');
+  expect(checked).toHaveLength(1);expect(checked[0]!.getAttribute('data-field')).toBe('10');
+  (document.querySelector('#save') as DomElement).click();
+  await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+  expect(save.mock.calls[0]![0].related).toEqual(app.definition.related);
+});
+
+it('explains portal and field limits before sending an invalid form', async () => {
+  const { webview, save } = fixture(undefined, await manyPortalApp());
+  const { document, sent } = browser(webview.html);
+  const portals = document.querySelectorAll('.app-related');
+  for (const portal of portals) (portal.querySelector('.include-related') as DomElement).click();
+  (document.querySelector('#save') as DomElement).click();
+  expect(document.getElementById('status')?.textContent).toBe('A form can include up to 5 related portals');
+  expect(sent).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(document.getElementById('status'));
+  for (const portal of Array.from(portals).slice(1)) (portal.querySelector('.include-related') as DomElement).click();
+  (portals[0]!.querySelectorAll('.related-field')[10] as DomElement).checked = true;
+  (document.querySelector('#save') as DomElement).click();
+  expect(document.getElementById('status')?.textContent).toBe('Choose up to 10 fields from one portal');
+  expect(sent).not.toHaveBeenCalled();expect(save).not.toHaveBeenCalled();
+  (portals[0]!.querySelectorAll('.related-field')[10] as DomElement).checked = false;
+  (document.querySelector('#save') as DomElement).click();
+  await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+  expect(save.mock.calls[0]![0].related?.[0]!.fields).toHaveLength(10);
+});
+
+it.each([
+  ['portals', 'A form can include up to 5 related portals'],
+  ['fields', 'Choose up to 10 fields from one portal']
+])('explains excessive related %s at the host boundary', async (limit, message) => {
+  const app = await manyPortalApp();
+  const { editableRelatedGroups } = await import('../../src/services/fmWebAppModel');
+  const { save, webview } = fixture(undefined, app);
+  const groups = editableRelatedGroups(app.definition, app.layout);
+  const related = limit === 'portals' ? groups.map((group) => ({ ...group, fields: group.fields.slice(0, 10) })) : [groups[0]];
+  receive({ action: 'save', definition: { ...app.definition, related } });
+  await vi.waitFor(() => expect(webview.postMessage).toHaveBeenCalledWith({ type: 'error', message }));
+  expect(save).not.toHaveBeenCalled();
+});

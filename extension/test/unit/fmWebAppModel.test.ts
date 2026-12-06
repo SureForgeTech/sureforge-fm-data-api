@@ -130,8 +130,17 @@ it('keeps a named portal object separate from its table occurrence', async () =>
   expect(intakeDefinitionSchema.parse({ ...app.definition, related }).related?.[0]?.portal).toBe('Phone entry portal ');
 });
 
-it('does not offer explicitly global portal fields even if their kind hint says normal', () => {
-  expect(writableAppFields([{ name: 'Phones::Global', global: true, kind: 'normal' }])).toEqual([]);
+it('preserves the previous writable-field rule for saved mappings with a global flag', () => {
+  const fields = [{ name: ' Global Name ', global: true, kind: 'normal' as const }];
+  expect(writableAppFields(fields)).toEqual(fields);
+  expect(registrationAppFromFields('Contacts', fields).definition.fields[0]!.fmFieldName).toBe(' Global Name ');
+});
+
+it('does not offer global fields in new related groups', () => {
+  const app = registrationAppFromFields('Contacts', [{ name: 'Name' }], { portals: [{ name: 'Phones', fields: [
+    { name: 'Phones::Number' }, { name: 'Phones::Global', global: true, kind: 'normal' }
+  ] }] });
+  expect(editableRelatedGroups(app.definition, app.layout)[0]!.fields.map((field) => field.fmFieldName)).toEqual(['Phones::Number']);
 });
 
 it('keeps the Contact Details portal field kinds through layout objects', () => {

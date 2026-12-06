@@ -434,7 +434,7 @@ export function validateIntakeSubmission(definition: IntakeDefinition, input: un
   errors.push(...checked.errors);
   const related = checkRelated(form.related ?? [], descriptors);
   errors.push(...related.errors);
-  return errors.length ? { valid: false, errors } : { valid: true, fieldData: checked.fieldData, ...related.data };
+  return errors.length ? { valid: false, errors: errors.slice(0, 50) } : { valid: true, fieldData: checked.fieldData, ...related.data };
 }
 
 /**
@@ -458,7 +458,7 @@ export function validateIntakePage(definition: IntakeDefinition, input: unknown,
   const checked = checkFields(descriptors, page.fields.filter((field) => !hidden.has(field.id)), hidden);
   const related = checkRelated((form.related ?? []).filter((group) => !form.pages || group.pageId === pageId), descriptors);
   const errors = [...checked.errors, ...related.errors];
-  return errors.length ? { valid: false, errors } : { valid: true, fieldData: checked.fieldData, ...related.data };
+  return errors.length ? { valid: false, errors: errors.slice(0, 50) } : { valid: true, fieldData: checked.fieldData, ...related.data };
 }
 
 function plainRow(value: unknown): value is Record<string, unknown> {
@@ -470,14 +470,19 @@ function checkRelated(groups: IntakeRelatedGroup[], descriptors: PropertyDescrip
   const errors: IntakeValidationError[] = [];
   const portalData: IntakePortalData = Object.create(null) as IntakePortalData;
   for (const group of groups) {
+    if (errors.length >= 50) break;
+    const errorLimit = Math.min(errors.length + 20, 50);
     const descriptor = Object.getOwnPropertyDescriptor(descriptors, group.id)?.value as PropertyDescriptor | undefined;
     const rows: unknown = descriptor ? ('value' in descriptor ? descriptor.value : null) : [];
     if (!Array.isArray(rows)) {
       errors.push({ fieldId: group.id, code: 'shape', message: 'Submit related rows as an array.' }); continue;
     }
+    if (rows.length > group.maxRows) {
+      errors.push({ fieldId: group.id, code: 'length', message: `Enter between ${group.minRows} and ${group.maxRows} rows.` }); continue;
+    }
     let count = 0;
     const kept: Array<Record<string, string | number>> = [];
-    for (let index = 0; index < rows.length; index++) {
+    for (let index = 0; index < rows.length && errors.length < errorLimit; index++) {
       const entry = Object.getOwnPropertyDescriptor(rows, String(index));
       const row: unknown = entry && 'value' in entry ? entry.value : undefined;
       if (!plainRow(row)) { errors.push({ fieldId: `${group.id}.${index}`, code: 'shape', message: 'Submit a row containing field values.' }); continue; }
@@ -485,15 +490,17 @@ function checkRelated(groups: IntakeRelatedGroup[], descriptors: PropertyDescrip
       const allowed = new Set(group.fields.map((field) => field.id));
       for (const key of Object.keys(entries)) if (!allowed.has(key)) {
         errors.push({ fieldId: `${group.id}.${index}.${key}`, code: 'unknown', message: 'This row contains an input the form does not accept.' });
+        if (errors.length >= errorLimit) break;
       }
+      if (errors.length >= errorLimit) break;
       // Only plain empty text counts as blank. Invalid values and accessors still need validation.
       if (Object.values(entries).every((entry) => 'value' in entry && typeof entry.value === 'string' && entry.value.trim() === '')) continue;
       count++;
       const checked = checkFields(entries, group.fields, new Set());
-      errors.push(...checked.errors.map((error) => ({ ...error, fieldId: `${group.id}.${index}.${error.fieldId}` })));
+      errors.push(...checked.errors.slice(0, errorLimit - errors.length).map((error) => ({ ...error, fieldId: `${group.id}.${index}.${error.fieldId}` })));
       kept.push(checked.fieldData);
     }
-    if (count < group.minRows || count > group.maxRows) errors.push({ fieldId: group.id, code: 'length', message: `Enter between ${group.minRows} and ${group.maxRows} rows.` });
+    if (count < group.minRows && errors.length < errorLimit) errors.push({ fieldId: group.id, code: 'length', message: `Enter between ${group.minRows} and ${group.maxRows} rows.` });
     if (kept.length) portalData[group.portal] = kept;
   }
   return { errors, data: Object.keys(portalData).length ? { portalData } : {} };
@@ -619,7 +626,8 @@ export function intakePageLayout(definition: IntakeDefinition, layout: LayoutDef
 
 /** Related row inputs use the same renderer, controls and spacing as the parent form. */
 export function intakeRelatedRowLayout(definition: IntakeDefinition, layout: LayoutDefinition, group: IntakeRelatedGroup, groupIndex: number, rowIndex: number): LayoutDefinition {
-  const source: LayoutDefinition = { ...layout, objects: group.fields.map((field, index) => ({
+  const fields = group.fields.map((field) => ({ ...field, required: field.required && rowIndex < group.minRows }));
+  const source: LayoutDefinition = { ...layout, objects: fields.map((field, index) => ({
     type: 'field' as const, id: `00000000-0000-4000-8000-${String(groupIndex * 10000 + rowIndex * 100 + index).padStart(12, '0')}`,
     name: field.label, fmFieldName: field.fmFieldName, x: 24, y: 24, width: 560, height: 34, zIndex: index,
     anchors: { top: true, left: true, right: false, bottom: false }, kind: 'normal' as const,
@@ -627,6 +635,6 @@ export function intakeRelatedRowLayout(definition: IntakeDefinition, layout: Lay
     format: field.kind === 'number' ? 'number' as const : field.kind === 'date' ? 'date' as const : 'text' as const,
     displayType: field.kind === 'select' ? 'dropdown' as const : 'editBox' as const, options: field.options
   })) };
-  const row = intakeLayout({ ...definition, fields: group.fields, related: undefined, pages: undefined, views: undefined, confirmation: undefined }, source);
+  const row = intakeLayout({ ...definition, fields, related: undefined, pages: undefined, views: undefined, confirmation: undefined }, source);
   return { ...row, objects: row.objects.map((object, index) => ({ ...object, accessibleLabel: `${group.label} ${rowIndex + 1}: ${group.fields[index].label}` })) };
 }

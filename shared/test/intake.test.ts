@@ -497,6 +497,42 @@ describe('related intake rows', () => {
     expect(validateIntakeSubmission(relatedForm(), { name: 'Ada', phones: [getter] }))
       .toMatchObject({ valid: false, errors: [{ fieldId: 'phones.0.number', code: 'type' }] });
   });
+  it('refuses oversized groups with one error without inspecting their rows', () => {
+    const unreadable = new Proxy({}, { ownKeys() { throw new Error('Do not scan oversized groups'); } });
+    for (const phones of [Array(16000).fill(0), Array(6).fill(unreadable)]) {
+      const result = validateIntakeSubmission(relatedForm(), { name: 'Ada', phones });
+      expect(result.valid).toBe(false);
+      if (!result.valid) expect(result.errors).toHaveLength(1);
+      expect(result).toEqual({ valid: false,
+        errors: [{ fieldId: 'phones', code: 'length', message: 'Enter between 0 and 5 rows.' }] });
+    }
+  });
+  it('caps unknown keys and invalid field errors at twenty per group', () => {
+    const unknown = Object.fromEntries(Array.from({ length: 3000 }, (_, index) => [`unknown${index}`, '']));
+    const definition = relatedForm({ related: [{ ...group, maxRows: 20 }] });
+    for (const phones of [[unknown], Array.from({ length: 20 }, () => ({ number: 'x'.repeat(13), type: 'invalid' }))]) {
+      for (const result of [validateIntakeSubmission(definition, { name: 'Ada', phones }), validateIntakePage(definition, { name: 'Ada', phones }, 'page-1')]) {
+        expect(result.valid).toBe(false);
+        if (!result.valid) expect(result.errors).toHaveLength(20);
+      }
+    }
+  });
+  it('caps the whole result at fifty errors for submission and page validation', () => {
+    const related = Array.from({ length: 5 }, (_, index) => ({ ...group, id: `group${index}`, portal: `Portal${index}`,
+      fields: [{ ...group.fields[0], fmFieldName: `Portal${index}::Number` }], maxRows: 20 }));
+    const definition = relatedForm({ related });
+    const values = Object.fromEntries(related.map((item) => [item.id, Array(20).fill(null)]));
+    const topLevel = relatedForm({ fields: Array.from({ length: 100 }, (_, index) => ({ ...form().fields[0], id: `f${index}`, fmFieldName: `Field${index}` })) });
+    for (const [candidate, input] of [[definition, values], [topLevel, {}]] as const) {
+      for (const result of [validateIntakeSubmission(candidate, input), validateIntakePage(candidate, input, 'page-1')]) {
+        expect(result.valid).toBe(false);
+        if (!result.valid) {
+          expect(result.errors).toHaveLength(50);
+          for (const item of related) expect(result.errors.filter((error) => error.fieldId?.startsWith(`${item.id}.`)).length).toBeLessThanOrEqual(20);
+        }
+      }
+    }
+  });
   it('validates number, email and date fields with the parent field rules', () => {
     for (const [kind, value] of [['email', 'bad'], ['number', 'Infinity'], ['date', '2026-02-30']]) {
       const definition = relatedForm({ related: [{ ...group, fields: [{ ...group.fields[0], kind }] }] });
@@ -537,6 +573,16 @@ describe('related row display mapping', () => {
     expect(intakeRelatedRecords(form, { 'Phone Numbers': {} })).toEqual({ phones: [] });
     expect(intakeRelatedRecords({ ...form, related: undefined })).toEqual({});
   });
+  it('marks fields required only in rows that must exist', () => {
+    const form = definition();
+    const group = { ...form.related![0], minRows: 1 };
+    const first = intakeRelatedRowLayout(form, source(form), group, 0, 0);
+    const extra = intakeRelatedRowLayout(form, source(form), group, 0, 1);
+    expect(first.objects[0]).toMatchObject({ required: true });
+    expect(first.objects[1]).toMatchObject({ required: false });
+    expect(extra.objects[0]).toMatchObject({ required: false });
+    expect(group.fields[0].required).toBe(true);
+  });
   it('reuses the parent renderer layout with stable distinct ids and numbered accessible labels', () => {
     const form = definition();
     const group = form.related![0];
@@ -544,7 +590,7 @@ describe('related row display mapping', () => {
     const first = intakeRelatedRowLayout(form, layout, group, 0, 0);
     const second = intakeRelatedRowLayout(form, layout, group, 0, 1);
     expect(layoutDefinitionSchema.parse(second)).toEqual(second);
-    expect(second.objects[0]).toMatchObject({ accessibleLabel: 'Phone Numbers 2: Number', label: 'Number', required: true });
+    expect(second.objects[0]).toMatchObject({ accessibleLabel: 'Phone Numbers 2: Number', label: 'Number', required: false });
     expect(second.objects[1]).toMatchObject({ displayType: 'dropdown', options: ['Work', 'Home'] });
     expect(second.objects[2]).toMatchObject({ format: 'number' });
     expect(second.objects[3]).toMatchObject({ format: 'date', dateFormat: 'iso' });

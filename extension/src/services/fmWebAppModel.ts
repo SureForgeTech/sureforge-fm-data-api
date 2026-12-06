@@ -6,7 +6,7 @@ import type { DesignerFieldMetadata } from '../fmweb/fieldMetadata';
 export function writableAppFields(fields: DesignerFieldMetadata[]): DesignerFieldMetadata[] {
   const names = new Set<string>();
   return fields.filter((field) => {
-    if (!field.name || field.global || names.has(field.name) || (field.kind && field.kind !== 'normal') || standardControlFor(field).readOnly) return false;
+    if (!field.name || names.has(field.name) || (field.kind && field.kind !== 'normal') || standardControlFor(field).readOnly) return false;
     names.add(field.name);return true;
   });
 }
@@ -87,7 +87,7 @@ export function registrationAppFromFields(layoutName: string, fields: DesignerFi
   for (const portal of options.portals ?? []) {
     const first = portal.fields.find((field) => field.name.indexOf('::') > 0);
     const tableOccurrence = first?.name.slice(0, first.name.indexOf('::'));
-    const writable = writableAppFields(portal.fields).filter((field) => tableOccurrence && field.name.startsWith(`${tableOccurrence}::`));
+    const writable = writableAppFields(portal.fields).filter((field) => !field.global && tableOccurrence && field.name.startsWith(`${tableOccurrence}::`));
     if (!writable.length) continue;
     const related = registrationAppFromFields(layoutName, writable);
     layout.objects.push(...related.layout.objects);
