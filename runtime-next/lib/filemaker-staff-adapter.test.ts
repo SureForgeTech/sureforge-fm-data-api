@@ -169,3 +169,9 @@ describe('the staff handoff to the bridge', () => {
     expect(staffCsvRow(fields, record)).toBe('9,"Ada ""L""","line\nbreak"');
   });
 });
+
+it('keeps related row values and record ids across the staff bridge', async () => {
+  const related = { phones: [{ recordId: '168', values: { number: '555-0100' } }] };
+  const fetchFn = stubFetch(200, { status: 'ok', record: { recordId: '42', values: {}, related } });
+  expect(await staffGetRecord('event-registration', '42', fetchFn, env)).toEqual({ status: 'ok', record: { recordId: '42', values: {}, related } });
+});

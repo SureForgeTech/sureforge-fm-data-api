@@ -404,3 +404,16 @@ describe('conditional questions on the staff edit', () => {
     );
   });
 });
+
+it('gets only mapped related fields and row ids, and refuses related-row edits', async () => {
+  const app = eventRegistrationExample();
+  app.definition.related = [{ id: 'phones', portal: 'Phones', label: 'Phones', helpText: '', minRows: 1, maxRows: 5,
+    fields: [{ id: 'number', fmFieldName: 'Phones::Number', label: 'Number', kind: 'text', required: true, helpText: '', maxLength: 20 }] }];
+  const { service, editRecord } = harness({ getRecord: vi.fn().mockResolvedValue({ recordId: '11', modId: '3', fieldData: { ' Full Name ': 'Ada' },
+    portalData: { Phones: [{ recordId: '168', 'Phones::Number': '555-0100', 'Phones::Secret': 'hidden' }], Other: [{ recordId: '1', Secret: 'hidden' }] } }) }, app);
+  expect(await service.handle({ route: 'staffGetRecord', payload: { recordId: '11' } })).toEqual({ status: 'ok', record: { recordId: '11', modId: '3', values: { ' Full Name ': 'Ada' }, related: { phones: [{ recordId: '168', values: { number: '555-0100' } }] } } });
+  const values = { name: 'Ada', email: 'a@b.test', session: 'Morning', notes: '' };
+  expect(await service.handle({ route: 'staffEditRecord', payload: { recordId: '11', modId: '3', values } })).toMatchObject({ status: 'ok' });
+  expect(await service.handle({ route: 'staffEditRecord', payload: { recordId: '11', modId: '3', values: { ...values, phones: [] } } })).toMatchObject({ status: 'invalid' });
+  expect(editRecord).toHaveBeenCalledOnce();
+});

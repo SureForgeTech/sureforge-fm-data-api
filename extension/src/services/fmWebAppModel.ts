@@ -1,12 +1,12 @@
 import { randomUUID } from 'crypto';
-import { createBlankLayout, intakeDefinitionSchema, readOnlyFieldKind, runtimeFieldKind, type IntakeDefinition, type IntakeField, type LayoutDefinition } from '@fmweb/shared';
+import { createBlankLayout, intakeDefinitionSchema, readOnlyFieldKind, runtimeFieldKind, type IntakeDefinition, type IntakeField, type IntakeRelatedGroup, type LayoutDefinition } from '@fmweb/shared';
 import { standardControlFor } from '@fmweb/shared/dist/field-standards';
 import type { DesignerFieldMetadata } from '../fmweb/fieldMetadata';
 
 export function writableAppFields(fields: DesignerFieldMetadata[]): DesignerFieldMetadata[] {
   const names = new Set<string>();
   return fields.filter((field) => {
-    if (!field.name || names.has(field.name) || (field.kind && field.kind !== 'normal') || standardControlFor(field).readOnly) return false;
+    if (!field.name || field.global || names.has(field.name) || (field.kind && field.kind !== 'normal') || standardControlFor(field).readOnly) return false;
     names.add(field.name);return true;
   });
 }
@@ -28,6 +28,7 @@ export function containerAppFields(fields: DesignerFieldMetadata[]): DesignerFie
 export interface RegistrationAppOptions {
   /** The starter identifier the saved app and its preview route use. */
   id?: string;
+  portals?: Array<{ name: string; fields: DesignerFieldMetadata[] }>;
   /** The title, description and button text the starter's forms carry. */
   copy?: { title: string; description: string; submitLabel: string; successMessage: string };
 }
@@ -40,7 +41,7 @@ const EVENT_REGISTRATION_COPY = {
 
 /** Field names that read like free, multi-line text. */
 const LONG_TEXT_NAME = /\b(?:notes?|comments?|descriptions?|messages?|details?|remarks?|address(?:es)?|instructions?|summar(?:y|ies)|feedback|bio|body)\b/i;
-const ONE_LINE_ADDRESS = /\b(?:(?:web|ip)[ -]+address|url)\b/i;
+const ONE_LINE_ADDRESS = /\b(?:(?:web|ip)[ -]+address|address[ -]+line[ -]+\d+|url)\b/i;
 
 export function registrationAppFromFields(layoutName: string, fields: DesignerFieldMetadata[], options: RegistrationAppOptions = {}): { definition: IntakeDefinition; layout: LayoutDefinition } {
   // A container is chosen for a file field: the visitor's file goes into it.
@@ -59,12 +60,13 @@ export function registrationAppFromFields(layoutName: string, fields: DesignerFi
     const options = field.options && field.options.length <= 100 && field.options.every((item) => item.length > 0 && item.length <= 200)
       ? [...new Set(field.options)] : undefined;
     const type = (field.type ?? '').trim().toLowerCase();
+    const fieldName = field.name.includes('::') ? field.name.slice(field.name.indexOf('::') + 2) : field.name;
     const container = containers.has(field.name);
     const kind: IntakeField['kind'] = container ? 'file' : options?.length ? 'select'
       : explicitlyMultiline ? 'textarea'
       : type === 'number' || type === 'date' ? type : /email/i.test(field.name) ? 'email'
-      : ONE_LINE_ADDRESS.test(field.name) ? 'text'
-      : control.kind === 'textarea' || (field.maxLength === 0 && !/\bcount\s*$/i.test(field.name) && LONG_TEXT_NAME.test(field.name))
+      : ONE_LINE_ADDRESS.test(fieldName) ? 'text'
+      : control.kind === 'textarea' || (field.maxLength === 0 && !/\bcount\s*$/i.test(fieldName) && LONG_TEXT_NAME.test(fieldName))
         ? 'textarea' : 'text';
     const input = { id: `field-${index + 1}`, fmFieldName: field.name, label: field.name.slice(0, 200), kind,
       required: field.required === true, helpText: '', maxLength: field.maxLength && field.maxLength > 0 ? Math.min(10000, field.maxLength) : 2000,
@@ -82,22 +84,53 @@ export function registrationAppFromFields(layoutName: string, fields: DesignerFi
     layoutId: layout.id, title: copy.title, description: copy.description,
     submitLabel: copy.submitLabel, successMessage: copy.successMessage,
     branding: { organizationName: '', accentColor: '#215EA6' }, fields: inputs });
+  for (const portal of options.portals ?? []) {
+    const first = portal.fields.find((field) => field.name.indexOf('::') > 0);
+    const tableOccurrence = first?.name.slice(0, first.name.indexOf('::'));
+    const writable = writableAppFields(portal.fields).filter((field) => tableOccurrence && field.name.startsWith(`${tableOccurrence}::`));
+    if (!writable.length) continue;
+    const related = registrationAppFromFields(layoutName, writable);
+    layout.objects.push(...related.layout.objects);
+    layout.objects.push({ type: 'portal', id: randomUUID(), name: portal.name, relatedContext: tableOccurrence!,
+      x: 24, y: 24, width: 560, height: 200, zIndex: 0,
+      anchors: { top: true, left: true, right: false, bottom: false }, rowCount: 5, scroll: true, selectableRows: false,
+      columns: related.definition.fields.map((field) => ({ id: randomUUID(), fmFieldName: field.fmFieldName, label: field.label.slice(tableOccurrence!.length + 2) || field.label, width: 160 })) });
+  }
   return { definition, layout };
 }
 
 /** Include previously unchecked source fields so users can select them again without editing JSON. */
 export function editableAppFields(definition: IntakeDefinition, layout: LayoutDefinition): IntakeField[] {
+  const portalNames = new Set(layout.objects.flatMap((object) => object.type === 'portal' ? object.columns.map((column) => column.fmFieldName) : []));
   const existing = new Map(definition.fields.map((field) => [field.fmFieldName, field]));
   const fields: IntakeField[] = [...definition.fields];
   const seen = new Set(existing.keys());
   for (const object of layout.objects) {
     // A container is offered too: a file field maps to one.
-    if (object.type !== 'field' || seen.has(object.fmFieldName) || !['normal', 'container'].includes(runtimeFieldKind(object))) continue;
+    if (object.type !== 'field' || portalNames.has(object.fmFieldName) || seen.has(object.fmFieldName) || !['normal', 'container'].includes(runtimeFieldKind(object))) continue;
     seen.add(object.fmFieldName);
     fields.push({ id: `field-${object.id.replace(/-/g, '')}`, fmFieldName: object.fmFieldName,
       label: (object.label || object.fmFieldName).slice(0, 200), required: object.required, helpText: object.helpText ?? '',
-      maxLength: 2000, kind: runtimeFieldKind(object) === 'container' ? 'file' : object.options?.length ? 'select' : object.multiline ? 'textarea' : object.format === 'number' ? 'number' : object.format === 'date' ? 'date' : 'text',
+      maxLength: 2000, kind: runtimeFieldKind(object) === 'container' ? 'file' : object.options?.length ? 'select' : object.multiline ? 'textarea' : object.format === 'number' ? 'number' : object.format === 'date' ? 'date' : /email/i.test(object.fmFieldName) ? 'email' : 'text',
       options: object.options?.length ? object.options : undefined });
   }
   return fields;
+}
+
+/** Saved source portals stay available in the editor, including unchecked fields. */
+export function editableRelatedGroups(definition: IntakeDefinition, layout: LayoutDefinition): IntakeRelatedGroup[] {
+  const candidates = layout.objects.flatMap((portal, index) => {
+    if (portal.type !== 'portal') return [];
+    const original = definition.related?.find((group) => group.portal === portal.name);
+    const names = new Set(portal.columns.map((column) => column.fmFieldName));
+    const fields = editableAppFields({ ...definition, fields: [] }, { ...layout, objects: layout.objects.filter((object) => object.type === 'field' && names.has(object.fmFieldName)) })
+      .filter((field): field is IntakeField & { kind: IntakeRelatedGroup['fields'][number]['kind'] } => field.kind !== 'file').map((field) => ({ ...field, label: portal.columns.find((column) => column.fmFieldName === field.fmFieldName)?.label ?? field.label }));
+    if (!fields.length) return [];
+    return [{ id: original?.id ?? `related-${index + 1}`, portal: portal.name,
+      ...(portal.relatedContext && portal.relatedContext !== portal.name ? { tableOccurrence: portal.relatedContext } : {}), label: original?.label ?? portal.name.slice(0, 200),
+      helpText: original?.helpText ?? '', minRows: original?.minRows ?? 0, maxRows: original?.maxRows ?? 5,
+      ...(definition.pages ? { pageId: original?.pageId ?? definition.pages[0]!.id } : {}),
+      fields: fields.map((field) => original?.fields.find((item) => item.fmFieldName === field.fmFieldName) ?? field) }];
+  });
+  return [...candidates, ...(definition.related ?? []).filter((group) => !candidates.some((item) => item.portal === group.portal))];
 }

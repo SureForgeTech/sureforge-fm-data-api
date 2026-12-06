@@ -62,3 +62,14 @@ export function boundedDesignerFields(layouts: DesignerLayoutMetadata[], maxByte
   }
   return fields;
 }
+
+/** Full portal field descriptors, including the portal field's own value list. */
+export function designerPortalMetadata(metadata: Record<string, unknown>): Array<{ name: string; fields: DesignerFieldMetadata[] }> {
+  const response = metadata.response && typeof metadata.response === 'object' ? metadata.response as Record<string, unknown> : {};
+  const portals = metadata.portalMetaData ?? response.portalMetaData;
+  if (!portals || typeof portals !== 'object' || Array.isArray(portals)) return [];
+  return Object.entries(portals).map(([name, entries]) => ({ name,
+    fields: designerLayoutMetadata(name, { fieldMetaData: Array.isArray(entries) ? entries : [], valueLists: metadata.valueLists ?? response.valueLists }).fields
+      .map((field) => ({ ...field, options: field.options?.filter((value) => value !== '-') }))
+  }));
+}

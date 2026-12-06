@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v26. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v27. Preview session security; keep this file identical to the shipped template.
 import type { NextRequest } from 'next/server';
 import { previewIntakes } from '../../../../lib/intake-registry';
 import { deployConfigError, deployMode, previewHostAllowed, previewSessionAllowed, sameOrigin } from '../../../../lib/preview-security';
@@ -100,7 +100,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       }));
       // The cookie carries a random token the server holds: sign-out revokes it, a rotation of
       // the account's secret retires it, and the account's role travels with the session.
-      return reply({ status: 'ok', fields }, 200, { 'Set-Cookie': staffSessionCookie(issueStaffSession(signedIn), deployMode()) });
+      return reply({ status: 'ok', fields, ...(example.definition.related?.length ? { related: example.definition.related.map((group) => ({ id: group.id, label: group.label, fields: group.fields.map((field) => ({ id: field.id, label: field.label })) })) } : {}) }, 200, { 'Set-Cookie': staffSessionCookie(issueStaffSession(signedIn), deployMode()) });
     }
 
     if (payload.action === 'signOut') {
@@ -121,7 +121,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         : await staffList(id);
     } else if (payload.action === 'get' && Object.keys(payload).length === 2 && typeof payload.recordId === 'string') {
       result = deployment
-        ? await deployStaffGet(deployment, layout!, fields, payload.recordId) as StaffHandoffResult
+        ? await deployStaffGet(deployment, layout!, fields, payload.recordId, undefined, example.definition) as StaffHandoffResult
         : await staffGetRecord(id, payload.recordId);
     } else if (payload.action === 'edit' && identity.role !== 'edit') {
       // A view-only account reads the records and changes nothing: in a deployment every

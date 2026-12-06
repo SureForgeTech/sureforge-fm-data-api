@@ -1,10 +1,10 @@
-// fmweb-managed: runtime template v26. Submission duplicate protection; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v27. Submission duplicate protection; keep this file identical to the shipped template.
 import { createHash, randomUUID } from 'node:crypto';
-import { stableRecordStringify, validateIntakeSubmission, type IntakeDefinition, type IntakeValidationError } from '@fmweb/shared';
+import { stableRecordStringify, validateIntakeSubmission, type IntakePortalData, type IntakeDefinition, type IntakeValidationError } from '@fmweb/shared';
 
 export type IntakeAdapterResult = { status: 'accepted'; receipt: string } | { status: 'rejected' | 'uncertain' | 'unavailable' };
 export interface IntakeAdapter {
-  createRecord(fieldData: Readonly<Record<string, string | number>>): Promise<IntakeAdapterResult>;
+  createRecord(fieldData: Readonly<Record<string, string | number>>, portalData?: IntakePortalData): Promise<IntakeAdapterResult>;
 }
 export type IntakeOutcome =
   | { status: 'accepted'; receipt: string }
@@ -38,7 +38,7 @@ export class IntakeSubmissionService {
     }
     const checked = validateIntakeSubmission(this.definition, input);
     if (!checked.valid) return { status: 'invalid', errors: checked.errors };
-    const fingerprint = createHash('sha256').update(stableRecordStringify(checked.fieldData)).digest('hex');
+    const fingerprint = createHash('sha256').update(stableRecordStringify(checked.portalData ? { fieldData: checked.fieldData, portalData: checked.portalData } : checked.fieldData)).digest('hex');
     const prior = this.attempts.get(submissionId);
     if (prior) return prior.fingerprint === fingerprint ? { ...prior.outcome } : { status: 'conflict' };
     const full = this.attempts.size >= this.capacity;
@@ -50,7 +50,7 @@ export class IntakeSubmissionService {
     const attempt: Attempt = { fingerprint, outcome: { status: 'pending' } };
     this.attempts.set(submissionId, attempt);
     try {
-      const result = await this.adapter.createRecord(checked.fieldData);
+      const result = await this.adapter.createRecord(checked.fieldData, ...(checked.portalData ? [checked.portalData] : []));
       if (result.status === 'rejected' || result.status === 'unavailable') {
         this.attempts.delete(submissionId);
         return { status: result.status };
@@ -73,6 +73,12 @@ export class IntakeSubmissionService {
   }
 }
 
-export function createSyntheticIntakeAdapter(): IntakeAdapter {
-  return { async createRecord() { return { status: 'accepted', receipt: `sample-${randomUUID()}` }; } };
+export function createSyntheticIntakeAdapter(): IntakeAdapter & { records: Map<string, { fieldData: Record<string, string | number>; portalData?: IntakePortalData }> } {
+  const records = new Map<string, { fieldData: Record<string, string | number>; portalData?: IntakePortalData }>();
+  return { records, async createRecord(fieldData, portalData) {
+    const receipt = `sample-${randomUUID()}`;
+    if (records.size >= 1000) records.delete(records.keys().next().value!);
+    records.set(receipt, structuredClone({ fieldData: { ...fieldData }, ...(portalData ? { portalData } : {}) }));
+    return { status: 'accepted', receipt };
+  } };
 }

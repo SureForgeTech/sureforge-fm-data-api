@@ -365,3 +365,15 @@ describe('a read that fails says so', () => {
     expect(vi.mocked(fetch).mock.calls.some((call) => String(call[1]?.body ?? '').includes('"edit"'))).toBe(false);
   });
 });
+
+it('shows related rows read-only beneath the record with one explanation', async () => {
+  vi.mocked(fetch)
+    .mockResolvedValueOnce(json({ status: 'ok', fields, related: [{ id: 'phones', label: 'Phone Numbers', fields: [{ id: 'number', label: 'Number' }] }] }))
+    .mockResolvedValueOnce(json({ status: 'ok', records: [record] }))
+    .mockResolvedValueOnce(json({ status: 'ok', record: { ...record, related: { phones: [{ recordId: '168', values: { number: '555-0100' } }] } } }));
+  mount();await submitForm();await click('Open');
+  const group = host.querySelector('[aria-label="Phone Numbers"]')!;
+  expect(group.textContent).toContain('555-0100');expect(group.textContent).toContain('Row 168');
+  expect(group.querySelector('input, select, textarea, button')).toBeNull();
+  expect(host.textContent?.split('Staff can view related rows but cannot edit them yet.')).toHaveLength(2);
+});

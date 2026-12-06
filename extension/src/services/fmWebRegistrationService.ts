@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'crypto';
 import { lstat, mkdir, open, readdir, realpath, rename, rm } from 'fs/promises';
 import path from 'path';
 import { intakeLayout, stableRecordStringify, validateIntakeSubmission, type IntakeDefinition, type LayoutDefinition } from '@fmweb/shared';
+import { isProxyProfile } from '../types/fm';
 import type { ConnectionProfile } from '../types/fm';
 import type { FMClient } from './fmClient';
 
@@ -27,7 +28,10 @@ export class FmWebRegistrationService {
     this.target = { ...target, definition: structuredClone(target.definition), layout: structuredClone(target.layout), profile: structuredClone(target.profile) };
     if (!this.target.layout.fmLayoutName) throw new Error('A FileMaker layout is required for registration saves.');
     intakeLayout(this.target.definition, this.target.layout);
-    this.targetHash = createHash('sha256').update(stableRecordStringify({ profile: this.target.profile, definition: this.target.definition, layout: this.target.layout })).digest('hex');
+    if (this.target.definition.related?.length && isProxyProfile(this.target.profile)) throw new Error('Related rows need a direct Data API connection. Choose a direct connection before saving this form.');
+    // Version 8 adds only related groups. Keep prior durable receipts usable for unchanged forms.
+    const definition = this.target.definition.related?.length ? this.target.definition : { ...this.target.definition, schemaVersion: 7 };
+    this.targetHash = createHash('sha256').update(stableRecordStringify({ profile: this.target.profile, definition, layout: this.target.layout })).digest('hex');
   }
 
   async submit(input: unknown): Promise<Record<string, unknown>> {
@@ -39,7 +43,7 @@ export class FmWebRegistrationService {
     if (!checked.valid) return { status: 'invalid', errors: checked.errors };
     try { await this.target.assertAllowed(); } catch { return { status: 'rejected' }; }
     const id = payload.submissionId.toLowerCase();
-    const fingerprint = createHash('sha256').update(this.targetHash).update(stableRecordStringify(checked.fieldData)).digest('hex');
+    const fingerprint = createHash('sha256').update(this.targetHash).update(stableRecordStringify(checked.portalData ? { fieldData: checked.fieldData, portalData: checked.portalData } : checked.fieldData)).digest('hex');
     const root = await this.directory();
     const file = path.join(root, `${id}.json`);
     const previous = await this.readAttempt(file);
@@ -60,7 +64,13 @@ export class FmWebRegistrationService {
       try { await this.target.assertAllowed(); }
       catch { await this.finish(file, { fingerprint, status: 'rejected' });return { status: 'rejected' }; }
       // Once dispatched, every failure (including missing response or failed ledger completion) is uncertain.
-      const result = await this.target.createRecord(this.target.profile, this.target.layout.fmLayoutName!, this.withUsDates(checked.fieldData), { signal: AbortSignal.timeout(15000) }, { dateFormats: 0 });
+      const portalData = checked.portalData && Object.fromEntries((this.target.definition.related ?? []).flatMap((group) => {
+        const rows = checked.portalData![group.portal];
+        return rows ? [[group.portal, rows.map((row) => this.withUsDates(row, group.fields))]] : [];
+      }));
+      const result = await this.target.createRecord(this.target.profile, this.target.layout.fmLayoutName!,
+        this.withUsDates(checked.fieldData), { signal: AbortSignal.timeout(15000) },
+        { dateFormats: 0, ...(portalData ? { portalData } : {}) });
       if (!result.recordId || !/^\d{1,80}$/.test(result.recordId)) return { status: 'uncertain' };
       const receipt = `fm-${result.recordId}`;
       await this.finish(file, { fingerprint, status: 'accepted', receipt });
@@ -73,9 +83,9 @@ export class FmWebRegistrationService {
    * The form takes dates as YYYY-MM-DD. They are sent in FileMaker's US order with dateformats 0 stated,
    * which a direct connection and a proxy both honour, whatever the developer's own date setting is.
    */
-  private withUsDates(fieldData: Record<string, string | number>): Record<string, string | number> {
+  private withUsDates(fieldData: Record<string, string | number>, fields = this.target.definition.fields): Record<string, string | number> {
     const sent = Object.assign(Object.create(null) as Record<string, string | number>, fieldData);
-    for (const field of this.target.definition.fields) {
+    for (const field of fields) {
       const value = sent[field.fmFieldName];
       const iso = field.kind === 'date' && typeof value === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null;
       if (iso) sent[field.fmFieldName] = `${iso[2]}/${iso[3]}/${iso[1]}`;

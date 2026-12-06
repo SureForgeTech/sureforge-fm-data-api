@@ -410,3 +410,61 @@ describe('what the review found in the paged form', () => {
     expect(document.activeElement).toBe(host.querySelector('[aria-label="Your name"]'));
   });
 });
+
+describe('related row controls', () => {
+  function mountRelated(minRows = 0, maxRows = 2, paged = false) {
+    const example = eventRegistrationExample();
+    example.definition.related = [{ id: 'phones', portal: 'Phone Numbers', label: 'Phone Numbers', helpText: 'Add your numbers.', minRows, maxRows,
+      fields: [
+        { id: 'number', fmFieldName: 'Phone Numbers::Number', label: 'Number', kind: 'text', required: true, helpText: '', maxLength: 20 },
+        { id: 'type', fmFieldName: 'Phone Numbers::Type', label: 'Type', kind: 'select', options: ['Work', 'Home'], required: false, helpText: '', maxLength: 20 }
+      ] }];
+    if (paged) {
+      example.definition.pages = [{ id: 'parent', title: 'Contact', description: '' }, { id: 'rows', title: 'Numbers', description: '' }];
+      example.definition.fields = example.definition.fields.map((field) => ({ ...field, pageId: 'parent' }));
+      example.definition.related[0].pageId = 'rows';
+    }
+    act(() => root.render(React.createElement(IntakeForm, example)));
+  }
+  it('starts with one empty row, adds and removes keyboard-accessible inputs, and sends row values', async () => {
+    mountRelated();fill();
+    expect(host.querySelector('legend')?.textContent).toBe('Submission details');
+    expect(host.textContent).toContain('Add your numbers.');
+    expect(host.querySelector('[aria-label="Phone Numbers 1: Number"]')).not.toBeNull();
+    change('Phone Numbers 1: Number', '555-0100');
+    change('Phone Numbers 1: Type', 'Work');
+    click('Add another');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Phone Numbers 2: Number');
+    expect((Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Add another'))?.disabled).toBe(true);
+    change('Phone Numbers 2: Number', '555-0101');
+    const remove = host.querySelector<HTMLButtonElement>('[aria-label="Remove Phone Numbers 1"]')!;
+    act(() => remove.click());
+    expect(host.querySelector('[aria-label="Phone Numbers 2: Number"]')).toBeNull();
+    expect((host.querySelector('[aria-label="Phone Numbers 1: Number"]') as HTMLInputElement).value).toBe('555-0101');
+    await submit();
+    expect(JSON.parse(vi.mocked(fetch).mock.calls[0][1]!.body as string).values.phones).toEqual([{ number: '555-0101' }]);
+  });
+  it('starts with the minimum rows, prevents removing them, and puts errors on the right row input', async () => {
+    mountRelated(2, 3);fill();
+    const removes = host.querySelectorAll<HTMLButtonElement>('[aria-label^="Remove Phone Numbers"]');
+    expect(removes).toHaveLength(2);expect([...removes].every((button) => button.disabled)).toBe(true);
+    change('Phone Numbers 2: Type', 'Home');
+    await submit();
+    expect(fetch).not.toHaveBeenCalled();
+    const input = host.querySelector('[aria-label="Phone Numbers 2: Number"]')!;
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(input.getAttribute('aria-errormessage')!)?.textContent).toBe('This field is required.');
+    const error = [...host.querySelectorAll<HTMLButtonElement>('[role="alert"] button')].find((button) => button.textContent?.startsWith('Phone Numbers 2: Number:'))!;
+    act(() => error.click());expect(document.activeElement).toBe(input);
+  });
+  it('renders related groups on their page and validates rows before submission', async () => {
+    mountRelated(1, 2, true);fill();
+    expect(host.querySelector('[aria-label="Phone Numbers 1: Number"]')).toBeNull();
+    await submit();
+    expect(host.textContent).toContain('Page 2 of 2');
+    expect(host.querySelector('[aria-label="Phone Numbers 1: Number"]')).not.toBeNull();
+    await submit();expect(fetch).not.toHaveBeenCalled();
+    expect(host.textContent).toContain('Enter between 1 and 2 rows.');
+    change('Phone Numbers 1: Number', '555-0100');await submit();expect(fetch).toHaveBeenCalledOnce();
+  });
+});

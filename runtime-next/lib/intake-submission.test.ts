@@ -110,3 +110,18 @@ describe('synthetic registration and submission outcomes', () => {
     expect(await service.submit(randomUUID(), values)).toEqual({ status: 'accepted', receipt: 'sample-next' });
   });
 });
+
+it('includes related rows in duplicate protection and keeps them in the synthetic adapter', async () => {
+  const definition = eventRegistrationExample().definition;
+  definition.related = [{ id: 'phones', portal: 'Phones', label: 'Phones', helpText: '', minRows: 0, maxRows: 5,
+    fields: [{ id: 'number', fmFieldName: 'Phones::Number', label: 'Number', kind: 'text', required: true, helpText: '', maxLength: 20 }] }];
+  const adapter = createSyntheticIntakeAdapter();
+  const createRecord = vi.spyOn(adapter, 'createRecord');
+  const service = new IntakeSubmissionService(definition, adapter);
+  const id = randomUUID();
+  const result = await service.submit(id, { ...values, phones: [{ number: '555-0100' }] });
+  expect(result.status).toBe('accepted');
+  expect(await service.submit(id, { ...values, phones: [{ number: '555-0101' }] })).toEqual({ status: 'conflict' });
+  expect(createRecord).toHaveBeenCalledOnce();
+  expect([...adapter.records.values()][0].portalData).toEqual({ Phones: [{ 'Phones::Number': '555-0100' }] });
+});

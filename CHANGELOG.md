@@ -24,6 +24,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
+- [FEATURE] Portal forms can collect related records: a contact's phone numbers, email addresses or addresses are saved into the FileMaker portal rows together with the contact, with each row checked on the server. Staff can see the rows.
 - [FEATURE] Open the Web Portal Guide from the extension, including from the new first walkthrough step and the Build a Portal picker. An ADK project gets a walkthrough step for connecting and adding guidance for coding agents.
 - [FEATURE] Start a FileMaker connection from a hosted ADK project, add web portal guidance to AGENTS.md, and follow the new guide from planning through publishing.
 

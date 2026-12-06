@@ -11,8 +11,7 @@ let receive: (message: unknown) => void;
 let dom: InstanceType<NonNullable<typeof JSDOM>> | undefined;
 const context = { extensionUri: { fsPath: '/extension' }, subscriptions: [] } as unknown as vscode.ExtensionContext;
 const client = readFileSync(path.resolve(__dirname, '../../src/webviews/fmWebApp/ui/main.js'), 'utf8');
-function fixture(saved?: IntakeDefinition) {
-  const app = eventRegistrationExample();
+function fixture(saved?: IntakeDefinition, app = eventRegistrationExample()) {
   const save = vi.fn<(definition: IntakeDefinition) => Promise<void>>().mockResolvedValue(undefined);
   const run = vi.fn<(action: string) => Promise<void>>().mockResolvedValue(undefined);
   const assertAvailable = vi.fn();
@@ -398,4 +397,23 @@ describe('the approved script in the form editor', () => {
     await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
     expect((save.mock.calls[1]![0] as unknown as Record<string, unknown>).postSubmitScript).toBeUndefined();
   });
+});
+
+it('lets the developer include a portal and choose its mapped fields in the editor', async () => {
+  const { registrationAppFromFields } = await import('../../src/services/fmWebAppModel');
+  const app = registrationAppFromFields('Contact Details', [{ name: 'Name' }], { portals: [{ name: 'Phone Numbers', fields: [
+    { name: 'Phone Numbers::Number', type: 'text' }, { name: 'Phone Numbers::Type', options: ['Work', 'Home'], displayType: 'popupList' }
+  ] }] });
+  const { webview, save } = fixture(undefined, app);
+  const { document } = browser(webview.html);
+  expect(webview.html).toContain('Phone Numbers::Number');
+  (document.querySelector('.include-related') as DomElement).click();
+  (document.querySelector('.related-label') as DomElement).value = 'Your phone numbers';
+  (document.querySelector('.related-min') as DomElement).value = '1';
+  (document.querySelector('.related-max') as DomElement).value = '3';
+  (document.querySelectorAll('.related-field')[1] as DomElement).checked = false;
+  (document.querySelector('#save') as DomElement).click();
+  await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+  expect(save.mock.calls[0]![0].related?.[0]).toMatchObject({ portal: 'Phone Numbers', label: 'Your phone numbers', minRows: 1, maxRows: 3, fields: [{ fmFieldName: 'Phone Numbers::Number' }] });
+  expect(save.mock.calls[0]![0].related?.[0]!.fields).toHaveLength(1);
 });

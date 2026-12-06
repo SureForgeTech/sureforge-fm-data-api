@@ -651,7 +651,8 @@ export function createEngine(options = {}) {
     if (e === undefined) {
       if (method !== 'GET') throw err(-1, 'Method not allowed', 405);
       const defs = fieldDefs(db, layout);
-      const used = [...new Set(defs.map((x) => x.valueList).filter(Boolean))];
+      const portalDefs = (layout.portals ?? []).flatMap((portal) => db.tables[portal.table].fields.filter((field) => portal.fields.includes(field.name)));
+      const used = [...new Set([...defs, ...portalDefs].map((x) => x.valueList).filter(Boolean))];
       return json(
         okBody({
           fieldMetaData: defs.map(layoutMeta),

@@ -438,3 +438,26 @@ describe('the staff review endpoint', () => {
     expect(response.status).toBe(503);
   });
 });
+
+it('provides related group labels at sign-in and binds deployed staff get to the saved mappings', async () => {
+  const app = eventRegistrationExample();
+  app.definition.related = [{ id: 'phones', portal: 'Phones', label: 'Phone Numbers', helpText: '', minRows: 1, maxRows: 5,
+    fields: [{ id: 'number', fmFieldName: 'Phones::Number', label: 'Number', kind: 'text', required: true, helpText: '', maxLength: 20 }] }];
+  vi.spyOn(previewIntakes, 'load').mockResolvedValue(app);
+  const signedIn = await POST(request({ action: 'signIn', password: secret }), context());
+  expect(signedIn.status).toBe(200);
+  expect((await signedIn.json()).related).toEqual([{ id: 'phones', label: 'Phone Numbers', fields: [{ id: 'number', label: 'Number' }] }]);
+  vi.unstubAllEnvs();
+  vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+  vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+  vi.mocked(deployStaffGet).mockResolvedValue({ status: 'ok', record: { recordId: '1', values: {}, related: { phones: [{ recordId: '168', values: { number: '555-0100' } }] } } });
+  const cookie = { cookie: staffCookie() };
+  const response = await POST(request({ action: 'get', recordId: '1' }, cookie), context());
+  expect(response.status).toBe(200);
+  expect((await response.json()).record.related.phones[0]).toEqual({ recordId: '168', values: { number: '555-0100' } });
+  expect(deployStaffGet).toHaveBeenLastCalledWith(expect.anything(), app.layout.fmLayoutName, app.definition.fields, '1', undefined, app.definition);
+  const edit = { action: 'edit', recordId: '1', modId: '2', values: { name: 'Ada', email: 'a@b.test', session: 'Morning' } };
+  vi.mocked(deployStaffEdit).mockResolvedValue({ status: 'ok' });
+  expect((await POST(request(edit, cookie), context())).status).toBe(200);
+  expect((await POST(request({ ...edit, values: { ...edit.values, phones: [] } }, cookie), context())).status).toBe(422);
+});

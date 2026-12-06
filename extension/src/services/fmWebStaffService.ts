@@ -1,4 +1,4 @@
-import { intakeLayout, staffEditDefinition, validateIntakeSubmission, type IntakeDefinition, type LayoutDefinition } from '@fmweb/shared';
+import { intakeRelatedRecords, intakeLayout, staffEditDefinition, validateIntakeSubmission, type IntakeDefinition, type LayoutDefinition } from '@fmweb/shared';
 import type { ConnectionProfile } from '../types/fm';
 import type { FMClient } from './fmClient';
 
@@ -122,7 +122,7 @@ export class FmWebStaffService {
     try {
       const record = await this.target.getRecord(this.target.profile, this.target.layout.fmLayoutName!, recordId);
       const shaped = this.shape(record);
-      return shaped ? { status: 'ok', record: shaped } : { status: 'invalid', errors: [{ message: 'The record has no readable fields.' }] };
+      return shaped ? { status: 'ok', record: { ...shaped, ...(this.target.definition.related?.length ? { related: intakeRelatedRecords(this.target.definition, record.portalData) } : {}) } } : { status: 'invalid', errors: [{ message: 'The record has no readable fields.' }] };
     } catch {
       return { status: 'uncertain' };
     }

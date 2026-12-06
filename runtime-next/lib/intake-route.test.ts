@@ -782,3 +782,23 @@ describe('private real FileMaker intake endpoint', () => {
     const response = await POST(request(),context());expect(response.status).toBe(409);expect(await response.json()).toEqual({status:'uncertain'});expect(fetchFn).toHaveBeenCalledOnce();
   });
 });
+
+it('validates related choices and forwards rows on the deployed public submission', async () => {
+  const app = eventRegistrationExample();app.definition.id = 'related-records-test';
+  app.definition.related = [{ id: 'phones', portal: 'Phones', label: 'Phone Numbers', helpText: '', minRows: 0, maxRows: 5,
+    fields: [{ id: 'type', fmFieldName: 'Phones::Type', label: 'Type', kind: 'select', options: ['Work', 'Home'], required: false, helpText: '', maxLength: 20 }] }];
+  vi.spyOn(previewIntakes, 'load').mockResolvedValue(app);
+  vi.unstubAllEnvs();
+  vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+  vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+  const createRecord = vi.fn(async () => ({ status: 'accepted' as const, receipt: 'fm-42' }));
+  vi.mocked(createDeployIntakeAdapter).mockReturnValue({ createRecord });
+  const body = { submissionId: randomUUID(), values: { ...values, phones: [{ type: 'NotAType' }] } };
+  const refused = await POST(request(body), context(app.definition.id));
+  expect(refused.status).toBe(422);
+  expect((await refused.json()).errors).toEqual([expect.objectContaining({ fieldId: 'phones.0.type', code: 'value' })]);
+  expect(createRecord).not.toHaveBeenCalled();
+  body.values.phones[0].type = 'Work';
+  expect((await POST(request(body), context(app.definition.id))).status).toBe(201);
+  expect(createRecord).toHaveBeenCalledExactlyOnceWith(expect.anything(), { Phones: [{ 'Phones::Type': 'Work' }] });
+});

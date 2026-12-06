@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { eventRegistrationExample, intakeLayout } from '@fmweb/shared';
-import { designerLayoutMetadata } from '../../src/fmweb/fieldMetadata';
-import { containerAppFields, editableAppFields, registrationAppFromFields, writableAppFields } from '../../src/services/fmWebAppModel';
+import { designerLayoutMetadata, designerPortalMetadata } from '../../src/fmweb/fieldMetadata';
+import { containerAppFields, editableAppFields, editableRelatedGroups, registrationAppFromFields, writableAppFields } from '../../src/services/fmWebAppModel';
 
 describe('FM Web app field selection', () => {
   it('keeps exact FileMaker names and builds editable typed fields', () => {
@@ -99,4 +99,84 @@ describe('FM Web app field selection', () => {
     expect(fields).toHaveLength(4);expect(fields[0]?.id).toBe('name');
     expect(fields.map((field) => field.fmFieldName)).toContain('Email Address');
   });
+});
+
+it('builds related group choices from portal metadata, preserving mappings and value lists', async () => {
+  const { designerPortalMetadata } = await import('../../src/fmweb/fieldMetadata');
+  const { editableRelatedGroups } = await import('../../src/services/fmWebAppModel');
+  const portals = designerPortalMetadata({ portalMetaData: { 'Phone Numbers': [
+    { name: 'Phone Numbers::Number', type: 'normal', result: 'text' },
+    { name: 'Phone Numbers::Type', type: 'normal', result: 'text', displayType: 'popupMenu', valueList: 'Phone Type' },
+    { name: 'Phone Numbers::Global', type: 'normal', result: 'text', global: true },
+    { name: 'Phone Numbers::Calculated', type: 'calculation', result: 'text' },
+    { name: 'Phone Numbers::Photo', type: 'normal', result: 'container' }
+  ] }, valueLists: [{ name: 'Phone Type', values: [{ value: 'Work' }, { value: '-' }, { value: 'Home' }] }] });
+  const app = registrationAppFromFields(' Contact Details ', [{ name: ' Name ', type: 'text' }], { portals });
+  expect(app.definition.related).toBeUndefined();
+  expect(editableAppFields(app.definition, app.layout)).toHaveLength(1);
+  const groups = editableRelatedGroups(app.definition, app.layout);
+  expect(groups).toHaveLength(1);
+  expect(groups[0]!.portal).toBe('Phone Numbers');
+  expect(groups[0]!.fields.map((field) => field.fmFieldName)).toEqual(['Phone Numbers::Number', 'Phone Numbers::Type']);
+  expect(groups[0]!.fields[1]).toMatchObject({ kind: 'select', label: 'Type', options: ['Work', 'Home'] });
+});
+
+it('keeps a named portal object separate from its table occurrence', async () => {
+  const { editableRelatedGroups } = await import('../../src/services/fmWebAppModel');
+  const { intakeDefinitionSchema } = await import('@fmweb/shared');
+  const app = registrationAppFromFields('Contact Details', [{ name: 'Name' }], { portals: [{ name: 'Phone entry portal ', fields: [{ name: 'Phone Numbers::Number' }] }] });
+  const related = editableRelatedGroups(app.definition, app.layout);
+  expect(related[0]).toMatchObject({ portal: 'Phone entry portal ', tableOccurrence: 'Phone Numbers', fields: [{ fmFieldName: 'Phone Numbers::Number' }] });
+  expect(intakeDefinitionSchema.parse({ ...app.definition, related }).related?.[0]?.portal).toBe('Phone entry portal ');
+});
+
+it('does not offer explicitly global portal fields even if their kind hint says normal', () => {
+  expect(writableAppFields([{ name: 'Phones::Global', global: true, kind: 'normal' }])).toEqual([]);
+});
+
+it('keeps the Contact Details portal field kinds through layout objects', () => {
+  const text = (name: string) => ({ name, type: 'normal', result: 'text', displayType: 'editText', maxCharacters: 0 });
+  const choice = (name: string, valueList: string) => ({ ...text(name), displayType: 'popupMenu', valueList });
+  const metadata = { portalMetaData: {
+    Addresses: [
+      text('Addresses::Country'), { ...text('Addresses::Postal Code'), result: 'number' },
+      text('Addresses::State'), text('Addresses::City'), text('Addresses::Address Line 2'),
+      text('Addresses::Address Line 1'), choice('Addresses::Type', 'Address Type')
+    ],
+    'Email Addresses': [text('Email Addresses::Address'), choice('Email Addresses::Type', 'Email Type')],
+    'Phone Numbers': [text('Phone Numbers::Number'), choice('Phone Numbers::Type', 'Phone Type')]
+  }, valueLists: ['Address Type', 'Email Type', 'Phone Type'].map((name) => ({ name, values: [{ value: 'Work' }, { value: 'Home' }] })) };
+  const topLevel = designerLayoutMetadata('Contact Details', { fieldMetaData: [
+    text('Country'), { ...text('Postal Code'), result: 'number' }, text('State'), text('City'),
+    text('Address Line 2'), text('Address Line 1'), text('Email Address'), text('Number')
+  ] }).fields;
+  const app = registrationAppFromFields('Contact Details', topLevel, { portals: designerPortalMetadata(metadata) });
+  const expected = [
+    ['Country', 'text'], ['Postal Code', 'number'], ['State', 'text'], ['City', 'text'],
+    ['Address Line 2', 'text'], ['Address Line 1', 'text'], ['Email Address', 'email'], ['Number', 'text']
+  ];
+  expect(app.definition.fields.map((field) => [field.fmFieldName, field.kind])).toEqual(expected);
+  const groups = editableRelatedGroups(app.definition, app.layout);
+  expect(groups.flatMap((group) => group.fields.map((field) => [field.fmFieldName, field.kind]))).toEqual([
+    ['Addresses::Country', 'text'], ['Addresses::Postal Code', 'number'], ['Addresses::State', 'text'],
+    ['Addresses::City', 'text'], ['Addresses::Address Line 2', 'text'], ['Addresses::Address Line 1', 'text'],
+    ['Addresses::Type', 'select'], ['Email Addresses::Address', 'email'], ['Email Addresses::Type', 'select'],
+    ['Phone Numbers::Number', 'text'], ['Phone Numbers::Type', 'select']
+  ]);
+  for (const group of groups) expect(group.fields.find((field) => field.label === 'Type')?.options).toEqual(['Work', 'Home']);
+  app.definition.fields = [];
+  expect(editableAppFields(app.definition, app.layout).map((field) => [field.fmFieldName, field.kind])).toEqual(expected);
+});
+
+it('uses the field name for address, long-text and count hints while preserving exact mappings', () => {
+  const names = ['City', 'Address Line 1', 'Notes', 'Delivery Address', 'Order Details Count', 'IP Address', ' Count '];
+  const fields = (prefix: string) => names.map((name) => ({ name: `${prefix}${name}`, type: 'text', displayType: 'editText', maxLength: 0 }));
+  const topLevel = registrationAppFromFields('Contact Details', fields(''));
+  expect(topLevel.definition.fields.map((field) => field.kind)).toEqual(['text', 'text', 'textarea', 'textarea', 'text', 'text', 'text']);
+  for (const table of ['Addresses', 'Notes']) {
+    const app = registrationAppFromFields('Contact Details', [{ name: 'Name' }], { portals: [{ name: table, fields: fields(`${table}::`) }] });
+    const related = editableRelatedGroups(app.definition, app.layout)[0]!.fields;
+    expect(related.map((field) => field.kind)).toEqual(topLevel.definition.fields.map((field) => field.kind));
+    expect(related.map((field) => field.fmFieldName)).toEqual(names.map((name) => `${table}::${name}`));
+  }
 });

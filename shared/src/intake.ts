@@ -3,13 +3,13 @@ import { FIELD_LAYOUT } from './field-standards';
 import { migrateLayoutDefinition, layoutDefinitionSchema, type LayoutDefinition } from './layout-schema';
 import { layoutFieldKind, numericText, runtimeFieldKind } from './record-edit';
 
-export const INTAKE_SCHEMA_VERSION = 7;
+export const INTAKE_SCHEMA_VERSION = 8;
 /**
  * Versions 1 and 2 carried no pages: a form from either opens unchanged as one page. Version 1
  * also carried no visibility rules, so a rule that arrives on one is dropped, and the version
  * continues to pin the shape it names.
  */
-function migrateIntake(input: unknown): unknown {
+function migrateLegacyIntake(input: unknown): unknown {
   const withoutPages = (document: Record<string, unknown>): Record<string, unknown> => {
     const fields = Array.isArray(document.fields)
       ? (document.fields as Array<Record<string, unknown>>).map((field) => {
@@ -90,9 +90,21 @@ function migrateIntake(input: unknown): unknown {
   }
   return input;
 }
+/** Older contracts cannot carry related groups. Existing fields and pages migrate unchanged. */
+function migrateIntake(input: unknown): unknown {
+  if (input && typeof input === 'object' && !Array.isArray(input)) {
+    const document = input as Record<string, unknown>;
+    if (typeof document.schemaVersion === 'number' && document.schemaVersion >= 1 && document.schemaVersion <= 7) {
+      const plain = { ...document };
+      delete plain.related;
+      return document.schemaVersion === 7 ? { ...plain, schemaVersion: INTAKE_SCHEMA_VERSION } : migrateLegacyIntake(plain);
+    }
+  }
+  return input;
+}
 const inputId = z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/);
 const email = z.email();
-const intakeFieldSchema = z.strictObject({
+const intakeFieldBase = z.strictObject({
   id: inputId,
   fmFieldName: z.string().min(1).max(1024),
   label: z.string().min(1).max(200),
@@ -114,7 +126,8 @@ const intakeFieldSchema = z.strictObject({
   /** A file field's bounds, set by the developer and enforced on the server. */
   maxBytes: z.number().int().min(1).max(10 * 1024 * 1024).optional(),
   accept: z.array(z.string().min(1).max(32)).max(20).optional()
-}).superRefine((field, context) => {
+});
+const intakeFieldSchema = intakeFieldBase.superRefine((field, context) => {
   if (field.kind === 'select' && !field.options) {
     context.addIssue({ code: 'custom', path: ['options'], message: 'A selection needs allowed options.' });
   }
@@ -127,6 +140,39 @@ const intakeFieldSchema = z.strictObject({
   if (field.kind !== 'file' && (field.maxBytes !== undefined || field.accept !== undefined)) {
     context.addIssue({ code: 'custom', path: ['maxBytes'], message: 'Only a file field carries size and type bounds.' });
   }
+});
+
+const relatedFieldSchema = intakeFieldBase.omit({ showWhen: true, pageId: true, maxBytes: true, accept: true }).extend({
+  kind: z.enum(['text', 'email', 'number', 'date', 'textarea', 'select'])
+}).superRefine((field, context) => {
+  if (field.kind === 'select' && !field.options) context.addIssue({ code: 'custom', path: ['options'], message: 'A selection needs allowed options.' });
+  if (field.options && (field.kind !== 'select' || new Set(field.options).size !== field.options.length)) {
+    context.addIssue({ code: 'custom', path: ['options'], message: 'Only selections have options, and each option must be unique.' });
+  }
+});
+const relatedGroupSchema = z.strictObject({
+  id: inputId,
+  portal: z.string().min(1).max(1024),
+  /** Named portal objects may differ from their related table occurrence. Keep both exact names. */
+  tableOccurrence: z.string().min(1).max(1024).optional(),
+  label: z.string().min(1).max(200),
+  helpText: z.string().max(1000).default(''),
+  minRows: z.number().int().min(0).max(10).default(0),
+  maxRows: z.number().int().min(1).max(20).default(5),
+  pageId: inputId.optional(),
+  fields: z.array(relatedFieldSchema).min(1).max(10)
+}).superRefine((group, context) => {
+  if (group.maxRows < group.minRows) context.addIssue({ code: 'custom', path: ['maxRows'], message: 'The maximum must allow the minimum number of rows.' });
+  const ids = new Set<string>();
+  const names = new Set<string>();
+  group.fields.forEach((field, index) => {
+    const prefix = `${group.tableOccurrence ?? group.portal}::`;
+    if (!field.fmFieldName.startsWith(prefix) || field.fmFieldName.length === prefix.length) {
+      context.addIssue({ code: 'custom', path: ['fields', index, 'fmFieldName'], message: 'A related field must belong to this portal.' });
+    }
+    if (ids.has(field.id) || names.has(field.fmFieldName)) context.addIssue({ code: 'custom', path: ['fields', index], message: 'Map each related input and field once.' });
+    ids.add(field.id); names.add(field.fmFieldName);
+  });
 });
 
 /**
@@ -168,6 +214,7 @@ export const intakeDefinitionSchema = z.preprocess(migrateIntake, z.strictObject
     accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).default('#215EA6')
   }).optional(),
   fields: z.array(intakeFieldSchema).min(1).max(100),
+  related: z.array(relatedGroupSchema).max(5).optional(),
   /**
    * The form's pages in display order; a field belongs to one of them and keeps its place in
    * `fields`, which stays the order of the answers. Omitted, the form is one page.
@@ -208,6 +255,15 @@ export const intakeDefinitionSchema = z.preprocess(migrateIntake, z.strictObject
     ids.add(field.id);
     names.add(field.fmFieldName);
   });
+  const portals = new Set<string>();
+  (definition.related ?? []).forEach((group, index) => {
+    if (ids.has(group.id) || portals.has(group.portal)) context.addIssue({ code: 'custom', path: ['related', index], message: 'Each input and portal must be mapped once.' });
+    ids.add(group.id); portals.add(group.portal);
+    group.fields.forEach((field, fieldIndex) => {
+      if (names.has(field.fmFieldName)) context.addIssue({ code: 'custom', path: ['related', index, 'fields', fieldIndex], message: 'Each FileMaker field must be mapped once.' });
+      names.add(field.fmFieldName);
+    });
+  });
   const pageIds = new Set<string>();
   (definition.pages ?? []).forEach((page, index) => {
     if (pageIds.has(page.id)) {
@@ -224,8 +280,13 @@ export const intakeDefinitionSchema = z.preprocess(migrateIntake, z.strictObject
       context.addIssue({ code: 'custom', path: ['fields', index, 'pageId'], message: 'A field must belong to a page this form defines.' });
     }
   });
+  (definition.related ?? []).forEach((group, index) => {
+    if (definition.pages ? !group.pageId || !pageIds.has(group.pageId) : group.pageId !== undefined) {
+      context.addIssue({ code: 'custom', path: ['related', index, 'pageId'], message: 'A related group must follow the form’s page rules.' });
+    }
+  });
   (definition.pages ?? []).forEach((page, index) => {
-    if (!definition.fields.some((field) => field.pageId === page.id)) {
+    if (!(definition.related ?? []).some((group) => group.pageId === page.id) && !definition.fields.some((field) => field.pageId === page.id)) {
       context.addIssue({ code: 'custom', path: ['pages', index], message: 'Every page needs at least one field.' });
     }
   });
@@ -274,13 +335,16 @@ export const intakeDefinitionSchema = z.preprocess(migrateIntake, z.strictObject
 
 export type IntakeDefinition = z.infer<typeof intakeDefinitionSchema>;
 export type IntakeField = IntakeDefinition['fields'][number];
+export type IntakeRelatedGroup = NonNullable<IntakeDefinition['related']>[number];
+export type IntakePortalData = Record<string, Array<Record<string, string | number>>>;
+export type IntakeRelatedRecords = Record<string, Array<{ recordId: string; values: Record<string, string> }>>;
 export interface IntakeValidationError {
   fieldId?: string;
   code: 'shape' | 'unknown' | 'required' | 'type' | 'length' | 'value';
   message: string;
 }
 export type IntakeValidationResult =
-  | { valid: true; fieldData: Record<string, string | number> }
+  | { valid: true; fieldData: Record<string, string | number>; portalData?: IntakePortalData }
   | { valid: false; errors: IntakeValidationError[] };
 
 export interface IntakePage {
@@ -349,7 +413,7 @@ export function migrateIntakeSource(definition: IntakeDefinition, input: unknown
  * its file, so a required file field is not required again; every other rule is the form's own.
  */
 export function staffEditDefinition(definition: IntakeDefinition): IntakeDefinition {
-  return { ...definition, fields: definition.fields.map((field) => field.kind === 'file' && field.required ? { ...field, required: false } : field) };
+  return { ...definition, related: undefined, pages: undefined, fields: definition.fields.map((field) => ({ ...field, pageId: undefined, ...(field.kind === 'file' ? { required: false } : {}) })) };
 }
 
 /** The same pure validation runs before browser submission and again at the trusted server adapter. */
@@ -360,15 +424,17 @@ export function validateIntakeSubmission(definition: IntakeDefinition, input: un
     return { valid: false, errors: [{ code: 'shape', message: 'Submit an object containing the form inputs.' }] };
   }
   const descriptors = Object.getOwnPropertyDescriptors(input);
-  const allowed = new Set(form.fields.map((field) => field.id));
+  const allowed = new Set([...form.fields.map((field) => field.id), ...(form.related ?? []).map((group) => group.id)]);
   const errors: IntakeValidationError[] = [];
   if (Object.keys(descriptors).some((key) => !allowed.has(key))) {
     errors.push({ code: 'unknown', message: 'The submission contains an input this form does not accept.' });
   }
   const hidden = hiddenFieldIds(form, input as Record<string, unknown>);
-  const checked = checkFields(form, descriptors, form.fields, hidden);
+  const checked = checkFields(descriptors, form.fields, hidden);
   errors.push(...checked.errors);
-  return errors.length ? { valid: false, errors } : { valid: true, fieldData: checked.fieldData };
+  const related = checkRelated(form.related ?? [], descriptors);
+  errors.push(...related.errors);
+  return errors.length ? { valid: false, errors } : { valid: true, fieldData: checked.fieldData, ...related.data };
 }
 
 /**
@@ -389,12 +455,67 @@ export function validateIntakePage(definition: IntakeDefinition, input: unknown,
   // Every answer counts when the rules decide what is hidden; only what the page actually shows
   // is checked. A hidden field's leftover value must not hold the page - the submission leaves it
   // out too.
-  const checked = checkFields(form, descriptors, page.fields.filter((field) => !hidden.has(field.id)), hidden);
-  return checked.errors.length ? { valid: false, errors: checked.errors } : { valid: true, fieldData: checked.fieldData };
+  const checked = checkFields(descriptors, page.fields.filter((field) => !hidden.has(field.id)), hidden);
+  const related = checkRelated((form.related ?? []).filter((group) => !form.pages || group.pageId === pageId), descriptors);
+  const errors = [...checked.errors, ...related.errors];
+  return errors.length ? { valid: false, errors } : { valid: true, fieldData: checked.fieldData, ...related.data };
+}
+
+function plainRow(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+    && [Object.prototype, null].includes(Object.getPrototypeOf(value)) && !Object.getOwnPropertySymbols(value).length;
+}
+
+function checkRelated(groups: IntakeRelatedGroup[], descriptors: PropertyDescriptorMap): { errors: IntakeValidationError[]; data: { portalData?: IntakePortalData } } {
+  const errors: IntakeValidationError[] = [];
+  const portalData: IntakePortalData = Object.create(null) as IntakePortalData;
+  for (const group of groups) {
+    const descriptor = Object.getOwnPropertyDescriptor(descriptors, group.id)?.value as PropertyDescriptor | undefined;
+    const rows: unknown = descriptor ? ('value' in descriptor ? descriptor.value : null) : [];
+    if (!Array.isArray(rows)) {
+      errors.push({ fieldId: group.id, code: 'shape', message: 'Submit related rows as an array.' }); continue;
+    }
+    let count = 0;
+    const kept: Array<Record<string, string | number>> = [];
+    for (let index = 0; index < rows.length; index++) {
+      const entry = Object.getOwnPropertyDescriptor(rows, String(index));
+      const row: unknown = entry && 'value' in entry ? entry.value : undefined;
+      if (!plainRow(row)) { errors.push({ fieldId: `${group.id}.${index}`, code: 'shape', message: 'Submit a row containing field values.' }); continue; }
+      const entries = Object.getOwnPropertyDescriptors(row);
+      const allowed = new Set(group.fields.map((field) => field.id));
+      for (const key of Object.keys(entries)) if (!allowed.has(key)) {
+        errors.push({ fieldId: `${group.id}.${index}.${key}`, code: 'unknown', message: 'This row contains an input the form does not accept.' });
+      }
+      // Only plain empty text counts as blank. Invalid values and accessors still need validation.
+      if (Object.values(entries).every((entry) => 'value' in entry && typeof entry.value === 'string' && entry.value.trim() === '')) continue;
+      count++;
+      const checked = checkFields(entries, group.fields, new Set());
+      errors.push(...checked.errors.map((error) => ({ ...error, fieldId: `${group.id}.${index}.${error.fieldId}` })));
+      kept.push(checked.fieldData);
+    }
+    if (count < group.minRows || count > group.maxRows) errors.push({ fieldId: group.id, code: 'length', message: `Enter between ${group.minRows} and ${group.maxRows} rows.` });
+    if (kept.length) portalData[group.portal] = kept;
+  }
+  return { errors, data: Object.keys(portalData).length ? { portalData } : {} };
+}
+
+/** Staff see only fields the form maps, with each related row's FileMaker id. */
+export function intakeRelatedRecords(definition: IntakeDefinition, portalData: Record<string, unknown> = {}): IntakeRelatedRecords {
+  const related: IntakeRelatedRecords = Object.create(null) as IntakeRelatedRecords;
+  for (const group of definition.related ?? []) {
+    const rows = Object.getOwnPropertyDescriptor(portalData, group.portal)?.value as unknown;
+    related[group.id] = !Array.isArray(rows) ? [] : rows.filter((row: unknown) => plainRow(row) && typeof row.recordId === 'string' && /^\d{1,80}$/.test(row.recordId)).map((row: Record<string, unknown>) => ({
+      recordId: row.recordId as string,
+      values: Object.fromEntries(group.fields.flatMap((field) => {
+        const value = Object.getOwnPropertyDescriptor(row, field.fmFieldName)?.value as unknown;
+        return typeof value === 'string' ? [[field.id, value.slice(0, 10000)]] : typeof value === 'number' && Number.isFinite(value) ? [[field.id, String(value)]] : [];
+      }))
+    }));
+  }
+  return related;
 }
 
 function checkFields(
-  form: IntakeDefinition,
   descriptors: PropertyDescriptorMap,
   fields: IntakeField[],
   hidden: Set<string>
@@ -495,3 +616,17 @@ export function intakePageLayout(definition: IntakeDefinition, layout: LayoutDef
     canvas: { ...full.canvas, height: y + FIELD_LAYOUT.pageMargin } };
 }
 
+
+/** Related row inputs use the same renderer, controls and spacing as the parent form. */
+export function intakeRelatedRowLayout(definition: IntakeDefinition, layout: LayoutDefinition, group: IntakeRelatedGroup, groupIndex: number, rowIndex: number): LayoutDefinition {
+  const source: LayoutDefinition = { ...layout, objects: group.fields.map((field, index) => ({
+    type: 'field' as const, id: `00000000-0000-4000-8000-${String(groupIndex * 10000 + rowIndex * 100 + index).padStart(12, '0')}`,
+    name: field.label, fmFieldName: field.fmFieldName, x: 24, y: 24, width: 560, height: 34, zIndex: index,
+    anchors: { top: true, left: true, right: false, bottom: false }, kind: 'normal' as const,
+    label: field.label, labelPosition: 'top' as const, required: field.required, multiline: field.kind === 'textarea',
+    format: field.kind === 'number' ? 'number' as const : field.kind === 'date' ? 'date' as const : 'text' as const,
+    displayType: field.kind === 'select' ? 'dropdown' as const : 'editBox' as const, options: field.options
+  })) };
+  const row = intakeLayout({ ...definition, fields: group.fields, related: undefined, pages: undefined, views: undefined, confirmation: undefined }, source);
+  return { ...row, objects: row.objects.map((object, index) => ({ ...object, accessibleLabel: `${group.label} ${rowIndex + 1}: ${group.fields[index].label}` })) };
+}

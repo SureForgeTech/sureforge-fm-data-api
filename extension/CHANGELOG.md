@@ -43,6 +43,7 @@
 - **Screen readers:** a field marked invalid in the wizard is cleared when the form is reused.
 ### Web portal setup
 
+- **Forms can collect related records.** Pick a portal from the FileMaker layout (for example Phone Numbers) and visitors can add one or more rows, which are saved into that portal with the new record in one step. You set how many rows are allowed and which are required. The portal checks every row itself, including value-list choices that FileMaker would accept without checking. Staff see the rows read-only. The publishing guide lists the extra privilege the account needs.
 - **Build a Portal's Create and Edit open the form editor**, not a raw file. Opening the saved file is still there for repairs.
 - **The web portal guide covers publishing for real:** turning on the Data API and fmrest, a least-privilege account checklist, the FileMaker Server certificate a published portal needs, which web hosts work and how to keep the portal running, what a portal does today, upkeep after renaming fields, and a troubleshooting section for a published portal. The generated DEPLOY.md lists record pages and who can open them.
 - Open the Web Portal Guide from Connections, the Getting Started walkthrough, the FileMaker home, the Command Palette, or Build a Portal. ADK projects also get a walkthrough step for connecting and adding guidance for coding agents.

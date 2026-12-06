@@ -98,6 +98,18 @@ describe('Build a Portal guided entry', () => {
     expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
   });
 
+  it('adds the related-table create privilege to publishing instructions only for related forms', async () => {
+    pick('publish');vi.mocked(vscode.commands.executeCommand).mockResolvedValue(exportedForms);
+    const definition = eventRegistrationExample().definition;
+    definition.related = [{ id: 'phones', portal: 'Phones', label: 'Phones', helpText: '', minRows: 0, maxRows: 5,
+      fields: [{ id: 'number', fmFieldName: 'Phones::Number', label: 'Number', kind: 'text', required: false, helpText: '', maxLength: 20 }] }];
+    load.mockResolvedValue({ definition });
+    vi.mocked(filesystem.readFile).mockResolvedValue(JSON.stringify(eventRegistrationExample().layout) as never);
+    await handler()();
+    const guide = vi.mocked(filesystem.writeFile).mock.calls.find(([file]) => String(file).endsWith('DEPLOY.md'))?.[1];
+    expect(String(guide)).toContain('The account also needs to create records in each related table.');
+  });
+
   it('prepares the publishing folder with the deployment guide and environment contract', async () => {
     pick('publish');vi.mocked(vscode.commands.executeCommand).mockResolvedValue(exportedForms);
     vi.mocked(load).mockResolvedValue({ definition: eventRegistrationExample().definition } as never);
@@ -120,6 +132,7 @@ describe('Build a Portal guided entry', () => {
     expect(existsSync(path.join(deployRoot, 'DEPLOY.md'))).toBe(true);
     expect(existsSync(path.join(deployRoot, '.env.example'))).toBe(true);
     expect(guide).toContain('Node.js host');
+    expect(guide).not.toContain('The account also needs to create records in each related table.');
     expect(guide).toContain('npx next build');
     expect(guide).toContain('npm install');
     // The proxy must forward the public Host, port included: $host strips the port and breaks

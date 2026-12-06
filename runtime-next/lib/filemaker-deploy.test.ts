@@ -394,3 +394,25 @@ describe('the deployment handoff', () => {
     expect(seen.filter(({ url }) => url.endsWith('/records'))).toHaveLength(1);
   });
 });
+
+it('sends the parent and related rows in one create request', async () => {
+  const seen: Array<{ url: string; body?: string }> = [];
+  const fetchFn = stubFetch(200, envelope({ recordId: '42' }), seen);
+  const portalData = { 'Phone Numbers': [{ 'Phone Numbers::Number': '555-0100', 'Phone Numbers::Type': 'Work' }] };
+  expect(await createDeployIntakeAdapter(config, ' Contact Details ', fetchFn).createRecord({ Name: 'Ada' }, portalData))
+    .toEqual({ status: 'accepted', receipt: 'fm-42' });
+  const writes = seen.filter((call) => call.url.includes('/records'));
+  expect(writes).toHaveLength(1);
+  expect(JSON.parse(writes[0].body!)).toEqual({ fieldData: { Name: 'Ada' }, portalData, dateformats: 2 });
+});
+
+it('returns only mapped related rows on staff get, including related record ids', async () => {
+  const definition = eventRegistrationExample().definition;
+  definition.related = [{ id: 'phones', portal: 'Phone Numbers', label: 'Phones', helpText: '', minRows: 0, maxRows: 5,
+    fields: [{ id: 'number', fmFieldName: 'Phone Numbers::Number', label: 'Number', kind: 'text', required: false, helpText: '', maxLength: 20 }] }];
+  const fetchFn = stubFetch(200, envelope({ data: [{ recordId: '42', modId: '2', fieldData: { ' Full Name ': 'Ada', SSN: 'private' },
+    portalData: { 'Phone Numbers': [{ recordId: '168', 'Phone Numbers::Number': '555-0100', 'Phone Numbers::Private': 'hidden' }, { 'Phone Numbers::Number': 'no-id' }], Other: [{ recordId: '1', Secret: 'hidden' }] } }] }));
+  const result = await deployStaffGet(config, 'Contact Details', fields, '42', fetchFn, definition);
+  expect(result).toMatchObject({ status: 'ok', record: { related: { phones: [{ recordId: '168', values: { number: '555-0100' } }] } } });
+  expect(JSON.stringify(result)).not.toMatch(/hidden|private|no-id/);
+});

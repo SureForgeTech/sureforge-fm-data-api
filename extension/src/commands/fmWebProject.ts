@@ -1,7 +1,7 @@
 import { intakeDefinitionSchema, intakeStarters, layoutDefinitionSchema, stableRecordStringify } from '@fmweb/shared';
 import { FmWebRegistrationService } from '../services/fmWebRegistrationService';
 import { FmWebStaffService } from '../services/fmWebStaffService';
-import { designerLayoutMetadata } from '../fmweb/fieldMetadata';
+import { designerLayoutMetadata, designerPortalMetadata } from '../fmweb/fieldMetadata';
 import { containerAppFields, writableAppFields } from '../services/fmWebAppModel';
 import { bridgeRouteRefusal } from '../utils/bridgePolicy';
 import { mkdir, readFile, realpath, writeFile } from 'fs/promises';
@@ -169,7 +169,7 @@ export function registerFmWebProjectCommands(
           const layout = source.valid
             ? layoutDefinitionSchema.parse(JSON.parse(await readFile(source.filePath, 'utf8')))
             : undefined;
-          await writeFile(path.join(destination, 'DEPLOY.md'), deployGuide(starter.id, generated, layout?.fmLayoutName), { flag: 'w' });
+          await writeFile(path.join(destination, 'DEPLOY.md'), deployGuide(starter.id, generated, layout?.fmLayoutName, Boolean(saved.definition.related?.length)), { flag: 'w' });
           await writeFile(path.join(destination, '.env.example'), deployEnvExample(), { flag: 'w' });
           const ready = Boolean(layout?.fmLayoutName);
           const sampleWording = /no filemaker record was created|invented|sample/i.test(
@@ -444,11 +444,16 @@ export function registerFmWebProjectCommands(
           const containers = new Set(containerAppFields(live).map((field) => field.name));
           if (definition.fields.some((field) => field.kind !== 'file' && !writable.has(field.fmFieldName))) throw new Error('The form contains fields that are missing, global or read-only on this connection. Choose FileMaker fields again.');
           if (definition.fields.some((field) => field.kind === 'file' && !containers.has(field.fmFieldName))) throw new Error('A file field must map to a stored, nonglobal container field on this connection. Choose FileMaker fields again.');
+          for (const group of definition.related ?? []) {
+            const portal = designerPortalMetadata(metadata).find((item) => item.name === group.portal);
+            const writableRelated = new Set(writableAppFields(portal?.fields ?? []).map((field) => field.name));
+            if (!portal || group.fields.some((field) => !writableRelated.has(field.fmFieldName))) throw new Error('A related field is missing, global or read-only. Choose FileMaker fields again.');
+          }
           const refusal = bridgeRouteRefusal('/submitRegistration', vscode.workspace.getConfiguration('filemaker'), roleGuard);
           if (refusal) throw new Error(refusal);
           registration = { definition, layout };
         }
-        const fieldNames = registration?.definition.fields.map((field) => displayText(field.fmFieldName, Infinity)).join(', ');
+        const fieldNames = registration && [...registration.definition.fields, ...(registration.definition.related ?? []).flatMap((group) => group.fields)].map((field) => displayText(field.fmFieldName, Infinity)).join(', ');
         if (fieldNames && fieldNames.length > 12000) throw new Error('Choose fewer fields so the FileMaker save approval can show every exact field name.');
         const connectionHost = registration && profile ? displayText(new URL(profile.authMode === 'proxy' ? profile.proxyEndpoint ?? profile.serverUrl : profile.serverUrl).host, Infinity) : '';
         const runLabel = real ? 'Enable FileMaker saves' : 'Run';
@@ -519,7 +524,7 @@ export function registerFmWebProjectCommands(
 }
 
 /** The deployment guide written into the generated app: one supported runtime, no secrets in files. */
-function deployGuide(formId: string, { formIds: publicFormIds, recordPages }: PublishingExport, fmLayoutName: string | undefined): string {
+function deployGuide(formId: string, { formIds: publicFormIds, recordPages }: PublishingExport, fmLayoutName: string | undefined, hasRelated = false): string {
   const publicForms = publicFormIds.map((id) => `  - \`/intake/${id}\``).join('\n');
   const recordPageLines = recordPages.map((page) =>
     `- Record pages at \`${page.path}\`: ${page.access === 'public' ? 'open to anyone with the link' : 'signed-in staff only'}\n`
@@ -592,7 +597,7 @@ Create a privilege set only for the portal.
   edit or the form uploads to a container after record creation. Deny Delete.
 - **Layouts**. Allow only the portal's layouts. The layout itself can be view only; set
   **Records via this layout** to modifiable so the portal can create records.
-- **Value lists**. Allow only those on the portal's layouts.
+${hasRelated ? '- **Related tables**. The account also needs to create records in each related table.\n' : ''}- **Value lists**. Allow only those on the portal's layouts.
 - **Scripts**. Allow only the post-submission script, if you use one.
 - **Extended privileges**. Enable only \`fmrest\` (Access via FileMaker Data API).
 

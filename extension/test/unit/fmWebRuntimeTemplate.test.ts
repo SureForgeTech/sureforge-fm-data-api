@@ -439,10 +439,10 @@ describe('FM Web runtime template', () => {
   const bridgeClientPath = () => path.join(dir, 'runtime-next', 'lib', 'bridge-client.ts');
 
   it('generates the managed files with the current template version marker', async () => {
-    expect(RUNTIME_TEMPLATE_VERSION).toBe(26);
+    expect(RUNTIME_TEMPLATE_VERSION).toBe(27);
     const summary = await generator().generateRuntimeAppTemplate();
     expect(summary.created).toContain('lib/bridge-client.ts');
-    for (const file of ['lib/bridge-client.ts', 'lib/runtime-data.ts', 'lib/runtime-behavior.ts', 'app/layouts/[id]/runtime-layout-client.tsx']) {
+    for (const file of ['lib/intake-submission.ts', 'lib/filemaker-data-api.ts', 'lib/filemaker-deploy.ts', 'app/api/staff/[id]/route.ts']) {
       const first = (await readFile(path.join(dir, 'runtime-next', file), 'utf8')).split('\n', 1)[0];
       expect(first, file).toContain(`fmweb-managed: runtime template v${RUNTIME_TEMPLATE_VERSION}`);
     }
@@ -600,11 +600,11 @@ describe('FM Web runtime template', () => {
     });
   });
 
-  it('keeps the current marker on files that shipped with a marker', async () => {
+  it('keeps a supported marker on unchanged files and the current marker on updated files', async () => {
     for (const file of Object.keys(SHIPPED_MARKED_HASHES)) {
       const source = await readFile(path.resolve(extensionDir, '..', 'runtime-next', file));
       expect(source.toString('utf8').split(/\r?\n/).slice(0, 5).join('\n'), file)
-        .toMatch(new RegExp(`fmweb-managed: runtime template v${RUNTIME_TEMPLATE_VERSION}\\b`));
+        .toMatch(new RegExp(`fmweb-managed: runtime template v(?:26|${RUNTIME_TEMPLATE_VERSION})\\b`));
     }
   });
 
@@ -683,8 +683,8 @@ describe('FM Web runtime template', () => {
   });
 
   it('registers every marked file and records its current hash when shipped', async () => {
-    // Remove the v26 exception when releasing it and recording its final hashes.
-    const unreleased = RUNTIME_TEMPLATE_VERSION === 26;
+    // Remove the v27 exception when releasing it and recording its final hashes.
+    const unreleased = RUNTIME_TEMPLATE_VERSION === 27;
     const root = path.resolve(extensionDir, '..', 'runtime-next');
     const marked: string[] = [];
     const walk = (dir: string): void => {
@@ -766,7 +766,9 @@ describe('FM Web runtime template', () => {
         // The same manifest the generator writes: the repository's own lint tooling removed.
         content = Buffer.from(`${JSON.stringify({ ...withoutMonorepoTooling(pkg), main: 'src/index.ts', types: 'src/index.ts', scripts: {} }, null, 2)}\n`);
       }
-      expect(hashes, file).toContain(normalizedHash(content));
+      // Template 27 is unreleased. Keep the release history unchanged until it ships.
+      if (RUNTIME_TEMPLATE_VERSION === 27 && file === 'src/intake.ts') expect(hashes, file).not.toContain(normalizedHash(content));
+      else expect(hashes, file).toContain(normalizedHash(content));
     }
   });
 

@@ -189,6 +189,7 @@ export function buildDataset(seed = DEFAULT_SEED) {
   const Q = newDb('Quality');
   Q.valueLists = {
     Status: S.STATUSES,
+    OrderStatus: ['Paid', '-', 'Open', 'Shipped'],
     Region: S.REGIONS,
     Category: ['Hardware', 'Software', 'Services', 'Other']
   };
@@ -227,7 +228,7 @@ export function buildDataset(seed = DEFAULT_SEED) {
     f('CustomerID'),
     f('OrderDate', 'date'),
     f('Total', 'number'),
-    f('Status'),
+    f('Status', 'text', { valueList: 'OrderStatus' }),
     f('Notes'),
     f('LineCount', 'number', { type: 'calculation' })
   ]);

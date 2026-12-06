@@ -1,5 +1,6 @@
-// fmweb-managed: runtime template v26. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v27. Preview session security; keep this file identical to the shipped template.
 // Server only: never import this module from a client component.
+import { intakeRelatedRecords, type IntakeDefinition, type IntakeRelatedRecords } from '@fmweb/shared';
 import type { IntakeAdapter, IntakeAdapterResult } from './intake-submission';
 import { dataApiCreateRecord, dataApiEditRecord, dataApiGetRecord, dataApiListRecords, dataApiUploadContainer, type DataApiConfig } from './filemaker-data-api';
 import { validRecordId } from './portal-views';
@@ -12,6 +13,7 @@ export interface DeployRecord {
   recordId: string;
   modId?: string;
   values: Record<string, string>;
+  related?: IntakeRelatedRecords;
 }
 
 const UNAVAILABLE_CREATE_CODES = new Set([
@@ -27,9 +29,9 @@ const UNAVAILABLE_CREATE_CODES = new Set([
  */
 export function createDeployIntakeAdapter(config: DataApiConfig, layout: string, fetchFn?: typeof fetch): IntakeAdapter {
   return {
-    async createRecord(fieldData): Promise<IntakeAdapterResult> {
+    async createRecord(fieldData, portalData): Promise<IntakeAdapterResult> {
       try {
-        const created = await dataApiCreateRecord(config, layout, { ...fieldData }, fetchFn);
+        const created = await dataApiCreateRecord(config, layout, { ...fieldData }, fetchFn, undefined, portalData);
         return created ? { status: 'accepted', receipt: `fm-${created.recordId}` } : { status: 'uncertain' };
       } catch (error) {
         const code = (error as { code?: string } | null)?.code;
@@ -120,12 +122,13 @@ export async function deployStaffGet(
   layout: string,
   fields: ReadonlyArray<DeployField>,
   recordId: string,
-  fetchFn?: typeof fetch
+  fetchFn?: typeof fetch,
+  definition?: IntakeDefinition
 ): Promise<{ status: 'ok'; record: DeployRecord } | { status: 'rejected' | 'uncertain' | 'invalid' }> {
   if (!validRecordId(recordId)) return { status: 'invalid' };
   try {
     const record = await dataApiGetRecord(config, layout, recordId, fetchFn);
-    return record ? { status: 'ok', record: shape(fields, record) } : { status: 'invalid' };
+    return record ? { status: 'ok', record: { ...shape(fields, record), ...(definition?.related?.length ? { related: intakeRelatedRecords(definition, record.portalData) } : {}) } } : { status: 'invalid' };
   } catch {
     return { status: 'uncertain' };
   }
