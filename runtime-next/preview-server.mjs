@@ -41,13 +41,16 @@ const server = createServer((request, response) => {
   handle(request, response).catch((error) => {
     // Without this, one failed page render would stop the whole preview.
     console.error('Preview request failed:', error);
+    if (response.writableEnded) return;
     // Part of the page already went out: end the connection rather than append text to it.
     if (response.headersSent) {
       response.destroy();
       return;
     }
+    // Drop any headers Next set but did not send (compression, length) before the plain reply.
+    for (const name of response.getHeaderNames()) response.removeHeader(name);
     response.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
-    response.end('This page failed to load. Stop and restart the preview from VS Code.');
+    response.end('This page failed to load. Reload it, or run FileMaker: Start FM Web Preview Server again.');
   });
 });
 server.on('upgrade', (request, socket, head) => {
