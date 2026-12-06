@@ -54,11 +54,19 @@ export function portalView(definition: IntakeDefinition, kind: 'list' | 'detail'
     filter: view.filter.map((rule) => {
       const field = byId.get(rule.fieldId);
       if (!field) throw new Error('A record rule must name a field of this form.');
-      return { id: field.id, fmFieldName: field.fmFieldName, equals: rule.equals };
+      return { id: field.id, fmFieldName: field.fmFieldName, equals: field.kind === 'date' ? isoRuleDate(rule.equals) : rule.equals };
     }),
     pageSize: kind === 'list' && form.views?.list ? form.views.list.pageSize : 20,
     access: view.access
   };
+}
+
+// Records are read with ISO dates (YYYY-MM-DD). A date rule saved in FileMaker's US order
+// (MM/DD/YYYY, how records were read before) is compared in ISO order, so it keeps selecting
+// the same records. Anything else is compared as written.
+function isoRuleDate(value: string): string {
+  const us = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(value.trim());
+  return us ? `${us[3]}-${us[1]!.padStart(2, '0')}-${us[2]!.padStart(2, '0')}` : value;
 }
 
 function matches(view: ReturnType<typeof portalView>, record: PortalSourceRecord): boolean {

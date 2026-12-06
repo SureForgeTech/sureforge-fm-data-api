@@ -103,3 +103,27 @@ it('shows checkbox answers with commas on both record pages while preserving oth
   expect(await portalList(form, 'list', source)).toMatchObject({ status: 'ok', records: [{ values: { name: 'One, Two' } }] });
   expect(await portalDetail(form, source, 'r1')).toMatchObject({ status: 'ok', record: { values: { name: 'One, Two', bio: 'Line\nTwo' } } });
 });
+
+it('keeps a date rule saved in FileMaker US order selecting the same records now that dates read as ISO', async () => {
+  // Records used to be read in US order (11/16/2026) and are now read as ISO (2026-11-16): a saved
+  // rule in the old order must not silently empty the page.
+  const form = intakeDefinitionSchema.parse({ ...definition,
+    fields: [...definition.fields, { id: 'day', fmFieldName: 'Event Day', label: 'Day', kind: 'date' }],
+    views: { list: { fields: ['name', 'day'], filter: [{ fieldId: 'day', equals: '11/16/2026' }], pageSize: 10 },
+      detail: { fields: ['name'], filter: [{ fieldId: 'day', equals: '1/5/2027' }] } } });
+  const dated: PortalSourceRecord[] = [
+    { recordId: 'd1', values: { ' Full Name ': 'Ada', 'Event Day': '2026-11-16' } },
+    { recordId: 'd2', values: { ' Full Name ': 'Grace', 'Event Day': '2026-11-17' } },
+    { recordId: 'd3', values: { ' Full Name ': 'Alan', 'Event Day': '2027-01-05' } }
+  ];
+  const datedSource = { all: async () => dated, get: async (id: string) => dated.find((record) => record.recordId === id) };
+  const listed = await portalList(form, 'list', datedSource);
+  expect(listed.status === 'ok' && listed.records.map((record) => record.recordId)).toEqual(['d1']);
+  expect(await portalDetail(form, datedSource, 'd3')).toMatchObject({ status: 'ok' });
+  expect(await portalDetail(form, datedSource, 'd1')).toEqual({ status: 'not-found' });
+  // An ISO rule works as written, and a text field's rule is never reinterpreted as a date.
+  const iso = intakeDefinitionSchema.parse({ ...form, views: { ...form.views, list: { ...form.views!.list!, filter: [{ fieldId: 'day', equals: '2026-11-17' }] } } });
+  const isoListed = await portalList(iso, 'list', datedSource);
+  expect(isoListed.status === 'ok' && isoListed.records.map((record) => record.recordId)).toEqual(['d2']);
+  expect(portalView(intakeDefinitionSchema.parse({ ...definition, views: { ...definition.views, list: { ...definition.views!.list!, filter: [{ fieldId: 'status', equals: '11/16/2026' }] } } }), 'list').filter[0]!.equals).toBe('11/16/2026');
+});

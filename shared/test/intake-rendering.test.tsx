@@ -52,6 +52,11 @@ describe('intake date instructions', () => {
         runtimeData={{ creating: true, editing: true, fieldValues: { ' Date ': '11/16/2026' } }} />));
       expect(host.querySelector('input')?.getAttribute('type')).toBe('text');
       expect(host.querySelector('input')?.value).toBe('11/16/2026');
+      // An impossible date (30 February) stays visible as text: a date input would blank it.
+      act(() => root.render(<LayoutContainer layout={intakeLayout(definition, layout)} mode="runtime"
+        runtimeData={{ creating: true, editing: true, fieldValues: { ' Date ': '2026-02-30' } }} />));
+      expect(host.querySelector('input')?.getAttribute('type')).toBe('text');
+      expect(host.querySelector('input')?.value).toBe('2026-02-30');
       expect(validateIntakeSubmission(definition, { date: '2026-11-16' }).valid).toBe(true);
       expect(validateIntakeSubmission(definition, { date: '11/16/2026' }).valid).toBe(false);
       act(() => root.render(<LayoutContainer layout={intakeLayout(definition, layout)} mode="runtime"
