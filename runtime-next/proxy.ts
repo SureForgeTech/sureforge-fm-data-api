@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v26. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v27. Preview session security; keep this file identical to the shipped template.
 import { NextRequest, NextResponse } from 'next/server';
 import { INSECURE_DATA_API } from './lib/filemaker-data-api';
 import { consumeLaunchCode, deployConfigError, PORTAL_UNAVAILABLE, portalResponseHeaders, previewHostAllowed, previewSessionAllowed, SESSION_COOKIE } from './lib/preview-security';

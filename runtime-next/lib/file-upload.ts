@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v26. Keep this file identical to the shipped template.
+// fmweb-managed: runtime template v27. Keep this file identical to the shipped template.
 // A visitor's file: accepted here or refused here, on the server, by the bounds the developer
 // set. Nothing staged is ever served to the public - the file reaches FileMaker's container
 // through the deployment's own account, and staff read it through the staff area alone.

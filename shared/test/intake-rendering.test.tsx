@@ -59,3 +59,72 @@ describe('intake date instructions', () => {
     } finally { act(() => root.unmount());host.remove(); }
   });
 });
+
+it.each(['radio', 'checkbox'] as const)('renders accessible intake %s choices with errors and separate space', (display) => {
+  (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const host = document.createElement('div');document.body.appendChild(host);const root = createRoot(host);
+  try {
+    const source = createBlankLayout('Choices');
+    const layout = layoutDefinitionSchema.parse({ ...source, objects: [{ type: 'field',
+      id: '11111111-1111-4111-8111-111111111111', name: 'Choice', fmFieldName: ' Choice ',
+      x: 24, y: 24, width: 240, height: 34 }] });
+    const definition = intakeDefinitionSchema.parse({ schemaVersion: 7, id: 'choices', layoutId: source.id,
+      environmentId: 'sample', title: 'Choices', fields: [{ id: 'choice', fmFieldName: ' Choice ', label: 'Pick your choices',
+        kind: 'select', display, options: ['One', 'Two', 'Three'], required: true, helpText: 'Choose below.' }] });
+    const derived = intakeLayout(definition, layout);
+    expect(derived.objects[0].height).toBeGreaterThanOrEqual(72);
+    let changed: unknown;
+    act(() => root.render(<LayoutContainer layout={derived} mode="runtime" runtimeData={{ creating: true, editing: true,
+      fieldValues: { ' Choice ': 'One' }, fieldErrors: { ' Choice ': 'Check your choices.' },
+      onFieldChange: (_name, value) => { changed = value; } }} />));
+    const group = host.querySelector(`[role="${display === 'radio' ? 'radiogroup' : 'group'}"]`)!;
+    expect(group.getAttribute('aria-label')).toBe(display === 'checkbox' ? 'Pick your choices (required)' : 'Pick your choices');
+    expect(group.getAttribute('aria-required')).toBe(display === 'radio' ? 'true' : null);
+    expect(group.getAttribute('aria-invalid')).toBe('true');
+    const error = document.getElementById(group.getAttribute('aria-errormessage')!)!;
+    expect(error.textContent).toBe('Check your choices.');
+    expect(group.getAttribute('aria-describedby')).toContain(error.id);
+    const inputs = [...group.querySelectorAll<HTMLInputElement>(`input[type="${display}"]`)];
+    expect(inputs).toHaveLength(3);
+    expect(inputs[0].checked).toBe(true);
+    expect(inputs.every((input) => !input.disabled && input.closest('label')?.textContent)).toBe(true);
+    act(() => inputs[1].click());
+    expect(changed).toBe(display === 'checkbox' ? 'One\rTwo' : 'Two');
+  } finally { act(() => root.unmount());host.remove(); }
+});
+
+it('shows only listed radio options on a fresh intake and reserves room for those rows', () => {
+  (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const host = document.createElement('div');document.body.appendChild(host);const root = createRoot(host);
+  try {
+    const source = createBlankLayout('Choices');
+    const layout = layoutDefinitionSchema.parse({ ...source, objects: [{ type: 'field',
+      id: '11111111-1111-4111-8111-111111111111', name: 'Choice', fmFieldName: ' Choice ',
+      x: 24, y: 24, width: 240, height: 34 }] });
+    const definition = intakeDefinitionSchema.parse({ schemaVersion: 7, id: 'choices', layoutId: source.id,
+      environmentId: 'sample', title: 'Choices', fields: [{ id: 'choice', fmFieldName: ' Choice ', label: 'Choices',
+        kind: 'select', display: 'radio', options: ['One', 'Two', 'Three'] }] });
+    const derived = intakeLayout(definition, layout);
+    act(() => root.render(<LayoutContainer layout={derived} mode="runtime"
+      runtimeData={{ creating: true, editing: true, fieldValues: {} }} />));
+    const inputs = [...host.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+    expect(inputs.map((input) => input.value)).toEqual(['One', 'Two', 'Three']);
+    expect(inputs.every((input) => !input.checked)).toBe(true);
+    expect(host.textContent).not.toContain('(empty)');
+    expect(derived.objects[0].height).toBe(inputs.length * 24);
+    // Existing records still offer their exact stored value when the list changes.
+    act(() => root.render(<LayoutContainer layout={derived} mode="runtime"
+      runtimeData={{ editing: true, fieldValues: { ' Choice ': ' Stored ' } }} />));
+    expect(host.querySelector<HTMLInputElement>('input[value=" Stored "]')?.checked).toBe(true);
+  } finally { act(() => root.unmount());host.remove(); }
+});
+
+describe('checkbox selection text', () => {
+  it('leaves no separator behind when a later choice is unticked, and keeps a stored trailing one', async () => {
+    const { checkboxSelection } = await import('../src/ui-renderer');
+    expect(checkboxSelection('One\rTwo', ['One'])).toBe('One');
+    expect(checkboxSelection('One\r\nTwo\r\nThree', ['One', 'Three'])).toBe('One\r\nThree');
+    expect(checkboxSelection('One\rTwo\r', ['One'])).toBe('One\r');
+    expect(checkboxSelection('One', ['One', 'Two'])).toBe('One\rTwo');
+  });
+});

@@ -108,6 +108,8 @@ This is what the starters serve, and it is well covered for the single-page form
 | A confirmation email after submitting | **No** | The bridge writes the record and nothing else. The roadmap places acknowledgment emails in phase 1, capability 5 |
 | Taking a payment | **No** | Deliberately: the roadmap places payment in phase 2 |
 
+Intake choice fields support a drop-down, radio buttons for one answer, or checkboxes for several answers. Choose the style in the form editor. Existing forms keep their drop-downs. Checkbox answers are stored with FileMaker carriage returns and shown with commas on record pages; a required checkbox field needs at least one answer. FileMaker value-list divider lines (`-`) are left out of the choices.
+
 ### Audience 2: a remote user who signs in (a colleague, a customer, a portal user)
 
 This is the audience the user's question names, and **nothing in the extension served it when

@@ -439,12 +439,13 @@ describe('FM Web runtime template', () => {
   const bridgeClientPath = () => path.join(dir, 'runtime-next', 'lib', 'bridge-client.ts');
 
   it('generates the managed files with the current template version marker', async () => {
-    expect(RUNTIME_TEMPLATE_VERSION).toBe(26);
+    expect(RUNTIME_TEMPLATE_VERSION).toBe(27);
     const summary = await generator().generateRuntimeAppTemplate();
     expect(summary.created).toContain('lib/bridge-client.ts');
-    for (const file of ['lib/bridge-client.ts', 'lib/runtime-data.ts', 'lib/runtime-behavior.ts', 'app/layouts/[id]/runtime-layout-client.tsx']) {
-      const first = (await readFile(path.join(dir, 'runtime-next', file), 'utf8')).split('\n', 1)[0];
-      expect(first, file).toContain(`fmweb-managed: runtime template v${RUNTIME_TEMPLATE_VERSION}`);
+    for (const file of ['lib/bridge-client.ts', 'lib/runtime-data.ts', 'lib/runtime-behavior.ts', 'app/layouts/[id]/runtime-layout-client.tsx',
+      'app/api/intake/[id]/route.ts', 'app/api/staff/[id]/route.ts', 'app/staff/[id]/staff-app.tsx', 'lib/portal-views.ts']) {
+      const source = await readFile(path.join(dir, 'runtime-next', file), 'utf8');
+      expect(source, file).toContain(`fmweb-managed: runtime template v${RUNTIME_TEMPLATE_VERSION}`);
     }
     // Local env files from the template folder are never copied into a generated app.
     expect(summary.created.some((file) => file.startsWith('.env'))).toBe(false);
@@ -683,8 +684,8 @@ describe('FM Web runtime template', () => {
   });
 
   it('registers every marked file and records its current hash when shipped', async () => {
-    // Remove the v26 exception when releasing it and recording its final hashes.
-    const unreleased = RUNTIME_TEMPLATE_VERSION === 26;
+    // Remove the v27 exception when releasing it and recording its final hashes.
+    const unreleased = RUNTIME_TEMPLATE_VERSION === 27;
     const root = path.resolve(extensionDir, '..', 'runtime-next');
     const marked: string[] = [];
     const walk = (dir: string): void => {
@@ -758,7 +759,7 @@ describe('FM Web runtime template', () => {
     ).toContain(current);
   });
 
-  it('records every current shared source hash so future refreshes recognize this release', async () => {
+  it('records current shared source hashes when shipped, retaining released identities during development', async () => {
     for (const [file, hashes] of Object.entries(SHIPPED_SHARED_HASHES)) {
       let content = await readFile(path.resolve(extensionDir, '..', 'shared', file));
       if (file === 'package.json') {
@@ -766,7 +767,11 @@ describe('FM Web runtime template', () => {
         // The same manifest the generator writes: the repository's own lint tooling removed.
         content = Buffer.from(`${JSON.stringify({ ...withoutMonorepoTooling(pkg), main: 'src/index.ts', types: 'src/index.ts', scripts: {} }, null, 2)}\n`);
       }
-      expect(hashes, file).toContain(normalizedHash(content));
+      // Template 27 is unreleased: these changed sources must not enter the shipped history.
+      if (RUNTIME_TEMPLATE_VERSION === 27 && ['src/intake.ts', 'src/index.ts', 'src/ui-renderer.tsx'].includes(file)) {
+        expect(hashes.length, file).toBeGreaterThan(0);
+        expect(hashes, file).not.toContain(normalizedHash(content));
+      } else expect(hashes, file).toContain(normalizedHash(content));
     }
   });
 

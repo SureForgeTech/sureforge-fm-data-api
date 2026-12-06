@@ -410,3 +410,52 @@ describe('what the review found in the paged form', () => {
     expect(document.activeElement).toBe(host.querySelector('[aria-label="Your name"]'));
   });
 });
+
+it.each(['radio', 'checkbox'] as const)('submits public %s answers using the shared renderer and focuses its error', async (display) => {
+  const example = eventRegistrationExample();
+  const { intakeLayout } = await import('@fmweb/shared');
+  const definition = intakeDefinitionSchema.parse({ ...example.definition, fields: example.definition.fields.map((field) =>
+    field.id === 'session' ? { ...field, display } : field) });
+  const layout = intakeLayout(definition, example.layout);
+  act(() => root.render(React.createElement(IntakeForm, { definition, layout })));
+  const fresh = [...host.querySelectorAll<HTMLInputElement>(`input[type="${display}"]`)];
+  expect(fresh.map((input) => input.value)).toEqual(['Morning', 'Afternoon']);
+  expect(fresh.every((input) => !input.checked)).toBe(true);
+  change('Your name', 'Ada');change('Email address', 'a@b.test');
+  await submit();
+  expect(fetch).not.toHaveBeenCalled();
+  const group = host.querySelector(`[role="${display === 'radio' ? 'radiogroup' : 'group'}"]`)!;
+  expect(group.getAttribute('aria-invalid')).toBe('true');
+  const errorLink = Array.from(host.querySelectorAll<HTMLButtonElement>('[role="alert"] button'))
+    .find((button) => button.textContent?.includes('Workshop session'))!;
+  act(() => errorLink.click());
+  const inputs = [...group.querySelectorAll<HTMLInputElement>(`input[type="${display}"]`)];
+  expect(document.activeElement).toBe(inputs[0]);
+  act(() => { inputs.find((input) => input.value === 'Morning')!.click(); });
+  act(() => { inputs.find((input) => input.value === 'Afternoon')!.click(); });
+  await submit();
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0]![1]?.body)).values.session)
+    .toBe(display === 'checkbox' ? 'Morning\rAfternoon' : 'Afternoon');
+});
+
+it.each([true, false])('shows a conditional checkbox question and submits only visible answers (shown: %j)', async (shown) => {
+  const example = eventRegistrationExample();
+  const { intakeLayout } = await import('@fmweb/shared');
+  const definition = intakeDefinitionSchema.parse({ ...example.definition, fields: example.definition.fields.map((field) =>
+    field.id === 'session' ? { ...field, display: 'checkbox' }
+      : field.id === 'notes' ? { ...field, showWhen: { fieldId: 'session', equals: 'Afternoon' } } : field) });
+  act(() => root.render(React.createElement(IntakeForm, { definition, layout: intakeLayout(definition, example.layout) })));
+  expect(host.querySelector('textarea')).toBeNull();
+  change('Your name', 'Ada');change('Email address', 'a@b.test');
+  act(() => host.querySelector<HTMLInputElement>('input[value="Morning"]')!.click());
+  act(() => host.querySelector<HTMLInputElement>('input[value="Afternoon"]')!.click());
+  expect(host.querySelector('textarea')).not.toBeNull();
+  change('Anything we should know?', 'Keep this answer');
+  if (!shown) {
+    act(() => host.querySelector<HTMLInputElement>('input[value="Afternoon"]')!.click());
+    expect(host.querySelector('textarea')).toBeNull();
+  }
+  await submit();
+  expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0]![1]?.body)).values.notes).toBe(shown ? 'Keep this answer' : undefined);
+});

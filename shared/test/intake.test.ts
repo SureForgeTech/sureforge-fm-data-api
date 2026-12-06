@@ -194,6 +194,22 @@ describe('conditional questions', () => {
     expect(hiddenFieldIds(definition, { name: 'Ada' }).size).toBe(0);
     expect(hiddenFieldIds(definition, {}).has('note')).toBe(true);
   });
+
+  it.each(['\r', '\n', '\r\n'])('matches checkbox visibility against each exact chosen line (%j)', (separator) => {
+    const definition = intakeDefinitionSchema.parse({ ...eventRegistrationExample().definition,
+      fields: [
+        { id: 'choices', fmFieldName: ' Choices ', label: 'Choices', kind: 'select', display: 'checkbox', options: ['One', ' Two ', 'Three'] },
+        { id: 'note', fmFieldName: ' Note ', label: 'Note', kind: 'text', required: true, showWhen: { fieldId: 'choices', equals: ' Two ' } }
+      ] });
+    const values = { choices: `One${separator} Two ${separator}Three` };
+    expect(hiddenFieldIds(definition, values).size).toBe(0);
+    expect(validateIntakeSubmission(definition, values).valid).toBe(false);
+    expect(hiddenFieldIds(definition, { choices: 'One\rTwo' }).has('note')).toBe(true);
+    expect(hiddenFieldIds(definition, {}).has('note')).toBe(true);
+    const plain = { ...definition, fields: definition.fields.map((field) => field.id === 'choices'
+      ? { ...field, kind: 'text' as const, display: undefined, options: undefined } : field) };
+    expect(hiddenFieldIds(plain, values).has('note')).toBe(true);
+  });
 });
 
 describe('pages: a form is one page until it is given more', () => {
@@ -438,5 +454,43 @@ describe('the form as a staff edit checks it', () => {
     expect(validateIntakeSubmission(staff, values).valid).toBe(true);
     expect(validateIntakeSubmission(staff, { ...values, name: '' }).valid).toBe(false);
     expect(definition.fields.at(-1)?.required).toBe(true);
+  });
+});
+
+describe('intake choice styles', () => {
+  it.each(['\r', '\n', '\r\n'])('normalizes checkbox answers separated by %j without changing option text', (separator) => {
+    const definition = field('select', { display: 'checkbox', options: [' One ', 'Two'], required: true });
+    expect(validateIntakeSubmission(definition, { value: ` One ${separator}Two` })).toMatchObject({
+      valid: true, fieldData: { ' Exact::Field ': ' One \rTwo' }
+    });
+    expect(validateIntakeSubmission(definition, { value: ' One ' }).valid).toBe(true);
+  });
+  it.each(['One\rOther', 'One\rOne', 'One\nOne', '\n', 'One\r'])('refuses invalid or repeated checkbox lines %j', (value) => {
+    expect(validateIntakeSubmission(field('select', { display: 'checkbox', options: ['One', 'Two'] }), { value }))
+      .toMatchObject({ valid: false, errors: [{ fieldId: 'value', code: 'value' }] });
+  });
+  it.each(['One\nTwo', 'One\rTwo'])('refuses a checkbox choice holding a line break %j, but not a drop-down one', (option) => {
+    expect(() => validateIntakeSubmission(field('select', { display: 'checkbox', options: [option] }), { value: '' })).toThrow(/line break/);
+    expect(() => validateIntakeSubmission(field('select', { options: [option] }), { value: '' })).not.toThrow();
+  });
+  it('requires at least one checkbox answer and writes an optional empty selection as empty text', () => {
+    const definition = field('select', { display: 'checkbox', options: ['One'], required: true });
+    for (const input of [{}, { value: '' }]) {
+      expect(validateIntakeSubmission(definition, input)).toMatchObject({ valid: false, errors: [{ code: 'required' }] });
+    }
+    expect(validateIntakeSubmission(field('select', { display: 'checkbox', options: ['One'] }), { value: '' }))
+      .toMatchObject({ valid: true, fieldData: { ' Exact::Field ': '' } });
+    expect(validateIntakeSubmission(field('select', { display: 'checkbox', options: [' '] , required: true }), { value: ' ' }).valid).toBe(true);
+  });
+  it.each([undefined, 'dropdown', 'radio'])('keeps %s choices single-valued and old saved forms readable', (display) => {
+    const definition = field('select', { display, options: ['One', 'Two'], required: true });
+    expect(definition.schemaVersion).toBe(INTAKE_SCHEMA_VERSION);
+    expect(validateIntakeSubmission(definition, { value: 'Two' }).valid).toBe(true);
+    for (const value of ['One\rTwo', 'Other', '']) expect(validateIntakeSubmission(definition, { value }).valid).toBe(false);
+    expect(intakeLayout(definition, source(definition)).objects[0]).toMatchObject({ displayType: display ?? 'dropdown' });
+  });
+  it('limits display styles to choice fields', () => {
+    expect(() => field('text', { display: 'radio' })).toThrow('Only selections');
+    expect(() => field('select', { display: 'password', options: ['One'] })).toThrow();
   });
 });

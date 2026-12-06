@@ -56,25 +56,30 @@ export function registrationAppFromFields(layoutName: string, fields: DesignerFi
     // field is multi-line when something else says so, or when its name reads like long text.
     const control = standardControlFor(field.maxLength === 0 ? { ...field, maxLength: undefined } : field);
     const explicitlyMultiline = standardControlFor({ ...field, maxLength: undefined, value: undefined }).kind === 'textarea';
-    const options = field.options && field.options.length <= 100 && field.options.every((item) => item.length > 0 && item.length <= 200)
-      ? [...new Set(field.options)] : undefined;
+    const choiceOptions = field.options?.filter((value) => value !== '-');
+    const options = choiceOptions && choiceOptions.length <= 100 && choiceOptions.every((item) => item.length > 0 && item.length <= 200)
+      ? [...new Set(choiceOptions)] : undefined;
     const type = (field.type ?? '').trim().toLowerCase();
     const container = containers.has(field.name);
-    const kind: IntakeField['kind'] = container ? 'file' : options?.length ? 'select'
+    const kind: IntakeField['kind'] = container ? 'file' : field.displayType === 'secureText' ? 'text'
+      : field.displayType === 'calendar' && ['', 'text', 'date'].includes(type) ? type === 'date' ? 'date' : 'text'
+      : options?.length ? 'select'
       : explicitlyMultiline ? 'textarea'
       : type === 'number' || type === 'date' ? type : /email/i.test(field.name) ? 'email'
       : ONE_LINE_ADDRESS.test(field.name) ? 'text'
       : control.kind === 'textarea' || (field.maxLength === 0 && !/\bcount\s*$/i.test(field.name) && LONG_TEXT_NAME.test(field.name))
         ? 'textarea' : 'text';
+    const display: IntakeField['display'] = kind === 'select'
+      ? field.displayType === 'checkBox' ? 'checkbox' : field.displayType === 'radioButtons' ? 'radio' : undefined : undefined;
     const input = { id: `field-${index + 1}`, fmFieldName: field.name, label: field.name.slice(0, 200), kind,
       required: field.required === true, helpText: '', maxLength: field.maxLength && field.maxLength > 0 ? Math.min(10000, field.maxLength) : 2000,
-      options: kind === 'select' ? options : undefined };
+      display, options: kind === 'select' ? options : undefined };
     layout.objects.push({ type: 'field', id: randomUUID(), name: input.label, fmFieldName: field.name,
       x: 24, y: 24 + index * 80, width: 560, height: 34, zIndex: index,
       anchors: { top: true, left: true, right: false, bottom: false }, kind: container ? 'container' : 'normal',
       format: kind === 'number' ? 'number' : kind === 'date' ? 'date' : 'text', label: input.label,
       labelPosition: 'top', required: input.required, multiline: kind === 'textarea',
-      displayType: kind === 'select' ? 'dropdown' : 'editBox', options: input.options });
+      displayType: kind === 'select' ? display ?? 'dropdown' : 'editBox', options: input.options });
     return input;
   });
   layout.canvas.height = 80 * fields.length + 48;
@@ -97,6 +102,7 @@ export function editableAppFields(definition: IntakeDefinition, layout: LayoutDe
     fields.push({ id: `field-${object.id.replace(/-/g, '')}`, fmFieldName: object.fmFieldName,
       label: (object.label || object.fmFieldName).slice(0, 200), required: object.required, helpText: object.helpText ?? '',
       maxLength: 2000, kind: runtimeFieldKind(object) === 'container' ? 'file' : object.options?.length ? 'select' : object.multiline ? 'textarea' : object.format === 'number' ? 'number' : object.format === 'date' ? 'date' : 'text',
+      display: object.options?.length && (object.displayType === 'checkbox' || object.displayType === 'radio') ? object.displayType : undefined,
       options: object.options?.length ? object.options : undefined });
   }
   return fields;

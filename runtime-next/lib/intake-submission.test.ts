@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import { createSyntheticIntakeAdapter, IntakeSubmissionService } from './intake-submission';
+import { createSyntheticIntakeAdapter, IntakeSubmissionService, type IntakeOutcome } from './intake-submission';
 import { eventRegistrationExample } from './registration-example';
 
 const values = { name: 'Sample Attendee', email: 'sample@example.test', session: 'Morning', notes: 'Synthetic details only' };
@@ -109,4 +109,32 @@ describe('synthetic registration and submission outcomes', () => {
     expect(await slow).toEqual({ status: 'accepted', receipt: 'sample-slow' });
     expect(await service.submit(randomUUID(), values)).toEqual({ status: 'accepted', receipt: 'sample-next' });
   });
+});
+
+it.each(['pending', 'uncertain', 'rejected', 'capacity', 'conflict'] as const)('lets the durable bridge resolve its %s outcome on retry', async (status) => {
+  const bridge = vi.fn<(...args: [string, unknown]) => Promise<IntakeOutcome>>()
+    .mockResolvedValueOnce({ status }).mockResolvedValue({ status: 'accepted', receipt: 'fm-1' });
+  const service = new IntakeSubmissionService(eventRegistrationExample().definition, bridge);
+  const id = randomUUID();
+  const admit = vi.fn(() => undefined);
+  expect(await service.submit(id, values, admit)).toEqual({ status });
+  expect(await service.submit(id, values, admit)).toEqual({ status: 'accepted', receipt: 'fm-1' });
+  expect(await service.submit(id, values, admit)).toEqual({ status: 'accepted', receipt: 'fm-1' });
+  expect(bridge).toHaveBeenCalledTimes(2);
+  expect(bridge).toHaveBeenLastCalledWith(id, values);
+  expect(admit).toHaveBeenCalledTimes(2);
+});
+
+it('passes normalized checkbox selections to the synthetic adapter and replays equivalent line endings', async () => {
+  const app = eventRegistrationExample();
+  const definition = { ...app.definition, fields: app.definition.fields.map((field) => field.id === 'session'
+    ? { ...field, display: 'checkbox' as const } : field) };
+  const createRecord = vi.fn(createSyntheticIntakeAdapter().createRecord);
+  const service = new IntakeSubmissionService(definition, { createRecord });
+  const id = randomUUID();
+  const result = await service.submit(id, { ...values, session: 'Morning\nAfternoon' });
+  expect(result.status).toBe('accepted');
+  expect(createRecord).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ Session: 'Morning\rAfternoon' }));
+  expect(await service.submit(id, { ...values, session: 'Morning\r\nAfternoon' })).toEqual(result);
+  expect(createRecord).toHaveBeenCalledOnce();
 });

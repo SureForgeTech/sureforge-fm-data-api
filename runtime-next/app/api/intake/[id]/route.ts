@@ -1,6 +1,6 @@
-// fmweb-managed: runtime template v26. Public form submission; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v27. Public form submission; keep this file identical to the shipped template.
 import type { NextRequest } from 'next/server';
-import { hiddenFieldIds } from '@fmweb/shared';
+import { hiddenFieldIds, validateIntakeSubmission } from '@fmweb/shared';
 import { previewIntakes } from '../../../../lib/intake-registry';
 import { createSyntheticIntakeAdapter, IntakeSubmissionService, type IntakeOutcome } from '../../../../lib/intake-submission';
 import { submitFileMakerRegistration } from '../../../../lib/filemaker-intake-adapter';
@@ -66,11 +66,12 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const values = Object.fromEntries(Object.entries(submission.values as Record<string, unknown>).filter(([id]) => !hidden.has(id)));
     let outcome: IntakeOutcome;
     const deployment = dataApiConfig();
-    const requiredFiles = example.definition.fields.filter((field) => field.kind === 'file' && field.required && !hidden.has(field.id));
+    const submittedFiles = example.definition.fields.filter((field) => field.kind === 'file' && !hidden.has(field.id)
+      && (field.required || (typeof values[field.id] === 'string' && values[field.id] !== '')));
     const reserved = new Map<string, NonNullable<ReturnType<typeof reserveStaged>>>();
     const admit = () => {
       const now = Date.now();
-      const errors = requiredFiles.filter((field) => {
+      const errors = submittedFiles.filter((field) => {
         const token = values[field.id];
         return typeof token !== 'string' || !stagedFile(token, field.id, id, now);
       })
@@ -80,7 +81,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         const retryAfter = limiter.admit(id, process.env.FMWEB_INTAKE_MAX_PER_MINUTE, now);
         if (retryAfter) return { status: 'rate-limited' as const, retryAfter };
       }
-      for (const field of requiredFiles) {
+      for (const field of submittedFiles) {
         const file = reserveStaged(values[field.id] as string, field.id, id, now);
         if (file) reserved.set(field.id, file);
       }
@@ -100,7 +101,12 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       }
       outcome = await service.submit(submission.submissionId, values, admit);
     } else if (process.env.FMWEB_REGISTRATION_MODE === 'filemaker') {
-      outcome = await submitFileMakerRegistration(id, submission.submissionId, values);
+      let service = services.get(`bridge:${id}`);
+      if (!service) {
+        service = new IntakeSubmissionService(example.definition, (submissionId, input) => submitFileMakerRegistration(id, submissionId, input));
+        services.set(`bridge:${id}`, service);
+      }
+      outcome = await service.submit(submission.submissionId, values, admit);
     } else {
       let service = services.get(id);
       if (!service) {
@@ -110,9 +116,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       outcome = await service.submit(submission.submissionId, values, admit);
       if (outcome.status === 'accepted') {
         // The preview's record pages show what this preview accepted: no FileMaker, no lies.
-        rememberPreviewSubmission(id, outcome.receipt,
-          Object.fromEntries(example.definition.fields.filter((field) => field.id in values)
-            .map((field) => [field.fmFieldName, values[field.id] as string])));
+        const checked = validateIntakeSubmission(example.definition, values);
+        if (checked.valid) rememberPreviewSubmission(id, outcome.receipt, checked.fieldData);
       }
     }
     for (const file of reserved.values()) file.finish(outcome.status === 'accepted');

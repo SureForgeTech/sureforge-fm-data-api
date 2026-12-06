@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v26. Keep this file identical to the shipped template.
+// fmweb-managed: runtime template v27. Keep this file identical to the shipped template.
 // Plain JavaScript on purpose: preview-server.mjs runs under Node before Next compiles anything.
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { protectiveHeaders } from './protective-headers.mjs';

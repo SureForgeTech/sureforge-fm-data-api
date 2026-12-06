@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v26. Keep this file identical to the shipped template.
+// fmweb-managed: runtime template v27. Keep this file identical to the shipped template.
 // The private preview started from VS Code runs this instead of `next dev`.
 //
 // `next dev` answers its own development endpoints (hot reload WebSocket, /_next/*, /__nextjs_*)

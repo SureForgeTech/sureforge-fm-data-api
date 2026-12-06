@@ -45,6 +45,7 @@ describe('FM Web app form editor', () => {
     (document.querySelector('.required') as DomElement).checked = false;
     const rows = document.querySelectorAll('.app-field');
     (rows[2]!.querySelector('.choices') as DomElement).value = 'Morning\nEvening';
+    (rows[2]!.querySelector('.choice-display') as DomElement).value = 'checkbox';
     (rows[3]!.querySelector('.include') as DomElement).checked = false;
     (rows[1]!.querySelector('[data-move="up"]') as DomElement).click();
     (document.querySelector('[data-action="preview"]') as DomElement).click();
@@ -55,6 +56,7 @@ describe('FM Web app form editor', () => {
     expect(definition.fields.map((field) => field.id)).toEqual(['email', 'name', 'session']);
     expect(definition.fields[1]).toMatchObject({ fmFieldName: ' Full Name ', label: 'Attendee name', required: false, helpText: 'Enter your name' });
     expect(definition.fields[2]?.options).toEqual(['Morning', 'Evening']);
+    expect(definition.fields[2]?.display).toBe('checkbox');
     expect(save.mock.invocationCallOrder[0]).toBeLessThan(run.mock.invocationCallOrder[0]!);
     expect(vscode.workspace.openTextDocument).not.toHaveBeenCalled();
   });

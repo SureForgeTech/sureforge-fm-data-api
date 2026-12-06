@@ -52,7 +52,7 @@ function extractValueListItems(raw: unknown): ValueListItem[] {
     const value = typeof record.value === 'string' ? record.value : String(record.value ?? '');
     const displayValue = typeof record.displayValue === 'string' ? record.displayValue : value;
 
-    items.push({ value, displayValue });
+    if (value !== '-') items.push({ value, displayValue });
   }
 
   return items;

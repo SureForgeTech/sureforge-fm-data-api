@@ -24,11 +24,13 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
+- [FEATURE] Portal forms keep FileMaker's control styles: radio buttons, checkbox sets with several answers (saved the way FileMaker stores them) and date pickers, instead of turning every choice into a drop-down.
 - [FEATURE] Open the Web Portal Guide from the extension, including from the new first walkthrough step and the Build a Portal picker. An ADK project gets a walkthrough step for connecting and adding guidance for coding agents.
 - [FEATURE] Start a FileMaker connection from a hosted ADK project, add web portal guidance to AGENTS.md, and follow the new guide from planning through publishing.
 
 ### [FIX]
 
+- [FIX] Portal forms no longer offer a value list's "-" divider as a choice, and a photo or file that was already used must be uploaded again instead of the contact being saved without it.
 - [FIX] Batch update refuses a CSV with a stray quote and names the line; large jobs keep 500 log lines; the offline layout copy deletes old files; the stale-cache warning shows only in offline mode; messages offer the next step; offline refresh and type generation can be cancelled; the connection form adds https:// to bare addresses.
 - [FIX] Build a Portal's Create and Edit open the form editor. The web portal guide covers server setup, a least-privilege account, certificates, hosting, limits, upkeep and published-portal troubleshooting; DEPLOY.md lists record pages. Real-server runs on 2026-12-05 and 2026-12-06 are recorded, and a real-server test report form invites others to help.
 - [FIX] ADK connections accept both hosted address spellings and an optional file extension, reject names with invisible formatting characters, and show icon notation as text in file labels. Portal guidance preserves fenced code examples, and the connection wizard explains how to retry a blocked open request.
