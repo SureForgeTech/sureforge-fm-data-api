@@ -133,35 +133,18 @@ Details: [Using AI with FileMaker](https://github.com/SureForgeTech/sureforge-fm
 ## What's tested
 
 - The automated tests run against a built-in stand-in for the FileMaker Data API (a mock server built from Claris's documentation).
-- On 2026-12-05, the extension client passed 28 of 28 checks and a generated portal passed 26 of 26 HTTP checks against the same FileMaker Server, including saving records. The portal ran on the maintainer's own computer. [Test results and coverage](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md)
+- On 2026-12-06, the extension client passed 28 of 28 checks on a real FileMaker Server. On 2026-12-05, a generated portal running on the maintainer’s computer passed 26 of 26 HTTP checks on the same server, including saving records. [Test results and coverage](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md)
 - **The one-hour goal:** an automated test walks from installing the extension to a working published form, with a submission showing in the staff area, in about 90 seconds of machine time (89 seconds in the run that passed on 5 December 2026). Nobody has timed a real person doing it yet.
 
 ## Help us test on your server
 
-We've tested on one server. FileMaker Server versions and setups differ, and ten minutes from you helps everyone.
+Use a FileMaker test file with disposable data. You can start in VS Code without cloning the repository.
 
-1. Use a test database with disposable data. Keep production data out of the test. The layout needs at least three records for the full paging check.
-2. In a clone of the repository, run `npm ci` at the root. On macOS, use `FM_KEYCHAIN_SERVICE` to read a password from Keychain. Otherwise, use the prompt for your shell to keep the password out of shell history.
+1. Run **FileMaker: Test My Server** and choose **Run read-only test**. Choose **Copy report with server address hidden**.
+2. Build a form from your test file. Choose **Save to FileMaker** and submit one test record. Publish to a test web host if you can. [The path to a FileMaker web portal](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/WEB_PORTAL_PATH.md)
+3. If you develop the extension, run `npm run real:check -w extension`. [Set up the developer checks](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md#run-the-developer-checks)
 
-   ```bash
-   IFS= read -rs FM_PASSWORD; export FM_PASSWORD
-   FM_SERVER=https://your.server FM_DATABASE=YourTest FM_ACCOUNT=tester npm run real:check -w extension
-   ```
-
-   On Windows, run the following in PowerShell. `Read-Host -MaskInput` needs PowerShell 7.1 or newer.
-
-   ```powershell
-   $env:FM_PASSWORD = Read-Host -MaskInput "Password"
-   $env:FM_SERVER = "https://your.server"
-   $env:FM_DATABASE = "YourTest"
-   $env:FM_ACCOUNT = "tester"
-   npm run real:check -w extension
-   ```
-
-   The script is read-only by default. Set `FM_WRITE=1` to also create, edit and delete one marked record. The script skips the write checks if it cannot find a text field. It uses `FM_TEXT_FIELD` when set and otherwise uses the first regular, non-global text field on the layout selected by `FM_LAYOUT`. Set `FM_HIDE_SERVER=1` to hide the address. If your password is refused, the script stops after the first failed sign-in. If it works, the script tries one wrong password. Set `FM_SKIP_BAD_PASSWORD=1` to skip that second attempt.
-
-   Without a clone, select your test connection in VS Code, run **FileMaker: Test My Server** and choose **Run read-only test**. It checks sign-in, layout and record reads, a search with no matches, and sign-out. You can copy the report with the server address hidden.
-3. Share your FileMaker Server version, operating system, whether you use a self-hosted server or Cloud, the pass/fail line or VS Code test result, and anything that surprised you. The reports omit record values, passwords and tokens. [Open a QA smoke test issue](https://github.com/SureForgeTech/sureforge-fm-data-api/issues/new/choose)
+Share what you tried, the results, the FileMaker Server version, operating system and host type. Hide server names and keep passwords and customer data out of the report. [Share a test report](https://github.com/SureForgeTech/sureforge-fm-data-api/issues/new?template=real-server-report.yml)
 
 ## Privacy and safety
 

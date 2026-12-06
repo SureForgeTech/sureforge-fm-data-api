@@ -24,7 +24,8 @@ import { LayoutModePanel } from '../webviews/layoutMode';
 import { createFmWebApp } from './createFmWebApp';
 import { ensureTrustedWorkspace, resolveProfileFromArg, showCommandError } from './common';
 
-type PublishingExport = { formIds: string[] } | 'portal-data-incomplete';
+type RecordPage = { path: string; access: 'public' | 'staff' };
+type PublishingExport = { formIds: string[]; recordPages: RecordPage[] };
 
 interface RegisterFmWebProjectCommandDeps {
   context: vscode.ExtensionContext;
@@ -88,22 +89,24 @@ export function registerFmWebProjectCommands(
         }
         const starter = picked.starter;
         const action = await vscode.window.showQuickPick([
-          { label: 'Create or resume the app', action: 'create', description: 'Sample data; no connection needed' },
-          { label: 'Edit form and exact field mappings', action: 'edit', description: 'Title, labels, help, required fields and branding' },
+          { label: 'Create or resume the app', action: 'create', description: 'Open the form editor with sample or FileMaker fields' },
+          { label: 'Edit form and exact field mappings', action: 'edit', description: 'Open the form editor to change fields, labels and branding' },
           { label: 'Preview saved portal', action: 'preview', description: 'Validate definitions, then start the private sample preview' },
           { label: 'Export app scaffold', action: 'export', description: 'Generate the runtime with saved forms and layouts; lists changed files before replacing them' },
           { label: 'Prepare for publishing', action: 'publish', description: 'Deployment folder, environment contract and pre-flight for one Node runtime' },
-          { label: 'Open source layout', action: 'layout', description: 'Continue in the existing Layout Mode designer' }
-        ], { title: 'Build a Portal', placeHolder: 'Create → edit → preview → submit with invented details' });
+          { label: 'Open source layout', action: 'layout', description: 'Continue in the existing Layout Mode designer' },
+          { label: 'Open the saved definition file', action: 'definition', description: 'Advanced: inspect or repair the form JSON' }
+        ], { title: 'Build a Portal', placeHolder: 'Create → edit → preview → publish' });
         if (!action) return;
-        const openDefinition = async (): Promise<void> => {
+        if (action.action === 'create' || action.action === 'edit') {
+          await vscode.commands.executeCommand('filemakerDataApiTools.createFmWebApp', { starter: starter.id });
+          return;
+        }
+        if (action.action === 'definition') {
           const file = await intakes.definitionPathForEdit(starter.id);
           await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(file)));
-        };
-        if (action.action === 'edit') {
-          await openDefinition();
           try { await intakes.load(starter.id); }
-          catch { void vscode.window.showWarningMessage('The saved portal definition is open for repair. Its schema, sample environment or source mappings are invalid; preview remains unavailable until they are valid.'); }
+          catch { void vscode.window.showWarningMessage('The saved definition is open for repair. Check its JSON and its field mappings to the source layout before previewing again.'); }
           return;
         }
         if (action.action === 'layout') {
@@ -116,34 +119,21 @@ export function registerFmWebProjectCommands(
           return;
         }
         let saved;
-        if (action.action === 'create') {
-          try { saved = await intakes.ensureStarter(starter); }
-          catch (error) {
-            // A typo must not lock the user out of the very file they need to repair.
-            try { await openDefinition(); } catch { throw error; }
-            void vscode.window.showWarningMessage('Your existing portal definition was preserved and opened for repair. Check its schema, sample environment and source layout mappings, then resume the starter.');
-            return;
-          }
-        } else {
-          try { saved = await intakes.load(starter.id); }
-          catch (error) {
-            // Previewing, exporting or publishing a portal that was never created is a step out
-            // of order, not a fault: say which step comes first instead of a raw "file not found".
-            if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-            // load() also reads the source layout: a definition that exists with its layout
-            // missing needs repair, not creation, so its own error (naming the file) stands.
-            try { await intakes.definitionPathForEdit(starter.id); throw error; }
-            catch (definitionError) { if ((definitionError as NodeJS.ErrnoException).code !== 'ENOENT' || definitionError === error) throw definitionError; }
-            void vscode.window.showWarningMessage(`The ${picked.label} portal has not been created yet. Run Build a Portal again, pick ${picked.label}, and choose Create or resume the app first.`);
-            return;
-          }
+        try { saved = await intakes.load(starter.id); }
+        catch (error) {
+          // A missing source layout on an existing form keeps its own error.
+          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+          try { await intakes.definitionPathForEdit(starter.id); throw error; }
+          catch (definitionError) { if ((definitionError as NodeJS.ErrnoException).code !== 'ENOENT' || definitionError === error) throw definitionError; }
+          void vscode.window.showWarningMessage(`The ${picked.label} portal has not been created yet. Run Build a Portal again, pick ${picked.label}, and choose Create or resume the app first.`);
+          return;
         }
         if (action.action === 'export' || action.action === 'publish') {
           if (action.action === 'export') {
             await vscode.commands.executeCommand('filemakerDataApiTools.generateFmWebNextApp');
             return;
           }
-          const generated = await vscode.commands.executeCommand<PublishingExport | false | undefined>('filemakerDataApiTools.generateFmWebNextApp', { forPublishing: true });
+          const generated = await vscode.commands.executeCommand<PublishingExport | 'portal-data-incomplete' | false | undefined>('filemakerDataApiTools.generateFmWebNextApp', { forPublishing: true });
           if (generated === 'portal-data-incomplete') {
             void vscode.window.showWarningMessage('Publishing was not prepared: the portal data export was not completed. Run Prepare for publishing again and confirm the portal data export.');
             return;
@@ -179,7 +169,7 @@ export function registerFmWebProjectCommands(
           const layout = source.valid
             ? layoutDefinitionSchema.parse(JSON.parse(await readFile(source.filePath, 'utf8')))
             : undefined;
-          await writeFile(path.join(destination, 'DEPLOY.md'), deployGuide(starter.id, generated.formIds, layout?.fmLayoutName), { flag: 'w' });
+          await writeFile(path.join(destination, 'DEPLOY.md'), deployGuide(starter.id, generated, layout?.fmLayoutName), { flag: 'w' });
           await writeFile(path.join(destination, '.env.example'), deployEnvExample(), { flag: 'w' });
           const ready = Boolean(layout?.fmLayoutName);
           const sampleWording = /no filemaker record was created|invented|sample/i.test(
@@ -199,12 +189,9 @@ export function registerFmWebProjectCommands(
           // The preview opens the app the user picked. Without it the browser lands on the
           // template's home page, whose links only reach the two starters it knows.
           await vscode.commands.executeCommand('filemakerDataApiTools.startFmWebPreviewServer', { intakeId: starter.id });
-        } else {
-          await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(saved.definitionPath)));
-          void vscode.window.showInformationMessage('Portal saved in .fmweb/intakes. Edit its title, fields or branding, save, then use Build a Portal → Preview saved portal. Existing files are preserved. Only the sample environment is supported.');
         }
       } catch (error) {
-        await showCommandError(error, { fallbackMessage: 'Could not build the portal. Create the starter first or repair the saved definition and source layout.', logger, logMessage: 'Build a Portal command failed.' });
+        await showCommandError(error, { fallbackMessage: 'Could not build the portal. Create the starter first, or choose Open the saved definition file or Open source layout to fix a saved portal.', logger, logMessage: 'Build a Portal command failed.' });
       }
     }),
     vscode.commands.registerCommand('filemakerDataApiTools.initializeFmWebProject', async () => {
@@ -336,7 +323,17 @@ export function registerFmWebProjectCommands(
           void vscode.window.showInformationMessage('The runtime app was generated. Only portal data export was cancelled; existing exported data was preserved.');
         }
         if (options?.forPublishing) {
-          return { formIds: [...portalFiles.intakes.keys()].map((name) => name.slice(0, -'.intake.json'.length)) };
+          const formIds: string[] = [];
+          const recordPages: RecordPage[] = [];
+          for (const raw of portalFiles.intakes.values()) {
+            const { id, views } = intakeDefinitionSchema.parse(JSON.parse(raw.toString('utf8')));
+            formIds.push(id);
+            if (views?.list) recordPages.push({ path: `/portal/${id}`, access: views.list.access });
+            if (views?.detail && views.detail.access !== views.list?.access) {
+              recordPages.push({ path: `/portal/${id}/record/<record-id>`, access: views.detail.access });
+            }
+          }
+          return { formIds, recordPages };
         }
         return true;
       } catch (error) {
@@ -522,8 +519,11 @@ export function registerFmWebProjectCommands(
 }
 
 /** The deployment guide written into the generated app: one supported runtime, no secrets in files. */
-function deployGuide(formId: string, publicFormIds: string[], fmLayoutName: string | undefined): string {
+function deployGuide(formId: string, { formIds: publicFormIds, recordPages }: PublishingExport, fmLayoutName: string | undefined): string {
   const publicForms = publicFormIds.map((id) => `  - \`/intake/${id}\``).join('\n');
+  const recordPageLines = recordPages.map((page) =>
+    `- Record pages at \`${page.path}\`: ${page.access === 'public' ? 'open to anyone with the link' : 'signed-in staff only'}\n`
+  ).join('');
   return `# Publishing this portal
 
 The one supported server runtime is a Node.js host (Node 20.9 or later) running this app's
@@ -548,6 +548,12 @@ sent it, port included; $host strips the port and breaks any non-default port), 
 \`127.0.0.1:3000\` makes every submission from the public form fail. To run it on another port, \`npx next start --hostname 127.0.0.1 --port
 <port>\` and adjust the proxy target.
 
+## Keep it running
+
+Run one long-running Node.js process. Use systemd or pm2 on Linux, a service wrapper on Windows,
+or a container with a restart policy. Start the portal automatically when the host reboots and
+restart it after a crash. Start it from the \`runtime-next\` folder.
+
 ## The host's environment
 
 Set these in the host's environment. Never in a file, the repository, or anything the
@@ -568,9 +574,33 @@ browser bundle can read.
 | \`FMWEB_MAIL_FROM\` | The address the confirmation is sent from. |
 | \`FMWEB_MAIL_CA\` | The PEM text of the relay's certificate authority, for a relay on a private one. It replaces the list Node trusts (that is how Node's own option works), so include any other authority the chain needs. |
 
-The account should be able to create records of the form's layout and read and edit the
-records it created - nothing else. The app sends dates as ISO 8601 (\`dateformats: 2\`),
-matching the YYYY-MM-DD its forms validate.
+## FileMaker Server certificate
+
+The published portal connects to FileMaker Server from your web host. Trusting a certificate
+in VS Code applies only to the extension. In FileMaker Server Admin Console, go to
+**Configuration → SSL Certificate** and install a certificate from a public authority. The
+default self-signed certificate will not work. For a company certificate authority, set
+\`NODE_EXTRA_CA_CERTS\` on the host to the path of its PEM file and restart the app. This option
+has yet to be tried on a web host.
+
+## FileMaker account
+
+Create a privilege set only for the portal.
+
+- **Records**. Allow Create on the form's table. Allow View only for records the list or staff
+  area should show. Use a record-level calculation to limit them. Allow Edit only where staff
+  edit or the form uploads to a container after record creation. Deny Delete.
+- **Layouts**. Allow only the portal's layouts. The layout itself can be view only; set
+  **Records via this layout** to modifiable so the portal can create records.
+- **Value lists**. Allow only those on the portal's layouts.
+- **Scripts**. Allow only the post-submission script, if you use one.
+- **Extended privileges**. Enable only \`fmrest\` (Access via FileMaker Data API).
+
+The portal's record rule filters what it shows. The FileMaker privilege set is the limit that
+holds if anything else fails. Real-server testing so far used a full-access account. Test your
+dedicated account before sharing the portal.
+
+The app sends dates as ISO 8601 (\`dateformats: 2\`), matching the YYYY-MM-DD its forms validate.
 
 ${fmLayoutName
   ? `The form writes to the FileMaker layout \`${fmLayoutName}\`, with its own mapped fields.`
@@ -580,11 +610,12 @@ ${fmLayoutName
 
 - Anyone with a link to one of these public forms can submit. Each form writes only its mapped fields.
 ${publicForms}
-- Delete any saved form you do not want public before publishing, then run Prepare for publishing again.
+${recordPageLines}- Delete any saved form you do not want public before publishing, then run Prepare for publishing again.
 - The built-in submission limit applies per server process. Set a per-IP limit at your reverse proxy or web application firewall.
-- The staff review at \`/staff/${formId}\` - signed in with \`FMWEB_STAFF_SECRET\` or a named account; it lists,
-  edits and exports the form's submissions over the same mapped fields, and every edit
-  carries the record version so a record that changed under the edit is never overwritten.
+- If your public form sends confirmation emails, add a bot check at the proxy or host, such as Cloudflare Turnstile. Anyone can type any email address.
+- Open \`/staff/${formId}\` and sign in with \`FMWEB_STAFF_SECRET\` or a named account. Staff can list
+  and export records that the portal account can read on the form's layout. Staff with edit
+  access can edit mapped fields. Every edit carries the record version so a newer change is preserved.
   The sign-in cookie is a random server-side token that dies with its expiry - the password never travels in a cookie - and a leaked cookie can be revoked at sign-out. A restart of the host clears every session, and repeated sign-in guesses are held off across the deployment for a window. The sessions live in the server's memory: run the app as the one process these instructions describe (two replicas behind the proxy would each hold their own sessions). Choose a long, random \`FMWEB_STAFF_SECRET\` anyway: it is the password a guesser attacks.
 - Copy the generated folder as ONE unit: the app reads its saved forms and layouts from beside
   it (\`.fmweb/generated/runtime-next\` with its \`intakes\` and \`intake-layouts\` siblings).
@@ -602,7 +633,8 @@ ${publicForms}
 ## Before the first submission
 
 - Submit a test registration and open \`/staff/${formId}\` to see it arrive.
-- Confirm the account cannot read or write anything the form does not map.
+- Sign in with the portal account and confirm it can use only the records, layouts and scripts you approved.
+- If the test fails, check the portal's log on the host. [Published portal troubleshooting](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/TROUBLESHOOTING.md#my-published-portal-does-not-work)
 `;
 }
 
@@ -615,6 +647,10 @@ FMWEB_DATA_API_URL=
 FMWEB_DATA_DATABASE=
 FMWEB_DATA_USERNAME=
 FMWEB_DATA_PASSWORD=
+# Optional. Use 1 only for a private network that requires plain HTTP.
+FMWEB_ALLOW_INSECURE_DATA_API=
+# Optional. New submissions per minute per form. Default: 60.
+FMWEB_INTAKE_MAX_PER_MINUTE=
 # The staff sign-in password for /staff/<form>.
 FMWEB_STAFF_SECRET=
 FMWEB_STAFF_ACCOUNTS=

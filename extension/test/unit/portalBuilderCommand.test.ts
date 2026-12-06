@@ -7,7 +7,6 @@ import { tmpdir } from 'os';
 import path from 'path';
 import { eventRegistrationExample } from '@fmweb/shared';
 import { registerFmWebProjectCommands } from '../../src/commands/fmWebProject';
-const create = vi.hoisted(() => vi.fn());
 const layoutEdit = vi.hoisted(() => vi.fn());
 const editable = vi.hoisted(() => vi.fn());
 const load = vi.hoisted(() => vi.fn());
@@ -17,7 +16,16 @@ vi.mock('fs/promises', async (importOriginal) => {
   // and a spy that swallows the write cannot see that it did not.
   return { ...actual, readFile: vi.fn(actual.readFile), writeFile: vi.fn(actual.writeFile) };
 });
-vi.mock('../../src/services/fmWebIntakeService', () => ({ FmWebIntakeService: class { ensureEventStarter = create; ensureStarter = create; load = load; definitionPathForEdit = editable; layoutForEdit = layoutEdit; } }));
+vi.mock('../../src/services/fmWebIntakeService', () => ({ FmWebIntakeService: class { load = load; definitionPathForEdit = editable; layoutForEdit = layoutEdit; } }));
+const exportedForms = {
+  formIds: ['event-registration', 'feedback-request', 'application', 'service-inquiry'],
+  recordPages: [
+    { path: '/portal/event-registration', access: 'public' },
+    { path: '/portal/event-registration/record/<record-id>', access: 'staff' },
+    { path: '/portal/feedback-request', access: 'staff' },
+    { path: '/portal/application/record/<record-id>', access: 'public' }
+  ]
+};
 /** The command asks for the starter first and the action second. */
 function pick(action: string, starterId = 'event-registration') {
   vi.mocked(vscode.window.showQuickPick)
@@ -45,7 +53,7 @@ beforeEach(async () => {
   vi.clearAllMocks();(vscode.workspace as { isTrusted: boolean }).isTrusted = true;
   workspaceRoot = await mkdtemp(path.join(tmpdir(), 'fmweb-publish-test-'));
   const saved = { definitionPath: '/workspace/.fmweb/intakes/event-registration.intake.json', layout: { id: 'source-layout' } };
-  create.mockReset().mockResolvedValue(saved);load.mockReset().mockResolvedValue(saved);
+  load.mockReset().mockResolvedValue(saved);
   editable.mockReset().mockResolvedValue(saved.definitionPath);
   layoutEdit.mockReset().mockResolvedValue({ id: 'source-layout', filePath: '/workspace/.fmweb/layouts/source.layout.json', valid: true });
 });
@@ -60,7 +68,6 @@ describe('Build a Portal guided entry', () => {
     await handler()();
     expect(vscode.commands.executeCommand).toHaveBeenCalledExactlyOnceWith('filemakerDataApiTools.openWebPortalPath');
     expect(vscode.window.showQuickPick).toHaveBeenCalledOnce();
-    expect(create).not.toHaveBeenCalled();
     expect(load).not.toHaveBeenCalled();
   });
 
@@ -77,10 +84,14 @@ describe('Build a Portal guided entry', () => {
     expect(vscode.workspace.openTextDocument).toHaveBeenCalledWith(expect.objectContaining({ fsPath: '/workspace/.fmweb/layouts/source.layout.json' }));
   });
 
-  it.each(['create', 'edit'])('opens invalid saved data for repair during %s without replacing it', async (action) => {
-    create.mockRejectedValue(new Error('Invalid definition'));load.mockRejectedValue(new Error('Invalid definition'));
-    pick(action);
+  it('opens invalid saved data for repair through the advanced definition action', async () => {
+    load.mockRejectedValue(new Error('Invalid definition'));
+    pick('definition');
     await handler()();
+    expect(vscode.window.showQuickPick).toHaveBeenLastCalledWith(
+      expect.arrayContaining([expect.objectContaining({ label: 'Open the saved definition file', action: 'definition' })]),
+      expect.objectContaining({ placeHolder: 'Create → edit → preview → publish' })
+    );
     expect(editable).toHaveBeenCalledWith('event-registration');
     expect(vscode.workspace.openTextDocument).toHaveBeenCalledWith(expect.objectContaining({ fsPath: '/workspace/.fmweb/intakes/event-registration.intake.json' }));
     expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining('repair'));
@@ -88,7 +99,7 @@ describe('Build a Portal guided entry', () => {
   });
 
   it('prepares the publishing folder with the deployment guide and environment contract', async () => {
-    pick('publish');vi.mocked(vscode.commands.executeCommand).mockResolvedValue({ formIds: ['event-registration', 'feedback-request'] });
+    pick('publish');vi.mocked(vscode.commands.executeCommand).mockResolvedValue(exportedForms);
     vi.mocked(load).mockResolvedValue({ definition: eventRegistrationExample().definition } as never);
     const layout = { ...eventRegistrationExample().layout, fmLayoutName: ' Registrations ' };
     vi.mocked(filesystem.readFile).mockResolvedValue(JSON.stringify(layout) as never);
@@ -128,6 +139,19 @@ describe('Build a Portal guided entry', () => {
     expect(guide).toContain(' Registrations ');
     expect(guide).toContain('/intake/event-registration');
     expect(guide).toContain('/intake/feedback-request');
+    expect(guide).toContain('- Record pages at `/portal/event-registration`: open to anyone with the link');
+    expect(guide).toContain('- Record pages at `/portal/event-registration/record/<record-id>`: signed-in staff only');
+    expect(guide).toContain('- Record pages at `/portal/feedback-request`: signed-in staff only');
+    expect(guide).toContain('- Record pages at `/portal/application/record/<record-id>`: open to anyone with the link');
+    expect(guide).not.toContain('/portal/service-inquiry');
+    expect(guide).toContain('add a bot check at the proxy or host');
+    expect(guide).toContain('NODE_EXTRA_CA_CERTS');
+    expect(guide).toContain('my-published-portal-does-not-work');
+    expect(guide).toContain('Use a record-level calculation to limit them.');
+    expect(guide).toContain('the form uploads to a container after record creation');
+    expect(guide).toContain('records that the portal account can read on the form');
+    expect(guide).toContain('Real-server testing so far used a full-access account');
+    expect(guide).toContain('## Keep it running');
     expect(guide).toContain('Delete any saved form you do not want public before publishing');
     expect(guide).toContain('per server process. Set a per-IP limit');
     expect(guide).toContain('FMWEB_INTAKE_MAX_PER_MINUTE');
@@ -135,6 +159,8 @@ describe('Build a Portal guided entry', () => {
     expect(guide).toContain('FMWEB_ALLOW_INSECURE_DATA_API');
     expect(envExample).toContain('FMWEB_DATA_API_URL');
     expect(envExample).toContain('FMWEB_STAFF_SECRET');
+    expect(envExample).toContain('\nFMWEB_ALLOW_INSECURE_DATA_API=\n');
+    expect(envExample).toContain('\nFMWEB_INTAKE_MAX_PER_MINUTE=\n');
     // The secrets themselves are named, never written.
     // Every line of the contract file names a variable and nothing more: no value may be
     // written beside an equals sign.
@@ -154,7 +180,7 @@ describe('Build a Portal guided entry', () => {
     if (!await link(outside, path.join(workspaceRoot, '.fmweb'))) { await rm(outside, { recursive: true, force: true }); return; }
     // The picker answers are queued only once the case will run: a machine without link
     // privileges must not leave answers queued for the cases that follow.
-    pick('publish');vi.mocked(vscode.commands.executeCommand).mockResolvedValue({ formIds: ['event-registration', 'feedback-request'] });
+    pick('publish');vi.mocked(vscode.commands.executeCommand).mockResolvedValue(exportedForms);
     vi.mocked(load).mockResolvedValue({ definition: eventRegistrationExample().definition } as never);
     const layout = { ...eventRegistrationExample().layout, fmLayoutName: ' Registrations ' };
     vi.mocked(filesystem.readFile).mockResolvedValue(JSON.stringify(layout) as never);
@@ -173,7 +199,7 @@ describe('Build a Portal guided entry', () => {
     if (!await link(outside, path.join(workspaceRoot, '.fmweb', 'deploy'))) { await rm(outside, { recursive: true, force: true }); return; }
     // The picker answers are queued only once the case will run: a machine without link
     // privileges must not leave answers queued for the cases that follow.
-    pick('publish');vi.mocked(vscode.commands.executeCommand).mockResolvedValue({ formIds: ['event-registration', 'feedback-request'] });
+    pick('publish');vi.mocked(vscode.commands.executeCommand).mockResolvedValue(exportedForms);
     vi.mocked(load).mockResolvedValue({ definition: eventRegistrationExample().definition } as never);
     const layout = { ...eventRegistrationExample().layout, fmLayoutName: ' Registrations ' };
     vi.mocked(filesystem.readFile).mockResolvedValue(JSON.stringify(layout) as never);
@@ -193,7 +219,7 @@ describe('Build a Portal guided entry', () => {
     if (!await link(victim, path.join(workspaceRoot, '.fmweb', 'deploy', 'DEPLOY.md'))) return;
     // The picker answers are queued only once the case will run: a machine without link
     // privileges must not leave answers queued for the cases that follow.
-    pick('publish');vi.mocked(vscode.commands.executeCommand).mockResolvedValue({ formIds: ['event-registration', 'feedback-request'] });
+    pick('publish');vi.mocked(vscode.commands.executeCommand).mockResolvedValue(exportedForms);
     vi.mocked(load).mockResolvedValue({ definition: eventRegistrationExample().definition } as never);
     const layout = { ...eventRegistrationExample().layout, fmLayoutName: ' Registrations ' };
     vi.mocked(filesystem.readFile).mockResolvedValue(JSON.stringify(layout) as never);
@@ -215,7 +241,7 @@ describe('Build a Portal guided entry', () => {
   });
 
   it('says a form without a FileMaker layout is not ready to publish', async () => {
-    pick('publish');vi.mocked(vscode.commands.executeCommand).mockResolvedValue({ formIds: ['event-registration', 'feedback-request'] });
+    pick('publish');vi.mocked(vscode.commands.executeCommand).mockResolvedValue(exportedForms);
     vi.mocked(load).mockResolvedValue({ definition: eventRegistrationExample().definition } as never);
     const layout = { ...eventRegistrationExample().layout, fmLayoutName: undefined };
     vi.mocked(filesystem.readFile).mockResolvedValue(JSON.stringify(layout) as never);
@@ -232,7 +258,7 @@ describe('Build a Portal guided entry', () => {
       .mockResolvedValueOnce({ label: 'Event Registration', starter: { id: 'event-registration' } } as never)
       .mockResolvedValueOnce(undefined);
     await handler()();
-    expect(create).not.toHaveBeenCalled();expect(load).not.toHaveBeenCalled();
+    expect(vscode.commands.executeCommand).not.toHaveBeenCalled();expect(load).not.toHaveBeenCalled();
     expect(vscode.window.showQuickPick).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ action: 'create' })]), expect.objectContaining({ title: 'Build a Portal' }));
   });
   it('offers the starters the wizard offers, not only the event registration', async () => {
@@ -245,11 +271,13 @@ describe('Build a Portal guided entry', () => {
       expect.objectContaining({ label: 'Application' })
     ]), expect.objectContaining({ title: 'Build a Portal · Starter' }));
   });
-  it('works on the starter the user picked', async () => {
-    pick('create', 'service-inquiry');await handler()();
-    expect(create).toHaveBeenCalledWith(expect.objectContaining({ id: 'service-inquiry' }));
-    pick('edit', 'service-inquiry');await handler()();
-    expect(editable).toHaveBeenCalledWith('service-inquiry');
+  it.each(['create', 'edit'])('opens the form editor for the selected starter during %s', async (action) => {
+    pick(action, 'service-inquiry');
+    await handler()();
+    expect(vscode.commands.executeCommand).toHaveBeenCalledExactlyOnceWith('filemakerDataApiTools.createFmWebApp', { starter: 'service-inquiry' });
+    expect(vscode.workspace.openTextDocument).not.toHaveBeenCalled();
+  });
+  it('previews and opens the source layout for the starter the user picked', async () => {
     pick('preview', 'service-inquiry');await handler()();
     expect(load).toHaveBeenCalledWith('service-inquiry');
     pick('layout', 'service-inquiry');await handler()();
@@ -257,11 +285,11 @@ describe('Build a Portal guided entry', () => {
   });
   it('refuses trust before offering actions or writing files', async () => {
     (vscode.workspace as { isTrusted: boolean }).isTrusted = false;await handler()();
-    expect(vscode.window.showQuickPick).not.toHaveBeenCalled();expect(create).not.toHaveBeenCalled();
+    expect(vscode.window.showQuickPick).not.toHaveBeenCalled();expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
   });
-  it.each(['create', 'edit', 'preview', 'layout', 'export'])('routes %s through saved data or existing commands', async (action) => {
+  it.each(['definition', 'preview', 'layout', 'export'])('routes %s through saved data or existing commands', async (action) => {
     pick(action);await handler()();
-    if (action === 'create') expect(create).toHaveBeenCalledOnce();else if (action === 'layout') expect(layoutEdit).toHaveBeenCalledWith('event-registration');else expect(load).toHaveBeenCalledWith('event-registration');
+    if (action === 'layout') expect(layoutEdit).toHaveBeenCalledWith('event-registration');else expect(load).toHaveBeenCalledWith('event-registration');
     if (action === 'preview') expect(vscode.commands.executeCommand).toHaveBeenCalledWith('filemakerDataApiTools.startFmWebPreviewServer', { intakeId: 'event-registration' });
     else if (action === 'export') expect(vscode.commands.executeCommand).toHaveBeenCalledWith('filemakerDataApiTools.generateFmWebNextApp');
     else if (action === 'layout') expect(vscode.commands.executeCommand).toHaveBeenCalledWith('filemakerDataApiTools.openLayoutMode', { layoutId: 'source-layout' });
