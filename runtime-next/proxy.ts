@@ -1,18 +1,13 @@
-// fmweb-managed: runtime template v25. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v26. Preview session security; keep this file identical to the shipped template.
 import { NextRequest, NextResponse } from 'next/server';
 import { INSECURE_DATA_API } from './lib/filemaker-data-api';
-import { previewIntakes } from './lib/intake-registry';
-import { consumeLaunchCode, deployConfigError, PORTAL_UNAVAILABLE, previewHostAllowed, previewSessionAllowed, SESSION_COOKIE } from './lib/preview-security';
+import { consumeLaunchCode, deployConfigError, PORTAL_UNAVAILABLE, portalResponseHeaders, previewHostAllowed, previewSessionAllowed, SESSION_COOKIE } from './lib/preview-security';
 
-async function staffPortalPage(pathname: string): Promise<boolean> {
-  const match = /^\/portal\/([^/]+)(\/record\/[^/]+)?\/?$/.exec(pathname);
-  if (!match) return false;
-  let id: string;
-  try { id = decodeURIComponent(match[1]!); }
-  catch { return false; } // An invalid route parameter cannot name a form.
-  const views = (await previewIntakes.load(id))?.definition.views;
-  return (match[2] ? views?.detail : views?.list)?.access === 'staff';
-}
+export const config = {
+  // Next buffers request bodies before routing through the proxy. The upload handler checks
+  // the same preview gates itself and must see the stream first to enforce its own limits.
+  matcher: '/((?!api/intake/[^/]+/upload/?$).*)'
+};
 
 /** Requests reaching this proxy require the private preview session.
  * Next dev handles HMR and some /__nextjs_* endpoints before application routing;
@@ -21,7 +16,6 @@ async function staffPortalPage(pathname: string): Promise<boolean> {
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   let response: NextResponse;
   const pathname = request.nextUrl.pathname;
-  let denyFraming = pathname === '/staff' || pathname.startsWith('/staff/');
   const configError = deployConfigError();
   if (configError === INSECURE_DATA_API) {
     if (pathname.startsWith('/api/')) {
@@ -46,13 +40,8 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     response = new NextResponse('Open this preview using the private launch link from VS Code.', { status: 401 });
   } else {
     response = NextResponse.next();
-    denyFraming ||= await staffPortalPage(pathname);
   }
   response.headers.set('Cache-Control', 'no-store');
-  response.headers.set('Referrer-Policy', 'no-referrer');
-  if (denyFraming) {
-    response.headers.set('X-Frame-Options', 'DENY');
-    response.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
-  }
+  for (const [name, value] of Object.entries(portalResponseHeaders(request))) response.headers.set(name, value);
   return response;
 }

@@ -15,6 +15,8 @@ async function fixture(t) {
   }
   await writeFile(path.join(root, 'runtime-next/app/page.tsx'), 'export const page = "sample";\n');
   await writeFile(path.join(root, 'runtime-next/lib/public.ts'), 'export const publicValue = true;\n');
+  await writeFile(path.join(root, 'runtime-next/lib/protective-headers.mjs'), 'export const protectiveHeaders = {};\n');
+  await writeFile(path.join(root, 'runtime-next/lib/protective-headers.d.mts'), 'export const protectiveHeaders: Readonly<Record<string, string>>;\n');
   await writeFile(path.join(root, 'shared/package.json'), '{}');
   await writeFile(path.join(root, 'shared/src/index.ts'), 'export const shared = true;\n');
   return { root, output: path.join(root, 'extension/dist/fmweb-template') };
@@ -33,14 +35,27 @@ test('the packaged FM Web template contains source and matching hashes, with loc
   const files = await buildFmWebTemplate(root, output);
   assert.ok(files.includes('runtime-next/package-lock.json'));
   assert.ok(files.includes('runtime-next/app/page.tsx'));assert.ok(files.includes('shared/src/index.ts'));
-  assert.deepEqual(await readdir(path.join(output, 'runtime-next/lib')), ['public.ts']);
+  assert.deepEqual((await readdir(path.join(output, 'runtime-next/lib'))).sort(), ['protective-headers.d.mts', 'protective-headers.mjs', 'public.ts']);
   const manifest = JSON.parse(await readFile(path.join(output, 'manifest.json'), 'utf8'));
+  assert.ok(manifest.files['runtime-next/lib/protective-headers.mjs']);
+  assert.ok(manifest.files['runtime-next/lib/protective-headers.d.mts']);
   for (const [name, digest] of Object.entries(manifest.files)) {
     const bytes = await readFile(path.join(output, name));
     assert.equal(createHash('sha256').update(bytes).digest('hex'), digest);
     assert.ok(!bytes.toString().includes('synthetic-private-canary'));
   }
 });
+
+for (const name of ['protective-headers.mjs', 'protective-headers.d.mts']) {
+  test(`the build refuses a template missing ${name}`, async (t) => {
+    const { root, output } = await fixture(t);
+    await rm(path.join(root, 'runtime-next/lib', name));
+    await assert.rejects(buildFmWebTemplate(root, output), {
+      message: `runtime-next/lib/${name} is missing from the FM Web template. Restore it and run the build again.`
+    });
+    await assert.rejects(readFile(path.join(output, 'manifest.json')), /ENOENT/);
+  });
+}
 
 test('a linked source refuses the build without replacing the previous complete template', async (t) => {
   const { root, output } = await fixture(t);

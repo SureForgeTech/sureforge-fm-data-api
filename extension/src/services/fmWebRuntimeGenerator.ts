@@ -80,7 +80,7 @@ export function withoutMonorepoTooling(pkg: PackageManifest): PackageManifest {
 }
 
 /** Bump together with the `fmweb-managed: runtime template vN` line in the managed files. */
-export const RUNTIME_TEMPLATE_VERSION = 25;
+export const RUNTIME_TEMPLATE_VERSION = 26;
 const MANAGED_MARKER = /^(?:\/\/|\/\*) fmweb-managed: runtime template v(\d+)/;
 
 /**
@@ -105,6 +105,14 @@ export const MANAGED_TEMPLATE_FILES: Record<string, string[]> = {
   'app/intake/[id]/intake-form.tsx': ['5881a293bd68c98d7c061f236d200e12ada6b6b88dbce23c14f468b5c1680ff6'],
   'app/staff/[id]/page.tsx': ['2a60e18da79fdb5814323f1d4189978dc7f6f1cc43625217a738c5f57a331c6d'],
   'lib/intake-rate-limit.ts': [],
+  // These files first received a managed marker in template 26.
+  'next.config.ts': ['e297a1076834d43ac040a318681bc59aafcd06933d92cce7dc938a421f967c17'],
+  'preview-server.mjs': ['45e630129da3c6eab9e9596f53f288f82e6cb174a8ec9a2824d7fbf563408fcf', 'a5fa01ce2b819554f01d3e7295041bcf11fb6d5a1fef57e262a6d79ad73d430e', 'e0d5e2fe83f3390d427b11ca99b4a036878c16199e4690bbb8f16b5ba6b7a78c'],
+  'lib/preview-gate.mjs': ['b94e2cd6f440c274c5a9f230c088d1287f718ffc397ecab4caae3e5f544c9ec0', 'b442c8b5b454cea273eb91ce9e1f298a1d91c734d4c7a1a41ed274fe50fe5575', '7a6eb5b56197ae231a12771943b415977ddb56e1f64f2c20d907b5caa1521fdc'],
+  'lib/confirmation.ts': ['eccfd1e07dc1a38521d4675346fe778e70c07dbd392c39f4cb2fae8d9c77bfa3'],
+  'app/api/intake/[id]/upload/route.ts': ['af8634d4f319c967dadb4a419b5534705b8b1f9572a76aa346b43ace56c41009', '47ff26d49bd7300196b4e125c9d32259e687f467f3c2e235d17366aad24ef08e'],
+  'lib/protective-headers.mjs': [],
+  'lib/protective-headers.d.mts': [],
   // Unmarked until 1.11.1; this is the copy 1.10.0 and 1.11.0 shipped, refreshed when unedited.
   'lib/intake-submission.ts': ['2bf2a5ad3acb5e8883c26695d1d4ac2c49902e4a394366e6e5772f0ca05a0f02'],
   // Unmarked until 1.11.1. Only the 1.11.0 copy is refreshed: an app from an earlier version
@@ -147,11 +155,11 @@ export const MANAGED_TEMPLATE_FILES: Record<string, string[]> = {
 
 /**
  * SHA-256 hashes (line endings normalised) of every version of each managed file that the
- * extension shipped WITH a version marker, the current one included. A copy that carries an older
+ * extension shipped WITH a version marker. A copy that carries an older
  * marker is only refreshed when it matches one of these; otherwise the user edited it (the marker
- * line survives an edit) and it is left alone and reported. When you change a managed file in
- * runtime-next, bump RUNTIME_TEMPLATE_VERSION and ADD the new hash here without removing the old
- * one; the runtime-template test fails until you do.
+ * line survives an edit) and it is left alone and reported. Bump RUNTIME_TEMPLATE_VERSION when
+ * starting the next template revision. When releasing it, add the final hashes and keep the
+ * older entries.
  */
 export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
   'lib/intake-submission.ts': ['457df5e15d81db66348a40b025b7c21af064ec82c729273640e9fbcb099132c1', '68b60d43ed897ea3381edec1a5794a965384ee61d0a9386e4da5a75531212888'],

@@ -1,4 +1,4 @@
-// fmweb-managed: runtime template v25. Preview session security; keep this file identical to the shipped template.
+// fmweb-managed: runtime template v26. Preview session security; keep this file identical to the shipped template.
 import type { NextRequest } from 'next/server';
 import { previewIntakes } from '../../../../lib/intake-registry';
 import { deployConfigError, deployMode, previewHostAllowed, previewSessionAllowed, sameOrigin } from '../../../../lib/preview-security';

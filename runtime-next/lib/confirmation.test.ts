@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { intakeDefinitionSchema, INTAKE_SCHEMA_VERSION } from '@fmweb/shared';
 import { renderConfirmation, sendConfirmation } from './confirmation';
 import { renderMessage, sendMail } from './mail';
@@ -14,19 +14,16 @@ const definition = intakeDefinitionSchema.parse({
   confirmation: { addressFieldId: 'email', subject: 'Thanks, {name}', body: 'Hello {name},\nwe received your registration.' }
 });
 const values = { ' Full Name ': 'Ada', 'Email Address': 'ada@example.test' };
+afterEach(() => { vi.restoreAllMocks(); });
 
 describe('the confirmation email', () => {
-  it('fills the message from the answers and refuses a line break in an address or subject', () => {
+  it('fills only the body from the answers and refuses a line break in an address or subject', () => {
     const rendered = renderConfirmation(definition, values)!;
-    expect(rendered).toEqual({ to: 'ada@example.test', subject: 'Thanks, Ada', text: 'Hello Ada,\nwe received your registration.' });
-    // The acceptance case: header injection through submitted values is refused - the message
-    // is not built at all, so nothing carrying the injection can reach the relay.
-    for (const hostile of [
-      { ' Full Name ': 'Ada\r\nBcc: evil@example.test', 'Email Address': 'ada@example.test' },
-      { ' Full Name ': 'Ada', 'Email Address': 'ada@example.test\r\nBcc: evil@example.test' }
-    ]) {
-      expect(() => renderConfirmation(definition, hostile)).toThrow(/line break/);
-    }
+    expect(rendered).toEqual({ to: 'ada@example.test', subject: 'Event registration', text: 'Hello Ada,\nwe received your registration.' });
+    expect(renderConfirmation(definition, { ...values, ' Full Name ': 'Ada\r\nSecond line' })?.subject).toBe('Event registration');
+    expect(() => renderConfirmation(definition, { ...values, 'Email Address': 'ada@example.test\r\nUnexpected header' })).toThrow(/line break/);
+    const fixed = { ...definition, confirmation: { ...definition.confirmation!, subject: 'Registration received' } };
+    expect(renderConfirmation(fixed, values)?.subject).toBe('Registration received');
     // The mail client refuses its own shape too, whatever reaches it.
     expect(() => renderMessage({ to: 'a@example.test', subject: 'ok\r\nBcc: evil', text: 'x', from: 'b@example.test' })).toThrow();
     expect(() => renderMessage({ to: 'not-an-address', subject: 'ok', text: 'x', from: 'b@example.test' })).toThrow();
@@ -66,7 +63,41 @@ describe('the confirmation email', () => {
 
   it('shows the message instead of sending it in the private preview', async () => {
     const outcome = await sendConfirmation(definition, values, {}, async () => { throw new Error('the preview sends nothing'); });
-    expect(outcome).toEqual({ sent: false, shown: { to: 'ada@example.test', subject: 'Thanks, Ada', text: 'Hello Ada,\nwe received your registration.' } });
+    expect(outcome).toEqual({ sent: false, shown: { to: 'ada@example.test', subject: 'Event registration', text: 'Hello Ada,\nwe received your registration.' } });
+  });
+
+  it('counts recipients across forms in a rolling hour and admits new recipients independently', async () => {
+    const start = Date.now();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(start);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const send = vi.fn(async () => undefined);
+    const environment = { FMWEB_MAIL_SMTP_URL: 'smtp://relay.invalid', FMWEB_MAIL_FROM: 'portal@example.test' };
+    const answers = { ...values, 'Email Address': 'limited@example.test' };
+    expect(await sendConfirmation(definition, answers, environment, send)).toEqual({ sent: true });
+    now.mockReturnValue(start + 59 * 60_000);
+    const results = await Promise.all(Array.from({ length: 3 }, () =>
+      sendConfirmation({ ...definition, id: 'second-form' }, { ...answers, 'Email Address': ' LIMITED@example.test ' }, environment, send)));
+    expect(results).toEqual([{ sent: true }, { sent: true }, { sent: false, reason: 'refused' }]);
+    expect(send).toHaveBeenCalledTimes(3);
+    expect(log).toHaveBeenCalledExactlyOnceWith('fmweb: The confirmation email was skipped because this recipient reached the hourly limit.');
+    expect(await sendConfirmation(definition, { ...answers, 'Email Address': 'another@example.test' }, environment, send)).toEqual({ sent: true });
+    now.mockReturnValue(start + 60 * 60_000);
+    expect(await sendConfirmation(definition, answers, environment, send)).toEqual({ sent: true });
+  });
+
+  it('skips published email with incomplete mail settings and names the missing settings', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const send = vi.fn();
+    const deployment = {
+      FMWEB_DATA_API_URL: 'https://fm.example.test', FMWEB_DATA_DATABASE: 'Test',
+      FMWEB_DATA_USERNAME: 'writer', FMWEB_DATA_PASSWORD: 'test-password'
+    };
+    expect(await sendConfirmation(definition, values, deployment, send)).toEqual({ sent: false, reason: 'refused' });
+    expect(log).toHaveBeenCalledExactlyOnceWith('fmweb: The confirmation email was skipped. Set FMWEB_MAIL_SMTP_URL and FMWEB_MAIL_FROM on the host to send confirmations.');
+    log.mockClear();
+    expect(await sendConfirmation(definition, values, { ...deployment, FMWEB_MAIL_SMTP_URL: 'smtp://relay.invalid' }, send)).toEqual({ sent: false, reason: 'refused' });
+    expect(log).toHaveBeenCalledExactlyOnceWith('fmweb: The confirmation email was skipped. Set FMWEB_MAIL_FROM on the host to send confirmations.');
+    expect(send).not.toHaveBeenCalled();
   });
 });
 
