@@ -168,7 +168,8 @@ export async function run(ctx) {
         for (let i = 0; i < 2; i += 1) {
           await s.cmd('FileMaker: Capture Schema Snapshot');
           await answerPickers(s, ['Mock Quality', 'Products']);
-          await s.waitToast(/Captured schema snapshot/i, { timeout: 20000 }).catch(() => {});
+          await s.waitToast(/Saved a schema snapshot of Products\./, { timeout: 20000 });
+          await s.dismissToasts();
         }
         await s.cmd('FileMaker: Diff Schema Snapshots');
         await answerPickers(s, ['Mock Quality', 'Products'], { max: 6 });

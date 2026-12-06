@@ -255,7 +255,7 @@ export async function run(ctx) {
     await s.closeAllEditors();
     await s.cmd('FileMaker: Capture Schema Snapshot');
     await answerPickers(s, ['Sales (demo)', 'Contacts']);
-    await s.waitToast(/Captured schema snapshot/i, { timeout: 20000 });
+    await s.waitToast(/Saved a schema snapshot of /, { timeout: 20000 });
     await s.dismissToasts();
     await mock.admin('/__admin/schema', {
       db: 'Sales',

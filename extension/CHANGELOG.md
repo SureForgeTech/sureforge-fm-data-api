@@ -10,6 +10,7 @@
 - **If the password cannot be stored, the wizard says the connection was saved** and lets you try the password again, instead of creating another copy of the connection on each retry.
 - **An older open connection form can no longer undo a newer save.** If the connection changed since the form was opened, the save is refused and the form shows the latest details. AI access and certificate choices made elsewhere are kept. Save no longer stays on "Saving..." after a failed save, and the form keeps your edits if a save fails after you reopen the connection.
 - **Claris ADK projects:** file names written with joining characters (Persian, Arabic, several Indic scripts, emoji sequences) are accepted, while invisible direction-changing characters are still refused. The web portal and user guides open as plain text if the Markdown preview is unavailable, instead of doing nothing.
+- **Batch messages use the right singular:** the update confirmation reads "Update 1 record", and finished notices say "1 record" and "1 row checked".
 - **Container downloads leave the connection status alone if the extension refuses the download before sending a request.**
 - **A workspace trust notice can stay open while you run the command again.**
 - **The Record Viewer loads the second record you open.** With layouts already listed it could stay on "Loading record..." while Export and Copy still acted on the earlier record.

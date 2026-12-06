@@ -163,7 +163,7 @@ export function registerBatchCommands(deps: RegisterBatchCommandsDeps): vscode.D
           `Finished export. Records=${result.exportedRecords}, truncated=${result.truncated}`
         );
         return result;
-      }, (result) => result.cancelled ? undefined : `Batch export finished: ${result.exportedRecords} records.`);
+      }, (result) => result.cancelled ? undefined : `Batch export finished: ${result.exportedRecords} ${result.exportedRecords === 1 ? 'record' : 'records'}.`);
     })),
 
     vscode.commands.registerCommand(
@@ -365,7 +365,7 @@ export function registerBatchCommands(deps: RegisterBatchCommandsDeps): vscode.D
 
             return result;
           }, (result) => dryRunSelection.value
-            ? `Batch update dry run finished: ${entries.length} rows checked, ${result.failureCount} with errors.`
+            ? `Batch update dry run finished: ${entries.length} ${entries.length === 1 ? 'row' : 'rows'} checked, ${result.failureCount} with errors.`
             : `Batch update finished: ${result.successCount} updated, ${result.failureCount} failed.`
           );
 
