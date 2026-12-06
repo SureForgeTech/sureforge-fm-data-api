@@ -76,9 +76,16 @@ export function registerFmWebProjectCommands(
       try {
         // The starter names the app, so it comes first, the way the wizard asks for it.
         const picked = await vscode.window.showQuickPick(
-          intakeStarters.map((item) => ({ label: item.label, description: item.description, starter: item })),
+          [
+            ...intakeStarters.map((item) => ({ label: item.label, description: item.description, starter: item })),
+            { label: 'Read the web portal guide', description: 'Plan, build, test and publish a portal', starter: undefined }
+          ],
           { title: 'Build a Portal · Starter', placeHolder: 'What kind of form are you making?', ignoreFocusOut: true });
         if (!picked) return;
+        if (!picked.starter) {
+          await vscode.commands.executeCommand('filemakerDataApiTools.openWebPortalPath');
+          return;
+        }
         const starter = picked.starter;
         const action = await vscode.window.showQuickPick([
           { label: 'Create or resume the app', action: 'create', description: 'Sample data; no connection needed' },

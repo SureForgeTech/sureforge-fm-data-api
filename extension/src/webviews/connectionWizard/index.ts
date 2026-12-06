@@ -135,7 +135,11 @@ export class ConnectionWizardPanel {
       return;
     }
     current.dispatch(async () => {
-      if (current.replacing || ConnectionWizardPanel.currentPanel !== current) return;
+      if (ConnectionWizardPanel.currentPanel !== current) return;
+      if (current.replacing) {
+        void vscode.window.showInformationMessage('Finish the current connection wizard request, then try again.');
+        return;
+      }
       current.replacing = true;
       const targetVersion = current.targetVersion;
       const isCurrent = () => ConnectionWizardPanel.currentPanel === current && current.targetVersion === targetVersion;
@@ -144,7 +148,7 @@ export class ConnectionWizardPanel {
         const edited = await current.checkDraft();
         if (!isCurrent()) return;
         if (edited === undefined) {
-          void vscode.window.showWarningMessage('Could not check for unsaved connection details. Try opening the wizard again.');
+          void vscode.window.showWarningMessage('Could not check for unsaved connection details. Close the wizard tab and try again.');
           return;
         }
         const pending = options.prefill ? current.options.afterSave : undefined;

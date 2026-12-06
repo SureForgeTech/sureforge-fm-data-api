@@ -9,13 +9,12 @@ Every number below is measured from the manifest and the sources, and each one s
 reproduce it. Four things changed while it was being written, all delivered the same day: the
 starter set grew from two to five in pull request #590 (proposal 4 below), the home learned to name
 every command in #593 (proposal 1), the home gained a filter in #595 (proposal 2), and the palette
-was shortened to the everyday set in #596 (proposal 3). The figures in this revision are the ones
-in force at `5b76cea`. A test
+was shortened to the everyday set in #596 (proposal 3). A test
 (`extension/test/unit/docs/uxInventory.test.ts`) recomputes the sizes and counts this document
 states — the manifest's own sizes, the four rows of the visibility table, the everyday set and the
 three documents it is written down in — and fails when this document and the code disagree.
 
-The current command counts include the two commands added on 2026-12-05 (proposal 3).
+The current counts include the ADK commands added on 2026-12-05 and the Web Portal Guide (proposal 3).
 
 Nothing here is a target or a forecast; the proposals at the end are the decisions this inventory is
 asking for, and the ones marked **Done the same day** have been delivered since.
@@ -26,8 +25,8 @@ asking for, and the ones marked **Done the same day** have been delivered since.
 | --- | --- | --- |
 | Extensions view entry | Marketplace listing | The first thing a user reads |
 | Sidebar view "FileMaker" | Explorer | Connections, layouts, fields, saved queries and schema snapshots |
-| Empty-state view | Explorer, no connections | "Start Here", "Create FM Web App", "Add Connection Profile", "Open Walkthrough" |
-| Getting Started walkthrough | Walkthroughs panel | Six steps: web app, connection, connect, query, layout, types |
+| Empty-state view | Explorer, no connections | "Start Here", "Web Portal Guide", "Create FM Web App", "Add Connection Profile", "Open Walkthrough" |
+| Getting Started walkthrough | Walkthroughs panel | Eight steps covering the portal guide, ADK connection, web app, connection profile, connect, query, layout, and types. The ADK step requires an ADK project. |
 | FileMaker home | Webview panel | Every command the extension contributes, in journeys and advanced sections, with a filter to narrow them |
 | Command Palette | Anywhere | The everyday commands, flattened; the rest sit behind `filemaker.advanced.powerUserMode`, and three stay out of the palette on purpose |
 | Status bar | Anywhere | Connection state, AI state, MCP state |
@@ -38,12 +37,12 @@ asking for, and the ones marked **Done the same day** have been delivered since.
 
 ### Commands and settings
 
-The manifest declares **84 commands** and **55 configuration properties**, in one `FileMaker`
+The manifest declares **85 commands** and **55 configuration properties**, in one `FileMaker`
 command category. To reproduce:
 
 ```console
 $ node -e "const p=require('./extension/package.json').contributes;console.log(p.commands.length)"
-84
+85
 $ node -e "const p=require('./extension/package.json').contributes;console.log(p.configuration.flatMap(s=>Object.keys(s.properties)).length)"
 55
 ```
@@ -55,10 +54,10 @@ entry is always visible. Counting the manifest's clauses gives:
 
 | State | Visible commands |
 | --- | --- |
-| Fresh install, no connection | 13 |
-| One connection | 30 |
-| One connection and `filemaker.advanced.powerUserMode` | 63 |
-| One connection, power-user mode and saved schema snapshots | 66 |
+| Fresh install, no connection | 14 |
+| One connection | 31 |
+| One connection and `filemaker.advanced.powerUserMode` | 64 |
+| One connection, power-user mode and saved schema snapshots | 67 |
 
 The rows differ in one context key each: a saved connection (`filemaker.hasProfiles`), the
 power-user context key (`filemaker.powerUserMode`) and a saved schema snapshot
@@ -82,7 +81,7 @@ levers the extension has are `when` clauses or fewer commands.
 ### The home names every command
 
 The FileMaker home is the curated launcher, and its own lead text says "Everything else is under
-Advanced Tools". Its catalogue names **all 84 commands**: the four journeys, the advanced sections
+Advanced Tools". Its catalogue names **all 85 commands**: the four journeys, the advanced sections
 and the tool sections. When this was measured it named 34 of the 82, and 22 of the rest were
 reachable only from the Command Palette. Pull request #593 added the missing entries, each with the
 description the User Guide's command table already gives it, and a test checks that every
@@ -110,7 +109,7 @@ user has to learn which one to reach for.
 | Change records | Open Record Editor, Edit Record by ID, Create Record, Delete Record, Upload to Container, Batch Export (Find), Batch Update from CSV/JSON |
 | Track the schema | Capture Schema Snapshot, Diff Schema Snapshots, Diff Against Latest Snapshot, Open Schema Snapshot JSON, Refresh Schema Cache |
 | Generate code | Generate Types for Layout, Generate Types for All Layouts, Generate Snippets for Layout, Generate TypeScript Client, Open Generated Types Folder, Write AI Context |
-| Build a web app | Create FM Web App, Build a Portal, Initialize FM Web Project, Sync FM Web Metadata, Open FM Web Layout Mode, Generate FM Web Next.js App, Generate FM Web Layout Page, Start FM Web Preview Server |
+| Build a web app | Open the Web Portal Guide, Create FM Web App, Build a Portal, Initialize FM Web Project, Sync FM Web Metadata, Open FM Web Layout Mode, Generate FM Web Next.js App, Generate FM Web Layout Page, Start FM Web Preview Server |
 | Compare environments | Create Environment Set, Compare Environments, Diff Layout Across Environments, Export Environment Comparison Report, Open Environment Set JSON |
 | Use AI | Set AI Access for Connection, Switch AI Tools Off or On, Start New AI Session, Show AI Activity, Start/Stop AI Server for External Tools, Copy MCP Config |
 | Diagnose the extension | Show Diagnostics, Open Diagnostics Dashboard, Show Effective Settings, Show Circuit Breaker Status, Copy Connection Diagnosis, Reload Plugins, List Active Plugins |
@@ -133,9 +132,8 @@ first three, in pieces:
 4. **Publish or manage** — absent. The preview is private by design and the roadmap lists public
    hosting as separate work.
 
-What is missing is not a capability but a **path**: a new user must choose between "Create FM Web App"
-in the README, "Start Here" in the empty state, and 30 palette entries, and there is no way to know
-which is the shortest route to a working result.
+The Web Portal Guide gives a new user the full path from planning to publishing. The Connections
+welcome view and the walkthrough link directly to it, and it is one of 31 palette entries with a connection.
 
 ### Where a first-time user loses the thread
 
@@ -144,8 +142,8 @@ which is the shortest route to a working result.
   resumes), but the recovery is invisible until it happens.
 - The prompt-drafting route and the FileMaker-fields route sit in one list, so a user who wants a
   form for a colleague has to read both options to know which is which.
-- The everyday set itself needs a connection: 17 of its 33 commands are gated on
-  `filemaker.hasProfiles` and one more needs a saved schema snapshot, so a fresh install shows 13
+- The everyday set itself needs a connection: 17 of its 34 commands are gated on
+  `filemaker.hasProfiles` and one more needs a saved schema snapshot, so a fresh install shows 14
   of them in the palette. The other 51
   commands are off the everyday palette: 48 of them sit behind `filemaker.advanced.powerUserMode`
   and the rest stay out of the palette on purpose. Nothing was removed. To reproduce: count the
@@ -221,14 +219,14 @@ while this inventory was being written; the fifth is still open.
    **Done the same day:** the home gained a **Find a command** box that hides the entries that do not
    match what was typed, and the section they sit in when nothing is left in it.
 3. **Shorten the palette to the everyday set.** With a connection the palette listed 58 flat
-   entries when this was measured, and now lists 30. The everyday set is already written down in
+   entries when this was measured, and now lists 31. The everyday set is already written down in
    three places in the repository — the home's four journeys, the extension README's "Common
-   commands" table and the walkthrough's six steps — and is 25 commands. The rest stay available in
+   commands" table and the walkthrough's eight steps — and is 28 commands. The rest stay available in
    the home and in the palette when `filemaker.advanced.powerUserMode` is on, so no capability is
    removed, only moved.
    *Acceptance:* a connected user sees the everyday set in the palette; the rest are behind the
    existing power-user setting; every command still runs.
-   **Done the same day:** the palette now shows 31 everyday commands — the 25 from those three
+   **Done the same day:** the palette showed 31 everyday commands — the original 25 from those three
    documents, plus **Start Here**, which opens the home, plus the five the User Guide's command table
    already marks as always available or always shown, or as shown with a profile: **Cancel Job**,
    **Show Jobs**, **Copy Connection Diagnosis for Bug Report**, **Disconnect** and **List Layouts**.
@@ -237,8 +235,10 @@ while this inventory was being written; the fifth is still open.
    same three documents and checks the rule, so the set cannot drift away from the documents it comes
    from.
 
-   **2026-12-05:** the palette grew to 33 everyday commands with
+   The palette now has 34 everyday commands. The two ADK commands added on 2026-12-05 are
    **Connect to the FileMaker File in This ADK Project** and **Add Web Portal Guidance for AI Agents**.
+   Both appear in the ADK walkthrough step. **Open the Web Portal Guide** is in the first walkthrough
+   step, the Connections welcome view, the FileMaker home and the Build a Portal picker.
 4. **Grow the starter set.** The wizard offered two starters when this was measured. The roadmap's
    first phase names "service inquiries, applications and appointment requests" as the next expansion,
    and those are the web activities a FileMaker solution is asked for most often. **Done the same
@@ -292,16 +292,16 @@ while this inventory was being written; the fifth is still open.
   order: running a script with parameters; browsing and changing records; finding and exporting
   records; seeing a layout's fields; changing the database schema; designing a layout; debugging a
   solution against a server; publishing a web front end; and writing FileMaker-side automation.
-- Whether the 13 commands visible on a fresh install are the right 13. The criterion the repository
+- Whether the 14 commands visible on a fresh install are the right 14. The criterion the repository
   can apply is that a command belongs there when the repository's own surfaces offer it. It holds for
-  all 13 — but it holds for every contributed command, because the FileMaker home names all of
+  all 14 — but it holds for every contributed command, because the FileMaker home names all of
   them, so it cannot choose between them. What it does show is that the palette and the home agree,
   and a unit test holds that: every command the palette shows without a connection is named in the
-  home. What the repository has about these 13 is this: all 13 are named in the home and in the
+  home. What the repository has about these 14 is this: all 14 are named in the home and in the
   User Guide; four of them (Add Connection Profile, About / Show Version, Show Effective Settings,
   Show Diagnostics) are in the extension README's common-commands table; and six (Build a Portal,
   Diagnose Connection, Copy Connection Diagnosis for Bug Report, Show Diagnostics, Show Effective
   Settings, About / Show Version) have no launcher beyond the palette and the home's own list, so
-  the palette is where a user finds them. Whether these 13 are what a new user wants first is not
+  the palette is where a user finds them. Whether these 14 are what a new user wants first is not
   settled here: on first run VS Code opens the walkthrough, and the question needs the roadmap's
   representative-developer study.

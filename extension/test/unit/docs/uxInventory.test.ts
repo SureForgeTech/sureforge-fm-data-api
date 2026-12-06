@@ -239,10 +239,10 @@ describe('the UX inventory', () => {
   it('states the everyday commands the palette shows without the power-user setting', () => {
     const everyday = everydayCommands();
     expect(everyday.length).toBeGreaterThan(0);
-    expect(statedNumber(/\*\*2026-12-05:\*\* the palette grew to (\d+) everyday commands/, 'the everyday set size')).toBe(
+    expect(statedNumber(/The palette now has (\d+) everyday commands/, 'the everyday set size')).toBe(
       everyday.length
     );
-    expect(statedNumber(/palette now shows (\d+) everyday commands/, 'the original everyday set size')).toBe(31);
+    expect(statedNumber(/palette showed (\d+) everyday commands/, 'the original everyday set size')).toBe(31);
   });
 
   it('states how many of the everyday commands need a connection', () => {
@@ -277,10 +277,6 @@ describe('the UX inventory', () => {
       );
     }
     expect(statedNumber(/and is (\d+)\s+commands/, 'the three-document count')).toBe(documents.size);
-    // The same number, where the proposal names the three documents again.
-    expect(statedNumber(/the (\d+)\s+from those three\s+documents/, 'the three-document count')).toBe(
-      documents.size
-    );
     const everyday = new Set(everydayCommands());
     for (const command of documents) {
       expect(everyday.has(command), command).toBe(true);
@@ -290,20 +286,18 @@ describe('the UX inventory', () => {
   it('states the same counts where the document repeats them', () => {
     const withConnection = stated('One connection');
     const freshInstall = stated('Fresh install, no connection');
-    // "and 30 palette entries", in the journey section.
-    expect(statedNumber(/and (\d+) palette entries/, 'the palette size with a connection')).toBe(withConnection);
-    // "a fresh install shows 13 of them in the palette".
+    expect(statedNumber(/one of (\d+) palette entries with a connection/, 'the palette size with a connection')).toBe(
+      withConnection
+    );
     expect(statedNumber(/a fresh install shows (\d+)\s+of them in the palette/, 'the fresh-install count')).toBe(
       freshInstall
     );
-    // "Whether the 13 commands visible on a fresh install are the right 13".
     const closing = statedMatch(
       /Whether the (\d+) commands visible on a fresh install are the right (\d+)/,
       'the closing fresh-install count'
     );
     expect(Number(closing[1])).toBe(freshInstall);
     expect(Number(closing[2])).toBe(freshInstall);
-    // "the palette listed 58 flat entries when this was measured, and now lists 30".
     expect(statedNumber(/entries when this was measured, and now lists (\d+)/, 'the palette size today')).toBe(
       withConnection
     );
@@ -352,7 +346,7 @@ describe('the UX inventory', () => {
   it('states the walkthrough the way the extension ships it', () => {
     const steps = manifest.contributes.walkthroughs.reduce((total, guide) => total + guide.steps.length, 0);
     expect(steps).toBeGreaterThan(0);
-    const inTable = statedMatch(/\| ([A-Za-z]+) steps:/, 'the number of walkthrough steps');
+    const inTable = statedMatch(/\| ([A-Za-z]+) steps covering/, 'the number of walkthrough steps');
     expect(numberIn(inTable[1]!)).toBe(steps);
     const inProposal = statedMatch(/the walkthrough's ([A-Za-z]+) steps/, 'the number of walkthrough steps');
     expect(numberIn(inProposal[1]!)).toBe(steps);
@@ -442,13 +436,9 @@ describe('the UX inventory', () => {
       /plus the ([A-Za-z]+) the User Guide's command table[\s\S]*?\.\n/,
       'the original everyday commands the three documents do not cover'
     );
-    const addition = statedMatch(
-      /\*\*2026-12-05:\*\* the palette grew to \d+ everyday commands with\s+\*\*([^*]+)\*\* and \*\*([^*]+)\*\*/,
-      'the two everyday commands added on 2026-12-05'
-    );
     const originalTitles = [...original[0].matchAll(/\*\*([^*]+)\*\*/g)].map((match) => match[1]);
     expect(originalTitles).toHaveLength(numberIn(original[1]!));
-    expect([...originalTitles, addition[1], addition[2]].sort()).toEqual(
+    expect(originalTitles.sort()).toEqual(
       extra.map((command) => byCommand.get(command)).sort()
     );
   });

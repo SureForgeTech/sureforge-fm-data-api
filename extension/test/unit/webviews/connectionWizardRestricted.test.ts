@@ -218,7 +218,7 @@ describe('connection wizard in Restricted Mode', () => {
       const first = wizard.posted.find((message) => message.type === 'checkDraft');
       expect(first).toBeDefined();
       expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
-        'Could not check for unsaved connection details. Try opening the wizard again.'
+        'Could not check for unsaved connection details. Close the wizard tab and try again.'
       );
       expect(wizard.panel.dispose).not.toHaveBeenCalled();
 
@@ -232,6 +232,30 @@ describe('connection wizard in Restricted Mode', () => {
     });
 
     const profile: ConnectionProfile = { ...prefill, id: 'p1', name: 'Saved profile', authMode: 'direct' };
+
+    it('tells the user to finish an open replacement request before retrying', async () => {
+      const wizard = open(true);
+      let dismiss!: () => void;
+      vi.mocked(vscode.window.showWarningMessage).mockReturnValueOnce(new Promise<undefined>((resolve) => {
+        dismiss = () => resolve(undefined);
+      }) as never);
+      wizard.show(prefill);
+      await vi.waitFor(() => expect(wizard.posted).toContainEqual({ type: 'checkDraft', requestId: 1 }));
+      wizard.send({ type: 'draftState', requestId: 1, edited: true });
+      await vi.waitFor(prompt);
+
+      try {
+        wizard.show({ ...prefill, database: 'Other' });
+        await vi.waitFor(() => expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
+          'Finish the current connection wizard request, then try again.'
+        ));
+        expect(wizard.posted.filter(({ type }) => type === 'checkDraft')).toHaveLength(1);
+        expect(vscode.window.showWarningMessage).toHaveBeenCalledOnce();
+        expect(wizard.panel.dispose).not.toHaveBeenCalled();
+      } finally {
+        dismiss();
+      }
+    });
 
     it('keeps the newly opened connection when an older Replace prompt is answered', async () => {
       const wizard = open(true);

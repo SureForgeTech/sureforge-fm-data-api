@@ -24,10 +24,12 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
+- [FEATURE] Open the Web Portal Guide from the extension, including from the new first walkthrough step and the Build a Portal picker. An ADK project gets a walkthrough step for connecting and adding guidance for coding agents.
 - [FEATURE] Start a FileMaker connection from a hosted ADK project, add web portal guidance to AGENTS.md, and follow the new guide from planning through publishing.
 
 ### [FIX]
 
+- [FIX] ADK connections accept both hosted address spellings and an optional file extension, reject names with invisible formatting characters, and show icon notation as text in file labels. Portal guidance preserves fenced code examples, and the connection wizard explains how to retry a blocked open request.
 - [FIX] Reconnecting or retargeting a connection signs out its earlier FileMaker session. Direct connections keep numbers too long for JavaScript exactly as FileMaker sent them, including long calculated decimals such as 10/3; exports and the record viewer show those values as text.
 - [FIX] Paging past the last record returns an empty page (a real FileMaker Server answers that with error 101). An answer that is not the Data API gets a clear message. Cancelling an export stops the request in progress. Container download failures and switched-off password storage are explained plainly. A download refused before any request leaves the connection's status alone, and number columns sort correctly when values differ only beyond JavaScript precision.
 - [FIX] Published portals: a record list is kept for up to 30 seconds, so a change made directly in FileMaker can take that long to show (changes made through the portal show at once); a successful staff sign-in no longer resets the count of failed attempts.

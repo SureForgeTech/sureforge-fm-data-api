@@ -15,18 +15,40 @@ interface Manifest {
     keybindings?: Array<{ command: string; key: string; mac?: string; when?: string }>;
     menus: Record<string, MenuEntry[]>;
     configuration: Array<{ title: string; properties: Record<string, unknown> }>;
-    walkthroughs: Array<{ steps: Array<{ id: string; media?: { markdown?: string } }> }>;
+    viewsWelcome: Array<{ view: string; contents: string }>;
+    walkthroughs: Array<{ steps: Array<{ id: string; title: string; description: string; when?: string; media?: { markdown?: string } }> }>;
   };
 }
 
 const extensionRoot = join(__dirname, '..', '..');
 const manifest = JSON.parse(readFileSync(join(extensionRoot, 'package.json'), 'utf8')) as Manifest;
-const { commands, keybindings, menus, configuration, walkthroughs } = manifest.contributes;
+const { commands, keybindings, menus, configuration, viewsWelcome, walkthroughs } = manifest.contributes;
 const commandIds = new Set(commands.map((command) => command.command));
 const palette = new Map((menus.commandPalette ?? []).map((entry) => [entry.command, entry.when]));
 const id = (name: string): string => `filemakerDataApiTools.${name}`;
 
 describe('extension manifest UX contract', () => {
+  it('offers the web portal guide in the palette and the Connections welcome view', () => {
+    const command = id('openWebPortalPath');
+    expect(commands).toContainEqual({ command, title: 'Open the Web Portal Guide', category: 'FileMaker' });
+    expect(palette.has(command)).toBe(false);
+    expect(viewsWelcome.find(({ view }) => view === 'filemakerExplorer')?.contents)
+      .toContain(`[Web Portal Guide](command:${command})`);
+  });
+
+  it('starts the walkthrough with the portal guide and offers ADK steps in an ADK project', () => {
+    const steps = walkthroughs[0]!.steps;
+    expect(steps[0]).toMatchObject({ id: 'portal-path', title: 'The path to a web portal' });
+    expect(steps[0]?.when).toBeUndefined();
+    expect(steps[0]?.description).toContain(`(command:${id('openWebPortalPath')})`);
+    const adk = steps.find(({ id: stepId }) => stepId === 'connect-adk');
+    expect(adk).toMatchObject({ title: 'Connect from your Claris ADK project', when: 'filemaker.hasAdkProject' });
+    for (const name of ['adkConnect', 'writeAgentPortalGuidance']) {
+      expect(adk?.description).toContain(`(command:${id(name)})`);
+    }
+    expect(adk?.description).toContain('Developer Preview docs');
+  });
+
   it('offers diagnosis and its copy command even before any profile exists', () => {
     for (const name of ['diagnoseConnection', 'copyConnectionDiagnosis']) {
       expect(commandIds.has(id(name))).toBe(true);

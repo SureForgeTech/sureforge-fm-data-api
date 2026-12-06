@@ -31,6 +31,10 @@
 - **Screen readers:** a field marked invalid in the wizard is cleared when the form is reused.
 ### Web portal setup
 
+- Open the Web Portal Guide from Connections, the Getting Started walkthrough, the FileMaker home, the Command Palette, or Build a Portal. ADK projects also get a walkthrough step for connecting and adding guidance for coding agents.
+- Hosted ADK addresses work with either `fmnet:/` or `fmnet://` and an optional `.fmp12` suffix. Names with invisible formatting characters are refused, and project file labels show icon notation as text.
+- Portal guidance keeps existing Markdown code examples intact and asks you to close an unfinished code fence before writing. The connection wizard explains when to finish a pending request or close the wizard tab and try again.
+
 - Start the connection wizard from a hosted file in an ADK project, or use a saved connection to that file. Add web portal guidance for coding agents to `AGENTS.md` from the Command Palette. The new web portal guide walks through preparing the FileMaker file, testing and publishing. The ADK steps follow Claris's Developer Preview docs and have yet to be tested with the kit installed.
 
 ### For portals already published

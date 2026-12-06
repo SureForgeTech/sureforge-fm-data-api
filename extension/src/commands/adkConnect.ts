@@ -55,7 +55,7 @@ export function registerAdkConnect(
       project: await readAdkProject(folder.uri.fsPath)
     })));
     const entries = projects.flatMap(({ folder, project }) => (project?.files ?? []).map((file) => ({
-      label: file.key,
+      label: file.key.replaceAll('$(', '\\$('),
       description: folder.name,
       detail: file.kind === 'hosted'
         ? file.host + (file.writtenHost ? ` (written as ${file.writtenHost} in adk.json)` : '')

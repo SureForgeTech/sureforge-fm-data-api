@@ -73,6 +73,7 @@ The **FileMaker home** leads to the everyday commands: **Build a Web App**, **Co
 | Start Here | Opens the FileMaker home: Build a Web App, Connect and Test, Browse Data, Help, and the advanced tools. | Always shown. |
 | Open Getting Started Walkthrough | Opens the guided setup steps in VS Code. | Always shown. |
 | Open User Guide | Opens this guide in a Markdown preview. | Always shown. |
+| Open the Web Portal Guide | Opens the steps for planning, building, testing and publishing a FileMaker web portal. | Always shown. Also in the Connections welcome view and Getting Started walkthrough. |
 | Diagnose Connection | Checks a saved server or a typed address, without signing in, and explains likely fixes. | Always shown; turn off offline mode. Uses saved profiles or an address you type; never reads a workspace template. |
 | Copy Connection Diagnosis for Bug Report | Copies the latest connection diagnosis, with a choice to hide the server address. | Always shown; run Diagnose Connection first. |
 | Copy Field Name | Copies the exact FileMaker name of a field in the sidebar to the clipboard. | Right-click a field in the FileMaker sidebar; hidden from the Command Palette. |
@@ -140,7 +141,7 @@ The **FileMaker home** leads to the everyday commands: **Build a Web App**, **Co
 | Toggle Offline Mode | Toggles your offline setting and reports the effective mode. | Shown in power-user mode; workspace or policy settings can keep offline mode on. |
 | Refresh Offline Metadata Cache | Reads layouts and metadata into the offline cache. | Shown in power-user mode; needs a profile and workspace trust. |
 | Create FM Web App | Creates or reopens a web form from a starter (Event Registration, Feedback or Request Form, Service Inquiry, Appointment Request or Application). You choose the fields and edit the form without JSON: pages, fields shown only when another answer matches, file uploads, record pages, a confirmation email and a script to run after each submission. Then preview it with made-up data, or save real records after you confirm. | Always shown; needs a trusted workspace folder. Real submissions need a saved connection and record-creation permission; sample fields do not. |
-| Build a Portal | Picks a starter, then offers: create or resume the app, edit its saved file, preview it, export the app, prepare it for publishing, or open its layout in Layout Mode. | Always shown; needs an open trusted workspace. No saved profile is needed for the sample. |
+| Build a Portal | Offers **Read the web portal guide** or a starter. After you pick a starter, you can create or resume the app, edit its saved file, preview it, export it, prepare it for publishing, or open its layout in Layout Mode. | Always shown; needs an open trusted workspace. No saved profile is needed for the sample. |
 | Prepare for publishing (in the Build a Portal picker) | Builds the app and writes `DEPLOY.md` (the deployment guide) and `.env.example` (the settings your host must set) to `.fmweb/deploy`. A message then says which FileMaker layout the form writes to, or what to fix first. | Not a separate command: run Build a Portal, pick the starter, then choose Prepare for publishing. Needs a trusted workspace and an app you have already created. |
 | Initialize FM Web Project | Creates the .fmweb project structure and configuration. | Shown in power-user mode with a profile; needs a trusted workspace folder. |
 | Sync FM Web Project Metadata | Saves layouts, scripts and fields for the selected project profile. | Shown in power-user mode with an initialized FM Web project; needs a profile and trust. |
@@ -189,7 +190,7 @@ Why the trust dialog and not a CA file: the default certificate has no host name
 
 ## Build a web form and publish it
 
-For the full path from preparing the FileMaker file to running the portal, start with [The path to a FileMaker web portal](WEB_PORTAL_PATH.md).
+For the full path from preparing the FileMaker file to running the portal, run **FileMaker: Open the Web Portal Guide** or read [The path to a FileMaker web portal](WEB_PORTAL_PATH.md).
 
 This section takes you from a fresh install to a web form that people can fill in. Each answer they send is saved as a new record in your FileMaker file. If you only want to try it, stop after step 7.
 

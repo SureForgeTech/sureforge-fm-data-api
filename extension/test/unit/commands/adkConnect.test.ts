@@ -32,7 +32,7 @@ describe('FileMaker: Connect to the FileMaker File in This ADK Project', () => {
   });
 
   async function files(entries: Record<string, { target: string; username?: string }> = {
-    Contacts: { target: 'fmnet://fm.example.test:5003/%20Contacts%20', username: 'portal-user' }
+    Contacts: { target: 'fmnet:/fm.example.test:5003/%20Contacts%20.FMP12', username: 'portal-user' }
   }) {
     await writeFile(join(root, 'adk.json'), JSON.stringify({ version: 1, files: entries, apps: {} }));
   }
@@ -62,6 +62,22 @@ describe('FileMaker: Connect to the FileMaker File in This ADK Project', () => {
     await run();
     expect(openWizard).toHaveBeenCalledExactlyOnceWith({
       serverUrl: 'https://[2001:db8::1]', database: 'Second', username: 'reader'
+    });
+  });
+
+  it('escapes codicons in project file labels while using the selected file details as written', async () => {
+    await files({
+      First: { target: 'fmnet://one.example.test/First' },
+      ' $(warning) $(lock) ': { target: 'fmnet://two.example.test/%24(lock)', username: ' reader ' }
+    });
+    vi.mocked(vscode.window.showQuickPick).mockImplementationOnce((async (items: unknown[]) => items[1]) as never);
+    await run();
+    expect(vscode.window.showQuickPick).toHaveBeenCalledWith([
+      expect.objectContaining({ label: 'First' }),
+      expect.objectContaining({ label: ' \\$(warning) \\$(lock) ' })
+    ], expect.anything());
+    expect(openWizard).toHaveBeenCalledExactlyOnceWith({
+      serverUrl: 'https://two.example.test', database: '$(lock)', username: ' reader '
     });
   });
 

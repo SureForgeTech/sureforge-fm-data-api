@@ -95,10 +95,10 @@ async function mockLayoutFields(): Promise<
 }
 
 describe('the desktop journeys expect what the product does', () => {
-  it('names every step of the walkthrough the manifest declares', () => {
+  it('names every walkthrough step visible in a fresh workspace', () => {
     const declared = (manifest.contributes.walkthroughs ?? []).flatMap(
-      (walkthrough: { steps?: { title: string }[] }) =>
-        (walkthrough.steps ?? []).map((step) => step.title)
+      (walkthrough: { steps?: { title: string; when?: string }[] }) =>
+        (walkthrough.steps ?? []).filter((step) => !step.when).map((step) => step.title)
     );
     expect(declared.length).toBeGreaterThan(0);
     expect(WALKTHROUGH_STEPS).toEqual(declared);
