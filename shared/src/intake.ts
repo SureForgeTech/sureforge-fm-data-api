@@ -313,9 +313,17 @@ export function hiddenFieldIds(definition: IntakeDefinition, values: Record<stri
   const form = intakeDefinitionSchema.parse(definition);
   const hidden = new Set<string>();
   for (const field of form.fields) {
-    if (field.showWhen && values[field.showWhen.fieldId] !== field.showWhen.equals) hidden.add(field.id);
+    const rule = field.showWhen;
+    if (rule && !intakeValueMatches(form.fields.find((candidate) => candidate.id === rule.fieldId),
+      values[rule.fieldId], rule.equals)) hidden.add(field.id);
   }
   return hidden;
+}
+
+/** Checkbox answers hold exact choices on separate lines; every other answer matches as a whole. */
+export function intakeValueMatches(field: Pick<IntakeField, 'kind' | 'display'> | undefined, value: unknown, equals: string): boolean {
+  return field?.kind === 'select' && field.display === 'checkbox' && typeof value === 'string'
+    ? value.split(/\r\n|\r|\n/).includes(equals) : value === equals;
 }
 
 /** Migrate an authored source while keeping its referenced identity and legacy access hints. */

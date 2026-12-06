@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import { createSyntheticIntakeAdapter, IntakeSubmissionService } from './intake-submission';
+import { createSyntheticIntakeAdapter, IntakeSubmissionService, type IntakeOutcome } from './intake-submission';
 import { eventRegistrationExample } from './registration-example';
 
 const values = { name: 'Sample Attendee', email: 'sample@example.test', session: 'Morning', notes: 'Synthetic details only' };
@@ -109,6 +109,20 @@ describe('synthetic registration and submission outcomes', () => {
     expect(await slow).toEqual({ status: 'accepted', receipt: 'sample-slow' });
     expect(await service.submit(randomUUID(), values)).toEqual({ status: 'accepted', receipt: 'sample-next' });
   });
+});
+
+it.each(['pending', 'uncertain', 'rejected', 'capacity', 'conflict'] as const)('lets the durable bridge resolve its %s outcome on retry', async (status) => {
+  const bridge = vi.fn<(...args: [string, unknown]) => Promise<IntakeOutcome>>()
+    .mockResolvedValueOnce({ status }).mockResolvedValue({ status: 'accepted', receipt: 'fm-1' });
+  const service = new IntakeSubmissionService(eventRegistrationExample().definition, bridge);
+  const id = randomUUID();
+  const admit = vi.fn(() => undefined);
+  expect(await service.submit(id, values, admit)).toEqual({ status });
+  expect(await service.submit(id, values, admit)).toEqual({ status: 'accepted', receipt: 'fm-1' });
+  expect(await service.submit(id, values, admit)).toEqual({ status: 'accepted', receipt: 'fm-1' });
+  expect(bridge).toHaveBeenCalledTimes(2);
+  expect(bridge).toHaveBeenLastCalledWith(id, values);
+  expect(admit).toHaveBeenCalledTimes(2);
 });
 
 it('passes normalized checkbox selections to the synthetic adapter and replays equivalent line endings', async () => {

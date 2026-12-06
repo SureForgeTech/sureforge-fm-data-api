@@ -317,6 +317,7 @@ function FieldControl(props: {
   const fieldControl = renderFieldDisplayControl({
     object,
     mode: props.mode,
+    creating: props.runtimeData?.creating,
     inputId,
     description: [note ? `${inputId}-note` : '', error ? `${inputId}-error` : ''].filter(Boolean).join(' ') || undefined,
     error,
@@ -375,6 +376,7 @@ function FieldControl(props: {
 function renderFieldDisplayControl(props: {
   object: FieldLayoutObject;
   mode: 'designer' | 'runtime';
+  creating?: boolean;
   inputId: string;
   description?: string;
   error?: string;
@@ -437,10 +439,11 @@ function renderFieldDisplayControl(props: {
     const checkbox = standard.kind === 'checkbox';
     // A radio keeps its current value as a choice; a checkbox holds one value per line.
     const selected = checkbox ? props.value.split(/\r\n|\r|\n/) : [props.value];
-    const original = checkbox ? props.originalValue.split(/\r\n|\r|\n/).filter(Boolean) : [props.originalValue];
+    const original = checkbox ? props.originalValue.split(/\r\n|\r|\n/).filter(Boolean) : [props.originalValue].filter(Boolean);
     const options = props.mode === 'designer' && !checkbox ? props.options.slice(0, 2)
-      : Array.from(new Set([...props.options, ...original, ...(checkbox ? selected.filter(Boolean) : selected)]));
-    return <div className={common.className} role={checkbox ? 'group' : 'radiogroup'} aria-label={common['aria-label']} aria-describedby={description}
+      : Array.from(new Set([...props.options, ...(checkbox || !props.creating ? [...original, ...selected.filter(Boolean)] : [])]));
+    return <div className={common.className} role={checkbox ? 'group' : 'radiogroup'}
+      aria-label={`${common['aria-label']}${checkbox && props.object.required ? ' (required)' : ''}`} aria-describedby={description}
       aria-invalid={common['aria-invalid']} aria-errormessage={common['aria-errormessage']}
       aria-required={checkbox ? undefined : common['aria-required']}
       style={{ ...baseControlStyle, display: 'flex', flexDirection: 'column', gap: 4 }}>

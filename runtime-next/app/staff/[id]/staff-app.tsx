@@ -2,7 +2,7 @@
 
 // fmweb-managed: runtime template v27. Preview session security; keep this file identical to the shipped template.
 import { useState } from 'react';
-import { checkboxValue } from '@fmweb/shared';
+import { checkboxValue, intakeValueMatches } from '@fmweb/shared';
 
 export interface StaffField {
   id: string;
@@ -10,6 +10,7 @@ export interface StaffField {
   label: string;
   kind: 'text' | 'email' | 'number' | 'date' | 'textarea' | 'select' | 'file';
   display?: 'dropdown' | 'radio' | 'checkbox';
+  showWhen?: { fieldId: string; equals: string };
   required: boolean;
   maxLength: number;
   options: string[];
@@ -280,11 +281,17 @@ function DetailForm({ fields, values, busy, onChange, onBack, onSave }: {
   onBack: () => void;
   onSave: (values: Record<string, string>) => void;
 }): React.JSX.Element {
+  const visibleFields = fields.filter((field) => {
+    const rule = field.showWhen;
+    if (!rule) return true;
+    const controller = fields.find((candidate) => candidate.id === rule.fieldId);
+    return intakeValueMatches(controller, controller ? values[controller.fmFieldName] : undefined, rule.equals);
+  });
   return <form onSubmit={(event) => { event.preventDefault(); onSave(values); }}>
     <button type="button" onClick={onBack}>Back to the list</button>
-    {fields.map((field) => field.kind === 'select' && (field.display === 'radio' || field.display === 'checkbox')
-      ? <fieldset key={field.id} aria-required={field.required || undefined}>
-        <legend>{field.label}{field.required ? ' *' : ''}</legend>
+    {visibleFields.map((field) => field.kind === 'select' && (field.display === 'radio' || field.display === 'checkbox')
+      ? <fieldset key={field.id} role={field.display === 'radio' ? 'radiogroup' : undefined} aria-labelledby={`choice-${field.id}-label`}>
+        <legend id={`choice-${field.id}-label`}>{field.label}{field.required ? ' (required)' : ''}</legend>
         {Array.from(new Set([...field.options, ...(field.display === 'checkbox' ? (values[field.fmFieldName] ?? '').split(/\r\n|\r|\n/).filter(Boolean) : [values[field.fmFieldName] ?? ''])])).map((option) => {
           const value = values[field.fmFieldName] ?? '';
           const selected = value.split(/\r\n|\r|\n/).filter(Boolean);

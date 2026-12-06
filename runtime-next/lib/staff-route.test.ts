@@ -448,11 +448,15 @@ it('hands checkbox display to staff and normalizes their edit before the FileMak
   vi.stubEnv('FMWEB_STAFF_SECRET', secret);
   const app = eventRegistrationExample();
   const definition = { ...app.definition, fields: app.definition.fields.map((field) => field.id === 'session'
-    ? { ...field, display: 'checkbox' as const } : field) };
+    ? { ...field, display: 'checkbox' as const }
+    : field.id === 'notes' ? { ...field, showWhen: { fieldId: 'session', equals: 'Afternoon' } } : field) };
   vi.mocked(previewIntakes.load).mockResolvedValue({ ...app, definition });
   const signed = await POST(request({ action: 'signIn', password: secret }), context());
   expect(signed.status).toBe(200);
-  expect(await signed.json()).toMatchObject({ fields: expect.arrayContaining([expect.objectContaining({ id: 'session', display: 'checkbox' })]) });
+  expect(await signed.json()).toMatchObject({ fields: expect.arrayContaining([
+    expect.objectContaining({ id: 'session', display: 'checkbox' }),
+    expect.objectContaining({ id: 'notes', showWhen: { fieldId: 'session', equals: 'Afternoon' } })
+  ]) });
   vi.mocked(deployStaffEdit).mockClear().mockResolvedValue({ status: 'ok', modId: '4' });
   const response = await POST(request({ action: 'edit', recordId: '1', modId: '3', values: {
     name: 'Ada', email: 'a@b.test', session: 'Morning\r\nAfternoon'

@@ -78,7 +78,8 @@ it.each(['radio', 'checkbox'] as const)('renders accessible intake %s choices wi
       fieldValues: { ' Choice ': 'One' }, fieldErrors: { ' Choice ': 'Check your choices.' },
       onFieldChange: (_name, value) => { changed = value; } }} />));
     const group = host.querySelector(`[role="${display === 'radio' ? 'radiogroup' : 'group'}"]`)!;
-    expect(group.getAttribute('aria-label')).toBe('Pick your choices');
+    expect(group.getAttribute('aria-label')).toBe(display === 'checkbox' ? 'Pick your choices (required)' : 'Pick your choices');
+    expect(group.getAttribute('aria-required')).toBe(display === 'radio' ? 'true' : null);
     expect(group.getAttribute('aria-invalid')).toBe('true');
     const error = document.getElementById(group.getAttribute('aria-errormessage')!)!;
     expect(error.textContent).toBe('Check your choices.');
@@ -89,5 +90,31 @@ it.each(['radio', 'checkbox'] as const)('renders accessible intake %s choices wi
     expect(inputs.every((input) => !input.disabled && input.closest('label')?.textContent)).toBe(true);
     act(() => inputs[1].click());
     expect(changed).toBe(display === 'checkbox' ? 'One\rTwo' : 'Two');
+  } finally { act(() => root.unmount());host.remove(); }
+});
+
+it('shows only listed radio options on a fresh intake and reserves room for those rows', () => {
+  (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const host = document.createElement('div');document.body.appendChild(host);const root = createRoot(host);
+  try {
+    const source = createBlankLayout('Choices');
+    const layout = layoutDefinitionSchema.parse({ ...source, objects: [{ type: 'field',
+      id: '11111111-1111-4111-8111-111111111111', name: 'Choice', fmFieldName: ' Choice ',
+      x: 24, y: 24, width: 240, height: 34 }] });
+    const definition = intakeDefinitionSchema.parse({ schemaVersion: 7, id: 'choices', layoutId: source.id,
+      environmentId: 'sample', title: 'Choices', fields: [{ id: 'choice', fmFieldName: ' Choice ', label: 'Choices',
+        kind: 'select', display: 'radio', options: ['One', 'Two', 'Three'] }] });
+    const derived = intakeLayout(definition, layout);
+    act(() => root.render(<LayoutContainer layout={derived} mode="runtime"
+      runtimeData={{ creating: true, editing: true, fieldValues: {} }} />));
+    const inputs = [...host.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+    expect(inputs.map((input) => input.value)).toEqual(['One', 'Two', 'Three']);
+    expect(inputs.every((input) => !input.checked)).toBe(true);
+    expect(host.textContent).not.toContain('(empty)');
+    expect(derived.objects[0].height).toBe(inputs.length * 24);
+    // Existing records still offer their exact stored value when the list changes.
+    act(() => root.render(<LayoutContainer layout={derived} mode="runtime"
+      runtimeData={{ editing: true, fieldValues: { ' Choice ': ' Stored ' } }} />));
+    expect(host.querySelector<HTMLInputElement>('input[value=" Stored "]')?.checked).toBe(true);
   } finally { act(() => root.unmount());host.remove(); }
 });

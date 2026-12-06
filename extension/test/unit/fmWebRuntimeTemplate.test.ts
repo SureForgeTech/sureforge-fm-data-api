@@ -768,7 +768,7 @@ describe('FM Web runtime template', () => {
         content = Buffer.from(`${JSON.stringify({ ...withoutMonorepoTooling(pkg), main: 'src/index.ts', types: 'src/index.ts', scripts: {} }, null, 2)}\n`);
       }
       // Template 27 is unreleased: these changed sources must not enter the shipped history.
-      if (RUNTIME_TEMPLATE_VERSION === 27 && ['src/intake.ts', 'src/index.ts'].includes(file)) {
+      if (RUNTIME_TEMPLATE_VERSION === 27 && ['src/intake.ts', 'src/index.ts', 'src/ui-renderer.tsx'].includes(file)) {
         expect(hashes.length, file).toBeGreaterThan(0);
         expect(hashes, file).not.toContain(normalizedHash(content));
       } else expect(hashes, file).toContain(normalizedHash(content));

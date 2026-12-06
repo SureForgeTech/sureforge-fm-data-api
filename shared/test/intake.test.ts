@@ -194,6 +194,22 @@ describe('conditional questions', () => {
     expect(hiddenFieldIds(definition, { name: 'Ada' }).size).toBe(0);
     expect(hiddenFieldIds(definition, {}).has('note')).toBe(true);
   });
+
+  it.each(['\r', '\n', '\r\n'])('matches checkbox visibility against each exact chosen line (%j)', (separator) => {
+    const definition = intakeDefinitionSchema.parse({ ...eventRegistrationExample().definition,
+      fields: [
+        { id: 'choices', fmFieldName: ' Choices ', label: 'Choices', kind: 'select', display: 'checkbox', options: ['One', ' Two ', 'Three'] },
+        { id: 'note', fmFieldName: ' Note ', label: 'Note', kind: 'text', required: true, showWhen: { fieldId: 'choices', equals: ' Two ' } }
+      ] });
+    const values = { choices: `One${separator} Two ${separator}Three` };
+    expect(hiddenFieldIds(definition, values).size).toBe(0);
+    expect(validateIntakeSubmission(definition, values).valid).toBe(false);
+    expect(hiddenFieldIds(definition, { choices: 'One\rTwo' }).has('note')).toBe(true);
+    expect(hiddenFieldIds(definition, {}).has('note')).toBe(true);
+    const plain = { ...definition, fields: definition.fields.map((field) => field.id === 'choices'
+      ? { ...field, kind: 'text' as const, display: undefined, options: undefined } : field) };
+    expect(hiddenFieldIds(plain, values).has('note')).toBe(true);
+  });
 });
 
 describe('pages: a form is one page until it is given more', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { eventRegistrationExample, intakeLayout } from '@fmweb/shared';
+import { eventRegistrationExample, intakeLayout, validateIntakeSubmission } from '@fmweb/shared';
 import { designerLayoutMetadata } from '../../src/fmweb/fieldMetadata';
 import { containerAppFields, editableAppFields, registrationAppFromFields, writableAppFields } from '../../src/services/fmWebAppModel';
 
@@ -121,7 +121,7 @@ it.each([
   ['popupList', 'text', ['One'], 'select', undefined, 'dropdown'],
   ['popupMenu', 'text', ['One'], 'select', undefined, 'dropdown'],
   ['selectionList', 'text', ['One'], 'select', undefined, 'dropdown'],
-  ['calendar', 'text', ['One'], 'date', undefined, 'editBox'],
+  ['calendar', 'text', ['One'], 'text', undefined, 'editBox'],
   ['calendar', 'date', undefined, 'date', undefined, 'editBox'],
   ['calendar', 'number', undefined, 'number', undefined, 'editBox'],
   ['secureText', 'text', undefined, 'text', undefined, 'editBox'],
@@ -133,6 +133,18 @@ it.each([
   expect(app.layout.objects[0]).toMatchObject({ displayType: layoutDisplay });
   expect(intakeLayout(app.definition, app.layout).objects[0]).toMatchObject({ displayType: layoutDisplay });
   expect(editableAppFields({ ...app.definition, fields: [] }, app.layout)[0]?.display).toBe(display);
+});
+
+it('keeps text shown with a calendar writable without requiring an ISO date', () => {
+  const fields = designerLayoutMetadata(' Dates ', { fieldMetaData: [
+    { name: ' Date text ', type: 'normal', result: 'text', displayType: 'calendar' },
+    { name: ' Date ', type: 'normal', result: 'date', displayType: 'calendar' },
+    { name: ' Timestamp ', type: 'normal', result: 'timestamp', displayType: 'calendar' }
+  ] }).fields;
+  const { definition } = registrationAppFromFields(' Dates ', fields);
+  expect(definition.fields.map((field) => field.kind)).toEqual(['text', 'date', 'text']);
+  const checked = validateIntakeSubmission(definition, { 'field-1': ' December 6, 2026 ', 'field-2': '2026-12-06' });
+  expect(checked.valid && checked.fieldData[' Date text ']).toBe(' December 6, 2026 ');
 });
 
 it('keeps secure text controls as plain text even when the field name suggests another kind', () => {

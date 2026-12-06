@@ -376,7 +376,10 @@ it.each(['checkbox', 'radio'] as const)('opens and saves staff %s choices with e
     .mockResolvedValueOnce(json({ status: 'ok', record: opened }))
     .mockResolvedValueOnce(json({ status: 'ok', modId: '4' }));
   mount();await submitForm();await click('Open');
-  expect(host.querySelector('legend')?.textContent).toBe('Choices *');
+  expect(host.querySelector('legend')?.textContent).toBe('Choices (required)');
+  expect(host.querySelector('fieldset')?.hasAttribute('aria-required')).toBe(false);
+  expect(host.querySelector('fieldset')?.getAttribute('role')).toBe(display === 'radio' ? 'radiogroup' : null);
+  expect(host.querySelector('fieldset')?.getAttribute('aria-labelledby')).toBe(host.querySelector('legend')?.id);
   const inputs = [...host.querySelectorAll<HTMLInputElement>(`input[type="${display}"]`)];
   expect(inputs).toHaveLength(2);expect(inputs[0]!.checked).toBe(true);
   await act(async () => { inputs[1]!.click(); });
@@ -405,4 +408,24 @@ it('lists checkbox answers with commas and lets staff clear the selection to emp
   await act(async () => { host.querySelector<HTMLInputElement>('input[value="Two"]')!.click(); });
   await click('Save');
   expect(JSON.parse(String(vi.mocked(fetch).mock.calls.at(-1)![1]!.body)).values).toEqual({ choice: '' });
+});
+
+it.each(['\r', '\n', '\r\n'])('shows staff conditional questions for any exact checkbox line (%j)', async (separator) => {
+  const choice: StaffField = { id: 'choice', fmFieldName: ' Choice ', label: 'Choices', kind: 'select', display: 'checkbox',
+    options: ['One', ' Two '], required: false, maxLength: 2000 };
+  const note = { ...fields[0]!, id: 'note', fmFieldName: ' Note ', label: 'Note', required: false,
+    showWhen: { fieldId: 'choice', equals: ' Two ' } };
+  const opened = { ...record, values: { ' Choice ': `One${separator} Two `, ' Note ': 'Stored note' } };
+  vi.mocked(fetch)
+    .mockResolvedValueOnce(json({ status: 'ok', fields: [choice, note] }))
+    .mockResolvedValueOnce(json({ status: 'ok', records: [opened] }))
+    .mockResolvedValueOnce(json({ status: 'ok', record: opened }))
+    .mockResolvedValueOnce(json({ status: 'ok', modId: '4' }));
+  mount();await submitForm();await click('Open');
+  expect(host.querySelector('input[value="Stored note"]')).not.toBeNull();
+  await act(async () => { host.querySelector<HTMLInputElement>('input[value=" Two "]')!.click(); });
+  expect(host.querySelector('input[value="Stored note"]')).toBeNull();
+  await click('Save');
+  // Hiding an existing answer does not erase it from the staff edit.
+  expect(JSON.parse(String(vi.mocked(fetch).mock.calls.at(-1)![1]!.body)).values.note).toBe('Stored note');
 });

@@ -61,7 +61,8 @@ export function registrationAppFromFields(layoutName: string, fields: DesignerFi
       ? [...new Set(choiceOptions)] : undefined;
     const type = (field.type ?? '').trim().toLowerCase();
     const container = containers.has(field.name);
-    const kind: IntakeField['kind'] = container ? 'file' : field.displayType === 'secureText' ? 'text' : field.displayType === 'calendar' && ['', 'text', 'date'].includes(type) ? 'date'
+    const kind: IntakeField['kind'] = container ? 'file' : field.displayType === 'secureText' ? 'text'
+      : field.displayType === 'calendar' && ['', 'text', 'date'].includes(type) ? type === 'date' ? 'date' : 'text'
       : options?.length ? 'select'
       : explicitlyMultiline ? 'textarea'
       : type === 'number' || type === 'date' ? type : /email/i.test(field.name) ? 'email'

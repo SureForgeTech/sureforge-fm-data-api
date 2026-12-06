@@ -101,7 +101,12 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       }
       outcome = await service.submit(submission.submissionId, values, admit);
     } else if (process.env.FMWEB_REGISTRATION_MODE === 'filemaker') {
-      outcome = admit() ?? await submitFileMakerRegistration(id, submission.submissionId, values);
+      let service = services.get(`bridge:${id}`);
+      if (!service) {
+        service = new IntakeSubmissionService(example.definition, (submissionId, input) => submitFileMakerRegistration(id, submissionId, input));
+        services.set(`bridge:${id}`, service);
+      }
+      outcome = await service.submit(submission.submissionId, values, admit);
     } else {
       let service = services.get(id);
       if (!service) {

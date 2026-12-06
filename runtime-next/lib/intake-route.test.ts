@@ -209,10 +209,22 @@ describe('a file in the local FileMaker preview', () => {
     const { stageUpload } = await import('./file-upload');
     const staged = stageUpload(withFile as never, 'cv', { name: 'cv.pdf', type: 'application/pdf', bytes: Buffer.from('x') });
     expect(staged.status).toBe('ok');
-    const response = await POST(request({ submissionId: randomUUID(),
-      values: { ...values, cv: staged.status === 'ok' ? staged.token : '' } }), context('files-preview'));
+    const body = { submissionId: randomUUID(), values: { ...values, cv: staged.status === 'ok' ? staged.token : '' } };
+    const response = await POST(request(body), context('files-preview'));
     expect(response.status).toBe(201);
-    expect(await response.json()).toMatchObject({ status: 'accepted', filesFailed: true });
+    const receipt = await response.json();
+    expect(receipt).toMatchObject({ status: 'accepted', filesFailed: true });
+    const replay = await POST(request(body), context('files-preview'));
+    expect(replay.status).toBe(201);
+    expect(await replay.json()).toEqual(receipt);
+    expect(fetch).toHaveBeenCalledOnce();
+    // The consumed token remains unavailable to a new submission.
+    const fresh = await POST(request({ ...body, submissionId: randomUUID() }), context('files-preview'));
+    expect(fresh.status).toBe(422);
+    expect(fetch).toHaveBeenCalledOnce();
+    const changed = await POST(request({ ...body, values: { ...body.values, name: 'Someone else' } }), context('files-preview'));
+    expect(changed.status).toBe(409);
+    expect(await changed.json()).toEqual({ status: 'conflict' });
   });
 });
 
