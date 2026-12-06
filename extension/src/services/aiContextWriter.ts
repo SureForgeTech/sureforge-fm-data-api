@@ -48,9 +48,9 @@ export function applyMarkerSection(
     return { text: wrapped, mode: 'created' };
   }
 
-  const { starts, ends, openFence } = markers.markdownMarkerName
+  const { starts, ends } = markers.markdownMarkerName
     ? findMarkdownMarkers(existing, markers, markers.markdownMarkerName)
-    : { starts: findOccurrences(existing, markers.start), ends: findOccurrences(existing, markers.end), openFence: undefined };
+    : { starts: findOccurrences(existing, markers.start), ends: findOccurrences(existing, markers.end) };
   const [startIndex] = starts;
   const [endIndex] = ends;
   if (startIndex === undefined && endIndex === undefined) {
@@ -58,11 +58,8 @@ export function applyMarkerSection(
       throw new MarkersMissingError(markers.name);
     }
     const eol = detectEol(existing);
-    const prefix = openFence
-      ? `${existing}${existing.endsWith('\n') ? '' : eol}${openFence}${eol}`
-      : existing;
-    const separator = prefix.endsWith('\n\n') ? '' : prefix.endsWith('\n') ? eol : `${eol}${eol}`;
-    return { text: `${prefix}${separator}${toEol(wrapped, eol)}`, mode: 'appended' };
+    const separator = existing.endsWith('\n\n') ? '' : existing.endsWith('\n') ? eol : `${eol}${eol}`;
+    return { text: `${existing}${separator}${toEol(wrapped, eol)}`, mode: 'appended' };
   }
 
   if (starts.length !== 1 || ends.length !== 1 || startIndex === undefined || endIndex === undefined || endIndex < startIndex) {
@@ -111,21 +108,30 @@ function findOccurrences(text: string, needle: string): number[] {
 function findMarkdownMarkers(text: string, markers: SectionMarkers, markerName: string) {
   const starts: number[] = [];
   const ends: number[] = [];
-  let openFence: string | undefined;
+  let openFence: { delimiter: string; quotes: number; inList: boolean } | undefined;
+  const containerMarker = /^[ \t]*(>|(?:[-+*]|\d{1,9}[.)])[ \t]+)[ \t]?/;
   const bom = text.startsWith('\uFEFF') ? 1 : 0;
   for (const match of text.slice(bom).matchAll(/[^\r\n]*(?:\r\n|\r|\n|$)/g)) {
     const line = match[0].replace(/\r?\n$|\r$/, '');
-    const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
-    const delimiter = fence?.[1];
-    const info = fence?.[2] ?? '';
+    let content = line;
+    let quotes = 0;
+    let inList = false;
+    for (let marker = containerMarker.exec(content); marker; marker = containerMarker.exec(content)) {
+      if (marker[1] === '>') quotes++;
+      else inList = true;
+      content = content.slice(marker[0].length);
+    }
+    const [, indent = '', delimiter, info = ''] = /^([ \t]*)(`{3,}|~{3,})(.*)$/.exec(content) ?? [];
+    const normalIndent = /^ {0,3}$/.test(indent);
     if (openFence) {
-      if (delimiter && delimiter[0] === openFence[0] && delimiter.length >= openFence.length && /^[ \t]*$/.test(info)) {
+      if (delimiter && !inList && quotes === openFence.quotes && (normalIndent || openFence.inList) &&
+          delimiter[0] === openFence.delimiter[0] && delimiter.length >= openFence.delimiter.length && /^[ \t]*$/.test(info)) {
         openFence = undefined;
       }
       continue;
     }
-    if (delimiter && (delimiter[0] === '~' || !info.includes('`'))) {
-      openFence = delimiter;
+    if (delimiter && normalIndent && (delimiter[0] === '~' || !info.includes('`'))) {
+      openFence = { delimiter, quotes, inList };
       continue;
     }
     const offset = match.index + bom;
@@ -135,7 +141,10 @@ function findMarkdownMarkers(text: string, markers: SectionMarkers, markerName: 
       throw new Error(`The file has a damaged ${markers.name} marker. Fix or remove the markers and run the command again.`);
     }
   }
-  return { starts, ends, openFence };
+  if (openFence) {
+    throw new Error('The Markdown file has an unclosed code fence. Close the fence and run the command again.');
+  }
+  return { starts, ends };
 }
 
 /**

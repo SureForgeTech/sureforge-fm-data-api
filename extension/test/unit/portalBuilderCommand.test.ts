@@ -54,6 +54,16 @@ afterEach(async () => {
   await rm(workspaceRoot, { recursive: true, force: true });
 });
 describe('Build a Portal guided entry', () => {
+  it('can open the web portal guide from the first picker without creating an app', async () => {
+    vi.mocked(vscode.window.showQuickPick).mockImplementationOnce((async (items: vscode.QuickPickItem[]) =>
+      items.find(({ label }) => label === 'Read the web portal guide')) as never);
+    await handler()();
+    expect(vscode.commands.executeCommand).toHaveBeenCalledExactlyOnceWith('filemakerDataApiTools.openWebPortalPath');
+    expect(vscode.window.showQuickPick).toHaveBeenCalledOnce();
+    expect(create).not.toHaveBeenCalled();
+    expect(load).not.toHaveBeenCalled();
+  });
+
   it('opens source Layout Mode when a mapping is invalid, without full form validation', async () => {
     load.mockRejectedValue(new Error('Invalid mapping'));
     pick('layout');

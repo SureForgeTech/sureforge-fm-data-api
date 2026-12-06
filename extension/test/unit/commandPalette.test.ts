@@ -21,7 +21,7 @@ const palette = new Map(
 
 /**
  * The everyday commands: the home's four journeys, the README's "Common commands" table and the
- * walkthrough's six steps, plus Start Here, which opens the home.
+ * walkthrough steps, plus Start Here, which opens the home.
  *
  * The manifest contract also calls a few commands always available or primary; they stay in the
  * palette too.
@@ -30,8 +30,6 @@ const ALWAYS_AVAILABLE = [
   'filemakerDataApiTools.cancelJob',
   'filemakerDataApiTools.showJobs',
   'filemakerDataApiTools.copyConnectionDiagnosis',
-  'filemakerDataApiTools.adkConnect',
-  'filemakerDataApiTools.writeAgentPortalGuidance',
   'filemakerDataApiTools.disconnect',
   'filemakerDataApiTools.listLayouts'
 ];

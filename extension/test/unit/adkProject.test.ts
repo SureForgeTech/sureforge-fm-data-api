@@ -37,6 +37,29 @@ describe('adk.json', () => {
     ]);
   });
 
+  it.each([
+    ['fmnet://host/Name.fmp12', 'Name'],
+    ['fmnet://host/%20Name%20.fmp12.FmP12', ' Name .fmp12'],
+    ['fmnet://host/Name.fmp12%20', 'Name.fmp12 '],
+    ['fmnet:/host/Name', 'Name'],
+    ['fmnet:/host:5003/%20Name%20.FMP12', ' Name ']
+  ])('reads %s as the exact database name %j', (target, database) => {
+    expect(parse(project({ A: { target } }))).toEqual([{ key: 'A', kind: 'hosted', host: 'host', database }]);
+  });
+
+  it.each(['\u202e', '\u2066', '\u200b', '\u200f', '\uFEFF', '\u{E0001}'])(
+    'rejects invisible format character case %# in keys, database names and usernames',
+    (format) => {
+      expect(parse(project({
+        [`File${format}`]: { target: 'ok.fmp12' },
+        Hosted: { target: `fmnet://host/DB${encodeURIComponent(format)}.fmp12` },
+        Local: { target: `DB${format}.fmp12` },
+        User: { target: 'ok.fmp12', username: `reader${format}` },
+        Good: { target: 'ok.fmp12' }
+      }))).toEqual([{ key: 'Good', kind: 'local', database: 'ok' }]);
+    }
+  );
+
   it('accepts a project without apps', () => {
     expect(parse({ version: 1, files: { A: { target: 'a.fmp12' } } })).toEqual([
       { key: 'A', kind: 'local', database: 'a' }
@@ -90,7 +113,8 @@ describe('adk.json', () => {
     'fmnet://host/one%2Ftwo', 'fmnet://host/one%5ctwo',
     'fmnet://host/a\nb', 'fmnet://host/one/two', 'fmnet://host/db?other', 'fmnet://host/db#other',
     'fmnet://user@host/db', 'fmnet://[invalid]/db', 'fmnet://host:65536/db', 'fmnet://host:0/db',
-    'fmnet://host:abc/db', 'fmnet://host/', 'fmnet:local.fmp12', 'https://example.test/local.fmp12',
+    'fmnet://host:abc/db', 'fmnet://host/', 'fmnet:///host/DB', 'fmnet://host/.fmp12',
+    'fmnet:local.fmp12', 'https://example.test/local.fmp12',
     `fmnet://host/${'a'.repeat(256)}`, `fmnet://${'a.'.repeat(127)}b/db`, 'local.txt', '.fmp12'
   ])('rejects invalid targets %#', (target) => {
     expect(parse(project({ A: { target } }))).toEqual([]);

@@ -970,6 +970,14 @@ function registerWalkthroughCommands(
         logger.warn('Failed to open user guide.', { error });
       }
     }),
+    vscode.commands.registerCommand('filemakerDataApiTools.openWebPortalPath', async () => {
+      try {
+        const uri = vscode.Uri.joinPath(context.extensionUri, 'docs', 'WEB_PORTAL_PATH.md');
+        await vscode.commands.executeCommand('markdown.showPreview', uri);
+      } catch (error) {
+        logger.warn('Failed to open web portal guide.', { error });
+      }
+    }),
     registerShowDiagnosticsCommand(context),
     registerAboutCommand(context)
   );

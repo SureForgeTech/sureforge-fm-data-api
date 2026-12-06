@@ -94,11 +94,39 @@ describe('FileMaker: Add Web Portal Guidance for AI Agents', () => {
     expect(await readFile(target, 'utf8')).toBe(`${example}\n${section}\n`);
   });
 
-  it('ends an open fence before appending the guidance', async () => {
-    const example = ['```markdown', start, end, ''].join('\n');
+  it.each([
+    ['- ```bash', '  ', '  ```'],
+    ['123. ~~~markdown', '     ', '     ~~~'],
+    ['> ```markdown', '> ', '> ```'],
+    ['> - ```markdown', '>   ', '>   ```']
+  ])('preserves the fence opened by %s and appends after it', async (opening, prefix, closing) => {
+    const example = ['# ADK rules', '', opening, prefix + start, prefix + end, closing, ''].join('\n');
     await writeFile(target, example);
     await run();
-    expect(await readFile(target, 'utf8')).toBe(example + '```\n\n' + section + '\n');
+    expect(await readFile(target, 'utf8')).toBe(`${example}\n${section}\n`);
+  });
+
+  it('updates the existing guidance below a fenced list item in place', async () => {
+    const before = ['# ADK rules', '', '- ```bash', '  echo example', '  ```', '', ''].join('\n');
+    const after = '\n## More guidance\n';
+    await writeFile(target, `${before}${start}\nPrevious guidance\n${end}${after}`);
+    await run();
+    expect(await readFile(target, 'utf8')).toBe(`${before}${section}${after}`);
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['a plain fence', ['```markdown', start, end, '- ```'].join('\n')],
+    ['a list fence', ['- ```bash', '  echo example'].join('\n')],
+    ['a quote fence after a guidance section', [section, '', '> ```markdown', '> Example'].join('\n')]
+  ])('refuses to write when the file ends inside %s', async (_description, original) => {
+    await writeFile(target, original);
+    await run();
+    expect(await readFile(target, 'utf8')).toBe(original);
+    expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
+    expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(
+      'Could not write web portal guidance to AGENTS.md. The Markdown file has an unclosed code fence. Close the fence and run the command again.'
+    );
   });
 
   it.each([start, `${end}\n${start}`, `${start}\n${start}\n${end}`,

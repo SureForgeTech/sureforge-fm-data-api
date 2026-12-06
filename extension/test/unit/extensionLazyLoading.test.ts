@@ -335,7 +335,7 @@ describe('extension lazy FM runtime loading', () => {
     expect(registered.sort()).toEqual(expected.sort());
   });
 
-  it.each(['openWelcomeWalkthrough', 'openUserGuide'])('opens the requested %s help surface', async (name) => {
+  it.each(['openWelcomeWalkthrough', 'openUserGuide', 'openWebPortalPath'])('opens the requested %s help surface', async (name) => {
     const { activate } = await import('../../src/extension');
     const context = createActivationContext();
     await activate(context);
@@ -345,13 +345,18 @@ describe('extension lazy FM runtime loading', () => {
       expect(vscode.commands.executeCommand).toHaveBeenCalledWith('workbench.action.openWalkthrough',
         { category: `${context.extension.id}#filemakerGettingStarted` }, false);
     } else {
+      const guide = name === 'openUserGuide' ? 'USER_GUIDE.md' : 'WEB_PORTAL_PATH.md';
       expect(vscode.commands.executeCommand).toHaveBeenCalledWith('markdown.showPreview',
-        expect.objectContaining({ fsPath: 'docs/USER_GUIDE.md' }));
+        expect.objectContaining({ fsPath: `docs/${guide}` }));
     }
     disposeSubscriptions(context);
   });
 
-  it.each(['openWelcomeWalkthrough', 'openUserGuide'])('%s logs a host command failure without rejecting', async (name) => {
+  it.each([
+    ['openWelcomeWalkthrough', 'getting-started walkthrough'],
+    ['openUserGuide', 'user guide'],
+    ['openWebPortalPath', 'web portal guide']
+  ])('%s logs a host command failure without rejecting', async (name, surface) => {
     const { Logger } = await import('../../src/services/logger');
     const warn = vi.spyOn(Logger.prototype, 'warn');
     const { activate } = await import('../../src/extension');
@@ -359,7 +364,7 @@ describe('extension lazy FM runtime loading', () => {
     await activate(context);
     vi.mocked(vscode.commands.executeCommand).mockRejectedValueOnce(new Error('host unavailable'));
     await expect(registeredCommand(`filemakerDataApiTools.${name}`)()).resolves.toBeUndefined();
-    expect(warn).toHaveBeenCalledWith(name === 'openWelcomeWalkthrough' ? 'Failed to open getting-started walkthrough.' : 'Failed to open user guide.', expect.anything());
+    expect(warn).toHaveBeenCalledWith(`Failed to open ${surface}.`, expect.anything());
     disposeSubscriptions(context);
   });
 

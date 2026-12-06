@@ -125,7 +125,7 @@
     "viewsWelcome": [
       {
         "view": "filemakerExplorer",
-        "contents": "No FileMaker connections yet.\n[Start Here](command:filemakerDataApiTools.startHere)\n[Create FM Web App](command:filemakerDataApiTools.createFmWebApp)\n[Add Connection Profile](command:filemakerDataApiTools.addConnectionProfile)\n[Open Walkthrough](command:filemakerDataApiTools.openWelcomeWalkthrough)\n\nYour passwords stay in the OS keychain. Learn more in the [User Guide](command:filemakerDataApiTools.openUserGuide)."
+        "contents": "No FileMaker connections yet.\n[Start Here](command:filemakerDataApiTools.startHere)\n[Web Portal Guide](command:filemakerDataApiTools.openWebPortalPath)\n[Create FM Web App](command:filemakerDataApiTools.createFmWebApp)\n[Add Connection Profile](command:filemakerDataApiTools.addConnectionProfile)\n[Open Walkthrough](command:filemakerDataApiTools.openWelcomeWalkthrough)\n\nYour passwords stay in the OS keychain. Learn more in the [User Guide](command:filemakerDataApiTools.openUserGuide)."
       },
       {
         "view": "filemakerLayoutInspector",
@@ -138,6 +138,21 @@
         "title": "Get started with FileMaker Data API Tools",
         "description": "Create an FM Web app, customize a registration form, and preview it. Connection and API tools remain available.",
         "steps": [
+          {
+            "id": "portal-path",
+            "title": "The path to a web portal",
+            "description": "Decide what visitors can see and do. Prepare the FileMaker file, connect, build, preview, and publish.\n[Web Portal Guide](command:filemakerDataApiTools.openWebPortalPath)",
+            "media": { "markdown": "docs/walkthroughs/portal-path.md" },
+            "completionEvents": ["onCommand:filemakerDataApiTools.openWebPortalPath"]
+          },
+          {
+            "id": "connect-adk",
+            "title": "Connect from your Claris ADK project",
+            "when": "filemaker.hasAdkProject",
+            "description": "Start with a hosted file from your ADK project and add portal steps for your coding agent. These steps follow Claris's Developer Preview docs and have yet to be tested with the kit installed.\n[Connect from ADK](command:filemakerDataApiTools.adkConnect)\n[Add guidance for coding agents](command:filemakerDataApiTools.writeAgentPortalGuidance)",
+            "media": { "markdown": "docs/walkthroughs/connect-adk.md" },
+            "completionEvents": ["onCommand:filemakerDataApiTools.adkConnect"]
+          },
           {
             "id": "create-web-app",
             "title": "Create an FM Web app",
@@ -223,6 +238,11 @@
       {
         "command": "filemakerDataApiTools.openUserGuide",
         "title": "Open User Guide",
+        "category": "FileMaker"
+      },
+      {
+        "command": "filemakerDataApiTools.openWebPortalPath",
+        "title": "Open the Web Portal Guide",
         "category": "FileMaker"
       },
       {
