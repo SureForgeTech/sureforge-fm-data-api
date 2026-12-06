@@ -305,9 +305,9 @@ export async function dataApiGetRecord(config: DataApiConfig, layout: string, re
   } catch (error) {
     // A real FileMaker Server answers an unknown record id with HTTP 500 and code 101, not 404
     // (seen on a real server, 2026-12-05): that is "no such record", not a failed read.
-    reportDataApiFailure('the record read', error);
     const code = (error as { code?: string } | null)?.code;
     if (code === '101' || code === '401') return undefined;
+    reportDataApiFailure('the record read', error);
     throw error;
   }
 }

@@ -9,6 +9,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 const uploadLimiter = new IntakeRateLimiter();
 const MAX_ACTIVE_UPLOADS = 4;
+const UPLOAD_READ_TIMEOUT_MS = 45_000;
 // Content-Length includes the multipart boundaries, headers and field ID as well as the file.
 const MULTIPART_ALLOWANCE = 4096;
 const WAITING_UPLOADS = 'Too many uploads are waiting. Try again in a few minutes.';
@@ -16,14 +17,20 @@ const FIELD_TOO_LARGE = 'That file is larger than this form allows.';
 let activeUploads = 0;
 
 /** Read the body under the cap, then parse it: nothing unbounded ever reaches the parser. */
-async function cappedForm(request: NextRequest, cap: number): Promise<FormData | undefined | 'too-large'> {
+async function cappedForm(request: NextRequest, cap: number): Promise<FormData | undefined | 'too-large' | 'timed-out'> {
   const reader = request.body?.getReader();
   if (!reader) return undefined;
   const chunks: Uint8Array[] = [];
   let length = 0;
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    void reader.cancel().catch(() => undefined);
+  }, UPLOAD_READ_TIMEOUT_MS);
   try {
     for (;;) {
       const { value, done } = await reader.read();
+      if (timedOut) return 'timed-out';
       if (done) break;
       length += value.byteLength;
       if (length > cap) { void reader.cancel().catch(() => undefined); return 'too-large'; }
@@ -31,6 +38,8 @@ async function cappedForm(request: NextRequest, cap: number): Promise<FormData |
     }
   } catch {
     return undefined;
+  } finally {
+    clearTimeout(timer);
   }
   const contentType = request.headers.get('content-type') ?? '';
   const parsed = await new Request('http://upload.invalid/', {
@@ -81,6 +90,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   try {
     const form = await cappedForm(request, bodyCap);
     if (form === 'too-large') return reply({ error: tooLarge }, 413);
+    if (form === 'timed-out') return reply({ error: 'The upload took too long. Try again.' }, 408);
     if (!form) return reply({ error: 'Send the file as form data.' }, 415);
     const fieldId = form.get('field');
     const file = form.get('file');

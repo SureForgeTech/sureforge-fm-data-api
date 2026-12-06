@@ -114,6 +114,43 @@ describe('the upload endpoint enforces the field bounds', () => {
     expect((await POST(pdf(), context())).status).toBe(201);
   });
 
+  it('cancels slow bodies and frees the upload slots after 45 seconds total', async () => {
+    vi.useFakeTimers();
+    const url = 'http://127.0.0.1:3000/api/intake/event-registration/upload';
+    const bodies = Array.from({ length: 4 }, () => {
+      let controller!: ReadableStreamDefaultController<Uint8Array>;
+      const cancel = vi.fn();
+      const body = new ReadableStream<Uint8Array>({ start(stream) { controller = stream; }, cancel });
+      const request = new NextRequest(url, {
+        method: 'POST', headers: { host: '127.0.0.1:3000', origin: 'http://127.0.0.1:3000',
+          cookie: `fmweb_preview=${session}`, 'content-type': 'multipart/form-data; boundary=x' }, body, duplex: 'half'
+      } as never);
+      return { request, controller, cancel };
+    });
+    const pending = bodies.map(({ request }) => POST(request, context()));
+    try {
+      await vi.advanceTimersByTimeAsync(30_000);
+      for (const { controller } of bodies) controller.enqueue(new Uint8Array([1]));
+      await vi.advanceTimersByTimeAsync(14_999);
+      for (const { cancel } of bodies) expect(cancel).not.toHaveBeenCalled();
+      expect((await POST(pdf(), context())).status).toBe(503);
+
+      await vi.advanceTimersByTimeAsync(1);
+      for (const { cancel } of bodies) expect(cancel).toHaveBeenCalledOnce();
+      for (const response of await Promise.all(pending)) {
+        expect(response.status).toBe(408);
+        expect(await response.json()).toEqual({ error: 'The upload took too long. Try again.' });
+      }
+      expect((await POST(pdf(), context())).status).toBe(201);
+    } finally {
+      for (const { controller, cancel } of bodies) {
+        if (!cancel.mock.calls.length) controller.error(new Error('test upload disconnected'));
+      }
+      await Promise.all(pending);
+      vi.useRealTimers();
+    }
+  });
+
   it('shares the form’s configured limit with a separate counter for uploads', async () => {
     vi.stubEnv('FMWEB_PREVIEW_SESSION', undefined);
     vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.test');

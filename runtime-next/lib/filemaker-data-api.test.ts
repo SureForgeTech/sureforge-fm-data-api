@@ -162,6 +162,17 @@ describe('the deployment data api adapter', () => {
     expect(await dataApiGetRecord(config, 'L', '999999', fetchFn)).toBeUndefined();
   });
 
+  it.each(['101', '401'])('returns a missing record without logging FileMaker code %s', async (code) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const fetchFn = stubFetch(500, { messages: [{ code }] });
+      expect(await dataApiGetRecord(config, 'L', '999999', fetchFn)).toBeUndefined();
+      expect(log).not.toHaveBeenCalled();
+    } finally {
+      log.mockRestore();
+    }
+  });
+
   it('maps a version conflict and a refusal, and never follows a redirect', async () => {
     // 306 names the refusal whatever HTTP status carried it: the body code is what says so.
     const conflict = stubFetch(400, { messages: [{ code: '306', message: 'Record has changed' }] });

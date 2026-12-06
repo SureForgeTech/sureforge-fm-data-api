@@ -2,7 +2,7 @@
 // Shared by Next and the private preview server, which runs directly in Node.
 export const protectiveHeaders = {
   'X-Content-Type-Options': 'nosniff',
-  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Referrer-Policy': 'no-referrer',
   'X-Frame-Options': 'DENY',
   'Content-Security-Policy': "frame-ancestors 'none'"
 };

@@ -51,7 +51,7 @@ describe('A8 private preview', () => {
       expect(response.headers.get('X-Frame-Options')).toBe('DENY');
       expect(response.headers.get('Content-Security-Policy')).toBe("frame-ancestors 'none'");
       expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
-      expect(response.headers.get('Referrer-Policy')).toBe('strict-origin-when-cross-origin');
+      expect(response.headers.get('Referrer-Policy')).toBe('no-referrer');
       expect(response.headers.get('Strict-Transport-Security')).toBe(mode === 'deployment' ? 'max-age=31536000' : null);
     }
     const refused = await proxy(pageRequest('/intake/event-registration?launch=wrong'));
@@ -70,7 +70,7 @@ describe('A8 private preview', () => {
     expect(nextConfig.poweredByHeader).toBe(false);
     expect(await nextConfig.headers()).toEqual([{ source: '/:path*', headers: [
       { key: 'X-Content-Type-Options', value: 'nosniff' },
-      { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+      { key: 'Referrer-Policy', value: 'no-referrer' },
       { key: 'X-Frame-Options', value: 'DENY' },
       { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" }
     ] }]);

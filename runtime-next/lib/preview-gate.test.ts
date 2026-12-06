@@ -117,7 +117,7 @@ describe('answer for a page that failed to render', () => {
     expect(response.getHeader('content-type')).toBe('text/plain; charset=utf-8');
     expect(response.getHeader('cache-control')).toBe('no-store');
     expect(response.getHeader('x-content-type-options')).toBe('nosniff');
-    expect(response.getHeader('referrer-policy')).toBe('strict-origin-when-cross-origin');
+    expect(response.getHeader('referrer-policy')).toBe('no-referrer');
     expect(response.getHeader('x-frame-options')).toBe('DENY');
     expect(response.getHeader('content-security-policy')).toBe("frame-ancestors 'none'");
     expect(response.writableEnded).toBe(true);

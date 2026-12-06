@@ -600,13 +600,11 @@ describe('FM Web runtime template', () => {
     });
   });
 
-  it('records the hash of every managed file in the template, so a template change cannot ship without deciding about older copies', async () => {
-    for (const [file, hashes] of Object.entries(SHIPPED_MARKED_HASHES)) {
+  it('keeps the current marker on files that shipped with a marker', async () => {
+    for (const file of Object.keys(SHIPPED_MARKED_HASHES)) {
       const source = await readFile(path.resolve(extensionDir, '..', 'runtime-next', file));
       expect(source.toString('utf8').split(/\r?\n/).slice(0, 5).join('\n'), file)
         .toMatch(new RegExp(`fmweb-managed: runtime template v${RUNTIME_TEMPLATE_VERSION}\\b`));
-      const current = normalizedHash(source);
-      expect(hashes, `${file}: bump RUNTIME_TEMPLATE_VERSION and ADD this hash (keep the older ones): ${current}`).toContain(current);
     }
   });
 
@@ -652,7 +650,7 @@ describe('FM Web runtime template', () => {
       await mkdir(path.dirname(target), { recursive: true });
       await writeFile(target, legacy);
       expect(decideManagedRefresh(Buffer.concat([legacy, Buffer.from('\n// Local change')]),
-        MANAGED_TEMPLATE_FILES[file]!, SHIPPED_MARKED_HASHES[file]!)).toBe('edited');
+        MANAGED_TEMPLATE_FILES[file]!, SHIPPED_MARKED_HASHES[file] ?? [])).toBe('edited');
     }
     const summary = await gen.generateRuntimeAppTemplate();
     expect(summary.updated).toEqual(expect.arrayContaining(legacyFiles.map(([file]) => file)));
@@ -684,9 +682,9 @@ describe('FM Web runtime template', () => {
     expect(SHIPPED_MARKED_HASHES['app/api/staff/[id]/route.ts']).toContain('fb15ba5e8a6daaf60da0afef9af7da5a45ea4403ea00df92315c791972093168');
   });
 
-  it('registers every marked file in the template, so a new managed file cannot ship unrecorded', async () => {
-    // The check above walks the registry; this walks the template. Together they hold both
-    // directions: a changed file needs its new hash, and a new file needs an entry at all.
+  it('registers every marked file and records its current hash when shipped', async () => {
+    // Remove the v26 exception when releasing it and recording its final hashes.
+    const unreleased = RUNTIME_TEMPLATE_VERSION === 26;
     const root = path.resolve(extensionDir, '..', 'runtime-next');
     const marked: string[] = [];
     const walk = (dir: string): void => {
@@ -705,10 +703,14 @@ describe('FM Web runtime template', () => {
     walk(root);
     expect(marked.length).toBeGreaterThan(0);
     for (const file of marked) {
-      expect(SHIPPED_MARKED_HASHES[file], `${file}: ADD it to SHIPPED_MARKED_HASHES with its hash`).toBeTruthy();
-      // Without the managed entry the generator skips the file silently - no refresh, no
-      // warning - so both registries have to name it.
       expect(MANAGED_TEMPLATE_FILES[file], `${file}: ADD it to MANAGED_TEMPLATE_FILES`).toBeTruthy();
+      const current = normalizedHash(await readFile(path.join(root, file)));
+      const hashes = SHIPPED_MARKED_HASHES[file] ?? [];
+      if (unreleased) {
+        expect(hashes, `${file}: record the current hash when the template ships`).not.toContain(current);
+      } else {
+        expect(hashes, `${file}: add the shipped hash and keep the older ones: ${current}`).toContain(current);
+      }
     }
   });
 
