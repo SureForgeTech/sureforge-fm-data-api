@@ -344,15 +344,16 @@ export class FMClient {
     profile: ConnectionProfile,
     layout: string,
     recordId: string,
-    control?: ClientRequestControl
+    control?: ClientRequestControl,
+    options?: { dateFormats?: 0 | 1 | 2 }
   ): Promise<LoadedRecord> {
-    return getRecord(this.context, profile, layout, recordId, control);
+    return getRecord(this.context, profile, layout, recordId, control, options);
   }
 
   public async listRecords(
     profile: ConnectionProfile,
     layout: string,
-    options: { limit?: number; offset?: number; sort?: FindRecordsRequest['sort'] } = {},
+    options: { limit?: number; offset?: number; sort?: FindRecordsRequest['sort']; dateFormats?: 0 | 1 | 2 } = {},
     control?: ClientRequestControl
   ): Promise<FindRecordsResult> {
     return listRecords(this.context, profile, layout, options, control);

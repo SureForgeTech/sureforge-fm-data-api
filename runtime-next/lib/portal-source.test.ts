@@ -77,14 +77,14 @@ describe('the deployment walk', () => {
     const fetchFn = vi.fn(async (url) => {
       const target = String(url);
       if (target.endsWith('/sessions')) return envelope({ token: 'test-session' });
-      const recordId = target.split('/').at(-1);
+      const recordId = target.split('/').at(-1)!.split('?')[0];
       return envelope({ data: [{ recordId, fieldData: { ' Full Name ': 'Ada', Session: recordId === '1' ? 'Morning' : 'Afternoon', Notes: 'private' } }] });
     }) as typeof fetch;
     const definition = form('direct-record-form');
     const source = portalSourceFor(definition, ' Contacts ', 'detail', fetchFn)!;
     await expect(portalDetail(definition, source, '1')).resolves.toEqual({ status: 'ok', record: { recordId: '1', values: { name: 'Ada' } } });
     await expect(portalDetail(definition, source, '2')).resolves.toEqual({ status: 'not-found' });
-    expect(vi.mocked(fetchFn).mock.calls.map(([url]) => String(url).split('/').at(-1))).toEqual(['sessions', '1', '2']);
+    expect(vi.mocked(fetchFn).mock.calls.map(([url]) => String(url).split('/').at(-1))).toEqual(['sessions', '1?dateformats=2', '2?dateformats=2']);
   });
 
   it('reads every page once, with a 1-based offset and no repeated boundary record', async () => {

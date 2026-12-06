@@ -25,7 +25,65 @@ function harness(overrides: Partial<Record<'listRecords' | 'getRecord' | 'editRe
   return { service: new FmWebStaffService(target), listRecords, getRecord, editRecord, assertAllowed, assertEditAllowed };
 }
 
+function datedApp() {
+  const app = eventRegistrationExample();
+  app.definition.fields.push({ id: 'joined', fmFieldName: ' Joined ', label: 'Joined', kind: 'date', required: false, helpText: '', maxLength: 100 });
+  const box = app.layout.objects.find((object) => object.type === 'field')!;
+  app.layout.objects.push({ ...box, id: 'b1111111-1111-4111-8111-0000000000dd', fmFieldName: ' Joined ', name: 'Joined', kind: 'normal', format: 'date' } as never);
+  return app;
+}
+
 describe('the staff review service', () => {
+  it.each([
+    ['02/29/2024', '2024-02-29'],
+    ['3/4/2026', '2026-03-04'],
+    ['not a date', 'not a date'],
+    ['02/29/2023', '02/29/2023'],
+    ['13/01/2024', '13/01/2024'],
+    ['02/29/2024 12:00:00', '02/29/2024 12:00:00'],
+    ['2024-02-29', '2024-02-29'],
+    ['', '']
+  ])('reads date %j as %j in lists and records', async (value, expected) => {
+    const record = { recordId: '11', modId: '3', fieldData: { ' Joined ': value, Notes: '02/29/2024' } };
+    const listRecords = vi.fn().mockResolvedValue({ data: [record] });
+    const getRecord = vi.fn().mockResolvedValue(record);
+    const { service } = harness({ listRecords, getRecord }, datedApp());
+
+    const shaped = { values: { ' Joined ': expected, Notes: '02/29/2024' } };
+    expect(await service.handle({ route: 'staffList', payload: {} })).toMatchObject({ status: 'ok', records: [shaped] });
+    expect(await service.handle({ route: 'staffGetRecord', payload: { recordId: '11' } })).toMatchObject({ status: 'ok', record: shaped });
+    expect(listRecords).toHaveBeenCalledWith(expect.anything(), ' Registrations ', { limit: 200, dateFormats: 0 });
+    expect(getRecord).toHaveBeenCalledWith(expect.anything(), ' Registrations ', '11', undefined, { dateFormats: 0 });
+  });
+
+  it.each([['2024-02-29', '02/29/2024'], ['', '']])('edits date %j in US order with dateformats 0', async (value, expected) => {
+    const { service, editRecord } = harness({}, datedApp());
+    expect(await service.handle({ route: 'staffEditRecord', payload: {
+      recordId: '11', modId: '3', values: { name: 'Ada', email: 'a@b.test', session: 'Morning', notes: '2024-02-29', joined: value }
+    } })).toEqual({ status: 'ok', modId: '4' });
+    expect(editRecord).toHaveBeenCalledWith(expect.anything(), ' Registrations ', '11',
+      expect.objectContaining({ ' Joined ': expected, Notes: '2024-02-29' }), undefined, { modId: '3', dateFormats: 0 });
+  });
+
+  it('reads related dates in ISO order without changing other related values', async () => {
+    const app = eventRegistrationExample();
+    app.definition.related = [{ id: 'visits', portal: ' Visits ', label: 'Visits', helpText: '', minRows: 0, maxRows: 5,
+      fields: [
+        { id: 'date', fmFieldName: ' Visits ::Date ', label: 'Date', kind: 'date', required: false, helpText: '', maxLength: 100 },
+        { id: 'note', fmFieldName: ' Visits ::Note', label: 'Note', kind: 'text', required: false, helpText: '', maxLength: 100 }
+      ] }];
+    const { service } = harness({ getRecord: vi.fn().mockResolvedValue({ recordId: '11', fieldData: {}, portalData: {
+      ' Visits ': [
+        { recordId: '12', ' Visits ::Date ': '02/29/2024', ' Visits ::Note': '02/29/2024' },
+        { recordId: '13', ' Visits ::Date ': 'not a date' }
+      ]
+    } }) }, app);
+    expect(await service.handle({ route: 'staffGetRecord', payload: { recordId: '11' } })).toMatchObject({ status: 'ok', record: { related: { visits: [
+      { recordId: '12', values: { date: '2024-02-29', note: '02/29/2024' } },
+      { recordId: '13', values: { date: 'not a date' } }
+    ] } } });
+  });
+
   it('shapes submissions by the form fields alone', async () => {
     const { service } = harness();
     const result = await service.handle({ route: 'staffList', payload: {} });
@@ -74,7 +132,7 @@ describe('the staff review service', () => {
       expect.anything(), ' Registrations ', '11',
       { ' Full Name ': 'Grace', 'Email Address': 'g@b.test', Session: 'Morning', Notes: '' },
       undefined,
-      { modId: '3' }
+      { modId: '3', dateFormats: 0 }
     );
     expect(assertEditAllowed).toHaveBeenCalled();
   });
@@ -162,7 +220,7 @@ describe('the staff review service', () => {
     const records = (listed as { records: Array<{ recordId: string }> }).records;
     expect(records.map((record) => record.recordId)).toContain('221');
     // The tail is the last page: it starts where the page the server returned ends.
-    expect((listRecords as ReturnType<typeof vi.fn>).mock.calls[1]![2]).toEqual({ limit: 200, offset: 22 });
+    expect((listRecords as ReturnType<typeof vi.fn>).mock.calls[1]![2]).toEqual({ limit: 200, offset: 22, dateFormats: 0 });
     expect((listed as { truncated?: boolean }).truncated).toBe(true);
   });
 
@@ -400,7 +458,7 @@ describe('conditional questions on the staff edit', () => {
       expect.anything(), expect.anything(), '11',
       expect.objectContaining({ Notes: 'kept' }),
       undefined,
-      { modId: '3' }
+      { modId: '3', dateFormats: 0 }
     );
   });
 });

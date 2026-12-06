@@ -29,6 +29,9 @@ export async function editRecord(
       assertUsableRecordId(recordId);
       assertNoNulText(fieldDataPartial);
       if (isProxyProfile(profile)) {
+        if (options?.dateFormats !== undefined && options.dateFormats !== 0) {
+          throw new FMClientError('This proxy connection cannot use the requested date order. Use a direct Data API connection.');
+        }
         return client.proxyClient.editRecord(
           profile,
           layout,
@@ -45,7 +48,7 @@ export async function editRecord(
 
       // A value the server read in one format has to be written back in the same one, so the
       // option goes with the field data.
-      const dateFormats = client.dateFormats();
+      const dateFormats = options?.dateFormats ?? client.dateFormats();
       const envelope = await client.requestWithAuth<Record<string, unknown>>(
         profile,
         {
@@ -55,7 +58,7 @@ export async function editRecord(
             fieldData: fieldDataPartial,
             // When given, FileMaker refuses the edit (error 306) if the record changed since this modId.
             ...(options?.modId !== undefined ? { modId: options.modId } : {}),
-            ...(dateFormats ? { dateformats: dateFormats } : {})
+            ...(options?.dateFormats !== undefined || dateFormats ? { dateformats: dateFormats } : {})
           },
           signal: control?.signal,
           timeoutMs: control?.timeoutMs

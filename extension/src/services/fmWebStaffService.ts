@@ -36,7 +36,6 @@ function foundCountOf(result: { dataInfo?: unknown }): number | undefined {
  */
 export class FmWebStaffService {
   private readonly target: StaffTarget;
-  private readonly fieldNames: string[];
 
   constructor(target: StaffTarget) {
     this.target = {
@@ -47,7 +46,6 @@ export class FmWebStaffService {
     };
     if (!this.target.layout.fmLayoutName) throw new Error('A FileMaker layout is required for staff review.');
     intakeLayout(this.target.definition, this.target.layout);
-    this.fieldNames = this.target.definition.fields.map((field) => field.fmFieldName);
   }
 
   public async handle(request: StaffRequest): Promise<Record<string, unknown>> {
@@ -63,7 +61,7 @@ export class FmWebStaffService {
     const full = Boolean(payload && typeof payload === 'object' && (payload as Record<string, unknown>).full === true);
     try { await this.target.assertAllowed(); } catch { return { status: 'rejected' }; }
     try {
-      const first = await this.target.listRecords(this.target.profile, this.target.layout.fmLayoutName!, { limit: MAX_LIST });
+      const first = await this.target.listRecords(this.target.profile, this.target.layout.fmLayoutName!, { limit: MAX_LIST, dateFormats: 0 });
       const found = foundCountOf(first);
       let rows = first.data ?? [];
       if (full) {
@@ -73,7 +71,7 @@ export class FmWebStaffService {
         // The ceiling alone bounds the walk: a count that understates must not end it early.
         for (let gathered = rows.length; gathered < EXPORT_CEILING;) {
           const page = await this.target.listRecords(this.target.profile, this.target.layout.fmLayoutName!,
-            { limit: MAX_LIST, offset: gathered + 1 });
+            { limit: MAX_LIST, offset: gathered + 1, dateFormats: 0 });
           const more = page.data ?? [];
           rows = rows.concat(more);
           gathered += more.length;
@@ -90,7 +88,7 @@ export class FmWebStaffService {
         // than losing the list to it.
         try {
           const tail = await this.target.listRecords(this.target.profile, this.target.layout.fmLayoutName!,
-            { limit: MAX_LIST, offset: Math.max(1, found - MAX_LIST + 1) });
+            { limit: MAX_LIST, offset: Math.max(1, found - MAX_LIST + 1), dateFormats: 0 });
           if (tail.data?.length) rows = tail.data;
         } catch {
           /* keep the head page */
@@ -120,9 +118,17 @@ export class FmWebStaffService {
     if (!recordId || !this.boundForm(payload)) return { status: 'invalid', errors: [{ message: 'A record id is required.' }] };
     try { await this.target.assertAllowed(); } catch { return { status: 'rejected' }; }
     try {
-      const record = await this.target.getRecord(this.target.profile, this.target.layout.fmLayoutName!, recordId);
+      const record = await this.target.getRecord(this.target.profile, this.target.layout.fmLayoutName!, recordId, undefined, { dateFormats: 0 });
       const shaped = this.shape(record);
-      return shaped ? { status: 'ok', record: { ...shaped, ...(this.target.definition.related?.length ? { related: intakeRelatedRecords(this.target.definition, record.portalData) } : {}) } } : { status: 'invalid', errors: [{ message: 'The record has no readable fields.' }] };
+      const related = intakeRelatedRecords(this.target.definition, record.portalData);
+      for (const group of this.target.definition.related ?? []) {
+        for (const row of related[group.id] ?? []) {
+          for (const field of group.fields) {
+            if (field.kind === 'date' && typeof row.values[field.id] === 'string') row.values[field.id] = isoDate(row.values[field.id]!);
+          }
+        }
+      }
+      return shaped ? { status: 'ok', record: { ...shaped, ...(this.target.definition.related?.length ? { related } : {}) } } : { status: 'invalid', errors: [{ message: 'The record has no readable fields.' }] };
     } catch {
       return { status: 'uncertain' };
     }
@@ -142,6 +148,12 @@ export class FmWebStaffService {
     // never re-upload a file, so a required file field is not required again here.
     const checked = validateIntakeSubmission(staffEditDefinition(this.target.definition), value.values);
     if (!checked.valid) return { status: 'invalid', errors: checked.errors };
+    // Match registration: the form uses ISO dates, while direct and proxy writes use US order.
+    for (const field of this.target.definition.fields) {
+      const date = checked.fieldData[field.fmFieldName];
+      const iso = field.kind === 'date' && typeof date === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(date) : null;
+      if (iso) checked.fieldData[field.fmFieldName] = `${iso[2]}/${iso[3]}/${iso[1]}`;
+    }
     try { await this.target.assertAllowed(); await this.target.assertEditAllowed(); } catch { return { status: 'rejected' }; }
     try {
       const result = await this.target.editRecord(
@@ -150,7 +162,7 @@ export class FmWebStaffService {
         recordId,
         checked.fieldData,
         undefined,
-        { modId }
+        { modId, dateFormats: 0 }
       );
       return { status: 'ok', ...(typeof result?.modId === 'string' ? { modId: result.modId } : {}) };
     } catch (error) {
@@ -176,11 +188,12 @@ export class FmWebStaffService {
   private shape(record: { recordId?: string; modId?: string; fieldData?: Record<string, unknown> }, maxChars = 10000): { recordId: string; modId?: string; values: Record<string, string> } | undefined {
     if (!record || typeof record.recordId !== 'string' || !/^\d{1,80}$/.test(record.recordId)) return undefined;
     const values: Record<string, string> = Object.create(null) as Record<string, string>;
-    for (const name of this.fieldNames) {
+    for (const field of this.target.definition.fields) {
+      const name = field.fmFieldName;
       const item = record.fieldData?.[name];
       // The full read's cap is the form contract's own maximum, so a value the form accepted is
       // never cut; the summary is a screen-sized view of the same value.
-      if (typeof item === 'string') values[name] = item.slice(0, maxChars);
+      if (typeof item === 'string') values[name] = (field.kind === 'date' ? isoDate(item) : item).slice(0, maxChars);
       else if (typeof item === 'number' && Number.isFinite(item)) values[name] = String(item);
     }
     return {
@@ -189,6 +202,15 @@ export class FmWebStaffService {
       values
     };
   }
+}
+
+/** Reads explicitly use US order; preserve anything that is not a real, plain date. */
+function isoDate(value: string): string {
+  const us = /^(\d{1,2})\/(\d{1,2})\/((?!0000)\d{4})$/.exec(value);
+  if (!us) return value;
+  const iso = `${us[3]}-${us[1]!.padStart(2, '0')}-${us[2]!.padStart(2, '0')}`;
+  const date = new Date(`${iso}T00:00:00.000Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === iso ? iso : value;
 }
 
 /** One form, one service: a request that names another form is not this service's to answer. */

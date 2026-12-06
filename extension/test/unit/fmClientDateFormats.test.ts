@@ -54,6 +54,35 @@ async function clientWith(dateFormats: () => number, proxy?: ConstructorParamete
 }
 
 describe('the date formats the developer chose', () => {
+  it.each([0, 1, 2])('uses explicit read and edit date orders instead of setting %s', async (setting) => {
+    const { client, http, profile } = await clientWith(() => setting);
+    for (const dateFormats of [0, 1, 2] as const) {
+      await client.listRecords(profile, 'Contacts', { dateFormats });
+      expect(http.request.mock.calls.at(-1)![0].params).toMatchObject({ dateformats: dateFormats });
+      await client.getRecord(profile, 'Contacts', '1', undefined, { dateFormats });
+      expect(http.request.mock.calls.at(-1)![0].params).toMatchObject({ dateformats: dateFormats });
+      await client.editRecord(profile, 'Contacts', '1', { Joined: '02/29/2024' }, undefined, { modId: '3', dateFormats });
+      expect(http.request.mock.calls.at(-1)![0].data).toEqual({ fieldData: { Joined: '02/29/2024' }, modId: '3', dateformats: dateFormats });
+    }
+  });
+
+  it('uses the proxy US order on reads and edits and refuses unsupported overrides', async () => {
+    const getRecord = vi.fn().mockResolvedValue({ recordId: '1', fieldData: {} });
+    const editRecord = vi.fn().mockResolvedValue({ recordId: '1' });
+    const { client, profile } = await clientWith(() => 2, { getRecord, editRecord } as never);
+    const proxyProfile = { ...profile, authMode: 'proxy' as const, proxyEndpoint: 'https://proxy.example/api' };
+    await client.getRecord(proxyProfile, 'Contacts', '1', undefined, { dateFormats: 0 });
+    await client.editRecord(proxyProfile, 'Contacts', '1', { Joined: '02/29/2024' }, undefined, { modId: '3', dateFormats: 0 });
+    expect(getRecord).toHaveBeenCalledWith(proxyProfile, 'Contacts', '1', undefined);
+    expect(editRecord).toHaveBeenCalledWith(proxyProfile, 'Contacts', '1', { Joined: '02/29/2024' }, undefined, '3');
+    for (const dateFormats of [1, 2] as const) {
+      await expect(client.getRecord(proxyProfile, 'Contacts', '1', undefined, { dateFormats })).rejects.toThrow(FMClientError);
+      await expect(client.editRecord(proxyProfile, 'Contacts', '1', { Joined: '2024-02-29' }, undefined, { dateFormats })).rejects.toThrow(FMClientError);
+    }
+    expect(getRecord).toHaveBeenCalledOnce();
+    expect(editRecord).toHaveBeenCalledOnce();
+  });
+
   it.each([0, 1, 2])('uses the caller’s create date order instead of setting %s', async (setting) => {
     const { client, http, profile } = await clientWith(() => setting);
     const fieldData = { Created: '2026-03-04' };

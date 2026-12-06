@@ -36,11 +36,27 @@ describe('intake date instructions', () => {
         environmentId: 'sample', title: 'Registration', fields: [{ id: 'date', fmFieldName: ' Date ', label: 'Event date', kind: 'date', required: true, helpText: 'Choose the workshop date.' }] });
       act(() => root.render(<LayoutContainer layout={intakeLayout(definition, layout)} mode="runtime"
         runtimeData={{ creating: true, editing: true, fieldValues: {} }} />));
-      expect(host.textContent).toContain('Use YYYY-MM-DD');
+      expect(host.textContent).toContain('Choose a date, or type it as YYYY-MM-DD.');
       expect(host.textContent).toContain('Choose the workshop date.');
       expect(host.querySelector('input')?.getAttribute('aria-label')).toBe('Event date');
       expect(host.querySelector('input')?.getAttribute('aria-required')).toBe('true');
       expect(host.textContent).not.toContain("server's date format");
+      // A form date (YYYY-MM-DD) gets the browser's date picker.
+      expect(host.querySelector('input')?.getAttribute('type')).toBe('date');
+      act(() => root.render(<LayoutContainer layout={intakeLayout(definition, layout)} mode="runtime"
+        runtimeData={{ creating: true, editing: true, fieldValues: { ' Date ': '2026-11-16' } }} />));
+      expect(host.querySelector('input')?.getAttribute('type')).toBe('date');
+      expect(host.querySelector('input')?.value).toBe('2026-11-16');
+      // A stored value that is not a plain ISO date stays visible as text: a date input would blank it.
+      act(() => root.render(<LayoutContainer layout={intakeLayout(definition, layout)} mode="runtime"
+        runtimeData={{ creating: true, editing: true, fieldValues: { ' Date ': '11/16/2026' } }} />));
+      expect(host.querySelector('input')?.getAttribute('type')).toBe('text');
+      expect(host.querySelector('input')?.value).toBe('11/16/2026');
+      // An impossible date (30 February) stays visible as text: a date input would blank it.
+      act(() => root.render(<LayoutContainer layout={intakeLayout(definition, layout)} mode="runtime"
+        runtimeData={{ creating: true, editing: true, fieldValues: { ' Date ': '2026-02-30' } }} />));
+      expect(host.querySelector('input')?.getAttribute('type')).toBe('text');
+      expect(host.querySelector('input')?.value).toBe('2026-02-30');
       expect(validateIntakeSubmission(definition, { date: '2026-11-16' }).valid).toBe(true);
       expect(validateIntakeSubmission(definition, { date: '11/16/2026' }).valid).toBe(false);
       act(() => root.render(<LayoutContainer layout={intakeLayout(definition, layout)} mode="runtime"
@@ -53,7 +69,9 @@ describe('intake date instructions', () => {
       act(() => root.render(<LayoutContainer layout={layout} mode="runtime"
         runtimeData={{ creating: true, editing: true, fieldValues: {} }} />));
       expect(host.textContent).toContain("Use the server's date format");
-      expect(host.textContent).not.toContain('Use YYYY-MM-DD');
+      // Layouts that keep FileMaker's server date format stay a text box.
+      expect(host.querySelector('input')?.getAttribute('type')).toBe('text');
+      expect(host.textContent).not.toContain('Choose a date');
       expect(host.querySelector('input')?.getAttribute('aria-label')).toBe(' Date ');
       expect(host.querySelector('input')?.hasAttribute('aria-invalid')).toBe(false);
     } finally { act(() => root.unmount());host.remove(); }
