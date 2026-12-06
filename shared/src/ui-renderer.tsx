@@ -475,8 +475,12 @@ function renderFieldDisplayControl(props: {
       onChange={(event) => props.onChange(preserveTextLineEndings(props.value, event.currentTarget.value))} />;
   }
 
-  // FileMaker returns dates in its server format. A browser date input would discard it.
-  return <input {...common} type={props.object.intake?.masked ? 'password' : 'text'}
+  // A browser date picker reads and writes YYYY-MM-DD only. Forms that store ISO dates get the
+  // picker; any other value (FileMaker's server format, or a stored value that is not a plain
+  // ISO date) stays a text box, because a date input would silently blank it.
+  const isoDate = props.object.format === 'date' && props.object.dateFormat === 'iso'
+    && (props.value === '' || props.value === undefined || props.value === null || /^\d{4}-\d{2}-\d{2}$/.test(String(props.value)));
+  return <input {...common} type={props.object.intake?.masked ? 'password' : isoDate ? 'date' : 'text'}
     autoComplete={props.object.intake?.masked ? 'new-password' : undefined} inputMode={props.object.format === 'number' ? 'decimal' : undefined}
     value={props.value} readOnly={disabled} onChange={(event) => props.onChange(event.currentTarget.value)} />;
 }

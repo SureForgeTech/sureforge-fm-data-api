@@ -26,6 +26,7 @@ PR title prefix matches the highest-tier label added:
 
 - [FEATURE] Portal forms can collect related records: a contact's phone numbers, email addresses or addresses are saved into the FileMaker portal rows together with the contact, with each row checked on the server. Staff can see the rows.
 - [FIX] Web forms hide what is typed into a FileMaker field set to conceal its contents, and an optional radio question can be cleared with a "No answer" choice.
+- [FIX] Date fields on web forms, including FileMaker calendar fields, now open the browser's date picker instead of a plain text box.
 - [FEATURE] Portal forms keep FileMaker's control styles: radio buttons, checkbox sets with several answers (saved the way FileMaker stores them) and date pickers, instead of turning every choice into a drop-down.
 - [FEATURE] Open the Web Portal Guide from the extension, including from the new first walkthrough step and the Build a Portal picker. An ADK project gets a walkthrough step for connecting and adding guidance for coding agents.
 - [FEATURE] Start a FileMaker connection from a hosted ADK project, add web portal guidance to AGENTS.md, and follow the new guide from planning through publishing.
