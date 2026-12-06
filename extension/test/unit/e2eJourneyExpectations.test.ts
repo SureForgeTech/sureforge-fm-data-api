@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { intakeStarters } from '@fmweb/shared';
 import { FMClientError } from '../../src/services/errors';
@@ -17,6 +17,8 @@ import {
 } from '../../src/views/fmExplorer';
 // @ts-expect-error The UI harness is JavaScript; no browser dependencies are loaded here.
 import * as journeyFacts from '../../e2e-ui/lib/journeyFacts.mjs';
+// @ts-expect-error These journey flows run against a stubbed session here, without launching VS Code.
+import { captureSchemaSnapshot, confirmBatchUpdate, waitBatchCompletion } from '../../e2e-ui/lib/flows.mjs';
 
 const {
   BENCHMARK_FIELDS,
@@ -180,6 +182,58 @@ describe('the desktop journeys expect what the product does', () => {
     expect(SCRIPT_LIST_REQUEST.test('/sessions')).toBe(false);
     expect(isScriptRunRequest('GET /sessions')).toBe(false);
     expect(isScriptRunRequest(`GET ${SCRIPTS_PATH}`)).toBe(false);
+  });
+});
+
+describe('desktop journey confirmations', () => {
+  function sessionWithToasts(...toasts: string[]) {
+    return {
+      dismissToasts: vi.fn(async () => {}),
+      cmd: vi.fn(async () => {}),
+      pickerOpen: vi.fn(async () => false),
+      page: { waitForTimeout: vi.fn(async () => {}) },
+      waitToast: vi.fn(async (pattern: RegExp) => {
+        const notice = toasts.find((toast) => pattern.test(toast));
+        if (!notice) throw new Error(`No notification matching ${pattern}`);
+        return notice;
+      })
+    };
+  }
+
+  it.each([
+    ['Batch export started.', /Batch export finished: 200 records\./, 'Batch export finished: 200 records.'],
+    ['Batch update started.', /Batch update dry run finished: 4 rows checked, 0 with errors\./, 'Batch update dry run finished: 4 rows checked, 0 with errors.'],
+    ['Batch update started.', /Batch update finished: 3 updated, 1 failed\./, 'Batch update finished: 3 updated, 1 failed.']
+  ])('waits past "%s" for the completion notice and requires Show Jobs', async (started, expected, finished) => {
+    const success = `Show Jobs ${finished}`;
+    const session = sessionWithToasts(`Started job 12345678.`, `Show Jobs ${started}`, success);
+    await expect(waitBatchCompletion(session, expected)).resolves.toBe(success);
+    await expect(waitBatchCompletion(sessionWithToasts(finished), expected)).rejects.toThrow('did not offer Show Jobs');
+  });
+
+  it('reports a failed export as a job failure instead of accepting a start notice', async () => {
+    const session = sessionWithToasts('Show Jobs Batch export started.', 'Show Jobs Batch export failed: Cannot write the file.');
+    await expect(waitBatchCompletion(session, /Batch export finished: 200 records\./)).rejects.toThrow('Cannot write the file');
+  });
+
+  it.each([1, 3, 4])('confirms a batch update using its %i-row button', async (rows) => {
+    const session = {
+      waitModal: vi.fn(async () => `Update ${rows} ${rows === 1 ? "record" : "records"} on Products?`),
+      modal: vi.fn(async () => {})
+    };
+    await confirmBatchUpdate(session, rows);
+    expect(session.modal).toHaveBeenCalledWith(`Update ${rows} ${rows === 1 ? 'record' : 'records'}`);
+    await expect(confirmBatchUpdate(session, rows + 1)).rejects.toThrow(`Update ${rows} ${rows === 1 ? 'record' : 'records'} on`);
+    expect(session.modal).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for the current snapshot notice with the exact layout name', async () => {
+    const notice = 'Saved a schema snapshot of Products (QA) .';
+    const session = sessionWithToasts('Captured schema snapshot 12345678 for Products (QA) .',
+      'Saved a schema snapshot of Products (QA).', notice);
+    await expect(captureSchemaSnapshot(session, 'Products (QA) ')).resolves.toBe(notice);
+    expect(session.cmd).toHaveBeenCalledWith('FileMaker: Capture Schema Snapshot');
+    expect(session.dismissToasts).toHaveBeenCalledBefore(session.cmd);
   });
 });
 

@@ -283,9 +283,10 @@ export function registerBatchCommands(deps: RegisterBatchCommandsDeps): vscode.D
             }
             let server = profile.serverUrl;
             try { server = new URL(server).host; } catch { /* Keep the supplied address when it is not a URL. */ }
-            const updateAction = `Update ${entries.length} records`;
+            const recordWord = entries.length === 1 ? 'record' : 'records';
+            const updateAction = `Update ${entries.length} ${recordWord}`;
             const confirmation = await vscode.window.showWarningMessage(
-              `Execute batch update for ${entries.length} records on ${displayText(layout)}? Profile ${displayText(profile.name)}, server ${displayText(server)}.\nThis cannot be undone automatically. Export the records first if you may need the old values.`,
+              `Update ${entries.length} ${recordWord} on ${displayText(layout)}? Profile ${displayText(profile.name)}, server ${displayText(server)}.\nThis cannot be undone automatically. Export the records first if you may need the old values.`,
               { modal: true },
               updateAction
             );

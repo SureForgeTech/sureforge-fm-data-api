@@ -7,11 +7,13 @@ import {
   answerFileDialog,
   answerPickers,
   batchExport,
+  confirmBatchUpdate,
   connect,
   createProfile,
   ensureProfileCommands,
   expandTreeRow,
-  openQueryBuilder
+  openQueryBuilder,
+  waitBatchCompletion
 } from '../lib/flows.mjs';
 import { observe, summarise, toastInfo } from '../lib/observe.mjs';
 import { assert } from '../lib/session.mjs';
@@ -42,6 +44,14 @@ async function saveEdit(s, wv) {
   await s.modal('Save', { timeout: 15000 });
   await s.page.waitForTimeout(3000);
   return { st: await status(wv), toasts: await toastInfo(s) };
+}
+
+async function readBatchJob(s, notification, job) {
+  await s.clickToastButton('Show Jobs', { notification });
+  await s.pick(job);
+  await s.pick('View details');
+  const { text } = await s.helper('activeDocumentText');
+  return JSON.parse(text);
 }
 
 export async function run(ctx) {
@@ -149,12 +159,13 @@ export async function run(ctx) {
   await s.step(
     J,
     '3.7 batch update with the read-only account',
-    'one clear reason, no retries per record (S1)',
+    'the job reports access denied and each record is attempted only once (S1)',
     async () => {
       const csv = path.join(s.ws, 'viewer-update.csv');
       fs.writeFileSync(csv, 'recordId,Region\n1001,A\n1002,B\n1003,C\n');
       const before = (await mock.log()).filter((l) => l.method === 'PATCH').length;
       await s.closeAllEditors();
+      await s.dismissToasts();
       await s.cmd('FileMaker: Batch Update from CSV/JSON');
       await answerPickers(s, ['Sales Viewer', 'Contacts']);
       await answerFileDialog(s, csv, { timeout: 15000 });
@@ -162,15 +173,24 @@ export async function run(ctx) {
       await s.page.waitForTimeout(500);
       await s.page.locator('.quick-input-box input').first().fill('');
       await s.pick('Execute');
-      await s.modal('Execute', { timeout: 15000 });
-      await s.page.waitForTimeout(12000);
+      await confirmBatchUpdate(s, 3);
+      const warning = await s.waitModal(15000);
+      assert(/no modId column/.test(warning), warning);
+      await s.modal('Continue');
+      const finished = /Batch update finished: 0 updated, 3 failed\./;
+      await waitBatchCompletion(s, finished);
+      const { result } = await readBatchJob(s, finished, 'Batch Update Contacts (completed with 3 failed rows)');
+      assert(result?.failures?.length === 3, 'Jobs did not report three failed rows');
+      assert(result.failures.every((failure) => failure.code === '200' && /Record access is denied/i.test(failure.reason)),
+        'Jobs did not explain why every row failed');
       const patches = (await mock.log()).filter((l) => l.method === 'PATCH').slice(before);
-      const per = patches.length / 3;
-      if (per > 1)
-        throw new Error(
-          `${patches.length} PATCH requests for 3 records: every refusal was retried (confirms S1)`
-        );
-      return `${patches.length} PATCH requests for 3 records`;
+      for (const id of ['1001', '1002', '1003']) {
+        const attempts = patches.filter((l) => l.db === 'Sales' && l.path === `/layouts/Contacts/records/${id}`);
+        assert(attempts.length === 1 && attempts[0].code === '200',
+          `expected one refused PATCH for record ${id}, got ${attempts.length}`);
+      }
+      assert(patches.length === 3, `expected three PATCH requests, got ${patches.length}`);
+      return 'Three PATCH requests were refused with code 200 and Jobs explained each refusal.';
     }
   );
   await s.cmd('FileMaker: Disconnect').catch(() => {});
@@ -382,29 +402,29 @@ export async function run(ctx) {
   await s.step(
     J,
     '4.4/N4 export of exactly 200 records with maxRecords 200, past-the-end page answered 500/401',
-    'export finishes with 200 rows and no error',
+    'export finishes with 200 rows and Jobs marks it complete after the empty-page probe',
     async () => {
       await s.setSetting('filemaker.batch.maxRecords', 200);
       await s.dismissToasts();
       await s.cmd('FileMaker: Refresh Schema Cache');
       const out = path.join(s.ws, 'big.csv');
       fs.rmSync(out, { force: true });
+      const before = (await mock.log()).length;
       await fault({ name: 'find-no-match-500', path: '/_find' });
       try {
-        await batchExport(s, 'Big', '[{"Label":"*"}]', out);
+        await batchExport(s, 'Big', '[{"Label":"*"}]', out, { records: 200 });
+        const { result } = await readBatchJob(s, /Batch export finished: 200 records\./, 'Batch Export Big (completed)');
+        assert(result?.exportedRecords === 200 && result.truncated === false, 'Jobs did not report a complete 200-record export');
       } finally {
         await clear();
         await s.setSetting('filemaker.batch.maxRecords', undefined);
       }
-      const toasts = await toastInfo(s);
-      const lines = fs.existsSync(out)
-        ? fs.readFileSync(out, 'utf8').split('\n').filter(Boolean).length - 1
-        : -1;
-      if (lines !== 200)
-        throw new Error(
-          `exported ${lines} rows instead of 200; toasts: ${toasts.map((t) => t.text).join(' | ')}`
-        );
-      return `200 rows exported; toasts: ${toasts.map((t) => t.text).join(' | ') || 'none'}`;
+      const lines = fs.readFileSync(out, 'utf8').split('\n').filter(Boolean).length - 1;
+      assert(lines === 200, `exported ${lines} rows instead of 200`);
+      const probe = (await mock.log()).slice(before).find((l) => l.method === 'POST' &&
+        l.path === '/layouts/Big/_find' && Number(l.body?.offset) === 201);
+      assert(probe?.status === 500 && probe.code === '401', 'did not see the expected HTTP 500 / FileMaker 401 probe');
+      return '200 rows exported after the server answered the empty-page probe with HTTP 500 / FileMaker 401.';
     }
   );
   await s.step(

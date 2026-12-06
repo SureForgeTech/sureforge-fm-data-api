@@ -186,10 +186,13 @@ export async function run(ctx) {
   await s.step(
     J,
     'Reload after conflict',
-    "latest record is loaded; the other user's change is visible",
+    "Reload asks before discarding the draft; confirming loads the other user's change",
     async () => {
       await wv.locator('#reloadAfterConflictButton').click();
-      await s.page.waitForTimeout(2000);
+      const warning = await s.waitModal(15000);
+      assert(warning.includes('Discard your unsaved changes?'), warning);
+      await s.modal('Discard Changes');
+      await wv.locator('#status', { hasText: `Loaded record ${productId}.` }).waitFor({ timeout: 15000 });
       assert(
         (await field(wv, 'Description').inputValue()) === 'changed by someone else',
         `Description: ${await field(wv, 'Description').inputValue()}`
@@ -235,22 +238,31 @@ export async function run(ctx) {
   await s.step(
     J,
     'Open Record Editor again for another record while the panel is already open',
-    'the existing panel loads the new record (no stuck loading skeleton)',
+    'the existing panel keeps the dirty draft, then loads the requested record after discard and retry',
     async () => {
       const other = man.databases.Quality.tables.Products.conditions.clean[14];
-      await s.cmd('FileMaker: Open Record Editor');
-      await answerPickers(s, ['Mock Quality', 'Products']);
-      if (await s.pickerOpen()) await s.inputBox(String(other), { timeout: 10000 });
+      const currentId = await wv.locator('#recordIdInput').inputValue();
+      const draft = await field(wv, 'Name').inputValue();
+      assert(draft === 'edit of a vanished record', 'the failed save did not keep the draft');
+      const reopen = async () => {
+        await s.cmd('FileMaker: Open Record Editor');
+        await answerPickers(s, ['Mock Quality', 'Products']);
+        await s.inputBox(String(other), { timeout: 10000, prompt: /Record ID/ });
+      };
+      await reopen();
       const w = await s.webview('#recordIdInput');
-      await s.page.waitForTimeout(4000);
+      await w.locator('#status', {
+        hasText: 'Your unsaved changes are still here. Save or discard them, then open the other record again.'
+      }).waitFor({ timeout: 15000 });
+      assert((await w.locator('#recordIdInput').inputValue()) === currentId, 'the dirty draft target changed');
+      assert((await field(w, 'Name').inputValue()) === draft, 'reopening replaced the dirty draft');
+      await w.locator('#discardButton').click();
+      await reopen();
+      await w.locator('#status', { hasText: `Loaded record ${other}.` }).waitFor({ timeout: 15000 });
       const rows = await w.locator('#fieldEditor tbody tr').count();
       const rid = await w.locator('#recordIdInput').inputValue();
-      if (rows === 0)
-        throw new Error(
-          `panel stays on its loading skeleton after reopening for record ${other} (record id box shows ${rid}); Load button needed`
-        );
-      if (rid !== String(other))
-        throw new Error(`panel shows record id ${rid} instead of ${other}`);
+      assert(rows > 0, `panel did not show fields for record ${other}`);
+      assert(rid === String(other), `panel shows record id ${rid} instead of ${other}`);
       return `${rows} field rows for record ${rid}`;
     }
   );

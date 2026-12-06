@@ -101,15 +101,38 @@ describe.skipIf(!JSDOM)('Record Editor draft protection', () => {
 
   it('keeps the current draft and target when the panel is opened for a different record', () => {
     const { document, send, posted } = editorPage();
-    send({ type: 'init', payload: {
+    const reopen = { type: 'init', payload: {
       profiles: [{ id: 'p', name: 'P' }],
       defaults: { profileId: 'p', layout: ' Other Layout ', recordId: '42' }
-    } });
+    } };
+    send(reopen);
     expect(document.getElementById('layoutSelect')?.value).toBe('Layout');
     expect(document.getElementById('recordIdInput')?.value).toBe('1');
     expect(document.getElementById('fieldEditor')?.querySelector('input, textarea')?.value).toBe('after');
     expect(document.getElementById('status')?.textContent).toContain('Your unsaved changes are still here.');
     expect(posted.some(({ type }) => type === 'loadRecord')).toBe(false);
+
+    document.getElementById('discardButton')!.click();
+    send(reopen);
+    expect(document.getElementById('recordIdInput')?.value).toBe('42');
+    expect(posted.at(-1)).toEqual({ type: 'loadRecord', payload: { profileId: 'p', layout: ' Other Layout ', recordId: '42' } });
+  });
+
+  it('reloads after a save conflict only after discard is confirmed', () => {
+    const { document, send, posted } = editorPage();
+    send({ type: 'saveConflict', payload: { recordId: '1', changedByOthers: ['Name'] } });
+    document.getElementById('reloadAfterConflictButton')!.click();
+    expect(posted.at(-1)).toEqual({ type: 'confirmDiscardDraft' });
+    expect(document.getElementById('fieldEditor')?.querySelector('input, textarea')?.value).toBe('after');
+    expect(posted.some(({ type }) => type === 'loadRecord')).toBe(false);
+
+    send({ type: 'discardDraftConfirmed', confirmed: true });
+    expect(posted.at(-1)).toEqual({ type: 'loadRecord', payload: { profileId: 'p', layout: 'Layout', recordId: '1' } });
+    send({ type: 'recordLoaded', payload: {
+      profileId: 'p', layout: 'Layout', fields: [{ name: 'Name', type: 'text' }],
+      record: { recordId: '1', fieldData: { Name: 'changed by another user' } }
+    } });
+    expect(document.getElementById('fieldEditor')?.querySelector('input, textarea')?.value).toBe('changed by another user');
   });
 
   it.each(['loadButton', 'saveButton'])('asks the user to try opening the other record again while %s is busy', (buttonId) => {

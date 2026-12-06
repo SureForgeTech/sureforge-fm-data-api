@@ -288,7 +288,7 @@ export async function run(ctx) {
   await s.step(
     J,
     'withdraw trust while the Record Editor is open, then Save',
-    'the open panel refuses to write (untrusted) and says why; no PATCH reaches the server',
+    'Save and Delete Record explain the trust restriction and send no writes; Delete Record offers Manage Workspace Trust',
     async () => {
       const wv = await s.webview('#recordIdInput');
       const field = wv.locator('#fieldEditor tr:has(td:text-is("Name")) textarea');
@@ -320,7 +320,8 @@ export async function run(ctx) {
         await s.modal(b.find((x) => /don'?t trust|no/i.test(x)) ?? b[0]);
       }
       await waitForTrust(s, false);
-      const patches0 = (await mock.log()).filter((l) => l.method === 'PATCH').length;
+      const recordWrites = async () => (await mock.log()).filter((l) => ['PATCH', 'DELETE'].includes(l.method)).length;
+      const writesBefore = await recordWrites();
       // The trust editor is an overlay in current VS Code; close it before revealing the panel.
       await s.page.keyboard.press(process.platform === 'darwin' ? 'Meta+W' : 'Control+W');
       await s.page.waitForTimeout(400);
@@ -337,13 +338,14 @@ export async function run(ctx) {
       }
       assert(/untrusted/i.test(saveStatus), `Save was not refused: ${saveStatus}`);
       const r = await tryCommand(s, 'FileMaker: Delete Record');
-      const patches1 = (await mock.log()).filter((l) => l.method === 'PATCH').length;
       assert(
-        r.toasts.some((t) => /untrusted workspaces/i.test(t)),
-        `Delete Record did not explain Restricted Mode: ${JSON.stringify(r)}`
+        r.toasts.some((t) => t.includes('Deleting a record needs a trusted workspace.') &&
+          t.includes('Manage Workspace Trust')),
+        `Delete Record did not explain the trust requirement and offer Manage Workspace Trust: ${JSON.stringify(r)}`
       );
-      assert(patches1 === patches0, `Save sent ${patches1 - patches0} PATCH request(s)`);
-      return `trusted after withdrawing: false; Save -> ${saveStatus}; Delete Record -> ${JSON.stringify(r)}; PATCHes ${patches1 - patches0}`;
+      const writesAfter = await recordWrites();
+      assert(writesAfter === writesBefore, `record write count changed from ${writesBefore} to ${writesAfter}`);
+      return `Save: ${saveStatus} | Delete Record: ${r.toasts.join(' || ')} | No record writes`;
     }
   );
   await s.step(

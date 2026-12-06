@@ -716,9 +716,10 @@ export class Session {
       await sleep(250);
     }
   }
-  async clickToastButton(label) {
+  async clickToastButton(label, { notification } = {}) {
     await this.page
-      .locator('.notifications-toasts .notification-list-item .monaco-button', { hasText: label })
+      .locator('.notifications-toasts .notification-list-item', { hasText: notification })
+      .locator('.monaco-button', { hasText: label })
       .first()
       .click();
     await sleep(300);
