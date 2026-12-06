@@ -237,8 +237,8 @@ If the test stops at the certificate, see [First connection to a server with Fil
 
 ### Step 4: Create the app and pick a starter
 
-1. Run **FileMaker: Create FM Web App**. You can also select the new-file button above Connections in the FileMaker sidebar, or run **FileMaker: Start Here** and choose **Create FM Web App** under **Build a Web App**.
-2. Pick a starter: **Event Registration**, **Feedback or Request Form**, **Service Inquiry**, **Appointment Request** or **Application**.
+1. Run **FileMaker: Build a Portal**. You can also open the form editor directly with **FileMaker: Create FM Web App** or the new-file button above Connections.
+2. Pick a starter: **Event Registration**, **Feedback or Request Form**, **Service Inquiry**, **Appointment Request** or **Application**. In **Build a Portal**, choose **Create or resume the app**.
 
 The starter also names your app. Pick the same starter later to reopen it.
 
@@ -316,7 +316,7 @@ A message then says which FileMaker layout the form writes to. Fix what it asks 
 
 ### Step 10: Run it on your host
 
-1. **Copy the whole `.fmweb/generated` folder to your host, as one unit.** The app reads your saved form from the folders beside it (`intakes` and `intake-layouts`). If you copy `runtime-next` on its own, it shows the sample form instead of yours. Keep `DEPLOY.md` and `.env.example` with it for reference.
+1. **Copy the whole `.fmweb/generated` folder to your host.** The app needs the saved forms and layouts in the folders beside `runtime-next` (`intakes` and `intake-layouts`). Keep `DEPLOY.md` and `.env.example` with it for reference. [Choose a web host](WEB_PORTAL_PATH.md#choose-a-web-host)
 2. **Set the environment variables** on the host. Put the values in the host's environment only: never in a file, the repository, or anything the browser can read.
 
    | Name | What to put in it | When you need it |
@@ -325,6 +325,8 @@ A message then says which FileMaker layout the form writes to. Fix what it asks 
    | `FMWEB_DATA_DATABASE` | The database that holds the form's layout | Always |
    | `FMWEB_DATA_USERNAME` | A FileMaker account used only by this form | Always |
    | `FMWEB_DATA_PASSWORD` | That account's password | Always |
+   | `FMWEB_ALLOW_INSECURE_DATA_API` | Set to `1` if a private network requires plain HTTP to FileMaker. Loopback addresses already allow HTTP. | Optional |
+   | `FMWEB_INTAKE_MAX_PER_MINUTE` | A positive whole number of new submissions allowed per minute per form. The default is 60. | Optional |
    | `FMWEB_STAFF_SECRET` | The staff sign-in password. Make it long and random. | For the staff area |
    | `FMWEB_STAFF_ACCOUNTS` | Named staff accounts with a role each, for example `alice=<secret>:edit,bob=<secret>:view`. A `view` account can read but not change anything. To remove someone, take them out and restart the app. | For more than one staff account |
    | `FMWEB_MAIL_SMTP_URL` | Your own mail server, `smtp://host:587` or `smtps://host:465` | For the confirmation email |
@@ -332,7 +334,7 @@ A message then says which FileMaker layout the form writes to. Fix what it asks 
    | `FMWEB_MAIL_FROM` | The address the confirmation comes from | For the confirmation email |
    | `FMWEB_MAIL_CA` | The certificate of your mail server's private certificate authority, as PEM text. It replaces the list Node.js trusts, so include every authority the chain needs. | Only for a mail server with a private certificate |
 
-   The FileMaker account should be able to create records on the form's layout, and read and edit the records it created. Give it nothing else.
+   Use a dedicated FileMaker account and set its permissions for the features the form uses. [Privilege set checklist in step 2](WEB_PORTAL_PATH.md#the-path-to-a-filemaker-web-portal)
 3. **Build and start the app.** In the `runtime-next` folder on the host, run:
 
    ```sh
@@ -341,7 +343,7 @@ A message then says which FileMaker layout the form writes to. Fix what it asks 
    npm start
    ```
 
-   The generated app has no lockfile yet. `DEPLOY.md` suggests running `npm install --package-lock-only` once and keeping the lockfile, so later installs get the same versions.
+   If the generated app has no lockfile, follow `DEPLOY.md` to create and keep one so later installs get the same versions.
 4. **Put HTTPS in front of it.** The app listens only on `127.0.0.1:3000`. Point your HTTPS web server (a reverse proxy such as nginx) at that address. Never serve it over plain HTTP. The proxy must pass on the original `Host` header (in nginx: `proxy_set_header Host $http_host;`). If it does not, every answer sent from the public form fails. `DEPLOY.md` says how to use another port.
 5. **Run one copy of the app.** Staff sign-ins are kept in the app's memory: two copies behind one proxy would each have their own, and a restart signs everyone out.
 
@@ -350,9 +352,9 @@ A message then says which FileMaker layout the form writes to. Fix what it asks 
 1. Open `https://<your address>/intake/<form id>` and submit a test answer.
 2. Open `https://<your address>/staff/<form id>`, sign in, and check that the answer is in the list.
 3. Find the new record in FileMaker.
-4. Check that the form's FileMaker account cannot read or change anything the form does not use.
+4. Check that the FileMaker account can use only the records, layouts, value lists and scripts you approved.
 
-If you turned on record pages, they are at `/portal/<form id>`.
+If you turned on a record list, open `/portal/<form id>`. Look in `DEPLOY.md` for the record pages and who can open them.
 
 ## Before you start
 

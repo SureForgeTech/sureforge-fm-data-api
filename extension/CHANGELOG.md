@@ -43,6 +43,8 @@
 - **Screen readers:** a field marked invalid in the wizard is cleared when the form is reused.
 ### Web portal setup
 
+- **Build a Portal's Create and Edit open the form editor**, not a raw file. Opening the saved file is still there for repairs.
+- **The web portal guide covers publishing for real:** turning on the Data API and fmrest, a least-privilege account checklist, the FileMaker Server certificate a published portal needs, which web hosts work and how to keep the portal running, what a portal does today, upkeep after renaming fields, and a troubleshooting section for a published portal. The generated DEPLOY.md lists record pages and who can open them.
 - Open the Web Portal Guide from Connections, the Getting Started walkthrough, the FileMaker home, the Command Palette, or Build a Portal. ADK projects also get a walkthrough step for connecting and adding guidance for coding agents.
 - Hosted ADK addresses work with either `fmnet:/` or `fmnet://` and an optional `.fmp12` suffix. Names with invisible formatting characters are refused, and project file labels show icon notation as text.
 - Portal guidance keeps existing Markdown code examples intact and asks you to close an unfinished code fence before writing. The connection wizard explains when to finish a pending request or close the wizard tab and try again.
@@ -64,6 +66,7 @@
 
 ### Tested on a real FileMaker Server, and an invitation
 
+- Real-server runs on 2026-12-05 and 2026-12-06 are recorded. Helping test now starts with **Test My Server**, asks people to try building and publishing a portal too, and a short report form makes sharing results easy.
 - **Tested on a real server on 2026-12-05.** The morning client script passed 26 of 26 checks. The expanded script passed 28 of 28 later that day. A generated portal passed 26 of 26 HTTP checks against the same server, including saving a contact through a published form. [What was tested](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md)
 - **Help test on your server.** `npm run real:check -w extension` runs the expanded checks on your test database, with 22 checks in read-only mode. The report omits record values and redacts passwords and tokens from reported data. [How to help](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md#help-us-test-on-your-server)
 

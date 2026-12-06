@@ -232,7 +232,7 @@ The wizard clears the trusted fingerprint when you change the server address, ex
 
 **FileMaker: Diagnose Connection** checks a saved server or an address you type without saving it, signing in or changing trust. It checks the network, certificate and Data API, explains likely fixes, and shows the full fingerprint. **Copy Connection Diagnosis for Bug Report** offers to hide the server address, port and revealing certificate details. Network probes are direct; the Data API check uses the connection's settings. For proxy profiles this checks the FileMaker server, not the middleware's sign-in. Both commands need offline mode off. No new setting is needed.
 
-One real server was exercised on **2026-10-21**, but its FileMaker Server version was not recorded. Its no-match find returned HTTP 200, code 401 and empty data. Other versions may answer differently. Any status with code 401 is still treated as no matches. [Current compatibility results](./docs/COMPATIBILITY.md)
+One real server was first exercised on **2026-10-21**; later runs on 2026-12-05 and 2026-12-06 passed every check. The FileMaker Server version was not recorded. Its no-match find returned HTTP 200, code 401 and empty data. Other versions may answer differently. Any status with code 401 is still treated as no matches. [Current compatibility results](./docs/COMPATIBILITY.md)
 
 ### 7. Jobs and the Command Palette
 
