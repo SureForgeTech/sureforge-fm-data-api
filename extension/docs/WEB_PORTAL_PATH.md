@@ -5,16 +5,54 @@ Use FileMaker Data API Tools in VS Code to build a web form or a small portal th
 To reopen this guide in VS Code, run **FileMaker: Open the Web Portal Guide** or choose **Read the web portal guide** in **FileMaker: Build a Portal**.
 
 1. **Decide what visitors may see and do.** List the fields a visitor can submit and the records they may see. Decide what only signed-in staff may view or edit.
-2. **Prepare the FileMaker file.** Do this by hand in FileMaker or with Claris's ADK and an agent (see [the preview status below](#working-with-clariss-agentic-development-kit)).
+2. **Prepare the FileMaker file.** Check FileMaker Server. Turn on the FileMaker Data API in **Admin Console → Connectors** and [install a trusted certificate](#filemaker-server-certificate). In FileMaker Pro, choose **File → Manage → Security**, edit the portal's privilege set, open **Extended Privileges** and tick `fmrest`.
    - Make a dedicated FileMaker layout for each portal. Put only the fields the portal may read or write on that layout. The Data API exposes the fields on the layout.
    - Use stored, non-global container fields for uploads. Attach value lists to the layout's fields for drop-downs.
-   - Create a dedicated account with the `fmrest` extended privilege and access only to the records, layouts and scripts the portal needs. Keep [Full Access] accounts out of the portal.
-   - Keep exact layout, field and script names, including any spaces. Regenerate and retest the portal when a layout it uses changes.
+   - Create a dedicated account and a privilege set only for the portal. Check each area in the privilege set:
+     - **Records**. Allow Create on the form's table. Allow View only for records the list or staff area should show. Use a record-level calculation to limit them. Allow Edit only where staff edit or the form uploads to a container after record creation. Deny Delete.
+     - **Layouts**. Allow only the portal's layout.
+     - **Value lists**. Allow only those on the layout.
+     - **Scripts**. Allow only the post-submission script, if you use one.
+     - **Extended privileges**. Enable only `fmrest`.
+   - The portal's record rule filters what it shows. The FileMaker privilege set is the limit that holds if anything else fails. Real-server testing so far used a full-access account. Test your dedicated account before sharing the portal.
+   - Keep exact layout, field and script names, including any spaces.
 3. **Connect.** Run **FileMaker: Add Connection Profile**, enter the HTTPS address and the portal account, then test and save. For a hosted file listed in an ADK project, you can start with **FileMaker: Connect to the FileMaker File in This ADK Project**.
-4. **Build.** Run **FileMaker: Build a Portal** to choose a starter and see its available actions, or open the form editor with **FileMaker: Create FM Web App**. Choose your FileMaker fields, set the labels and decide who can see any record pages. The sample fields let you start without a server.
+4. **Build.** Run **FileMaker: Build a Portal**, choose a starter, then choose **Create or resume the app**. Choose your FileMaker fields, set the labels and decide who can see any record pages. The sample fields let you start without a server. To reopen a saved form, choose the same starter and **Edit form and exact field mappings**.
 5. **Preview and test.** Choose **Save and preview sample** to try the form with made-up data. Use **Save to FileMaker** with a test database to confirm field mappings, record creation and staff access. Check uploads, confirmation email and any submission script in a test deployment. Repeat your checks after schema or layout changes. [Build a web form and publish it](USER_GUIDE.md#build-a-web-form-and-publish-it)
-6. **Prepare for publishing and deploy.** In **FileMaker: Build a Portal**, choose your starter and **Prepare for publishing**. Read `.fmweb/deploy/DEPLOY.md`, deploy the whole `.fmweb/generated/` folder and set the FileMaker credentials and staff secret in the host's environment. Serve the portal and connect to FileMaker over HTTPS.
-7. **Operate the portal.** Use the staff area at `/staff/<form-id>` to review submissions. Check submission and upload limits before launch. When the extension ships a runtime template update, regenerate, retest and redeploy.
+6. **Prepare for publishing and deploy.** In **FileMaker: Build a Portal**, choose your starter and **Prepare for publishing**. Read `.fmweb/deploy/DEPLOY.md` and [choose a host](#choose-a-web-host). Deploy the whole `.fmweb/generated/` folder and set the FileMaker credentials and staff secret in the host's environment. Serve the portal and connect to FileMaker over HTTPS.
+   - **Keep it running.** Run one copy of the app and set it to start at boot and restart after a crash. In a container, set a restart policy. Staff sign in again after each restart.
+   - Check submission and upload limits before launch. If a public form sends confirmation emails, add a bot check at the proxy or host, such as Cloudflare Turnstile. Anyone can type any email address.
+7. **Run and maintain the portal.** Test the form at `/intake/<form-id>` and review the submission at `/staff/<form-id>`. If you enabled a record list, open `/portal/<form-id>`. If you enabled record details, find their address in `DEPLOY.md` or open a record from the list.
+   - If you rename a FileMaker field or layout, reopen the form and choose **Choose FileMaker fields** to select the layout and fields again. Save, choose **Prepare for publishing**, then redeploy and test. A request using the old name can show “temporarily unavailable” while the portal's log on the host names code 102 for a field or 105 for a layout.
+   - If the portal account's password changes, update `FMWEB_DATA_PASSWORD` on the host and restart the app.
+   - To remove a staff member, take their named account out of `FMWEB_STAFF_ACCOUNTS` and restart the app. If they know the shared staff password, change `FMWEB_STAFF_SECRET` too.
+   - When the extension ships a runtime template update, prepare for publishing again, redeploy and retest.
+   - If the site stops working, see [My published portal does not work](TROUBLESHOOTING.md#my-published-portal-does-not-work).
+
+## What a portal does today
+
+| Feature | What to expect |
+| --- | --- |
+| Sign-in | Only staff sign in. There are no visitor accounts. |
+| Record changes | Visitors can submit new records. Staff with edit access can edit in the staff area. The portal has no Delete action. |
+| FileMaker layouts | Each form uses one layout. |
+| Record rule | The field value must exactly match the text you set, including case and spaces. |
+| Record list search | The portal looks for text in the records it read. It does not run a FileMaker find. |
+| Record list size | The portal reads up to 10,000 records before applying its record rule and search. |
+
+## Choose a web host
+
+| Host | Support |
+| --- | --- |
+| Server or virtual machine behind HTTPS | Works with Node.js 20.9 or later. Use systemd or pm2 on Linux, or a service wrapper on Windows. |
+| Container behind HTTPS | Works with the same Node.js version. Keep the whole generated folder together inside the container or on a mounted volume. If the proxy runs in a separate container, bind the app to its container's network interface. Keep the app's port private and send visitor traffic through the proxy. |
+| Serverless functions, such as Vercel or Netlify Functions | Unsupported. The portal needs one long-running process. Staff sessions live in memory, and the app reads its forms from files beside it. |
+
+On the FileMaker Server machine, port 443 is already used by FileMaker's web server. Run the portal on another port behind an HTTPS reverse proxy. The proxy must pass the browser's original `Host` header, including any port.
+
+## FileMaker Server certificate
+
+The published portal connects to FileMaker Server from your web host. Trusting a certificate in VS Code applies only to the extension. In FileMaker Server Admin Console, go to **Configuration → SSL Certificate** and install a certificate from a public authority. The default self-signed certificate will not work. For a company certificate authority, set `NODE_EXTRA_CA_CERTS` on the host to the path of its PEM file and restart the app. This option has yet to be tried on a web host.
 
 ## Which tool for which job
 
@@ -27,8 +65,10 @@ WebDirect puts your FileMaker layouts and workflows in a browser as a FileMaker 
 
 ## Working with Claris's Agentic Development Kit
 
-This guide uses Claris's published documentation for the Developer Preview as of December 2026. The extension team has yet to try it with the ADK installed. The preview may change, and reports from your setup are welcome. [Report an issue](https://github.com/SureForgeTech/sureforge-fm-data-api/issues/new/choose)
+This guide uses Claris's published documentation for the Developer Preview as of December 2026. The extension team has tested connecting from an `adk.json` file. The ADK kit itself has yet to be tried. [Real-server runs](COMPATIBILITY.md#real-server-runs)
 
 - Open the ADK project folder in VS Code. The connection command and the **Connect from your Claris ADK project** walkthrough step appear when a workspace folder has an `adk.json` at its root. Pick a file if prompted. In a trusted workspace, the wizard fills in the hosted file's HTTPS server, database and optional account name. It can also offer a saved connection to the same server and database. Check the details, enter the dedicated portal account and decide when to test and save. To use a local file with the Data API, first host it on FileMaker Server.
 - Run **FileMaker: Add Web Portal Guidance for AI Agents** in a trusted workspace to put the portal steps in the folder's `AGENTS.md`. The command asks before writing, updates its own marked section, and keeps the rest of the file.
 - The extension reads `adk.json` without changing it. Portal generation runs under `.fmweb/`, leaving the ADK's root files, `webviewer-apps/` and `vendor/@adk/` alone.
+
+We have tested on one FileMaker Server and have not yet published to a public web host. If you try this path, tell us how it went: [Share a test report](https://github.com/SureForgeTech/sureforge-fm-data-api/issues/new?template=real-server-report.yml).

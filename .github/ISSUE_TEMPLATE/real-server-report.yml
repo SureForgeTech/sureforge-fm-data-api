@@ -1,0 +1,51 @@
+name: Real-server test report
+description: Share the results of testing the extension or portal with FileMaker Server.
+title: "Real-server test: "
+body:
+  - type: markdown
+    attributes:
+      value: >
+        Hide server names and addresses. Never paste passwords, tokens or customer data.
+        In VS Code, use **Copy report with server address hidden** and review the report before pasting it.
+
+  - type: input
+    id: filemaker-server-version
+    attributes:
+      label: FileMaker Server version
+      description: Ask your administrator for the installed version. Enter Unknown if you cannot get it.
+    validations:
+      required: true
+
+  - type: input
+    id: operating-system
+    attributes:
+      label: Operating system
+      description: Include the operating system on your computer and on FileMaker Server, if known.
+    validations:
+      required: true
+
+  - type: input
+    id: host-type
+    attributes:
+      label: Host type
+      description: Say how FileMaker is hosted and where the portal ran, if you tried it.
+      placeholder: Self-hosted FileMaker Server, portal on a Linux VM
+    validations:
+      required: true
+
+  - type: textarea
+    id: tried
+    attributes:
+      label: What did you try?
+      description: List the steps you ran and include your extension version.
+      placeholder: Test My Server, a test form submission to FileMaker or a portal on a test web host
+    validations:
+      required: true
+
+  - type: textarea
+    id: results
+    attributes:
+      label: Results
+      description: Say what passed and what failed. Paste the report or relevant log lines after removing server names, secrets and customer data.
+    validations:
+      required: true

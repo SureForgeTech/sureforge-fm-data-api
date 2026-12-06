@@ -74,13 +74,29 @@ describe('FM Web preview', () => {
     await expect(regenerate({ forPublishing: true })).resolves.toBe('portal-data-incomplete');
   });
 
-  it('passes Prepare for publishing every form ID in the exported snapshot', async () => {
+  it('passes Prepare for publishing every form ID and the record routes in the exported snapshot', async () => {
     const { regenerate } = start();
+    const definition = eventRegistrationExample().definition;
+    const fields = [definition.fields[0]!.id];
+    const forms = [
+      { ...definition, views: { list: { fields, access: 'public' }, detail: { fields, access: 'staff' } } },
+      { ...definition, id: 'feedback-request', views: { list: { fields, access: 'staff' } } },
+      { ...definition, id: 'application', views: { detail: { fields, access: 'public' } } },
+      { ...definition, id: 'service-inquiry', views: undefined }
+    ];
     portalSnapshot.mockResolvedValueOnce({
-      intakes: new Map([['event-registration.intake.json', Buffer.from('{}')], ['feedback-request.intake.json', Buffer.from('{}')]]),
+      intakes: new Map(forms.map((form) => [`${form.id}.intake.json`, Buffer.from(JSON.stringify(form))])),
       layouts: new Map()
     });
-    await expect(regenerate({ forPublishing: true })).resolves.toEqual({ formIds: ['event-registration', 'feedback-request'] });
+    await expect(regenerate({ forPublishing: true })).resolves.toEqual({
+      formIds: ['event-registration', 'feedback-request', 'application', 'service-inquiry'],
+      recordPages: [
+        { path: '/portal/event-registration', access: 'public' },
+        { path: '/portal/event-registration/record/<record-id>', access: 'staff' },
+        { path: '/portal/feedback-request', access: 'staff' },
+        { path: '/portal/application/record/<record-id>', access: 'public' }
+      ]
+    });
   });
 
   it('reports completed runtime generation and edited-file warnings when only portal data export is cancelled', async () => {

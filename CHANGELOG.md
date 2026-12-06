@@ -29,6 +29,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [FIX]
 
+- [FIX] Build a Portal's Create and Edit open the form editor. The web portal guide covers server setup, a least-privilege account, certificates, hosting, limits, upkeep and published-portal troubleshooting; DEPLOY.md lists record pages. Real-server runs on 2026-12-05 and 2026-12-06 are recorded, and a real-server test report form invites others to help.
 - [FIX] ADK connections accept both hosted address spellings and an optional file extension, reject names with invisible formatting characters, and show icon notation as text in file labels. Portal guidance preserves fenced code examples, and the connection wizard explains how to retry a blocked open request.
 - [FIX] Reconnecting or retargeting a connection signs out its earlier FileMaker session. Direct connections keep numbers too long for JavaScript exactly as FileMaker sent them, including long calculated decimals such as 10/3; exports and the record viewer show those values as text.
 - [FIX] Paging past the last record returns an empty page (a real FileMaker Server answers that with error 101). An answer that is not the Data API gets a clear message. Cancelling an export stops the request in progress. Container download failures and switched-off password storage are explained plainly. A download refused before any request leaves the connection's status alone, and number columns sort correctly when values differ only beyond JavaScript precision.
