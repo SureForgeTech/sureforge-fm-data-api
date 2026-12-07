@@ -265,4 +265,15 @@ describe('FileMaker: Add Web Portal Guidance for AI Agents', () => {
       "Per Claris's documentation, `adk mcp` works through FileMaker Pro", 'read-only unless the user allows writes', 'yet to try it'
     ]) expect(AGENT_PORTAL_GUIDANCE).toContain(text);
   });
+
+  it('follows Claris ADK help and separates hosted ADK access from portal access', () => {
+    expect(AGENT_PORTAL_GUIDANCE).toContain('https://help.claris.com/en/agentic-development-kit-help/content/index.html');
+    expect(AGENT_PORTAL_GUIDANCE).toContain('pre-release software');
+    const connections = AGENT_PORTAL_GUIDANCE.split('### Keep the two MCP connections separate')[1];
+    for (const text of [
+      'port 5003', 'Full Access', 'Allow ADK Connections', 'FileMaker Server 26.1.1 or later',
+      '26.1.1 needs a manual ClarisConfig.json step; 26.1.2 and later do not',
+      'Data API over HTTPS', 'separate limited account', '`fmrest`', "Never give the portal the ADK's account"
+    ]) expect(connections).toContain(text);
+  });
 });

@@ -33,7 +33,7 @@ describe('FileMaker: Connect to the FileMaker File in This ADK Project', () => {
   });
 
   async function files(entries: Record<string, { target: string; username?: string }> = {
-    Contacts: { target: 'fmnet:/fm.example.test:5003/%20Contacts%20.FMP12', username: 'portal-user' }
+    Contacts: { target: 'fmnet:/fm.example.test:5003/%20Contacts%20.FMP12', username: 'adk-full-access' }
   }) {
     await writeFile(join(root, 'adk.json'), JSON.stringify({ version: 1, files: entries, apps: {} }));
   }
@@ -45,13 +45,24 @@ describe('FileMaker: Connect to the FileMaker File in This ADK Project', () => {
     await command();
   }
 
-  it('prefills a hosted file in Add mode without using its fmnet port or starting a test', async () => {
+  it('prefills only the hosted server and file without the ADK account, fmnet port or starting a test', async () => {
     await files();
     await run([{ ...existing, database: 'Contacts' }, { ...existing, serverUrl: 'https://other.example.test' }]);
     expect(openWizard).toHaveBeenCalledExactlyOnceWith({
-      serverUrl: 'https://fm.example.test', database: ' Contacts ', username: 'portal-user'
+      serverUrl: 'https://fm.example.test', database: ' Contacts '
     });
     expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
+  });
+
+  it('shows account guidance before opening the wizard without waiting for dismissal', async () => {
+    await files();
+    vi.mocked(vscode.window.showInformationMessage).mockReturnValue(new Promise(() => undefined));
+    await run();
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledExactlyOnceWith(
+      'Your ADK project uses a Full Access account. For this connection and any web portal, use a separate account with only the access the portal needs and the fmrest extended privilege.'
+    );
+    expect(vi.mocked(vscode.window.showInformationMessage).mock.invocationCallOrder[0])
+      .toBeLessThan(openWizard.mock.invocationCallOrder[0]!);
   });
 
   it('offers a file picker when more than one entry exists', async () => {
@@ -62,7 +73,7 @@ describe('FileMaker: Connect to the FileMaker File in This ADK Project', () => {
     vi.mocked(vscode.window.showQuickPick).mockImplementationOnce((async (items: unknown[]) => items[1]) as never);
     await run();
     expect(openWizard).toHaveBeenCalledExactlyOnceWith({
-      serverUrl: 'https://[2001:db8::1]', database: 'Second', username: 'reader'
+      serverUrl: 'https://[2001:db8::1]', database: 'Second'
     });
   });
 
@@ -79,7 +90,7 @@ describe('FileMaker: Connect to the FileMaker File in This ADK Project', () => {
       expect.objectContaining({ label: ' \\$(warning) \\$(sync~spin) $(with space) ' })
     ], expect.anything());
     expect(openWizard).toHaveBeenCalledExactlyOnceWith({
-      serverUrl: 'https://two.example.test', database: ' $(lock) ', username: ' reader '
+      serverUrl: 'https://two.example.test', database: ' $(lock) '
     });
   });
 
@@ -114,7 +125,7 @@ describe('FileMaker: Connect to the FileMaker File in This ADK Project', () => {
       expect.objectContaining({ detail: '127.0.0.1 (written as 2130706433 in adk.json)' })
     ], expect.anything());
     expect(openWizard).toHaveBeenCalledExactlyOnceWith({
-      serverUrl: 'https://127.0.0.1', database: 'Second', username: undefined
+      serverUrl: 'https://127.0.0.1', database: 'Second'
     });
   });
 
@@ -141,7 +152,7 @@ describe('FileMaker: Connect to the FileMaker File in This ADK Project', () => {
     await files();
     vi.mocked(vscode.window.showQuickPick).mockImplementationOnce((async (items: unknown[]) => items[1]) as never);
     await run([existing]);
-    expect(openWizard).toHaveBeenCalledOnce();
+    expect(openWizard).toHaveBeenCalledExactlyOnceWith({ serverUrl: 'https://fm.example.test', database: ' Contacts ' });
     expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
   });
 

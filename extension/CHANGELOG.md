@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixes
+
+- **Connecting from a Claris ADK project no longer fills in the ADK's account.** Claris's ADK uses a Full Access account. The connection wizard now leaves the account name empty and reminds you to use a separate limited account with the fmrest privilege for the connection and any web portal.
+- **The ADK notes follow Claris's ADK help.** The README, Web Portal Guide, walkthrough and AI guidance now link Claris's help, call ADK pre-release software as Claris does, and explain that ADK and the portal connect differently (ADK: port 5003, Full Access, Allow ADK Connections; portal: HTTPS with a limited account).
+
 ## 1.12.0
 
 _Release notes prepared 2026-12-06._

@@ -114,6 +114,9 @@ export function registerAdkConnect(
         return;
       }
     }
-    await openAddWizard({ serverUrl, database: file.database, username: file.username });
+    void vscode.window.showInformationMessage(
+      'Your ADK project uses a Full Access account. For this connection and any web portal, use a separate account with only the access the portal needs and the fmrest extended privilege.'
+    );
+    await openAddWizard({ serverUrl, database: file.database });
   });
 }

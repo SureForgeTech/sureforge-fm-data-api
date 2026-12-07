@@ -4,7 +4,7 @@ export const AGENT_PORTAL_GUIDANCE = `## Web portals over the FileMaker Data API
 
 Use Claris's Agentic Development Kit (ADK) and its \`filemaker\` CLI and \`adk\` tools for work inside FileMaker: tables, fields, layouts, scripts, privilege sets and Web Viewer apps. Use the FileMaker Data API Tools extension's portal generator for pages served outside FileMaker, including public forms, record lists and staff pages. For an external portal, skip hand-written Data API fetch code and Web Viewer apps.
 
-This guidance uses Claris's published December 2026 Developer Preview documentation. The extension team has yet to try it with the ADK installed, and the preview may change.
+This guidance follows [Claris's ADK help](https://help.claris.com/en/agentic-development-kit-help/content/index.html). Claris describes ADK as pre-release software. The extension team has yet to try it with the ADK installed.
 
 ### Prepare the FileMaker file
 
@@ -28,4 +28,6 @@ This guidance uses Claris's published December 2026 Developer Preview documentat
 ### Keep the two MCP connections separate
 
 Per Claris's documentation, \`adk mcp\` works through FileMaker Pro on the developer's computer under the signed-in account. The extension's optional AI tools use the Data API and the connection the user chose. They are read-only unless the user allows writes. Never give either tool the other tool's credentials.
+
+Hosted ADK connections use port 5003 with a Full Access account and need Allow ADK Connections enabled on FileMaker Server 26.1.1 or later (26.1.1 needs a manual ClarisConfig.json step; 26.1.2 and later do not). Never give the portal the ADK's account: the extension and published portals use the FileMaker Data API over HTTPS with a separate limited account with the \`fmrest\` extended privilege.
 `;
