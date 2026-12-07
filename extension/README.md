@@ -2,7 +2,7 @@
 
 [![Marketplace version](https://vsmarketplacebadges.dev/version/SureForgeTech.filemaker-data-api-tools.svg)](https://marketplace.visualstudio.com/items?itemName=SureForgeTech.filemaker-data-api-tools) [![Last commit](https://img.shields.io/github/last-commit/SureForgeTech/sureforge-fm-data-api)](https://github.com/SureForgeTech/sureforge-fm-data-api/commits/main) [![License: Apache-2.0](https://img.shields.io/github/license/SureForgeTech/sureforge-fm-data-api)](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/LICENSE)
 
-Build, test and publish web portals for FileMaker from VS Code. The extension works alongside Claris's Agentic Development Kit (ADK) through the project folder, based on the Developer Preview docs and still awaiting a test with the kit installed. [The path to a FileMaker web portal](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/WEB_PORTAL_PATH.md)
+Build, test and publish web portals for FileMaker from VS Code. The extension works alongside Claris's Agentic Development Kit (ADK) through the project folder. The steps follow [Claris's ADK help](https://help.claris.com/en/agentic-development-kit-help/content/index.html); Claris describes ADK as pre-release software. The extension team has yet to try the kit. [The path to a FileMaker web portal](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/WEB_PORTAL_PATH.md)
 
 It talks to FileMaker Server through the **FileMaker Data API**, the web connection FileMaker Server offers to other programs. It is free, open source and collects no telemetry.
 

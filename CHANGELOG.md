@@ -32,11 +32,11 @@ PR title prefix matches the highest-tier label added:
 
 ### [INTERNAL]
 
-- None.
+- ADK docs, walkthrough and AI guidance now cite Claris's ADK help and explain the two connection types.
 
 ### [SECURITY]
 
-- None.
+- Connecting from a Claris ADK project no longer pre-fills the ADK's Full Access account into the Data API connection wizard; it shows a reminder to use a limited fmrest account.
 
 ## 1.12.0 (2026-12-06)
 

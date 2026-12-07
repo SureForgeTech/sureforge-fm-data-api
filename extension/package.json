@@ -149,7 +149,7 @@
             "id": "connect-adk",
             "title": "Connect from your Claris ADK project",
             "when": "filemaker.hasAdkProject",
-            "description": "Start with a hosted file from your ADK project and add portal steps for your coding agent. These steps follow Claris's Developer Preview docs and have yet to be tested with the kit installed.\n[Connect from ADK](command:filemakerDataApiTools.adkConnect)\n[Add guidance for coding agents](command:filemakerDataApiTools.writeAgentPortalGuidance)",
+            "description": "Start with a hosted file from your ADK project and add portal steps for your coding agent. These steps follow [Claris's ADK help](https://help.claris.com/en/agentic-development-kit-help/content/index.html). Claris describes ADK as pre-release software. These steps have yet to be tested with the kit installed.\n[Connect from ADK](command:filemakerDataApiTools.adkConnect)\n[Add guidance for coding agents](command:filemakerDataApiTools.writeAgentPortalGuidance)",
             "media": { "markdown": "docs/walkthroughs/connect-adk.md" },
             "completionEvents": ["onCommand:filemakerDataApiTools.adkConnect"]
           },

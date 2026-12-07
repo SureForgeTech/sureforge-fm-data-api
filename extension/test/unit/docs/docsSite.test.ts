@@ -10,6 +10,7 @@ const scratch = mkdtempSync(path.join(os.tmpdir(), 'docs-site-test-'));
 const output = path.join(scratch, 'pages');
 const repo = 'https://github.com/SureForgeTech/sureforge-fm-data-api';
 const marketplace = 'https://marketplace.visualstudio.com/items?itemName=SureForgeTech.filemaker-data-api-tools';
+const adkHelp = 'https://help.claris.com/en/agentic-development-kit-help/content/index.html';
 const document = (html: string) => new JSDOM!(html, { runScripts: 'outside-only', url: 'https://docs.invalid/' }).window.document;
 const html = (file: string) => readFileSync(path.join(output, file), 'utf8');
 function build(source = root, out = output) {
@@ -72,6 +73,10 @@ describe('documentation website from the real repository', () => {
       .toBe('Open the Web Portal Guide');
   });
 
+  it.each(['guide/web-portal/index.html', 'guide/walkthroughs/connect-adk/index.html'])('links from %s to Claris ADK help', (page) => {
+    expect(document(html(page)).querySelectorAll(`main a[href="${adkHelp}"]`)[0]?.textContent).toBe("Claris's ADK help");
+  });
+
   it('shows every released version in order, with jump links, and hides Unreleased', () => {
     const versions = [...readFileSync(path.join(root, 'extension/CHANGELOG.md'), 'utf8').matchAll(/^## (\d+\.\d+\.\d+)$/gm)].map((m) => m[1]);
     const page = document(html('changelog/index.html'));
@@ -100,7 +105,7 @@ describe('documentation website from the real repository', () => {
       for (const element of page.querySelectorAll('[href], [src]')) {
         const url = element.getAttribute('href') ?? element.getAttribute('src')!;
         if (/^https:/.test(url)) {
-          expect(url === repo || url.startsWith(`${repo}/`) || url === marketplace || url.startsWith('https://sureforgetech.github.io/sureforge-fm-data-api/'), url).toBe(true);
+          expect(url === repo || url.startsWith(`${repo}/`) || url === marketplace || url === adkHelp || url.startsWith('https://sureforgetech.github.io/sureforge-fm-data-api/'), url).toBe(true);
           continue;
         }
         expect(url, file).not.toMatch(/^(?:[a-z][\w+.-]*:|\/\/)/i);
@@ -147,6 +152,8 @@ it.each([
   ['missing page', '[broken](./absent.md)', /broken internal link.*absent\.md/i],
   ['missing anchor', '[broken](#absent)', /broken internal link.*#absent/i],
   ['external link outside the allowlist', '[outside](https://example.com/guide)', /unsupported external link.*example\.com/i],
+  ['Claris help lookalike', '[outside](https://help.claris.com.evil/en/agentic-development-kit-help/content/index.html)', /unsupported external link/i],
+  ['other Claris help page', '[outside](https://help.claris.com/other.html)', /unsupported external link/i],
   ['unhandled VS Code command', '[outside](command:filemakerDataApiTools.openUserGuide)', /unsupported external link/i],
   ['repository lookalike', '[outside](https://github.com/SureForgeTech/sureforge-fm-data-api.evil/guide)', /unsupported external link/i],
   ['previous repository name lookalike', '[outside](https://github.com/SureForgeTech/filemaker-data-api-for-vs-code.evil/guide)', /unsupported external link/i],
