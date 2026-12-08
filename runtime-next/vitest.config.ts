@@ -10,6 +10,9 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'lcov'],
+      // A failing run still reports and writes lcov: without this the red run that
+      // needs the coverage data is the one run that produces none.
+      reportOnFailure: true,
       reportsDirectory: './coverage',
       include: ['app/**/*.{ts,tsx}', 'lib/**/*.{ts,tsx}'],
       exclude: ['lib/**/*.test.ts', 'next-env.d.ts'],
