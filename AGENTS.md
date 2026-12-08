@@ -36,7 +36,7 @@ Applies to every repository in the fleet. It is generated from one source; repos
 
 ## Repository-specific
 
-- **Validation:** `npm ci`, `npm run lint`, `npm run typecheck`, `npm run mock:check -w extension`, `npm run test:coverage`, `npm run build`, `npm test -w designer-ui -w runtime-next`, and `npm run package:check`; CI also runs `npm audit --omit=dev --audit-level=high` and the VSIX size check. Run the relevant full gate before delivery.
+- **Validation:** `npm ci`, `npm run lint`, `npm run build -w shared`, `npm run typecheck`, `npm run mock:check -w extension`, `npm run test:coverage`, `npm run build`, `npm test -w designer-ui -w runtime-next`, and `npm run package:check`; CI also runs `npm audit --omit=dev --audit-level=high` and the VSIX size check. The extension imports `shared/dist`, which `npm ci` does not produce, so `npm run build -w shared` must run before typecheck, mock:check and tests. Run the relevant full gate before delivery.
 - **Layout:** `extension/` is the VS Code extension; `shared/` contains shared contracts and renderer utilities; `designer-ui/` is the Layout Mode webview; `runtime-next/` is the FM Web template; `docs/` contains maintainer and security guidance.
 - **Skills:** no repository-specific skills beyond the shared fleet skills hub defaults.
 - **Changelog:** user-visible changes update `extension/CHANGELOG.md` and the root `CHANGELOG.md` in plain words; release changes follow `docs/RELEASE.md`.
