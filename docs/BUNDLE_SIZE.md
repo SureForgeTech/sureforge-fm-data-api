@@ -6,7 +6,7 @@ The CI step `Enforce VSIX size budget` (in `.github/workflows/ci.yml`) caps the 
 
 Marketplace download speed matters most on constrained networks (mobile tethers, corporate proxies, VPNs). The cap prevents accidental bloat: committing `node_modules`, leaving a large debug payload in the bundle, or adding a binary asset by mistake.
 
-At v1.6.0 the VSIX is about 2.02 MB. A 3 MiB cap leaves room for growth while catching accidental additions sooner.
+Measured 2026-12-08 after `npm run package:check`: about **2.995 MiB**, with only about **5 KB** of headroom against the 3 MiB cap. The exact byte count is not a stable number: the bundle embeds the nine-character git short SHA of the commit it was built from (`extension/scripts/esbuild-config.mjs`), so it moves by a few bytes with every commit — re-measure rather than compare figures. The cap no longer leaves room for growth, so treat any increase as a reason to trim first (see below) rather than to raise the cap. Of that payload, `extension/docs/marketplace/` screenshots are 1799367 bytes compressed — 57.9% — so they are the first thing to look at.
 
 ## Raising the cap
 
