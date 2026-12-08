@@ -1,16 +1,10 @@
+import { pushUnique, toRecord } from './parsing';
+
 const CHILD_LAYOUT_KEYS = ['folderLayoutNames', 'layouts', 'children', 'items', 'layoutNames'] as const;
 
 // FileMaker layout list payloads can include folder nodes with nested layout arrays.
 // This parser walks mixed shapes and returns a flat layout name list. Names are kept exactly; only an
 // identical name (which the Data API cannot tell apart either) appears once.
-
-function toRecord(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return undefined;
-  }
-
-  return value as Record<string, unknown>;
-}
 
 /**
  * A layout name exactly as the server sent it. The Data API addresses a layout by its exact name
@@ -53,15 +47,6 @@ function isFolderNode(entry: Record<string, unknown>, childNodes: unknown[]): bo
   }
 
   return false;
-}
-
-function pushUnique(target: string[], seen: Set<string>, name: string): void {
-  if (seen.has(name)) {
-    return;
-  }
-
-  seen.add(name);
-  target.push(name);
 }
 
 function visitLayoutNode(value: unknown, target: string[], seen: Set<string>): void {

@@ -1,12 +1,6 @@
+import { pushUnique, toRecord } from './parsing';
+
 const CHILD_SCRIPT_KEYS = ['scripts', 'children', 'items', 'folderScriptNames'] as const;
-
-function toRecord(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return undefined;
-  }
-
-  return value as Record<string, unknown>;
-}
 
 function toName(value: unknown): string | undefined {
   if (typeof value !== 'string') {
@@ -15,15 +9,6 @@ function toName(value: unknown): string | undefined {
 
   // The name exactly as the server sent it; only a blank name is dropped.
   return value.trim().length > 0 ? value : undefined;
-}
-
-function pushUnique(target: string[], seen: Set<string>, name: string): void {
-  if (seen.has(name)) {
-    return;
-  }
-
-  seen.add(name);
-  target.push(name);
 }
 
 function visitScriptNode(value: unknown, target: string[], seen: Set<string>): void {

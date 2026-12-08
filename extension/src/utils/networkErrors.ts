@@ -90,10 +90,6 @@ export const CERT_PIN_MISMATCH_CODE = 'FM_CERT_PIN_MISMATCH';
 /** Stable code for a pinned certificate that has expired. */
 export const CERT_PIN_EXPIRED_CODE = 'FM_CERT_PIN_EXPIRED';
 
-export function isCertificateCode(code: string | undefined): boolean {
-  return code !== undefined && (CERTIFICATE_CODES.has(code) || code === CERT_PIN_MISMATCH_CODE || code === CERT_PIN_EXPIRED_CODE);
-}
-
 /**
  * The Node error code for a failure, looking at the error itself, its `cause`, and the first of an
  * AggregateError (Node tries IPv4 and IPv6 and reports both).
