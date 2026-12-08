@@ -47,7 +47,7 @@ When you generate again (**Prepare for publishing**, **Export app scaffold**, **
 - **Use Node.js 20.9 or later on the host.** Earlier guides said 20.
 - **For related rows, allow Create on each related table as well as the parent table.** Check the portal account's privileges before publishing. See [Related rows on a form](./docs/FM_WEB.md#related-rows-on-a-form).
 - **Back up your forms before saving them with 1.12.0.** Copy the project's `.fmweb` folder. The newer form format cannot be opened by 1.11.0; keep the backup if you might roll back.
-- **Try your form with test data.** The template-27 runs on 2026-12-06 used one real FileMaker Server from the maintainer's computer, not a public web host. [Results and limits](./docs/COMPATIBILITY.md#real-server-run-on-2026-12-06)
+- **Try your form with test data.** The template-27 runs on 2026-12-06 used one real FileMaker Server from the maintainer's computer. [Results](./docs/COMPATIBILITY.md#real-server-run-on-2026-12-06)
 
 ### Roll back to 1.11.0
 

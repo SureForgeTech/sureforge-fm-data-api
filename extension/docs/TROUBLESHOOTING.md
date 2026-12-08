@@ -219,7 +219,7 @@ For a FileMaker refusal, look for the code and next step in the portal's log on 
 
 ### Likely cause
 
-- FileMaker Cloud normally uses Claris ID sign-in, which this extension does not support. Whether a Cloud tenant also accepts an account name and password is not confirmed.
+- FileMaker Cloud normally uses Claris ID sign-in, which this extension does not support. Ask Claris or your administrator whether your tenant also accepts an account name and password.
 - The same code on another server can mean external authentication, such as an OAuth provider or Active Directory.
 
 ### Fix steps

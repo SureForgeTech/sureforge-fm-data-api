@@ -40,7 +40,7 @@ That storage is VS Code SecretStorage, which uses Keychain on macOS, Credential 
 
 ## Can I use FileMaker Cloud?
 
-FileMaker Cloud sign-in with a Claris ID is **not supported**: the extension has no Claris ID login. Whether a Cloud tenant accepts an account name and a password on the Data API is not confirmed, so ask Claris or your administrator before you plan around it.
+FileMaker Cloud sign-in with a Claris ID is **not supported**: the extension has no Claris ID login. Ask Claris or your administrator whether your Cloud tenant accepts an account name and a password on the Data API before you plan around it.
 
 If a connection fails, the [Troubleshooting page](./TROUBLESHOOTING.md) lists the common errors, including a FileMaker Cloud sign-in, with the symptom, the cause and the fix steps. Which server versions are targeted, and what is still unconfirmed, is in [Compatibility](./COMPATIBILITY.md).
 

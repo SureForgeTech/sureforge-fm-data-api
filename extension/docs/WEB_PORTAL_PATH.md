@@ -73,4 +73,4 @@ ADK connects to hosted files over port 5003 with a [Full Access] account. It nee
 - ADK projects ship their own `AGENTS.md`. Run **FileMaker: Add Web Portal Guidance for AI Agents** in a trusted workspace to add the portal steps. The command asks before writing, adds or updates its own marked section, and leaves the rest of the file alone.
 - The extension reads `adk.json` without changing it. Portal generation runs under `.fmweb/`, leaving the ADK's root files, `webviewer-apps/` and `vendor/@adk/` alone.
 
-We have tested on one FileMaker Server and have not yet published to a public web host. If you try this path, tell us how it went: [Share a test report](https://github.com/SureForgeTech/sureforge-fm-data-api/issues/new?template=real-server-report.yml).
+If you try this path, tell us how it went: [Share a test report](https://github.com/SureForgeTech/sureforge-fm-data-api/issues/new?template=real-server-report.yml).
