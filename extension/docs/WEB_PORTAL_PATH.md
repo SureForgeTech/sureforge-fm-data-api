@@ -65,7 +65,7 @@ WebDirect puts your FileMaker layouts and workflows in a browser as a FileMaker 
 
 ## Working with Claris's Agentic Development Kit
 
-These steps follow [Claris's ADK help](https://help.claris.com/en/agentic-development-kit-help/content/index.html). Claris describes ADK as pre-release software. The extension team has tested connecting from an `adk.json` file. The ADK kit itself has yet to be tried. [Real-server runs](COMPATIBILITY.md#real-server-runs)
+These steps follow [Claris's ADK help](https://help.claris.com/en/agentic-development-kit-help/content/index.html). Claris describes ADK as pre-release software. On 2026-12-07 the extension was tried with ADK 0.18.0 and FileMaker Pro 26.1.2: it read the project ADK created, and its guidance left ADK's own `AGENTS.md` text alone. [Real-server runs](COMPATIBILITY.md#real-server-runs)
 
 ADK connects to hosted files over port 5003 with a [Full Access] account. It needs FileMaker Server 26.1.1 or later with **Allow ADK Connections** turned on in **Admin Console → Configuration → General Settings** (off by default). Version 26.1.1 also needs a manual `ClarisConfig.json` step; 26.1.2 and later do not. The extension and published portals use the FileMaker Data API over HTTPS, normally port 443, with a separate limited account whose privilege set has `fmrest` and only the access the portal needs. Never give the portal the ADK's account.
 

@@ -413,7 +413,7 @@ Each version's changes are listed below, newest first. The [upgrade notes](../UP
 - **Dates work throughout the portal.** Staff can edit and clear dates; public pages and staff exports show dates in year-month-day order.
 - **Published forms keep working after 1,000 submissions.** Uploads, confirmation emails and published pages also have safer limits and clearer replies.
 - **Clearer setup and fewer lost edits.** The Record Editor asks before replacing unsaved work, and the connection wizard keeps saves and test results with the right connection. More messages offer the next step.
-- **Portal and ADK guidance.** Open the Web Portal Guide from the extension, connect from a hosted Claris ADK project or add web portal guidance for coding agents. The ADK kit itself still needs testing.
+- **Portal and ADK guidance.** Open the Web Portal Guide from the extension, connect from a hosted Claris ADK project or add web portal guidance for coding agents. The extension's ADK project reading and guidance were tried with ADK 0.18.0; running the commands in VS Code still needs testing ([Compatibility](COMPATIBILITY.md#real-server-runs)).
 
 Published portals need to be regenerated and redeployed to get template 27. Read [Upgrading from 1.11.0 to 1.12.0](../UPGRADE.md#upgrading-from-1110-to-1120) for the steps and rollback advice.
 
