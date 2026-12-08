@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 
 import { registerCoreCommands } from '../../../src/commands/index';
 import * as adkProject from '../../../src/services/adkProject';
+import * as certificateTrust from '../../../src/services/certificateTrust';
 import { command, resetCommandMocks, profile } from '../../helpers/commandHarness';
 
 // The wizard is the thing every guard in this file is guarding, so spy on it rather than
@@ -274,12 +275,16 @@ describe('connection profile command guards', () => {
 
     it('does not prompt to trust a certificate when the role guard denies writeOperations', async () => {
       const deps = makeDeps({ roleGuard: DENYING_GUARD, profileStore: storeWithProfile(profile) });
+      const review = vi.spyOn(certificateTrust, 'reviewAndTrustCertificate').mockResolvedValue(undefined);
       register(deps);
 
       await command('trustServerCertificate')({ profileId: 'p1' });
 
       expect(deps.roleGuard.assertFeature).toHaveBeenCalledWith('writeOperations', 'Trust Server Certificate');
-      expect(vscode.window.showInformationMessage).not.toHaveBeenCalled();
+      // The decision point is the review itself: nothing downstream of this guard opens a dialog,
+      // so asserting on a dialog would pass even with the guard removed.
+      expect(review).not.toHaveBeenCalled();
+      expect(deps.profileStore.upsertProfile).not.toHaveBeenCalled();
     });
   });
 
@@ -338,6 +343,27 @@ describe('connection profile command guards', () => {
   });
 
   describe('adkConnect', () => {
+    it('opens nothing when the role guard denies writeOperations', async () => {
+      const deps = makeDeps({ roleGuard: DENYING_GUARD });
+      const read = vi.spyOn(adkProject, 'readAdkProject').mockResolvedValue({
+        files: [{ key: 'Hosted', kind: 'hosted', database: 'Contacts', host: 'fm.example.test' }],
+        issues: []
+      });
+      try {
+        // The picker labels each file with its folder name, so the fixture folder needs one.
+        const workspace = vscode.workspace as unknown as { workspaceFolders: unknown[] };
+        workspace.workspaceFolders = [{ uri: vscode.Uri.file('/tmp/workspace'), name: 'workspace' }];
+        register(deps);
+
+        await command('adkConnect')();
+
+        expect(deps.roleGuard.assertFeature).toHaveBeenCalledWith('writeOperations', 'Add Connection Profile');
+        expect(wizard.createOrShow).not.toHaveBeenCalled();
+      } finally {
+        read.mockRestore();
+      }
+    });
+
     it('hands a single hosted adk.json file to the connection wizard', async () => {
       const read = vi.spyOn(adkProject, 'readAdkProject').mockResolvedValue({
         files: [{ key: 'Hosted', kind: 'hosted', database: 'Contacts', host: 'fm.example.test' }],
