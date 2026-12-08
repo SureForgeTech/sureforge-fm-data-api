@@ -48,7 +48,7 @@ describe('extension manifest UX contract', () => {
     }
     expect(adk?.description).toContain("These steps follow [Claris's ADK help](https://help.claris.com/en/agentic-development-kit-help/content/index.html)");
     expect(adk?.description).toContain('pre-release software');
-    expect(adk?.description).toContain('Tried with ADK 0.18.0');
+    expect(adk?.description).toContain('tried with ADK 0.18.0');
   });
 
   it.each(['portal-path', 'connect-adk'])('opens the portal guide from %s walkthrough media', (stepId) => {

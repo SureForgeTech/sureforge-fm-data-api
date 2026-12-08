@@ -262,7 +262,7 @@ describe('FileMaker: Add Web Portal Guidance for AI Agents', () => {
       'FileMaker: Start FM Web Preview Server', 'Prepare for publishing',
       'HTTPS', 'FMWEB_DATA_API_URL', 'FMWEB_DATA_DATABASE', 'FMWEB_DATA_USERNAME', 'FMWEB_DATA_PASSWORD', 'FMWEB_STAFF_SECRET',
       'test database', 'error 101', 'code 401 with HTTP 200', 'maximum length of 0',
-      "Per Claris's documentation, `adk mcp` works through FileMaker Pro", 'read-only unless the user allows writes', 'Tried with ADK 0.18.0'
+      "Per Claris's documentation, `adk mcp` works through FileMaker Pro", 'read-only unless the user allows writes', 'tried with ADK 0.18.0'
     ]) expect(AGENT_PORTAL_GUIDANCE).toContain(text);
   });
 

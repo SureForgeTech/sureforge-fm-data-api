@@ -4,7 +4,7 @@ export const AGENT_PORTAL_GUIDANCE = `## Web portals over the FileMaker Data API
 
 Use Claris's Agentic Development Kit (ADK) and its \`filemaker\` CLI and \`adk\` tools for work inside FileMaker: tables, fields, layouts, scripts, privilege sets and Web Viewer apps. Use the FileMaker Data API Tools extension's portal generator for pages served outside FileMaker, including public forms, record lists and staff pages. For an external portal, skip hand-written Data API fetch code and Web Viewer apps.
 
-This guidance follows [Claris's ADK help](https://help.claris.com/en/agentic-development-kit-help/content/index.html). Claris describes ADK as pre-release software. Tried with ADK 0.18.0 and FileMaker Pro 26.1.2 on 2026-12-07.
+This guidance follows [Claris's ADK help](https://help.claris.com/en/agentic-development-kit-help/content/index.html). Claris describes ADK as pre-release software. Reading ADK projects and adding guidance to their \`AGENTS.md\` were tried with ADK 0.18.0 and FileMaker Pro 26.1.2 on 2026-12-07; connecting in VS Code was not.
 
 ### Prepare the FileMaker file
 
