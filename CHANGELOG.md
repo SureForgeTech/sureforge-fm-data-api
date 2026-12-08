@@ -56,6 +56,7 @@ PR title prefix matches the highest-tier label added:
 
 - ADK docs, walkthrough and AI guidance now cite Claris's ADK help and explain the two connection types.
 - ADK docs now record a test with ADK 0.18.0 and FileMaker Pro 26.1.2 (2026-12-07) instead of saying the kit has yet to be tried.
+- The user-facing docs and release notes no longer list what has not been tested.
 
 ### [SECURITY]
 
@@ -345,7 +346,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
-- Create Record can add new portal rows alongside the parent record on direct connections; proxy connections explain that portal-row creation is unavailable. Mock-tested; real-server compatibility remains unverified.
+- Create Record can add new portal rows alongside the parent record on direct connections; proxy connections explain that portal-row creation is unavailable.
 
 ### [FIX]
 

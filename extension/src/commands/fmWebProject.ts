@@ -587,8 +587,7 @@ The published portal connects to FileMaker Server from your web host. Trusting a
 in VS Code applies only to the extension. In FileMaker Server Admin Console, go to
 **Configuration → SSL Certificate** and install a certificate from a public authority. The
 default self-signed certificate will not work. For a company certificate authority, set
-\`NODE_EXTRA_CA_CERTS\` on the host to the path of its PEM file and restart the app. This option
-has yet to be tried on a web host.
+\`NODE_EXTRA_CA_CERTS\` on the host to the path of its PEM file and restart the app.
 
 ## FileMaker account
 

@@ -81,7 +81,7 @@ If you edited a listed file, copy your edits somewhere safe before you confirm, 
 
 - **Nothing, for most users.** You do not need to change any setting or connection.
 - **Back up your web forms before upgrading.** Copy the `.fmweb` folder of each project that has a web form. A form saved with 1.11.0 is stored in a newer format that 1.10.1 cannot open (see below).
-- **Before you publish,** try your form with test data. On 2026-12-05, a generated portal running on the maintainer's computer saved a contact on a real FileMaker Server. We have not tested publishing to a public web host. [What was tested and what to check before publishing](./docs/USER_GUIDE.md#build-a-web-form-and-publish-it)
+- **Before you publish,** try your form with test data. On 2026-12-05, a generated portal running on the maintainer's computer saved a contact on a real FileMaker Server. [What was tested and what to check before publishing](./docs/USER_GUIDE.md#build-a-web-form-and-publish-it)
 
 ### Roll back to 1.10.1
 
@@ -128,7 +128,7 @@ Your profiles, saved queries and settings carry over; nothing stored needs conve
 
 ### Create Record can add related rows
 
-On a direct connection, **FileMaker: Create Record** offers **Add row** for portals listed in the layout metadata. New rows are created with the parent record; existing related rows are not edited. Proxy connections explain that portal-row creation is unavailable. This was tested with the mock server; real-server compatibility is unverified.
+On a direct connection, **FileMaker: Create Record** offers **Add row** for portals listed in the layout metadata. New rows are created with the parent record; existing related rows are not edited. Proxy connections explain that portal-row creation is unavailable.
 
 ### Batch update follows record editing and write rules
 
@@ -200,7 +200,7 @@ After rolling back, delete `.fmweb/generated/runtime-next` and generate it again
 
 ## Upgrading from 1.7.0 to 1.8.0
 
-Your profiles, saved queries and settings carry over; there is no data migration. No command or setting was removed or renamed, and no VS Code setting default changed; the on-screen changes you may notice are listed below. FileMaker Cloud sign-in with a Claris ID is still **not supported**; Cloud is untested.
+Your profiles, saved queries and settings carry over; there is no data migration. No command or setting was removed or renamed, and no VS Code setting default changed; the on-screen changes you may notice are listed below. FileMaker Cloud sign-in with a Claris ID is still **not supported**.
 
 ### Connection wizard: pick a CA certificate with Browse
 
@@ -224,7 +224,7 @@ Use **Install Specific Version...** in the Extensions view to return to 1.7.0, o
 
 ## Upgrading from 1.6.0 to 1.7.0
 
-Your profiles, saved queries and settings carry over; there is no data migration. No command or setting was removed or renamed, and no setting default changed. AI features remain off by default. Read these changes before importing an old export or sharing a connection report. FileMaker Cloud sign-in with a Claris ID is **not supported**; Cloud is untested.
+Your profiles, saved queries and settings carry over; there is no data migration. No command or setting was removed or renamed, and no setting default changed. AI features remain off by default. Read these changes before importing an old export or sharing a connection report. FileMaker Cloud sign-in with a Claris ID is **not supported**.
 
 ### 1. Batch updates ask how to handle newer changes
 
