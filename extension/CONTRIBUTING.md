@@ -86,10 +86,10 @@ Run before submitting:
 
 ```bash
 npm run lint            # zero warnings enforced
+npm run build           # builds shared/dist first; typecheck, tests and the package check need it
 npm run typecheck       # tsc --noEmit for source and tests
 npm test                # vitest
 npm run test:coverage   # with coverage reporting
-npm run build           # needed first on a clean checkout (the package check requires built packages)
 npm run package:check   # validate the VSIX
 ```
 

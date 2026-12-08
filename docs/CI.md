@@ -26,7 +26,7 @@ The tagged release pipeline keeps its `extension-vsix` workflow artifact for 14 
 
 The `main` rules require passing `build-test` and `e2e-ui-smoke` checks from GitHub Actions. The pull request branch must be up to date with `main`. The pull request also needs an eligible approval and resolved blocking review threads. CodeRabbit feedback is advisory.
 
-After checkout and Node 22 setup, `build-test` runs, in order: the rotation calendar parser and reminder runner tests (`node --test scripts/*.test.mjs`, the shell expands the glob because Node 22 reads a directory argument as a module and fails), `npm ci`, `npm audit --omit=dev --audit-level=high`, lint (`--max-warnings=0`), workflow regression tests (`node --test .github/tests/ci.test.mjs`), the mock API contract (`npm run mock:check -w extension`), typecheck (the workspace TypeScript checks, including extension source and tests), `test:coverage` (Vitest, with coverage thresholds), build (shared output, esbuild bundles and webview assets), designer and runtime workspace tests (`npm test -w designer-ui -w runtime-next`, after shared is built), package check (`npm run package:check`: it first verifies that `extension/THIRD_PARTY_NOTICES.txt` is current, then runs `vsce package`), and the VSIX size budget. To run the checks locally (the size cap is enforced in CI):
+After checkout and Node 22 setup, `build-test` runs, in order: the rotation calendar parser and reminder runner tests (`node --test scripts/*.test.mjs`, the shell expands the glob because Node 22 reads a directory argument as a module and fails), `npm ci`, `npm audit --omit=dev --audit-level=high`, lint (`--max-warnings=0`), workflow regression tests (`node --test .github/tests/ci.test.mjs`), the shared package build (`npm run build -w shared`; the extension imports `shared/dist`, which `npm ci` does not produce), the mock API contract (`npm run mock:check -w extension`), typecheck (the workspace TypeScript checks, including extension source and tests), `test:coverage` (Vitest, with coverage thresholds), build (shared output, esbuild bundles and webview assets), designer and runtime workspace tests (`npm test -w designer-ui -w runtime-next`, after shared is built), package check (`npm run package:check`: it first verifies that `extension/THIRD_PARTY_NOTICES.txt` is current, then runs `vsce package`), and the VSIX size budget. To run the checks locally (the size cap is enforced in CI):
 
 ```bash
 node --test scripts/*.test.mjs
@@ -34,6 +34,7 @@ npm ci
 npm audit --omit=dev --audit-level=high
 npm run lint
 node --test .github/tests/ci.test.mjs
+npm run build -w shared
 npm run mock:check -w extension
 npm run typecheck
 npm run test:coverage
