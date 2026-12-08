@@ -32,6 +32,28 @@ PR title prefix matches the highest-tier label added:
 
 ### [INTERNAL]
 
+- None.
+
+### [SECURITY]
+
+- None.
+
+## 1.12.1 (2026-12-07)
+
+### [BREAKING]
+
+- None.
+
+### [FEATURE]
+
+- None.
+
+### [FIX]
+
+- None.
+
+### [INTERNAL]
+
 - ADK docs, walkthrough and AI guidance now cite Claris's ADK help and explain the two connection types.
 - ADK docs now record a test with ADK 0.18.0 and FileMaker Pro 26.1.2 (2026-12-07) instead of saying the kit has yet to be tried.
 

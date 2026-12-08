@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.12.1
+
+_Release notes prepared 2026-12-07._
+
+A small update for people who use Claris's Agentic Development Kit (ADK). Connecting from an ADK project no longer fills in the ADK's Full Access account, and the ADK notes now follow Claris's help and record a first test with the kit. See "Upgrading from 1.12.0 to 1.12.1" in [UPGRADE.md](./UPGRADE.md).
+
 ### Fixes
 
 - **Connecting from a Claris ADK project no longer fills in the ADK's account.** Claris's ADK uses a Full Access account. The connection wizard now leaves the account name empty and reminds you to use a separate limited account with the fmrest privilege for the connection and any web portal.
