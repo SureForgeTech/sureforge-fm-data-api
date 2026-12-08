@@ -137,7 +137,9 @@ export const MANAGED_TEMPLATE_FILES: Record<string, string[]> = {
     // The rewritten copy this release makes.
     'bc61824030aa0581801925376a7bfaaf4ead07a33876a7c88eb18764750cd53d',
     // The rewritten copy this release makes after updating runtime coverage floors.
-    '7465a2f493e46401bdd3e4828ffbf71530cd0c32be8befde1c29ea5a80f47070'
+    '7465a2f493e46401bdd3e4828ffbf71530cd0c32be8befde1c29ea5a80f47070',
+    // The rewritten copy this release makes after reporting coverage on a failing run.
+    'dbac47440f6ed73872e8171e6b8840cd53b9e9c0247f9cd742bb67bfb4c1bd9b'
   ],
   'app/styles.css': ['ed5fdbfd2e42b6e952332bc74a1ddbeefe9d831493d72b567e8832bf98c4c6f8'],
   'app/layouts/[id]/page.tsx': [

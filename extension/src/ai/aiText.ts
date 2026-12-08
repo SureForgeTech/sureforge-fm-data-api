@@ -2,8 +2,6 @@ import { filterName } from '../services/aiContextRenderer';
 
 /** Text that replaces a value the policy removed or could not show. */
 export const HIDDEN_MARKER = '[hidden]';
-export const REDACTION_MARKER = '***';
-export const OMITTED_NAME = '[name omitted]';
 export const SERVER_MARKER = '[server]';
 export const URL_OMITTED_MARKER = '[container or server URL omitted]';
 export const CONTAINER_MARKER = '[container field omitted]';
