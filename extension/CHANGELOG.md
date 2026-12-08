@@ -6,7 +6,7 @@
 
 _Release notes prepared 2026-12-07._
 
-A small update for people who use Claris's Agentic Development Kit (ADK). Connecting from an ADK project no longer fills in the ADK's Full Access account, and the ADK notes now follow Claris's help and record a first test with the kit. See "Upgrading from 1.12.0 to 1.12.1" in [UPGRADE.md](./UPGRADE.md).
+A small update for people who use Claris's Agentic Development Kit (ADK). Connecting from an ADK project no longer fills in the ADK's Full Access account, and the ADK notes now follow Claris's help and record a first test with the kit. See "Upgrading from 1.12.0 to 1.12.1" in [UPGRADE.md](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/UPGRADE.md).
 
 ### Fixes
 

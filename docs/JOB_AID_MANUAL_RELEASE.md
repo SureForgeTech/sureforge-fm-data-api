@@ -19,7 +19,7 @@ cd release-1.12.1
 git fetch origin
 # RELEASE_SHA is the merge commit of the release PR ("[patch] Release 1.12.1"). Confirm it matches the
 # "merged commit" link on the merged PR page on GitHub, and use this same value everywhere below.
-RELEASE_SHA="$(git log origin/main --format=%H -1 --grep='^\[minor\] Release 1\.12\.0')"
+RELEASE_SHA="$(git log origin/main --format=%H -1 --grep='^\[patch\] Release 1\.12\.1')"
 git checkout --detach "$RELEASE_SHA"
 git log -1 --oneline                     # confirm: this is the release commit
 git merge-base --is-ancestor "$RELEASE_SHA" origin/main && echo "on main"
@@ -59,7 +59,7 @@ Sources: <https://code.visualstudio.com/api/working-with-extensions/publishing-e
 2. Open the **FileMaker Data API Tools** extension. Choose the action to update it with a new package and select `artifacts/filemaker-data-api-tools-1.12.1.vsix`.
 3. Wait for verification to finish. The Marketplace validates the package and then shows the new version.
 
-What Microsoft documents: the publishing guide only says to upload the `.vsix` on the "Visual Studio Marketplace publisher management page" and shows a screenshot titled "Add an extension through management page". **The exact menu and button names for updating an existing extension (typically a "..." menu on the extension row with an update action) are unverified**: follow what the page shows. Use a version number that has not been used: the guide says a deleted version's number cannot be reused (checked). Use `1.12.1` for this release, following 1.11.0. Check the live Marketplace version immediately before uploading.
+What Microsoft documents: the publishing guide only says to upload the `.vsix` on the "Visual Studio Marketplace publisher management page" and shows a screenshot titled "Add an extension through management page". **The exact menu and button names for updating an existing extension (typically a "..." menu on the extension row with an update action) are unverified**: follow what the page shows. Use a version number that has not been used: the guide says a deleted version's number cannot be reused (checked). Use `1.12.1` for this release, following 1.12.0. Check the live Marketplace version immediately before uploading.
 
 If the upload is rejected, read the message on the page. A version that is not higher, a missing icon, or a manifest error are the usual causes; do not change the version to get around it without telling the team.
 
