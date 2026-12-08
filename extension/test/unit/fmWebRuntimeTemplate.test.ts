@@ -170,6 +170,8 @@ describe('FM Web runtime template', () => {
     await expect(gen.removePreviewFiles(['custom/.env.local'])).rejects.toThrow('Cannot remove lockfiles or environment files');
   });
 
+  // Regenerates the whole template twice, so it passes 5096ms on a loaded host: take
+  // the 30s the other heavy suites use rather than vitest's 5s default.
   it('regenerates and exports inside .fmweb while leaving the ADK project byte-identical', async () => {
     const files = new Map([
       ['adk.json', Buffer.from('{"version":1,"files":{},"apps":{}}\r\n')],
@@ -203,7 +205,7 @@ describe('FM Web runtime template', () => {
     expect(await intakes.exportSnapshot(await intakes.previewFiles('export'))).toEqual([]);
     expect(await readdir(path.join(dir, '.fmweb', 'generated', 'intakes'))).toEqual(['event-registration.intake.json']);
     for (const [file, bytes] of files) expect(await readFile(path.join(dir, file))).toEqual(bytes);
-  });
+  }, 30_000);
 
   it('compares known file sizes before reading content, but still detects equal-size edits', async () => {
     const gen = generator();
