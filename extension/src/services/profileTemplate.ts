@@ -8,8 +8,6 @@ export const PROFILE_TEMPLATE_RELATIVE_PATH = '.filemaker/profile-template.json'
 // content must not stop the user from seeing and changing where their credentials go.
 export const PROFILE_TEMPLATE_LOCKED_FIELDS = ['database', 'apiBasePath', 'apiVersionPath'] as const;
 
-export type ProfileTemplateLockedField = (typeof PROFILE_TEMPLATE_LOCKED_FIELDS)[number];
-
 export interface ConnectionProfileTemplate {
   name?: string;
   authMode?: AuthMode;
