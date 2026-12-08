@@ -74,6 +74,7 @@ Before you send a change, run the full set of checks:
 ```bash
 npm ci
 npm run lint
+npm run build -w shared
 npm run typecheck
 npm run mock:check -w extension
 npm run test:coverage
@@ -81,6 +82,8 @@ npm run build
 npm test -w designer-ui -w runtime-next
 npm run package:check
 ```
+
+`npm run build -w shared` comes before typecheck, mock:check and the tests because the extension imports `shared/dist`, which `npm ci` does not produce.
 
 `npm run package:check` builds the extension's install file (a VSIX) into `artifacts/` and checks it; run `npm run build` first. The automated checks on GitHub also run `npm audit --omit=dev --audit-level=high` and a size check on that file. See [Contributing](extension/CONTRIBUTING.md) for the full checklist.
 
