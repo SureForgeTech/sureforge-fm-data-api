@@ -41,15 +41,6 @@ export interface FileMakerMessage {
   message: string;
 }
 
-export interface FileMakerEnvelope<TResponse extends Record<string, unknown>> {
-  response: TResponse;
-  messages: FileMakerMessage[];
-}
-
-export interface FileMakerLayoutInfo {
-  name: string;
-}
-
 export interface PortalDataInfo {
   portalObjectName?: string;
   table?: string;
@@ -184,10 +175,6 @@ export interface SchemaSnapshotSummary {
   capturedAt: string;
   source: SchemaSnapshotSource;
   schemaVersion: number;
-}
-
-export interface SchemaSnapshotDocument {
-  snapshot: SchemaSnapshot;
 }
 
 export interface FieldDiffAttributeChange {
@@ -428,11 +415,6 @@ export interface EnvironmentSet {
   createdAt: string;
 }
 
-export interface EnvironmentSetDocument {
-  schemaVersion: number;
-  items: EnvironmentSet[];
-}
-
 export interface EnvironmentLayoutMatrixRow {
   layout: string;
   presence: Record<string, boolean>;
@@ -454,16 +436,6 @@ export interface EnvironmentCompareResult {
   summary: EnvironmentCompareSummary;
 }
 
-export interface EnvironmentFieldDiff {
-  fieldName: string;
-  addedIn?: string[];
-  removedIn?: string[];
-  changedIn?: Array<{
-    profileId: string;
-    changes: Array<{ attribute: string; before?: unknown; after?: unknown }>;
-  }>;
-}
-
 export interface LayoutEnvironmentDiffResult {
   environmentSetId: string;
   environmentSetName: string;
@@ -482,19 +454,6 @@ export interface LayoutEnvironmentDiffResult {
       attributes: string[];
     }>;
   }>;
-}
-
-export interface MultiProfileBatchRequest {
-  profiles: string[];
-  layout: string;
-  query: FindRecordsRequest;
-}
-
-export interface MultiProfileBatchResult {
-  profileId: string;
-  success: boolean;
-  recordCount: number;
-  error?: string;
 }
 
 export function isProxyProfile(profile: ConnectionProfile): boolean {
