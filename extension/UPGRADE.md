@@ -2,6 +2,23 @@
 
 What to do, and what will look different, when you move from one version to the next. Each section lists only changes you can notice. For everything else, see the [Changelog](./CHANGELOG.md).
 
+## Upgrading from 1.12.0 to 1.12.1
+
+Your connections, saved queries, settings, forms and published portals carry over. No command or setting was added, removed or renamed, and setting defaults are unchanged. The portal template is unchanged, so published portals do not need to be regenerated.
+
+### What you will notice
+
+- **Connecting from a Claris ADK project leaves the account name empty.** ADK uses a Full Access account. **FileMaker: Connect to the FileMaker File in This ADK Project** no longer copies it into the connection wizard, and shows a reminder to use a separate account with only the access the portal needs and the fmrest privilege.
+- **The ADK notes follow Claris's ADK help.** The Web Portal Guide, walkthrough and AI guidance link Claris's help and explain that ADK and published portals connect differently. They also say which parts were tried with ADK 0.18.0.
+
+### Anything you need to do
+
+- Nothing is required. If you connected from an ADK project before and saved the connection with the ADK's Full Access account, change that connection to a limited account with the fmrest privilege.
+
+### Roll back to 1.12.0
+
+In the Extensions view, open **FileMaker Data API Tools**, choose **Install Specific Version** and pick 1.12.0. Nothing is stored differently, so your data stays as it is.
+
 ## Upgrading from 1.11.0 to 1.12.0
 
 Your connections, saved queries, settings and existing forms carry over. Three commands were added: **FileMaker: Open the Web Portal Guide**, **FileMaker: Connect to the FileMaker File in This ADK Project** and **FileMaker: Add Web Portal Guidance for AI Agents**. No command was removed or renamed. No setting was added, removed or renamed, and setting defaults are unchanged.
