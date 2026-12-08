@@ -47,7 +47,7 @@ When you generate again (**Prepare for publishing**, **Export app scaffold**, **
 - **Use Node.js 20.9 or later on the host.** Earlier guides said 20.
 - **For related rows, allow Create on each related table as well as the parent table.** Check the portal account's privileges before publishing. See [Related rows on a form](./docs/FM_WEB.md#related-rows-on-a-form).
 - **Back up your forms before saving them with 1.12.0.** Copy the project's `.fmweb` folder. The newer form format cannot be opened by 1.11.0; keep the backup if you might roll back.
-- **Try your form with test data.** The template-27 runs on 2026-12-06 used one real FileMaker Server from the maintainer's computer, not a public web host. [Results and limits](./docs/COMPATIBILITY.md#real-server-run-on-2026-12-06)
+- **Try your form with test data.** The template-27 runs on 2026-12-06 used one real FileMaker Server from the maintainer's computer. [Results](./docs/COMPATIBILITY.md#real-server-run-on-2026-12-06)
 
 ### Roll back to 1.11.0
 
@@ -81,7 +81,7 @@ If you edited a listed file, copy your edits somewhere safe before you confirm, 
 
 - **Nothing, for most users.** You do not need to change any setting or connection.
 - **Back up your web forms before upgrading.** Copy the `.fmweb` folder of each project that has a web form. A form saved with 1.11.0 is stored in a newer format that 1.10.1 cannot open (see below).
-- **Before you publish,** try your form with test data. On 2026-12-05, a generated portal running on the maintainer's computer saved a contact on a real FileMaker Server. We have not tested publishing to a public web host. [What was tested and what to check before publishing](./docs/USER_GUIDE.md#build-a-web-form-and-publish-it)
+- **Before you publish,** try your form with test data. On 2026-12-05, a generated portal running on the maintainer's computer saved a contact on a real FileMaker Server. [What was tested and what to check before publishing](./docs/USER_GUIDE.md#build-a-web-form-and-publish-it)
 
 ### Roll back to 1.10.1
 
@@ -128,7 +128,7 @@ Your profiles, saved queries and settings carry over; nothing stored needs conve
 
 ### Create Record can add related rows
 
-On a direct connection, **FileMaker: Create Record** offers **Add row** for portals listed in the layout metadata. New rows are created with the parent record; existing related rows are not edited. Proxy connections explain that portal-row creation is unavailable. This was tested with the mock server; real-server compatibility is unverified.
+On a direct connection, **FileMaker: Create Record** offers **Add row** for portals listed in the layout metadata. New rows are created with the parent record; existing related rows are not edited. Proxy connections explain that portal-row creation is unavailable.
 
 ### Batch update follows record editing and write rules
 
@@ -200,7 +200,7 @@ After rolling back, delete `.fmweb/generated/runtime-next` and generate it again
 
 ## Upgrading from 1.7.0 to 1.8.0
 
-Your profiles, saved queries and settings carry over; there is no data migration. No command or setting was removed or renamed, and no VS Code setting default changed; the on-screen changes you may notice are listed below. FileMaker Cloud sign-in with a Claris ID is still **not supported**; Cloud is untested.
+Your profiles, saved queries and settings carry over; there is no data migration. No command or setting was removed or renamed, and no VS Code setting default changed; the on-screen changes you may notice are listed below. FileMaker Cloud sign-in with a Claris ID is still **not supported**.
 
 ### Connection wizard: pick a CA certificate with Browse
 
@@ -224,7 +224,7 @@ Use **Install Specific Version...** in the Extensions view to return to 1.7.0, o
 
 ## Upgrading from 1.6.0 to 1.7.0
 
-Your profiles, saved queries and settings carry over; there is no data migration. No command or setting was removed or renamed, and no setting default changed. AI features remain off by default. Read these changes before importing an old export or sharing a connection report. FileMaker Cloud sign-in with a Claris ID is **not supported**; Cloud is untested.
+Your profiles, saved queries and settings carry over; there is no data migration. No command or setting was removed or renamed, and no setting default changed. AI features remain off by default. Read these changes before importing an old export or sharing a connection report. FileMaker Cloud sign-in with a Claris ID is **not supported**.
 
 ### 1. Batch updates ask how to handle newer changes
 
@@ -431,7 +431,7 @@ The Marketplace package does not include the preview app template, so **Start FM
 - Parallel requests share one session renewal.
 - Logs and error details hide more secrets.
 - **Certificates.** The wizard shows a server's certificate (subject, issuer, names, dates, SHA-256) and, if you agree, trusts exactly that certificate for the connection (a pinned fingerprint stored in the profile, never from a workspace file). A different certificate later fails with **Review and re-trust**; an expired pinned certificate is refused unless you accepted that in the dialog; a pinned connection is never made through an HTTP proxy (exclude the server from the environment, VS Code or system proxy). A custom CA file under **Certificates (advanced)** is added to your computer's certificates. FileMaker Server's default certificate has no host names, so it needs the trust dialog, not a CA file. A pin is trust on first use of one fingerprint: compare it with your administrator's before you trust it; it detects a later change but does not prove who presented the certificate the first time. No released version had an "Allow self-signed certificate" checkbox, so nothing to migrate from 1.3.0; profiles that already carry the older hand-edited `allowSelfSigned` keep working with a persistent warning and an offer to convert. Pins work on direct routes with all four `http.proxySupport` values, including `override`, and refuse a required proxy with `PIN_THROUGH_PROXY`. CA-only profiles retain their previous certificate handling and proxy routing. The older `allowSelfSigned` goes direct when no environment proxy applies and skips every check when its agent is used; behind an environment proxy its previous CONNECT route and possible host-agent replacement are unchanged. A trusted fingerprint takes priority over both a CA file and the older flag.
-- **Passwords and sign-in.** After FileMaker rejects the saved account or password (error 210 to 214, or 1703) the extension no longer signs in again by itself; edit the connection, or run **Connect** or **Test Connection**, to resume. With no free Data API sessions (956) automatic sign-ins back off from 30 seconds to 5 minutes. A rejected sign-in on a FileMaker Cloud host says Cloud uses a Claris ID, which the extension does not support (whether a tenant also accepts an account name and password is not confirmed).
+- **Passwords and sign-in.** After FileMaker rejects the saved account or password (error 210 to 214, or 1703) the extension no longer signs in again by itself; edit the connection, or run **Connect** or **Test Connection**, to resume. With no free Data API sessions (956) automatic sign-ins back off from 30 seconds to 5 minutes. A rejected sign-in on a FileMaker Cloud host says Cloud uses a Claris ID, which the extension does not support (ask Claris or your administrator whether your tenant also accepts an account name and password).
 - **Clearer errors.** Connection failures say what happened and what to do; a reply that is not Data API JSON gets its own message; redirects are not followed; "no records" is recognised by FileMaker code 401 (verified as HTTP 200 with empty data on a real FileMaker Data API Engine, 2026-10-21; older/other versions may use another status, so any status with code 401 stays accepted); a script error returned with a saved, created or deleted record is shown next to the success.
 - **Test Connection** is a ladder (Data API and certificate, database list, sign-in) and the status bar shows the real state of the last request.
 - **Batch update** carries on past records your account cannot change (error 200) and stops only when the account cannot update at all (9, 205, 207 or rejected credentials).

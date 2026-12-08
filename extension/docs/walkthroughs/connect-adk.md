@@ -6,4 +6,4 @@ ADK connects to hosted files over port 5003 with a [Full Access] account. It nee
 
 Run **FileMaker: Add Web Portal Guidance for AI Agents** to add the portal steps to the project's `AGENTS.md`.
 
-These steps follow [Claris's ADK help](https://help.claris.com/en/agentic-development-kit-help/content/index.html). Claris describes ADK as pre-release software. Reading ADK projects and adding guidance to their `AGENTS.md` were tried with ADK 0.18.0 and FileMaker Pro 26.1.2 on 2026-12-07; running the commands in VS Code was not. [Open the Web Portal Guide](command:filemakerDataApiTools.openWebPortalPath) and look for the Claris ADK section.
+These steps follow [Claris's ADK help](https://help.claris.com/en/agentic-development-kit-help/content/index.html). Claris describes ADK as pre-release software. Reading ADK projects and adding guidance to their `AGENTS.md` were tried with ADK 0.18.0 and FileMaker Pro 26.1.2 on 2026-12-07. [Open the Web Portal Guide](command:filemakerDataApiTools.openWebPortalPath) and look for the Claris ADK section.

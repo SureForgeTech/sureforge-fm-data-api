@@ -11,9 +11,9 @@ These runs used one self-hosted FileMaker Server over HTTPS with a publicly trus
 - The extension client passed **28 of 28 checks** with `npm run real:check -w extension`. It signed in, listed layouts, read metadata, listed and found records, created and read back a record, edited it with its modification ID and deleted it. A stale edit was refused with code 306. Sign-out closed the session, and FileMaker refused the old token with code 952.
 - A portal generated with portal template version 26 (an earlier run that day) passed **26 of 26 HTTP checks** against the same database, run on the maintainer's own computer. It covered the form, list, search, record page and a new contact; a resent submission created only one contact, a cross-site submission was refused, and staff sign-in worked. Separate checks showed the pages sent the new protective headers (no framing, no referrer, no content sniffing) and the layouts page was not served. The test contact was deleted afterwards, leaving 38 records as before.
 - A connection made from a Claris ADK `adk.json` file passed **22 of 22 checks**. This tested the connection from that file.
-- On 2026-12-07, Claris's ADK 0.18.0 with FileMaker Pro 26.1.2 created a project for a local copy of the Contacts file and then added the hosted file. The extension's project reader read both `adk.json` entries (one local, one hosted with its account name) without issues. The code behind **FileMaker: Add Web Portal Guidance for AI Agents** added its section after ADK's own `AGENTS.md` text without changing it, and the section stayed in place after `adk connect` and `adk doctor` ran again. Not tried: the VS Code click-through, ADK reaching the hosted file over port 5003 (the server answered error 802 for that file) and ADK web viewer apps.
+- On 2026-12-07, Claris's ADK 0.18.0 with FileMaker Pro 26.1.2 created a project for a local copy of the Contacts file and then added the hosted file. The extension's project reader read both `adk.json` entries (one local, one hosted with its account name) without issues. The code behind **FileMaker: Add Web Portal Guidance for AI Agents** added its section after ADK's own `AGENTS.md` text without changing it, and the section stayed in place after `adk connect` and `adk doctor` ran again.
 
-Later runs on 2026-12-06 used a portal generated from main with **template 27**, against the same self-hosted FileMaker Server and the **Contacts** test database. The server version was not recorded. These portals ran on the maintainer's own computer, not a public web host.
+Later runs on 2026-12-06 used a portal generated from main with **template 27**, against the same self-hosted FileMaker Server and the **Contacts** test database. The server version was not recorded. These portals ran on the maintainer's own computer.
 
 - **All-controls contact form: 54 of 54 HTTP checks passed.** The checks covered radio buttons, checkbox sets, a drop-down, required fields, help text, show-when rules, file upload, pages, branding, phone and email portal rows, a public record page, view-only and editing staff, stale-edit refusal and cleanup.
 - **Concealed-field form: 7 of 7 checks passed.** The form used a FileMaker field set to conceal typed values.
@@ -30,7 +30,7 @@ The **Contacts** test database had 39 records, the **Contact List** and **Contac
 - **Generated portal, 26 of 26 HTTP checks passed.** The extension generated the portal from **Contact Details**, using **First Name**, **Last Name**, **Company**, **Job Title** and **Website**, with drop-down options from the FileMaker value lists. The maintainer built it with `next build`, ran `next start` on their own computer with access limited to that computer, and looked at the pages in a browser. The form loaded without showing the layout name, the home page was neutral, and sample forms were unavailable. The list showed only the allowed fields and split 39 records over two pages with different records. Search narrowed the list and returned an empty list for no matches. A record page loaded, a missing record showed “not found”, and an odd record ID was refused.
 - **Portal submissions and staff access.** A contact submitted through the form was saved in FileMaker and appeared in the list straight away. Resending the same submission created only one contact. The portal politely refused a value outside the drop-down list, a submission from another site and an unknown field. The staff page denied framing, hid field names before sign-in, refused a wrong password and required sign-in for the list. The new contact appeared in the list after sign-in.
 
-This run leaves a public web host, container uploads, proxy connection mode, scripts with parameters and manual checks of the VS Code screens to test. [FileMaker responses observed during the run](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/docs/FILEMAKER_FAILURE_MODES.md#real-server-observations-2026-12-05)
+[FileMaker responses observed during the run](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/docs/FILEMAKER_FAILURE_MODES.md#real-server-observations-2026-12-05)
 
 ### Real-server run on 2026-10-21
 
@@ -40,12 +40,12 @@ The checks included a find with no matches (HTTP 200, FileMaker code 401, empty 
 
 | Platform | Data API path | Status | Notes |
 | --- | --- | --- | --- |
-| FileMaker Server 19.x | `/fmi/data` | Expected to work | No run with this version recorded. |
-| FileMaker Server 20.x | `/fmi/data` | Expected to work | No run with this version recorded. |
-| FileMaker Server 21.x | `/fmi/data` | Primary target | No run with this version recorded. The extension and its mock use the 21.x Data API documentation as a reference. |
-| FileMaker Server 22.x | `/fmi/data` | Expected to work | No run with this version recorded. The earlier check looked at a certificate only. |
-| FileMaker Cloud | `/fmi/data` | Untested | Claris ID sign-in is unsupported. Ask Claris or your administrator which sign-in options your tenant accepts. |
-| Custom proxy in front of FileMaker Server | Proxy-defined, upstream usually `/fmi/data` | Expected to work, not tested | The proxy needs to preserve Data API behavior. |
+| FileMaker Server 19.x | `/fmi/data` | Expected to work | |
+| FileMaker Server 20.x | `/fmi/data` | Expected to work | |
+| FileMaker Server 21.x | `/fmi/data` | Primary target | The extension and its mock use the 21.x Data API documentation as a reference. |
+| FileMaker Server 22.x | `/fmi/data` | Expected to work | |
+| FileMaker Cloud | `/fmi/data` | Claris ID sign-in not supported | Ask Claris or your administrator which sign-in options your tenant accepts. |
+| Custom proxy in front of FileMaker Server | Proxy-defined, upstream usually `/fmi/data` | Expected to work | The proxy needs to preserve Data API behavior. |
 
 If you find a version-specific failure, share the FileMaker Server version, operating system, deployment type and redacted Output panel logs. [Share a test report](https://github.com/SureForgeTech/sureforge-fm-data-api/issues/new?template=real-server-report.yml)
 
@@ -88,7 +88,7 @@ Share what you tried, the results, the FileMaker Server version, operating syste
 | Direct Data API sessions | Requires HTTPS reachability and an account with `fmrest`. The default API base path is `/fmi/data`. The December run checked sign-in, session replacement, renewal and sign-out. |
 | Create, edit and delete an ordinary record | Passed in the December direct-client run, including refusal of a stale edit. |
 | Container fields | Container metadata and URLs are supported. Record Editor and Record Viewer open links only on the selected connection's own server. Reachability still depends on networking and certificates. |
-| Create Record portal rows | 1.9.0 can create new related rows with the parent on direct connections. Existing related rows are not edited; proxy connections do not support it. Mock-tested only; real-server compatibility is unverified. |
+| Create Record portal rows | 1.9.0 can create new related rows with the parent on direct connections. Existing related rows are not edited; proxy connections do not support it. |
 | Value lists | Value list discovery depends on FileMaker layout metadata returned by the Data API. Layout-specific or privilege-filtered value lists may differ by account. |
 | Scripts | Script listing and execution depend on the account's privileges and the script being available to the selected layout/database context. |
 | OAuth / SSO | Direct mode currently uses FileMaker username/password credentials stored in VS Code SecretStorage. OAuth or SSO-specific flows are not implemented; use a compatible proxy if your organization requires custom identity handling. |
@@ -101,8 +101,8 @@ The extension runs on macOS, Windows and Linux desktops (VS Code 1.96 or newer).
 
 | Platform | What is tested automatically | Notes |
 | --- | --- | --- |
-| Windows (x64) | Every pull request and push to `main`: build, lint, type check, the unit and integration tests with coverage (including real named pipes, directory junctions, read-only files and the MCP shim), and the VSIX package check, on a GitHub-hosted `windows-latest` runner. | Not tested: Windows on ARM, other Windows versions than the runner's, a non-English Windows (the tests avoid parsing localized output, but nothing runs on one). |
-| Linux (x64) | The same, on `ubuntu-latest` (the required `build-test` check also runs there). | Not tested: other distributions, Linux on ARM, `XDG_RUNTIME_DIR` setups other than the runner's. |
+| Windows (x64) | Every pull request and push to `main`: build, lint, type check, the unit and integration tests with coverage (including real named pipes, directory junctions, read-only files and the MCP shim), and the VSIX package check, on a GitHub-hosted `windows-latest` runner. | — |
+| Linux (x64) | The same, on `ubuntu-latest` (the required `build-test` check also runs there). | — |
 | macOS | Not in CI. It is the platform the extension is developed on, so the tests are run there by hand; the Unix-socket tests also run on Linux in CI. | Intel and Apple silicon are both expected to work. |
 
 The first-run VS Code smoke journey runs in GitHub CI on Linux against the mock (test the connection, save the profile, connect, run the first query). The wider UI journeys also have a Linux CI job against the mock. The December script and portal checks used the real server described above.

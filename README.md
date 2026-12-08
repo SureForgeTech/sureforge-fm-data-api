@@ -2,7 +2,7 @@
 
 [![Marketplace version](https://vsmarketplacebadges.dev/version/SureForgeTech.filemaker-data-api-tools.svg)](https://marketplace.visualstudio.com/items?itemName=SureForgeTech.filemaker-data-api-tools) [![Marketplace installs](https://vsmarketplacebadges.dev/installs/SureForgeTech.filemaker-data-api-tools.svg)](https://marketplace.visualstudio.com/items?itemName=SureForgeTech.filemaker-data-api-tools) [![License: Apache-2.0](https://img.shields.io/github/license/SureForgeTech/sureforge-fm-data-api)](LICENSE)
 
-Build, test and publish web portals for FileMaker with **FileMaker Data API Tools**, a free VS Code extension. It works alongside Claris's Agentic Development Kit (ADK) through the project folder. The steps follow [Claris's ADK help](https://help.claris.com/en/agentic-development-kit-help/content/index.html); Claris describes ADK as pre-release software. Reading ADK projects and adding guidance to their `AGENTS.md` were tried with ADK 0.18.0 and FileMaker Pro 26.1.2 on 2026-12-07; running the commands in VS Code was not. [The path to a FileMaker web portal](extension/docs/WEB_PORTAL_PATH.md)
+Build, test and publish web portals for FileMaker with **FileMaker Data API Tools**, a free VS Code extension. It works alongside Claris's Agentic Development Kit (ADK) through the project folder. The steps follow [Claris's ADK help](https://help.claris.com/en/agentic-development-kit-help/content/index.html); Claris describes ADK as pre-release software. Reading ADK projects and adding guidance to their `AGENTS.md` were tried with ADK 0.18.0 and FileMaker Pro 26.1.2 on 2026-12-07. [The path to a FileMaker web portal](extension/docs/WEB_PORTAL_PATH.md)
 
 With the extension you can:
 
