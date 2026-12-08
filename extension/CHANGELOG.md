@@ -6,7 +6,7 @@
 
 - **Connecting from a Claris ADK project no longer fills in the ADK's account.** Claris's ADK uses a Full Access account. The connection wizard now leaves the account name empty and reminds you to use a separate limited account with the fmrest privilege for the connection and any web portal.
 - **The ADK notes follow Claris's ADK help.** The README, Web Portal Guide, walkthrough and AI guidance now link Claris's help, call ADK pre-release software as Claris does, and explain that ADK and the portal connect differently (ADK: port 5003, Full Access, Allow ADK Connections; portal: HTTPS with a limited account).
-- **The ADK notes now say the kit was tried.** On 2026-12-07 the extension was tried with Claris's ADK 0.18.0 and FileMaker Pro 26.1.2: it read the project ADK created, and its AI guidance left ADK's own `AGENTS.md` text alone. The Compatibility page lists what was and was not tried.
+- **The ADK notes now say the kit was tried.** On 2026-12-07 the extension's ADK code was tried with Claris's ADK 0.18.0 and FileMaker Pro 26.1.2: it read the project ADK created, and its AI guidance left ADK's own `AGENTS.md` text alone. The Compatibility page lists what was and was not tried.
 
 ## 1.12.0
 
