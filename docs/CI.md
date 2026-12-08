@@ -16,7 +16,7 @@ Fork pull requests run `build-test` and `e2e-ui-smoke` on `ubuntu-latest`, and `
 
 The two real-desktop jobs `e2e-ui-smoke` and `e2e-ui` are the other exception: they name `ubuntu-latest` directly, because they drive a real VS Code under `xvfb-run` and need the GitHub-hosted Linux image with `xvfb-run` and the X libraries installed. GitHub-hosted runners are free for a public repository. If this repository ever becomes private, move both jobs to a self-hosted Linux runner that has those packages before the self-hosted-only rule applies.
 
-Every `setup-node` step sets `package-manager-cache: false`, so each job reinstalls from the lockfile instead of reusing the runner's npm cache. That is deliberate: it clears zizmor's cache-poisoning finding (see #357). It is why `ci.yml` runs `npm ci` in seven jobs and why a run takes about ten minutes; do not turn the cache back on to shave that without reading #357 first.
+Every `setup-node` step in `ci.yml` sets `package-manager-cache: false`, so each job reinstalls from the lockfile instead of reusing the runner's npm cache. That is deliberate: it clears zizmor's cache-poisoning finding (see #357). It is why `ci.yml` runs `npm ci` in seven jobs and why a run takes about ten minutes; do not turn the cache back on to shave that without reading #357 first.
 
 CI concurrency groups use the workflow name and pull request number, or the run ID for other events. Only pull request runs cancel earlier runs in their group; pushes to `main` and tags do not cancel earlier runs.
 
