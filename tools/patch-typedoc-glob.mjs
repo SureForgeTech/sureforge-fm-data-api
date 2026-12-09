@@ -25,7 +25,7 @@ const hash = text => createHash('sha256').update(text).digest('hex');
 const source = readFileSync(target, 'utf8');
 if (![originalHash, patchedHash].includes(hash(source))) throw new Error('Unknown TypeDoc source; review the compatibility patch before updating');
 const typedocRequire = createRequire(entry);
-if (typedocRequire('minimatch/package.json').version !== '11.0.8') throw new Error('Unexpected TypeDoc matcher; regenerate the dependency lock before installing');
+if (typedocRequire('minimatch/package.json').version !== '11.0.10') throw new Error('Unexpected TypeDoc matcher; regenerate the dependency lock before installing');
 if (hash(source) !== patchedHash) {
   if (hash(source) !== originalHash) throw new Error('Unknown TypeDoc source; review the compatibility patch before updating');
   const before = `      return mini.set.some((row) => mini.matchOne(
