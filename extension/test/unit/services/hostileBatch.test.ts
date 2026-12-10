@@ -11,6 +11,15 @@ import { numericText } from '../../../src/utils/numericText';
 import { scrubGenericText } from '../../../src/ai/aiText';
 import { matchCertificateName } from '../../../src/services/connectionDiagnostics';
 
+/**
+ * How long a ~30 KB hostile input may take before it counts as a hang. These guards exist to catch
+ * catastrophic backtracking, which takes seconds, not to measure steady-state throughput: the linear
+ * path already measures about 90 ms median on a quiet machine and up to about 520 ms on a loaded
+ * runner (CI spawns 336 vitest workers on 4 vCPU), so a tighter bound reports the runner, not the
+ * code. Measured 2026-12-10 with 8 CPU hogs on 4 cores.
+ */
+const HOSTILE_INPUT_BUDGET_MS = 1_000;
+
 const profile = { id: 'p', name: 'P', serverUrl: 'https://example.test', database: 'DB', authMode: 'direct' as const };
 const CellText = createRequire(import.meta.url)('../../../src/webviews/queryBuilder/ui/cellText.js') as { neutralizeFormula(value: string): string };
 
@@ -19,7 +28,7 @@ describe('hostile batch data', () => {
     const hostile = 'p: showing 1 of 2; '.repeat(24) + '!';
     const started = performance.now();
     const entries = parseBatchUpdateInput(`recordId,modId, Name ,__portalNote (export information)\n1,2, value ,${hostile}`, 'csv');
-    expect(performance.now() - started).toBeLessThan(200);
+    expect(performance.now() - started).toBeLessThan(HOSTILE_INPUT_BUDGET_MS);
     expect(entries[0]?.fieldData).toEqual({ ' Name ': ' value ', '__portalNote (export information)': hostile });
     expect(parseBatchUpdateInput('recordId,Name,__portalNote (export information)\n1,A,p: showing 1 of 2; q: showing 0 of 1', 'csv')[0]?.fieldData).toEqual({ Name: 'A' });
   });
@@ -47,20 +56,20 @@ describe('hostile batch data', () => {
     }
     const started = performance.now();
     expect(parse(value)).toBe(kind === 'CSV' || kind === 'copied table' ? "'" + value : value);
-    expect(performance.now() - started).toBeLessThan(200);
+    expect(performance.now() - started).toBeLessThan(HOSTILE_INPUT_BUDGET_MS);
   });
 
   it('B1 rejects a hostile certificate common name promptly', () => {
     const started = performance.now();
     expect(matchCertificateName('example.test', '', 'a.'.repeat(30000) + '!')).toEqual({ nameMatch: false, noNames: true });
-    expect(performance.now() - started).toBeLessThan(200);
+    expect(performance.now() - started).toBeLessThan(HOSTILE_INPUT_BUDGET_MS);
   });
 
   it('B1 scrubs hostile dotted server error text promptly without inventing a hostname', () => {
     const value = 'a.'.repeat(30000) + '!';
     const started = performance.now();
     expect(scrubGenericText(value)).toBe(value);
-    expect(performance.now() - started).toBeLessThan(200);
+    expect(performance.now() - started).toBeLessThan(HOSTILE_INPUT_BUDGET_MS);
     expect(scrubGenericText('failure from fm.example.test')).toBe('failure from [host]');
   });
 
