@@ -11,7 +11,7 @@
   margin-bottom: 16px;
 }
 
-.form-section h2  {
+.form-section h2 {
   /* "AUTHENTICATION" in capitals is wider than a very narrow panel: break it rather than run out of the panel. */
   overflow-wrap: anywhere;
 }
@@ -74,7 +74,7 @@
 }
 
 .field.template-locked label::after {
-  content: "Locked by template";
+  content: 'Locked by template';
   margin-left: 8px;
   color: var(--muted);
   font-size: 0.72rem;
@@ -108,7 +108,9 @@
 
 .mode-toggle button {
   flex: 1;
-  transition: border-color 0.15s, background 0.15s;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
 }
 
 .proxy-fields {
@@ -151,16 +153,29 @@
   animation: skeleton-pulse 1.5s ease-in-out infinite;
 }
 
-.loading-skeleton .skeleton-line.short { width: 40%; }
-.loading-skeleton .skeleton-line.medium { width: 65%; }
-.loading-skeleton .skeleton-line.long { width: 90%; }
-
-@keyframes skeleton-pulse {
-  0%, 100% { opacity: 0.4; }
-  50% { opacity: 1; }
+.loading-skeleton .skeleton-line.short {
+  width: 40%;
+}
+.loading-skeleton .skeleton-line.medium {
+  width: 65%;
+}
+.loading-skeleton .skeleton-line.long {
+  width: 90%;
 }
 
-.loading-skeleton.hidden { display: none; }
+@keyframes skeleton-pulse {
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.loading-skeleton.hidden {
+  display: none;
+}
 
 .test-badge {
   display: inline-block;
@@ -173,7 +188,9 @@
   border: 1px solid var(--vscode-input-border, transparent);
   vertical-align: middle;
 }
-.test-badge.untested { color: var(--muted); }
+.test-badge.untested {
+  color: var(--muted);
+}
 .test-badge.success {
   background: color-mix(in srgb, var(--success) 12%, var(--vscode-editor-background, #ffffff));
   color: var(--text);
@@ -218,8 +235,12 @@
 }
 
 @keyframes fm-spin {
-  from { transform: rotate(0deg); }
-  to   { transform: rotate(360deg); }
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .checkbox-label {
@@ -261,7 +282,11 @@
 .fm-version {
   margin: 12px 16px;
   font-size: 11px;
-  color: color-mix(in srgb, var(--vscode-descriptionForeground, var(--vscode-foreground, #333333)) 75%, var(--vscode-foreground, #333333));
+  color: color-mix(
+    in srgb,
+    var(--vscode-descriptionForeground, var(--vscode-foreground, #333333)) 75%,
+    var(--vscode-foreground, #333333)
+  );
 }
 
 /* Narrow editors (a split editor, a narrow window, high zoom): nothing is wider than the panel.
@@ -314,7 +339,9 @@ button {
 }
 
 /* Theme colors are paired; HC outlines do not change control geometry. */
-input, select, textarea {
+input,
+select,
+textarea {
   accent-color: var(--vscode-focusBorder, #007acc);
 }
 

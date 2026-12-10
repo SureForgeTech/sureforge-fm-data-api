@@ -1,8 +1,20 @@
 :root {
-  --added: var(--vscode-diffEditor-insertedTextBorder, var(--vscode-gitDecoration-addedResourceForeground, var(--vscode-foreground, #137333)));
-  --added-bg: var(--vscode-diffEditor-insertedTextBackground, var(--vscode-editor-background, #e6f4ea));
-  --removed: var(--vscode-diffEditor-removedTextBorder, var(--vscode-gitDecoration-deletedResourceForeground, var(--vscode-foreground, #b3261e)));
-  --removed-bg: var(--vscode-diffEditor-removedTextBackground, var(--vscode-editor-background, #fce8e6));
+  --added: var(
+    --vscode-diffEditor-insertedTextBorder,
+    var(--vscode-gitDecoration-addedResourceForeground, var(--vscode-foreground, #137333))
+  );
+  --added-bg: var(
+    --vscode-diffEditor-insertedTextBackground,
+    var(--vscode-editor-background, #e6f4ea)
+  );
+  --removed: var(
+    --vscode-diffEditor-removedTextBorder,
+    var(--vscode-gitDecoration-deletedResourceForeground, var(--vscode-foreground, #b3261e))
+  );
+  --removed-bg: var(
+    --vscode-diffEditor-removedTextBackground,
+    var(--vscode-editor-background, #fce8e6)
+  );
   --changed: var(--vscode-inputValidation-warningBorder, #9a6700);
   --changed-bg: var(--vscode-inputValidation-warningBackground, #fff4ce);
   --unchanged-bg: var(--vscode-editorWidget-background, #f6f8fa);
@@ -247,7 +259,6 @@ p {
 }
 
 @media (max-width: 760px) {
-
   .side-by-side-grid,
   .tree-leaf {
     grid-template-columns: 1fr;
@@ -257,13 +268,25 @@ p {
 .fm-version {
   margin: 12px 16px;
   font-size: 11px;
-  color: color-mix(in srgb, var(--vscode-descriptionForeground, var(--vscode-foreground, #333333)) 75%, var(--vscode-foreground, #333333));
+  color: color-mix(
+    in srgb,
+    var(--vscode-descriptionForeground, var(--vscode-foreground, #333333)) 75%,
+    var(--vscode-foreground, #333333)
+  );
 }
 
 /* Diff tint may sit over the editor widget. Use editor text for readable metadata
    and paired validation colors for warning cells. Labels also name each status. */
-.field-cell, .tree-leaf { color: var(--text); }
-.field-cell .field-meta, .tree-leaf .tree-field-type, .tree-leaf .change-list { color: inherit; }
-.field-cell.changed, .tree-leaf.changed {
+.field-cell,
+.tree-leaf {
+  color: var(--text);
+}
+.field-cell .field-meta,
+.tree-leaf .tree-field-type,
+.tree-leaf .change-list {
+  color: inherit;
+}
+.field-cell.changed,
+.tree-leaf.changed {
   color: var(--vscode-inputValidation-warningForeground, var(--text));
 }
