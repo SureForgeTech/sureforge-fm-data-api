@@ -6,6 +6,8 @@
 
 - **A hand-edited settings file can no longer stop the extension from starting.** `filemaker.schema.hashAlgorithm` set to anything that is not text (a number, `true`, `null`, an object or a list) used to fail while the extension was activating, so the extension did not load at all; it now falls back to `sha256`. `filemaker.typegen.outputDir` had the same fault and now falls back to `filemaker-types`.
 
+- **An environment set with one connection profile reads correctly.** The FileMaker sidebar showed "1 profiles" for a set that holds a single profile; it now says "1 profile", the same way value lists already say "1 item".
+
 ## 1.12.1
 
 _Release notes prepared 2026-12-07._
