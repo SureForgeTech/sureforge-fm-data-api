@@ -3,10 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { SettingsService } from '../../../src/services/settingsService';
 
 /**
- * The fallback and clamp branches of the settings getters. Each covered getter reads a configured
- * value and has to survive what a hand-edited settings.json can hold: a non-number (including the
- * JSON-representable ones - a string, null, a boolean, an object, an array), a negative, and a
- * value far outside the range the setting is meant to allow.
+ * The fallback and clamp branches of the settings getters.
+ *
+ * The five numeric getters in the first block are exercised with everything a hand-edited
+ * settings.json can hold: a non-number (a string, null, a boolean, an object, an array) as well as
+ * NaN and the infinities, which no JSON file can produce. The rest of this file covers numeric
+ * ranges and negatives, enum fallbacks and boolean reads - it does not feed non-numbers to those
+ * getters.
  *
  * getTypegenOutputDir is covered for its string inputs only: it calls sanitizeRelativeDir without
  * a typeof guard, so a non-string outputDir throws rather than falling back. That is a production
