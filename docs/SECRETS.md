@@ -4,12 +4,12 @@ This repository holds **no repository secrets** today. Check with `gh secret lis
 
 ## Inventory
 
-| Name | Where | What it is | Secret? |
-| --- | --- | --- | --- |
-| `OVSX_PAT` | Secret on the `marketplace` environment (not set yet) | Eclipse Foundation publisher access token for publishing to open-vsx.org. Read by the **publish-ovsx** job in CI ([RELEASE.md](./RELEASE.md#how-publishing-works)), which runs in that environment so the token can sit behind the same required reviewer as the Azure path; the job fails closed without it. Setup tracked in [#265](https://github.com/SureForgeTech/sureforge-fm-data-api/issues/265). | Yes, once set |
-| `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` | Variables on the `marketplace` environment | Identifiers of the Microsoft Entra managed identity that publishes to the Marketplace. Setup: [JOB_AID_ENTRA_PUBLISHING.md](./JOB_AID_ENTRA_PUBLISHING.md). Not set yet, so publishing is manual until the setup is done ([RELEASE.md](./RELEASE.md#manual-publish-fallback)). | No |
-| `LINUX_RUNNER_LABELS` | Repository variable | Runner labels for CI jobs | No |
-| `GITHUB_TOKEN` | Provided by GitHub Actions per run | Used by the release job and workflows with explicit permissions | Managed by GitHub |
+| Name                                 | Where                                                 | What it is                                                                                                                                                                                                                                                                                                                                                                                                | Secret?           |
+| ------------------------------------ | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| `OVSX_PAT`                           | Secret on the `marketplace` environment (not set yet) | Eclipse Foundation publisher access token for publishing to open-vsx.org. Read by the **publish-ovsx** job in CI ([RELEASE.md](./RELEASE.md#how-publishing-works)), which runs in that environment so the token can sit behind the same required reviewer as the Azure path; the job fails closed without it. Setup tracked in [#265](https://github.com/SureForgeTech/sureforge-fm-data-api/issues/265). | Yes, once set     |
+| `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` | Variables on the `marketplace` environment            | Identifiers of the Microsoft Entra managed identity that publishes to the Marketplace. Setup: [JOB_AID_ENTRA_PUBLISHING.md](./JOB_AID_ENTRA_PUBLISHING.md). Not set yet, so publishing is manual until the setup is done ([RELEASE.md](./RELEASE.md#manual-publish-fallback)).                                                                                                                            | No                |
+| `LINUX_RUNNER_LABELS`                | Repository variable                                   | Runner labels for CI jobs                                                                                                                                                                                                                                                                                                                                                                                 | No                |
+| `GITHUB_TOKEN`                       | Provided by GitHub Actions per run                    | Used by the release job and workflows with explicit permissions                                                                                                                                                                                                                                                                                                                                           | Managed by GitHub |
 
 Publishing to the Marketplace signs in with a short-lived GitHub OIDC token exchanged for the managed identity, restricted to the `marketplace` environment (tags only, a required reviewer) — that path needs no personal access token to store or renew. Open VS X is the exception: it authenticates with the `OVSX_PAT` token above, which does need storing and renewing when #265 sets it up. The old `VSCE_PAT` token type stops working on 2026-12-01 in any case; if a `VSCE_PAT` secret turns up, delete it.
 
@@ -19,9 +19,9 @@ Not in use any more: the Claude Code cloud agent secrets (`CLAUDE_CODE_OAUTH_TOK
 
 The monthly `secret-rotation-reminder.yml` workflow reads the table below and files a reminder issue about 30 days before each tracked credential is due for rotation. One row per credential, with an owner and the next rotation date in ISO form (`YYYY-MM-DD`).
 
-| Name | Owner | Next rotation due | Notes |
-| --- | --- | --- | --- |
-| <!-- No tracked credential yet. Add a row here when you add a secret, with an owner and a next rotation date. --> | | | |
+| Name                                                                                                              | Owner | Next rotation due | Notes |
+| ----------------------------------------------------------------------------------------------------------------- | ----- | ----------------- | ----- |
+| <!-- No tracked credential yet. Add a row here when you add a secret, with an owner and a next rotation date. --> |       |                   |       |
 
 There are no rows yet because no secret is stored today: Marketplace publishing uses a short-lived OIDC token instead of a personal access token (see [JOB_AID_ENTRA_PUBLISHING.md](./JOB_AID_ENTRA_PUBLISHING.md)). The first row will be `OVSX_PAT` when #265 creates it — add it with an owner and the token's real expiry then. The table is the mechanism, not a list of invented expiries — the workflow only reminds about the rows that are really there.
 

@@ -30,32 +30,32 @@ Share what you tried, the results, the FileMaker Server version, operating syste
 
 ## Documentation
 
-| I want to... | Read |
-| --- | --- |
-| Browse the website | [Documentation home](https://sureforgetech.github.io/sureforge-fm-data-api/), [User Guide](https://sureforgetech.github.io/sureforge-fm-data-api/guide/) and [Changelog by version](https://sureforgetech.github.io/sureforge-fm-data-api/changelog/) |
-| Use the extension | [User Guide](extension/docs/USER_GUIDE.md) |
-| Build a web form or portal | [The path to a FileMaker web portal](extension/docs/WEB_PORTAL_PATH.md), [FM Web guide](extension/docs/FM_WEB.md#create-fm-web-app) |
-| Common questions | [FAQ](extension/docs/FAQ.md) |
-| Fix a connection problem | [Troubleshooting](extension/docs/TROUBLESHOOTING.md) |
-| Get help or report a bug | [Support](SUPPORT.md) |
-| Check which FileMaker versions work | [Compatibility](extension/docs/COMPATIBILITY.md) |
-| Upgrade between versions | [Upgrade notes](extension/UPGRADE.md) and the [Changelog](extension/CHANGELOG.md) |
-| Understand security and data handling | [Security overview](docs/security.md), [Data handling](docs/DATA_HANDLING.md), [Privacy policy](PRIVACY.md) |
-| Report a vulnerability | [Security policy](SECURITY.md) |
-| Contribute code or docs | [Contributing](extension/CONTRIBUTING.md), [Architecture](extension/ARCHITECTURE.md), [API reference](https://sureforgetech.github.io/sureforge-fm-data-api/api/) |
-| Cut a release | [Release process](docs/RELEASE.md), [cadence](docs/RELEASE_CADENCE.md), [rollback](docs/ROLLBACK.md) |
-| Read why the code is built the way it is | [Design decision records](docs/ADR/README.md) |
+| I want to...                             | Read                                                                                                                                                                                                                                                  |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Browse the website                       | [Documentation home](https://sureforgetech.github.io/sureforge-fm-data-api/), [User Guide](https://sureforgetech.github.io/sureforge-fm-data-api/guide/) and [Changelog by version](https://sureforgetech.github.io/sureforge-fm-data-api/changelog/) |
+| Use the extension                        | [User Guide](extension/docs/USER_GUIDE.md)                                                                                                                                                                                                            |
+| Build a web form or portal               | [The path to a FileMaker web portal](extension/docs/WEB_PORTAL_PATH.md), [FM Web guide](extension/docs/FM_WEB.md#create-fm-web-app)                                                                                                                   |
+| Common questions                         | [FAQ](extension/docs/FAQ.md)                                                                                                                                                                                                                          |
+| Fix a connection problem                 | [Troubleshooting](extension/docs/TROUBLESHOOTING.md)                                                                                                                                                                                                  |
+| Get help or report a bug                 | [Support](SUPPORT.md)                                                                                                                                                                                                                                 |
+| Check which FileMaker versions work      | [Compatibility](extension/docs/COMPATIBILITY.md)                                                                                                                                                                                                      |
+| Upgrade between versions                 | [Upgrade notes](extension/UPGRADE.md) and the [Changelog](extension/CHANGELOG.md)                                                                                                                                                                     |
+| Understand security and data handling    | [Security overview](docs/security.md), [Data handling](docs/DATA_HANDLING.md), [Privacy policy](PRIVACY.md)                                                                                                                                           |
+| Report a vulnerability                   | [Security policy](SECURITY.md)                                                                                                                                                                                                                        |
+| Contribute code or docs                  | [Contributing](extension/CONTRIBUTING.md), [Architecture](extension/ARCHITECTURE.md), [API reference](https://sureforgetech.github.io/sureforge-fm-data-api/api/)                                                                                     |
+| Cut a release                            | [Release process](docs/RELEASE.md), [cadence](docs/RELEASE_CADENCE.md), [rollback](docs/ROLLBACK.md)                                                                                                                                                  |
+| Read why the code is built the way it is | [Design decision records](docs/ADR/README.md)                                                                                                                                                                                                         |
 
 ## How the repository is laid out
 
-| Folder | What it holds |
-| --- | --- |
-| `extension/` | The VS Code extension itself, published as `SureForgeTech.filemaker-data-api-tools`. |
-| `shared/` | Shared definitions and drawing code used by the extension and the two folders below. |
-| `designer-ui/` | The Layout Mode screen, where you place fields on a page. It is built and copied into the extension. |
+| Folder          | What it holds                                                                                                               |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `extension/`    | The VS Code extension itself, published as `SureForgeTech.filemaker-data-api-tools`.                                        |
+| `shared/`       | Shared definitions and drawing code used by the extension and the two folders below.                                        |
+| `designer-ui/`  | The Layout Mode screen, where you place fields on a page. It is built and copied into the extension.                        |
 | `runtime-next/` | The starting point for the web apps the extension creates. The extension copies it into your project when you build a form. |
-| `docs/` | Notes for maintainers: security, data handling and releases. |
-| `tools/` | Release helpers. |
+| `docs/`         | Notes for maintainers: security, data handling and releases.                                                                |
+| `tools/`        | Release helpers.                                                                                                            |
 
 ## Build and test
 

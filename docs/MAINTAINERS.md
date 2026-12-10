@@ -4,10 +4,10 @@ Who is responsible for what, and how a handoff works. This project's bus factor 
 
 ## Current maintainers
 
-| Role | Name | GitHub | Responsibility |
-| --- | --- | --- | --- |
-| Primary | Alan Deffenderfer | [@deffenda](https://github.com/deffenda) | Releases, Marketplace publishing, security response, roadmap |
-| Secondary | _(open)_ | _(open)_ | Backup release path, triage when the primary is unavailable, review |
+| Role      | Name              | GitHub                                   | Responsibility                                                      |
+| --------- | ----------------- | ---------------------------------------- | ------------------------------------------------------------------- |
+| Primary   | Alan Deffenderfer | [@deffenda](https://github.com/deffenda) | Releases, Marketplace publishing, security response, roadmap        |
+| Secondary | _(open)_          | _(open)_                                 | Backup release path, triage when the primary is unavailable, review |
 
 A secondary maintainer is wanted. If you use the extension regularly and want to help, see "Becoming a secondary maintainer" below.
 

@@ -355,7 +355,7 @@ calculation, a summary field or a script result. A dedicated FileMaker account
 with a read-only privilege set is the only control that does not depend on the
 model or on the user. See also the [AI section of DATA_HANDLING.md](./DATA_HANDLING.md#ai-tools).
 
-## What the extension does *not* protect against
+## What the extension does _not_ protect against
 
 - **Malicious local processes** on the same machine that can read
   the extension host's memory. This is outside the OS-level threat

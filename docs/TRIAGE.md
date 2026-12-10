@@ -31,45 +31,45 @@ The `priority/*` and `status/*` labels are created on the repository by the oper
 
 ### What it is
 
-| Label | What it means |
-| --- | --- |
-| `bug` | The extension does not do what its documentation says, or does something the user did not ask for and cannot work around. |
-| `enhancement` | A request for a new capability, or for existing behavior to change. |
-| `question` | A request for information about using the extension. Not a defect and not a feature request. |
-| `documentation` | The documentation is wrong, missing, or unclear. The code itself is fine. |
-| `security` | The issue is about a security problem. See [Security problems](#security-problems) for how one reaches the tracker. |
+| Label           | What it means                                                                                                             |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `bug`           | The extension does not do what its documentation says, or does something the user did not ask for and cannot work around. |
+| `enhancement`   | A request for a new capability, or for existing behavior to change.                                                       |
+| `question`      | A request for information about using the extension. Not a defect and not a feature request.                              |
+| `documentation` | The documentation is wrong, missing, or unclear. The code itself is fine.                                                 |
+| `security`      | The issue is about a security problem. See [Security problems](#security-problems) for how one reaches the tracker.       |
 
 ### Priority
 
-| Label | What it means |
-| --- | --- |
+| Label         | What it means                                                                                              |
+| ------------- | ---------------------------------------------------------------------------------------------------------- |
 | `priority/p0` | Drop everything: a leaked credential, lost data, or the extension not working at all. Answer the same day. |
-| `priority/p1` | A confirmed defect that breaks a documented workflow, with no workaround. |
-| `priority/p2` | A confirmed defect with a workaround, or a small, contained enhancement. |
-| `priority/p3` | A cosmetic problem, a long-tail enhancement, or a question. |
+| `priority/p1` | A confirmed defect that breaks a documented workflow, with no workaround.                                  |
+| `priority/p2` | A confirmed defect with a workaround, or a small, contained enhancement.                                   |
+| `priority/p3` | A cosmetic problem, a long-tail enhancement, or a question.                                                |
 
 ### Status
 
-| Label | What it means |
-| --- | --- |
-| `status/needs-info` | The issue cannot move until the reporter answers a question from a maintainer. |
-| `status/blocked` | The issue cannot move until something outside it finishes: another issue or pull request, a FileMaker Server fix, a release, or a maintainer decision. |
+| Label               | What it means                                                                                                                                          |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `status/needs-info` | The issue cannot move until the reporter answers a question from a maintainer.                                                                         |
+| `status/blocked`    | The issue cannot move until something outside it finishes: another issue or pull request, a FileMaker Server fix, a release, or a maintainer decision. |
 
 ### Close reasons
 
-| Label | What it means |
-| --- | --- |
-| `duplicate` | Another issue already covers it. Link the two before closing. |
-| `invalid` | It does not describe a problem with this extension, or it cannot be acted on as it stands and the reporter did not answer. |
-| `wontfix` | The report is real, but the project will not act on it. Say why in the closing comment. |
+| Label       | What it means                                                                                                              |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `duplicate` | Another issue already covers it. Link the two before closing.                                                              |
+| `invalid`   | It does not describe a problem with this extension, or it cannot be acted on as it stands and the reporter did not answer. |
+| `wontfix`   | The report is real, but the project will not act on it. Say why in the closing comment.                                    |
 
 ### Other labels
 
-| Label | What it means |
-| --- | --- |
-| `triage` | The issue is in the triage queue, waiting for its first maintainer look. It is on every new issue and comes off when triage finishes. |
-| `good first issue` | The task is small and self-contained enough for a first-time contributor to take on. |
-| `help wanted` | A maintainer wants help from outside the project on this issue. |
+| Label              | What it means                                                                                                                         |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `triage`           | The issue is in the triage queue, waiting for its first maintainer look. It is on every new issue and comes off when triage finishes. |
+| `good first issue` | The task is small and self-contained enough for a first-time contributor to take on.                                                  |
+| `help wanted`      | A maintainer wants help from outside the project on this issue.                                                                       |
 
 ### Labels that automation owns
 
@@ -110,9 +110,9 @@ Re-check blocked issues when the blocker closes: the status label comes off, and
 
 The issue templates set the first labels, so a new issue is in the queue without a maintainer touching it:
 
-| Template | Labels it applies |
-| --- | --- |
-| Bug report (`bug_report.yml`) | `bug`, `triage` |
+| Template                                | Labels it applies       |
+| --------------------------------------- | ----------------------- |
+| Bug report (`bug_report.yml`)           | `bug`, `triage`         |
 | Feature request (`feature_request.yml`) | `enhancement`, `triage` |
 
 Both defaults already exist in the issue templates. A maintainer adds the priority, status, and other labels during triage.
