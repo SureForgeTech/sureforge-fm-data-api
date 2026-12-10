@@ -734,6 +734,50 @@ describe('extension lazy FM runtime loading', () => {
     expect(destroy).toHaveBeenCalledTimes(1);
     await deactivate();
   });
+
+  it('warns at activation when the configured hash algorithm is not supported', async () => {
+    vi.mocked(vscode.workspace.getConfiguration).mockReturnValue({
+      get: vi.fn((key: string, defaultValue?: unknown) =>
+        key === 'schema.hashAlgorithm' ? 'not-a-real-hash' : defaultValue
+      ),
+      inspect: vi.fn(() => undefined),
+      update: vi.fn()
+    } as never);
+    const { Logger } = await import('../../src/services/logger');
+    const warn = vi.spyOn(Logger.prototype, 'warn');
+
+    const { activate } = await import('../../src/extension');
+    const context = createActivationContext();
+    await activate(context);
+    disposeSubscriptions(context);
+
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+      "FileMaker: schema.hashAlgorithm 'not-a-real-hash' is not supported on this runtime. Falling back to sha256."
+    );
+    expect(warn).toHaveBeenCalledWith(
+      'Rejected unsupported schema.hashAlgorithm; falling back to sha256.',
+      { configured: 'not-a-real-hash' }
+    );
+  });
+
+  it('does not cache a failed FM client load, so the next command tries again', async () => {
+    const { activate } = await import('../../src/extension');
+    const context = createActivationContext();
+    await activate(context);
+
+    const connect = registeredCommand('filemakerDataApiTools.connect');
+    lazyModules.fmClientConstructed.mockImplementationOnce(() => {
+      throw new Error('client construction failed');
+    });
+
+    await connect({ profileId: 'p1' }).catch(() => undefined);
+    await connect({ profileId: 'p1' });
+    disposeSubscriptions(context);
+
+    // A cached failure would hand the second command the same rejected promise and never
+    // construct a client again.
+    expect(lazyModules.fmClientConstructed).toHaveBeenCalledTimes(2);
+  });
 });
 
 function installActivationVsCodeMocks(): void {
