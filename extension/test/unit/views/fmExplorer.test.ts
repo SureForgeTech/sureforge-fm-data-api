@@ -528,6 +528,18 @@ describe('FMExplorerProvider child groups', () => {
     expect(
       await provider.getChildren(new FMExplorerItem({ kind: 'field', label: 'Name' }))
     ).toEqual([]);
+    // An unknown kind that does carry ids must still expand to nothing, rather than fall through
+    // to a getter that would answer for it.
+    expect(
+      await provider.getChildren(
+        new FMExplorerItem({
+          kind: 'field',
+          label: 'Name',
+          profileId: 'p1',
+          layoutName: 'Contacts'
+        })
+      )
+    ).toEqual([]);
   });
 
   describe('environment sets', () => {
@@ -547,23 +559,24 @@ describe('FMExplorerProvider child groups', () => {
 
     it('lists each set with its profile count', async () => {
       const deps = baseDeps();
+      // Two sets, so a getter that returned only the first one could not pass.
       deps.environmentSetStore.listEnvironmentSets.mockResolvedValue([
-        { id: 's1', name: 'Staging', profiles: ['p1', 'p2'], createdAt: '2026-12-01' }
+        { id: 's1', name: 'Staging', profiles: ['p1', 'p2'], createdAt: '2026-12-01' },
+        { id: 's2', name: 'Production', profiles: ['p3'], createdAt: '2026-12-02' }
       ]);
       const provider = createProvider(deps);
 
-      const [row] = await provider.getChildren(
+      const rows = await provider.getChildren(
         new FMExplorerItem({ kind: 'environmentSetsRoot', label: 'Environment Sets' })
       );
 
-      expect(row).toMatchObject({
-        kind: 'environmentSet',
-        label: 'Staging',
-        environmentSetId: 's1',
-        description: '2 profiles'
-      });
-      expect(row?.tooltip).toContain('p1');
-      expect(row?.command).toEqual({
+      expect(rows.map((row) => [row.label, row.environmentSetId, row.description])).toEqual([
+        ['Staging', 's1', '2 profiles'],
+        ['Production', 's2', '1 profiles']
+      ]);
+      expect(rows[0]?.tooltip).toContain('p1');
+      expect(rows[0]?.tooltip).toContain('Created: 2026-12-01');
+      expect(rows[0]?.command).toEqual({
         command: 'filemakerDataApiTools.compareEnvironments',
         title: 'Compare Environments',
         arguments: [{ environmentSetId: 's1' }]
@@ -578,19 +591,20 @@ describe('FMExplorerProvider child groups', () => {
       ).toEqual([]);
     });
 
-    it('offers the comparison action', async () => {
+    it('offers every action a set has', async () => {
       const provider = createProvider(baseDeps());
 
-      const [row] = await provider.getChildren(
+      const rows = await provider.getChildren(
         new FMExplorerItem({ kind: 'environmentSet', label: 'Staging', environmentSetId: 's1' })
       );
 
-      expect(row).toMatchObject({ kind: 'environmentSetAction', label: 'Compare Environments' });
-      expect(row?.command).toEqual({
-        command: 'filemakerDataApiTools.compareEnvironments',
-        title: 'Compare Environments',
-        arguments: [{ environmentSetId: 's1' }]
-      });
+      expect(rows.map((row) => [row.label, row.command?.command])).toEqual([
+        ['Compare Environments', 'filemakerDataApiTools.compareEnvironments'],
+        ['Diff Layout Across Environments…', 'filemakerDataApiTools.diffLayoutAcrossEnvironments'],
+        ['Export Comparison Report', 'filemakerDataApiTools.exportEnvironmentComparisonReport'],
+        ['Open Set JSON', 'filemakerDataApiTools.openEnvironmentSetJson']
+      ]);
+      expect(rows[0]?.command?.arguments).toEqual([{ environmentSetId: 's1' }]);
     });
   });
 
@@ -625,15 +639,16 @@ describe('FMExplorerProvider child groups', () => {
 
     it('lists each saved query with its layout and last run', async () => {
       const deps = baseDeps();
-      const listSavedQueries = vi
-        .fn()
-        .mockResolvedValue([
-          { id: 'q1', name: 'Open leads', layout: 'Contacts', lastRunAt: '2026-12-09' }
-        ]);
+      // Two queries, and the second has never run, so both the row list and the optional
+      // last-run tooltip are pinned.
+      const listSavedQueries = vi.fn().mockResolvedValue([
+        { id: 'q1', name: 'Open leads', layout: 'Contacts', lastRunAt: '2026-12-09' },
+        { id: 'q2', name: 'Drafts', layout: 'Projects' }
+      ]);
       Object.assign(deps.savedQueriesStore, { listSavedQueries });
       const provider = createProvider(deps);
 
-      const [row] = await provider.getChildren(
+      const rows = await provider.getChildren(
         new FMExplorerItem({
           kind: 'savedQueriesRoot',
           label: 'Saved Queries',
@@ -642,15 +657,13 @@ describe('FMExplorerProvider child groups', () => {
       );
 
       expect(listSavedQueries).toHaveBeenCalledWith({ profileId: 'p1' });
-      expect(row).toMatchObject({
-        kind: 'savedQuery',
-        label: 'Open leads',
-        profileId: 'p1',
-        queryId: 'q1',
-        description: 'Contacts'
-      });
-      expect(row?.tooltip).toContain('Last run: 2026-12-09');
-      expect(row?.command).toEqual({
+      expect(rows.map((row) => [row.label, row.queryId, row.description])).toEqual([
+        ['Open leads', 'q1', 'Contacts'],
+        ['Drafts', 'q2', 'Projects']
+      ]);
+      expect(rows[0]?.tooltip).toContain('Last run: 2026-12-09');
+      expect(rows[1]?.tooltip).not.toContain('Last run:');
+      expect(rows[0]?.command).toEqual({
         command: 'filemakerDataApiTools.openSavedQuery',
         title: 'Open Saved Query',
         arguments: [{ profileId: 'p1', queryId: 'q1' }]
@@ -692,16 +705,44 @@ describe('FMExplorerProvider child groups', () => {
         ['schemaSnapshotsRoot', 'Schema Snapshots'],
         ['schemaDiffAction', 'Diff Snapshots…']
       ]);
+      // Every child has to carry the layout it belongs to, and the diff action its own command.
+      expect(children.map((child) => [child.profileId, child.layoutName])).toEqual([
+        ['p1', 'Contacts'],
+        ['p1', 'Contacts'],
+        ['p1', 'Contacts'],
+        ['p1', 'Contacts']
+      ]);
+      expect(children[3]?.command).toEqual({
+        command: 'filemakerDataApiTools.diffSchemaSnapshots',
+        title: 'Diff Schema Snapshots',
+        arguments: [{ profileId: 'p1', layout: 'Contacts' }]
+      });
     });
 
     it('needs both a profile and a layout to list snapshots', async () => {
-      const provider = createProvider(baseDeps());
+      const deps = baseDeps();
+      const listSnapshots = vi.fn().mockResolvedValue([]);
+      Object.assign(deps.snapshotStore, { listSnapshots });
+      const provider = createProvider(deps);
 
-      expect(
-        await provider.getChildren(
-          new FMExplorerItem({ kind: 'schemaSnapshotsRoot', label: 'Schema Snapshots' })
-        )
-      ).toEqual([]);
+      // Each half of the guard on its own: a layout without a profile would otherwise ask the
+      // store for snapshots from every profile on that layout.
+      for (const item of [
+        new FMExplorerItem({ kind: 'schemaSnapshotsRoot', label: 'Schema Snapshots' }),
+        new FMExplorerItem({
+          kind: 'schemaSnapshotsRoot',
+          label: 'Schema Snapshots',
+          profileId: 'p1'
+        }),
+        new FMExplorerItem({
+          kind: 'schemaSnapshotsRoot',
+          label: 'Schema Snapshots',
+          layoutName: 'Contacts'
+        })
+      ]) {
+        expect(await provider.getChildren(item)).toEqual([]);
+      }
+      expect(listSnapshots).not.toHaveBeenCalled();
     });
 
     it('says how to capture one when there are none', async () => {
@@ -725,15 +766,14 @@ describe('FMExplorerProvider child groups', () => {
 
     it('lists each snapshot with when and where it came from', async () => {
       const deps = baseDeps();
-      const listSnapshots = vi
-        .fn()
-        .mockResolvedValue([
-          { id: 'snap1', capturedAt: '2026-12-08T10:00:00.000Z', source: 'live' }
-        ]);
+      const listSnapshots = vi.fn().mockResolvedValue([
+        { id: 'snap1', capturedAt: '2026-12-08T10:00:00.000Z', source: 'live' },
+        { id: 'snap2', capturedAt: '2026-12-09T11:00:00.000Z', source: 'cache' }
+      ]);
       Object.assign(deps.snapshotStore, { listSnapshots });
       const provider = createProvider(deps);
 
-      const [row] = await provider.getChildren(
+      const rows = await provider.getChildren(
         new FMExplorerItem({
           kind: 'schemaSnapshotsRoot',
           label: 'Schema Snapshots',
@@ -743,13 +783,11 @@ describe('FMExplorerProvider child groups', () => {
       );
 
       expect(listSnapshots).toHaveBeenCalledWith({ profileId: 'p1', layout: 'Contacts' });
-      expect(row).toMatchObject({
-        kind: 'schemaSnapshot',
-        label: '2026-12-08T10:00:00.000Z',
-        snapshotId: 'snap1',
-        description: 'live'
-      });
-      expect(row?.command).toEqual({
+      expect(rows.map((row) => [row.label, row.snapshotId, row.description])).toEqual([
+        ['2026-12-08T10:00:00.000Z', 'snap1', 'live'],
+        ['2026-12-09T11:00:00.000Z', 'snap2', 'cache']
+      ]);
+      expect(rows[0]?.command).toEqual({
         command: 'filemakerDataApiTools.openSchemaSnapshotJson',
         title: 'Open Schema Snapshot JSON',
         arguments: [{ snapshotId: 'snap1' }]
@@ -794,29 +832,53 @@ describe('FMExplorerProvider child groups', () => {
       expect(row).toMatchObject({ kind: 'placeholder', label: 'No value lists on this layout' });
     });
 
+    it('needs both a profile and a layout before it asks the server', async () => {
+      const deps = baseDeps();
+      const getFields = vi.fn();
+      Object.assign(deps.schemaService, { getFields });
+      const provider = createProvider(deps);
+
+      expect(
+        await provider.getChildren(
+          new FMExplorerItem({ kind: 'valueListsRoot', label: 'Value Lists', profileId: 'p1' })
+        )
+      ).toEqual([]);
+      expect(
+        await provider.getChildren(
+          new FMExplorerItem({
+            kind: 'valueListsRoot',
+            label: 'Value Lists',
+            layoutName: 'Contacts'
+          })
+        )
+      ).toEqual([]);
+      expect(getFields).not.toHaveBeenCalled();
+    });
+
     it('counts the items in each value list', async () => {
       const deps = baseDeps();
-      Object.assign(deps.schemaService, {
-        getFields: vi.fn().mockResolvedValue({
-          supported: true,
-          metadata: {
-            valueLists: [
-              {
-                name: 'Colors',
-                values: [
-                  { value: 'Red', displayValue: 'Red' },
-                  { value: 'Blue', displayValue: 'Blue' }
-                ]
-              },
-              { name: 'Sizes', values: [{ value: 'S', displayValue: 'S' }] }
-            ]
-          }
-        })
+      const getFields = vi.fn().mockResolvedValue({
+        supported: true,
+        metadata: {
+          valueLists: [
+            {
+              name: 'Colors',
+              values: [
+                { value: 'Red', displayValue: 'Red' },
+                { value: 'Blue', displayValue: 'Blue' }
+              ]
+            },
+            { name: 'Sizes', values: [{ value: 'S', displayValue: 'S' }] }
+          ]
+        }
       });
+      Object.assign(deps.schemaService, { getFields });
       const provider = createProvider(deps);
 
       const children = await provider.getChildren(valueListsRoot());
 
+      // The layout it asks about has to be the one the row belongs to.
+      expect(getFields).toHaveBeenCalledWith(profile, 'Contacts');
       expect(children.map((child) => [child.label, child.description])).toEqual([
         ['Colors', '2 items'],
         ['Sizes', '1 item']
