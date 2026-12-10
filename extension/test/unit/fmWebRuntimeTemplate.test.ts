@@ -52,6 +52,12 @@ import {
 const extensionDir = path.resolve(__dirname, '../..');
 const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 
+// Every test in this file generates or inspects the runtime app template: hundreds of milliseconds
+// on a fast machine, far longer on a loaded one. The Windows cross-platform job failed a 280 ms
+// test here at vitest's 5 s default, so the whole file gets the same explicit budget as its
+// slowest test instead of only the one that happened to fail. vi.setConfig is scoped to this file.
+vi.setConfig({ testTimeout: 30_000 });
+
 describe('FM Web runtime template', () => {
   let dir: string;
 
