@@ -865,6 +865,10 @@ describe('FM Web runtime template', () => {
     });
   });
 
+  // 26 sequential reads of the shipped template. That is about 9 ms on a Linux runner, but the
+  // Windows job runs coverage after build, lint and typecheck, and a stalled worker there once
+  // pushed this past vitest's 5 s default. It gets the same explicit budget as the other slow
+  // test in this file; the assertions are unchanged.
   it('keeps the current marker on every shipped file', async () => {
     for (const file of Object.keys(SHIPPED_MARKED_HASHES)) {
       const source = await readFile(path.resolve(extensionDir, '..', 'runtime-next', file));
@@ -872,7 +876,7 @@ describe('FM Web runtime template', () => {
         new RegExp(`fmweb-managed: runtime template v${RUNTIME_TEMPLATE_VERSION}\\b`)
       );
     }
-  });
+  }, 30_000);
 
   it('refreshes the v25 Next config and installs the protective headers it imports', async () => {
     const gen = generator();
