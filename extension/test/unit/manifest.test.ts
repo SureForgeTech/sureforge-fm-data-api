@@ -207,9 +207,11 @@ describe('extension manifest UX contract', () => {
     expect(clauses.length).toBeGreaterThan(0);
 
     let seen = 0;
-    let understood = 0;
+    const unhandled: string[] = [];
     for (const when of clauses) {
-      seen += (when.match(/viewItem/g) ?? []).length;
+      const occurrences = (when.match(/viewItem/g) ?? []).length;
+      seen += occurrences;
+      let understood = 0;
 
       for (const match of when.matchAll(/viewItem\s*==\s*'?([A-Za-z0-9_]+)'?/g)) {
         understood += 1;
@@ -222,7 +224,9 @@ describe('extension manifest UX contract', () => {
         expect(produced, `nothing in src produces '${value}' (from: ${when})`).toContain(value);
       }
 
-      for (const match of when.matchAll(/viewItem\s*=~\s*(\/(?:\\.|[^/\s])+\/[a-z]*)/g)) {
+      // The two branches of the alternation must not overlap: `\\.` and a class that also accepts
+      // a backslash would backtrack exponentially, which CodeQL reports as a security alert.
+      for (const match of when.matchAll(/viewItem\s*=~\s*(\/(?:\\[\s\S]|[^/\\\s])+\/[a-z]*)/g)) {
         understood += 1;
         if (!when.includes('filemakerExplorer')) {
           continue;
@@ -234,10 +238,15 @@ describe('extension manifest UX contract', () => {
           `no produced contextValue matches ${match[1]} (from: ${when})`
         ).toBe(true);
       }
+
+      if (understood !== occurrences) {
+        unhandled.push(when);
+      }
     }
 
     // Fail closed: a clause shape this test does not understand must not be skipped silently.
-    expect(understood, 'a viewItem clause shape this test does not understand').toBe(seen);
+    expect(unhandled, 'viewItem clauses this test does not understand').toEqual([]);
+    expect(seen).toBeGreaterThan(0);
   });
 
   it('shows at most two inline actions on any Connections tree item', () => {
