@@ -3,9 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { SettingsService } from '../../../src/services/settingsService';
 
 /**
- * The fallback and clamp branches of the settings getters. Each getter reads a configured value and
- * has to survive whatever a hand-edited settings.json holds: a non-number, a negative, a value far
- * outside the range the setting is meant to allow.
+ * The fallback and clamp branches of the settings getters. Each covered getter reads a configured
+ * value and has to survive what a hand-edited settings.json can hold: a non-number (including the
+ * JSON-representable ones - a string, null, a boolean, an object, an array), a negative, and a
+ * value far outside the range the setting is meant to allow.
+ *
+ * getTypegenOutputDir is covered for its string inputs only: it calls sanitizeRelativeDir without
+ * a typeof guard, so a non-string outputDir throws rather than falling back. That is a production
+ * gap this test-only change cannot close.
  */
 function createSettings(values: Record<string, unknown> = {}, trusted = true): SettingsService {
   return new SettingsService({
@@ -39,9 +44,11 @@ describe('SettingsService fallbacks and clamps', () => {
       ['schema.snapshots.maxPerLayout', (s: SettingsService) => s.getSnapshotsMaxPerLayout(), 20],
       ['batch.maxRecords', (s: SettingsService) => s.getBatchMaxRecords(), 10_000],
       ['batch.concurrency', (s: SettingsService) => s.getBatchConcurrency(), 4]
-    ])('%s falls back to its default for NaN and Infinity', (_key, read, fallback) => {
-      for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
-        expect(read(createSettings({ [_key]: bad })), `${_key}=${bad}`).toBe(fallback);
+    ])('%s falls back to its default for a value that is not a finite number', (_key, read, fallback) => {
+      // NaN and Infinity cannot be written in JSON; the rest are what a hand-edited file can hold.
+      const bad = [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, 'abc', null, true, {}, []];
+      for (const value of bad) {
+        expect(read(createSettings({ [_key]: value })), `${_key}=${String(value)}`).toBe(fallback);
       }
     });
   });
