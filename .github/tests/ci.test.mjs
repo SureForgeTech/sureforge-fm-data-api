@@ -70,6 +70,15 @@ test('the required build-test context gates Windows and Ubuntu checks', () => {
   }
 });
 
+test('the required build-test job enforces formatting after installing dependencies', () => {
+  const steps = ci.jobs['build-test'].steps;
+  const install = steps.findIndex((step) => step.run === 'npm ci');
+  const formatting = steps.findIndex((step) => step.run === 'npm run format:check');
+  assert.ok(install >= 0 && formatting > install);
+  assert.equal(steps[formatting].if, undefined);
+  assert.equal(steps[formatting]['continue-on-error'], undefined);
+});
+
 test('strict E2E fails instead of skipping when its VSIX prerequisite is absent', (t) => {
   const temp = mkdtempSync(join(tmpdir(), 'fm-e2e-prerequisite-'));
   t.after(() => rmSync(temp, { recursive: true, force: true }));
