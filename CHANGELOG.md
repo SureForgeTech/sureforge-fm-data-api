@@ -30,8 +30,6 @@ PR title prefix matches the highest-tier label added:
 
 - A settings file that holds something other than text for `filemaker.schema.hashAlgorithm` or `filemaker.typegen.outputDir` no longer breaks the extension: the first stopped it from activating at all, the second broke the type generator. Both now fall back to their default.
 
-- An environment set that holds a single connection profile now reads "1 profile" in the FileMaker sidebar instead of "1 profiles"; value lists already said "1 item".
-
 ### [INTERNAL]
 
 - None.
