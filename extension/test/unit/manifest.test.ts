@@ -190,7 +190,7 @@ describe('extension manifest UX contract', () => {
         if (entry.isDirectory()) {
           collect(full);
         } else if (entry.name.endsWith('.ts')) {
-          for (const match of readFileSync(full, 'utf8').matchAll(/'(fm[A-Za-z]+)'/g)) {
+          for (const match of readFileSync(full, 'utf8').matchAll(/['"](fm[A-Za-z0-9_]+)['"]/g)) {
             produced.add(match[1]!);
           }
         }
@@ -198,26 +198,46 @@ describe('extension manifest UX contract', () => {
     };
     collect(join(extensionRoot, 'src'));
 
-    const clauses = Object.values(menus)
-      .flat()
-      .map((entry) => entry.when ?? '')
-      .filter((when) => when.includes('viewItem'));
+    const clauses = [
+      ...Object.values(menus)
+        .flat()
+        .map((entry) => entry.when ?? ''),
+      ...(keybindings ?? []).map((binding) => binding.when ?? '')
+    ].filter((when) => when.includes('viewItem'));
     expect(clauses.length).toBeGreaterThan(0);
 
+    let seen = 0;
+    let understood = 0;
     for (const when of clauses) {
-      for (const match of when.matchAll(/viewItem\s*==\s*([A-Za-z0-9_]+)/g)) {
-        expect(produced, `nothing in src produces '${match[1]}' (from: ${when})`).toContain(
-          match[1]
-        );
+      seen += (when.match(/viewItem/g) ?? []).length;
+
+      for (const match of when.matchAll(/viewItem\s*==\s*'?([A-Za-z0-9_]+)'?/g)) {
+        understood += 1;
+        const value = match[1]!;
+        // Only this extension's own context values are policed: a clause about another view's
+        // item is not ours to check.
+        if (!value.startsWith('fm')) {
+          continue;
+        }
+        expect(produced, `nothing in src produces '${value}' (from: ${when})`).toContain(value);
       }
-      for (const match of when.matchAll(/viewItem\s*=~\s*(\/[^/\s]+\/[a-z]*)/g)) {
-        const pattern = new RegExp(match[1]!.replace(/^\/|\/[a-z]*$/g, ''));
+
+      for (const match of when.matchAll(/viewItem\s*=~\s*(\/(?:\\.|[^/\s])+\/[a-z]*)/g)) {
+        understood += 1;
+        if (!when.includes('filemakerExplorer')) {
+          continue;
+        }
+        const [, source, flags] = /^\/([\s\S]*)\/([a-z]*)$/.exec(match[1]!)!;
+        const pattern = new RegExp(source!, flags!);
         expect(
           [...produced].some((candidate) => pattern.test(candidate)),
           `no produced contextValue matches ${match[1]} (from: ${when})`
         ).toBe(true);
       }
     }
+
+    // Fail closed: a clause shape this test does not understand must not be skipped silently.
+    expect(understood, 'a viewItem clause shape this test does not understand').toBe(seen);
   });
 
   it('shows at most two inline actions on any Connections tree item', () => {
