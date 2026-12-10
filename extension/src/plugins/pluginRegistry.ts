@@ -48,7 +48,10 @@ export class PluginRegistry implements vscode.Disposable {
   private readonly readFileBytes: (absolutePath: string) => Promise<Uint8Array>;
   private readonly approvalState: Pick<vscode.Memento, 'get' | 'update'>;
   private readonly listFiles: (absoluteDir: string) => Promise<string[]>;
-  private readonly askConsent: (request: { fileNames: string[]; workspaceRoot: string }) => Promise<boolean>;
+  private readonly askConsent: (request: {
+    fileNames: string[];
+    workspaceRoot: string;
+  }) => Promise<boolean>;
 
   private readonly disposables: vscode.Disposable[] = [];
   private activePlugins: ActivePluginRecord[] = [];
@@ -68,7 +71,8 @@ export class PluginRegistry implements vscode.Disposable {
     options?: PluginRegistryOptions
   ) {
     this.internalPlugins = options?.internalPlugins ?? [];
-    this.getWorkspaceRoot = options?.getWorkspaceRoot ?? (() => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath);
+    this.getWorkspaceRoot =
+      options?.getWorkspaceRoot ?? (() => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath);
     this.isWorkspaceTrusted = options?.isWorkspaceTrusted ?? (() => vscode.workspace.isTrusted);
     this.readDir = options?.readDir ?? ((path) => readdir(path));
     this.readFileBytes = options?.readFileBytes ?? ((path) => readFile(path));
@@ -243,7 +247,11 @@ export class PluginRegistry implements vscode.Disposable {
    * folder (a plugin can import its siblings), so changing, adding or removing any of them
    * asks again. It does not cover code a plugin loads from outside that folder.
    */
-  private async isApprovedToRun(workspaceRoot: string, pluginDir: string, entryFiles: string[]): Promise<boolean> {
+  private async isApprovedToRun(
+    workspaceRoot: string,
+    pluginDir: string,
+    entryFiles: string[]
+  ): Promise<boolean> {
     const hash = await this.hashPluginFolder(pluginDir);
     if (!hash) {
       return false;
@@ -360,7 +368,8 @@ export class PluginRegistry implements vscode.Disposable {
 function createInMemoryApprovalState(): Pick<vscode.Memento, 'get' | 'update'> {
   const values = new Map<string, unknown>();
   return {
-    get: <T>(key: string, defaultValue?: T): T => (values.has(key) ? (values.get(key) as T) : (defaultValue as T)),
+    get: <T>(key: string, defaultValue?: T): T =>
+      values.has(key) ? (values.get(key) as T) : (defaultValue as T),
     update: async (key: string, value: unknown) => {
       values.set(key, value);
     }

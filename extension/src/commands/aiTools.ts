@@ -31,7 +31,9 @@ export class AiStatusBar implements vscode.Disposable {
   private readonly item: vscode.StatusBarItem;
 
   public constructor(
-    private readonly deps: Pick<Deps, 'service' | 'controller' | 'profileStore'> & { reportHiddenFieldsProblem: HiddenFieldsProblemReporter },
+    private readonly deps: Pick<Deps, 'service' | 'controller' | 'profileStore'> & {
+      reportHiddenFieldsProblem: HiddenFieldsProblemReporter;
+    },
     private readonly mcp?: { isRunning(): boolean; connectionCount(): number }
   ) {
     this.item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 90);
@@ -41,8 +43,13 @@ export class AiStatusBar implements vscode.Disposable {
   }
 
   public async refresh(): Promise<void> {
-    const settings = readAiSettings(vscode.workspace.getConfiguration('filemaker'), this.deps.reportHiddenFieldsProblem);
-    const profile = settings.connection ? await this.deps.profileStore.getProfile(settings.connection) : undefined;
+    const settings = readAiSettings(
+      vscode.workspace.getConfiguration('filemaker'),
+      this.deps.reportHiddenFieldsProblem
+    );
+    const profile = settings.connection
+      ? await this.deps.profileStore.getProfile(settings.connection)
+      : undefined;
     const model = computeAiStatus(
       this.deps.service.listTools(),
       settings,
@@ -53,7 +60,9 @@ export class AiStatusBar implements vscode.Disposable {
     const server = this.mcp?.isRunning() ? this.mcp.connectionCount() : undefined;
     this.item.text = server === undefined ? model.text : `${model.text} \u00b7 MCP`;
     this.item.tooltip =
-      server === undefined ? model.tooltip : `${model.tooltip}\nExternal tools (MCP) server: running, ${server} connection${server === 1 ? '' : 's'}.`;
+      server === undefined
+        ? model.tooltip
+        : `${model.tooltip}\nExternal tools (MCP) server: running, ${server} connection${server === 1 ? '' : 's'}.`;
   }
 
   public dispose(): void {
@@ -61,7 +70,9 @@ export class AiStatusBar implements vscode.Disposable {
   }
 }
 
-export function registerAiToolCommands(deps: Deps & { statusBar: AiStatusBar }): vscode.Disposable[] {
+export function registerAiToolCommands(
+  deps: Deps & { statusBar: AiStatusBar }
+): vscode.Disposable[] {
   return [
     vscode.commands.registerCommand(KILL_SWITCH_COMMAND, async () => {
       // Any caller can run this command (another extension, a keybinding), so switching OFF is
@@ -69,7 +80,11 @@ export function registerAiToolCommands(deps: Deps & { statusBar: AiStatusBar }):
       if (deps.service.isKilled()) {
         const choice = await vscode.window.showWarningMessage(
           'Switch AI tools back on?',
-          { modal: true, detail: 'AI tools will be available again with the same session limits and layout approvals as before.' },
+          {
+            modal: true,
+            detail:
+              'AI tools will be available again with the same session limits and layout approvals as before.'
+          },
           'Switch On'
         );
         if (choice !== 'Switch On') {
@@ -93,7 +108,9 @@ export function registerAiToolCommands(deps: Deps & { statusBar: AiStatusBar }):
           );
           if (choice === 'Open AI Settings') {
             // AI settings are user-only (application scope): open the User tab, not the last-used one.
-            await vscode.commands.executeCommand('workbench.action.openGlobalSettings', { query: 'filemaker.ai' });
+            await vscode.commands.executeCommand('workbench.action.openGlobalSettings', {
+              query: 'filemaker.ai'
+            });
           }
           return;
         }
@@ -139,7 +156,9 @@ export function registerAiToolCommands(deps: Deps & { statusBar: AiStatusBar }):
         return;
       }
       if (deps.roleGuard.isProfileLocked(profile.id)) {
-        void vscode.window.showWarningMessage('This connection is locked by enterprise policy and cannot be changed.');
+        void vscode.window.showWarningMessage(
+          'This connection is locked by enterprise policy and cannot be changed.'
+        );
         return;
       }
 
@@ -147,9 +166,19 @@ export function registerAiToolCommands(deps: Deps & { statusBar: AiStatusBar }):
         return;
       }
 
-      const choice = await vscode.window.showQuickPick<{ label: string; description: string; detail: string; access: AiAccess }>(
+      const choice = await vscode.window.showQuickPick<{
+        label: string;
+        description: string;
+        detail: string;
+        access: AiAccess;
+      }>(
         [
-          { label: 'None', description: 'AI tools cannot use this connection', detail: 'The default.', access: 'none' },
+          {
+            label: 'None',
+            description: 'AI tools cannot use this connection',
+            detail: 'The default.',
+            access: 'none'
+          },
           {
             label: 'Read',
             description: 'AI tools may read layouts, fields and records',
@@ -173,7 +202,10 @@ export function registerAiToolCommands(deps: Deps & { statusBar: AiStatusBar }):
         return;
       }
 
-      const updated: ConnectionProfile = { ...profile, aiAccess: choice.access === 'none' ? undefined : choice.access };
+      const updated: ConnectionProfile = {
+        ...profile,
+        aiAccess: choice.access === 'none' ? undefined : choice.access
+      };
       await deps.profileStore.upsertProfile(updated);
 
       if (choice.access !== 'none') {

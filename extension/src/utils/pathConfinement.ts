@@ -24,7 +24,10 @@ export function hasInvisiblePathCharacter(value: string): boolean {
  * path (`C:\x`; this also rules out drive-relative `C:x`), and a drive path on a system
  * without drives. Returns the trimmed text.
  */
-export function validateConfiguredPath(raw: string, platform: NodeJS.Platform = process.platform): string {
+export function validateConfiguredPath(
+  raw: string,
+  platform: NodeJS.Platform = process.platform
+): string {
   const text = raw.trim();
   if (text.length === 0) {
     throw new PathConfinementError('The path is empty.');
@@ -38,7 +41,9 @@ export function validateConfiguredPath(raw: string, platform: NodeJS.Platform = 
     throw new PathConfinementError('A Windows drive path is not valid on this system.');
   }
   if ((isDriveAbsolute ? text.slice(2) : text).includes(':')) {
-    throw new PathConfinementError('The path contains a colon (drive-relative Windows paths are not allowed).');
+    throw new PathConfinementError(
+      'The path contains a colon (drive-relative Windows paths are not allowed).'
+    );
   }
 
   if (hasInvisiblePathCharacter(text)) {
@@ -50,7 +55,9 @@ export function validateConfiguredPath(raw: string, platform: NodeJS.Platform = 
       throw new PathConfinementError('A part of the path ends with a dot or a space.');
     }
     if (/~\d/.test(segment)) {
-      throw new PathConfinementError('A part of the path looks like a Windows short name (for example GIT~1).');
+      throw new PathConfinementError(
+        'A part of the path looks like a Windows short name (for example GIT~1).'
+      );
     }
     if (WINDOWS_RESERVED_NAME.test(segment)) {
       throw new PathConfinementError('A part of the path is a reserved device name.');
@@ -145,5 +152,7 @@ export async function resolveConfinedFile(
     };
   }
 
-  throw new PathConfinementError('The path is outside the workspace and the extension storage folder.');
+  throw new PathConfinementError(
+    'The path is outside the workspace and the extension storage folder.'
+  );
 }

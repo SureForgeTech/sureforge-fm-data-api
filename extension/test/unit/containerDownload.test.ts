@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { AxiosError } from 'axios';
 
 import { FMClient } from '../../src/services/fmClient';
-import { containerFileNameFromUrl, resolveContainerDownloadUrl } from '../../src/services/fmClient/containers';
+import {
+  containerFileNameFromUrl,
+  resolveContainerDownloadUrl
+} from '../../src/services/fmClient/containers';
 import { SecretStore } from '../../src/services/secretStore';
 import type { ConnectionProfile } from '../../src/types/fm';
 import { InMemorySecretStorage } from './mocks';
@@ -24,14 +27,7 @@ async function harness(hasSession = true) {
   const http = { request: vi.fn() };
   const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
   const record = vi.fn(async () => {});
-  const client = new FMClient(
-    secrets,
-    logger,
-    3000,
-    http as never,
-    undefined,
-    { record }
-  );
+  const client = new FMClient(secrets, logger, 3000, http as never, undefined, { record });
   return { client, http, logger, record };
 }
 
@@ -49,7 +45,9 @@ describe('saving a container file', () => {
     expect(download.content.toString()).toBe('pixels');
     expect(download.contentType).toBe('image/png');
     expect(download.fileName).toBe('upload-1-photo.png');
-    expect(record).toHaveBeenCalledWith(expect.objectContaining({ operation: 'downloadContainer', success: true }));
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({ operation: 'downloadContainer', success: true })
+    );
     // The streaming route is not a Data API call: it authenticates with the cookie the
     // sign-in established, and the link's own query travels as it is.
     expect(http.request).toHaveBeenCalledWith(
@@ -85,7 +83,9 @@ describe('saving a container file', () => {
     await expect(client.downloadContainer(profile, LINK)).rejects.toMatchObject({
       code: 'CONTAINER_DOWNLOAD_TOO_LARGE'
     });
-    const message = await client.downloadContainer(profile, LINK).catch((error: Error) => error.message);
+    const message = await client
+      .downloadContainer(profile, LINK)
+      .catch((error: Error) => error.message);
     expect(message).toMatch(/larger than the saving budget/);
   });
 
@@ -142,20 +142,32 @@ describe('saving a container file', () => {
   });
 
   it.each([
-    ['a proxy connection', { ...profile, authMode: 'proxy' } as ConnectionProfile, LINK, 'CONTAINER_DOWNLOAD_PROXY'],
+    [
+      'a proxy connection',
+      { ...profile, authMode: 'proxy' } as ConnectionProfile,
+      LINK,
+      'CONTAINER_DOWNLOAD_PROXY'
+    ],
     ['an invalid link', profile, '', 'CONTAINER_LINK_NOT_DOWNLOADABLE']
-  ])('keeps the last connection health when refusing %s and records the failure', async (_label, downloadProfile, link, code) => {
-    const { client, http, record } = await harness();
-    http.request.mockRejectedValueOnce(new AxiosError('Connection refused', 'ECONNREFUSED'));
-    await expect(client.downloadContainer(profile, LINK)).rejects.toMatchObject({ kind: 'network' });
-    const health = client.getHealth(profile.id);
-    expect(health).toMatchObject({ state: 'unreachable' });
+  ])(
+    'keeps the last connection health when refusing %s and records the failure',
+    async (_label, downloadProfile, link, code) => {
+      const { client, http, record } = await harness();
+      http.request.mockRejectedValueOnce(new AxiosError('Connection refused', 'ECONNREFUSED'));
+      await expect(client.downloadContainer(profile, LINK)).rejects.toMatchObject({
+        kind: 'network'
+      });
+      const health = client.getHealth(profile.id);
+      expect(health).toMatchObject({ state: 'unreachable' });
 
-    await expect(client.downloadContainer(downloadProfile, link)).rejects.toMatchObject({ code });
-    expect(client.getHealth(profile.id)).toBe(health);
-    expect(http.request).toHaveBeenCalledOnce();
-    expect(record).toHaveBeenLastCalledWith(expect.objectContaining({ operation: 'downloadContainer', success: false }));
-  });
+      await expect(client.downloadContainer(downloadProfile, link)).rejects.toMatchObject({ code });
+      expect(client.getHealth(profile.id)).toBe(health);
+      expect(http.request).toHaveBeenCalledOnce();
+      expect(record).toHaveBeenLastCalledWith(
+        expect.objectContaining({ operation: 'downloadContainer', success: false })
+      );
+    }
+  );
 
   it.each([401, 404])(
     'reports a link that is no longer valid (HTTP %s) as one to re-read',
@@ -171,7 +183,9 @@ describe('saving a container file', () => {
         name: 'FMClientError',
         code: 'CONTAINER_LINK_EXPIRED'
       });
-      const message = await client.downloadContainer(profile, LINK).catch((error: Error) => error.message);
+      const message = await client
+        .downloadContainer(profile, LINK)
+        .catch((error: Error) => error.message);
       expect(message).toMatch(/Re-read the record/);
     }
   );
@@ -180,37 +194,66 @@ describe('saving a container file', () => {
     const { client, http, logger, record } = await harness();
     const link = '/Streaming_SSL/MainDB/private-path?opaque=private-query';
     http.request.mockImplementation(async (config) => {
-      throw new AxiosError('Request failed with status code 500', 'ERR_BAD_RESPONSE', config, undefined, {
-        status: 500, config, statusText: '', headers: { location: config.url }, data: config.url
-      });
+      throw new AxiosError(
+        'Request failed with status code 500',
+        'ERR_BAD_RESPONSE',
+        config,
+        undefined,
+        {
+          status: 500,
+          config,
+          statusText: '',
+          headers: { location: config.url },
+          data: config.url
+        }
+      );
     });
 
     await expect(client.downloadContainer(profile, link)).rejects.toMatchObject({
-      name: 'FMClientError', status: 500, message: expect.stringContaining('Could not download the container file (HTTP 500)')
+      name: 'FMClientError',
+      status: 500,
+      message: expect.stringContaining('Could not download the container file (HTTP 500)')
     });
-    expect(record).toHaveBeenCalledWith(expect.objectContaining({ operation: 'downloadContainer', success: false, httpStatus: 500 }));
-    const trace = JSON.stringify([logger.debug.mock.calls, logger.warn.mock.calls, record.mock.calls]);
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({ operation: 'downloadContainer', success: false, httpStatus: 500 })
+    );
+    const trace = JSON.stringify([
+      logger.debug.mock.calls,
+      logger.warn.mock.calls,
+      record.mock.calls
+    ]);
     expect(trace).not.toMatch(/private-path|private-query|tok-abc/);
   });
 
   it('omits a streaming URL echoed in a transport exception', async () => {
     const { client, http, logger } = await harness();
-    http.request.mockImplementation(async (config) => { throw new Error(`Could not fetch ${config.url}`); });
-    await expect(client.downloadContainer(profile, `/Streaming_SSL/MainDB/private-path${'x'.repeat(1500)}?opaque=private-query`))
-      .rejects.toThrow('Could not download the container file. Try again');
+    http.request.mockImplementation(async (config) => {
+      throw new Error(`Could not fetch ${config.url}`);
+    });
+    await expect(
+      client.downloadContainer(
+        profile,
+        `/Streaming_SSL/MainDB/private-path${'x'.repeat(1500)}?opaque=private-query`
+      )
+    ).rejects.toThrow('Could not download the container file. Try again');
     expect(JSON.stringify(logger.warn.mock.calls)).not.toMatch(/private-path|private-query/);
   });
 
   it.each([
-    ['ECONNABORTED', 'timeout', 'raise this request\'s timeout'],
+    ['ECONNABORTED', 'timeout', "raise this request's timeout"],
     ['CERT_HAS_EXPIRED', 'certificate', 'has expired'],
     ['FM_CERT_PIN_MISMATCH', 'certificate', 'Review and re-trust']
   ])('normalizes a %s download failure with next steps', async (code, kind, advice) => {
     const { client, http } = await harness();
-    http.request.mockImplementation(async (config) => { throw new AxiosError('Download failed', code, config); });
+    http.request.mockImplementation(async (config) => {
+      throw new AxiosError('Download failed', code, config);
+    });
 
-    await expect(client.downloadContainer(profile, LINK, { timeoutMs: 1500 })).rejects.toMatchObject({
-      kind, message: expect.stringContaining(advice)
+    await expect(
+      client.downloadContainer(profile, LINK, { timeoutMs: 1500 })
+    ).rejects.toMatchObject({
+      kind,
+      message: expect.stringContaining(advice)
     });
   });
 
@@ -220,13 +263,17 @@ describe('saving a container file', () => {
       throw new AxiosError('Sign-in failed', 'FM_CERT_PIN_MISMATCH', config);
     });
 
-    await expect(client.downloadContainer({ ...profile, username: 'test-user' }, LINK)).rejects.toMatchObject({
+    await expect(
+      client.downloadContainer({ ...profile, username: 'test-user' }, LINK)
+    ).rejects.toMatchObject({
       kind: 'certificate',
       networkCode: 'FM_CERT_PIN_MISMATCH',
       message: expect.stringContaining('Review and re-trust')
     });
     expect(http.request).toHaveBeenCalledTimes(1);
-    expect(http.request).toHaveBeenCalledWith(expect.objectContaining({ method: 'POST', url: expect.stringMatching(/\/sessions$/) }));
+    expect(http.request).toHaveBeenCalledWith(
+      expect.objectContaining({ method: 'POST', url: expect.stringMatching(/\/sessions$/) })
+    );
   });
 
   it('resolves the link against the profile server and refuses what does not resolve there', () => {
@@ -235,7 +282,8 @@ describe('saving a container file', () => {
     );
     // An absolute link on the same server is fine; a relative one cannot leave the host.
     expect(
-      resolveContainerDownloadUrl('https://fm.example', 'https://fm.example/Streaming_SSL/MainDB/x').host
+      resolveContainerDownloadUrl('https://fm.example', 'https://fm.example/Streaming_SSL/MainDB/x')
+        .host
     ).toBe('fm.example');
   });
 });

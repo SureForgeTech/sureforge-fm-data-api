@@ -183,7 +183,11 @@ export class SchemaSnapshotStore {
     }
 
     index.items = index.items.filter((item) => !idsToRemove.has(item.id));
-    await writeFile(await confinedSnapshotFile(root, SNAPSHOT_INDEX_FILE), JSON.stringify(index, null, 2), 'utf8');
+    await writeFile(
+      await confinedSnapshotFile(root, SNAPSHOT_INDEX_FILE),
+      JSON.stringify(index, null, 2),
+      'utf8'
+    );
 
     this.logger.info(`Pruned ${toRemove.length} old snapshot(s) for layout "${layout}".`);
   }
@@ -244,7 +248,11 @@ export class SchemaSnapshotStore {
     const safeId = toSafeFileName(snapshot.id);
     const safeDate = snapshot.capturedAt.replace(/[:.]/g, '-');
     const fileName = `${safeProfile}__${safeLayout}__${safeDate}__${safeId}.json`;
-    await writeFile(await confinedSnapshotFile(root, fileName), JSON.stringify({ snapshot }, null, 2), 'utf8');
+    await writeFile(
+      await confinedSnapshotFile(root, fileName),
+      JSON.stringify({ snapshot }, null, 2),
+      'utf8'
+    );
 
     const index = await this.readIndexFile(root, SNAPSHOT_INDEX_FILE);
 
@@ -253,7 +261,11 @@ export class SchemaSnapshotStore {
       fileName
     });
 
-    await writeFile(await confinedSnapshotFile(root, SNAPSHOT_INDEX_FILE), JSON.stringify(index, null, 2), 'utf8');
+    await writeFile(
+      await confinedSnapshotFile(root, SNAPSHOT_INDEX_FILE),
+      JSON.stringify(index, null, 2),
+      'utf8'
+    );
   }
 
   private async loadAllSnapshots(): Promise<SchemaSnapshot[]> {

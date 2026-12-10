@@ -20,13 +20,21 @@ describe.skipIf(process.platform !== 'win32')('MCP server on a Windows named pip
   let token: string;
   const servers: AiMcpServer[] = [];
   const clients: RawClient[] = [];
-  const core = { listTools: () => AI_TOOL_DEFINITIONS.filter((tool) => tool.kind === 'read'), invoke: vi.fn(async () => ({ ok: true })) } as unknown as McpToolCore;
+  const core = {
+    listTools: () => AI_TOOL_DEFINITIONS.filter((tool) => tool.kind === 'read'),
+    invoke: vi.fn(async () => ({ ok: true }))
+  } as unknown as McpToolCore;
 
   async function startServer(): Promise<string> {
     // No platform option: on Windows the endpoint must come out as a pipe by default.
     const endpoint = await createEndpoint({ baseDirectory: base });
     expect(endpoint.isPipe).toBe(true);
-    const server = new AiMcpServer({ core, token, endpoint: endpoint.path, serverInfo: { name: 'pipe', version: '1' } });
+    const server = new AiMcpServer({
+      core,
+      token,
+      endpoint: endpoint.path,
+      serverInfo: { name: 'pipe', version: '1' }
+    });
     await server.start();
     servers.push(server);
     return endpoint.path;
@@ -76,8 +84,12 @@ describe.skipIf(process.platform !== 'win32')('MCP server on a Windows named pip
     expect(second).not.toBe(first);
 
     // A process that has not read the discovery file has to guess 128 bits; any other name is simply absent.
-    await expect(RawClient.connect(`${first.slice(0, -4)}0000`)).rejects.toMatchObject({ code: 'ENOENT' });
-    await expect(RawClient.connect('\\\\.\\pipe\\fm-ai-guess')).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(RawClient.connect(`${first.slice(0, -4)}0000`)).rejects.toMatchObject({
+      code: 'ENOENT'
+    });
+    await expect(RawClient.connect('\\\\.\\pipe\\fm-ai-guess')).rejects.toMatchObject({
+      code: 'ENOENT'
+    });
   });
 
   it('removes the pipe when the server stops, so nothing is left to connect to', async () => {

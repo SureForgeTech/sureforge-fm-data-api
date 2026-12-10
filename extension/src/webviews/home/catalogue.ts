@@ -26,19 +26,22 @@ export const FILEMAKER_HOME_SECTIONS: HomeSection[] = [
       {
         id: 'open-web-portal-guide',
         label: 'Open the Web Portal Guide',
-        description: 'Plan your portal, prepare FileMaker, and follow the steps through publishing.',
+        description:
+          'Plan your portal, prepare FileMaker, and follow the steps through publishing.',
         command: 'filemakerDataApiTools.openWebPortalPath'
       },
       {
         id: 'create-fm-web-app',
         label: 'Create FM Web App',
-        description: 'Choose a starter, pick sample data or your own layout, then preview the form.',
+        description:
+          'Choose a starter, pick sample data or your own layout, then preview the form.',
         command: 'filemakerDataApiTools.createFmWebApp'
       },
       {
         id: 'build-portal',
         label: 'Build a Portal',
-        description: 'Create or resume an editable starter app, with mapping, layout and preview actions.',
+        description:
+          'Create or resume an editable starter app, with mapping, layout and preview actions.',
         command: 'filemakerDataApiTools.buildPortal'
       }
     ]
@@ -290,7 +293,6 @@ export const FILEMAKER_ADVANCED_SECTIONS: HomeSection[] = [
   }
 ];
 
-
 /** The commands the everyday journeys do not cover, so the home is a complete launcher. */
 export const FILEMAKER_TOOL_SECTIONS: HomeSection[] = [
   {
@@ -301,25 +303,28 @@ export const FILEMAKER_TOOL_SECTIONS: HomeSection[] = [
       {
         id: 'adk-connect',
         label: 'Connect to the FileMaker File in This ADK Project',
-        description: 'Fill in the connection wizard from a hosted file in adk.json, or use a saved connection.',
+        description:
+          'Fill in the connection wizard from a hosted file in adk.json, or use a saved connection.',
         command: 'filemakerDataApiTools.adkConnect'
       },
       {
         id: 'copy-connection-diagnosis',
         label: 'Copy Connection Diagnosis for Bug Report',
-        description: 'Copies the latest connection diagnosis, with a choice to hide the server address.',
+        description:
+          'Copies the latest connection diagnosis, with a choice to hide the server address.',
         command: 'filemakerDataApiTools.copyConnectionDiagnosis'
       },
       {
         id: 'disconnect',
         label: 'Disconnect',
-        description: 'Ends a profile\'s session and clears it as active if selected.',
+        description: "Ends a profile's session and clears it as active if selected.",
         command: 'filemakerDataApiTools.disconnect'
       },
       {
         id: 'edit-connection-profile',
         label: 'Edit Connection Profile',
-        description: 'Opens a saved profile in the connection wizard, where you can trust or forget a certificate without changing a VS Code setting.',
+        description:
+          'Opens a saved profile in the connection wizard, where you can trust or forget a certificate without changing a VS Code setting.',
         command: 'filemakerDataApiTools.editConnectionProfile'
       },
       {
@@ -331,7 +336,8 @@ export const FILEMAKER_TOOL_SECTIONS: HomeSection[] = [
       {
         id: 'select-active-profile',
         label: 'Select Active Profile',
-        description: 'Selects the active profile and, in a trusted folder, saves it to the FM Web project (creating the project if needed).',
+        description:
+          'Selects the active profile and, in a trusted folder, saves it to the FM Web project (creating the project if needed).',
         command: 'filemakerDataApiTools.selectActiveProfile'
       },
       {
@@ -350,7 +356,8 @@ export const FILEMAKER_TOOL_SECTIONS: HomeSection[] = [
       {
         id: 'cancel-job',
         label: 'Cancel Job',
-        description: 'Stops sending new work for a running job, waits for pending requests and keeps partial results.',
+        description:
+          'Stops sending new work for a running job, waits for pending requests and keeps partial results.',
         command: 'filemakerDataApiTools.cancelJob'
       },
       {
@@ -362,7 +369,8 @@ export const FILEMAKER_TOOL_SECTIONS: HomeSection[] = [
       {
         id: 'create-record',
         label: 'Create Record',
-        description: 'Opens the editor in create mode, loads the layout field list, and can add new rows to portals on direct connections.',
+        description:
+          'Opens the editor in create mode, loads the layout field list, and can add new rows to portals on direct connections.',
         command: 'filemakerDataApiTools.createRecord'
       },
       {
@@ -404,7 +412,7 @@ export const FILEMAKER_TOOL_SECTIONS: HomeSection[] = [
       {
         id: 'list-layouts',
         label: 'List Layouts',
-        description: 'Opens a JSON list of the profile\'s layouts.',
+        description: "Opens a JSON list of the profile's layouts.",
         command: 'filemakerDataApiTools.listLayouts'
       },
       {
@@ -434,13 +442,14 @@ export const FILEMAKER_TOOL_SECTIONS: HomeSection[] = [
       {
         id: 'show-jobs',
         label: 'Show Jobs',
-        description: 'Lists active and recent jobs once, shows counts and record details, and offers cancellation or Copy failures. After a restart, each saved list keeps at most 1,000 entries and marks any shortened list.',
+        description:
+          'Lists active and recent jobs once, shows counts and record details, and offers cancellation or Copy failures. After a restart, each saved list keeps at most 1,000 entries and marks any shortened list.',
         command: 'filemakerDataApiTools.showJobs'
       },
       {
         id: 'upload-container',
         label: 'Upload to Container',
-        description: 'Uploads a chosen file to a record\'s container field.',
+        description: "Uploads a chosen file to a record's container field.",
         command: 'filemakerDataApiTools.uploadContainer'
       }
     ]
@@ -526,7 +535,8 @@ export const FILEMAKER_TOOL_SECTIONS: HomeSection[] = [
       {
         id: 'start-fm-web-preview-server',
         label: 'Start FM Web Preview Server',
-        description: 'Asks before installing and starting a clean private preview, then opens a one-time browser link.',
+        description:
+          'Asks before installing and starting a clean private preview, then opens a one-time browser link.',
         command: 'filemakerDataApiTools.startFmWebPreviewServer'
       }
     ]
@@ -557,7 +567,7 @@ export const FILEMAKER_TOOL_SECTIONS: HomeSection[] = [
       {
         id: 'open-environment-set-json',
         label: 'Open Environment Set JSON',
-        description: 'Opens a selected environment set\'s definition as JSON.',
+        description: "Opens a selected environment set's definition as JSON.",
         command: 'filemakerDataApiTools.openEnvironmentSetJson'
       }
     ]
@@ -582,7 +592,7 @@ export const FILEMAKER_TOOL_SECTIONS: HomeSection[] = [
       {
         id: 'toggle-ai-server',
         label: 'Start/Stop AI Server for External Tools',
-        description: 'Starts or stops this window\'s local MCP server and remembers that choice.',
+        description: "Starts or stops this window's local MCP server and remembers that choice.",
         command: 'filemakerDataApiTools.toggleAiServer'
       },
       {
@@ -637,7 +647,8 @@ export const FILEMAKER_TOOL_SECTIONS: HomeSection[] = [
       {
         id: 'start-here',
         label: 'Start Here',
-        description: 'Opens the FileMaker home: Build a Web App, Connect and Test, Browse Data, Help, and the advanced tools.',
+        description:
+          'Opens the FileMaker home: Build a Web App, Connect and Test, Browse Data, Help, and the advanced tools.',
         command: 'filemakerDataApiTools.startHere'
       }
     ]
@@ -647,6 +658,8 @@ export const FILEMAKER_TOOL_SECTIONS: HomeSection[] = [
 /** Every command the home can run. */
 export const FILEMAKER_HOME_COMMANDS: string[] = [
   ...FILEMAKER_HOME_SECTIONS.flatMap((section) => section.entries.map((entry) => entry.command)),
-  ...FILEMAKER_ADVANCED_SECTIONS.flatMap((section) => section.entries.map((entry) => entry.command)),
+  ...FILEMAKER_ADVANCED_SECTIONS.flatMap((section) =>
+    section.entries.map((entry) => entry.command)
+  ),
   ...FILEMAKER_TOOL_SECTIONS.flatMap((section) => section.entries.map((entry) => entry.command))
 ];

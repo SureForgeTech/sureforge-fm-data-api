@@ -4,10 +4,7 @@ import { extractLayoutNames } from '../../src/utils/layoutParser';
 
 describe('extractLayoutNames', () => {
   it('returns names from flat layout arrays', () => {
-    const result = extractLayoutNames([
-      { name: 'Assets_List' },
-      { name: 'Assets_Detail' }
-    ]);
+    const result = extractLayoutNames([{ name: 'Assets_List' }, { name: 'Assets_Detail' }]);
 
     expect(result).toEqual(['Assets_List', 'Assets_Detail']);
   });
@@ -48,11 +45,27 @@ describe('extractLayoutNames', () => {
   });
 
   it('keeps names exactly: surrounding spaces are part of the name, because the Data API addresses a layout by its exact name', () => {
-    expect(extractLayoutNames([{ name: ' Sales' }, { name: 'Sales' }, { name: 'Sales ' }, { name: 'sales' }])).toEqual([' Sales', 'Sales', 'Sales ', 'sales']);
-    expect(extractLayoutNames(['  A/B  ', 'Percent%20Layout', 'Question?Mark', 'Ünïcode Layöut'])).toEqual(['  A/B  ', 'Percent%20Layout', 'Question?Mark', 'Ünïcode Layöut']);
+    expect(
+      extractLayoutNames([
+        { name: ' Sales' },
+        { name: 'Sales' },
+        { name: 'Sales ' },
+        { name: 'sales' }
+      ])
+    ).toEqual([' Sales', 'Sales', 'Sales ', 'sales']);
+    expect(
+      extractLayoutNames(['  A/B  ', 'Percent%20Layout', 'Question?Mark', 'Ünïcode Layöut'])
+    ).toEqual(['  A/B  ', 'Percent%20Layout', 'Question?Mark', 'Ünïcode Layöut']);
   });
 
   it('drops an empty or all-whitespace name, and shows an identical name once (the API cannot tell two identical names apart)', () => {
-    expect(extractLayoutNames([{ name: '' }, { name: '   ' }, { name: 'Customers' }, { name: 'Folder', folderLayoutNames: [{ name: 'Customers' }] }])).toEqual(['Customers']);
+    expect(
+      extractLayoutNames([
+        { name: '' },
+        { name: '   ' },
+        { name: 'Customers' },
+        { name: 'Folder', folderLayoutNames: [{ name: 'Customers' }] }
+      ])
+    ).toEqual(['Customers']);
   });
 });

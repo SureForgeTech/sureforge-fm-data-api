@@ -9,7 +9,10 @@ function expandRepeatingFields(fields: FileMakerFieldMetadata[]): FileMakerField
   return fields.flatMap((field) => {
     const count = field.maxRepeat ?? field.repetitions;
     return typeof count === 'number' && Number.isInteger(count) && count > 1
-      ? Array.from({ length: count }, (_, index) => ({ ...field, name: `${field.name}(${index + 1})` }))
+      ? Array.from({ length: count }, (_, index) => ({
+          ...field,
+          name: `${field.name}(${index + 1})`
+        }))
       : [field];
   });
 }

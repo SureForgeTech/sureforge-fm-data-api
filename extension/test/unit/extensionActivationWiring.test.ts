@@ -33,8 +33,7 @@ const wiring = vi.hoisted(() => ({
   // The real class behind the mock, so its prototype can be stubbed without reaching into the
   // subclass the mock installs.
   actualFmWebProjectService: undefined as
-    | (typeof FmWebProjectServiceModule)['FmWebProjectService']
-    | undefined
+    (typeof FmWebProjectServiceModule)['FmWebProjectService'] | undefined
 }));
 
 vi.mock('../../src/services/fmClient', () => {
@@ -165,7 +164,9 @@ describe('activation wiring', () => {
     // Keep activation away from the file system of the machine it runs on.
     await import('../../src/services/fmWebProjectService');
     const { SchemaSnapshotStore } = await import('../../src/services/schemaSnapshotStore');
-    vi.spyOn(wiring.actualFmWebProjectService!.prototype, 'readProjectConfig').mockResolvedValue(undefined);
+    vi.spyOn(wiring.actualFmWebProjectService!.prototype, 'readProjectConfig').mockResolvedValue(
+      undefined
+    );
     vi.spyOn(SchemaSnapshotStore.prototype, 'listSnapshots').mockResolvedValue([]);
     context = createActivationContext();
   });
@@ -183,7 +184,9 @@ describe('activation wiring', () => {
     };
     const registered = new Set(registeredCommandIds());
 
-    expect(contributes.commands.map(({ command }) => command).filter((id) => !registered.has(id))).toEqual([]);
+    expect(
+      contributes.commands.map(({ command }) => command).filter((id) => !registered.has(id))
+    ).toEqual([]);
   });
 
   it('builds the services the commands need, and builds each of them once', async () => {
@@ -193,7 +196,9 @@ describe('activation wiring', () => {
     expect(wiring.fmWebProjectService?.instance).toBeDefined();
     expect(wiring.fmBridgeServer?.instance).toBeDefined();
     expect(wiring.constructionOrder.filter((name) => name === 'SchemaService')).toHaveLength(1);
-    expect(wiring.constructionOrder.filter((name) => name === 'FmWebProjectService')).toHaveLength(1);
+    expect(wiring.constructionOrder.filter((name) => name === 'FmWebProjectService')).toHaveLength(
+      1
+    );
     expect(wiring.constructionOrder.filter((name) => name === 'FmBridgeServer')).toHaveLength(1);
   });
 
@@ -201,7 +206,11 @@ describe('activation wiring', () => {
     await activateExtension(context);
 
     // A service is built from the one it depends on, so the dependency has to exist first.
-    expect(wiring.constructionOrder).toEqual(['SchemaService', 'FmWebProjectService', 'FmBridgeServer']);
+    expect(wiring.constructionOrder).toEqual([
+      'SchemaService',
+      'FmWebProjectService',
+      'FmBridgeServer'
+    ]);
   });
 
   it('hands every service the dependency it was built for', async () => {
@@ -248,7 +257,10 @@ describe('activation wiring', () => {
     const batchService = wiring.batchServiceOption as {
       getDefaultBatchUpdateOptions: () => Promise<{ dryRun: boolean; concurrency: number }>;
     };
-    expect(await batchService.getDefaultBatchUpdateOptions()).toEqual({ dryRun: true, concurrency: 4 });
+    expect(await batchService.getDefaultBatchUpdateOptions()).toEqual({
+      dryRun: true,
+      concurrency: 4
+    });
 
     expect(wiring.batchServiceModuleLoaded).toHaveBeenCalledTimes(1);
     expect(wiring.batchServiceConstructed).toHaveBeenCalledTimes(1);

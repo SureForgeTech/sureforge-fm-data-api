@@ -13,7 +13,12 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { FMClientError } from '../../src/services/errors';
 import { FMClient } from '../../src/services/fmClient';
 import { SecretStore } from '../../src/services/secretStore';
-import { createHttpsAgentForProfile, hostNetworkingPatched, normalizeSha256, setAgentReplacedPolicy } from '../../src/services/tlsAgent';
+import {
+  createHttpsAgentForProfile,
+  hostNetworkingPatched,
+  normalizeSha256,
+  setAgentReplacedPolicy
+} from '../../src/services/tlsAgent';
 import { isTrustableCertificateCode } from '../../src/utils/networkErrors';
 import type { ConnectionProfile } from '../../src/types/fm';
 import { startTlsServer, type TestTlsServer } from '../helpers/tlsServer';
@@ -25,7 +30,13 @@ const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } 
 const now = Date.now();
 
 const caKey = newKeyPair();
-const ca = makeCertificate({ subjectCn: 'Proxy Test CA', notBefore: new Date(now - DAY), notAfter: new Date(now + 30 * DAY), subjectKey: caKey, isCa: true });
+const ca = makeCertificate({
+  subjectCn: 'Proxy Test CA',
+  notBefore: new Date(now - DAY),
+  notAfter: new Date(now + 30 * DAY),
+  subjectKey: caKey,
+  isCa: true
+});
 
 function leaf(options: { signedByCa?: boolean; host?: string } = {}) {
   const key = newKeyPair();
@@ -56,7 +67,16 @@ describe('certificate checks when an HTTP proxy is configured', () => {
   });
   beforeEach(async () => {
     connects = [];
-    for (const name of ['HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy', 'ALL_PROXY', 'all_proxy', 'NO_PROXY', 'no_proxy']) {
+    for (const name of [
+      'HTTPS_PROXY',
+      'https_proxy',
+      'HTTP_PROXY',
+      'http_proxy',
+      'ALL_PROXY',
+      'all_proxy',
+      'NO_PROXY',
+      'no_proxy'
+    ]) {
       saved[name] = process.env[name];
       delete process.env[name];
     }
@@ -91,7 +111,10 @@ describe('certificate checks when an HTTP proxy is configured', () => {
       upstream.on('error', () => socket.destroy());
       socket.on('error', () => upstream.destroy());
     });
-    await new Promise<void>((resolve, reject) => { proxy.once('error', reject); proxy.listen(0, '127.0.0.1', resolve); });
+    await new Promise<void>((resolve, reject) => {
+      proxy.once('error', reject);
+      proxy.listen(0, '127.0.0.1', resolve);
+    });
     servers.push({
       close: () => {
         open.forEach((socket) => socket.destroy());
@@ -120,12 +143,22 @@ describe('certificate checks when an HTTP proxy is configured', () => {
     return file;
   }
 
-  async function login(server: TestTlsServer, extra: Partial<ConnectionProfile>, host = 'localhost'): Promise<string | FMClientError> {
+  async function login(
+    server: TestTlsServer,
+    extra: Partial<ConnectionProfile>,
+    host = 'localhost'
+  ): Promise<string | FMClientError> {
     const secrets = new SecretStore(new InMemorySecretStorage() as never);
     await secrets.setPassword('p1', 'the-password');
     try {
       return await new FMClient(secrets, logger, 3000).createSession({
-        id: 'p1', name: 'T', authMode: 'direct', serverUrl: `https://${host}:${server.port}`, database: 'Sales', username: 'u', ...extra
+        id: 'p1',
+        name: 'T',
+        authMode: 'direct',
+        serverUrl: `https://${host}:${server.port}`,
+        database: 'Sales',
+        username: 'u',
+        ...extra
       });
     } catch (error) {
       return error as FMClientError;
@@ -138,7 +171,9 @@ describe('certificate checks when an HTTP proxy is configured', () => {
       const server = await origin(leaf()); // a different certificate than the pinned one
       useProxy(await startProxy(server.port));
 
-      const result = (await login(server, { pinnedCertSha256: normalizeSha256(pinnedMaterial.cert.fingerprint256) })) as FMClientError;
+      const result = (await login(server, {
+        pinnedCertSha256: normalizeSha256(pinnedMaterial.cert.fingerprint256)
+      })) as FMClientError;
       expect(result.code).toBe('PIN_THROUGH_PROXY');
       expect(result.message).toMatch(/proxy.*pinned.*NO_PROXY/s);
       expect(connects).toEqual([]); // not even a tunnel was opened
@@ -149,7 +184,9 @@ describe('certificate checks when an HTTP proxy is configured', () => {
       const material = leaf();
       const server = await origin(material);
       useProxy(await startProxy(server.port));
-      const result = (await login(server, { pinnedCertSha256: normalizeSha256(material.cert.fingerprint256) })) as FMClientError;
+      const result = (await login(server, {
+        pinnedCertSha256: normalizeSha256(material.cert.fingerprint256)
+      })) as FMClientError;
       expect(result.code).toBe('PIN_THROUGH_PROXY');
       expect(server.requests).toHaveLength(0);
     });
@@ -159,11 +196,15 @@ describe('certificate checks when an HTTP proxy is configured', () => {
       const server = await origin(material);
       useProxy(await startProxy(server.port));
       process.env.NO_PROXY = 'localhost';
-      expect(await login(server, { pinnedCertSha256: normalizeSha256(material.cert.fingerprint256) })).toBe('test-token');
+      expect(
+        await login(server, { pinnedCertSha256: normalizeSha256(material.cert.fingerprint256) })
+      ).toBe('test-token');
       expect(connects).toEqual([]);
 
       const other = await origin(leaf());
-      const refused = (await login(other, { pinnedCertSha256: normalizeSha256(material.cert.fingerprint256) })) as FMClientError;
+      const refused = (await login(other, {
+        pinnedCertSha256: normalizeSha256(material.cert.fingerprint256)
+      })) as FMClientError;
       expect(refused.networkCode).toBe('FM_CERT_PIN_MISMATCH');
       expect(other.requests).toHaveLength(0);
     });
@@ -172,54 +213,88 @@ describe('certificate checks when an HTTP proxy is configured', () => {
       const pinnedMaterial = leaf();
       const server = await origin(leaf());
       useProxy(await startProxy(server.port));
-      const agent = createHttpsAgentForProfile({ pinnedCertSha256: normalizeSha256(pinnedMaterial.cert.fingerprint256) });
+      const agent = createHttpsAgentForProfile({
+        pinnedCertSha256: normalizeSha256(pinnedMaterial.cert.fingerprint256)
+      });
 
       // The agent no longer advertises rejectUnauthorized:false, so the copy axios makes into its
       // tunnelling agent verifies normally; the origin's certificate is not trusted, so this fails.
       expect(agent.options.rejectUnauthorized).toBeUndefined();
       await expect(
-        axios.post(`https://localhost:${server.port}/x`, {}, { headers: { Authorization: 'Basic c2VjcmV0' }, maxRedirects: 0, httpsAgent: agent, timeout: 3000 })
+        axios.post(
+          `https://localhost:${server.port}/x`,
+          {},
+          {
+            headers: { Authorization: 'Basic c2VjcmV0' },
+            maxRedirects: 0,
+            httpsAgent: agent,
+            timeout: 3000
+          }
+        )
       ).rejects.toThrow();
       expect(server.requests).toHaveLength(0);
     });
   });
 
   describe('the other certificate settings keep their meaning through a proxy', () => {
-    it.each(['environment', 'http.proxy', 'PAC'] as const)('CA-only profiles retain the %s proxy route (CONNECT is observed)', async (route) => {
-      const host = 'ca-profile.example.test'; // non-loopback: exercise the patch's agent replacement
-      const server = await origin(leaf({ signedByCa: true, host }));
-      const proxy = await startProxy(server.port);
-      if (route === 'environment') useProxy(proxy);
-      if (route !== 'environment') {
-        restorePatch = installVscodeProxyPatch('override', route === 'http.proxy' ? { proxy } : {
-          resolveProxy: async () => `PROXY ${new URL(proxy).host}`
-        });
+    it.each(['environment', 'http.proxy', 'PAC'] as const)(
+      'CA-only profiles retain the %s proxy route (CONNECT is observed)',
+      async (route) => {
+        const host = 'ca-profile.example.test'; // non-loopback: exercise the patch's agent replacement
+        const server = await origin(leaf({ signedByCa: true, host }));
+        const proxy = await startProxy(server.port);
+        if (route === 'environment') useProxy(proxy);
+        if (route !== 'environment') {
+          restorePatch = installVscodeProxyPatch(
+            'override',
+            route === 'http.proxy'
+              ? { proxy }
+              : {
+                  resolveProxy: async () => `PROXY ${new URL(proxy).host}`
+                }
+          );
+        }
+        setAgentReplacedPolicy(hostNetworkingPatched);
+
+        expect(await login(server, { caBundlePath: await caFile(ca.pem) }, host)).toBe(
+          'test-token'
+        );
+        expect(connects).toContain(`${host}:${server.port}`);
+        expect(server.requests).toHaveLength(1);
       }
-      setAgentReplacedPolicy(hostNetworkingPatched);
+    );
 
-      expect(await login(server, { caBundlePath: await caFile(ca.pem) }, host)).toBe('test-token');
-      expect(connects).toContain(`${host}:${server.port}`);
-      expect(server.requests).toHaveLength(1);
-    });
+    it.each(['override', 'fallback', 'on', 'off'] as const)(
+      '%s: a wrong CA file keeps the untrusted message, network code and trust action',
+      async (mode) => {
+        const host = 'ca-profile.example.test';
+        const server = await origin(leaf({ signedByCa: true, host }));
+        const proxy = await startProxy(server.port);
+        useProxy(proxy);
+        restorePatch = installVscodeProxyPatch(mode, { proxy });
+        setAgentReplacedPolicy(hostNetworkingPatched);
+        const wrongCa = makeCertificate({
+          subjectCn: 'Unrelated CA',
+          subjectKey: newKeyPair(),
+          isCa: true,
+          notBefore: new Date(now - DAY),
+          notAfter: new Date(now + 30 * DAY)
+        });
 
-    it.each(['override', 'fallback', 'on', 'off'] as const)('%s: a wrong CA file keeps the untrusted message, network code and trust action', async (mode) => {
-      const host = 'ca-profile.example.test';
-      const server = await origin(leaf({ signedByCa: true, host }));
-      const proxy = await startProxy(server.port);
-      useProxy(proxy);
-      restorePatch = installVscodeProxyPatch(mode, { proxy });
-      setAgentReplacedPolicy(hostNetworkingPatched);
-      const wrongCa = makeCertificate({ subjectCn: 'Unrelated CA', subjectKey: newKeyPair(), isCa: true, notBefore: new Date(now - DAY), notAfter: new Date(now + 30 * DAY) });
-
-      const error = await login(server, { caBundlePath: await caFile(wrongCa.pem) }, host) as FMClientError;
-      expect(error.code).not.toBe('PIN_BYPASSED_BY_PROXY_SUPPORT');
-      expect(error.networkCode).toBe('UNABLE_TO_VERIFY_LEAF_SIGNATURE');
-      expect(isTrustableCertificateCode(error.networkCode)).toBe(true);
-      expect(error.message).toMatch(/not trusted.*missing intermediate/s);
-      expect(error.message).not.toMatch(/could not be applied|http\.proxySupport|fallback/);
-      expect(connects).toContain(`${host}:${server.port}`);
-      expect(server.requests).toHaveLength(0);
-    });
+        const error = (await login(
+          server,
+          { caBundlePath: await caFile(wrongCa.pem) },
+          host
+        )) as FMClientError;
+        expect(error.code).not.toBe('PIN_BYPASSED_BY_PROXY_SUPPORT');
+        expect(error.networkCode).toBe('UNABLE_TO_VERIFY_LEAF_SIGNATURE');
+        expect(isTrustableCertificateCode(error.networkCode)).toBe(true);
+        expect(error.message).toMatch(/not trusted.*missing intermediate/s);
+        expect(error.message).not.toMatch(/could not be applied|http\.proxySupport|fallback/);
+        expect(connects).toContain(`${host}:${server.port}`);
+        expect(server.requests).toHaveLength(0);
+      }
+    );
 
     it('without any trust setting, a certificate that is not trusted is still refused', async () => {
       const server = await origin(leaf());
@@ -255,4 +330,3 @@ describe('certificate checks when an HTTP proxy is configured', () => {
     });
   });
 });
-

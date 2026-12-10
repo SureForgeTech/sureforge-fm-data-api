@@ -1,11 +1,19 @@
 import * as vscode from 'vscode';
 import { once } from 'node:events';
 import type { ConnectionProfile } from '../../types/fm';
-import { validateAccountName, validateDatabaseName, validateServerUrl } from '../../utils/jsonValidate';
+import {
+  validateAccountName,
+  validateDatabaseName,
+  validateServerUrl
+} from '../../utils/jsonValidate';
 import { notificationText, toUserErrorMessage, toUserErrorReason } from '../../utils/errorUx';
 import type { WizardFormData } from './types';
 import type { WizardContext } from './context';
-import { confirmCredentialTargets, credentialBindingChanged, dataTargetChanged } from './credentials';
+import {
+  confirmCredentialTargets,
+  credentialBindingChanged,
+  dataTargetChanged
+} from './credentials';
 import { clearCertificateForChangedAddress, resolveTlsSettings } from './certificates';
 import { sendLoadProfile } from './profiles';
 import { credentialBinding, profileSecretId } from '../../utils/credentialBinding';
@@ -17,9 +25,13 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
   const isCurrentTarget = () => ctx.targetVersion === targetVersion;
   const canReply = () => !ctx.disposed && isCurrentTarget();
   const isEditingProfile = (profile: ConnectionProfile) => ctx.editingProfile?.id === profile.id;
-  const formChanged = 'The connection form changed before saving. Review the current form and save again.';
+  const formChanged =
+    'The connection form changed before saving. Review the current form and save again.';
   if (previousProfile && ctx.savingProfileIds.has(previousProfile.id)) {
-    await ctx.panel.webview.postMessage({ type: 'saveError', message: 'This connection is still saving. Wait for it to finish, then review the form.' });
+    await ctx.panel.webview.postMessage({
+      type: 'saveError',
+      message: 'This connection is still saving. Wait for it to finish, then review the form.'
+    });
     return;
   }
   if (previousProfile) ctx.savingProfileIds.add(previousProfile.id);
@@ -30,16 +42,21 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
   let savedProfile: ConnectionProfile | undefined;
   let saveError: string | undefined;
   let staleProfile: 'changed' | 'removed' | undefined;
-  const readStoredProfile = (id: string) => ctx.profileStore.listProfilesSync().find((profile) => profile.id === id);
+  const readStoredProfile = (id: string) =>
+    ctx.profileStore.listProfilesSync().find((profile) => profile.id === id);
   const readMatchingProfile = (previous: ConnectionProfile): ConnectionProfile | undefined => {
     const stored = readStoredProfile(previous.id);
-    if (stored && credentialBinding(stored) === credentialBinding(previous) &&
-        profileSecretId(stored) === profileSecretId(previous) &&
-        JSON.stringify(stored.retiredCredentialScopes ?? []) === JSON.stringify(previous.retiredCredentialScopes ?? []) &&
-        stored.caBundlePath === previous.caBundlePath &&
-        stored.pinnedCertSha256 === previous.pinnedCertSha256 &&
-        Boolean(stored.pinnedCertAllowExpired) === Boolean(previous.pinnedCertAllowExpired) &&
-        Boolean(stored.allowSelfSigned) === Boolean(previous.allowSelfSigned)) {
+    if (
+      stored &&
+      credentialBinding(stored) === credentialBinding(previous) &&
+      profileSecretId(stored) === profileSecretId(previous) &&
+      JSON.stringify(stored.retiredCredentialScopes ?? []) ===
+        JSON.stringify(previous.retiredCredentialScopes ?? []) &&
+      stored.caBundlePath === previous.caBundlePath &&
+      stored.pinnedCertSha256 === previous.pinnedCertSha256 &&
+      Boolean(stored.pinnedCertAllowExpired) === Boolean(previous.pinnedCertAllowExpired) &&
+      Boolean(stored.allowSelfSigned) === Boolean(previous.allowSelfSigned)
+    ) {
       return stored;
     }
     staleProfile = stored ? 'changed' : 'removed';
@@ -135,9 +152,15 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
     const profile: ConnectionProfile = {
       id: previousProfile?.id ?? crypto.randomUUID(),
       credentialScope: bindingChanged ? crypto.randomUUID() : previousProfile?.credentialScope,
-      retiredCredentialScopes: bindingChanged && previousProfile
-        ? [...new Set([...(previousProfile.retiredCredentialScopes ?? []), previousProfile.credentialScope ?? ''])]
-        : previousProfile?.retiredCredentialScopes,
+      retiredCredentialScopes:
+        bindingChanged && previousProfile
+          ? [
+              ...new Set([
+                ...(previousProfile.retiredCredentialScopes ?? []),
+                previousProfile.credentialScope ?? ''
+              ])
+            ]
+          : previousProfile?.retiredCredentialScopes,
       name,
       authMode: data.authMode,
       serverUrl: serverValidation.value!,
@@ -147,11 +170,7 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
     };
     Object.assign(profile, tls.profileFields);
     // AI access is set outside the wizard. Keep the current choice when the destination is unchanged.
-    if (
-      storedProfile?.aiAccess &&
-      !bindingChanged &&
-      !dataTargetChanged(storedProfile, profile)
-    ) {
+    if (storedProfile?.aiAccess && !bindingChanged && !dataTargetChanged(storedProfile, profile)) {
       profile.aiAccess = storedProfile.aiAccess;
     }
 
@@ -165,10 +184,16 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
       // Clear old credentials before changing their destination. If clearing or the new
       // credential save fails, the old credential can never be paired with the new profile.
       const signal = AbortSignal.timeout(3000);
-      await Promise.race([ctx.fmClient.deleteSession(previousProfile, { signal }).catch(() => {}), once(signal, 'abort')]);
+      await Promise.race([
+        ctx.fmClient.deleteSession(previousProfile, { signal }).catch(() => {}),
+        once(signal, 'abort')
+      ]);
       if (!readMatchingProfile(previousProfile)) return;
       retargetStarted = true;
-      await ctx.secretStore.clearProfileSecretsForRetarget(profileSecretId(previousProfile), credentialBinding(profile));
+      await ctx.secretStore.clearProfileSecretsForRetarget(
+        profileSecretId(previousProfile),
+        credentialBinding(profile)
+      );
     }
 
     attemptedProfile = profile;
@@ -185,13 +210,23 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
     if (typedSecret) {
       try {
         if (data.authMode === 'direct') {
-          await ctx.secretStore.setPassword(profileSecretId(profile), typedSecret, credentialBinding(profile));
+          await ctx.secretStore.setPassword(
+            profileSecretId(profile),
+            typedSecret,
+            credentialBinding(profile)
+          );
         } else {
-          await ctx.secretStore.setProxyApiKey(profileSecretId(profile), typedSecret, credentialBinding(profile));
+          await ctx.secretStore.setProxyApiKey(
+            profileSecretId(profile),
+            typedSecret,
+            credentialBinding(profile)
+          );
         }
       } catch (error) {
         const credential = data.authMode === 'direct' ? 'password' : 'proxy API key';
-        const reason = toUserErrorReason(error, (message) => message.replaceAll(typedSecret, '***'));
+        const reason = toUserErrorReason(error, (message) =>
+          message.replaceAll(typedSecret, '***')
+        );
         saveError = `The connection was saved, but its ${credential} could not be stored: ${reason}`;
         if (canReply()) {
           await ctx.panel.webview.postMessage({ type: 'saveError', message: saveError });
@@ -204,7 +239,8 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
       }
     }
     if (!bindingChanged) {
-      if (data.authMode === 'direct') await ctx.secretStore.deleteProxyApiKey(profileSecretId(profile));
+      if (data.authMode === 'direct')
+        await ctx.secretStore.deleteProxyApiKey(profileSecretId(profile));
       else await ctx.secretStore.deletePassword(profileSecretId(profile));
     }
 
@@ -218,7 +254,11 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
     if (ctx.options.afterSave) {
       const continuation = ctx.options.afterSave;
       ctx.options.afterSave = undefined;
-      await vscode.commands.executeCommand('filemakerDataApiTools.createFmWebApp', { source: continuation.source, changeSource: true, ...(continuation.starter ? { starter: continuation.starter } : {}) });
+      await vscode.commands.executeCommand('filemakerDataApiTools.createFmWebApp', {
+        source: continuation.source,
+        changeSource: true,
+        ...(continuation.starter ? { starter: continuation.starter } : {})
+      });
       return;
     }
 
@@ -231,13 +271,22 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
     if (retargetStarted && !retargetedProfileSaved && previousProfile) {
       try {
         const persisted = await ctx.profileStore.getProfile(previousProfile.id);
-        if (persisted && profileSecretId(persisted) === profileSecretId(previousProfile) &&
-            credentialBinding(persisted) === credentialBinding(previousProfile)) {
+        if (
+          persisted &&
+          profileSecretId(persisted) === profileSecretId(previousProfile) &&
+          credentialBinding(persisted) === credentialBinding(previousProfile)
+        ) {
           // Storage may reject after committing. Restore only if the old profile is still saved.
-          ctx.secretStore.restoreProfileBinding(profileSecretId(persisted), credentialBinding(persisted));
-        } else if (persisted && attemptedProfile &&
-                   profileSecretId(persisted) === profileSecretId(attemptedProfile) &&
-                   credentialBinding(persisted) === credentialBinding(attemptedProfile)) {
+          ctx.secretStore.restoreProfileBinding(
+            profileSecretId(persisted),
+            credentialBinding(persisted)
+          );
+        } else if (
+          persisted &&
+          attemptedProfile &&
+          profileSecretId(persisted) === profileSecretId(attemptedProfile) &&
+          credentialBinding(persisted) === credentialBinding(attemptedProfile)
+        ) {
           savedProfile = persisted;
           if (isCurrentTarget()) ctx.editingProfile = persisted;
           retargetedProfileSaved = true;
@@ -262,7 +311,12 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
     if (profileToReload) ctx.savingProfileIds.delete(profileToReload.id);
     // A reopened form needs to leave the saving state even when the save did not finish.
     let reloaded = false;
-    if (!ctx.disposed && profileToReload && isEditingProfile(profileToReload) && (staleProfile || !isCurrentTarget())) {
+    if (
+      !ctx.disposed &&
+      profileToReload &&
+      isEditingProfile(profileToReload) &&
+      (staleProfile || !isCurrentTarget())
+    ) {
       const stored = readStoredProfile(profileToReload.id);
       ctx.editingProfile = stored;
       ctx.panel.title = stored ? `Edit Profile — ${stored.name}` : 'Add Connection Profile';
@@ -274,9 +328,11 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
     }
     if (staleProfile && !reloaded && previousProfile) {
       const connection = notificationText(previousProfile.name);
-      void vscode.window.showErrorMessage(staleProfile === 'changed'
-        ? `Could not save the connection ${connection} because it changed while the form was open. Reopen the connection and try again.`
-        : `Could not save the connection ${connection} because it was removed. Open another connection or add a new one.`);
+      void vscode.window.showErrorMessage(
+        staleProfile === 'changed'
+          ? `Could not save the connection ${connection} because it changed while the form was open. Reopen the connection and try again.`
+          : `Could not save the connection ${connection} because it was removed. Open another connection or add a new one.`
+      );
     }
   }
 }
@@ -297,10 +353,7 @@ async function offerConnect(
     const prompt = isNewProfile
       ? `Profile "${profile.name}" saved. Connect now to start a session?`
       : `Profile "${profile.name}" updated. Reconnect now?`;
-    const choice = await vscode.window.showInformationMessage(
-      prompt,
-      'Connect Now'
-    );
+    const choice = await vscode.window.showInformationMessage(prompt, 'Connect Now');
     if (choice === 'Connect Now') {
       await vscode.commands.executeCommand('filemakerDataApiTools.connect', {
         profileId: profile.id

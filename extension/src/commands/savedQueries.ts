@@ -29,8 +29,12 @@ export function registerSavedQueriesCommands(
     vscode.commands.registerCommand('filemakerDataApiTools.saveCurrentQuery', async () => {
       const posted = QueryBuilderPanel.requestSaveCurrentQuery();
       if (!posted) {
-        const action = await vscode.window.showInformationMessage('Open Query Builder first to save the current query.', 'Open Query Builder');
-        if (action === 'Open Query Builder') await vscode.commands.executeCommand('filemakerDataApiTools.openQueryBuilder');
+        const action = await vscode.window.showInformationMessage(
+          'Open Query Builder first to save the current query.',
+          'Open Query Builder'
+        );
+        if (action === 'Open Query Builder')
+          await vscode.commands.executeCommand('filemakerDataApiTools.openQueryBuilder');
       }
     }),
 
@@ -51,43 +55,56 @@ export function registerSavedQueriesCommands(
       }
     }),
 
-    vscode.commands.registerCommand('filemakerDataApiTools.openSavedQuery', async (arg: unknown) => {
-      try {
-        const selected = await resolveSavedQuery(arg, savedQueriesStore);
-        if (!selected) {
-          return;
+    vscode.commands.registerCommand(
+      'filemakerDataApiTools.openSavedQuery',
+      async (arg: unknown) => {
+        try {
+          const selected = await resolveSavedQuery(arg, savedQueriesStore);
+          if (!selected) {
+            return;
+          }
+
+          QueryBuilderPanel.createOrShow(
+            context,
+            profileStore,
+            savedQueriesStore,
+            fmClient,
+            logger,
+            {
+              profileId: selected.profileId,
+              layout: selected.layout,
+              savedQuery: selected
+            }
+          );
+        } catch (error) {
+          await showCommandError(error, {
+            fallbackMessage: 'Failed to open saved query.',
+            logger,
+            logMessage: 'Failed to open saved query.'
+          });
         }
-
-        QueryBuilderPanel.createOrShow(context, profileStore, savedQueriesStore, fmClient, logger, {
-          profileId: selected.profileId,
-          layout: selected.layout,
-          savedQuery: selected
-        });
-      } catch (error) {
-        await showCommandError(error, {
-          fallbackMessage: 'Failed to open saved query.',
-          logger,
-          logMessage: 'Failed to open saved query.'
-        });
       }
-    }),
+    ),
 
-    vscode.commands.registerCommand('filemakerDataApiTools.deleteSavedQuery', async (arg: unknown) => {
-      try {
-        const selected = await resolveSavedQuery(arg, savedQueriesStore);
-        if (!selected) {
-          return;
+    vscode.commands.registerCommand(
+      'filemakerDataApiTools.deleteSavedQuery',
+      async (arg: unknown) => {
+        try {
+          const selected = await resolveSavedQuery(arg, savedQueriesStore);
+          if (!selected) {
+            return;
+          }
+
+          await deleteSavedQuery(selected, savedQueriesStore, refreshExplorer);
+        } catch (error) {
+          await showCommandError(error, {
+            fallbackMessage: 'Failed to delete saved query.',
+            logger,
+            logMessage: 'Failed to delete saved query.'
+          });
         }
-
-        await deleteSavedQuery(selected, savedQueriesStore, refreshExplorer);
-      } catch (error) {
-        await showCommandError(error, {
-          fallbackMessage: 'Failed to delete saved query.',
-          logger,
-          logMessage: 'Failed to delete saved query.'
-        });
       }
-    }),
+    ),
 
     vscode.commands.registerCommand('filemakerDataApiTools.manageSavedQueries', async () => {
       try {
@@ -118,11 +135,18 @@ export function registerSavedQueriesCommands(
             await runSavedQuery(selected, profileStore, savedQueriesStore, fmClient);
             break;
           case 'open':
-            QueryBuilderPanel.createOrShow(context, profileStore, savedQueriesStore, fmClient, logger, {
-              profileId: selected.profileId,
-              layout: selected.layout,
-              savedQuery: selected
-            });
+            QueryBuilderPanel.createOrShow(
+              context,
+              profileStore,
+              savedQueriesStore,
+              fmClient,
+              logger,
+              {
+                profileId: selected.profileId,
+                layout: selected.layout,
+                savedQuery: selected
+              }
+            );
             break;
           case 'edit':
             await editSavedQuery(selected, savedQueriesStore);
@@ -162,7 +186,10 @@ export function registerSavedQueriesCommands(
           return;
         }
 
-        await vscode.workspace.fs.writeFile(uri, Buffer.from(JSON.stringify(payload, null, 2), 'utf8'));
+        await vscode.workspace.fs.writeFile(
+          uri,
+          Buffer.from(JSON.stringify(payload, null, 2), 'utf8')
+        );
         vscode.window.showInformationMessage(`Exported ${payload.queries.length} saved queries.`);
       } catch (error) {
         await showCommandError(error, {
@@ -190,7 +217,9 @@ export function registerSavedQueriesCommands(
         }
 
         const rawBuffer = await vscode.workspace.fs.readFile(file);
-        const result = await savedQueriesStore.importSavedQueries(Buffer.from(rawBuffer).toString('utf8'));
+        const result = await savedQueriesStore.importSavedQueries(
+          Buffer.from(rawBuffer).toString('utf8')
+        );
 
         refreshExplorer();
         vscode.window.showInformationMessage(
@@ -261,7 +290,6 @@ export async function runSavedQuery(
   }
 }
 
-
 async function resolveSavedQuery(
   arg: unknown,
   savedQueriesStore: SavedQueriesStore
@@ -301,7 +329,10 @@ async function resolveSavedQuery(
   return selected?.query;
 }
 
-async function editSavedQuery(query: SavedQuery, savedQueriesStore: SavedQueriesStore): Promise<void> {
+async function editSavedQuery(
+  query: SavedQuery,
+  savedQueriesStore: SavedQueriesStore
+): Promise<void> {
   const name = await vscode.window.showInputBox({
     title: 'Edit Saved Query',
     prompt: 'Query name',

@@ -14,7 +14,10 @@ function isObjectRecord(value: unknown): value is JsonObject {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-export function validateObjectArray(value: unknown, label: string): JsonValidationResult<JsonObjectArray> {
+export function validateObjectArray(
+  value: unknown,
+  label: string
+): JsonValidationResult<JsonObjectArray> {
   if (!Array.isArray(value)) {
     return {
       ok: false,
@@ -36,7 +39,10 @@ export function validateObjectArray(value: unknown, label: string): JsonValidati
   };
 }
 
-export function parseObjectArrayJson(input: string, label: string): JsonValidationResult<JsonObjectArray> {
+export function parseObjectArrayJson(
+  input: string,
+  label: string
+): JsonValidationResult<JsonObjectArray> {
   let parsed: unknown;
 
   try {
@@ -53,7 +59,8 @@ export function parseObjectArrayJson(input: string, label: string): JsonValidati
 
 export function parseFindJson(input: string): JsonValidationResult<JsonObjectArray> {
   const parsed = parseObjectArrayJson(input, 'Find JSON');
-  if (parsed.ok && !hasFindCriteria(parsed.value)) return { ok: false, error: `Find criteria are empty. ${EMPTY_FIND_ADVICE}` };
+  if (parsed.ok && !hasFindCriteria(parsed.value))
+    return { ok: false, error: `Find criteria are empty. ${EMPTY_FIND_ADVICE}` };
   return parsed;
 }
 
@@ -70,7 +77,10 @@ export function assertObjectArray(value: unknown, label: string): JsonObjectArra
   return validated.value;
 }
 
-export function parseOptionalPositiveInteger(value: string | undefined, label: string): number | undefined {
+export function parseOptionalPositiveInteger(
+  value: string | undefined,
+  label: string
+): number | undefined {
   if (!value || value.trim().length === 0) {
     return undefined;
   }
@@ -96,16 +106,20 @@ export function validateServerUrl(
     };
   }
 
-  const fullAddressError = label === 'Server URL'
-    ? 'Server URL must be a full address such as https://fm.example.com.'
-    : `${label} is invalid.`;
+  const fullAddressError =
+    label === 'Server URL'
+      ? 'Server URL must be a full address such as https://fm.example.com.'
+      : `${label} is invalid.`;
   const address = options.defaultHttps ? addDefaultHttpsScheme(trimmed) : trimmed;
   try {
     const parsed = new URL(address);
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
       return {
         ok: false,
-        error: label === 'Server URL' ? fullAddressError : `${label} must start with http:// or https://.`
+        error:
+          label === 'Server URL'
+            ? fullAddressError
+            : `${label} must start with http:// or https://.`
       };
     }
 
@@ -138,7 +152,8 @@ export function validateServerUrl(
 /** Add HTTPS to a bare server address, including a host and port. */
 export function addDefaultHttpsScheme(value: string): string {
   const trimmed = value.trim();
-  const hasScheme = /^https?:/i.test(trimmed) ||
+  const hasScheme =
+    /^https?:/i.test(trimmed) ||
     (/^[a-z][a-z\d+.-]*:/i.test(trimmed) && !/^[^:/]+:\d+(?:[/?#]|$)/.test(trimmed));
   return trimmed && !hasScheme && !trimmed.includes('://') && !/^[/?#\\]/.test(trimmed)
     ? `https://${trimmed}`
@@ -186,7 +201,8 @@ export function validateAccountName(value: string): JsonValidationResult<string>
   if (trimmed.includes(':')) {
     return {
       ok: false,
-      error: 'Username must not contain a colon. A colon separates the username from the password when the extension signs in.'
+      error:
+        'Username must not contain a colon. A colon separates the username from the password when the extension signs in.'
     };
   }
 
@@ -227,7 +243,8 @@ export function validateProfileId(value: string): JsonValidationResult<string> {
   if (!/^[A-Za-z0-9._-]{1,120}$/.test(trimmed)) {
     return {
       ok: false,
-      error: 'Profile ID must be 1-120 chars and use only letters, numbers, dots, underscores, or dashes.'
+      error:
+        'Profile ID must be 1-120 chars and use only letters, numbers, dots, underscores, or dashes.'
     };
   }
 

@@ -33,7 +33,9 @@ describe('layout (and script and field) names are used exactly, ` Sales` is not 
     nock.disableNetConnect();
   });
   afterEach(async () => {
-    await Promise.all(servers.splice(0).map((server) => new Promise((resolve) => server.close(resolve))));
+    await Promise.all(
+      servers.splice(0).map((server) => new Promise((resolve) => server.close(resolve)))
+    );
   });
 
   async function serve() {
@@ -43,7 +45,12 @@ describe('layout (and script and field) names are used exactly, ` Sales` is not 
       request.on('end', () => {
         paths.push(`${request.method} ${request.url}`);
         response.setHeader('Content-Type', 'application/json');
-        response.end(JSON.stringify({ response: { data: [], scriptError: '0', modId: '1', recordId: '7' }, messages: [{ code: '0', message: 'OK' }] }));
+        response.end(
+          JSON.stringify({
+            response: { data: [], scriptError: '0', modId: '1', recordId: '7' },
+            messages: [{ code: '0', message: 'OK' }]
+          })
+        );
       });
     });
     servers.push(server);
@@ -51,25 +58,49 @@ describe('layout (and script and field) names are used exactly, ` Sales` is not 
     const secrets = new SecretStore(new InMemorySecretStorage() as never);
     await secrets.setPassword('p1', 'pw');
     await secrets.setSessionToken('p1', 'tok');
-    const profile: ConnectionProfile = { id: 'p1', name: 'T', authMode: 'direct', serverUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, database: 'Db', username: 'u' };
+    const profile: ConnectionProfile = {
+      id: 'p1',
+      name: 'T',
+      authMode: 'direct',
+      serverUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+      database: 'Db',
+      username: 'u'
+    };
     return { fm: new FMClient(secrets, logger, 3000), profile, paths };
   }
   const forLayout = (paths: string[]) => paths.filter((line) => /\/layouts\//.test(line));
-  const wrongLayout = (paths: string[]) => paths.filter((line) => /\/layouts\/Sales[/?]/.test(line));
+  const wrongLayout = (paths: string[]) =>
+    paths.filter((line) => /\/layouts\/Sales[/?]/.test(line));
 
   it('a container upload to ` Sales` goes to ` Sales`, in the exact field ` Photo`, never to `Sales`', async () => {
     const { fm, profile, paths } = await serve();
-    await fm.uploadContainer(profile, ' Sales', '7', ' Photo', { fileName: 'a.png', content: Buffer.from('x'), contentType: 'image/png' });
+    await fm.uploadContainer(profile, ' Sales', '7', ' Photo', {
+      fileName: 'a.png',
+      content: Buffer.from('x'),
+      contentType: 'image/png'
+    });
     const sent = forLayout(paths);
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatch(/^POST \/fmi\/data\/vLatest\/databases\/Db\/layouts\/%20Sales\/records\/7\/containers\/%20Photo\/1$/);
+    expect(sent[0]).toMatch(
+      /^POST \/fmi\/data\/vLatest\/databases\/Db\/layouts\/%20Sales\/records\/7\/containers\/%20Photo\/1$/
+    );
     expect(wrongLayout(paths)).toEqual([]);
   });
 
   it('a blank layout or field is still refused', async () => {
     const { fm, profile, paths } = await serve();
-    await expect(fm.uploadContainer(profile, '   ', '7', 'Photo', { fileName: 'a.png', content: Buffer.from('x') })).rejects.toThrow(/Layout is required/);
-    await expect(fm.uploadContainer(profile, 'Sales', '7', '  ', { fileName: 'a.png', content: Buffer.from('x') })).rejects.toThrow(/field name is required/);
+    await expect(
+      fm.uploadContainer(profile, '   ', '7', 'Photo', {
+        fileName: 'a.png',
+        content: Buffer.from('x')
+      })
+    ).rejects.toThrow(/Layout is required/);
+    await expect(
+      fm.uploadContainer(profile, 'Sales', '7', '  ', {
+        fileName: 'a.png',
+        content: Buffer.from('x')
+      })
+    ).rejects.toThrow(/field name is required/);
     expect(forLayout(paths)).toEqual([]);
   });
 
@@ -99,7 +130,16 @@ describe('layout (and script and field) names are used exactly, ` Sales` is not 
     it('Script Runner: the panel does not trim the layout, the script name or the parameter', async () => {
       let onMessage: ((message: unknown) => void) | undefined;
       vi.mocked(vscode.window.createWebviewPanel).mockReturnValue({
-        webview: { html: '', cspSource: 'x', asWebviewUri: (u: unknown) => u, postMessage: vi.fn(async () => true), onDidReceiveMessage: (cb: (m: unknown) => void) => ((onMessage = cb), { dispose: vi.fn() }) },
+        webview: {
+          html: '',
+          cspSource: 'x',
+          asWebviewUri: (u: unknown) => u,
+          postMessage: vi.fn(async () => true),
+          onDidReceiveMessage: (cb: (m: unknown) => void) => (
+            (onMessage = cb),
+            { dispose: vi.fn() }
+          )
+        },
         onDidDispose: vi.fn(() => ({ dispose: vi.fn() })),
         reveal: vi.fn(),
         dispose: vi.fn()
@@ -109,11 +149,22 @@ describe('layout (and script and field) names are used exactly, ` Sales` is not 
       const { fm, profile, paths } = await serve();
       ScriptRunnerPanel.createOrShow(
         { extensionUri: { fsPath: '/ext' }, workspaceState: new InMemoryMemento() } as never,
-        { listProfiles: async () => [profile], getProfile: async () => profile, getActiveProfileId: () => 'p1' } as never,
-        { listLayouts: async () => [' Sales', 'Sales'], listScripts: async () => [], runScript: (p: ConnectionProfile, r: never) => fm.runScript(p, r) } as never,
+        {
+          listProfiles: async () => [profile],
+          getProfile: async () => profile,
+          getActiveProfileId: () => 'p1'
+        } as never,
+        {
+          listLayouts: async () => [' Sales', 'Sales'],
+          listScripts: async () => [],
+          runScript: (p: ConnectionProfile, r: never) => fm.runScript(p, r)
+        } as never,
         logger
       );
-      onMessage?.({ type: 'runScript', payload: { profileId: 'p1', layout: ' Sales', scriptName: ' Echo', scriptParam: ' x ' } });
+      onMessage?.({
+        type: 'runScript',
+        payload: { profileId: 'p1', layout: ' Sales', scriptName: ' Echo', scriptParam: ' x ' }
+      });
       await new Promise((resolve) => setTimeout(resolve, 100));
       const sent = forLayout(paths);
       expect(sent.length).toBeGreaterThanOrEqual(1);
@@ -127,10 +178,16 @@ describe('layout (and script and field) names are used exactly, ` Sales` is not 
       const { fm, profile, paths } = await serve();
       h.client.listScripts.mockResolvedValue([' Echo']);
       h.client.listLayouts.mockResolvedValue(['Sales', ' Sales']);
-      h.client.runScript.mockImplementation(async (_p: unknown, r: never) => fm.runScript(profile, r));
+      h.client.runScript.mockImplementation(async (_p: unknown, r: never) =>
+        fm.runScript(profile, r)
+      );
       h.confirm.mockResolvedValue(true);
       h.state.now += 120_000;
-      await h.service.invoke('fm_run_script', { layout: ' Sales', script: ' Echo', parameter: 'p' });
+      await h.service.invoke('fm_run_script', {
+        layout: ' Sales',
+        script: ' Echo',
+        parameter: 'p'
+      });
       const sent = forLayout(paths);
       expect(sent.length).toBeGreaterThanOrEqual(1);
       expect(sent.every((line) => /\/layouts\/%20Sales\//.test(line))).toBe(true);
@@ -154,35 +211,69 @@ describe('layout (and script and field) names are used exactly, ` Sales` is not 
 
   it('a saved query on ` Sales` runs against ` Sales`', async () => {
     const { fm, profile, paths } = await serve();
-    const query = { id: 'q', name: 'q', profileId: 'p1', database: 'Db', layout: ' Sales', findJson: [{ A: '1' }], createdAt: 'x', updatedAt: 'x' } as SavedQuery;
+    const query = {
+      id: 'q',
+      name: 'q',
+      profileId: 'p1',
+      database: 'Db',
+      layout: ' Sales',
+      findJson: [{ A: '1' }],
+      createdAt: 'x',
+      updatedAt: 'x'
+    } as SavedQuery;
     await executeSavedQueryAgainstClient(query, profile, fm);
-    expect(forLayout(paths)).toEqual(['POST /fmi/data/vLatest/databases/Db/layouts/%20Sales/_find']);
+    expect(forLayout(paths)).toEqual([
+      'POST /fmi/data/vLatest/databases/Db/layouts/%20Sales/_find'
+    ]);
   });
 
   describe('type generation keeps ` Sales` and `Sales` apart', () => {
     const fields = [{ name: 'Name', type: 'text' }];
     const make = async () => {
       const root = await mkdtemp(join(tmpdir(), 'fm-exact-'));
-      const getLayoutSchema = vi.fn().mockResolvedValue({ supported: true, fromCache: false, metadata: { fieldMetaData: fields }, fields });
-      const service = new TypeGenService({ isOfflineModeEnabled: () => false, getLayoutSchema } as never, { listLayouts: vi.fn().mockResolvedValue(['Sales', ' Sales']) } as never, logger, {
-        getOutputDir: () => 'types',
-        getWorkspaceRoot: () => root,
-        isWorkspaceTrusted: () => true
+      const getLayoutSchema = vi.fn().mockResolvedValue({
+        supported: true,
+        fromCache: false,
+        metadata: { fieldMetaData: fields },
+        fields
       });
+      const service = new TypeGenService(
+        { isOfflineModeEnabled: () => false, getLayoutSchema } as never,
+        { listLayouts: vi.fn().mockResolvedValue(['Sales', ' Sales']) } as never,
+        logger,
+        {
+          getOutputDir: () => 'types',
+          getWorkspaceRoot: () => root,
+          isWorkspaceTrusted: () => true
+        }
+      );
       return { root, service, getLayoutSchema };
     };
-    const profile: ConnectionProfile = { id: 'p1', name: 'T', authMode: 'direct', serverUrl: 'https://fm.local', database: 'Db', username: 'u' };
+    const profile: ConnectionProfile = {
+      id: 'p1',
+      name: 'T',
+      authMode: 'direct',
+      serverUrl: 'https://fm.local',
+      database: 'Db',
+      username: 'u'
+    };
 
     it('the client generator lists both, asks for each by its exact name, and gives them different identifiers', async () => {
       const { root, service, getLayoutSchema } = await make();
       const out = join(root, 'client');
-      const result = await service.generateTypeScriptClient(profile, ['Sales', ' Sales', ' Sales'], out);
+      const result = await service.generateTypeScriptClient(
+        profile,
+        ['Sales', ' Sales', ' Sales'],
+        out
+      );
       expect(result.layouts).toEqual(['Sales', ' Sales']); // an identical name once, nothing trimmed
       expect(getLayoutSchema.mock.calls.map((call) => call[1])).toEqual(['Sales', ' Sales']);
       const client = await readFile(result.clientPath, 'utf8');
       expect(client).toContain(JSON.stringify(' Sales')); // the exact name is in the generated code, not a trimmed one
       const types = await readFile(result.typesPath, 'utf8');
-      const interfaces = [...types.matchAll(/export interface (\w+FieldData)\b/g)].map((match) => match[1]).filter((name) => /Sales/i.test(name ?? ''));
+      const interfaces = [...types.matchAll(/export interface (\w+FieldData)\b/g)]
+        .map((match) => match[1])
+        .filter((name) => /Sales/i.test(name ?? ''));
       expect(interfaces).toHaveLength(2);
       expect(new Set(interfaces).size).toBe(2);
     });
@@ -201,7 +292,9 @@ describe('layout (and script and field) names are used exactly, ` Sales` is not 
       const { service } = await make();
       await service.generateSnippetsForLayout(profile, 'Sales');
       const second = await service.generateSnippetsForLayout(profile, ' Sales');
-      const keys = Object.keys(JSON.parse(second.content.replace(/^\/\/[^\n]*\n/, '')) as Record<string, unknown>);
+      const keys = Object.keys(
+        JSON.parse(second.content.replace(/^\/\/[^\n]*\n/, '')) as Record<string, unknown>
+      );
       expect(keys).toHaveLength(4);
       expect(keys).toContain('Sales Find Records');
       expect(keys.filter((key) => /^Sales-[0-9a-f]{8} /.test(key))).toHaveLength(2);

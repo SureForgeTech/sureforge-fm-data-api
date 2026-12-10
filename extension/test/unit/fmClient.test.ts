@@ -27,22 +27,25 @@ function createProfile(): ConnectionProfile {
 }
 
 describe('FMClient (unit)', () => {
-  it.each(['direct', 'proxy'] as const)('skips %s logout and its history entry when there is no stored token', async (authMode) => {
-    const profile = { ...createProfile(), authMode };
-    const secrets = new SecretStore(new InMemorySecretStorage() as never);
-    await secrets.setPassword(profile.id, 'test-password');
-    const http = new FakeAxios();
-    const proxy = { deleteSession: vi.fn() };
-    const history = { record: vi.fn() };
-    const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
-    const client = new FMClient(secrets, logger, 3000, http as never, proxy as never, history);
+  it.each(['direct', 'proxy'] as const)(
+    'skips %s logout and its history entry when there is no stored token',
+    async (authMode) => {
+      const profile = { ...createProfile(), authMode };
+      const secrets = new SecretStore(new InMemorySecretStorage() as never);
+      await secrets.setPassword(profile.id, 'test-password');
+      const http = new FakeAxios();
+      const proxy = { deleteSession: vi.fn() };
+      const history = { record: vi.fn() };
+      const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+      const client = new FMClient(secrets, logger, 3000, http as never, proxy as never, history);
 
-    await client.deleteSession(profile);
+      await client.deleteSession(profile);
 
-    expect(http.request).not.toHaveBeenCalled();
-    expect(proxy.deleteSession).not.toHaveBeenCalled();
-    expect(history.record).not.toHaveBeenCalled();
-  });
+      expect(http.request).not.toHaveBeenCalled();
+      expect(proxy.deleteSession).not.toHaveBeenCalled();
+      expect(history.record).not.toHaveBeenCalled();
+    }
+  );
 
   it('uses the same stored token for the logout path and authorization without signing in', async () => {
     const profile = createProfile();
@@ -50,7 +53,9 @@ describe('FMClient (unit)', () => {
     await secrets.setPassword(profile.id, 'test-password');
     const readToken = vi.spyOn(secrets, 'getSessionToken').mockResolvedValueOnce('old-token');
     const http = new FakeAxios();
-    http.request.mockResolvedValue(createAxiosResponse({ data: { response: {}, messages: [{ code: '0' }] } }));
+    http.request.mockResolvedValue(
+      createAxiosResponse({ data: { response: {}, messages: [{ code: '0' }] } })
+    );
     const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
     const client = new FMClient(secrets, logger, 3000, http as never);
 
@@ -58,9 +63,13 @@ describe('FMClient (unit)', () => {
 
     expect(readToken).toHaveBeenCalledTimes(1);
     expect(http.request).toHaveBeenCalledTimes(1);
-    expect(http.request).toHaveBeenCalledWith(expect.objectContaining({
-      method: 'DELETE', url: expect.stringMatching(/\/sessions\/old-token$/), headers: expect.objectContaining({ Authorization: 'Bearer old-token' })
-    }));
+    expect(http.request).toHaveBeenCalledWith(
+      expect.objectContaining({
+        method: 'DELETE',
+        url: expect.stringMatching(/\/sessions\/old-token$/),
+        headers: expect.objectContaining({ Authorization: 'Bearer old-token' })
+      })
+    );
   });
 
   it('retires the previous token after Connect saves its replacement, even if logout fails', async () => {
@@ -76,17 +85,27 @@ describe('FMClient (unit)', () => {
         savedBeforeLogout = await secrets.getSessionToken(profile.id);
         throw new Error('Failed to delete old-token');
       }
-      return createAxiosResponse({ data: { response: { token: 'replacement-token' }, messages: [{ code: '0' }] } });
+      return createAxiosResponse({
+        data: { response: { token: 'replacement-token' }, messages: [{ code: '0' }] }
+      });
     });
     const client = new FMClient(secrets, logger, 3000, http as never);
 
-    await expect(client.createSession(profile, { userInitiated: true })).resolves.toBe('replacement-token');
+    await expect(client.createSession(profile, { userInitiated: true })).resolves.toBe(
+      'replacement-token'
+    );
     expect(http.request).toHaveBeenCalledTimes(2);
-    expect(http.request).toHaveBeenLastCalledWith(expect.objectContaining({
-      method: 'DELETE', url: expect.stringMatching(/\/sessions\/old-token$/), headers: { Authorization: 'Bearer old-token' }
-    }));
+    expect(http.request).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        method: 'DELETE',
+        url: expect.stringMatching(/\/sessions\/old-token$/),
+        headers: { Authorization: 'Bearer old-token' }
+      })
+    );
     expect(savedBeforeLogout).toBe('replacement-token');
-    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('Could not close the previous FileMaker session'));
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('Could not close the previous FileMaker session')
+    );
     expect(JSON.stringify(logger.warn.mock.calls)).not.toContain('old-token');
 
     await client.createSession(profile, { userInitiated: true });
@@ -100,17 +119,28 @@ describe('FMClient (unit)', () => {
     await secrets.setSessionToken(profile.id, 'original');
     const store = secrets.setSessionToken.bind(secrets);
     let release!: () => void;
-    const pendingWrite = new Promise<void>((resolve) => { release = resolve; });
+    const pendingWrite = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     vi.spyOn(secrets, 'setSessionToken').mockImplementationOnce(async (...args) => {
       await pendingWrite;
       await store(...args);
     });
     const http = new FakeAxios();
-    http.request.mockImplementation(async () => createAxiosResponse({ data: { response: {}, messages: [{ code: '0' }] } }));
+    http.request.mockImplementation(async () =>
+      createAxiosResponse({ data: { response: {}, messages: [{ code: '0' }] } })
+    );
     for (const token of ['first', 'second']) {
-      http.request.mockResolvedValueOnce(createAxiosResponse({ data: { response: { token }, messages: [{ code: '0' }] } }));
+      http.request.mockResolvedValueOnce(
+        createAxiosResponse({ data: { response: { token }, messages: [{ code: '0' }] } })
+      );
     }
-    const client = new FMClient(secrets, { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }, 3000, http as never);
+    const client = new FMClient(
+      secrets,
+      { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      3000,
+      http as never
+    );
 
     const first = client.createSession(profile);
     await vi.waitFor(() => expect(secrets.setSessionToken).toHaveBeenCalledTimes(1));
@@ -119,8 +149,11 @@ describe('FMClient (unit)', () => {
     release();
     await expect(Promise.all([first, second])).resolves.toEqual(['first', 'second']);
     await expect(secrets.getSessionToken(profile.id)).resolves.toBe('second');
-    expect(http.request.mock.calls.filter(([request]) => request.method === 'DELETE').map(([request]) => request.url.split('/').at(-1)))
-      .toEqual(['original', 'first']);
+    expect(
+      http.request.mock.calls
+        .filter(([request]) => request.method === 'DELETE')
+        .map(([request]) => request.url.split('/').at(-1))
+    ).toEqual(['original', 'first']);
   });
 
   it('explains how to re-enable password storage when it is switched off', async () => {
@@ -128,43 +161,79 @@ describe('FMClient (unit)', () => {
     const storage = new InMemorySecretStorage();
     const secrets = new SecretStore(storage as never, { fallbackMode: 'disabled' });
     const http = new FakeAxios();
-    const client = new FMClient(secrets, { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }, 3000, http as never);
+    const client = new FMClient(
+      secrets,
+      { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      3000,
+      http as never
+    );
     await secrets.setPassword(profile.id, 'test-password');
 
-    await expect(client.createSession(profile)).rejects.toThrow(/switched off by filemaker\.secrets\.fallback.*vscode-only.*workspace-state.*enter the password again/);
+    await expect(client.createSession(profile)).rejects.toThrow(
+      /switched off by filemaker\.secrets\.fallback.*vscode-only.*workspace-state.*enter the password again/
+    );
     expect(http.request).not.toHaveBeenCalled();
   });
 
-  it.each(['get', 'list', 'find'])('reports malformed %s response records as a FileMaker response error', async (operation) => {
-    const profile = createProfile();
-    const secrets = new SecretStore(new InMemorySecretStorage() as never);
-    await secrets.setSessionToken(profile.id, 'test-token');
-    const http = new FakeAxios();
-    const client = new FMClient(secrets, { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }, 3000, http as never);
-    http.request.mockResolvedValue(createAxiosResponse({ data: { response: { data: [{ recordId: '1' }] }, messages: [{ code: '0' }] } }));
+  it.each(['get', 'list', 'find'])(
+    'reports malformed %s response records as a FileMaker response error',
+    async (operation) => {
+      const profile = createProfile();
+      const secrets = new SecretStore(new InMemorySecretStorage() as never);
+      await secrets.setSessionToken(profile.id, 'test-token');
+      const http = new FakeAxios();
+      const client = new FMClient(
+        secrets,
+        { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+        3000,
+        http as never
+      );
+      http.request.mockResolvedValue(
+        createAxiosResponse({
+          data: { response: { data: [{ recordId: '1' }] }, messages: [{ code: '0' }] }
+        })
+      );
 
-    const result = operation === 'get' ? client.getRecord(profile, 'Contacts', '1')
-      : operation === 'list' ? client.listRecords(profile, 'Contacts')
-        : client.findRecords(profile, 'Contacts', { query: [{ Name: 'A' }] });
-    await expect(result).rejects.toMatchObject({ code: 'NOT_DATA_API_RESPONSE', message: expect.stringContaining('record ID and fields') });
-  });
-
-  it.each(['.', '..', '1/2', '1?2', '1#2'])('refuses record ID %s before signing in or sending any operation', async (recordId) => {
-    const profile = createProfile();
-    const http = new FakeAxios();
-    const secrets = new SecretStore(new InMemorySecretStorage() as never);
-    const client = new FMClient(secrets, { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }, 3000, http as never);
-    for (const operation of [
-      client.getRecord(profile, 'Contacts', recordId),
-      client.editRecord(profile, 'Contacts', recordId, { Name: 'A' }),
-      client.deleteRecord(profile, 'Contacts', recordId),
-      client.uploadContainer(profile, 'Contacts', recordId, ' Photo ', { fileName: 'photo.png', content: Buffer.from('x') }),
-      client.runScript(profile, { layout: 'Contacts', scriptName: ' Echo ', recordId })
-    ]) {
-      await expect(operation).rejects.toThrow('Copy the record ID from FileMaker');
+      const result =
+        operation === 'get'
+          ? client.getRecord(profile, 'Contacts', '1')
+          : operation === 'list'
+            ? client.listRecords(profile, 'Contacts')
+            : client.findRecords(profile, 'Contacts', { query: [{ Name: 'A' }] });
+      await expect(result).rejects.toMatchObject({
+        code: 'NOT_DATA_API_RESPONSE',
+        message: expect.stringContaining('record ID and fields')
+      });
     }
-    expect(http.request).not.toHaveBeenCalled();
-  });
+  );
+
+  it.each(['.', '..', '1/2', '1?2', '1#2'])(
+    'refuses record ID %s before signing in or sending any operation',
+    async (recordId) => {
+      const profile = createProfile();
+      const http = new FakeAxios();
+      const secrets = new SecretStore(new InMemorySecretStorage() as never);
+      const client = new FMClient(
+        secrets,
+        { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+        3000,
+        http as never
+      );
+      for (const operation of [
+        client.getRecord(profile, 'Contacts', recordId),
+        client.editRecord(profile, 'Contacts', recordId, { Name: 'A' }),
+        client.deleteRecord(profile, 'Contacts', recordId),
+        client.uploadContainer(profile, 'Contacts', recordId, ' Photo ', {
+          fileName: 'photo.png',
+          content: Buffer.from('x')
+        }),
+        client.runScript(profile, { layout: 'Contacts', scriptName: ' Echo ', recordId })
+      ]) {
+        await expect(operation).rejects.toThrow('Copy the record ID from FileMaker');
+      }
+      expect(http.request).not.toHaveBeenCalled();
+    }
+  );
 
   it('does not save a late session from the old address after retargeting', async () => {
     const profile = createProfile();
@@ -173,26 +242,47 @@ describe('FMClient (unit)', () => {
     await secrets.setPassword(profile.id, 'old-password');
     const http = new FakeAxios();
     let answer!: (value: ReturnType<typeof createAxiosResponse>) => void;
-    http.request.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
-    const client = new FMClient(secrets, { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }, 3000, http as never);
+    http.request.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        })
+    );
+    const client = new FMClient(
+      secrets,
+      { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      3000,
+      http as never
+    );
     const signingIn = client.createSession(profile);
     await vi.waitFor(() => expect(http.request).toHaveBeenCalledTimes(1));
 
     await secrets.clearProfileSecretsForRetarget(profile.id, credentialBinding(newProfile));
     await secrets.setPassword(profile.id, 'new-password');
-    answer(createAxiosResponse({ data: { response: { token: 'old-token' }, messages: [{ code: '0', message: 'OK' }] } }));
+    answer(
+      createAxiosResponse({
+        data: { response: { token: 'old-token' }, messages: [{ code: '0', message: 'OK' }] }
+      })
+    );
     await expect(signingIn).rejects.toThrow(/profile changed/);
     await expect(secrets.getSessionToken(profile.id)).resolves.toBeUndefined();
   });
 
   it('does not read a late token or password written by another window', async () => {
     const oldProfile = createProfile();
-    const newProfile = { ...oldProfile, serverUrl: 'https://other.example.com', credentialScope: '11111111-1111-4111-8111-111111111111' };
+    const newProfile = {
+      ...oldProfile,
+      serverUrl: 'https://other.example.com',
+      credentialScope: '11111111-1111-4111-8111-111111111111'
+    };
     const storage = new InMemorySecretStorage();
     const oldWindow = new SecretStore(storage as never);
     const newWindow = new SecretStore(storage as never);
     await oldWindow.setPassword(oldProfile.id, 'old-password');
-    await newWindow.clearProfileSecretsForRetarget(profileSecretId(oldProfile), credentialBinding(newProfile));
+    await newWindow.clearProfileSecretsForRetarget(
+      profileSecretId(oldProfile),
+      credentialBinding(newProfile)
+    );
     await newWindow.setPassword(profileSecretId(newProfile), 'new-password');
     // The other window still has a stale profile and writes after the clear.
     await oldWindow.setPassword(profileSecretId(oldProfile), 'late-old-password');
@@ -201,69 +291,173 @@ describe('FMClient (unit)', () => {
     await expect(newWindow.getPassword(profileSecretId(newProfile))).resolves.toBe('new-password');
     await expect(newWindow.getSessionToken(profileSecretId(newProfile))).resolves.toBeUndefined();
     const http = new FakeAxios();
-    http.request.mockResolvedValue(createAxiosResponse({ data: { response: { token: 'new-token' }, messages: [{ code: '0', message: 'OK' }] } }));
-    const client = new FMClient(newWindow, { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }, 3000, http as never);
+    http.request.mockResolvedValue(
+      createAxiosResponse({
+        data: { response: { token: 'new-token' }, messages: [{ code: '0', message: 'OK' }] }
+      })
+    );
+    const client = new FMClient(
+      newWindow,
+      { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      3000,
+      http as never
+    );
     await expect(client.createSession(newProfile)).resolves.toBe('new-token');
-    expect(http.request.mock.calls[0]?.[0]).toMatchObject({ url: expect.stringContaining('other.example.com') });
+    expect(http.request.mock.calls[0]?.[0]).toMatchObject({
+      url: expect.stringContaining('other.example.com')
+    });
     await expect(newWindow.getSessionToken(profileSecretId(newProfile))).resolves.toBe('new-token');
   });
   it.each([
-    { recordId: ' ', fileName: 'photo.png', content: Buffer.from('x'), message: 'Record ID is required' },
-    { recordId: '1', fileName: ' ', content: Buffer.from('x'), message: 'Upload file name is required' },
-    { recordId: '1', fileName: 'photo.png', content: Buffer.alloc(0), message: 'Upload file is empty' },
-    { recordId: '1', fileName: 'photo.png', content: Buffer.from('xx'), maxBytes: 1, message: 'exceeds the configured limit' }
-  ])('refuses an invalid container upload before signing in: $message', async ({ recordId, fileName, content, maxBytes, message }) => {
-    const http = new FakeAxios();
-    const secrets = new SecretStore(new InMemorySecretStorage() as never);
-    const client = new FMClient(secrets, { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }, 3000, http as never);
-    await expect(client.uploadContainer(createProfile(), ' Exact layout ', recordId, ' Photo ', { fileName, content }, { maxBytes }))
-      .rejects.toThrow(message);
-    expect(http.request).not.toHaveBeenCalled();
-  });
+    {
+      recordId: ' ',
+      fileName: 'photo.png',
+      content: Buffer.from('x'),
+      message: 'Record ID is required'
+    },
+    {
+      recordId: '1',
+      fileName: ' ',
+      content: Buffer.from('x'),
+      message: 'Upload file name is required'
+    },
+    {
+      recordId: '1',
+      fileName: 'photo.png',
+      content: Buffer.alloc(0),
+      message: 'Upload file is empty'
+    },
+    {
+      recordId: '1',
+      fileName: 'photo.png',
+      content: Buffer.from('xx'),
+      maxBytes: 1,
+      message: 'exceeds the configured limit'
+    }
+  ])(
+    'refuses an invalid container upload before signing in: $message',
+    async ({ recordId, fileName, content, maxBytes, message }) => {
+      const http = new FakeAxios();
+      const secrets = new SecretStore(new InMemorySecretStorage() as never);
+      const client = new FMClient(
+        secrets,
+        { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+        3000,
+        http as never
+      );
+      await expect(
+        client.uploadContainer(
+          createProfile(),
+          ' Exact layout ',
+          recordId,
+          ' Photo ',
+          { fileName, content },
+          { maxBytes }
+        )
+      ).rejects.toThrow(message);
+      expect(http.request).not.toHaveBeenCalled();
+    }
+  );
 
   describe('verified script parameter carriers', () => {
     const layout = ' Exact/Layout ü ';
     const textName = ' Table::First text / ü ';
-    const noRecordsMessage = 'The script did not run because this layout has no records. Add a record or use a layout that has records.';
-    const tooLongMessage = 'This parameter is too long to send. Shorten it or run the script from a layout with a text field';
+    const noRecordsMessage =
+      'The script did not run because this layout has no records. Add a record or use a layout that has records.';
+    const tooLongMessage =
+      'This parameter is too long to send. Shorten it or run the script from a layout with a text field';
     const reply = (response: Record<string, unknown>, code = '0', status = 200) => ({
-      ...createAxiosResponse({ data: { response, messages: [{ code, message: code === '0' ? 'OK' : 'No records match the request' }] } }), status
+      ...createAxiosResponse({
+        data: {
+          response,
+          messages: [{ code, message: code === '0' ? 'OK' : 'No records match the request' }]
+        }
+      }),
+      status
     });
-    async function harness(fields: unknown[] = [{ name: 'Number', result: 'number', type: 'text' }, { name: textName, result: 'text', type: 'normal' }, { name: 'Second text', result: 'text' }]) {
+    async function harness(
+      fields: unknown[] = [
+        { name: 'Number', result: 'number', type: 'text' },
+        { name: textName, result: 'text', type: 'normal' },
+        { name: 'Second text', result: 'text' }
+      ]
+    ) {
       const secrets = new SecretStore(new InMemorySecretStorage() as never);
       const profile = createProfile();
       await secrets.setSessionToken(profile.id, 'tok');
       const http = new FakeAxios();
-      http.request.mockResolvedValue(reply({ scriptError: '0', scriptResult: 'done', data: [{ recordId: '1', fieldData: { Private: 'hidden' } }], dataInfo: { foundCount: 1 } }));
+      http.request.mockResolvedValue(
+        reply({
+          scriptError: '0',
+          scriptResult: 'done',
+          data: [{ recordId: '1', fieldData: { Private: 'hidden' } }],
+          dataInfo: { foundCount: 1 }
+        })
+      );
       http.request.mockResolvedValueOnce(reply({ fieldMetaData: fields }));
-      const client = new FMClient(secrets, { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }, 3000, http as never);
+      const client = new FMClient(
+        secrets,
+        { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+        3000,
+        http as never
+      );
       return { client, profile, http };
     }
 
-    it.each([false, true])('uses the first text result field exactly, limit 1 and a body parameter (cached=%s)', async (cached) => {
-      const h = await harness();
-      if (cached) await h.client.getLayoutMetadata(h.profile, layout);
-      const signal = new AbortController().signal;
-      const scriptParam = 'é|& +'.repeat(600);
-      const result = await h.client.runScript(h.profile, { layout, scriptName: ' Echo/ü ', scriptParam }, { signal });
-      expect(h.http.request).toHaveBeenCalledTimes(2);
-      expect(h.http.request.mock.calls[0]?.[0]).toMatchObject({ method: 'GET', url: expect.stringContaining(`/layouts/${encodeURIComponent(layout)}`) });
-      expect(h.http.request.mock.calls[1]?.[0]).toMatchObject({
-        method: 'POST', url: expect.stringContaining(`/layouts/${encodeURIComponent(layout)}/_find`), signal,
-        data: { query: [{ [textName]: '*' }], limit: 1, script: ' Echo/ü ', 'script.param': scriptParam }
-      });
-      expect(h.http.request.mock.calls[1]?.[0].params).toBeUndefined();
-      expect(result.response).toEqual({ scriptError: '0', scriptResult: 'done' });
-    });
+    it.each([false, true])(
+      'uses the first text result field exactly, limit 1 and a body parameter (cached=%s)',
+      async (cached) => {
+        const h = await harness();
+        if (cached) await h.client.getLayoutMetadata(h.profile, layout);
+        const signal = new AbortController().signal;
+        const scriptParam = 'é|& +'.repeat(600);
+        const result = await h.client.runScript(
+          h.profile,
+          { layout, scriptName: ' Echo/ü ', scriptParam },
+          { signal }
+        );
+        expect(h.http.request).toHaveBeenCalledTimes(2);
+        expect(h.http.request.mock.calls[0]?.[0]).toMatchObject({
+          method: 'GET',
+          url: expect.stringContaining(`/layouts/${encodeURIComponent(layout)}`)
+        });
+        expect(h.http.request.mock.calls[1]?.[0]).toMatchObject({
+          method: 'POST',
+          url: expect.stringContaining(`/layouts/${encodeURIComponent(layout)}/_find`),
+          signal,
+          data: {
+            query: [{ [textName]: '*' }],
+            limit: 1,
+            script: ' Echo/ü ',
+            'script.param': scriptParam
+          }
+        });
+        expect(h.http.request.mock.calls[1]?.[0].params).toBeUndefined();
+        expect(result.response).toEqual({ scriptError: '0', scriptResult: 'done' });
+      }
+    );
 
-    it.each([200, 404, 500])('confirms an empty layout after a no-match find on HTTP %s without running another script', async (status) => {
-      const h = await harness();
-      h.http.request.mockResolvedValueOnce(reply({}, '401', status)).mockResolvedValueOnce(reply({}, '401', status));
-      await expect(h.client.runScript(h.profile, { layout, scriptName: 'Echo', scriptParam: 'x'.repeat(3000) }))
-        .rejects.toMatchObject({ code: '401', message: noRecordsMessage, isRetryable: false });
-      expect(h.http.request).toHaveBeenCalledTimes(3);
-      expect(h.http.request.mock.calls.at(-1)?.[0]).toMatchObject({ method: 'GET', params: { _limit: 1 } });
-    });
+    it.each([200, 404, 500])(
+      'confirms an empty layout after a no-match find on HTTP %s without running another script',
+      async (status) => {
+        const h = await harness();
+        h.http.request
+          .mockResolvedValueOnce(reply({}, '401', status))
+          .mockResolvedValueOnce(reply({}, '401', status));
+        await expect(
+          h.client.runScript(h.profile, {
+            layout,
+            scriptName: 'Echo',
+            scriptParam: 'x'.repeat(3000)
+          })
+        ).rejects.toMatchObject({ code: '401', message: noRecordsMessage, isRetryable: false });
+        expect(h.http.request).toHaveBeenCalledTimes(3);
+        expect(h.http.request.mock.calls.at(-1)?.[0]).toMatchObject({
+          method: 'GET',
+          params: { _limit: 1 }
+        });
+      }
+    );
 
     it('chooses a normal stored text field ahead of global, summary and calculated results, preserving its name', async () => {
       const h = await harness([
@@ -274,38 +468,82 @@ describe('FMClient (unit)', () => {
         { name: 'Global type', type: 'GLOBAL', result: 'TEXT' },
         { name: textName, type: 'NORMAL', result: 'TEXT', global: false }
       ]);
-      await h.client.runScript(h.profile, { layout, scriptName: ' Echo ', scriptParam: 'x'.repeat(3000) });
+      await h.client.runScript(h.profile, {
+        layout,
+        scriptName: ' Echo ',
+        scriptParam: 'x'.repeat(3000)
+      });
       expect(h.http.request.mock.calls[1]?.[0].data.query).toEqual([{ [textName]: '*' }]);
     });
 
-    it.each(['0', 0])('accepts a confirmed find with empty data (scriptError=%s) without a probe', async (scriptError) => {
-      const h = await harness([{ name: textName, result: 'text' }]);
-      h.http.request.mockResolvedValueOnce(reply({ data: [], scriptResult: 'ran', scriptError }));
-      await expect(h.client.runScript(h.profile, { layout, scriptName: 'Echo', scriptParam: 'x'.repeat(3000) }))
-        .resolves.toMatchObject({ response: { scriptResult: 'ran', scriptError } });
-      expect(h.http.request).toHaveBeenCalledTimes(2);
-      expect(h.http.request.mock.calls[1]?.[0]).toMatchObject({ method: 'POST', data: { query: [{ [textName]: '*' }] } });
-    });
+    it.each(['0', 0])(
+      'accepts a confirmed find with empty data (scriptError=%s) without a probe',
+      async (scriptError) => {
+        const h = await harness([{ name: textName, result: 'text' }]);
+        h.http.request.mockResolvedValueOnce(reply({ data: [], scriptResult: 'ran', scriptError }));
+        await expect(
+          h.client.runScript(h.profile, {
+            layout,
+            scriptName: 'Echo',
+            scriptParam: 'x'.repeat(3000)
+          })
+        ).resolves.toMatchObject({ response: { scriptResult: 'ran', scriptError } });
+        expect(h.http.request).toHaveBeenCalledTimes(2);
+        expect(h.http.request.mock.calls[1]?.[0]).toMatchObject({
+          method: 'POST',
+          data: { query: [{ [textName]: '*' }] }
+        });
+      }
+    );
 
-    it.each([[], [{ recordId: '1', fieldData: {} }]].map((data) => ({ data })))('does not confirm or probe a find without scriptError (data=$data)', async ({ data }) => {
-      const h = await harness();
-      h.http.request.mockResolvedValueOnce(reply({ data, scriptResult: 'unconfirmed' }));
-      await expect(h.client.runScript(h.profile, { layout, scriptName: 'Echo', scriptParam: 'x'.repeat(3000) }))
-        .rejects.toMatchObject({ code: 'SCRIPT_NOT_CONFIRMED', isRetryable: false });
-      expect(h.http.request).toHaveBeenCalledTimes(2);
-    });
+    it.each([[], [{ recordId: '1', fieldData: {} }]].map((data) => ({ data })))(
+      'does not confirm or probe a find without scriptError (data=$data)',
+      async ({ data }) => {
+        const h = await harness();
+        h.http.request.mockResolvedValueOnce(reply({ data, scriptResult: 'unconfirmed' }));
+        await expect(
+          h.client.runScript(h.profile, {
+            layout,
+            scriptName: 'Echo',
+            scriptParam: 'x'.repeat(3000)
+          })
+        ).rejects.toMatchObject({ code: 'SCRIPT_NOT_CONFIRMED', isRetryable: false });
+        expect(h.http.request).toHaveBeenCalledTimes(2);
+      }
+    );
 
     it('uses the endpoint at the limit, then a find over it with metadata fetched only once', async () => {
       const h = await harness([{ name: textName, result: 'text' }]);
-      h.http.request.mockReset().mockResolvedValue(reply({ scriptError: '0', scriptResult: 'done' }));
-      const prefix = `${h.profile.serverUrl}/fmi/data/vLatest/databases/TestDB/layouts/L/script/S?script.param=`.length;
-      await h.client.runScript(h.profile, { layout: 'L', scriptName: 'S', scriptParam: 'x'.repeat(MAX_SCRIPT_URL_LENGTH - prefix) });
-      h.http.request.mockResolvedValueOnce(reply({ fieldMetaData: [{ name: textName, result: 'text' }] }));
+      h.http.request
+        .mockReset()
+        .mockResolvedValue(reply({ scriptError: '0', scriptResult: 'done' }));
+      const prefix =
+        `${h.profile.serverUrl}/fmi/data/vLatest/databases/TestDB/layouts/L/script/S?script.param=`
+          .length;
+      await h.client.runScript(h.profile, {
+        layout: 'L',
+        scriptName: 'S',
+        scriptParam: 'x'.repeat(MAX_SCRIPT_URL_LENGTH - prefix)
+      });
+      h.http.request.mockResolvedValueOnce(
+        reply({ fieldMetaData: [{ name: textName, result: 'text' }] })
+      );
       for (const extra of [1, 2]) {
-        await h.client.runScript(h.profile, { layout: 'L', scriptName: 'S', scriptParam: 'x'.repeat(MAX_SCRIPT_URL_LENGTH - prefix + extra) });
+        await h.client.runScript(h.profile, {
+          layout: 'L',
+          scriptName: 'S',
+          scriptParam: 'x'.repeat(MAX_SCRIPT_URL_LENGTH - prefix + extra)
+        });
       }
-      expect(h.http.request.mock.calls.map(([config]) => config.method)).toEqual(['GET', 'GET', 'POST', 'POST']);
-      expect(h.http.request.mock.calls.filter(([config]) => config.url.endsWith('/records'))).toHaveLength(0);
+      expect(h.http.request.mock.calls.map(([config]) => config.method)).toEqual([
+        'GET',
+        'GET',
+        'POST',
+        'POST'
+      ]);
+      expect(
+        h.http.request.mock.calls.filter(([config]) => config.url.endsWith('/records'))
+      ).toHaveLength(0);
     });
 
     it.each([
@@ -314,66 +552,107 @@ describe('FMClient (unit)', () => {
       { name: 'Summary', type: 'SUMMARY', result: 'TEXT' },
       { name: 'Calculation', type: 'CALCULATION', result: 'TEXT' },
       { name: 'Global type', type: 'GLOBAL', result: 'TEXT' }
-    ])('uses the bounded read or clear length error when the only text field is $type / $global', async (field) => {
-      const h = await harness([field]);
-      await expect(h.client.runScript(h.profile, { layout, scriptName: 'Echo', scriptParam: 'x'.repeat(3000) }))
-        .rejects.toMatchObject({ code: 'SCRIPT_PARAMETER_TOO_LONG', message: tooLongMessage });
-      expect(h.http.request.mock.calls.map(([config]) => config.method)).toEqual(['GET', 'GET']);
-      expect(h.http.request.mock.calls.at(-1)?.[0].params).toEqual({ _limit: 1 });
-    });
+    ])(
+      'uses the bounded read or clear length error when the only text field is $type / $global',
+      async (field) => {
+        const h = await harness([field]);
+        await expect(
+          h.client.runScript(h.profile, {
+            layout,
+            scriptName: 'Echo',
+            scriptParam: 'x'.repeat(3000)
+          })
+        ).rejects.toMatchObject({ code: 'SCRIPT_PARAMETER_TOO_LONG', message: tooLongMessage });
+        expect(h.http.request.mock.calls.map(([config]) => config.method)).toEqual(['GET', 'GET']);
+        expect(h.http.request.mock.calls.at(-1)?.[0].params).toEqual({ _limit: 1 });
+      }
+    );
 
     it('does not call a layout empty when its first stored text field has no non-empty values', async () => {
       const h = await harness();
       h.http.request.mockResolvedValueOnce(reply({}, '401'));
-      h.http.request.mockResolvedValueOnce(reply({ data: [{ recordId: '1', fieldData: { [textName]: '' } }] }));
-      await expect(h.client.runScript(h.profile, { layout, scriptName: 'Echo', scriptParam: 'x'.repeat(3000) }))
-        .rejects.toMatchObject({ code: 'SCRIPT_PARAMETER_TOO_LONG', message: tooLongMessage });
-      expect(h.http.request.mock.calls.at(-1)?.[0]).toMatchObject({ method: 'GET', params: { _limit: 1 } });
+      h.http.request.mockResolvedValueOnce(
+        reply({ data: [{ recordId: '1', fieldData: { [textName]: '' } }] })
+      );
+      await expect(
+        h.client.runScript(h.profile, { layout, scriptName: 'Echo', scriptParam: 'x'.repeat(3000) })
+      ).rejects.toMatchObject({ code: 'SCRIPT_PARAMETER_TOO_LONG', message: tooLongMessage });
+      expect(h.http.request.mock.calls.at(-1)?.[0]).toMatchObject({
+        method: 'GET',
+        params: { _limit: 1 }
+      });
       expect(h.http.request.mock.calls.filter(([config]) => config.data?.script)).toHaveLength(1);
     });
 
-    it.each([200, 404, 500])('explains an empty no-text-field layout on HTTP %s instead of raw 401', async (status) => {
-      const h = await harness([]);
-      h.http.request.mockResolvedValueOnce(reply({}, '401', status));
-      await expect(h.client.runScript(h.profile, { layout, scriptName: 'Long name'.repeat(40), scriptParam: 'x'.repeat(1500) }))
-        .rejects.toMatchObject({ code: '401', message: noRecordsMessage });
-    });
+    it.each([200, 404, 500])(
+      'explains an empty no-text-field layout on HTTP %s instead of raw 401',
+      async (status) => {
+        const h = await harness([]);
+        h.http.request.mockResolvedValueOnce(reply({}, '401', status));
+        await expect(
+          h.client.runScript(h.profile, {
+            layout,
+            scriptName: 'Long name'.repeat(40),
+            scriptParam: 'x'.repeat(1500)
+          })
+        ).rejects.toMatchObject({ code: '401', message: noRecordsMessage });
+      }
+    );
 
     it('explains an empty no-text-field layout when a bounded read returns empty data', async () => {
       const h = await harness([]);
       h.http.request.mockResolvedValueOnce(reply({ data: [] }));
-      await expect(h.client.runScript(h.profile, { layout, scriptName: 'Echo', scriptParam: 'x'.repeat(3000) }))
-        .rejects.toMatchObject({ code: '401', message: noRecordsMessage });
+      await expect(
+        h.client.runScript(h.profile, { layout, scriptName: 'Echo', scriptParam: 'x'.repeat(3000) })
+      ).rejects.toMatchObject({ code: '401', message: noRecordsMessage });
       expect(h.http.request).toHaveBeenCalledTimes(2);
-      expect(h.http.request.mock.calls[1]?.[0]).toMatchObject({ method: 'GET', params: { _limit: 1 } });
+      expect(h.http.request.mock.calls[1]?.[0]).toMatchObject({
+        method: 'GET',
+        params: { _limit: 1 }
+      });
     });
 
     it('an unsupported endpoint followed by an empty layout reports not run, not unsupported', async () => {
       const h = await harness();
-      h.http.request.mockReset().mockRejectedValueOnce({ isAxiosError: true, response: { status: 405 } }).mockResolvedValueOnce(reply({}, '401', 500));
-      await expect(h.client.runScript(h.profile, { layout, scriptName: 'Echo' }))
-        .rejects.toMatchObject({ code: '401', message: noRecordsMessage });
+      h.http.request
+        .mockReset()
+        .mockRejectedValueOnce({ isAxiosError: true, response: { status: 405 } })
+        .mockResolvedValueOnce(reply({}, '401', 500));
+      await expect(
+        h.client.runScript(h.profile, { layout, scriptName: 'Echo' })
+      ).rejects.toMatchObject({ code: '401', message: noRecordsMessage });
     });
 
     it('preserves other find errors without attempting the script again', async () => {
       const h = await harness();
       h.http.request.mockResolvedValueOnce(reply({}, '102', 500));
-      await expect(h.client.runScript(h.profile, { layout, scriptName: 'Echo', scriptParam: 'x'.repeat(3000) }))
-        .rejects.toMatchObject({ code: '102' });
+      await expect(
+        h.client.runScript(h.profile, { layout, scriptName: 'Echo', scriptParam: 'x'.repeat(3000) })
+      ).rejects.toMatchObject({ code: '102' });
       expect(h.http.request).toHaveBeenCalledTimes(2);
     });
 
-    it.each([[], [{ name: 'Only number', type: 'text', result: 'number' }], [{ name: 'Unknown', result: 42 }]].map((fields) => ({ fields })))('refuses an unsafe URL without a text result field: $fields', async ({ fields }) => {
+    it.each(
+      [
+        [],
+        [{ name: 'Only number', type: 'text', result: 'number' }],
+        [{ name: 'Unknown', result: 42 }]
+      ].map((fields) => ({ fields }))
+    )('refuses an unsafe URL without a text result field: $fields', async ({ fields }) => {
       const h = await harness(fields);
-      await expect(h.client.runScript(h.profile, { layout, scriptName: 'Echo', scriptParam: 'x'.repeat(3000) }))
-        .rejects.toMatchObject({ code: 'SCRIPT_PARAMETER_TOO_LONG', message: tooLongMessage });
+      await expect(
+        h.client.runScript(h.profile, { layout, scriptName: 'Echo', scriptParam: 'x'.repeat(3000) })
+      ).rejects.toMatchObject({ code: 'SCRIPT_PARAMETER_TOO_LONG', message: tooLongMessage });
       expect(h.http.request).toHaveBeenCalledTimes(2);
     });
 
     it('without text fields uses GET records only within the encoded URL limit, and refuses one character more', async () => {
       const h = await harness([]);
       const scriptName = 'Long script name ü'.repeat(8);
-      h.http.request.mockReset().mockRejectedValueOnce({ isAxiosError: true, response: { status: 405 } }).mockResolvedValue(reply({ scriptError: '0', scriptResult: 'done' }));
+      h.http.request
+        .mockReset()
+        .mockRejectedValueOnce({ isAxiosError: true, response: { status: 405 } })
+        .mockResolvedValue(reply({ scriptError: '0', scriptResult: 'done' }));
       const recordsUrl = `${h.profile.serverUrl}/fmi/data/vLatest/databases/TestDB/layouts/L/records`;
       const prefix = `${recordsUrl}?_limit=1&script=${encodeURIComponent(scriptName)}&script.param=`;
       const scriptParam = 'x'.repeat(MAX_SCRIPT_URL_LENGTH - prefix.length);
@@ -381,113 +660,258 @@ describe('FMClient (unit)', () => {
       const result = await h.client.runScript(h.profile, { layout: 'L', scriptName, scriptParam });
       expect(result.response).toEqual({ scriptError: '0', scriptResult: 'done' });
       const sent = h.http.request.mock.calls.at(-1)?.[0];
-      expect(sent).toMatchObject({ method: 'GET', url: recordsUrl, params: { _limit: 1, script: scriptName, 'script.param': scriptParam } });
+      expect(sent).toMatchObject({
+        method: 'GET',
+        url: recordsUrl,
+        params: { _limit: 1, script: scriptName, 'script.param': scriptParam }
+      });
       expect(`${prefix}${scriptParam}`).toHaveLength(MAX_SCRIPT_URL_LENGTH);
       h.http.request.mockRejectedValueOnce({ isAxiosError: true, response: { status: 405 } });
-      await expect(h.client.runScript(h.profile, { layout: 'L', scriptName, scriptParam: scriptParam + 'x' }))
-        .rejects.toMatchObject({ code: 'SCRIPT_PARAMETER_TOO_LONG', message: tooLongMessage });
+      await expect(
+        h.client.runScript(h.profile, { layout: 'L', scriptName, scriptParam: scriptParam + 'x' })
+      ).rejects.toMatchObject({ code: 'SCRIPT_PARAMETER_TOO_LONG', message: tooLongMessage });
       expect(h.http.request).toHaveBeenCalledTimes(3);
     });
 
-    it.each(['endpoint', 'find', 'record', 'records', 'proxy'])('requires scriptError from the %s carrier even when scriptResult exists', async (carrier) => {
-      const h = await harness();
-      h.http.request.mockReset().mockResolvedValue(reply({ scriptResult: 'unconfirmed' }));
-      if (carrier === 'find') h.http.request.mockResolvedValueOnce(reply({ fieldMetaData: [{ name: textName, result: 'text', type: 'normal' }] }));
-      if (carrier === 'records') h.http.request.mockRejectedValueOnce({ isAxiosError: true, response: { status: 405 } });
-      const proxy = { runScript: vi.fn(async () => ({ response: { scriptResult: 'unconfirmed' }, messages: [{ code: '0', message: 'OK' }] })) };
-      if (carrier === 'proxy') h.client = new FMClient(new SecretStore(new InMemorySecretStorage() as never), { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }, 3000, h.http as never, proxy as never);
-      await expect(h.client.runScript({ ...h.profile, authMode: carrier === 'proxy' ? 'proxy' : 'direct' }, {
-        layout, scriptName: 'Echo', scriptParam: carrier === 'find' ? 'x'.repeat(3000) : 'short', recordId: carrier === 'record' ? '12' : undefined
-      })).rejects.toMatchObject({ code: 'SCRIPT_NOT_CONFIRMED', isRetryable: false, message: expect.stringContaining('no scriptError') });
-      expect(h.http.request).toHaveBeenCalledTimes(carrier === 'proxy' ? 0 : ['find', 'records'].includes(carrier) ? 2 : 1);
-    });
+    it.each(['endpoint', 'find', 'record', 'records', 'proxy'])(
+      'requires scriptError from the %s carrier even when scriptResult exists',
+      async (carrier) => {
+        const h = await harness();
+        h.http.request.mockReset().mockResolvedValue(reply({ scriptResult: 'unconfirmed' }));
+        if (carrier === 'find')
+          h.http.request.mockResolvedValueOnce(
+            reply({ fieldMetaData: [{ name: textName, result: 'text', type: 'normal' }] })
+          );
+        if (carrier === 'records')
+          h.http.request.mockRejectedValueOnce({ isAxiosError: true, response: { status: 405 } });
+        const proxy = {
+          runScript: vi.fn(async () => ({
+            response: { scriptResult: 'unconfirmed' },
+            messages: [{ code: '0', message: 'OK' }]
+          }))
+        };
+        if (carrier === 'proxy')
+          h.client = new FMClient(
+            new SecretStore(new InMemorySecretStorage() as never),
+            { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+            3000,
+            h.http as never,
+            proxy as never
+          );
+        await expect(
+          h.client.runScript(
+            { ...h.profile, authMode: carrier === 'proxy' ? 'proxy' : 'direct' },
+            {
+              layout,
+              scriptName: 'Echo',
+              scriptParam: carrier === 'find' ? 'x'.repeat(3000) : 'short',
+              recordId: carrier === 'record' ? '12' : undefined
+            }
+          )
+        ).rejects.toMatchObject({
+          code: 'SCRIPT_NOT_CONFIRMED',
+          isRetryable: false,
+          message: expect.stringContaining('no scriptError')
+        });
+        expect(h.http.request).toHaveBeenCalledTimes(
+          carrier === 'proxy' ? 0 : ['find', 'records'].includes(carrier) ? 2 : 1
+        );
+      }
+    );
   });
 
-  it.each((['direct', 'proxy'] as const).flatMap((authMode) => [
-    { operation: 'createSession', uncertain: false, call: (client: FMClient, profile: ConnectionProfile) => client.createSession(profile) },
-    { operation: 'deleteSession', uncertain: false, call: (client: FMClient, profile: ConnectionProfile) => client.deleteSession(profile) },
-    { operation: 'findRecords', uncertain: false, call: (client: FMClient, profile: ConnectionProfile) => client.findRecords(profile, 'Contacts', { query: [{ Name: '*' }] }) },
-    { operation: 'getLayoutMetadata', uncertain: false, call: (client: FMClient, profile: ConnectionProfile) => client.getLayoutMetadata(profile, 'Contacts') },
-    { operation: 'createRecord', uncertain: true, call: (client: FMClient, profile: ConnectionProfile) => client.createRecord(profile, 'Contacts', {}) },
-    { operation: 'editRecord', uncertain: true, call: (client: FMClient, profile: ConnectionProfile) => client.editRecord(profile, 'Contacts', '1', { Name: 'Changed' }) },
-    { operation: 'deleteRecord', uncertain: true, call: (client: FMClient, profile: ConnectionProfile) => client.deleteRecord(profile, 'Contacts', '1') },
-    { operation: 'uploadContainer', uncertain: true, call: (client: FMClient, profile: ConnectionProfile) => client.uploadContainer(profile, 'Contacts', '1', 'Photo', { fileName: 'photo.png', content: Buffer.from('photo'), contentType: 'image/png' }) },
-    { operation: 'runScript', uncertain: true, call: (client: FMClient, profile: ConnectionProfile) => client.runScript(profile, { layout: 'Contacts', scriptName: 'Slow' }) },
-    ...(['script', 'script.prerequest', 'script.presort'] as const).map((key) => ({
-      operation: `findRecords with ${key}`, uncertain: true,
-      call: (client: FMClient, profile: ConnectionProfile) => client.findRecords(profile, 'Contacts', { query: [{ Name: '*' }], [key]: 'Slow' })
-    }))
-  ].map((test) => ({ authMode, ...test }))))('classifies $authMode $operation timeout by the logical request', async ({ authMode, operation, uncertain, call }) => {
-    // Some adapters omit axios config on errors; the recorded request must suffice.
-    const timeout = { isAxiosError: true, code: 'ECONNABORTED', message: 'timeout' };
-    const axios = { request: vi.fn().mockRejectedValue(timeout), post: vi.fn().mockRejectedValue(timeout) };
-    const secrets = new SecretStore(new InMemorySecretStorage() as never);
-    const profile = { ...createProfile(), authMode, proxyEndpoint: 'https://proxy.example/api' };
-    await secrets.setPassword(profile.id, 'password');
-    await secrets.setSessionToken(profile.id, 'token');
-    const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
-    const client = new FMClient(secrets, logger, 1500, axios as never);
-    const result = await call(client, profile).then(() => undefined, (error: unknown) => error);
-    const error = operation === 'deleteSession'
-      ? logger.warn.mock.calls.find(([message]) => message === 'Failed to delete session cleanly during disconnect.')?.[1]?.error
-      : result;
-    expect(error).toMatchObject({ kind: 'timeout', isRetryable: !uncertain });
-    expect((error as Error).message.includes('The change may have been applied. Check the record before trying again.')).toBe(uncertain);
-    expect((error as Error).message).toContain('filemaker.requestTimeoutMs');
-    if (operation === 'createSession') expect(isRetryableConnectError(error)).toBe(true);
-    expect(selectErrorActions(normalizeError(error), { retry: vi.fn() }).includes('Retry')).toBe(!uncertain);
-    if (operation.startsWith('findRecords with ') && authMode === 'direct') {
-      const key = operation.slice('findRecords with '.length);
-      expect(axios.request).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ [key]: 'Slow' }) }));
-    }
-  });
-
-  it.each((['direct', 'proxy'] as const).flatMap((authMode) =>
-    (['editRecord', 'createRecord'] as const).flatMap((operation) =>
-      ['A\0B', 'A\0B\0C', ['A\0B\0C'], { nested: 'A\0B\0C' }].map((value) => ({ authMode, operation, value }))
+  it.each(
+    (['direct', 'proxy'] as const).flatMap((authMode) =>
+      [
+        {
+          operation: 'createSession',
+          uncertain: false,
+          call: (client: FMClient, profile: ConnectionProfile) => client.createSession(profile)
+        },
+        {
+          operation: 'deleteSession',
+          uncertain: false,
+          call: (client: FMClient, profile: ConnectionProfile) => client.deleteSession(profile)
+        },
+        {
+          operation: 'findRecords',
+          uncertain: false,
+          call: (client: FMClient, profile: ConnectionProfile) =>
+            client.findRecords(profile, 'Contacts', { query: [{ Name: '*' }] })
+        },
+        {
+          operation: 'getLayoutMetadata',
+          uncertain: false,
+          call: (client: FMClient, profile: ConnectionProfile) =>
+            client.getLayoutMetadata(profile, 'Contacts')
+        },
+        {
+          operation: 'createRecord',
+          uncertain: true,
+          call: (client: FMClient, profile: ConnectionProfile) =>
+            client.createRecord(profile, 'Contacts', {})
+        },
+        {
+          operation: 'editRecord',
+          uncertain: true,
+          call: (client: FMClient, profile: ConnectionProfile) =>
+            client.editRecord(profile, 'Contacts', '1', { Name: 'Changed' })
+        },
+        {
+          operation: 'deleteRecord',
+          uncertain: true,
+          call: (client: FMClient, profile: ConnectionProfile) =>
+            client.deleteRecord(profile, 'Contacts', '1')
+        },
+        {
+          operation: 'uploadContainer',
+          uncertain: true,
+          call: (client: FMClient, profile: ConnectionProfile) =>
+            client.uploadContainer(profile, 'Contacts', '1', 'Photo', {
+              fileName: 'photo.png',
+              content: Buffer.from('photo'),
+              contentType: 'image/png'
+            })
+        },
+        {
+          operation: 'runScript',
+          uncertain: true,
+          call: (client: FMClient, profile: ConnectionProfile) =>
+            client.runScript(profile, { layout: 'Contacts', scriptName: 'Slow' })
+        },
+        ...(['script', 'script.prerequest', 'script.presort'] as const).map((key) => ({
+          operation: `findRecords with ${key}`,
+          uncertain: true,
+          call: (client: FMClient, profile: ConnectionProfile) =>
+            client.findRecords(profile, 'Contacts', { query: [{ Name: '*' }], [key]: 'Slow' })
+        }))
+      ].map((test) => ({ authMode, ...test }))
     )
-  ))('refuses NUL before any $authMode $operation request: $value', async ({ authMode, operation, value }) => {
-    const axios = new FakeAxios();
-    const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
-    const secrets = new SecretStore(new InMemorySecretStorage() as never);
-    const proxy = { editRecord: vi.fn(), createRecord: vi.fn() };
-    const client = new FMClient(secrets, logger, 15_000, axios as never, proxy as never);
-    const profile = { ...createProfile(), authMode };
-    const fields = { Name: value };
-    const pending = operation === 'editRecord'
-      ? client.editRecord(profile, 'Contacts', '1', fields)
-      : client.createRecord(profile, 'Contacts', fields);
-    await expect(pending).rejects.toMatchObject({ status: 400, isRetryable: false, message: expect.stringContaining('NUL character (U+0000) in field(s): Name.') });
-    expect(axios.request).not.toHaveBeenCalled();
-    expect(proxy.editRecord).not.toHaveBeenCalled();
-    expect(proxy.createRecord).not.toHaveBeenCalled();
-  });
+  )(
+    'classifies $authMode $operation timeout by the logical request',
+    async ({ authMode, operation, uncertain, call }) => {
+      // Some adapters omit axios config on errors; the recorded request must suffice.
+      const timeout = { isAxiosError: true, code: 'ECONNABORTED', message: 'timeout' };
+      const axios = {
+        request: vi.fn().mockRejectedValue(timeout),
+        post: vi.fn().mockRejectedValue(timeout)
+      };
+      const secrets = new SecretStore(new InMemorySecretStorage() as never);
+      const profile = { ...createProfile(), authMode, proxyEndpoint: 'https://proxy.example/api' };
+      await secrets.setPassword(profile.id, 'password');
+      await secrets.setSessionToken(profile.id, 'token');
+      const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+      const client = new FMClient(secrets, logger, 1500, axios as never);
+      const result = await call(client, profile).then(
+        () => undefined,
+        (error: unknown) => error
+      );
+      const error =
+        operation === 'deleteSession'
+          ? logger.warn.mock.calls.find(
+              ([message]) => message === 'Failed to delete session cleanly during disconnect.'
+            )?.[1]?.error
+          : result;
+      expect(error).toMatchObject({ kind: 'timeout', isRetryable: !uncertain });
+      expect(
+        (error as Error).message.includes(
+          'The change may have been applied. Check the record before trying again.'
+        )
+      ).toBe(uncertain);
+      expect((error as Error).message).toContain('filemaker.requestTimeoutMs');
+      if (operation === 'createSession') expect(isRetryableConnectError(error)).toBe(true);
+      expect(selectErrorActions(normalizeError(error), { retry: vi.fn() }).includes('Retry')).toBe(
+        !uncertain
+      );
+      if (operation.startsWith('findRecords with ') && authMode === 'direct') {
+        const key = operation.slice('findRecords with '.length);
+        expect(axios.request).toHaveBeenCalledWith(
+          expect.objectContaining({ data: expect.objectContaining({ [key]: 'Slow' }) })
+        );
+      }
+    }
+  );
 
-  it.each([false, true])('omits ancillary metadata history (failure=%s) while retaining record history, metrics and normal metadata history', async (failMetadata) => {
-    const axios = new FakeAxios();
-    const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
-    const secrets = new SecretStore(new InMemorySecretStorage() as never);
-    const profile = createProfile();
-    await secrets.setSessionToken(profile.id, 'token');
-    const response = (data: unknown) => createAxiosResponse({ data: { response: data, messages: [{ code: '0', message: 'OK' }] } });
-    axios.request.mockResolvedValue(response({ fieldMetaData: [] }));
-    const history = { record: vi.fn(async () => undefined) };
-    const metrics = { record: vi.fn(async () => undefined) };
-    const client = new FMClient(secrets, logger, 15_000, axios as never, undefined, history, metrics);
-    if (failMetadata) axios.request.mockRejectedValueOnce(new Error('metadata failed'));
-    const lookup = client.getLayoutMetadata(profile, ' Exact layout ', { recordHistory: false });
-    if (failMetadata) await expect(lookup).rejects.toThrow('metadata failed');
-    else await lookup;
-    expect(history.record).not.toHaveBeenCalled();
-    expect(metrics.record).toHaveBeenCalledWith(expect.objectContaining({ operation: 'getLayoutMetadata', success: !failMetadata }));
-    axios.request.mockResolvedValueOnce(response({ data: [{ recordId: '1', fieldData: { Value: ' exact ' } }] }));
-    await client.getRecord(profile, ' Exact layout ', '1');
-    expect(history.record).toHaveBeenCalledTimes(1);
-    expect(history.record).toHaveBeenLastCalledWith(expect.objectContaining({ operation: 'getRecord', layout: ' Exact layout ' }));
-    await client.getLayoutMetadata(profile, ' Exact layout ');
-    expect(history.record).toHaveBeenCalledTimes(2);
-    expect(history.record).toHaveBeenLastCalledWith(expect.objectContaining({ operation: 'getLayoutMetadata' }));
-  });
+  it.each(
+    (['direct', 'proxy'] as const).flatMap((authMode) =>
+      (['editRecord', 'createRecord'] as const).flatMap((operation) =>
+        ['A\0B', 'A\0B\0C', ['A\0B\0C'], { nested: 'A\0B\0C' }].map((value) => ({
+          authMode,
+          operation,
+          value
+        }))
+      )
+    )
+  )(
+    'refuses NUL before any $authMode $operation request: $value',
+    async ({ authMode, operation, value }) => {
+      const axios = new FakeAxios();
+      const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+      const secrets = new SecretStore(new InMemorySecretStorage() as never);
+      const proxy = { editRecord: vi.fn(), createRecord: vi.fn() };
+      const client = new FMClient(secrets, logger, 15_000, axios as never, proxy as never);
+      const profile = { ...createProfile(), authMode };
+      const fields = { Name: value };
+      const pending =
+        operation === 'editRecord'
+          ? client.editRecord(profile, 'Contacts', '1', fields)
+          : client.createRecord(profile, 'Contacts', fields);
+      await expect(pending).rejects.toMatchObject({
+        status: 400,
+        isRetryable: false,
+        message: expect.stringContaining('NUL character (U+0000) in field(s): Name.')
+      });
+      expect(axios.request).not.toHaveBeenCalled();
+      expect(proxy.editRecord).not.toHaveBeenCalled();
+      expect(proxy.createRecord).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([false, true])(
+    'omits ancillary metadata history (failure=%s) while retaining record history, metrics and normal metadata history',
+    async (failMetadata) => {
+      const axios = new FakeAxios();
+      const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+      const secrets = new SecretStore(new InMemorySecretStorage() as never);
+      const profile = createProfile();
+      await secrets.setSessionToken(profile.id, 'token');
+      const response = (data: unknown) =>
+        createAxiosResponse({ data: { response: data, messages: [{ code: '0', message: 'OK' }] } });
+      axios.request.mockResolvedValue(response({ fieldMetaData: [] }));
+      const history = { record: vi.fn(async () => undefined) };
+      const metrics = { record: vi.fn(async () => undefined) };
+      const client = new FMClient(
+        secrets,
+        logger,
+        15_000,
+        axios as never,
+        undefined,
+        history,
+        metrics
+      );
+      if (failMetadata) axios.request.mockRejectedValueOnce(new Error('metadata failed'));
+      const lookup = client.getLayoutMetadata(profile, ' Exact layout ', { recordHistory: false });
+      if (failMetadata) await expect(lookup).rejects.toThrow('metadata failed');
+      else await lookup;
+      expect(history.record).not.toHaveBeenCalled();
+      expect(metrics.record).toHaveBeenCalledWith(
+        expect.objectContaining({ operation: 'getLayoutMetadata', success: !failMetadata })
+      );
+      axios.request.mockResolvedValueOnce(
+        response({ data: [{ recordId: '1', fieldData: { Value: ' exact ' } }] })
+      );
+      await client.getRecord(profile, ' Exact layout ', '1');
+      expect(history.record).toHaveBeenCalledTimes(1);
+      expect(history.record).toHaveBeenLastCalledWith(
+        expect.objectContaining({ operation: 'getRecord', layout: ' Exact layout ' })
+      );
+      await client.getLayoutMetadata(profile, ' Exact layout ');
+      expect(history.record).toHaveBeenCalledTimes(2);
+      expect(history.record).toHaveBeenLastCalledWith(
+        expect.objectContaining({ operation: 'getLayoutMetadata' })
+      );
+    }
+  );
 
   it('constructs authenticated request headers for Data API calls', async () => {
     const axios = new FakeAxios();
@@ -503,22 +927,26 @@ describe('FMClient (unit)', () => {
     await secretStore.setPassword(profile.id, 'pass');
 
     axios.request
-      .mockResolvedValueOnce(createAxiosResponse({
-        data: {
-          response: {
-            token: 'token-a'
-          },
-          messages: [{ code: '0', message: 'OK' }]
-        }
-      }))
-      .mockResolvedValueOnce(createAxiosResponse({
-        data: {
-          response: {
-            layouts: [{ name: 'Contacts' }]
-          },
-          messages: [{ code: '0', message: 'OK' }]
-        }
-      }));
+      .mockResolvedValueOnce(
+        createAxiosResponse({
+          data: {
+            response: {
+              token: 'token-a'
+            },
+            messages: [{ code: '0', message: 'OK' }]
+          }
+        })
+      )
+      .mockResolvedValueOnce(
+        createAxiosResponse({
+          data: {
+            response: {
+              layouts: [{ name: 'Contacts' }]
+            },
+            messages: [{ code: '0', message: 'OK' }]
+          }
+        })
+      );
 
     const client = new FMClient(secretStore, logger, 15_000, axios as never);
     await client.listLayouts(profile);
@@ -545,14 +973,16 @@ describe('FMClient (unit)', () => {
     await secretStore.setPassword(profile.id, 'pass');
 
     axios.request
-      .mockResolvedValueOnce(createAxiosResponse({
-        data: {
-          response: {
-            token: 'token-a'
-          },
-          messages: [{ code: '0', message: 'OK' }]
-        }
-      }))
+      .mockResolvedValueOnce(
+        createAxiosResponse({
+          data: {
+            response: {
+              token: 'token-a'
+            },
+            messages: [{ code: '0', message: 'OK' }]
+          }
+        })
+      )
       .mockRejectedValueOnce({
         isAxiosError: true,
         message: 'Request failed with status code 500',
@@ -585,14 +1015,16 @@ describe('FMClient (unit)', () => {
     await secretStore.setPassword(profile.id, 'pass');
 
     axios.request
-      .mockResolvedValueOnce(createAxiosResponse({
-        data: {
-          response: {
-            token: 'old-token'
-          },
-          messages: [{ code: '0', message: 'OK' }]
-        }
-      }))
+      .mockResolvedValueOnce(
+        createAxiosResponse({
+          data: {
+            response: {
+              token: 'old-token'
+            },
+            messages: [{ code: '0', message: 'OK' }]
+          }
+        })
+      )
       .mockRejectedValueOnce({
         isAxiosError: true,
         message: 'Unauthorized',
@@ -603,23 +1035,29 @@ describe('FMClient (unit)', () => {
           }
         }
       })
-      .mockResolvedValueOnce(createAxiosResponse({
-        data: {
-          response: {
-            token: 'new-token'
-          },
-          messages: [{ code: '0', message: 'OK' }]
-        }
-      }))
-      .mockResolvedValueOnce(createAxiosResponse({ data: { response: {}, messages: [{ code: '0', message: 'OK' }] } }))
-      .mockResolvedValueOnce(createAxiosResponse({
-        data: {
-          response: {
-            layouts: [{ name: 'Contacts' }]
-          },
-          messages: [{ code: '0', message: 'OK' }]
-        }
-      }));
+      .mockResolvedValueOnce(
+        createAxiosResponse({
+          data: {
+            response: {
+              token: 'new-token'
+            },
+            messages: [{ code: '0', message: 'OK' }]
+          }
+        })
+      )
+      .mockResolvedValueOnce(
+        createAxiosResponse({ data: { response: {}, messages: [{ code: '0', message: 'OK' }] } })
+      )
+      .mockResolvedValueOnce(
+        createAxiosResponse({
+          data: {
+            response: {
+              layouts: [{ name: 'Contacts' }]
+            },
+            messages: [{ code: '0', message: 'OK' }]
+          }
+        })
+      );
 
     const client = new FMClient(secretStore, logger, 15_000, axios as never);
 
@@ -647,12 +1085,14 @@ describe('FMClient (unit)', () => {
 
       await secretStore.setSessionToken(profile.id, 'token-a');
 
-      axios.request.mockResolvedValueOnce(createAxiosResponse({
-        data: {
-          response: {},
-          messages: [{ code: '0', message: 'OK' }]
-        }
-      }));
+      axios.request.mockResolvedValueOnce(
+        createAxiosResponse({
+          data: {
+            response: {},
+            messages: [{ code: '0', message: 'OK' }]
+          }
+        })
+      );
 
       const client = new FMClient(secretStore, logger, 15_000, axios as never);
       const result = await client.uploadContainer(
@@ -723,44 +1163,110 @@ describe('FMClient (unit)', () => {
   });
 });
 
-it.each([200, 404, 500])('preserves foundCount for an empty page with FileMaker 401 on HTTP %s', async (status) => {
-  const axios = new FakeAxios();
-  const secrets = new SecretStore(new InMemorySecretStorage() as never);
-  const profile = createProfile();
-  await secrets.setSessionToken(profile.id, 'token');
-  const data = { response: { data: [], dataInfo: { foundCount: 157, returnedCount: 0, totalRecordCount: 200 } }, messages: [{ code: '401', message: 'No records match' }] };
-  if (status === 200) axios.request.mockResolvedValueOnce(createAxiosResponse({ data }));
-  else axios.request.mockRejectedValueOnce({ isAxiosError: true, response: { status, data } });
-  const client = new FMClient(secrets, { debug() {}, info() {}, warn() {}, error() {} }, 15_000, axios as never);
-  const result = await client.findRecords(profile, 'Contacts', { query: [{ Name: '*' }], offset: 158 });
-  expect(result).toEqual({ data: [], dataInfo: { foundCount: 157, returnedCount: 0, totalRecordCount: 200 } });
-});
-
-it.each([[158, true], [1, false], [undefined, false]] as const)('listRecords treats code 101 on a page past the end as an empty page (offset=%s)', async (offset, empty) => {
-  const axios = new FakeAxios();
-  const secrets = new SecretStore(new InMemorySecretStorage() as never);
-  const profile = createProfile();
-  await secrets.setSessionToken(profile.id, 'token');
-  axios.request.mockRejectedValueOnce({ isAxiosError: true, response: { status: 500, data: { response: {}, messages: [{ code: '101', message: 'Record is missing' }] } } });
-  const client = new FMClient(secrets, { debug() {}, info() {}, warn() {}, error() {} }, 15_000, axios as never);
-  const run = client.listRecords(profile, 'Contacts', { limit: 50, offset });
-  if (empty) expect(await run).toEqual({ data: [], dataInfo: { returnedCount: 0 } });
-  else await expect(run).rejects.toMatchObject({ code: '101' });
-});
-
-describe('record portal totals', () => {
-  it.each(['record', 'dataInfo', 'response'] as const)('preserves portalDataInfo supplied on %s in getRecord and findRecords', async (where) => {
+it.each([200, 404, 500])(
+  'preserves foundCount for an empty page with FileMaker 401 on HTTP %s',
+  async (status) => {
+    const axios = new FakeAxios();
     const secrets = new SecretStore(new InMemorySecretStorage() as never);
     const profile = createProfile();
     await secrets.setSessionToken(profile.id, 'token');
-    const info = [{ portalObjectName: ' Lines ', foundCount: 60, returnedCount: 20 }];
-    const record = { recordId: '1', fieldData: {}, portalData: { ' Lines ': [] }, ...(where === 'record' ? { portalDataInfo: info } : {}) };
+    const data = {
+      response: {
+        data: [],
+        dataInfo: { foundCount: 157, returnedCount: 0, totalRecordCount: 200 }
+      },
+      messages: [{ code: '401', message: 'No records match' }]
+    };
+    if (status === 200) axios.request.mockResolvedValueOnce(createAxiosResponse({ data }));
+    else axios.request.mockRejectedValueOnce({ isAxiosError: true, response: { status, data } });
+    const client = new FMClient(
+      secrets,
+      { debug() {}, info() {}, warn() {}, error() {} },
+      15_000,
+      axios as never
+    );
+    const result = await client.findRecords(profile, 'Contacts', {
+      query: [{ Name: '*' }],
+      offset: 158
+    });
+    expect(result).toEqual({
+      data: [],
+      dataInfo: { foundCount: 157, returnedCount: 0, totalRecordCount: 200 }
+    });
+  }
+);
+
+it.each([
+  [158, true],
+  [1, false],
+  [undefined, false]
+] as const)(
+  'listRecords treats code 101 on a page past the end as an empty page (offset=%s)',
+  async (offset, empty) => {
     const axios = new FakeAxios();
-    axios.request.mockResolvedValue(createAxiosResponse({ data: { response: { data: [record], ...(where === 'dataInfo' ? { dataInfo: { portalDataInfo: info } } : {}), ...(where === 'response' ? { portalDataInfo: info } : {}) }, messages: [{ code: '0', message: 'OK' }] } }));
-    const client = new FMClient(secrets, { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }, 1500, axios as never);
-    expect(await client.getRecord(profile, ' Contacts ', '1')).toMatchObject({ portalDataInfo: info });
-    expect(await client.findRecords(profile, ' Contacts ', { query: [{ Name: '*' }] })).toMatchObject({ data: [{ portalDataInfo: info }] });
-  });
+    const secrets = new SecretStore(new InMemorySecretStorage() as never);
+    const profile = createProfile();
+    await secrets.setSessionToken(profile.id, 'token');
+    axios.request.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: {
+        status: 500,
+        data: { response: {}, messages: [{ code: '101', message: 'Record is missing' }] }
+      }
+    });
+    const client = new FMClient(
+      secrets,
+      { debug() {}, info() {}, warn() {}, error() {} },
+      15_000,
+      axios as never
+    );
+    const run = client.listRecords(profile, 'Contacts', { limit: 50, offset });
+    if (empty) expect(await run).toEqual({ data: [], dataInfo: { returnedCount: 0 } });
+    else await expect(run).rejects.toMatchObject({ code: '101' });
+  }
+);
+
+describe('record portal totals', () => {
+  it.each(['record', 'dataInfo', 'response'] as const)(
+    'preserves portalDataInfo supplied on %s in getRecord and findRecords',
+    async (where) => {
+      const secrets = new SecretStore(new InMemorySecretStorage() as never);
+      const profile = createProfile();
+      await secrets.setSessionToken(profile.id, 'token');
+      const info = [{ portalObjectName: ' Lines ', foundCount: 60, returnedCount: 20 }];
+      const record = {
+        recordId: '1',
+        fieldData: {},
+        portalData: { ' Lines ': [] },
+        ...(where === 'record' ? { portalDataInfo: info } : {})
+      };
+      const axios = new FakeAxios();
+      axios.request.mockResolvedValue(
+        createAxiosResponse({
+          data: {
+            response: {
+              data: [record],
+              ...(where === 'dataInfo' ? { dataInfo: { portalDataInfo: info } } : {}),
+              ...(where === 'response' ? { portalDataInfo: info } : {})
+            },
+            messages: [{ code: '0', message: 'OK' }]
+          }
+        })
+      );
+      const client = new FMClient(
+        secrets,
+        { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+        1500,
+        axios as never
+      );
+      expect(await client.getRecord(profile, ' Contacts ', '1')).toMatchObject({
+        portalDataInfo: info
+      });
+      expect(
+        await client.findRecords(profile, ' Contacts ', { query: [{ Name: '*' }] })
+      ).toMatchObject({ data: [{ portalDataInfo: info }] });
+    }
+  );
 });
 
 describe('single-record reads and script errors', () => {
@@ -769,8 +1275,20 @@ describe('single-record reads and script errors', () => {
     const profile = createProfile();
     await secrets.setSessionToken(profile.id, 'token');
     const axios = new FakeAxios();
-    axios.request.mockResolvedValue(createAxiosResponse({ data: { response: { data: [{ recordId: '1', fieldData: {} }], scriptError: '3' }, messages: [{ code: '0', message: 'OK' }] } }));
-    const client = new FMClient(secrets, { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }, 1500, axios as never);
+    axios.request.mockResolvedValue(
+      createAxiosResponse({
+        data: {
+          response: { data: [{ recordId: '1', fieldData: {} }], scriptError: '3' },
+          messages: [{ code: '0', message: 'OK' }]
+        }
+      })
+    );
+    const client = new FMClient(
+      secrets,
+      { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      1500,
+      axios as never
+    );
 
     expect(await client.getRecord(profile, ' Contacts ', '1')).toMatchObject({
       recordId: '1',
@@ -783,8 +1301,20 @@ describe('single-record reads and script errors', () => {
     const profile = createProfile();
     await secrets.setSessionToken(profile.id, 'token');
     const axios = new FakeAxios();
-    axios.request.mockResolvedValue(createAxiosResponse({ data: { response: { data: [{ recordId: '1', fieldData: {} }], scriptError: '0' }, messages: [{ code: '0', message: 'OK' }] } }));
-    const client = new FMClient(secrets, { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }, 1500, axios as never);
+    axios.request.mockResolvedValue(
+      createAxiosResponse({
+        data: {
+          response: { data: [{ recordId: '1', fieldData: {} }], scriptError: '0' },
+          messages: [{ code: '0', message: 'OK' }]
+        }
+      })
+    );
+    const client = new FMClient(
+      secrets,
+      { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      1500,
+      axios as never
+    );
 
     const record = await client.getRecord(profile, ' Contacts ', '1');
 
@@ -793,18 +1323,47 @@ describe('single-record reads and script errors', () => {
   });
 });
 
-it.each(['dataInfo', 'response'] as const)('does not copy first-record %s portal counts onto multiple find records', async (where) => {
-  const secrets = new SecretStore(new InMemorySecretStorage() as never);
-  const profile = createProfile(); await secrets.setSessionToken(profile.id, 'tok');
-  const first = [{ portalObjectName: ' Lines ', foundCount: 80, returnedCount: 50 }];
-  const second = [{ portalObjectName: ' Lines ', foundCount: 2, returnedCount: 2 }];
-  const data = [{ recordId: '1', fieldData: {} }, { recordId: '2', fieldData: {}, portalDataInfo: second }, { recordId: '3', fieldData: {} }];
-  const http = new FakeAxios(); http.request.mockResolvedValue(createAxiosResponse({ data: { response: { data,
-    ...(where === 'dataInfo' ? { dataInfo: { portalDataInfo: first } } : { portalDataInfo: first }) }, messages: [{ code: '0', message: 'OK' }] } }));
-  const client = new FMClient(secrets, { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }, 1500, http as never);
-  const result = await client.findRecords(profile, ' Exact ', { query: [{ ' Name ': '*' }] });
-  expect(result.data.map((record) => record.portalDataInfo)).toEqual([undefined, second, undefined]);
-});
+it.each(['dataInfo', 'response'] as const)(
+  'does not copy first-record %s portal counts onto multiple find records',
+  async (where) => {
+    const secrets = new SecretStore(new InMemorySecretStorage() as never);
+    const profile = createProfile();
+    await secrets.setSessionToken(profile.id, 'tok');
+    const first = [{ portalObjectName: ' Lines ', foundCount: 80, returnedCount: 50 }];
+    const second = [{ portalObjectName: ' Lines ', foundCount: 2, returnedCount: 2 }];
+    const data = [
+      { recordId: '1', fieldData: {} },
+      { recordId: '2', fieldData: {}, portalDataInfo: second },
+      { recordId: '3', fieldData: {} }
+    ];
+    const http = new FakeAxios();
+    http.request.mockResolvedValue(
+      createAxiosResponse({
+        data: {
+          response: {
+            data,
+            ...(where === 'dataInfo'
+              ? { dataInfo: { portalDataInfo: first } }
+              : { portalDataInfo: first })
+          },
+          messages: [{ code: '0', message: 'OK' }]
+        }
+      })
+    );
+    const client = new FMClient(
+      secrets,
+      { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      1500,
+      http as never
+    );
+    const result = await client.findRecords(profile, ' Exact ', { query: [{ ' Name ': '*' }] });
+    expect(result.data.map((record) => record.portalDataInfo)).toEqual([
+      undefined,
+      second,
+      undefined
+    ]);
+  }
+);
 
 describe('createRecord with related (portal) rows', () => {
   it('posts fieldData and portalData together with a direct connection', async () => {
@@ -812,21 +1371,35 @@ describe('createRecord with related (portal) rows', () => {
     const profile = createProfile();
     await secrets.setSessionToken(profile.id, 'tok');
     const http = new FakeAxios();
-    http.request.mockResolvedValue(createAxiosResponse({ data: { response: { recordId: '501', modId: '1' }, messages: [{ code: '0', message: 'OK' }] } }));
-    const client = new FMClient(secrets, { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }, 1500, http as never);
+    http.request.mockResolvedValue(
+      createAxiosResponse({
+        data: {
+          response: { recordId: '501', modId: '1' },
+          messages: [{ code: '0', message: 'OK' }]
+        }
+      })
+    );
+    const client = new FMClient(
+      secrets,
+      { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      1500,
+      http as never
+    );
 
     const result = await client.createRecord(profile, ' Contacts ', { Name: 'Ada' }, undefined, {
       portalData: { Orders: [{ 'Orders::Total': 10 }, { Total: 2 }] }
     });
 
-    expect(http.request).toHaveBeenCalledWith(expect.objectContaining({
-      method: 'POST',
-      url: expect.stringContaining(`/layouts/${encodeURIComponent(' Contacts ')}/records`),
-      data: {
-        fieldData: { Name: 'Ada' },
-        portalData: { Orders: [{ 'Orders::Total': 10 }, { Total: 2 }] }
-      }
-    }));
+    expect(http.request).toHaveBeenCalledWith(
+      expect.objectContaining({
+        method: 'POST',
+        url: expect.stringContaining(`/layouts/${encodeURIComponent(' Contacts ')}/records`),
+        data: {
+          fieldData: { Name: 'Ada' },
+          portalData: { Orders: [{ 'Orders::Total': 10 }, { Total: 2 }] }
+        }
+      })
+    );
     expect(result).toMatchObject({ recordId: '501', modId: '1' });
   });
 
@@ -835,10 +1408,21 @@ describe('createRecord with related (portal) rows', () => {
     const profile = createProfile();
     await secrets.setSessionToken(profile.id, 'tok');
     const http = new FakeAxios();
-    http.request.mockResolvedValue(createAxiosResponse({ data: { response: { recordId: '1' }, messages: [{ code: '0', message: 'OK' }] } }));
-    const client = new FMClient(secrets, { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }, 1500, http as never);
+    http.request.mockResolvedValue(
+      createAxiosResponse({
+        data: { response: { recordId: '1' }, messages: [{ code: '0', message: 'OK' }] }
+      })
+    );
+    const client = new FMClient(
+      secrets,
+      { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      1500,
+      http as never
+    );
 
-    await client.createRecord(profile, 'Contacts', { Name: 'Ada' }, undefined, { portalData: { Orders: [{}] } });
+    await client.createRecord(profile, 'Contacts', { Name: 'Ada' }, undefined, {
+      portalData: { Orders: [{}] }
+    });
 
     const [config] = http.request.mock.calls[0]!;
     expect(config.data).toEqual({ fieldData: { Name: 'Ada' } });
@@ -846,14 +1430,29 @@ describe('createRecord with related (portal) rows', () => {
 
   it('refuses portal rows through a proxy profile before calling either endpoint', async () => {
     const secrets = new SecretStore(new InMemorySecretStorage() as never);
-    const profile = { ...createProfile(), authMode: 'proxy' as const, proxyEndpoint: 'https://proxy.example/api' };
+    const profile = {
+      ...createProfile(),
+      authMode: 'proxy' as const,
+      proxyEndpoint: 'https://proxy.example/api'
+    };
     const http = new FakeAxios();
     const proxy = { createRecord: vi.fn(), editRecord: vi.fn() };
-    const client = new FMClient(secrets, { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }, 1500, http as never, proxy as never);
+    const client = new FMClient(
+      secrets,
+      { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      1500,
+      http as never,
+      proxy as never
+    );
 
     await expect(
-      client.createRecord(profile, 'Contacts', { Name: 'Ada' }, undefined, { portalData: { Orders: [{ Total: 1 }] } })
-    ).rejects.toMatchObject({ message: expect.stringContaining('not supported through a proxy connection'), isRetryable: false });
+      client.createRecord(profile, 'Contacts', { Name: 'Ada' }, undefined, {
+        portalData: { Orders: [{ Total: 1 }] }
+      })
+    ).rejects.toMatchObject({
+      message: expect.stringContaining('not supported through a proxy connection'),
+      isRetryable: false
+    });
     expect(proxy.createRecord).not.toHaveBeenCalled();
     expect(http.request).not.toHaveBeenCalled();
   });
@@ -869,11 +1468,22 @@ describe('createRecord with related (portal) rows', () => {
     const profile = createProfile();
     await secrets.setSessionToken(profile.id, 'tok');
     const http = new FakeAxios();
-    const client = new FMClient(secrets, { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }, 1500, http as never);
+    const client = new FMClient(
+      secrets,
+      { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      1500,
+      http as never
+    );
 
     await expect(
-      client.createRecord(profile, 'Contacts', { Name: 'Ada' }, undefined, { portalData: { Orders: rows as unknown as Array<Record<string, unknown>> } })
-    ).rejects.toMatchObject({ status: 400, isRetryable: false, message: expect.stringContaining(messagePart) });
+      client.createRecord(profile, 'Contacts', { Name: 'Ada' }, undefined, {
+        portalData: { Orders: rows as unknown as Array<Record<string, unknown>> }
+      })
+    ).rejects.toMatchObject({
+      status: 400,
+      isRetryable: false,
+      message: expect.stringContaining(messagePart)
+    });
     expect(http.request).not.toHaveBeenCalled();
   });
 });

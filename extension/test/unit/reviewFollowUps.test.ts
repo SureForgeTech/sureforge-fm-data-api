@@ -8,8 +8,15 @@ import path from 'path';
 import nock from 'nock';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { certificateTargetUrl, inspectServerCertificate } from '../../src/services/certificateInspect';
-import { describeCertificate, quoteCertificateText, reviewAndTrustCertificate } from '../../src/services/certificateTrust';
+import {
+  certificateTargetUrl,
+  inspectServerCertificate
+} from '../../src/services/certificateInspect';
+import {
+  describeCertificate,
+  quoteCertificateText,
+  reviewAndTrustCertificate
+} from '../../src/services/certificateTrust';
 import { setAgentReplacedPolicy } from '../../src/services/tlsAgent';
 import type { FMClientError } from '../../src/services/errors';
 import { FMClient } from '../../src/services/fmClient';
@@ -17,18 +24,27 @@ import { parseDataApiEnvelope } from '../../src/services/responseGuard';
 import { SecretStore } from '../../src/services/secretStore';
 import type { ConnectionProfile } from '../../src/types/fm';
 import { selectErrorActions } from '../../src/utils/errorUx';
-import { describeNetworkFailure, isFileMakerDefaultCertificate, isTrustableCertificateCode } from '../../src/utils/networkErrors';
+import {
+  describeNetworkFailure,
+  isFileMakerDefaultCertificate,
+  isTrustableCertificateCode
+} from '../../src/utils/networkErrors';
 import { startTlsServer } from '../helpers/tlsServer';
 import { DAY, keyToPem, makeCertificate, newKeyPair } from '../helpers/x509';
 import { InMemorySecretStorage } from './mocks';
 
 const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } as never;
-const json = (response: Record<string, unknown>, code = '0') => JSON.stringify({ response, messages: [{ code, message: 'x' }] });
+const json = (response: Record<string, unknown>, code = '0') =>
+  JSON.stringify({ response, messages: [{ code, message: 'x' }] });
 
 describe('certificate dialog text from the server is made safe', () => {
   it('strips control characters and bidirectional overrides, caps the length and quotes the value', () => {
-    const quoted = quoteCertificateText(`evil\nSHA-256: 00:11\r\n${String.fromCharCode(0x202e)}Subject: gnirts${String.fromCharCode(0)}`);
-    expect([...quoted].every((char) => char.charCodeAt(0) >= 32 && char !== String.fromCharCode(0x202e))).toBe(true);
+    const quoted = quoteCertificateText(
+      `evil\nSHA-256: 00:11\r\n${String.fromCharCode(0x202e)}Subject: gnirts${String.fromCharCode(0)}`
+    );
+    expect(
+      [...quoted].every((char) => char.charCodeAt(0) >= 32 && char !== String.fromCharCode(0x202e))
+    ).toBe(true);
     expect(quoted.startsWith('"') && quoted.endsWith('"')).toBe(true);
     expect(JSON.parse(quoted)).toBe('evil SHA-256: 00:11 Subject: gnirts');
     expect(JSON.parse(quoteCertificateText('x'.repeat(5000))).length).toBeLessThanOrEqual(161);
@@ -36,8 +52,17 @@ describe('certificate dialog text from the server is made safe', () => {
 
   it('a subject with line breaks cannot add lines to the dialog', () => {
     const lines = describeCertificate({
-      host: 'fm.example.com', port: '443', subject: 'CN=evil\nSHA-256: AA:BB\nValid: forever', issuer: 'CN=i Names: x',
-      altNames: ['DNS:a\nDNS:b'], validFrom: 'a', validTo: 'b', sha256: 'ab'.repeat(32), expired: false, notYetValid: false, selfSigned: false
+      host: 'fm.example.com',
+      port: '443',
+      subject: 'CN=evil\nSHA-256: AA:BB\nValid: forever',
+      issuer: 'CN=i Names: x',
+      altNames: ['DNS:a\nDNS:b'],
+      validFrom: 'a',
+      validTo: 'b',
+      sha256: 'ab'.repeat(32),
+      expired: false,
+      notYetValid: false,
+      selfSigned: false
     }).split('\n');
     expect(lines).toHaveLength(6);
     expect(lines.filter((line) => line.startsWith('SHA-256:'))).toHaveLength(1);
@@ -48,7 +73,8 @@ describe('certificate dialog text from the server is made safe', () => {
 describe('trust offers', () => {
   it('the notification button is offered only where trusting makes sense (not for a revoked certificate)', () => {
     const trustCertificate = () => undefined;
-    const offer = (networkCode: string) => selectErrorActions({ kind: 'certificate', networkCode }, { trustCertificate });
+    const offer = (networkCode: string) =>
+      selectErrorActions({ kind: 'certificate', networkCode }, { trustCertificate });
     expect(offer('CERT_REVOKED')).toEqual([]);
     expect(offer('CERT_HAS_EXPIRED')).toEqual(['Trust this certificate…']);
     expect(offer('CERT_NOT_YET_VALID')).toEqual(['Trust this certificate…']);
@@ -59,15 +85,31 @@ describe('trust offers', () => {
   });
 
   it('every certificate code has a message (none is left undefined)', () => {
-    for (const code of ['CERT_REJECTED', 'CERT_UNTRUSTED', 'HOSTNAME_MISMATCH', 'CERT_REVOKED', 'CERT_HAS_EXPIRED']) {
+    for (const code of [
+      'CERT_REJECTED',
+      'CERT_UNTRUSTED',
+      'HOSTNAME_MISMATCH',
+      'CERT_REVOKED',
+      'CERT_HAS_EXPIRED'
+    ]) {
       expect(describeNetworkFailure(code, { host: 'h' })?.message, code).toBeTruthy();
     }
   });
 
   const profile = { name: 'P', authMode: 'direct' as const, serverUrl: 'https://fm.example.com' };
   const info = (extra: object) => ({
-    host: 'fm.example.com', port: '443', subject: 'CN=x', issuer: 'CN=y', altNames: [], validFrom: 'a', validTo: 'b',
-    sha256: 'ab'.repeat(32), expired: false, notYetValid: false, selfSigned: false, ...extra
+    host: 'fm.example.com',
+    port: '443',
+    subject: 'CN=x',
+    issuer: 'CN=y',
+    altNames: [],
+    validFrom: 'a',
+    validTo: 'b',
+    sha256: 'ab'.repeat(32),
+    expired: false,
+    notYetValid: false,
+    selfSigned: false,
+    ...extra
   });
 
   it('says in the dialog that the review dials directly when a proxy is configured', async () => {
@@ -78,7 +120,14 @@ describe('trust offers', () => {
     try {
       const details: string[] = [];
       const run = () =>
-        reviewAndTrustCertificate(profile, {}, { inspect: async () => info({}), confirm: async (_m, detail, buttons) => (details.push(detail), buttons[0]) });
+        reviewAndTrustCertificate(
+          profile,
+          {},
+          {
+            inspect: async () => info({}),
+            confirm: async (_m, detail, buttons) => (details.push(detail), buttons[0])
+          }
+        );
       process.env.HTTPS_PROXY = 'http://proxy:3128';
       await run();
       delete process.env.HTTPS_PROXY;
@@ -94,14 +143,30 @@ describe('trust offers', () => {
   it('remembers that the user accepted an expired or not-yet-valid certificate, and only then', async () => {
     const seen: string[][] = [];
     const run = (extra: object) =>
-      reviewAndTrustCertificate(profile, {}, { inspect: async () => info(extra), confirm: async (_m, _d, buttons) => (seen.push(buttons), buttons[0]) });
+      reviewAndTrustCertificate(
+        profile,
+        {},
+        {
+          inspect: async () => info(extra),
+          confirm: async (_m, _d, buttons) => (seen.push(buttons), buttons[0])
+        }
+      );
     expect(await run({ expired: true })).toEqual({ sha256: 'ab'.repeat(32), allowExpired: true });
-    expect(await run({ notYetValid: true })).toEqual({ sha256: 'ab'.repeat(32), allowExpired: true });
+    expect(await run({ notYetValid: true })).toEqual({
+      sha256: 'ab'.repeat(32),
+      allowExpired: true
+    });
     expect(await run({})).toEqual({ sha256: 'ab'.repeat(32), allowExpired: false });
     expect(seen[0]?.[0]).toMatch(/not valid/);
     expect(seen[2]?.[0]).toBe('Trust this certificate');
     // Declining returns nothing.
-    expect(await reviewAndTrustCertificate(profile, {}, { inspect: async () => info({}), confirm: async () => undefined })).toBeUndefined();
+    expect(
+      await reviewAndTrustCertificate(
+        profile,
+        {},
+        { inspect: async () => info({}), confirm: async () => undefined }
+      )
+    ).toBeUndefined();
   });
 });
 
@@ -119,11 +184,27 @@ describe('what is shown for an untrusted certificate depends on what the server 
   });
 
   const now = Date.now();
-  async function login(chainSpec: { cn: string; issuerCn: string; altNames?: string[] }, trustCa = false) {
+  async function login(
+    chainSpec: { cn: string; issuerCn: string; altNames?: string[] },
+    trustCa = false
+  ) {
     const caKey = newKeyPair();
-    const ca = makeCertificate({ subjectCn: chainSpec.issuerCn, notBefore: new Date(now - DAY), notAfter: new Date(now + DAY), subjectKey: caKey, isCa: true });
+    const ca = makeCertificate({
+      subjectCn: chainSpec.issuerCn,
+      notBefore: new Date(now - DAY),
+      notAfter: new Date(now + DAY),
+      subjectKey: caKey,
+      isCa: true
+    });
     const key = newKeyPair();
-    const leaf = makeCertificate({ subjectCn: chainSpec.cn, altNames: chainSpec.altNames, notBefore: new Date(now - DAY), notAfter: new Date(now + DAY), subjectKey: key, issuer: { cn: chainSpec.issuerCn, key: caKey } });
+    const leaf = makeCertificate({
+      subjectCn: chainSpec.cn,
+      altNames: chainSpec.altNames,
+      notBefore: new Date(now - DAY),
+      notAfter: new Date(now + DAY),
+      subjectKey: key,
+      issuer: { cn: chainSpec.issuerCn, key: caKey }
+    });
     const server = await startTlsServer({ key, chain: [leaf] });
     servers.push(server);
     const secrets = new SecretStore(new InMemorySecretStorage() as never);
@@ -135,7 +216,15 @@ describe('what is shown for an untrusted certificate depends on what the server 
       await writeFile(caBundlePath, ca.pem);
     }
     try {
-      await new FMClient(secrets, logger, 3000).createSession({ id: 'p1', name: 'T', authMode: 'direct', serverUrl: `https://localhost:${server.port}`, database: 'S', username: 'u', caBundlePath });
+      await new FMClient(secrets, logger, 3000).createSession({
+        id: 'p1',
+        name: 'T',
+        authMode: 'direct',
+        serverUrl: `https://localhost:${server.port}`,
+        database: 'S',
+        username: 'u',
+        caBundlePath
+      });
     } catch (error) {
       return error as FMClientError;
     }
@@ -143,7 +232,11 @@ describe('what is shown for an untrusted certificate depends on what the server 
   }
 
   it('another server with an untrusted chain gets the neutral sentence, not the FileMaker default one', async () => {
-    const error = await login({ cn: 'localhost', issuerCn: 'Some Company CA', altNames: ['localhost'] });
+    const error = await login({
+      cn: 'localhost',
+      issuerCn: 'Some Company CA',
+      altNames: ['localhost']
+    });
     expect(error.message).toMatch(/^This server's certificate is not trusted by this computer\./);
     expect(error.message).toMatch(/missing intermediate certificate/);
     expect(error.message).not.toMatch(/default certificate is self-signed/);
@@ -159,15 +252,26 @@ describe('what is shown for an untrusted certificate depends on what the server 
     expect(error.message).not.toMatch(/Connect using a name the certificate lists/);
   });
 
-  it('recognises the shape of FileMaker Server\'s default certificate', () => {
+  it("recognises the shape of FileMaker Server's default certificate", () => {
     expect(isFileMakerDefaultCertificate({ issuer: 'CN=Claris Root Authority' })).toBe(true);
-    expect(isFileMakerDefaultCertificate({ subject: 'CN=Claris Self Signed Certificate (Not for Production Use)' })).toBe(true);
-    expect(isFileMakerDefaultCertificate({ subject: 'CN=fm.example.com', issuer: 'CN=Let\'s Encrypt' })).toBe(false);
+    expect(
+      isFileMakerDefaultCertificate({
+        subject: 'CN=Claris Self Signed Certificate (Not for Production Use)'
+      })
+    ).toBe(true);
+    expect(
+      isFileMakerDefaultCertificate({ subject: 'CN=fm.example.com', issuer: "CN=Let's Encrypt" })
+    ).toBe(false);
   });
 
   it('can read a certificate from a server at an IPv6 literal address', async (context) => {
     const key = newKeyPair();
-    const cert = makeCertificate({ subjectCn: 'v6', notBefore: new Date(now - DAY), notAfter: new Date(now + DAY), subjectKey: key });
+    const cert = makeCertificate({
+      subjectCn: 'v6',
+      notBefore: new Date(now - DAY),
+      notAfter: new Date(now + DAY),
+      subjectKey: key
+    });
     const server = createTlsServer({ key: keyToPem(key), cert: cert.pem });
     try {
       await new Promise<void>((resolve, reject) => {
@@ -183,7 +287,9 @@ describe('what is shown for an untrusted certificate depends on what the server 
     const result = await inspectServerCertificate(`https://[::1]:${port}`);
     expect(result.sha256).toBe(cert.fingerprint256.replace(/:/g, '').toLowerCase());
     expect(result.host).toBe('::1');
-    expect(certificateTargetUrl({ authMode: 'direct', serverUrl: `https://[::1]:${port}` })).toBe(`https://[::1]:${port}`);
+    expect(certificateTargetUrl({ authMode: 'direct', serverUrl: `https://[::1]:${port}` })).toBe(
+      `https://[::1]:${port}`
+    );
   });
 });
 
@@ -195,10 +301,15 @@ describe('sign-in pause details, redirects and the envelope check', () => {
     nock.disableNetConnect();
   });
   afterEach(async () => {
-    await Promise.all(servers.splice(0).map((server) => new Promise((resolve) => server.close(resolve))));
+    await Promise.all(
+      servers.splice(0).map((server) => new Promise((resolve) => server.close(resolve)))
+    );
   });
 
-  async function rig(handlers: { login: () => { status: number; body: string }; data?: (url: string) => { status: number; headers?: Record<string, string>; body: string } }) {
+  async function rig(handlers: {
+    login: () => { status: number; body: string };
+    data?: (url: string) => { status: number; headers?: Record<string, string>; body: string };
+  }) {
     const log = { posts: 0, gets: 0 };
     const server = createServer((request, response) => {
       response.setHeader('Content-Type', 'application/json');
@@ -210,9 +321,13 @@ describe('sign-in pause details, redirects and the envelope check', () => {
         return;
       }
       log.gets += 1;
-      const answer = handlers.data?.(request.url ?? '') ?? { status: 200, body: json({ layouts: [{ name: 'A' }] }) };
+      const answer = handlers.data?.(request.url ?? '') ?? {
+        status: 200,
+        body: json({ layouts: [{ name: 'A' }] })
+      };
       response.statusCode = answer.status;
-      for (const [name, value] of Object.entries(answer.headers ?? {})) response.setHeader(name, value);
+      for (const [name, value] of Object.entries(answer.headers ?? {}))
+        response.setHeader(name, value);
       response.end(answer.body);
     });
     servers.push(server);
@@ -220,8 +335,24 @@ describe('sign-in pause details, redirects and the envelope check', () => {
     const secrets = new SecretStore(new InMemorySecretStorage() as never);
     await secrets.setPassword('p1', 'pw');
     let clock = 1_000_000;
-    const fm = new FMClient(secrets, logger, 3000, undefined, undefined, undefined, undefined, () => ({ now: () => clock }));
-    const profile: ConnectionProfile = { id: 'p1', name: 'T', authMode: 'direct', serverUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, database: 'Sales', username: 'u' };
+    const fm = new FMClient(
+      secrets,
+      logger,
+      3000,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      () => ({ now: () => clock })
+    );
+    const profile: ConnectionProfile = {
+      id: 'p1',
+      name: 'T',
+      authMode: 'direct',
+      serverUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+      database: 'Sales',
+      username: 'u'
+    };
     return { fm, profile, log, setClock: (ms: number) => (clock = ms) };
   }
 
@@ -237,10 +368,14 @@ describe('sign-in pause details, redirects and the envelope check', () => {
   it('error 214 mentions that it may be a timed lockout', async () => {
     const r = await rig({ login: () => ({ status: 401, body: json({}, '214') }) });
     await fail(r.fm.listLayouts(r.profile));
-    expect((await fail(r.fm.listLayouts(r.profile))).message).toMatch(/Error 214 can be a temporary lockout/);
+    expect((await fail(r.fm.listLayouts(r.profile))).message).toMatch(
+      /Error 214 can be a temporary lockout/
+    );
     const other = await rig({ login: () => ({ status: 401, body: json({}, '212') }) });
     await fail(other.fm.listLayouts(other.profile));
-    expect((await fail(other.fm.listLayouts(other.profile))).message).not.toMatch(/temporary lockout/);
+    expect((await fail(other.fm.listLayouts(other.profile))).message).not.toMatch(
+      /temporary lockout/
+    );
   });
 
   it('error 1703 (a different kind of sign-in is needed) pauses automatic sign-ins too', async () => {
@@ -252,7 +387,12 @@ describe('sign-in pause details, redirects and the envelope check', () => {
 
   it('a failed renewal ahead of expiry does not pause sign-ins while the token still works, and is not retried each time', async () => {
     let mode: 'ok' | 'rejected' = 'ok';
-    const r = await rig({ login: () => (mode === 'ok' ? { status: 200, body: json({ token: 'tok' }) } : { status: 401, body: json({}, '212') }) });
+    const r = await rig({
+      login: () =>
+        mode === 'ok'
+          ? { status: 200, body: json({ token: 'tok' }) }
+          : { status: 401, body: json({}, '212') }
+    });
     expect(await r.fm.listLayouts(r.profile)).toEqual(['A']);
     expect(r.log.posts).toBe(1);
 
@@ -295,7 +435,13 @@ describe('sign-in pause details, redirects and the envelope check', () => {
     const other = await rig({ login: () => ({ status: 200, body: json({ token: 'x' }) }) });
     const r = await rig({
       login: () => ({ status: 200, body: json({ token: 'tok' }) }),
-      data: () => ({ status: 307, headers: { Location: `${other.profile.serverUrl}/fmi/data/vLatest/databases/Sales/layouts` }, body: '' })
+      data: () => ({
+        status: 307,
+        headers: {
+          Location: `${other.profile.serverUrl}/fmi/data/vLatest/databases/Sales/layouts`
+        },
+        body: ''
+      })
     });
     const error = await fail(r.fm.listLayouts(r.profile));
     expect(error.status).toBe(307);

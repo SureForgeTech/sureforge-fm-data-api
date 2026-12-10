@@ -45,7 +45,11 @@ export function guardDispatch(run: () => PromiseLike<void>, options: DispatchOpt
       void Promise.resolve()
         .then(() => options.postError(failureMessage(options, error)))
         .catch((postFailure: unknown) => {
-          logFailure(options.logger, `Could not post the ${options.label} failure to the page.`, postFailure);
+          logFailure(
+            options.logger,
+            `Could not post the ${options.label} failure to the page.`,
+            postFailure
+          );
         });
     });
 }
@@ -66,7 +70,11 @@ function failureMessage(options: DispatchOptions, error: unknown): string {
     const message = options.formatError(error);
     return typeof message === 'string' && message.trim() !== '' ? message : fallbackMessage(error);
   } catch (formatFailure: unknown) {
-    logFailure(options.logger, `Could not format the ${options.label} failure message.`, formatFailure);
+    logFailure(
+      options.logger,
+      `Could not format the ${options.label} failure message.`,
+      formatFailure
+    );
     return fallbackMessage(error);
   }
 }
@@ -74,7 +82,11 @@ function failureMessage(options: DispatchOptions, error: unknown): string {
 /** The last resort: the reason as plain text, so the page shows something. */
 function fallbackMessage(error: unknown): string {
   try {
-    if (error instanceof Error && typeof error.message === 'string' && error.message.trim() !== '') {
+    if (
+      error instanceof Error &&
+      typeof error.message === 'string' &&
+      error.message.trim() !== ''
+    ) {
       return error.message;
     }
     const text = String(error);

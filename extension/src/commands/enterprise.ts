@@ -7,7 +7,12 @@ import type { Logger } from '../services/logger';
 import type { ProfileStore } from '../services/profileStore';
 import type { SettingsService } from '../services/settingsService';
 import type { ConnectionProfile, EnvironmentCompareResult, EnvironmentSet } from '../types/fm';
-import { ensureTrustedWorkspace, openJsonDocument, showCommandError, withProgressNotification } from './common';
+import {
+  ensureTrustedWorkspace,
+  openJsonDocument,
+  showCommandError,
+  withProgressNotification
+} from './common';
 import { EnvironmentComparePanel } from '../webviews/environmentCompare';
 
 interface RegisterEnterpriseCommandsDeps {
@@ -22,7 +27,9 @@ interface RegisterEnterpriseCommandsDeps {
 
 let lastCompareResult: EnvironmentCompareResult | undefined;
 
-export function registerEnterpriseCommands(deps: RegisterEnterpriseCommandsDeps): vscode.Disposable[] {
+export function registerEnterpriseCommands(
+  deps: RegisterEnterpriseCommandsDeps
+): vscode.Disposable[] {
   const {
     profileStore,
     environmentSetStore,
@@ -41,7 +48,9 @@ export function registerEnterpriseCommands(deps: RegisterEnterpriseCommandsDeps)
 
       const profiles = await profileStore.listProfiles();
       if (profiles.length < 2) {
-        vscode.window.showWarningMessage('At least two profiles are required to create an environment set.');
+        vscode.window.showWarningMessage(
+          'At least two profiles are required to create an environment set.'
+        );
         return;
       }
 
@@ -83,34 +92,42 @@ export function registerEnterpriseCommands(deps: RegisterEnterpriseCommandsDeps)
       vscode.window.showInformationMessage(`Created environment set "${name}".`);
     }),
 
-    vscode.commands.registerCommand('filemakerDataApiTools.compareEnvironments', async (arg: unknown) => {
-      if (!(await ensureTrustedWorkspace('Comparing environments'))) {
-        return;
-      }
-      const environmentSet = await resolveEnvironmentSet(arg, environmentSetStore, logger);
-      if (!environmentSet) {
-        return;
-      }
+    vscode.commands.registerCommand(
+      'filemakerDataApiTools.compareEnvironments',
+      async (arg: unknown) => {
+        if (!(await ensureTrustedWorkspace('Comparing environments'))) {
+          return;
+        }
+        const environmentSet = await resolveEnvironmentSet(arg, environmentSetStore, logger);
+        if (!environmentSet) {
+          return;
+        }
 
-      try {
-        const profiles = await resolveProfilesForSet(environmentSet, profileStore);
-        const result = await withProgressNotification(`Comparing environments in ${environmentSet.name}…`, () =>
-          compareService.compareEnvironmentSet(environmentSet, profiles, {
-            concurrency: settingsService.getBatchConcurrency(),
-            hashAlgorithm: settingsService.getSchemaHashAlgorithm()
-          })
-        );
+        try {
+          const profiles = await resolveProfilesForSet(environmentSet, profileStore);
+          const result = await withProgressNotification(
+            `Comparing environments in ${environmentSet.name}…`,
+            () =>
+              compareService.compareEnvironmentSet(environmentSet, profiles, {
+                concurrency: settingsService.getBatchConcurrency(),
+                hashAlgorithm: settingsService.getSchemaHashAlgorithm()
+              })
+          );
 
-        lastCompareResult = result;
-        EnvironmentComparePanel.createOrShow({ compare: result }, `Env Compare: ${environmentSet.name}`);
-      } catch (error) {
-        await showCommandError(error, {
-          fallbackMessage: 'Environment compare failed.',
-          logger,
-          logMessage: 'Environment compare failed.'
-        });
+          lastCompareResult = result;
+          EnvironmentComparePanel.createOrShow(
+            { compare: result },
+            `Env Compare: ${environmentSet.name}`
+          );
+        } catch (error) {
+          await showCommandError(error, {
+            fallbackMessage: 'Environment compare failed.',
+            logger,
+            logMessage: 'Environment compare failed.'
+          });
+        }
       }
-    }),
+    ),
 
     vscode.commands.registerCommand(
       'filemakerDataApiTools.diffLayoutAcrossEnvironments',
@@ -126,7 +143,9 @@ export function registerEnterpriseCommands(deps: RegisterEnterpriseCommandsDeps)
 
         const profiles = await resolveProfilesForSet(environmentSet, profileStore);
         if (profiles.length < 2) {
-          vscode.window.showErrorMessage('Environment set must reference at least two existing profiles.');
+          vscode.window.showErrorMessage(
+            'Environment set must reference at least two existing profiles.'
+          );
           return;
         }
 
@@ -138,10 +157,15 @@ export function registerEnterpriseCommands(deps: RegisterEnterpriseCommandsDeps)
         }
 
         try {
-          const result = await compareService.diffLayoutAcrossEnvironments(environmentSet, layout, profiles, {
-            concurrency: settingsService.getBatchConcurrency(),
-            hashAlgorithm: settingsService.getSchemaHashAlgorithm()
-          });
+          const result = await compareService.diffLayoutAcrossEnvironments(
+            environmentSet,
+            layout,
+            profiles,
+            {
+              concurrency: settingsService.getBatchConcurrency(),
+              hashAlgorithm: settingsService.getSchemaHashAlgorithm()
+            }
+          );
 
           EnvironmentComparePanel.createOrShow(
             {
@@ -163,7 +187,10 @@ export function registerEnterpriseCommands(deps: RegisterEnterpriseCommandsDeps)
       'filemakerDataApiTools.exportEnvironmentComparisonReport',
       async (arg: unknown) => {
         try {
-          const allowed = await roleGuard.assertFeature('environmentExport', 'Export environment comparison report');
+          const allowed = await roleGuard.assertFeature(
+            'environmentExport',
+            'Export environment comparison report'
+          );
           if (!allowed) {
             return;
           }
@@ -231,14 +258,17 @@ export function registerEnterpriseCommands(deps: RegisterEnterpriseCommandsDeps)
       }
     ),
 
-    vscode.commands.registerCommand('filemakerDataApiTools.openEnvironmentSetJson', async (arg: unknown) => {
-      const environmentSet = await resolveEnvironmentSet(arg, environmentSetStore, logger);
-      if (!environmentSet) {
-        return;
-      }
+    vscode.commands.registerCommand(
+      'filemakerDataApiTools.openEnvironmentSetJson',
+      async (arg: unknown) => {
+        const environmentSet = await resolveEnvironmentSet(arg, environmentSetStore, logger);
+        if (!environmentSet) {
+          return;
+        }
 
-      await openJsonDocument(environmentSet);
-    })
+        await openJsonDocument(environmentSet);
+      }
+    )
   ];
 }
 
@@ -253,7 +283,9 @@ async function resolveEnvironmentSet(
     const byId = await environmentSetStore.getEnvironmentSet(parsed.environmentSetId);
     if (!byId) {
       logger.debug('Environment set not found.', { environmentSetId: parsed.environmentSetId });
-      vscode.window.showErrorMessage('That environment set no longer exists. Refresh the Connections view.');
+      vscode.window.showErrorMessage(
+        'That environment set no longer exists. Refresh the Connections view.'
+      );
       return undefined;
     }
 

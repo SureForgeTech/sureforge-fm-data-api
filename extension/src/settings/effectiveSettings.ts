@@ -10,7 +10,12 @@ import { readAiSettings, isExternalServerEnabled } from '../ai/aiSettings';
 import type { RoleGuard } from '../enterprise/roleGuard';
 import type { SettingsService } from '../services/settingsService';
 import { buildWebviewCsp, createNonce } from '../webviews/common/csp';
-import { inspectRestrictedSetting, readRestrictedSetting, readMaxRetries, readPerformanceMode } from '../utils/policySetting';
+import {
+  inspectRestrictedSetting,
+  readRestrictedSetting,
+  readMaxRetries,
+  readPerformanceMode
+} from '../utils/policySetting';
 import { isFormulaNeutralizationOn, readUserScopeString } from '../utils/userScopeSetting';
 import {
   EMPTY_NOTICE_STATE,
@@ -47,13 +52,19 @@ export type FileRead =
  * VS Code hides application-scope keys that a workspace sets. It is bounded (size cap, a regular
  * file, nothing reached through a link) and never throws; a file it cannot read is reported.
  */
-export async function readSettingsFile(file: string, boundary: string, section?: string): Promise<FileRead> {
+export async function readSettingsFile(
+  file: string,
+  boundary: string,
+  section?: string
+): Promise<FileRead> {
   try {
     let stat;
     try {
       stat = await lstat(file);
     } catch (error) {
-      return (error as NodeJS.ErrnoException).code === 'ENOENT' ? { status: 'missing' } : { status: 'unreadable', reason: 'cannot be opened' };
+      return (error as NodeJS.ErrnoException).code === 'ENOENT'
+        ? { status: 'missing' }
+        : { status: 'unreadable', reason: 'cannot be opened' };
     }
     if (stat.isSymbolicLink() || !stat.isFile()) {
       return { status: 'unreadable', reason: 'is a link or not a regular file' };
@@ -66,7 +77,9 @@ export async function readSettingsFile(file: string, boundary: string, section?:
       return { status: 'unreadable', reason: 'is outside the folder' };
     }
     const parsed = parseFilemakerSettings(await readFile(realFile, 'utf8'), section);
-    return parsed.ok ? { status: 'ok', values: parsed.values } : { status: 'unreadable', reason: 'is not valid JSON' };
+    return parsed.ok
+      ? { status: 'ok', values: parsed.values }
+      : { status: 'unreadable', reason: 'is not valid JSON' };
   } catch {
     return { status: 'unreadable', reason: 'cannot be read' };
   }
@@ -106,10 +119,19 @@ export async function readWorkspaceFiles(): Promise<WorkspaceFiles> {
   };
   const workspaceFile = vscode.workspace.workspaceFile;
   if (workspaceFile?.scheme === 'file' && workspaceFile.fsPath.endsWith('.code-workspace')) {
-    take(await readSettingsFile(workspaceFile.fsPath, path.dirname(workspaceFile.fsPath), 'settings'), 'The .code-workspace file');
+    take(
+      await readSettingsFile(workspaceFile.fsPath, path.dirname(workspaceFile.fsPath), 'settings'),
+      'The .code-workspace file'
+    );
   }
   for (const folder of folders) {
-    take(await readSettingsFile(path.join(folder.uri.fsPath, '.vscode', 'settings.json'), folder.uri.fsPath), '.vscode/settings.json');
+    take(
+      await readSettingsFile(
+        path.join(folder.uri.fsPath, '.vscode', 'settings.json'),
+        folder.uri.fsPath
+      ),
+      '.vscode/settings.json'
+    );
   }
   return result;
 }
@@ -129,7 +151,10 @@ function effectiveValue(
     case 'performance.mode':
       return readPerformanceMode(config);
     case 'enterprise.mode':
-      return readRestrictedSetting(config, setting.key, false, true) || enterpriseFile.enterpriseMode === true;
+      return (
+        readRestrictedSetting(config, setting.key, false, true) ||
+        enterpriseFile.enterpriseMode === true
+      );
     case 'enterprise.role':
       return deps.roleGuard.getRole();
     case 'ai.hiddenFields':
@@ -169,7 +194,12 @@ function effectiveValue(
     default:
   }
   if (setting.kind === 'stricter-bool') {
-    return readRestrictedSetting(config, setting.key, fallback === true, setting.restrictedValue === true);
+    return readRestrictedSetting(
+      config,
+      setting.key,
+      fallback === true,
+      setting.restrictedValue === true
+    );
   }
   return config.get(setting.key, fallback);
 }
@@ -185,7 +215,9 @@ export async function collectExplanations(deps: Dependencies): Promise<Collected
   const manifest = deps.context.extension.packageJSON as {
     capabilities?: { untrustedWorkspaces?: { restrictedConfigurations?: string[] } };
   };
-  const restricted = new Set(manifest.capabilities?.untrustedWorkspaces?.restrictedConfigurations ?? []);
+  const restricted = new Set(
+    manifest.capabilities?.untrustedWorkspaces?.restrictedConfigurations ?? []
+  );
   const files = await readWorkspaceFiles();
   const enterpriseFile = deps.roleGuard.getEnterpriseFileSettings();
   const trusted = vscode.workspace.isTrusted;
@@ -200,7 +232,12 @@ export async function collectExplanations(deps: Dependencies): Promise<Collected
           : undefined;
     const reading =
       setting.kind === 'stricter-bool' && setting.key !== 'enterprise.mode'
-        ? inspectRestrictedSetting(config, setting.key, inspected?.defaultValue === true, setting.restrictedValue === true)
+        ? inspectRestrictedSetting(
+            config,
+            setting.key,
+            inspected?.defaultValue === true,
+            setting.restrictedValue === true
+          )
         : setting.key === 'enterprise.mode'
           ? inspectRestrictedSetting(config, setting.key, false, true)
           : undefined;
@@ -213,7 +250,10 @@ export async function collectExplanations(deps: Dependencies): Promise<Collected
         workspaceFolder: inspected?.workspaceFolderValue,
         // Only application-scope keys are hidden from inspect(); every other kind trusts inspect().
         workspaceFile: setting.kind === 'user-only' ? files.values[setting.key] : undefined,
-        enterpriseFile: isRoleName(enterpriseValue) || typeof enterpriseValue === 'boolean' ? enterpriseValue : undefined
+        enterpriseFile:
+          isRoleName(enterpriseValue) || typeof enterpriseValue === 'boolean'
+            ? enterpriseValue
+            : undefined
       },
       effective: effectiveValue(setting, config, inspected, deps, enterpriseFile),
       trusted,
@@ -224,23 +264,32 @@ export async function collectExplanations(deps: Dependencies): Promise<Collected
 
   const notes: string[] = [];
   readAiSettings(config, ({ scope, kind, count }) => {
-    const problem = kind === 'value-ignored'
-      ? 'the value is not a list and was ignored; use an array of exact field names, for example ["SSN", "Password"]'
-      : kind === 'string-as-name'
-        ? 'the value is a string, so it still hides one exact field name (commas are not separators); use an array of exact field names, for example ["SSN", "Password"]'
-        : `${count} non-text entries were ignored; valid names in the array still hide`;
+    const problem =
+      kind === 'value-ignored'
+        ? 'the value is not a list and was ignored; use an array of exact field names, for example ["SSN", "Password"]'
+        : kind === 'string-as-name'
+          ? 'the value is a string, so it still hides one exact field name (commas are not separators); use an array of exact field names, for example ["SSN", "Password"]'
+          : `${count} non-text entries were ignored; valid names in the array still hide`;
     notes.push(`filemaker.ai.hiddenFields (${scope}): ${problem}.`);
   });
   if (!trusted) {
-    notes.push('This workspace is in Restricted Mode: VS Code hides workspace values for the restricted settings, and the extension does not read the workspace settings files, so a workspace value for a User-only setting cannot be checked until you trust it.');
+    notes.push(
+      'This workspace is in Restricted Mode: VS Code hides workspace values for the restricted settings, and the extension does not read the workspace settings files, so a workspace value for a User-only setting cannot be checked until you trust it.'
+    );
   }
   if (files.multiRoot) {
-    notes.push("This is a multi-root workspace. A folder's .vscode/settings.json applies only to files in that folder; these settings are window-wide, so values from folder files are not used for them (the .code-workspace file is).");
+    notes.push(
+      "This is a multi-root workspace. A folder's .vscode/settings.json applies only to files in that folder; these settings are window-wide, so values from folder files are not used for them (the .code-workspace file is)."
+    );
   }
   for (const problem of files.unreadable) {
-    notes.push(`Could not read a settings file (${problem}), so User-only settings it may hold are not checked.`);
+    notes.push(
+      `Could not read a settings file (${problem}), so User-only settings it may hold are not checked.`
+    );
   }
-  notes.push('Application-scope (User-only) settings in a workspace are read from the .code-workspace file and, in a single-folder workspace, from .vscode/settings.json.');
+  notes.push(
+    'Application-scope (User-only) settings in a workspace are read from the .code-workspace file and, in a single-folder workspace, from .vscode/settings.json.'
+  );
   return { rows, notes };
 }
 
@@ -261,8 +310,9 @@ export function renderEffectiveSettingsHtml(
           ? `<button class="secondary" data-open="workspace" data-key="${key}">Open Workspace Settings</button>`
           : '');
       const note =
-        (row.reason ? `<div class="${row.ignored ? 'ignored' : 'muted'}">${escapeHtml(row.reason)}</div>` : '') +
-        (row.note ? `<div class="muted">${escapeHtml(row.note)}</div>` : '');
+        (row.reason
+          ? `<div class="${row.ignored ? 'ignored' : 'muted'}">${escapeHtml(row.reason)}</div>`
+          : '') + (row.note ? `<div class="muted">${escapeHtml(row.note)}</div>` : '');
       return (
         `<tr><td data-label="Setting"><code>${key}</code></td>` +
         `<td data-label="In effect"><code>${escapeHtml(show(row.effective))}</code></td>` +
@@ -324,7 +374,9 @@ ${body}
 /** The commands that open the Settings editor on the User or Workspace tab (VS Code 1.142 checked). */
 export async function openSettingsTab(target: 'user' | 'workspace', key: string): Promise<void> {
   await vscode.commands.executeCommand(
-    target === 'user' ? 'workbench.action.openGlobalSettings' : 'workbench.action.openWorkspaceSettings',
+    target === 'user'
+      ? 'workbench.action.openGlobalSettings'
+      : 'workbench.action.openWorkspaceSettings',
     { query: `@id:${key}` }
   );
 }
@@ -359,10 +411,15 @@ async function renderPanel(deps: Dependencies): Promise<void> {
 
 export async function showPanel(deps: Dependencies): Promise<void> {
   if (!panel) {
-    panel = vscode.window.createWebviewPanel('filemakerEffectiveSettings', 'FileMaker Effective Settings', vscode.ViewColumn.Active, {
-      enableScripts: true,
-      localResourceRoots: []
-    });
+    panel = vscode.window.createWebviewPanel(
+      'filemakerEffectiveSettings',
+      'FileMaker Effective Settings',
+      vscode.ViewColumn.Active,
+      {
+        enableScripts: true,
+        localResourceRoots: []
+      }
+    );
     panel.onDidDispose(() => {
       panel = undefined;
     });
@@ -407,7 +464,10 @@ export function registerEffectiveSettings(deps: Dependencies): vscode.Disposable
   const workspaceWatcher =
     workspaceFile?.scheme === 'file' && workspaceFile.fsPath.endsWith('.code-workspace')
       ? vscode.workspace.createFileSystemWatcher(
-          new vscode.RelativePattern(path.dirname(workspaceFile.fsPath), path.basename(workspaceFile.fsPath))
+          new vscode.RelativePattern(
+            path.dirname(workspaceFile.fsPath),
+            path.basename(workspaceFile.fsPath)
+          )
         )
       : undefined;
   schedule();
@@ -423,7 +483,12 @@ export function registerEffectiveSettings(deps: Dependencies): vscode.Disposable
     watcher.onDidChange(schedule),
     watcher.onDidCreate(schedule),
     ...(workspaceWatcher
-      ? [workspaceWatcher, workspaceWatcher.onDidChange(schedule), workspaceWatcher.onDidCreate(schedule), workspaceWatcher.onDidDelete(schedule)]
+      ? [
+          workspaceWatcher,
+          workspaceWatcher.onDidChange(schedule),
+          workspaceWatcher.onDidCreate(schedule),
+          workspaceWatcher.onDidDelete(schedule)
+        ]
       : []),
     { dispose: () => clearTimeout(timer) }
   ];

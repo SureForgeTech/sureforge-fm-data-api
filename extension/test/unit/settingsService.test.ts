@@ -38,8 +38,14 @@ function createSettings(overrides?: ConfigMap, trusted = true): SettingsService 
 describe('SettingsService', () => {
   it('ignores workspace performance mode and caps workspace retries at the user value', () => {
     const settings = new SettingsService({
-      getConfiguration: () => ({ get: () => 'high-scale', inspect: (key: string) => key === 'performance.mode'
-        ? { workspaceValue: 'high-scale' } : { globalValue: 1, workspaceValue: 10 } }) as never,
+      getConfiguration: () =>
+        ({
+          get: () => 'high-scale',
+          inspect: (key: string) =>
+            key === 'performance.mode'
+              ? { workspaceValue: 'high-scale' }
+              : { globalValue: 1, workspaceValue: 10 }
+        }) as never,
       isWorkspaceTrusted: () => true
     });
     expect(settings.getPerformanceMode()).toBe('standard');
@@ -156,7 +162,10 @@ describe('SettingsService.migrateDeprecatedSettings', () => {
 
     const migrated = await settings.migrateDeprecatedSettings();
 
-    expect(migrated.sort()).toEqual(['filemakerDataApiTools.logLevel', 'filemakerDataApiTools.requestTimeoutMs']);
+    expect(migrated.sort()).toEqual([
+      'filemakerDataApiTools.logLevel',
+      'filemakerDataApiTools.requestTimeoutMs'
+    ]);
     expect(store.filemaker?.['logging.level']?.globalValue).toBe('debug');
     expect(store.filemaker?.requestTimeoutMs?.workspaceValue).toBe(30000);
     expect(store.filemakerDataApiTools?.logLevel?.globalValue).toBeUndefined();
@@ -187,7 +196,10 @@ describe('SettingsService.migrateDeprecatedSettings', () => {
     await settings.migrateDeprecatedSettings();
 
     // Other workspaces relied on the legacy user value; this one keeps its override.
-    expect(store.filemaker?.requestTimeoutMs).toEqual({ globalValue: 60000, workspaceValue: 30000 });
+    expect(store.filemaker?.requestTimeoutMs).toEqual({
+      globalValue: 60000,
+      workspaceValue: 30000
+    });
     expect(store.filemakerDataApiTools?.requestTimeoutMs?.globalValue).toBeUndefined();
   });
 
@@ -200,7 +212,10 @@ describe('SettingsService.migrateDeprecatedSettings', () => {
 
     await settings.migrateDeprecatedSettings();
 
-    expect(store.filemaker?.defaultApiVersionPath).toEqual({ globalValue: 'v1', workspaceValue: 'v2' });
+    expect(store.filemaker?.defaultApiVersionPath).toEqual({
+      globalValue: 'v1',
+      workspaceValue: 'v2'
+    });
     expect(store.filemakerDataApiTools?.defaultApiVersionPath).toEqual({
       globalValue: undefined,
       workspaceValue: undefined
@@ -208,7 +223,10 @@ describe('SettingsService.migrateDeprecatedSettings', () => {
   });
 
   it('does nothing when no legacy keys are set', async () => {
-    const { settings, updates } = createMigratableSettings({ filemakerDataApiTools: {}, filemaker: {} });
+    const { settings, updates } = createMigratableSettings({
+      filemakerDataApiTools: {},
+      filemaker: {}
+    });
     expect(await settings.migrateDeprecatedSettings()).toEqual([]);
     expect(updates).toEqual([]);
   });
@@ -229,7 +247,8 @@ describe('SettingsService legacy resolution across workspaces', () => {
         const user = (settings.user[name] ??= {});
         const local = ((settings.workspaces[workspace] ??= {})[name] ??= {});
         return {
-          get: <T>(key: string, defaultValue?: T): T => (local[key] ?? user[key] ?? defaultValue) as T,
+          get: <T>(key: string, defaultValue?: T): T =>
+            (local[key] ?? user[key] ?? defaultValue) as T,
           inspect: (key: string) => ({ key, globalValue: user[key], workspaceValue: local[key] }),
           update: async (key: string, value: unknown, target: number) => {
             const scope = target === 1 ? user : local;
@@ -257,7 +276,10 @@ describe('SettingsService legacy resolution across workspaces', () => {
   });
 
   it('prefers a legacy folder value over a new workspace value', () => {
-    const scoped: Record<string, Record<string, { workspaceFolderValue?: unknown; workspaceValue?: unknown }>> = {
+    const scoped: Record<
+      string,
+      Record<string, { workspaceFolderValue?: unknown; workspaceValue?: unknown }>
+    > = {
       filemakerDataApiTools: { requestTimeoutMs: { workspaceFolderValue: 45000 } },
       filemaker: { requestTimeoutMs: { workspaceValue: 30000 } }
     };
@@ -271,7 +293,9 @@ describe('SettingsService legacy resolution across workspaces', () => {
     });
 
     expect(service.getRequestTimeoutMs()).toBe(45000);
-    expect(service.consumeDeprecatedSettingsUsed()).toEqual(['filemakerDataApiTools.requestTimeoutMs']);
+    expect(service.consumeDeprecatedSettingsUsed()).toEqual([
+      'filemakerDataApiTools.requestTimeoutMs'
+    ]);
   });
 
   it('keeps every effective value in every workspace when migrating in one workspace, then the other', async () => {

@@ -39,7 +39,10 @@ describe('SchemaService.getLayoutSchema', () => {
     const result = await svc.getLayoutSchema(profile(), 'Contacts');
     expect(result.supported).toBe(false);
     expect(result.fromCache).toBe(false);
-    expect(result).toMatchObject({ unavailableReason: 'setting', message: expect.stringContaining('filemaker.schema.metadataEnabled') });
+    expect(result).toMatchObject({
+      unavailableReason: 'setting',
+      message: expect.stringContaining('filemaker.schema.metadataEnabled')
+    });
     expect(fmClient.getLayoutMetadata).not.toHaveBeenCalled();
   });
 
@@ -83,7 +86,9 @@ describe('SchemaService.getLayoutSchema', () => {
 
   it('does not call a bare 404 "metadata not supported", and does not cache it', async () => {
     // A bare 404 is a wrong address, wrong path or a disabled Data API: report it every time.
-    const getLayoutMetadata = vi.fn().mockRejectedValue(new FMClientError('Nothing answered', { status: 404 }));
+    const getLayoutMetadata = vi
+      .fn()
+      .mockRejectedValue(new FMClientError('Nothing answered', { status: 404 }));
     const svc = new SchemaService({ getLayoutMetadata } as unknown as FMClient, createLogger());
 
     await expect(svc.getLayoutSchema(profile(), 'Contacts')).rejects.toThrow(/Nothing answered/);
@@ -106,7 +111,8 @@ describe('SchemaService.getLayoutSchema', () => {
     expect(first.supported).toBe(false);
     expect(first).toMatchObject({
       unavailableReason: 'server',
-      message: "This server doesn't share field details for this layout. Field lists, types and snapshots aren't available."
+      message:
+        "This server doesn't share field details for this layout. Field lists, types and snapshots aren't available."
     });
     expect(getLayoutMetadata).toHaveBeenCalledTimes(1); // second served from cache
     expect(second.fromCache).toBe(true);
@@ -181,7 +187,10 @@ describe('SchemaService.getLayoutSchema', () => {
 
     const result = await svc.getLayoutSchema(profile(), 'Contacts');
     expect(result.supported).toBe(false);
-    expect(result).toMatchObject({ unavailableReason: 'offline', message: expect.stringContaining('no saved field details for this layout') });
+    expect(result).toMatchObject({
+      unavailableReason: 'offline',
+      message: expect.stringContaining('no saved field details for this layout')
+    });
   });
 
   it('returns the server schema and caches it when the optional offline cache cannot be written', async () => {

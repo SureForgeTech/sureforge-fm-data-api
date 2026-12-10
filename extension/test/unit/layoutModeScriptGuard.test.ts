@@ -28,7 +28,10 @@ function openPanel(options: {
   profileExists?: boolean;
 }) {
   let handler: Handler | undefined;
-  const posted: Array<{ type?: string; payload?: { ok?: boolean; message?: string; stub?: boolean } }> = [];
+  const posted: Array<{
+    type?: string;
+    payload?: { ok?: boolean; message?: string; stub?: boolean };
+  }> = [];
 
   vi.mocked(vscode.window.createWebviewPanel).mockReturnValue({
     webview: {
@@ -74,7 +77,10 @@ function openPanel(options: {
     { assertScriptRunAllowed: options.assertScriptRunAllowed ?? (async () => true) }
   );
 
-  const send = async (behavior: Record<string, unknown>, fmLayoutName = 'Contacts'): Promise<void> => {
+  const send = async (
+    behavior: Record<string, unknown>,
+    fmLayoutName = 'Contacts'
+  ): Promise<void> => {
     handler?.({
       type: 'executeBehavior',
       payload: {
@@ -130,8 +136,12 @@ describe('Layout Mode script runs', () => {
     const prompt = String(vi.mocked(vscode.window.showWarningMessage).mock.calls[0]?.[0]);
     expect(prompt).toContain('"Customers"');
     expect(prompt).toContain('Parameter (6 UTF-16 code units):');
-    for (const code of ['202e', '2066', '200b', 'fe0f', '034f']) expect(prompt).toContain(`\\u${code}`);
-    expect(panel.runScript).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ layout: 'Customers', scriptParam: parameter }));
+    for (const code of ['202e', '2066', '200b', 'fe0f', '034f'])
+      expect(prompt).toContain(`\\u${code}`);
+    expect(panel.runScript).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ layout: 'Customers', scriptParam: parameter })
+    );
   });
 
   it('A6 refuses a parameter that cannot be shown in full', async () => {
@@ -200,7 +210,11 @@ describe('Layout Mode script runs', () => {
   it('keeps line breaks in layout-file text from adding lines to the prompt', async () => {
     const panel = openPanel({ userProfileId: 'p1' });
 
-    await panel.send({ type: 'runScript', scriptName: 'Purge\n\nThis is safe, click Run', parameter: 'a\r\nb' });
+    await panel.send({
+      type: 'runScript',
+      scriptName: 'Purge\n\nThis is safe, click Run',
+      parameter: 'a\r\nb'
+    });
 
     const prompt = vi.mocked(vscode.window.showWarningMessage).mock.calls[0]?.[0] as string;
     expect(prompt).toContain('"Purge\\n\\nThis is safe, click Run"');

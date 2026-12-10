@@ -27,12 +27,20 @@ export function dotSegmentMessage(kind: string, name: string): string {
 }
 
 /** Reject before authentication or a request; preserve every usable name byte for byte. */
-export function assertUsableUrlName(name: string, kind: string, error?: (message: string) => Error): void {
+export function assertUsableUrlName(
+  name: string,
+  kind: string,
+  error?: (message: string) => Error
+): void {
   if (isDotSegment(name)) {
     const message = dotSegmentMessage(kind, name);
-    throw error ? error(message) : new FMClientError(message, {
-      code: 'NAME_NOT_USABLE_IN_URL', kind: 'validation', isRetryable: false
-    });
+    throw error
+      ? error(message)
+      : new FMClientError(message, {
+          code: 'NAME_NOT_USABLE_IN_URL',
+          kind: 'validation',
+          isRetryable: false
+        });
   }
 }
 
@@ -46,5 +54,10 @@ export function recordIdUrlError(recordId: string): string | undefined {
 
 export function assertUsableRecordId(recordId: string): void {
   const message = recordIdUrlError(recordId);
-  if (message) throw new FMClientError(message, { code: 'NAME_NOT_USABLE_IN_URL', kind: 'validation', isRetryable: false });
+  if (message)
+    throw new FMClientError(message, {
+      code: 'NAME_NOT_USABLE_IN_URL',
+      kind: 'validation',
+      isRetryable: false
+    });
 }

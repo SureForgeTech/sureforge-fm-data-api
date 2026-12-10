@@ -20,9 +20,11 @@ export function requestTimeoutBudget(timeoutMs: number | undefined): () => numbe
     if (deadline === undefined) return timeoutMs;
     const remaining = deadline - Date.now();
     if (remaining > 0) return remaining;
-    throw toFMClientError(normalizeError(new AxiosError('FileMaker request timed out.', 'ECONNABORTED'), {
-      timeoutOverride: true
-    }));
+    throw toFMClientError(
+      normalizeError(new AxiosError('FileMaker request timed out.', 'ECONNABORTED'), {
+        timeoutOverride: true
+      })
+    );
   };
 }
 
@@ -48,7 +50,12 @@ export async function requestWithAuth<TResponse extends Record<string, unknown>>
   // The session work a request needs shares its deadline: a sign-in that the server takes longer
   // than the shared timeout to answer must not end a run that asked for longer.
   checkCancellation(request.signal);
-  const token = existingToken ?? await client.ensureSessionToken(profile, { signal: request.signal, timeoutMs: remainingTimeout() });
+  const token =
+    existingToken ??
+    (await client.ensureSessionToken(profile, {
+      signal: request.signal,
+      timeoutMs: remainingTimeout()
+    }));
   client.assertProfileBinding?.(profile);
   // The deadline in force: the request's own when it asked for a usable one, the shared timeout
   // otherwise. The advice names it when it is not the shared one.
@@ -79,9 +86,15 @@ export async function requestWithAuth<TResponse extends Record<string, unknown>>
     // A run that may last longer than the shared timeout needs its retired agent to outlive it. This is
     // the deadline the request was given; a script run also notes its whole deadline when it starts.
     noteRequestTimeout(effectiveTimeout(request.timeoutMs, client.timeoutMs));
-    const response = await withRequestLimits(timeoutMs, request.signal,
-      (limits) => client.httpClient.request<unknown>({ ...config, ...limits }), request.maxResponseBytes,
-      ownDeadline && request.transfer === true ? false : request.transfer, config.transport, request.uploadBytes);
+    const response = await withRequestLimits(
+      timeoutMs,
+      request.signal,
+      (limits) => client.httpClient.request<unknown>({ ...config, ...limits }),
+      request.maxResponseBytes,
+      ownDeadline && request.transfer === true ? false : request.transfer,
+      config.transport,
+      request.uploadBytes
+    );
     return parseDataApiEnvelope<TResponse>(response);
   } catch (error) {
     const axiosError = error as AxiosError;
@@ -94,7 +107,10 @@ export async function requestWithAuth<TResponse extends Record<string, unknown>>
         requestId: trace?.requestId
       });
       checkCancellation(request.signal);
-      await client.renewRejectedSession(profile, token, { signal: request.signal, timeoutMs: remainingTimeout() });
+      await client.renewRejectedSession(profile, token, {
+        signal: request.signal,
+        timeoutMs: remainingTimeout()
+      });
 
       return requestWithAuth(client, profile, request, false, trace, undefined, remainingTimeout);
     }
@@ -133,7 +149,10 @@ export async function requestWithAuthRaw<TResponse extends Record<string, unknow
   }
 
   checkCancellation(request.signal);
-  const token = await client.ensureSessionToken(profile, { signal: request.signal, timeoutMs: remainingTimeout() });
+  const token = await client.ensureSessionToken(profile, {
+    signal: request.signal,
+    timeoutMs: remainingTimeout()
+  });
   client.assertProfileBinding?.(profile);
   const ownDeadline = hasOwnDeadline(request.timeoutMs);
 
@@ -159,9 +178,15 @@ export async function requestWithAuthRaw<TResponse extends Record<string, unknow
     };
 
     noteRequestTimeout(effectiveTimeout(request.timeoutMs, client.timeoutMs));
-    const response = await withRequestLimits(timeoutMs, request.signal,
-      (limits) => client.httpClient.request<unknown>({ ...config, ...limits }), request.maxResponseBytes,
-      ownDeadline && request.transfer === true ? false : request.transfer, config.transport, request.uploadBytes);
+    const response = await withRequestLimits(
+      timeoutMs,
+      request.signal,
+      (limits) => client.httpClient.request<unknown>({ ...config, ...limits }),
+      request.maxResponseBytes,
+      ownDeadline && request.transfer === true ? false : request.transfer,
+      config.transport,
+      request.uploadBytes
+    );
     const headers = normalizeHeaders(response.headers as Record<string, unknown>);
     if (response.status === 304) {
       return {
@@ -186,7 +211,10 @@ export async function requestWithAuthRaw<TResponse extends Record<string, unknow
         requestId: trace?.requestId
       });
       checkCancellation(request.signal);
-      await client.renewRejectedSession(profile, token, { signal: request.signal, timeoutMs: remainingTimeout() });
+      await client.renewRejectedSession(profile, token, {
+        signal: request.signal,
+        timeoutMs: remainingTimeout()
+      });
 
       return requestWithAuthRaw(client, profile, request, false, trace, remainingTimeout);
     }
@@ -229,8 +257,12 @@ export async function requestNoAuth<TResponse extends Record<string, unknown>>(
 
   const timeoutMs = effectiveTimeout(request.timeoutMs, client.timeoutMs);
   noteRequestTimeout(timeoutMs);
-  const response = await withRequestLimits(timeoutMs, request.signal,
-    (limits) => client.httpClient.request<unknown>({ ...config, ...limits }), request.maxResponseBytes);
+  const response = await withRequestLimits(
+    timeoutMs,
+    request.signal,
+    (limits) => client.httpClient.request<unknown>({ ...config, ...limits }),
+    request.maxResponseBytes
+  );
   return parseDataApiEnvelope<TResponse>(response);
 }
 

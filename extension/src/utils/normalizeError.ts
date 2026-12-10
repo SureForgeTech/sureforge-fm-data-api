@@ -2,9 +2,19 @@ import type { AxiosError } from 'axios';
 
 import { FMClientError } from '../services/errors';
 import type { NormalizeErrorOptions, NormalizedError, NormalizedErrorKind } from '../types/errors';
-import { TROUBLESHOOTING_BASE_URL, docsUrlForCode, docsUrlForStatus, getFileMakerErrorInfo } from './fileMakerCodes';
+import {
+  TROUBLESHOOTING_BASE_URL,
+  docsUrlForCode,
+  docsUrlForStatus,
+  getFileMakerErrorInfo
+} from './fileMakerCodes';
 import type { NetworkFailure } from './networkErrors';
-import { describeNetworkFailure, extractNetworkCode, extractNetworkMessage, targetOfUrl } from './networkErrors';
+import {
+  describeNetworkFailure,
+  extractNetworkCode,
+  extractNetworkMessage,
+  targetOfUrl
+} from './networkErrors';
 import { proxyConnectionFailure } from './proxyConnectionFailure';
 import { errorMessageText, plainTextPreview } from './plainText';
 import { redactHeaders, redactString, redactValue } from './redact';
@@ -120,11 +130,13 @@ function normalizeAxiosError(error: AxiosError, options?: NormalizeErrorOptions)
   if (timeoutLike) {
     const seconds = error.config?.timeout ? (error.config.timeout / 1000).toFixed(1) : undefined;
     const uncertainChange = isUncertainChange(error, options);
-    const warning = uncertainChange ? ' The change may have been applied. Check the record before trying again.' : '';
+    const warning = uncertainChange
+      ? ' The change may have been applied. Check the record before trying again.'
+      : '';
     // A request with its own deadline is not governed by the shared setting, so the advice must
     // not send the reader to a setting that would not change this request.
     const advice = options?.timeoutOverride
-      ? 'If the server is slow, raise this request\'s timeout.'
+      ? "If the server is slow, raise this request's timeout."
       : 'If the server is slow, raise the setting filemaker.requestTimeoutMs.';
     return {
       kind: 'timeout',
@@ -156,7 +168,8 @@ function normalizeAxiosError(error: AxiosError, options?: NormalizeErrorOptions)
   // Only the codes with a section in the troubleshooting page get a link; every other code keeps
   // the plain message it has always had. When there is no code at all, the HTTP status may still
   // name a section.
-  const docsUrl = (code === undefined ? undefined : docsUrlForCode(code)) ?? docsUrlForStatus(status);
+  const docsUrl =
+    (code === undefined ? undefined : docsUrlForCode(code)) ?? docsUrlForStatus(status);
   // A FileMaker credentials problem is an authentication failure whatever the HTTP status was.
   const kind: NormalizedErrorKind = info?.category === 'credentials' ? 'auth' : inferKind(status);
   const rejectedLogin = info?.category === 'credentials' || status === 401;
@@ -218,12 +231,20 @@ function isUncertainChange(error: AxiosError, options?: NormalizeErrorOptions): 
   const scriptKeys = ['script', 'script.prerequest', 'script.presort'];
   const hasScript = (value: unknown): boolean => {
     if (typeof value === 'string') {
-      try { value = JSON.parse(value); } catch { return false; }
+      try {
+        value = JSON.parse(value);
+      } catch {
+        return false;
+      }
     }
     const record = toUnknownRecord(value);
     return scriptKeys.some((key) => Object.prototype.hasOwnProperty.call(record ?? {}, key));
   };
-  if ([options?.requestParams, options?.requestData, error.config?.params, error.config?.data].some(hasScript)) {
+  if (
+    [options?.requestParams, options?.requestData, error.config?.params, error.config?.data].some(
+      hasScript
+    )
+  ) {
     return true;
   }
 
@@ -239,15 +260,25 @@ function isUncertainChange(error: AxiosError, options?: NormalizeErrorOptions): 
 
   // Operation names also cover proxy requests, where every transport call is a POST.
   if (options?.operation) {
-    return ['createRecord', 'editRecord', 'deleteRecord', 'uploadContainer', 'runScript', 'setGlobalFields'].includes(options.operation);
+    return [
+      'createRecord',
+      'editRecord',
+      'deleteRecord',
+      'uploadContainer',
+      'runScript',
+      'setGlobalFields'
+    ].includes(options.operation);
   }
 
   const path = url.pathname;
   if (/\/layouts\/[^/]+\/script\/[^/]+$/.test(path)) return true;
   if (method === 'GET') return false;
-  return (['POST', 'PATCH', 'DELETE'].includes(method) && /\/layouts\/[^/]+\/records(?:\/[^/]+)?$/.test(path)) ||
+  return (
+    (['POST', 'PATCH', 'DELETE'].includes(method) &&
+      /\/layouts\/[^/]+\/records(?:\/[^/]+)?$/.test(path)) ||
     (method === 'POST' && /\/layouts\/[^/]+\/records\/[^/]+\/containers\/[^/]+\/\d+$/.test(path)) ||
-    (method === 'PATCH' && /\/globals$/.test(path));
+    (method === 'PATCH' && /\/globals$/.test(path))
+  );
 }
 
 function isDroppedMidResponse(error: AxiosError): boolean {
@@ -268,7 +299,9 @@ function buildFallbackAxiosMessage(
   options: NormalizeErrorOptions | undefined,
   status: number | undefined
 ): string {
-  const hint = status ? (redirectHint(error, status) ?? statusHint(status, error.response?.headers)) : undefined;
+  const hint = status
+    ? (redirectHint(error, status) ?? statusHint(status, error.response?.headers))
+    : undefined;
   if (options?.fallbackMessage) {
     if (!status && error.message && isTlsCertificateMessage(error.message)) {
       return `${options.fallbackMessage} (${error.message})`;
@@ -334,9 +367,14 @@ function statusHint(status: number, headers?: unknown): string | undefined {
       const record = toUnknownRecord(headers) ?? {};
       const raw = record['retry-after'] ?? record['Retry-After'];
       const value = Array.isArray(raw) ? raw[0] : raw;
-      const wait = typeof value === 'string' || typeof value === 'number' ? String(value) : undefined;
-      return 'The server (or a gateway) is receiving too many requests. ' +
-        (wait ? `Wait before trying again: Retry-After is ${wait}${/^\d+(?:\.\d+)?$/.test(wait) ? ' seconds' : ''}.` : 'Wait and try again later; ask your administrator if this keeps happening.');
+      const wait =
+        typeof value === 'string' || typeof value === 'number' ? String(value) : undefined;
+      return (
+        'The server (or a gateway) is receiving too many requests. ' +
+        (wait
+          ? `Wait before trying again: Retry-After is ${wait}${/^\d+(?:\.\d+)?$/.test(wait) ? ' seconds' : ''}.`
+          : 'Wait and try again later; ask your administrator if this keeps happening.')
+      );
     }
     case 500:
       return 'FileMaker Server could not process the request. Try again later, or ask your administrator to check the Admin Console.';
@@ -404,14 +442,19 @@ function isTlsCertificateMessage(message: string): boolean {
   );
 }
 
-function mergeOptions(error: NormalizedError, options: NormalizeErrorOptions | undefined): NormalizedError {
+function mergeOptions(
+  error: NormalizedError,
+  options: NormalizeErrorOptions | undefined
+): NormalizedError {
   return {
     ...error,
     requestId: options?.requestId ?? error.requestId,
     endpoint: options?.endpoint ?? error.endpoint,
     status: options?.status ?? error.status,
     safeHeaders: options?.safeHeaders ?? error.safeHeaders,
-    message: errorMessageText(redactString(error.message || options?.fallbackMessage || 'Unexpected error.'))
+    message: errorMessageText(
+      redactString(error.message || options?.fallbackMessage || 'Unexpected error.')
+    )
   };
 }
 

@@ -9,7 +9,11 @@ import {
   scrubPaths,
   type AboutInputs
 } from '../../src/about/aboutInfo';
-import { getRuntimeVersion, setRuntimeVersion, versionFooterHtml } from '../../src/about/runtimeVersion';
+import {
+  getRuntimeVersion,
+  setRuntimeVersion,
+  versionFooterHtml
+} from '../../src/about/runtimeVersion';
 
 const base: AboutInputs = {
   extensionVersion: '1.4.0',
@@ -67,7 +71,12 @@ describe('about facts', () => {
   });
 
   it("falls back to 'unknown' for a dev build with no build constants or version", () => {
-    const text = markdown({ buildCommit: undefined, buildDate: '', extensionVersion: undefined, electronVersion: undefined });
+    const text = markdown({
+      buildCommit: undefined,
+      buildDate: '',
+      extensionVersion: undefined,
+      electronVersion: undefined
+    });
     expect(text).toContain('FileMaker Data API Tools unknown');
     expect(text).toContain('unknown (unknown)');
     expect(text).toContain('Electron unknown');
@@ -112,7 +121,9 @@ describe('about facts', () => {
   });
 
   it('scrubs home paths and user@host from any text', () => {
-    expect(scrubPaths('/Users/alice/x /home/bob/y C:\\Users\\Carol\\z a@b.example')).toBe('~/x ~/y ~\\z <redacted>');
+    expect(scrubPaths('/Users/alice/x /home/bob/y C:\\Users\\Carol\\z a@b.example')).toBe(
+      '~/x ~/y ~\\z <redacted>'
+    );
   });
 
   it('scrubs a Windows profile folder with a space, UNC shares, /root and temp folders', () => {
@@ -126,18 +137,32 @@ describe('about facts', () => {
   });
 
   it('accepts only plain names for the app and remote, never free text', () => {
-    for (const hostile of ['a|b', 'line\nbreak', 'x`y', 'ssh-remote+alice@host', '/Users/alice', 'k=v', 'C:\\Users\\a', 'x'.repeat(80)]) {
+    for (const hostile of [
+      'a|b',
+      'line\nbreak',
+      'x`y',
+      'ssh-remote+alice@host',
+      '/Users/alice',
+      'k=v',
+      'C:\\Users\\a',
+      'x'.repeat(80)
+    ]) {
       const text = markdown({ appName: hostile, remoteName: hostile });
       expect(text, hostile).toContain('**Remote:** unknown');
       expect(text, hostile).toContain('(unknown)');
       expect(text, hostile).not.toContain('alice');
     }
-    expect(markdown({ appName: 'Visual Studio Code - Insiders' })).toContain('(Visual Studio Code - Insiders)');
+    expect(markdown({ appName: 'Visual Studio Code - Insiders' })).toContain(
+      '(Visual Studio Code - Insiders)'
+    );
   });
 
   it('runs the finished block through redaction and path scrubbing as a last step', () => {
     const text = formatFactsMarkdown([
-      { label: 'Remote', value: 'https://h/x?api_token=SECRET123 Bearer abcdefghijklmnop /Users/alice/Code' }
+      {
+        label: 'Remote',
+        value: 'https://h/x?api_token=SECRET123 Bearer abcdefghijklmnop /Users/alice/Code'
+      }
     ]);
     expect(text).not.toContain('SECRET123');
     expect(text).not.toContain('abcdefghijklmnop');
@@ -145,7 +170,9 @@ describe('about facts', () => {
   });
 
   it('formats one activation log line', () => {
-    expect(formatActivationLine(base)).toBe('FileMaker Data API Tools v1.4.0 (abc123def) on VS Code 1.96.2, darwin-arm64');
+    expect(formatActivationLine(base)).toBe(
+      'FileMaker Data API Tools v1.4.0 (abc123def) on VS Code 1.96.2, darwin-arm64'
+    );
   });
 });
 
@@ -161,7 +188,7 @@ describe('issue URL', () => {
       ...base,
       extensionVersion: '1.4.0+build.5',
       vscodeVersion: '1.96.2',
-      platform: 'a&b#c=d+e',
+      platform: 'a&b#c=d+e'
     });
     const block = formatFactsMarkdown(hostileFacts) + '\nA&B #1 C=D 1+1 100% done';
     const sent = new URL(buildIssueUrl(hostileFacts, block));
@@ -181,7 +208,9 @@ describe('issue URL', () => {
   it('is https, targets the bug form and encodes the block', () => {
     const url = new URL(buildIssueUrl(facts, block));
     expect(url.protocol).toBe('https:');
-    expect(url.origin + url.pathname).toBe('https://github.com/SureForgeTech/sureforge-fm-data-api/issues/new');
+    expect(url.origin + url.pathname).toBe(
+      'https://github.com/SureForgeTech/sureforge-fm-data-api/issues/new'
+    );
     expect(url.searchParams.get('template')).toBe('bug_report.yml');
     expect(url.searchParams.get('extension-version')).toBe('1.4.0');
     expect(url.searchParams.get('version-details')).toBe(block);

@@ -22,30 +22,31 @@ export function originOf(url: string | undefined): string | undefined {
  * True when the saved credentials of the profile being edited would now go to a different
  * server or user than the ones they were saved for.
  */
-export function credentialBindingChanged(
-  ctx: WizardContext,
-  data: WizardFormData
-): boolean {
+export function credentialBindingChanged(ctx: WizardContext, data: WizardFormData): boolean {
   const editing = ctx.editingProfile;
   if (!editing) {
     return false;
   }
 
-  return credentialBinding(editing) !== credentialBinding({
-    ...editing,
-    authMode: data.authMode,
-    serverUrl: data.serverUrl,
-    proxyEndpoint: data.proxyEndpoint,
-    username: data.username,
-    database: data.database,
-    apiBasePath: data.apiBasePath,
-    apiVersionPath: data.apiVersionPath
-  });
+  return (
+    credentialBinding(editing) !==
+    credentialBinding({
+      ...editing,
+      authMode: data.authMode,
+      serverUrl: data.serverUrl,
+      proxyEndpoint: data.proxyEndpoint,
+      username: data.username,
+      database: data.database,
+      apiBasePath: data.apiBasePath,
+      apiVersionPath: data.apiVersionPath
+    })
+  );
 }
 
 /** The database or API path (not only the address and user) decides what AI tools could reach. */
 export function dataTargetChanged(before: ConnectionProfile, after: ConnectionProfile): boolean {
-  const norm = (value: string | undefined, fallback: string): string => (value ?? '').trim() || fallback;
+  const norm = (value: string | undefined, fallback: string): string =>
+    (value ?? '').trim() || fallback;
   return (
     before.database.trim() !== after.database.trim() ||
     norm(before.apiBasePath, '/fmi/data') !== norm(after.apiBasePath, '/fmi/data') ||
@@ -56,7 +57,8 @@ export function dataTargetChanged(before: ConnectionProfile, after: ConnectionPr
 async function isKnownOrigin(ctx: WizardContext, origin: string): Promise<boolean> {
   const profiles = await ctx.profileStore.listProfiles();
   return profiles.some(
-    (profile) => originOf(profile.serverUrl) === origin || originOf(profile.proxyEndpoint) === origin
+    (profile) =>
+      originOf(profile.serverUrl) === origin || originOf(profile.proxyEndpoint) === origin
   );
 }
 
@@ -65,7 +67,10 @@ async function isKnownOrigin(ctx: WizardContext, origin: string): Promise<boolea
  * address came from the workspace rather than from the user, or when it is a remote
  * http:// address that would carry them unencrypted.
  */
-export async function confirmCredentialTargets(ctx: WizardContext, targets: Array<string | undefined>): Promise<boolean> {
+export async function confirmCredentialTargets(
+  ctx: WizardContext,
+  targets: Array<string | undefined>
+): Promise<boolean> {
   for (const target of new Set(targets)) {
     if (!(await confirmCredentialTarget(ctx, target))) {
       return false;
@@ -74,7 +79,10 @@ export async function confirmCredentialTargets(ctx: WizardContext, targets: Arra
   return true;
 }
 
-async function confirmCredentialTarget(ctx: WizardContext, target: string | undefined): Promise<boolean> {
+async function confirmCredentialTarget(
+  ctx: WizardContext,
+  target: string | undefined
+): Promise<boolean> {
   const origin = originOf(target);
   if (!target || !origin) {
     return true;

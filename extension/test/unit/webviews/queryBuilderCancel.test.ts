@@ -86,9 +86,15 @@ function stubContext(client: Record<string, unknown>) {
 describe('The Query Builder host aborts a run in flight', () => {
   it('keeps A exportable when pending run B is cancelled', async () => {
     let resolveB!: (value: { data: unknown[]; dataInfo: { foundCount: number } }) => void;
-    const findRecords = vi.fn()
+    const findRecords = vi
+      .fn()
       .mockResolvedValueOnce({ data: [{ recordId: 'A' }], dataInfo: { foundCount: 1 } })
-      .mockImplementationOnce(() => new Promise((resolve) => { resolveB = resolve; }));
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveB = resolve;
+          })
+      );
     const { context, posted } = stubContext({ findRecords });
     await handleRunQuery(context, { ...runPayload, runId: 6 });
     const runB = handleRunQuery(context, { ...runPayload, runId: 7 });
@@ -100,15 +106,22 @@ describe('The Query Builder host aborts a run in flight', () => {
     await exportResultsToEditor(context);
 
     expect(context.lastResult?.result.data).toEqual([{ recordId: 'A' }]);
-    expect(vscode.workspace.openTextDocument).toHaveBeenCalledWith(expect.objectContaining({
-      content: expect.stringContaining('"recordId": "A"')
-    }));
+    expect(vscode.workspace.openTextDocument).toHaveBeenCalledWith(
+      expect.objectContaining({
+        content: expect.stringContaining('"recordId": "A"')
+      })
+    );
     expect(posted.some((message) => message.type === 'error')).toBe(false);
   });
 
   it('clears A when the current run fails validation', async () => {
     const { context, posted } = stubContext({ findRecords: vi.fn() });
-    context.lastResult = { profileId: 'p1', layout: ' Contacts ', query: runPayload, result: { data: [{ recordId: 'A' }], dataInfo: { foundCount: 1 } } };
+    context.lastResult = {
+      profileId: 'p1',
+      layout: ' Contacts ',
+      query: runPayload,
+      result: { data: [{ recordId: 'A' }], dataInfo: { foundCount: 1 } }
+    };
 
     await handleRunQuery(context, { ...runPayload, findJson: '{bad', runId: 8 });
 
@@ -118,7 +131,12 @@ describe('The Query Builder host aborts a run in flight', () => {
 
   it('clears A when the current run no longer has a profile', async () => {
     const { context, posted } = stubContext({ findRecords: vi.fn() });
-    context.lastResult = { profileId: 'p1', layout: ' Contacts ', query: runPayload, result: { data: [{ recordId: 'A' }], dataInfo: { foundCount: 1 } } };
+    context.lastResult = {
+      profileId: 'p1',
+      layout: ' Contacts ',
+      query: runPayload,
+      result: { data: [{ recordId: 'A' }], dataInfo: { foundCount: 1 } }
+    };
     context.profileStore.getProfile = vi.fn(async () => undefined) as never;
 
     await handleRunQuery(context, runPayload);
@@ -185,7 +203,12 @@ describe('The Query Builder host aborts a run in flight', () => {
 
   it('reports an early cancel once and skips the Data API after profile lookup resolves', async () => {
     let resolveProfile!: (value: typeof profile) => void;
-    const getProfile = vi.fn(() => new Promise<typeof profile>((resolve) => { resolveProfile = resolve; }));
+    const getProfile = vi.fn(
+      () =>
+        new Promise<typeof profile>((resolve) => {
+          resolveProfile = resolve;
+        })
+    );
     const findRecords = vi.fn();
     const { context, posted } = stubContext({ findRecords });
     context.profileStore.getProfile = getProfile as never;
@@ -195,13 +218,20 @@ describe('The Query Builder host aborts a run in flight', () => {
     resolveProfile(profile);
     await run;
     expect(findRecords).not.toHaveBeenCalled();
-    expect(posted.filter((message) => message.type === 'runCancelled')).toEqual([{ type: 'runCancelled', runId: 7 }]);
+    expect(posted.filter((message) => message.type === 'runCancelled')).toEqual([
+      { type: 'runCancelled', runId: 7 }
+    ]);
     expect(context.activeRun).toBeUndefined();
   });
 
   it('reports an early cancel once when profile lookup rejects, without an error or history post', async () => {
     let rejectProfile!: (error: Error) => void;
-    const getProfile = vi.fn(() => new Promise<typeof profile>((_resolve, reject) => { rejectProfile = reject; }));
+    const getProfile = vi.fn(
+      () =>
+        new Promise<typeof profile>((_resolve, reject) => {
+          rejectProfile = reject;
+        })
+    );
     const findRecords = vi.fn();
     const { context, posted } = stubContext({ findRecords });
     context.profileStore.getProfile = getProfile as never;
@@ -211,7 +241,9 @@ describe('The Query Builder host aborts a run in flight', () => {
     rejectProfile(new Error('Profile lookup failed'));
     await run;
     expect(findRecords).not.toHaveBeenCalled();
-    expect(posted.filter((message) => message.type === 'runCancelled')).toEqual([{ type: 'runCancelled', runId: 7 }]);
+    expect(posted.filter((message) => message.type === 'runCancelled')).toEqual([
+      { type: 'runCancelled', runId: 7 }
+    ]);
     expect(posted.some((message) => message.type === 'error')).toBe(false);
     expect(context.sendHistory).not.toHaveBeenCalled();
     expect(context.activeRun).toBeUndefined();
@@ -219,9 +251,18 @@ describe('The Query Builder host aborts a run in flight', () => {
 
   it('does not let a late result from an older aborted run overwrite newer results', async () => {
     let resolveOld!: (value: { data: unknown[]; dataInfo: { foundCount: number } }) => void;
-    const findRecords = vi.fn()
-      .mockImplementationOnce(() => new Promise((resolve) => { resolveOld = resolve; }))
-      .mockImplementationOnce(async () => ({ data: [{ recordId: 'new' }], dataInfo: { foundCount: 1 } }));
+    const findRecords = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveOld = resolve;
+          })
+      )
+      .mockImplementationOnce(async () => ({
+        data: [{ recordId: 'new' }],
+        dataInfo: { foundCount: 1 }
+      }));
     const { context, posted } = stubContext({ findRecords });
     const oldRun = handleRunQuery(context, runPayload);
     await vi.waitFor(() => expect(findRecords).toHaveBeenCalledTimes(1));
@@ -231,7 +272,9 @@ describe('The Query Builder host aborts a run in flight', () => {
     resolveOld({ data: [{ recordId: 'old' }], dataInfo: { foundCount: 1 } });
     await oldRun;
     expect(context.lastResult?.result.data).toEqual([{ recordId: 'new' }]);
-    expect(posted.filter((message) => message.type === 'runCancelled')).toEqual([{ type: 'runCancelled', runId: 7 }]);
+    expect(posted.filter((message) => message.type === 'runCancelled')).toEqual([
+      { type: 'runCancelled', runId: 7 }
+    ]);
     expect(context.sendHistory).toHaveBeenCalledTimes(1);
   });
 });
@@ -278,9 +321,13 @@ describe('The Query Builder panel routes a cancel', () => {
     };
     const profileStore = {
       listProfiles: vi.fn(async () => [profile]),
-      getProfile: vi.fn((id: string) => id === 'pending' && lookupPending
-        ? new Promise<typeof profile>((resolve) => { resolveProfile = resolve; })
-        : Promise.resolve(id === profile.id ? profile : undefined)),
+      getProfile: vi.fn((id: string) =>
+        id === 'pending' && lookupPending
+          ? new Promise<typeof profile>((resolve) => {
+              resolveProfile = resolve;
+            })
+          : Promise.resolve(id === profile.id ? profile : undefined)
+      ),
       getActiveProfileId: vi.fn(() => profile.id)
     };
     const logger = { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
@@ -302,10 +349,17 @@ describe('The Query Builder panel routes a cancel', () => {
     };
 
     return {
-      send, posted, fmClient, close: () => onDispose?.(),
-      makeLookupPending: () => { lookupPending = true; },
+      send,
+      posted,
+      fmClient,
+      close: () => onDispose?.(),
+      makeLookupPending: () => {
+        lookupPending = true;
+      },
       resolveProfile: () => resolveProfile(profile),
-      getQueryContext: () => (QueryBuilderPanel as unknown as { currentPanel: { query: QueryBuilderContext } }).currentPanel.query
+      getQueryContext: () =>
+        (QueryBuilderPanel as unknown as { currentPanel: { query: QueryBuilderContext } })
+          .currentPanel.query
     };
   }
 
@@ -325,9 +379,7 @@ describe('The Query Builder panel routes a cancel', () => {
     await panel.send({ type: 'runQuery', payload: runPayload });
     await panel.send({ type: 'cancelRun', runId: 7 });
 
-    await vi.waitFor(() =>
-      expect(panel.posted).toContainEqual({ type: 'runCancelled', runId: 7 })
-    );
+    await vi.waitFor(() => expect(panel.posted).toContainEqual({ type: 'runCancelled', runId: 7 }));
     expect(panel.posted.some((message) => message.type === 'error')).toBe(false);
     expect(panel.posted.some((message) => message.type === 'queryResult')).toBe(false);
   });
@@ -341,9 +393,7 @@ describe('The Query Builder panel routes a cancel', () => {
 
     // The run is still going, so the cancel that names it still stops it.
     await panel.send({ type: 'cancelRun', runId: 7 });
-    await vi.waitFor(() =>
-      expect(panel.posted).toContainEqual({ type: 'runCancelled', runId: 7 })
-    );
+    await vi.waitFor(() => expect(panel.posted).toContainEqual({ type: 'runCancelled', runId: 7 }));
   });
 
   it('ignores a cancel when no run is in flight', async () => {
@@ -435,7 +485,9 @@ describe('The Query Builder panel routes a cancel', () => {
     await panel.send({ type: 'runQuery', payload: { ...runPayload, profileId: 'pending' } });
     await panel.send({ type: 'cancelRun', runId: 7 });
     panel.resolveProfile();
-    await vi.waitFor(() => expect(panel.posted.filter((message) => message.type === 'runCancelled')).toHaveLength(1));
+    await vi.waitFor(() =>
+      expect(panel.posted.filter((message) => message.type === 'runCancelled')).toHaveLength(1)
+    );
     expect(panel.fmClient.findRecords).not.toHaveBeenCalled();
     expect(panel.posted.some((message) => message.type === 'error')).toBe(false);
   });
@@ -443,7 +495,12 @@ describe('The Query Builder panel routes a cancel', () => {
   it('aborts a pending lookup on disposal and suppresses later API requests and messages', async () => {
     panel.makeLookupPending();
     const query = panel.getQueryContext();
-    query.lastResult = { profileId: 'p1', layout: ' Contacts ', query: runPayload, result: { data: [], dataInfo: { foundCount: 0 } } };
+    query.lastResult = {
+      profileId: 'p1',
+      layout: ' Contacts ',
+      query: runPayload,
+      result: { data: [], dataInfo: { foundCount: 0 } }
+    };
     await panel.send({ type: 'runQuery', payload: { ...runPayload, profileId: 'pending' } });
     const signal = query.activeRun?.controller.signal;
     expect(signal?.aborted).toBe(false);
@@ -468,7 +525,12 @@ describe('The Query Builder panel routes a cancel', () => {
   it('does not post a lookup error after the panel is disposed', async () => {
     let rejectProfile!: (error: Error) => void;
     const query = panel.getQueryContext();
-    query.profileStore.getProfile = vi.fn(() => new Promise((_resolve, reject) => { rejectProfile = reject; })) as never;
+    query.profileStore.getProfile = vi.fn(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectProfile = reject;
+        })
+    ) as never;
     await panel.send({ type: 'runQuery', payload: runPayload });
     panel.close();
     rejectProfile(new Error('Late lookup failure'));
@@ -510,10 +572,22 @@ describe.skipIf(!JSDOM)('The Query Builder page offers a cancel', () => {
       { fsPath: '/ext' } as never
     );
     const source = [
-      readFileSync(path.resolve(__dirname, '../../../src/webviews/queryBuilder/ui/cellText.js'), 'utf8'),
-      readFileSync(path.resolve(__dirname, '../../../src/webviews/queryBuilder/ui/findForm.js'), 'utf8'),
-      readFileSync(path.resolve(__dirname, '../../../src/webviews/queryBuilder/ui/resultModel.js'), 'utf8'),
-      readFileSync(path.resolve(__dirname, '../../../src/webviews/queryBuilder/ui/index.js'), 'utf8')
+      readFileSync(
+        path.resolve(__dirname, '../../../src/webviews/queryBuilder/ui/cellText.js'),
+        'utf8'
+      ),
+      readFileSync(
+        path.resolve(__dirname, '../../../src/webviews/queryBuilder/ui/findForm.js'),
+        'utf8'
+      ),
+      readFileSync(
+        path.resolve(__dirname, '../../../src/webviews/queryBuilder/ui/resultModel.js'),
+        'utf8'
+      ),
+      readFileSync(
+        path.resolve(__dirname, '../../../src/webviews/queryBuilder/ui/index.js'),
+        'utf8'
+      )
     ].join('\n');
 
     return loadPage(html, source);

@@ -24,7 +24,10 @@ export function plainTextPreview(body: string, maxChars: number): string {
     if (close === -1) {
       break; // an unterminated tag: drop the rest
     }
-    const name = text.slice(open + 1, Math.min(close, open + 12)).trim().toLowerCase();
+    const name = text
+      .slice(open + 1, Math.min(close, open + 12))
+      .trim()
+      .toLowerCase();
     index = close + 1;
     if (name.startsWith('script') || name.startsWith('style')) {
       const end = text.indexOf(name.startsWith('script') ? '</script' : '</style', index);

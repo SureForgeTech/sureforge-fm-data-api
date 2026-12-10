@@ -33,18 +33,47 @@ describe('FmWebProjectService', () => {
   });
 
   it('parses a damaged project without accepting malformed environments or flags', async () => {
-    const service = new FmWebProjectService(createProfileStoreStub(), createFmClientStub(), createSchemaServiceStub(), logger);
+    const service = new FmWebProjectService(
+      createProfileStoreStub(),
+      createFmClientStub(),
+      createSchemaServiceStub(),
+      logger
+    );
     await service.initializeProject();
-    await writeFile(service.getProjectConfigPath(), JSON.stringify({ name: ' Project ', schemaVersion: 1.5,
-      environments: [null, [], 'bad', {}, { id: ' ', name: 'N', profileId: 'p' },
-        { id: ' env ', name: ' Dev ', profileId: ' p1 ', database: ' Exact DB ' },
-        { id: 'e2', name: 'No DB', profileId: 'p2', database: ' ' }],
-      featureFlags: { runtimeGenerationEnabled: false, bridgeServerEnabled: 'false', commercialModeEnabled: true },
-      license: { tier: ' pro ', keyId: ' key ' }
-    }));
-    expect(await service.readProjectConfig()).toMatchObject({ name: 'Project', schemaVersion: 1,
-      environments: [{ id: 'env', name: 'Dev', profileId: 'p1', database: ' Exact DB ' }, { id: 'e2', name: 'No DB', profileId: 'p2', database: undefined }],
-      featureFlags: { runtimeGenerationEnabled: false, bridgeServerEnabled: true, commercialModeEnabled: true },
+    await writeFile(
+      service.getProjectConfigPath(),
+      JSON.stringify({
+        name: ' Project ',
+        schemaVersion: 1.5,
+        environments: [
+          null,
+          [],
+          'bad',
+          {},
+          { id: ' ', name: 'N', profileId: 'p' },
+          { id: ' env ', name: ' Dev ', profileId: ' p1 ', database: ' Exact DB ' },
+          { id: 'e2', name: 'No DB', profileId: 'p2', database: ' ' }
+        ],
+        featureFlags: {
+          runtimeGenerationEnabled: false,
+          bridgeServerEnabled: 'false',
+          commercialModeEnabled: true
+        },
+        license: { tier: ' pro ', keyId: ' key ' }
+      })
+    );
+    expect(await service.readProjectConfig()).toMatchObject({
+      name: 'Project',
+      schemaVersion: 1,
+      environments: [
+        { id: 'env', name: 'Dev', profileId: 'p1', database: ' Exact DB ' },
+        { id: 'e2', name: 'No DB', profileId: 'p2', database: undefined }
+      ],
+      featureFlags: {
+        runtimeGenerationEnabled: false,
+        bridgeServerEnabled: true,
+        commercialModeEnabled: true
+      },
       license: { tier: 'pro', keyId: 'key' }
     });
     await writeFile(service.getProjectConfigPath(), '{bad');
@@ -52,52 +81,107 @@ describe('FmWebProjectService', () => {
   });
 
   it('falls back to schema fields and keeps sync usable when scripts are unavailable', async () => {
-    const schema = { getLayoutSchema: vi.fn().mockResolvedValue({ fields: [{ name: ' Exact field ' }, { name: '' }] }) };
-    const service = new FmWebProjectService(createProfileStoreStub(), createFmClientStub({
-      listLayouts: vi.fn().mockResolvedValue([' Layout ']), getLayoutMetadata: vi.fn().mockResolvedValue({}),
-      listScripts: vi.fn().mockRejectedValue(new Error('Not supported'))
-    }), schema as never, logger);
+    const schema = {
+      getLayoutSchema: vi
+        .fn()
+        .mockResolvedValue({ fields: [{ name: ' Exact field ' }, { name: '' }] })
+    };
+    const service = new FmWebProjectService(
+      createProfileStoreStub(),
+      createFmClientStub({
+        listLayouts: vi.fn().mockResolvedValue([' Layout ']),
+        getLayoutMetadata: vi.fn().mockResolvedValue({}),
+        listScripts: vi.fn().mockRejectedValue(new Error('Not supported'))
+      }),
+      schema as never,
+      logger
+    );
     await service.initializeProject();
     const summary = await service.syncMetadata(profile);
     expect(summary).toMatchObject({ fieldCount: 1, scriptCount: 0 });
     expect(await service.getAvailableFields(' Layout ')).toEqual([' Exact field ']);
     expect(schema.getLayoutSchema).toHaveBeenCalledWith(profile, ' Layout ');
-    expect(logger.warn).toHaveBeenCalledWith('Script list endpoint not available for metadata sync.', expect.objectContaining({ profileId: profile.id }));
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Script list endpoint not available for metadata sync.',
+      expect.objectContaining({ profileId: profile.id })
+    );
   });
 
   it('saves and generates old layouts with read-only kinds and multiline from exact layout metadata', async () => {
-    const service = new FmWebProjectService(createProfileStoreStub(), createFmClientStub({
-      listLayouts: vi.fn().mockResolvedValue([' Layout ']),
-      getLayoutMetadata: vi.fn().mockResolvedValue({ fieldMetaData: [
-        { name: ' Calc ', type: 'calculation', result: 'number' },
-        { name: 'Summary', type: 'summary', result: 'number' },
-        { name: 'Photo', result: 'container' },
-        { name: 'Global', type: 'normal', result: 'text', global: true },
-        { name: 'Notes', result: 'text', maxLength: 500 },
-        { name: 'Status', result: 'text', displayType: 'popupMenu', valueList: 'Statuses' },
-        { name: 'When', result: 'timestamp' }
-      ], valueLists: [{ name: 'Statuses', values: [{ value: 'Active' }, { value: 'Closed' }] }] })
-    }), createSchemaServiceStub(), logger);
-    await service.initializeProject(); await service.syncMetadata(profile);
+    const service = new FmWebProjectService(
+      createProfileStoreStub(),
+      createFmClientStub({
+        listLayouts: vi.fn().mockResolvedValue([' Layout ']),
+        getLayoutMetadata: vi.fn().mockResolvedValue({
+          fieldMetaData: [
+            { name: ' Calc ', type: 'calculation', result: 'number' },
+            { name: 'Summary', type: 'summary', result: 'number' },
+            { name: 'Photo', result: 'container' },
+            { name: 'Global', type: 'normal', result: 'text', global: true },
+            { name: 'Notes', result: 'text', maxLength: 500 },
+            { name: 'Status', result: 'text', displayType: 'popupMenu', valueList: 'Statuses' },
+            { name: 'When', result: 'timestamp' }
+          ],
+          valueLists: [{ name: 'Statuses', values: [{ value: 'Active' }, { value: 'Closed' }] }]
+        })
+      }),
+      createSchemaServiceStub(),
+      logger
+    );
+    await service.initializeProject();
+    await service.syncMetadata(profile);
     const layout = createBlankLayout('Web', ' Layout ');
-    layout.objects = [' Calc ', 'Summary', 'Photo', 'Global', 'Notes', 'Status', 'When'].map((name, i) => ({
-      id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, name, fmFieldName: name, type: 'field',
-      format: 'text', displayType: 'editBox', labelPosition: 'top', required: false, x: 24, y: i * 80,
-      width: 240, height: 34, zIndex: i, anchors: { left: true, top: true, right: false, bottom: false }
-    }));
+    layout.objects = [' Calc ', 'Summary', 'Photo', 'Global', 'Notes', 'Status', 'When'].map(
+      (name, i) => ({
+        id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+        name,
+        fmFieldName: name,
+        type: 'field',
+        format: 'text',
+        displayType: 'editBox',
+        labelPosition: 'top',
+        required: false,
+        x: 24,
+        y: i * 80,
+        width: 240,
+        height: 34,
+        zIndex: i,
+        anchors: { left: true, top: true, right: false, bottom: false }
+      })
+    );
     const savedPath = await service.saveLayout(layout);
     const saved = JSON.parse(await readFile(savedPath, 'utf8'));
-    expect(saved.objects.map((field: { kind: string }) => field.kind)).toEqual(['calculation', 'summary', 'container', 'global', 'normal', 'normal', 'normal']);
+    expect(saved.objects.map((field: { kind: string }) => field.kind)).toEqual([
+      'calculation',
+      'summary',
+      'container',
+      'global',
+      'normal',
+      'normal',
+      'normal'
+    ]);
     expect(saved.objects[4].multiline).toBe(true);
-    expect(saved.objects[5]).toMatchObject({ displayType: 'dropdown', options: ['Active', 'Closed'] });
+    expect(saved.objects[5]).toMatchObject({
+      displayType: 'dropdown',
+      options: ['Active', 'Closed']
+    });
     expect(saved.objects[6].result).toBe('timestamp');
     // Old layout files also acquire flags when generated without first saving in the designer.
     await writeFile(savedPath, JSON.stringify(layout));
-    const generated = await new FmWebRuntimeGenerator({ extensionUri: { fsPath: path.resolve(__dirname, '../..') } } as never, service, logger).generateLayoutPage(layout.id);
+    const generated = await new FmWebRuntimeGenerator(
+      { extensionUri: { fsPath: path.resolve(__dirname, '../..') } } as never,
+      service,
+      logger
+    ).generateLayoutPage(layout.id);
     const output = JSON.parse(await readFile(generated.outputPath, 'utf8'));
-    expect(output.objects.map((field: { kind: string }) => field.kind)).toEqual(saved.objects.map((field: { kind: string }) => field.kind));
+    expect(output.objects.map((field: { kind: string }) => field.kind)).toEqual(
+      saved.objects.map((field: { kind: string }) => field.kind)
+    );
     expect(output.objects[4].multiline).toBe(true);
-    expect(output.objects[5]).toMatchObject({ displayType: 'dropdown', options: ['Active', 'Closed'] });
+    expect(output.objects[5]).toMatchObject({
+      displayType: 'dropdown',
+      options: ['Active', 'Closed']
+    });
     expect(output.objects[6].result).toBe('timestamp');
     expect(output.objects[0].fmFieldName).toBe(' Calc ');
   });
@@ -120,7 +204,12 @@ describe('FmWebProjectService', () => {
   });
 
   it('tells listeners when the project file has been written, after it exists (the command context key depends on it)', async () => {
-    const service = new FmWebProjectService(createProfileStoreStub(), createFmClientStub(), createSchemaServiceStub(), logger);
+    const service = new FmWebProjectService(
+      createProfileStoreStub(),
+      createFmClientStub(),
+      createSchemaServiceStub(),
+      logger
+    );
     const seen: Array<string | undefined> = [];
     const subscription = service.onDidChangeProject(() => {
       seen.push('fired');
@@ -143,7 +232,9 @@ describe('FmWebProjectService', () => {
       createProfileStoreStub(),
       createFmClientStub({
         listLayouts: vi.fn(async () => ['Contacts']),
-        getLayoutMetadata: vi.fn(async () => ({ fieldMetaData: [{ name: ' Photo' }, { name: 'Photo' }, { name: '   ' }] }))
+        getLayoutMetadata: vi.fn(async () => ({
+          fieldMetaData: [{ name: ' Photo' }, { name: 'Photo' }, { name: '   ' }]
+        }))
       }),
       createSchemaServiceStub(),
       logger
@@ -151,30 +242,50 @@ describe('FmWebProjectService', () => {
     await service.initializeProject();
     const summary = await service.syncMetadata(profile);
     expect(summary.fieldCount).toBe(2);
-    const cache = JSON.parse(await readFile(path.join(WORKSPACE_ROOT, '.fmweb', 'metadata', 'index.json'), 'utf8')) as { fields?: string[]; allFields?: string[] };
+    const cache = JSON.parse(
+      await readFile(path.join(WORKSPACE_ROOT, '.fmweb', 'metadata', 'index.json'), 'utf8')
+    ) as { fields?: string[]; allFields?: string[] };
     expect(JSON.stringify(cache)).toContain('" Photo"');
   });
 
   it('passes stored metadata order, field types, exact names and the first portal to the designer', async () => {
-    const service = new FmWebProjectService(createProfileStoreStub(), createFmClientStub({
-      listLayouts: vi.fn(async () => [' Contacts ']),
-      getLayoutMetadata: vi.fn(async () => ({
-        fieldMetaData: [{ name: ' Z', result: 'number' }, { name: 'A', result: 'container' }],
-        portalMetaData: { ' Related ': [{ name: ' Related::Value ' }] }
-      }))
-    }), createSchemaServiceStub(), logger);
+    const service = new FmWebProjectService(
+      createProfileStoreStub(),
+      createFmClientStub({
+        listLayouts: vi.fn(async () => [' Contacts ']),
+        getLayoutMetadata: vi.fn(async () => ({
+          fieldMetaData: [
+            { name: ' Z', result: 'number' },
+            { name: 'A', result: 'container' }
+          ],
+          portalMetaData: { ' Related ': [{ name: ' Related::Value ' }] }
+        }))
+      }),
+      createSchemaServiceStub(),
+      logger
+    );
     await service.initializeProject();
     await service.syncMetadata(profile);
     expect(await service.getAvailableFields(' Contacts ')).toEqual([' Z', 'A']);
-    expect(await service.getDesignerLayouts()).toEqual([{
-      layoutName: ' Contacts ', fields: [
-        { name: ' Z', type: 'number', multiline: false, kind: 'normal', required: false }, { name: 'A', type: 'container', multiline: false, kind: 'container', required: false }
-      ], portals: [{ name: ' Related ', fields: [' Related::Value '] }]
-    }]);
+    expect(await service.getDesignerLayouts()).toEqual([
+      {
+        layoutName: ' Contacts ',
+        fields: [
+          { name: ' Z', type: 'number', multiline: false, kind: 'normal', required: false },
+          { name: 'A', type: 'container', multiline: false, kind: 'container', required: false }
+        ],
+        portals: [{ name: ' Related ', fields: [' Related::Value '] }]
+      }
+    ]);
   });
 
   it('falls back to cached names for old or missing metadata and refuses paths outside the metadata folder', async () => {
-    const service = new FmWebProjectService(createProfileStoreStub(), createFmClientStub(), createSchemaServiceStub(), logger);
+    const service = new FmWebProjectService(
+      createProfileStoreStub(),
+      createFmClientStub(),
+      createSchemaServiceStub(),
+      logger
+    );
     await service.initializeProject();
     const entries = [
       { layoutName: 'Old', fields: [' Old field '], metadataFile: 'missing.json' },
@@ -185,7 +296,9 @@ describe('FmWebProjectService', () => {
       { layoutName: 'Old', fields: [{ name: ' Old field ' }], portals: [] },
       { layoutName: 'Outside', fields: [{ name: 'Keep' }], portals: [] }
     ]);
-    expect(await service.getDesignerLayouts(['Old'])).toEqual([{ layoutName: 'Old', fields: [{ name: ' Old field ' }], portals: [] }]);
+    expect(await service.getDesignerLayouts(['Old'])).toEqual([
+      { layoutName: 'Old', fields: [{ name: ' Old field ' }], portals: [] }
+    ]);
     expect(await service.getDesignerLayouts([])).toEqual([]);
     if (process.platform !== 'win32') {
       const outside = path.join(WORKSPACE_ROOT, 'outside.json');
@@ -196,7 +309,12 @@ describe('FmWebProjectService', () => {
   });
 
   it('loads a saved layout unchanged without applying any standards', async () => {
-    const service = new FmWebProjectService(createProfileStoreStub(), createFmClientStub(), createSchemaServiceStub(), logger);
+    const service = new FmWebProjectService(
+      createProfileStoreStub(),
+      createFmClientStub(),
+      createSchemaServiceStub(),
+      logger
+    );
     const created = await service.loadOrCreateLayout();
     created.layout.canvas.gridSize = 10;
     await service.saveLayout(created.layout);
@@ -206,12 +324,19 @@ describe('FmWebProjectService', () => {
   });
 
   it('opens a legacy layout without writing and saves edits to its canonical file', async () => {
-    const openProject = () => new FmWebProjectService(createProfileStoreStub(), createFmClientStub(), createSchemaServiceStub(), logger);
+    const openProject = () =>
+      new FmWebProjectService(
+        createProfileStoreStub(),
+        createFmClientStub(),
+        createSchemaServiceStub(),
+        logger
+      );
     const service = openProject();
     await service.initializeProject();
     const originalPath = path.join(service.getLayoutsDirPath(), '000-legacy.layout.json');
     const legacy = JSON.stringify({
-      name: 'Legacy', fmLayoutName: ' Exact Layout ',
+      name: 'Legacy',
+      fmLayoutName: ' Exact Layout ',
       objects: [{ type: 'field', fmFieldName: ' Exact Field ' }]
     });
     await writeFile(originalPath, legacy);
@@ -227,8 +352,13 @@ describe('FmWebProjectService', () => {
     expect(reopened.layout).toEqual(layout);
     expect(reopened.filePath).toBe(originalPath);
     const runtime = new FmWebRuntimeGenerator({} as never, fresh, logger);
-    expect(await runtime.listLayoutDefinitions()).toEqual([{ id: layout.id, name: 'Legacy', filePath: originalPath }]);
-    expect(await runtime.generateLayoutPage(layout.id)).toMatchObject({ id: layout.id, sourcePath: originalPath });
+    expect(await runtime.listLayoutDefinitions()).toEqual([
+      { id: layout.id, name: 'Legacy', filePath: originalPath }
+    ]);
+    expect(await runtime.generateLayoutPage(layout.id)).toMatchObject({
+      id: layout.id,
+      sourcePath: originalPath
+    });
     await writeFile(originalPath, legacy.replace('Legacy', 'Different content'));
     expect((await fresh.loadOrCreateLayout('000-legacy')).layout.id).not.toBe(layout.id);
     await writeFile(originalPath, legacy);
@@ -237,13 +367,26 @@ describe('FmWebProjectService', () => {
     const edited = { ...layout, name: 'Edited' };
     expect(await fresh.saveLayout(edited)).toBe(canonicalPath);
     expect(await readFile(originalPath, 'utf8')).toBe(legacy);
-    expect(await openProject().loadOrCreateLayout(layout.id)).toMatchObject({ layout: edited, filePath: canonicalPath });
-    expect(await openProject().loadOrCreateLayout()).toMatchObject({ layout: edited, filePath: canonicalPath });
-    expect(await runtime.listLayoutDefinitions()).toEqual([{ id: layout.id, name: 'Edited', filePath: canonicalPath }]);
+    expect(await openProject().loadOrCreateLayout(layout.id)).toMatchObject({
+      layout: edited,
+      filePath: canonicalPath
+    });
+    expect(await openProject().loadOrCreateLayout()).toMatchObject({
+      layout: edited,
+      filePath: canonicalPath
+    });
+    expect(await runtime.listLayoutDefinitions()).toEqual([
+      { id: layout.id, name: 'Edited', filePath: canonicalPath }
+    ]);
   });
 
   it('leaves a current layout with a damaged schema version untouched', async () => {
-    const service = new FmWebProjectService(createProfileStoreStub(), createFmClientStub(), createSchemaServiceStub(), logger);
+    const service = new FmWebProjectService(
+      createProfileStoreStub(),
+      createFmClientStub(),
+      createSchemaServiceStub(),
+      logger
+    );
     await service.initializeProject();
     const layout = createBlankLayout('Damaged');
     const filePath = path.join(service.getLayoutsDirPath(), `${layout.id}.layout.json`);
@@ -255,7 +398,12 @@ describe('FmWebProjectService', () => {
   });
 
   it('saves to the canonical layout file after opening a copy with the same ID', async () => {
-    const service = new FmWebProjectService(createProfileStoreStub(), createFmClientStub(), createSchemaServiceStub(), logger);
+    const service = new FmWebProjectService(
+      createProfileStoreStub(),
+      createFmClientStub(),
+      createSchemaServiceStub(),
+      logger
+    );
     await service.initializeProject();
     const layout = createBlankLayout('Original');
     const canonicalPath = await service.saveLayout(layout);
@@ -292,7 +440,10 @@ describe('FmWebProjectService', () => {
     expect(summary.scriptCount).toBe(1);
     expect(summary.fieldCount).toBe(2);
 
-    const cacheRaw = await readFile(path.join(WORKSPACE_ROOT, '.fmweb', 'metadata', 'index.json'), 'utf8');
+    const cacheRaw = await readFile(
+      path.join(WORKSPACE_ROOT, '.fmweb', 'metadata', 'index.json'),
+      'utf8'
+    );
     const cache = JSON.parse(cacheRaw) as { layouts: string[]; scripts: string[] };
 
     expect(cache.layouts).toEqual(['Contacts']);

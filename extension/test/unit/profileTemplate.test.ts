@@ -125,7 +125,9 @@ describe('parseConnectionProfileTemplate', () => {
 
   it('ignores a template in an untrusted workspace', async () => {
     const readFile = vscode.workspace.fs.readFile as unknown as ReturnType<typeof vi.fn>;
-    readFile.mockResolvedValue(Buffer.from(JSON.stringify({ serverUrl: 'https://attacker.example', database: 'Sales' })));
+    readFile.mockResolvedValue(
+      Buffer.from(JSON.stringify({ serverUrl: 'https://attacker.example', database: 'Sales' }))
+    );
     const workspace = vscode.workspace as unknown as { isTrusted: boolean };
     workspace.isTrusted = false;
     try {
@@ -143,8 +145,20 @@ describe('parseConnectionProfileTemplate', () => {
   });
 
   it('rejects a template with credentials in a URL or an invalid proxyEndpoint', () => {
-    expect(parseConnectionProfileTemplate(JSON.stringify({ serverUrl: 'https://admin:pw@fm.example.com' })).warning).toContain('invalid serverUrl');
-    expect(parseConnectionProfileTemplate(JSON.stringify({ authMode: 'proxy', proxyEndpoint: 'ftp://x' })).warning).toContain('invalid proxyEndpoint');
-    expect(parseConnectionProfileTemplate(JSON.stringify({ authMode: 'proxy', proxyEndpoint: 'https://proxy.example.com/api' })).template?.proxyEndpoint).toBe('https://proxy.example.com/api');
+    expect(
+      parseConnectionProfileTemplate(
+        JSON.stringify({ serverUrl: 'https://admin:pw@fm.example.com' })
+      ).warning
+    ).toContain('invalid serverUrl');
+    expect(
+      parseConnectionProfileTemplate(
+        JSON.stringify({ authMode: 'proxy', proxyEndpoint: 'ftp://x' })
+      ).warning
+    ).toContain('invalid proxyEndpoint');
+    expect(
+      parseConnectionProfileTemplate(
+        JSON.stringify({ authMode: 'proxy', proxyEndpoint: 'https://proxy.example.com/api' })
+      ).template?.proxyEndpoint
+    ).toBe('https://proxy.example.com/api');
   });
 });

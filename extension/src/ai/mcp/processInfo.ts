@@ -19,9 +19,18 @@ const WINDOWS_TIMEOUT_MS = 30_000;
 /** `ps` prints local time, so the time zone and locale are fixed: the host and the shim must read the same text. */
 function run(command: string, args: string[], timeoutMs = 8000): Promise<string | undefined> {
   return new Promise((resolve) => {
-    execFile(command, args, { timeout: timeoutMs, windowsHide: true, env: { ...process.env, LC_ALL: 'C', LANG: 'C', TZ: 'UTC' } }, (error, stdout) => {
-      resolve(error ? undefined : String(stdout).trim());
-    });
+    execFile(
+      command,
+      args,
+      {
+        timeout: timeoutMs,
+        windowsHide: true,
+        env: { ...process.env, LC_ALL: 'C', LANG: 'C', TZ: 'UTC' }
+      },
+      (error, stdout) => {
+        resolve(error ? undefined : String(stdout).trim());
+      }
+    );
   });
 }
 
@@ -31,7 +40,10 @@ function run(command: string, args: string[], timeoutMs = 8000): Promise<string 
  * Windows: PowerShell `StartTime`. Returns undefined when the process is not there or the
  * time cannot be read; callers must then treat the process as unverified.
  */
-export async function getProcessStartTime(pid: number, platform: NodeJS.Platform = process.platform): Promise<string | undefined> {
+export async function getProcessStartTime(
+  pid: number,
+  platform: NodeJS.Platform = process.platform
+): Promise<string | undefined> {
   if (!Number.isInteger(pid) || pid <= 0) {
     return undefined;
   }

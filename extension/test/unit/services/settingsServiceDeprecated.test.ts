@@ -53,9 +53,7 @@ describe('SettingsService deprecation handling', () => {
       filemakerDataApiTools: { workspace: { requestTimeoutMs: 9999 } }
     });
     expect(svc.getRequestTimeoutMs()).toBe(9999);
-    expect(svc.consumeDeprecatedSettingsUsed()).toEqual([
-      'filemakerDataApiTools.requestTimeoutMs'
-    ]);
+    expect(svc.consumeDeprecatedSettingsUsed()).toEqual(['filemakerDataApiTools.requestTimeoutMs']);
   });
 
   it('does not record deprecation when neither side is set (uses default)', () => {
@@ -78,9 +76,7 @@ describe('SettingsService deprecation handling', () => {
       filemakerDataApiTools: { workspace: { logLevel: 'warn' } }
     });
     expect(svc.getLoggingLevel()).toBe('warn');
-    expect(svc.consumeDeprecatedSettingsUsed()).toEqual([
-      'filemakerDataApiTools.logLevel'
-    ]);
+    expect(svc.consumeDeprecatedSettingsUsed()).toEqual(['filemakerDataApiTools.logLevel']);
   });
 
   it('multiple deprecated reads accumulate into one set, consumed once', () => {

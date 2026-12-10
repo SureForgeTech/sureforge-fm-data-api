@@ -30,8 +30,7 @@ export class SessionTokenTracker {
 
   public constructor(options?: SessionTokenTrackerOptions) {
     this.defaultMaxAgeMs = options?.defaultMaxAgeMs ?? DEFAULT_SESSION_MAX_AGE_MS;
-    this.defaultRefreshLeadMs =
-      options?.defaultRefreshLeadMs ?? DEFAULT_SESSION_REFRESH_LEAD_MS;
+    this.defaultRefreshLeadMs = options?.defaultRefreshLeadMs ?? DEFAULT_SESSION_REFRESH_LEAD_MS;
   }
 
   /** Record that a token was issued at `now` (defaults to Date.now()). */
@@ -74,7 +73,11 @@ export class SessionTokenTracker {
   ): boolean {
     const opts =
       typeof nowOrOpts === 'number'
-        ? { now: nowOrOpts, maxAgeMs: this.defaultMaxAgeMs, refreshLeadMs: this.defaultRefreshLeadMs }
+        ? {
+            now: nowOrOpts,
+            maxAgeMs: this.defaultMaxAgeMs,
+            refreshLeadMs: this.defaultRefreshLeadMs
+          }
         : {
             now: nowOrOpts.now ?? Date.now(),
             maxAgeMs: nowOrOpts.maxAgeMs ?? this.defaultMaxAgeMs,
@@ -92,9 +95,7 @@ export class SessionTokenTracker {
 
     const ageMs = Math.max(0, opts.now - issuedAt);
     const lifetimeMs =
-      opts.refreshLeadMs >= opts.maxAgeMs
-        ? opts.maxAgeMs
-        : opts.maxAgeMs - opts.refreshLeadMs;
+      opts.refreshLeadMs >= opts.maxAgeMs ? opts.maxAgeMs : opts.maxAgeMs - opts.refreshLeadMs;
     return ageMs >= Math.max(0, lifetimeMs);
   }
 }

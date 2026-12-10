@@ -374,12 +374,12 @@ This is a minor release. Your profiles, saved queries, settings and stored data 
 
 A workspace `.vscode/settings.json` or `.vscode/filemaker.config.json` can make the extension stricter. It can no longer loosen anything you set in your own user settings:
 
-| Setting or file | A workspace can still | A workspace can no longer |
-| --- | --- | --- |
-| `filemaker.enterprise.mode`, `enterpriseMode` in `filemaker.config.json` | turn enterprise mode on | turn it off |
-| `filemaker.enterprise.role`, `role` in `filemaker.config.json` | lower the role | raise it above your own user setting (default `developer`) |
-| `filemaker.offline.mode` | turn offline mode on | turn it off |
-| `filemaker.features.*.enabled` | turn a feature off | turn a feature on |
+| Setting or file                                                          | A workspace can still   | A workspace can no longer                                  |
+| ------------------------------------------------------------------------ | ----------------------- | ---------------------------------------------------------- |
+| `filemaker.enterprise.mode`, `enterpriseMode` in `filemaker.config.json` | turn enterprise mode on | turn it off                                                |
+| `filemaker.enterprise.role`, `role` in `filemaker.config.json`           | lower the role          | raise it above your own user setting (default `developer`) |
+| `filemaker.offline.mode`                                                 | turn offline mode on    | turn it off                                                |
+| `filemaker.features.*.enabled`                                           | turn a feature off      | turn a feature on                                          |
 
 Action: if you relied on a repository file to grant `admin`, to switch enterprise mode off or to switch a feature back on, set it in your **user** settings instead. `filemaker.secrets.fallback` and `filemaker.export.neutralizeFormulas` are read from user settings only too, and several settings are ignored in an untrusted workspace (see the settings reference).
 

@@ -11,13 +11,7 @@ import {
 } from '../utils/layoutInspector';
 
 type LayoutInspectorNodeKind =
-  | 'category'
-  | 'field'
-  | 'portal'
-  | 'portalField'
-  | 'valueList'
-  | 'validation'
-  | 'placeholder';
+  'category' | 'field' | 'portal' | 'portalField' | 'valueList' | 'validation' | 'placeholder';
 
 type LayoutInspectorCategory = 'fields' | 'portals' | 'valueLists' | 'validations';
 
@@ -193,7 +187,9 @@ export class LayoutInspectorProvider implements vscode.TreeDataProvider<LayoutIn
         category: 'fields',
         label: 'Fields',
         description: `${model.fields.length}${model.repeatedFields.length ? ' (repeated fields shown once)' : ''}`,
-        tooltip: model.repeatedFields.length ? `${tooltip}\nRepeated fields are shown once. Each exact field name has one value in a record. Repeated: ${model.repeatedFields.join(', ')}` : tooltip,
+        tooltip: model.repeatedFields.length
+          ? `${tooltip}\nRepeated fields are shown once. Each exact field name has one value in a record. Repeated: ${model.repeatedFields.join(', ')}`
+          : tooltip,
         collapsibleState: vscode.TreeItemCollapsibleState.Expanded,
         iconPath: new vscode.ThemeIcon('symbol-field'),
         contextValue: 'fmLayoutInspectorCategory'

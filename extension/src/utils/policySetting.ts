@@ -34,14 +34,21 @@ export interface RestrictedReading {
  * the rule.
  */
 export function inspectRestrictedSetting(
-  configuration: Pick<vscode.WorkspaceConfiguration, 'get'> & Partial<Pick<vscode.WorkspaceConfiguration, 'inspect'>>,
+  configuration: Pick<vscode.WorkspaceConfiguration, 'get'> &
+    Partial<Pick<vscode.WorkspaceConfiguration, 'inspect'>>,
   key: string,
   defaultValue: boolean,
   restrictedValue: boolean
 ): RestrictedReading {
   if (typeof configuration.inspect !== 'function') {
     const value = configuration.get<boolean>(key, defaultValue);
-    return { value, baseline: value, baselineFrom: 'default', workspace: undefined, workspaceCounted: false };
+    return {
+      value,
+      baseline: value,
+      baselineFrom: 'default',
+      workspace: undefined,
+      workspaceCounted: false
+    };
   }
 
   const inspected = configuration.inspect<boolean>(key) as
@@ -65,10 +72,12 @@ export function inspectRestrictedSetting(
     inspected.globalRemoteValue ??
     inspected.globalLocalValue;
   const baseline = userValue ?? (inspected.defaultValue as boolean | undefined) ?? defaultValue;
-  const workspace = (inspected.workspaceFolderValue ?? inspected.workspaceValue) as boolean | undefined;
+  const workspace = (inspected.workspaceFolderValue ?? inspected.workspaceValue) as
+    boolean | undefined;
 
   return {
-    value: baseline === restrictedValue || workspace === restrictedValue ? restrictedValue : baseline,
+    value:
+      baseline === restrictedValue || workspace === restrictedValue ? restrictedValue : baseline,
     baseline,
     baselineFrom: userValue === undefined ? 'default' : 'user',
     workspace,
@@ -77,7 +86,8 @@ export function inspectRestrictedSetting(
 }
 
 export function readRestrictedSetting(
-  configuration: Pick<vscode.WorkspaceConfiguration, 'get'> & Partial<Pick<vscode.WorkspaceConfiguration, 'inspect'>>,
+  configuration: Pick<vscode.WorkspaceConfiguration, 'get'> &
+    Partial<Pick<vscode.WorkspaceConfiguration, 'inspect'>>,
   key: string,
   defaultValue: boolean,
   restrictedValue: boolean
@@ -86,7 +96,9 @@ export function readRestrictedSetting(
 }
 
 /** `filemaker.offline.mode`: a workspace may switch it on, never off. */
-export function isOfflineModeOn(configuration: Parameters<typeof readRestrictedSetting>[0]): boolean {
+export function isOfflineModeOn(
+  configuration: Parameters<typeof readRestrictedSetting>[0]
+): boolean {
   return readRestrictedSetting(configuration, 'offline.mode', false, true);
 }
 
@@ -100,16 +112,24 @@ export function isFeatureEnabled(
 
 /** Only the user's own application setting may select high-scale work. */
 export function readPerformanceMode(configuration: ConfigurationReader): 'standard' | 'high-scale' {
-  return readUserScopeValue(configuration, 'performance.mode',
-    (value): value is 'high-scale' => value === 'high-scale') ?? 'standard';
+  return (
+    readUserScopeValue(
+      configuration,
+      'performance.mode',
+      (value): value is 'high-scale' => value === 'high-scale'
+    ) ?? 'standard'
+  );
 }
 
 /** A workspace may reduce retries, never increase the user's baseline. */
 export function readMaxRetries(configuration: ConfigurationReader): number {
-  const valid = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+  const valid = (value: unknown): value is number =>
+    typeof value === 'number' && Number.isFinite(value);
   const limit = (value: number): number => Math.max(0, Math.min(10, Math.round(value)));
   const inspected = configuration.inspect?.<number>('connect.maxRetries');
   const baseline = limit(readUserScopeValue(configuration, 'connect.maxRetries', valid) ?? 3);
-  return [inspected?.workspaceValue, inspected?.workspaceFolderValue]
-    .reduce<number>((lowest, value) => valid(value) ? Math.min(lowest, limit(value)) : lowest, baseline);
+  return [inspected?.workspaceValue, inspected?.workspaceFolderValue].reduce<number>(
+    (lowest, value) => (valid(value) ? Math.min(lowest, limit(value)) : lowest),
+    baseline
+  );
 }

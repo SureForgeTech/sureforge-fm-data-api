@@ -6,9 +6,18 @@ import type { SchemaMetadataResult } from '../../src/types/fm';
 
 describe('buildLayoutInspectorModel', () => {
   it('keeps unique Photo keys and all portal names', () => {
-    const model = buildLayoutInspectorModel({ supported: true, fromCache: false, fields: duplicatePhotoMetadata.fieldMetaData, metadata: duplicatePhotoMetadata });
+    const model = buildLayoutInspectorModel({
+      supported: true,
+      fromCache: false,
+      fields: duplicatePhotoMetadata.fieldMetaData,
+      metadata: duplicatePhotoMetadata
+    });
     expect(model.fields.map((field) => field.name)).toEqual(['Photo']);
-    expect(model.portals.map((portal) => portal.key)).toEqual(['Addresses', 'Email Addresses', 'Phone Numbers']);
+    expect(model.portals.map((portal) => portal.key)).toEqual([
+      'Addresses',
+      'Email Addresses',
+      'Phone Numbers'
+    ]);
   });
 
   it('extracts fields, portals, value lists, globals, and validation rules', () => {

@@ -52,7 +52,9 @@ function mockListLayoutsResponse() {
 
 function gate() {
   let open!: () => void;
-  const promise = new Promise<void>((resolve) => { open = resolve; });
+  const promise = new Promise<void>((resolve) => {
+    open = resolve;
+  });
   return { promise, open };
 }
 
@@ -85,34 +87,41 @@ async function expiredSession() {
 }
 
 describe('FMClient session renewal after expiry', () => {
-  it.each([2, 5])('signs in once for %i concurrent requests when token reads return late', async (requestCount) => {
-    const h = await expiredSession();
-    const retrying = h.client.listLayouts(h.profile);
-    // The expired token has been deleted. Hold the responses to reads of the empty slot
-    // until the first request has renewed its session and retried successfully.
-    await h.signInStarted.promise;
-    const readToken = h.secretStore.getSessionToken.bind(h.secretStore);
-    const readsFinished = gate();
-    const returnSnapshots = gate();
-    const getToken = vi.spyOn(h.secretStore, 'getSessionToken');
-    let snapshots = 0;
-    for (let i = 1; i < requestCount; i += 1) {
-      getToken.mockImplementationOnce(async (id) => {
-        const token = await readToken(id);
-        snapshots += 1;
-        if (snapshots === requestCount - 1) readsFinished.open();
-        await returnSnapshots.promise;
-        return token;
-      });
-    }
+  it.each([2, 5])(
+    'signs in once for %i concurrent requests when token reads return late',
+    async (requestCount) => {
+      const h = await expiredSession();
+      const retrying = h.client.listLayouts(h.profile);
+      // The expired token has been deleted. Hold the responses to reads of the empty slot
+      // until the first request has renewed its session and retried successfully.
+      await h.signInStarted.promise;
+      const readToken = h.secretStore.getSessionToken.bind(h.secretStore);
+      const readsFinished = gate();
+      const returnSnapshots = gate();
+      const getToken = vi.spyOn(h.secretStore, 'getSessionToken');
+      let snapshots = 0;
+      for (let i = 1; i < requestCount; i += 1) {
+        getToken.mockImplementationOnce(async (id) => {
+          const token = await readToken(id);
+          snapshots += 1;
+          if (snapshots === requestCount - 1) readsFinished.open();
+          await returnSnapshots.promise;
+          return token;
+        });
+      }
 
-    const overlapping = Promise.all(Array.from({ length: requestCount - 1 }, () => h.client.listLayouts(h.profile)));
-    await readsFinished.promise;
-    h.allowSignIn.open();
-    const renewedLayouts = await retrying.finally(returnSnapshots.open);
-    expect([renewedLayouts, ...await overlapping]).toEqual(Array.from({ length: requestCount }, () => ['Contacts']));
-    expect(h.signIns()).toBe(1);
-  });
+      const overlapping = Promise.all(
+        Array.from({ length: requestCount - 1 }, () => h.client.listLayouts(h.profile))
+      );
+      await readsFinished.promise;
+      h.allowSignIn.open();
+      const renewedLayouts = await retrying.finally(returnSnapshots.open);
+      expect([renewedLayouts, ...(await overlapping)]).toEqual(
+        Array.from({ length: requestCount }, () => ['Contacts'])
+      );
+      expect(h.signIns()).toBe(1);
+    }
+  );
 
   it('reuses the replacement when a rejected request receives a stale token read', async () => {
     const h = await expiredSession();
@@ -182,7 +191,9 @@ describe('FMClient — proactive session refresh (#47)', () => {
       .mockResolvedValueOnce(mockSessionResponse('tok-A'))
       .mockResolvedValueOnce(mockListLayoutsResponse())
       .mockResolvedValueOnce(mockSessionResponse('tok-B'))
-      .mockResolvedValueOnce(createAxiosResponse({ data: { response: {}, messages: [{ code: '0', message: 'OK' }] } }))
+      .mockResolvedValueOnce(
+        createAxiosResponse({ data: { response: {}, messages: [{ code: '0', message: 'OK' }] } })
+      )
       .mockResolvedValueOnce(mockListLayoutsResponse());
 
     const client = new FMClient(
@@ -240,7 +251,9 @@ describe('FMClient — proactive session refresh (#47)', () => {
     const now = 3_000_000;
     axios.request
       .mockResolvedValueOnce(mockSessionResponse('tok-1'))
-      .mockResolvedValueOnce(createAxiosResponse({ data: { response: {}, messages: [{ code: '0', message: 'OK' }] } }));
+      .mockResolvedValueOnce(
+        createAxiosResponse({ data: { response: {}, messages: [{ code: '0', message: 'OK' }] } })
+      );
 
     const client = new FMClient(
       secretStore,

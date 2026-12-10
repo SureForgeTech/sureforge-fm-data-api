@@ -34,12 +34,19 @@ export function toModelError(error: unknown, profile: ConnectionProfile | undefi
 
   let text: string;
   if (error instanceof FMClientError) {
-    const code = error.code ? ` (FileMaker error ${error.code})` : error.status ? ` (HTTP ${error.status})` : '';
+    const code = error.code
+      ? ` (FileMaker error ${error.code})`
+      : error.status
+        ? ` (HTTP ${error.status})`
+        : '';
     text = `The FileMaker request failed${code}: ${error.message}`;
   } else if (error instanceof Error) {
     text = `The request failed: ${error.message}`;
   } else {
     text = 'The request failed.';
   }
-  return new AiToolError(scrubGenericText(scrub(redactString(text), profile)).slice(0, 500), 'error');
+  return new AiToolError(
+    scrubGenericText(scrub(redactString(text), profile)).slice(0, 500),
+    'error'
+  );
 }

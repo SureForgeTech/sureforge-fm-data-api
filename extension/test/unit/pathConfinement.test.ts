@@ -82,23 +82,33 @@ describe('resolveConfinedFile', () => {
 
   it('resolves a relative path against the base and reports the root', async () => {
     const result = await resolveConfinedFile('docs/ai.md', workspace, [workspace, storage]);
-    expect(result).toEqual({ path: join(workspace, 'docs', 'ai.md'), root: workspace, relativePath: 'docs/ai.md' });
+    expect(result).toEqual({
+      path: join(workspace, 'docs', 'ai.md'),
+      root: workspace,
+      relativePath: 'docs/ai.md'
+    });
   });
 
   it('accepts an absolute path inside either root', async () => {
-    const inWorkspace = await resolveConfinedFile(join(workspace, 'AGENTS.md'), workspace, [workspace, storage]);
+    const inWorkspace = await resolveConfinedFile(join(workspace, 'AGENTS.md'), workspace, [
+      workspace,
+      storage
+    ]);
     expect(inWorkspace.root).toBe(workspace);
-    const inStorage = await resolveConfinedFile(join(storage, 'a', 'b.md'), workspace, [workspace, storage]);
+    const inStorage = await resolveConfinedFile(join(storage, 'a', 'b.md'), workspace, [
+      workspace,
+      storage
+    ]);
     expect(inStorage.root).toBe(storage);
   });
 
   it('rejects an absolute path outside every root', async () => {
-    await expect(resolveConfinedFile(join(outside, 'x.md'), workspace, [workspace, storage])).rejects.toThrow(
-      /outside the workspace/
-    );
-    await expect(resolveConfinedFile('/etc/passwd', workspace, [workspace, storage])).rejects.toThrow(
-      PathConfinementError
-    );
+    await expect(
+      resolveConfinedFile(join(outside, 'x.md'), workspace, [workspace, storage])
+    ).rejects.toThrow(/outside the workspace/);
+    await expect(
+      resolveConfinedFile('/etc/passwd', workspace, [workspace, storage])
+    ).rejects.toThrow(PathConfinementError);
   });
 
   it('rejects ".." even when it would land back inside', async () => {
@@ -108,35 +118,43 @@ describe('resolveConfinedFile', () => {
   it('rejects a sibling folder whose name starts like the root', async () => {
     const sibling = `${workspace}-evil`;
     await mkdir(sibling);
-    await expect(resolveConfinedFile(join(sibling, 'x.md'), workspace, [workspace])).rejects.toThrow(
-      PathConfinementError
-    );
+    await expect(
+      resolveConfinedFile(join(sibling, 'x.md'), workspace, [workspace])
+    ).rejects.toThrow(PathConfinementError);
   });
 
   it('rejects the root itself and an existing folder', async () => {
-    await expect(resolveConfinedFile(workspace, workspace, [workspace])).rejects.toThrow(PathConfinementError);
+    await expect(resolveConfinedFile(workspace, workspace, [workspace])).rejects.toThrow(
+      PathConfinementError
+    );
     await mkdir(join(workspace, 'docs'));
     await expect(resolveConfinedFile('docs', workspace, [workspace])).rejects.toThrow(/folder/);
   });
 
   it('rejects a symlinked folder that leaves the workspace (real symlink)', async () => {
     await symlink(outside, join(workspace, 'link'), 'dir');
-    await expect(resolveConfinedFile('link/ai.md', workspace, [workspace])).rejects.toThrow(/symbolic link/);
-    await expect(resolveConfinedFile('link/deeper/new/ai.md', workspace, [workspace])).rejects.toThrow(
+    await expect(resolveConfinedFile('link/ai.md', workspace, [workspace])).rejects.toThrow(
       /symbolic link/
     );
+    await expect(
+      resolveConfinedFile('link/deeper/new/ai.md', workspace, [workspace])
+    ).rejects.toThrow(/symbolic link/);
   });
 
   it('rejects a symlinked file that leaves the workspace', async () => {
     await writeFile(join(outside, 'victim.md'), 'x');
     await symlink(join(outside, 'victim.md'), join(workspace, 'AGENTS.md'));
-    await expect(resolveConfinedFile('AGENTS.md', workspace, [workspace])).rejects.toThrow(/symbolic link/);
+    await expect(resolveConfinedFile('AGENTS.md', workspace, [workspace])).rejects.toThrow(
+      /symbolic link/
+    );
   });
 
   it('rejects a symlink even when it points back inside the workspace', async () => {
     await mkdir(join(workspace, 'real'));
     await symlink(join(workspace, 'real'), join(workspace, 'alias'), 'dir');
-    await expect(resolveConfinedFile('alias/ai.md', workspace, [workspace])).rejects.toThrow(/symbolic link/);
+    await expect(resolveConfinedFile('alias/ai.md', workspace, [workspace])).rejects.toThrow(
+      /symbolic link/
+    );
   });
 
   it('allows the root itself to be a symlink (for example /tmp on macOS)', async () => {
@@ -148,7 +166,9 @@ describe('resolveConfinedFile', () => {
 
   it('rejects a path whose parent is a file', async () => {
     await writeFile(join(workspace, 'file.txt'), 'x');
-    await expect(resolveConfinedFile('file.txt/ai.md', workspace, [workspace])).rejects.toThrow(/file, not a folder/);
+    await expect(resolveConfinedFile('file.txt/ai.md', workspace, [workspace])).rejects.toThrow(
+      /file, not a folder/
+    );
   });
 
   it('allows paths that do not exist yet', async () => {

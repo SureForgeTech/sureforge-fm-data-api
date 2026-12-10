@@ -6,8 +6,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { probeTcpAccept, type ProbeServer, type ProbeSocket } from './tcpProbe';
 
 type FakeSocket = ProbeSocket & EventEmitter;
-const fakeSocket = (): FakeSocket => Object.assign(new EventEmitter(), { destroy: vi.fn() }) as unknown as FakeSocket;
-const fakeServer = (): ProbeServer & EventEmitter => new EventEmitter() as unknown as ProbeServer & EventEmitter;
+const fakeSocket = (): FakeSocket =>
+  Object.assign(new EventEmitter(), { destroy: vi.fn() }) as unknown as FakeSocket;
+const fakeServer = (): ProbeServer & EventEmitter =>
+  new EventEmitter() as unknown as ProbeServer & EventEmitter;
 
 describe('probeTcpAccept', () => {
   afterEach(() => {
@@ -25,7 +27,9 @@ describe('probeTcpAccept', () => {
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     try {
       const before = server.listenerCount('connection');
-      expect(await probeTcpAccept(server, '127.0.0.1', (server.address() as AddressInfo).port)).toEqual({ reachable: true });
+      expect(
+        await probeTcpAccept(server, '127.0.0.1', (server.address() as AddressInfo).port)
+      ).toEqual({ reachable: true });
       expect(server.listenerCount('connection')).toBe(before);
       await new Promise((resolve) => setTimeout(resolve, 20));
       expect(received).toEqual([]);
@@ -41,7 +45,10 @@ describe('probeTcpAccept', () => {
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const { port } = server.address() as AddressInfo;
     await new Promise<void>((resolve) => server.close(() => resolve()));
-    expect(await probeTcpAccept(server, '127.0.0.1', port)).toEqual({ reachable: false, reason: `ECONNREFUSED connecting to 127.0.0.1:${port}` });
+    expect(await probeTcpAccept(server, '127.0.0.1', port)).toEqual({
+      reachable: false,
+      reason: `ECONNREFUSED connecting to 127.0.0.1:${port}`
+    });
   });
 
   it('is not reachable when the handshake completes but the listener never accepts (a filtered LAN address)', async () => {
@@ -53,7 +60,11 @@ describe('probeTcpAccept', () => {
     await vi.advanceTimersByTimeAsync(499);
     expect(socket.destroy).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
-    expect(await pending).toEqual({ reachable: false, reason: '192.0.2.1:9 completed a TCP handshake but the listener never accepted the connection within 500 ms' });
+    expect(await pending).toEqual({
+      reachable: false,
+      reason:
+        '192.0.2.1:9 completed a TCP handshake but the listener never accepted the connection within 500 ms'
+    });
     expect(socket.destroy).toHaveBeenCalledTimes(1);
     expect(vi.getTimerCount()).toBe(0);
     expect(server.listenerCount('connection')).toBe(0);
@@ -69,7 +80,10 @@ describe('probeTcpAccept', () => {
     const pending = probeTcpAccept(server, '192.0.2.1', 9, 500, () => socket);
     expect(vi.getTimerCount()).toBe(1);
     await vi.advanceTimersByTimeAsync(500);
-    expect(await pending).toEqual({ reachable: false, reason: '192.0.2.1:9 did not complete a TCP connection within 500 ms' });
+    expect(await pending).toEqual({
+      reachable: false,
+      reason: '192.0.2.1:9 did not complete a TCP connection within 500 ms'
+    });
     expect(socket.destroy).toHaveBeenCalledTimes(1);
     expect(vi.getTimerCount()).toBe(0);
     expect(server.listenerCount('connection')).toBe(0);

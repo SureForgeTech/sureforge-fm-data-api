@@ -123,13 +123,34 @@ export class SchemaDiffPanel {
 
   private renderHtml(webview: vscode.Webview): string {
     const standardsStyleUri = webview.asWebviewUri(
-      vscode.Uri.joinPath(this.context.extensionUri, 'dist', 'webviews', 'schemaDiff', 'ui', 'fieldStandards.css')
+      vscode.Uri.joinPath(
+        this.context.extensionUri,
+        'dist',
+        'webviews',
+        'schemaDiff',
+        'ui',
+        'fieldStandards.css'
+      )
     );
     const styleUri = webview.asWebviewUri(
-      vscode.Uri.joinPath(this.context.extensionUri, 'dist', 'webviews', 'schemaDiff', 'ui', 'styles.css')
+      vscode.Uri.joinPath(
+        this.context.extensionUri,
+        'dist',
+        'webviews',
+        'schemaDiff',
+        'ui',
+        'styles.css'
+      )
     );
     const scriptUri = webview.asWebviewUri(
-      vscode.Uri.joinPath(this.context.extensionUri, 'dist', 'webviews', 'schemaDiff', 'ui', 'index.js')
+      vscode.Uri.joinPath(
+        this.context.extensionUri,
+        'dist',
+        'webviews',
+        'schemaDiff',
+        'ui',
+        'index.js'
+      )
     );
 
     const nonce = createNonce();

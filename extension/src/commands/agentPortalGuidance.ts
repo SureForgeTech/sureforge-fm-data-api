@@ -2,7 +2,12 @@ import * as vscode from 'vscode';
 
 import { AGENT_PORTAL_GUIDANCE } from '../services/agentPortalGuidance';
 import { hasAdkProject } from '../services/adkProject';
-import { applyMarkerSection, isTrackedByGit, readExistingFile, writeFileIfUnchanged } from '../services/aiContextWriter';
+import {
+  applyMarkerSection,
+  isTrackedByGit,
+  readExistingFile,
+  writeFileIfUnchanged
+} from '../services/aiContextWriter';
 import { resolveConfinedFile } from '../utils/pathConfinement';
 
 export const WRITE_AGENT_PORTAL_GUIDANCE = 'filemakerDataApiTools.writeAgentPortalGuidance';
@@ -19,24 +24,33 @@ const FILE_NAME = 'AGENTS.md';
 export function registerAgentPortalGuidance(): vscode.Disposable {
   return vscode.commands.registerCommand(WRITE_AGENT_PORTAL_GUIDANCE, async () => {
     if (!vscode.workspace.isTrusted) {
-      void vscode.window.showErrorMessage('Trust this workspace before adding web portal guidance to AGENTS.md.');
+      void vscode.window.showErrorMessage(
+        'Trust this workspace before adding web portal guidance to AGENTS.md.'
+      );
       return;
     }
     const folders = vscode.workspace.workspaceFolders ?? [];
     if (folders.length === 0) {
-      void vscode.window.showInformationMessage('Open a workspace folder to add web portal guidance to AGENTS.md.');
+      void vscode.window.showInformationMessage(
+        'Open a workspace folder to add web portal guidance to AGENTS.md.'
+      );
       return;
     }
     try {
-      const choices = await Promise.all(folders.map(async (folder) => ({
-        label: folder.name,
-        description: await hasAdkProject(folder.uri.fsPath) ? 'ADK project' : undefined,
-        detail: folder.uri.fsPath,
-        folder
-      })));
-      const selected = choices.length === 1 ? choices[0] : await vscode.window.showQuickPick(choices, {
-        title: 'Choose the workspace folder for AGENTS.md'
-      });
+      const choices = await Promise.all(
+        folders.map(async (folder) => ({
+          label: folder.name,
+          description: (await hasAdkProject(folder.uri.fsPath)) ? 'ADK project' : undefined,
+          detail: folder.uri.fsPath,
+          folder
+        }))
+      );
+      const selected =
+        choices.length === 1
+          ? choices[0]
+          : await vscode.window.showQuickPick(choices, {
+              title: 'Choose the workspace folder for AGENTS.md'
+            });
       if (!selected) return;
       const root = selected.folder.uri.fsPath;
       const target = await resolveConfinedFile(FILE_NAME, root, [root]);
@@ -44,13 +58,15 @@ export function registerAgentPortalGuidance(): vscode.Disposable {
       const wrapped = `${MARKERS.start}\n${AGENT_PORTAL_GUIDANCE}\n${MARKERS.end}\n`;
       const applied = applyMarkerSection(existing, wrapped, true, MARKERS);
       if (applied.text === existing) {
-        void vscode.window.showInformationMessage('Web portal guidance in AGENTS.md is already up to date.');
+        void vscode.window.showInformationMessage(
+          'Web portal guidance in AGENTS.md is already up to date.'
+        );
         return;
       }
       const tracked = await isTrackedByGit(root, target.path);
       const choice = await vscode.window.showWarningMessage(
         `Add or update the web portal guidance in ${target.path}?` +
-        (tracked ? ' Git tracks this file. Review the change before you commit.' : ''),
+          (tracked ? ' Git tracks this file. Review the change before you commit.' : ''),
         { modal: true },
         'Write Guidance'
       );
@@ -62,8 +78,13 @@ export function registerAgentPortalGuidance(): vscode.Disposable {
       await writeFileIfUnchanged(target.path, applied.text, existing);
       void vscode.window.showInformationMessage('Web portal guidance was written to AGENTS.md.');
     } catch (error) {
-      const reason = error instanceof Error && !('code' in error) ? error.message : 'Check that the workspace and file are writable, then try again.';
-      void vscode.window.showErrorMessage(`Could not write web portal guidance to AGENTS.md. ${reason}`);
+      const reason =
+        error instanceof Error && !('code' in error)
+          ? error.message
+          : 'Check that the workspace and file are writable, then try again.';
+      void vscode.window.showErrorMessage(
+        `Could not write web portal guidance to AGENTS.md. ${reason}`
+      );
     }
   });
 }

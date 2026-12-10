@@ -59,11 +59,17 @@ export class SchemaService {
     return this.offlineModeService?.isOfflineModeEnabled() ?? false;
   }
 
-  public async getFields(profile: ConnectionProfile, layout: string): Promise<SchemaMetadataResult> {
+  public async getFields(
+    profile: ConnectionProfile,
+    layout: string
+  ): Promise<SchemaMetadataResult> {
     return this.getLayoutSchema(profile, layout);
   }
 
-  public async getLayoutSchema(profile: ConnectionProfile, layout: string): Promise<SchemaMetadataResult> {
+  public async getLayoutSchema(
+    profile: ConnectionProfile,
+    layout: string
+  ): Promise<SchemaMetadataResult> {
     if (!this.isMetadataEnabled()) {
       return {
         supported: false,
@@ -78,14 +84,18 @@ export class SchemaService {
     const now = Date.now();
 
     if (this.isOfflineModeEnabled()) {
-      const offlineMetadata = await this.offlineModeService!.getCachedLayoutMetadata(profile, layout);
+      const offlineMetadata = await this.offlineModeService!.getCachedLayoutMetadata(
+        profile,
+        layout
+      );
       if (!offlineMetadata) {
         return {
           supported: false,
           fromCache: false,
           fields: [],
           unavailableReason: 'offline',
-          message: 'Offline mode is on and there are no saved field details for this layout. Refresh the offline copy when you can reach the server.'
+          message:
+            'Offline mode is on and there are no saved field details for this layout. Refresh the offline copy when you can reach the server.'
         };
       }
 
@@ -199,7 +209,9 @@ export function extractFieldsFromMetadata(
   return extractFields(metadata);
 }
 
-function collectFieldArrays(metadata: Record<string, unknown>): Array<Array<Record<string, unknown>>> {
+function collectFieldArrays(
+  metadata: Record<string, unknown>
+): Array<Array<Record<string, unknown>>> {
   const arrays: Array<Array<Record<string, unknown>>> = [];
 
   const roots: unknown[] = [

@@ -17,7 +17,10 @@ interface CapturedPanel {
   secretStore: { setPassword: ReturnType<typeof vi.fn> };
 }
 
-function setupPanel(editingProfile?: Record<string, unknown>, afterSave?: { source: 'filemaker' | 'draft'; starter?: string }): CapturedPanel {
+function setupPanel(
+  editingProfile?: Record<string, unknown>,
+  afterSave?: { source: 'filemaker' | 'draft'; starter?: string }
+): CapturedPanel {
   const posted: unknown[] = [];
   let messageHandler: ((message: unknown) => unknown) | undefined;
 
@@ -43,8 +46,7 @@ function setupPanel(editingProfile?: Record<string, unknown>, afterSave?: { sour
   // The panel tracks a single live instance in a static field; reset it so each
   // test gets a fresh panel (and a freshly registered message handler) instead
   // of the reuse/reveal branch in createOrShow.
-  (ConnectionWizardPanel as unknown as { currentPanel: unknown }).currentPanel =
-    undefined;
+  (ConnectionWizardPanel as unknown as { currentPanel: unknown }).currentPanel = undefined;
 
   vi.mocked(vscode.window.createWebviewPanel).mockReturnValue(
     panel as unknown as vscode.WebviewPanel
@@ -112,29 +114,53 @@ describe('Connection wizard post-save connect offer', () => {
   it('resumes app creation only after credentials are saved', async () => {
     const panel = setupPanel(undefined, { source: 'filemaker' });
     let release!: () => void;
-    panel.secretStore.setPassword.mockImplementationOnce(() => new Promise<void>((resolve) => { release = resolve; }));
+    panel.secretStore.setPassword.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        })
+    );
     void panel.fireMessage(validSavePayload);
     await vi.waitFor(() => expect(panel.secretStore.setPassword).toHaveBeenCalled());
-    expect(vscode.commands.executeCommand).not.toHaveBeenCalled();release();
-    await vi.waitFor(() => expect(vscode.commands.executeCommand).toHaveBeenCalledWith('filemakerDataApiTools.createFmWebApp', { source: 'filemaker', changeSource: true }));
+    expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
+    release();
+    await vi.waitFor(() =>
+      expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+        'filemakerDataApiTools.createFmWebApp',
+        { source: 'filemaker', changeSource: true }
+      )
+    );
     expect(vscode.window.showInformationMessage).not.toHaveBeenCalled();
   });
   it('resumes the prompt path after the first connection is saved', async () => {
     const panel = setupPanel(undefined, { source: 'draft' });
     await panel.fireMessage(validSavePayload);
-    await vi.waitFor(() => expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
-      'filemakerDataApiTools.createFmWebApp', { source: 'draft', changeSource: true }));
+    await vi.waitFor(() =>
+      expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+        'filemakerDataApiTools.createFmWebApp',
+        { source: 'draft', changeSource: true }
+      )
+    );
   });
   it('keeps the starter the user chose when it resumes after the connection is saved', async () => {
     const panel = setupPanel(undefined, { source: 'filemaker', starter: 'feedback-request' });
     await panel.fireMessage(validSavePayload);
-    await vi.waitFor(() => expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
-      'filemakerDataApiTools.createFmWebApp', { source: 'filemaker', changeSource: true, starter: 'feedback-request' }));
+    await vi.waitFor(() =>
+      expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+        'filemakerDataApiTools.createFmWebApp',
+        { source: 'filemaker', changeSource: true, starter: 'feedback-request' }
+      )
+    );
   });
   it('does not resume app creation when credentials fail to save', async () => {
-    const panel = setupPanel(undefined, { source: 'filemaker' });panel.secretStore.setPassword.mockRejectedValueOnce(new Error('Credential store unavailable'));
+    const panel = setupPanel(undefined, { source: 'filemaker' });
+    panel.secretStore.setPassword.mockRejectedValueOnce(new Error('Credential store unavailable'));
     await panel.fireMessage(validSavePayload);
-    await vi.waitFor(() => expect(panel.posted).toEqual(expect.arrayContaining([expect.objectContaining({ type: 'saveError' })])));
+    await vi.waitFor(() =>
+      expect(panel.posted).toEqual(
+        expect.arrayContaining([expect.objectContaining({ type: 'saveError' })])
+      )
+    );
     expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
   });
   it('offers Connect Now after a successful save', async () => {
@@ -153,9 +179,7 @@ describe('Connection wizard post-save connect offer', () => {
   });
 
   it('dispatches FileMaker: Connect with the saved profile id when accepted', async () => {
-    vi.mocked(vscode.window.showInformationMessage).mockResolvedValue(
-      'Connect Now' as never
-    );
+    vi.mocked(vscode.window.showInformationMessage).mockResolvedValue('Connect Now' as never);
 
     const panel = setupPanel();
     await panel.fireMessage(validSavePayload);

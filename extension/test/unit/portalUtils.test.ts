@@ -110,9 +110,7 @@ describe('buildPortalParams', () => {
   });
 
   it('includes limit and offset per portal', () => {
-    const params = buildPortalParams([
-      { name: 'LineItems', limit: 10, offset: 5 }
-    ]);
+    const params = buildPortalParams([{ name: 'LineItems', limit: 10, offset: 5 }]);
 
     expect(params.portal).toBe('["LineItems"]');
     expect(params['_limit.LineItems']).toBe(10);

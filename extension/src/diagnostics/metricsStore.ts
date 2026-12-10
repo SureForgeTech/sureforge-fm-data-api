@@ -137,7 +137,9 @@ export class MetricsStore implements RequestMetricsRecorder {
       };
     });
 
-    endpoints.sort((left, right) => right.count - left.count || left.endpoint.localeCompare(right.endpoint));
+    endpoints.sort(
+      (left, right) => right.count - left.count || left.endpoint.localeCompare(right.endpoint)
+    );
 
     return {
       totalRequests: entries.length,

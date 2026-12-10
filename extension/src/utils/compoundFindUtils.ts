@@ -24,9 +24,7 @@ export interface FindRequestRow {
  * ]
  * ```
  */
-export function buildCompoundFindQuery(
-  rows: FindRequestRow[]
-): Array<Record<string, string>> {
+export function buildCompoundFindQuery(rows: FindRequestRow[]): Array<Record<string, string>> {
   return rows
     .filter((row) => Object.keys(row.criteria).length > 0)
     .map((row) => {
@@ -43,9 +41,7 @@ export function buildCompoundFindQuery(
 /**
  * Parse a Data API find query array back into structured request rows.
  */
-export function parseCompoundFindQuery(
-  query: Array<Record<string, unknown>>
-): FindRequestRow[] {
+export function parseCompoundFindQuery(query: Array<Record<string, unknown>>): FindRequestRow[] {
   return query.map((request) => {
     const omit = request.omit === 'true' || request.omit === true;
 

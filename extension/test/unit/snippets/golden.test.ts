@@ -17,11 +17,19 @@ function check(name: string, text: string): void {
     writeFileSync(path, text, 'utf8');
     return;
   }
-  expect(existsSync(path), `${name} is missing: run UPDATE_GOLDEN=1 npx vitest run test/unit/snippets/golden.test.ts`).toBe(true);
+  expect(
+    existsSync(path),
+    `${name} is missing: run UPDATE_GOLDEN=1 npx vitest run test/unit/snippets/golden.test.ts`
+  ).toBe(true);
   expect(text).toBe(readFileSync(path, 'utf8'));
 }
 
-function render(profile: typeof directProfile, operationName: string, format: SnippetFormat, includeAuthHeader: boolean): string {
+function render(
+  profile: typeof directProfile,
+  operationName: string,
+  format: SnippetFormat,
+  includeAuthHeader: boolean
+): string {
   return generateSnippet(profile, req(OPERATIONS[operationName]), format, { includeAuthHeader });
 }
 
@@ -33,31 +41,66 @@ describe('golden files: every operation in every format', () => {
           expect(() => render(directProfile, operationName, format, false)).toThrow(/too long/);
           return;
         }
-        check(`direct/${operationName}.${format}.${EXTENSION[format]}`, render(directProfile, operationName, format, false));
+        check(
+          `direct/${operationName}.${format}.${EXTENSION[format]}`,
+          render(directProfile, operationName, format, false)
+        );
       });
     }
   }
 
-  for (const operationName of ['login', 'find', 'editRecord', 'runScript', 'deleteRecord', 'uploadContainerModId']) {
+  for (const operationName of [
+    'login',
+    'find',
+    'editRecord',
+    'runScript',
+    'deleteRecord',
+    'uploadContainerModId'
+  ]) {
     for (const format of FORMATS) {
       it(`direct profile with the auth opt-in, ${operationName}, ${format}`, () => {
-        check(`direct-auth/${operationName}.${format}.${EXTENSION[format]}`, render(directProfile, operationName, format, true));
+        check(
+          `direct-auth/${operationName}.${format}.${EXTENSION[format]}`,
+          render(directProfile, operationName, format, true)
+        );
       });
     }
   }
 
-  for (const operationName of ['login', 'find', 'editRecord', 'runScript', 'uploadContainerModId']) {
+  for (const operationName of [
+    'login',
+    'find',
+    'editRecord',
+    'runScript',
+    'uploadContainerModId'
+  ]) {
     for (const format of FORMATS) {
       it(`proxy profile, ${operationName}, ${format}`, () => {
-        check(`proxy/${operationName}.${format}.${EXTENSION[format]}`, render(proxyProfile, operationName, format, false));
-        check(`proxy-auth/${operationName}.${format}.${EXTENSION[format]}`, render(proxyProfile, operationName, format, true));
+        check(
+          `proxy/${operationName}.${format}.${EXTENSION[format]}`,
+          render(proxyProfile, operationName, format, false)
+        );
+        check(
+          `proxy-auth/${operationName}.${format}.${EXTENSION[format]}`,
+          render(proxyProfile, operationName, format, true)
+        );
       });
     }
   }
 
   it('refuses a script parameter that cannot fit in a web address when a record is in context', () => {
     expect(() =>
-      generateSnippet(directProfile, { kind: 'runScript', layout: 'L', scriptName: 'S', scriptParam: 'x'.repeat(2100), recordId: '1' }, 'curl')
+      generateSnippet(
+        directProfile,
+        {
+          kind: 'runScript',
+          layout: 'L',
+          scriptName: 'S',
+          scriptParam: 'x'.repeat(2100),
+          recordId: '1'
+        },
+        'curl'
+      )
     ).toThrow(SnippetError);
   });
 });

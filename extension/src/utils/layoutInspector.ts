@@ -51,7 +51,16 @@ export function buildLayoutInspectorModel(schema: SchemaMetadataResult): LayoutI
 
   return {
     fields,
-    repeatedFields: [...new Set(schema.fields.filter((field, index) => schema.fields.findIndex((other) => other.name === field.name) !== index).map((field) => field.name))],
+    repeatedFields: [
+      ...new Set(
+        schema.fields
+          .filter(
+            (field, index) =>
+              schema.fields.findIndex((other) => other.name === field.name) !== index
+          )
+          .map((field) => field.name)
+      )
+    ],
     portals,
     valueLists,
     validations

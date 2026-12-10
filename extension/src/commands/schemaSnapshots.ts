@@ -50,48 +50,9 @@ export function registerSchemaSnapshotCommands(
   } = deps;
 
   return [
-    vscode.commands.registerCommand('filemakerDataApiTools.captureSchemaSnapshot', async (arg: unknown) => {
-      const contextArg = parseLayoutArg(arg);
-      const profile = await resolveProfileFromArg(contextArg, profileStore, true);
-      if (!profile) {
-        return;
-      }
-
-      const layout = contextArg.layout ?? (await promptForLayout(profile, fmClient));
-      if (!layout) {
-        return;
-      }
-
-      try {
-        const schema = await schemaService.getLayoutSchema(profile, layout);
-        if (!schema.supported || !schema.metadata) {
-          vscode.window.showInformationMessage(
-            schema.message ?? 'Metadata is not available on this server/profile.'
-          );
-          return;
-        }
-
-        const snapshot = await snapshotStore.captureSnapshot({
-          profileId: profile.id,
-          layout,
-          source: 'manual',
-          metadata: schema.metadata
-        });
-
-        refreshExplorer();
-        logger.debug('Saved a schema snapshot.', { snapshotId: snapshot.id });
-        vscode.window.showInformationMessage(`Saved a schema snapshot of ${layout}.`);
-      } catch (error) {
-        await showCommandError(error, {
-          fallbackMessage: 'Failed to capture schema snapshot.',
-          logger,
-          logMessage: 'Failed to capture schema snapshot.'
-        });
-      }
-    }),
-
-    vscode.commands.registerCommand('filemakerDataApiTools.diffSchemaSnapshots', async (arg: unknown) => {
-      try {
+    vscode.commands.registerCommand(
+      'filemakerDataApiTools.captureSchemaSnapshot',
+      async (arg: unknown) => {
         const contextArg = parseLayoutArg(arg);
         const profile = await resolveProfileFromArg(contextArg, profileStore, true);
         if (!profile) {
@@ -103,70 +64,119 @@ export function registerSchemaSnapshotCommands(
           return;
         }
 
-        const snapshots = await snapshotStore.listSnapshots({
-          profileId: profile.id,
-          layout
-        });
-        if (snapshots.length < 2) {
-          const action = await vscode.window.showInformationMessage(
-            'You need two snapshots of this layout to compare. Capture another after the layout changes.', 'Capture Snapshot'
-          );
-          if (action === 'Capture Snapshot') {
-            await vscode.commands.executeCommand('filemakerDataApiTools.captureSchemaSnapshot', { profileId: profile.id, layout });
+        try {
+          const schema = await schemaService.getLayoutSchema(profile, layout);
+          if (!schema.supported || !schema.metadata) {
+            vscode.window.showInformationMessage(
+              schema.message ?? 'Metadata is not available on this server/profile.'
+            );
+            return;
           }
-          return;
+
+          const snapshot = await snapshotStore.captureSnapshot({
+            profileId: profile.id,
+            layout,
+            source: 'manual',
+            metadata: schema.metadata
+          });
+
+          refreshExplorer();
+          logger.debug('Saved a schema snapshot.', { snapshotId: snapshot.id });
+          vscode.window.showInformationMessage(`Saved a schema snapshot of ${layout}.`);
+        } catch (error) {
+          await showCommandError(error, {
+            fallbackMessage: 'Failed to capture schema snapshot.',
+            logger,
+            logMessage: 'Failed to capture schema snapshot.'
+          });
         }
-
-        const older = await pickSnapshot('Select older snapshot', snapshots);
-        if (!older) {
-          return;
-        }
-
-        const newer = await pickSnapshot(
-          'Select newer snapshot',
-          snapshots.filter((snapshot) => snapshot.id !== older.id)
-        );
-        if (!newer) {
-          return;
-        }
-
-        const olderSnapshot = await snapshotStore.getSnapshot(older.id);
-        const newerSnapshot = await snapshotStore.getSnapshot(newer.id);
-        if (!olderSnapshot || !newerSnapshot) {
-          vscode.window.showErrorMessage('Unable to load one or both selected snapshots.');
-          return;
-        }
-
-        const diff = await vscode.window.withProgress(
-          {
-            location: vscode.ProgressLocation.Notification,
-            title: 'Diffing schema snapshots',
-            cancellable: true
-          },
-          (_progress, token) =>
-            diffSchemaSnapshotsInWorker(
-              olderSnapshot,
-              newerSnapshot,
-              extractFieldsFromMetadata(olderSnapshot.metadata),
-              extractFieldsFromMetadata(newerSnapshot.metadata),
-              token
-            )
-        );
-
-        SchemaDiffPanel.createOrShow(context, diff, logger);
-      } catch (error) {
-        if (error instanceof SchemaDiffCancelledError) {
-          logger.info('Schema snapshot diff was cancelled.');
-          return;
-        }
-
-        await showCommandError(error, {
-          fallbackMessage: 'Failed to diff schema snapshots.',
-          logger,
-          logMessage: 'Failed to diff selected schema snapshots.'
-        });
       }
-    }),
+    ),
+
+    vscode.commands.registerCommand(
+      'filemakerDataApiTools.diffSchemaSnapshots',
+      async (arg: unknown) => {
+        try {
+          const contextArg = parseLayoutArg(arg);
+          const profile = await resolveProfileFromArg(contextArg, profileStore, true);
+          if (!profile) {
+            return;
+          }
+
+          const layout = contextArg.layout ?? (await promptForLayout(profile, fmClient));
+          if (!layout) {
+            return;
+          }
+
+          const snapshots = await snapshotStore.listSnapshots({
+            profileId: profile.id,
+            layout
+          });
+          if (snapshots.length < 2) {
+            const action = await vscode.window.showInformationMessage(
+              'You need two snapshots of this layout to compare. Capture another after the layout changes.',
+              'Capture Snapshot'
+            );
+            if (action === 'Capture Snapshot') {
+              await vscode.commands.executeCommand('filemakerDataApiTools.captureSchemaSnapshot', {
+                profileId: profile.id,
+                layout
+              });
+            }
+            return;
+          }
+
+          const older = await pickSnapshot('Select older snapshot', snapshots);
+          if (!older) {
+            return;
+          }
+
+          const newer = await pickSnapshot(
+            'Select newer snapshot',
+            snapshots.filter((snapshot) => snapshot.id !== older.id)
+          );
+          if (!newer) {
+            return;
+          }
+
+          const olderSnapshot = await snapshotStore.getSnapshot(older.id);
+          const newerSnapshot = await snapshotStore.getSnapshot(newer.id);
+          if (!olderSnapshot || !newerSnapshot) {
+            vscode.window.showErrorMessage('Unable to load one or both selected snapshots.');
+            return;
+          }
+
+          const diff = await vscode.window.withProgress(
+            {
+              location: vscode.ProgressLocation.Notification,
+              title: 'Diffing schema snapshots',
+              cancellable: true
+            },
+            (_progress, token) =>
+              diffSchemaSnapshotsInWorker(
+                olderSnapshot,
+                newerSnapshot,
+                extractFieldsFromMetadata(olderSnapshot.metadata),
+                extractFieldsFromMetadata(newerSnapshot.metadata),
+                token
+              )
+          );
+
+          SchemaDiffPanel.createOrShow(context, diff, logger);
+        } catch (error) {
+          if (error instanceof SchemaDiffCancelledError) {
+            logger.info('Schema snapshot diff was cancelled.');
+            return;
+          }
+
+          await showCommandError(error, {
+            fallbackMessage: 'Failed to diff schema snapshots.',
+            logger,
+            logMessage: 'Failed to diff selected schema snapshots.'
+          });
+        }
+      }
+    ),
 
     vscode.commands.registerCommand(
       'filemakerDataApiTools.diffAgainstLatestSnapshot',
@@ -184,9 +194,15 @@ export function registerSchemaSnapshotCommands(
 
         const latest = await snapshotStore.getLatestSnapshot(profile.id, layout);
         if (!latest) {
-          const action = await vscode.window.showInformationMessage('No snapshot found. Capture one first.', 'Capture Snapshot');
+          const action = await vscode.window.showInformationMessage(
+            'No snapshot found. Capture one first.',
+            'Capture Snapshot'
+          );
           if (action === 'Capture Snapshot') {
-            await vscode.commands.executeCommand('filemakerDataApiTools.captureSchemaSnapshot', { profileId: profile.id, layout });
+            await vscode.commands.executeCommand('filemakerDataApiTools.captureSchemaSnapshot', {
+              profileId: profile.id,
+              layout
+            });
           }
           return;
         }
@@ -242,37 +258,40 @@ export function registerSchemaSnapshotCommands(
       }
     ),
 
-    vscode.commands.registerCommand('filemakerDataApiTools.openSchemaSnapshotJson', async (arg: unknown) => {
-      const snapshotId = parseSnapshotId(arg);
+    vscode.commands.registerCommand(
+      'filemakerDataApiTools.openSchemaSnapshotJson',
+      async (arg: unknown) => {
+        const snapshotId = parseSnapshotId(arg);
 
-      let snapshot: SchemaSnapshot | undefined;
-      if (snapshotId) {
-        snapshot = await snapshotStore.getSnapshot(snapshotId);
-      } else {
-        const profile = await resolveProfileFromArg(undefined, profileStore, true);
-        if (!profile) {
+        let snapshot: SchemaSnapshot | undefined;
+        if (snapshotId) {
+          snapshot = await snapshotStore.getSnapshot(snapshotId);
+        } else {
+          const profile = await resolveProfileFromArg(undefined, profileStore, true);
+          if (!profile) {
+            return;
+          }
+
+          const snapshots = await snapshotStore.listSnapshots({
+            profileId: profile.id
+          });
+
+          const picked = await pickSnapshot('Open schema snapshot', snapshots);
+          if (!picked) {
+            return;
+          }
+
+          snapshot = await snapshotStore.getSnapshot(picked.id);
+        }
+
+        if (!snapshot) {
+          vscode.window.showErrorMessage('Snapshot not found.');
           return;
         }
 
-        const snapshots = await snapshotStore.listSnapshots({
-          profileId: profile.id
-        });
-
-        const picked = await pickSnapshot('Open schema snapshot', snapshots);
-        if (!picked) {
-          return;
-        }
-
-        snapshot = await snapshotStore.getSnapshot(picked.id);
+        await openJsonDocument(snapshot);
       }
-
-      if (!snapshot) {
-        vscode.window.showErrorMessage('Snapshot not found.');
-        return;
-      }
-
-      await openJsonDocument(snapshot);
-    })
+    )
   ];
 }
 
@@ -331,12 +350,22 @@ function publishDiffDiagnosticsIfEnabled(
   const range = new vscode.Range(0, 0, 0, 1);
 
   for (const field of diff.added) {
-    items.push(new vscode.Diagnostic(range, `Schema added field: ${field.name}`, vscode.DiagnosticSeverity.Warning));
+    items.push(
+      new vscode.Diagnostic(
+        range,
+        `Schema added field: ${field.name}`,
+        vscode.DiagnosticSeverity.Warning
+      )
+    );
   }
 
   for (const field of diff.removed) {
     items.push(
-      new vscode.Diagnostic(range, `Schema removed field: ${field.name}`, vscode.DiagnosticSeverity.Warning)
+      new vscode.Diagnostic(
+        range,
+        `Schema removed field: ${field.name}`,
+        vscode.DiagnosticSeverity.Warning
+      )
     );
   }
 

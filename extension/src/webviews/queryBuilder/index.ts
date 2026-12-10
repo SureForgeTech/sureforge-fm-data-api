@@ -15,12 +15,24 @@ import {
   toRecord
 } from '../common/messageValidation';
 import { isFeatureEnabled } from '../../utils/policySetting';
-import type { QueryBuilderOpenOptions, QueryExecutionResult, IncomingMessage, OpenRecordPayload, UploadContainerPayload } from './types';
+import type {
+  QueryBuilderOpenOptions,
+  QueryExecutionResult,
+  IncomingMessage,
+  OpenRecordPayload,
+  UploadContainerPayload
+} from './types';
 import type { QueryBuilderContext } from './context';
 import { parseIncomingMessage } from './messages';
 import { handleRunQuery } from './find';
 import { handleSaveQuery } from './savedQueries';
-import { exportResultsToEditor, exportResultsJsonFile, exportResultsCsvFile, copyRequest, toCsvRows } from './results';
+import {
+  exportResultsToEditor,
+  exportResultsJsonFile,
+  exportResultsCsvFile,
+  copyRequest,
+  toCsvRows
+} from './results';
 import { getHtmlForWebview } from './html';
 import { guardDispatch, requestType } from '../common/dispatch';
 
@@ -28,7 +40,9 @@ import { guardDispatch, requestType } from '../common/dispatch';
 function webviewOptions(extensionUri: vscode.Uri): vscode.WebviewOptions {
   return {
     enableScripts: true,
-    localResourceRoots: [vscode.Uri.joinPath(extensionUri, 'dist', 'webviews', 'queryBuilder', 'ui')]
+    localResourceRoots: [
+      vscode.Uri.joinPath(extensionUri, 'dist', 'webviews', 'queryBuilder', 'ui')
+    ]
   };
 }
 
@@ -49,7 +63,12 @@ export class QueryBuilderPanel {
     defaults?: QueryBuilderOpenOptions
   ) {
     this.query = {
-      panel, profileStore, savedQueriesStore, fmClient, logger, pendingDefaults: defaults,
+      panel,
+      profileStore,
+      savedQueriesStore,
+      fmClient,
+      logger,
+      pendingDefaults: defaults,
       postError: (message, runId) => this.postError(message, runId),
       formatError: (error) => this.formatError(error),
       sendHistory: () => this.sendHistory(),
@@ -126,7 +145,15 @@ export class QueryBuilderPanel {
     return vscode.window.registerWebviewPanelSerializer('filemakerQueryBuilder', {
       async deserializeWebviewPanel(panel: vscode.WebviewPanel, state: unknown) {
         void state; // the page reads the same snapshot itself via vscode.getState()
-        QueryBuilderPanel.restore(panel, context, profileStore, savedQueriesStore, historyStore, fmClient, logger);
+        QueryBuilderPanel.restore(
+          panel,
+          context,
+          profileStore,
+          savedQueriesStore,
+          historyStore,
+          fmClient,
+          logger
+        );
       }
     });
   }
@@ -213,7 +240,8 @@ export class QueryBuilderPanel {
       );
     } finally {
       if (guarded) this.requestInFlight = false;
-      if (message.type === 'saveQuery') await this.panel.webview.postMessage({ type: 'querySaveFinished' });
+      if (message.type === 'saveQuery')
+        await this.panel.webview.postMessage({ type: 'querySaveFinished' });
     }
   }
 
@@ -238,15 +266,21 @@ export class QueryBuilderPanel {
     if (text) {
       if (type === 'openRecord' && isStringTooLong(payload?.recordId)) {
         text = 'The record ID is too long. Check it and try again.';
-      } else if (type !== 'openRecord' && type !== 'copyText' && isStringTooLong(payload?.sortJson)) {
+      } else if (
+        type !== 'openRecord' &&
+        type !== 'copyText' &&
+        isStringTooLong(payload?.sortJson)
+      ) {
         text = 'The sort is too long. Shorten it and try again.';
       }
-      const runId = type === 'runQuery' && payload ? getOptionalNumberField(payload, 'runId') : undefined;
+      const runId =
+        type === 'runQuery' && payload ? getOptionalNumberField(payload, 'runId') : undefined;
       if (type === 'runQuery') {
         const activeRun = this.query.activeRun;
         const lastResultRunId = this.query.lastResult?.query.runId;
         const isCurrentRun = runId !== undefined && (!activeRun || activeRun.runId === runId);
-        const isNotOlderThanResult = lastResultRunId === undefined || (runId !== undefined && runId >= lastResultRunId);
+        const isNotOlderThanResult =
+          lastResultRunId === undefined || (runId !== undefined && runId >= lastResultRunId);
         if (isCurrentRun && isNotOlderThanResult) {
           this.query.lastResult = undefined;
         }
@@ -325,7 +359,10 @@ export class QueryBuilderPanel {
     const savedQueries = await this.query.savedQueriesStore.listSavedQueries();
 
     const filemakerConfig = vscode.workspace.getConfiguration('filemaker');
-    const includeAuthByDefault = filemakerConfig.get<boolean>('snippets.includeAuthByDefault', false);
+    const includeAuthByDefault = filemakerConfig.get<boolean>(
+      'snippets.includeAuthByDefault',
+      false
+    );
     const recordEditEnabled = isFeatureEnabled(filemakerConfig, 'features.recordEdit.enabled');
 
     await this.panel.webview.postMessage({
@@ -396,10 +433,19 @@ export class QueryBuilderPanel {
       const fieldNames = extractLayoutFieldNames(metadata);
       await this.panel.webview.postMessage({
         type: 'fieldNamesLoaded',
-        payload: { profileId, layout, fieldNames, fieldMetadata: designerLayoutMetadata(layout, metadata).fields }
+        payload: {
+          profileId,
+          layout,
+          fieldNames,
+          fieldMetadata: designerLayoutMetadata(layout, metadata).fields
+        }
       });
     } catch (error) {
-      this.logger.warn('Failed to load field names for query builder.', { profileId, layout, error });
+      this.logger.warn('Failed to load field names for query builder.', {
+        profileId,
+        layout,
+        error
+      });
       await this.panel.webview.postMessage({
         type: 'fieldNamesLoaded',
         payload: {
@@ -432,7 +478,9 @@ export class QueryBuilderPanel {
 
   private async openRecord(payload: OpenRecordPayload): Promise<void> {
     const command =
-      payload.mode === 'edit' ? 'filemakerDataApiTools.openRecordEditor' : 'filemakerDataApiTools.openRecordViewer';
+      payload.mode === 'edit'
+        ? 'filemakerDataApiTools.openRecordEditor'
+        : 'filemakerDataApiTools.openRecordViewer';
     try {
       await vscode.commands.executeCommand(command, {
         profileId: payload.profileId,

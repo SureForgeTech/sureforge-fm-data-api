@@ -8,7 +8,9 @@ export interface JsonlWriter {
 export async function createJsonlWriter(path: string): Promise<JsonlWriter> {
   const file = await atomicExport(path);
   return {
-    async append(record) { await file.write(`${JSON.stringify(record)}\n`); },
+    async append(record) {
+      await file.write(`${JSON.stringify(record)}\n`);
+    },
     close: () => file.close(),
     abort: () => file.abort()
   };

@@ -8,24 +8,24 @@ The [FileMaker failure-mode catalogue](../../docs/FILEMAKER_FAILURE_MODES.md) ha
 
 ## My published portal does not work
 
-| What you see | What to check |
-| --- | --- |
-| “This portal is temporarily unavailable” | Open the portal's log on the host. Check `FMWEB_DATA_API_URL`, `FMWEB_DATA_DATABASE`, `FMWEB_DATA_USERNAME` and `FMWEB_DATA_PASSWORD` in the host's environment. Confirm the host can reach the FileMaker Data API. Restart after changing the settings. |
-| Every submission is refused | Check that your HTTPS proxy forwards the original `Host` header, including any port. The portal compares it with the host and port in the browser's `Origin` header. With nginx, use `proxy_set_header Host $http_host;`. |
-| Staff were signed out after a restart | Sign in again. Staff sessions live in memory and are cleared at restart. Run one copy of the app so all requests reach the same process. |
-| The portal refuses a plain HTTP Data API address | Use an HTTPS address in `FMWEB_DATA_API_URL`. HTTP is allowed on the loopback addresses `localhost`, `127.0.0.1` and `[::1]`. If a private network requires HTTP to another address, set `FMWEB_ALLOW_INSECURE_DATA_API=1` on the host and restart. Keep the public portal on HTTPS. |
-| The web host rejects FileMaker Server's certificate | Install a trusted certificate on FileMaker Server and make sure it covers the name in `FMWEB_DATA_API_URL`. VS Code's certificate trust applies only to the extension. [FileMaker Server certificate](WEB_PORTAL_PATH.md#filemaker-server-certificate) |
+| What you see                                        | What to check                                                                                                                                                                                                                                                                        |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| “This portal is temporarily unavailable”            | Open the portal's log on the host. Check `FMWEB_DATA_API_URL`, `FMWEB_DATA_DATABASE`, `FMWEB_DATA_USERNAME` and `FMWEB_DATA_PASSWORD` in the host's environment. Confirm the host can reach the FileMaker Data API. Restart after changing the settings.                             |
+| Every submission is refused                         | Check that your HTTPS proxy forwards the original `Host` header, including any port. The portal compares it with the host and port in the browser's `Origin` header. With nginx, use `proxy_set_header Host $http_host;`.                                                            |
+| Staff were signed out after a restart               | Sign in again. Staff sessions live in memory and are cleared at restart. Run one copy of the app so all requests reach the same process.                                                                                                                                             |
+| The portal refuses a plain HTTP Data API address    | Use an HTTPS address in `FMWEB_DATA_API_URL`. HTTP is allowed on the loopback addresses `localhost`, `127.0.0.1` and `[::1]`. If a private network requires HTTP to another address, set `FMWEB_ALLOW_INSECURE_DATA_API=1` on the host and restart. Keep the public portal on HTTPS. |
+| The web host rejects FileMaker Server's certificate | Install a trusted certificate on FileMaker Server and make sure it covers the name in `FMWEB_DATA_API_URL`. VS Code's certificate trust applies only to the extension. [FileMaker Server certificate](WEB_PORTAL_PATH.md#filemaker-server-certificate)                               |
 
 For a FileMaker refusal, look for the code and next step in the portal's log on the host.
 
-| FileMaker code | What happened | What to do |
-| --- | --- | --- |
-| 212 | FileMaker refused the account name or password. | Check `FMWEB_DATA_USERNAME` and `FMWEB_DATA_PASSWORD` on the host and restart after correcting them. Check the account's `fmrest` privilege if sign-in still fails. |
-| 802 | FileMaker could not open the file. | Check `FMWEB_DATA_DATABASE`, confirm the file is open and hosted, and check the account's `fmrest` privilege. |
-| 105 | FileMaker could not find or open the layout for this account. | Check the account's layout access. If the layout was renamed, choose it again in the form editor, prepare for publishing and redeploy. |
-| 102 | FileMaker could not find a field. | Check that the field is on the layout. If it was renamed, choose the fields again in the form editor, prepare for publishing and redeploy. |
-| 952 | FileMaker refused the Data API session token. | The portal tries one new sign-in on HTTP 401. If the error persists, ask your FileMaker administrator to check whether sessions are being disconnected. |
-| 956 | FileMaker has no free session slots. | Wait for sessions to close or ask your FileMaker administrator to check for idle clients before trying again. |
+| FileMaker code | What happened                                                 | What to do                                                                                                                                                          |
+| -------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 212            | FileMaker refused the account name or password.               | Check `FMWEB_DATA_USERNAME` and `FMWEB_DATA_PASSWORD` on the host and restart after correcting them. Check the account's `fmrest` privilege if sign-in still fails. |
+| 802            | FileMaker could not open the file.                            | Check `FMWEB_DATA_DATABASE`, confirm the file is open and hosted, and check the account's `fmrest` privilege.                                                       |
+| 105            | FileMaker could not find or open the layout for this account. | Check the account's layout access. If the layout was renamed, choose it again in the form editor, prepare for publishing and redeploy.                              |
+| 102            | FileMaker could not find a field.                             | Check that the field is on the layout. If it was renamed, choose the fields again in the form editor, prepare for publishing and redeploy.                          |
+| 952            | FileMaker refused the Data API session token.                 | The portal tries one new sign-in on HTTP 401. If the error persists, ask your FileMaker administrator to check whether sessions are being disconnected.             |
+| 956            | FileMaker has no free session slots.                          | Wait for sessions to close or ask your FileMaker administrator to check for idle clients before trying again.                                                       |
 
 ## HTTP 401: the server refused the request
 

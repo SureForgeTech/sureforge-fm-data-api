@@ -74,7 +74,10 @@ export function badgeFor(kind: SettingKind | undefined): string {
   if (kind === 'user-only') {
     return BADGE_USER_ONLY;
   }
-  return kind === 'stricter-bool' || kind === 'stricter-role' || kind === 'stricter-number' || kind === 'stricter-union'
+  return kind === 'stricter-bool' ||
+    kind === 'stricter-role' ||
+    kind === 'stricter-number' ||
+    kind === 'stricter-union'
     ? BADGE_STRICTER
     : BADGE_WORKSPACE;
 }
@@ -140,7 +143,8 @@ export interface Explanation {
 
 export const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
-const onOff = (value: unknown): string => (value === true ? 'on' : value === false ? 'off' : String(value));
+const onOff = (value: unknown): string =>
+  value === true ? 'on' : value === false ? 'off' : String(value);
 
 /** A value for display, capped so a hostile file cannot flood the view. */
 export function fmt(value: unknown, max = 80): string {
@@ -163,19 +167,27 @@ const RESTRICTED_MODE_NOTICE =
  * Sentences about a configured value that the extension does not use as written. They explain a
  * value that is present and in force, so they appear whichever scope holds it.
  */
-function valueNotes(setting: PolicySetting, values: ScopeValues, restrictedMode: boolean): string[] {
+function valueNotes(
+  setting: PolicySetting,
+  values: ScopeValues,
+  restrictedMode: boolean
+): string[] {
   const notes: string[] = [];
   if (setting.kind === 'stricter-role') {
     // The user's own value is the baseline. Anything but viewer, developer or admin counts as developer.
     const own = values.user;
     if (own !== undefined && !isRoleName(own)) {
-      notes.push(`Your User value ${fmt(own)} is not a role (viewer, developer or admin), so it is treated as developer.`);
+      notes.push(
+        `Your User value ${fmt(own)} is not a role (viewer, developer or admin), so it is treated as developer.`
+      );
     }
   } else if (setting.key === 'typegen.outputDir') {
     // The value that is actually in force: in Restricted Mode the workspace value is hidden, so only the
     // User value counts. Judge it with the same rule the code uses (usableRelativeDir), and only say it
     // is unusable when it really is; Restricted Mode is never the reason this note appears.
-    const inForce = restrictedMode ? values.user : (values.workspaceFolder ?? values.workspace ?? values.workspaceFile ?? values.user);
+    const inForce = restrictedMode
+      ? values.user
+      : (values.workspaceFolder ?? values.workspace ?? values.workspaceFile ?? values.user);
     if (typeof inForce === 'string' && usableRelativeDir(inForce) === undefined) {
       notes.push(
         `The value ${fmt(inForce)} is not a folder inside the workspace (it is empty, absolute, contains "..", or has a control or invisible character), so the default ${fmt(values.default)} is used.`
@@ -195,9 +207,12 @@ export function explainSetting(input: ExplainInput): Explanation {
   const fromUser = reading ? reading.baselineFrom === 'user' : values.user !== undefined;
   const baselineLabel = fromUser ? 'User' : 'default';
   const userSource: SettingSource = fromUser ? 'User' : 'Default';
-  const workspaceSource: SettingSource = values.workspaceFolder !== undefined ? 'Workspace Folder' : 'Workspace';
+  const workspaceSource: SettingSource =
+    values.workspaceFolder !== undefined ? 'Workspace Folder' : 'Workspace';
   const restrictedMode =
-    setting.kind !== 'user-only' && !trusted && (input.restrictedInUntrusted || setting.forcedWhenUntrusted === true);
+    setting.kind !== 'user-only' &&
+    !trusted &&
+    (input.restrictedInUntrusted || setting.forcedWhenUntrusted === true);
 
   let source: SettingSource = userSource;
   let ignored = false;
@@ -210,7 +225,11 @@ export function explainSetting(input: ExplainInput): Explanation {
   if (restrictedMode) {
     // VS Code hides restricted keys from a workspace that is not trusted, and the code does not
     // read them either, so a workspace layer never counts, whatever the kind.
-    if (values.enterpriseFile !== undefined && same(values.enterpriseFile, effective) && !same(baseline, effective)) {
+    if (
+      values.enterpriseFile !== undefined &&
+      same(values.enterpriseFile, effective) &&
+      !same(baseline, effective)
+    ) {
       source = 'Enterprise file';
     } else if (setting.forcedWhenUntrusted) {
       source = 'Restricted Mode';
@@ -239,7 +258,11 @@ export function explainSetting(input: ExplainInput): Explanation {
       const restricted = setting.restrictedValue;
       if (values.enterpriseFile === restricted && baseline !== restricted) {
         source = 'Enterprise file';
-      } else if (hasWorkspace && (reading ? reading.workspaceCounted : workspaceValue === restricted) && baseline !== restricted) {
+      } else if (
+        hasWorkspace &&
+        (reading ? reading.workspaceCounted : workspaceValue === restricted) &&
+        baseline !== restricted
+      ) {
         source = workspaceSource;
       }
       if (hasWorkspace && workspaceValue !== effective) {
@@ -262,7 +285,12 @@ export function explainSetting(input: ExplainInput): Explanation {
         ignored = true;
         reason = `This workspace sets ${setting.key} to ${fmt(workspaceValue)}, which is not a role, so it is ignored.`;
         noticeReason = 'it is not a valid role';
-      } else if (hasWorkspace && isRoleName(workspaceValue) && isRoleName(effective) && ROLE_RANK[workspaceValue] > ROLE_RANK[effective]) {
+      } else if (
+        hasWorkspace &&
+        isRoleName(workspaceValue) &&
+        isRoleName(effective) &&
+        ROLE_RANK[workspaceValue] > ROLE_RANK[effective]
+      ) {
         ignored = true;
         reason =
           `This workspace sets ${setting.key} to ${fmt(workspaceValue)} but your ${baselineLabel} value is ` +
@@ -307,7 +335,9 @@ export function explainSetting(input: ExplainInput): Explanation {
       noticeWorthy: ignored && !same(workspaceValue, effective),
       ...(reason ? { reason } : {}),
       ...(noticeReason ? { noticeReason } : {}),
-      ...(note || extraNotes.length > 0 ? { note: [note, ...extraNotes].filter(Boolean).join(' ') } : {}),
+      ...(note || extraNotes.length > 0
+        ? { note: [note, ...extraNotes].filter(Boolean).join(' ') }
+        : {}),
       workspaceMeaningful
     };
   }
@@ -332,7 +362,9 @@ export function pickNotices(
   if (state.muted) {
     return { show: [], next: state };
   }
-  const show = explanations.filter((entry) => entry.noticeWorthy && !state.seen.includes(entry.key));
+  const show = explanations.filter(
+    (entry) => entry.noticeWorthy && !state.seen.includes(entry.key)
+  );
   return show.length === 0
     ? { show, next: state }
     : { show, next: { ...state, seen: [...state.seen, ...show.map((entry) => entry.key)] } };

@@ -19,10 +19,12 @@ const SINGLE_QUOTED_PAIR_PATTERN =
   /('[\w.-]{0,64}?(?:authorization|password|passwd|token|secret|api[_-]?key|session)[\w.-]{0,64}'\s*:\s*)(?:'((?:[^'\\]|\\.)+)'|(\d+))/gi;
 
 /** A header line printed as plain text: `Cookie: a=b`, `Set-Cookie: ...`, `Authorization: ...`. The whole value is secret. */
-const HEADER_LINE_PATTERN = /\b((?:set-)?cookie|(?:proxy-)?authorization|x-fm-data-access-token)([ \t]*:[ \t]*)(?![ \t])(?!(?:(?:Bearer|Basic)[ \t]+)?\*\*\*(?:[ \t]+(?:(?:Bearer|Basic)[ \t]+)?\*\*\*)*[ \t]*(?:[\r\n]|$))[^\r\n]+/gi;
+const HEADER_LINE_PATTERN =
+  /\b((?:set-)?cookie|(?:proxy-)?authorization|x-fm-data-access-token)([ \t]*:[ \t]*)(?![ \t])(?!(?:(?:Bearer|Basic)[ \t]+)?\*\*\*(?:[ \t]+(?:(?:Bearer|Basic)[ \t]+)?\*\*\*)*[ \t]*(?:[\r\n]|$))[^\r\n]+/gi;
 
 /** The FileMaker Data API puts the session token in the path: `DELETE /sessions/<token>`. A layout called "sessions" is left alone. */
-const SESSION_PATH_PATTERN = /(?<!\/layouts)(\/sessions\/|\bsessions%2f)(?!\{token\})[^/\s?#"'`]+/gi;
+const SESSION_PATH_PATTERN =
+  /(?<!\/layouts)(\/sessions\/|\bsessions%2f)(?!\{token\})[^/\s?#"'`]+/gi;
 
 /** `https://user:password@host` or `https://token@host` */
 const URL_USERINFO_PATTERN = /(\b[a-z][a-z0-9+.-]{0,15}:\/\/)[^/\s?#]*@/gi;
@@ -80,7 +82,9 @@ function redactValueInternal(value: unknown, depth: number): unknown {
   return output;
 }
 
-export function redactHeaders(headers: Record<string, unknown> | undefined): Record<string, string> | undefined {
+export function redactHeaders(
+  headers: Record<string, unknown> | undefined
+): Record<string, string> | undefined {
   if (!headers) {
     return undefined;
   }

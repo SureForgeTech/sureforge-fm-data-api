@@ -19,7 +19,10 @@ const KINDS: readonly SnippetOperationKind[] = [
 const MAX_NAME = 1024;
 const MAX_FIELDS = 500;
 
-function objectField(raw: Record<string, unknown>, key: string): Record<string, unknown> | undefined {
+function objectField(
+  raw: Record<string, unknown>,
+  key: string
+): Record<string, unknown> | undefined {
   const value = toRecord(raw[key]);
   return value && Object.keys(value).length <= MAX_FIELDS ? value : undefined;
 }
@@ -86,7 +89,8 @@ export function parseSnippetOperation(raw: unknown): SnippetOperation | undefine
   if (!value || !kind || !KINDS.includes(kind as SnippetOperationKind)) {
     return undefined;
   }
-  const text = (key: string): string | undefined => getStringField(value, key, { maxLength: MAX_NAME });
+  const text = (key: string): string | undefined =>
+    getStringField(value, key, { maxLength: MAX_NAME });
 
   switch (kind as SnippetOperationKind) {
     case 'login':
@@ -102,7 +106,9 @@ export function parseSnippetOperation(raw: unknown): SnippetOperation | undefine
     case 'deleteRecord': {
       const layout = text('layout');
       const recordId = text('recordId');
-      return layout && recordId ? { kind: kind as 'getRecord' | 'deleteRecord', layout, recordId } : undefined;
+      return layout && recordId
+        ? { kind: kind as 'getRecord' | 'deleteRecord', layout, recordId }
+        : undefined;
     }
     case 'createRecord': {
       const layout = text('layout');
@@ -113,7 +119,9 @@ export function parseSnippetOperation(raw: unknown): SnippetOperation | undefine
       const layout = text('layout');
       const recordId = text('recordId');
       const fieldData = objectField(value, 'fieldData');
-      return layout && recordId && fieldData ? { kind: 'editRecord', layout, recordId, fieldData } : undefined;
+      return layout && recordId && fieldData
+        ? { kind: 'editRecord', layout, recordId, fieldData }
+        : undefined;
     }
     case 'runScript': {
       const layout = text('layout');
@@ -121,9 +129,13 @@ export function parseSnippetOperation(raw: unknown): SnippetOperation | undefine
       if (!layout || !scriptName) {
         return undefined;
       }
-      const scriptParam = value.scriptParam === undefined ? undefined : getStringField(value, 'scriptParam');
+      const scriptParam =
+        value.scriptParam === undefined ? undefined : getStringField(value, 'scriptParam');
       const recordId = value.recordId === undefined ? undefined : text('recordId');
-      if ((value.scriptParam !== undefined && scriptParam === undefined) || (value.recordId !== undefined && recordId === undefined)) {
+      if (
+        (value.scriptParam !== undefined && scriptParam === undefined) ||
+        (value.recordId !== undefined && recordId === undefined)
+      ) {
         return undefined;
       }
       return { kind: 'runScript', layout, scriptName, scriptParam, recordId };
@@ -141,7 +153,8 @@ export function parseSnippetOperation(raw: unknown): SnippetOperation | undefine
         !layout ||
         !recordId ||
         !fieldName ||
-        (fieldRepetition !== undefined && (typeof fieldRepetition !== 'number' || !Number.isInteger(fieldRepetition)))
+        (fieldRepetition !== undefined &&
+          (typeof fieldRepetition !== 'number' || !Number.isInteger(fieldRepetition)))
       ) {
         return undefined;
       }

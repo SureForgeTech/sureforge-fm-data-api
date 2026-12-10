@@ -15,7 +15,8 @@ import { isOfflineModeOn } from '../utils/policySetting';
 const OFFLINE_CACHE_DIR = '.vscode/filemaker/offline-metadata';
 const OFFLINE_INDEX_FILE = 'index.json';
 const OFFLINE_SCHEMA_VERSION = 1;
-const CACHE_DATA_FILE = /^[A-Za-z0-9_.-]*__[A-Za-z0-9_.-]*__\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z(?:-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})?\.json$/;
+const CACHE_DATA_FILE =
+  /^[A-Za-z0-9_.-]*__[A-Za-z0-9_.-]*__\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z(?:-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})?\.json$/;
 
 interface OfflineIndexRecord {
   profileId: string;
@@ -63,8 +64,10 @@ export class OfflineModeService {
     >,
     options?: OfflineModeServiceOptions
   ) {
-    this.getWorkspaceRoot = options?.getWorkspaceRoot ?? (() => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath);
-    this.getConfiguration = options?.getConfiguration ?? (() => vscode.workspace.getConfiguration('filemaker'));
+    this.getWorkspaceRoot =
+      options?.getWorkspaceRoot ?? (() => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath);
+    this.getConfiguration =
+      options?.getConfiguration ?? (() => vscode.workspace.getConfiguration('filemaker'));
     this.isWorkspaceTrusted = options?.isWorkspaceTrusted ?? (() => vscode.workspace.isTrusted);
   }
 
@@ -81,7 +84,11 @@ export class OfflineModeService {
    */
   public async toggleOfflineMode(enabled?: boolean): Promise<OfflineToggleResult> {
     const requested = enabled ?? !this.isOfflineModeEnabled();
-    await this.getConfiguration().update('offline.mode', requested, vscode.ConfigurationTarget.Global);
+    await this.getConfiguration().update(
+      'offline.mode',
+      requested,
+      vscode.ConfigurationTarget.Global
+    );
 
     const effective = this.isOfflineModeEnabled();
     const result: OfflineToggleResult = { requested, effective };
@@ -136,12 +143,24 @@ export class OfflineModeService {
     const capturedAt = new Date().toISOString();
     const previousIndex = await this.readIndex(OFFLINE_INDEX_FILE);
     const previousItems = previousIndex?.items ?? [];
-    const key = cacheKey(profile.id, profile.database, profile.apiBasePath, profile.apiVersionPath, layout);
+    const key = cacheKey(
+      profile.id,
+      profile.database,
+      profile.apiBasePath,
+      profile.apiVersionPath,
+      layout
+    );
     const matchesLayout = (item: OfflineIndexRecord) =>
-      cacheKey(item.profileId, item.database, item.apiBasePath, item.apiVersionPath, item.layout) === key;
+      cacheKey(
+        item.profileId,
+        item.database,
+        item.apiBasePath,
+        item.apiVersionPath,
+        item.layout
+      ) === key;
     const existing = previousItems.find(matchesLayout);
     let fileName: string;
-    if (existing?.hash === hash && await this.readCachedMetadata(existing)) {
+    if (existing?.hash === hash && (await this.readCachedMetadata(existing))) {
       fileName = existing.fileName;
     } else {
       const stamp = capturedAt.replace(/[:.]/g, '-');
@@ -160,7 +179,10 @@ export class OfflineModeService {
         hashAlgorithm,
         metadata
       };
-      await writeFile(await this.confinedCacheFile(fileName), JSON.stringify(payload, null, 2), { encoding: 'utf8', flag: 'wx' });
+      await writeFile(await this.confinedCacheFile(fileName), JSON.stringify(payload, null, 2), {
+        encoding: 'utf8',
+        flag: 'wx'
+      });
     }
 
     const retained = previousItems.filter((item) => !matchesLayout(item));
@@ -202,7 +224,8 @@ export class OfflineModeService {
       return;
     }
     for (const entry of entries) {
-      if (!entry.isFile() || !CACHE_DATA_FILE.test(entry.name) || liveFiles.has(entry.name)) continue;
+      if (!entry.isFile() || !CACHE_DATA_FILE.test(entry.name) || liveFiles.has(entry.name))
+        continue;
       try {
         await unlink(await this.confinedCacheFile(entry.name));
       } catch {
@@ -214,20 +237,36 @@ export class OfflineModeService {
   public async getCachedLayoutMetadata(
     profile: ConnectionProfile,
     layout: string
-  ): Promise<{
-    metadata: Record<string, unknown>;
-    hash: string;
-    capturedAt: string;
-  } | undefined> {
+  ): Promise<
+    | {
+        metadata: Record<string, unknown>;
+        hash: string;
+        capturedAt: string;
+      }
+    | undefined
+  > {
     if (!this.isWorkspaceTrusted() || !this.getCacheDir()) {
       return undefined;
     }
 
-    const key = cacheKey(profile.id, profile.database, profile.apiBasePath, profile.apiVersionPath, layout);
-    const findMatch = async () => (await this.readIndex(OFFLINE_INDEX_FILE))?.items.find(
-      (item) =>
-        cacheKey(item.profileId, item.database, item.apiBasePath, item.apiVersionPath, item.layout) === key
+    const key = cacheKey(
+      profile.id,
+      profile.database,
+      profile.apiBasePath,
+      profile.apiVersionPath,
+      layout
     );
+    const findMatch = async () =>
+      (await this.readIndex(OFFLINE_INDEX_FILE))?.items.find(
+        (item) =>
+          cacheKey(
+            item.profileId,
+            item.database,
+            item.apiBasePath,
+            item.apiVersionPath,
+            item.layout
+          ) === key
+      );
 
     const match = await findMatch();
     if (!match) return undefined;
@@ -240,21 +279,38 @@ export class OfflineModeService {
       : undefined;
   }
 
-  private async readCachedMetadata(match: OfflineIndexRecord): Promise<{
-    metadata: Record<string, unknown>;
-    hash: string;
-    capturedAt: string;
-  } | undefined>;
-  private async readCachedMetadata(match: OfflineIndexRecord, reportMissing: true): Promise<{
-    metadata: Record<string, unknown>;
-    hash: string;
-    capturedAt: string;
-  } | undefined | 'missing'>;
-  private async readCachedMetadata(match: OfflineIndexRecord, reportMissing = false): Promise<{
-    metadata: Record<string, unknown>;
-    hash: string;
-    capturedAt: string;
-  } | undefined | 'missing'> {
+  private async readCachedMetadata(match: OfflineIndexRecord): Promise<
+    | {
+        metadata: Record<string, unknown>;
+        hash: string;
+        capturedAt: string;
+      }
+    | undefined
+  >;
+  private async readCachedMetadata(
+    match: OfflineIndexRecord,
+    reportMissing: true
+  ): Promise<
+    | {
+        metadata: Record<string, unknown>;
+        hash: string;
+        capturedAt: string;
+      }
+    | undefined
+    | 'missing'
+  >;
+  private async readCachedMetadata(
+    match: OfflineIndexRecord,
+    reportMissing = false
+  ): Promise<
+    | {
+        metadata: Record<string, unknown>;
+        hash: string;
+        capturedAt: string;
+      }
+    | undefined
+    | 'missing'
+  > {
     try {
       const file = await this.confinedCacheFile(match.fileName);
       if (!(await lstat(file)).isFile()) return undefined;
@@ -269,9 +325,10 @@ export class OfflineModeService {
         return undefined;
       }
 
-      const algorithms = parsed.hashAlgorithm === undefined
-        ? ['sha256', this.getConfiguration().get<string>('schema.hashAlgorithm', 'sha256')]
-        : [parsed.hashAlgorithm];
+      const algorithms =
+        parsed.hashAlgorithm === undefined
+          ? ['sha256', this.getConfiguration().get<string>('schema.hashAlgorithm', 'sha256')]
+          : [parsed.hashAlgorithm];
       const metadata = parsed.metadata;
       const hash = algorithms
         .map((algorithm) => hashObjectWithAlgorithm(metadata, algorithm))
@@ -287,7 +344,8 @@ export class OfflineModeService {
         capturedAt: match.capturedAt
       };
     } catch (error) {
-      if (reportMissing && (error as NodeJS.ErrnoException | null)?.code === 'ENOENT') return 'missing';
+      if (reportMissing && (error as NodeJS.ErrnoException | null)?.code === 'ENOENT')
+        return 'missing';
       this.logger.warn('Failed to read offline metadata cache file.', {
         fileName: match.fileName,
         error
@@ -362,7 +420,10 @@ export class OfflineModeService {
     await mkdir(dir, { recursive: true });
     await assertSafeOutputFolder(dir, root);
     try {
-      await writeFile(await this.confinedCacheFile('.gitignore'), '*\n!.gitignore\n', { encoding: 'utf8', flag: 'wx' });
+      await writeFile(await this.confinedCacheFile('.gitignore'), '*\n!.gitignore\n', {
+        encoding: 'utf8',
+        flag: 'wx'
+      });
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
     }

@@ -15,8 +15,7 @@ export async function resolveTlsSettings(
   ctx: WizardContext,
   data: WizardFormData
 ): Promise<
-  | { ok: true; profileFields: Partial<ConnectionProfile> }
-  | { ok: false; message: string }
+  { ok: true; profileFields: Partial<ConnectionProfile> } | { ok: false; message: string }
 > {
   const profileFields: Partial<ConnectionProfile> = {};
   if (data.caBundlePath && data.caBundlePath.trim().length > 0) {
@@ -38,19 +37,31 @@ export async function resolveTlsSettings(
   return { ok: true, profileFields };
 }
 
-export function certificateAddress(data: Pick<WizardFormData, 'authMode' | 'serverUrl' | 'proxyEndpoint'>): string | undefined {
+export function certificateAddress(
+  data: Pick<WizardFormData, 'authMode' | 'serverUrl' | 'proxyEndpoint'>
+): string | undefined {
   const server = originOf(addDefaultHttpsScheme(data.serverUrl));
   return data.authMode === 'proxy' ? `${server}|${originOf(data.proxyEndpoint)}` : server;
 }
 
-export async function clearCertificateForChangedAddress(ctx: WizardContext, data: WizardFormData): Promise<void> {
+export async function clearCertificateForChangedAddress(
+  ctx: WizardContext,
+  data: WizardFormData
+): Promise<void> {
   const target = certificateAddress(data);
   // Before the page's ready message, the saved profile is the only record of the original address.
-  const trustedTarget = ctx.certificateTarget ?? (ctx.editingProfile ? certificateAddress(ctx.editingProfile) : undefined);
-  if ((ctx.certState.pin || ctx.certState.legacy || ctx.editingProfile?.caBundlePath) && target !== trustedTarget) {
+  const trustedTarget =
+    ctx.certificateTarget ??
+    (ctx.editingProfile ? certificateAddress(ctx.editingProfile) : undefined);
+  if (
+    (ctx.certState.pin || ctx.certState.legacy || ctx.editingProfile?.caBundlePath) &&
+    target !== trustedTarget
+  ) {
     const cleared = ctx.certState.legacy
       ? 'The older setting that skips all certificate checks was cleared.'
-      : ctx.certState.pin ? 'The trusted certificate was cleared.' : 'The custom CA certificate file was cleared.';
+      : ctx.certState.pin
+        ? 'The trusted certificate was cleared.'
+        : 'The custom CA certificate file was cleared.';
     ctx.certState = { legacy: false };
     // Nothing is trusted for the new address yet, so later checks compare against it and a CA file
     // the user chooses afterwards is kept.
@@ -62,11 +73,17 @@ export async function clearCertificateForChangedAddress(ctx: WizardContext, data
       await ctx.panel.webview.postMessage({ type: 'caBundlePicked', path: '' });
     }
     await sendCertificateState(ctx);
-    await ctx.panel.webview.postMessage({ type: 'certificateNotice', message: `The server address changed. ${cleared} Review the certificate for this address before trusting it.` });
+    await ctx.panel.webview.postMessage({
+      type: 'certificateNotice',
+      message: `The server address changed. ${cleared} Review the certificate for this address before trusting it.`
+    });
   }
 }
 
-export async function sendCertificateState(ctx: WizardContext, requestId?: string | number): Promise<void> {
+export async function sendCertificateState(
+  ctx: WizardContext,
+  requestId?: string | number
+): Promise<void> {
   await ctx.panel.webview.postMessage({
     type: 'certificateState',
     ...(requestId === undefined ? {} : { requestId }),
@@ -81,13 +98,22 @@ export async function sendCertificateState(ctx: WizardContext, requestId?: strin
  * "Review server certificate…" (and "Convert to a pinned certificate…"): read what the server
  * presents, show it, and on acceptance pin it for this connection.
  */
-export async function handleReviewCertificate(ctx: WizardContext, data: WizardFormData): Promise<void> {
+export async function handleReviewCertificate(
+  ctx: WizardContext,
+  data: WizardFormData
+): Promise<void> {
   await clearCertificateForChangedAddress(ctx, data);
   const serverValidation = validateServerUrl(data.serverUrl, undefined, { defaultHttps: true });
-  const proxyValidation = data.authMode === 'proxy' ? validateServerUrl(data.proxyEndpoint ?? '', 'Proxy endpoint') : undefined;
+  const proxyValidation =
+    data.authMode === 'proxy'
+      ? validateServerUrl(data.proxyEndpoint ?? '', 'Proxy endpoint')
+      : undefined;
   const target = data.authMode === 'proxy' ? proxyValidation : serverValidation;
   if (!target?.ok || !target.value) {
-    await ctx.panel.webview.postMessage({ type: 'error', message: target?.error ?? 'Enter a valid server address first.' });
+    await ctx.panel.webview.postMessage({
+      type: 'error',
+      message: target?.error ?? 'Enter a valid server address first.'
+    });
     return;
   }
   if (!/^https:/i.test(target.value)) {
@@ -117,7 +143,10 @@ export async function handleReviewCertificate(ctx: WizardContext, data: WizardFo
   );
   if (decision) {
     ctx.certificateTarget = certificateAddress(data);
-    ctx.certState = { pin: { sha256: decision.sha256, allowExpired: decision.allowExpired }, legacy: false };
+    ctx.certState = {
+      pin: { sha256: decision.sha256, allowExpired: decision.allowExpired },
+      legacy: false
+    };
     await sendCertificateState(ctx);
   }
 }

@@ -95,41 +95,80 @@ export function registerCoreCommands(deps: RegisterCoreCommandDeps): vscode.Disp
     ...registerConnectionDiagnosticCommands(deps),
     registerAdkConnect(profileStore, async (prefill) => {
       if (await roleGuard.assertFeature('writeOperations', 'Add Connection Profile')) {
-        ConnectionWizardPanel.createOrShow(context, profileStore, secretStore, fmClient, logger, undefined, {
-          getTestPolicy: deps.getConnectionWizardTestPolicy, prefill
-        });
+        ConnectionWizardPanel.createOrShow(
+          context,
+          profileStore,
+          secretStore,
+          fmClient,
+          logger,
+          undefined,
+          {
+            getTestPolicy: deps.getConnectionWizardTestPolicy,
+            prefill
+          }
+        );
       }
     }),
-    vscode.commands.registerCommand('filemakerDataApiTools.addConnectionProfile', async (arg: unknown) => {
-      if (!(await roleGuard.assertFeature('writeOperations', 'Add Connection Profile'))) {
-        return;
-      }
+    vscode.commands.registerCommand(
+      'filemakerDataApiTools.addConnectionProfile',
+      async (arg: unknown) => {
+        if (!(await roleGuard.assertFeature('writeOperations', 'Add Connection Profile'))) {
+          return;
+        }
 
-      ConnectionWizardPanel.createOrShow(context, profileStore, secretStore, fmClient, logger, undefined, {
-        getTestPolicy: deps.getConnectionWizardTestPolicy,
-        afterSave: arg && typeof arg === 'object' && 'continueToFmWebApp' in arg && arg.continueToFmWebApp === true
-          ? { source: 'draft' in arg && arg.draft === true ? 'draft' : 'filemaker', starter: 'starter' in arg && typeof arg.starter === 'string' ? arg.starter : undefined }
-          : undefined
-      });
-    }),
+        ConnectionWizardPanel.createOrShow(
+          context,
+          profileStore,
+          secretStore,
+          fmClient,
+          logger,
+          undefined,
+          {
+            getTestPolicy: deps.getConnectionWizardTestPolicy,
+            afterSave:
+              arg &&
+              typeof arg === 'object' &&
+              'continueToFmWebApp' in arg &&
+              arg.continueToFmWebApp === true
+                ? {
+                    source: 'draft' in arg && arg.draft === true ? 'draft' : 'filemaker',
+                    starter:
+                      'starter' in arg && typeof arg.starter === 'string' ? arg.starter : undefined
+                  }
+                : undefined
+          }
+        );
+      }
+    ),
 
-    vscode.commands.registerCommand('filemakerDataApiTools.editConnectionProfile', async (arg: unknown) => {
-      const profile = await resolveProfileFromArg(arg, profileStore);
-      if (!profile) {
-        return;
-      }
-      if (roleGuard.isProfileLocked(profile.id)) {
-        vscode.window.showWarningMessage('This profile is locked by enterprise configuration.');
-        return;
-      }
-      if (!(await roleGuard.assertFeature('writeOperations', 'Edit Connection Profile'))) {
-        return;
-      }
+    vscode.commands.registerCommand(
+      'filemakerDataApiTools.editConnectionProfile',
+      async (arg: unknown) => {
+        const profile = await resolveProfileFromArg(arg, profileStore);
+        if (!profile) {
+          return;
+        }
+        if (roleGuard.isProfileLocked(profile.id)) {
+          vscode.window.showWarningMessage('This profile is locked by enterprise configuration.');
+          return;
+        }
+        if (!(await roleGuard.assertFeature('writeOperations', 'Edit Connection Profile'))) {
+          return;
+        }
 
-      ConnectionWizardPanel.createOrShow(context, profileStore, secretStore, fmClient, logger, profile, {
-        getTestPolicy: deps.getConnectionWizardTestPolicy
-      });
-    }),
+        ConnectionWizardPanel.createOrShow(
+          context,
+          profileStore,
+          secretStore,
+          fmClient,
+          logger,
+          profile,
+          {
+            getTestPolicy: deps.getConnectionWizardTestPolicy
+          }
+        );
+      }
+    ),
 
     vscode.commands.registerCommand(
       'filemakerDataApiTools.removeConnectionProfile',
@@ -178,7 +217,10 @@ export function registerCoreCommands(deps: RegisterCoreCommandDeps): vscode.Disp
         return;
       }
 
-      const target = profile.authMode === 'proxy' ? profile.proxyEndpoint ?? profile.serverUrl : profile.serverUrl;
+      const target =
+        profile.authMode === 'proxy'
+          ? (profile.proxyEndpoint ?? profile.serverUrl)
+          : profile.serverUrl;
       if (isUnencryptedRemoteUrl(target) && !httpWarnings.has(profile.id)) {
         httpWarnings.add(profile.id);
         void vscode.window.showWarningMessage(
@@ -194,10 +236,7 @@ export function registerCoreCommands(deps: RegisterCoreCommandDeps): vscode.Disp
       };
 
       const runConnect = async (): Promise<void> => {
-        const statusBar = vscode.window.createStatusBarItem(
-          vscode.StatusBarAlignment.Left,
-          110
-        );
+        const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 110);
         try {
           statusBar.text = `$(sync~spin) FileMaker: Connecting to ${profile.name}…`;
           statusBar.show();
@@ -261,37 +300,42 @@ export function registerCoreCommands(deps: RegisterCoreCommandDeps): vscode.Disp
 
     // Behind the "Trust this certificate…" / "Review and re-trust" button on error toasts: shows the
     // certificate the server presents now and, if the user agrees, pins it for this profile.
-    vscode.commands.registerCommand('filemakerDataApiTools.trustServerCertificate', async (arg: unknown) => {
-      const profile = await resolveProfileFromArg(arg, profileStore, true);
-      if (!profile) {
-        return;
+    vscode.commands.registerCommand(
+      'filemakerDataApiTools.trustServerCertificate',
+      async (arg: unknown) => {
+        const profile = await resolveProfileFromArg(arg, profileStore, true);
+        if (!profile) {
+          return;
+        }
+        if (roleGuard.isProfileLocked(profile.id)) {
+          vscode.window.showWarningMessage('This profile is locked by enterprise configuration.');
+          return;
+        }
+        if (!(await roleGuard.assertFeature('writeOperations', 'Trust Server Certificate'))) {
+          return;
+        }
+        const networkCode = (arg as { networkCode?: string } | undefined)?.networkCode;
+        const decision = await reviewAndTrustCertificate(profile, {
+          networkCode,
+          previousSha256: profile.pinnedCertSha256
+        });
+        if (!decision) {
+          return;
+        }
+        await profileStore.upsertProfile(withPinnedCertificate(profile, decision));
+        fmClient.clearAuthPause(profile.id);
+        refreshExplorer();
+        const connect = await vscode.window.showInformationMessage(
+          `Certificate trusted for "${profile.name}". Connect now?`,
+          'Connect'
+        );
+        if (connect === 'Connect') {
+          await vscode.commands.executeCommand('filemakerDataApiTools.connect', {
+            profileId: profile.id
+          });
+        }
       }
-      if (roleGuard.isProfileLocked(profile.id)) {
-        vscode.window.showWarningMessage('This profile is locked by enterprise configuration.');
-        return;
-      }
-      if (!(await roleGuard.assertFeature('writeOperations', 'Trust Server Certificate'))) {
-        return;
-      }
-      const networkCode = (arg as { networkCode?: string } | undefined)?.networkCode;
-      const decision = await reviewAndTrustCertificate(profile, {
-        networkCode,
-        previousSha256: profile.pinnedCertSha256
-      });
-      if (!decision) {
-        return;
-      }
-      await profileStore.upsertProfile(withPinnedCertificate(profile, decision));
-      fmClient.clearAuthPause(profile.id);
-      refreshExplorer();
-      const connect = await vscode.window.showInformationMessage(
-        `Certificate trusted for "${profile.name}". Connect now?`,
-        'Connect'
-      );
-      if (connect === 'Connect') {
-        await vscode.commands.executeCommand('filemakerDataApiTools.connect', { profileId: profile.id });
-      }
-    }),
+    ),
 
     vscode.commands.registerCommand('filemakerDataApiTools.openConnectionMenu', async () => {
       // Backing command for the persistent connection status-bar item. Pops a
@@ -351,24 +395,35 @@ export function registerCoreCommands(deps: RegisterCoreCommandDeps): vscode.Disp
     vscode.commands.registerCommand('filemakerDataApiTools.copyFieldName', async (arg: unknown) => {
       const fieldName = parseFieldNameArg(arg);
       if (!fieldName) {
-        await vscode.window.showWarningMessage('Choose a field in the FileMaker sidebar to copy its name.');
+        await vscode.window.showWarningMessage(
+          'Choose a field in the FileMaker sidebar to copy its name.'
+        );
         return;
       }
 
       await vscode.env.clipboard.writeText(fieldName);
-      void vscode.window.showInformationMessage(`Copied field name to clipboard: ${notificationText(fieldName)}`);
+      void vscode.window.showInformationMessage(
+        `Copied field name to clipboard: ${notificationText(fieldName)}`
+      );
     }),
 
-    vscode.commands.registerCommand('filemakerDataApiTools.copyLayoutName', async (arg: unknown) => {
-      const layoutName = parseLayoutArg(arg).layout;
-      if (!layoutName) {
-        await vscode.window.showWarningMessage('Choose a layout in the FileMaker sidebar to copy its name.');
-        return;
+    vscode.commands.registerCommand(
+      'filemakerDataApiTools.copyLayoutName',
+      async (arg: unknown) => {
+        const layoutName = parseLayoutArg(arg).layout;
+        if (!layoutName) {
+          await vscode.window.showWarningMessage(
+            'Choose a layout in the FileMaker sidebar to copy its name.'
+          );
+          return;
+        }
+
+        await vscode.env.clipboard.writeText(layoutName);
+        void vscode.window.showInformationMessage(
+          `Copied layout name to clipboard: ${notificationText(layoutName)}`
+        );
       }
-
-      await vscode.env.clipboard.writeText(layoutName);
-      void vscode.window.showInformationMessage(`Copied layout name to clipboard: ${notificationText(layoutName)}`);
-    }),
+    ),
 
     vscode.commands.registerCommand('filemakerDataApiTools.runFindJson', async (arg: unknown) => {
       const selection = await resolveLayoutContext(arg, profileStore, fmClient);
@@ -392,7 +447,7 @@ export function registerCoreCommands(deps: RegisterCoreCommandDeps): vscode.Disp
         title: 'Run Find',
         prompt: 'Enter sort JSON array (optional)',
         ignoreFocusOut: true,
-        validateInput: (value) => value.trim() ? parseSortJson(value).error : undefined
+        validateInput: (value) => (value.trim() ? parseSortJson(value).error : undefined)
       });
       if (sortJsonInput === undefined) {
         return;
@@ -444,7 +499,9 @@ export function registerCoreCommands(deps: RegisterCoreCommandDeps): vscode.Disp
 
         const result = await fmClient.findRecords(profile, layout, request);
         if (result.scriptErrors && result.scriptErrors.length > 0) {
-          void vscode.window.showWarningMessage(`The find worked, but ${describeScriptErrors(result.scriptErrors)}.`);
+          void vscode.window.showWarningMessage(
+            `The find worked, but ${describeScriptErrors(result.scriptErrors)}.`
+          );
         }
         await openJsonDocument({
           profile: profile.name,
@@ -497,47 +554,53 @@ export function registerCoreCommands(deps: RegisterCoreCommandDeps): vscode.Disp
       }
     }),
 
-    vscode.commands.registerCommand('filemakerDataApiTools.openRecordViewer', async (arg: unknown) => {
-      const selection = await resolveLayoutContext(arg, profileStore, fmClient);
-      if (!selection) {
-        return;
-      }
-      const { profile, layout } = selection;
-      const profileId = profile.id;
-      const knownRecordId = parseRecordIdArg(arg);
-      if (knownRecordId) {
+    vscode.commands.registerCommand(
+      'filemakerDataApiTools.openRecordViewer',
+      async (arg: unknown) => {
+        const selection = await resolveLayoutContext(arg, profileStore, fmClient);
+        if (!selection) {
+          return;
+        }
+        const { profile, layout } = selection;
+        const profileId = profile.id;
+        const knownRecordId = parseRecordIdArg(arg);
+        if (knownRecordId) {
+          RecordViewerPanel.createOrShow(context, profileStore, fmClient, logger, {
+            profileId,
+            layout,
+            recordId: knownRecordId
+          });
+          return;
+        }
+        const enteredRecordId = await vscode.window.showInputBox({
+          title: 'Open Record Viewer',
+          prompt: 'FileMaker record ID (Get(RecordID)). Leave blank to enter it in the viewer.',
+          ignoreFocusOut: true,
+          validateInput: (value) => (value.trim() ? validateRecordId(value).error : undefined)
+        });
+        if (enteredRecordId === undefined) {
+          return;
+        }
+        const recordId = enteredRecordId.trim() || undefined;
+
         RecordViewerPanel.createOrShow(context, profileStore, fmClient, logger, {
           profileId,
           layout,
-          recordId: knownRecordId
+          recordId
         });
-        return;
       }
-      const enteredRecordId = await vscode.window.showInputBox({
-        title: 'Open Record Viewer',
-        prompt: 'FileMaker record ID (Get(RecordID)). Leave blank to enter it in the viewer.',
-        ignoreFocusOut: true,
-        validateInput: (value) => value.trim() ? validateRecordId(value).error : undefined
-      });
-      if (enteredRecordId === undefined) {
-        return;
+    ),
+
+    vscode.commands.registerCommand(
+      'filemakerDataApiTools.openQueryBuilder',
+      async (arg: unknown) => {
+        const contextArg = parseLayoutArg(arg);
+        QueryBuilderPanel.createOrShow(context, profileStore, savedQueriesStore, fmClient, logger, {
+          profileId: contextArg.profileId,
+          layout: contextArg.layout
+        });
       }
-      const recordId = enteredRecordId.trim() || undefined;
-
-      RecordViewerPanel.createOrShow(context, profileStore, fmClient, logger, {
-        profileId,
-        layout,
-        recordId
-      });
-    }),
-
-    vscode.commands.registerCommand('filemakerDataApiTools.openQueryBuilder', async (arg: unknown) => {
-      const contextArg = parseLayoutArg(arg);
-      QueryBuilderPanel.createOrShow(context, profileStore, savedQueriesStore, fmClient, logger, {
-        profileId: contextArg.profileId,
-        layout: contextArg.layout
-      });
-    }),
+    ),
 
     vscode.commands.registerCommand('filemakerDataApiTools.refreshExplorer', () => {
       refreshExplorer();

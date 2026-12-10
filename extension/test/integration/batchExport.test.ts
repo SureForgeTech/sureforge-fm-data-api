@@ -51,20 +51,41 @@ describe('batch export + update integration (mocked HTTP)', () => {
       .post(`${apiBase}/sessions`)
       .reply(200, { response: { token: 'batch-token' }, messages: [{ code: '0', message: 'OK' }] })
       .get(`${apiBase}/layouts/Big`)
-      .reply(200, { response: { fieldMetaData: [{ name: 'Label', result: 'text' }] }, messages: [{ code: '0', message: 'OK' }] });
+      .reply(200, {
+        response: { fieldMetaData: [{ name: 'Label', result: 'text' }] },
+        messages: [{ code: '0', message: 'OK' }]
+      });
     for (const offset of [1, 101]) {
-      scope.post(`${apiBase}/layouts/Big/_find`, { query: [{ Label: '*' }], limit: 100, offset })
+      scope
+        .post(`${apiBase}/layouts/Big/_find`, { query: [{ Label: '*' }], limit: 100, offset })
         .reply(200, {
-          response: { data: Array.from({ length: 100 }, (_, i) => ({ recordId: String(offset + i), modId: '0', fieldData: { Label: `row-${offset + i}` } })) },
+          response: {
+            data: Array.from({ length: 100 }, (_, i) => ({
+              recordId: String(offset + i),
+              modId: '0',
+              fieldData: { Label: `row-${offset + i}` }
+            }))
+          },
           messages: [{ code: '0', message: 'OK' }]
         });
     }
-    scope.post(`${apiBase}/layouts/Big/_find`, { query: [{ Label: '*' }], limit: 1, offset: 201 })
-      .reply(500, { response: {}, messages: [{ code: '401', message: 'No records match the request' }] });
-    try {
-      const result = await new BatchService(client).batchExportFind(profile, 'Big', { query: [{ Label: '*' }] }, {
-        outputPath, format: 'csv', maxRecords: 200
+    scope
+      .post(`${apiBase}/layouts/Big/_find`, { query: [{ Label: '*' }], limit: 1, offset: 201 })
+      .reply(500, {
+        response: {},
+        messages: [{ code: '401', message: 'No records match the request' }]
       });
+    try {
+      const result = await new BatchService(client).batchExportFind(
+        profile,
+        'Big',
+        { query: [{ Label: '*' }] },
+        {
+          outputPath,
+          format: 'csv',
+          maxRecords: 200
+        }
+      );
       expect(result).toMatchObject({ exportedRecords: 200, truncated: false, format: 'csv' });
       const lines = (await readFile(outputPath, 'utf8')).trimEnd().split('\n');
       expect(lines).toHaveLength(201);
@@ -148,7 +169,10 @@ describe('batch export + update integration (mocked HTTP)', () => {
 
     nock(server)
       .post(`${apiBase}/sessions`)
-      .reply(200, { response: { token: 'update-token' }, messages: [{ code: '0', message: 'OK' }] });
+      .reply(200, {
+        response: { token: 'update-token' },
+        messages: [{ code: '0', message: 'OK' }]
+      });
 
     nock(server)
       .patch(`${apiBase}/layouts/Contacts/records/10`)

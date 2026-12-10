@@ -18,7 +18,9 @@ function setupWebviewPanelMock() {
 
   Object.defineProperty(webview, 'html', {
     get: () => capturedHtml,
-    set: (v: string) => { capturedHtml = v; },
+    set: (v: string) => {
+      capturedHtml = v;
+    },
     configurable: true
   });
 

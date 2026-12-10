@@ -25,59 +25,144 @@ const logger = {
 
 describe('FmBridgeServer', () => {
   beforeEach(() => {
-    vi.mocked(vscode.window.showWarningMessage).mockReset().mockResolvedValue('Run script' as never);
+    vi.mocked(vscode.window.showWarningMessage)
+      .mockReset()
+      .mockResolvedValue('Run script' as never);
   });
 
   it('requires approved registration handler and clears it when stopped', async () => {
-    const client = createFmClientStub();const server = new FmBridgeServer(createProfileStoreStub(), client, createFmWebProjectServiceStub(), logger);
-    expect((await invokeBridgeRequest(server, '/fm/submitRegistration', { payload: {} })).status).toBe(403);
-    const handler = vi.fn(async () => ({ status: 'accepted', receipt: 'fm-42' }));server.setRegistrationHandler(handler);
-    expect((await invokeBridgeRequest(server, '/fm/submitRegistration', { payload: { intakeId: 'event-registration' } })).json).toEqual({ status: 'accepted', receipt: 'fm-42' });
-    expect(handler).toHaveBeenCalledWith({ intakeId: 'event-registration' });expect(client.createRecord).not.toHaveBeenCalled();
-    await server.stop();expect((await invokeBridgeRequest(server, '/fm/submitRegistration', { payload: {} })).status).toBe(403);
+    const client = createFmClientStub();
+    const server = new FmBridgeServer(
+      createProfileStoreStub(),
+      client,
+      createFmWebProjectServiceStub(),
+      logger
+    );
+    expect(
+      (await invokeBridgeRequest(server, '/fm/submitRegistration', { payload: {} })).status
+    ).toBe(403);
+    const handler = vi.fn(async () => ({ status: 'accepted', receipt: 'fm-42' }));
+    server.setRegistrationHandler(handler);
+    expect(
+      (
+        await invokeBridgeRequest(server, '/fm/submitRegistration', {
+          payload: { intakeId: 'event-registration' }
+        })
+      ).json
+    ).toEqual({ status: 'accepted', receipt: 'fm-42' });
+    expect(handler).toHaveBeenCalledWith({ intakeId: 'event-registration' });
+    expect(client.createRecord).not.toHaveBeenCalled();
+    await server.stop();
+    expect(
+      (await invokeBridgeRequest(server, '/fm/submitRegistration', { payload: {} })).status
+    ).toBe(403);
   });
   it('requires the approved staff handler and clears it when stopped', async () => {
-    const client = createFmClientStub();const server = new FmBridgeServer(createProfileStoreStub(), client, createFmWebProjectServiceStub(), logger);
+    const client = createFmClientStub();
+    const server = new FmBridgeServer(
+      createProfileStoreStub(),
+      client,
+      createFmWebProjectServiceStub(),
+      logger
+    );
     expect((await invokeBridgeRequest(server, '/fm/staffList', { payload: {} })).status).toBe(403);
-    const handler = vi.fn(async () => ({ status: 'ok', records: [] }));server.setStaffHandler(handler);
-    expect((await invokeBridgeRequest(server, '/fm/staffEditRecord', { payload: { intakeId: 'event-registration' } })).json).toEqual({ status: 'ok', records: [] });
+    const handler = vi.fn(async () => ({ status: 'ok', records: [] }));
+    server.setStaffHandler(handler);
+    expect(
+      (
+        await invokeBridgeRequest(server, '/fm/staffEditRecord', {
+          payload: { intakeId: 'event-registration' }
+        })
+      ).json
+    ).toEqual({ status: 'ok', records: [] });
     expect(handler).toHaveBeenCalledWith('staffEditRecord', { intakeId: 'event-registration' });
     // The staff routes never reach the generic profile path: the handler binds its own
     // connection, layout and mapped fields.
     expect(client.getRecord).not.toHaveBeenCalled();
     expect(client.editRecord).not.toHaveBeenCalled();
-    await server.stop();expect((await invokeBridgeRequest(server, '/fm/staffList', { payload: {} })).status).toBe(403);
+    await server.stop();
+    expect((await invokeBridgeRequest(server, '/fm/staffList', { payload: {} })).status).toBe(403);
   });
   it('applies write policy before approved registration dispatch', async () => {
-    const server = new FmBridgeServer(createProfileStoreStub(), createFmClientStub(), createFmWebProjectServiceStub(), logger, { authorizeRoute: async () => 'Writes disabled' });
-    const handler = vi.fn(async () => ({ status: 'accepted' }));server.setRegistrationHandler(handler);
-    expect((await invokeBridgeRequest(server, '/fm/submitRegistration', { payload: {} })).status).toBe(403);expect(handler).not.toHaveBeenCalled();
+    const server = new FmBridgeServer(
+      createProfileStoreStub(),
+      createFmClientStub(),
+      createFmWebProjectServiceStub(),
+      logger,
+      { authorizeRoute: async () => 'Writes disabled' }
+    );
+    const handler = vi.fn(async () => ({ status: 'accepted' }));
+    server.setRegistrationHandler(handler);
+    expect(
+      (await invokeBridgeRequest(server, '/fm/submitRegistration', { payload: {} })).status
+    ).toBe(403);
+    expect(handler).not.toHaveBeenCalled();
   });
-  it.each([null, 'http://localhost:3001', 'http://127.0.0.1:3001', 'https://localhost:3000',
-    'http://localhost:3000/', 'http://user@localhost:3000', 'null'])('A1 refuses absent or non-preview origin %s even with a valid token', async (origin) => {
+  it.each([
+    null,
+    'http://localhost:3001',
+    'http://127.0.0.1:3001',
+    'https://localhost:3000',
+    'http://localhost:3000/',
+    'http://user@localhost:3000',
+    'null'
+  ])('A1 refuses absent or non-preview origin %s even with a valid token', async (origin) => {
     const client = createFmClientStub();
-    const server = new FmBridgeServer(createProfileStoreStub(), client, createFmWebProjectServiceStub(), logger);
-    const response = await invokeBridgeRequest(server, '/fm/getRecord', { origin, payload: { layout: 'L', recordId: '1' } });
+    const server = new FmBridgeServer(
+      createProfileStoreStub(),
+      client,
+      createFmWebProjectServiceStub(),
+      logger
+    );
+    const response = await invokeBridgeRequest(server, '/fm/getRecord', {
+      origin,
+      payload: { layout: 'L', recordId: '1' }
+    });
     expect(response).toMatchObject({ status: 403, json: { error: 'Origin is not allowed.' } });
     expect(client.getRecord).not.toHaveBeenCalled();
     expect(response.headers).not.toHaveProperty('access-control-allow-origin');
   });
 
-  it.each(['http://localhost:3000', 'http://127.0.0.1:3000'])('A1 allows the exact preview origin %s', async (origin) => {
-    const client = createFmClientStub();
-    const server = new FmBridgeServer(createProfileStoreStub(), client, createFmWebProjectServiceStub(), logger);
-    const response = await invokeBridgeRequest(server, '/fm/getRecord', { origin, payload: { layout: 'L', recordId: '1' } });
-    expect(response.status).toBe(200);
-    expect(response.headers['access-control-allow-origin']).toBe(origin);
-    expect(client.getRecord).toHaveBeenCalledOnce();
-  });
+  it.each(['http://localhost:3000', 'http://127.0.0.1:3000'])(
+    'A1 allows the exact preview origin %s',
+    async (origin) => {
+      const client = createFmClientStub();
+      const server = new FmBridgeServer(
+        createProfileStoreStub(),
+        client,
+        createFmWebProjectServiceStub(),
+        logger
+      );
+      const response = await invokeBridgeRequest(server, '/fm/getRecord', {
+        origin,
+        payload: { layout: 'L', recordId: '1' }
+      });
+      expect(response.status).toBe(200);
+      expect(response.headers['access-control-allow-origin']).toBe(origin);
+      expect(client.getRecord).toHaveBeenCalledOnce();
+    }
+  );
 
   it('A2 waits for a modal identifying the layout-file script, escaped parameter and connection before running', async () => {
     let answer!: (value: never) => void;
-    vi.mocked(vscode.window.showWarningMessage).mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    vi.mocked(vscode.window.showWarningMessage).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        })
+    );
     const client = createFmClientStub();
-    const server = new FmBridgeServer(createProfileStoreStub(), client, createFmWebProjectServiceStub(), logger);
-    const payload = { layout: ' Layout ', scriptName: ' Script ', scriptParam: ' \n"Run"\t\u202e ' };
+    const server = new FmBridgeServer(
+      createProfileStoreStub(),
+      client,
+      createFmWebProjectServiceStub(),
+      logger
+    );
+    const payload = {
+      layout: ' Layout ',
+      scriptName: ' Script ',
+      scriptParam: ' \n"Run"\t\u202e '
+    };
     const pending = invokeBridgeRequest(server, '/fm/runScript', { payload });
     await vi.waitFor(() => expect(vscode.window.showWarningMessage).toHaveBeenCalledOnce());
     expect(client.runScript).not.toHaveBeenCalled();
@@ -91,28 +176,59 @@ describe('FmBridgeServer', () => {
     expect(prompt.slice(1)).toEqual([{ modal: true }, 'Run script']);
     answer('Run script' as never);
     expect((await pending).status).toBe(200);
-    expect(client.runScript).toHaveBeenCalledWith(profile, { ...payload, recordId: undefined }, { signal: expect.any(AbortSignal) });
+    expect(client.runScript).toHaveBeenCalledWith(
+      profile,
+      { ...payload, recordId: undefined },
+      { signal: expect.any(AbortSignal) }
+    );
   });
 
   it('A6 escapes default-ignorable non-format characters at the bridge too', async () => {
     const client = createFmClientStub();
-    const server = new FmBridgeServer(createProfileStoreStub(), client, createFmWebProjectServiceStub(), logger);
+    const server = new FmBridgeServer(
+      createProfileStoreStub(),
+      client,
+      createFmWebProjectServiceStub(),
+      logger
+    );
     const scriptParam = 'x\ufe0f\u034f';
-    await invokeBridgeRequest(server, '/fm/runScript', { payload: { layout: 'L', scriptName: 'S', scriptParam } });
+    await invokeBridgeRequest(server, '/fm/runScript', {
+      payload: { layout: 'L', scriptName: 'S', scriptParam }
+    });
     const prompt = String(vi.mocked(vscode.window.showWarningMessage).mock.calls[0]?.[0]);
     expect(prompt).toContain('\\ufe0f\\u034f');
     expect(prompt).toContain('Parameter (3 UTF-16 code units):');
-    expect(client.runScript).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ scriptParam }), expect.anything());
+    expect(client.runScript).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ scriptParam }),
+      expect.anything()
+    );
   });
 
   it('A2 refuses a declined script and leaves other routes unchanged', async () => {
     vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(undefined as never);
     const client = createFmClientStub();
-    const server = new FmBridgeServer(createProfileStoreStub(), client, createFmWebProjectServiceStub(), logger);
-    const response = await invokeBridgeRequest(server, '/fm/runScript', { payload: { layout: 'L', scriptName: 'S' } });
-    expect(response).toMatchObject({ status: 403, json: { code: 'SCRIPT_CANCELLED', error: expect.stringContaining('nothing was run') } });
+    const server = new FmBridgeServer(
+      createProfileStoreStub(),
+      client,
+      createFmWebProjectServiceStub(),
+      logger
+    );
+    const response = await invokeBridgeRequest(server, '/fm/runScript', {
+      payload: { layout: 'L', scriptName: 'S' }
+    });
+    expect(response).toMatchObject({
+      status: 403,
+      json: { code: 'SCRIPT_CANCELLED', error: expect.stringContaining('nothing was run') }
+    });
     expect(client.runScript).not.toHaveBeenCalled();
-    expect((await invokeBridgeRequest(server, '/fm/getRecord', { payload: { layout: 'L', recordId: '1' } })).status).toBe(200);
+    expect(
+      (
+        await invokeBridgeRequest(server, '/fm/getRecord', {
+          payload: { layout: 'L', recordId: '1' }
+        })
+      ).status
+    ).toBe(200);
     expect(vscode.window.showWarningMessage).toHaveBeenCalledOnce();
   });
 
@@ -120,23 +236,47 @@ describe('FmBridgeServer', () => {
     { scriptName: 'S', scriptParam: 'x'.repeat(2047) },
     { scriptName: 'S', scriptParam: '\n'.repeat(1024) },
     { scriptName: 'S'.repeat(511), scriptParam: 'short' }
-  ])('A2 refuses values that cannot be displayed in full without a prompt or execution', async (values) => {
-    const client = createFmClientStub();
-    const server = new FmBridgeServer(createProfileStoreStub(), client, createFmWebProjectServiceStub(), logger);
-    const response = await invokeBridgeRequest(server, '/fm/runScript', { payload: { layout: 'L', ...values } });
-    expect(response).toMatchObject({ status: 400, json: { error: expect.stringContaining('too long to show in full') } });
-    expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
-    expect(client.runScript).not.toHaveBeenCalled();
-  });
+  ])(
+    'A2 refuses values that cannot be displayed in full without a prompt or execution',
+    async (values) => {
+      const client = createFmClientStub();
+      const server = new FmBridgeServer(
+        createProfileStoreStub(),
+        client,
+        createFmWebProjectServiceStub(),
+        logger
+      );
+      const response = await invokeBridgeRequest(server, '/fm/runScript', {
+        payload: { layout: 'L', ...values }
+      });
+      expect(response).toMatchObject({
+        status: 400,
+        json: { error: expect.stringContaining('too long to show in full') }
+      });
+      expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
+      expect(client.runScript).not.toHaveBeenCalled();
+    }
+  );
 
   it('A2 never queues script modals and waits 5 seconds after dismissal before asking again', async () => {
     let answer!: (value: never) => void;
-    vi.mocked(vscode.window.showWarningMessage).mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    vi.mocked(vscode.window.showWarningMessage).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        })
+    );
     const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
     try {
       const client = createFmClientStub();
-      const server = new FmBridgeServer(createProfileStoreStub(), client, createFmWebProjectServiceStub(), logger);
-      const request = () => invokeBridgeRequest(server, '/fm/runScript', { payload: { layout: 'L', scriptName: 'S' } });
+      const server = new FmBridgeServer(
+        createProfileStoreStub(),
+        client,
+        createFmWebProjectServiceStub(),
+        logger
+      );
+      const request = () =>
+        invokeBridgeRequest(server, '/fm/runScript', { payload: { layout: 'L', scriptName: 'S' } });
       const first = request();
       await vi.waitFor(() => expect(vscode.window.showWarningMessage).toHaveBeenCalledOnce());
       clock.mockReturnValue(2_000_000);
@@ -156,154 +296,346 @@ describe('FmBridgeServer', () => {
 
   it('A2 escapes Unicode format controls in a parameter without altering what runs', async () => {
     const client = createFmClientStub();
-    const server = new FmBridgeServer(createProfileStoreStub(), client, createFmWebProjectServiceStub(), logger);
+    const server = new FmBridgeServer(
+      createProfileStoreStub(),
+      client,
+      createFmWebProjectServiceStub(),
+      logger
+    );
     const scriptParam = '\u061c\u00ad\u{e0001}';
-    expect((await invokeBridgeRequest(server, '/fm/runScript', { payload: { layout: 'L', scriptName: 'S', scriptParam } })).status).toBe(200);
-    expect(vi.mocked(vscode.window.showWarningMessage).mock.calls[0]?.[0]).toContain('Parameter (4 UTF-16 code units): "\\u061c\\u00ad\\udb40\\udc01"');
+    expect(
+      (
+        await invokeBridgeRequest(server, '/fm/runScript', {
+          payload: { layout: 'L', scriptName: 'S', scriptParam }
+        })
+      ).status
+    ).toBe(200);
+    expect(vi.mocked(vscode.window.showWarningMessage).mock.calls[0]?.[0]).toContain(
+      'Parameter (4 UTF-16 code units): "\\u061c\\u00ad\\udb40\\udc01"'
+    );
     expect(vi.mocked(client.runScript).mock.calls[0]?.[1].scriptParam).toBe(scriptParam);
   });
 
-  it.each(['trust', 'session', 'profile'])('A2 refuses approval if %s changed while the modal was open', async (change) => {
-    const client = createFmClientStub();
-    const project = createFmWebProjectServiceStub();
-    const server = new FmBridgeServer(createProfileStoreStub(), client, project, logger);
-    vi.mocked(vscode.window.showWarningMessage).mockImplementationOnce(async () => {
-      if (change === 'trust') vi.spyOn(project, 'isWorkspaceTrusted').mockReturnValue(false);
-      if (change === 'profile') vi.mocked(project.readProjectConfig).mockResolvedValue({ activeProfileId: 'other' } as never);
-      if (change === 'session') (server as unknown as { sessionToken: string }).sessionToken = 'revoked';
-      return 'Run script' as never;
-    });
-    const result = await invokeBridgeRequest(server, '/fm/runScript', { payload: { layout: 'L', scriptName: 'S' } });
-    expect(result.status).toBe(403);
-    expect(client.runScript).not.toHaveBeenCalled();
-  });
+  it.each(['trust', 'session', 'profile'])(
+    'A2 refuses approval if %s changed while the modal was open',
+    async (change) => {
+      const client = createFmClientStub();
+      const project = createFmWebProjectServiceStub();
+      const server = new FmBridgeServer(createProfileStoreStub(), client, project, logger);
+      vi.mocked(vscode.window.showWarningMessage).mockImplementationOnce(async () => {
+        if (change === 'trust') vi.spyOn(project, 'isWorkspaceTrusted').mockReturnValue(false);
+        if (change === 'profile')
+          vi.mocked(project.readProjectConfig).mockResolvedValue({
+            activeProfileId: 'other'
+          } as never);
+        if (change === 'session')
+          (server as unknown as { sessionToken: string }).sessionToken = 'revoked';
+        return 'Run script' as never;
+      });
+      const result = await invokeBridgeRequest(server, '/fm/runScript', {
+        payload: { layout: 'L', scriptName: 'S' }
+      });
+      expect(result.status).toBe(403);
+      expect(client.runScript).not.toHaveBeenCalled();
+    }
+  );
 
   it('A2 rechecks policy after confirmation before touching FileMaker', async () => {
     const client = createFmClientStub();
-    const authorizeRoute = vi.fn().mockResolvedValueOnce(undefined).mockResolvedValue('Scripts now disabled.');
-    const server = new FmBridgeServer(createProfileStoreStub(), client, createFmWebProjectServiceStub(), logger, { authorizeRoute });
-    const response = await invokeBridgeRequest(server, '/fm/runScript', { payload: { layout: 'L', scriptName: 'S' } });
+    const authorizeRoute = vi
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValue('Scripts now disabled.');
+    const server = new FmBridgeServer(
+      createProfileStoreStub(),
+      client,
+      createFmWebProjectServiceStub(),
+      logger,
+      { authorizeRoute }
+    );
+    const response = await invokeBridgeRequest(server, '/fm/runScript', {
+      payload: { layout: 'L', scriptName: 'S' }
+    });
     expect(response).toMatchObject({ status: 403, json: { error: 'Scripts now disabled.' } });
     expect(client.runScript).not.toHaveBeenCalled();
   });
 
-  it.each([null, 'wrong'])('refuses a missing or wrong preview token before accessing FileMaker', async (token) => {
-    const client = createFmClientStub();
-    const server = new FmBridgeServer(createProfileStoreStub(), client, createFmWebProjectServiceStub(), logger);
-    const result = await invokeBridgeRequest(server, '/fm/getRecord', { token, payload: { layout: 'L', recordId: '1' } });
-    expect(result).toMatchObject({ status: 403, json: { error: 'Invalid or missing bridge session token.' } });
-    expect(client.getRecord).not.toHaveBeenCalled();
-  });
+  it.each([null, 'wrong'])(
+    'refuses a missing or wrong preview token before accessing FileMaker',
+    async (token) => {
+      const client = createFmClientStub();
+      const server = new FmBridgeServer(
+        createProfileStoreStub(),
+        client,
+        createFmWebProjectServiceStub(),
+        logger
+      );
+      const result = await invokeBridgeRequest(server, '/fm/getRecord', {
+        token,
+        payload: { layout: 'L', recordId: '1' }
+      });
+      expect(result).toMatchObject({
+        status: 403,
+        json: { error: 'Invalid or missing bridge session token.' }
+      });
+      expect(client.getRecord).not.toHaveBeenCalled();
+    }
+  );
 
   it('allows CORS preflight without a token but refuses non-POST operations', async () => {
-    const server = new FmBridgeServer(createProfileStoreStub(), createFmClientStub(), createFmWebProjectServiceStub(), logger);
-    const preflight = await invokeBridgeRequest(server, '/fm/getRecord', { token: null, method: 'OPTIONS', origin: 'http://localhost:3000' });
-    expect(preflight).toMatchObject({ status: 204, body: '', headers: { 'access-control-allow-origin': 'http://localhost:3000' } });
-    expect(await invokeBridgeRequest(server, '/fm/getRecord', { method: 'GET' })).toMatchObject({ status: 405, json: { error: 'Only POST requests are supported.' } });
+    const server = new FmBridgeServer(
+      createProfileStoreStub(),
+      createFmClientStub(),
+      createFmWebProjectServiceStub(),
+      logger
+    );
+    const preflight = await invokeBridgeRequest(server, '/fm/getRecord', {
+      token: null,
+      method: 'OPTIONS',
+      origin: 'http://localhost:3000'
+    });
+    expect(preflight).toMatchObject({
+      status: 204,
+      body: '',
+      headers: { 'access-control-allow-origin': 'http://localhost:3000' }
+    });
+    expect(await invokeBridgeRequest(server, '/fm/getRecord', { method: 'GET' })).toMatchObject({
+      status: 405,
+      json: { error: 'Only POST requests are supported.' }
+    });
   });
 
-  it.each(['getRecord', 'editRecord', 'deleteRecord'] as const)('trims spaces around record IDs in preview %s requests', async (route) => {
-    const client = createFmClientStub();
-    const server = new FmBridgeServer(createProfileStoreStub(), client, createFmWebProjectServiceStub(), logger);
-    const result = await invokeBridgeRequest(server, `/fm/${route}`, {
-      payload: { layout: 'Contacts', recordId: ' \t00123\r\n ', fieldData: { Name: 'Ada' } }
-    });
-    expect(result.status).toBe(200);
-    expect(vi.mocked(client[route]).mock.calls[0]?.slice(0, 3)).toEqual([profile, 'Contacts', '00123']);
-  });
+  it.each(['getRecord', 'editRecord', 'deleteRecord'] as const)(
+    'trims spaces around record IDs in preview %s requests',
+    async (route) => {
+      const client = createFmClientStub();
+      const server = new FmBridgeServer(
+        createProfileStoreStub(),
+        client,
+        createFmWebProjectServiceStub(),
+        logger
+      );
+      const result = await invokeBridgeRequest(server, `/fm/${route}`, {
+        payload: { layout: 'Contacts', recordId: ' \t00123\r\n ', fieldData: { Name: 'Ada' } }
+      });
+      expect(result.status).toBe(200);
+      expect(vi.mocked(client[route]).mock.calls[0]?.slice(0, 3)).toEqual([
+        profile,
+        'Contacts',
+        '00123'
+      ]);
+    }
+  );
 
   it('keeps spaces in layout and script names while trimming an optional script record ID', async () => {
     const client = createFmClientStub();
-    const server = new FmBridgeServer(createProfileStoreStub(), client, createFmWebProjectServiceStub(), logger);
+    const server = new FmBridgeServer(
+      createProfileStoreStub(),
+      client,
+      createFmWebProjectServiceStub(),
+      logger
+    );
     const result = await invokeBridgeRequest(server, '/fm/runScript', {
       payload: { layout: ' . ', scriptName: ' .. ', recordId: ' 00123 ' }
     });
     expect(result.status).toBe(200);
     expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
-      expect.stringContaining('Record id: "00123"'), { modal: true }, 'Run script'
+      expect.stringContaining('Record id: "00123"'),
+      { modal: true },
+      'Run script'
     );
-    expect(client.runScript).toHaveBeenCalledWith(profile, {
-      layout: ' . ', scriptName: ' .. ', scriptParam: undefined, recordId: '00123'
-    }, { signal: expect.any(AbortSignal) });
+    expect(client.runScript).toHaveBeenCalledWith(
+      profile,
+      {
+        layout: ' . ',
+        scriptName: ' .. ',
+        scriptParam: undefined,
+        recordId: '00123'
+      },
+      { signal: expect.any(AbortSignal) }
+    );
   });
 
   it('escapes format characters in the script record ID shown for approval', async () => {
     const client = createFmClientStub();
-    const server = new FmBridgeServer(createProfileStoreStub(), client, createFmWebProjectServiceStub(), logger);
+    const server = new FmBridgeServer(
+      createProfileStoreStub(),
+      client,
+      createFmWebProjectServiceStub(),
+      logger
+    );
     const recordId = '1\u202e2';
-    const result = await invokeBridgeRequest(server, '/fm/runScript', { payload: { layout: 'L', scriptName: 'S', recordId } });
+    const result = await invokeBridgeRequest(server, '/fm/runScript', {
+      payload: { layout: 'L', scriptName: 'S', recordId }
+    });
     expect(result.status).toBe(200);
     expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
-      expect.stringContaining('Record id: "1\\u202e2"'), { modal: true }, 'Run script'
+      expect.stringContaining('Record id: "1\\u202e2"'),
+      { modal: true },
+      'Run script'
     );
   });
 
-  it.each(['', '   ', '\n', ' \tkeep\r\nme \n'])('passes the script parameter %j through unchanged', async (scriptParam) => {
-    const runScript = vi.fn().mockResolvedValue({ response: {}, messages: [] });
-    const server = new FmBridgeServer(createProfileStoreStub(), createFmClientStub({ runScript }), createFmWebProjectServiceStub(), logger);
-    const result = await invokeBridgeRequest(server, '/fm/runScript', { payload: { layout: 'L', scriptName: 'S', scriptParam } });
-    expect(result.status).toBe(200);
-    expect(runScript.mock.calls[0]?.[1].scriptParam).toBe(scriptParam);
-  });
+  it.each(['', '   ', '\n', ' \tkeep\r\nme \n'])(
+    'passes the script parameter %j through unchanged',
+    async (scriptParam) => {
+      const runScript = vi.fn().mockResolvedValue({ response: {}, messages: [] });
+      const server = new FmBridgeServer(
+        createProfileStoreStub(),
+        createFmClientStub({ runScript }),
+        createFmWebProjectServiceStub(),
+        logger
+      );
+      const result = await invokeBridgeRequest(server, '/fm/runScript', {
+        payload: { layout: 'L', scriptName: 'S', scriptParam }
+      });
+      expect(result.status).toBe(200);
+      expect(runScript.mock.calls[0]?.[1].scriptParam).toBe(scriptParam);
+    }
+  );
 
   it('keeps layout and script names intact in preview script requests', async () => {
     const runScript = vi.fn().mockResolvedValue({ response: {}, messages: [] });
-    const server = new FmBridgeServer(createProfileStoreStub(), createFmClientStub({ runScript }), createFmWebProjectServiceStub(), logger);
-    const result = await invokeBridgeRequest(server, '/fm/runScript', { payload: { layout: ' Exact ', scriptName: ' Script ' } });
+    const server = new FmBridgeServer(
+      createProfileStoreStub(),
+      createFmClientStub({ runScript }),
+      createFmWebProjectServiceStub(),
+      logger
+    );
+    const result = await invokeBridgeRequest(server, '/fm/runScript', {
+      payload: { layout: ' Exact ', scriptName: ' Script ' }
+    });
     expect(result.status).toBe(200);
-    expect(runScript).toHaveBeenCalledWith(profile, { layout: ' Exact ', scriptName: ' Script ', scriptParam: undefined, recordId: undefined }, { signal: expect.any(AbortSignal) });
+    expect(runScript).toHaveBeenCalledWith(
+      profile,
+      { layout: ' Exact ', scriptName: ' Script ', scriptParam: undefined, recordId: undefined },
+      { signal: expect.any(AbortSignal) }
+    );
   });
 
   it('preserves a FileMaker failure status and the exact record request names', async () => {
-    const getRecord = vi.fn().mockRejectedValue(new FMClientError('Record changed', { status: 409 }));
-    const server = new FmBridgeServer(createProfileStoreStub(), createFmClientStub({ getRecord }), createFmWebProjectServiceStub(), logger);
-    const result = await invokeBridgeRequest(server, '/fm/getRecord', { payload: { layout: ' Exact ', recordId: '1' } });
+    const getRecord = vi
+      .fn()
+      .mockRejectedValue(new FMClientError('Record changed', { status: 409 }));
+    const server = new FmBridgeServer(
+      createProfileStoreStub(),
+      createFmClientStub({ getRecord }),
+      createFmWebProjectServiceStub(),
+      logger
+    );
+    const result = await invokeBridgeRequest(server, '/fm/getRecord', {
+      payload: { layout: ' Exact ', recordId: '1' }
+    });
     expect(result).toMatchObject({ status: 409, json: { error: 'Record changed' } });
-    expect(getRecord).toHaveBeenCalledWith(profile, ' Exact ', '1', { signal: expect.any(AbortSignal) });
+    expect(getRecord).toHaveBeenCalledWith(profile, ' Exact ', '1', {
+      signal: expect.any(AbortSignal)
+    });
   });
 
   it('forwards the loaded modId and returns FileMaker error 306 without retrying', async () => {
-    const editRecord = vi.fn().mockRejectedValue(new FMClientError('Record modification ID does not match.', { code: '306', status: 500 }));
-    const server = new FmBridgeServer(createProfileStoreStub(), createFmClientStub({ editRecord }), createFmWebProjectServiceStub(), logger);
+    const editRecord = vi
+      .fn()
+      .mockRejectedValue(
+        new FMClientError('Record modification ID does not match.', { code: '306', status: 500 })
+      );
+    const server = new FmBridgeServer(
+      createProfileStoreStub(),
+      createFmClientStub({ editRecord }),
+      createFmWebProjectServiceStub(),
+      logger
+    );
     const result = await invokeBridgeRequest(server, '/fm/editRecord', {
-      payload: { layout: ' Exact ', recordId: '19', modId: '7', fieldData: { ' Field ': 'changed' } }
+      payload: {
+        layout: ' Exact ',
+        recordId: '19',
+        modId: '7',
+        fieldData: { ' Field ': 'changed' }
+      }
     });
-    expect(editRecord).toHaveBeenCalledExactlyOnceWith(profile, ' Exact ', '19', { ' Field ': 'changed' }, { signal: expect.any(AbortSignal) }, { modId: '7' });
-    expect(result).toMatchObject({ status: 500, json: { code: '306', error: 'Record modification ID does not match.' } });
+    expect(editRecord).toHaveBeenCalledExactlyOnceWith(
+      profile,
+      ' Exact ',
+      '19',
+      { ' Field ': 'changed' },
+      { signal: expect.any(AbortSignal) },
+      { modId: '7' }
+    );
+    expect(result).toMatchObject({
+      status: 500,
+      json: { code: '306', error: 'Record modification ID does not match.' }
+    });
   });
 
-  it.each(['/editRecord', '/createRecord'].flatMap((route) =>
-    ['A\0B', 'A\0B\0C', ['safe', 'A\0B\0C'], { nested: 'A\0B\0C' }].map((value) => ({ route, value }))
-  ))('refuses NUL on $route before calling FileMaker: $value', async ({ route, value }) => {
+  it.each(
+    ['/editRecord', '/createRecord'].flatMap((route) =>
+      ['A\0B', 'A\0B\0C', ['safe', 'A\0B\0C'], { nested: 'A\0B\0C' }].map((value) => ({
+        route,
+        value
+      }))
+    )
+  )('refuses NUL on $route before calling FileMaker: $value', async ({ route, value }) => {
     const client = createFmClientStub();
-    const server = new FmBridgeServer(createProfileStoreStub(), client, createFmWebProjectServiceStub(), logger);
+    const server = new FmBridgeServer(
+      createProfileStoreStub(),
+      client,
+      createFmWebProjectServiceStub(),
+      logger
+    );
     const response = await invokeBridgeRequest(server, `/fm${route}`, {
       payload: { layout: 'Contacts', recordId: '1', fieldData: { ' Name ': value, Other: 'safe' } }
     });
     expect(response.status).toBe(400);
-    expect(response.json).toEqual({ error: 'NUL character (U+0000) in field(s):  Name . On the FileMaker server we tested, FileMaker kept only the text before this character and dropped the rest. Nothing in this row was written. Remove the character from the source and try again.' });
+    expect(response.json).toEqual({
+      error:
+        'NUL character (U+0000) in field(s):  Name . On the FileMaker server we tested, FileMaker kept only the text before this character and dropped the rest. Nothing in this row was written. Remove the character from the source and try again.'
+    });
     expect(client.editRecord).not.toHaveBeenCalled();
     expect(client.createRecord).not.toHaveBeenCalled();
   });
 
-  it.each(['/editRecord', '/createRecord'])('passes safe field text through $route unchanged', async (route) => {
-    const client = createFmClientStub();
-    const server = new FmBridgeServer(createProfileStoreStub(), client, createFmWebProjectServiceStub(), logger);
-    const fields = { ' Name ': 'A\u200bB\ufeffC' };
-    const response = await invokeBridgeRequest(server, `/fm${route}`, {
-      payload: { layout: 'Contacts', recordId: '1', fieldData: fields }
-    });
-    expect(response.status).toBe(200);
-    if (route === '/editRecord') {
-      expect(client.editRecord).toHaveBeenCalledWith(profile, 'Contacts', '1', fields, expect.anything(), undefined);
-    } else {
-      expect(client.createRecord).toHaveBeenCalledWith(profile, 'Contacts', fields, expect.anything());
+  it.each(['/editRecord', '/createRecord'])(
+    'passes safe field text through $route unchanged',
+    async (route) => {
+      const client = createFmClientStub();
+      const server = new FmBridgeServer(
+        createProfileStoreStub(),
+        client,
+        createFmWebProjectServiceStub(),
+        logger
+      );
+      const fields = { ' Name ': 'A\u200bB\ufeffC' };
+      const response = await invokeBridgeRequest(server, `/fm${route}`, {
+        payload: { layout: 'Contacts', recordId: '1', fieldData: fields }
+      });
+      expect(response.status).toBe(200);
+      if (route === '/editRecord') {
+        expect(client.editRecord).toHaveBeenCalledWith(
+          profile,
+          'Contacts',
+          '1',
+          fields,
+          expect.anything(),
+          undefined
+        );
+      } else {
+        expect(client.createRecord).toHaveBeenCalledWith(
+          profile,
+          'Contacts',
+          fields,
+          expect.anything()
+        );
+      }
     }
-  });
+  );
 
   it('passes related (portal) rows on /createRecord through to the client as create options', async () => {
     const client = createFmClientStub();
-    const server = new FmBridgeServer(createProfileStoreStub(), client, createFmWebProjectServiceStub(), logger);
+    const server = new FmBridgeServer(
+      createProfileStoreStub(),
+      client,
+      createFmWebProjectServiceStub(),
+      logger
+    );
     const response = await invokeBridgeRequest(server, '/fm/createRecord', {
       payload: {
         layout: 'Contacts',
@@ -312,14 +644,25 @@ describe('FmBridgeServer', () => {
       }
     });
     expect(response.status).toBe(200);
-    expect(client.createRecord).toHaveBeenCalledWith(profile, 'Contacts', { Name: 'Ada' }, expect.anything(), {
-      portalData: { Orders: [{ 'Orders::Total': 10 }, { Note: 'plain key' }] }
-    });
+    expect(client.createRecord).toHaveBeenCalledWith(
+      profile,
+      'Contacts',
+      { Name: 'Ada' },
+      expect.anything(),
+      {
+        portalData: { Orders: [{ 'Orders::Total': 10 }, { Note: 'plain key' }] }
+      }
+    );
   });
 
   it('keeps the plain four-argument /createRecord call when the portal rows carry no values', async () => {
     const client = createFmClientStub();
-    const server = new FmBridgeServer(createProfileStoreStub(), client, createFmWebProjectServiceStub(), logger);
+    const server = new FmBridgeServer(
+      createProfileStoreStub(),
+      client,
+      createFmWebProjectServiceStub(),
+      logger
+    );
     const response = await invokeBridgeRequest(server, '/fm/createRecord', {
       payload: { layout: 'Contacts', fieldData: { Name: 'Ada' }, portalData: { Orders: [{}] } }
     });
@@ -331,31 +674,72 @@ describe('FmBridgeServer', () => {
     [{ Orders: [{ recordId: '9' }] }, 'recordId'],
     [{ Orders: [{ Total: { nested: 1 } }] }, 'non-text value'],
     [{ Orders: 'not rows' }, 'must be an array']
-  ])('refuses invalid portal rows on /createRecord before calling the client: %j', async (portalData, messagePart) => {
-    const client = createFmClientStub();
-    const server = new FmBridgeServer(createProfileStoreStub(), client, createFmWebProjectServiceStub(), logger);
-    const response = await invokeBridgeRequest(server, '/fm/createRecord', {
-      payload: { layout: 'Contacts', fieldData: { Name: 'Ada' }, portalData }
-    });
-    expect(response).toMatchObject({ status: 400, json: { error: expect.stringContaining(messagePart) } });
-    expect(client.createRecord).not.toHaveBeenCalled();
-  });
+  ])(
+    'refuses invalid portal rows on /createRecord before calling the client: %j',
+    async (portalData, messagePart) => {
+      const client = createFmClientStub();
+      const server = new FmBridgeServer(
+        createProfileStoreStub(),
+        client,
+        createFmWebProjectServiceStub(),
+        logger
+      );
+      const response = await invokeBridgeRequest(server, '/fm/createRecord', {
+        payload: { layout: 'Contacts', fieldData: { Name: 'Ada' }, portalData }
+      });
+      expect(response).toMatchObject({
+        status: 400,
+        json: { error: expect.stringContaining(messagePart) }
+      });
+      expect(client.createRecord).not.toHaveBeenCalled();
+    }
+  );
 
-  it.each([[], [{}]].map((query) => ({ query })))('lists records for Find All $query without sending a find', async ({ query }) => {
-    const listRecords = vi.fn(async () => ({ data: [{ recordId: '4', fieldData: {} }] }));
-    const client = createFmClientStub({ listRecords });
-    const server = new FmBridgeServer(createProfileStoreStub(), client, createFmWebProjectServiceStub(), logger);
-    const response = await invokeBridgeRequest(server, '/fm/find', { payload: { layout: ' Contacts ', query, limit: 10, offset: 3, sort: [{ fieldName: ' Name ', sortOrder: 'ascend' }] } });
-    expect(response.status).toBe(200);
-    expect(listRecords).toHaveBeenCalledWith(profile, ' Contacts ', { limit: 10, offset: 3, sort: [{ fieldName: ' Name ', sortOrder: 'ascend' }] }, expect.objectContaining({ signal: expect.any(AbortSignal) }));
-    expect(client.findRecords).not.toHaveBeenCalled();
-  });
+  it.each([[], [{}]].map((query) => ({ query })))(
+    'lists records for Find All $query without sending a find',
+    async ({ query }) => {
+      const listRecords = vi.fn(async () => ({ data: [{ recordId: '4', fieldData: {} }] }));
+      const client = createFmClientStub({ listRecords });
+      const server = new FmBridgeServer(
+        createProfileStoreStub(),
+        client,
+        createFmWebProjectServiceStub(),
+        logger
+      );
+      const response = await invokeBridgeRequest(server, '/fm/find', {
+        payload: {
+          layout: ' Contacts ',
+          query,
+          limit: 10,
+          offset: 3,
+          sort: [{ fieldName: ' Name ', sortOrder: 'ascend' }]
+        }
+      });
+      expect(response.status).toBe(200);
+      expect(listRecords).toHaveBeenCalledWith(
+        profile,
+        ' Contacts ',
+        { limit: 10, offset: 3, sort: [{ fieldName: ' Name ', sortOrder: 'ascend' }] },
+        expect.objectContaining({ signal: expect.any(AbortSignal) })
+      );
+      expect(client.findRecords).not.toHaveBeenCalled();
+    }
+  );
 
   it('refuses a mixed valid and empty bridge find instead of listing everything', async () => {
     const client = createFmClientStub();
-    const server = new FmBridgeServer(createProfileStoreStub(), client, createFmWebProjectServiceStub(), logger);
-    const response = await invokeBridgeRequest(server, '/fm/find', { payload: { layout: 'Contacts', query: [{ Name: 'Ada' }, {}] } });
-    expect(response.json).toMatchObject({ error: expect.stringContaining('Enter at least one field value to search') });
+    const server = new FmBridgeServer(
+      createProfileStoreStub(),
+      client,
+      createFmWebProjectServiceStub(),
+      logger
+    );
+    const response = await invokeBridgeRequest(server, '/fm/find', {
+      payload: { layout: 'Contacts', query: [{ Name: 'Ada' }, {}] }
+    });
+    expect(response.json).toMatchObject({
+      error: expect.stringContaining('Enter at least one field value to search')
+    });
     expect(client.findRecords).not.toHaveBeenCalled();
     expect(client.listRecords).not.toHaveBeenCalled();
   });
@@ -389,13 +773,18 @@ describe('FmBridgeServer', () => {
 
   it('refuses a route the policy hook refuses, before touching FileMaker', async () => {
     const deleteRecord = vi.fn();
-    const findRecords = vi.fn(async () => ({ data: [], dataInfo: {} }) as unknown as FindRecordsResult);
+    const findRecords = vi.fn(
+      async () => ({ data: [], dataInfo: {} }) as unknown as FindRecordsResult
+    );
     const server = new FmBridgeServer(
       createProfileStoreStub(),
       createFmClientStub({ deleteRecord, findRecords }),
       createFmWebProjectServiceStub(),
       logger,
-      { authorizeRoute: async (route) => (route === '/deleteRecord' ? 'Offline mode is enabled.' : undefined) }
+      {
+        authorizeRoute: async (route) =>
+          route === '/deleteRecord' ? 'Offline mode is enabled.' : undefined
+      }
     );
 
     const refused = await invokeBridgeRequest(server, '/fm/deleteRecord', {
@@ -454,7 +843,12 @@ describe('FmBridgeServer', () => {
 
   it('returns timeout/abort failures from route handlers', async () => {
     const findRecords = vi.fn(
-      async (_profile: ConnectionProfile, _layout: string, _request: unknown, control?: { signal?: AbortSignal }) =>
+      async (
+        _profile: ConnectionProfile,
+        _layout: string,
+        _request: unknown,
+        control?: { signal?: AbortSignal }
+      ) =>
         new Promise<FindRecordsResult>((_resolve, reject) => {
           control?.signal?.addEventListener('abort', () => reject(new Error('Request timed out.')));
         })
@@ -496,11 +890,17 @@ async function invokeBridgeRequest(
     method?: string;
   }
 ): Promise<{ status: number; body: string; json: unknown; headers: Record<string, string> }> {
-  const request = buildRequest(route, input.origin === undefined ? 'http://localhost:3000' : input.origin ?? undefined, input.payload, input.remoteAddress);
+  const request = buildRequest(
+    route,
+    input.origin === undefined ? 'http://localhost:3000' : (input.origin ?? undefined),
+    input.payload,
+    input.remoteAddress
+  );
   // These tests call the handler without starting the server, so give it a session token and
   // present it, as the preview app does. (Tests of a missing or wrong token use a real server.)
   (server as unknown as { sessionToken: string }).sessionToken = 'test-session-token';
-  if (input.token !== null) request.headers['x-fm-bridge-token'] = input.token ?? 'test-session-token';
+  if (input.token !== null)
+    request.headers['x-fm-bridge-token'] = input.token ?? 'test-session-token';
   if (input.method) request.method = input.method;
   const response = buildResponse();
 

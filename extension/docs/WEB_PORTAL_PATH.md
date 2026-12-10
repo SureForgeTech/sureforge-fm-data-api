@@ -31,22 +31,22 @@ To reopen this guide in VS Code, run **FileMaker: Open the Web Portal Guide** or
 
 ## What a portal does today
 
-| Feature | What to expect |
-| --- | --- |
-| Sign-in | Only staff sign in. There are no visitor accounts. |
-| Record changes | Visitors can submit new records. Staff with edit access can edit in the staff area. The portal has no Delete action. |
-| FileMaker layouts | Each form uses one layout. |
-| Record rule | The field value must exactly match the text you set, including case and spaces. |
-| Record list search | The portal looks for text in the records it read. It does not run a FileMaker find. |
-| Record list size | The portal reads up to 10,000 records before applying its record rule and search. |
+| Feature            | What to expect                                                                                                       |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| Sign-in            | Only staff sign in. There are no visitor accounts.                                                                   |
+| Record changes     | Visitors can submit new records. Staff with edit access can edit in the staff area. The portal has no Delete action. |
+| FileMaker layouts  | Each form uses one layout.                                                                                           |
+| Record rule        | The field value must exactly match the text you set, including case and spaces.                                      |
+| Record list search | The portal looks for text in the records it read. It does not run a FileMaker find.                                  |
+| Record list size   | The portal reads up to 10,000 records before applying its record rule and search.                                    |
 
 ## Choose a web host
 
-| Host | Support |
-| --- | --- |
-| Server or virtual machine behind HTTPS | Works with Node.js 20.9 or later. Use systemd or pm2 on Linux, or a service wrapper on Windows. |
-| Container behind HTTPS | Works with the same Node.js version. Keep the whole generated folder together inside the container or on a mounted volume. In the `runtime-next` folder, run `npm install` and then `npx next build` first. `npm start` listens only inside its own container (127.0.0.1). If the proxy runs in a separate container, start the app with `npx next start --hostname 0.0.0.0 --port 3000` instead. Keep the app's port private and send visitor traffic through the proxy. |
-| Serverless functions, such as Vercel or Netlify Functions | Unsupported. The portal needs one long-running process. Staff sessions live in memory, and the app reads its forms from files beside it. |
+| Host                                                      | Support                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Server or virtual machine behind HTTPS                    | Works with Node.js 20.9 or later. Use systemd or pm2 on Linux, or a service wrapper on Windows.                                                                                                                                                                                                                                                                                                                                                                           |
+| Container behind HTTPS                                    | Works with the same Node.js version. Keep the whole generated folder together inside the container or on a mounted volume. In the `runtime-next` folder, run `npm install` and then `npx next build` first. `npm start` listens only inside its own container (127.0.0.1). If the proxy runs in a separate container, start the app with `npx next start --hostname 0.0.0.0 --port 3000` instead. Keep the app's port private and send visitor traffic through the proxy. |
+| Serverless functions, such as Vercel or Netlify Functions | Unsupported. The portal needs one long-running process. Staff sessions live in memory, and the app reads its forms from files beside it.                                                                                                                                                                                                                                                                                                                                  |
 
 On the FileMaker Server machine, port 443 is already used by FileMaker's web server. Run the portal on another port behind an HTTPS reverse proxy. The proxy must pass the browser's original `Host` header, including any port.
 
@@ -56,10 +56,10 @@ The published portal connects to FileMaker Server from your web host. Trusting a
 
 ## Which tool for which job
 
-| Job | Tool |
-| --- | --- |
-| Build native layouts, change schema and scripts, or build Web Viewer apps that run inside FileMaker | FileMaker Pro, by hand or with Claris's ADK and an agent |
-| Build a public web portal, test the Data API, generate TypeScript types, or run batch exports and updates | FileMaker Data API Tools in VS Code |
+| Job                                                                                                       | Tool                                                     |
+| --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Build native layouts, change schema and scripts, or build Web Viewer apps that run inside FileMaker       | FileMaker Pro, by hand or with Claris's ADK and an agent |
+| Build a public web portal, test the Data API, generate TypeScript types, or run batch exports and updates | FileMaker Data API Tools in VS Code                      |
 
 WebDirect puts your FileMaker layouts and workflows in a browser as a FileMaker session. A portal is a separate site with its own public and staff pages and reaches FileMaker through the Data API.
 

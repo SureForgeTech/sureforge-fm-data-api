@@ -10,7 +10,14 @@ import type { SettingsService } from '../services/settingsService';
 import { describeScriptErrors } from '../services/responseGuard';
 import { validateRecordId } from '../utils/jsonValidate';
 import { readContainerUploadFile } from '../utils/containerUpload';
-import { ensureTrustedWorkspace, parseLayoutArg, parseRecordIdArg, resolveLayoutContext, showCommandError, showDisabledSetting } from './common';
+import {
+  ensureTrustedWorkspace,
+  parseLayoutArg,
+  parseRecordIdArg,
+  resolveLayoutContext,
+  showCommandError,
+  showDisabledSetting
+} from './common';
 import { RecordEditorPanel } from '../webviews/recordEditor';
 
 interface RegisterRecordEditCommandsDeps {
@@ -33,92 +40,101 @@ interface ContainerUploadCommandArg {
   modId?: string;
 }
 
-export function registerRecordEditCommands(deps: RegisterRecordEditCommandsDeps): vscode.Disposable[] {
-  const { context, profileStore, fmClient, schemaService, settingsService, roleGuard, logger } = deps;
+export function registerRecordEditCommands(
+  deps: RegisterRecordEditCommandsDeps
+): vscode.Disposable[] {
+  const { context, profileStore, fmClient, schemaService, settingsService, roleGuard, logger } =
+    deps;
 
   return [
-    vscode.commands.registerCommand('filemakerDataApiTools.openRecordEditor', async (arg: unknown) => {
-      if (!settingsService.isRecordEditEnabled()) {
-        void showDisabledSetting('Record editing', 'filemaker.features.recordEdit.enabled');
-        return;
-      }
-      if (
-        !(await roleGuard.assertFeature('writeOperations', 'Open Record Editor')) ||
-        !(await roleGuard.assertFeature('recordEdit', 'Open Record Editor'))
-      ) {
-        return;
-      }
+    vscode.commands.registerCommand(
+      'filemakerDataApiTools.openRecordEditor',
+      async (arg: unknown) => {
+        if (!settingsService.isRecordEditEnabled()) {
+          void showDisabledSetting('Record editing', 'filemaker.features.recordEdit.enabled');
+          return;
+        }
+        if (
+          !(await roleGuard.assertFeature('writeOperations', 'Open Record Editor')) ||
+          !(await roleGuard.assertFeature('recordEdit', 'Open Record Editor'))
+        ) {
+          return;
+        }
 
-      const selection = await resolveLayoutContext(arg, profileStore, fmClient);
-      if (!selection) {
-        return;
-      }
-      const { profile, layout } = selection;
-      const profileId = profile.id;
-      const knownRecordId = parseRecordIdArg(arg);
-      if (knownRecordId) {
+        const selection = await resolveLayoutContext(arg, profileStore, fmClient);
+        if (!selection) {
+          return;
+        }
+        const { profile, layout } = selection;
+        const profileId = profile.id;
+        const knownRecordId = parseRecordIdArg(arg);
+        if (knownRecordId) {
+          RecordEditorPanel.createOrShow(context, profileStore, fmClient, schemaService, logger, {
+            profileId,
+            layout,
+            recordId: knownRecordId
+          });
+          return;
+        }
+
+        const enteredRecordId = await vscode.window.showInputBox({
+          title: 'Open Record Editor',
+          prompt: 'Record ID (optional; leave blank to browse)',
+          ignoreFocusOut: true,
+          validateInput: (value) => (value.trim() ? validateRecordId(value).error : undefined)
+        });
+        if (enteredRecordId === undefined) {
+          return;
+        }
+        const recordId = enteredRecordId.trim() || undefined;
+
         RecordEditorPanel.createOrShow(context, profileStore, fmClient, schemaService, logger, {
           profileId,
           layout,
-          recordId: knownRecordId
+          recordId
         });
-        return;
       }
+    ),
 
-      const enteredRecordId = await vscode.window.showInputBox({
-        title: 'Open Record Editor',
-        prompt: 'Record ID (optional; leave blank to browse)',
-        ignoreFocusOut: true,
-        validateInput: (value) => (value.trim() ? validateRecordId(value).error : undefined)
-      });
-      if (enteredRecordId === undefined) {
-        return;
+    vscode.commands.registerCommand(
+      'filemakerDataApiTools.editRecordById',
+      async (arg: unknown) => {
+        if (!settingsService.isRecordEditEnabled()) {
+          void showDisabledSetting('Record editing', 'filemaker.features.recordEdit.enabled');
+          return;
+        }
+        if (
+          !(await roleGuard.assertFeature('writeOperations', 'Edit Record by ID')) ||
+          !(await roleGuard.assertFeature('recordEdit', 'Edit Record by ID'))
+        ) {
+          return;
+        }
+
+        const selection = await resolveLayoutContext(arg, profileStore, fmClient);
+        if (!selection) {
+          return;
+        }
+        const { profile, layout } = selection;
+        const profileId = profile.id;
+
+        const recordId = await vscode.window.showInputBox({
+          title: 'Edit Record by ID',
+          prompt: 'Record ID',
+          ignoreFocusOut: true,
+          validateInput: (value) => validateRecordId(value).error
+        });
+
+        if (!recordId) {
+          return;
+        }
+
+        RecordEditorPanel.createOrShow(context, profileStore, fmClient, schemaService, logger, {
+          profileId,
+          layout,
+          recordId: recordId.trim()
+        });
       }
-      const recordId = enteredRecordId.trim() || undefined;
-
-      RecordEditorPanel.createOrShow(context, profileStore, fmClient, schemaService, logger, {
-        profileId,
-        layout,
-        recordId
-      });
-    }),
-
-    vscode.commands.registerCommand('filemakerDataApiTools.editRecordById', async (arg: unknown) => {
-      if (!settingsService.isRecordEditEnabled()) {
-        void showDisabledSetting('Record editing', 'filemaker.features.recordEdit.enabled');
-        return;
-      }
-      if (
-        !(await roleGuard.assertFeature('writeOperations', 'Edit Record by ID')) ||
-        !(await roleGuard.assertFeature('recordEdit', 'Edit Record by ID'))
-      ) {
-        return;
-      }
-
-      const selection = await resolveLayoutContext(arg, profileStore, fmClient);
-      if (!selection) {
-        return;
-      }
-      const { profile, layout } = selection;
-      const profileId = profile.id;
-
-      const recordId = await vscode.window.showInputBox({
-        title: 'Edit Record by ID',
-        prompt: 'Record ID',
-        ignoreFocusOut: true,
-        validateInput: (value) => validateRecordId(value).error
-      });
-
-      if (!recordId) {
-        return;
-      }
-
-      RecordEditorPanel.createOrShow(context, profileStore, fmClient, schemaService, logger, {
-        profileId,
-        layout,
-        recordId: recordId.trim()
-      });
-    }),
+    ),
 
     vscode.commands.registerCommand('filemakerDataApiTools.createRecord', async (arg: unknown) => {
       if (!settingsService.isRecordEditEnabled()) {
@@ -146,67 +162,70 @@ export function registerRecordEditCommands(deps: RegisterRecordEditCommandsDeps)
       });
     }),
 
-    vscode.commands.registerCommand('filemakerDataApiTools.deleteRecord', singleFlight(async (arg: unknown) => {
-      // Deleting is a record edit as much as saving is: it needs the same switch and policy.
-      if (!settingsService.isRecordEditEnabled()) {
-        void showDisabledSetting('Record editing', 'filemaker.features.recordEdit.enabled');
-        return;
-      }
-      if (!(await ensureTrustedWorkspace('Deleting a record'))) {
-        return;
-      }
-      if (
-        !(await roleGuard.assertFeature('writeOperations', 'Delete Record')) ||
-        !(await roleGuard.assertFeature('recordEdit', 'Delete Record'))
-      ) {
-        return;
-      }
-
-      const selection = await resolveLayoutContext(arg, profileStore, fmClient);
-      if (!selection) {
-        return;
-      }
-      const { profile, layout } = selection;
-
-      const recordId = await vscode.window.showInputBox({
-        title: 'Delete Record',
-        prompt: 'Enter the record ID to delete',
-        ignoreFocusOut: true,
-        validateInput: (value) => validateRecordId(value).error
-      });
-
-      if (!recordId) {
-        return;
-      }
-
-      const confirmation = await vscode.window.showWarningMessage(
-        `Delete record ${recordId.trim()} from layout "${layout}"? This cannot be undone.`,
-        { modal: true },
-        'Delete'
-      );
-
-      if (confirmation !== 'Delete') {
-        return;
-      }
-
-      try {
-        const result = await fmClient.deleteRecord(profile, layout, recordId.trim());
-        vscode.window.showInformationMessage(
-          `Record ${result.recordId} deleted from "${layout}".`
-        );
-        if (result.scriptErrors && result.scriptErrors.length > 0) {
-          vscode.window.showWarningMessage(
-            `Record deleted, but ${describeScriptErrors(result.scriptErrors)}.`
-          );
+    vscode.commands.registerCommand(
+      'filemakerDataApiTools.deleteRecord',
+      singleFlight(async (arg: unknown) => {
+        // Deleting is a record edit as much as saving is: it needs the same switch and policy.
+        if (!settingsService.isRecordEditEnabled()) {
+          void showDisabledSetting('Record editing', 'filemaker.features.recordEdit.enabled');
+          return;
         }
-      } catch (error) {
-        await showCommandError(error, {
-          fallbackMessage: 'Failed to delete record.',
-          logger,
-          logMessage: 'Delete record command failed.'
+        if (!(await ensureTrustedWorkspace('Deleting a record'))) {
+          return;
+        }
+        if (
+          !(await roleGuard.assertFeature('writeOperations', 'Delete Record')) ||
+          !(await roleGuard.assertFeature('recordEdit', 'Delete Record'))
+        ) {
+          return;
+        }
+
+        const selection = await resolveLayoutContext(arg, profileStore, fmClient);
+        if (!selection) {
+          return;
+        }
+        const { profile, layout } = selection;
+
+        const recordId = await vscode.window.showInputBox({
+          title: 'Delete Record',
+          prompt: 'Enter the record ID to delete',
+          ignoreFocusOut: true,
+          validateInput: (value) => validateRecordId(value).error
         });
-      }
-    })),
+
+        if (!recordId) {
+          return;
+        }
+
+        const confirmation = await vscode.window.showWarningMessage(
+          `Delete record ${recordId.trim()} from layout "${layout}"? This cannot be undone.`,
+          { modal: true },
+          'Delete'
+        );
+
+        if (confirmation !== 'Delete') {
+          return;
+        }
+
+        try {
+          const result = await fmClient.deleteRecord(profile, layout, recordId.trim());
+          vscode.window.showInformationMessage(
+            `Record ${result.recordId} deleted from "${layout}".`
+          );
+          if (result.scriptErrors && result.scriptErrors.length > 0) {
+            vscode.window.showWarningMessage(
+              `Record deleted, but ${describeScriptErrors(result.scriptErrors)}.`
+            );
+          }
+        } catch (error) {
+          await showCommandError(error, {
+            fallbackMessage: 'Failed to delete record.',
+            logger,
+            logMessage: 'Delete record command failed.'
+          });
+        }
+      })
+    ),
 
     vscode.commands.registerCommand(
       'filemakerDataApiTools.uploadContainer',
@@ -275,7 +294,9 @@ export function registerRecordEditCommands(deps: RegisterRecordEditCommandsDeps)
             `Uploaded "${file.fileName}" to ${fieldName} on record ${result.recordId}.`
           );
           if (result.scriptErrors && result.scriptErrors.length > 0) {
-            vscode.window.showWarningMessage(`The upload worked, but ${describeScriptErrors(result.scriptErrors)}.`);
+            vscode.window.showWarningMessage(
+              `The upload worked, but ${describeScriptErrors(result.scriptErrors)}.`
+            );
           }
           return true;
         } catch (error) {

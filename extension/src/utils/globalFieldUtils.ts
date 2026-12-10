@@ -14,9 +14,7 @@ export interface GlobalFieldEntry {
  * Build the `globalFields` request body parameter from an array of field entries.
  * The Data API expects: `{ "globalFields": { "FieldName": "value" } }`
  */
-export function buildGlobalFieldsPayload(
-  entries: GlobalFieldEntry[]
-): Record<string, string> {
+export function buildGlobalFieldsPayload(entries: GlobalFieldEntry[]): Record<string, string> {
   const result: Record<string, string> = Object.create(null) as Record<string, string>;
 
   for (const entry of entries) {
@@ -33,9 +31,7 @@ export function buildGlobalFieldsPayload(
 /**
  * Parse a global fields object from a Data API request body back into entries.
  */
-export function parseGlobalFieldsPayload(
-  payload: Record<string, unknown>
-): GlobalFieldEntry[] {
+export function parseGlobalFieldsPayload(payload: Record<string, unknown>): GlobalFieldEntry[] {
   const globals = payload.globalFields;
 
   if (!globals || typeof globals !== 'object' || Array.isArray(globals)) {

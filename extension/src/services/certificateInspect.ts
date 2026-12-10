@@ -23,7 +23,6 @@ export interface ServerCertificateInfo {
   verifyError?: string;
 }
 
-
 function nameOf(value: unknown): string {
   if (!value || typeof value !== 'object') {
     return '';
@@ -47,7 +46,12 @@ export function readPresentedCertificate(
   host: string,
   port: number,
   options: { signal?: AbortSignal; timeoutMs?: number; servedChainOnly?: boolean } = {}
-): Promise<{ peer: tls.DetailedPeerCertificate; protocol: string | null; cipher: string; verifyError?: string }> {
+): Promise<{
+  peer: tls.DetailedPeerCertificate;
+  protocol: string | null;
+  cipher: string;
+  verifyError?: string;
+}> {
   const { signal, timeoutMs = 8000, servedChainOnly } = options;
   const cancelled = () => Object.assign(new Error('Cancelled'), { code: 'CANCELLED' });
   if (signal?.aborted) return Promise.reject(cancelled());
@@ -72,9 +76,15 @@ export function readPresentedCertificate(
       reject(error);
     };
     const abort = () => fail(cancelled());
-    const closed = () => fail(Object.assign(new Error('The server closed before presenting a certificate.'), { code: 'ECONNRESET' }));
+    const closed = () =>
+      fail(
+        Object.assign(new Error('The server closed before presenting a certificate.'), {
+          code: 'ECONNRESET'
+        })
+      );
     const deadline = setTimeout(
-      () => fail(Object.assign(new Error('Timed out reading the certificate.'), { code: 'ETIMEDOUT' })),
+      () =>
+        fail(Object.assign(new Error('Timed out reading the certificate.'), { code: 'ETIMEDOUT' })),
       timeoutMs
     );
     signal?.addEventListener('abort', abort, { once: true });
@@ -86,7 +96,9 @@ export function readPresentedCertificate(
         if (!peer?.raw) throw new Error('The server did not present a certificate.');
         const protocol = socket.getProtocol();
         const cipher = socket.getCipher()?.name ?? '(unknown)';
-        const verifyError = socket.authorizationError ? String(socket.authorizationError) : undefined;
+        const verifyError = socket.authorizationError
+          ? String(socket.authorizationError)
+          : undefined;
         cleanup();
         resolve({ peer, protocol, cipher, verifyError });
       } catch (error) {
@@ -96,12 +108,17 @@ export function readPresentedCertificate(
   });
 }
 
-export async function inspectServerCertificate(url: string, timeoutMs = 8000): Promise<ServerCertificateInfo> {
+export async function inspectServerCertificate(
+  url: string,
+  timeoutMs = 8000
+): Promise<ServerCertificateInfo> {
   const target = targetOfUrl(url);
   // new URL('https://[::1]').hostname is '[::1]'; the socket wants the bare address.
   const host = (target.host ?? '').replace(/^\[|\]$/g, '');
   const port = target.port || '443';
-  const { peer: certificate, verifyError } = await readPresentedCertificate(host, Number(port), { timeoutMs });
+  const { peer: certificate, verifyError } = await readPresentedCertificate(host, Number(port), {
+    timeoutMs
+  });
   const sha256 = normalizeSha256(certificate.fingerprint256);
   if (!sha256) throw new Error('The server did not present a certificate.');
 
@@ -140,4 +157,3 @@ export function certificateTargetUrl(
 export function formatFingerprint(sha256: string): string {
   return sha256.toUpperCase().replace(/(..)(?=.)/g, '$1:');
 }
-

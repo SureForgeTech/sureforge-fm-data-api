@@ -74,7 +74,10 @@ export function isPlainJsonFileName(value: unknown): value is string {
   }
 
   const stem = value.slice(0, -'.json'.length);
-  return !/^\.*$/.test(stem) && value.split(/[\\/]/).every((segment) => segment !== '.' && segment !== '..');
+  return (
+    !/^\.*$/.test(stem) &&
+    value.split(/[\\/]/).every((segment) => segment !== '.' && segment !== '..')
+  );
 }
 
 /** A suggested export basename only; the original database name is kept in requests and data. */

@@ -43,7 +43,10 @@ export async function exportResultsJsonFile(context: QueryBuilderContext): Promi
     return;
   }
 
-  await vscode.workspace.fs.writeFile(uri, Buffer.from(JSON.stringify(context.lastResult, null, 2), 'utf8'));
+  await vscode.workspace.fs.writeFile(
+    uri,
+    Buffer.from(JSON.stringify(context.lastResult, null, 2), 'utf8')
+  );
 
   await showExportSaved(uri);
 }
@@ -55,7 +58,10 @@ export async function exportResultsCsvFile(context: QueryBuilderContext): Promis
   }
 
   const rows = context.toCsvRows(context.lastResult);
-  const excelChoice = await vscode.window.showQuickPick(['Standard CSV', 'Excel-compatible CSV (UTF-8 BOM)'], { title: 'CSV format' });
+  const excelChoice = await vscode.window.showQuickPick(
+    ['Standard CSV', 'Excel-compatible CSV (UTF-8 BOM)'],
+    { title: 'CSV format' }
+  );
   if (!excelChoice) return;
   const csv = recordsToCsv(rows, {
     excelCompatible: excelChoice.startsWith('Excel'),
@@ -75,14 +81,21 @@ export async function exportResultsCsvFile(context: QueryBuilderContext): Promis
   }
 
   const file = await atomicExport(uri.fsPath);
-  try { await file.write(csv); await file.close(); }
-  catch (error) { await file.abort(); throw error; }
+  try {
+    await file.write(csv);
+    await file.close();
+  } catch (error) {
+    await file.abort();
+    throw error;
+  }
   await showExportSaved(uri);
 }
 
 async function showExportSaved(uri: vscode.Uri): Promise<void> {
   const action = await vscode.window.showInformationMessage(
-    `Saved results to ${notificationText(basename(uri.fsPath))}.`, 'Open', 'Reveal in Finder/Explorer'
+    `Saved results to ${notificationText(basename(uri.fsPath))}.`,
+    'Open',
+    'Reveal in Finder/Explorer'
   );
   if (action === 'Open') {
     await vscode.commands.executeCommand('vscode.open', uri);
@@ -103,7 +116,10 @@ export function toCsvRows(result: QueryExecutionResult): Array<Map<string, unkno
   return records.map((record) => exportRow(record, meta, noteColumn));
 }
 
-export async function copyRequest(context: QueryBuilderContext, payload: CopySnippetPayload): Promise<void> {
+export async function copyRequest(
+  context: QueryBuilderContext,
+  payload: CopySnippetPayload
+): Promise<void> {
   const profile = await context.profileStore.getProfile(payload.profileId);
   if (!profile) {
     await context.postError('Cannot copy the request because the profile was not found.');

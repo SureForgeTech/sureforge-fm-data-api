@@ -10,20 +10,37 @@ export function exportColumns(names: string[]): [string, string] {
   return [`${prefix}recordId`, `${prefix}modId`];
 }
 export function portalNotes(record: FileMakerRecord): string {
-  return (record.portalDataInfo ?? []).flatMap((info: PortalDataInfo) => {
-    const name = info.portalObjectName ?? info.table;
-    return typeof name === 'string' && name.length > 0
-      && Number.isSafeInteger(info.returnedCount) && info.returnedCount >= 0
-      && Number.isSafeInteger(info.foundCount) && info.foundCount >= 0
-      && info.returnedCount < info.foundCount
-      ? [`${commentText(name.slice(0, 256)).replace(/;/g, '\\u003b')}${name.length > 256 ? '…' : ''}: showing ${info.returnedCount} of ${info.foundCount}`] : [];
-  }).join('; ');
+  return (record.portalDataInfo ?? [])
+    .flatMap((info: PortalDataInfo) => {
+      const name = info.portalObjectName ?? info.table;
+      return typeof name === 'string' &&
+        name.length > 0 &&
+        Number.isSafeInteger(info.returnedCount) &&
+        info.returnedCount >= 0 &&
+        Number.isSafeInteger(info.foundCount) &&
+        info.foundCount >= 0 &&
+        info.returnedCount < info.foundCount
+        ? [
+            `${commentText(name.slice(0, 256)).replace(/;/g, '\\u003b')}${name.length > 256 ? '…' : ''}: showing ${info.returnedCount} of ${info.foundCount}`
+          ]
+        : [];
+    })
+    .join('; ');
 }
-export function exportRow(record: FileMakerRecord, meta: [string, string], noteColumn?: string): Map<string, unknown> {
-  const row = new Map<string, unknown>([[meta[0], record.recordId], [meta[1], record.modId]]);
+export function exportRow(
+  record: FileMakerRecord,
+  meta: [string, string],
+  noteColumn?: string
+): Map<string, unknown> {
+  const row = new Map<string, unknown>([
+    [meta[0], record.recordId],
+    [meta[1], record.modId]
+  ]);
   for (const [name, value] of Object.entries(record.fieldData)) {
     if (name === noteColumn || meta.some((key) => key.toLowerCase() === name.toLowerCase())) {
-      throw new Error(`Export column collision for field "${name}". Export again with layout metadata available.`);
+      throw new Error(
+        `Export column collision for field "${name}". Export again with layout metadata available.`
+      );
     }
     row.set(name, value);
   }

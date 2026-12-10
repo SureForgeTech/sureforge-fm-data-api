@@ -76,12 +76,13 @@ describe('the generated client and container uploads', () => {
     const exports: Record<string, new (config: unknown) => GeneratedClient> = {};
     // The vm sandbox has only ECMAScript built-ins; Node 18 and browsers provide these.
     runInNewContext(compiled.outputText, { exports, FormData, Blob, TextEncoder, btoa });
-    makeClient = (fetch) => new exports.FileMakerDataApiClient!({
-      serverUrl: 'https://fm.example',
-      database: 'DB',
-      token: 'token',
-      fetch
-    });
+    makeClient = (fetch) =>
+      new exports.FileMakerDataApiClient!({
+        serverUrl: 'https://fm.example',
+        database: 'DB',
+        token: 'token',
+        fetch
+      });
   });
   afterAll(async () => {
     await rm(root, { recursive: true, force: true });
@@ -154,11 +155,13 @@ describe('the generated client and container uploads', () => {
   });
 
   it('reports a refused overwrite as the error it is', async () => {
-    const client = makeClient(capturingFetch(
-      { response: {}, messages: [{ code: '306', message: 'Record has changed' }] },
-      [],
-      400
-    ));
+    const client = makeClient(
+      capturingFetch(
+        { response: {}, messages: [{ code: '306', message: 'Record has changed' }] },
+        [],
+        400
+      )
+    );
 
     await expect(
       client.uploadContacts('1', 'Photo', new Blob(['x']), 'a.txt', { modId: '7' })
@@ -166,11 +169,13 @@ describe('the generated client and container uploads', () => {
   });
 
   it('reports a repetition the field does not have', async () => {
-    const client = makeClient(capturingFetch(
-      { response: {}, messages: [{ code: '960', message: 'Parameter is invalid' }] },
-      [],
-      400
-    ));
+    const client = makeClient(
+      capturingFetch(
+        { response: {}, messages: [{ code: '960', message: 'Parameter is invalid' }] },
+        [],
+        400
+      )
+    );
 
     await expect(
       client.uploadContacts('1', 'Photo', new Blob(['x']), 'a.txt', { repetition: 9 })
@@ -228,6 +233,8 @@ void run;
       skipLibCheck: true
     });
     const diagnostics = ts.getPreEmitDiagnostics(program);
-    expect(diagnostics.map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'))).toEqual([]);
+    expect(diagnostics.map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'))).toEqual(
+      []
+    );
   }, 30_000);
 });

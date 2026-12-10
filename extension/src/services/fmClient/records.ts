@@ -1,4 +1,11 @@
-import type { ConnectionProfile, PortalPaging, FileMakerRecord, FindRecordsRequest, FindRecordsResult, LoadedRecord } from '../../types/fm';
+import type {
+  ConnectionProfile,
+  PortalPaging,
+  FileMakerRecord,
+  FindRecordsRequest,
+  FindRecordsResult,
+  LoadedRecord
+} from '../../types/fm';
 import type { DataApiEnvelope, DataApiListRecordsResponse } from '../../types/dataApi';
 import { isProxyProfile } from '../../types/fm';
 import { FMClientError } from '../errors';
@@ -28,9 +35,14 @@ export async function getRecord(
       assertUsableUrlName(layout, 'layout');
       assertUsableRecordId(recordId);
       if (isProxyProfile(profile)) {
-        if (control?.portal) throw new FMClientError('Loading more portal rows is unavailable through this proxy. Use a direct connection.');
+        if (control?.portal)
+          throw new FMClientError(
+            'Loading more portal rows is unavailable through this proxy. Use a direct connection.'
+          );
         if (options?.dateFormats !== undefined && options.dateFormats !== 0) {
-          throw new FMClientError('This proxy connection cannot use the requested date order. Use a direct Data API connection.');
+          throw new FMClientError(
+            'This proxy connection cannot use the requested date order. Use a direct Data API connection.'
+          );
         }
         return client.proxyClient.getRecord(profile, layout, recordId, control?.signal);
       }
@@ -81,45 +93,75 @@ export async function listRecords(
   client: ClientContext,
   profile: ConnectionProfile,
   layout: string,
-  options: { limit?: number; offset?: number; sort?: FindRecordsRequest['sort']; dateFormats?: 0 | 1 | 2 } = {},
+  options: {
+    limit?: number;
+    offset?: number;
+    sort?: FindRecordsRequest['sort'];
+    dateFormats?: 0 | 1 | 2;
+  } = {},
   control?: ClientRequestControl
 ): Promise<FindRecordsResult> {
-  return client.withHistory({ profileId: profile.id, operation: 'listRecords', layout, endpoint: `GET /layouts/${layout}/records` }, async (trace) => {
-    assertUsableUrlName(layout, 'layout');
-    if (isProxyProfile(profile)) {
-      throw new FMClientError('Get records is not supported by this proxy. Use a search with at least one field value.');
+  return client.withHistory(
+    {
+      profileId: profile.id,
+      operation: 'listRecords',
+      layout,
+      endpoint: `GET /layouts/${layout}/records`
+    },
+    async (trace) => {
+      assertUsableUrlName(layout, 'layout');
+      if (isProxyProfile(profile)) {
+        throw new FMClientError(
+          'Get records is not supported by this proxy. Use a search with at least one field value.'
+        );
+      }
+      const params: Record<string, string | number> = {};
+      if (options.limit !== undefined) params._limit = options.limit;
+      if (options.offset !== undefined) params._offset = options.offset;
+      if (options.sort?.length) params._sort = JSON.stringify(options.sort);
+      // Preserve the developer's setting unless the caller needs a known date order.
+      const dateFormats = options.dateFormats ?? client.dateFormats();
+      if (options.dateFormats !== undefined || dateFormats) params.dateformats = dateFormats;
+      try {
+        const envelope = await client.requestWithAuth<DataApiListRecordsResponse>(
+          profile,
+          {
+            method: 'GET',
+            path: `/layouts/${encodeURIComponent(layout)}/records`,
+            params,
+            transfer: true,
+            signal: control?.signal,
+            timeoutMs: control?.timeoutMs,
+            maxResponseBytes: control?.maxResponseBytes
+          },
+          true,
+          trace
+        );
+        const data = envelope.response.data ?? [];
+        assertRecordList(data, 'FileMaker');
+        return { data, dataInfo: envelope.response.dataInfo, ...scriptErrorsOf(envelope.response) };
+      } catch (error) {
+        if (isNoRecordsFound(error))
+          return { data: [], dataInfo: { foundCount: 0, returnedCount: 0 } };
+        // A real server answers a page that starts after the last record with code 101 ("Record is
+        // missing"), not 401 (seen on a real FileMaker Server, 2026-12-05). Paging past the end is
+        // an empty page, not an error. An offset of 1 keeps the error: that is an empty layout or a
+        // real fault.
+        if (isOffsetPastLastRecord(error, options.offset))
+          return { data: [], dataInfo: { returnedCount: 0 } };
+        throw error;
+      }
     }
-    const params: Record<string, string | number> = {};
-    if (options.limit !== undefined) params._limit = options.limit;
-    if (options.offset !== undefined) params._offset = options.offset;
-    if (options.sort?.length) params._sort = JSON.stringify(options.sort);
-    // Preserve the developer's setting unless the caller needs a known date order.
-    const dateFormats = options.dateFormats ?? client.dateFormats();
-    if (options.dateFormats !== undefined || dateFormats) params.dateformats = dateFormats;
-    try {
-      const envelope = await client.requestWithAuth<DataApiListRecordsResponse>(profile, {
-        method: 'GET', path: `/layouts/${encodeURIComponent(layout)}/records`, params,
-        transfer: true,
-        signal: control?.signal,
-        timeoutMs: control?.timeoutMs, maxResponseBytes: control?.maxResponseBytes
-      }, true, trace);
-      const data = envelope.response.data ?? [];
-      assertRecordList(data, 'FileMaker');
-      return { data, dataInfo: envelope.response.dataInfo, ...scriptErrorsOf(envelope.response) };
-    } catch (error) {
-      if (isNoRecordsFound(error)) return { data: [], dataInfo: { foundCount: 0, returnedCount: 0 } };
-      // A real server answers a page that starts after the last record with code 101 ("Record is
-      // missing"), not 401 (seen on a real FileMaker Server, 2026-12-05). Paging past the end is
-      // an empty page, not an error. An offset of 1 keeps the error: that is an empty layout or a
-      // real fault.
-      if (isOffsetPastLastRecord(error, options.offset)) return { data: [], dataInfo: { returnedCount: 0 } };
-      throw error;
-    }
-  });
+  );
 }
 
 function isOffsetPastLastRecord(error: unknown, offset: number | undefined): boolean {
-  return error instanceof FMClientError && error.code === '101' && typeof offset === 'number' && offset > 1;
+  return (
+    error instanceof FMClientError &&
+    error.code === '101' &&
+    typeof offset === 'number' &&
+    offset > 1
+  );
 }
 
 export async function findRecords(
@@ -173,7 +215,14 @@ export async function findRecords(
       const dateFormats = client.dateFormats();
       if (dateFormats) payload.dateformats = dateFormats;
 
-      for (const key of ['script', 'script.param', 'script.prerequest', 'script.prerequest.param', 'script.presort', 'script.presort.param'] as const) {
+      for (const key of [
+        'script',
+        'script.param',
+        'script.prerequest',
+        'script.prerequest.param',
+        'script.presort',
+        'script.presort.param'
+      ] as const) {
         if (body[key] !== undefined) payload[key] = body[key];
       }
 
@@ -206,8 +255,13 @@ export async function findRecords(
       const data = envelope.response.data ?? [];
       assertRecordList(data, 'FileMaker');
       return {
-        data: data.map((record) => withPortalInfo(record, data.length === 1 ? envelope.response.dataInfo : undefined,
-          data.length === 1 ? envelope.response.portalDataInfo : undefined)),
+        data: data.map((record) =>
+          withPortalInfo(
+            record,
+            data.length === 1 ? envelope.response.dataInfo : undefined,
+            data.length === 1 ? envelope.response.portalDataInfo : undefined
+          )
+        ),
         dataInfo: envelope.response.dataInfo,
         ...scriptErrorsOf(envelope.response)
       };
@@ -226,17 +280,35 @@ export function isNoRecordsFound(error: unknown): boolean {
 
 /** Preserve the match count when an offset is beyond the last record. */
 function emptyFindResult(error: unknown): FindRecordsResult {
-  const details = error instanceof FMClientError ? error.details as { response?: { dataInfo?: FindRecordsResult['dataInfo'] }; dataInfo?: FindRecordsResult['dataInfo'] } | undefined : undefined;
+  const details =
+    error instanceof FMClientError
+      ? (error.details as
+          | {
+              response?: { dataInfo?: FindRecordsResult['dataInfo'] };
+              dataInfo?: FindRecordsResult['dataInfo'];
+            }
+          | undefined)
+      : undefined;
   const dataInfo = details?.response?.dataInfo ?? details?.dataInfo;
-  return { data: [], dataInfo: { ...dataInfo, foundCount: dataInfo?.foundCount ?? 0, returnedCount: 0 } };
+  return {
+    data: [],
+    dataInfo: { ...dataInfo, foundCount: dataInfo?.foundCount ?? 0, returnedCount: 0 }
+  };
 }
 
-function withPortalInfo(record: FileMakerRecord, dataInfo?: Record<string, unknown>, responsePortalInfo?: unknown): FileMakerRecord {
+function withPortalInfo(
+  record: FileMakerRecord,
+  dataInfo?: Record<string, unknown>,
+  responsePortalInfo?: unknown
+): FileMakerRecord {
   const info = record.portalDataInfo ?? dataInfo?.portalDataInfo ?? responsePortalInfo;
   return Array.isArray(info) ? { ...record, portalDataInfo: info } : record;
 }
 
-function portalPagingParams(portals: PortalPaging | undefined, prefix: string): Record<string, number> {
+function portalPagingParams(
+  portals: PortalPaging | undefined,
+  prefix: string
+): Record<string, number> {
   const params: Record<string, number> = {};
   for (const [name, page] of Object.entries(portals ?? {})) {
     params[`${prefix}limit.${name}`] = page.limit;

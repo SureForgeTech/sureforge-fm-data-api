@@ -27,9 +27,16 @@ describe('normalizeError', () => {
   });
 
   it('bounds server error messages and removes line breaks and control characters', () => {
-    const result = normalizeError({ isAxiosError: true, message: 'failed', response: {
-      status: 500, data: { messages: [{ code: '9999', message: 'first\r\nsecond\u2028third\0' + 'x'.repeat(5000) }] }
-    } });
+    const result = normalizeError({
+      isAxiosError: true,
+      message: 'failed',
+      response: {
+        status: 500,
+        data: {
+          messages: [{ code: '9999', message: 'first\r\nsecond\u2028third\0' + 'x'.repeat(5000) }]
+        }
+      }
+    });
     expect(result.message).toContain('first second third ');
     expect(result.message).not.toMatch(/[\r\n\u2028\0]/);
     expect(result.message.length).toBeLessThanOrEqual(1025);
@@ -280,9 +287,16 @@ it.each([
   ['POST', '/metadata'],
   ['GET', '/globals']
 ])('keeps a timed-out %s %s retryable with the normal timeout message', (method, path) => {
-  const error = normalizeError({ isAxiosError: true, code: 'ECONNABORTED', message: 'timeout', config: { method, url: `https://fm.example${path}`, timeout: 1500 } });
+  const error = normalizeError({
+    isAxiosError: true,
+    code: 'ECONNABORTED',
+    message: 'timeout',
+    config: { method, url: `https://fm.example${path}`, timeout: 1500 }
+  });
   expect(error.kind).toBe('timeout');
-  expect(error.message).toBe('Request timed out after 1.5 s. If the server is slow, raise the setting filemaker.requestTimeoutMs.');
+  expect(error.message).toBe(
+    'Request timed out after 1.5 s. If the server is slow, raise the setting filemaker.requestTimeoutMs.'
+  );
   expect(error.isRetryable).toBe(true);
 });
 
@@ -294,46 +308,105 @@ it.each([
   ['PATCH', '/globals'],
   ['GET', '/layouts/Contacts/script/Slow']
 ])('warns against repeating an uncertain %s %s after a timeout', (method, path) => {
-  const error = normalizeError({ isAxiosError: true, code: 'ECONNABORTED', message: 'timeout', config: { method, url: `https://fm.example${path}`, timeout: 1500 } });
+  const error = normalizeError({
+    isAxiosError: true,
+    code: 'ECONNABORTED',
+    message: 'timeout',
+    config: { method, url: `https://fm.example${path}`, timeout: 1500 }
+  });
   expect(error.message).toContain('after 1.5 s');
-  expect(error.message).toContain('The change may have been applied. Check the record before trying again.');
+  expect(error.message).toContain(
+    'The change may have been applied. Check the record before trying again.'
+  );
   expect(error.isRetryable).toBe(false);
 });
 
-it.each(['createRecord', 'editRecord', 'deleteRecord', 'uploadContainer', 'runScript', 'setGlobalFields'])('uses logical operation %s without transport config', (operation) => {
-  const error = normalizeError({ isAxiosError: true, code: 'ECONNABORTED', message: 'timeout' }, { operation });
+it.each([
+  'createRecord',
+  'editRecord',
+  'deleteRecord',
+  'uploadContainer',
+  'runScript',
+  'setGlobalFields'
+])('uses logical operation %s without transport config', (operation) => {
+  const error = normalizeError(
+    { isAxiosError: true, code: 'ECONNABORTED', message: 'timeout' },
+    { operation }
+  );
   expect(error.isRetryable).toBe(false);
   expect(error.message).toContain('The change may have been applied.');
 });
 
-it.each(['script', 'script.prerequest', 'script.presort'])('treats a find carrying %s as uncertain in both body encodings and query parameters', (key) => {
-  for (const config of [{ data: { [key]: 'Slow' } }, { data: JSON.stringify({ [key]: 'Slow' }) }, { params: { [key]: 'Slow' } }, { url: `https://fm.example/layouts/C/_find?${key}=Slow` }]) {
-    const error = normalizeError({ isAxiosError: true, code: 'ECONNABORTED', message: 'timeout', config: { method: 'POST', url: 'https://fm.example/layouts/C/_find', ...config } }, { operation: 'findRecords' });
-    expect(error.isRetryable).toBe(false);
-    expect(error.message).toContain('The change may have been applied.');
+it.each(['script', 'script.prerequest', 'script.presort'])(
+  'treats a find carrying %s as uncertain in both body encodings and query parameters',
+  (key) => {
+    for (const config of [
+      { data: { [key]: 'Slow' } },
+      { data: JSON.stringify({ [key]: 'Slow' }) },
+      { params: { [key]: 'Slow' } },
+      { url: `https://fm.example/layouts/C/_find?${key}=Slow` }
+    ]) {
+      const error = normalizeError(
+        {
+          isAxiosError: true,
+          code: 'ECONNABORTED',
+          message: 'timeout',
+          config: { method: 'POST', url: 'https://fm.example/layouts/C/_find', ...config }
+        },
+        { operation: 'findRecords' }
+      );
+      expect(error.isRetryable).toBe(false);
+      expect(error.message).toContain('The change may have been applied.');
+    }
   }
-});
+);
 
 it.each([413, 429])('gives a next step for HTTP %s, including Retry-After', (status) => {
-  const error = normalizeError({ isAxiosError: true, message: 'Error', response: { status, data: '<html>Error</html>', headers: { 'retry-after': '600' } } });
+  const error = normalizeError({
+    isAxiosError: true,
+    message: 'Error',
+    response: { status, data: '<html>Error</html>', headers: { 'retry-after': '600' } }
+  });
   expect(error.message).toMatch(status === 413 ? /smaller|fewer/i : /600.*second|second.*600/i);
   if (status === 429) expect(error.message).toMatch(/wait/i);
 });
 
 it('does not retry a timed-out read that runs an attached script', () => {
-  const error = normalizeError({ isAxiosError: true, code: 'ECONNABORTED', message: 'timeout', config: { method: 'GET', url: 'https://fm.example/layouts/C/records', params: { script: 'Slow' }, timeout: 1500 } });
+  const error = normalizeError({
+    isAxiosError: true,
+    code: 'ECONNABORTED',
+    message: 'timeout',
+    config: {
+      method: 'GET',
+      url: 'https://fm.example/layouts/C/records',
+      params: { script: 'Slow' },
+      timeout: 1500
+    }
+  });
   expect(error.isRetryable).toBe(false);
   expect(error.message).toContain('The change may have been applied.');
 });
 
 it.each([500, 502, 504])('gives server advice for HTTP %s without a FileMaker code', (status) => {
-  const error = normalizeError({ isAxiosError: true, message: 'Error', response: { status, data: '<html>Failure</html>' } });
+  const error = normalizeError({
+    isAxiosError: true,
+    message: 'Error',
+    response: { status, data: '<html>Failure</html>' }
+  });
   expect(error.message).toMatch(/try again/i);
   expect(error.message).toContain('Admin Console');
 });
 
 it('honors Retry-After even with a FileMaker-style error envelope', () => {
   const retryAfter = 'Wed, 21 Oct 2026 20:00:00 GMT';
-  const error = normalizeError({ isAxiosError: true, message: 'Error', response: { status: 429, data: { messages: [{ code: '-1', message: 'Rate limit' }] }, headers: { 'Retry-After': retryAfter } } });
+  const error = normalizeError({
+    isAxiosError: true,
+    message: 'Error',
+    response: {
+      status: 429,
+      data: { messages: [{ code: '-1', message: 'Rate limit' }] },
+      headers: { 'Retry-After': retryAfter }
+    }
+  });
   expect(error.message).toContain(`Wait before trying again: Retry-After is ${retryAfter}`);
 });

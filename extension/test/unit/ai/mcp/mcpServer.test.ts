@@ -6,7 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AI_TOOL_DEFINITIONS } from '../../../../src/ai/aiToolDefinitions';
 import { AiToolError } from '../../../../src/ai/aiToolService';
-import { AiMcpServer, SUPPORTED_PROTOCOL_VERSIONS, type McpLimits, type McpToolCore } from '../../../../src/ai/mcp/aiMcpServer';
+import {
+  AiMcpServer,
+  SUPPORTED_PROTOCOL_VERSIONS,
+  type McpLimits,
+  type McpToolCore
+} from '../../../../src/ai/mcp/aiMcpServer';
 import { newToken } from '../../../../src/ai/mcp/auth';
 import { createEndpoint } from '../../../../src/ai/mcp/socketPath';
 import { RawClient } from './mcpClientHelper';
@@ -24,7 +29,13 @@ describe('AiMcpServer', () => {
 
   async function start(limits: Partial<McpLimits> = {}) {
     endpoint = (await createEndpoint({ baseDirectory: base })).path;
-    server = new AiMcpServer({ core, token, endpoint, serverInfo: { name: 'test', version: '1' }, limits });
+    server = new AiMcpServer({
+      core,
+      token,
+      endpoint,
+      serverInfo: { name: 'test', version: '1' },
+      limits
+    });
     await server.start();
   }
 
@@ -37,7 +48,17 @@ describe('AiMcpServer', () => {
 
   async function initialized(extra: Record<string, unknown> = {}): Promise<RawClient> {
     const c = await client();
-    c.send({ jsonrpc: '2.0', id: 0, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'Claimer', version: '9' }, ...extra } });
+    c.send({
+      jsonrpc: '2.0',
+      id: 0,
+      method: 'initialize',
+      params: {
+        protocolVersion: '2025-06-18',
+        capabilities: {},
+        clientInfo: { name: 'Claimer', version: '9' },
+        ...extra
+      }
+    });
     await c.json();
     c.send({ jsonrpc: '2.0', method: 'notifications/initialized' });
     return c;
@@ -95,7 +116,9 @@ describe('AiMcpServer', () => {
     it('accepts a hello followed by a request in one write', async () => {
       await start();
       const c = await client(false);
-      c.write(`${JSON.stringify({ hello: { protocol: 1, token } })}\n${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' })}\n`);
+      c.write(
+        `${JSON.stringify({ hello: { protocol: 1, token } })}\n${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' })}\n`
+      );
       expect(await c.next()).toBe('{"hello":"ok"}');
       await c.json();
     });
@@ -105,12 +128,30 @@ describe('AiMcpServer', () => {
     it('initializes with negotiated version, tools capability with listChanged, server info', async () => {
       await start();
       const c = await client();
-      c.send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05', clientInfo: { name: 'x' } } });
+      c.send({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: { protocolVersion: '2024-11-05', clientInfo: { name: 'x' } }
+      });
       const reply = await c.json();
-      expect(reply).toMatchObject({ jsonrpc: '2.0', id: 1, result: { protocolVersion: '2024-11-05', capabilities: { tools: { listChanged: true } }, serverInfo: { name: 'test' } } });
+      expect(reply).toMatchObject({
+        jsonrpc: '2.0',
+        id: 1,
+        result: {
+          protocolVersion: '2024-11-05',
+          capabilities: { tools: { listChanged: true } },
+          serverInfo: { name: 'test' }
+        }
+      });
       expect(reply.result.instructions).toMatch(/untrusted/);
 
-      c.send({ jsonrpc: '2.0', id: 2, method: 'initialize', params: { protocolVersion: '1999-01-01' } });
+      c.send({
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'initialize',
+        params: { protocolVersion: '1999-01-01' }
+      });
       expect((await c.json()).result.protocolVersion).toBe(SUPPORTED_PROTOCOL_VERSIONS[0]);
     });
 
@@ -132,13 +173,31 @@ describe('AiMcpServer', () => {
       const c = await initialized();
       c.send({ jsonrpc: '2.0', id: 5, method: 'tools/list' });
       const list = (await c.json()).result.tools as any[];
-      expect(list.map((tool) => tool.name).sort()).toEqual(AI_TOOL_DEFINITIONS.map((tool) => tool.name).sort());
+      expect(list.map((tool) => tool.name).sort()).toEqual(
+        AI_TOOL_DEFINITIONS.map((tool) => tool.name).sort()
+      );
       const byName = (name: string) => list.find((tool) => tool.name === name);
-      expect(byName('fm_find_records').annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false, openWorldHint: false });
-      expect(byName('fm_delete_record').annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
-      expect(byName('fm_edit_record').annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
-      expect(byName('fm_create_record').annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
-      expect(byName('fm_run_script').annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
+      expect(byName('fm_find_records').annotations).toMatchObject({
+        readOnlyHint: true,
+        destructiveHint: false,
+        openWorldHint: false
+      });
+      expect(byName('fm_delete_record').annotations).toMatchObject({
+        readOnlyHint: false,
+        destructiveHint: true
+      });
+      expect(byName('fm_edit_record').annotations).toMatchObject({
+        readOnlyHint: false,
+        destructiveHint: true
+      });
+      expect(byName('fm_create_record').annotations).toMatchObject({
+        readOnlyHint: false,
+        destructiveHint: false
+      });
+      expect(byName('fm_run_script').annotations).toMatchObject({
+        readOnlyHint: false,
+        destructiveHint: true
+      });
       expect(byName('fm_find_records').inputSchema.additionalProperties).toBe(false);
 
       tools = [];
@@ -150,18 +209,38 @@ describe('AiMcpServer', () => {
       await start();
       const c = await initialized();
       core.invoke.mockResolvedValueOnce({ layouts: [{ name: 'Contacts' }] });
-      c.send({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'fm_list_layouts', arguments: { extra: 1 } } });
+      c.send({
+        jsonrpc: '2.0',
+        id: 7,
+        method: 'tools/call',
+        params: { name: 'fm_list_layouts', arguments: { extra: 1 } }
+      });
       const reply = await c.json();
-      expect(reply.result).toEqual({ content: [{ type: 'text', text: '{"layouts":[{"name":"Contacts"}]}' }], isError: false });
-      expect(core.invoke).toHaveBeenCalledWith('fm_list_layouts', { extra: 1 }, expect.objectContaining({ client: 'Claimer 9', signal: expect.anything() }));
+      expect(reply.result).toEqual({
+        content: [{ type: 'text', text: '{"layouts":[{"name":"Contacts"}]}' }],
+        isError: false
+      });
+      expect(core.invoke).toHaveBeenCalledWith(
+        'fm_list_layouts',
+        { extra: 1 },
+        expect.objectContaining({ client: 'Claimer 9', signal: expect.anything() })
+      );
     });
 
-    it('turns a core refusal into an isError result with the core\'s message, and anything else into a generic one', async () => {
+    it("turns a core refusal into an isError result with the core's message, and anything else into a generic one", async () => {
       await start();
       const c = await initialized();
       core.invoke.mockRejectedValueOnce(new AiToolError('AI tools are off.'));
-      c.send({ jsonrpc: '2.0', id: 8, method: 'tools/call', params: { name: 'fm_edit_record', arguments: {} } });
-      expect((await c.json()).result).toEqual({ content: [{ type: 'text', text: 'AI tools are off.' }], isError: true });
+      c.send({
+        jsonrpc: '2.0',
+        id: 8,
+        method: 'tools/call',
+        params: { name: 'fm_edit_record', arguments: {} }
+      });
+      expect((await c.json()).result).toEqual({
+        content: [{ type: 'text', text: 'AI tools are off.' }],
+        isError: true
+      });
       core.invoke.mockRejectedValueOnce(new Error('secret-host.example.com exploded'));
       c.send({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'fm_list_layouts' } });
       const generic = await c.json();
@@ -172,7 +251,12 @@ describe('AiMcpServer', () => {
     it('rejects an unknown tool name as a protocol error without calling the core, and defaults missing arguments', async () => {
       await start();
       const c = await initialized();
-      c.send({ jsonrpc: '2.0', id: 10, method: 'tools/call', params: { name: 'fm_drop_database' } });
+      c.send({
+        jsonrpc: '2.0',
+        id: 10,
+        method: 'tools/call',
+        params: { name: 'fm_drop_database' }
+      });
       expect((await c.json()).error.code).toBe(-32602);
       c.send({ jsonrpc: '2.0', id: 11, method: 'tools/call', params: {} });
       expect((await c.json()).error.code).toBe(-32602);
@@ -204,11 +288,13 @@ describe('AiMcpServer', () => {
       await start();
       const c = await initialized();
       let signal: AbortSignal | undefined;
-      core.invoke.mockImplementationOnce(async (_n: string, _i: unknown, ctx: { signal: AbortSignal }) => {
-        signal = ctx.signal;
-        await new Promise((resolve) => ctx.signal.addEventListener('abort', resolve));
-        throw new AiToolError('cancelled');
-      });
+      core.invoke.mockImplementationOnce(
+        async (_n: string, _i: unknown, ctx: { signal: AbortSignal }) => {
+          signal = ctx.signal;
+          await new Promise((resolve) => ctx.signal.addEventListener('abort', resolve));
+          throw new AiToolError('cancelled');
+        }
+      );
       c.send({ jsonrpc: '2.0', id: 20, method: 'tools/call', params: { name: 'fm_list_layouts' } });
       await vi.waitFor(() => expect(signal).toBeDefined());
       c.send({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 20 } });
@@ -221,10 +307,12 @@ describe('AiMcpServer', () => {
       await start();
       const c = await initialized();
       let signal: AbortSignal | undefined;
-      core.invoke.mockImplementationOnce(async (_n: string, _i: unknown, ctx: { signal: AbortSignal }) => {
-        signal = ctx.signal;
-        await new Promise(() => undefined);
-      });
+      core.invoke.mockImplementationOnce(
+        async (_n: string, _i: unknown, ctx: { signal: AbortSignal }) => {
+          signal = ctx.signal;
+          await new Promise(() => undefined);
+        }
+      );
       c.send({ jsonrpc: '2.0', id: 22, method: 'tools/call', params: { name: 'fm_list_layouts' } });
       await vi.waitFor(() => expect(signal).toBeDefined());
       c.close();
@@ -235,7 +323,8 @@ describe('AiMcpServer', () => {
       await start({ maxInFlightPerConnection: 2 });
       const c = await initialized();
       core.invoke.mockImplementation(() => new Promise(() => undefined));
-      for (let id = 30; id < 33; id += 1) c.send({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'fm_list_layouts' } });
+      for (let id = 30; id < 33; id += 1)
+        c.send({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'fm_list_layouts' } });
       const reply = await c.json();
       expect(reply).toMatchObject({ id: 32, error: { code: -32000 } });
     });
@@ -251,7 +340,10 @@ describe('AiMcpServer', () => {
       expect(await c.next(50)).toBe('<timeout>');
       tools = [];
       server.notifyIfToolsChanged();
-      expect(await c.json()).toEqual({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' });
+      expect(await c.json()).toEqual({
+        jsonrpc: '2.0',
+        method: 'notifications/tools/list_changed'
+      });
       // Deliberate short silence check: an uninitialized peer must receive nothing.
       expect(await other.next(50)).toBe('<timeout>');
       server.notifyIfToolsChanged();
@@ -285,7 +377,9 @@ describe('AiMcpServer', () => {
       for (let id = 40; id < 46; id += 1) c.send({ jsonrpc: '2.0', id, method: 'ping' });
       const replies = [];
       for (let i = 0; i < 6; i += 1) replies.push(await c.json());
-      expect(replies.filter((reply) => reply.error?.message === 'Rate limit exceeded.').length).toBeGreaterThanOrEqual(2);
+      expect(
+        replies.filter((reply) => reply.error?.message === 'Rate limit exceeded.').length
+      ).toBeGreaterThanOrEqual(2);
       expect(c.closed).toBe(false);
       const second = await initialized();
       second.send({ jsonrpc: '2.0', id: 1, method: 'ping' });

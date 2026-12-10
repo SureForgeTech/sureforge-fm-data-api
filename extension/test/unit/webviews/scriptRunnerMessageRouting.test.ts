@@ -46,7 +46,10 @@ function open() {
   const fmClient = {
     listLayouts: vi.fn(async () => ['Contacts']),
     listScripts: vi.fn(async () => ['Send Welcome']),
-    runScript: vi.fn(async () => ({ response: { scriptResult: 'done' }, messages: [{ code: '0', message: 'OK' }] }))
+    runScript: vi.fn(async () => ({
+      response: { scriptResult: 'done' },
+      messages: [{ code: '0', message: 'OK' }]
+    }))
   };
   const profileStore = {
     listProfiles: vi.fn(async () => [profile]),
@@ -64,13 +67,15 @@ function open() {
   );
 
   const send = async (message: unknown): Promise<void> => {
-    const runner = (ScriptRunnerPanel as unknown as { currentPanel: { requestInFlight: boolean } }).currentPanel;
+    const runner = (ScriptRunnerPanel as unknown as { currentPanel: { requestInFlight: boolean } })
+      .currentPanel;
     handler?.(message);
     await new Promise((resolve) => setTimeout(resolve, 0));
     await vi.waitFor(() => expect(runner.requestInFlight).toBe(false));
   };
 
-  const copied = (): string => String(vi.mocked(vscode.env.clipboard.writeText).mock.calls.at(-1)?.[0]);
+  const copied = (): string =>
+    String(vi.mocked(vscode.env.clipboard.writeText).mock.calls.at(-1)?.[0]);
 
   return { send, posted, fmClient, profileStore, logger, copied, close: () => onDispose?.() };
 }
@@ -108,12 +113,20 @@ describe('Script Runner: message routing', () => {
   });
 
   it('logs only the script name, exact layout and error code on failure', async () => {
-    panel.fmClient.runScript.mockRejectedValue(new FMClientError('private server detail', {
-      code: '102', details: { response: 'private response' }
-    }));
-    await panel.send({ type: 'runScript', payload: { ...script, scriptParam: 'private parameter' } });
+    panel.fmClient.runScript.mockRejectedValue(
+      new FMClientError('private server detail', {
+        code: '102',
+        details: { response: 'private response' }
+      })
+    );
+    await panel.send({
+      type: 'runScript',
+      payload: { ...script, scriptParam: 'private parameter' }
+    });
     expect(panel.logger.warn).toHaveBeenCalledWith('Script runner failed.', {
-      scriptName: script.scriptName, layout: script.layout, code: '102'
+      scriptName: script.scriptName,
+      layout: script.layout,
+      code: '102'
     });
     expect(JSON.stringify(panel.logger.warn.mock.calls)).not.toContain('private');
   });
@@ -125,7 +138,14 @@ describe('Script Runner: message routing', () => {
         expect.objectContaining({
           type: 'init',
           payload: expect.objectContaining({
-            profiles: [expect.objectContaining({ id: 'p1', name: 'Production', database: 'Sales DB', authMode: 'direct' })],
+            profiles: [
+              expect.objectContaining({
+                id: 'p1',
+                name: 'Production',
+                database: 'Sales DB',
+                authMode: 'direct'
+              })
+            ],
             activeProfileId: 'p1',
             scriptRunnerEnabled: true,
             includeAuthByDefault: false,
@@ -137,10 +157,12 @@ describe('Script Runner: message routing', () => {
     });
 
     it('does not claim a script is running when the run never reached the server', async () => {
-      panel.fmClient.runScript.mockRejectedValue(new FMClientError(
-        'Request timed out waiting for the connection to sign in after 0.1 s. The sign-in may still be running; try again.',
-        { kind: 'timeout', code: 'SESSION_WAIT_TIMEOUT' }
-      ));
+      panel.fmClient.runScript.mockRejectedValue(
+        new FMClientError(
+          'Request timed out waiting for the connection to sign in after 0.1 s. The sign-in may still be running; try again.',
+          { kind: 'timeout', code: 'SESSION_WAIT_TIMEOUT' }
+        )
+      );
       await panel.send({ type: 'runScript', payload: script });
       const message = String(panel.posted.find((entry) => entry.type === 'error')?.message);
       expect(message).not.toContain('script may still be running');
@@ -148,9 +170,11 @@ describe('Script Runner: message routing', () => {
     });
 
     it('does not claim a script is running when the layout list times out', async () => {
-      panel.fmClient.listLayouts.mockRejectedValue(new FMClientError('Request timed out after 15.0 s.', {
-        kind: 'timeout'
-      }));
+      panel.fmClient.listLayouts.mockRejectedValue(
+        new FMClientError('Request timed out after 15.0 s.', {
+          kind: 'timeout'
+        })
+      );
       await panel.send({ type: 'loadLayouts', profileId: 'p1' });
       const message = panel.posted.find((entry) => entry.type === 'error')?.message;
       expect(String(message)).not.toContain('script may still be running');
@@ -160,7 +184,10 @@ describe('Script Runner: message routing', () => {
     it('answers "loadLayouts" with the layouts of that profile', async () => {
       await panel.send({ type: 'loadLayouts', profileId: 'p1' });
       expect(panel.fmClient.listLayouts).toHaveBeenCalledWith(profile);
-      expect(panel.posted).toContainEqual({ type: 'layoutsLoaded', payload: { profileId: 'p1', layouts: ['Contacts'] } });
+      expect(panel.posted).toContainEqual({
+        type: 'layoutsLoaded',
+        payload: { profileId: 'p1', layouts: ['Contacts'] }
+      });
     });
 
     it('answers "loadScripts" with the scripts of that profile', async () => {
@@ -175,9 +202,16 @@ describe('Script Runner: message routing', () => {
 
     it('answers "runScript" with the result of the script', async () => {
       await panel.send({ type: 'runScript', payload: script });
-      expect(panel.fmClient.runScript).toHaveBeenCalledWith(profile, expect.objectContaining({ layout: 'Contacts', scriptName: 'Send Welcome' }), { signal: expect.any(AbortSignal) });
+      expect(panel.fmClient.runScript).toHaveBeenCalledWith(
+        profile,
+        expect.objectContaining({ layout: 'Contacts', scriptName: 'Send Welcome' }),
+        { signal: expect.any(AbortSignal) }
+      );
       expect(panel.posted).toContainEqual(
-        expect.objectContaining({ type: 'scriptResult', payload: expect.objectContaining({ profileId: 'p1' }) })
+        expect.objectContaining({
+          type: 'scriptResult',
+          payload: expect.objectContaining({ profileId: 'p1' })
+        })
       );
     });
 
@@ -199,7 +233,12 @@ describe('Script Runner: message routing', () => {
 
     it('does not dispatch a run when the panel closes during profile lookup', async () => {
       let finishLookup!: (value: typeof profile) => void;
-      panel.profileStore.getProfile.mockImplementationOnce(() => new Promise((resolve) => { finishLookup = resolve; }));
+      panel.profileStore.getProfile.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishLookup = resolve;
+          })
+      );
       const pending = panel.send({ type: 'runScript', payload: script });
       await vi.waitFor(() => expect(finishLookup).toBeTypeOf('function'));
       panel.close();
@@ -209,29 +248,49 @@ describe('Script Runner: message routing', () => {
       expect(panel.posted).toEqual([]);
     });
 
-    it.each(['success', 'failure', 'unsupported'] as const)('aborts a dispatched run and posts nothing after disposal (%s)', async (outcome) => {
-      let finishRun!: () => void;
-      panel.fmClient.runScript.mockImplementationOnce(() => new Promise((resolve, reject) => {
-        finishRun = () => {
-          if (outcome === 'success') resolve({ response: { scriptResult: 'done' }, messages: [] });
-          else reject(new FMClientError('Run failed.', { code: outcome === 'unsupported' ? 'SCRIPT_UNSUPPORTED' : undefined }));
-        };
-      }));
-      const pending = panel.send({ type: 'runScript', payload: script });
-      await vi.waitFor(() => expect(panel.fmClient.runScript).toHaveBeenCalledOnce());
-      const signal = (panel.fmClient.runScript.mock.calls[0] as unknown as [unknown, unknown, { signal: AbortSignal }])[2].signal;
-      expect(signal.aborted).toBe(false);
-      panel.close();
-      expect(signal.aborted).toBe(true);
-      finishRun();
-      await pending;
-      expect(panel.posted).toEqual([]);
-    });
+    it.each(['success', 'failure', 'unsupported'] as const)(
+      'aborts a dispatched run and posts nothing after disposal (%s)',
+      async (outcome) => {
+        let finishRun!: () => void;
+        panel.fmClient.runScript.mockImplementationOnce(
+          () =>
+            new Promise((resolve, reject) => {
+              finishRun = () => {
+                if (outcome === 'success')
+                  resolve({ response: { scriptResult: 'done' }, messages: [] });
+                else
+                  reject(
+                    new FMClientError('Run failed.', {
+                      code: outcome === 'unsupported' ? 'SCRIPT_UNSUPPORTED' : undefined
+                    })
+                  );
+              };
+            })
+        );
+        const pending = panel.send({ type: 'runScript', payload: script });
+        await vi.waitFor(() => expect(panel.fmClient.runScript).toHaveBeenCalledOnce());
+        const signal = (
+          panel.fmClient.runScript.mock.calls[0] as unknown as [
+            unknown,
+            unknown,
+            { signal: AbortSignal }
+          ]
+        )[2].signal;
+        expect(signal.aborted).toBe(false);
+        panel.close();
+        expect(signal.aborted).toBe(true);
+        finishRun();
+        await pending;
+        expect(panel.posted).toEqual([]);
+      }
+    );
 
     it('names the Timeout field when a run gives up waiting', async () => {
-      panel.fmClient.runScript.mockRejectedValue(new FMClientError('Request timed out after 0.1 s.', {
-        kind: 'timeout'
-      }));
+      panel.fmClient.runScript.mockRejectedValue(
+        new FMClientError('Request timed out after 0.1 s.', {
+          kind: 'timeout'
+        })
+      );
       await panel.send({ type: 'runScript', payload: script });
       expect(panel.posted).toContainEqual(
         expect.objectContaining({
@@ -251,7 +310,10 @@ describe('Script Runner: message routing', () => {
       await panel.send({ type: 'runScript', payload: { ...script, timeoutSeconds: 5000 } });
       expect(panel.fmClient.runScript).not.toHaveBeenCalled();
       expect(panel.posted).toContainEqual(
-        expect.objectContaining({ type: 'error', message: expect.stringContaining('timeout must be a whole number') })
+        expect.objectContaining({
+          type: 'error',
+          message: expect.stringContaining('timeout must be a whole number')
+        })
       );
     });
 
@@ -272,7 +334,11 @@ describe('Script Runner: message routing', () => {
     it('answers "copyRequest" with the format the message asks for, and runs no script', async () => {
       await panel.send({ type: 'copyRequest', payload: { ...script, format: 'http' } });
       expect(vi.mocked(vscode.env.clipboard.writeText)).toHaveBeenCalledWith(
-        generateSnippet(profile, { kind: 'runScript', layout: 'Contacts', scriptName: 'Send Welcome' }, 'http')
+        generateSnippet(
+          profile,
+          { kind: 'runScript', layout: 'Contacts', scriptName: 'Send Welcome' },
+          'http'
+        )
       );
       expect(panel.fmClient.runScript).not.toHaveBeenCalled();
     });
@@ -326,13 +392,17 @@ describe('Script Runner: message routing', () => {
   describe('a failure is posted to the webview as an error', () => {
     it('reports a profile that no longer exists', async () => {
       await panel.send({ type: 'loadLayouts', profileId: 'gone' });
-      expect(panel.posted).toContainEqual({ type: 'error', message: 'Connection profile not found.' });
+      expect(panel.posted).toContainEqual({
+        type: 'error',
+        message: 'Connection profile not found.'
+      });
       expect(panel.fmClient.listLayouts).not.toHaveBeenCalled();
     });
 
     it('reads no scripts when the runner is switched off, and offers none', async () => {
       vi.mocked(vscode.workspace.getConfiguration).mockReturnValue({
-        get: (key: string, fallback?: unknown) => (key === 'features.scriptRunner.enabled' ? false : fallback)
+        get: (key: string, fallback?: unknown) =>
+          key === 'features.scriptRunner.enabled' ? false : fallback
       } as never);
 
       await panel.send({ type: 'loadScripts', profileId: 'p1' });
@@ -351,7 +421,8 @@ describe('Script Runner: message routing', () => {
       await panel.send({ type: 'runScript', payload: script });
       expect(panel.posted).toContainEqual({
         type: 'unsupported',
-        message: "Offline mode is on, so changes can't be sent. Turn it off from the Offline item in Connections."
+        message:
+          "Offline mode is on, so changes can't be sent. Turn it off from the Offline item in Connections."
       });
     });
 
@@ -394,16 +465,25 @@ describe('Script Runner: message routing', () => {
         throw new Error('The script could not be run.');
       });
       await panel.send({ type: 'runScript', payload: script });
-      expect(panel.posted).toContainEqual({ type: 'error', message: 'The script could not be run.' });
+      expect(panel.posted).toContainEqual({
+        type: 'error',
+        message: 'The script could not be run.'
+      });
       expect(panel.logger.warn).toHaveBeenCalledWith('Script runner failed.', expect.anything());
     });
 
     it('reports a request that cannot be built, and copies nothing', async () => {
       // The format is required for "copyRequest"; without it the message is ignored before the handler runs.
-      await panel.send({ type: 'copyRequest', payload: { ...script, scriptName: '.', format: 'http' } });
+      await panel.send({
+        type: 'copyRequest',
+        payload: { ...script, scriptName: '.', format: 'http' }
+      });
       expect(vi.mocked(vscode.env.clipboard.writeText)).not.toHaveBeenCalled();
       expect(panel.posted).toContainEqual(
-        expect.objectContaining({ type: 'error', message: expect.stringContaining('cannot be used in a request') })
+        expect.objectContaining({
+          type: 'error',
+          message: expect.stringContaining('cannot be used in a request')
+        })
       );
     });
   });

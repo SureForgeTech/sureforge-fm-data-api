@@ -47,13 +47,27 @@ describe('SettingsService fallbacks and clamps', () => {
       ['schema.snapshots.maxPerLayout', (s: SettingsService) => s.getSnapshotsMaxPerLayout(), 20],
       ['batch.maxRecords', (s: SettingsService) => s.getBatchMaxRecords(), 10_000],
       ['batch.concurrency', (s: SettingsService) => s.getBatchConcurrency(), 4]
-    ])('%s falls back to its default for a value that is not a finite number', (_key, read, fallback) => {
-      // NaN and Infinity cannot be written in JSON; the rest are what a hand-edited file can hold.
-      const bad = [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, 'abc', null, true, {}, []];
-      for (const value of bad) {
-        expect(read(createSettings({ [_key]: value })), `${_key}=${String(value)}`).toBe(fallback);
+    ])(
+      '%s falls back to its default for a value that is not a finite number',
+      (_key, read, fallback) => {
+        // NaN and Infinity cannot be written in JSON; the rest are what a hand-edited file can hold.
+        const bad = [
+          Number.NaN,
+          Number.POSITIVE_INFINITY,
+          Number.NEGATIVE_INFINITY,
+          'abc',
+          null,
+          true,
+          {},
+          []
+        ];
+        for (const value of bad) {
+          expect(read(createSettings({ [_key]: value })), `${_key}=${String(value)}`).toBe(
+            fallback
+          );
+        }
       }
-    });
+    );
   });
 
   describe('numeric getters clamp to their documented range', () => {
@@ -65,25 +79,41 @@ describe('SettingsService fallbacks and clamps', () => {
 
     it('clamps the schema cache TTL to 10 s … 24 h', () => {
       expect(createSettings({ 'schema.cacheTtlSeconds': 1 }).getSchemaCacheTtlSeconds()).toBe(10);
-      expect(createSettings({ 'schema.cacheTtlSeconds': 1_000_000 }).getSchemaCacheTtlSeconds()).toBe(86_400);
+      expect(
+        createSettings({ 'schema.cacheTtlSeconds': 1_000_000 }).getSchemaCacheTtlSeconds()
+      ).toBe(86_400);
     });
 
     it('clamps snapshots per layout to 1 … 100', () => {
-      expect(createSettings({ 'schema.snapshots.maxPerLayout': 0 }).getSnapshotsMaxPerLayout()).toBe(1);
-      expect(createSettings({ 'schema.snapshots.maxPerLayout': 5_000 }).getSnapshotsMaxPerLayout()).toBe(100);
+      expect(
+        createSettings({ 'schema.snapshots.maxPerLayout': 0 }).getSnapshotsMaxPerLayout()
+      ).toBe(1);
+      expect(
+        createSettings({ 'schema.snapshots.maxPerLayout': 5_000 }).getSnapshotsMaxPerLayout()
+      ).toBe(100);
     });
 
     it('clamps batch records to 1 … 1 000 000 and concurrency to 1 … 10', () => {
       expect(createSettings({ 'batch.maxRecords': -5 }).getBatchMaxRecords()).toBe(1);
-      expect(createSettings({ 'batch.maxRecords': 9_999_999 }).getBatchMaxRecords()).toBe(1_000_000);
+      expect(createSettings({ 'batch.maxRecords': 9_999_999 }).getBatchMaxRecords()).toBe(
+        1_000_000
+      );
       expect(createSettings({ 'batch.concurrency': 0 }).getBatchConcurrency()).toBe(1);
       expect(createSettings({ 'batch.concurrency': 99 }).getBatchConcurrency()).toBe(10);
     });
 
     it('rounds the offline stale-cache warning hours and refuses a negative', () => {
-      expect(createSettings({ 'offline.staleCacheWarnHours': -1 }).getOfflineStaleCacheWarnHours()).toBe(24);
-      expect(createSettings({ 'offline.staleCacheWarnHours': Number.NaN }).getOfflineStaleCacheWarnHours()).toBe(24);
-      expect(createSettings({ 'offline.staleCacheWarnHours': 2.6 }).getOfflineStaleCacheWarnHours()).toBe(3);
+      expect(
+        createSettings({ 'offline.staleCacheWarnHours': -1 }).getOfflineStaleCacheWarnHours()
+      ).toBe(24);
+      expect(
+        createSettings({
+          'offline.staleCacheWarnHours': Number.NaN
+        }).getOfflineStaleCacheWarnHours()
+      ).toBe(24);
+      expect(
+        createSettings({ 'offline.staleCacheWarnHours': 2.6 }).getOfflineStaleCacheWarnHours()
+      ).toBe(3);
     });
   });
 
@@ -97,32 +127,64 @@ describe('SettingsService fallbacks and clamps', () => {
     });
 
     it('clamps the session max age to 1 … 30 minutes', () => {
-      expect(createSettings({ 'session.maxAgeMinutes': Number.NaN }).getSessionMaxAgeMs()).toBe(14 * 60_000);
+      expect(createSettings({ 'session.maxAgeMinutes': Number.NaN }).getSessionMaxAgeMs()).toBe(
+        14 * 60_000
+      );
       expect(createSettings({ 'session.maxAgeMinutes': 0 }).getSessionMaxAgeMs()).toBe(60_000);
-      expect(createSettings({ 'session.maxAgeMinutes': 999 }).getSessionMaxAgeMs()).toBe(30 * 60_000);
+      expect(createSettings({ 'session.maxAgeMinutes': 999 }).getSessionMaxAgeMs()).toBe(
+        30 * 60_000
+      );
     });
 
     it('clamps the session refresh lead to 0 … 300 s and refuses a negative', () => {
-      expect(createSettings({ 'session.refreshLeadSeconds': -1 }).getSessionRefreshLeadMs()).toBe(30_000);
-      expect(createSettings({ 'session.refreshLeadSeconds': Number.NaN }).getSessionRefreshLeadMs()).toBe(30_000);
+      expect(createSettings({ 'session.refreshLeadSeconds': -1 }).getSessionRefreshLeadMs()).toBe(
+        30_000
+      );
+      expect(
+        createSettings({ 'session.refreshLeadSeconds': Number.NaN }).getSessionRefreshLeadMs()
+      ).toBe(30_000);
       expect(createSettings({ 'session.refreshLeadSeconds': 0 }).getSessionRefreshLeadMs()).toBe(0);
-      expect(createSettings({ 'session.refreshLeadSeconds': 9_999 }).getSessionRefreshLeadMs()).toBe(300_000);
+      expect(
+        createSettings({ 'session.refreshLeadSeconds': 9_999 }).getSessionRefreshLeadMs()
+      ).toBe(300_000);
     });
   });
 
   describe('enumerated getters fall back to the documented default', () => {
     it('reads the saved query scope and defaults to workspace', () => {
-      expect(createSettings({ 'savedQueries.scope': 'global' }).getSavedQueriesScope()).toBe('global');
-      expect(createSettings({ 'savedQueries.scope': 'workspace' }).getSavedQueriesScope()).toBe('workspace');
-      expect(createSettings({ 'savedQueries.scope': 'nonsense' }).getSavedQueriesScope()).toBe('workspace');
+      expect(createSettings({ 'savedQueries.scope': 'global' }).getSavedQueriesScope()).toBe(
+        'global'
+      );
+      expect(createSettings({ 'savedQueries.scope': 'workspace' }).getSavedQueriesScope()).toBe(
+        'workspace'
+      );
+      expect(createSettings({ 'savedQueries.scope': 'nonsense' }).getSavedQueriesScope()).toBe(
+        'workspace'
+      );
       expect(createSettings({}).getSavedQueriesScope()).toBe('workspace');
     });
 
     it('reads the connection wizard test policy and defaults to warn', () => {
-      expect(createSettings({ 'connectionWizard.requireTestBeforeSave': 'off' }).getConnectionWizardTestPolicy()).toBe('off');
-      expect(createSettings({ 'connectionWizard.requireTestBeforeSave': 'block' }).getConnectionWizardTestPolicy()).toBe('block');
-      expect(createSettings({ 'connectionWizard.requireTestBeforeSave': 'warn' }).getConnectionWizardTestPolicy()).toBe('warn');
-      expect(createSettings({ 'connectionWizard.requireTestBeforeSave': 'nonsense' }).getConnectionWizardTestPolicy()).toBe('warn');
+      expect(
+        createSettings({
+          'connectionWizard.requireTestBeforeSave': 'off'
+        }).getConnectionWizardTestPolicy()
+      ).toBe('off');
+      expect(
+        createSettings({
+          'connectionWizard.requireTestBeforeSave': 'block'
+        }).getConnectionWizardTestPolicy()
+      ).toBe('block');
+      expect(
+        createSettings({
+          'connectionWizard.requireTestBeforeSave': 'warn'
+        }).getConnectionWizardTestPolicy()
+      ).toBe('warn');
+      expect(
+        createSettings({
+          'connectionWizard.requireTestBeforeSave': 'nonsense'
+        }).getConnectionWizardTestPolicy()
+      ).toBe('warn');
       expect(createSettings({}).getConnectionWizardTestPolicy()).toBe('warn');
     });
 
@@ -130,7 +192,9 @@ describe('SettingsService fallbacks and clamps', () => {
       for (const role of ['viewer', 'developer', 'admin'] as const) {
         expect(createSettings({ 'enterprise.role': role }).getEnterpriseRole(), role).toBe(role);
       }
-      expect(createSettings({ 'enterprise.role': 'superuser' }).getEnterpriseRole()).toBe('developer');
+      expect(createSettings({ 'enterprise.role': 'superuser' }).getEnterpriseRole()).toBe(
+        'developer'
+      );
       expect(createSettings({}).getEnterpriseRole()).toBe('developer');
     });
 
@@ -145,54 +209,82 @@ describe('SettingsService fallbacks and clamps', () => {
 
   describe('boolean and derived getters', () => {
     it('reads the schema metadata and diagnostics switches', () => {
-      expect(createSettings({ 'schema.metadataEnabled': false }).isSchemaMetadataEnabled()).toBe(false);
-      expect(createSettings({ 'schema.metadataEnabled': true }).isSchemaMetadataEnabled()).toBe(true);
-      expect(createSettings({ 'schema.diagnostics.enabled': true }).isSchemaDiagnosticsEnabled()).toBe(true);
-      expect(createSettings({ 'schema.diagnostics.enabled': false }).isSchemaDiagnosticsEnabled()).toBe(false);
+      expect(createSettings({ 'schema.metadataEnabled': false }).isSchemaMetadataEnabled()).toBe(
+        false
+      );
+      expect(createSettings({ 'schema.metadataEnabled': true }).isSchemaMetadataEnabled()).toBe(
+        true
+      );
+      expect(
+        createSettings({ 'schema.diagnostics.enabled': true }).isSchemaDiagnosticsEnabled()
+      ).toBe(true);
+      expect(
+        createSettings({ 'schema.diagnostics.enabled': false }).isSchemaDiagnosticsEnabled()
+      ).toBe(false);
     });
 
     it('reads the batch dry-run default and the snippet auth default', () => {
       expect(createSettings({ 'batch.dryRunDefault': false }).getBatchDryRunDefault()).toBe(false);
       expect(createSettings({ 'batch.dryRunDefault': true }).getBatchDryRunDefault()).toBe(true);
-      expect(createSettings({ 'snippets.includeAuthByDefault': true }).shouldIncludeAuthInSnippetsByDefault()).toBe(true);
-      expect(createSettings({ 'snippets.includeAuthByDefault': false }).shouldIncludeAuthInSnippetsByDefault()).toBe(false);
+      expect(
+        createSettings({
+          'snippets.includeAuthByDefault': true
+        }).shouldIncludeAuthInSnippetsByDefault()
+      ).toBe(true);
+      expect(
+        createSettings({
+          'snippets.includeAuthByDefault': false
+        }).shouldIncludeAuthInSnippetsByDefault()
+      ).toBe(false);
     });
 
     it('sanitises the typegen output directory', () => {
-      expect(createSettings({ 'typegen.outputDir': 'custom-types' }).getTypegenOutputDir()).toBe('custom-types');
-      expect(createSettings({ 'typegen.outputDir': '../escape' }).getTypegenOutputDir()).toBe('filemaker-types');
+      expect(createSettings({ 'typegen.outputDir': 'custom-types' }).getTypegenOutputDir()).toBe(
+        'custom-types'
+      );
+      expect(createSettings({ 'typegen.outputDir': '../escape' }).getTypegenOutputDir()).toBe(
+        'filemaker-types'
+      );
       expect(createSettings({}).getTypegenOutputDir()).toBe('filemaker-types');
     });
   });
 
   describe('bridge rate limit config', () => {
     it('falls back per field for a non-finite value', () => {
-      expect(createSettings({
-        'fmWeb.bridge.rateLimitPerSecond': Number.NaN,
-        'fmWeb.bridge.rateLimitBurst': Number.POSITIVE_INFINITY,
-        'fmWeb.bridge.requestBudget': Number.NaN
-      }).getBridgeRateLimitConfig()).toEqual({ perSecond: 20, burst: 60, budget: 10_000 });
+      expect(
+        createSettings({
+          'fmWeb.bridge.rateLimitPerSecond': Number.NaN,
+          'fmWeb.bridge.rateLimitBurst': Number.POSITIVE_INFINITY,
+          'fmWeb.bridge.requestBudget': Number.NaN
+        }).getBridgeRateLimitConfig()
+      ).toEqual({ perSecond: 20, burst: 60, budget: 10_000 });
     });
 
     it('clamps each field to its own range', () => {
-      expect(createSettings({
-        'fmWeb.bridge.rateLimitPerSecond': 0,
-        'fmWeb.bridge.rateLimitBurst': 999_999,
-        'fmWeb.bridge.requestBudget': 1
-      }).getBridgeRateLimitConfig()).toEqual({ perSecond: 1, burst: 10_000, budget: 100 });
-      expect(createSettings({
-        'fmWeb.bridge.rateLimitPerSecond': 99_999,
-        'fmWeb.bridge.rateLimitBurst': 0,
-        'fmWeb.bridge.requestBudget': 999_999_999
-      }).getBridgeRateLimitConfig()).toEqual({ perSecond: 1_000, burst: 1, budget: 10_000_000 });
+      expect(
+        createSettings({
+          'fmWeb.bridge.rateLimitPerSecond': 0,
+          'fmWeb.bridge.rateLimitBurst': 999_999,
+          'fmWeb.bridge.requestBudget': 1
+        }).getBridgeRateLimitConfig()
+      ).toEqual({ perSecond: 1, burst: 10_000, budget: 100 });
+      expect(
+        createSettings({
+          'fmWeb.bridge.rateLimitPerSecond': 99_999,
+          'fmWeb.bridge.rateLimitBurst': 0,
+          'fmWeb.bridge.requestBudget': 999_999_999
+        }).getBridgeRateLimitConfig()
+      ).toEqual({ perSecond: 1_000, burst: 1, budget: 10_000_000 });
     });
 
     it('rounds fractional values', () => {
-      expect(createSettings({
-        'fmWeb.bridge.rateLimitPerSecond': 4.6,
-        'fmWeb.bridge.rateLimitBurst': 20.4,
-        'fmWeb.bridge.requestBudget': 1_000.5
-      }).getBridgeRateLimitConfig()).toEqual({ perSecond: 5, burst: 20, budget: 1_001 });
+      expect(
+        createSettings({
+          'fmWeb.bridge.rateLimitPerSecond': 4.6,
+          'fmWeb.bridge.rateLimitBurst': 20.4,
+          'fmWeb.bridge.requestBudget': 1_000.5
+        }).getBridgeRateLimitConfig()
+      ).toEqual({ perSecond: 5, burst: 20, budget: 1_001 });
     });
   });
 });

@@ -59,8 +59,14 @@ export function validateInput(schema: JsonSchema, value: unknown, path = 'input'
       return;
     case 'integer':
     case 'number':
-      if (typeof value !== 'number' || !Number.isFinite(value) || (schema.type === 'integer' && !Number.isInteger(value))) {
-        throw new AiInputError(`${path} must be ${schema.type === 'integer' ? 'an integer' : 'a number'}.`);
+      if (
+        typeof value !== 'number' ||
+        !Number.isFinite(value) ||
+        (schema.type === 'integer' && !Number.isInteger(value))
+      ) {
+        throw new AiInputError(
+          `${path} must be ${schema.type === 'integer' ? 'an integer' : 'a number'}.`
+        );
       }
       if (schema.minimum !== undefined && value < schema.minimum) {
         throw new AiInputError(`${path} must be at least ${schema.minimum}.`);
@@ -116,6 +122,8 @@ function validateArray(schema: JsonSchema, value: unknown, path: string): void {
     throw new AiInputError(`${path} must have at most ${schema.maxItems} items.`);
   }
   if (schema.items) {
-    value.forEach((item, index) => validateInput(schema.items as JsonSchema, item, `${path}[${index}]`));
+    value.forEach((item, index) =>
+      validateInput(schema.items as JsonSchema, item, `${path}[${index}]`)
+    );
   }
 }

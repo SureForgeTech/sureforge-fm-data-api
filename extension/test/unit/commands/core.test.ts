@@ -120,21 +120,31 @@ describe('registerCoreCommands', () => {
     };
   }
 
-  it.each(['Cancel', undefined, 'Remove'])('removes a profile and its secrets only after Remove: %s', async (choice) => {
-    const deps = createMockDeps();
-    const profile = { id: 'p1', name: 'Development' };
-    Object.assign(deps.profileStore, { getProfile: vi.fn().mockResolvedValue(profile) });
-    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(choice as never);
-    registerCoreCommands(deps);
-    const remove = vi.mocked(vscode.commands.registerCommand).mock.calls.find(([id]) => id === 'filemakerDataApiTools.removeConnectionProfile')![1];
-    await remove({ profileId: 'p1' });
-    for (const [object, method] of [[deps.profileStore, 'removeProfile'], [deps.savedQueriesStore, 'removeQueriesForProfile'], [deps.secretStore, 'clearProfileSecretsForRetarget'], [deps.fmClient, 'invalidateProfileCache']] as const) {
-      const fn = (object as Record<string, unknown>)[method];
-      if (choice === 'Remove') expect(fn).toHaveBeenCalledWith('p1');
-      else expect(fn).not.toHaveBeenCalled();
+  it.each(['Cancel', undefined, 'Remove'])(
+    'removes a profile and its secrets only after Remove: %s',
+    async (choice) => {
+      const deps = createMockDeps();
+      const profile = { id: 'p1', name: 'Development' };
+      Object.assign(deps.profileStore, { getProfile: vi.fn().mockResolvedValue(profile) });
+      vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(choice as never);
+      registerCoreCommands(deps);
+      const remove = vi
+        .mocked(vscode.commands.registerCommand)
+        .mock.calls.find(([id]) => id === 'filemakerDataApiTools.removeConnectionProfile')![1];
+      await remove({ profileId: 'p1' });
+      for (const [object, method] of [
+        [deps.profileStore, 'removeProfile'],
+        [deps.savedQueriesStore, 'removeQueriesForProfile'],
+        [deps.secretStore, 'clearProfileSecretsForRetarget'],
+        [deps.fmClient, 'invalidateProfileCache']
+      ] as const) {
+        const fn = (object as Record<string, unknown>)[method];
+        if (choice === 'Remove') expect(fn).toHaveBeenCalledWith('p1');
+        else expect(fn).not.toHaveBeenCalled();
+      }
+      expect(deps.refreshExplorer).toHaveBeenCalledTimes(choice === 'Remove' ? 1 : 0);
     }
-    expect(deps.refreshExplorer).toHaveBeenCalledTimes(choice === 'Remove' ? 1 : 0);
-  });
+  );
 
   it('logs out while the profile and secrets still exist before removing them', async () => {
     const deps = createMockDeps();
@@ -142,102 +152,207 @@ describe('registerCoreCommands', () => {
     Object.assign(deps.profileStore, { getProfile: vi.fn().mockResolvedValue(profile) });
     vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Remove' as never);
     registerCoreCommands(deps);
-    const remove = vi.mocked(vscode.commands.registerCommand).mock.calls.find(([id]) => id === 'filemakerDataApiTools.removeConnectionProfile')![1];
+    const remove = vi
+      .mocked(vscode.commands.registerCommand)
+      .mock.calls.find(([id]) => id === 'filemakerDataApiTools.removeConnectionProfile')![1];
     await remove({ profileId: 'p1' });
     const logout = (deps.fmClient as { deleteSession: ReturnType<typeof vi.fn> }).deleteSession;
-    const clear = (deps.secretStore as { clearProfileSecretsForRetarget: ReturnType<typeof vi.fn> }).clearProfileSecretsForRetarget;
-    const removeProfile = (deps.profileStore as { removeProfile: ReturnType<typeof vi.fn> }).removeProfile;
+    const clear = (deps.secretStore as { clearProfileSecretsForRetarget: ReturnType<typeof vi.fn> })
+      .clearProfileSecretsForRetarget;
+    const removeProfile = (deps.profileStore as { removeProfile: ReturnType<typeof vi.fn> })
+      .removeProfile;
     expect(logout).toHaveBeenCalledExactlyOnceWith(profile);
     expect(logout.mock.invocationCallOrder[0]).toBeLessThan(clear.mock.invocationCallOrder[0]!);
-    expect(logout.mock.invocationCallOrder[0]).toBeLessThan(removeProfile.mock.invocationCallOrder[0]!);
-    expect(clear.mock.invocationCallOrder[0]).toBeLessThan(removeProfile.mock.invocationCallOrder[0]!);
+    expect(logout.mock.invocationCallOrder[0]).toBeLessThan(
+      removeProfile.mock.invocationCallOrder[0]!
+    );
+    expect(clear.mock.invocationCallOrder[0]).toBeLessThan(
+      removeProfile.mock.invocationCallOrder[0]!
+    );
   });
 
   it('clears retired secret scopes when removing a profile', async () => {
     const deps = createMockDeps();
-    Object.assign(deps.profileStore, { getProfile: vi.fn().mockResolvedValue({
-      id: 'p1', name: 'Development', credentialScope: '11111111-1111-4111-8111-111111111111',
-      retiredCredentialScopes: ['', '22222222-2222-4222-8222-222222222222']
-    }) });
+    Object.assign(deps.profileStore, {
+      getProfile: vi.fn().mockResolvedValue({
+        id: 'p1',
+        name: 'Development',
+        credentialScope: '11111111-1111-4111-8111-111111111111',
+        retiredCredentialScopes: ['', '22222222-2222-4222-8222-222222222222']
+      })
+    });
     vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Remove' as never);
     registerCoreCommands(deps);
-    const remove = vi.mocked(vscode.commands.registerCommand).mock.calls.find(([id]) => id === 'filemakerDataApiTools.removeConnectionProfile')![1];
+    const remove = vi
+      .mocked(vscode.commands.registerCommand)
+      .mock.calls.find(([id]) => id === 'filemakerDataApiTools.removeConnectionProfile')![1];
     await remove({ profileId: 'p1' });
-    expect((deps.secretStore as { clearProfileSecretsForRetarget: ReturnType<typeof vi.fn> }).clearProfileSecretsForRetarget.mock.calls.map(([id]) => id))
-      .toEqual(['p1.11111111-1111-4111-8111-111111111111', 'p1', 'p1.22222222-2222-4222-8222-222222222222']);
+    expect(
+      (
+        deps.secretStore as { clearProfileSecretsForRetarget: ReturnType<typeof vi.fn> }
+      ).clearProfileSecretsForRetarget.mock.calls.map(([id]) => id)
+    ).toEqual([
+      'p1.11111111-1111-4111-8111-111111111111',
+      'p1',
+      'p1.22222222-2222-4222-8222-222222222222'
+    ]);
   });
 
   it('warns once per remote HTTP profile per session on Connect, without blocking', async () => {
     const deps = createMockDeps();
-    const getProfile = vi.fn().mockResolvedValue({ id: 'p1', name: 'Remote', authMode: 'direct', serverUrl: 'http://fm.example.test', database: 'Sales' });
+    const getProfile = vi.fn().mockResolvedValue({
+      id: 'p1',
+      name: 'Remote',
+      authMode: 'direct',
+      serverUrl: 'http://fm.example.test',
+      database: 'Sales'
+    });
     Object.assign(deps.profileStore, { getProfile });
     registerCoreCommands(deps);
-    const connect = vi.mocked(vscode.commands.registerCommand).mock.calls.find(([id]) => id === 'filemakerDataApiTools.connect')![1];
+    const connect = vi
+      .mocked(vscode.commands.registerCommand)
+      .mock.calls.find(([id]) => id === 'filemakerDataApiTools.connect')![1];
     await connect({ profileId: 'p1' });
     await connect({ profileId: 'p1' });
-    expect(vscode.window.showWarningMessage).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('unencrypted'));
-    getProfile.mockResolvedValue({ id: 'p2', name: 'Other', authMode: 'direct', serverUrl: 'http://other.example.test', database: 'Sales' });
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('unencrypted')
+    );
+    getProfile.mockResolvedValue({
+      id: 'p2',
+      name: 'Other',
+      authMode: 'direct',
+      serverUrl: 'http://other.example.test',
+      database: 'Sales'
+    });
     await connect({ profileId: 'p2' });
     expect(vscode.window.showWarningMessage).toHaveBeenCalledTimes(2);
-    expect((deps.fmClient as { createSession: ReturnType<typeof vi.fn> }).createSession).toHaveBeenCalledTimes(3);
+    expect(
+      (deps.fmClient as { createSession: ReturnType<typeof vi.fn> }).createSession
+    ).toHaveBeenCalledTimes(3);
   });
 
   it('warns about an HTTP proxy endpoint even if its FileMaker server URL is HTTPS', async () => {
     const deps = createMockDeps();
-    Object.assign(deps.profileStore, { getProfile: vi.fn().mockResolvedValue({ id: 'p1', name: 'Proxy', authMode: 'proxy', serverUrl: 'https://fm.example.test', proxyEndpoint: 'http://proxy.example.test', database: 'Sales' }) });
+    Object.assign(deps.profileStore, {
+      getProfile: vi.fn().mockResolvedValue({
+        id: 'p1',
+        name: 'Proxy',
+        authMode: 'proxy',
+        serverUrl: 'https://fm.example.test',
+        proxyEndpoint: 'http://proxy.example.test',
+        database: 'Sales'
+      })
+    });
     registerCoreCommands(deps);
-    await vi.mocked(vscode.commands.registerCommand).mock.calls.find(([id]) => id === 'filemakerDataApiTools.connect')![1]({ profileId: 'p1' });
-    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining('unencrypted'));
-    expect((deps.fmClient as { createSession: ReturnType<typeof vi.fn> }).createSession).toHaveBeenCalled();
+    await vi
+      .mocked(vscode.commands.registerCommand)
+      .mock.calls.find(([id]) => id === 'filemakerDataApiTools.connect')![1]({ profileId: 'p1' });
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+      expect.stringContaining('unencrypted')
+    );
+    expect(
+      (deps.fmClient as { createSession: ReturnType<typeof vi.fn> }).createSession
+    ).toHaveBeenCalled();
   });
 
-  it.each(['https://fm.example.test', 'http://localhost:8080', 'http://127.0.0.1:8080', 'http://[::1]:8080'])(
-    'does not warn on Connect to %s', async (serverUrl) => {
+  it.each([
+    'https://fm.example.test',
+    'http://localhost:8080',
+    'http://127.0.0.1:8080',
+    'http://[::1]:8080'
+  ])('does not warn on Connect to %s', async (serverUrl) => {
+    const deps = createMockDeps();
+    Object.assign(deps.profileStore, {
+      getProfile: vi.fn().mockResolvedValue({
+        id: 'p1',
+        name: 'Safe',
+        authMode: 'direct',
+        serverUrl,
+        database: 'Sales'
+      })
+    });
+    registerCoreCommands(deps);
+    await vi
+      .mocked(vscode.commands.registerCommand)
+      .mock.calls.find(([id]) => id === 'filemakerDataApiTools.connect')![1]({ profileId: 'p1' });
+    expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
+    expect(
+      (deps.fmClient as { createSession: ReturnType<typeof vi.fn> }).createSession
+    ).toHaveBeenCalled();
+  });
+
+  it.each(['locked', 'writeOperations'])(
+    'refuses certificate trust when %s policy blocks profile changes',
+    async (restriction) => {
       const deps = createMockDeps();
-      Object.assign(deps.profileStore, { getProfile: vi.fn().mockResolvedValue({ id: 'p1', name: 'Safe', authMode: 'direct', serverUrl, database: 'Sales' }) });
+      Object.assign(deps.profileStore, {
+        getProfile: vi.fn().mockResolvedValue({ id: 'p1', name: 'Test' })
+      });
+      Object.assign(deps.roleGuard, {
+        isProfileLocked: vi.fn().mockReturnValue(restriction === 'locked'),
+        assertFeature: vi.fn().mockResolvedValue(restriction !== 'writeOperations')
+      });
+      const review = vi
+        .spyOn(certificateTrust, 'reviewAndTrustCertificate')
+        .mockResolvedValue(undefined);
       registerCoreCommands(deps);
-      await vi.mocked(vscode.commands.registerCommand).mock.calls.find(([id]) => id === 'filemakerDataApiTools.connect')![1]({ profileId: 'p1' });
-      expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
-      expect((deps.fmClient as { createSession: ReturnType<typeof vi.fn> }).createSession).toHaveBeenCalled();
+      const run = vi
+        .mocked(vscode.commands.registerCommand)
+        .mock.calls.find(([id]) => id === 'filemakerDataApiTools.trustServerCertificate')![1];
+      await run({ profileId: 'p1' });
+      expect(review).not.toHaveBeenCalled();
+      expect(
+        (deps.profileStore as { upsertProfile: ReturnType<typeof vi.fn> }).upsertProfile
+      ).not.toHaveBeenCalled();
+      if (restriction === 'locked')
+        expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+          expect.stringContaining('locked')
+        );
+      else
+        expect(
+          (deps.roleGuard as { assertFeature: ReturnType<typeof vi.fn> }).assertFeature
+        ).toHaveBeenCalledWith('writeOperations', expect.any(String));
     }
   );
 
-  it.each(['locked', 'writeOperations'])('refuses certificate trust when %s policy blocks profile changes', async (restriction) => {
-    const deps = createMockDeps();
-    Object.assign(deps.profileStore, { getProfile: vi.fn().mockResolvedValue({ id: 'p1', name: 'Test' }) });
-    Object.assign(deps.roleGuard, {
-      isProfileLocked: vi.fn().mockReturnValue(restriction === 'locked'),
-      assertFeature: vi.fn().mockResolvedValue(restriction !== 'writeOperations')
-    });
-    const review = vi.spyOn(certificateTrust, 'reviewAndTrustCertificate').mockResolvedValue(undefined);
-    registerCoreCommands(deps);
-    const run = vi.mocked(vscode.commands.registerCommand).mock.calls.find(([id]) => id === 'filemakerDataApiTools.trustServerCertificate')![1];
-    await run({ profileId: 'p1' });
-    expect(review).not.toHaveBeenCalled();
-    expect((deps.profileStore as { upsertProfile: ReturnType<typeof vi.fn> }).upsertProfile).not.toHaveBeenCalled();
-    if (restriction === 'locked') expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining('locked'));
-    else expect((deps.roleGuard as { assertFeature: ReturnType<typeof vi.fn> }).assertFeature).toHaveBeenCalledWith('writeOperations', expect.any(String));
-  });
-
   it('offers to connect after trusting under override, without asking for a settings change', async () => {
     const deps = createMockDeps();
-    const profile = { id: 'p1', name: 'LAN', authMode: 'direct' as const, serverUrl: 'https://192.0.2.1', database: 'Sales', username: 'tester' };
+    const profile = {
+      id: 'p1',
+      name: 'LAN',
+      authMode: 'direct' as const,
+      serverUrl: 'https://192.0.2.1',
+      database: 'Sales',
+      username: 'tester'
+    };
     const upsertProfile = vi.fn();
     Object.assign(deps.profileStore, { getProfile: vi.fn(async () => profile), upsertProfile });
     const clearAuthPause = vi.fn();
     Object.assign(deps.fmClient, { clearAuthPause });
-    vi.spyOn(certificateTrust, 'reviewAndTrustCertificate').mockResolvedValue({ sha256: 'a'.repeat(64), allowExpired: false });
+    vi.spyOn(certificateTrust, 'reviewAndTrustCertificate').mockResolvedValue({
+      sha256: 'a'.repeat(64),
+      allowExpired: false
+    });
     vi.mocked(vscode.window.showInformationMessage).mockResolvedValue('Connect' as never);
     setAgentReplacedPolicy(() => true);
     try {
       registerCoreCommands(deps);
-      const command = vi.mocked(vscode.commands.registerCommand).mock.calls.find(([name]) => name === 'filemakerDataApiTools.trustServerCertificate')?.[1];
+      const command = vi
+        .mocked(vscode.commands.registerCommand)
+        .mock.calls.find(([name]) => name === 'filemakerDataApiTools.trustServerCertificate')?.[1];
       expect(command).toBeDefined();
       await command!({ profileId: 'p1' });
-      expect(upsertProfile).toHaveBeenCalledWith(expect.objectContaining({ pinnedCertSha256: 'a'.repeat(64) }));
+      expect(upsertProfile).toHaveBeenCalledWith(
+        expect.objectContaining({ pinnedCertSha256: 'a'.repeat(64) })
+      );
       expect(clearAuthPause).toHaveBeenCalledWith('p1');
-      expect(vscode.window.showInformationMessage).toHaveBeenCalledWith('Certificate trusted for "LAN". Connect now?', 'Connect');
-      expect(vscode.commands.executeCommand).toHaveBeenCalledWith('filemakerDataApiTools.connect', { profileId: 'p1' });
+      expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
+        'Certificate trusted for "LAN". Connect now?',
+        'Connect'
+      );
+      expect(vscode.commands.executeCommand).toHaveBeenCalledWith('filemakerDataApiTools.connect', {
+        profileId: 'p1'
+      });
       expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
     } finally {
       setAgentReplacedPolicy(() => false);
@@ -247,18 +362,30 @@ describe('registerCoreCommands', () => {
   it('trusts a certificate without losing a legacy password when secret storage fails', async () => {
     const deps = createMockDeps();
     const global = new InMemoryMemento();
-    const raw = { id: 'p1', name: 'Legacy', authMode: 'direct' as const,
-      serverUrl: 'https://user:fixture-password@fm.example.test', database: 'Sales' };
+    const raw = {
+      id: 'p1',
+      name: 'Legacy',
+      authMode: 'direct' as const,
+      serverUrl: 'https://user:fixture-password@fm.example.test',
+      database: 'Sales'
+    };
     await global.update('filemakerDataApiTools.profiles', [raw]);
     deps.profileStore = new ProfileStore(global as never, new InMemoryMemento() as never, {
       getPassword: async () => undefined,
-      setPassword: async () => { throw new Error('unavailable'); }
+      setPassword: async () => {
+        throw new Error('unavailable');
+      }
     }) as never;
     Object.assign(deps.fmClient, { clearAuthPause: vi.fn() });
-    vi.spyOn(certificateTrust, 'reviewAndTrustCertificate').mockResolvedValue({ sha256: 'ab'.repeat(32), allowExpired: false });
+    vi.spyOn(certificateTrust, 'reviewAndTrustCertificate').mockResolvedValue({
+      sha256: 'ab'.repeat(32),
+      allowExpired: false
+    });
     vi.mocked(vscode.window.showInformationMessage).mockResolvedValue(undefined);
     registerCoreCommands(deps);
-    const trust = vi.mocked(vscode.commands.registerCommand).mock.calls.find(([id]) => id === 'filemakerDataApiTools.trustServerCertificate')![1];
+    const trust = vi
+      .mocked(vscode.commands.registerCommand)
+      .mock.calls.find(([id]) => id === 'filemakerDataApiTools.trustServerCertificate')![1];
 
     await trust({ profileId: raw.id });
 
@@ -266,7 +393,9 @@ describe('registerCoreCommands', () => {
       expect.objectContaining({ serverUrl: raw.serverUrl, pinnedCertSha256: 'ab'.repeat(32) })
     ]);
     expect(deps.refreshExplorer).toHaveBeenCalledOnce();
-    expect(vscode.window.showWarningMessage).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Re-enter or confirm'));
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('Re-enter or confirm')
+    );
     expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
   });
 
@@ -456,10 +585,17 @@ describe('registerCoreCommands', () => {
     const deps = createSelectionDeps();
     registerCoreCommands(deps);
 
-    await command('copyFieldName')({ fieldName: '[Copy the field](https://example.invalid/paste)' });
+    await command('copyFieldName')({
+      fieldName: '[Copy the field](https://example.invalid/paste)'
+    });
 
-    expect(vscode.env.clipboard.writeText).toHaveBeenCalledWith('[Copy the field](https://example.invalid/paste)');
-    const message = vi.mocked(vscode.window.showInformationMessage).mock.calls.map((call) => String(call[0])).join('\n');
+    expect(vscode.env.clipboard.writeText).toHaveBeenCalledWith(
+      '[Copy the field](https://example.invalid/paste)'
+    );
+    const message = vi
+      .mocked(vscode.window.showInformationMessage)
+      .mock.calls.map((call) => String(call[0]))
+      .join('\n');
     expect(message).not.toMatch(/\]\(/);
     expect(message).toContain('Copy the field');
   });
@@ -531,14 +667,23 @@ describe('registerCoreCommands', () => {
     const deps = createSelectionDeps();
     registerCoreCommands(deps);
     const findRecords = (deps.fmClient as { findRecords: ReturnType<typeof vi.fn> }).findRecords;
-    const answers = () => ['[{"Name":"Alice"}]', '', '', ''].forEach((value) => vi.mocked(vscode.window.showInputBox).mockResolvedValueOnce(value));
+    const answers = () =>
+      ['[{"Name":"Alice"}]', '', '', ''].forEach((value) =>
+        vi.mocked(vscode.window.showInputBox).mockResolvedValueOnce(value)
+      );
 
-    findRecords.mockResolvedValueOnce({ data: [], scriptErrors: [{ phase: 'presort', code: '102' }] });
+    findRecords.mockResolvedValueOnce({
+      data: [],
+      scriptErrors: [{ phase: 'presort', code: '102' }]
+    });
     answers();
     await command('runFindJson')({ profileId: profile.id, layout: 'Contacts' });
-    expect(vi.mocked(vscode.window.showWarningMessage).mock.calls.map((call) => String(call[0])).join('\n')).toMatch(
-      /The find worked, but the pre-sort script reported error 102/
-    );
+    expect(
+      vi
+        .mocked(vscode.window.showWarningMessage)
+        .mock.calls.map((call) => String(call[0]))
+        .join('\n')
+    ).toMatch(/The find worked, but the pre-sort script reported error 102/);
 
     vi.mocked(vscode.window.showWarningMessage).mockClear();
     findRecords.mockResolvedValueOnce({ data: [] });
@@ -549,19 +694,30 @@ describe('registerCoreCommands', () => {
 
   it('warns when a script reported an error next to a record that loaded, and keeps the record it opens clean', async () => {
     const deps = createSelectionDeps();
-    const getRecord = vi.fn().mockResolvedValue({ recordId: '1', fieldData: {}, scriptErrors: [{ phase: 'script', code: '3' }] });
+    const getRecord = vi.fn().mockResolvedValue({
+      recordId: '1',
+      fieldData: {},
+      scriptErrors: [{ phase: 'script', code: '3' }]
+    });
     Object.assign(deps.fmClient, { getRecord });
     registerCoreCommands(deps);
     vi.mocked(vscode.window.showInputBox).mockResolvedValue('1');
 
     await command('getRecordById')({ profileId: profile.id, layout: 'Contacts' });
 
-    expect(vi.mocked(vscode.window.showWarningMessage).mock.calls.map((call) => String(call[0])).join('\n')).toMatch(
-      /The record loaded, but the script reported error 3/
-    );
+    expect(
+      vi
+        .mocked(vscode.window.showWarningMessage)
+        .mock.calls.map((call) => String(call[0]))
+        .join('\n')
+    ).toMatch(/The record loaded, but the script reported error 3/);
     expect(vscode.workspace.openTextDocument).toHaveBeenCalledWith({
       language: 'json',
-      content: JSON.stringify({ profile: profile.name, layout: 'Contacts', record: { recordId: '1', fieldData: {} } }, null, 2)
+      content: JSON.stringify(
+        { profile: profile.name, layout: 'Contacts', record: { recordId: '1', fieldData: {} } },
+        null,
+        2
+      )
     });
   });
 
@@ -577,19 +733,27 @@ describe('registerCoreCommands', () => {
     expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
     expect(vscode.workspace.openTextDocument).toHaveBeenCalledWith({
       language: 'json',
-      content: JSON.stringify({ profile: profile.name, layout: 'Contacts', record: { recordId: '1', fieldData: {} } }, null, 2)
+      content: JSON.stringify(
+        { profile: profile.name, layout: 'Contacts', record: { recordId: '1', fieldData: {} } },
+        null,
+        2
+      )
     });
   });
 
   it('opens settings before requesting a layout when Script Runner is off', async () => {
     const deps = createSelectionDeps();
     vi.mocked(vscode.workspace.getConfiguration).mockReturnValueOnce({
-      get: (key: string, fallback: unknown) => key === 'features.scriptRunner.enabled' ? false : fallback
+      get: (key: string, fallback: unknown) =>
+        key === 'features.scriptRunner.enabled' ? false : fallback
     } as never);
     vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce('Open Settings' as never);
     registerScriptRunnerCommands(deps);
     await command('openScriptRunner')({ profileId: profile.id });
-    expect(vscode.commands.executeCommand).toHaveBeenCalledWith('workbench.action.openSettings', 'filemaker.features.scriptRunner.enabled');
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+      'workbench.action.openSettings',
+      'filemaker.features.scriptRunner.enabled'
+    );
     expect(vscode.window.showQuickPick).not.toHaveBeenCalled();
     expect(vscode.window.showInputBox).not.toHaveBeenCalled();
   });
@@ -625,27 +789,26 @@ describe('registerCoreCommands', () => {
     }
   );
 
-  it.each(panels)(
-    '$name accepts a blank record ID',
-    async ({ name, register, panel }) => {
-      const deps = createSelectionDeps();
-      const open = vi.spyOn(panel, 'createOrShow').mockImplementation(() => {});
-      register(deps);
-      vi.mocked(vscode.window.showInputBox).mockResolvedValueOnce('  ');
-      await command(name)({ profileId: profile.id, layout: 'Contacts' });
-      if (name === 'openRecordViewer') {
-        expect(vscode.window.showInputBox).toHaveBeenCalledWith(expect.objectContaining({
+  it.each(panels)('$name accepts a blank record ID', async ({ name, register, panel }) => {
+    const deps = createSelectionDeps();
+    const open = vi.spyOn(panel, 'createOrShow').mockImplementation(() => {});
+    register(deps);
+    vi.mocked(vscode.window.showInputBox).mockResolvedValueOnce('  ');
+    await command(name)({ profileId: profile.id, layout: 'Contacts' });
+    if (name === 'openRecordViewer') {
+      expect(vscode.window.showInputBox).toHaveBeenCalledWith(
+        expect.objectContaining({
           prompt: 'FileMaker record ID (Get(RecordID)). Leave blank to enter it in the viewer.'
-        }));
-      }
-      expect(open).toHaveBeenCalledOnce();
-      expect(open.mock.calls[0]?.at(-1)).toEqual({
-        profileId: profile.id,
-        layout: 'Contacts',
-        recordId: undefined
-      });
+        })
+      );
     }
-  );
+    expect(open).toHaveBeenCalledOnce();
+    expect(open.mock.calls[0]?.at(-1)).toEqual({
+      profileId: profile.id,
+      layout: 'Contacts',
+      recordId: undefined
+    });
+  });
 
   it('allows selecting another FM Web profile even when one is active', async () => {
     const deps = createSelectionDeps();

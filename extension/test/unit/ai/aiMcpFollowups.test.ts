@@ -10,7 +10,11 @@ const ready = (): Harness => {
   return h;
 };
 const edit = (h: Harness, signal?: AbortSignal) =>
-  h.service.invoke('fm_edit_record', { layout: 'Contacts', recordId: '1', fields: { Name: 'Z' } }, { signal });
+  h.service.invoke(
+    'fm_edit_record',
+    { layout: 'Contacts', recordId: '1', fields: { Name: 'Z' } },
+    { signal }
+  );
 
 describe('a cancelled request does not write', () => {
   it('edit: aborted while the dialog is open, then approved: nothing is sent, and the user is told', async () => {
@@ -30,8 +34,14 @@ describe('a cancelled request does not write', () => {
 
   it('create and script: the same', async () => {
     for (const run of [
-      (h: Harness, signal: AbortSignal) => h.service.invoke('fm_create_record', { layout: 'Contacts', fields: { Name: 'Z' } }, { signal }),
-      (h: Harness, signal: AbortSignal) => h.service.invoke('fm_run_script', { layout: 'Contacts', script: 'Archive Old' }, { signal })
+      (h: Harness, signal: AbortSignal) =>
+        h.service.invoke(
+          'fm_create_record',
+          { layout: 'Contacts', fields: { Name: 'Z' } },
+          { signal }
+        ),
+      (h: Harness, signal: AbortSignal) =>
+        h.service.invoke('fm_run_script', { layout: 'Contacts', script: 'Archive Old' }, { signal })
     ]) {
       const h = ready();
       let release: (value: boolean) => void = () => undefined;
@@ -97,11 +107,13 @@ describe('session reset while a layout prompt is open', () => {
     release(false);
     expect(await failure(pending)).toMatch(/session was reset/);
     h.confirm.mockResolvedValue(true);
-    await expect(h.service.invoke('fm_describe_layout', { layout: 'Contacts' })).resolves.toBeDefined();
+    await expect(
+      h.service.invoke('fm_describe_layout', { layout: 'Contacts' })
+    ).resolves.toBeDefined();
     expect(h.confirm).toHaveBeenCalledTimes(2);
   });
 
-  it('the old prompt finishing does not remove the new prompt\'s bookkeeping: a later call joins the new prompt', async () => {
+  it("the old prompt finishing does not remove the new prompt's bookkeeping: a later call joins the new prompt", async () => {
     const h = makeHarness();
     const releases: Array<(value: boolean) => void> = [];
     h.confirm.mockImplementation(() => new Promise<boolean>((resolve) => releases.push(resolve)));
@@ -126,11 +138,18 @@ describe('scrub of the server address', () => {
 
   it('ignores letter case in hosts, host:port and URLs', () => {
     const profile = at('https://FM.Corp.Example:16000');
-    for (const text of ['fm.corp.example', 'FM.CORP.EXAMPLE:16000', 'https://Fm.Corp.example:16000/fmi/data', 'HTTPS://fm.corp.EXAMPLE:16000']) {
+    for (const text of [
+      'fm.corp.example',
+      'FM.CORP.EXAMPLE:16000',
+      'https://Fm.Corp.example:16000/fmi/data',
+      'HTTPS://fm.corp.EXAMPLE:16000'
+    ]) {
       const result = scrub(`failed at ${text} today`, profile);
       expect(result, text).not.toMatch(/corp/i);
       expect(result, text).not.toContain(':16000');
-      expect(result, text).toBe('failed at [server]' + (text.includes('/fmi/data') ? '/fmi/data' : '') + ' today');
+      expect(result, text).toBe(
+        'failed at [server]' + (text.includes('/fmi/data') ? '/fmi/data' : '') + ' today'
+      );
     }
   });
 
@@ -153,7 +172,12 @@ describe('scrub of the server address', () => {
 
   it('removes a bare IPv6 address with a port, IPv4-mapped forms and an address at the end of a sentence', () => {
     const profile = at('https://[2001:db8::10]:443');
-    for (const text of ['2001:db8::10:443', '2001:0db8:0:0:0:0:0:10:443', '[2001:db8::10]:443', '2001:DB8::10']) {
+    for (const text of [
+      '2001:db8::10:443',
+      '2001:0db8:0:0:0:0:0:10:443',
+      '[2001:db8::10]:443',
+      '2001:DB8::10'
+    ]) {
       const result = scrub(`refused by ${text} today`, profile);
       expect(result, text).toBe('refused by [server] today');
     }
@@ -176,7 +200,12 @@ describe('scrub of the server address', () => {
 
   it('removes an internationalized host name in its Unicode and punycode forms', () => {
     const profile = at('https://bücher.example:16000');
-    for (const text of ['bücher.example', 'BÜCHER.example', 'xn--bcher-kva.example', 'XN--BCHER-KVA.EXAMPLE:16000']) {
+    for (const text of [
+      'bücher.example',
+      'BÜCHER.example',
+      'xn--bcher-kva.example',
+      'XN--BCHER-KVA.EXAMPLE:16000'
+    ]) {
       expect(scrub(`error from ${text}`, profile), text).not.toMatch(/b.cher|bcher/i);
     }
     const typedAsPunycode = at('https://xn--bcher-kva.example');
@@ -184,13 +213,18 @@ describe('scrub of the server address', () => {
   });
 
   it('also removes the proxy endpoint', () => {
-    const profile = makeProfile({ serverUrl: 'https://fm.example.com', proxyEndpoint: 'https://Proxy.Internal.Example/api' });
+    const profile = makeProfile({
+      serverUrl: 'https://fm.example.com',
+      proxyEndpoint: 'https://Proxy.Internal.Example/api'
+    });
     expect(scrub('via proxy.internal.example', profile)).toBe('via [server]');
   });
 
   it('matches the host only as a whole token', () => {
     const profile = at('https://fm:16000');
-    expect(scrub('confirm the fm server; fmi.example fm-2', profile)).toBe('confirm the [server] server; fmi.example fm-2');
+    expect(scrub('confirm the fm server; fmi.example fm-2', profile)).toBe(
+      'confirm the [server] server; fmi.example fm-2'
+    );
   });
 });
 
@@ -198,10 +232,13 @@ describe('values the tools return', () => {
   it('lose every form of the server address, but ordinary addresses and domains in data are left alone', async () => {
     const h = ready();
     h.profile.serverUrl = `https://${SECRET_HOST.toUpperCase()}:16000`;
-    h.records.get('1')!.fieldData.Notes = `see ${SECRET_HOST}:16000 and ${SECRET_HOST.toUpperCase()}`;
+    h.records.get('1')!.fieldData.Notes =
+      `see ${SECRET_HOST}:16000 and ${SECRET_HOST.toUpperCase()}`;
     h.records.get('1')!.fieldData.Email = 'ada@elsewhere.example.org';
     h.records.get('1')!.fieldData.Name = 'Ada at 192.0.2.7 in /srv/data';
-    const result = JSON.stringify(await h.service.invoke('fm_get_record', { layout: 'Contacts', recordId: '1' }));
+    const result = JSON.stringify(
+      await h.service.invoke('fm_get_record', { layout: 'Contacts', recordId: '1' })
+    );
     expect(result.toLowerCase()).not.toContain(SECRET_HOST);
     expect(result).toContain('ada@elsewhere.example.org');
     expect(result).toContain('192.0.2.7');

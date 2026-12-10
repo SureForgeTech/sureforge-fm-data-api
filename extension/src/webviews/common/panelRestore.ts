@@ -27,7 +27,10 @@ export const RESTORABLE_PANELS: ReadonlyArray<{ viewType: string; reopenWith: st
   { viewType: 'filemakerLayoutMode', reopenWith: 'FileMaker: Open FM Web Layout Mode' },
   { viewType: 'filemakerSchemaDiff', reopenWith: 'FileMaker: Diff Schema Snapshots' },
   { viewType: 'filemakerEnvironmentCompare', reopenWith: 'FileMaker: Compare Environments' },
-  { viewType: 'filemakerDiagnosticsDashboard', reopenWith: 'FileMaker: Open Diagnostics Dashboard' },
+  {
+    viewType: 'filemakerDiagnosticsDashboard',
+    reopenWith: 'FileMaker: Open Diagnostics Dashboard'
+  },
   { viewType: 'filemakerEffectiveSettings', reopenWith: 'FileMaker: Show Effective Settings' },
   { viewType: 'filemakerHome', reopenWith: 'FileMaker: Start Here' }
 ];

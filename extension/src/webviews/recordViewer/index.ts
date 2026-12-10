@@ -17,7 +17,10 @@ import {
   type RecordRequestPayload
 } from '../../snippets/deliver';
 import { copyRecordRequestMenuHtml } from '../../snippets/recordMenuHtml';
-import { containerFileNameFromUrl, resolveContainerDownloadUrl } from '../../services/fmClient/containers';
+import {
+  containerFileNameFromUrl,
+  resolveContainerDownloadUrl
+} from '../../services/fmClient/containers';
 import { versionFooterHtml } from '../../about/runtimeVersion';
 
 interface RecordViewerOpenOptions {
@@ -131,7 +134,12 @@ export class RecordViewerPanel {
     }
 
     const guarded = ['loadRecord'].includes(message.type);
-    const requestKey = guarded && 'payload' in message ? message.type === 'loadRecord' ? `load:${JSON.stringify(message.payload)}` : 'write' : undefined;
+    const requestKey =
+      guarded && 'payload' in message
+        ? message.type === 'loadRecord'
+          ? `load:${JSON.stringify(message.payload)}`
+          : 'write'
+        : undefined;
     if (requestKey && this.requestsInFlight.has(requestKey)) return;
     if (requestKey) this.requestsInFlight.add(requestKey);
     try {
@@ -222,13 +230,16 @@ export class RecordViewerPanel {
 
     try {
       const presentation = new SettingsService().isSchemaMetadataEnabled()
-        ? this.fmClient.getLayoutMetadata(profile, payload.layout, { recordHistory: false })
-          .then((metadata) => designerLayoutMetadata(payload.layout, metadata).fields)
-          .catch(() => []) // Presentation metadata must never prevent viewing a record.
+        ? this.fmClient
+            .getLayoutMetadata(profile, payload.layout, { recordHistory: false })
+            .then((metadata) => designerLayoutMetadata(payload.layout, metadata).fields)
+            .catch(() => []) // Presentation metadata must never prevent viewing a record.
         : Promise.resolve([]);
       const [loadedRecord, presentationFields] = await Promise.all([
         payload.portal && payload.portalLimit
-          ? this.fmClient.getRecord(profile, payload.layout, payload.recordId, { portal: { [payload.portal]: { limit: payload.portalLimit, offset: 1 } } })
+          ? this.fmClient.getRecord(profile, payload.layout, payload.recordId, {
+              portal: { [payload.portal]: { limit: payload.portalLimit, offset: 1 } }
+            })
           : this.fmClient.getRecord(profile, payload.layout, payload.recordId),
         presentation
       ]);
@@ -238,18 +249,28 @@ export class RecordViewerPanel {
       const scriptErrors = loadedRecord.scriptErrors;
       let record = recordWithoutScriptErrors(loadedRecord);
       const previous = this.lastRecord;
-      if (payload.portal && previous?.profileId === payload.profileId && previous.layout === payload.layout && previous.record.recordId === payload.recordId) {
+      if (
+        payload.portal &&
+        previous?.profileId === payload.profileId &&
+        previous.layout === payload.layout &&
+        previous.record.recordId === payload.recordId
+      ) {
         const portalName = payload.portal;
         record = {
           ...record,
           portalData: {
             ...previous.record.portalData,
             ...(Object.hasOwn(loadedRecord.portalData ?? {}, portalName)
-              ? { [portalName]: loadedRecord.portalData![portalName]! } : {})
+              ? { [portalName]: loadedRecord.portalData![portalName]! }
+              : {})
           },
           portalDataInfo: [
-            ...(previous.record.portalDataInfo ?? []).filter((info) => (info.portalObjectName ?? info.table) !== portalName),
-            ...(loadedRecord.portalDataInfo ?? []).filter((info) => (info.portalObjectName ?? info.table) === portalName)
+            ...(previous.record.portalDataInfo ?? []).filter(
+              (info) => (info.portalObjectName ?? info.table) !== portalName
+            ),
+            ...(loadedRecord.portalDataInfo ?? []).filter(
+              (info) => (info.portalObjectName ?? info.table) === portalName
+            )
           ]
         };
       }
@@ -435,26 +456,61 @@ export class RecordViewerPanel {
       return undefined;
     }
 
-    const portal = typeof payload.portal === 'string' && payload.portal.length > 0 ? payload.portal : undefined;
-    const portalLimit = typeof payload.portalLimit === 'number' && Number.isInteger(payload.portalLimit) && payload.portalLimit > 0 && payload.portalLimit <= 250_000 ? payload.portalLimit : undefined;
+    const portal =
+      typeof payload.portal === 'string' && payload.portal.length > 0 ? payload.portal : undefined;
+    const portalLimit =
+      typeof payload.portalLimit === 'number' &&
+      Number.isInteger(payload.portalLimit) &&
+      payload.portalLimit > 0 &&
+      payload.portalLimit <= 250_000
+        ? payload.portalLimit
+        : undefined;
     if (portal && !portalLimit) return undefined;
     return { profileId, layout, recordId, ...(portal ? { portal, portalLimit } : {}) };
   }
 
   private getHtmlForWebview(webview: vscode.Webview): string {
     const styleUri = webview.asWebviewUri(
-      vscode.Uri.joinPath(this.context.extensionUri, 'dist', 'webviews', 'recordViewer', 'ui', 'styles.css')
+      vscode.Uri.joinPath(
+        this.context.extensionUri,
+        'dist',
+        'webviews',
+        'recordViewer',
+        'ui',
+        'styles.css'
+      )
     );
 
     const scriptUri = webview.asWebviewUri(
-      vscode.Uri.joinPath(this.context.extensionUri, 'dist', 'webviews', 'recordViewer', 'ui', 'index.js')
+      vscode.Uri.joinPath(
+        this.context.extensionUri,
+        'dist',
+        'webviews',
+        'recordViewer',
+        'ui',
+        'index.js'
+      )
     );
 
     const standardsStyleUri = webview.asWebviewUri(
-      vscode.Uri.joinPath(this.context.extensionUri, 'dist', 'webviews', 'recordViewer', 'ui', 'fieldStandards.css')
+      vscode.Uri.joinPath(
+        this.context.extensionUri,
+        'dist',
+        'webviews',
+        'recordViewer',
+        'ui',
+        'fieldStandards.css'
+      )
     );
     const standardsScriptUri = webview.asWebviewUri(
-      vscode.Uri.joinPath(this.context.extensionUri, 'dist', 'webviews', 'recordViewer', 'ui', 'fieldStandards.js')
+      vscode.Uri.joinPath(
+        this.context.extensionUri,
+        'dist',
+        'webviews',
+        'recordViewer',
+        'ui',
+        'fieldStandards.js'
+      )
     );
 
     const nonce = createNonce();

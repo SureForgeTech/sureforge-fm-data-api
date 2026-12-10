@@ -24,50 +24,56 @@ export function registerSchemaCommands(deps: RegisterSchemaCommandDeps): vscode.
   const { profileStore, fmClient, schemaService, logger, refreshExplorer } = deps;
 
   return [
-    vscode.commands.registerCommand('filemakerDataApiTools.openLayoutMetadata', async (arg: unknown) => {
-      const contextArg = parseLayoutArg(arg);
-      const profile = await resolveProfileFromArg(contextArg, profileStore, true);
+    vscode.commands.registerCommand(
+      'filemakerDataApiTools.openLayoutMetadata',
+      async (arg: unknown) => {
+        const contextArg = parseLayoutArg(arg);
+        const profile = await resolveProfileFromArg(contextArg, profileStore, true);
 
-      if (!profile) {
-        return;
-      }
-
-      const layout = contextArg.layout ?? (await promptForLayout(profile, fmClient));
-      if (!layout) {
-        return;
-      }
-
-      try {
-        const metadataResult = await schemaService.getLayoutSchema(profile, layout);
-
-        if (!metadataResult.supported) {
-          const message = metadataResult.message ?? UNSUPPORTED_METADATA_MESSAGE;
-          if (metadataResult.unavailableReason === 'setting') {
-            const action = await vscode.window.showInformationMessage(message, 'Open Settings');
-            if (action === 'Open Settings') {
-              await vscode.commands.executeCommand('workbench.action.openSettings', 'filemaker.schema.metadataEnabled');
-            }
-          } else {
-            await vscode.window.showInformationMessage(message);
-          }
+        if (!profile) {
           return;
         }
 
-        await openJsonDocument({
-          profile: profile.name,
-          layout,
-          metadata: metadataResult.metadata,
-          fieldCount: metadataResult.fields.length,
-          cached: metadataResult.fromCache
-        });
-      } catch (error) {
-        await showCommandError(error, {
-          fallbackMessage: 'Failed to open layout metadata.',
-          logger,
-          logMessage: 'Failed to open layout metadata.'
-        });
+        const layout = contextArg.layout ?? (await promptForLayout(profile, fmClient));
+        if (!layout) {
+          return;
+        }
+
+        try {
+          const metadataResult = await schemaService.getLayoutSchema(profile, layout);
+
+          if (!metadataResult.supported) {
+            const message = metadataResult.message ?? UNSUPPORTED_METADATA_MESSAGE;
+            if (metadataResult.unavailableReason === 'setting') {
+              const action = await vscode.window.showInformationMessage(message, 'Open Settings');
+              if (action === 'Open Settings') {
+                await vscode.commands.executeCommand(
+                  'workbench.action.openSettings',
+                  'filemaker.schema.metadataEnabled'
+                );
+              }
+            } else {
+              await vscode.window.showInformationMessage(message);
+            }
+            return;
+          }
+
+          await openJsonDocument({
+            profile: profile.name,
+            layout,
+            metadata: metadataResult.metadata,
+            fieldCount: metadataResult.fields.length,
+            cached: metadataResult.fromCache
+          });
+        } catch (error) {
+          await showCommandError(error, {
+            fallbackMessage: 'Failed to open layout metadata.',
+            logger,
+            logMessage: 'Failed to open layout metadata.'
+          });
+        }
       }
-    }),
+    ),
 
     vscode.commands.registerCommand('filemakerDataApiTools.refreshSchemaCache', async () => {
       schemaService.invalidateAll();
@@ -78,7 +84,9 @@ export function registerSchemaCommands(deps: RegisterSchemaCommandDeps): vscode.
           fmClient.invalidateProfileCache(profile.id);
         }
       } catch (error) {
-        logger.warn('Could not clear the layout caches while refreshing the schema cache.', { error });
+        logger.warn('Could not clear the layout caches while refreshing the schema cache.', {
+          error
+        });
       }
       refreshExplorer();
       vscode.window.showInformationMessage('Schema cache cleared; layouts will be read again.');

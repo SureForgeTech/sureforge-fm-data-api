@@ -7,8 +7,12 @@ import type { ProfileStore } from './profileStore';
 const NOTIFIED_KEY = 'filemakerDataApiTools.legacyTlsNotified';
 
 /** The older "skip all certificate checks" setting, without a pinned certificate replacing it. */
-export function profilesSkippingCertificateChecks(profiles: ConnectionProfile[]): ConnectionProfile[] {
-  return profiles.filter((profile) => profile.allowSelfSigned === true && !profile.pinnedCertSha256);
+export function profilesSkippingCertificateChecks(
+  profiles: ConnectionProfile[]
+): ConnectionProfile[] {
+  return profiles.filter(
+    (profile) => profile.allowSelfSigned === true && !profile.pinnedCertSha256
+  );
 }
 
 /**
@@ -22,7 +26,9 @@ export async function notifyAboutLegacyTlsProfiles(
   onChanged: () => void
 ): Promise<void> {
   const already = new Set(state.get<string[]>(NOTIFIED_KEY, []));
-  const pending = profilesSkippingCertificateChecks(await profileStore.listProfiles()).filter((p) => !already.has(p.id));
+  const pending = profilesSkippingCertificateChecks(await profileStore.listProfiles()).filter(
+    (p) => !already.has(p.id)
+  );
   for (const profile of pending) {
     already.add(profile.id);
     await state.update(NOTIFIED_KEY, [...already]);

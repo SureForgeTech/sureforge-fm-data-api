@@ -23,7 +23,11 @@ export { buildRequestSpec } from './operations';
  */
 const LIVE_CREDENTIAL = /\b(Bearer|Basic)\s+[A-Za-z0-9\-._~+/]{4,}=*/i;
 
-export function renderSnippet(spec: RequestSpec, format: SnippetFormat, options: SnippetOptions = {}): string {
+export function renderSnippet(
+  spec: RequestSpec,
+  format: SnippetFormat,
+  options: SnippetOptions = {}
+): string {
   let text: string;
   switch (format) {
     case 'curl':
@@ -43,7 +47,9 @@ export function renderSnippet(spec: RequestSpec, format: SnippetFormat, options:
       break;
   }
   if (LIVE_CREDENTIAL.test(text.replace(/\b(Bearer|Basic)\s+(?:<REDACTED>|\*\*\*)/gi, ''))) {
-    throw new SnippetError('Refusing to copy a request that contains what looks like a live credential.');
+    throw new SnippetError(
+      'Refusing to copy a request that contains what looks like a live credential.'
+    );
   }
   return text;
 }

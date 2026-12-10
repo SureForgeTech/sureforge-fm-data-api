@@ -20,7 +20,11 @@
    * Plain numbers and phone numbers are left alone.
    */
   function neutralizeFormula(text) {
-    if (!/^'*[=+\-@\t\r]/.test(text) || PLAIN_NUMBER.test(text) || (NUMBER_OR_PHONE.test(text) && /\d/.test(text))) {
+    if (
+      !/^'*[=+\-@\t\r]/.test(text) ||
+      PLAIN_NUMBER.test(text) ||
+      (NUMBER_OR_PHONE.test(text) && /\d/.test(text))
+    ) {
       return text;
     }
 

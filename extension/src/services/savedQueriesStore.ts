@@ -172,7 +172,9 @@ export class SavedQueriesStore {
     try {
       parsed = JSON.parse(rawJson);
     } catch {
-      throw new Error('That file is not valid JSON. Choose a saved queries JSON file and try again.');
+      throw new Error(
+        'That file is not valid JSON. Choose a saved queries JSON file and try again.'
+      );
     }
 
     const queries = this.parseImportPayload(parsed);
@@ -194,7 +196,9 @@ export class SavedQueriesStore {
         const hadExisting = byId.has(normalized.id);
         byId.set(normalized.id, {
           ...normalized,
-          createdAt: hadExisting ? byId.get(normalized.id)?.createdAt ?? normalized.createdAt : normalized.createdAt,
+          createdAt: hadExisting
+            ? (byId.get(normalized.id)?.createdAt ?? normalized.createdAt)
+            : normalized.createdAt,
           updatedAt: new Date().toISOString()
         });
 
@@ -276,7 +280,9 @@ export class SavedQueriesStore {
       return;
     }
 
-    const existing = state.get<SavedQuery[]>(DATA_KEY, []).map((query) => this.normalizeSavedQuery(query));
+    const existing = state
+      .get<SavedQuery[]>(DATA_KEY, [])
+      .map((query) => this.normalizeSavedQuery(query));
     const legacy = state.get<LegacySavedQuery[]>(LEGACY_KEY, []);
     const migratedLegacy = legacy
       .map((query) => this.fromLegacyQuery(query))
@@ -297,8 +303,10 @@ export class SavedQueriesStore {
       return undefined;
     }
 
-    const findArray = query.findJson ? safeParseObjectArray(query.findJson, 'Find JSON') : [{ }];
-    const sortArray = query.sortJson ? safeParseObjectArray(query.sortJson, 'Sort JSON') : undefined;
+    const findArray = query.findJson ? safeParseObjectArray(query.findJson, 'Find JSON') : [{}];
+    const sortArray = query.sortJson
+      ? safeParseObjectArray(query.sortJson, 'Sort JSON')
+      : undefined;
 
     const now = new Date().toISOString();
 
@@ -338,19 +346,31 @@ export class SavedQueriesStore {
   }
 
   private parseImportPayload(value: unknown): SavedQuery[] {
-    const queries: unknown = Array.isArray(value) ? value
-      : value && typeof value === 'object' ? (value as Record<string, unknown>).queries : undefined;
-    if (Array.isArray(queries) && queries.every((query: unknown) => {
-      if (!query || typeof query !== 'object' || Array.isArray(query)) return false;
-      const entry = query as Record<string, unknown>;
-      return typeof entry.name === 'string' && typeof entry.profileId === 'string' &&
-        typeof entry.layout === 'string' && validateObjectArray(entry.findJson, 'Find JSON').ok &&
-        (entry.sortJson === undefined || validateObjectArray(entry.sortJson, 'Sort JSON').ok);
-    })) {
+    const queries: unknown = Array.isArray(value)
+      ? value
+      : value && typeof value === 'object'
+        ? (value as Record<string, unknown>).queries
+        : undefined;
+    if (
+      Array.isArray(queries) &&
+      queries.every((query: unknown) => {
+        if (!query || typeof query !== 'object' || Array.isArray(query)) return false;
+        const entry = query as Record<string, unknown>;
+        return (
+          typeof entry.name === 'string' &&
+          typeof entry.profileId === 'string' &&
+          typeof entry.layout === 'string' &&
+          validateObjectArray(entry.findJson, 'Find JSON').ok &&
+          (entry.sortJson === undefined || validateObjectArray(entry.sortJson, 'Sort JSON').ok)
+        );
+      })
+    ) {
       return queries as SavedQuery[];
     }
 
-    throw new Error('That JSON file does not contain saved queries. Choose an exported saved queries file or a JSON list of saved queries.');
+    throw new Error(
+      'That JSON file does not contain saved queries. Choose an exported saved queries file or a JSON list of saved queries.'
+    );
   }
 }
 
@@ -369,6 +389,6 @@ function safeParseObjectArray(input: string, label: string): Array<Record<string
     const parsed = JSON.parse(input);
     return assertObjectArray(parsed, label);
   } catch {
-    return [{ }];
+    return [{}];
   }
 }

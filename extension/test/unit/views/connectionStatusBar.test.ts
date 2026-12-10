@@ -29,32 +29,55 @@ describe('computeConnectionStatus', () => {
     const connected = computeConnectionStatus(profile, { state: 'connected', at });
     expect(connected.text).toBe('$(plug) FileMaker: Production');
     expect(connected.tooltip).toContain('Connected to Production (Contacts)');
-    expect(computeConnectionStatus(profile, { state: 'connecting', at }).text).toContain('$(sync~spin)');
-    const auth = computeConnectionStatus(profile, { state: 'auth-failed', at, message: 'Invalid user account and/or password.' });
+    expect(computeConnectionStatus(profile, { state: 'connecting', at }).text).toContain(
+      '$(sync~spin)'
+    );
+    const auth = computeConnectionStatus(profile, {
+      state: 'auth-failed',
+      at,
+      message: 'Invalid user account and/or password.'
+    });
     expect(auth.text).toContain('sign-in failed');
     expect(auth.warning).toBe(true);
     expect(auth.tooltip).toContain('Invalid user account');
-    const certificate = computeConnectionStatus(profile, { state: 'certificate', at, message: 'The certificate has expired.' });
+    const certificate = computeConnectionStatus(profile, {
+      state: 'certificate',
+      at,
+      message: 'The certificate has expired.'
+    });
     expect(certificate.text).toContain('certificate problem');
     expect(certificate.warning).toBe(true);
-    const unreachable = computeConnectionStatus(profile, { state: 'unreachable', at, message: 'Nothing is listening.' });
+    const unreachable = computeConnectionStatus(profile, {
+      state: 'unreachable',
+      at,
+      message: 'Nothing is listening.'
+    });
     expect(unreachable.text).toContain('unreachable');
     expect(new Set([connected.text, auth.text, certificate.text, unreachable.text]).size).toBe(4);
   });
 
   it('keeps a persistent warning on a profile that skips all certificate checks, and not on a pinned one', () => {
-    const legacy = computeConnectionStatus({ name: 'Old', database: 'D', allowSelfSigned: true }, { state: 'connected', at: 1 });
+    const legacy = computeConnectionStatus(
+      { name: 'Old', database: 'D', allowSelfSigned: true },
+      { state: 'connected', at: 1 }
+    );
     expect(legacy.text).toContain('$(warning)');
     expect(legacy.tooltip).toContain('skips ALL certificate checks');
     expect(legacy.warning).toBe(true);
-    const pinned = computeConnectionStatus({ name: 'New', database: 'D', allowSelfSigned: true, pinnedCertSha256: 'ab'.repeat(32) }, { state: 'connected', at: 1 });
+    const pinned = computeConnectionStatus(
+      { name: 'New', database: 'D', allowSelfSigned: true, pinnedCertSha256: 'ab'.repeat(32) },
+      { state: 'connected', at: 1 }
+    );
     expect(pinned.text).not.toContain('$(warning)');
   });
 
   it('uses different icons for disconnected, active and connected so users can distinguish at a glance', () => {
     const disc = computeConnectionStatus(undefined);
     const idle = computeConnectionStatus({ name: 'Dev', database: 'D' });
-    const conn = computeConnectionStatus({ name: 'Dev', database: 'D' }, { state: 'connected', at: 1 });
+    const conn = computeConnectionStatus(
+      { name: 'Dev', database: 'D' },
+      { state: 'connected', at: 1 }
+    );
     expect(disc.text).toContain('$(circle-outline)');
     expect(conn.text).toContain('$(plug)');
     expect(new Set([disc.text, idle.text, conn.text]).size).toBe(3);
@@ -151,7 +174,10 @@ describe('ConnectionStatusBar follows session health', () => {
     let listener: (() => void) | undefined;
     const unsubscribe = vi.fn();
     const bar = new ConnectionStatusBar(
-      { getActiveProfileId: () => 'p1', getProfile: async () => ({ id: 'p1', name: 'Prod', database: 'D' }) } as never,
+      {
+        getActiveProfileId: () => 'p1',
+        getProfile: async () => ({ id: 'p1', name: 'Prod', database: 'D' })
+      } as never,
       {
         getHealth: () => health as never,
         onHealthChange: (callback: (...args: never[]) => void) => {
@@ -160,7 +186,8 @@ describe('ConnectionStatusBar follows session health', () => {
         }
       }
     );
-    const item = vi.mocked(vscode.window.createStatusBarItem).mock.results.at(-1)?.value as vscode.StatusBarItem;
+    const item = vi.mocked(vscode.window.createStatusBarItem).mock.results.at(-1)
+      ?.value as vscode.StatusBarItem;
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(item.text).toContain('circle-large-outline');
 
@@ -176,7 +203,11 @@ describe('ConnectionStatusBar follows session health', () => {
 
 describe('computeConnectionStatus version', () => {
   it('adds the extension version to the tooltip only', () => {
-    const connected = computeConnectionStatus({ name: 'Dev', database: 'D' }, { state: 'connected', at: 1 }, '1.4.0');
+    const connected = computeConnectionStatus(
+      { name: 'Dev', database: 'D' },
+      { state: 'connected', at: 1 },
+      '1.4.0'
+    );
     expect(connected.tooltip).toContain('FileMaker Data API Tools v1.4.0');
     expect(connected.text).not.toContain('1.4.0');
     expect(computeConnectionStatus(undefined, undefined, '1.4.0').tooltip).toContain('v1.4.0');
@@ -186,25 +217,45 @@ describe('computeConnectionStatus version', () => {
 
 describe('ConnectionStatusBar version wiring', () => {
   it('puts the version in the tooltip without a profile and with one, keeping the click command', async () => {
-    const none = new ConnectionStatusBar({ getActiveProfileId: () => undefined, getProfile: vi.fn() } as never, undefined, '3.2.1');
-    const noneItem = vi.mocked(vscode.window.createStatusBarItem).mock.results.at(-1)?.value as vscode.StatusBarItem;
-    expect(noneItem.tooltip).toBe('No active FileMaker profile. Click for actions.\nFileMaker Data API Tools v3.2.1');
+    const none = new ConnectionStatusBar(
+      { getActiveProfileId: () => undefined, getProfile: vi.fn() } as never,
+      undefined,
+      '3.2.1'
+    );
+    const noneItem = vi.mocked(vscode.window.createStatusBarItem).mock.results.at(-1)
+      ?.value as vscode.StatusBarItem;
+    expect(noneItem.tooltip).toBe(
+      'No active FileMaker profile. Click for actions.\nFileMaker Data API Tools v3.2.1'
+    );
     expect(noneItem.command).toBe('filemakerDataApiTools.openConnectionMenu');
     none.dispose();
 
     const getProfile = vi.fn().mockResolvedValue({ id: 'p1', name: 'Prod', database: 'Sales' });
-    const health = { getHealth: () => ({ state: 'connected', at: 1 }) as never, onHealthChange: () => () => undefined };
-    const bar = new ConnectionStatusBar({ getActiveProfileId: () => 'p1', getProfile } as never, health, '3.2.1');
-    const item = vi.mocked(vscode.window.createStatusBarItem).mock.results.at(-1)?.value as vscode.StatusBarItem;
+    const health = {
+      getHealth: () => ({ state: 'connected', at: 1 }) as never,
+      onHealthChange: () => () => undefined
+    };
+    const bar = new ConnectionStatusBar(
+      { getActiveProfileId: () => 'p1', getProfile } as never,
+      health,
+      '3.2.1'
+    );
+    const item = vi.mocked(vscode.window.createStatusBarItem).mock.results.at(-1)
+      ?.value as vscode.StatusBarItem;
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(item.text).toBe('$(plug) FileMaker: Prod');
-    expect(item.tooltip).toBe('Connected to Prod (Sales). Click for actions.\nFileMaker Data API Tools v3.2.1');
+    expect(item.tooltip).toBe(
+      'Connected to Prod (Sales). Click for actions.\nFileMaker Data API Tools v3.2.1'
+    );
     bar.dispose();
   });
 });
 
 it('labels the Connections action in the connection status menu', async () => {
-  await showConnectionQuickPick({ getActiveProfileId: () => undefined, listProfiles: async () => [] } as never);
+  await showConnectionQuickPick({
+    getActiveProfileId: () => undefined,
+    listProfiles: async () => []
+  } as never);
   expect(vscode.window.showQuickPick).toHaveBeenCalledWith(
     expect.arrayContaining([expect.objectContaining({ label: '$(list-tree) Show Connections' })]),
     expect.anything()

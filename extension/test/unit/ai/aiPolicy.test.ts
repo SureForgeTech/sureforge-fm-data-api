@@ -3,16 +3,33 @@ import { describe, expect, it } from 'vitest';
 import { CALLS_PER_MINUTE } from '../../../src/ai/aiToolService';
 import { failure, makeHarness, SECRET_HOST } from './harness';
 
-const readNames = ['fm_describe_layout', 'fm_explain_error', 'fm_find_records', 'fm_get_record', 'fm_list_layouts', 'fm_list_scripts'];
+const readNames = [
+  'fm_describe_layout',
+  'fm_explain_error',
+  'fm_find_records',
+  'fm_get_record',
+  'fm_list_layouts',
+  'fm_list_scripts'
+];
 const writeNames = ['fm_create_record', 'fm_delete_record', 'fm_edit_record'];
 
 describe('which tools are offered', () => {
   it('offers read tools only by default, writes with allowWrites, the script tool with allowScripts', () => {
     const h = makeHarness({ settings: { allowWrites: false, allowScripts: false } });
-    expect(h.service.listTools().map((tool) => tool.name).sort()).toEqual(readNames);
+    expect(
+      h.service
+        .listTools()
+        .map((tool) => tool.name)
+        .sort()
+    ).toEqual(readNames);
 
     h.settings.allowWrites = true;
-    expect(h.service.listTools().map((tool) => tool.name).sort()).toEqual([...readNames, ...writeNames].sort());
+    expect(
+      h.service
+        .listTools()
+        .map((tool) => tool.name)
+        .sort()
+    ).toEqual([...readNames, ...writeNames].sort());
 
     h.settings.allowScripts = true;
     expect(h.service.listTools().map((tool) => tool.name)).toContain('fm_run_script');
@@ -20,10 +37,19 @@ describe('which tools are offered', () => {
 
   it.each([
     ['AI is not enabled', (h: ReturnType<typeof makeHarness>) => (h.settings.enabled = false)],
-    ['the workspace is untrusted', (h: ReturnType<typeof makeHarness>) => (h.state.trusted = false)],
+    [
+      'the workspace is untrusted',
+      (h: ReturnType<typeof makeHarness>) => (h.state.trusted = false)
+    ],
     ['offline mode is on', (h: ReturnType<typeof makeHarness>) => (h.state.offline = true)],
-    ['the feature switch is off', (h: ReturnType<typeof makeHarness>) => (h.state.featureSwitch = false)],
-    ['enterprise policy disables ai', (h: ReturnType<typeof makeHarness>) => h.state.denyFeatures.add('ai')],
+    [
+      'the feature switch is off',
+      (h: ReturnType<typeof makeHarness>) => (h.state.featureSwitch = false)
+    ],
+    [
+      'enterprise policy disables ai',
+      (h: ReturnType<typeof makeHarness>) => h.state.denyFeatures.add('ai')
+    ],
     ['the kill switch is on', (h: ReturnType<typeof makeHarness>) => h.service.setKilled(true)]
   ])('offers nothing and refuses every tool when %s', async (_label, apply) => {
     const h = makeHarness();
@@ -72,13 +98,19 @@ function validInput(name: string): unknown {
 
 describe('per-call policy', () => {
   it('refuses an unknown tool', async () => {
-    await expect(makeHarness().service.invoke('fm_drop_database', {})).rejects.toThrow(/Unknown tool/);
+    await expect(makeHarness().service.invoke('fm_drop_database', {})).rejects.toThrow(
+      /Unknown tool/
+    );
   });
 
   it('refuses write and script tools that are switched off even if a caller names them', async () => {
     const h = makeHarness({ settings: { allowWrites: false, allowScripts: false } });
-    expect(await failure(h.service.invoke('fm_edit_record', validInput('fm_edit_record')))).toMatch(/allowWrites/);
-    expect(await failure(h.service.invoke('fm_run_script', validInput('fm_run_script')))).toMatch(/allowScripts/);
+    expect(await failure(h.service.invoke('fm_edit_record', validInput('fm_edit_record')))).toMatch(
+      /allowWrites/
+    );
+    expect(await failure(h.service.invoke('fm_run_script', validInput('fm_run_script')))).toMatch(
+      /allowScripts/
+    );
     expect(h.client.editRecord).not.toHaveBeenCalled();
     expect(h.confirm).not.toHaveBeenCalled();
   });
@@ -86,13 +118,17 @@ describe('per-call policy', () => {
   it('refuses a write tool when enterprise policy blocks it, and still allows reads', async () => {
     const h = makeHarness();
     h.state.denyFeatures.add('writeOperations');
-    expect(await failure(h.service.invoke('fm_create_record', validInput('fm_create_record')))).toMatch(/disabled by policy/);
+    expect(
+      await failure(h.service.invoke('fm_create_record', validInput('fm_create_record')))
+    ).toMatch(/disabled by policy/);
     await expect(h.service.invoke('fm_list_layouts', {})).resolves.toBeDefined();
   });
 
   it('needs a connection chosen by the user setting', async () => {
     const none = makeHarness({ settings: { connection: undefined } });
-    expect(await failure(none.service.invoke('fm_list_layouts', {}))).toMatch(/filemaker\.ai\.connection/);
+    expect(await failure(none.service.invoke('fm_list_layouts', {}))).toMatch(
+      /filemaker\.ai\.connection/
+    );
 
     const missing = makeHarness({ settings: { connection: 'does-not-exist' } });
     expect(await failure(missing.service.invoke('fm_list_layouts', {}))).toMatch(/does not exist/);
@@ -106,8 +142,12 @@ describe('per-call policy', () => {
 
     const read = makeHarness({ profile: { aiAccess: 'read' } });
     await expect(read.service.invoke('fm_list_layouts', {})).resolves.toBeDefined();
-    expect(await failure(read.service.invoke('fm_edit_record', validInput('fm_edit_record')))).toMatch(/reads only/);
-    expect(await failure(read.service.invoke('fm_run_script', validInput('fm_run_script')))).toMatch(/reads only/);
+    expect(
+      await failure(read.service.invoke('fm_edit_record', validInput('fm_edit_record')))
+    ).toMatch(/reads only/);
+    expect(
+      await failure(read.service.invoke('fm_run_script', validInput('fm_run_script')))
+    ).toMatch(/reads only/);
     expect(read.client.editRecord).not.toHaveBeenCalled();
   });
 
@@ -115,13 +155,20 @@ describe('per-call policy', () => {
     const h = makeHarness({ settings: { connection: 'p1' } });
     // A different "active profile" has no effect: getProfile is only ever asked for settings.connection.
     await h.service.invoke('fm_list_layouts', {});
-    expect(h.client.listLayouts).toHaveBeenCalledWith(expect.objectContaining({ id: 'p1' }), expect.anything());
+    expect(h.client.listLayouts).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'p1' }),
+      expect.anything()
+    );
   });
 
   it('rejects input that does not match the closed schema', async () => {
     const h = makeHarness();
-    expect(await failure(h.service.invoke('fm_list_layouts', { extra: 1 }))).toMatch(/unknown property/);
-    expect(await failure(h.service.invoke('fm_get_record', { layout: 'Contacts', recordId: '1; DROP' }))).toMatch(/invalid format/);
+    expect(await failure(h.service.invoke('fm_list_layouts', { extra: 1 }))).toMatch(
+      /unknown property/
+    );
+    expect(
+      await failure(h.service.invoke('fm_get_record', { layout: 'Contacts', recordId: '1; DROP' }))
+    ).toMatch(/invalid format/);
     expect(await failure(h.service.invoke('fm_get_record', 'text'))).toMatch(/must be an object/);
   });
 
@@ -137,15 +184,21 @@ describe('per-call policy', () => {
 
   it('explains errors from a built-in table without touching the server', async () => {
     const h = makeHarness();
-    expect(await h.service.invoke('fm_explain_error', { code: 306 })).toMatchObject({ known: true });
-    expect(await h.service.invoke('fm_explain_error', { code: 77777 })).toMatchObject({ known: false });
+    expect(await h.service.invoke('fm_explain_error', { code: 306 })).toMatchObject({
+      known: true
+    });
+    expect(await h.service.invoke('fm_explain_error', { code: 77777 })).toMatchObject({
+      known: false
+    });
     expect(h.client.listLayouts).not.toHaveBeenCalled();
   });
 
   it('never puts the server address or a credential in an error from the client', async () => {
     const h = makeHarness();
     h.client.listLayouts.mockRejectedValue(
-      new Error(`connect ECONNREFUSED https://${SECRET_HOST}:16000/fmi/data as ai_reader with Bearer abcdef123456`)
+      new Error(
+        `connect ECONNREFUSED https://${SECRET_HOST}:16000/fmi/data as ai_reader with Bearer abcdef123456`
+      )
     );
     const message = await failure(h.service.invoke('fm_list_layouts', {}));
     for (const secret of [SECRET_HOST, '16000', 'abcdef123456']) {

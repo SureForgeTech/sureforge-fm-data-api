@@ -22,7 +22,9 @@ describe('shared name guards preserve caller messages and errors', () => {
   });
 
   it('uses FMClientError by default for Script Runner and future client adoption', () => {
-    expect(() => assertNameProvided('', 'Layout is required.')).toThrowError(new FMClientError('Layout is required.'));
+    expect(() => assertNameProvided('', 'Layout is required.')).toThrowError(
+      new FMClientError('Layout is required.')
+    );
   });
 
   it.each([
@@ -48,12 +50,19 @@ describe('shared name guards preserve caller messages and errors', () => {
       expect.unreachable('a dot segment must be refused');
     } catch (error) {
       expect(error).toBeInstanceOf(FMClientError);
-      expect(error).toMatchObject({ code: 'NAME_NOT_USABLE_IN_URL', kind: 'validation', isRetryable: false });
+      expect(error).toMatchObject({
+        code: 'NAME_NOT_USABLE_IN_URL',
+        kind: 'validation',
+        isRetryable: false
+      });
     }
   });
 
-  it.each([' Sales ', ' Echo', ' Photo ', ' . ', ' .. ', 'Q1..Q2', 'a/b', 'é'])('accepts the exact name %j', (name) => {
-    expect(() => assertNameProvided(name, 'required')).not.toThrow();
-    expect(() => assertUsableUrlName(name, 'layout')).not.toThrow();
-  });
+  it.each([' Sales ', ' Echo', ' Photo ', ' . ', ' .. ', 'Q1..Q2', 'a/b', 'é'])(
+    'accepts the exact name %j',
+    (name) => {
+      expect(() => assertNameProvided(name, 'required')).not.toThrow();
+      expect(() => assertUsableUrlName(name, 'layout')).not.toThrow();
+    }
+  );
 });

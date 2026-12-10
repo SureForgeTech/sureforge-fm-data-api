@@ -7,7 +7,11 @@ import { FMClientError } from '../errors';
 const credentialStampSalt = randomBytes(32);
 const deriveCredentialStamp = promisify(scrypt);
 
-export async function credentialStamp(profile: ConnectionProfile, username: string, password: string): Promise<string> {
+export async function credentialStamp(
+  profile: ConnectionProfile,
+  username: string,
+  password: string
+): Promise<string> {
   const credentials = JSON.stringify([profile.serverUrl, profile.database, username, password]);
   const stamp = await deriveCredentialStamp(credentials, credentialStampSalt, 32);
   return (stamp as Buffer).toString('hex');
@@ -39,10 +43,12 @@ export function waitForSession<T>(
     };
     const expire = () => {
       cleanup();
-      reject(new FMClientError(
-        `The request timed out waiting for the connection to sign in after ${((timeoutMs ?? 0) / 1000).toFixed(1)} s. The sign-in may still be running; try again. ${advice}`,
-        { kind: 'timeout', code: 'SESSION_WAIT_TIMEOUT', isRetryable: true }
-      ));
+      reject(
+        new FMClientError(
+          `The request timed out waiting for the connection to sign in after ${((timeoutMs ?? 0) / 1000).toFixed(1)} s. The sign-in may still be running; try again. ${advice}`,
+          { kind: 'timeout', code: 'SESSION_WAIT_TIMEOUT', isRetryable: true }
+        )
+      );
     };
     if (signal?.aborted) abort();
     else signal?.addEventListener('abort', abort, { once: true });
@@ -51,6 +57,15 @@ export function waitForSession<T>(
       timer.unref?.();
     }
     // Attach handlers even when already aborted: a later failed shared login must be observed.
-    promise.then((value) => { cleanup(); resolve(value); }, (error) => { cleanup(); reject(error); });
+    promise.then(
+      (value) => {
+        cleanup();
+        resolve(value);
+      },
+      (error) => {
+        cleanup();
+        reject(error);
+      }
+    );
   });
 }

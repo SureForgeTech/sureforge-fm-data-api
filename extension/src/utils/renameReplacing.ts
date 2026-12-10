@@ -11,7 +11,11 @@ import { chmod, lstat, rename } from 'fs/promises';
  * and puts it back if the replacement still fails. A target that is not a read-only regular file (a
  * real permission problem, a folder, a link) keeps the original error.
  */
-export async function renameReplacing(source: string, target: string, platform: NodeJS.Platform = process.platform): Promise<void> {
+export async function renameReplacing(
+  source: string,
+  target: string,
+  platform: NodeJS.Platform = process.platform
+): Promise<void> {
   try {
     await rename(source, target);
     return;

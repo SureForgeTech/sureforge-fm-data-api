@@ -13,8 +13,13 @@
   /** @param {unknown} value */
   function toCellValue(value) {
     if (value === null || value === undefined) return '';
-    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return String(value);
-    try { return JSON.stringify(value); } catch { return String(value); }
+    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean')
+      return String(value);
+    try {
+      return JSON.stringify(value);
+    } catch {
+      return String(value);
+    }
   }
 
   /** @param {QueryRecord} record @param {string} column */
@@ -65,7 +70,8 @@
     const leftNumber = asNumber(left);
     const rightNumber = asNumber(right);
     // Keep types in a fixed order so a text comparison cannot reverse a numeric or date comparison.
-    if (Number.isNaN(leftNumber) !== Number.isNaN(rightNumber)) return Number.isNaN(leftNumber) ? 1 : -1;
+    if (Number.isNaN(leftNumber) !== Number.isNaN(rightNumber))
+      return Number.isNaN(leftNumber) ? 1 : -1;
     if (!Number.isNaN(leftNumber)) {
       if (leftNumber < rightNumber) return -1;
       if (leftNumber > rightNumber) return 1;
@@ -84,15 +90,18 @@
     if (!sort) return records;
     const factor = sort.direction === 'descending' ? -1 : 1;
     const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-    return records.map((record, index) => ({ record, index })).sort((a, b) => {
-      const left = getCellRaw(a.record, sort.column);
-      const right = getCellRaw(b.record, sort.column);
-      const leftEmpty = left === undefined || left === null || left === '';
-      const rightEmpty = right === undefined || right === null || right === '';
-      if (leftEmpty !== rightEmpty) return leftEmpty ? 1 : -1;
-      const compared = compareCells(left, right, collator);
-      return compared === 0 ? a.index - b.index : compared * factor;
-    }).map(({ record }) => record);
+    return records
+      .map((record, index) => ({ record, index }))
+      .sort((a, b) => {
+        const left = getCellRaw(a.record, sort.column);
+        const right = getCellRaw(b.record, sort.column);
+        const leftEmpty = left === undefined || left === null || left === '';
+        const rightEmpty = right === undefined || right === null || right === '';
+        if (leftEmpty !== rightEmpty) return leftEmpty ? 1 : -1;
+        const compared = compareCells(left, right, collator);
+        return compared === 0 ? a.index - b.index : compared * factor;
+      })
+      .map(({ record }) => record);
   }
 
   return { compareCells, getCellRaw, sortRecords, toCellValue };

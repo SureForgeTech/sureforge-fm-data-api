@@ -28,7 +28,10 @@ describe('the measured milestones of a run', () => {
     expect(measurements).toHaveLength(1);
     expect(measurements[0].name).toBe('first sample receipt');
     expect(measurements[0].elapsedMs).toBeGreaterThanOrEqual(1500);
-    expect(measurements[0].choices).toEqual(['starter: Event Registration', 'fields: Try sample fields']);
+    expect(measurements[0].choices).toEqual([
+      'starter: Event Registration',
+      'fields: Try sample fields'
+    ]);
     expect(measurements[0].notes).toHaveLength(1);
 
     const md = readFileSync(join(r.dir, 'report.md'), 'utf8');
@@ -58,7 +61,14 @@ describe('the measured milestones of a run', () => {
 
   it('records the elapsed time of a step in the report', () => {
     const r = report();
-    r.add({ journey: 'J', step: 'a step', expect: 'what it checks', result: 'PASS', detail: '', ms: 1234 });
+    r.add({
+      journey: 'J',
+      step: 'a step',
+      expect: 'what it checks',
+      result: 'PASS',
+      detail: '',
+      ms: 1234
+    });
     r.write();
 
     const rows = JSON.parse(readFileSync(join(r.dir, 'report.json'), 'utf8'));

@@ -32,19 +32,35 @@ interface JsdomWindow {
   Event: new (type: string, init?: { bubbles: boolean }) => unknown;
   location: { origin: string };
 }
-type JsdomCtor = new (html: string, options: { runScripts: string; url: string }) => { window: JsdomWindow };
+type JsdomCtor = new (
+  html: string,
+  options: { runScripts: string; url: string }
+) => { window: JsdomWindow };
 let JSDOM: JsdomCtor | undefined;
 try {
-  JSDOM = (createRequire(path.resolve(__dirname, '../../../../designer-ui/package.json'))('jsdom') as { JSDOM: JsdomCtor }).JSDOM;
+  JSDOM = (
+    createRequire(path.resolve(__dirname, '../../../../designer-ui/package.json'))('jsdom') as {
+      JSDOM: JsdomCtor;
+    }
+  ).JSDOM;
 } catch {
   JSDOM = undefined;
 }
 
-const uiSource = readFileSync(path.resolve(__dirname, '../../../src/webviews/connectionWizard/ui/index.js'), 'utf8');
+const uiSource = readFileSync(
+  path.resolve(__dirname, '../../../src/webviews/connectionWizard/ui/index.js'),
+  'utf8'
+);
 
 function pageHtml(): string {
   vi.mocked(vscode.window.createWebviewPanel).mockReturnValue({
-    webview: { html: '', cspSource: 'x', asWebviewUri: (u: unknown) => u, postMessage: vi.fn(async () => true), onDidReceiveMessage: vi.fn(() => ({ dispose: vi.fn() })) },
+    webview: {
+      html: '',
+      cspSource: 'x',
+      asWebviewUri: (u: unknown) => u,
+      postMessage: vi.fn(async () => true),
+      onDidReceiveMessage: vi.fn(() => ({ dispose: vi.fn() }))
+    },
     onDidDispose: vi.fn(() => ({ dispose: vi.fn() })),
     reveal: vi.fn(),
     dispose: vi.fn()
@@ -57,25 +73,38 @@ function pageHtml(): string {
     {} as never,
     { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() } as never
   );
-  return (vi.mocked(vscode.window.createWebviewPanel).mock.results.at(-1)?.value as { webview: { html: string } }).webview.html;
+  return (
+    vi.mocked(vscode.window.createWebviewPanel).mock.results.at(-1)?.value as {
+      webview: { html: string };
+    }
+  ).webview.html;
 }
 
 describe.skipIf(!JSDOM)('Test Connection failure in the wizard page', () => {
   beforeEach(() => vi.clearAllMocks());
 
   function load() {
-    const dom = new (JSDOM as JsdomCtor)(pageHtml(), { runScripts: 'outside-only', url: 'https://wizard.invalid/' });
+    const dom = new (JSDOM as JsdomCtor)(pageHtml(), {
+      runScripts: 'outside-only',
+      url: 'https://wizard.invalid/'
+    });
     const { window } = dom;
     window.document.querySelectorAll('script[src]').forEach((script) => script.remove());
     const posted: Array<Record<string, unknown>> = [];
-    (window as unknown as { acquireVsCodeApi: () => unknown }).acquireVsCodeApi = () => ({ postMessage: (m: Record<string, unknown>) => posted.push(m) });
+    (window as unknown as { acquireVsCodeApi: () => unknown }).acquireVsCodeApi = () => ({
+      postMessage: (m: Record<string, unknown>) => posted.push(m)
+    });
     window.eval(uiSource);
     window.document.dispatchEvent(new window.Event('DOMContentLoaded'));
-    const send = (data: unknown) => window.dispatchEvent(new window.MessageEvent('message', { data, origin: window.location.origin }));
+    const send = (data: unknown) =>
+      window.dispatchEvent(
+        new window.MessageEvent('message', { data, origin: window.location.origin })
+      );
     return { window, document: window.document, posted, send };
   }
 
-  const MESSAGE = "This server uses a certificate that is not trusted (FileMaker Server's default certificate is self-signed). You can trust this certificate in the wizard.";
+  const MESSAGE =
+    "This server uses a certificate that is not trusted (FileMaker Server's default certificate is self-signed). You can trust this certificate in the wizard.";
   const occurrences = (text: string, needle: string) => text.split(needle).length - 1;
   const direct = { name: 'P', serverUrl: 'https://fm.example.com', database: 'D', username: 'u' };
 
@@ -103,33 +132,40 @@ describe.skipIf(!JSDOM)('Test Connection failure in the wizard page', () => {
   });
 
   it('describes where the password goes', () => {
-    expect(pageHtml()).toContain("Saved in your computer's password store (Keychain, Credential Manager) through VS Code. Never saved in your project files.");
+    expect(pageHtml()).toContain(
+      "Saved in your computer's password store (Keychain, Credential Manager) through VS Code. Never saved in your project files."
+    );
   });
 
   it.each([
     ['modeDirectBtn', 'username', 'Username', 'saveBtn'],
     ['modeProxyBtn', 'proxyEndpoint', 'Proxy endpoint', 'testBtn']
-  ])('focuses and marks the first empty field in %s, then clears the marker on input', (mode, lastId, label, buttonId) => {
-    const { document, posted, window } = load();
-    document.getElementById(mode)!.click();
-    const button = document.getElementById(buttonId)!;
-    for (const [id, field, value] of [
-      ['profileName', 'Profile name', 'Test'],
-      ['serverUrl', 'Server URL', 'https://host.invalid'],
-      ['database', 'Database name', 'Database'],
-      [lastId, label, 'test']
-    ]) {
-      button.click();
-      const input = document.getElementById(id!)!;
-      expect(document.getElementById('status')?.textContent).toContain(`${field} is required.`);
-      expect(document.activeElement).toBe(input);
-      expect(input.getAttribute('aria-invalid')).toBe('true');
-      input.value = value!;
-      input.dispatchEvent(new window.Event('input', { bubbles: true }));
-      expect(input.getAttribute('aria-invalid')).toBeNull();
+  ])(
+    'focuses and marks the first empty field in %s, then clears the marker on input',
+    (mode, lastId, label, buttonId) => {
+      const { document, posted, window } = load();
+      document.getElementById(mode)!.click();
+      const button = document.getElementById(buttonId)!;
+      for (const [id, field, value] of [
+        ['profileName', 'Profile name', 'Test'],
+        ['serverUrl', 'Server URL', 'https://host.invalid'],
+        ['database', 'Database name', 'Database'],
+        [lastId, label, 'test']
+      ]) {
+        button.click();
+        const input = document.getElementById(id!)!;
+        expect(document.getElementById('status')?.textContent).toContain(`${field} is required.`);
+        expect(document.activeElement).toBe(input);
+        expect(input.getAttribute('aria-invalid')).toBe('true');
+        input.value = value!;
+        input.dispatchEvent(new window.Event('input', { bubbles: true }));
+        expect(input.getAttribute('aria-invalid')).toBeNull();
+      }
+      expect(posted.some(({ type }) => type === 'saveProfile' || type === 'testConnection')).toBe(
+        false
+      );
     }
-    expect(posted.some(({ type }) => type === 'saveProfile' || type === 'testConnection')).toBe(false);
-  });
+  );
 
   it('shows the error once: the badge only says the test failed, the message box has the reason', () => {
     const page = load();
@@ -160,12 +196,25 @@ describe.skipIf(!JSDOM)('Test Connection failure in the wizard page', () => {
     const page = load();
     const { document, send } = page;
     send({ type: 'loadProfile', payload: direct });
-    send({ type: 'testError', requestId: testConnection(page), message: 'The certificate changed.', trust: 'retrust' });
-    expect(document.getElementById('trustCertFromErrorBtn')?.textContent).toBe('Review and re-trust');
+    send({
+      type: 'testError',
+      requestId: testConnection(page),
+      message: 'The certificate changed.',
+      trust: 'retrust'
+    });
+    expect(document.getElementById('trustCertFromErrorBtn')?.textContent).toBe(
+      'Review and re-trust'
+    );
 
-    send({ type: 'testError', requestId: testConnection(page), message: 'Nothing is listening on host:443.' });
+    send({
+      type: 'testError',
+      requestId: testConnection(page),
+      message: 'Nothing is listening on host:443.'
+    });
     expect(document.getElementById('trustCertFromErrorBtn')).toBeNull();
-    expect(document.getElementById('status')?.textContent).toBe('Nothing is listening on host:443.');
+    expect(document.getElementById('status')?.textContent).toBe(
+      'Nothing is listening on host:443.'
+    );
   });
 
   it('clears typed credentials and the test result when the wizard loads a different profile', () => {
@@ -189,14 +238,29 @@ describe.skipIf(!JSDOM)('Test Connection failure in the wizard page', () => {
   it('resets the form for a new profile and ignores results from the previous profile', () => {
     const page = load();
     const { document, send } = page;
-    send({ type: 'loadProfile', payload: {
-      ...direct, authMode: 'proxy', proxyEndpoint: 'https://proxy.example.com', apiBasePath: '/custom', apiVersionPath: 'v2'
-    } });
+    send({
+      type: 'loadProfile',
+      payload: {
+        ...direct,
+        authMode: 'proxy',
+        proxyEndpoint: 'https://proxy.example.com',
+        apiBasePath: '/custom',
+        apiVersionPath: 'v2'
+      }
+    });
     const requestId = testConnection(page);
     send({ type: 'loadProfile' });
     send({ type: 'testSuccess', requestId });
 
-    for (const id of ['profileName', 'serverUrl', 'database', 'username', 'proxyEndpoint', 'proxyApiKey', 'password']) {
+    for (const id of [
+      'profileName',
+      'serverUrl',
+      'database',
+      'username',
+      'proxyEndpoint',
+      'proxyApiKey',
+      'password'
+    ]) {
       expect(document.getElementById(id)?.value).toBe('');
     }
     expect(document.getElementById('apiBasePath')?.value).toBe('/fmi/data');
@@ -216,7 +280,9 @@ describe.skipIf(!JSDOM)('Test Connection failure in the wizard page', () => {
     after.send({ type: 'loadProfile', payload: { ...direct, username: 'different' } });
     const requestId = testConnection(after);
     after.send({ type: 'testSuccess', requestId: oldRequestId });
-    expect(after.document.getElementById('testBadge')?.textContent).toContain('Connection not tested');
+    expect(after.document.getElementById('testBadge')?.textContent).toContain(
+      'Connection not tested'
+    );
     expect(after.document.getElementById('testBtn')?.textContent).toBe('Testing...');
     expect(requestId).not.toBe(oldRequestId);
     expect(requestId).toMatch(/^[a-f0-9]{32}$/);
@@ -225,14 +291,17 @@ describe.skipIf(!JSDOM)('Test Connection failure in the wizard page', () => {
     expect(after.document.getElementById('testBadge')?.textContent).toContain('Test passed');
   });
 
-  it.each([undefined, direct])('clears invalid field markers when the wizard loads %j', (payload) => {
-    const { document, send } = load();
-    document.getElementById('testBtn')!.click();
-    const name = document.getElementById('profileName')!;
-    expect(name.getAttribute('aria-invalid')).toBe('true');
-    send({ type: 'loadProfile', payload });
-    expect(name.getAttribute('aria-invalid')).toBeNull();
-  });
+  it.each([undefined, direct])(
+    'clears invalid field markers when the wizard loads %j',
+    (payload) => {
+      const { document, send } = load();
+      document.getElementById('testBtn')!.click();
+      const name = document.getElementById('profileName')!;
+      expect(name.getAttribute('aria-invalid')).toBe('true');
+      send({ type: 'loadProfile', payload });
+      expect(name.getAttribute('aria-invalid')).toBeNull();
+    }
+  );
 
   it('counts a successful retry after trusting the server certificate during the test', () => {
     const page = load();
@@ -261,11 +330,14 @@ describe.skipIf(!JSDOM)('Test Connection failure in the wizard page', () => {
     const username = document.getElementById('username')!;
     username.value = 'different';
     username.dispatchEvent(new window.Event('input', { bubbles: true }));
-    if (retry) send({ type: 'certificateState', requestId, payload: { pin: { sha256: 'ab'.repeat(32) } } });
+    if (retry)
+      send({ type: 'certificateState', requestId, payload: { pin: { sha256: 'ab'.repeat(32) } } });
     send({ type, requestId });
 
     expect(document.getElementById('testBadge')?.textContent).toContain('Edits since last test');
-    expect(document.getElementById('status')?.textContent).toContain('Test the current values again.');
+    expect(document.getElementById('status')?.textContent).toContain(
+      'Test the current values again.'
+    );
     document.getElementById('saveBtn')!.click();
     expect(posted.some(({ type }) => type === 'save')).toBe(false);
     send({ type: 'testSuccess', requestId: testConnection(page) });

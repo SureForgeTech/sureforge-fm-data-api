@@ -9,7 +9,9 @@ import type { FileMakerRecord, LoadedRecord, ScriptErrorReport } from '../types/
  */
 export function warnAboutRecordScriptErrors(scriptErrors: ScriptErrorReport[] | undefined): void {
   if (scriptErrors && scriptErrors.length > 0) {
-    void vscode.window.showWarningMessage(`The record loaded, but ${describeScriptErrors(scriptErrors)}.`);
+    void vscode.window.showWarningMessage(
+      `The record loaded, but ${describeScriptErrors(scriptErrors)}.`
+    );
   }
 }
 

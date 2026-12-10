@@ -36,7 +36,10 @@ function withSentinels(value: unknown, sentinels: Map<string, string>, nonce: st
   if (value && typeof value === 'object') {
     // Object.fromEntries defines own properties, so a key called __proto__ stays a key.
     return Object.fromEntries(
-      Object.entries(value as Record<string, unknown>).map(([key, item]) => [key, withSentinels(item, sentinels, nonce)])
+      Object.entries(value as Record<string, unknown>).map(([key, item]) => [
+        key,
+        withSentinels(item, sentinels, nonce)
+      ])
     );
   }
   return value;

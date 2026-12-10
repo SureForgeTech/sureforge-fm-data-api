@@ -43,7 +43,10 @@ describe('deleteRecord integration (mocked HTTP)', () => {
 
     nock(server)
       .post(`${apiBase}/sessions`)
-      .reply(200, { response: { token: 'delete-token-1' }, messages: [{ code: '0', message: 'OK' }] });
+      .reply(200, {
+        response: { token: 'delete-token-1' },
+        messages: [{ code: '0', message: 'OK' }]
+      });
 
     nock(server)
       .delete(`${apiBase}/layouts/Contacts/records/42`)
@@ -64,7 +67,10 @@ describe('deleteRecord integration (mocked HTTP)', () => {
 
     nock(server)
       .post(`${apiBase}/sessions`)
-      .reply(200, { response: { token: 'delete-token-2' }, messages: [{ code: '0', message: 'OK' }] });
+      .reply(200, {
+        response: { token: 'delete-token-2' },
+        messages: [{ code: '0', message: 'OK' }]
+      });
 
     nock(server)
       .delete(`${apiBase}/layouts/Contacts/records/999`)
@@ -72,9 +78,7 @@ describe('deleteRecord integration (mocked HTTP)', () => {
         messages: [{ code: '101', message: 'Record is missing' }]
       });
 
-    await expect(
-      client.deleteRecord(profile, 'Contacts', '999')
-    ).rejects.toThrow();
+    await expect(client.deleteRecord(profile, 'Contacts', '999')).rejects.toThrow();
   });
 
   it('retries on 401 with re-authentication', async () => {

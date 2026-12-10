@@ -98,7 +98,12 @@ export class SecretStore {
     await this.setForProfile(profileId, TOKEN_PREFIX, token, binding);
   }
 
-  private async setForProfile(profileId: string, prefix: string, value: string, binding?: string): Promise<void> {
+  private async setForProfile(
+    profileId: string,
+    prefix: string,
+    value: string,
+    binding?: string
+  ): Promise<void> {
     if (binding !== undefined) this.assertProfileBinding(profileId, binding);
     const write = this.set(profileKey(prefix, profileId), value);
     let pending = this.pendingSecretWrites.get(profileId);
@@ -166,7 +171,9 @@ export class SecretStore {
   public assertProfileBinding(profileId: string, binding: string): void {
     const current = this.profileBindings.get(profileId);
     if (current !== undefined && current !== binding) {
-      throw new Error('This connection profile changed while a request was running. Retry with the saved profile.');
+      throw new Error(
+        'This connection profile changed while a request was running. Retry with the saved profile.'
+      );
     }
   }
 
@@ -179,9 +186,7 @@ export class SecretStore {
 
   private async set(key: string, value: string): Promise<void> {
     if (this.fallbackMode === 'disabled') {
-      this.logger?.warn(
-        `[secretStore] fallback=disabled; skipping persist for ${maskKey(key)}`
-      );
+      this.logger?.warn(`[secretStore] fallback=disabled; skipping persist for ${maskKey(key)}`);
       return;
     }
     try {

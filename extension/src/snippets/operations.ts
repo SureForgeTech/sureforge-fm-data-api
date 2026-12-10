@@ -68,7 +68,10 @@ function segment(value: string | undefined, what: string, kind: string): string 
 }
 
 /** Builds the request the extension would send for `operation`, with every secret replaced by a placeholder. */
-export function buildRequestSpec(profile: ConnectionProfile, operation: SnippetOperation): RequestSpec {
+export function buildRequestSpec(
+  profile: ConnectionProfile,
+  operation: SnippetOperation
+): RequestSpec {
   if (operation.kind === 'find' && !hasFindCriteria(operation.request.query)) {
     throw new SnippetError(`Find criteria are empty. ${EMPTY_FIND_ADVICE}`);
   }
@@ -112,13 +115,18 @@ function titleFor(operation: SnippetOperation, redactor: Redactor): string {
   }
 }
 
-function buildDirectSpec(profile: ConnectionProfile, operation: SnippetOperation, redactor: Redactor): RequestSpec {
+function buildDirectSpec(
+  profile: ConnectionProfile,
+  operation: SnippetOperation,
+  redactor: Redactor
+): RequestSpec {
   const host = cleanServerAddress(profile.serverUrl, 'server address');
   const version = (profile.apiVersionPath ?? 'vLatest').replace(/^\/+|\/+$/g, '');
   const base = `${normalizePath(profile.apiBasePath ?? '/fmi/data')}/${version}/databases/${encodeComponent(redactor.text(profile.database))}`;
   const title = titleFor(operation, redactor);
   const notes: string[] = [];
-  const layoutPath = (layout: string): string => `${base}/layouts/${encodeComponent(redactor.text(segment(layout, 'Layout', 'layout')))}`;
+  const layoutPath = (layout: string): string =>
+    `${base}/layouts/${encodeComponent(redactor.text(segment(layout, 'Layout', 'layout')))}`;
   const recordPath = (layout: string, recordId: string): string =>
     `${layoutPath(layout)}/records/${encodeComponent(redactor.text(required(recordId, 'Record ID')))}`;
 
@@ -141,8 +149,13 @@ function buildDirectSpec(profile: ConnectionProfile, operation: SnippetOperation
 
   switch (operation.kind) {
     case 'login':
-      notes.push('Fill in the account name and password yourself (never copied). The response holds the session token.');
-      return make('POST', `${base}/sessions`, 'session', { auth: 'basic', body: { kind: 'json', value: {} } });
+      notes.push(
+        'Fill in the account name and password yourself (never copied). The response holds the session token.'
+      );
+      return make('POST', `${base}/sessions`, 'session', {
+        auth: 'basic',
+        body: { kind: 'json', value: {} }
+      });
     case 'find': {
       const payload: Record<string, unknown> = { query: operation.request.query };
       if (operation.request.sort && operation.request.sort.length > 0) {
@@ -165,7 +178,9 @@ function buildDirectSpec(profile: ConnectionProfile, operation: SnippetOperation
         body: { kind: 'json', value: { fieldData: redactor.value(operation.fieldData) } }
       });
     case 'editRecord':
-      notes.push('Replace the modId with the one from the record you read: FileMaker refuses the edit (error 306) if the record changed since.');
+      notes.push(
+        'Replace the modId with the one from the record you read: FileMaker refuses the edit (error 306) if the record changed since.'
+      );
       return make('PATCH', recordPath(operation.layout, operation.recordId), 'modified', {
         body: {
           kind: 'json',
@@ -197,7 +212,8 @@ function buildDirectSpec(profile: ConnectionProfile, operation: SnippetOperation
       }
 
       const scriptPath = `${layout}/script/${encodeComponent(scriptName)}`;
-      const query: Array<[string, string]> = scriptParam === undefined ? [] : [['script.param', scriptParam]];
+      const query: Array<[string, string]> =
+        scriptParam === undefined ? [] : [['script.param', scriptParam]];
       const url = `${host}${scriptPath}${query.length > 0 ? `?${encodeQuery(query)}` : ''}`;
       if (url.length > MAX_SCRIPT_URL_LENGTH) {
         throw tooLong();
@@ -241,13 +257,26 @@ function repetitionOf(value: number | undefined): number {
   return value;
 }
 
-function buildProxySpec(profile: ConnectionProfile, operation: SnippetOperation, redactor: Redactor): RequestSpec {
-  const endpoint = new URL(cleanServerAddress(required(profile.proxyEndpoint, 'The proxy endpoint'), 'proxy endpoint', true));
+function buildProxySpec(
+  profile: ConnectionProfile,
+  operation: SnippetOperation,
+  redactor: Redactor
+): RequestSpec {
+  const endpoint = new URL(
+    cleanServerAddress(
+      required(profile.proxyEndpoint, 'The proxy endpoint'),
+      'proxy endpoint',
+      true
+    )
+  );
   const proxyProfile = buildProxyProfilePayload(profile);
   const notes: string[] = [
     'Proxy profile: one POST to the proxy, which adds the FileMaker credentials itself.'
   ];
-  const layout = (): string => redactor.text(segment('layout' in operation ? operation.layout : undefined, 'Layout', 'layout'));
+  const layout = (): string =>
+    redactor.text(
+      segment('layout' in operation ? operation.layout : undefined, 'Layout', 'layout')
+    );
   const recordId = (): string =>
     redactor.text(required('recordId' in operation ? operation.recordId : undefined, 'Record ID'));
 

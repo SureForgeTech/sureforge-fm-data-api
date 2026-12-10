@@ -22,10 +22,7 @@ interface Captured {
   redirect: string | undefined;
 }
 
-function capturingFetch(
-  response: () => Response,
-  seen: Captured[]
-): typeof globalThis.fetch {
+function capturingFetch(response: () => Response, seen: Captured[]): typeof globalThis.fetch {
   return async (url, init) => {
     seen.push({
       url: String(url),
@@ -71,12 +68,13 @@ describe('the generated client and container downloads', () => {
     const exports: Record<string, new (config: unknown) => GeneratedClient> = {};
     // The vm sandbox has only ECMAScript built-ins; Node 18 and browsers provide these.
     runInNewContext(compiled.outputText, { exports, FormData, Blob, TextEncoder, btoa, URL });
-    makeClient = (fetch) => new exports.FileMakerDataApiClient!({
-      serverUrl: 'https://fm.example',
-      database: 'DB',
-      token: 'tok-abc',
-      fetch
-    });
+    makeClient = (fetch) =>
+      new exports.FileMakerDataApiClient!({
+        serverUrl: 'https://fm.example',
+        database: 'DB',
+        token: 'tok-abc',
+        fetch
+      });
   });
   afterAll(async () => {
     await rm(root, { recursive: true, force: true });
@@ -92,7 +90,9 @@ describe('the generated client and container downloads', () => {
     const seen: Captured[] = [];
     const client = makeClient(capturingFetch(okBytes, seen));
 
-    const file = await client.downloadContainer('/Streaming_SSL/MainDB/upload-1-photo.png?RCType=EmbeddedRCFileProcessor');
+    const file = await client.downloadContainer(
+      '/Streaming_SSL/MainDB/upload-1-photo.png?RCType=EmbeddedRCFileProcessor'
+    );
 
     expect(seen[0]!.url).toBe(
       'https://fm.example/Streaming_SSL/MainDB/upload-1-photo.png?RCType=EmbeddedRCFileProcessor'
@@ -111,12 +111,10 @@ describe('the generated client and container downloads', () => {
     const seen: Captured[] = [];
     const client = makeClient(capturingFetch(okBytes, seen));
 
-    return client
-      .downloadContainer('/Streaming_SSL/MainDB/a..b%20report.pdf')
-      .then((file) => {
-        // a..b report.pdf is a name: inner dots are not parent segments.
-        expect(file.fileName).toBe('a..b report.pdf');
-      });
+    return client.downloadContainer('/Streaming_SSL/MainDB/a..b%20report.pdf').then((file) => {
+      // a..b report.pdf is a name: inner dots are not parent segments.
+      expect(file.fileName).toBe('a..b report.pdf');
+    });
   });
 
   it.each([
@@ -140,9 +138,28 @@ describe('the generated client and container downloads', () => {
   });
 
   it.each([
-    ['a refused redirect', () => new Response(null, { status: 302, headers: { location: '/login.html' } }), /a redirect was refused/],
-    ['a browser-opaque redirect', () => ({ status: 0, type: 'opaqueredirect', ok: false, statusText: '', headers: new Headers() }) as unknown as Response, /a redirect was refused/],
-    ['an expired link (401)', () => new Response('Invalid token', { status: 401 }), /Re-read the record/],
+    [
+      'a refused redirect',
+      () => new Response(null, { status: 302, headers: { location: '/login.html' } }),
+      /a redirect was refused/
+    ],
+    [
+      'a browser-opaque redirect',
+      () =>
+        ({
+          status: 0,
+          type: 'opaqueredirect',
+          ok: false,
+          statusText: '',
+          headers: new Headers()
+        }) as unknown as Response,
+      /a redirect was refused/
+    ],
+    [
+      'an expired link (401)',
+      () => new Response('Invalid token', { status: 401 }),
+      /Re-read the record/
+    ],
     ['a gone link (404)', () => new Response('Not found', { status: 404 }), /Re-read the record/]
   ])('reports %s as a link to re-read', async (_label, response, pattern) => {
     const client = makeClient(capturingFetch(response, []));
@@ -163,9 +180,7 @@ describe('the generated client and container downloads', () => {
         cancelled = true;
       }
     });
-    const client = makeClient(
-      capturingFetch(() => new Response(stream, { status: 200 }), [])
-    );
+    const client = makeClient(capturingFetch(() => new Response(stream, { status: 200 }), []));
 
     await expect(
       client.downloadContainer('/Streaming_SSL/MainDB/upload-1-photo.png', { maxBytes: 2 })
@@ -189,8 +204,12 @@ describe('the generated client and container downloads', () => {
   });
 
   it('declares the download types in the generated types', () => {
-    expect(typesSource).toMatch(/export interface FileMakerDownloadOptions\s*{[^}]*maxBytes\?: number;/);
-    expect(typesSource).toMatch(/export interface FileMakerDownloadedFile\s*{[^}]*content: Uint8Array;/);
+    expect(typesSource).toMatch(
+      /export interface FileMakerDownloadOptions\s*{[^}]*maxBytes\?: number;/
+    );
+    expect(typesSource).toMatch(
+      /export interface FileMakerDownloadedFile\s*{[^}]*content: Uint8Array;/
+    );
   });
 
   it('tells the developer in the generated README how to use it', () => {
@@ -242,6 +261,8 @@ void run;
       skipLibCheck: true
     });
     const diagnostics = ts.getPreEmitDiagnostics(program);
-    expect(diagnostics.map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'))).toEqual([]);
+    expect(diagnostics.map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'))).toEqual(
+      []
+    );
   }, 30_000);
 });

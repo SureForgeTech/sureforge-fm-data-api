@@ -4,7 +4,13 @@ import type { DataApiEnvelope } from '../../types/dataApi';
 import type { Logger } from '../logger';
 import type { ProxyClient } from '../proxyClient';
 import type { FMClientError } from '../errors';
-import type { LayoutCacheEntry, RequestOptions, RequestTrace, ClientRequestControl, HistoryContext } from './types';
+import type {
+  LayoutCacheEntry,
+  RequestOptions,
+  RequestTrace,
+  ClientRequestControl,
+  HistoryContext
+} from './types';
 
 /** Internal access to the services owned by FMClient. Endpoint modules never import the client. */
 export interface ClientContext {
@@ -16,10 +22,7 @@ export interface ClientContext {
   readonly layoutCache: Map<string, LayoutCacheEntry>;
   readonly layoutMetadataCache: Map<string, Record<string, unknown>>;
   readonly layoutMetadataEtags: Map<string, string>;
-  withHistory<T>(
-    context: HistoryContext,
-    execute: (trace: RequestTrace) => Promise<T>
-  ): Promise<T>;
+  withHistory<T>(context: HistoryContext, execute: (trace: RequestTrace) => Promise<T>): Promise<T>;
   requestWithAuth<TResponse extends Record<string, unknown>>(
     profile: ConnectionProfile,
     request: RequestOptions,
@@ -37,17 +40,17 @@ export interface ClientContext {
     headers: Record<string, string | undefined>;
     envelope?: DataApiEnvelope<TResponse>;
   }>;
-  ensureSessionToken(
-    profile: ConnectionProfile,
-    control?: ClientRequestControl
-  ): Promise<string>;
+  ensureSessionToken(profile: ConnectionProfile, control?: ClientRequestControl): Promise<string>;
   renewRejectedSession(
     profile: ConnectionProfile,
     rejectedToken: string,
     control?: ClientRequestControl
   ): Promise<void>;
   explainPinnedFailure(profile: ConnectionProfile, failure: FMClientError): FMClientError;
-  refineCertificateError(profile: ConnectionProfile, failure: FMClientError): Promise<FMClientError>;
+  refineCertificateError(
+    profile: ConnectionProfile,
+    failure: FMClientError
+  ): Promise<FMClientError>;
   getLayoutMetadata(
     profile: ConnectionProfile,
     layout: string,

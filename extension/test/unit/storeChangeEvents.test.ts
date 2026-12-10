@@ -3,10 +3,18 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProfileStore } from '../../src/services/profileStore';
 import { InMemoryMemento } from './mocks';
 
-const profile = { id: 'p1', name: 'Dev', authMode: 'direct' as const, serverUrl: 'https://fm.example.com', database: 'Sales', username: 'u' };
+const profile = {
+  id: 'p1',
+  name: 'Dev',
+  authMode: 'direct' as const,
+  serverUrl: 'https://fm.example.com',
+  database: 'Sales',
+  username: 'u'
+};
 
 describe('ProfileStore change events (they keep the Command Palette context keys current)', () => {
-  const make = () => new ProfileStore(new InMemoryMemento() as never, new InMemoryMemento() as never);
+  const make = () =>
+    new ProfileStore(new InMemoryMemento() as never, new InMemoryMemento() as never);
 
   it('fires after a save, a removal and a change of the active profile, once each', async () => {
     const store = make();
@@ -73,11 +81,16 @@ describe('profiles changed by another window', () => {
     const listener = vi.fn();
     local.onDidChange(listener);
     // The optional call lets the regression prove that the previous implementation never observes the change.
-    const watching = (local as ProfileStore & { watchExternalChanges?: () => { dispose(): void } }).watchExternalChanges?.();
+    const watching = (
+      local as ProfileStore & { watchExternalChanges?: () => { dispose(): void } }
+    ).watchExternalChanges?.();
     await remote.upsertProfile({ ...profile, name: 'Renamed elsewhere', aiAccess: 'read' });
     await vi.advanceTimersByTimeAsync(2100);
     expect(listener).toHaveBeenCalledTimes(1);
-    expect(await local.getProfile('p1')).toMatchObject({ name: 'Renamed elsewhere', aiAccess: 'read' });
+    expect(await local.getProfile('p1')).toMatchObject({
+      name: 'Renamed elsewhere',
+      aiAccess: 'read'
+    });
     await vi.advanceTimersByTimeAsync(2100);
     expect(listener).toHaveBeenCalledTimes(1);
     await remote.setActiveProfileId('p1');

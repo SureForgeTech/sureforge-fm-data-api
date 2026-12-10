@@ -32,7 +32,10 @@ function offlineService(workspace: string, warn = vi.fn()) {
 
 function snapshotStore(workspace: string, warn = vi.fn(), maxPerLayout = 20) {
   return new SchemaSnapshotStore(
-    { get: <T>(_key: string, fallback?: T) => fallback as T, update: async () => undefined } as never,
+    {
+      get: <T>(_key: string, fallback?: T) => fallback as T,
+      update: async () => undefined
+    } as never,
     { debug: vi.fn(), info: vi.fn(), warn, error: vi.fn() },
     {
       getStorageMode: () => 'workspaceFiles',
@@ -52,7 +55,9 @@ describe.skipIf(process.platform === 'win32')('offline metadata cache confinemen
     const { workspace, outside } = await fixture();
     await symlink(outside, join(workspace, '.vscode', 'filemaker'), 'dir');
 
-    await expect(offlineService(workspace).cacheLayoutMetadata(profile, 'Contacts', { a: 1 })).rejects.toThrow(/symlink/);
+    await expect(
+      offlineService(workspace).cacheLayoutMetadata(profile, 'Contacts', { a: 1 })
+    ).rejects.toThrow(/symlink/);
 
     expect(await readdir(outside)).toEqual([]);
   });
@@ -62,7 +67,9 @@ describe.skipIf(process.platform === 'win32')('offline metadata cache confinemen
     await mkdir(join(workspace, '.vscode', 'filemaker'));
     await symlink(outside, join(workspace, '.vscode', 'filemaker', 'offline-metadata'), 'dir');
 
-    await expect(offlineService(workspace).cacheLayoutMetadata(profile, 'Contacts', { a: 1 })).rejects.toThrow(/symlink/);
+    await expect(
+      offlineService(workspace).cacheLayoutMetadata(profile, 'Contacts', { a: 1 })
+    ).rejects.toThrow(/symlink/);
 
     expect(await readdir(outside)).toEqual([]);
   });
@@ -75,7 +82,9 @@ describe.skipIf(process.platform === 'win32')('offline metadata cache confinemen
     await writeFile(victim, '{"keep":"me"}');
     await symlink(victim, join(dir, 'index.json'));
 
-    await expect(offlineService(workspace).cacheLayoutMetadata(profile, 'Contacts', { a: 1 })).rejects.toThrow(/symbolic link/);
+    await expect(
+      offlineService(workspace).cacheLayoutMetadata(profile, 'Contacts', { a: 1 })
+    ).rejects.toThrow(/symbolic link/);
 
     expect(await readFile(victim, 'utf8')).toBe('{"keep":"me"}');
   });
@@ -85,14 +94,21 @@ describe.skipIf(process.platform === 'win32')('offline metadata cache confinemen
     const service = offlineService(workspace);
     await service.cacheLayoutMetadata(profile, 'Contacts', { a: 1 });
     const dir = join(workspace, '.vscode', 'filemaker', 'offline-metadata');
-    const [payloadName] = (await readdir(dir)).filter((name) => name !== 'index.json' && name !== '.gitignore');
+    const [payloadName] = (await readdir(dir)).filter(
+      (name) => name !== 'index.json' && name !== '.gitignore'
+    );
     const secret = join(outside, 'secret.json');
-    await writeFile(secret, JSON.stringify({ metadata: { stolen: true }, hash: 'h', capturedAt: 'c' }));
+    await writeFile(
+      secret,
+      JSON.stringify({ metadata: { stolen: true }, hash: 'h', capturedAt: 'c' })
+    );
     await rm(join(dir, payloadName as string));
     await symlink(secret, join(dir, payloadName as string));
 
     const warn = vi.fn();
-    expect(await offlineService(workspace, warn).getCachedLayoutMetadata(profile, 'Contacts')).toBeUndefined();
+    expect(
+      await offlineService(workspace, warn).getCachedLayoutMetadata(profile, 'Contacts')
+    ).toBeUndefined();
     expect(warn).toHaveBeenCalled();
   });
 
@@ -104,14 +120,23 @@ describe.skipIf(process.platform === 'win32')('offline metadata cache confinemen
     const index = JSON.parse(await readFile(join(dir, 'index.json'), 'utf8'));
     const payload = join(dir, index.items[0].fileName);
     const secret = join(outside, 'secret.json');
-    await writeFile(secret, JSON.stringify({ metadata: { stolen: true }, hash: 'h', capturedAt: 'c' }));
+    await writeFile(
+      secret,
+      JSON.stringify({ metadata: { stolen: true }, hash: 'h', capturedAt: 'c' })
+    );
     await rm(payload);
     await symlink(secret, payload);
     const warn = vi.fn();
-    expect(await offlineService(workspace, warn).getCachedLayoutMetadata(profile, 'Contacts')).toBeUndefined();
-    expect(warn).toHaveBeenCalledWith('Failed to read offline metadata cache file.', expect.objectContaining({
-      fileName: index.items[0].fileName, error: expect.objectContaining({ message: expect.stringContaining('symbolic link') })
-    }));
+    expect(
+      await offlineService(workspace, warn).getCachedLayoutMetadata(profile, 'Contacts')
+    ).toBeUndefined();
+    expect(warn).toHaveBeenCalledWith(
+      'Failed to read offline metadata cache file.',
+      expect.objectContaining({
+        fileName: index.items[0].fileName,
+        error: expect.objectContaining({ message: expect.stringContaining('symbolic link') })
+      })
+    );
   });
 
   it('does not read an index outside the workspace through a linked index.json', async () => {
@@ -124,7 +149,16 @@ describe.skipIf(process.platform === 'win32')('offline metadata cache confinemen
       JSON.stringify({
         schemaVersion: 1,
         items: [
-          { profileId: 'p', database: 'DB', apiBasePath: '/fmi/data', apiVersionPath: 'vLatest', layout: 'Contacts', capturedAt: 'c', hash: 'h', fileName: 'x.json' }
+          {
+            profileId: 'p',
+            database: 'DB',
+            apiBasePath: '/fmi/data',
+            apiVersionPath: 'vLatest',
+            layout: 'Contacts',
+            capturedAt: 'c',
+            hash: 'h',
+            fileName: 'x.json'
+          }
         ]
       })
     );
@@ -139,7 +173,9 @@ describe.skipIf(process.platform === 'win32')('offline metadata cache confinemen
 
     await service.cacheLayoutMetadata(profile, 'Contacts', { a: 1 });
 
-    expect((await service.getCachedLayoutMetadata(profile, 'Contacts'))?.metadata).toEqual({ a: 1 });
+    expect((await service.getCachedLayoutMetadata(profile, 'Contacts'))?.metadata).toEqual({
+      a: 1
+    });
   });
 });
 
@@ -175,7 +211,16 @@ describe.skipIf(process.platform === 'win32')('schema snapshot file confinement'
     const foreign = join(outside, 'foreign.json');
     await writeFile(
       foreign,
-      JSON.stringify({ snapshot: { id: 'x', profileId: 'p', layout: 'L', capturedAt: 'c', source: 'manual', metadata: {} } })
+      JSON.stringify({
+        snapshot: {
+          id: 'x',
+          profileId: 'p',
+          layout: 'L',
+          capturedAt: 'c',
+          source: 'manual',
+          metadata: {}
+        }
+      })
     );
     await symlink(foreign, join(dir, 'foreign.json'));
 
@@ -195,7 +240,17 @@ describe.skipIf(process.platform === 'win32')('schema snapshot file confinement'
       join(dir, 'index.json'),
       JSON.stringify({
         schemaVersion: 1,
-        items: [{ id: 'old', profileId: 'p', layout: 'L', capturedAt: '2000-01-01T00:00:00.000Z', source: 'manual', schemaVersion: 1, fileName: 'old.json' }]
+        items: [
+          {
+            id: 'old',
+            profileId: 'p',
+            layout: 'L',
+            capturedAt: '2000-01-01T00:00:00.000Z',
+            source: 'manual',
+            schemaVersion: 1,
+            fileName: 'old.json'
+          }
+        ]
       })
     );
 
@@ -203,7 +258,9 @@ describe.skipIf(process.platform === 'win32')('schema snapshot file confinement'
     await snapshotStore(workspace, warn, 1).captureSnapshot(input);
 
     expect(await readFile(victim, 'utf8')).toBe('keep me');
-    expect(warn).toHaveBeenCalledWith('Failed to delete pruned snapshot file.', { fileName: 'old.json' });
+    expect(warn).toHaveBeenCalledWith('Failed to delete pruned snapshot file.', {
+      fileName: 'old.json'
+    });
   });
 
   it('does not prune through a snapshots folder that is a link', async () => {
@@ -212,7 +269,9 @@ describe.skipIf(process.platform === 'win32')('schema snapshot file confinement'
     await symlink(outside, join(workspace, '.vscode', 'filemaker', 'snapshots'), 'dir');
     await writeFile(join(outside, 'index.json'), 'untouched');
 
-    await expect(snapshotStore(workspace, vi.fn(), 1).captureSnapshot(input)).rejects.toThrow(/symlink/);
+    await expect(snapshotStore(workspace, vi.fn(), 1).captureSnapshot(input)).rejects.toThrow(
+      /symlink/
+    );
 
     expect(await readFile(join(outside, 'index.json'), 'utf8')).toBe('untouched');
     expect(await readdir(outside)).toEqual(['index.json']);

@@ -31,11 +31,15 @@ describe('write path confinement', () => {
   it('refuses a ".." segment that would leave the workspace root', async () => {
     const { workspace, outside } = await fixture();
 
-    await expect(resolveConfinedWorkspaceFile(workspace, '..', 'escaped.ts')).rejects.toThrow(PathConfinementError);
-    await expect(resolveConfinedWorkspaceFile(workspace, 'layouts', '..', '..', 'escaped.ts')).rejects.toThrow(
+    await expect(resolveConfinedWorkspaceFile(workspace, '..', 'escaped.ts')).rejects.toThrow(
       PathConfinementError
     );
-    await expect(resolveConfinedFile('../escaped.ts', workspace, [workspace])).rejects.toThrow(/\.\./);
+    await expect(
+      resolveConfinedWorkspaceFile(workspace, 'layouts', '..', '..', 'escaped.ts')
+    ).rejects.toThrow(PathConfinementError);
+    await expect(resolveConfinedFile('../escaped.ts', workspace, [workspace])).rejects.toThrow(
+      /\.\./
+    );
 
     expect(await readdir(outside)).toEqual([]);
   });
@@ -43,12 +47,12 @@ describe('write path confinement', () => {
   it('refuses an absolute path that points outside the workspace root', async () => {
     const { workspace, outside } = await fixture();
 
-    await expect(resolveConfinedWorkspaceFile(workspace, join(outside, 'escaped.ts'))).rejects.toThrow(
-      PathConfinementError
-    );
-    await expect(resolveConfinedFile(join(outside, 'escaped.ts'), workspace, [workspace])).rejects.toThrow(
-      PathConfinementError
-    );
+    await expect(
+      resolveConfinedWorkspaceFile(workspace, join(outside, 'escaped.ts'))
+    ).rejects.toThrow(PathConfinementError);
+    await expect(
+      resolveConfinedFile(join(outside, 'escaped.ts'), workspace, [workspace])
+    ).rejects.toThrow(PathConfinementError);
 
     expect(await readdir(outside)).toEqual([]);
   });
@@ -57,7 +61,9 @@ describe('write path confinement', () => {
     const { workspace, outside } = await fixture();
     await symlink(outside, join(workspace, 'linked'), 'dir');
 
-    await expect(resolveConfinedWorkspaceFile(workspace, 'linked', 'escaped.ts')).rejects.toThrow(/symbolic link/);
+    await expect(resolveConfinedWorkspaceFile(workspace, 'linked', 'escaped.ts')).rejects.toThrow(
+      /symbolic link/
+    );
 
     expect(await readdir(outside)).toEqual([]);
   });
@@ -75,7 +81,13 @@ describe('write path confinement', () => {
   it('keeps a generated type file inside the workspace when the output folder tries to escape', async () => {
     const { base, workspace, outside } = await fixture();
     const service = new TypeGenService(
-      { isOfflineModeEnabled: () => false, getLayoutSchema: async () => ({ supported: true, fields: [{ name: ' Name ', type: 'text' }] }) } as never,
+      {
+        isOfflineModeEnabled: () => false,
+        getLayoutSchema: async () => ({
+          supported: true,
+          fields: [{ name: ' Name ', type: 'text' }]
+        })
+      } as never,
       { listLayouts: async () => ['Contacts'] } as never,
       logger,
       { getWorkspaceRoot: () => workspace, getOutputDir: () => '../../escape' }
@@ -84,14 +96,22 @@ describe('write path confinement', () => {
     const artifact = await service.generateTypesForLayout(profile, 'Contacts');
 
     expect(artifact.filePath.startsWith(workspace)).toBe(true);
-    await expect(readFile(join(outside, 'escape', 'layouts', 'Contacts.ts'))).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(readFile(join(outside, 'escape', 'layouts', 'Contacts.ts'))).rejects.toMatchObject(
+      { code: 'ENOENT' }
+    );
     expect((await readdir(base)).sort()).toEqual(['outside', 'workspace']);
   });
 
   it('keeps a generated type file inside the workspace when the layout name tries to escape', async () => {
     const { base, workspace, outside } = await fixture();
     const service = new TypeGenService(
-      { isOfflineModeEnabled: () => false, getLayoutSchema: async () => ({ supported: true, fields: [{ name: ' Name ', type: 'text' }] }) } as never,
+      {
+        isOfflineModeEnabled: () => false,
+        getLayoutSchema: async () => ({
+          supported: true,
+          fields: [{ name: ' Name ', type: 'text' }]
+        })
+      } as never,
       { listLayouts: async () => ['../../evil'] } as never,
       logger,
       { getWorkspaceRoot: () => workspace }

@@ -82,17 +82,19 @@ describe('the documentation matches what the mock does', () => {
     expect(offenders).toEqual([]);
   });
 
-  it.each([
-    'extension/CONTRIBUTING.md',
-    'extension/docs/QA/SMOKE_TEST.md',
-    'docs/RELEASE.md'
-  ])('%s says the mock supports these calls', (relative) => {
-    const lines = readLines(path.join(repoRoot, relative));
-    const aboutTheMock = lines.filter((line) => mentionsCall.test(line) && /mock/i.test(line));
-    expect(aboutTheMock.length, `${relative} has no line about the mock and these calls`).toBeGreaterThan(0);
-    expect(
-      aboutTheMock.filter((line) => staleClaim.test(line)),
-      `${relative} still denies the mock a capability it has`
-    ).toEqual([]);
-  });
+  it.each(['extension/CONTRIBUTING.md', 'extension/docs/QA/SMOKE_TEST.md', 'docs/RELEASE.md'])(
+    '%s says the mock supports these calls',
+    (relative) => {
+      const lines = readLines(path.join(repoRoot, relative));
+      const aboutTheMock = lines.filter((line) => mentionsCall.test(line) && /mock/i.test(line));
+      expect(
+        aboutTheMock.length,
+        `${relative} has no line about the mock and these calls`
+      ).toBeGreaterThan(0);
+      expect(
+        aboutTheMock.filter((line) => staleClaim.test(line)),
+        `${relative} still denies the mock a capability it has`
+      ).toEqual([]);
+    }
+  );
 });

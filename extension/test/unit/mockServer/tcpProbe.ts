@@ -49,13 +49,19 @@ export function probeTcpAccept(
     };
     server.on('connection', onAccept);
     timer = setTimeout(
-      () => finish({ reachable: false, reason: `${host}:${port} ${connected ? 'completed a TCP handshake but the listener never accepted the connection' : 'did not complete a TCP connection'} within ${timeoutMs} ms` }),
+      () =>
+        finish({
+          reachable: false,
+          reason: `${host}:${port} ${connected ? 'completed a TCP handshake but the listener never accepted the connection' : 'did not complete a TCP connection'} within ${timeoutMs} ms`
+        }),
       timeoutMs
     );
     socket.once('connect', () => {
       connected = true;
       settle();
     });
-    socket.once('error', (error: NodeJS.ErrnoException) => finish({ reachable: false, reason: `${error.code ?? 'error'} connecting to ${host}:${port}` }));
+    socket.once('error', (error: NodeJS.ErrnoException) =>
+      finish({ reachable: false, reason: `${error.code ?? 'error'} connecting to ${host}:${port}` })
+    );
   });
 }

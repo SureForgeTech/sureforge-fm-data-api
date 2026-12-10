@@ -20,8 +20,18 @@ import { registerSavedQueriesCommands } from './commands/savedQueries';
 import { registerSchemaCommands } from './commands/schema';
 import { AuditLog } from './ai/aiAudit';
 import { AiToolsController, getLanguageModelApi } from './ai/aiRegistration';
-import { isAiFeatureSwitchOn, isExternalServerEnabled, readAiSettings, createHiddenFieldsWarner } from './ai/aiSettings';
-import { AiMcpController, PERMISSION_EPOCH_KEY, PERMISSION_SEEN_KEY, STARTED_HERE_KEY } from './ai/mcp/aiMcpController';
+import {
+  isAiFeatureSwitchOn,
+  isExternalServerEnabled,
+  readAiSettings,
+  createHiddenFieldsWarner
+} from './ai/aiSettings';
+import {
+  AiMcpController,
+  PERMISSION_EPOCH_KEY,
+  PERMISSION_SEEN_KEY,
+  STARTED_HERE_KEY
+} from './ai/mcp/aiMcpController';
 import { AiToolService } from './ai/aiToolService';
 import { registerChatParticipant } from './ai/chat/chatRegistration';
 import { registerAiMcpCommands, watchExternalServerSetting } from './commands/aiMcp';
@@ -52,7 +62,10 @@ import { SecretStore } from './services/secretStore';
 import { SettingsService } from './services/settingsService';
 import { TypeGenService } from './services/typeGenService';
 import { FmWebProjectService } from './services/fmWebProjectService';
-import { FmWebRuntimeGenerator, publishPreviewAvailability } from './services/fmWebRuntimeGenerator';
+import {
+  FmWebRuntimeGenerator,
+  publishPreviewAvailability
+} from './services/fmWebRuntimeGenerator';
 import { FmBridgeServer } from './services/fmBridgeServer';
 import { EnvironmentSetStore } from './enterprise/environmentSetStore';
 import { EnvironmentCompareService } from './enterprise/environmentCompareService';
@@ -91,7 +104,8 @@ function createLazyFmClient(
       }
 
       if (property === 'isSignInPaused') {
-        return (profileId: string): boolean => getLoadedClient()?.isSignInPaused(profileId) ?? false;
+        return (profileId: string): boolean =>
+          getLoadedClient()?.isSignInPaused(profileId) ?? false;
       }
 
       if (property === 'forgetProfile') {
@@ -216,7 +230,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       void vscode.window.showWarningMessage(text);
     }
   });
-  const profileStore = new ProfileStore(context.globalState, context.workspaceState, secretStore, logger);
+  const profileStore = new ProfileStore(
+    context.globalState,
+    context.workspaceState,
+    secretStore,
+    logger
+  );
   await profileStore.listProfiles();
   const offlineModeService = new OfflineModeService(logger);
   const environmentSetStore = new EnvironmentSetStore(context.workspaceState);
@@ -244,7 +263,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       return Promise.resolve(loadedFmClient);
     }
 
-    fmClientLoad ??= Promise.all([import('./services/fmClient'), import('./services/tlsAgent'), import('./services/proxySupport')])
+    fmClientLoad ??= Promise.all([
+      import('./services/fmClient'),
+      import('./services/tlsAgent'),
+      import('./services/proxySupport')
+    ])
       .then(([{ FMClient }, tlsAgent, proxySupport]) => {
         const { setSystemCertificatePolicy, warmSystemCertificates } = tlsAgent;
         tlsAgentModule = tlsAgent;
@@ -288,7 +311,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
     return fmClientLoad;
   };
-  const fmClient = createLazyFmClient(loadFmClient, () => loadedFmClient, healthListeners, invalidationListeners);
+  const fmClient = createLazyFmClient(
+    loadFmClient,
+    () => loadedFmClient,
+    healthListeners,
+    invalidationListeners
+  );
 
   let loadedCircuitBreakerRegistry: CircuitBreakerRegistry | undefined;
   let circuitBreakerRegistryLoad: Promise<CircuitBreakerRegistry> | undefined;
@@ -351,15 +379,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const batchService = createLazyBatchService(loadBatchService);
 
   const schemaService = new SchemaService(fmClient, logger, {
-    getCacheTtlMs: () =>
-      normalizeSchemaCacheTtlMs(settingsService.getSchemaCacheTtlSeconds()),
+    getCacheTtlMs: () => normalizeSchemaCacheTtlMs(settingsService.getSchemaCacheTtlSeconds()),
     isMetadataEnabled: () => settingsService.isSchemaMetadataEnabled(),
     offlineModeService
   });
   const environmentCompareService = new EnvironmentCompareService(fmClient, schemaService, logger);
   const snapshotStore = new SchemaSnapshotStore(context.workspaceState, logger, {
-    getStorageMode: () =>
-      settingsService.getSchemaSnapshotsStorage(),
+    getStorageMode: () => settingsService.getSchemaSnapshotsStorage(),
     getWorkspaceRoot: () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
     isWorkspaceTrusted: () => vscode.workspace.isTrusted
   });
@@ -526,7 +552,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   // language-model tools for what the core offers right now.
   const aiAudit = new AuditLog(() => auditLogPath(context.globalStorageUri.fsPath));
   const aiService = new AiToolService({
-    settings: () => readAiSettings(vscode.workspace.getConfiguration('filemaker'), reportHiddenFieldsProblem),
+    settings: () =>
+      readAiSettings(vscode.workspace.getConfiguration('filemaker'), reportHiddenFieldsProblem),
     featureSwitchOn: () => isAiFeatureSwitchOn(vscode.workspace.getConfiguration('filemaker')),
     featureGuard: (feature) => roleGuard.getFeatureGuard(feature),
     isTrusted: () => vscode.workspace.isTrusted,
@@ -536,8 +563,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     schema: schemaService,
     ui: {
       confirm: async (spec) =>
-        (await vscode.window.showWarningMessage(spec.message, { modal: true, detail: spec.detail }, spec.confirmLabel)) ===
-        spec.confirmLabel,
+        (await vscode.window.showWarningMessage(
+          spec.message,
+          { modal: true, detail: spec.detail },
+          spec.confirmLabel
+        )) === spec.confirmLabel,
       notifyCancelled: () =>
         void vscode.window.showInformationMessage(
           'An AI tool request was cancelled. Anything you approve in the dialog that is still open will not be applied.'
@@ -557,18 +587,28 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     core: aiService,
     globalStoragePath: context.globalStorageUri?.fsPath,
     // path-join disposition: every segment is a compile-time constant under the extension folder, so no input can change the path.
-    extensionShimPath: context.extensionUri ? path.join(context.extensionUri.fsPath, 'dist', 'aiMcpShim.js') : undefined,
-    serverInfo: { name: 'filemaker-data-api-tools', version: String(context.extension?.packageJSON?.version ?? '0') },
+    extensionShimPath: context.extensionUri
+      ? path.join(context.extensionUri.fsPath, 'dist', 'aiMcpShim.js')
+      : undefined,
+    serverInfo: {
+      name: 'filemaker-data-api-tools',
+      version: String(context.extension?.packageJSON?.version ?? '0')
+    },
     isEnabled: () => isExternalServerEnabled(vscode.workspace.getConfiguration('filemaker')),
     remoteName: () => vscode.env.remoteName,
-    workspaceFolders: () => (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath),
+    workspaceFolders: () =>
+      (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath),
     state: {
       get: () => context.workspaceState?.get<number>(STARTED_HERE_KEY),
       set: (value) => context.workspaceState?.update(STARTED_HERE_KEY, value)
     },
     permission: {
       epoch: () => context.globalState?.get<number>(PERMISSION_EPOCH_KEY, 0) ?? 0,
-      bump: () => context.globalState?.update(PERMISSION_EPOCH_KEY, (context.globalState?.get<number>(PERMISSION_EPOCH_KEY, 0) ?? 0) + 1),
+      bump: () =>
+        context.globalState?.update(
+          PERMISSION_EPOCH_KEY,
+          (context.globalState?.get<number>(PERMISSION_EPOCH_KEY, 0) ?? 0) + 1
+        ),
       seenEnabled: () => context.globalState?.get<boolean>(PERMISSION_SEEN_KEY),
       setSeenEnabled: (value) => context.globalState?.update(PERMISSION_SEEN_KEY, value)
     },
@@ -577,7 +617,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   });
   // @filemaker chat participant (ADR-0005): another thin front end to aiService; absent where VS Code has no chat API.
   const chatParticipant = registerChatParticipant({ service: aiService });
-  const aiStatusBar = new AiStatusBar({ service: aiService, controller: aiController, profileStore, reportHiddenFieldsProblem }, aiMcp);
+  const aiStatusBar = new AiStatusBar(
+    { service: aiService, controller: aiController, profileStore, reportHiddenFieldsProblem },
+    aiMcp
+  );
   const refreshAi = (): void => {
     aiController.refresh();
     runAndReport('Refreshing the AI status bar', logger, () => aiStatusBar.refresh());
@@ -591,7 +634,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       aiMcp.notifyToolsChanged();
       runAndReport('Refreshing the AI status bar', logger, () => aiStatusBar.refresh());
     }),
-    aiMcp.onDidChange(() => runAndReport('Refreshing the AI status bar', logger, () => aiStatusBar.refresh())),
+    aiMcp.onDidChange(() =>
+      runAndReport('Refreshing the AI status bar', logger, () => aiStatusBar.refresh())
+    ),
     watchExternalServerSetting({
       onDidChangeConfiguration: (listener) => vscode.workspace.onDidChangeConfiguration(listener),
       controller: aiMcp,
@@ -602,7 +647,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       extensionPath: context.extensionUri?.fsPath ?? '',
       globalStoragePath: context.globalStorageUri?.fsPath,
       isEnabled: () => isExternalServerEnabled(vscode.workspace.getConfiguration('filemaker')),
-      refresh: () => runAndReport('Refreshing the AI status bar', logger, () => aiStatusBar.refresh())
+      refresh: () =>
+        runAndReport('Refreshing the AI status bar', logger, () => aiStatusBar.refresh())
     }),
     ...registerAiToolCommands({
       service: aiService,
@@ -635,7 +681,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         connectionStatusBar.refresh();
       })
     )
-    .catch((error) => logger.warn('Could not check profiles for the older TLS setting.', { error }));
+    .catch((error) =>
+      logger.warn('Could not check profiles for the older TLS setting.', { error })
+    );
 
   const typeGenDisposables = registerTypeGenCommands({
     profileStore,
@@ -714,7 +762,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   const jobsSubscription = jobRunner.onDidChange(() => {
     refreshExplorer();
-    const running = jobRunner.listJobs().find((job) => job.status === 'running' || job.status === 'queued' || job.status === 'cancelling');
+    const running = jobRunner
+      .listJobs()
+      .find(
+        (job) => job.status === 'running' || job.status === 'queued' || job.status === 'cancelling'
+      );
     if (!running) {
       jobsStatusBar.text = '$(history) FM Jobs: idle';
       return;
@@ -738,7 +790,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     layoutSelectionDisposable,
     ...coreCommandDisposables,
     ...homeDisposables,
-    registerTestMyServerCommand({ context, profileStore, secretStore, settingsService, roleGuard, logger }),
+    registerTestMyServerCommand({
+      context,
+      profileStore,
+      secretStore,
+      settingsService,
+      roleGuard,
+      logger
+    }),
     ...layoutInspectorDisposables,
     ...savedQueryDisposables,
     ...schemaDisposables,
@@ -868,8 +927,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   if (secretChanges) context.subscriptions.push(secretChanges);
   // Show preview commands only when the installation carries a complete runtime template.
   runAndReport('Publishing the preview availability', logger, () =>
-    publishPreviewAvailability(context.extensionUri.fsPath, (key, value) =>
-      vscode.commands.executeCommand('setContext', key, value),
+    publishPreviewAvailability(
+      context.extensionUri.fsPath,
+      (key, value) => vscode.commands.executeCommand('setContext', key, value),
       context.extensionMode !== vscode.ExtensionMode.Production
     )
   );
@@ -889,7 +949,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   // A restored Query Builder tab must rebuild the real page, not the reopen page.
   context.subscriptions.push(
-    QueryBuilderPanel.registerSerializer(context, profileStore, savedQueriesStore, historyStore, fmClient, logger)
+    QueryBuilderPanel.registerSerializer(
+      context,
+      profileStore,
+      savedQueriesStore,
+      historyStore,
+      fmClient,
+      logger
+    )
   );
 
   registerWalkthroughCommands(context, logger);
@@ -933,7 +1000,9 @@ async function offerDeprecatedSettingsMigration(
     );
   } catch (error) {
     logger.error('Failed to migrate deprecated settings.', { error });
-    void vscode.window.showErrorMessage('FileMaker: could not migrate settings. Edit them in Settings instead.');
+    void vscode.window.showErrorMessage(
+      'FileMaker: could not migrate settings. Edit them in Settings instead.'
+    );
   }
 }
 
@@ -959,7 +1028,9 @@ function registerWalkthroughCommands(
         await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri));
       } catch (error) {
         logger.warn(`Failed to open the ${title}.`, { error });
-        void vscode.window.showErrorMessage(`Could not open the ${title}. Reload VS Code and try again.`);
+        void vscode.window.showErrorMessage(
+          `Could not open the ${title}. Reload VS Code and try again.`
+        );
       }
     }
   };
@@ -975,8 +1046,14 @@ function registerWalkthroughCommands(
         logger.warn('Failed to open getting-started walkthrough.', { error });
       }
     }),
-    vscode.commands.registerCommand('filemakerDataApiTools.openUserGuide', openGuide('USER_GUIDE.md', 'User Guide')),
-    vscode.commands.registerCommand('filemakerDataApiTools.openWebPortalPath', openGuide('WEB_PORTAL_PATH.md', 'Web Portal Guide')),
+    vscode.commands.registerCommand(
+      'filemakerDataApiTools.openUserGuide',
+      openGuide('USER_GUIDE.md', 'User Guide')
+    ),
+    vscode.commands.registerCommand(
+      'filemakerDataApiTools.openWebPortalPath',
+      openGuide('WEB_PORTAL_PATH.md', 'Web Portal Guide')
+    ),
     registerShowDiagnosticsCommand(context),
     registerAboutCommand(context)
   );
@@ -984,7 +1061,10 @@ function registerWalkthroughCommands(
 
 async function maybeOpenFirstRunWalkthrough(
   context: vscode.ExtensionContext,
-  logger: { info: (message: string, meta?: unknown) => void; warn: (message: string, meta?: unknown) => void }
+  logger: {
+    info: (message: string, meta?: unknown) => void;
+    warn: (message: string, meta?: unknown) => void;
+  }
 ): Promise<void> {
   if (context.globalState.get<boolean>(FIRST_RUN_FLAG, false)) {
     return;

@@ -33,9 +33,8 @@
   const FIND_OPERATORS = /[@#*\\?!"~=<>…]|\.{2,}|\/{2,}/g;
 
   function escapeFindText(value) {
-    return String(value ?? '').replace(
-      FIND_OPERATORS,
-      (operator) => ('\\' + operator[0]).repeat(operator.length)
+    return String(value ?? '').replace(FIND_OPERATORS, (operator) =>
+      ('\\' + operator[0]).repeat(operator.length)
     );
   }
 
@@ -133,7 +132,9 @@
     // Only show a condition when it re-encodes to exactly the same text. Raw JSON
     // (older saved queries, pasted finds) can use operators and wildcards the form
     // would otherwise escape on the next run, so anything else stays "matches".
-    return criterionToFindValue(parsed) === value ? parsed : { field, operator: 'match', value, value2: '' };
+    return criterionToFindValue(parsed) === value
+      ? parsed
+      : { field, operator: 'match', value, value2: '' };
   }
 
   function parseFindValue(field, value) {
@@ -163,7 +164,12 @@
       }
     }
     // A quoted phrase is literal, so check it before looking for a range inside it.
-    if (value.length >= 3 && value.startsWith('*"') && value.endsWith('"') && !isEscapedAt(value, value.length - 1)) {
+    if (
+      value.length >= 3 &&
+      value.startsWith('*"') &&
+      value.endsWith('"') &&
+      !isEscapedAt(value, value.length - 1)
+    ) {
       return { ...base, operator: 'contains', value: unescapeFindText(value.slice(2, -1)) };
     }
     const rangeIndex = indexOfUnescaped(value, '...');
@@ -304,7 +310,10 @@
         }
         const order = String(item.sortOrder || 'ascend').toLowerCase();
         if (order !== 'ascend' && order !== 'descend') {
-          return { ok: false, reason: `Sort order "${item.sortOrder}" can't be shown in the form.` };
+          return {
+            ok: false,
+            reason: `Sort order "${item.sortOrder}" can't be shown in the form.`
+          };
         }
         sort.push({ fieldName: item.fieldName, sortOrder: order });
       }

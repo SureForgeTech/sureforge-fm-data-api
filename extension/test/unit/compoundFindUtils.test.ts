@@ -13,10 +13,7 @@ describe('buildCompoundFindQuery', () => {
       { criteria: { City: 'Portland' }, omit: true }
     ]);
 
-    expect(query).toEqual([
-      { Name: 'Smith' },
-      { City: 'Portland', omit: 'true' }
-    ]);
+    expect(query).toEqual([{ Name: 'Smith' }, { City: 'Portland', omit: 'true' }]);
   });
 
   it('skips rows with empty criteria', () => {
@@ -36,10 +33,7 @@ describe('buildCompoundFindQuery', () => {
 
 describe('parseCompoundFindQuery', () => {
   it('parses query back into rows', () => {
-    const rows = parseCompoundFindQuery([
-      { Name: 'Smith' },
-      { City: 'Portland', omit: 'true' }
-    ]);
+    const rows = parseCompoundFindQuery([{ Name: 'Smith' }, { City: 'Portland', omit: 'true' }]);
 
     expect(rows).toHaveLength(2);
     expect(rows[0]).toEqual({ criteria: { Name: 'Smith' }, omit: false });
@@ -54,9 +48,7 @@ describe('parseCompoundFindQuery', () => {
 
 describe('validateCompoundFind', () => {
   it('returns undefined for valid query', () => {
-    expect(
-      validateCompoundFind([{ criteria: { Name: 'A' }, omit: false }])
-    ).toBeUndefined();
+    expect(validateCompoundFind([{ criteria: { Name: 'A' }, omit: false }])).toBeUndefined();
   });
 
   it('returns error for empty rows', () => {
@@ -64,14 +56,14 @@ describe('validateCompoundFind', () => {
   });
 
   it('returns error when all rows are omit', () => {
-    expect(
-      validateCompoundFind([{ criteria: { Name: 'A' }, omit: true }])
-    ).toBe('At least one non-omit find request with criteria is required.');
+    expect(validateCompoundFind([{ criteria: { Name: 'A' }, omit: true }])).toBe(
+      'At least one non-omit find request with criteria is required.'
+    );
   });
 
   it('returns error when non-omit rows have empty criteria', () => {
-    expect(
-      validateCompoundFind([{ criteria: {}, omit: false }])
-    ).toBe('At least one non-omit find request with criteria is required.');
+    expect(validateCompoundFind([{ criteria: {}, omit: false }])).toBe(
+      'At least one non-omit find request with criteria is required.'
+    );
   });
 });

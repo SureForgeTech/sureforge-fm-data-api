@@ -6,8 +6,20 @@ import { QueryBuilderPanel } from '../../../src/webviews/queryBuilder';
 import { JSDOM, loadPage, type JsdomWindow } from '../../helpers/jsdomPage';
 import { InMemoryMemento } from '../mocks';
 
-const devProfile = { id: 'p1', name: 'Dev', database: 'Sales', authMode: 'direct', serverUrl: 'https://fm.example.com' };
-const prodProfile = { id: 'p2', name: 'Prod', database: 'Sales', authMode: 'direct', serverUrl: 'https://fm2.example.com' };
+const devProfile = {
+  id: 'p1',
+  name: 'Dev',
+  database: 'Sales',
+  authMode: 'direct',
+  serverUrl: 'https://fm.example.com'
+};
+const prodProfile = {
+  id: 'p2',
+  name: 'Prod',
+  database: 'Sales',
+  authMode: 'direct',
+  serverUrl: 'https://fm2.example.com'
+};
 
 interface Snapshot {
   v: number;
@@ -26,22 +38,42 @@ interface Snapshot {
 function open() {
   const panel = {
     webview: {
-      html: '', cspSource: 'x', asWebviewUri: (uri: unknown) => uri, postMessage: vi.fn(async () => true),
+      html: '',
+      cspSource: 'x',
+      asWebviewUri: (uri: unknown) => uri,
+      postMessage: vi.fn(async () => true),
       onDidReceiveMessage: () => ({ dispose: vi.fn() })
     },
-    onDidDispose: vi.fn(), reveal: vi.fn()
+    onDidDispose: vi.fn(),
+    reveal: vi.fn()
   };
   vi.mocked(vscode.window.createWebviewPanel).mockReturnValue(panel as never);
-  const context = { extensionUri: { fsPath: '/ext' }, workspaceState: new InMemoryMemento() } as never;
-  const store = { listProfiles: async () => [devProfile], getProfile: async () => devProfile, getActiveProfileId: () => 'p1' } as never;
+  const context = {
+    extensionUri: { fsPath: '/ext' },
+    workspaceState: new InMemoryMemento()
+  } as never;
+  const store = {
+    listProfiles: async () => [devProfile],
+    getProfile: async () => devProfile,
+    getActiveProfileId: () => 'p1'
+  } as never;
   const logger = { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() } as never;
   const saved = { listSavedQueries: async () => [] } as never;
   (QueryBuilderPanel as unknown as { currentPanel: unknown }).currentPanel = undefined;
   QueryBuilderPanel.createOrShow(context, store, saved, {} as never, logger);
   const source = [
-    readFileSync(path.resolve(__dirname, '../../../src/webviews/queryBuilder/ui/cellText.js'), 'utf8'),
-    readFileSync(path.resolve(__dirname, '../../../src/webviews/queryBuilder/ui/findForm.js'), 'utf8'),
-    readFileSync(path.resolve(__dirname, '../../../src/webviews/queryBuilder/ui/resultModel.js'), 'utf8'),
+    readFileSync(
+      path.resolve(__dirname, '../../../src/webviews/queryBuilder/ui/cellText.js'),
+      'utf8'
+    ),
+    readFileSync(
+      path.resolve(__dirname, '../../../src/webviews/queryBuilder/ui/findForm.js'),
+      'utf8'
+    ),
+    readFileSync(
+      path.resolve(__dirname, '../../../src/webviews/queryBuilder/ui/resultModel.js'),
+      'utf8'
+    ),
     readFileSync(path.resolve(__dirname, '../../../src/webviews/queryBuilder/ui/index.js'), 'utf8')
   ].join('\n');
   return { html: panel.webview.html, source };
@@ -84,8 +116,14 @@ describe.skipIf(!JSDOM)('Query Builder panel state', () => {
     const page = loadPage(view.html, view.source, 'https://panel.invalid/', {
       onSetState: (value) => states.push(value as Snapshot)
     });
-    page.send({ type: 'init', payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p1' } });
-    page.send({ type: 'layoutsLoaded', payload: { profileId: 'p1', layouts: ['Contacts', 'Orders'] } });
+    page.send({
+      type: 'init',
+      payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p1' }
+    });
+    page.send({
+      type: 'layoutsLoaded',
+      payload: { profileId: 'p1', layouts: ['Contacts', 'Orders'] }
+    });
 
     choose(page.window, 'profileSelect', 'p2');
     page.send({ type: 'layoutsLoaded', payload: { profileId: 'p2', layouts: ['Invoices'] } });
@@ -107,22 +145,38 @@ describe.skipIf(!JSDOM)('Query Builder panel state', () => {
     const first = loadPage(view.html, view.source, 'https://panel.invalid/', {
       onSetState: (value) => states.push(value as Snapshot)
     });
-    first.send({ type: 'init', payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p1' } });
-    first.send({ type: 'layoutsLoaded', payload: { profileId: 'p1', layouts: ['Contacts', 'Orders'] } });
+    first.send({
+      type: 'init',
+      payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p1' }
+    });
+    first.send({
+      type: 'layoutsLoaded',
+      payload: { profileId: 'p1', layouts: ['Contacts', 'Orders'] }
+    });
     choose(first.window, 'profileSelect', 'p2');
     first.send({ type: 'layoutsLoaded', payload: { profileId: 'p2', layouts: ['Invoices'] } });
     first.document.getElementById('jsonTab')!.click();
     typeText(first.window, 'findJson', '[{"Name":"*"}]');
     const snapshot = states.at(-1)!;
 
-    const reloaded = loadPage(view.html, view.source, 'https://panel.invalid/', { state: snapshot });
-    reloaded.send({ type: 'init', payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p1' } });
-    reloaded.send({ type: 'layoutsLoaded', payload: { profileId: 'p2', layouts: ['Contacts', 'Invoices'] } });
+    const reloaded = loadPage(view.html, view.source, 'https://panel.invalid/', {
+      state: snapshot
+    });
+    reloaded.send({
+      type: 'init',
+      payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p1' }
+    });
+    reloaded.send({
+      type: 'layoutsLoaded',
+      payload: { profileId: 'p2', layouts: ['Contacts', 'Invoices'] }
+    });
 
     expect(reloaded.document.getElementById('profileSelect')!.value).toBe('p2');
     expect(reloaded.document.getElementById('layoutSelect')!.value).toBe('Invoices');
     expect(reloaded.document.getElementById('jsonTab')!.getAttribute('aria-selected')).toBe('true');
-    expect(reloaded.document.getElementById('formTab')!.getAttribute('aria-selected')).toBe('false');
+    expect(reloaded.document.getElementById('formTab')!.getAttribute('aria-selected')).toBe(
+      'false'
+    );
     expect(reloaded.document.getElementById('findJson')!.value).toBe('[{"Name":"*"}]');
   });
 
@@ -138,7 +192,9 @@ describe.skipIf(!JSDOM)('Query Builder panel state', () => {
 
     expect(states.at(-1)?.limit).toBe('007');
 
-    const reloaded = loadPage(view.html, view.source, 'https://panel.invalid/', { state: states.at(-1) });
+    const reloaded = loadPage(view.html, view.source, 'https://panel.invalid/', {
+      state: states.at(-1)
+    });
     reloaded.send({ type: 'init', payload: { profiles: [devProfile], activeProfileId: 'p1' } });
     reloaded.send({ type: 'layoutsLoaded', payload: { profileId: 'p1', layouts: ['Contacts'] } });
     expect(element(reloaded.window, 'limitInput').value).toBe('007');
@@ -147,9 +203,16 @@ describe.skipIf(!JSDOM)('Query Builder panel state', () => {
   it('restores both paging strings for the same profile and layout', () => {
     const view = open();
     const snapshot: Snapshot = {
-      v: 1, profileId: 'p1', layout: 'Contacts', editorMode: 'form',
-      model: { requests: [], sort: [] }, findJson: '', sortJson: '',
-      limit: '007', offset: '0009', resultView: 'table'
+      v: 1,
+      profileId: 'p1',
+      layout: 'Contacts',
+      editorMode: 'form',
+      model: { requests: [], sort: [] },
+      findJson: '',
+      sortJson: '',
+      limit: '007',
+      offset: '0009',
+      resultView: 'table'
     };
     const page = loadPage(view.html, view.source, 'https://panel.invalid/', { state: snapshot });
     page.send({ type: 'init', payload: { profiles: [devProfile], activeProfileId: 'p1' } });
@@ -161,15 +224,28 @@ describe.skipIf(!JSDOM)('Query Builder panel state', () => {
   it('lets host saved-query paging values win over the stored values', () => {
     const view = open();
     const snapshot: Snapshot = {
-      v: 1, profileId: 'p1', layout: 'Contacts', editorMode: 'form',
-      model: { requests: [], sort: [] }, findJson: '', sortJson: '',
-      limit: '007', offset: '0009', resultView: 'table'
+      v: 1,
+      profileId: 'p1',
+      layout: 'Contacts',
+      editorMode: 'form',
+      model: { requests: [], sort: [] },
+      findJson: '',
+      sortJson: '',
+      limit: '007',
+      offset: '0009',
+      resultView: 'table'
     };
     const page = loadPage(view.html, view.source, 'https://panel.invalid/', { state: snapshot });
     page.send({
-      type: 'init', payload: {
-        profiles: [devProfile], activeProfileId: 'p1',
-        defaults: { profileId: 'p1', layout: 'Contacts', savedQuery: { id: 'q1', name: 'Host', layout: 'Contacts', limit: 25, offset: 4 } }
+      type: 'init',
+      payload: {
+        profiles: [devProfile],
+        activeProfileId: 'p1',
+        defaults: {
+          profileId: 'p1',
+          layout: 'Contacts',
+          savedQuery: { id: 'q1', name: 'Host', layout: 'Contacts', limit: 25, offset: 4 }
+        }
       }
     });
     page.send({ type: 'layoutsLoaded', payload: { profileId: 'p1', layouts: ['Contacts'] } });
@@ -180,15 +256,30 @@ describe.skipIf(!JSDOM)('Query Builder panel state', () => {
   it('does not restore paging from a different layout', () => {
     const view = open();
     const snapshot: Snapshot = {
-      v: 1, profileId: 'p1', layout: 'Orders', editorMode: 'form',
-      model: { requests: [], sort: [] }, findJson: '', sortJson: '',
-      limit: '007', offset: '0009', resultView: 'table'
+      v: 1,
+      profileId: 'p1',
+      layout: 'Orders',
+      editorMode: 'form',
+      model: { requests: [], sort: [] },
+      findJson: '',
+      sortJson: '',
+      limit: '007',
+      offset: '0009',
+      resultView: 'table'
     };
     const page = loadPage(view.html, view.source, 'https://panel.invalid/', { state: snapshot });
     page.send({
-      type: 'init', payload: { profiles: [devProfile], activeProfileId: 'p1', defaults: { profileId: 'p1', layout: 'Contacts' } }
+      type: 'init',
+      payload: {
+        profiles: [devProfile],
+        activeProfileId: 'p1',
+        defaults: { profileId: 'p1', layout: 'Contacts' }
+      }
     });
-    page.send({ type: 'layoutsLoaded', payload: { profileId: 'p1', layouts: ['Orders', 'Contacts'] } });
+    page.send({
+      type: 'layoutsLoaded',
+      payload: { profileId: 'p1', layouts: ['Orders', 'Contacts'] }
+    });
     expect(element(page.window, 'layoutSelect').value).toBe('Contacts');
     expect(element(page.window, 'limitInput').value).toBe('');
     expect(element(page.window, 'offsetInput').value).toBe('');
@@ -197,15 +288,28 @@ describe.skipIf(!JSDOM)('Query Builder panel state', () => {
   it('lets the profile and layout the host asks for win over the stored ones', () => {
     const view = open();
     const snapshot: Snapshot = {
-      v: 1, profileId: 'p2', layout: 'Invoices', editorMode: 'json',
-      model: { requests: [], sort: [] }, findJson: '[{"Name":"*"}]', sortJson: '', resultView: 'table'
+      v: 1,
+      profileId: 'p2',
+      layout: 'Invoices',
+      editorMode: 'json',
+      model: { requests: [], sort: [] },
+      findJson: '[{"Name":"*"}]',
+      sortJson: '',
+      resultView: 'table'
     };
     const page = loadPage(view.html, view.source, 'https://panel.invalid/', { state: snapshot });
     page.send({
       type: 'init',
-      payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p1', defaults: { profileId: 'p1', layout: 'Contacts' } }
+      payload: {
+        profiles: [devProfile, prodProfile],
+        activeProfileId: 'p1',
+        defaults: { profileId: 'p1', layout: 'Contacts' }
+      }
     });
-    page.send({ type: 'layoutsLoaded', payload: { profileId: 'p1', layouts: ['Contacts', 'Orders'] } });
+    page.send({
+      type: 'layoutsLoaded',
+      payload: { profileId: 'p1', layouts: ['Contacts', 'Orders'] }
+    });
 
     expect(page.document.getElementById('profileSelect')!.value).toBe('p1');
     expect(page.document.getElementById('layoutSelect')!.value).toBe('Contacts');
@@ -214,11 +318,20 @@ describe.skipIf(!JSDOM)('Query Builder panel state', () => {
   it('falls back to the active profile when the stored one is gone', () => {
     const view = open();
     const snapshot: Snapshot = {
-      v: 1, profileId: 'gone', layout: 'Ghost', editorMode: 'form',
-      model: { requests: [], sort: [] }, findJson: '', sortJson: '', resultView: 'table'
+      v: 1,
+      profileId: 'gone',
+      layout: 'Ghost',
+      editorMode: 'form',
+      model: { requests: [], sort: [] },
+      findJson: '',
+      sortJson: '',
+      resultView: 'table'
     };
     const page = loadPage(view.html, view.source, 'https://panel.invalid/', { state: snapshot });
-    page.send({ type: 'init', payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p2' } });
+    page.send({
+      type: 'init',
+      payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p2' }
+    });
     page.send({ type: 'layoutsLoaded', payload: { profileId: 'p2', layouts: ['Invoices'] } });
 
     expect(page.document.getElementById('profileSelect')!.value).toBe('p2');
@@ -228,16 +341,32 @@ describe.skipIf(!JSDOM)('Query Builder panel state', () => {
   it('restores form criteria and sort rows from a snapshot', () => {
     const view = open();
     const snapshot: Snapshot = {
-      v: 1, profileId: 'p1', layout: 'Contacts', editorMode: 'form',
+      v: 1,
+      profileId: 'p1',
+      layout: 'Contacts',
+      editorMode: 'form',
       model: {
-        requests: [{ omit: false, criteria: [{ field: 'Name', operator: 'equals', value: 'Ada', value2: '' }] }],
+        requests: [
+          {
+            omit: false,
+            criteria: [{ field: 'Name', operator: 'equals', value: 'Ada', value2: '' }]
+          }
+        ],
         sort: [{ fieldName: 'Total', sortOrder: 'descend' }]
       },
-      findJson: '', sortJson: '', resultView: 'table'
+      findJson: '',
+      sortJson: '',
+      resultView: 'table'
     };
     const page = loadPage(view.html, view.source, 'https://panel.invalid/', { state: snapshot });
-    page.send({ type: 'init', payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p1' } });
-    page.send({ type: 'layoutsLoaded', payload: { profileId: 'p1', layouts: ['Contacts', 'Orders'] } });
+    page.send({
+      type: 'init',
+      payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p1' }
+    });
+    page.send({
+      type: 'layoutsLoaded',
+      payload: { profileId: 'p1', layouts: ['Contacts', 'Orders'] }
+    });
 
     // The criteria come back as rows the user can edit, not only as text behind the form.
     const fields = page.document.querySelectorAll('.criterion-field');
@@ -262,12 +391,24 @@ describe.skipIf(!JSDOM)('Query Builder panel state', () => {
     // A snapshot from another version of the panel is not read at all.
     const outdated = loadPage(view.html, view.source, 'https://panel.invalid/', {
       state: {
-        v: 2, profileId: 'p2', layout: 'Invoices', editorMode: 'json',
-        model: { requests: [], sort: [] }, findJson: '[{"Name":"*"}]', sortJson: '', resultView: 'table'
+        v: 2,
+        profileId: 'p2',
+        layout: 'Invoices',
+        editorMode: 'json',
+        model: { requests: [], sort: [] },
+        findJson: '[{"Name":"*"}]',
+        sortJson: '',
+        resultView: 'table'
       }
     });
-    outdated.send({ type: 'init', payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p1' } });
-    outdated.send({ type: 'layoutsLoaded', payload: { profileId: 'p1', layouts: ['Contacts', 'Orders'] } });
+    outdated.send({
+      type: 'init',
+      payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p1' }
+    });
+    outdated.send({
+      type: 'layoutsLoaded',
+      payload: { profileId: 'p1', layouts: ['Contacts', 'Orders'] }
+    });
 
     expect(outdated.document.getElementById('profileSelect')!.value).toBe('p1');
     expect(outdated.document.getElementById('findJson')!.value).toBe('[{}]');
@@ -276,12 +417,24 @@ describe.skipIf(!JSDOM)('Query Builder panel state', () => {
     // A snapshot whose model is damaged leaves the empty form, and the panel still works.
     const damaged = loadPage(view.html, view.source, 'https://panel.invalid/', {
       state: {
-        v: 1, profileId: 'p1', layout: 'Contacts', editorMode: 'form',
-        model: 'nope', findJson: '', sortJson: '', resultView: 'table'
+        v: 1,
+        profileId: 'p1',
+        layout: 'Contacts',
+        editorMode: 'form',
+        model: 'nope',
+        findJson: '',
+        sortJson: '',
+        resultView: 'table'
       }
     });
-    damaged.send({ type: 'init', payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p1' } });
-    damaged.send({ type: 'layoutsLoaded', payload: { profileId: 'p1', layouts: ['Contacts', 'Orders'] } });
+    damaged.send({
+      type: 'init',
+      payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p1' }
+    });
+    damaged.send({
+      type: 'layoutsLoaded',
+      payload: { profileId: 'p1', layouts: ['Contacts', 'Orders'] }
+    });
 
     expect(damaged.document.getElementById('profileSelect')!.value).toBe('p1');
     expect(damaged.document.querySelectorAll('.criterion-field')[0]!.value).toBe('');
@@ -292,21 +445,38 @@ describe.skipIf(!JSDOM)('Query Builder panel state', () => {
   it('does not restore the stored criteria when the host opens a different profile or layout', () => {
     const view = open();
     const snapshot: Snapshot = {
-      v: 1, profileId: 'p2', layout: 'Invoices', editorMode: 'json',
+      v: 1,
+      profileId: 'p2',
+      layout: 'Invoices',
+      editorMode: 'json',
       model: {
-        requests: [{ omit: false, criteria: [{ field: 'Name', operator: 'match', value: 'Ada', value2: '' }] }],
+        requests: [
+          {
+            omit: false,
+            criteria: [{ field: 'Name', operator: 'match', value: 'Ada', value2: '' }]
+          }
+        ],
         sort: [{ fieldName: 'Total', sortOrder: 'descend' }]
       },
-      findJson: '[{"Name":"*"}]', sortJson: '', resultView: 'table'
+      findJson: '[{"Name":"*"}]',
+      sortJson: '',
+      resultView: 'table'
     };
 
     // The host opens another profile and layout: the stored criteria belong to another field list.
     const other = loadPage(view.html, view.source, 'https://panel.invalid/', { state: snapshot });
     other.send({
       type: 'init',
-      payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p1', defaults: { profileId: 'p1', layout: 'Contacts' } }
+      payload: {
+        profiles: [devProfile, prodProfile],
+        activeProfileId: 'p1',
+        defaults: { profileId: 'p1', layout: 'Contacts' }
+      }
     });
-    other.send({ type: 'layoutsLoaded', payload: { profileId: 'p1', layouts: ['Contacts', 'Orders'] } });
+    other.send({
+      type: 'layoutsLoaded',
+      payload: { profileId: 'p1', layouts: ['Contacts', 'Orders'] }
+    });
 
     expect(other.document.getElementById('profileSelect')!.value).toBe('p1');
     expect(other.document.getElementById('layoutSelect')!.value).toBe('Contacts');
@@ -319,7 +489,10 @@ describe.skipIf(!JSDOM)('Query Builder panel state', () => {
     const missing = loadPage(view.html, view.source, 'https://panel.invalid/', {
       state: { ...snapshot, profileId: 'gone', layout: 'Ghost' }
     });
-    missing.send({ type: 'init', payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p2' } });
+    missing.send({
+      type: 'init',
+      payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p2' }
+    });
     missing.send({ type: 'layoutsLoaded', payload: { profileId: 'p2', layouts: ['Invoices'] } });
 
     expect(missing.document.getElementById('profileSelect')!.value).toBe('p2');
@@ -333,19 +506,36 @@ describe.skipIf(!JSDOM)('Query Builder panel state', () => {
     const view = open();
     const states: Snapshot[] = [];
     const snapshot: Snapshot = {
-      v: 1, profileId: 'p1', layout: 'Invoices', editorMode: 'json',
+      v: 1,
+      profileId: 'p1',
+      layout: 'Invoices',
+      editorMode: 'json',
       model: {
-        requests: [{ omit: false, criteria: [{ field: 'Customer', operator: 'equals', value: 'Acme', value2: '' }] }],
+        requests: [
+          {
+            omit: false,
+            criteria: [{ field: 'Customer', operator: 'equals', value: 'Acme', value2: '' }]
+          }
+        ],
         sort: [{ fieldName: 'Total', sortOrder: 'descend' }]
       },
-      findJson: '[{"Customer":"Acme"}]', sortJson: '', resultView: 'table'
+      findJson: '[{"Customer":"Acme"}]',
+      sortJson: '',
+      resultView: 'table'
     };
     const page = loadPage(view.html, view.source, 'https://panel.invalid/', {
-      state: snapshot, onSetState: (value) => states.push(value as Snapshot)
+      state: snapshot,
+      onSetState: (value) => states.push(value as Snapshot)
     });
-    page.send({ type: 'init', payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p1' } });
+    page.send({
+      type: 'init',
+      payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p1' }
+    });
     // The snapshot's layout was renamed in FileMaker and no longer exists.
-    page.send({ type: 'layoutsLoaded', payload: { profileId: 'p1', layouts: ['Billing', 'Contacts'] } });
+    page.send({
+      type: 'layoutsLoaded',
+      payload: { profileId: 'p1', layouts: ['Billing', 'Contacts'] }
+    });
 
     // The panel lands on the first real layout…
     expect(page.document.getElementById('layoutSelect')!.value).toBe('Billing');
@@ -365,18 +555,35 @@ describe.skipIf(!JSDOM)('Query Builder panel state', () => {
     const view = open();
     const states: Snapshot[] = [];
     const snapshot: Snapshot = {
-      v: 1, profileId: 'p1', layout: 'Contacts', editorMode: 'form',
+      v: 1,
+      profileId: 'p1',
+      layout: 'Contacts',
+      editorMode: 'form',
       model: {
-        requests: [{ omit: false, criteria: [{ field: 'Name', operator: 'equals', value: 'Ada', value2: '' }] }],
+        requests: [
+          {
+            omit: false,
+            criteria: [{ field: 'Name', operator: 'equals', value: 'Ada', value2: '' }]
+          }
+        ],
         sort: []
       },
-      findJson: '', sortJson: '', resultView: 'table'
+      findJson: '',
+      sortJson: '',
+      resultView: 'table'
     };
     const page = loadPage(view.html, view.source, 'https://panel.invalid/', {
-      state: snapshot, onSetState: (value) => states.push(value as Snapshot)
+      state: snapshot,
+      onSetState: (value) => states.push(value as Snapshot)
     });
-    page.send({ type: 'init', payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p1' } });
-    page.send({ type: 'layoutsLoaded', payload: { profileId: 'p1', layouts: ['Contacts', 'Orders'] } });
+    page.send({
+      type: 'init',
+      payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p1' }
+    });
+    page.send({
+      type: 'layoutsLoaded',
+      payload: { profileId: 'p1', layouts: ['Contacts', 'Orders'] }
+    });
     // The reload landed on the snapshot's own layout: the criteria are anchored and stored as they are.
     expect(states.at(-1)!.layout).toBe('Contacts');
 
@@ -409,35 +616,60 @@ describe.skipIf(!JSDOM)('Query Builder panel state', () => {
     const view = open();
     const states: Snapshot[] = [];
     const snapshot: Snapshot = {
-      v: 1, profileId: 'p1', layout: 'Contacts', editorMode: 'form',
+      v: 1,
+      profileId: 'p1',
+      layout: 'Contacts',
+      editorMode: 'form',
       model: {
-        requests: [{ omit: false, criteria: [{ field: 'Name', operator: 'equals', value: 'Ada', value2: '' }] }],
+        requests: [
+          {
+            omit: false,
+            criteria: [{ field: 'Name', operator: 'equals', value: 'Ada', value2: '' }]
+          }
+        ],
         sort: []
       },
-      findJson: '', sortJson: '', resultView: 'table'
+      findJson: '',
+      sortJson: '',
+      resultView: 'table'
     };
     const page = loadPage(view.html, view.source, 'https://panel.invalid/', {
-      state: snapshot, onSetState: (value) => states.push(value as Snapshot)
+      state: snapshot,
+      onSetState: (value) => states.push(value as Snapshot)
     });
     page.send({
       type: 'init',
       payload: {
-        profiles: [devProfile, prodProfile], activeProfileId: 'p1',
-        savedQueries: [{
-          id: 'sq1', name: 'Acme', profileId: 'p1', layout: 'Orders',
-          // A saved query carries its find as an array of requests, the way the store keeps it.
-          findJson: [{ Company: 'Acme' }], sortJson: '', limit: 100, offset: 0
-        }]
+        profiles: [devProfile, prodProfile],
+        activeProfileId: 'p1',
+        savedQueries: [
+          {
+            id: 'sq1',
+            name: 'Acme',
+            profileId: 'p1',
+            layout: 'Orders',
+            // A saved query carries its find as an array of requests, the way the store keeps it.
+            findJson: [{ Company: 'Acme' }],
+            sortJson: '',
+            limit: 100,
+            offset: 0
+          }
+        ]
       }
     });
     // The user loads the saved query before this profile's layouts have arrived.
     choose(page.window, 'savedQueriesSelect', 'sq1');
     page.document.getElementById('loadSavedButton')!.click();
-    page.send({ type: 'layoutsLoaded', payload: { profileId: 'p1', layouts: ['Contacts', 'Orders'] } });
+    page.send({
+      type: 'layoutsLoaded',
+      payload: { profileId: 'p1', layouts: ['Contacts', 'Orders'] }
+    });
 
     // The loaded query stays on screen: the arriving layouts select its layout, not clear it.
     expect(page.document.getElementById('layoutSelect')!.value).toBe('Orders');
-    expect(page.document.getElementById('findJson')!.value).toBe(JSON.stringify([{ Company: 'Acme' }], null, 2));
+    expect(page.document.getElementById('findJson')!.value).toBe(
+      JSON.stringify([{ Company: 'Acme' }], null, 2)
+    );
     expect(page.document.querySelectorAll('.criterion-field')[0]!.value).toBe('Company');
     expect(page.document.querySelectorAll('.criterion-value')[0]!.value).toBe('Acme');
   });
@@ -448,8 +680,14 @@ describe.skipIf(!JSDOM)('Query Builder panel state', () => {
     const page = loadPage(view.html, view.source, 'https://panel.invalid/', {
       onSetState: (value) => states.push(value as Snapshot)
     });
-    page.send({ type: 'init', payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p1' } });
-    page.send({ type: 'layoutsLoaded', payload: { profileId: 'p1', layouts: ['Contacts', 'Orders'] } });
+    page.send({
+      type: 'init',
+      payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p1' }
+    });
+    page.send({
+      type: 'layoutsLoaded',
+      payload: { profileId: 'p1', layouts: ['Contacts', 'Orders'] }
+    });
 
     const written = states.length;
     choose(page.window, 'profileSelect', 'p2');
@@ -470,17 +708,31 @@ describe.skipIf(!JSDOM)('Query Builder panel state', () => {
     const view = open();
     const states: Snapshot[] = [];
     const snapshot: Snapshot = {
-      v: 1, profileId: 'p1', layout: 'Contacts', editorMode: 'form',
+      v: 1,
+      profileId: 'p1',
+      layout: 'Contacts',
+      editorMode: 'form',
       model: {
-        requests: [{ omit: false, criteria: [{ field: 'Name', operator: 'equals', value: 'Ada', value2: '' }] }],
+        requests: [
+          {
+            omit: false,
+            criteria: [{ field: 'Name', operator: 'equals', value: 'Ada', value2: '' }]
+          }
+        ],
         sort: []
       },
-      findJson: '', sortJson: '', resultView: 'table'
+      findJson: '',
+      sortJson: '',
+      resultView: 'table'
     };
     const page = loadPage(view.html, view.source, 'https://panel.invalid/', {
-      state: snapshot, onSetState: (value) => states.push(value as Snapshot)
+      state: snapshot,
+      onSetState: (value) => states.push(value as Snapshot)
     });
-    page.send({ type: 'init', payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p1' } });
+    page.send({
+      type: 'init',
+      payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p1' }
+    });
     const written = states.length;
     // The profile has no layouts at all: the restored criteria lose their field list and are cleared.
     page.send({ type: 'layoutsLoaded', payload: { profileId: 'p1', layouts: [] } });
@@ -494,15 +746,28 @@ describe.skipIf(!JSDOM)('Query Builder panel state', () => {
   it('skips the criteria of a snapshot that has no layout at all', () => {
     const view = open();
     const snapshot: Snapshot = {
-      v: 1, profileId: 'p1', layout: '', editorMode: 'form',
+      v: 1,
+      profileId: 'p1',
+      layout: '',
+      editorMode: 'form',
       model: {
-        requests: [{ omit: false, criteria: [{ field: 'Name', operator: 'equals', value: 'Ada', value2: '' }] }],
+        requests: [
+          {
+            omit: false,
+            criteria: [{ field: 'Name', operator: 'equals', value: 'Ada', value2: '' }]
+          }
+        ],
         sort: []
       },
-      findJson: '', sortJson: '', resultView: 'table'
+      findJson: '',
+      sortJson: '',
+      resultView: 'table'
     };
     const page = loadPage(view.html, view.source, 'https://panel.invalid/', { state: snapshot });
-    page.send({ type: 'init', payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p1' } });
+    page.send({
+      type: 'init',
+      payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p1' }
+    });
 
     // Without a stored layout the criteria have no field list to verify against: they are
     // left out entirely instead of being shown now and cleared when the layouts arrive.
@@ -519,8 +784,14 @@ describe.skipIf(!JSDOM)('Query Builder panel state', () => {
     const page = loadPage(view.html, view.source, 'https://panel.invalid/', {
       onSetState: (value) => states.push(value as Snapshot)
     });
-    page.send({ type: 'init', payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p1' } });
-    page.send({ type: 'layoutsLoaded', payload: { profileId: 'p1', layouts: ['Contacts', 'Orders'] } });
+    page.send({
+      type: 'init',
+      payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p1' }
+    });
+    page.send({
+      type: 'layoutsLoaded',
+      payload: { profileId: 'p1', layouts: ['Contacts', 'Orders'] }
+    });
 
     const written = states.length;
     // A real keystroke bubbles up to the editor's delegated listener, so the typed field

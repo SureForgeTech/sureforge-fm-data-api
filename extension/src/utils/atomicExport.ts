@@ -11,7 +11,9 @@ export async function atomicExport(path: string) {
   const file = await open(temporary, 'wx', 0o600);
   let finished = false;
   return {
-    async write(text: string): Promise<void> { await file.writeFile(text, 'utf8'); },
+    async write(text: string): Promise<void> {
+      await file.writeFile(text, 'utf8');
+    },
     async close(): Promise<void> {
       if (finished) return;
       try {

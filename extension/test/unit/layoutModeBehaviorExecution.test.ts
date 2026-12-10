@@ -13,9 +13,18 @@ const profile: ConnectionProfile = {
 };
 
 describe('layout mode behavior execution', () => {
-  it.each(['javascript:alert(1)', 'data:text/html,evil', 'file:///etc/passwd', 'command:evil', '//evil.example'])('A4 refuses unsafe URL %s in Layout Mode too', async (url) => {
+  it.each([
+    'javascript:alert(1)',
+    'data:text/html,evil',
+    'file:///etc/passwd',
+    'command:evil',
+    '//evil.example'
+  ])('A4 refuses unsafe URL %s in Layout Mode too', async (url) => {
     const result = await executeBehaviorBinding({
-      behavior: { type: 'openUrl', url }, objectName: 'B', layoutName: 'L', runScript: vi.fn()
+      behavior: { type: 'openUrl', url },
+      objectName: 'B',
+      layoutName: 'L',
+      runScript: vi.fn()
     });
     expect(result).toMatchObject({ ok: false, action: 'openUrl', stub: true });
     expect(result.message).toContain('Only http: and https:');
@@ -117,7 +126,9 @@ describe('layout mode behavior execution', () => {
       runScript
     });
     expect(result.ok).toBe(false);
-    expect(result.message).toMatch(/Ran script "Save_Record" on "Contacts", but the script reported error 3/);
+    expect(result.message).toMatch(
+      /Ran script "Save_Record" on "Contacts", but the script reported error 3/
+    );
   });
 
   it('a script error of 0 is still a success', async () => {

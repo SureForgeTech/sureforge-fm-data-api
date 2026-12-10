@@ -5,11 +5,11 @@ import { build } from 'esbuild';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as vscode from 'vscode';
 
-
 /** Answers every call with a resolved undefined, so a panel constructor can run against it. */
 const loose = (): never =>
   new Proxy(function () {} as never, {
-    get: (_target, property) => (property === 'then' ? undefined : () => Promise.resolve(undefined)),
+    get: (_target, property) =>
+      property === 'then' ? undefined : () => Promise.resolve(undefined),
     apply: () => Promise.resolve(undefined)
   });
 
@@ -18,12 +18,18 @@ function capturePanel(): { html: () => string } {
   const webview = {
     onDidReceiveMessage: vi.fn(),
     postMessage: vi.fn().mockResolvedValue(true),
-    asWebviewUri: vi.fn((uri: { fsPath: string }) => ({ toString: () => `https://cdn${uri.fsPath}` })),
+    asWebviewUri: vi.fn((uri: { fsPath: string }) => ({
+      toString: () => `https://cdn${uri.fsPath}`
+    })),
     cspSource: 'https://cdn.test'
   };
-  Object.defineProperty(webview, 'html', { get: () => html, set: (value: string) => {
+  Object.defineProperty(webview, 'html', {
+    get: () => html,
+    set: (value: string) => {
       html = value;
-    }, configurable: true });
+    },
+    configurable: true
+  });
   vi.mocked(vscode.window.createWebviewPanel).mockReturnValue({
     webview,
     reveal: vi.fn(),
@@ -71,14 +77,20 @@ const panels: Record<string, () => Promise<void>> = {
   },
   schemaDiff: async () => {
     const { SchemaDiffPanel } = await import('../../../src/webviews/schemaDiff/index');
-    SchemaDiffPanel.createOrShow(context, { baseSnapshot: {}, targetSnapshot: {}, changes: [], summary: {} } as never, logger);
+    SchemaDiffPanel.createOrShow(
+      context,
+      { baseSnapshot: {}, targetSnapshot: {}, changes: [], summary: {} } as never,
+      logger
+    );
   },
   environmentCompare: async () => {
-    const { EnvironmentComparePanel } = await import('../../../src/webviews/environmentCompare/index');
+    const { EnvironmentComparePanel } =
+      await import('../../../src/webviews/environmentCompare/index');
     EnvironmentComparePanel.createOrShow({});
   },
   diagnosticsDashboard: async () => {
-    const { DiagnosticsDashboardPanel } = await import('../../../src/diagnostics/diagnosticsDashboard');
+    const { DiagnosticsDashboardPanel } =
+      await import('../../../src/diagnostics/diagnosticsDashboard');
     DiagnosticsDashboardPanel.createOrShow(
       { getSummary: () => ({ endpoints: [] }), clear: vi.fn() } as never,
       { listEntries: () => [], clear: vi.fn() } as never
@@ -98,7 +110,9 @@ describe('version footer in every webview', () => {
       const captured = capturePanel();
       await open();
       await new Promise((resolve) => setTimeout(resolve, 0));
-      expect(captured.html(), name).toContain('<footer class="fm-version">FileMaker Data API Tools v7.8.9</footer>');
+      expect(captured.html(), name).toContain(
+        '<footer class="fm-version">FileMaker Data API Tools v7.8.9</footer>'
+      );
     });
   }
 });
@@ -106,12 +120,21 @@ describe('version footer in every webview', () => {
 describe('packaged stylesheets carry the footer rule', () => {
   const root = join(__dirname, '..', '..', '..');
   const uiDir = (name: string): string => join(root, 'src', 'webviews', name, 'ui');
-  const withSheet = ['connectionWizard', 'queryBuilder', 'recordEditor', 'recordViewer', 'scriptRunner', 'schemaDiff'];
+  const withSheet = [
+    'connectionWizard',
+    'queryBuilder',
+    'recordEditor',
+    'recordViewer',
+    'scriptRunner',
+    'schemaDiff'
+  ];
 
   for (const name of withSheet) {
     it(`${name} ships .fm-version in its stylesheet`, () => {
       const sheets = readdirSync(uiDir(name)).filter((file) => file.endsWith('.css'));
-      expect(sheets.map((file) => readFileSync(join(uiDir(name), file), 'utf8')).join('\n')).toContain('.fm-version');
+      expect(
+        sheets.map((file) => readFileSync(join(uiDir(name), file), 'utf8')).join('\n')
+      ).toContain('.fm-version');
     });
   }
 
@@ -132,7 +155,17 @@ describe('packaged stylesheets carry the footer rule', () => {
     const css = result.outputFiles.find((file) => file.path.endsWith('.css'))?.text ?? '';
     expect(css).toContain('.fm-version');
     const rule = /\.fm-version\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
-    const declarations = Object.fromEntries(rule.split(';').filter(Boolean).map((part) => part.split(/:(.*)/s).slice(0, 2).map((text) => text.trim())));
+    const declarations = Object.fromEntries(
+      rule
+        .split(';')
+        .filter(Boolean)
+        .map((part) =>
+          part
+            .split(/:(.*)/s)
+            .slice(0, 2)
+            .map((text) => text.trim())
+        )
+    );
     // Pinned to a corner, over the content, never in the way of a click, at full text contrast.
     expect(declarations['position']).toBe('fixed');
     expect(declarations['right']).toBe('8px');

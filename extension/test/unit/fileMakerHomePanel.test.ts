@@ -3,15 +3,25 @@ import path from 'path';
 import * as vscode from 'vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FileMakerHomePanel } from '../../src/webviews/home';
-import { FILEMAKER_ADVANCED_SECTIONS, FILEMAKER_HOME_COMMANDS, FILEMAKER_HOME_SECTIONS, FILEMAKER_TOOL_SECTIONS } from '../../src/webviews/home/catalogue';
+import {
+  FILEMAKER_ADVANCED_SECTIONS,
+  FILEMAKER_HOME_COMMANDS,
+  FILEMAKER_HOME_SECTIONS,
+  FILEMAKER_TOOL_SECTIONS
+} from '../../src/webviews/home/catalogue';
 import { JSDOM, type DomElement, type JsdomWindow } from '../helpers/jsdomPage';
 
 let dispose: () => void;
 let receive: (message: unknown) => void;
 let dom: InstanceType<NonNullable<typeof JSDOM>> | undefined;
-const context = { extensionUri: { fsPath: '/extension' }, subscriptions: [] } as unknown as vscode.ExtensionContext;
+const context = {
+  extensionUri: { fsPath: '/extension' },
+  subscriptions: []
+} as unknown as vscode.ExtensionContext;
 const client = readFileSync(path.resolve(__dirname, '../../src/webviews/home/ui/main.js'), 'utf8');
-const manifest = JSON.parse(readFileSync(path.resolve(__dirname, '../../package.json'), 'utf8')) as {
+const manifest = JSON.parse(
+  readFileSync(path.resolve(__dirname, '../../package.json'), 'utf8')
+) as {
   contributes: { commands: Array<{ command: string }> };
 };
 
@@ -46,7 +56,9 @@ function browser(html: string) {
   dom.window.eval(client);
   return {
     window: dom.window,
-    document: dom.window.document as typeof dom.window.document & { querySelector(selector: string): DomElement | null },
+    document: dom.window.document as typeof dom.window.document & {
+      querySelector(selector: string): DomElement | null;
+    },
     sent
   };
 }
@@ -92,15 +104,24 @@ describe('FileMaker home', () => {
   it('runs the command a button names', async () => {
     const { webview } = fixture();
     const { document, sent } = browser(webview.html);
-    const button = document.querySelector('button[data-command="filemakerDataApiTools.createFmWebApp"]') as DomElement;
+    const button = document.querySelector(
+      'button[data-command="filemakerDataApiTools.createFmWebApp"]'
+    ) as DomElement;
     button.click();
-    await vi.waitFor(() => expect(sent).toHaveBeenCalledWith({ type: 'run', command: 'filemakerDataApiTools.createFmWebApp' }));
+    await vi.waitFor(() =>
+      expect(sent).toHaveBeenCalledWith({
+        type: 'run',
+        command: 'filemakerDataApiTools.createFmWebApp'
+      })
+    );
   });
 
   it('runs only a command the home knows', async () => {
     fixture();
     await receive({ type: 'run', command: 'filemakerDataApiTools.createFmWebApp' });
-    expect(vscode.commands.executeCommand).toHaveBeenCalledWith('filemakerDataApiTools.createFmWebApp');
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+      'filemakerDataApiTools.createFmWebApp'
+    );
     vi.mocked(vscode.commands.executeCommand).mockClear();
     await receive({ type: 'run', command: 'workbench.action.terminal.new' });
     await receive({ type: 'run', command: '' });
@@ -125,9 +146,11 @@ describe('FileMaker home', () => {
   });
 
   it('gives every entry a unique id', () => {
-    const ids = [...FILEMAKER_HOME_SECTIONS, ...FILEMAKER_ADVANCED_SECTIONS, ...FILEMAKER_TOOL_SECTIONS].flatMap((section) =>
-      section.entries.map((entry) => entry.id)
-    );
+    const ids = [
+      ...FILEMAKER_HOME_SECTIONS,
+      ...FILEMAKER_ADVANCED_SECTIONS,
+      ...FILEMAKER_TOOL_SECTIONS
+    ].flatMap((section) => section.entries.map((entry) => entry.id));
     expect(new Set(ids).size).toBe(ids.length);
   });
 
@@ -229,6 +252,10 @@ describe('FileMaker home', () => {
 });
 
 it('sets the expectation that Record Viewer opens one record by ID', () => {
-  const entry = FILEMAKER_HOME_SECTIONS.flatMap(({ entries }) => entries).find(({ id }) => id === 'open-record-viewer');
-  expect(entry?.description).toBe('Open one record by its record ID. To browse records, use Query Builder.');
+  const entry = FILEMAKER_HOME_SECTIONS.flatMap(({ entries }) => entries).find(
+    ({ id }) => id === 'open-record-viewer'
+  );
+  expect(entry?.description).toBe(
+    'Open one record by its record ID. To browse records, use Query Builder.'
+  );
 });

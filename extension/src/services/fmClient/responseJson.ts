@@ -1,7 +1,9 @@
 import { isJsonObject } from '../responseGuard';
 
-const hasSourceContext = JSON.parse('0', (_key, _value, context?: { source?: string }) => context?.source) === '0';
-const jsonStringOrNumber = /"[^"\\]*(?:\\[\s\S][^"\\]*)*"|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
+const hasSourceContext =
+  JSON.parse('0', (_key, _value, context?: { source?: string }) => context?.source) === '0';
+const jsonStringOrNumber =
+  /"[^"\\]*(?:\\[\s\S][^"\\]*)*"|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
 
 /** Compare decimal values without depending on exponent notation or insignificant zeroes. */
 function decimalIdentity(text: string): string {
@@ -17,7 +19,10 @@ function decimalIdentity(text: string): string {
 
 function losesPrecision(source: string, number: number): boolean {
   const roundTrip = String(number);
-  return source !== roundTrip && (!Number.isFinite(number) || decimalIdentity(source) !== decimalIdentity(roundTrip));
+  return (
+    source !== roundTrip &&
+    (!Number.isFinite(number) || decimalIdentity(source) !== decimalIdentity(roundTrip))
+  );
 }
 
 /** Axios must pass the original JSON text here before its default parser rounds the numbers. */
@@ -28,11 +33,19 @@ export function parseResponseJson(body: unknown): unknown {
     if (hasSourceContext) {
       let changed = false;
       try {
-        const exact: unknown = JSON.parse(body, (_key, value: unknown, context?: { source?: string }) => {
-          if (typeof value !== 'number' || context?.source === undefined || !losesPrecision(context.source, value)) return value;
-          changed = true;
-          return context.source;
-        });
+        const exact: unknown = JSON.parse(
+          body,
+          (_key, value: unknown, context?: { source?: string }) => {
+            if (
+              typeof value !== 'number' ||
+              context?.source === undefined ||
+              !losesPrecision(context.source, value)
+            )
+              return value;
+            changed = true;
+            return context.source;
+          }
+        );
         if (!changed) return exact;
         const plain: unknown = JSON.parse(body);
         copyExactFields(plain, exact);
@@ -46,7 +59,8 @@ export function parseResponseJson(body: unknown): unknown {
     // Validate the original first. The pre-pass must never make invalid JSON acceptable.
     const plain: unknown = JSON.parse(body);
     const rewritten = body.replace(jsonStringOrNumber, (source) =>
-      source[0] !== '"' && losesPrecision(source, Number(source)) ? JSON.stringify(source) : source);
+      source[0] !== '"' && losesPrecision(source, Number(source)) ? JSON.stringify(source) : source
+    );
     if (rewritten !== body) copyExactFields(plain, JSON.parse(rewritten));
     return plain;
   } catch {
@@ -56,8 +70,11 @@ export function parseResponseJson(body: unknown): unknown {
 }
 
 function recordsOf(envelope: unknown): unknown[] {
-  return isJsonObject(envelope) && isJsonObject(envelope.response) && Array.isArray(envelope.response.data)
-    ? envelope.response.data : [];
+  return isJsonObject(envelope) &&
+    isJsonObject(envelope.response) &&
+    Array.isArray(envelope.response.data)
+    ? envelope.response.data
+    : [];
 }
 
 function copyExactFields(plain: unknown, exact: unknown): void {

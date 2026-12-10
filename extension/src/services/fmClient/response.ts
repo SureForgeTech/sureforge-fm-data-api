@@ -5,7 +5,9 @@ import { redactString } from '../../utils/redact';
 import { extractScriptErrors } from '../responseGuard';
 
 /** `{ scriptErrors }` to spread into a result, or nothing when no script reported an error. */
-export function scriptErrorsOf(response: unknown): { scriptErrors?: ReturnType<typeof extractScriptErrors> } {
+export function scriptErrorsOf(response: unknown): {
+  scriptErrors?: ReturnType<typeof extractScriptErrors>;
+} {
   const scriptErrors = extractScriptErrors(response);
   return scriptErrors.length > 0 ? { scriptErrors } : {};
 }
@@ -28,7 +30,9 @@ export function getErrorMessage(error: unknown): string | undefined {
   return redactString(normalized.message);
 }
 
-export function normalizeHeaders(headers: Record<string, unknown>): Record<string, string | undefined> {
+export function normalizeHeaders(
+  headers: Record<string, unknown>
+): Record<string, string | undefined> {
   const normalized: Record<string, string | undefined> = {};
 
   for (const [key, value] of Object.entries(headers)) {

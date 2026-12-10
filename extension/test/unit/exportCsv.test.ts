@@ -24,7 +24,9 @@ describe('exportCsv', () => {
 
 describe('exportCsv spreadsheet formulas', () => {
   it('defuses text a spreadsheet would run as a formula', () => {
-    expect(escapeCsvValue('=HYPERLINK("http://evil","x")')).toBe(`"'=HYPERLINK(""http://evil"",""x"")"`);
+    expect(escapeCsvValue('=HYPERLINK("http://evil","x")')).toBe(
+      `"'=HYPERLINK(""http://evil"",""x"")"`
+    );
     expect(escapeCsvValue('+cmd|calc')).toBe("'+cmd|calc");
     expect(escapeCsvValue('@SUM(1)')).toBe("'@SUM(1)");
     expect(escapeCsvValue('-2+3')).toBe("'-2+3");
@@ -70,5 +72,7 @@ describe('exportCsv round trip', () => {
 it('leaves missing prototype-like fields blank when exporting mixed rows', () => {
   const columns = ['__proto__', 'constructor', 'toString', 'hasOwnProperty'];
   const row = Object.fromEntries(columns.map((name) => [name, 'value']));
-  expect(recordsToCsv([row, {}], { columns, lineEnding: '\n' })).toBe(columns.join(',') + '\nvalue,value,value,value\n,,,');
+  expect(recordsToCsv([row, {}], { columns, lineEnding: '\n' })).toBe(
+    columns.join(',') + '\nvalue,value,value,value\n,,,'
+  );
 });

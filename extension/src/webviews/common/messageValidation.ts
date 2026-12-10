@@ -17,12 +17,7 @@ export interface MessageValidationOptions {
 export interface MessageValidationFailure {
   ok: false;
   reason:
-    | 'not-object'
-    | 'too-large'
-    | 'too-deep'
-    | 'prototype-pollution'
-    | 'circular'
-    | 'invalid-json';
+    'not-object' | 'too-large' | 'too-deep' | 'prototype-pollution' | 'circular' | 'invalid-json';
   detail?: string;
 }
 
@@ -59,7 +54,8 @@ export function validateEnvelope(
   } catch (err) {
     return {
       ok: false,
-      reason: err instanceof TypeError && /circular/i.test(err.message) ? 'circular' : 'invalid-json',
+      reason:
+        err instanceof TypeError && /circular/i.test(err.message) ? 'circular' : 'invalid-json',
       detail: err instanceof Error ? err.message : undefined
     };
   }
@@ -106,11 +102,7 @@ function checkDepthAndKeys(
     if (FORBIDDEN_KEYS.has(key)) {
       return { ok: false, reason: 'prototype-pollution', detail: `disallowed key: ${key}` };
     }
-    const sub = checkDepthAndKeys(
-      (value as Record<string, unknown>)[key],
-      depth + 1,
-      maxDepth
-    );
+    const sub = checkDepthAndKeys((value as Record<string, unknown>)[key], depth + 1, maxDepth);
     if (sub) return sub;
   }
   return undefined;

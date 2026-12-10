@@ -12,7 +12,11 @@ import { leakyDirect, leakyOperations, leakyProxy, SENTINELS } from './leaky';
  * mistake a quick implementation would make, and the checks must notice.
  */
 
-type Mutant = { name: string; module: string; overrides: (original: Record<string, unknown>) => Record<string, unknown> };
+type Mutant = {
+  name: string;
+  module: string;
+  overrides: (original: Record<string, unknown>) => Record<string, unknown>;
+};
 
 const ESCAPE = '../../../src/snippets/escape';
 
@@ -31,7 +35,8 @@ const MUTANTS: Mutant[] = [
     name: 'JSON and JavaScript strings without the U+2028 and </script escapes',
     module: ESCAPE,
     overrides: () => ({
-      safeJson: (value: unknown, options: { space?: number } = {}) => JSON.stringify(value, null, options.space),
+      safeJson: (value: unknown, options: { space?: number } = {}) =>
+        JSON.stringify(value, null, options.space),
       jsString: (value: string) => JSON.stringify(value)
     })
   },
@@ -56,7 +61,10 @@ const MUTANTS: Mutant[] = [
   {
     name: 'no redaction of copied text',
     module: '../../../src/utils/redact',
-    overrides: () => ({ redactString: (value: string) => value, redactValue: (value: unknown) => value })
+    overrides: () => ({
+      redactString: (value: string) => value,
+      redactValue: (value: unknown) => value
+    })
   },
   {
     name: 'a server address that keeps its account, query and fragment',
@@ -75,7 +83,10 @@ async function detects(generate: Generate): Promise<boolean> {
     const operations = hostileOperations(value);
     for (const name of operationNames) {
       try {
-        const results = await roundTrip(generate, directProfile, req(operations[name]), { includeAuth: false, pwnFile: pwn });
+        const results = await roundTrip(generate, directProfile, req(operations[name]), {
+          includeAuth: false,
+          pwnFile: pwn
+        });
         if (results.some((result) => result.problems.length > 0)) {
           return true;
         }
@@ -124,19 +135,22 @@ afterEach(() => {
 });
 afterAll(cleanupScratch);
 
-describe.skipIf(process.platform === 'win32')('mutations of the escaping and placeholder rules are caught', () => {
-  // The control is the only case that runs every hostile string through every operation, and each
-  // round trip starts three child processes (bash -n, sh -n, and the run itself): 225 process
-  // starts in one test. That measured 10.6 s on an otherwise idle machine and 14.7 s on a loaded
-  // one, so it never fits vitest's 5 s default. The budget is 60 s, about four times the slowest
-  // measurement, and the check itself is unchanged.
-  it('control: the real implementation passes every check', async () => {
-    expect(await detects(await loadWith())).toBe(false);
-  }, 60_000);
+describe.skipIf(process.platform === 'win32')(
+  'mutations of the escaping and placeholder rules are caught',
+  () => {
+    // The control is the only case that runs every hostile string through every operation, and each
+    // round trip starts three child processes (bash -n, sh -n, and the run itself): 225 process
+    // starts in one test. That measured 10.6 s on an otherwise idle machine and 14.7 s on a loaded
+    // one, so it never fits vitest's 5 s default. The budget is 60 s, about four times the slowest
+    // measurement, and the check itself is unchanged.
+    it('control: the real implementation passes every check', async () => {
+      expect(await detects(await loadWith())).toBe(false);
+    }, 60_000);
 
-  for (const mutant of MUTANTS) {
-    it(`mutant: ${mutant.name}`, async () => {
-      expect(await detects(await loadWith(mutant))).toBe(true);
-    });
+    for (const mutant of MUTANTS) {
+      it(`mutant: ${mutant.name}`, async () => {
+        expect(await detects(await loadWith(mutant))).toBe(true);
+      });
+    }
   }
-});
+);

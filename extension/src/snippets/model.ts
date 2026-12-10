@@ -35,7 +35,13 @@ export type SnippetOperation =
   | { kind: 'createRecord'; layout: string; fieldData: Record<string, unknown> }
   | { kind: 'editRecord'; layout: string; recordId: string; fieldData: Record<string, unknown> }
   | { kind: 'deleteRecord'; layout: string; recordId: string }
-  | { kind: 'runScript'; layout: string; scriptName: string; scriptParam?: string; recordId?: string }
+  | {
+      kind: 'runScript';
+      layout: string;
+      scriptName: string;
+      scriptParam?: string;
+      recordId?: string;
+    }
   | { kind: 'listLayouts' }
   | { kind: 'listScripts' }
   | { kind: 'layoutMetadata'; layout: string }

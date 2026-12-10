@@ -41,7 +41,9 @@ export class RecordEditService {
   ): Promise<EditRecordResult> {
     const validation = this.validateDraft(draftFieldData);
     if (!validation.valid) {
-      throw new Error(validation.errors.map((error) => `${error.field}: ${error.message}`).join('\n'));
+      throw new Error(
+        validation.errors.map((error) => `${error.field}: ${error.message}`).join('\n')
+      );
     }
 
     const patch = this.computePatch(originalFieldData, draftFieldData);

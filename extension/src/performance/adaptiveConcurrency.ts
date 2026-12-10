@@ -39,7 +39,8 @@ export class AdaptiveConcurrency {
   }
 
   public recordSuccess(latencyMs: number): void {
-    const normalizedLatency = Number.isFinite(latencyMs) && latencyMs > 0 ? latencyMs : this.targetLatencyMs;
+    const normalizedLatency =
+      Number.isFinite(latencyMs) && latencyMs > 0 ? latencyMs : this.targetLatencyMs;
     this.latencySamples.push(normalizedLatency);
     if (this.latencySamples.length > 20) {
       this.latencySamples = this.latencySamples.slice(-20);

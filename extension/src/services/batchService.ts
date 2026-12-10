@@ -55,7 +55,10 @@ export class BatchService {
   private readonly getNeutralizeFormulas: () => boolean;
   private readonly circuitBreakerRegistry?: CircuitBreakerRegistry;
 
-  public constructor(private readonly fmClient: FMClient, options?: BatchServiceOptions) {
+  public constructor(
+    private readonly fmClient: FMClient,
+    options?: BatchServiceOptions
+  ) {
     this.roleGuard = options?.roleGuard ?? new RoleGuard({ debug: () => {}, warn: () => {} });
     this.getMaxRecords = options?.getMaxRecords ?? (() => 10_000);
     this.getConcurrency = options?.getConcurrency ?? (() => 4);
@@ -66,15 +69,20 @@ export class BatchService {
   }
 
   private getBatchRefusal(write: boolean, dryRun = false): string | undefined {
-    if (!vscode.workspace.isTrusted) return 'Batch operations are disabled in an untrusted workspace.';
+    if (!vscode.workspace.isTrusted)
+      return 'Batch operations are disabled in an untrusted workspace.';
     const configuration = vscode.workspace.getConfiguration('filemaker');
-    if (!dryRun && isOfflineModeOn(configuration)) return 'Offline mode is enabled; batch operations are disabled.';
-    if (!isFeatureEnabled(configuration, 'features.batch.enabled')) return 'Batch operations are disabled by settings.';
+    if (!dryRun && isOfflineModeOn(configuration))
+      return 'Offline mode is enabled; batch operations are disabled.';
+    if (!isFeatureEnabled(configuration, 'features.batch.enabled'))
+      return 'Batch operations are disabled by settings.';
     if (write) {
-      if (!isFeatureEnabled(configuration, 'features.recordEdit.enabled')) return 'Record editing is disabled by settings. Batch update is unavailable.';
+      if (!isFeatureEnabled(configuration, 'features.recordEdit.enabled'))
+        return 'Record editing is disabled by settings. Batch update is unavailable.';
       for (const feature of ['batchUpdate', 'recordEdit', 'writeOperations'] as const) {
         const guard = this.roleGuard.getFeatureGuard(feature);
-        if (!guard.allowed) return `Batch update is unavailable. ${guard.reason ?? 'Feature is restricted by policy.'}`;
+        if (!guard.allowed)
+          return `Batch update is unavailable. ${guard.reason ?? 'Feature is restricted by policy.'}`;
       }
     }
     return undefined;
@@ -108,14 +116,23 @@ export class BatchService {
     let exported = 0;
     let offset = typeof request.offset === 'number' ? request.offset : 1;
     let truncated = false;
-    const jsonlWriter = format === 'jsonl' ? await createJsonlWriter(options.outputPath) : undefined;
+    const jsonlWriter =
+      format === 'jsonl' ? await createJsonlWriter(options.outputPath) : undefined;
     let fields: ReturnType<typeof extractFieldsFromMetadata> | undefined;
     if (format === 'csv') {
       try {
-        const metadataFields = extractFieldsFromMetadata(await this.fmClient.getLayoutMetadata(profile, layout));
+        const metadataFields = extractFieldsFromMetadata(
+          await this.fmClient.getLayoutMetadata(profile, layout)
+        );
         if (metadataFields.length) fields = fieldsForGeneration(metadataFields);
-      } catch { /* Use a bounded sample when metadata cannot be read. */ }
-      if (!fields) job?.log('warn', 'Layout metadata unavailable. CSV columns use the first 100 records; later unknown fields will be reported.');
+      } catch {
+        /* Use a bounded sample when metadata cannot be read. */
+      }
+      if (!fields)
+        job?.log(
+          'warn',
+          'Layout metadata unavailable. CSV columns use the first 100 records; later unknown fields will be reported.'
+        );
     }
     let csvWriter: Awaited<ReturnType<typeof createCsvStreamWriter>> | undefined;
     let meta: [string, string] = exportColumns(fields?.map((field) => field.name) ?? []);
@@ -123,14 +140,19 @@ export class BatchService {
     const pendingCsv: FileMakerRecord[] = [];
     let unknownColumnValues = 0;
     const unknownColumns = new Set<string>();
-    const find = (body: FindRecordsRequest) => job?.signal
-      ? this.fmClient.findRecords(profile, layout, body, { signal: job.signal })
-      : this.fmClient.findRecords(profile, layout, body);
+    const find = (body: FindRecordsRequest) =>
+      job?.signal
+        ? this.fmClient.findRecords(profile, layout, body, { signal: job.signal })
+        : this.fmClient.findRecords(profile, layout, body);
     const startCsv = async (records: FileMakerRecord[]) => {
-      const names = [...new Set([
-        ...(fields?.map((field) => field.name) ?? []),
-        ...(fields ? records : records.slice(0, 100)).flatMap((record) => Object.keys(record.fieldData))
-      ])];
+      const names = [
+        ...new Set([
+          ...(fields?.map((field) => field.name) ?? []),
+          ...(fields ? records : records.slice(0, 100)).flatMap((record) =>
+            Object.keys(record.fieldData)
+          )
+        ])
+      ];
       meta = exportColumns(names);
       // The writer keeps this column only if any page actually has truncated portals.
       noteColumn = '__portalNote (export information)';
@@ -194,7 +216,10 @@ export class BatchService {
         offset += records.length;
 
         if (job) {
-          job.reportProgress(Math.round((exported / maxRecords) * 100), `Exported ${exported} records.`);
+          job.reportProgress(
+            Math.round((exported / maxRecords) * 100),
+            `Exported ${exported} records.`
+          );
         }
 
         if (page.data.length < limit) {
@@ -233,9 +258,12 @@ export class BatchService {
         await jsonlWriter?.close();
         await csvWriter?.close();
       }
-      const warnings = !cancelled && unknownColumnValues > 0
-        ? [`${unknownColumnValues} values were not exported because their columns were unknown: ${[...unknownColumns].map((name) => JSON.stringify(name)).join(', ')}.`]
-        : [];
+      const warnings =
+        !cancelled && unknownColumnValues > 0
+          ? [
+              `${unknownColumnValues} values were not exported because their columns were unknown: ${[...unknownColumns].map((name) => JSON.stringify(name)).join(', ')}.`
+            ]
+          : [];
       for (const warning of warnings) job?.log('warn', warning);
       return {
         ...(cancelled ? { cancelled: true } : {}),
@@ -261,27 +289,47 @@ export class BatchService {
   ): Promise<BatchUpdateResult> {
     const maxRecords = normalizeMaxRecords(this.getMaxRecords());
     if (entries.length > maxRecords) {
-      throw new Error(`Batch update refused: ${entries.length} rows exceed filemaker.batch.maxRecords (${maxRecords}). Split the file or raise the setting before retrying.`);
+      throw new Error(
+        `Batch update refused: ${entries.length} rows exceed filemaker.batch.maxRecords (${maxRecords}). Split the file or raise the setting before retrying.`
+      );
     }
     const dryRun = options?.dryRun ?? this.getDryRunDefault();
     this.assertBatchAllowed(!dryRun, dryRun);
     const configuredConcurrency = clampConcurrency(options?.concurrency ?? this.getConcurrency());
     const performanceMode = this.getPerformanceMode();
-    const maxConcurrency = performanceMode === 'high-scale' ? Math.max(2, configuredConcurrency) : configuredConcurrency;
+    const maxConcurrency =
+      performanceMode === 'high-scale' ? Math.max(2, configuredConcurrency) : configuredConcurrency;
     const total = entries.length;
 
     let csvFields: ReturnType<typeof extractFieldsFromMetadata> = [];
     try {
       if (!isOfflineModeOn(vscode.workspace.getConfiguration('filemaker'))) {
-        csvFields = extractFieldsFromMetadata(await this.fmClient.getLayoutMetadata(profile, layout));
+        csvFields = extractFieldsFromMetadata(
+          await this.fmClient.getLayoutMetadata(profile, layout)
+        );
       }
+    } catch {
+      job?.log(
+        'warn',
+        'Layout metadata unavailable. Read-only columns cannot be identified; CSV values will be sent as strings.'
+      );
     }
-    catch { job?.log('warn', 'Layout metadata unavailable. Read-only columns cannot be identified; CSV values will be sent as strings.'); }
-    if (!csvFields.length) job?.log('warn', 'No field types available. CSV values will be sent as strings.');
-    if (csvFields.some((field) => /^(recordId|modId)$/i.test(field.name)) && entries.some((entry) => entry.sourceFormat === 'csv' && (entry.csvRecordColumn ?? 'recordId') === 'recordId')) {
-      throw new Error('Ambiguous CSV: this layout has a recordId or modId field. Export again and keep the reserved __recordId and __modId columns.');
+    if (!csvFields.length)
+      job?.log('warn', 'No field types available. CSV values will be sent as strings.');
+    if (
+      csvFields.some((field) => /^(recordId|modId)$/i.test(field.name)) &&
+      entries.some(
+        (entry) =>
+          entry.sourceFormat === 'csv' && (entry.csvRecordColumn ?? 'recordId') === 'recordId'
+      )
+    ) {
+      throw new Error(
+        'Ambiguous CSV: this layout has a recordId or modId field. Export again and keep the reserved __recordId and __modId columns.'
+      );
     }
-    const skippedColumns = [...new Set(entries.flatMap((entry) => Object.keys(entry.fieldData)))].filter((name) => {
+    const skippedColumns = [
+      ...new Set(entries.flatMap((entry) => Object.keys(entry.fieldData)))
+    ].filter((name) => {
       return readOnlyFieldKind(metadataForField(csvFields, name)) !== undefined;
     });
     const warnings = skippedColumns.map((name) => {
@@ -289,23 +337,46 @@ export class BatchService {
       return `Column ${JSON.stringify(name)}: ${kind === 'calculation' ? 'calculated by FileMaker' : kind === 'container' ? 'use Upload to container' : 'summary field'}; values will be skipped.`;
     });
     for (const warning of warnings) job?.log('warn', warning);
-    const rowsWithModId = entries.filter((entry) => entry.modId !== undefined && entry.modId !== '').length;
-    const coverage = { rowsWithModId, rowsChecked: options?.overwriteChanged ? 0 : rowsWithModId, skippedColumns, warnings };
-    job?.log('info', `${rowsWithModId} rows have modId; ${coverage.rowsChecked} rows will be checked for newer changes. ${total - rowsWithModId} rows have no modId.`);
+    const rowsWithModId = entries.filter(
+      (entry) => entry.modId !== undefined && entry.modId !== ''
+    ).length;
+    const coverage = {
+      rowsWithModId,
+      rowsChecked: options?.overwriteChanged ? 0 : rowsWithModId,
+      skippedColumns,
+      warnings
+    };
+    job?.log(
+      'info',
+      `${rowsWithModId} rows have modId; ${coverage.rowsChecked} rows will be checked for newer changes. ${total - rowsWithModId} rows have no modId.`
+    );
     const queue = entries.map((entry) => ({
       ...entry,
       ...(options?.overwriteChanged ? { modId: undefined } : {}),
-      fieldData: Object.fromEntries(Object.entries(entry.fieldData).filter(([name]) => !skippedColumns.includes(name)).map(([name, value]) => {
-        if (entry.sourceFormat !== 'csv' || fieldType(metadataForField(csvFields, name)?.result) !== 'number' || typeof value !== 'string') return [name, value];
-        const numeric = numericText(value);
-        if (typeof numeric === 'number') return [name, numeric];
-        job?.log('warn', `Row ${entry.recordId}, field "${name}": number kept as text to avoid changing its value.`);
-        return [name, value];
-      }))
+      fieldData: Object.fromEntries(
+        Object.entries(entry.fieldData)
+          .filter(([name]) => !skippedColumns.includes(name))
+          .map(([name, value]) => {
+            if (
+              entry.sourceFormat !== 'csv' ||
+              fieldType(metadataForField(csvFields, name)?.result) !== 'number' ||
+              typeof value !== 'string'
+            )
+              return [name, value];
+            const numeric = numericText(value);
+            if (typeof numeric === 'number') return [name, numeric];
+            job?.log(
+              'warn',
+              `Row ${entry.recordId}, field "${name}": number kept as text to avoid changing its value.`
+            );
+            return [name, value];
+          })
+      )
     }));
     const seenIds = new Set<string>();
     const duplicates = new Set<BatchUpdateEntry>();
-    const duplicateReason = 'Duplicate recordId in this file; later row skipped. Only the first row with editable values for each record is used.';
+    const duplicateReason =
+      'Duplicate recordId in this file; later row skipped. Only the first row with editable values for each record is used.';
     for (const entry of queue) {
       if (Object.keys(entry.fieldData).length === 0) continue;
       if (seenIds.has(entry.recordId)) {
@@ -318,7 +389,9 @@ export class BatchService {
     }
     if (dryRun) {
       const failures = queue.flatMap((entry) => {
-        const reason = duplicates.has(entry) ? duplicateReason : recordIdUrlError(entry.recordId) ?? nulTextError(entry.fieldData);
+        const reason = duplicates.has(entry)
+          ? duplicateReason
+          : (recordIdUrlError(entry.recordId) ?? nulTextError(entry.fieldData));
         return reason ? [{ recordId: entry.recordId, reason }] : [];
       });
       return {
@@ -362,7 +435,12 @@ export class BatchService {
     const inFlight = new Set<Promise<void>>();
 
     const scheduleNext = (): void => {
-      while (!job?.isCancellationRequested() && stoppedReason === undefined && queue.length > 0 && inFlight.size < adaptive.getLimit()) {
+      while (
+        !job?.isCancellationRequested() &&
+        stoppedReason === undefined &&
+        queue.length > 0 &&
+        inFlight.size < adaptive.getLimit()
+      ) {
         stoppedReason = this.getBatchRefusal(true);
         if (stoppedReason !== undefined) {
           job?.log('warn', stoppedReason);
@@ -377,9 +455,11 @@ export class BatchService {
           return;
         }
 
-        const updatePromise = (duplicates.has(next)
-          ? Promise.reject(new Error(duplicateReason))
-          : this.updateOneWithRetry(profile, layout, next, adaptive, breaker, csvFields, job))
+        const updatePromise = (
+          duplicates.has(next)
+            ? Promise.reject(new Error(duplicateReason))
+            : this.updateOneWithRetry(profile, layout, next, adaptive, breaker, csvFields, job)
+        )
           .then(() => {
             if (Object.keys(next.fieldData).length > 0) {
               successCount += 1;
@@ -387,22 +467,37 @@ export class BatchService {
             }
           })
           .catch((error) => {
-            const stale = error instanceof FMClientError && error.code === '306' && !(error instanceof UnconfirmedUpdateError);
+            const stale =
+              error instanceof FMClientError &&
+              error.code === '306' &&
+              !(error instanceof UnconfirmedUpdateError);
             if (stale) skippedChanged += 1;
             failures.push({
               recordId: next.recordId,
               ...(error instanceof FMClientError && error.code ? { code: error.code } : {}),
-              reason: stale ? 'Changed since the export (someone edited this record). Not updated.' : error instanceof UnconfirmedUpdateError ? error.message : error instanceof FMClientError && error.code ? `FileMaker ${error.code}: ${error.message}` : error instanceof Error ? error.message : 'Unknown update failure'
+              reason: stale
+                ? 'Changed since the export (someone edited this record). Not updated.'
+                : error instanceof UnconfirmedUpdateError
+                  ? error.message
+                  : error instanceof FMClientError && error.code
+                    ? `FileMaker ${error.code}: ${error.message}`
+                    : error instanceof Error
+                      ? error.message
+                      : 'Unknown update failure'
             });
             if (stoppedReason === undefined && stopsTheJob(error)) {
-              stoppedReason = error instanceof Error ? error.message : 'The account cannot make this change.';
+              stoppedReason =
+                error instanceof Error ? error.message : 'The account cannot make this change.';
               // Keep the queued ids for the partial result.
             }
           })
           .finally(() => {
             completed += 1;
             if (job) {
-              job.reportProgress(Math.round((completed / total) * 100), `Processed ${completed}/${total}: ${successCount} succeeded, ${failures.length} failed`);
+              job.reportProgress(
+                Math.round((completed / total) * 100),
+                `Processed ${completed}/${total}: ${successCount} succeeded, ${failures.length} failed`
+              );
             }
           });
 
@@ -474,12 +569,20 @@ export class BatchService {
     let outcomeUnknown = false;
 
     while (attempt < 3) {
-      if (job?.isCancellationRequested()) throw lastFailure ?? new Error('Update cancelled before it was sent.');
+      if (job?.isCancellationRequested())
+        throw lastFailure ?? new Error('Update cancelled before it was sent.');
       this.assertBatchAllowed(true);
       const startedAt = Date.now();
       try {
         if (entry.modId !== undefined && entry.modId !== '') {
-          await this.fmClient.editRecord(profile, layout, entry.recordId, entry.fieldData, undefined, { modId: entry.modId });
+          await this.fmClient.editRecord(
+            profile,
+            layout,
+            entry.recordId,
+            entry.fieldData,
+            undefined,
+            { modId: entry.modId }
+          );
         } else {
           await this.fmClient.editRecord(profile, layout, entry.recordId, entry.fieldData);
         }
@@ -491,12 +594,22 @@ export class BatchService {
           if (job?.isCancellationRequested()) throw new UnconfirmedUpdateError();
           try {
             const current = await this.fmClient.getRecord(profile, layout, entry.recordId);
-            if (Object.entries(entry.fieldData).every(([name, value]) => sameWrittenValue(current.fieldData[name], value, fieldType(metadataForField(fields, name)?.result) === 'number'))) {
+            if (
+              Object.entries(entry.fieldData).every(([name, value]) =>
+                sameWrittenValue(
+                  current.fieldData[name],
+                  value,
+                  fieldType(metadataForField(fields, name)?.result) === 'number'
+                )
+              )
+            ) {
               adaptive.recordSuccess(Date.now() - startedAt);
               breaker.recordSuccess();
               return;
             }
-          } catch { /* A failed read cannot settle whether the first write succeeded. */ }
+          } catch {
+            /* A failed read cannot settle whether the first write succeeded. */
+          }
           throw new UnconfirmedUpdateError();
         }
         lastFailure = error;
@@ -516,7 +629,9 @@ export class BatchService {
 
         if (!(error instanceof FMClientError) || error.code === undefined) outcomeUnknown = true;
         const asked = error instanceof FMClientError ? (error.retryAfterMs ?? 0) : 0;
-        await sleep(Math.max(adaptive.getBackoffDelayMs(attempt, status), Math.min(asked, MAX_RETRY_AFTER_MS)));
+        await sleep(
+          Math.max(adaptive.getBackoffDelayMs(attempt, status), Math.min(asked, MAX_RETRY_AFTER_MS))
+        );
         attempt += 1;
       }
     }
@@ -531,14 +646,17 @@ function sameWrittenValue(left: unknown, right: unknown, numeric: boolean): bool
     if (!numeric) return text;
     const numberText = text.trimEnd();
     // Accept FileMaker's grouped numbers, but keep malformed or unsafe numbers exact.
-    return numericText(/^[-+]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(numberText)
-      ? numberText.replace(/,/g, '') : numberText);
+    return numericText(
+      /^[-+]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(numberText) ? numberText.replace(/,/g, '') : numberText
+    );
   };
   const leftValue = normalize(left);
   const rightValue = normalize(right);
   // A value kept as text during import can come back as a number. Its exact text must match.
-  if (numeric && typeof leftValue === 'number' && typeof rightValue === 'string') return String(leftValue) === rightValue;
-  if (numeric && typeof leftValue === 'string' && typeof rightValue === 'number') return leftValue === String(rightValue);
+  if (numeric && typeof leftValue === 'number' && typeof rightValue === 'string')
+    return String(leftValue) === rightValue;
+  if (numeric && typeof leftValue === 'string' && typeof rightValue === 'number')
+    return leftValue === String(rightValue);
   return stableStringify(leftValue) === stableStringify(rightValue);
 }
 
@@ -546,7 +664,10 @@ class BatchPolicyError extends Error {}
 
 class UnconfirmedUpdateError extends FMClientError {
   public constructor() {
-    super('Could not confirm: the first attempt may have succeeded. Reload this record and check its values before trying again.', { code: '306' });
+    super(
+      'Could not confirm: the first attempt may have succeeded. Reload this record and check its values before trying again.',
+      { code: '306' }
+    );
   }
 }
 
@@ -565,7 +686,11 @@ function isBatchRetryable(error: unknown): boolean {
   if (error.code !== undefined) {
     return error.isRetryable === true;
   }
-  return error.isRetryable === true || error.status === 429 || (typeof error.status === 'number' && error.status >= 500);
+  return (
+    error.isRetryable === true ||
+    error.status === 429 ||
+    (typeof error.status === 'number' && error.status >= 500)
+  );
 }
 
 /** Trouble that says something about the server or the connection, not about one record. */
@@ -706,20 +831,40 @@ function parseCsvBatchUpdates(content: string, delimiter: ',' | ';'): BatchUpdat
   if (!headers) {
     return [];
   }
-  if (new Set(headers).size !== headers.length) throw new Error('Ambiguous CSV: duplicate column names. Export again with unique metadata columns.');
+  if (new Set(headers).size !== headers.length)
+    throw new Error(
+      'Ambiguous CSV: duplicate column names. Export again with unique metadata columns.'
+    );
   const reserved = /^(_{2,})recordId$/.exec(headers[0] ?? '');
   const recordColumn = reserved && headers[1] === `${reserved[1]}modId` ? headers[0]! : 'recordId';
   const modColumn = recordColumn === 'recordId' ? 'modId' : `${reserved![1]}modId`;
-  if (recordColumn === 'recordId' && !(headers[0] === 'recordId' && headers[1] === 'modId') && headers.some((header) => {
-    const match = /^(_{2,})recordId$/.exec(header);
-    return match && headers.includes(`${match[1]}modId`);
-  })) throw new Error('Ambiguous CSV: keep the two reserved record columns together at the start of the file.');
+  if (
+    recordColumn === 'recordId' &&
+    !(headers[0] === 'recordId' && headers[1] === 'modId') &&
+    headers.some((header) => {
+      const match = /^(_{2,})recordId$/.exec(header);
+      return match && headers.includes(`${match[1]}modId`);
+    })
+  )
+    throw new Error(
+      'Ambiguous CSV: keep the two reserved record columns together at the start of the file.'
+    );
   const recordIdIndex = headers.indexOf(recordColumn);
-  if (recordIdIndex < 0) throw new Error('CSV must include a "recordId" column (or reserved __recordId and __modId columns).');
+  if (recordIdIndex < 0)
+    throw new Error(
+      'CSV must include a "recordId" column (or reserved __recordId and __modId columns).'
+    );
 
   const lastColumn = headers.length - 1;
-  const exportNoteColumn = /^_+portalNote \(export information\)$/.test(headers[lastColumn] ?? '') && rows.slice(1).every((row) =>
-    !row[lastColumn] || row[lastColumn]!.split('; ').every((part) => /^.+: showing \d+ of \d+$/.test(part)));
+  const exportNoteColumn =
+    /^_+portalNote \(export information\)$/.test(headers[lastColumn] ?? '') &&
+    rows
+      .slice(1)
+      .every(
+        (row) =>
+          !row[lastColumn] ||
+          row[lastColumn]!.split('; ').every((part) => /^.+: showing \d+ of \d+$/.test(part))
+      );
   const entries: BatchUpdateEntry[] = [];
 
   for (const row of rows.slice(1)) {
@@ -730,7 +875,11 @@ function parseCsvBatchUpdates(content: string, delimiter: ',' | ';'): BatchUpdat
 
     const fieldData: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
     headers.forEach((header, index) => {
-      if (header === recordColumn || header === modColumn || (index === lastColumn && exportNoteColumn)) {
+      if (
+        header === recordColumn ||
+        header === modColumn ||
+        (index === lastColumn && exportNoteColumn)
+      ) {
         return;
       }
 
@@ -743,8 +892,15 @@ function parseCsvBatchUpdates(content: string, delimiter: ',' | ';'): BatchUpdat
     });
 
     const modId = row[headers.indexOf(modColumn)]?.trim();
-    const entry: BatchUpdateEntry = { recordId, ...(modId !== undefined && modId !== '' ? { modId } : {}), fieldData };
-    Object.defineProperties(entry, { sourceFormat: { value: 'csv' }, csvRecordColumn: { value: recordColumn } });
+    const entry: BatchUpdateEntry = {
+      recordId,
+      ...(modId !== undefined && modId !== '' ? { modId } : {}),
+      fieldData
+    };
+    Object.defineProperties(entry, {
+      sourceFormat: { value: 'csv' },
+      csvRecordColumn: { value: recordColumn }
+    });
     entries.push(entry);
   }
 
@@ -790,7 +946,10 @@ function looksLikeSemicolonCsv(content: string): boolean {
   if (!csv.includes(';')) return false;
   const hasRecordId = (delimiter: string) => {
     try {
-      return parseCsv(csv, delimiter, true)[0]?.some((header) => /^(?:_{2,})?recordId$/.test(header)) ?? false;
+      return (
+        parseCsv(csv, delimiter, true)[0]?.some((header) => /^(?:_{2,})?recordId$/.test(header)) ??
+        false
+      );
     } catch {
       return false;
     }
@@ -799,13 +958,18 @@ function looksLikeSemicolonCsv(content: string): boolean {
 }
 
 function looksLikeJsonl(content: string, requireMultipleLines: boolean): boolean {
-  const lines = content.replace(/^\uFEFF/, '').split(/\r?\n/).filter((line) => line.trim().length > 0);
+  const lines = content
+    .replace(/^\uFEFF/, '')
+    .split(/\r?\n/)
+    .filter((line) => line.trim().length > 0);
   if (!lines.length || (requireMultipleLines && lines.length < 2)) return false;
   return lines.every((line) => {
     try {
       const value = JSON.parse(line) as unknown;
       return value !== null && typeof value === 'object' && !Array.isArray(value);
-    } catch { return false; }
+    } catch {
+      return false;
+    }
   });
 }
 
@@ -827,8 +991,14 @@ function parseCsv(content: string, delimiter: string, headerOnly = false): strin
     finishCell();
     if (row.some((cell) => cell.trim().length > 0)) {
       const header = rows[0];
-      if (header && row.length > header.length && row.slice(header.length).some((cell) => cell.trim() !== '')) {
-        throw new Error(`Line ${rowLine} has more cells than the header. Check for extra separators and put cells that contain a separator in double quotes.`);
+      if (
+        header &&
+        row.length > header.length &&
+        row.slice(header.length).some((cell) => cell.trim() !== '')
+      ) {
+        throw new Error(
+          `Line ${rowLine} has more cells than the header. Check for extra separators and put cells that contain a separator in double quotes.`
+        );
       }
       rows.push(row);
     }
@@ -858,7 +1028,9 @@ function parseCsv(content: string, delimiter: string, headerOnly = false): strin
       line += 1;
       rowLine = line;
     } else if (closedQuote ? /\S/.test(char) : char === '"' && /\S/.test(value)) {
-      throw new Error(`This file has a stray quote mark on line ${line}. Put double quotes around the whole cell, leave no text after the closing quote, and double any quote inside the cell ("12"" pipe"). Then try again.`);
+      throw new Error(
+        `This file has a stray quote mark on line ${line}. Put double quotes around the whole cell, leave no text after the closing quote, and double any quote inside the cell ("12"" pipe"). Then try again.`
+      );
     } else if (char === '"') {
       value = '';
       quoteLine = line;
@@ -868,7 +1040,9 @@ function parseCsv(content: string, delimiter: string, headerOnly = false): strin
   }
 
   if (quoteLine !== undefined) {
-    throw new Error(`A cell starts with a double quote on line ${quoteLine} but never closes. Add the closing double quote and try again.`);
+    throw new Error(
+      `A cell starts with a double quote on line ${quoteLine} but never closes. Add the closing double quote and try again.`
+    );
   }
   if (value.length || row.length || closedQuote) finishRow();
   return rows;
@@ -890,10 +1064,13 @@ function normalizeBatchUpdateEntry(input: unknown): BatchUpdateEntry {
     throw new Error('Batch update entries must include a fieldData object.');
   }
 
-  if (record.modId !== undefined && typeof record.modId !== 'string') throw new Error('Batch update modId must be a string.');
+  if (record.modId !== undefined && typeof record.modId !== 'string')
+    throw new Error('Batch update modId must be a string.');
   return {
     recordId: recordId.trim(),
-    ...(typeof record.modId === 'string' && record.modId.trim() !== '' ? { modId: record.modId.trim() } : {}),
+    ...(typeof record.modId === 'string' && record.modId.trim() !== ''
+      ? { modId: record.modId.trim() }
+      : {}),
     fieldData: fieldData as Record<string, unknown>
   };
 }

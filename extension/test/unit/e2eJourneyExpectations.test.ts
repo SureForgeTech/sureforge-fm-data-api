@@ -17,8 +17,12 @@ import {
 } from '../../src/views/fmExplorer';
 // @ts-expect-error The UI harness is JavaScript; no browser dependencies are loaded here.
 import * as journeyFacts from '../../e2e-ui/lib/journeyFacts.mjs';
-// @ts-expect-error These journey flows run against a stubbed session here, without launching VS Code.
-import { captureSchemaSnapshot, confirmBatchUpdate, waitBatchCompletion } from '../../e2e-ui/lib/flows.mjs';
+import {
+  captureSchemaSnapshot,
+  confirmBatchUpdate,
+  waitBatchCompletion
+  // @ts-expect-error These journey flows run against a stubbed session here, without launching VS Code.
+} from '../../e2e-ui/lib/flows.mjs';
 
 const {
   BENCHMARK_FIELDS,
@@ -201,36 +205,67 @@ describe('desktop journey confirmations', () => {
   }
 
   it.each([
-    ['Batch export started.', /Batch export finished: 200 records\./, 'Batch export finished: 200 records.'],
-    ['Batch update started.', /Batch update dry run finished: 4 rows checked, 0 with errors\./, 'Batch update dry run finished: 4 rows checked, 0 with errors.'],
-    ['Batch update started.', /Batch update finished: 3 updated, 1 failed\./, 'Batch update finished: 3 updated, 1 failed.']
-  ])('waits past "%s" for the completion notice and requires Show Jobs', async (started, expected, finished) => {
-    const success = `Show Jobs ${finished}`;
-    const session = sessionWithToasts(`Started job 12345678.`, `Show Jobs ${started}`, success);
-    await expect(waitBatchCompletion(session, expected)).resolves.toBe(success);
-    await expect(waitBatchCompletion(sessionWithToasts(finished), expected)).rejects.toThrow('did not offer Show Jobs');
-  });
+    [
+      'Batch export started.',
+      /Batch export finished: 200 records\./,
+      'Batch export finished: 200 records.'
+    ],
+    [
+      'Batch update started.',
+      /Batch update dry run finished: 4 rows checked, 0 with errors\./,
+      'Batch update dry run finished: 4 rows checked, 0 with errors.'
+    ],
+    [
+      'Batch update started.',
+      /Batch update finished: 3 updated, 1 failed\./,
+      'Batch update finished: 3 updated, 1 failed.'
+    ]
+  ])(
+    'waits past "%s" for the completion notice and requires Show Jobs',
+    async (started, expected, finished) => {
+      const success = `Show Jobs ${finished}`;
+      const session = sessionWithToasts(`Started job 12345678.`, `Show Jobs ${started}`, success);
+      await expect(waitBatchCompletion(session, expected)).resolves.toBe(success);
+      await expect(waitBatchCompletion(sessionWithToasts(finished), expected)).rejects.toThrow(
+        'did not offer Show Jobs'
+      );
+    }
+  );
 
   it('reports a failed export as a job failure instead of accepting a start notice', async () => {
-    const session = sessionWithToasts('Show Jobs Batch export started.', 'Show Jobs Batch export failed: Cannot write the file.');
-    await expect(waitBatchCompletion(session, /Batch export finished: 200 records\./)).rejects.toThrow('Cannot write the file');
+    const session = sessionWithToasts(
+      'Show Jobs Batch export started.',
+      'Show Jobs Batch export failed: Cannot write the file.'
+    );
+    await expect(
+      waitBatchCompletion(session, /Batch export finished: 200 records\./)
+    ).rejects.toThrow('Cannot write the file');
   });
 
   it.each([1, 3, 4])('confirms a batch update using its %i-row button', async (rows) => {
     const session = {
-      waitModal: vi.fn(async () => `Update ${rows} ${rows === 1 ? "record" : "records"} on Products?`),
+      waitModal: vi.fn(
+        async () => `Update ${rows} ${rows === 1 ? 'record' : 'records'} on Products?`
+      ),
       modal: vi.fn(async () => {})
     };
     await confirmBatchUpdate(session, rows);
-    expect(session.modal).toHaveBeenCalledWith(`Update ${rows} ${rows === 1 ? 'record' : 'records'}`);
-    await expect(confirmBatchUpdate(session, rows + 1)).rejects.toThrow(`Update ${rows} ${rows === 1 ? 'record' : 'records'} on`);
+    expect(session.modal).toHaveBeenCalledWith(
+      `Update ${rows} ${rows === 1 ? 'record' : 'records'}`
+    );
+    await expect(confirmBatchUpdate(session, rows + 1)).rejects.toThrow(
+      `Update ${rows} ${rows === 1 ? 'record' : 'records'} on`
+    );
     expect(session.modal).toHaveBeenCalledTimes(1);
   });
 
   it('waits for the current snapshot notice with the exact layout name', async () => {
     const notice = 'Saved a schema snapshot of Products (QA) .';
-    const session = sessionWithToasts('Captured schema snapshot 12345678 for Products (QA) .',
-      'Saved a schema snapshot of Products (QA).', notice);
+    const session = sessionWithToasts(
+      'Captured schema snapshot 12345678 for Products (QA) .',
+      'Saved a schema snapshot of Products (QA).',
+      notice
+    );
     await expect(captureSchemaSnapshot(session, 'Products (QA) ')).resolves.toBe(notice);
     expect(session.cmd).toHaveBeenCalledWith('FileMaker: Capture Schema Snapshot');
     expect(session.dismissToasts).toHaveBeenCalledBefore(session.cmd);
@@ -358,13 +393,22 @@ describe('the one-hour benchmark journey', () => {
     // is held against the product, so a move of either side fails this case before the weekly
     // desktop run finds it.
     expect(journeyFacts.GENERATED_ROOT_FOLDER).toBe('.fmweb/generated');
-    const generator = fs.readFileSync(path.join(EXTENSION, 'src/services/fmWebRuntimeGenerator.ts'), 'utf8');
+    const generator = fs.readFileSync(
+      path.join(EXTENSION, 'src/services/fmWebRuntimeGenerator.ts'),
+      'utf8'
+    );
     expect(generator).toContain(`'runtime-next'`);
     // The decisive fact: the app reads its forms from its PARENT, so the folder travels whole.
-    const registry = fs.readFileSync(path.join(EXTENSION, '../runtime-next/lib/intake-registry.ts'), 'utf8');
+    const registry = fs.readFileSync(
+      path.join(EXTENSION, '../runtime-next/lib/intake-registry.ts'),
+      'utf8'
+    );
     expect(registry).toContain("'intakes'");
     expect(registry).toContain("resolve(process.cwd(), '..')");
-    const appPackage = fs.readFileSync(path.join(EXTENSION, '../runtime-next/package.json'), 'utf8');
+    const appPackage = fs.readFileSync(
+      path.join(EXTENSION, '../runtime-next/package.json'),
+      'utf8'
+    );
     expect(appPackage).toContain('"build": "tsc');
     expect(appPackage).toContain('next start');
     expect(journeyFacts.APP_BUILD_COMMAND).toEqual(['next', 'build']);
@@ -389,10 +433,15 @@ describe('the one-hour benchmark journey', () => {
     // The journey confirms the picker's pre-selection instead of clicking rows: a click on a
     // pre-picked row of a multi-select picker unticks it. The pre-selection is the product's own
     // rule over the layout's writable fields, so when it moves, the journey moves with it.
-    const picked = /picked: draft \? suggested\.has\(field\.name\) : (\/[^\n]*\/[a-z]+)\.test/.exec(createSource);
+    const picked = /picked: draft \? suggested\.has\(field\.name\) : (\/[^\n]*\/[a-z]+)\.test/.exec(
+      createSource
+    );
     expect(picked, 'the pre-selection rule is in the product source').toBeTruthy();
     const literal = picked![1]!;
-    const rule = new RegExp(literal.slice(1, literal.lastIndexOf('/')), literal.slice(literal.lastIndexOf('/') + 1));
+    const rule = new RegExp(
+      literal.slice(1, literal.lastIndexOf('/')),
+      literal.slice(literal.lastIndexOf('/') + 1)
+    );
     const fields = await mockLayoutFields();
     const writable = writableAppFields(fields as never).map((field) => field.name);
     const prePicked = writable.filter((name) => rule.test(name.trim()));
@@ -405,7 +454,10 @@ describe('the one-hour benchmark journey', () => {
   it('the real-saves button is the one the journey clicks', () => {
     // The other editor action previews sample data, where the confirmation offers "Run" and no
     // staff credential is written. The journey must click the action that saves real records.
-    const panelSource = fs.readFileSync(path.join(EXTENSION, 'src/webviews/fmWebApp/index.ts'), 'utf8');
+    const panelSource = fs.readFileSync(
+      path.join(EXTENSION, 'src/webviews/fmWebApp/index.ts'),
+      'utf8'
+    );
     expect(panelSource, REAL_SAVES_ACTION).toContain(`data-action="${REAL_SAVES_ACTION}"`);
     // The action's own line must carry the real-saves routing: the sibling action previews
     // sample data, and a fact that named it would pass a mere presence check.

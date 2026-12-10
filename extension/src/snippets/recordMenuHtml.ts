@@ -6,7 +6,9 @@ import { SNIPPET_FORMATS } from './model';
  * `copyRecordRequest`.
  */
 export function copyRecordRequestMenuHtml(): string {
-  const formats = SNIPPET_FORMATS.map((format) => `<option value="${format.id}">${format.label}</option>`).join('');
+  const formats = SNIPPET_FORMATS.map(
+    (format) => `<option value="${format.id}">${format.label}</option>`
+  ).join('');
   return `<details class="menu" id="copyRecordMenu">
           <summary class="secondary">Copy request for this record</summary>
           <div class="menu-items menu-form">

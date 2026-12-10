@@ -47,25 +47,25 @@ describe('extension activation performance (#156)', () => {
         get: vi.fn().mockReturnValue(undefined),
         update: vi.fn().mockResolvedValue(undefined),
         keys: vi.fn().mockReturnValue([]),
-        setKeysForSync: vi.fn(),
+        setKeysForSync: vi.fn()
       },
       workspaceState: {
         get: vi.fn().mockReturnValue(undefined),
         update: vi.fn().mockResolvedValue(undefined),
-        keys: vi.fn().mockReturnValue([]),
+        keys: vi.fn().mockReturnValue([])
       },
       secrets: {
         get: vi.fn().mockResolvedValue(undefined),
         store: vi.fn().mockResolvedValue(undefined),
         delete: vi.fn().mockResolvedValue(undefined),
-        onDidChange: vi.fn(),
+        onDidChange: vi.fn()
       },
       extension: {
         id: 'SureForgeTech.filemaker-data-api-tools',
-        packageJSON: { version: '1.1.0' },
+        packageJSON: { version: '1.1.0' }
       },
       extensionMode: 1, // ExtensionMode.Production
-      asAbsolutePath: (p: string) => `/test/extension/${p}`,
+      asAbsolutePath: (p: string) => `/test/extension/${p}`
     };
 
     const start = performance.now();

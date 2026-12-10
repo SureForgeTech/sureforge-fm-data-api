@@ -13,8 +13,10 @@ import { retryWithBackoff } from '../../src/utils/backoff';
 import { InMemorySecretStorage } from './mocks';
 
 const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } as never;
-const ok = (response: Record<string, unknown>) => JSON.stringify({ response, messages: [{ code: '0', message: 'OK' }] });
-const fmError = (code: string, message = 'x') => JSON.stringify({ response: {}, messages: [{ code, message }] });
+const ok = (response: Record<string, unknown>) =>
+  JSON.stringify({ response, messages: [{ code: '0', message: 'OK' }] });
+const fmError = (code: string, message = 'x') =>
+  JSON.stringify({ response: {}, messages: [{ code, message }] });
 
 type Handler = (request: IncomingMessage, response: ServerResponse, body: string) => void;
 
@@ -29,7 +31,9 @@ describe('responses that are not the Data API, redirects, and business errors on
     nock.disableNetConnect();
   });
   afterEach(async () => {
-    await Promise.all(servers.splice(0).map((server) => new Promise((resolve) => server.close(resolve))));
+    await Promise.all(
+      servers.splice(0).map((server) => new Promise((resolve) => server.close(resolve)))
+    );
   });
 
   async function serve(handler: Handler): Promise<{ url: string; requests: string[] }> {
@@ -50,7 +54,14 @@ describe('responses that are not the Data API, redirects, and business errors on
   async function client(url: string) {
     const secrets = new SecretStore(new InMemorySecretStorage() as never);
     await secrets.setPassword('p1', 'pw');
-    const profile: ConnectionProfile = { id: 'p1', name: 'T', authMode: 'direct', serverUrl: url, database: 'Sales', username: 'u' };
+    const profile: ConnectionProfile = {
+      id: 'p1',
+      name: 'T',
+      authMode: 'direct',
+      serverUrl: url,
+      database: 'Sales',
+      username: 'u'
+    };
     return { fm: new FMClient(secrets, logger, 3000), profile, secrets };
   }
 
@@ -64,14 +75,16 @@ describe('responses that are not the Data API, redirects, and business errors on
   };
 
   // Login works; everything else is answered by `onData`.
-  const loginThen = (onData: (request: IncomingMessage, response: ServerResponse) => void): Handler => (request, response) => {
-    if (request.url?.endsWith('/sessions') && request.method === 'POST') {
-      response.setHeader('Content-Type', 'application/json');
-      response.end(ok({ token: 'tok' }));
-      return;
-    }
-    onData(request, response);
-  };
+  const loginThen =
+    (onData: (request: IncomingMessage, response: ServerResponse) => void): Handler =>
+    (request, response) => {
+      if (request.url?.endsWith('/sessions') && request.method === 'POST') {
+        response.setHeader('Content-Type', 'application/json');
+        response.end(ok({ token: 'tok' }));
+        return;
+      }
+      onData(request, response);
+    };
 
   it('enforces the configured per-request timeout on every Connect retry', async () => {
     const { url, requests } = await serve((_request, response) => {
@@ -80,14 +93,23 @@ describe('responses that are not the Data API, redirects, and business errors on
     });
     const secrets = new SecretStore(new InMemorySecretStorage() as never);
     await secrets.setPassword('p1', 'pw');
-    const profile: ConnectionProfile = { id: 'p1', name: 'T', authMode: 'direct', serverUrl: url, database: 'Sales', username: 'u' };
+    const profile: ConnectionProfile = {
+      id: 'p1',
+      name: 'T',
+      authMode: 'direct',
+      serverUrl: url,
+      database: 'Sales',
+      username: 'u'
+    };
     const fm = new FMClient(secrets, logger, 100);
 
-    const error = await fail(retryWithBackoff(
-      () => fm.createSession(profile, { userInitiated: true }),
-      { maxRetries: 2, initialMs: 0, maxMs: 0, multiplier: 1, jitter: 0 },
-      { shouldRetry: isRetryableConnectError, sleep: async () => {} }
-    ));
+    const error = await fail(
+      retryWithBackoff(
+        () => fm.createSession(profile, { userInitiated: true }),
+        { maxRetries: 2, initialMs: 0, maxMs: 0, multiplier: 1, jitter: 0 },
+        { shouldRetry: isRetryableConnectError, sleep: async () => {} }
+      )
+    );
 
     expect(requests).toHaveLength(3);
     expect(error).toMatchObject({ kind: 'timeout', isRetryable: true });
@@ -96,11 +118,29 @@ describe('responses that are not the Data API, redirects, and business errors on
   });
 
   describe.each([
-    ['an HTML page with status 200', 200, 'text/html', '<html><body>Please sign in</body></html>', /looks like a web page/],
+    [
+      'an HTML page with status 200',
+      200,
+      'text/html',
+      '<html><body>Please sign in</body></html>',
+      /looks like a web page/
+    ],
     ['an empty body with status 200', 200, 'application/json', '', /empty response/],
-    ['JSON cut off in the middle', 200, 'application/json', '{"response":{"token":', /not valid JSON, or was cut off/],
+    [
+      'JSON cut off in the middle',
+      200,
+      'application/json',
+      '{"response":{"token":',
+      /not valid JSON, or was cut off/
+    ],
     ['a JSON array', 200, 'application/json', '[1,2]', /not a Data API response/],
-    ['JSON without response and messages', 200, 'application/json', '{"hello":"world"}', /without the Data API/]
+    [
+      'JSON without response and messages',
+      200,
+      'application/json',
+      '{"hello":"world"}',
+      /without the Data API/
+    ]
   ])('login answered with %s', (_label, status, type, body, wording) => {
     it('raises one clear error, never "Cannot read properties"', async () => {
       const server = await serve((_request, response) => {
@@ -184,7 +224,10 @@ describe('responses that are not the Data API, redirects, and business errors on
       ['product info (no account)', (fm, profile) => fm.getProductInfo(profile)],
       ['database list (no account)', (fm, profile) => fm.listHostedDatabases(profile)],
       ['an authenticated request', (fm, profile) => fm.listLayouts(profile)],
-      ['an authenticated metadata request', (fm, profile) => fm.getLayoutMetadata(profile, 'Contacts')]
+      [
+        'an authenticated metadata request',
+        (fm, profile) => fm.getLayoutMetadata(profile, 'Contacts')
+      ]
     ];
 
     for (const [name, call] of cases) {
@@ -248,32 +291,37 @@ describe('responses that are not the Data API, redirects, and business errors on
     expect(await secrets.getSessionToken('p1')).toBeUndefined();
   });
 
-  describe.each([404, 500])('"No records match" (FileMaker code 401) arrives as HTTP %i', (status) => {
-    it('is an empty result, so a find and a past-the-end page are not failures', async () => {
-      const server = await serve(
-        loginThen((_request, response) => {
-          response.statusCode = status;
-          response.setHeader('Content-Type', 'application/json');
-          response.end(fmError('401', 'No records match the request'));
-        })
-      );
-      const { fm, profile } = await client(server.url);
-      const result = await fm.findRecords(profile, 'Contacts', { query: [{ Name: 'nobody' }] });
-      expect(result).toEqual({ data: [], dataInfo: { foundCount: 0, returnedCount: 0 } });
-    });
+  describe.each([404, 500])(
+    '"No records match" (FileMaker code 401) arrives as HTTP %i',
+    (status) => {
+      it('is an empty result, so a find and a past-the-end page are not failures', async () => {
+        const server = await serve(
+          loginThen((_request, response) => {
+            response.statusCode = status;
+            response.setHeader('Content-Type', 'application/json');
+            response.end(fmError('401', 'No records match the request'));
+          })
+        );
+        const { fm, profile } = await client(server.url);
+        const result = await fm.findRecords(profile, 'Contacts', { query: [{ Name: 'nobody' }] });
+        expect(result).toEqual({ data: [], dataInfo: { foundCount: 0, returnedCount: 0 } });
+      });
 
-    it('other FileMaker codes with that status are still errors', async () => {
-      const server = await serve(
-        loginThen((_request, response) => {
-          response.statusCode = status;
-          response.setHeader('Content-Type', 'application/json');
-          response.end(fmError('105', 'Layout is missing'));
-        })
-      );
-      const { fm, profile } = await client(server.url);
-      await expect(fm.findRecords(profile, 'Nope', { query: [{ a: 1 }] })).rejects.toThrow(/\[105\]/);
-    });
-  });
+      it('other FileMaker codes with that status are still errors', async () => {
+        const server = await serve(
+          loginThen((_request, response) => {
+            response.statusCode = status;
+            response.setHeader('Content-Type', 'application/json');
+            response.end(fmError('105', 'Layout is missing'));
+          })
+        );
+        const { fm, profile } = await client(server.url);
+        await expect(fm.findRecords(profile, 'Nope', { query: [{ a: 1 }] })).rejects.toThrow(
+          /\[105\]/
+        );
+      });
+    }
+  );
 
   it('a find with no FileMaker code on a 404 is an error about the address, not "no records"', async () => {
     const server = await serve(
@@ -284,7 +332,9 @@ describe('responses that are not the Data API, redirects, and business errors on
       })
     );
     const { fm, profile } = await client(server.url);
-    await expect(fm.findRecords(profile, 'Contacts', { query: [{ a: 1 }] })).rejects.toThrow(/Data API is enabled/);
+    await expect(fm.findRecords(profile, 'Contacts', { query: [{ a: 1 }] })).rejects.toThrow(
+      /Data API is enabled/
+    );
   });
 
   it('reports a script error that came back with a write that worked', async () => {
@@ -318,7 +368,10 @@ describe('responses that are not the Data API, redirects, and business errors on
         response.end(ok({ productInfo: { name: 'FileMaker Server', version: '21.1.1' } }));
       });
       const { fm, profile } = await client(server.url);
-      expect(await fm.getProductInfo(profile)).toEqual({ name: 'FileMaker Server', version: '21.1.1' });
+      expect(await fm.getProductInfo(profile)).toEqual({
+        name: 'FileMaker Server',
+        version: '21.1.1'
+      });
       expect(server.requests).toEqual(['GET /fmi/data/vLatest/productInfo']);
     });
 
@@ -346,7 +399,9 @@ describe('responses that are not the Data API, redirects, and business errors on
         response.end('<html>Welcome</html>');
       });
       const first = await client(page.url);
-      await expect(first.fm.getProductInfo(first.profile)).rejects.toThrow(/did not return Data API JSON/);
+      await expect(first.fm.getProductInfo(first.profile)).rejects.toThrow(
+        /did not return Data API JSON/
+      );
 
       const missing = await serve((_request, response) => {
         response.statusCode = 404;

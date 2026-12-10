@@ -8,11 +8,13 @@ const CONTROL = /[\p{Cc}\u2028\u2029]/u;
 // Keep joiners used in writing systems and emoji, and reject blank Hangul fillers.
 const INVISIBLE_NAME_CHARACTER = /(?![\u200c\u200d])[\p{Cf}\u115f\u1160\u3164\uffa0]/u;
 const HOST_CHARACTERS_ISSUE = 'A server name in adk.json contains characters that are not allowed.';
-const NAME_ISSUE = 'A FileMaker file name in adk.json must contain 1 to 255 characters with no control or invisible format characters.';
+const NAME_ISSUE =
+  'A FileMaker file name in adk.json must contain 1 to 255 characters with no control or invisible format characters.';
 const TARGET_ISSUE = 'Use an fmnet address or a local .fmp12 path for each FileMaker file.';
 
-type AdkTarget = { database: string } &
-  ({ kind: 'hosted'; host: string; writtenHost?: string } | { kind: 'local'; host?: never });
+type AdkTarget = { database: string } & (
+  { kind: 'hosted'; host: string; writtenHost?: string } | { kind: 'local'; host?: never }
+);
 
 export type AdkFile = AdkTarget & {
   key: string;
@@ -24,7 +26,12 @@ function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 function isName(value: string): boolean {
-  return value.length > 0 && value.length <= 255 && !CONTROL.test(value) && !INVISIBLE_NAME_CHARACTER.test(value);
+  return (
+    value.length > 0 &&
+    value.length <= 255 &&
+    !CONTROL.test(value) &&
+    !INVISIBLE_NAME_CHARACTER.test(value)
+  );
 }
 
 function canonicalHost(writtenHost: string): string | undefined {
@@ -32,8 +39,14 @@ function canonicalHost(writtenHost: string): string | undefined {
   try {
     const { hostname } = new URL('https://' + writtenHost);
     if (hostname.startsWith('[')) return hostname;
-    if (hostname.length <= 253 && hostname.replace(/\.$/, '').split('.')
-      .every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))) return hostname;
+    if (
+      hostname.length <= 253 &&
+      hostname
+        .replace(/\.$/, '')
+        .split('.')
+        .every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))
+    )
+      return hostname;
   } catch {
     return undefined;
   }
@@ -57,19 +70,25 @@ function parseTarget(target: string): AdkTarget | string {
     const host = canonicalHost(writtenHost);
     if (!host) return 'A server name in adk.json is not a valid host name or IP address.';
     if (CONTROL.test(encoded)) return NAME_ISSUE;
-    if (/[?#]/.test(encoded)) return 'Write question marks and number signs in an fmnet file name as %3F and %23.';
+    if (/[?#]/.test(encoded))
+      return 'Write question marks and number signs in an fmnet file name as %3F and %23.';
     let database: string;
     try {
-      database = decodeURIComponent(encoded.replace(/%(?![\da-f]{2})/gi, '%25')).replace(/\.fmp12$/i, '');
+      database = decodeURIComponent(encoded.replace(/%(?![\da-f]{2})/gi, '%25')).replace(
+        /\.fmp12$/i,
+        ''
+      );
     } catch {
       return 'A FileMaker file name in adk.json contains invalid percent-encoded text.';
     }
-    if (/[\\/]/.test(database)) return 'A FileMaker file name in an fmnet address cannot contain a slash or backslash.';
+    if (/[\\/]/.test(database))
+      return 'A FileMaker file name in an fmnet address cannot contain a slash or backslash.';
     if (!isName(database)) return NAME_ISSUE;
     return { kind: 'hosted', host, database, ...(host !== writtenHost ? { writtenHost } : {}) };
   }
   // Accept either path separator, without resolving the target or opening the FileMaker file.
-  if (CONTROL.test(target)) return 'A local FileMaker file path in adk.json contains control characters.';
+  if (CONTROL.test(target))
+    return 'A local FileMaker file path in adk.json contains control characters.';
   if (/^[a-z][a-z0-9+.-]*:/i.test(target) && !/^[a-z]:[\\/]/i.test(target)) return TARGET_ISSUE;
   const filename = target.split(/[\\/]/).at(-1) ?? '';
   if (!/\.fmp12$/i.test(filename)) return TARGET_ISSUE;
@@ -77,7 +96,10 @@ function parseTarget(target: string): AdkTarget | string {
   return isName(database) ? { kind: 'local', database } : NAME_ISSUE;
 }
 
-export function parseAdkProject(bytes: Uint8Array, reportIssue?: (message: string) => void): AdkFile[] {
+export function parseAdkProject(
+  bytes: Uint8Array,
+  reportIssue?: (message: string) => void
+): AdkFile[] {
   if (bytes.byteLength > ADK_MAX_BYTES) return [];
   let project: unknown;
   try {
@@ -85,15 +107,22 @@ export function parseAdkProject(bytes: Uint8Array, reportIssue?: (message: strin
   } catch {
     return [];
   }
-  if (!isObject(project) || project.version !== 1 || !isObject(project.files) ||
-      (project.apps !== undefined && !isObject(project.apps))) return [];
+  if (
+    !isObject(project) ||
+    project.version !== 1 ||
+    !isObject(project.files) ||
+    (project.apps !== undefined && !isObject(project.apps))
+  )
+    return [];
   const entries = Object.entries(project.files);
   if (entries.length > 50) return [];
 
   const files: AdkFile[] = [];
   for (const [key, entry] of entries) {
     if (!isName(key) || ['__proto__', 'prototype', 'constructor'].includes(key)) {
-      reportIssue?.('A file entry in adk.json has a name that is too long, empty, or contains characters or words that are not allowed.');
+      reportIssue?.(
+        'A file entry in adk.json has a name that is too long, empty, or contains characters or words that are not allowed.'
+      );
       continue;
     }
     if (!isObject(entry) || typeof entry.target !== 'string') continue;
@@ -104,7 +133,9 @@ export function parseAdkProject(bytes: Uint8Array, reportIssue?: (message: strin
     }
     const username = typeof entry.username === 'string' ? entry.username : undefined;
     if (username && !isName(username)) {
-      reportIssue?.('A user name in adk.json must have at most 255 characters and no control or invisible format characters.');
+      reportIssue?.(
+        'A user name in adk.json must have at most 255 characters and no control or invisible format characters.'
+      );
       continue;
     }
     files.push({ key, ...target, username });
@@ -114,17 +145,24 @@ export function parseAdkProject(bytes: Uint8Array, reportIssue?: (message: strin
 
 export async function hasAdkProject(root: string): Promise<boolean> {
   // The filename is fixed and the root comes from VS Code's workspace folder list.
-  return lstat(join(root, ADK_PROJECT_FILE)).then((info) => info.isFile(), () => false);
+  return lstat(join(root, ADK_PROJECT_FILE)).then(
+    (info) => info.isFile(),
+    () => false
+  );
 }
 
-export async function readAdkProject(root: string): Promise<{ files: AdkFile[]; issues: string[] } | undefined> {
+export async function readAdkProject(
+  root: string
+): Promise<{ files: AdkFile[]; issues: string[] } | undefined> {
   const path = join(root, ADK_PROJECT_FILE);
   try {
     if (!(await lstat(path)).isFile()) {
       return { files: [], issues: ['Use a regular adk.json file at the workspace folder root.'] };
     }
-    const handle = await open(path,
-      constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+    const handle = await open(
+      path,
+      constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)
+    );
     try {
       const info = await handle.stat();
       if (!info.isFile() || info.size > ADK_MAX_BYTES) return { files: [], issues: [] };

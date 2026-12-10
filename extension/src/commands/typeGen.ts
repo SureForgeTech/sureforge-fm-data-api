@@ -30,150 +30,170 @@ export function registerTypeGenCommands(deps: RegisterTypeGenCommandsDeps): vsco
   const { profileStore, fmClient, typeGenService, settingsService, logger } = deps;
 
   return [
-    vscode.commands.registerCommand('filemakerDataApiTools.generateTypesForLayout', async (arg: unknown) => {
-      if (!(await ensureTrustedWorkspace('Generating types'))) {
-        return;
-      }
+    vscode.commands.registerCommand(
+      'filemakerDataApiTools.generateTypesForLayout',
+      async (arg: unknown) => {
+        if (!(await ensureTrustedWorkspace('Generating types'))) {
+          return;
+        }
 
-      const contextArg = parseLayoutArg(arg);
-      const profile = await resolveProfileFromArg(contextArg, profileStore, true);
-      if (!profile) {
-        return;
-      }
+        const contextArg = parseLayoutArg(arg);
+        const profile = await resolveProfileFromArg(contextArg, profileStore, true);
+        if (!profile) {
+          return;
+        }
 
-      const layout = contextArg.layout ?? (await promptForLayout(profile, fmClient));
-      if (!layout) {
-        return;
-      }
+        const layout = contextArg.layout ?? (await promptForLayout(profile, fmClient));
+        if (!layout) {
+          return;
+        }
 
-      try {
-        const artifact = await withProgressNotification(`Generating types for ${layout}…`, () =>
-          typeGenService.generateTypesForLayout(profile, layout)
-        );
-        await openGeneratedFile(artifact.filePath);
-        vscode.window.showInformationMessage(`Generated types for ${layout}.`);
-      } catch (error) {
-        await showCommandError(error, {
-          fallbackMessage: 'Type generation failed for layout.',
-          logger,
-          logMessage: 'Type generation failed for layout.'
-        });
+        try {
+          const artifact = await withProgressNotification(`Generating types for ${layout}…`, () =>
+            typeGenService.generateTypesForLayout(profile, layout)
+          );
+          await openGeneratedFile(artifact.filePath);
+          vscode.window.showInformationMessage(`Generated types for ${layout}.`);
+        } catch (error) {
+          await showCommandError(error, {
+            fallbackMessage: 'Type generation failed for layout.',
+            logger,
+            logMessage: 'Type generation failed for layout.'
+          });
+        }
       }
-    }),
+    ),
 
-    vscode.commands.registerCommand('filemakerDataApiTools.generateTypesForAllLayouts', async (arg: unknown) => {
-      if (!(await ensureTrustedWorkspace('Generating types'))) {
-        return;
-      }
+    vscode.commands.registerCommand(
+      'filemakerDataApiTools.generateTypesForAllLayouts',
+      async (arg: unknown) => {
+        if (!(await ensureTrustedWorkspace('Generating types'))) {
+          return;
+        }
 
-      const profile = await resolveProfileFromArg(arg, profileStore, true);
-      if (!profile) {
-        return;
-      }
+        const profile = await resolveProfileFromArg(arg, profileStore, true);
+        if (!profile) {
+          return;
+        }
 
-      try {
-        const { artifacts, cancelled } = await vscode.window.withProgress(
-          { location: vscode.ProgressLocation.Notification, title: `FileMaker: Generating types for every layout in ${profile.name}…`, cancellable: true },
-          async (_progress, token) => {
-            const artifacts = await typeGenService.generateTypesForAllLayouts(profile, token);
-            return { artifacts, cancelled: token.isCancellationRequested };
+        try {
+          const { artifacts, cancelled } = await vscode.window.withProgress(
+            {
+              location: vscode.ProgressLocation.Notification,
+              title: `FileMaker: Generating types for every layout in ${profile.name}…`,
+              cancellable: true
+            },
+            async (_progress, token) => {
+              const artifacts = await typeGenService.generateTypesForAllLayouts(profile, token);
+              return { artifacts, cancelled: token.isCancellationRequested };
+            }
+          );
+          if (cancelled) {
+            const count = artifacts.length;
+            void vscode.window.showInformationMessage(
+              `Type generation cancelled. Saved types for ${count} ${count === 1 ? 'layout' : 'layouts'}.`
+            );
+            return;
           }
-        );
-        if (cancelled) {
+          const first = artifacts[0];
+          if (!first) {
+            void vscode.window.showInformationMessage('No layout type files were saved.');
+            return;
+          }
           const count = artifacts.length;
-          void vscode.window.showInformationMessage(`Type generation cancelled. Saved types for ${count} ${count === 1 ? 'layout' : 'layouts'}.`);
+          const folder = dirname(first.filePath);
+          const action = await vscode.window.showInformationMessage(
+            `Saved ${count} layout type ${count === 1 ? 'file' : 'files'} to ${notificationText(basename(folder))}.`,
+            'Open Folder'
+          );
+          if (action === 'Open Folder') {
+            await vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(folder));
+          }
+        } catch (error) {
+          await showCommandError(error, {
+            fallbackMessage: 'Type generation failed for all layouts.',
+            logger,
+            logMessage: 'Type generation failed for all layouts.'
+          });
+        }
+      }
+    ),
+
+    vscode.commands.registerCommand(
+      'filemakerDataApiTools.generateSnippetsForLayout',
+      async (arg: unknown) => {
+        if (!(await ensureTrustedWorkspace('Generating snippets'))) {
           return;
         }
-        const first = artifacts[0];
-        if (!first) {
-          void vscode.window.showInformationMessage('No layout type files were saved.');
+
+        const contextArg = parseLayoutArg(arg);
+        const profile = await resolveProfileFromArg(contextArg, profileStore, true);
+        if (!profile) {
           return;
         }
-        const count = artifacts.length;
-        const folder = dirname(first.filePath);
-        const action = await vscode.window.showInformationMessage(
-          `Saved ${count} layout type ${count === 1 ? 'file' : 'files'} to ${notificationText(basename(folder))}.`,
-          'Open Folder'
-        );
-        if (action === 'Open Folder') {
-          await vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(folder));
+
+        const layout = contextArg.layout ?? (await promptForLayout(profile, fmClient));
+        if (!layout) {
+          return;
         }
-      } catch (error) {
-        await showCommandError(error, {
-          fallbackMessage: 'Type generation failed for all layouts.',
-          logger,
-          logMessage: 'Type generation failed for all layouts.'
-        });
-      }
-    }),
 
-    vscode.commands.registerCommand('filemakerDataApiTools.generateSnippetsForLayout', async (arg: unknown) => {
-      if (!(await ensureTrustedWorkspace('Generating snippets'))) {
-        return;
+        try {
+          const artifact = await withProgressNotification(
+            `Generating snippets for ${layout}…`,
+            () => typeGenService.generateSnippetsForLayout(profile, layout)
+          );
+          await openGeneratedFile(artifact.filePath);
+          vscode.window.showInformationMessage(`Generated snippets for ${layout}.`);
+        } catch (error) {
+          await showCommandError(error, {
+            fallbackMessage: 'Snippet generation failed.',
+            logger,
+            logMessage: 'Snippet generation failed.'
+          });
+        }
       }
+    ),
 
-      const contextArg = parseLayoutArg(arg);
-      const profile = await resolveProfileFromArg(contextArg, profileStore, true);
-      if (!profile) {
-        return;
-      }
+    vscode.commands.registerCommand(
+      'filemakerDataApiTools.generateTypeScriptClient',
+      async (arg: unknown) => {
+        if (!(await ensureTrustedWorkspace('Generating a TypeScript client'))) {
+          return;
+        }
 
-      const layout = contextArg.layout ?? (await promptForLayout(profile, fmClient));
-      if (!layout) {
-        return;
-      }
+        const contextArg = parseLayoutArg(arg);
+        const profile = await resolveProfileFromArg(contextArg, profileStore, true);
+        if (!profile) {
+          return;
+        }
 
-      try {
-        const artifact = await withProgressNotification(`Generating snippets for ${layout}…`, () =>
-          typeGenService.generateSnippetsForLayout(profile, layout)
-        );
-        await openGeneratedFile(artifact.filePath);
-        vscode.window.showInformationMessage(`Generated snippets for ${layout}.`);
-      } catch (error) {
-        await showCommandError(error, {
-          fallbackMessage: 'Snippet generation failed.',
-          logger,
-          logMessage: 'Snippet generation failed.'
-        });
-      }
-    }),
+        const layouts = contextArg.layout
+          ? [contextArg.layout]
+          : await promptForLayouts(profile, fmClient);
+        if (!layouts || layouts.length === 0) {
+          return;
+        }
 
-    vscode.commands.registerCommand('filemakerDataApiTools.generateTypeScriptClient', async (arg: unknown) => {
-      if (!(await ensureTrustedWorkspace('Generating a TypeScript client'))) {
-        return;
+        try {
+          const outputDirectory = await promptForOutputDirectory();
+          if (!outputDirectory) return;
+          const artifacts = await withProgressNotification('Generating TypeScript client…', () =>
+            typeGenService.generateTypeScriptClient(profile, layouts, outputDirectory)
+          );
+          if (!artifacts.skippedPaths?.includes(artifacts.readmePath))
+            await openGeneratedFile(artifacts.readmePath);
+          vscode.window.showInformationMessage(
+            `Generated TypeScript client for ${artifacts.layouts.length} layout${artifacts.layouts.length === 1 ? '' : 's'}.${artifacts.skippedPaths?.length ? ` Skipped existing files: ${artifacts.skippedPaths.join(', ')}` : ''}`
+          );
+        } catch (error) {
+          await showCommandError(error, {
+            fallbackMessage: 'TypeScript client generation failed.',
+            logger,
+            logMessage: 'TypeScript client generation failed.'
+          });
+        }
       }
-
-      const contextArg = parseLayoutArg(arg);
-      const profile = await resolveProfileFromArg(contextArg, profileStore, true);
-      if (!profile) {
-        return;
-      }
-
-      const layouts = contextArg.layout
-        ? [contextArg.layout]
-        : await promptForLayouts(profile, fmClient);
-      if (!layouts || layouts.length === 0) {
-        return;
-      }
-
-      try {
-        const outputDirectory = await promptForOutputDirectory();
-        if (!outputDirectory) return;
-        const artifacts = await withProgressNotification('Generating TypeScript client…', () =>
-          typeGenService.generateTypeScriptClient(profile, layouts, outputDirectory)
-        );
-        if (!artifacts.skippedPaths?.includes(artifacts.readmePath)) await openGeneratedFile(artifacts.readmePath);
-        vscode.window.showInformationMessage(
-          `Generated TypeScript client for ${artifacts.layouts.length} layout${artifacts.layouts.length === 1 ? '' : 's'}.${artifacts.skippedPaths?.length ? ` Skipped existing files: ${artifacts.skippedPaths.join(', ')}` : ''}`
-        );
-      } catch (error) {
-        await showCommandError(error, {
-          fallbackMessage: 'TypeScript client generation failed.',
-          logger,
-          logMessage: 'TypeScript client generation failed.'
-        });
-      }
-    }),
+    ),
 
     vscode.commands.registerCommand('filemakerDataApiTools.openGeneratedTypesFolder', async () => {
       if (!(await ensureTrustedWorkspace('Opening the generated types folder'))) {
@@ -188,13 +208,18 @@ export function registerTypeGenCommands(deps: RegisterTypeGenCommandsDeps): vsco
 
       try {
         const outputDir = settingsService.getTypegenOutputDir();
-        const candidateFile = await resolveConfinedWorkspaceFile(workspaceFolder.uri.fsPath, outputDir, '.filemaker-types-check');
+        const candidateFile = await resolveConfinedWorkspaceFile(
+          workspaceFolder.uri.fsPath,
+          outputDir,
+          '.filemaker-types-check'
+        );
         const uri = vscode.Uri.file(dirname(candidateFile));
         await vscode.workspace.fs.createDirectory(uri);
         await vscode.commands.executeCommand('revealFileInOS', uri);
       } catch (error) {
         await showCommandError(error, {
-          fallbackMessage: 'Cannot open the generated types folder because its path is outside the workspace or passes through a symbolic link.',
+          fallbackMessage:
+            'Cannot open the generated types folder because its path is outside the workspace or passes through a symbolic link.',
           logger,
           logMessage: 'Cannot open the generated types folder.'
         });
@@ -203,7 +228,10 @@ export function registerTypeGenCommands(deps: RegisterTypeGenCommandsDeps): vsco
   ];
 }
 
-async function promptForLayouts(profile: ConnectionProfile, fmClient: FMClient): Promise<string[] | undefined> {
+async function promptForLayouts(
+  profile: ConnectionProfile,
+  fmClient: FMClient
+): Promise<string[] | undefined> {
   const layouts = await fmClient.listLayouts(profile);
   const picks = await vscode.window.showQuickPick(
     layouts.map((layout) => ({ label: layout })),
@@ -218,7 +246,9 @@ async function promptForLayouts(profile: ConnectionProfile, fmClient: FMClient):
 
 async function promptForOutputDirectory(): Promise<string | undefined> {
   const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
-  const defaultUri = workspaceFolder ? vscode.Uri.joinPath(workspaceFolder.uri, '.filemaker', 'generated', 'client') : undefined;
+  const defaultUri = workspaceFolder
+    ? vscode.Uri.joinPath(workspaceFolder.uri, '.filemaker', 'generated', 'client')
+    : undefined;
   const uris = await vscode.window.showOpenDialog({
     canSelectFiles: false,
     canSelectFolders: true,
@@ -230,7 +260,6 @@ async function promptForOutputDirectory(): Promise<string | undefined> {
 
   return uris?.[0]?.fsPath;
 }
-
 
 async function openGeneratedFile(path: string): Promise<void> {
   const uri = vscode.Uri.file(path);

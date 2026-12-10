@@ -4,7 +4,8 @@
 const vscode = acquireVsCodeApi();
 
 document.addEventListener('DOMContentLoaded', () => {
-  if (window.__wizardWired) return; window.__wizardWired = true;
+  if (window.__wizardWired) return;
+  window.__wizardWired = true;
   // The page script can be evaluated more than once in the same window (a
   // reloaded webview keeps the old listeners). The guard above stops a second
   // pass from posting 'ready' twice and binding every button twice.
@@ -14,9 +15,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // document.body so the input/change/submit listeners still install instead
   // of throwing on null and halting the rest of the script (which would skip
   // Save/Test/message bindings below).
-  const form = /** @type {HTMLElement} */ (
-    document.getElementById('wizardForm') || document.body
-  );
+  const form = /** @type {HTMLElement} */ (document.getElementById('wizardForm') || document.body);
   const directBtn = /** @type {HTMLButtonElement} */ (document.getElementById('modeDirectBtn'));
   const proxyBtn = /** @type {HTMLButtonElement} */ (document.getElementById('modeProxyBtn'));
   const directFields = /** @type {HTMLElement} */ (document.getElementById('directFields'));
@@ -41,11 +40,23 @@ document.addEventListener('DOMContentLoaded', () => {
   let pendingSaveRevision;
   let formStale = false;
   let loadedTargetVersion;
-  const reopenMessage = 'This connection was saved while you were editing it. Reopen the connection before saving again.';
+  const reopenMessage =
+    'This connection was saved while you were editing it. Reopen the connection before saving again.';
   let savedPasswordIdentity;
   function passwordIdentity() {
-    const origin = (value) => { try { return new URL(value).origin; } catch { return value; } };
-    return JSON.stringify([authMode, origin(getValue('serverUrl')), authMode === 'proxy' ? origin(getValue('proxyEndpoint')) : '', authMode === 'direct' ? getValue('username') : '']);
+    const origin = (value) => {
+      try {
+        return new URL(value).origin;
+      } catch {
+        return value;
+      }
+    };
+    return JSON.stringify([
+      authMode,
+      origin(getValue('serverUrl')),
+      authMode === 'proxy' ? origin(getValue('proxyEndpoint')) : '',
+      authMode === 'direct' ? getValue('username') : ''
+    ]);
   }
 
   // Mode toggle
@@ -149,14 +160,18 @@ document.addEventListener('DOMContentLoaded', () => {
     clearStatus();
 
     const randomBytes = window.crypto.getRandomValues(new Uint8Array(16));
-    const requestId = Array.from(randomBytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+    const requestId = Array.from(randomBytes, (byte) => byte.toString(16).padStart(2, '0')).join(
+      ''
+    );
     pendingTest = { id: requestId, hash: hashForm(data) };
     vscode.postMessage({ type: 'testConnection', payload: data, requestId: pendingTest.id });
   });
 
   // Message handling
   window.addEventListener('message', (event) => {
-    if (event.origin !== window.location.origin) { return; }
+    if (event.origin !== window.location.origin) {
+      return;
+    }
     const message = event.data;
     if (!message || typeof message.type !== 'string') {
       return;
@@ -164,7 +179,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     switch (message.type) {
       case 'init':
-        if (message.testPolicy === 'off' || message.testPolicy === 'warn' || message.testPolicy === 'block') {
+        if (
+          message.testPolicy === 'off' ||
+          message.testPolicy === 'warn' ||
+          message.testPolicy === 'block'
+        ) {
           testPolicy = message.testPolicy;
         }
         {
@@ -220,7 +239,8 @@ document.addEventListener('DOMContentLoaded', () => {
           trustBtn.type = 'button';
           trustBtn.id = 'trustCertFromErrorBtn';
           trustBtn.className = 'secondary';
-          trustBtn.textContent = message.trust === 'retrust' ? 'Review and re-trust' : 'Trust this certificate…';
+          trustBtn.textContent =
+            message.trust === 'retrust' ? 'Review and re-trust' : 'Trust this certificate…';
           trustBtn.addEventListener('click', () => reviewCertificate('reviewCertificate'));
           statusEl.appendChild(document.createElement('br'));
           statusEl.appendChild(trustBtn);
@@ -239,7 +259,9 @@ document.addEventListener('DOMContentLoaded', () => {
       // and the answer is an empty path. Setting the value does not fire an
       // input event, so the form is told about it: the last test is stale now.
       case 'caBundlePicked': {
-        const caBundlePath = /** @type {HTMLInputElement|null} */ (document.getElementById('caBundlePath'));
+        const caBundlePath = /** @type {HTMLInputElement|null} */ (
+          document.getElementById('caBundlePath')
+        );
         if (caBundlePath) {
           const path = typeof message.path === 'string' ? message.path : '';
           if (caBundlePath.value !== path) formRevision++;
@@ -250,7 +272,11 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       case 'checkDraft':
-        vscode.postMessage({ type: 'draftState', requestId: message.requestId, edited: formRevision !== savedRevision });
+        vscode.postMessage({
+          type: 'draftState',
+          requestId: message.requestId,
+          edited: formRevision !== savedRevision
+        });
         break;
 
       case 'refreshAddProfile':
@@ -261,11 +287,18 @@ document.addEventListener('DOMContentLoaded', () => {
         if (message.onlyIfPristine && formRevision !== 0) break;
         saveBtn.disabled = message.saving === true;
         saveBtn.textContent = saveBtn.disabled ? 'Saving...' : 'Save Profile';
-        if ((message.refreshAfterSave || message.preserveDraft) && loadedTargetVersion === message.targetVersion && formRevision !== savedRevision) {
+        if (
+          (message.refreshAfterSave || message.preserveDraft) &&
+          loadedTargetVersion === message.targetVersion &&
+          formRevision !== savedRevision
+        ) {
           pendingSaveRevision = undefined;
           if (message.refreshAfterSave) {
             formStale = true;
-            showStatus('error', message.saveError ? `${message.saveError} ${reopenMessage}` : reopenMessage);
+            showStatus(
+              'error',
+              message.saveError ? `${message.saveError} ${reopenMessage}` : reopenMessage
+            );
           } else {
             showStatus('error', message.saveError);
           }
@@ -284,13 +317,19 @@ document.addEventListener('DOMContentLoaded', () => {
         setFieldValue('password', '');
         setFieldValue('proxyApiKey', '');
         document.getElementById('password').placeholder = '';
-        form.querySelectorAll('[aria-invalid]').forEach((input) => input.removeAttribute('aria-invalid'));
+        form
+          .querySelectorAll('[aria-invalid]')
+          .forEach((input) => input.removeAttribute('aria-invalid'));
         if (!message.payload) {
-          form.querySelectorAll('details').forEach((details) => { details.open = false; });
+          form.querySelectorAll('details').forEach((details) => {
+            details.open = false;
+          });
         }
         populateForm(message.payload ?? {});
         savedPasswordIdentity = message.hasPassword ? passwordIdentity() : undefined;
-        document.getElementById('password').placeholder = message.hasPassword ? '••••••• (saved)' : '';
+        document.getElementById('password').placeholder = message.hasPassword
+          ? '••••••• (saved)'
+          : '';
         if (message.saveError) showStatus('error', message.saveError);
         break;
 
@@ -314,7 +353,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const manageTrustBtn = document.getElementById('manageTrustBtn');
   if (manageTrustBtn) {
-    manageTrustBtn.addEventListener('click', () => vscode.postMessage({ type: 'manageWorkspaceTrust' }));
+    manageTrustBtn.addEventListener('click', () =>
+      vscode.postMessage({ type: 'manageWorkspaceTrust' })
+    );
   }
 
   // Certificate trust is kept by the extension host and changed only through its review dialog;
@@ -338,10 +379,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (retry) test.hash = hashForm(data);
     if (certificateStatus) {
       certificateStatus.textContent = certPin
-        ? 'Trusted by you: the certificate with SHA-256 ' + certPin.sha256.toUpperCase().replace(/(..)(?=.)/g, '$1:') +
+        ? 'Trusted by you: the certificate with SHA-256 ' +
+          certPin.sha256.toUpperCase().replace(/(..)(?=.)/g, '$1:') +
           (certPin.allowExpired ? ' (you accepted that it is expired or not yet valid).' : '.') +
           ' No VS Code setting change is needed. A trusted certificate requires a direct connection without a proxy.'
-        : 'No certificate has been trusted by hand. The server\'s certificate is checked the normal way.';
+        : "No certificate has been trusted by hand. The server's certificate is checked the normal way.";
     }
     if (forgetCertBtn) forgetCertBtn.classList.toggle('hidden', !certPin);
     if (legacyTlsWarning) legacyTlsWarning.classList.toggle('hidden', !legacyTls);
@@ -360,10 +402,18 @@ document.addEventListener('DOMContentLoaded', () => {
     vscode.postMessage({ type, payload: data });
   }
 
-  if (reviewCertBtn) reviewCertBtn.addEventListener('click', () => reviewCertificate('reviewCertificate'));
-  if (convertCertBtn) convertCertBtn.addEventListener('click', () => reviewCertificate('convertLegacyCertificate'));
-  if (forgetCertBtn) forgetCertBtn.addEventListener('click', () => vscode.postMessage({ type: 'forgetCertificate' }));
-  if (stopSkippingBtn) stopSkippingBtn.addEventListener('click', () => vscode.postMessage({ type: 'stopSkippingCertificateChecks' }));
+  if (reviewCertBtn)
+    reviewCertBtn.addEventListener('click', () => reviewCertificate('reviewCertificate'));
+  if (convertCertBtn)
+    convertCertBtn.addEventListener('click', () => reviewCertificate('convertLegacyCertificate'));
+  if (forgetCertBtn)
+    forgetCertBtn.addEventListener('click', () =>
+      vscode.postMessage({ type: 'forgetCertificate' })
+    );
+  if (stopSkippingBtn)
+    stopSkippingBtn.addEventListener('click', () =>
+      vscode.postMessage({ type: 'stopSkippingCertificateChecks' })
+    );
 
   // "Browse…" for the custom CA certificate file: the page cannot open a file
   // dialog itself, so it asks the host for the file and is told the path back.
@@ -448,7 +498,9 @@ document.addEventListener('DOMContentLoaded', () => {
     // Open the section when either is set so a saved insecure choice is visible, not hidden.
     setFieldValue('caBundlePath', profile.caBundlePath || '');
     if (profile.caBundlePath || profile.pinnedCertSha256 || profile.allowSelfSigned === true) {
-      const certificates = /** @type {HTMLDetailsElement|null} */ (document.getElementById('certificateOptions'));
+      const certificates = /** @type {HTMLDetailsElement|null} */ (
+        document.getElementById('certificateOptions')
+      );
       if (certificates) certificates.open = true;
     }
 
@@ -475,11 +527,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function applyTemplateState(payload) {
     clearTemplateState();
-    showTemplateBanner(Array.isArray(payload && payload.hosts) ? payload.hosts : [], payload?.sourcePath);
+    showTemplateBanner(
+      Array.isArray(payload && payload.hosts) ? payload.hosts : [],
+      payload?.sourcePath
+    );
 
-    const lockedFields = Array.isArray(payload && payload.lockedFields)
-      ? payload.lockedFields
-      : [];
+    const lockedFields = Array.isArray(payload && payload.lockedFields) ? payload.lockedFields : [];
     for (const field of lockedFields) {
       lockTemplateField(String(field));
     }
@@ -508,13 +561,18 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
     // The workspace file chose this address, not you. Name it so it can be checked.
-    const serverNotice = hosts.length > 0
-      ? ' It points at ' + hosts.join(', ') + '. Check that this is your server before entering a password.'
-      : '';
-    banner.textContent = sourcePath === 'adk.json'
-      ? 'Details read from adk.json.' + serverNotice +
-        " Claris's documentation says the ADK signs in with a full-access account; for a web portal use an account limited to the Data API."
-      : 'Using template from .filemaker/profile-template.json.' + serverNotice;
+    const serverNotice =
+      hosts.length > 0
+        ? ' It points at ' +
+          hosts.join(', ') +
+          '. Check that this is your server before entering a password.'
+        : '';
+    banner.textContent =
+      sourcePath === 'adk.json'
+        ? 'Details read from adk.json.' +
+          serverNotice +
+          " Claris's documentation says the ADK signs in with a full-access account; for a web portal use an account limited to the Data API."
+        : 'Using template from .filemaker/profile-template.json.' + serverNotice;
     banner.style.display = '';
   }
 
@@ -590,10 +648,19 @@ document.addEventListener('DOMContentLoaded', () => {
   function onFormChanged() {
     if (populatingForm) return;
     if (savedPasswordIdentity) {
-      document.getElementById('password').placeholder = passwordIdentity() === savedPasswordIdentity
-        ? '••••••• (saved)' : 'Enter the password again';
+      document.getElementById('password').placeholder =
+        passwordIdentity() === savedPasswordIdentity
+          ? '••••••• (saved)'
+          : 'Enter the password again';
     }
-    vscode.postMessage({ type: 'addressChanged', payload: { authMode, serverUrl: getValue('serverUrl'), proxyEndpoint: getValue('proxyEndpoint') } });
+    vscode.postMessage({
+      type: 'addressChanged',
+      payload: {
+        authMode,
+        serverUrl: getValue('serverUrl'),
+        proxyEndpoint: getValue('proxyEndpoint')
+      }
+    });
     pendingConfirmedSave = false;
     if (testState.state === 'success' || testState.state === 'failure') {
       const data = collectFormData(false);

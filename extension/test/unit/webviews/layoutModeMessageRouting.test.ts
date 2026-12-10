@@ -56,11 +56,14 @@ function open(overrides: Overrides = {}) {
   } as never);
 
   const fmWebProjectService = {
-    ensureProjectInitialized: vi.fn(overrides.ensureProjectInitialized ?? (async () => ({ name: 'Project' }))),
+    ensureProjectInitialized: vi.fn(
+      overrides.ensureProjectInitialized ?? (async () => ({ name: 'Project' }))
+    ),
     loadOrCreateLayout: vi.fn(async () => ({ layout, source: 'existing' })),
     loadMetadataCache: vi.fn(async () => ({ scripts: [], layoutMetadata: [] })),
     getDesignerLayouts: vi.fn(
-      overrides.getDesignerLayouts ?? (async () => [{ layoutName: 'Contacts', fields: [], portals: [] }])
+      overrides.getDesignerLayouts ??
+        (async () => [{ layoutName: 'Contacts', fields: [], portals: [] }])
     ),
     getAvailableFields: vi.fn(async () => [' Name ']),
     saveLayout: vi.fn(overrides.saveLayout ?? (async () => undefined)),
@@ -130,13 +133,19 @@ describe('Layout Mode: message routing', () => {
       expect(panel.fmWebProjectService.saveLayout).toHaveBeenCalledWith(
         expect.objectContaining({ name: 'Customers', fmLayoutName: 'Contacts' })
       );
-      expect(panel.posted).toContainEqual({ type: 'saveResult', payload: { ok: true, message: 'Layout saved.' } });
+      expect(panel.posted).toContainEqual({
+        type: 'saveResult',
+        payload: { ok: true, message: 'Layout saved.' }
+      });
     });
 
     it('says that an autosave was an autosave', async () => {
       await panel.send({ type: 'saveLayout', payload: { layout, autosave: true } });
 
-      expect(panel.posted).toContainEqual({ type: 'saveResult', payload: { ok: true, message: 'Autosaved layout.' } });
+      expect(panel.posted).toContainEqual({
+        type: 'saveResult',
+        payload: { ok: true, message: 'Autosaved layout.' }
+      });
     });
 
     it('runs the behaviour for "executeBehavior" and reports the result', async () => {
@@ -234,7 +243,12 @@ describe('Layout Mode: message routing', () => {
       await panel.send({ type: 'executeBehavior', payload: { layoutId: 'layout-1' } });
       await panel.send({
         type: 'executeBehavior',
-        payload: { layoutId: 'layout-1', layoutName: 'Customers', objectId: 'obj-1', objectName: 'Button' }
+        payload: {
+          layoutId: 'layout-1',
+          layoutName: 'Customers',
+          objectId: 'obj-1',
+          objectName: 'Button'
+        }
       });
 
       expect(panel.posted).toEqual([]);
@@ -258,19 +272,43 @@ describe('Layout Mode: message routing', () => {
 
   it('logs names and script codes without parameters or server response details', async () => {
     panel.close();
-    panel = open({ getActiveProfileId: () => 'p1', getProfile: async () => ({ id: 'p1', name: 'Test', serverUrl: 'https://example.test', authMode: 'direct' }) });
+    panel = open({
+      getActiveProfileId: () => 'p1',
+      getProfile: async () => ({
+        id: 'p1',
+        name: 'Test',
+        serverUrl: 'https://example.test',
+        authMode: 'direct'
+      })
+    });
     (vscode.workspace as unknown as { isTrusted: boolean }).isTrusted = true;
     vi.mocked(vscode.window.showWarningMessage).mockResolvedValue('Run script' as never);
     panel.fmClient.runScript.mockResolvedValue({
       response: { scriptError: '3', scriptResult: 'private server response' }
     } as never);
-    await panel.send({ type: 'executeBehavior', payload: {
-      layoutId: 'layout-1', layoutName: ' Exact layout ', fmLayoutName: ' Exact source ', objectId: 'obj-1',
-      objectName: 'Button', behavior: { type: 'runScript', scriptName: ' Exact script ', parameter: 'private parameter' }
-    } });
-    expect(panel.logger.warn).toHaveBeenCalledWith('Layout behavior execution reported a non-ok result.', {
-      scriptName: ' Exact script ', layout: ' Exact source ', codes: ['3']
+    await panel.send({
+      type: 'executeBehavior',
+      payload: {
+        layoutId: 'layout-1',
+        layoutName: ' Exact layout ',
+        fmLayoutName: ' Exact source ',
+        objectId: 'obj-1',
+        objectName: 'Button',
+        behavior: {
+          type: 'runScript',
+          scriptName: ' Exact script ',
+          parameter: 'private parameter'
+        }
+      }
     });
+    expect(panel.logger.warn).toHaveBeenCalledWith(
+      'Layout behavior execution reported a non-ok result.',
+      {
+        scriptName: ' Exact script ',
+        layout: ' Exact source ',
+        codes: ['3']
+      }
+    );
     expect(JSON.stringify(panel.logger.warn.mock.calls)).not.toContain('private');
   });
 
@@ -292,7 +330,9 @@ describe('Layout Mode: message routing', () => {
     });
 
     it('reports template metadata that cannot be read, in the payload the page reads', async () => {
-      panel.fmWebProjectService.getDesignerLayouts.mockRejectedValueOnce(new Error('The template cannot be read.'));
+      panel.fmWebProjectService.getDesignerLayouts.mockRejectedValueOnce(
+        new Error('The template cannot be read.')
+      );
 
       await panel.send({ type: 'loadTemplateMetadata', payload: { layoutName: 'Contacts' } });
 
@@ -303,7 +343,9 @@ describe('Layout Mode: message routing', () => {
     });
 
     it('reports a layout that cannot be saved in the result the page reads', async () => {
-      panel.fmWebProjectService.saveLayout.mockRejectedValueOnce(new Error('The layout could not be saved.'));
+      panel.fmWebProjectService.saveLayout.mockRejectedValueOnce(
+        new Error('The layout could not be saved.')
+      );
 
       await panel.send({ type: 'saveLayout', payload: { layout } });
 
@@ -311,9 +353,12 @@ describe('Layout Mode: message routing', () => {
         type: 'saveResult',
         payload: { ok: false, message: 'The layout could not be saved.' }
       });
-      expect(panel.logger.error).toHaveBeenCalledWith('Failed to save layout from Layout Mode panel.', {
-        error: expect.any(Error)
-      });
+      expect(panel.logger.error).toHaveBeenCalledWith(
+        'Failed to save layout from Layout Mode panel.',
+        {
+          error: expect.any(Error)
+        }
+      );
     });
 
     it('reports a behaviour that could not be run in the result the page reads', async () => {
@@ -338,7 +383,12 @@ describe('Layout Mode: message routing', () => {
 
       expect(panel.posted).toContainEqual({
         type: 'behaviorResult',
-        payload: { ok: false, action: 'runScript', stub: false, message: 'The profile could not be read.' }
+        payload: {
+          ok: false,
+          action: 'runScript',
+          stub: false,
+          message: 'The profile could not be read.'
+        }
       });
       expect(panel.logger.error).toHaveBeenCalledWith(
         'Failed to execute layout behavior binding.',

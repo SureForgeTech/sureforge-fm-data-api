@@ -49,7 +49,12 @@ interface Layers {
  * VS Code's behaviour as far as this extension relies on it: in an untrusted workspace the
  * workspace and folder values of a restricted configuration are not reported at all.
  */
-function model(key: string, layers: Layers, trusted: boolean, restricted: boolean): vscode.WorkspaceConfiguration {
+function model(
+  key: string,
+  layers: Layers,
+  trusted: boolean,
+  restricted: boolean
+): vscode.WorkspaceConfiguration {
   const hide = !trusted && restricted;
   const workspaceValue = hide ? undefined : layers.workspace;
   const workspaceFolderValue = hide ? undefined : layers.folder;
@@ -67,7 +72,9 @@ function model(key: string, layers: Layers, trusted: boolean, restricted: boolea
         : undefined,
     // The merged read: folder > workspace > remote > user > default.
     get: (name: string, fallback?: unknown) =>
-      name === key ? (workspaceFolderValue ?? workspaceValue ?? layers.remote ?? layers.user ?? layers.def) : fallback
+      name === key
+        ? (workspaceFolderValue ?? workspaceValue ?? layers.remote ?? layers.user ?? layers.def)
+        : fallback
   } as unknown as vscode.WorkspaceConfiguration;
 }
 
@@ -83,8 +90,17 @@ describe('explainSetting for restrict-only switches (every layer, trusted and no
               const name = `restricted=${restrictedValue} trusted=${trusted} user=${user} remote=${remote} workspace=${workspace} folder=${folder}`;
               it(name, () => {
                 const def = !restrictedValue;
-                const setting: PolicySetting = { key: 'x.switch', kind: 'stricter-bool', restrictedValue };
-                const config = model('x.switch', { def, user, remote, workspace, folder }, trusted, true);
+                const setting: PolicySetting = {
+                  key: 'x.switch',
+                  kind: 'stricter-bool',
+                  restrictedValue
+                };
+                const config = model(
+                  'x.switch',
+                  { def, user, remote, workspace, folder },
+                  trusted,
+                  true
+                );
                 const reading = inspectRestrictedSetting(config, 'x.switch', def, restrictedValue);
                 const effective = readRestrictedSetting(config, 'x.switch', def, restrictedValue);
                 expect(reading.value).toBe(effective);
@@ -115,14 +131,18 @@ describe('explainSetting for restrict-only switches (every layer, trusted and no
                 }
                 expect(result.ignored).toBe(shown !== undefined && shown !== effective);
                 if (result.ignored) {
-                  expect(result.reason).toContain(`a workspace can only turn it ${restrictedValue ? 'on' : 'off'}`);
+                  expect(result.reason).toContain(
+                    `a workspace can only turn it ${restrictedValue ? 'on' : 'off'}`
+                  );
                   expect(result.noticeReason).toBeDefined();
                   expect(['Workspace', 'Workspace Folder']).not.toContain(result.source);
                 }
                 if (['Workspace', 'Workspace Folder'].includes(result.source)) {
                   expect(shown).toBe(restrictedValue);
                   expect(result.ignored).toBe(false);
-                  expect(result.source).toBe(folder !== undefined ? 'Workspace Folder' : 'Workspace');
+                  expect(result.source).toBe(
+                    folder !== undefined ? 'Workspace Folder' : 'Workspace'
+                  );
                 }
                 expect(result.note).toBeUndefined();
               });
@@ -166,10 +186,18 @@ describe('explainSetting for restrict-only switches (every layer, trusted and no
 
 describe('explainSetting for other kinds', () => {
   const userOnly = policyFor('ai.enabled') as PolicySetting;
-  const base: Omit<ExplainInput, 'setting' | 'values' | 'effective'> = { trusted: true, restrictedInUntrusted: false };
+  const base: Omit<ExplainInput, 'setting' | 'values' | 'effective'> = {
+    trusted: true,
+    restrictedInUntrusted: false
+  };
 
   it('flags a workspace value for a user-only setting as ignored, even though VS Code hides it', () => {
-    const result = explainSetting({ ...base, setting: userOnly, values: { default: false, user: false, workspaceFile: true }, effective: false });
+    const result = explainSetting({
+      ...base,
+      setting: userOnly,
+      values: { default: false, user: false, workspaceFile: true },
+      effective: false
+    });
     expect(result.ignored).toBe(true);
     expect(result.noticeWorthy).toBe(true);
     expect(result.reason).toContain('only works in User settings');
@@ -178,13 +206,25 @@ describe('explainSetting for other kinds', () => {
   });
 
   it('does not call an ignored value worth a notice when it equals what is in effect', () => {
-    const result = explainSetting({ ...base, setting: userOnly, values: { default: false, user: false, workspaceFile: false }, effective: false });
+    const result = explainSetting({
+      ...base,
+      setting: userOnly,
+      values: { default: false, user: false, workspaceFile: false },
+      effective: false
+    });
     expect(result.ignored).toBe(true);
     expect(result.noticeWorthy).toBe(false);
   });
 
   it('keeps user-only settings out of Restricted Mode handling (they are never workspace-readable)', () => {
-    const result = explainSetting({ ...base, trusted: false, restrictedInUntrusted: true, setting: userOnly, values: { default: false }, effective: false });
+    const result = explainSetting({
+      ...base,
+      trusted: false,
+      restrictedInUntrusted: true,
+      setting: userOnly,
+      values: { default: false },
+      effective: false
+    });
     expect(result.note).toBeUndefined();
     expect(result.source).toBe('Default');
   });
@@ -192,35 +232,71 @@ describe('explainSetting for other kinds', () => {
   describe('enterprise role', () => {
     const setting = policyFor('enterprise.role') as PolicySetting;
     it('lets a workspace lower the role but not raise it', () => {
-      const lower = explainSetting({ ...base, restrictedInUntrusted: true, setting, values: { default: 'developer', user: 'admin', workspace: 'viewer' }, effective: 'viewer' });
+      const lower = explainSetting({
+        ...base,
+        restrictedInUntrusted: true,
+        setting,
+        values: { default: 'developer', user: 'admin', workspace: 'viewer' },
+        effective: 'viewer'
+      });
       expect(lower.ignored).toBe(false);
       expect(lower.source).toBe('Workspace');
-      const raise = explainSetting({ ...base, restrictedInUntrusted: true, setting, values: { default: 'developer', user: 'viewer', workspace: 'admin' }, effective: 'viewer' });
+      const raise = explainSetting({
+        ...base,
+        restrictedInUntrusted: true,
+        setting,
+        values: { default: 'developer', user: 'viewer', workspace: 'admin' },
+        effective: 'viewer'
+      });
       expect(raise.ignored).toBe(true);
       expect(raise.reason).toContain('can only lower the role');
       expect(raise.noticeReason).toBe('a workspace can only lower the role');
     });
 
     it('treats an unknown role as ignored, and ranks come from the shared table', () => {
-      const bogus = explainSetting({ ...base, restrictedInUntrusted: true, setting, values: { default: 'developer', user: 'admin', workspace: 'superuser' }, effective: 'admin' });
+      const bogus = explainSetting({
+        ...base,
+        restrictedInUntrusted: true,
+        setting,
+        values: { default: 'developer', user: 'admin', workspace: 'superuser' },
+        effective: 'admin'
+      });
       expect(bogus.ignored).toBe(true);
       expect(bogus.reason).toContain('is not a role');
       expect(ROLE_RANK).toEqual({ viewer: 0, developer: 1, admin: 2 });
     });
 
     it('credits the enterprise file when it lowers the role', () => {
-      const result = explainSetting({ ...base, restrictedInUntrusted: true, setting, values: { default: 'developer', user: 'admin', enterpriseFile: 'viewer' }, effective: 'viewer' });
+      const result = explainSetting({
+        ...base,
+        restrictedInUntrusted: true,
+        setting,
+        values: { default: 'developer', user: 'admin', enterpriseFile: 'viewer' },
+        effective: 'viewer'
+      });
       expect(result.source).toBe('Enterprise file');
     });
 
     it('still credits the enterprise file in Restricted Mode (it is not a workspace setting)', () => {
-      const result = explainSetting({ trusted: false, restrictedInUntrusted: true, setting, values: { default: 'developer', user: 'admin', enterpriseFile: 'viewer' }, effective: 'viewer' });
+      const result = explainSetting({
+        trusted: false,
+        restrictedInUntrusted: true,
+        setting,
+        values: { default: 'developer', user: 'admin', enterpriseFile: 'viewer' },
+        effective: 'viewer'
+      });
       expect(result.source).toBe('Enterprise file');
       expect(result.ignored).toBe(false);
     });
 
     it('is Restricted Mode when untrusted: an ignored workspace role is explained, not attributed', () => {
-      const result = explainSetting({ trusted: false, restrictedInUntrusted: true, setting, values: { default: 'developer', user: 'admin', workspace: 'viewer' }, effective: 'admin' });
+      const result = explainSetting({
+        trusted: false,
+        restrictedInUntrusted: true,
+        setting,
+        values: { default: 'developer', user: 'admin', workspace: 'viewer' },
+        effective: 'admin'
+      });
       expect(result.ignored).toBe(true);
       expect(result.reason).toBe(RESTRICTED_MODE_REASON);
       expect(result.source).toBe('User');
@@ -240,23 +316,56 @@ describe('explainSetting for other kinds', () => {
 
   it('labels the union setting by who contributed', () => {
     const setting = policyFor('ai.hiddenFields') as PolicySetting;
-    expect(explainSetting({ ...base, setting, values: { default: [], user: ['a'], workspace: ['b'] }, effective: ['a', 'b'] }).source).toBe('User and Workspace');
-    expect(explainSetting({ ...base, setting, values: { default: [], user: ['a'] }, effective: ['a'] }).source).toBe('User');
+    expect(
+      explainSetting({
+        ...base,
+        setting,
+        values: { default: [], user: ['a'], workspace: ['b'] },
+        effective: ['a', 'b']
+      }).source
+    ).toBe('User and Workspace');
+    expect(
+      explainSetting({ ...base, setting, values: { default: [], user: ['a'] }, effective: ['a'] })
+        .source
+    ).toBe('User');
   });
 
   it('reports Restricted Mode for a restricted workspace setting and for snapshots storage', () => {
     const outputDir = policyFor('typegen.outputDir') as PolicySetting;
-    const untrusted = explainSetting({ trusted: false, restrictedInUntrusted: true, setting: outputDir, values: { default: 'filemaker-types', workspace: 'src/types' }, effective: 'filemaker-types' });
+    const untrusted = explainSetting({
+      trusted: false,
+      restrictedInUntrusted: true,
+      setting: outputDir,
+      values: { default: 'filemaker-types', workspace: 'src/types' },
+      effective: 'filemaker-types'
+    });
     expect(untrusted.ignored).toBe(true);
     expect(untrusted.reason).toBe(RESTRICTED_MODE_REASON);
-    const trusted = explainSetting({ ...base, restrictedInUntrusted: true, setting: outputDir, values: { default: 'filemaker-types', workspace: 'src/types' }, effective: 'src/types' });
+    const trusted = explainSetting({
+      ...base,
+      restrictedInUntrusted: true,
+      setting: outputDir,
+      values: { default: 'filemaker-types', workspace: 'src/types' },
+      effective: 'src/types'
+    });
     expect(trusted).toMatchObject({ source: 'Workspace', ignored: false });
     const snapshots = policyFor('schema.snapshots.storage') as PolicySetting;
-    const noValue = explainSetting({ trusted: false, restrictedInUntrusted: false, setting: snapshots, values: { default: 'workspaceFiles' }, effective: 'workspaceState' });
+    const noValue = explainSetting({
+      trusted: false,
+      restrictedInUntrusted: false,
+      setting: snapshots,
+      values: { default: 'workspaceFiles' },
+      effective: 'workspaceState'
+    });
     expect(noValue.source).toBe('Restricted Mode');
     expect(noValue.note).toBe(RESTRICTED_MODE_REASON);
     expect(noValue.effective).toBe('workspaceState');
-    const trustedSnap = explainSetting({ ...base, setting: snapshots, values: { default: 'workspaceFiles' }, effective: 'workspaceFiles' });
+    const trustedSnap = explainSetting({
+      ...base,
+      setting: snapshots,
+      values: { default: 'workspaceFiles' },
+      effective: 'workspaceFiles'
+    });
     expect(trustedSnap.source).toBe('Default');
   });
 });
@@ -267,11 +376,41 @@ describe('hostile text never reaches a notification', () => {
 
   it('keeps file values out of the notice and caps them in the view text', () => {
     const entries = [
-      explainSetting({ setting: policyFor('ai.connection') as PolicySetting, values: { default: '', user: '', workspaceFile: hostile }, effective: '', trusted: true, restrictedInUntrusted: false }),
-      explainSetting({ setting: policyFor('ai.contextPath') as PolicySetting, values: { default: '', workspaceFile: huge }, effective: '', trusted: true, restrictedInUntrusted: false }),
-      explainSetting({ setting: policyFor('enterprise.role') as PolicySetting, values: { default: 'developer', user: 'viewer', workspace: hostile }, effective: 'viewer', trusted: true, restrictedInUntrusted: true }),
-      explainSetting({ setting: policyFor('offline.mode') as PolicySetting, values: { default: false, user: true, workspace: hostile }, effective: true, trusted: true, restrictedInUntrusted: true }),
-      explainSetting({ trusted: false, restrictedInUntrusted: true, setting: policyFor('typegen.outputDir') as PolicySetting, values: { default: 'a', workspace: hostile }, effective: 'a' })
+      explainSetting({
+        setting: policyFor('ai.connection') as PolicySetting,
+        values: { default: '', user: '', workspaceFile: hostile },
+        effective: '',
+        trusted: true,
+        restrictedInUntrusted: false
+      }),
+      explainSetting({
+        setting: policyFor('ai.contextPath') as PolicySetting,
+        values: { default: '', workspaceFile: huge },
+        effective: '',
+        trusted: true,
+        restrictedInUntrusted: false
+      }),
+      explainSetting({
+        setting: policyFor('enterprise.role') as PolicySetting,
+        values: { default: 'developer', user: 'viewer', workspace: hostile },
+        effective: 'viewer',
+        trusted: true,
+        restrictedInUntrusted: true
+      }),
+      explainSetting({
+        setting: policyFor('offline.mode') as PolicySetting,
+        values: { default: false, user: true, workspace: hostile },
+        effective: true,
+        trusted: true,
+        restrictedInUntrusted: true
+      }),
+      explainSetting({
+        trusted: false,
+        restrictedInUntrusted: true,
+        setting: policyFor('typegen.outputDir') as PolicySetting,
+        values: { default: 'a', workspace: hostile },
+        effective: 'a'
+      })
     ];
     for (const entry of entries) {
       expect(entry.ignored, entry.key).toBe(true);
@@ -299,12 +438,16 @@ describe('notification de-duplication', () => {
   const ignoredEntry = explainSetting({
     setting: policyFor('offline.mode') as PolicySetting,
     values: { default: false, user: true, workspace: false },
-    effective: true, trusted: true, restrictedInUntrusted: true
+    effective: true,
+    trusted: true,
+    restrictedInUntrusted: true
   });
   const harmless = explainSetting({
     setting: policyFor('ai.enabled') as PolicySetting,
     values: { default: false, user: false, workspaceFile: false },
-    effective: false, trusted: true, restrictedInUntrusted: false
+    effective: false,
+    trusted: true,
+    restrictedInUntrusted: false
   });
 
   it('announces a setting once, then never again', () => {
@@ -319,7 +462,9 @@ describe('notification de-duplication', () => {
   });
 
   it('words one or several settings in a single message from keys and fixed sentences', () => {
-    expect(noticeMessage([ignoredEntry])).toBe('This workspace sets filemaker.offline.mode but it is ignored: a workspace can only turn it on, so it stays on.');
+    expect(noticeMessage([ignoredEntry])).toBe(
+      'This workspace sets filemaker.offline.mode but it is ignored: a workspace can only turn it on, so it stays on.'
+    );
     expect(noticeMessage([ignoredEntry, ignoredEntry])).toContain('2 settings that are ignored');
   });
 });
@@ -342,8 +487,15 @@ describe('settings file parsing', () => {
   it('reports invalid, oversized and non-object files as not ok, and reads a .code-workspace section', () => {
     expect(parseFilemakerSettings('not json')).toEqual({ ok: false });
     expect(parseFilemakerSettings('[1]')).toEqual({ ok: false });
-    expect(parseFilemakerSettings(`{"filemaker.a": "${'x'.repeat(300 * 1024)}"}`)).toEqual({ ok: false });
-    expect(parseFilemakerSettings('{"folders": [], "settings": {"filemaker.ai.enabled": true}}', 'settings')).toEqual({
+    expect(parseFilemakerSettings(`{"filemaker.a": "${'x'.repeat(300 * 1024)}"}`)).toEqual({
+      ok: false
+    });
+    expect(
+      parseFilemakerSettings(
+        '{"folders": [], "settings": {"filemaker.ai.enabled": true}}',
+        'settings'
+      )
+    ).toEqual({
       ok: true,
       values: { 'ai.enabled': true }
     });
@@ -363,12 +515,15 @@ describe('registry kinds match the code that enforces each setting', () => {
   // what ends up in effect, so a registry kind that disagrees with the code fails here.
   const fakeEnterprise = async (user: unknown, workspace: unknown, trusted: boolean) => {
     const config = model('enterprise.role', { def: 'developer', user, workspace }, trusted, true);
-    const guard = new RoleGuard({ debug: () => undefined, warn: () => undefined }, {
-      getConfiguration: () => config,
-      isWorkspaceTrusted: () => trusted,
-      getWorkspaceRoot: () => undefined,
-      readConfigFile: async () => undefined
-    });
+    const guard = new RoleGuard(
+      { debug: () => undefined, warn: () => undefined },
+      {
+        getConfiguration: () => config,
+        isWorkspaceTrusted: () => trusted,
+        getWorkspaceRoot: () => undefined,
+        readConfigFile: async () => undefined
+      }
+    );
     return guard.getRole();
   };
 
@@ -376,17 +531,39 @@ describe('registry kinds match the code that enforces each setting', () => {
     for (const setting of POLICY_SETTINGS.filter((entry) => entry.kind === 'stricter-bool')) {
       const restricted = setting.restrictedValue === true;
       const key = setting.key;
-      const loosen = model(key, { def: !restricted, user: restricted, workspace: !restricted }, true, true);
-      expect(readRestrictedSetting(loosen, key, !restricted, restricted), `${key} cannot be loosened`).toBe(restricted);
-      const tighten = model(key, { def: !restricted, user: !restricted, workspace: restricted }, true, true);
-      expect(readRestrictedSetting(tighten, key, !restricted, restricted), `${key} can be tightened`).toBe(restricted);
+      const loosen = model(
+        key,
+        { def: !restricted, user: restricted, workspace: !restricted },
+        true,
+        true
+      );
+      expect(
+        readRestrictedSetting(loosen, key, !restricted, restricted),
+        `${key} cannot be loosened`
+      ).toBe(restricted);
+      const tighten = model(
+        key,
+        { def: !restricted, user: !restricted, workspace: restricted },
+        true,
+        true
+      );
+      expect(
+        readRestrictedSetting(tighten, key, !restricted, restricted),
+        `${key} can be tightened`
+      ).toBe(restricted);
     }
   });
 
-  it.each([[1, 10, 1, true], [8, 2, 2, false]])('explains the capped retry limit (%s, %s)', (user, workspace, effective, ignored) => {
+  it.each([
+    [1, 10, 1, true],
+    [8, 2, 2, false]
+  ])('explains the capped retry limit (%s, %s)', (user, workspace, effective, ignored) => {
     const explanation = explainSetting({
-      setting: policyFor('connect.maxRetries')!, values: { default: 3, user, workspace },
-      effective, trusted: true, restrictedInUntrusted: true
+      setting: policyFor('connect.maxRetries')!,
+      values: { default: 3, user, workspace },
+      effective,
+      trusted: true,
+      restrictedInUntrusted: true
     });
     expect(explanation.ignored).toBe(ignored);
     expect(explanation.source).toBe(ignored ? 'User' : 'Workspace');
@@ -399,40 +576,66 @@ describe('registry kinds match the code that enforces each setting', () => {
   });
 
   it.each([
-    'snippets.includeAuthByDefault', 'schema.hashAlgorithm', 'fmWeb.bridge.rateLimitPerSecond',
-    'fmWeb.bridge.rateLimitBurst', 'fmWeb.bridge.requestBudget', 'performance.mode'
+    'snippets.includeAuthByDefault',
+    'schema.hashAlgorithm',
+    'fmWeb.bridge.rateLimitPerSecond',
+    'fmWeb.bridge.rateLimitBurst',
+    'fmWeb.bridge.requestBudget',
+    'performance.mode'
   ])('%s is user-only and restricted in untrusted workspaces', (key) => {
-    const properties = Object.assign({}, ...manifest.contributes.configuration.map((section) => section.properties));
+    const properties = Object.assign(
+      {},
+      ...manifest.contributes.configuration.map((section) => section.properties)
+    );
     expect(properties[`filemaker.${key}`].scope).toBe('application');
     expect(restrictedKeys.has(`filemaker.${key}`)).toBe(true);
     expect(policyFor(key)?.kind).toBe('user-only');
   });
 
   it('every registry key is a real setting and application-scope settings are exactly the user-only ones', () => {
-    const properties = manifest.contributes.configuration.flatMap((section) => Object.entries(section.properties));
-    const applicationKeys = properties.filter(([, schema]) => schema.scope === 'application').map(([key]) => key.replace(/^filemaker\./, ''));
-    const userOnly = POLICY_SETTINGS.filter((entry) => entry.kind === 'user-only').map((entry) => entry.key);
+    const properties = manifest.contributes.configuration.flatMap((section) =>
+      Object.entries(section.properties)
+    );
+    const applicationKeys = properties
+      .filter(([, schema]) => schema.scope === 'application')
+      .map(([key]) => key.replace(/^filemaker\./, ''));
+    const userOnly = POLICY_SETTINGS.filter((entry) => entry.kind === 'user-only').map(
+      (entry) => entry.key
+    );
     expect([...applicationKeys].sort()).toEqual([...userOnly].sort());
-    for (const setting of POLICY_SETTINGS.filter((entry) => entry.kind !== 'user-only' && entry.kind !== 'stricter-union')) {
-      expect(restrictedKeys.has(`filemaker.${setting.key}`) || setting.forcedWhenUntrusted === true || setting.kind === 'workspace', setting.key).toBe(true);
+    for (const setting of POLICY_SETTINGS.filter(
+      (entry) => entry.kind !== 'user-only' && entry.kind !== 'stricter-union'
+    )) {
+      expect(
+        restrictedKeys.has(`filemaker.${setting.key}`) ||
+          setting.forcedWhenUntrusted === true ||
+          setting.kind === 'workspace',
+        setting.key
+      ).toBe(true);
     }
   });
 });
 
 describe('package.json setting descriptions', () => {
-  const properties = manifest.contributes.configuration.flatMap((section) => Object.entries(section.properties));
+  const properties = manifest.contributes.configuration.flatMap((section) =>
+    Object.entries(section.properties)
+  );
   const badges = [BADGE_USER_ONLY, BADGE_STRICTER, BADGE_WORKSPACE];
 
   it('gives every setting exactly one badge at the start that matches how the code treats it, and a plain description', () => {
     expect(properties.length).toBeGreaterThan(40);
     for (const [key, schema] of properties) {
       const text = String(schema.markdownDescription ?? '');
-      expect(badges.filter((badge) => text.includes(badge)), key).toHaveLength(1);
+      expect(
+        badges.filter((badge) => text.includes(badge)),
+        key
+      ).toHaveLength(1);
       const kind = policyFor(key)?.kind;
       expect(text.startsWith(badgeFor(kind)), key).toBe(true);
-      expect(schema.description, `${key} keeps a plain description for tools that read only it`).toBe(
-        text.replace(/\*\*/g, '').replace(/`/g, '')
-      );
+      expect(
+        schema.description,
+        `${key} keeps a plain description for tools that read only it`
+      ).toBe(text.replace(/\*\*/g, '').replace(/`/g, ''));
       expect(String(schema.description)).not.toContain('**');
       if (schema.scope === 'application') {
         expect(kind, `${key} is application scope`).toBe('user-only');
@@ -451,7 +654,9 @@ describe('package.json setting descriptions', () => {
     const scopeText = String(byKey['filemaker.savedQueries.scope']?.markdownDescription);
     expect(scopeText).toContain('not in your project files');
     expect(scopeText).toContain('does not move queries you already saved');
-    expect(String(byKey['filemaker.schema.snapshots.storage']?.markdownDescription)).toContain('.vscode/filemaker/snapshots');
+    expect(String(byKey['filemaker.schema.snapshots.storage']?.markdownDescription)).toContain(
+      '.vscode/filemaker/snapshots'
+    );
     const typegen = String(byKey['filemaker.typegen.outputDir']?.markdownDescription);
     expect(typegen).toContain('relative to the project folder');
     expect(typegen).toContain('a leading `/` is dropped');
@@ -460,22 +665,36 @@ describe('package.json setting descriptions', () => {
 
 describe('Show Effective Settings command', () => {
   it('is contributed under the FileMaker category', () => {
-    const command = manifest.contributes.commands.find((entry) => entry.command === 'filemakerDataApiTools.showEffectiveSettings');
+    const command = manifest.contributes.commands.find(
+      (entry) => entry.command === 'filemakerDataApiTools.showEffectiveSettings'
+    );
     expect(command).toMatchObject({ title: 'Show Effective Settings', category: 'FileMaker' });
   });
 
   describe('the unusable-folder note for typegen.outputDir', () => {
     const setting = policyFor('typegen.outputDir') as PolicySetting;
     const explain = (values: Record<string, unknown>, trusted: boolean) =>
-      explainSetting({ setting, values: { default: 'filemaker-types', ...values }, effective: 'filemaker-types', trusted, restrictedInUntrusted: true });
+      explainSetting({
+        setting,
+        values: { default: 'filemaker-types', ...values },
+        effective: 'filemaker-types',
+        trusted,
+        restrictedInUntrusted: true
+      });
 
     it('is never given because of Restricted Mode: a hidden workspace value (valid or not) is not judged', () => {
-      expect(explain({ workspace: 'types' }, false).note ?? '').not.toMatch(/not a folder inside the workspace/);
-      expect(explain({ workspace: '../escape' }, false).note ?? '').not.toMatch(/not a folder inside the workspace/);
+      expect(explain({ workspace: 'types' }, false).note ?? '').not.toMatch(
+        /not a folder inside the workspace/
+      );
+      expect(explain({ workspace: '../escape' }, false).note ?? '').not.toMatch(
+        /not a folder inside the workspace/
+      );
     });
 
     it('is given for the value in force when it really is unusable', () => {
-      expect(explain({ workspace: '../escape' }, true).note).toMatch(/"\.\.\/escape" is not a folder inside the workspace/);
+      expect(explain({ workspace: '../escape' }, true).note).toMatch(
+        /"\.\.\/escape" is not a folder inside the workspace/
+      );
       expect(explain({ user: '' }, false).note).toMatch(/"" is not a folder inside the workspace/);
     });
 

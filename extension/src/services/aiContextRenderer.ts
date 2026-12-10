@@ -182,10 +182,16 @@ function renderPlan(input: AiContextInput, plan: Plan): AiContextRenderResult {
   );
 
   if (input.hiddenFieldsOmitted && input.hiddenFieldsOmitted > 0) {
-    lines.push(`Fields left out because the user's settings hide them from AI tools: ${input.hiddenFieldsOmitted}.`, '');
+    lines.push(
+      `Fields left out because the user's settings hide them from AI tools: ${input.hiddenFieldsOmitted}.`,
+      ''
+    );
   }
   if (input.unavailableLayouts && input.unavailableLayouts > 0) {
-    lines.push(`Layouts skipped because their metadata could not be read: ${input.unavailableLayouts}.`, '');
+    lines.push(
+      `Layouts skipped because their metadata could not be read: ${input.unavailableLayouts}.`,
+      ''
+    );
   }
   if (omittedLayouts > 0) {
     lines.push(
@@ -196,7 +202,10 @@ function renderPlan(input: AiContextInput, plan: Plan): AiContextRenderResult {
   if (input.scripts === undefined) {
     lines.push('Scripts: the script list could not be read.', '');
   } else if (omittedScripts > 0) {
-    lines.push(`Note: ${omittedScripts} script name${omittedScripts === 1 ? ' was' : 's were'} left out to keep this file within the size limit (script names are trimmed first, then layouts).`, '');
+    lines.push(
+      `Note: ${omittedScripts} script name${omittedScripts === 1 ? ' was' : 's were'} left out to keep this file within the size limit (script names are trimmed first, then layouts).`,
+      ''
+    );
   }
 
   if (layoutBlocks.length > 0) {
@@ -245,7 +254,12 @@ export function renderAiContext(input: AiContextInput): AiContextRenderResult {
 
   // Trim scripts first; every picked layout stays if it can.
   if (fits({ layouts: all, scriptCount: 0 })) {
-    return renderPlan(bounded, { layouts: all, scriptCount: largestFitting(scriptTotal, (count) => fits({ layouts: all, scriptCount: count })) });
+    return renderPlan(bounded, {
+      layouts: all,
+      scriptCount: largestFitting(scriptTotal, (count) =>
+        fits({ layouts: all, scriptCount: count })
+      )
+    });
   }
 
   // The layouts alone are too big: keep the ones that fit, in order, then fill with scripts.
@@ -255,7 +269,9 @@ export function renderAiContext(input: AiContextInput): AiContextRenderResult {
       kept.push(index);
     }
   }
-  const scriptCount = largestFitting(scriptTotal, (count) => fits({ layouts: kept, scriptCount: count }));
+  const scriptCount = largestFitting(scriptTotal, (count) =>
+    fits({ layouts: kept, scriptCount: count })
+  );
   return renderPlan(bounded, { layouts: kept, scriptCount });
 }
 

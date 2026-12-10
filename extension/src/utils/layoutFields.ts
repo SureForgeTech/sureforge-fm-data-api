@@ -16,7 +16,9 @@ export function extractLayoutFieldNames(metadata: unknown): string[] {
   const root = metadata as Record<string, unknown>;
   const responseField = root.response;
   const responseRoot =
-    responseField && typeof responseField === 'object' ? (responseField as Record<string, unknown>) : root;
+    responseField && typeof responseField === 'object'
+      ? (responseField as Record<string, unknown>)
+      : root;
 
   collectFromArray(responseRoot.fieldMetaData, seen);
   collectFromArray(root.fieldMetaData, seen);

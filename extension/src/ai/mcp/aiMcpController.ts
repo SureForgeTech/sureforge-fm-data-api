@@ -5,7 +5,15 @@ import * as vscode from 'vscode';
 
 import { AiMcpServer, type McpToolCore } from './aiMcpServer';
 import { newToken } from './auth';
-import { DISCOVERY_VERSION, discoveryFileName, ensureOwnerOnlyDirectory, removeDiscovery, scanDiscovery, writeDiscovery, type Liveness } from './discovery';
+import {
+  DISCOVERY_VERSION,
+  discoveryFileName,
+  ensureOwnerOnlyDirectory,
+  removeDiscovery,
+  scanDiscovery,
+  writeDiscovery,
+  type Liveness
+} from './discovery';
 import { discoveryDirectory, installShim } from './mcpConfig';
 import { getProcessStartTime } from './processInfo';
 import { createEndpoint, removeStaleSockets } from './socketPath';
@@ -170,18 +178,25 @@ export class AiMcpController implements vscode.Disposable {
     }
     const storage = this.deps.globalStoragePath;
     if (!storage || !isAbsolute(storage)) {
-      throw new Error('The extension\'s storage folder is not available, so the AI server for external tools was not started.');
+      throw new Error(
+        "The extension's storage folder is not available, so the AI server for external tools was not started."
+      );
     }
 
-    const startTime = await (this.deps.processStartTime ?? (() => getProcessStartTime(process.pid)))();
+    const startTime = await (
+      this.deps.processStartTime ?? (() => getProcessStartTime(process.pid))
+    )();
     if (!startTime) {
-      throw new Error('Cannot read this process\'s start time on this system, so the shim could not verify it. The AI server was not started.');
+      throw new Error(
+        "Cannot read this process's start time on this system, so the shim could not verify it. The AI server was not started."
+      );
     }
 
     const token = newToken();
     const endpoint = await createEndpoint({
       scope: storage,
-      onSkipped: ({ variable, reason }) => this.deps.log(`AI server socket folder from ${variable} not used: ${reason}`)
+      onSkipped: ({ variable, reason }) =>
+        this.deps.log(`AI server socket folder from ${variable} not used: ${reason}`)
     });
     const server = new AiMcpServer({
       core: this.deps.core,
@@ -197,16 +212,20 @@ export class AiMcpController implements vscode.Disposable {
       const directory = discoveryDirectory(storage);
       await this.cleanUp(directory, endpoint);
       const folders = this.deps.workspaceFolders();
-      this.discoveryFile = await writeDiscovery(directory, discoveryFileName(folders, process.pid), {
-        version: DISCOVERY_VERSION,
-        socketPath: endpoint.path,
-        pid: process.pid,
-        startTime,
-        token,
-        workspaceFolders: folders,
-        label: vscode.workspace.name ?? `window-${process.pid}`,
-        created: new Date().toISOString()
-      });
+      this.discoveryFile = await writeDiscovery(
+        directory,
+        discoveryFileName(folders, process.pid),
+        {
+          version: DISCOVERY_VERSION,
+          socketPath: endpoint.path,
+          pid: process.pid,
+          startTime,
+          token,
+          workspaceFolders: folders,
+          label: vscode.workspace.name ?? `window-${process.pid}`,
+          created: new Date().toISOString()
+        }
+      );
       if (this.deps.extensionShimPath) {
         await installShim(this.deps.extensionShimPath, storage);
       }
@@ -273,7 +292,10 @@ export class AiMcpController implements vscode.Disposable {
    * process is running but whose start time could not be read is kept: it may be another
    * window's.
    */
-  private async cleanUp(directory: string, endpoint: { path: string; isPipe: boolean }): Promise<void> {
+  private async cleanUp(
+    directory: string,
+    endpoint: { path: string; isPipe: boolean }
+  ): Promise<void> {
     try {
       await ensureOwnerOnlyDirectory(directory);
       const scan = await scanDiscovery(directory, this.deps.liveness);

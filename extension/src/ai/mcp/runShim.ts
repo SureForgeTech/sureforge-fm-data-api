@@ -3,7 +3,12 @@ import { lstat as defaultLstat } from 'fs/promises';
 import { dirname } from 'path';
 
 import { HELLO_ACK, helloLine } from './auth';
-import { assertOwnerOnly as defaultAssertOwnerOnly, safeText, scanDiscovery as defaultScanDiscovery, selectWindow } from './discovery';
+import {
+  assertOwnerOnly as defaultAssertOwnerOnly,
+  safeText,
+  scanDiscovery as defaultScanDiscovery,
+  selectWindow
+} from './discovery';
 
 const CONNECT_TIMEOUT_MS = 5000;
 
@@ -29,7 +34,13 @@ function argument(argv: readonly string[], name: string): string | undefined {
 
 /** Run the stdio bridge without owning the caller's process. */
 export async function runShim({
-  stdin, stdout, stderr, argv, env, platform, getuid,
+  stdin,
+  stdout,
+  stderr,
+  argv,
+  env,
+  platform,
+  getuid,
   connect = (path) => net.connect(path),
   scanDiscovery = defaultScanDiscovery,
   assertOwnerOnly = defaultAssertOwnerOnly,
@@ -43,7 +54,9 @@ export async function runShim({
   }
   const directory = argument(argv, 'dir') ?? env.FM_AI_DIR;
   if (!directory) {
-    return fail('missing --dir (the discovery folder; use the config from "FileMaker: Copy MCP Config for Claude Code / Cursor").');
+    return fail(
+      'missing --dir (the discovery folder; use the config from "FileMaker: Copy MCP Config for Claude Code / Cursor").'
+    );
   }
   const workspace = argument(argv, 'workspace') ?? env.FM_AI_WORKSPACE;
 
@@ -98,7 +111,9 @@ export async function runShim({
       if (finished) return;
       // Let pending output reach the client before the process ends.
       if (!acknowledged) {
-        stderr.write('filemaker-ai: the AI server refused the connection (wrong token, too many connections, or it is shutting down).\n');
+        stderr.write(
+          'filemaker-ai: the AI server refused the connection (wrong token, too many connections, or it is shutting down).\n'
+        );
       }
       stdout.write('', () => finish(acknowledged ? 0 : 1));
     });

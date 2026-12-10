@@ -3,7 +3,8 @@ import type { RequestSpec, SnippetOptions } from './model';
 import { bodyJson, queryText, usesModId } from './render';
 
 const STYLE = { modId: '{{modId}}' };
-export const POSTMAN_SCHEMA = 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json';
+export const POSTMAN_SCHEMA =
+  'https://schema.getpostman.com/json/collection/v2.1.0/collection.json';
 
 interface PostmanVariable {
   key: string;
@@ -12,17 +13,32 @@ interface PostmanVariable {
 }
 
 /** The collection as an object (exported so tests can read it back). */
-export function buildPostmanCollection(spec: RequestSpec, options: SnippetOptions = {}): Record<string, unknown> {
+export function buildPostmanCollection(
+  spec: RequestSpec,
+  options: SnippetOptions = {}
+): Record<string, unknown> {
   const variables: PostmanVariable[] = [
-    { key: 'baseUrl', value: spec.host, description: 'The server address of the connection profile.' }
+    {
+      key: 'baseUrl',
+      value: spec.host,
+      description: 'The server address of the connection profile.'
+    }
   ];
   const header: Array<{ key: string; value: string; type: 'text' }> = [];
   let auth: Record<string, unknown> | undefined;
 
   if (spec.auth === 'basic') {
     variables.push(
-      { key: 'username', value: '', description: 'FileMaker account name (fill in; never copied).' },
-      { key: 'password', value: '', description: 'FileMaker account password (fill in; never copied).' }
+      {
+        key: 'username',
+        value: '',
+        description: 'FileMaker account name (fill in; never copied).'
+      },
+      {
+        key: 'password',
+        value: '',
+        description: 'FileMaker account password (fill in; never copied).'
+      }
     );
     auth = {
       type: 'basic',
@@ -33,17 +49,29 @@ export function buildPostmanCollection(spec: RequestSpec, options: SnippetOption
     };
   } else if (options.includeAuthHeader) {
     if (spec.auth === 'proxy') {
-      variables.push({ key: 'proxyApiKey', value: '', description: 'Proxy API key (fill in; never copied).' });
+      variables.push({
+        key: 'proxyApiKey',
+        value: '',
+        description: 'Proxy API key (fill in; never copied).'
+      });
       header.push({ key: 'Authorization', value: 'Bearer {{proxyApiKey}}', type: 'text' });
     } else {
-      variables.push({ key: 'token', value: '', description: 'Session token from the login request (fill in; never copied).' });
+      variables.push({
+        key: 'token',
+        value: '',
+        description: 'Session token from the login request (fill in; never copied).'
+      });
       header.push({ key: 'Authorization', value: 'Bearer {{token}}', type: 'text' });
     }
   } else {
     header.push({ key: 'Authorization', value: 'Bearer <REDACTED>', type: 'text' });
   }
   if (usesModId(spec)) {
-    variables.push({ key: 'modId', value: '', description: 'The modId of the record you read (fill in).' });
+    variables.push({
+      key: 'modId',
+      value: '',
+      description: 'The modId of the record you read (fill in).'
+    });
   }
 
   // The URL is one string, with the query percent-encoded in it. The structured form (a `query` array
@@ -73,7 +101,10 @@ export function buildPostmanCollection(spec: RequestSpec, options: SnippetOption
       options: { raw: { language: 'json' } }
     };
   } else if (spec.body?.kind === 'upload') {
-    request.body = { mode: 'formdata', formdata: [{ key: 'upload', type: 'file', src: './file-to-upload' }] };
+    request.body = {
+      mode: 'formdata',
+      formdata: [{ key: 'upload', type: 'file', src: './file-to-upload' }]
+    };
   }
 
   const title = singleLine(spec.title);

@@ -17,7 +17,11 @@ function canonicalIPv6(address: string): string | undefined {
     }
     lower = `${dotted[1]}${((octets[0] as number) * 256 + (octets[1] as number)).toString(16)}:${((octets[2] as number) * 256 + (octets[3] as number)).toString(16)}`;
   }
-  if (!/^[0-9a-f:]+$/.test(lower) || (lower.match(/::/g) ?? []).length > 1 || lower.includes(':::')) {
+  if (
+    !/^[0-9a-f:]+$/.test(lower) ||
+    (lower.match(/::/g) ?? []).length > 1 ||
+    lower.includes(':::')
+  ) {
     return undefined;
   }
   const [head = '', tail = ''] = lower.split('::');
@@ -29,7 +33,9 @@ function canonicalIPv6(address: string): string | undefined {
     return undefined;
   }
   const groups = compressed ? [...left, ...Array<string>(missing).fill('0'), ...right] : left;
-  return groups.every((group) => /^[0-9a-f]{1,4}$/.test(group)) ? groups.map((group) => group.padStart(4, '0')).join(':') : undefined;
+  return groups.every((group) => /^[0-9a-f]{1,4}$/.test(group))
+    ? groups.map((group) => group.padStart(4, '0')).join(':')
+    : undefined;
 }
 
 /**
@@ -64,7 +70,9 @@ export function scrub(text: string, profile: ConnectionProfile | undefined): str
       } else {
         hosts.add(hostname);
         // An IPv4 server also appears as an IPv4-mapped IPv6 address (`::ffff:10.1.2.3`).
-        const mapped = /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname) ? canonicalIPv6(`::ffff:${hostname}`) : undefined;
+        const mapped = /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname)
+          ? canonicalIPv6(`::ffff:${hostname}`)
+          : undefined;
         if (mapped) addresses.add(mapped);
         const unicode = domainToUnicode(hostname);
         if (unicode) hosts.add(unicode);
@@ -77,7 +85,9 @@ export function scrub(text: string, profile: ConnectionProfile | undefined): str
   addUrl(profile.proxyEndpoint);
 
   let result = text;
-  for (const literal of [...literals].filter((value) => value.length > 0).sort((a, b) => b.length - a.length)) {
+  for (const literal of [...literals]
+    .filter((value) => value.length > 0)
+    .sort((a, b) => b.length - a.length)) {
     const port = hostLiterals.has(literal) && !/:\d+$/.test(literal) ? '(?::\\d{1,5})?' : '';
     result = result.replace(new RegExp(`${escapeRegExp(literal)}${port}`, 'gi'), SERVER_MARKER);
   }
@@ -95,7 +105,9 @@ export function scrub(text: string, profile: ConnectionProfile | undefined): str
       return port !== null && !token.endsWith('::') && isServer(port[1] as string);
     };
     result = result
-      .replace(/\[([0-9a-f:.]{3,})\](?::\d{1,5})?/gi, (match, inner: string) => (isServer(inner) ? SERVER_MARKER : match))
+      .replace(/\[([0-9a-f:.]{3,})\](?::\d{1,5})?/gi, (match, inner: string) =>
+        isServer(inner) ? SERVER_MARKER : match
+      )
       .replace(/(?<![0-9a-f:.])[0-9a-f:.]{3,}(?![0-9a-f:])/gi, (match) => {
         const trailing = /\.+$/.exec(match)?.[0] ?? '';
         const token = trailing ? match.slice(0, -trailing.length) : match;
@@ -103,7 +115,10 @@ export function scrub(text: string, profile: ConnectionProfile | undefined): str
       });
   }
   for (const host of hosts) {
-    result = result.replace(new RegExp(`(?<![\\w.-])${escapeRegExp(host)}(?![\\w-])`, 'giu'), SERVER_MARKER);
+    result = result.replace(
+      new RegExp(`(?<![\\w.-])${escapeRegExp(host)}(?![\\w-])`, 'giu'),
+      SERVER_MARKER
+    );
   }
   return result;
 }

@@ -17,9 +17,16 @@ function config(inspected: Record<string, unknown>) {
 
 describe('restrict-only settings', () => {
   it('takes performance mode only from the user application setting', () => {
-    expect(readPerformanceMode(config({ globalValue: 'high-scale', workspaceValue: 'standard' }))).toBe('high-scale');
-    for (const values of [{ workspaceValue: 'high-scale' }, { workspaceFolderValue: 'high-scale' },
-      { globalRemoteValue: 'high-scale' }, { globalLocalValue: 'high-scale' }, { globalValue: 'invalid' }]) {
+    expect(
+      readPerformanceMode(config({ globalValue: 'high-scale', workspaceValue: 'standard' }))
+    ).toBe('high-scale');
+    for (const values of [
+      { workspaceValue: 'high-scale' },
+      { workspaceFolderValue: 'high-scale' },
+      { globalRemoteValue: 'high-scale' },
+      { globalLocalValue: 'high-scale' },
+      { globalValue: 'invalid' }
+    ]) {
       expect(readPerformanceMode(config(values))).toBe('standard');
     }
     expect(readPerformanceMode({ get: () => 'high-scale' } as never)).toBe('standard');

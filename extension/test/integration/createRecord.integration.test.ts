@@ -43,7 +43,10 @@ describe('createRecord integration (mocked HTTP)', () => {
 
     nock(server)
       .post(`${apiBase}/sessions`)
-      .reply(200, { response: { token: 'create-token-1' }, messages: [{ code: '0', message: 'OK' }] });
+      .reply(200, {
+        response: { token: 'create-token-1' },
+        messages: [{ code: '0', message: 'OK' }]
+      });
 
     nock(server)
       .post(`${apiBase}/layouts/Contacts/records`, {
@@ -71,7 +74,10 @@ describe('createRecord integration (mocked HTTP)', () => {
     // First session
     nock(server)
       .post(`${apiBase}/sessions`)
-      .reply(200, { response: { token: 'expired-token' }, messages: [{ code: '0', message: 'OK' }] });
+      .reply(200, {
+        response: { token: 'expired-token' },
+        messages: [{ code: '0', message: 'OK' }]
+      });
 
     // First create attempt returns 401
     nock(server)
@@ -111,8 +117,6 @@ describe('createRecord integration (mocked HTTP)', () => {
         messages: [{ code: '500', message: 'Record creation failed' }]
       });
 
-    await expect(
-      client.createRecord(profile, 'Contacts', { Name: 'Fail' })
-    ).rejects.toThrow();
+    await expect(client.createRecord(profile, 'Contacts', { Name: 'Fail' })).rejects.toThrow();
   });
 });

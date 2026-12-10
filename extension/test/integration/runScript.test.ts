@@ -44,7 +44,10 @@ describe('runScript integration (mocked HTTP)', () => {
 
     nock(server)
       .post(`${apiBase}/sessions`)
-      .reply(200, { response: { token: 'script-token-1' }, messages: [{ code: '0', message: 'OK' }] });
+      .reply(200, {
+        response: { token: 'script-token-1' },
+        messages: [{ code: '0', message: 'OK' }]
+      });
 
     // Claris Data API Guide, "Run a script": GET .../script/<script>?script.param=<text>
     nock(server)
@@ -74,7 +77,10 @@ describe('runScript integration (mocked HTTP)', () => {
 
     nock(server)
       .post(`${apiBase}/sessions`)
-      .reply(200, { response: { token: 'script-token-2' }, messages: [{ code: '0', message: 'OK' }] });
+      .reply(200, {
+        response: { token: 'script-token-2' },
+        messages: [{ code: '0', message: 'OK' }]
+      });
 
     nock(server)
       .get(`${apiBase}/layouts/Contacts/script/MyScript`)
@@ -84,7 +90,8 @@ describe('runScript integration (mocked HTTP)', () => {
 
     // The alternative reads at most one record, with the script in the GET query.
     nock(server)
-      .get(`${apiBase}/layouts/Contacts/records`).query({ script: 'MyScript', _limit: 1 })
+      .get(`${apiBase}/layouts/Contacts/records`)
+      .query({ script: 'MyScript', _limit: 1 })
       .reply(501, {
         messages: [{ code: '501', message: 'Not Implemented' }]
       });

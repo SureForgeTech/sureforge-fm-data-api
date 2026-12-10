@@ -69,4 +69,3 @@ export type IncomingMessage =
   | { type: 'openRecord'; payload: OpenRecordPayload }
   | { type: 'copyText'; text: string; label: string }
   | { type: 'refreshHistory' };
-

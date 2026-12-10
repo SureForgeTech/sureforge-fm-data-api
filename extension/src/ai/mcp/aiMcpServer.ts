@@ -141,7 +141,10 @@ export class AiMcpServer {
       } catch (error) {
         // A socket that cannot be made owner-only is not served.
         await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
-        throw new Error(`Could not restrict the socket to the current user: ${(error as Error).message}`, { cause: error });
+        throw new Error(
+          `Could not restrict the socket to the current user: ${(error as Error).message}`,
+          { cause: error }
+        );
       }
     }
     this.server = server;
@@ -222,7 +225,9 @@ export class AiMcpServer {
     socket.on('timeout', idle);
     connection.helloTimer = setTimeout(() => this.close(connection), this.limits.helloTimeoutMs);
 
-    socket.on('data', (data) => this.onData(connection, Buffer.isBuffer(data) ? data : Buffer.from(data)));
+    socket.on('data', (data) =>
+      this.onData(connection, Buffer.isBuffer(data) ? data : Buffer.from(data))
+    );
     socket.on('close', () => this.cleanup(connection));
     socket.on('error', () => this.close(connection));
   }
@@ -252,7 +257,11 @@ export class AiMcpServer {
     } catch (error) {
       if (error instanceof FrameTooLargeError && connection.authed) {
         // Say why, and let the message leave before the connection ends.
-        this.send(connection, { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Message too large.' } });
+        this.send(connection, {
+          jsonrpc: '2.0',
+          id: null,
+          error: { code: -32600, message: 'Message too large.' }
+        });
         connection.socket.end();
         setTimeout(() => this.close(connection), 500).unref();
         return;
@@ -283,7 +292,11 @@ export class AiMcpServer {
         continue;
       }
       if (!connection.limiter.take()) {
-        this.send(connection, { jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Rate limit exceeded.' } });
+        this.send(connection, {
+          jsonrpc: '2.0',
+          id: null,
+          error: { code: -32000, message: 'Rate limit exceeded.' }
+        });
         continue;
       }
       this.handleLine(connection, line);
@@ -330,7 +343,11 @@ export class AiMcpServer {
     try {
       const parsed: unknown = JSON.parse(line);
       if (Array.isArray(parsed)) {
-        this.send(connection, { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Batch requests are not supported.' } });
+        this.send(connection, {
+          jsonrpc: '2.0',
+          id: null,
+          error: { code: -32600, message: 'Batch requests are not supported.' }
+        });
         return;
       }
       if (typeof parsed !== 'object' || parsed === null) {
@@ -338,14 +355,22 @@ export class AiMcpServer {
       }
       message = parsed as JsonRpcMessage;
     } catch {
-      this.send(connection, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error.' } });
+      this.send(connection, {
+        jsonrpc: '2.0',
+        id: null,
+        error: { code: -32700, message: 'Parse error.' }
+      });
       return;
     }
 
     if (typeof message.method !== 'string') {
       // A response to a request we never send, or junk.
       if (message.result === undefined && message.error === undefined) {
-        this.send(connection, { jsonrpc: '2.0', id: validId(message.id) ?? null, error: { code: -32600, message: 'Invalid request.' } });
+        this.send(connection, {
+          jsonrpc: '2.0',
+          id: validId(message.id) ?? null,
+          error: { code: -32600, message: 'Invalid request.' }
+        });
       }
       return;
     }
@@ -353,11 +378,17 @@ export class AiMcpServer {
     const id = validId(message.id);
     const isRequest = message.id !== undefined;
     if (isRequest && id === undefined) {
-      this.send(connection, { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid request id.' } });
+      this.send(connection, {
+        jsonrpc: '2.0',
+        id: null,
+        error: { code: -32600, message: 'Invalid request id.' }
+      });
       return;
     }
 
-    const params = (typeof message.params === 'object' && message.params !== null ? message.params : {}) as Record<string, unknown>;
+    const params = (
+      typeof message.params === 'object' && message.params !== null ? message.params : {}
+    ) as Record<string, unknown>;
     switch (message.method) {
       case 'initialize':
         return isRequest ? this.initialize(connection, id as RequestId, params) : undefined;
@@ -384,7 +415,9 @@ export class AiMcpServer {
       return;
     }
     if (message.method === 'tools/list') {
-      this.reply(connection, id as RequestId, { tools: this.options.core.listTools().map(toMcpTool) });
+      this.reply(connection, id as RequestId, {
+        tools: this.options.core.listTools().map(toMcpTool)
+      });
     } else if (message.method === 'tools/call') {
       void this.callTool(connection, id as RequestId, params);
     } else {
@@ -394,12 +427,16 @@ export class AiMcpServer {
 
   private initialize(connection: Connection, id: RequestId, params: Record<string, unknown>): void {
     const requested = typeof params.protocolVersion === 'string' ? params.protocolVersion : '';
-    const version = (SUPPORTED_PROTOCOL_VERSIONS as readonly string[]).includes(requested) ? requested : SUPPORTED_PROTOCOL_VERSIONS[0];
+    const version = (SUPPORTED_PROTOCOL_VERSIONS as readonly string[]).includes(requested)
+      ? requested
+      : SUPPORTED_PROTOCOL_VERSIONS[0];
     connection.initialized = true;
     const info = params.clientInfo as { name?: unknown; version?: unknown } | undefined;
     // The client's own claim about itself: kept for the audit log only.
     connection.client =
-      typeof info?.name === 'string' ? `${info.name.slice(0, 40)}${typeof info.version === 'string' ? ` ${info.version.slice(0, 16)}` : ''}` : undefined;
+      typeof info?.name === 'string'
+        ? `${info.name.slice(0, 40)}${typeof info.version === 'string' ? ` ${info.version.slice(0, 16)}` : ''}`
+        : undefined;
     this.reply(connection, id, {
       protocolVersion: version,
       capabilities: { tools: { listChanged: true } },
@@ -408,13 +445,20 @@ export class AiMcpServer {
     });
   }
 
-  private async callTool(connection: Connection, id: RequestId, params: Record<string, unknown>): Promise<void> {
+  private async callTool(
+    connection: Connection,
+    id: RequestId,
+    params: Record<string, unknown>
+  ): Promise<void> {
     const name = params.name;
     if (typeof name !== 'string' || !AI_TOOL_DEFINITIONS.some((tool) => tool.name === name)) {
       this.fail(connection, id, -32602, 'Unknown tool.');
       return;
     }
-    if (connection.inFlight.size >= this.limits.maxInFlightPerConnection || connection.inFlight.has(id)) {
+    if (
+      connection.inFlight.size >= this.limits.maxInFlightPerConnection ||
+      connection.inFlight.has(id)
+    ) {
       this.fail(connection, id, -32000, 'Too many requests in flight on this connection.');
       return;
     }
@@ -428,7 +472,10 @@ export class AiMcpServer {
         client: connection.client
       });
       if (!controller.signal.aborted) {
-        this.reply(connection, id, { content: [{ type: 'text', text: JSON.stringify(result) }], isError: false });
+        this.reply(connection, id, {
+          content: [{ type: 'text', text: JSON.stringify(result) }],
+          isError: false
+        });
       }
     } catch (error) {
       if (!controller.signal.aborted) {
@@ -450,7 +497,9 @@ export class AiMcpServer {
 }
 
 function validId(value: unknown): RequestId | undefined {
-  return typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value)) ? value : undefined;
+  return typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value))
+    ? value
+    : undefined;
 }
 
 /** The MCP view of a tool, with annotations that tell a client what it may do. */

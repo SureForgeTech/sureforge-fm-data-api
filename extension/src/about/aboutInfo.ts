@@ -13,7 +13,8 @@ export interface BuildInfo {
 
 /** The commit and commit date embedded at build time; 'unknown' for a dev build or a build outside git. */
 export function readBuildInfo(): BuildInfo {
-  const commit = typeof __BUILD_COMMIT__ === 'string' && __BUILD_COMMIT__ ? __BUILD_COMMIT__ : UNKNOWN;
+  const commit =
+    typeof __BUILD_COMMIT__ === 'string' && __BUILD_COMMIT__ ? __BUILD_COMMIT__ : UNKNOWN;
   const date = typeof __BUILD_DATE__ === 'string' && __BUILD_DATE__ ? __BUILD_DATE__ : UNKNOWN;
   return { commit, date };
 }
@@ -59,7 +60,9 @@ function token(value: string | undefined, max = 40): string {
  */
 function name(value: string | undefined, max = 40): string {
   const text = (value ?? '').trim();
-  return text.length > 0 && text.length <= max && /^[A-Za-z0-9][A-Za-z0-9 ._-]*$/.test(text) ? text : UNKNOWN;
+  return text.length > 0 && text.length <= max && /^[A-Za-z0-9][A-Za-z0-9 ._-]*$/.test(text)
+    ? text
+    : UNKNOWN;
 }
 
 /**
@@ -104,7 +107,9 @@ export function buildAboutFacts(inputs: AboutInputs): AboutFact[] {
 /** The compact Markdown block pasted into a bug report. Passed through the redaction helper last. */
 export function formatFactsMarkdown(facts: AboutFact[]): string {
   const lines = facts.map((fact) => `- **${fact.label}:** ${fact.value}`);
-  return redactString(scrubPaths(['**FileMaker Data API Tools: version details**', ...lines].join('\n')));
+  return redactString(
+    scrubPaths(['**FileMaker Data API Tools: version details**', ...lines].join('\n'))
+  );
 }
 
 /** One line for the Output channel at activation. */
@@ -123,8 +128,13 @@ export function formatActivationLine(inputs: AboutInputs): string {
  * `operating-system` and the `version-details` textarea. https only; the optional long field is
  * dropped first, then everything but the template, when the URL would be too long.
  */
-export function buildIssueUrl(facts: AboutFact[], markdown: string, maxLength = MAX_ISSUE_URL_LENGTH): string {
-  const pick = (label: string): string => facts.find((fact) => fact.label === label)?.value ?? UNKNOWN;
+export function buildIssueUrl(
+  facts: AboutFact[],
+  markdown: string,
+  maxLength = MAX_ISSUE_URL_LENGTH
+): string {
+  const pick = (label: string): string =>
+    facts.find((fact) => fact.label === label)?.value ?? UNKNOWN;
   const base = `${REPO_URL}/issues/new`;
   // VS Code's opener decodes the query and re-emits it with `+`, `&`, `#` and `=` raw, which
   // GitHub reads as a space or a new field. Those four never go into a value.

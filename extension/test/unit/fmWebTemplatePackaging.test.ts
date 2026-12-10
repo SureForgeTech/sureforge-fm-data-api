@@ -31,7 +31,9 @@ describe('the packaged extension', () => {
   });
   afterEach(async () => {
     await rm(installation, { recursive: true, force: true });
-    await Promise.all(parents.splice(0).map((parent) => rm(parent, { recursive: true, force: true })));
+    await Promise.all(
+      parents.splice(0).map((parent) => rm(parent, { recursive: true, force: true }))
+    );
   });
 
   /** Stage the FM Web template the way the build does, into an installation folder. */
@@ -56,7 +58,10 @@ describe('the packaged extension', () => {
   it('carries the files the VSIX validation requires', async () => {
     await stage();
     for (const file of REQUIRED_TEMPLATE_FILES) {
-      await expect(stat(path.join(installation, 'dist', 'fmweb-template', file)), file).resolves.toBeTruthy();
+      await expect(
+        stat(path.join(installation, 'dist', 'fmweb-template', file)),
+        file
+      ).resolves.toBeTruthy();
     }
   });
 });

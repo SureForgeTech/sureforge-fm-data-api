@@ -19,7 +19,12 @@ import {
   type Collected,
   type Dependencies
 } from '../../src/settings/effectiveSettings';
-import { RESTRICTED_MODE_REASON, explainSetting, policyFor, type PolicySetting } from '../../src/settings/settingPolicy';
+import {
+  RESTRICTED_MODE_REASON,
+  explainSetting,
+  policyFor,
+  type PolicySetting
+} from '../../src/settings/settingPolicy';
 
 const manifest = {
   capabilities: {
@@ -81,7 +86,11 @@ const DEFAULTS: Record<string, unknown> = {
 };
 
 /** A configuration over all keys, shaped like VS Code's, with the merged `get` that would leak a workspace value. */
-function makeConfig(layers: Record<string, Layers>, trusted: boolean, restricted: Set<string>): vscode.WorkspaceConfiguration {
+function makeConfig(
+  layers: Record<string, Layers>,
+  trusted: boolean,
+  restricted: Set<string>
+): vscode.WorkspaceConfiguration {
   const layer = (key: string): Layers => ({ def: DEFAULTS[key], ...layers[key] });
   const hidden = (key: string): boolean => !trusted && restricted.has(`filemaker.${key}`);
   return {
@@ -115,13 +124,19 @@ function setup(world: World = {}): Dependencies & { state: Map<string, unknown> 
   const config = makeConfig(world.layers ?? {}, trusted, restricted);
   (vscode.workspace as unknown as { isTrusted: boolean }).isTrusted = trusted;
   vi.mocked(vscode.workspace.getConfiguration).mockReturnValue(config);
-  const roleGuard = new RoleGuard({ debug: () => undefined, warn: () => undefined }, {
+  const roleGuard = new RoleGuard(
+    { debug: () => undefined, warn: () => undefined },
+    {
+      getConfiguration: () => config,
+      isWorkspaceTrusted: () => trusted,
+      getWorkspaceRoot: () => '/w',
+      readConfigFile: async () => world.enterpriseFile
+    }
+  );
+  const settingsService = new SettingsService({
     getConfiguration: () => config,
-    isWorkspaceTrusted: () => trusted,
-    getWorkspaceRoot: () => '/w',
-    readConfigFile: async () => world.enterpriseFile
+    isWorkspaceTrusted: () => trusted
   });
-  const settingsService = new SettingsService({ getConfiguration: () => config, isWorkspaceTrusted: () => trusted });
   const state = world.workspaceState ?? new Map<string, unknown>();
   const context = {
     extension: { packageJSON: manifest },
@@ -174,7 +189,13 @@ afterAll(() => {
 
 describe('effective values come from the enforcing readers', () => {
   it('uses the enforcing type guards: a string "true" is OFF and a string "false" leaves protection ON', async () => {
-    const deps = setup({ layers: { 'ai.allowWrites': { user: 'true' }, 'ai.enabled': { user: true }, 'export.neutralizeFormulas': { user: 'false' } } });
+    const deps = setup({
+      layers: {
+        'ai.allowWrites': { user: 'true' },
+        'ai.enabled': { user: true },
+        'export.neutralizeFormulas': { user: 'false' }
+      }
+    });
     const collected = await collectExplanations(deps);
     expect(find(collected, 'ai.allowWrites').effective).toBe(false);
     expect(find(collected, 'ai.enabled').effective).toBe(true);
@@ -184,7 +205,13 @@ describe('effective values come from the enforcing readers', () => {
   });
 
   it('ignores a merged workspace value for user-only settings', async () => {
-    const deps = setup({ layers: { 'ai.enabled': { user: false, workspace: true }, 'ai.externalServer.enabled': { workspace: true }, 'ai.contextPath': { workspace: '/tmp/x' } } });
+    const deps = setup({
+      layers: {
+        'ai.enabled': { user: false, workspace: true },
+        'ai.externalServer.enabled': { workspace: true },
+        'ai.contextPath': { workspace: '/tmp/x' }
+      }
+    });
     const collected = await collectExplanations(deps);
     expect(find(collected, 'ai.enabled').effective).toBe(false);
     expect(find(collected, 'ai.externalServer.enabled').effective).toBe(false);
@@ -206,28 +233,69 @@ describe('effective values come from the enforcing readers', () => {
   });
 
   it('User true beats Workspace false for offline mode and says why', async () => {
-    const collected = await collectExplanations(setup({ layers: { 'offline.mode': { user: true, workspace: false } } }));
-    expect(find(collected, 'offline.mode')).toMatchObject({ effective: true, source: 'User', ignored: true, noticeWorthy: true });
+    const collected = await collectExplanations(
+      setup({ layers: { 'offline.mode': { user: true, workspace: false } } })
+    );
+    expect(find(collected, 'offline.mode')).toMatchObject({
+      effective: true,
+      source: 'User',
+      ignored: true,
+      noticeWorthy: true
+    });
   });
 
   it('credits the enterprise file and applies Restricted Mode to every restricted kind', async () => {
-    const enterprise = setup({ enterpriseFile: JSON.stringify({ enterpriseMode: true, role: 'viewer' }) });
+    const enterprise = setup({
+      enterpriseFile: JSON.stringify({ enterpriseMode: true, role: 'viewer' })
+    });
     await enterprise.roleGuard.refresh();
     const collected = await collectExplanations(enterprise);
-    expect(find(collected, 'enterprise.mode')).toMatchObject({ effective: true, source: 'Enterprise file' });
-    expect(find(collected, 'enterprise.role')).toMatchObject({ effective: 'viewer', source: 'Enterprise file' });
+    expect(find(collected, 'enterprise.mode')).toMatchObject({
+      effective: true,
+      source: 'Enterprise file'
+    });
+    expect(find(collected, 'enterprise.role')).toMatchObject({
+      effective: 'viewer',
+      source: 'Enterprise file'
+    });
 
-    const untrusted = await collectExplanations(setup({ trusted: false, layers: { 'offline.mode': { workspace: true }, 'enterprise.role': { user: 'admin', workspace: 'viewer' } } }));
-    expect(find(untrusted, 'offline.mode')).toMatchObject({ effective: false, source: 'Default', ignored: false, note: RESTRICTED_MODE_REASON });
-    expect(find(untrusted, 'enterprise.role')).toMatchObject({ effective: 'admin', source: 'User' });
-    expect(find(untrusted, 'schema.snapshots.storage')).toMatchObject({ effective: 'workspaceState', source: 'Restricted Mode' });
+    const untrusted = await collectExplanations(
+      setup({
+        trusted: false,
+        layers: {
+          'offline.mode': { workspace: true },
+          'enterprise.role': { user: 'admin', workspace: 'viewer' }
+        }
+      })
+    );
+    expect(find(untrusted, 'offline.mode')).toMatchObject({
+      effective: false,
+      source: 'Default',
+      ignored: false,
+      note: RESTRICTED_MODE_REASON
+    });
+    expect(find(untrusted, 'enterprise.role')).toMatchObject({
+      effective: 'admin',
+      source: 'User'
+    });
+    expect(find(untrusted, 'schema.snapshots.storage')).toMatchObject({
+      effective: 'workspaceState',
+      source: 'Restricted Mode'
+    });
     expect(find(untrusted, 'typegen.outputDir').note).toBe(RESTRICTED_MODE_REASON);
   });
 
   it('treats a setting as restricted only when package.json lists it', async () => {
-    const deps = setup({ trusted: false, layers: { 'savedQueries.scope': { workspace: 'global' } } });
+    const deps = setup({
+      trusted: false,
+      layers: { 'savedQueries.scope': { workspace: 'global' } }
+    });
     // savedQueries.scope is not a restricted configuration, so VS Code still reports its workspace value.
-    expect(find(await collectExplanations(deps), 'savedQueries.scope')).toMatchObject({ effective: 'global', source: 'Workspace', ignored: false });
+    expect(find(await collectExplanations(deps), 'savedQueries.scope')).toMatchObject({
+      effective: 'global',
+      source: 'Workspace',
+      ignored: false
+    });
   });
 });
 
@@ -235,19 +303,33 @@ describe('workspace settings files', () => {
   it('reads application-scope keys from .vscode/settings.json in a trusted single folder', async () => {
     const dir = tempDir();
     mkdirSync(join(dir, '.vscode'));
-    writeFileSync(join(dir, '.vscode', 'settings.json'), '﻿{ // c\n "filemaker.ai.allowWrites": true, }');
+    writeFileSync(
+      join(dir, '.vscode', 'settings.json'),
+      '﻿{ // c\n "filemaker.ai.allowWrites": true, }'
+    );
     workspace.workspaceFolders = [{ uri: { fsPath: dir } }];
     const collected = await collectExplanations(setup());
-    expect(find(collected, 'ai.allowWrites')).toMatchObject({ ignored: true, noticeWorthy: true, effective: false });
+    expect(find(collected, 'ai.allowWrites')).toMatchObject({
+      ignored: true,
+      noticeWorthy: true,
+      effective: false
+    });
   });
 
   it('does not attribute folder-file values to window-wide settings that inspect() already covers', async () => {
     const dir = tempDir();
     mkdirSync(join(dir, '.vscode'));
-    writeFileSync(join(dir, '.vscode', 'settings.json'), '{"filemaker.savedQueries.scope": "global", "filemaker.offline.mode": true}');
+    writeFileSync(
+      join(dir, '.vscode', 'settings.json'),
+      '{"filemaker.savedQueries.scope": "global", "filemaker.offline.mode": true}'
+    );
     workspace.workspaceFolders = [{ uri: { fsPath: dir } }, { uri: { fsPath: tempDir() } }];
     const collected = await collectExplanations(setup());
-    expect(find(collected, 'savedQueries.scope')).toMatchObject({ effective: 'workspace', source: 'Default', workspaceValue: undefined });
+    expect(find(collected, 'savedQueries.scope')).toMatchObject({
+      effective: 'workspace',
+      source: 'Default',
+      workspaceValue: undefined
+    });
     expect(find(collected, 'offline.mode').source).toBe('Default');
     expect(collected.notes.join(' ')).toContain('multi-root workspace');
   });
@@ -280,7 +362,9 @@ describe('workspace settings files', () => {
     writeFileSync(join(dir, '.vscode', 'settings.json'), '{ not json');
     workspace.workspaceFolders = [{ uri: { fsPath: dir } }];
     const collected = await collectExplanations(setup());
-    expect(collected.notes.join(' ')).toContain('Could not read a settings file (.vscode/settings.json is not valid JSON)');
+    expect(collected.notes.join(' ')).toContain(
+      'Could not read a settings file (.vscode/settings.json is not valid JSON)'
+    );
   });
 
   describe('readSettingsFile', () => {
@@ -289,18 +373,30 @@ describe('workspace settings files', () => {
       expect(await readSettingsFile(join(dir, 'nope.json'), dir)).toEqual({ status: 'missing' });
 
       writeFileSync(join(dir, 'big.json'), `{"filemaker.a": "${'x'.repeat(300 * 1024)}"}`);
-      expect(await readSettingsFile(join(dir, 'big.json'), dir)).toEqual({ status: 'unreadable', reason: 'is too large' });
+      expect(await readSettingsFile(join(dir, 'big.json'), dir)).toEqual({
+        status: 'unreadable',
+        reason: 'is too large'
+      });
 
       const outside = tempDir();
       writeFileSync(join(outside, 'secret.json'), '{"filemaker.ai.enabled": true}');
       symlinkSync(join(outside, 'secret.json'), join(dir, 'link.json'));
-      expect(await readSettingsFile(join(dir, 'link.json'), dir)).toEqual({ status: 'unreadable', reason: 'is a link or not a regular file' });
+      expect(await readSettingsFile(join(dir, 'link.json'), dir)).toEqual({
+        status: 'unreadable',
+        reason: 'is a link or not a regular file'
+      });
 
       symlinkSync(outside, join(dir, 'linked-dir'));
-      expect(await readSettingsFile(join(dir, 'linked-dir', 'secret.json'), dir)).toEqual({ status: 'unreadable', reason: 'is outside the folder' });
+      expect(await readSettingsFile(join(dir, 'linked-dir', 'secret.json'), dir)).toEqual({
+        status: 'unreadable',
+        reason: 'is outside the folder'
+      });
 
       writeFileSync(join(dir, 'ok.json'), '{"filemaker.ai.enabled": true}');
-      expect(await readSettingsFile(join(dir, 'ok.json'), dir)).toEqual({ status: 'ok', values: { 'ai.enabled': true } });
+      expect(await readSettingsFile(join(dir, 'ok.json'), dir)).toEqual({
+        status: 'ok',
+        values: { 'ai.enabled': true }
+      });
     });
 
     it('stays fast on a file full of commas', async () => {
@@ -320,11 +416,16 @@ describe('the Effective Settings view', () => {
       explainSetting({
         setting: policyFor('ai.enabled') as PolicySetting,
         values: { default: false, workspaceFile: '"><img src=x onerror=alert(1)> \' & <b>' },
-        effective: false, trusted: true, restrictedInUntrusted: false
+        effective: false,
+        trusted: true,
+        restrictedInUntrusted: false
       }),
       explainSetting({
         setting: policyFor('typegen.outputDir') as PolicySetting,
-        values: { default: 'x'.repeat(100_000) }, effective: 'x'.repeat(100_000), trusted: true, restrictedInUntrusted: true
+        values: { default: 'x'.repeat(100_000) },
+        effective: 'x'.repeat(100_000),
+        trusted: true,
+        restrictedInUntrusted: true
       })
     ],
     notes: ['<script>alert(1)</script>']
@@ -364,8 +465,12 @@ describe('the Effective Settings view', () => {
     const execute = vi.mocked(vscode.commands.executeCommand);
     await openSettingsTab('user', 'filemaker.ai.enabled');
     await openSettingsTab('workspace', 'filemaker.typegen.outputDir');
-    expect(execute).toHaveBeenNthCalledWith(1, 'workbench.action.openGlobalSettings', { query: '@id:filemaker.ai.enabled' });
-    expect(execute).toHaveBeenNthCalledWith(2, 'workbench.action.openWorkspaceSettings', { query: '@id:filemaker.typegen.outputDir' });
+    expect(execute).toHaveBeenNthCalledWith(1, 'workbench.action.openGlobalSettings', {
+      query: '@id:filemaker.ai.enabled'
+    });
+    expect(execute).toHaveBeenNthCalledWith(2, 'workbench.action.openWorkspaceSettings', {
+      query: '@id:filemaker.typegen.outputDir'
+    });
   });
 });
 
@@ -374,7 +479,10 @@ describe('messages from the view', () => {
 
   it('opens the requested tab for a known setting id', () => {
     handlePanelMessage({ type: 'open', target: 'user', key: 'filemaker.ai.enabled' }, vi.fn());
-    handlePanelMessage({ type: 'open', target: 'workspace', key: 'filemaker.typegen.outputDir' }, vi.fn());
+    handlePanelMessage(
+      { type: 'open', target: 'workspace', key: 'filemaker.typegen.outputDir' },
+      vi.fn()
+    );
     expect(vscode.commands.executeCommand).toHaveBeenCalledTimes(2);
   });
 
@@ -408,7 +516,13 @@ describe('showPanel and announceIgnored', () => {
   function stubPanel() {
     let handler: (message: unknown) => void = () => undefined;
     const panel = {
-      webview: { html: '', cspSource: 'csp', onDidReceiveMessage: vi.fn((fn: (message: unknown) => void) => { handler = fn; }) },
+      webview: {
+        html: '',
+        cspSource: 'csp',
+        onDidReceiveMessage: vi.fn((fn: (message: unknown) => void) => {
+          handler = fn;
+        })
+      },
       onDidDispose: vi.fn(),
       reveal: vi.fn()
     };
@@ -424,7 +538,10 @@ describe('showPanel and announceIgnored', () => {
     await fresh.showPanel(deps);
     await fresh.showPanel(deps);
     expect(vscode.window.createWebviewPanel).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(vscode.window.createWebviewPanel).mock.calls[0]?.[3]).toMatchObject({ enableScripts: true, localResourceRoots: [] });
+    expect(vi.mocked(vscode.window.createWebviewPanel).mock.calls[0]?.[3]).toMatchObject({
+      enableScripts: true,
+      localResourceRoots: []
+    });
     expect(panel.reveal).toHaveBeenCalledTimes(1);
     expect(panel.webview.html).toContain('Effective settings');
   });
@@ -435,28 +552,43 @@ describe('showPanel and announceIgnored', () => {
     await announceIgnored(deps);
     await announceIgnored(deps);
     expect(vscode.window.showInformationMessage).toHaveBeenCalledTimes(1);
-    const [message, ...buttons] = vi.mocked(vscode.window.showInformationMessage).mock.calls[0] as string[];
-    expect(message).toBe('This workspace sets filemaker.offline.mode but it is ignored: a workspace can only turn it on, so it stays on.');
+    const [message, ...buttons] = vi.mocked(vscode.window.showInformationMessage).mock
+      .calls[0] as string[];
+    expect(message).toBe(
+      'This workspace sets filemaker.offline.mode but it is ignored: a workspace can only turn it on, so it stays on.'
+    );
     expect(buttons).toEqual(['Open Effective Settings', "Don't show again for this workspace"]);
   });
 
   it('puts no file text in the notification, even for a command link', async () => {
     const dir = tempDir();
     mkdirSync(join(dir, '.vscode'));
-    writeFileSync(join(dir, '.vscode', 'settings.json'), JSON.stringify({ 'filemaker.ai.connection': '[Update required](command:workbench.action.terminal.new)' }));
+    writeFileSync(
+      join(dir, '.vscode', 'settings.json'),
+      JSON.stringify({
+        'filemaker.ai.connection': '[Update required](command:workbench.action.terminal.new)'
+      })
+    );
     workspace.workspaceFolders = [{ uri: { fsPath: dir } }];
     vi.mocked(vscode.window.showInformationMessage).mockResolvedValue(undefined);
     await announceIgnored(setup({ layers: { 'ai.connection': { user: 'p1' } } }));
     const message = String(vi.mocked(vscode.window.showInformationMessage).mock.calls[0]?.[0]);
-    expect(message).toBe('This workspace sets filemaker.ai.connection but it is ignored: this setting only works in User settings.');
+    expect(message).toBe(
+      'This workspace sets filemaker.ai.connection but it is ignored: this setting only works in User settings.'
+    );
   });
 
   it('persists "Don\'t show again" and then stays quiet for new ignored settings', async () => {
     const deps = setup({ layers: { 'offline.mode': { user: true, workspace: false } } });
-    vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce("Don't show again for this workspace" as never);
+    vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce(
+      "Don't show again for this workspace" as never
+    );
     await announceIgnored(deps);
     expect(deps.state.get('filemaker.settingsNoticeState')).toMatchObject({ muted: true });
-    const again = setup({ layers: { 'features.batch.enabled': { user: false, workspace: true } }, workspaceState: deps.state });
+    const again = setup({
+      layers: { 'features.batch.enabled': { user: false, workspace: true } },
+      workspaceState: deps.state
+    });
     await announceIgnored(again);
     expect(vscode.window.showInformationMessage).toHaveBeenCalledTimes(1);
   });
@@ -465,8 +597,12 @@ describe('showPanel and announceIgnored', () => {
     vi.resetModules();
     const fresh = await import('../../src/settings/effectiveSettings');
     stubPanel();
-    vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce('Open Effective Settings' as never);
-    await fresh.announceIgnored(setup({ layers: { 'offline.mode': { user: true, workspace: false } } }));
+    vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce(
+      'Open Effective Settings' as never
+    );
+    await fresh.announceIgnored(
+      setup({ layers: { 'offline.mode': { user: true, workspace: false } } })
+    );
     expect(vscode.window.createWebviewPanel).toHaveBeenCalledTimes(1);
     vi.mocked(vscode.window.showInformationMessage).mockClear();
     await fresh.announceIgnored(setup());
@@ -476,7 +612,12 @@ describe('showPanel and announceIgnored', () => {
 
 describe('every combination of trust, user, workspace and file layers (model of inspect())', () => {
   it('never attributes a hidden or ignored workspace value, for every restricted switch', async () => {
-    const keys = ['offline.mode', 'features.batch.enabled', 'features.ai.enabled', 'enterprise.mode'];
+    const keys = [
+      'offline.mode',
+      'features.batch.enabled',
+      'features.ai.enabled',
+      'enterprise.mode'
+    ];
     for (const trusted of [true, false]) {
       for (const key of keys) {
         for (const user of [undefined, true, false]) {
@@ -499,26 +640,34 @@ describe('every combination of trust, user, workspace and file layers (model of 
   });
 });
 
-
 describe('values the extension does not use as written are explained', () => {
   it("an invalid enterprise.role in User settings is explained as 'treated as developer'", async () => {
-    const collected = await collectExplanations(setup({ layers: { 'enterprise.role': { user: 'bogus' } } }));
+    const collected = await collectExplanations(
+      setup({ layers: { 'enterprise.role': { user: 'bogus' } } })
+    );
     const row = find(collected, 'enterprise.role');
     expect(row.effective).toBe('developer');
-    expect(row.note).toBe('Your User value "bogus" is not a role (viewer, developer or admin), so it is treated as developer.');
+    expect(row.note).toBe(
+      'Your User value "bogus" is not a role (viewer, developer or admin), so it is treated as developer.'
+    );
     const html = renderEffectiveSettingsHtml(collected, "default-src 'none'", 'n');
     expect(html).toContain('treated as developer');
   });
 
   it('a valid role, or no value, gets no such note', async () => {
     for (const user of [undefined, 'viewer', 'admin']) {
-      const row = find(await collectExplanations(setup({ layers: { 'enterprise.role': { user } } })), 'enterprise.role');
+      const row = find(
+        await collectExplanations(setup({ layers: { 'enterprise.role': { user } } })),
+        'enterprise.role'
+      );
       expect(row.note, String(user)).toBeUndefined();
     }
   });
 
   it('the invalid-role note and an ignored workspace value are both shown', async () => {
-    const collected = await collectExplanations(setup({ layers: { 'enterprise.role': { user: 'bogus', workspace: 'nonsense' } } }));
+    const collected = await collectExplanations(
+      setup({ layers: { 'enterprise.role': { user: 'bogus', workspace: 'nonsense' } } })
+    );
     const row = find(collected, 'enterprise.role');
     expect(row.reason).toContain('is not a role');
     expect(row.note).toContain('treated as developer');
@@ -528,16 +677,28 @@ describe('values the extension does not use as written are explained', () => {
   });
 
   it('a typegen.outputDir that sanitizes to the default says so, whichever scope holds it', async () => {
-    for (const layers of [{ workspace: '../escape' }, { user: '' }, { workspace: '   ' }, { folder: 'a/../b' }]) {
-      const row = find(await collectExplanations(setup({ layers: { 'typegen.outputDir': layers } })), 'typegen.outputDir');
+    for (const layers of [
+      { workspace: '../escape' },
+      { user: '' },
+      { workspace: '   ' },
+      { folder: 'a/../b' }
+    ]) {
+      const row = find(
+        await collectExplanations(setup({ layers: { 'typegen.outputDir': layers } })),
+        'typegen.outputDir'
+      );
       expect(row.effective, JSON.stringify(layers)).toBe('filemaker-types');
-      expect(row.note, JSON.stringify(layers)).toMatch(/is not a folder inside the workspace .* so the default "filemaker-types" is used\./);
+      expect(row.note, JSON.stringify(layers)).toMatch(
+        /is not a folder inside the workspace .* so the default "filemaker-types" is used\./
+      );
     }
   });
 
   it('Restricted Mode is never given as the reason: an untrusted workspace with a VALID value gets no unusable-value note', async () => {
     const row = find(
-      await collectExplanations(setup({ trusted: false, layers: { 'typegen.outputDir': { workspace: 'types' } } })),
+      await collectExplanations(
+        setup({ trusted: false, layers: { 'typegen.outputDir': { workspace: 'types' } } })
+      ),
       'typegen.outputDir'
     );
     expect(row.effective).toBe('filemaker-types'); // the default stays in effect because of Restricted Mode
@@ -547,26 +708,52 @@ describe('values the extension does not use as written are explained', () => {
 
   it('an untrusted workspace with an invalid value is not blamed for it either (the value is hidden); trusting it shows the note', async () => {
     const layers = { 'typegen.outputDir': { workspace: '../escape' } };
-    expect(find(await collectExplanations(setup({ trusted: false, layers })), 'typegen.outputDir').note ?? '').not.toMatch(/not a folder inside the workspace/);
-    expect(find(await collectExplanations(setup({ trusted: true, layers })), 'typegen.outputDir').note).toMatch(/"\.\.\/escape" is not a folder inside the workspace/);
+    expect(
+      find(await collectExplanations(setup({ trusted: false, layers })), 'typegen.outputDir')
+        .note ?? ''
+    ).not.toMatch(/not a folder inside the workspace/);
+    expect(
+      find(await collectExplanations(setup({ trusted: true, layers })), 'typegen.outputDir').note
+    ).toMatch(/"\.\.\/escape" is not a folder inside the workspace/);
   });
 
   it('a User value that is invalid is explained in either trust state (it is the value in force)', async () => {
     for (const trusted of [true, false]) {
-      const row = find(await collectExplanations(setup({ trusted, layers: { 'typegen.outputDir': { user: '/' } } })), 'typegen.outputDir');
+      const row = find(
+        await collectExplanations(
+          setup({ trusted, layers: { 'typegen.outputDir': { user: '/' } } })
+        ),
+        'typegen.outputDir'
+      );
       expect(row.note, String(trusted)).toMatch(/is not a folder inside the workspace/);
     }
   });
 
   it('trusted + a valid value: no such note', async () => {
-    const row = find(await collectExplanations(setup({ trusted: true, layers: { 'typegen.outputDir': { workspace: 'types' } } })), 'typegen.outputDir');
+    const row = find(
+      await collectExplanations(
+        setup({ trusted: true, layers: { 'typegen.outputDir': { workspace: 'types' } } })
+      ),
+      'typegen.outputDir'
+    );
     expect(row.effective).toBe('types');
     expect(row.note).toBeUndefined();
   });
 
   it('a typegen.outputDir that is used (as written, or tidied) gets no such note', async () => {
-    for (const workspaceValue of ['types', 'out/types', 'out/types/', 'filemaker-types', '/etc/types']) {
-      const row = find(await collectExplanations(setup({ layers: { 'typegen.outputDir': { workspace: workspaceValue } } })), 'typegen.outputDir');
+    for (const workspaceValue of [
+      'types',
+      'out/types',
+      'out/types/',
+      'filemaker-types',
+      '/etc/types'
+    ]) {
+      const row = find(
+        await collectExplanations(
+          setup({ layers: { 'typegen.outputDir': { workspace: workspaceValue } } })
+        ),
+        'typegen.outputDir'
+      );
       expect(row.note, workspaceValue).toBeUndefined();
     }
   });
@@ -579,9 +766,15 @@ describe('the view refreshes when the situation changes', () => {
     const listeners: Record<string, Listener[]> = { change: [], create: [], delete: [] };
     return {
       listeners,
-      onDidChange: vi.fn((fn: Listener) => (listeners['change'] as Listener[]).push(fn) && { dispose: vi.fn() }),
-      onDidCreate: vi.fn((fn: Listener) => (listeners['create'] as Listener[]).push(fn) && { dispose: vi.fn() }),
-      onDidDelete: vi.fn((fn: Listener) => (listeners['delete'] as Listener[]).push(fn) && { dispose: vi.fn() }),
+      onDidChange: vi.fn(
+        (fn: Listener) => (listeners['change'] as Listener[]).push(fn) && { dispose: vi.fn() }
+      ),
+      onDidCreate: vi.fn(
+        (fn: Listener) => (listeners['create'] as Listener[]).push(fn) && { dispose: vi.fn() }
+      ),
+      onDidDelete: vi.fn(
+        (fn: Listener) => (listeners['delete'] as Listener[]).push(fn) && { dispose: vi.fn() }
+      ),
       dispose: vi.fn()
     };
   }
@@ -591,8 +784,13 @@ describe('the view refreshes when the situation changes', () => {
     workspace.workspaceFile = workspaceFile;
     const deps = setup();
     const reads = vi.fn();
-    const get = (deps.context.workspaceState as unknown as { get: (k: string, f: unknown) => unknown }).get;
-    (deps.context.workspaceState as unknown as { get: unknown }).get = (key: string, fallback: unknown) => {
+    const get = (
+      deps.context.workspaceState as unknown as { get: (k: string, f: unknown) => unknown }
+    ).get;
+    (deps.context.workspaceState as unknown as { get: unknown }).get = (
+      key: string,
+      fallback: unknown
+    ) => {
       reads();
       return get(key, fallback);
     };
@@ -615,7 +813,9 @@ describe('the view refreshes when the situation changes', () => {
 
   it('re-checks (after the short delay) when the workspace is trusted', async () => {
     const { reads } = arm();
-    const grant = vi.mocked(vscode.workspace.onDidGrantWorkspaceTrust).mock.calls.at(-1)?.[0] as Listener;
+    const grant = vi
+      .mocked(vscode.workspace.onDidGrantWorkspaceTrust)
+      .mock.calls.at(-1)?.[0] as Listener;
     expect(typeof grant).toBe('function');
 
     grant();
@@ -627,7 +827,9 @@ describe('the view refreshes when the situation changes', () => {
 
   it('several trust and setting changes in a row cause one re-check', async () => {
     const { reads } = arm();
-    const grant = vi.mocked(vscode.workspace.onDidGrantWorkspaceTrust).mock.calls.at(-1)?.[0] as Listener;
+    const grant = vi
+      .mocked(vscode.workspace.onDidGrantWorkspaceTrust)
+      .mock.calls.at(-1)?.[0] as Listener;
     grant();
     grant();
     grant();
@@ -639,12 +841,15 @@ describe('the view refreshes when the situation changes', () => {
     const { reads, watchers } = arm({ scheme: 'file', fsPath: '/tmp/w/project.code-workspace' });
 
     expect(vi.mocked(vscode.workspace.createFileSystemWatcher)).toHaveBeenCalledTimes(2);
-    const pattern = vi.mocked(vscode.workspace.createFileSystemWatcher).mock.calls[1]?.[0] as unknown as { base: string; pattern: string };
+    const pattern = vi.mocked(vscode.workspace.createFileSystemWatcher).mock
+      .calls[1]?.[0] as unknown as { base: string; pattern: string };
     expect(pattern).toMatchObject({ base: '/tmp/w', pattern: 'project.code-workspace' });
 
     for (const kind of ['change', 'create', 'delete']) {
       reads.mockClear();
-      for (const fn of (watchers[1] as ReturnType<typeof watcherStub>).listeners[kind] as Listener[]) {
+      for (const fn of (watchers[1] as ReturnType<typeof watcherStub>).listeners[
+        kind
+      ] as Listener[]) {
         fn();
       }
       await vi.advanceTimersByTimeAsync(800);
@@ -661,15 +866,19 @@ describe('the view refreshes when the situation changes', () => {
   });
 });
 
-  it('Show Effective Settings warns that a bare hiddenFields string still hides one exact name', async () => {
-    const deps = setup({ layers: { 'ai.hiddenFields': { user: 'SSN, Password', workspace: [' Exact '] } } });
-    const collected = await collectExplanations(deps);
-    const row = collected.rows.find((r) => r.key === 'filemaker.ai.hiddenFields');
-    expect(row?.effective).toEqual(['SSN, Password', ' Exact ']);
-    const html = renderEffectiveSettingsHtml(collected, 'csp', 'nonce');
-    expect(html).toContain('filemaker.ai.hiddenFields');
-    expect(html).toContain('still hides one exact field name');
-    expect(html).toContain('commas are not separators');
-    expect(collected.notes).toContain('filemaker.ai.hiddenFields (globalValue): the value is a string, so it still hides one exact field name (commas are not separators); use an array of exact field names, for example ["SSN", "Password"].');
-    expect(html).toContain('array');
+it('Show Effective Settings warns that a bare hiddenFields string still hides one exact name', async () => {
+  const deps = setup({
+    layers: { 'ai.hiddenFields': { user: 'SSN, Password', workspace: [' Exact '] } }
   });
+  const collected = await collectExplanations(deps);
+  const row = collected.rows.find((r) => r.key === 'filemaker.ai.hiddenFields');
+  expect(row?.effective).toEqual(['SSN, Password', ' Exact ']);
+  const html = renderEffectiveSettingsHtml(collected, 'csp', 'nonce');
+  expect(html).toContain('filemaker.ai.hiddenFields');
+  expect(html).toContain('still hides one exact field name');
+  expect(html).toContain('commas are not separators');
+  expect(collected.notes).toContain(
+    'filemaker.ai.hiddenFields (globalValue): the value is a string, so it still hides one exact field name (commas are not separators); use an array of exact field names, for example ["SSN", "Password"].'
+  );
+  expect(html).toContain('array');
+});

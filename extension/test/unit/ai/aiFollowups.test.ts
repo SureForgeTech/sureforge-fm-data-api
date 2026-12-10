@@ -6,7 +6,12 @@ import { describe, expect, it } from 'vitest';
 
 import { AuditLog, type AuditIo } from '../../../src/ai/aiAudit';
 import { PLACEHOLDER_MARKERS } from '../../../src/ai/aiText';
-import { buildCreateConfirmation, buildDeleteConfirmation, buildEditConfirmation, scrub } from '../../../src/ai/aiToolService';
+import {
+  buildCreateConfirmation,
+  buildDeleteConfirmation,
+  buildEditConfirmation,
+  scrub
+} from '../../../src/ai/aiToolService';
 import { failure, makeHarness, makeProfile, SECRET_HOST, type Harness } from './harness';
 
 const ready = (): Harness => {
@@ -20,30 +25,53 @@ const edit = (h: Harness, fields: Record<string, string>) =>
 
 describe('dialog size budget', () => {
   const heavy = (count: number) =>
-    Array.from({ length: count }, (_, i) => ({ name: `${'N'.repeat(100)}${i}`, oldValue: 'o'.repeat(100), newValue: '*'.repeat(200) }));
+    Array.from({ length: count }, (_, i) => ({
+      name: `${'N'.repeat(100)}${i}`,
+      oldValue: 'o'.repeat(100),
+      newValue: '*'.repeat(200)
+    }));
 
   it('refuses an edit or create whose escaped dialog would pass 4,000 characters, and builds anything under it', () => {
-    expect(() => buildEditConfirmation({ profile: makeProfile(), layout: 'L', recordId: '1', changes: heavy(4) })).toThrow(/longer than 4000/);
-    expect(() =>
-      buildCreateConfirmation({ profile: makeProfile(), layout: 'L', values: heavy(4).map((c) => [c.name, c.newValue] as [string, string]) })
-    ).toThrow(/longer than 4000/);
-    const small = buildEditConfirmation({
-      profile: makeProfile(),
-      layout: 'L',
-      recordId: '1',
-      changes: Array.from({ length: 10 }, (_, i) => ({ name: `Field ${i}`, oldValue: 'a', newValue: 'b'.repeat(200) }))
-    });
-    expect(small.detail.length).toBeLessThanOrEqual(4000);
-    expect(small.detail.split('b'.repeat(200))).toHaveLength(11);
-  });
-
-  it('keeps the model\'s description visible: the whole detail is checked, not only the diff', () => {
     expect(() =>
       buildEditConfirmation({
         profile: makeProfile(),
         layout: 'L',
         recordId: '1',
-        changes: Array.from({ length: 10 }, (_, i) => ({ name: `F${i}`, oldValue: 'a', newValue: '*'.repeat(90) })),
+        changes: heavy(4)
+      })
+    ).toThrow(/longer than 4000/);
+    expect(() =>
+      buildCreateConfirmation({
+        profile: makeProfile(),
+        layout: 'L',
+        values: heavy(4).map((c) => [c.name, c.newValue] as [string, string])
+      })
+    ).toThrow(/longer than 4000/);
+    const small = buildEditConfirmation({
+      profile: makeProfile(),
+      layout: 'L',
+      recordId: '1',
+      changes: Array.from({ length: 10 }, (_, i) => ({
+        name: `Field ${i}`,
+        oldValue: 'a',
+        newValue: 'b'.repeat(200)
+      }))
+    });
+    expect(small.detail.length).toBeLessThanOrEqual(4000);
+    expect(small.detail.split('b'.repeat(200))).toHaveLength(11);
+  });
+
+  it("keeps the model's description visible: the whole detail is checked, not only the diff", () => {
+    expect(() =>
+      buildEditConfirmation({
+        profile: makeProfile(),
+        layout: 'L',
+        recordId: '1',
+        changes: Array.from({ length: 10 }, (_, i) => ({
+          name: `F${i}`,
+          oldValue: 'a',
+          newValue: '*'.repeat(90)
+        })),
         description: '*'.repeat(200)
       })
     ).toThrow(/longer than 4000/);
@@ -51,8 +79,11 @@ describe('dialog size budget', () => {
 
   it('refuses such a write in the service before any dialog or write attempt', async () => {
     const h = ready();
-    for (let i = 0; i < 10; i += 1) h.layoutFields.push({ name: `Wide${'W'.repeat(120)}${i}`, result: 'text' });
-    const fields = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`Wide${'W'.repeat(120)}${i}`, '<'.repeat(200)]));
+    for (let i = 0; i < 10; i += 1)
+      h.layoutFields.push({ name: `Wide${'W'.repeat(120)}${i}`, result: 'text' });
+    const fields = Object.fromEntries(
+      Array.from({ length: 10 }, (_, i) => [`Wide${'W'.repeat(120)}${i}`, '<'.repeat(200)])
+    );
     expect(await failure(edit(h, fields))).toMatch(/longer than 4000/);
     expect(h.client.editRecord).not.toHaveBeenCalled();
     expect(h.confirms.filter((spec) => spec.title.includes('change'))).toHaveLength(0);
@@ -60,8 +91,16 @@ describe('dialog size budget', () => {
   });
 
   it('shrinks a delete snapshot to fit instead of blocking the delete, and keeps the description', () => {
-    const snapshot = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`${'F'.repeat(120)}${i}`, '*'.repeat(60)]));
-    const spec = buildDeleteConfirmation({ profile: makeProfile(), layout: 'L', recordId: '1', snapshot, description: 'because' });
+    const snapshot = Object.fromEntries(
+      Array.from({ length: 10 }, (_, i) => [`${'F'.repeat(120)}${i}`, '*'.repeat(60)])
+    );
+    const spec = buildDeleteConfirmation({
+      profile: makeProfile(),
+      layout: 'L',
+      recordId: '1',
+      snapshot,
+      description: 'because'
+    });
     expect(spec.detail.length).toBeLessThanOrEqual(4000);
     expect(spec.detail).toMatch(/first \d+ of 10 fields/);
     expect(spec.detail.split('\n').at(-1)).toContain('because');
@@ -72,23 +111,43 @@ describe('placeholder markers in written values', () => {
   it.each([...PLACEHOLDER_MARKERS])('refuses a value containing %s', async (marker) => {
     const h = ready();
     expect(await failure(edit(h, { Name: `a ${marker} b` }))).toMatch(/may not contain/);
-    await expect(h.service.invoke('fm_create_record', { layout: 'Contacts', fields: { Name: marker } })).rejects.toThrow(/may not contain/);
+    await expect(
+      h.service.invoke('fm_create_record', { layout: 'Contacts', fields: { Name: marker } })
+    ).rejects.toThrow(/may not contain/);
     expect(h.client.editRecord).not.toHaveBeenCalled();
     expect(h.client.createRecord).not.toHaveBeenCalled();
   });
 
   it('knows all five markers', () => {
-    expect([...PLACEHOLDER_MARKERS].sort()).toEqual(['***', '[container field omitted]', '[container or server URL omitted]', '[hidden]', '[server]'].sort());
+    expect([...PLACEHOLDER_MARKERS].sort()).toEqual(
+      [
+        '***',
+        '[container field omitted]',
+        '[container or server URL omitted]',
+        '[hidden]',
+        '[server]'
+      ].sort()
+    );
   });
 });
 
 describe('server-address scrub', () => {
-  const profile = makeProfile({ serverUrl: 'https://fm.corp.example:16000', username: 'admin', proxyEndpoint: undefined });
+  const profile = makeProfile({
+    serverUrl: 'https://fm.corp.example:16000',
+    username: 'admin',
+    proxyEndpoint: undefined
+  });
 
   it('removes URLs, host:port and @host, and leaves the user name as an ordinary word', () => {
-    expect(scrub('Contact the admin about https://fm.corp.example:16000/fmi/data failing', profile)).toBe('Contact the admin about [server]/fmi/data failing');
-    expect(scrub('connect fm.corp.example:16000 refused; mail admin@fm.corp.example', profile)).toBe('connect [server] refused; mail admin@[server]');
-    expect(scrub('The admin must reset the admin account', profile)).toBe('The admin must reset the admin account');
+    expect(
+      scrub('Contact the admin about https://fm.corp.example:16000/fmi/data failing', profile)
+    ).toBe('Contact the admin about [server]/fmi/data failing');
+    expect(
+      scrub('connect fm.corp.example:16000 refused; mail admin@fm.corp.example', profile)
+    ).toBe('connect [server] refused; mail admin@[server]');
+    expect(scrub('The admin must reset the admin account', profile)).toBe(
+      'The admin must reset the admin account'
+    );
   });
 
   it('matches the host as a whole token, not inside other words', () => {
@@ -100,7 +159,9 @@ describe('server-address scrub', () => {
   it('through the service: "Contact the admin" survives, the host does not', async () => {
     const h = ready();
     h.profile.username = 'admin';
-    h.client.listLayouts.mockRejectedValue(new Error(`Contact the admin: ${SECRET_HOST}:16000 is down`));
+    h.client.listLayouts.mockRejectedValue(
+      new Error(`Contact the admin: ${SECRET_HOST}:16000 is down`)
+    );
     const message = await failure(h.service.invoke('fm_list_layouts', {}));
     expect(message).toContain('Contact the admin');
     expect(message).not.toContain(SECRET_HOST);
@@ -112,9 +173,16 @@ describe('session reset with calls in flight', () => {
     const h = ready();
     h.client.findRecords.mockImplementation(async () => {
       await delay(30);
-      return { data: [{ recordId: '1', modId: '0', fieldData: { Name: 'a' } }], dataInfo: { foundCount: 1 } };
+      return {
+        data: [{ recordId: '1', modId: '0', fieldData: { Name: 'a' } }],
+        dataInfo: { foundCount: 1 }
+      };
     });
-    const pending = h.service.invoke('fm_find_records', { layout: 'Contacts', requests: [{ fields: { Name: 'a' } }], limit: 50 });
+    const pending = h.service.invoke('fm_find_records', {
+      layout: 'Contacts',
+      requests: [{ fields: { Name: 'a' } }],
+      limit: 50
+    });
     await delay(5);
     h.service.resetSession();
     await pending;
@@ -129,7 +197,11 @@ describe('session reset with calls in flight', () => {
       await delay(20);
       throw new Error('boom');
     });
-    const pending = h.service.invoke('fm_find_records', { layout: 'Contacts', requests: [{ fields: { Name: 'a' } }], limit: 50 });
+    const pending = h.service.invoke('fm_find_records', {
+      layout: 'Contacts',
+      requests: [{ fields: { Name: 'a' } }],
+      limit: 50
+    });
     await delay(5);
     h.service.resetSession();
     await failure(pending);
@@ -162,7 +234,11 @@ describe('policy re-check covers the allowlist, approved layouts and the profile
   it('a script removed from the allowlist during the dialog is not run', async () => {
     const h = ready();
     during(h, () => (h.settings.scriptAllowlist = { p1: [] }));
-    expect(await failure(h.service.invoke('fm_run_script', { layout: 'Contacts', script: 'Archive Old' }))).toMatch(/no longer on the allowlist/);
+    expect(
+      await failure(
+        h.service.invoke('fm_run_script', { layout: 'Contacts', script: 'Archive Old' })
+      )
+    ).toMatch(/no longer on the allowlist/);
     expect(h.client.runScript).not.toHaveBeenCalled();
   });
 
@@ -188,7 +264,9 @@ describe('policy re-check covers the allowlist, approved layouts and the profile
 
   it('editing the same profile to point at another server during the dialog sends nothing', async () => {
     const h = ready();
-    during(h, () => h.profiles.set('p1', { ...h.profile, serverUrl: 'https://elsewhere.example.com' }));
+    during(h, () =>
+      h.profiles.set('p1', { ...h.profile, serverUrl: 'https://elsewhere.example.com' })
+    );
     expect(await failure(edit(h, { Name: 'Z' }))).toMatch(/connection for AI use changed/);
     expect(h.client.editRecord).not.toHaveBeenCalled();
   });
@@ -204,7 +282,10 @@ describe('container fields keyed by repetition', () => {
   it('omits a container value stored under Photo(2) even when it is not a URL', async () => {
     const h = ready();
     h.records.get('1')!.fieldData['Photo(2)'] = 'plain-binary-token';
-    const result = (await h.service.invoke('fm_get_record', { layout: 'Contacts', recordId: '1' })) as any;
+    const result = (await h.service.invoke('fm_get_record', {
+      layout: 'Contacts',
+      recordId: '1'
+    })) as any;
     expect(result.records[0].fields['Photo(2)']).toBe('[container field omitted]');
     expect(JSON.stringify(result)).not.toContain('plain-binary-token');
   });
@@ -216,18 +297,17 @@ describe('audit queue (injected delays)', () => {
     try {
       let running = 0;
       let peak = 0;
-      const slow =
-        <T extends (...args: any[]) => Promise<any>>(fn: T): T =>
-          (async (...args: any[]) => {
-            running += 1;
-            peak = Math.max(peak, running);
-            await delay(2);
-            try {
-              return await fn(...args);
-            } finally {
-              running -= 1;
-            }
-          }) as T;
+      const slow = <T extends (...args: any[]) => Promise<any>>(fn: T): T =>
+        (async (...args: any[]) => {
+          running += 1;
+          peak = Math.max(peak, running);
+          await delay(2);
+          try {
+            return await fn(...args);
+          } finally {
+            running -= 1;
+          }
+        }) as T;
       const io: AuditIo = {
         mkdir: slow(mkdir) as never,
         appendFile: slow(appendFile) as never,
@@ -237,7 +317,17 @@ describe('audit queue (injected delays)', () => {
         rename: slow(rename) as never
       };
       const log = new AuditLog(join(dir, 'audit.log'), () => new Date(), 1500, io);
-      await Promise.all(Array.from({ length: 40 }, (_, i) => log.record({ tool: 'fm_find_records', connection: 'c', outcome: 'ok', confirmed: null, note: `n${i}`.padEnd(40, 'x') })));
+      await Promise.all(
+        Array.from({ length: 40 }, (_, i) =>
+          log.record({
+            tool: 'fm_find_records',
+            connection: 'c',
+            outcome: 'ok',
+            confirmed: null,
+            note: `n${i}`.padEnd(40, 'x')
+          })
+        )
+      );
       expect(peak).toBe(1);
       const text = await readFile(join(dir, 'audit.log'), 'utf8');
       for (const line of text.trim().split('\n')) JSON.parse(line);

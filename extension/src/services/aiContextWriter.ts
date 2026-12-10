@@ -21,7 +21,9 @@ interface SectionMarkers {
 }
 
 const AI_CONTEXT_MARKERS: SectionMarkers = {
-  start: AI_CONTEXT_START_MARKER, end: AI_CONTEXT_END_MARKER, name: 'filemaker-ai-context'
+  start: AI_CONTEXT_START_MARKER,
+  end: AI_CONTEXT_END_MARKER,
+  name: 'filemaker-ai-context'
 };
 
 export class MarkersMissingError extends Error {
@@ -51,7 +53,8 @@ export function applyMarkerSection(
 
   const markdown = markers.markdownMarkerName ? findMarkdownMarkers(existing, markers) : undefined;
   const { starts, ends } = markdown ?? {
-    starts: findOccurrences(existing, markers.start), ends: findOccurrences(existing, markers.end)
+    starts: findOccurrences(existing, markers.start),
+    ends: findOccurrences(existing, markers.end)
   };
   const [startIndex] = starts;
   const [endIndex] = ends;
@@ -60,7 +63,11 @@ export function applyMarkerSection(
       throw new MarkersMissingError(markers.name);
     }
     const eol = detectEol(existing);
-    const separator = existing.endsWith('\n\n') ? '' : existing.endsWith('\n') ? eol : `${eol}${eol}`;
+    const separator = existing.endsWith('\n\n')
+      ? ''
+      : existing.endsWith('\n')
+        ? eol
+        : `${eol}${eol}`;
     const prefix = existing + separator;
     wrapped = toEol(wrapped, eol);
     const text = prefix + wrapped;
@@ -68,7 +75,13 @@ export function applyMarkerSection(
     return { text, mode: 'appended' };
   }
 
-  if (starts.length !== 1 || ends.length !== 1 || startIndex === undefined || endIndex === undefined || endIndex < startIndex) {
+  if (
+    starts.length !== 1 ||
+    ends.length !== 1 ||
+    startIndex === undefined ||
+    endIndex === undefined ||
+    endIndex < startIndex
+  ) {
     throw new Error(
       `The file has a malformed ${markers.name} section (a missing, repeated or reversed marker). Fix or remove the markers and run the command again.`
     );
@@ -86,7 +99,9 @@ export function applyMarkerSection(
   }
 
   if (markdown?.codeBlocks.some((block) => block.start < tailStart && block.end > startIndex)) {
-    throw new Error('The existing guidance section contains a code block. Move it outside the section and run the command again.');
+    throw new Error(
+      'The existing guidance section contains a code block. Move it outside the section and run the command again.'
+    );
   }
   const prefix = existing.slice(0, startIndex);
   const suffix = existing.slice(tailStart);
@@ -135,7 +150,9 @@ function findMarkdownMarkers(text: string, markers: SectionMarkers) {
   for (const { type, map, level } of tokens) {
     // At this depth the parser can skip source lines without reporting their code blocks.
     if (level + 1 >= maxNesting && (type === 'list_item_open' || type === 'blockquote_open')) {
-      throw new Error('The Markdown file has too many nested lists or quotes to check safely. Reduce the nesting and run the command again.');
+      throw new Error(
+        'The Markdown file has too many nested lists or quotes to check safely. Reduce the nesting and run the command again.'
+      );
     }
     if (!map) continue;
     const [start, end] = map;
@@ -156,28 +173,46 @@ function findMarkdownMarkers(text: string, markers: SectionMarkers) {
     if (line === markers.start) starts.push(offset);
     else if (line === markers.end) ends.push(offset);
     else if (markers.markdownMarkerName && line.includes(markers.markdownMarkerName)) {
-      throw new Error(`The file has a damaged ${markers.name} marker. Fix or remove the markers and run the command again.`);
+      throw new Error(
+        `The file has a damaged ${markers.name} marker. Fix or remove the markers and run the command again.`
+      );
     }
   }
   return { starts, ends, codeBlocks };
 }
 
 function verifyMarkdownUpdate(
-  text: string, markers: SectionMarkers, prefix: string, wrapped: string, suffix: string, appending = false
+  text: string,
+  markers: SectionMarkers,
+  prefix: string,
+  wrapped: string,
+  suffix: string,
+  appending = false
 ): void {
   const { starts, ends, codeBlocks } = findMarkdownMarkers(text, markers);
   const start = prefix.length;
   const end = start + wrapped.replace(/\r?\n$/, '').length - markers.end.length;
   if (
-    starts.length === 1 && starts[0] === start && ends.length === 1 && ends[0] === end &&
-    text.slice(0, start) === prefix && text.slice(start + wrapped.length) === suffix
+    starts.length === 1 &&
+    starts[0] === start &&
+    ends.length === 1 &&
+    ends[0] === end &&
+    text.slice(0, start) === prefix &&
+    text.slice(start + wrapped.length) === suffix
   ) {
     return;
   }
-  if (appending && codeBlocks.some((block) => block.type === 'fence' && block.start <= start && block.end > start)) {
-    throw new Error('The Markdown file has an unclosed code fence. Close the fence and run the command again.');
+  if (
+    appending &&
+    codeBlocks.some((block) => block.type === 'fence' && block.start <= start && block.end > start)
+  ) {
+    throw new Error(
+      'The Markdown file has an unclosed code fence. Close the fence and run the command again.'
+    );
   }
-  throw new Error('The Markdown section could not be updated safely. Check the section markers and surrounding Markdown, then run the command again.');
+  throw new Error(
+    'The Markdown section could not be updated safely. Check the section markers and surrounding Markdown, then run the command again.'
+  );
 }
 
 /**
@@ -256,7 +291,9 @@ export async function writeFileIfUnchanged(
 ): Promise<void> {
   const current = await readExistingFile(targetPath);
   if (current !== expected) {
-    throw new Error('The target file changed while the command was running. Nothing was written; run the command again.');
+    throw new Error(
+      'The target file changed while the command was running. Nothing was written; run the command again.'
+    );
   }
   await writeFileAtomic(targetPath, text);
 }
@@ -282,7 +319,8 @@ export function gitignoreLine(relativePath: string): string {
   while (suffixStart > 0 && relativePath[suffixStart - 1] === ' ') {
     suffixStart--;
   }
-  const escaped = relativePath.slice(0, suffixStart)
+  const escaped = relativePath
+    .slice(0, suffixStart)
     .replace(/[\\*?[\]]/g, (character) => `\\${character}`)
     .replace(/^([#!])/, '\\$1');
   return `/${escaped}${'\\ '.repeat(relativePath.length - suffixStart)}`;
@@ -293,7 +331,10 @@ export function gitignoreLine(relativePath: string): string {
  * Returns false when the line is already there. The `.gitignore` path is confined like any
  * other: a link in its place is refused.
  */
-export async function addToGitignore(workspaceRoot: string, relativePath: string): Promise<boolean> {
+export async function addToGitignore(
+  workspaceRoot: string,
+  relativePath: string
+): Promise<boolean> {
   const target = await resolveConfinedFile('.gitignore', workspaceRoot, [workspaceRoot]);
   const line = gitignoreLine(relativePath);
   const existing = (await readExistingFile(target.path)) ?? '';

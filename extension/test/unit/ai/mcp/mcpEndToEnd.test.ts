@@ -17,7 +17,11 @@ import type { AuditEntry } from '../../../../src/ai/aiAudit';
 import { AiToolService } from '../../../../src/ai/aiToolService';
 import { AiMcpServer, type McpLimits } from '../../../../src/ai/mcp/aiMcpServer';
 import { newToken } from '../../../../src/ai/mcp/auth';
-import { DISCOVERY_VERSION, discoveryFileName, writeDiscovery } from '../../../../src/ai/mcp/discovery';
+import {
+  DISCOVERY_VERSION,
+  discoveryFileName,
+  writeDiscovery
+} from '../../../../src/ai/mcp/discovery';
 import { getProcessStartTime } from '../../../../src/ai/mcp/processInfo';
 import { createEndpoint, socketFolderName } from '../../../../src/ai/mcp/socketPath';
 import { FMClient } from '../../../../src/services/fmClient';
@@ -80,12 +84,18 @@ beforeAll(async () => {
 
   nock.enableNetConnect('127.0.0.1');
   const port = await freePort();
-  mock = spawn(process.execPath, [join(repo, 'test/mock-server/server.mjs')], { env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'inherit'] });
+  mock = spawn(process.execPath, [join(repo, 'test/mock-server/server.mjs')], {
+    env: { ...process.env, PORT: String(port) },
+    stdio: ['ignore', 'pipe', 'inherit']
+  });
   mockBase = `http://127.0.0.1:${port}`;
-  await vi.waitFor(async () => {
-    const response = await fetch(`${mockBase}/__admin/reset`, { method: 'POST' });
-    expect(response.ok).toBe(true);
-  }, { timeout: 6000 });
+  await vi.waitFor(
+    async () => {
+      const response = await fetch(`${mockBase}/__admin/reset`, { method: 'POST' });
+      expect(response.ok).toBe(true);
+    },
+    { timeout: 6000 }
+  );
 
   const secrets = new SecretStore(new InMemorySecretStorage() as never);
   await secrets.setPassword('p1', 'testpass1');
@@ -103,7 +113,12 @@ beforeAll(async () => {
     apiVersionPath: 'vLatest',
     aiAccess: 'read'
   };
-  settings = makeSettings({ allowWrites: true, allowScripts: false, readableLayouts: { p1: ['Contacts'] }, scriptAllowlist: {} });
+  settings = makeSettings({
+    allowWrites: true,
+    allowScripts: false,
+    readableLayouts: { p1: ['Contacts'] },
+    scriptAllowlist: {}
+  });
   service = new AiToolService({
     settings: () => settings,
     featureSwitchOn: () => true,
@@ -138,12 +153,23 @@ afterAll(async () => {
 
 async function openWindow(
   folder: string,
-  options: { limits?: Partial<McpLimits>; directory?: string; token?: string; record?: Partial<Record<string, unknown>> } = {}
+  options: {
+    limits?: Partial<McpLimits>;
+    directory?: string;
+    token?: string;
+    record?: Partial<Record<string, unknown>>;
+  } = {}
 ): Promise<Window> {
   const directory = options.directory ?? join(work, 'discovery');
   const token = newToken();
   const endpoint = (await createEndpoint({ baseDirectory: work })).path;
-  const server = new AiMcpServer({ core: service, token, endpoint, serverInfo: { name: 'e2e', version: '1' }, limits: options.limits });
+  const server = new AiMcpServer({
+    core: service,
+    token,
+    endpoint,
+    serverInfo: { name: 'e2e', version: '1' },
+    limits: options.limits
+  });
   await server.start();
   const file = await writeDiscovery(directory, discoveryFileName([folder], process.pid), {
     version: DISCOVERY_VERSION,
@@ -164,19 +190,28 @@ async function openWindow(
 async function connect(args: string[], env: Record<string, string> = {}): Promise<Client> {
   const client = new Client({ name: 'e2e', version: '1' });
   clients.push(client);
-  const transport = new StdioClientTransport({ command: process.execPath, args: [shimPath, ...args], env: { ...process.env, ...env } as Record<string, string>, stderr: 'pipe' });
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [shimPath, ...args],
+    env: { ...process.env, ...env } as Record<string, string>,
+    stderr: 'pipe'
+  });
   await client.connect(transport);
   return client;
 }
 
-function runShim(args: string[]): Promise<{ code: number | null; stdout: string; stderr: string; child: ChildProcess }> {
+function runShim(
+  args: string[]
+): Promise<{ code: number | null; stdout: string; stderr: string; child: ChildProcess }> {
   const child = spawn(process.execPath, [shimPath, ...args], { stdio: ['pipe', 'pipe', 'pipe'] });
   children.push(child);
   let stdout = '';
   let stderr = '';
   child.stdout?.on('data', (data) => (stdout += data));
   child.stderr?.on('data', (data) => (stderr += data));
-  return new Promise((resolve) => child.once('close', (code) => resolve({ code, stdout, stderr, child })));
+  return new Promise((resolve) =>
+    child.once('close', (code) => resolve({ code, stdout, stderr, child }))
+  );
 }
 
 const text = (result: any): string => String(result.content?.[0]?.text ?? '');
@@ -189,15 +224,27 @@ describe('MCP end to end (real shim, real socket, SDK client)', () => {
     expect(client.getServerCapabilities()?.tools?.listChanged).toBe(true);
 
     const { tools } = await client.listTools();
-    expect(tools.map((tool) => tool.name).sort()).toEqual(service.listTools().map((tool) => tool.name).sort());
-    expect(tools.find((tool) => tool.name === 'fm_find_records')?.annotations).toMatchObject({ readOnlyHint: true });
-    expect(tools.find((tool) => tool.name === 'fm_delete_record')?.annotations).toMatchObject({ destructiveHint: true });
+    expect(tools.map((tool) => tool.name).sort()).toEqual(
+      service
+        .listTools()
+        .map((tool) => tool.name)
+        .sort()
+    );
+    expect(tools.find((tool) => tool.name === 'fm_find_records')?.annotations).toMatchObject({
+      readOnlyHint: true
+    });
+    expect(tools.find((tool) => tool.name === 'fm_delete_record')?.annotations).toMatchObject({
+      destructiveHint: true
+    });
 
     const layouts = await client.callTool({ name: 'fm_list_layouts', arguments: {} });
     expect(layouts.isError).toBe(false);
     expect(text(layouts)).toContain('Contacts');
 
-    const found = await client.callTool({ name: 'fm_find_records', arguments: { layout: 'Contacts', requests: [{ fields: { Status: '==Closed' } }], limit: 2 } });
+    const found = await client.callTool({
+      name: 'fm_find_records',
+      arguments: { layout: 'Contacts', requests: [{ fields: { Status: '==Closed' } }], limit: 2 }
+    });
     const body = JSON.parse(text(found));
     expect(body.records).toHaveLength(2);
     expect(body.foundCount).toBeGreaterThan(40);
@@ -208,10 +255,16 @@ describe('MCP end to end (real shim, real socket, SDK client)', () => {
   it('refuses a write on a read-only connection and leaves the data alone', async () => {
     const window = await openWindow(join(work, 'alpha'));
     const client = await connect(['--dir', window.directory]);
-    const result = await client.callTool({ name: 'fm_edit_record', arguments: { layout: 'Contacts', recordId: '1001', fields: { Region: 'Moon' } } });
+    const result = await client.callTool({
+      name: 'fm_edit_record',
+      arguments: { layout: 'Contacts', recordId: '1001', fields: { Region: 'Moon' } }
+    });
     expect(result.isError).toBe(true);
     expect(text(result)).toMatch(/reads only/);
-    const read = await client.callTool({ name: 'fm_get_record', arguments: { layout: 'Contacts', recordId: '1001' } });
+    const read = await client.callTool({
+      name: 'fm_get_record',
+      arguments: { layout: 'Contacts', recordId: '1001' }
+    });
     expect(text(read)).not.toContain('Moon');
   });
 
@@ -254,9 +307,20 @@ describe('MCP end to end (real shim, real socket, SDK client)', () => {
     const decoy = net.createServer(() => void (attempts += 1));
     await new Promise<void>((resolve) => decoy.listen(endpoint, resolve));
     try {
-      const base = { version: DISCOVERY_VERSION as 1, socketPath: endpoint, token: newToken(), workspaceFolders: ['/w'], label: 'w', created: 'x' };
+      const base = {
+        version: DISCOVERY_VERSION as 1,
+        socketPath: endpoint,
+        token: newToken(),
+        workspaceFolders: ['/w'],
+        label: 'w',
+        created: 'x'
+      };
       await writeDiscovery(directory, 'dead.json', { ...base, pid: dead.pid as number, startTime });
-      await writeDiscovery(directory, 'reused.json', { ...base, pid: process.pid, startTime: 'not-the-start-time' });
+      await writeDiscovery(directory, 'reused.json', {
+        ...base,
+        pid: process.pid,
+        startTime: 'not-the-start-time'
+      });
       const result = await runShim(['--dir', directory]);
       expect(result.code).toBe(1);
       expect(result.stderr).toMatch(/No VS Code window is running/);
@@ -278,7 +342,9 @@ describe('MCP end to end (real shim, real socket, SDK client)', () => {
 
     const client = await connect(['--dir', alpha.directory, '--workspace', 'beta']);
     expect((await client.listTools()).tools.length).toBeGreaterThan(0);
-    const viaEnv = await connect(['--dir', alpha.directory], { FM_AI_WORKSPACE: join(work, 'alpha') });
+    const viaEnv = await connect(['--dir', alpha.directory], {
+      FM_AI_WORKSPACE: join(work, 'alpha')
+    });
     expect((await viaEnv.listTools()).tools.length).toBeGreaterThan(0);
   });
 
@@ -300,12 +366,16 @@ describe('MCP end to end (real shim, real socket, SDK client)', () => {
   it.skipIf(!posix)('listens on a 0600 socket in a 0700 folder', async () => {
     const window = await openWindow(join(work, 'alpha'));
     expect((await stat(window.endpoint)).mode & 0o777).toBe(0o600);
-    expect((await stat(window.endpoint.slice(0, window.endpoint.lastIndexOf('/')))).mode & 0o777).toBe(0o700);
+    expect(
+      (await stat(window.endpoint.slice(0, window.endpoint.lastIndexOf('/')))).mode & 0o777
+    ).toBe(0o700);
   });
 
   it('closes the connection on an oversized message and the shim ends', async () => {
     const window = await openWindow(join(work, 'alpha'), { limits: { maxMessageBytes: 4096 } });
-    const child = spawn(process.execPath, [shimPath, '--dir', window.directory], { stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [shimPath, '--dir', window.directory], {
+      stdio: ['pipe', 'pipe', 'pipe']
+    });
     children.push(child);
     let stdout = '';
     child.stdout?.on('data', (data) => (stdout += data));
@@ -321,20 +391,29 @@ describe('MCP end to end (real shim, real socket, SDK client)', () => {
     const window = await openWindow(join(work, 'alpha'), { limits: { maxConnections: 3 } });
     const results: ChildProcess[] = [];
     for (let i = 0; i < 5; i += 1) {
-      const child = spawn(process.execPath, [shimPath, '--dir', window.directory], { stdio: ['pipe', 'pipe', 'pipe'] });
+      const child = spawn(process.execPath, [shimPath, '--dir', window.directory], {
+        stdio: ['pipe', 'pipe', 'pipe']
+      });
       children.push(child);
       results.push(child);
     }
-    await expect.poll(() => ({
-      running: results.filter((child) => child.exitCode === null).length,
-      refused: results.filter((child) => child.exitCode === 1).length,
-      connected: window.server.connectionCount()
-    }), { timeout: 30_000, interval: 100 }).toEqual({ running: 3, refused: 2, connected: 3 });
+    await expect
+      .poll(
+        () => ({
+          running: results.filter((child) => child.exitCode === null).length,
+          refused: results.filter((child) => child.exitCode === 1).length,
+          connected: window.server.connectionCount()
+        }),
+        { timeout: 30_000, interval: 100 }
+      )
+      .toEqual({ running: 3, refused: 2, connected: 3 });
   }, 60_000);
 
   it('cleans up an idle connection: the shim ends and the server forgets it', async () => {
     const window = await openWindow(join(work, 'alpha'), { limits: { idleTimeoutMs: 300 } });
-    const child = spawn(process.execPath, [shimPath, '--dir', window.directory], { stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [shimPath, '--dir', window.directory], {
+      stdio: ['pipe', 'pipe', 'pipe']
+    });
     children.push(child);
     const code = await new Promise<number | null>((resolve) => child.once('exit', resolve));
     expect(code).toBe(0);
@@ -348,7 +427,9 @@ describe('MCP end to end (real shim, real socket, SDK client)', () => {
     client.onclose = () => void (closed = true);
     await window.server.stop();
     await vi.waitFor(() => expect(closed).toBe(true), { timeout: 2000 });
-    const child = spawn(process.execPath, [shimPath, '--dir', window.directory], { stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [shimPath, '--dir', window.directory], {
+      stdio: ['pipe', 'pipe', 'pipe']
+    });
     children.push(child);
     const code = await new Promise<number | null>((resolve) => child.once('exit', resolve));
     expect(code).toBe(1); // nothing is listening any more
@@ -359,7 +440,9 @@ describe('MCP end to end (real shim, real socket, SDK client)', () => {
     let attempts = 0;
     // A Unix socket in a temp folder, or on Windows (where `listen` on a file path is refused) a pipe
     // whose name is not one the extension creates.
-    const decoyPath = posix ? join(work, 'decoy.sock') : `\\\\.\\pipe\\decoy-${newToken().slice(0, 16)}`;
+    const decoyPath = posix
+      ? join(work, 'decoy.sock')
+      : `\\\\.\\pipe\\decoy-${newToken().slice(0, 16)}`;
     const decoy = net.createServer(() => void (attempts += 1));
     await new Promise<void>((resolve) => decoy.listen(decoyPath, resolve));
     try {
@@ -382,29 +465,32 @@ describe('MCP end to end (real shim, real socket, SDK client)', () => {
     }
   });
 
-  it.skipIf(!posix)('will not connect to a path that is not a socket, even one named as the extension names its sockets', async () => {
-    const uid = process.getuid?.() ?? 0;
-    const folder = join(work, socketFolderName(uid, 'plain-file'));
-    await mkdir(folder, { mode: 0o700 });
-    const plain = join(folder, 'abcdef012345.sock');
-    const { writeFile } = await import('fs/promises');
-    await writeFile(plain, 'not a socket');
-    const directory = join(work, 'plain-file-disc');
-    await writeDiscovery(directory, 'plain.json', {
-      version: DISCOVERY_VERSION as 1,
-      socketPath: plain,
-      pid: process.pid,
-      startTime,
-      token: newToken(),
-      workspaceFolders: ['/w'],
-      label: 'plain',
-      created: 'x'
-    });
-    const result = await runShim(['--dir', directory]);
-    expect(result.code).toBe(1);
-    expect(result.stderr).toMatch(/will not connect: .*not a socket/);
-    expect(result.stdout).toBe('');
-  });
+  it.skipIf(!posix)(
+    'will not connect to a path that is not a socket, even one named as the extension names its sockets',
+    async () => {
+      const uid = process.getuid?.() ?? 0;
+      const folder = join(work, socketFolderName(uid, 'plain-file'));
+      await mkdir(folder, { mode: 0o700 });
+      const plain = join(folder, 'abcdef012345.sock');
+      const { writeFile } = await import('fs/promises');
+      await writeFile(plain, 'not a socket');
+      const directory = join(work, 'plain-file-disc');
+      await writeDiscovery(directory, 'plain.json', {
+        version: DISCOVERY_VERSION as 1,
+        socketPath: plain,
+        pid: process.pid,
+        startTime,
+        token: newToken(),
+        workspaceFolders: ['/w'],
+        label: 'plain',
+        created: 'x'
+      });
+      const result = await runShim(['--dir', directory]);
+      expect(result.code).toBe(1);
+      expect(result.stderr).toMatch(/will not connect: .*not a socket/);
+      expect(result.stdout).toBe('');
+    }
+  );
 
   it.skipIf(!posix)('will not connect to a socket in a folder other users can use', async () => {
     const uid = process.getuid?.() ?? 0;

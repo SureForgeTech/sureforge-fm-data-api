@@ -4,7 +4,11 @@ import type { WizardFormData } from './types';
 import type { WizardContext } from './context';
 import { sendInit, sendLoadProfile } from './profiles';
 import { handleSave } from './save';
-import { handleReviewCertificate, clearCertificateForChangedAddress, sendCertificateState } from './certificates';
+import {
+  handleReviewCertificate,
+  clearCertificateForChangedAddress,
+  sendCertificateState
+} from './certificates';
 import { handleTestConnection } from './testConnection';
 
 const MAX_FORM_FIELD_LENGTH = 4096;
@@ -92,7 +96,10 @@ export async function handleMessage(ctx: WizardContext, raw: unknown): Promise<v
     case 'save': {
       const data = parseFormData(record.payload);
       if (!data) {
-        await ctx.panel.webview.postMessage({ type: 'saveError', message: 'The form data was not valid.' });
+        await ctx.panel.webview.postMessage({
+          type: 'saveError',
+          message: 'The form data was not valid.'
+        });
         return;
       }
       await handleSave(ctx, data);
@@ -102,7 +109,10 @@ export async function handleMessage(ctx: WizardContext, raw: unknown): Promise<v
     case 'convertLegacyCertificate': {
       const data = parseFormData(record.payload);
       if (!data) {
-        await ctx.panel.webview.postMessage({ type: 'error', message: 'The form data was not valid.' });
+        await ctx.panel.webview.postMessage({
+          type: 'error',
+          message: 'The form data was not valid.'
+        });
         return;
       }
       await handleReviewCertificate(ctx, data);
@@ -140,8 +150,9 @@ export async function handleMessage(ctx: WizardContext, raw: unknown): Promise<v
       break;
     }
     case 'testConnection': {
-      const requestId = getStringField(record, 'requestId', { maxLength: 36 })
-        ?? getOptionalNumberField(record, 'requestId');
+      const requestId =
+        getStringField(record, 'requestId', { maxLength: 36 }) ??
+        getOptionalNumberField(record, 'requestId');
       const data = parseFormData(record.payload);
       if (!data) {
         await ctx.panel.webview.postMessage({

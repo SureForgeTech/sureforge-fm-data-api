@@ -1,5 +1,8 @@
 import * as vscode from 'vscode';
-import { loadConnectionProfileTemplate, PROFILE_TEMPLATE_LOCKED_FIELDS } from '../../services/profileTemplate';
+import {
+  loadConnectionProfileTemplate,
+  PROFILE_TEMPLATE_LOCKED_FIELDS
+} from '../../services/profileTemplate';
 import { originOf } from './credentials';
 import type { WizardContext } from './context';
 import { certificateAddress, sendCertificateState } from './certificates';
@@ -15,12 +18,15 @@ export async function sendInit(ctx: WizardContext): Promise<void> {
   });
 }
 
-export async function sendLoadProfile(ctx: WizardContext, options: {
-  onlyIfPristine?: boolean;
-  refreshAfterSave?: boolean;
-  preserveDraft?: boolean;
-  saveError?: string;
-} = {}): Promise<boolean> {
+export async function sendLoadProfile(
+  ctx: WizardContext,
+  options: {
+    onlyIfPristine?: boolean;
+    refreshAfterSave?: boolean;
+    preserveDraft?: boolean;
+    saveError?: string;
+  } = {}
+): Promise<boolean> {
   ctx.templateOrigins.clear();
   ctx.certificateTarget = ctx.editingProfile ? certificateAddress(ctx.editingProfile) : undefined;
   ctx.certState = ctx.editingProfile
@@ -36,13 +42,16 @@ export async function sendLoadProfile(ctx: WizardContext, options: {
     : { legacy: false };
   const profile = ctx.editingProfile;
   const targetVersion = ctx.targetVersion;
-  const isCurrent = () => !ctx.disposed && targetVersion === ctx.targetVersion && profile === ctx.editingProfile;
+  const isCurrent = () =>
+    !ctx.disposed && targetVersion === ctx.targetVersion && profile === ctx.editingProfile;
   if (profile) {
-    const hasPassword = Boolean(await ctx.secretStore.getPassword(profileSecretId(profile)).catch((error: unknown) => {
-      // The form still needs the save result when credential storage is unavailable.
-      if (!options.saveError && !options.refreshAfterSave) throw error;
-      return undefined;
-    }));
+    const hasPassword = Boolean(
+      await ctx.secretStore.getPassword(profileSecretId(profile)).catch((error: unknown) => {
+        // The form still needs the save result when credential storage is unavailable.
+        if (!options.saveError && !options.refreshAfterSave) throw error;
+        return undefined;
+      })
+    );
     if (!isCurrent()) return false;
     const posted = await ctx.panel.webview.postMessage({
       type: 'loadProfile',
@@ -97,7 +106,10 @@ export async function sendLoadProfile(ctx: WizardContext, options: {
   }
 
   if (result.template) {
-    for (const origin of [originOf(result.template.serverUrl), originOf(result.template.proxyEndpoint)]) {
+    for (const origin of [
+      originOf(result.template.serverUrl),
+      originOf(result.template.proxyEndpoint)
+    ]) {
       if (origin) {
         ctx.templateOrigins.add(origin);
       }

@@ -1,7 +1,11 @@
 import { SnippetError } from './model';
 
 /** `https://host[/prefix]` without user name, password, query or fragment, or a clear error. */
-export function cleanServerAddress(address: string, what: string, preserveTrailingSlash = false): string {
+export function cleanServerAddress(
+  address: string,
+  what: string,
+  preserveTrailingSlash = false
+): string {
   let parsed: URL;
   try {
     parsed = new URL(address.trim());
@@ -14,4 +18,3 @@ export function cleanServerAddress(address: string, what: string, preserveTraili
   }
   return `${parsed.protocol}//${parsed.host}${preserveTrailingSlash ? parsed.pathname : parsed.pathname.replace(/\/+$/, '')}`;
 }
-

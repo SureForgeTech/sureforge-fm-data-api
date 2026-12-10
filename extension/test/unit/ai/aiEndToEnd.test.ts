@@ -99,10 +99,14 @@ afterAll(() => {
 
 describe('AI tools against the mock Data API', () => {
   it('reads layouts, describes one (hidden field removed) and finds records', async () => {
-    const layouts = (await service.invoke('fm_list_layouts', {})) as { layouts: Array<{ name: string }> };
+    const layouts = (await service.invoke('fm_list_layouts', {})) as {
+      layouts: Array<{ name: string }>;
+    };
     expect(layouts.layouts.map((layout) => layout.name)).toEqual(['Contacts', 'Invoices']);
 
-    const described = (await service.invoke('fm_describe_layout', { layout: 'Contacts' })) as { fields: Array<{ name: string }> };
+    const described = (await service.invoke('fm_describe_layout', { layout: 'Contacts' })) as {
+      fields: Array<{ name: string }>;
+    };
     expect(described.fields.map((field) => field.name)).toContain('Email');
     expect(described.fields.map((field) => field.name)).not.toContain('Amount');
 
@@ -117,27 +121,42 @@ describe('AI tools against the mock Data API', () => {
     expect(found.records.every((record) => !('Amount' in record.fields))).toBe(true);
     expect(JSON.stringify(found)).not.toContain(base);
 
-    const rejected = await service.invoke('fm_find_records', { layout: 'Contacts', requests: [{ fields: { Amount: '>1' } }] }).catch((e: Error) => e.message);
+    const rejected = await service
+      .invoke('fm_find_records', { layout: 'Contacts', requests: [{ fields: { Amount: '>1' } }] })
+      .catch((e: Error) => e.message);
     expect(rejected).toMatch(/Unknown or unavailable field/);
   });
 
   it('answers an empty find with no records instead of an error', async () => {
-    const result = (await service.invoke('fm_find_records', { layout: 'Contacts', requests: [{ fields: { Email: '==nobody@nowhere.test' } }] })) as { records: unknown[] };
+    const result = (await service.invoke('fm_find_records', {
+      layout: 'Contacts',
+      requests: [{ fields: { Email: '==nobody@nowhere.test' } }]
+    })) as { records: unknown[] };
     expect(result.records).toEqual([]);
   });
 
   it('edits a record only after the host modal, using the real modId, and refuses a stale one with 306', async () => {
-    const before = (await service.invoke('fm_get_record', { layout: 'Contacts', recordId: '1001' })) as { records: Array<{ modId: string; fields: Record<string, string> }> };
+    const before = (await service.invoke('fm_get_record', {
+      layout: 'Contacts',
+      recordId: '1001'
+    })) as { records: Array<{ modId: string; fields: Record<string, string> }> };
     const modId = before.records[0]!.modId;
 
     answer = true;
-    const result = (await service.invoke('fm_edit_record', { layout: 'Contacts', recordId: '1001', fields: { Region: 'Moon' } })) as { written: boolean; modId: string };
+    const result = (await service.invoke('fm_edit_record', {
+      layout: 'Contacts',
+      recordId: '1001',
+      fields: { Region: 'Moon' }
+    })) as { written: boolean; modId: string };
     expect(result.written).toBe(true);
     expect(Number(result.modId)).toBe(Number(modId) + 1);
     expect(confirms.at(-1)?.detail).toContain('"Region":');
     expect(confirms.at(-1)?.detail).toContain('-> "Moon"');
 
-    const after = (await service.invoke('fm_get_record', { layout: 'Contacts', recordId: '1001' })) as { records: Array<{ fields: Record<string, string> }> };
+    const after = (await service.invoke('fm_get_record', {
+      layout: 'Contacts',
+      recordId: '1001'
+    })) as { records: Array<{ fields: Record<string, string> }> };
     expect(after.records[0]!.fields.Region).toBe('Moon');
 
     // Someone else changes the record while the dialog is open: the modId sent is the one read
@@ -145,7 +164,10 @@ describe('AI tools against the mock Data API', () => {
     nextMinute();
     const login = await fetch(`${base}/fmi/data/vLatest/databases/Sales/sessions`, {
       method: 'POST',
-      headers: { Authorization: `Basic ${Buffer.from('tester:testpass1').toString('base64')}`, 'Content-Type': 'application/json' },
+      headers: {
+        Authorization: `Basic ${Buffer.from('tester:testpass1').toString('base64')}`,
+        'Content-Type': 'application/json'
+      },
       body: '{}'
     });
     const token = ((await login.json()) as { response: { token: string } }).response.token;
@@ -157,31 +179,49 @@ describe('AI tools against the mock Data API', () => {
       });
     };
     try {
-      await expect(service.invoke('fm_edit_record', { layout: 'Contacts', recordId: '1002', fields: { Region: 'Mars' } })).rejects.toThrow(
-        /changed by someone else/
-      );
+      await expect(
+        service.invoke('fm_edit_record', {
+          layout: 'Contacts',
+          recordId: '1002',
+          fields: { Region: 'Mars' }
+        })
+      ).rejects.toThrow(/changed by someone else/);
     } finally {
       onConfirm = undefined;
     }
-    const check = (await service.invoke('fm_get_record', { layout: 'Contacts', recordId: '1002' })) as { records: Array<{ fields: Record<string, string> }> };
+    const check = (await service.invoke('fm_get_record', {
+      layout: 'Contacts',
+      recordId: '1002'
+    })) as { records: Array<{ fields: Record<string, string> }> };
     expect(check.records[0]!.fields.Region).toBe('Someone Else');
   });
 
   it('runs an allowlisted script after confirmation and refuses one that is not', async () => {
     nextMinute();
     answer = true;
-    const ran = (await service.invoke('fm_run_script', { layout: 'Contacts', script: 'Echo', parameter: 'hi' })) as { ran: boolean };
+    const ran = (await service.invoke('fm_run_script', {
+      layout: 'Contacts',
+      script: 'Echo',
+      parameter: 'hi'
+    })) as { ran: boolean };
     expect(ran.ran).toBe(true);
-    await expect(service.invoke('fm_run_script', { layout: 'Contacts', script: 'Rebuild Index' })).rejects.toThrow(/allowlist/);
+    await expect(
+      service.invoke('fm_run_script', { layout: 'Contacts', script: 'Rebuild Index' })
+    ).rejects.toThrow(/allowlist/);
   });
 
   it('creates a record but refuses AI deletion of it', async () => {
     nextMinute();
     answer = true;
-    const created = (await service.invoke('fm_create_record', { layout: 'Invoices', fields: { Invoice: 'INV-E2E' } })) as { recordId: string };
+    const created = (await service.invoke('fm_create_record', {
+      layout: 'Invoices',
+      fields: { Invoice: 'INV-E2E' }
+    })) as { recordId: string };
     expect(created.recordId).toBeTruthy();
 
-    await expect(service.invoke('fm_delete_record', { layout: 'Invoices', recordId: created.recordId })).rejects.toThrow(/AI deletion is unavailable/);
+    await expect(
+      service.invoke('fm_delete_record', { layout: 'Invoices', recordId: created.recordId })
+    ).rejects.toThrow(/AI deletion is unavailable/);
     expect(typed).not.toHaveBeenCalled();
   });
 });

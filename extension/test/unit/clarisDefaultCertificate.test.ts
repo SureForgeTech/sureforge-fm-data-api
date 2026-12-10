@@ -1,7 +1,11 @@
 import nock from 'nock';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { inspectServerCertificate, reviewAndTrustCertificate, withPinnedCertificate } from '../../src/services/certificateTrust';
+import {
+  inspectServerCertificate,
+  reviewAndTrustCertificate,
+  withPinnedCertificate
+} from '../../src/services/certificateTrust';
 import type { FMClientError } from '../../src/services/errors';
 import { FMClient } from '../../src/services/fmClient';
 import { SecretStore } from '../../src/services/secretStore';
@@ -51,17 +55,30 @@ describe("FileMaker Server's default certificate", { timeout: 30_000 }, () => {
 
   async function serve() {
     const material = clarisDefault();
-    const server = await startTlsServer({ key: material.leafKey, chain: [material.leaf], maxVersion: 'TLSv1.2' });
+    const server = await startTlsServer({
+      key: material.leafKey,
+      chain: [material.leaf],
+      maxVersion: 'TLSv1.2'
+    });
     servers.push(server);
     return { server, ...material };
   }
 
-  async function login(server: TestTlsServer, extra: Partial<ConnectionProfile> = {}): Promise<string | FMClientError> {
+  async function login(
+    server: TestTlsServer,
+    extra: Partial<ConnectionProfile> = {}
+  ): Promise<string | FMClientError> {
     const secrets = new SecretStore(new InMemorySecretStorage() as never);
     await secrets.setPassword('p1', 'the-password');
     try {
       return await new FMClient(secrets, logger, TLS_CLIENT_TIMEOUT_MS).createSession({
-        id: 'p1', name: 'Claris', authMode: 'direct', serverUrl: `https://localhost:${server.port}`, database: 'Sales', username: 'u', ...extra
+        id: 'p1',
+        name: 'Claris',
+        authMode: 'direct',
+        serverUrl: `https://localhost:${server.port}`,
+        database: 'Sales',
+        username: 'u',
+        ...extra
       });
     } catch (error) {
       return error as FMClientError;
@@ -100,7 +117,12 @@ describe("FileMaker Server's default certificate", { timeout: 30_000 }, () => {
     const decision = await reviewAndTrustCertificate(
       { name: 'Claris', authMode: 'direct', serverUrl: `https://localhost:${server.port}` },
       { networkCode: 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' },
-      { confirm: async (message, detail, buttons) => { seen.push(message, detail); return buttons[0]; } }
+      {
+        confirm: async (message, detail, buttons) => {
+          seen.push(message, detail);
+          return buttons[0];
+        }
+      }
     );
     expect(decision).toEqual({ sha256: normalizeSha256(leaf.fingerprint256), allowExpired: false });
     expect(seen.join('\n')).toContain('Claris Self Signed Certificate');
@@ -108,7 +130,14 @@ describe("FileMaker Server's default certificate", { timeout: 30_000 }, () => {
     expect(seen.join('\n')).toContain("FileMaker Server's default certificate is self-signed");
 
     const pinned = withPinnedCertificate(
-      { id: 'p1', name: 'Claris', authMode: 'direct', serverUrl: `https://localhost:${server.port}`, database: 'Sales', username: 'u' },
+      {
+        id: 'p1',
+        name: 'Claris',
+        authMode: 'direct',
+        serverUrl: `https://localhost:${server.port}`,
+        database: 'Sales',
+        username: 'u'
+      },
       decision as NonNullable<typeof decision>
     );
     expect(await login(server, pinned)).toBe('test-token');
@@ -118,7 +147,9 @@ describe("FileMaker Server's default certificate", { timeout: 30_000 }, () => {
   it('a different certificate than the pinned default one is refused before any credentials are sent', async () => {
     const trusted = clarisDefault();
     const { server } = await serve(); // a second, different "default" certificate
-    const result = (await login(server, { pinnedCertSha256: normalizeSha256(trusted.leaf.fingerprint256) })) as FMClientError;
+    const result = (await login(server, {
+      pinnedCertSha256: normalizeSha256(trusted.leaf.fingerprint256)
+    })) as FMClientError;
     expect(result.networkCode).toBe('FM_CERT_PIN_MISMATCH');
     expect(server.requests).toHaveLength(0);
   });
@@ -127,7 +158,11 @@ describe("FileMaker Server's default certificate", { timeout: 30_000 }, () => {
     const rootKey = newKeyPair();
     const leafKey = newKeyPair();
     const leaf = makeCertificate({
-      subjectCn: 'fm.internal', notBefore: new Date(Date.now() - DAY), notAfter: new Date(Date.now() + DAY), subjectKey: leafKey, issuer: { cn: 'Acme Private Root', key: rootKey }
+      subjectCn: 'fm.internal',
+      notBefore: new Date(Date.now() - DAY),
+      notAfter: new Date(Date.now() + DAY),
+      subjectKey: leafKey,
+      issuer: { cn: 'Acme Private Root', key: rootKey }
     });
     const server = await startTlsServer({ key: leafKey, chain: [leaf], maxVersion: 'TLSv1.2' });
     servers.push(server);
@@ -143,7 +178,12 @@ describe("FileMaker Server's default certificate", { timeout: 30_000 }, () => {
     const rootKey = newKeyPair();
     const leafKey = newKeyPair();
     const leaf = makeCertificate({
-      subjectCn: 'localhost', altNames: ['localhost'], notBefore: new Date(Date.now() - DAY), notAfter: new Date(Date.now() + DAY), subjectKey: leafKey, issuer: { cn: 'Acme Private Root', key: rootKey }
+      subjectCn: 'localhost',
+      altNames: ['localhost'],
+      notBefore: new Date(Date.now() - DAY),
+      notAfter: new Date(Date.now() + DAY),
+      subjectKey: leafKey,
+      issuer: { cn: 'Acme Private Root', key: rootKey }
     });
     const server = await startTlsServer({ key: leafKey, chain: [leaf], maxVersion: 'TLSv1.2' });
     servers.push(server);

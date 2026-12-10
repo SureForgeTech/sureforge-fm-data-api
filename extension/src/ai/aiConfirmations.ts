@@ -2,7 +2,12 @@ import type { ConnectionProfile } from '../types/fm';
 import { redactString } from '../utils/redact';
 import { AiToolError } from './tools/errors';
 import type { ConfirmSpec } from './tools/types';
-import { MAX_DIALOG_DETAIL_CHARS, MAX_FIELDS_PER_WRITE, MAX_SCRIPT_PARAMETER_CHARS, MAX_WRITE_VALUE_CHARS } from './aiToolDefinitions';
+import {
+  MAX_DIALOG_DETAIL_CHARS,
+  MAX_FIELDS_PER_WRITE,
+  MAX_SCRIPT_PARAMETER_CHARS,
+  MAX_WRITE_VALUE_CHARS
+} from './aiToolDefinitions';
 import { displayText } from './aiText';
 
 type Obj = Record<string, unknown>;
@@ -52,8 +57,13 @@ function fitted(detail: string): string {
 }
 
 function assertShownInFull(count: number, values: string[]): void {
-  if (count > MAX_FIELDS_PER_WRITE || values.some((value) => Array.from(value).length > MAX_WRITE_VALUE_CHARS)) {
-    throw new AiToolError('This write is too large for the approval dialog to show in full, so it was refused.');
+  if (
+    count > MAX_FIELDS_PER_WRITE ||
+    values.some((value) => Array.from(value).length > MAX_WRITE_VALUE_CHARS)
+  ) {
+    throw new AiToolError(
+      'This write is too large for the approval dialog to show in full, so it was refused.'
+    );
   }
 }
 
@@ -66,7 +76,10 @@ export function buildEditConfirmation(args: {
   changes: Array<{ name: string; oldValue: string; newValue: string }>;
   description?: string;
 }): ConfirmSpec {
-  assertShownInFull(args.changes.length, args.changes.map((change) => change.newValue));
+  assertShownInFull(
+    args.changes.length,
+    args.changes.map((change) => change.newValue)
+  );
   const lines = [
     ...hostFacts(args.profile, args.layout),
     `Record id: ${displayText(args.recordId, 20)}`,
@@ -81,7 +94,8 @@ export function buildEditConfirmation(args: {
   ];
   return {
     title: 'An AI tool wants to change a record',
-    message: 'An AI tool wants to change a FileMaker record. Approve only if you expected this change.',
+    message:
+      'An AI tool wants to change a FileMaker record. Approve only if you expected this change.',
     detail: fitted([...lines, ...modelNote(args.description)].join('\n')),
     confirmLabel: 'Change Record'
   };
@@ -93,12 +107,17 @@ export function buildCreateConfirmation(args: {
   values: Array<[string, string]>;
   description?: string;
 }): ConfirmSpec {
-  assertShownInFull(args.values.length, args.values.map(([, value]) => value));
+  assertShownInFull(
+    args.values.length,
+    args.values.map(([, value]) => value)
+  );
   const lines = [
     ...hostFacts(args.profile, args.layout),
     `Fields set: ${args.values.length}`,
     '',
-    ...args.values.map(([name, value]) => `${displayText(name, 128)}: ${displayText(value, MAX_WRITE_VALUE_CHARS)}`)
+    ...args.values.map(
+      ([name, value]) => `${displayText(name, 128)}: ${displayText(value, MAX_WRITE_VALUE_CHARS)}`
+    )
   ];
   return {
     title: 'An AI tool wants to create a record',
@@ -123,13 +142,16 @@ export function buildDeleteConfirmation(args: {
       ...hostFacts(args.profile, args.layout),
       `Record id: ${displayText(args.recordId, 20)}`,
       `The record as it is now (first ${shown} of ${entries.length} fields):`,
-      ...entries.slice(0, shown).map(([name, value]) => `${displayText(name, 128)}: ${displayText(valueText(value), 60)}`)
+      ...entries
+        .slice(0, shown)
+        .map(([name, value]) => `${displayText(name, 128)}: ${displayText(valueText(value), 60)}`)
     ];
     const detail = [...lines, ...modelNote(args.description)].join('\n');
     if (detail.length <= MAX_DIALOG_DETAIL_CHARS || shown === 0) {
       return {
         title: 'An AI tool wants to DELETE a record',
-        message: 'An AI tool wants to permanently delete a FileMaker record. You will be asked to type its id next.',
+        message:
+          'An AI tool wants to permanently delete a FileMaker record. You will be asked to type its id next.',
         detail: fitted(detail),
         confirmLabel: 'Continue'
       };
@@ -145,18 +167,26 @@ export function buildScriptConfirmation(args: {
   parameter?: string;
   description?: string;
 }): ConfirmSpec {
-  if (args.parameter !== undefined && Array.from(args.parameter).length > MAX_SCRIPT_PARAMETER_CHARS) {
-    throw new AiToolError('The script parameter is too long for the approval dialog to show in full, so it was refused.');
+  if (
+    args.parameter !== undefined &&
+    Array.from(args.parameter).length > MAX_SCRIPT_PARAMETER_CHARS
+  ) {
+    throw new AiToolError(
+      'The script parameter is too long for the approval dialog to show in full, so it was refused.'
+    );
   }
   return {
     title: 'An AI tool wants to run a script',
-    message: 'An AI tool wants to run a FileMaker script. A script name does not say what the script does.',
-    detail: fitted([
-      ...hostFacts(args.profile, args.layout),
-      `Script (runs as the account above): ${displayText(args.script, 64)}`,
-      `Parameter: ${args.parameter === undefined ? '(none)' : displayText(args.parameter, MAX_SCRIPT_PARAMETER_CHARS)}`,
-      ...modelNote(args.description)
-    ].join('\n')),
+    message:
+      'An AI tool wants to run a FileMaker script. A script name does not say what the script does.',
+    detail: fitted(
+      [
+        ...hostFacts(args.profile, args.layout),
+        `Script (runs as the account above): ${displayText(args.script, 64)}`,
+        `Parameter: ${args.parameter === undefined ? '(none)' : displayText(args.parameter, MAX_SCRIPT_PARAMETER_CHARS)}`,
+        ...modelNote(args.description)
+      ].join('\n')
+    ),
     confirmLabel: 'Run Script'
   };
 }

@@ -88,7 +88,9 @@ if (queryBuilderHeader && queryBuilderPanels.length > 0) {
 }
 
 window.addEventListener('message', (event) => {
-  if (event.origin !== window.location.origin) { return; }
+  if (event.origin !== window.location.origin) {
+    return;
+  }
   const message = event.data;
   if (!message || typeof message.type !== 'string') {
     return;
@@ -107,7 +109,11 @@ window.addEventListener('message', (event) => {
       applyFieldNames(message.payload);
       break;
     case 'queryResult':
-      if (isCurrentRun(message.payload && message.payload.query ? message.payload.query.runId : undefined)) {
+      if (
+        isCurrentRun(
+          message.payload && message.payload.query ? message.payload.query.runId : undefined
+        )
+      ) {
         renderQueryResult(message.payload);
       }
       break;
@@ -158,7 +164,11 @@ window.addEventListener('message', (event) => {
         setRunning(false);
       }
       setQuerySaving(false);
-      setStatus(message.message || 'Unknown error.', true, /Find criteria are empty\./i.test(message.message || ''));
+      setStatus(
+        message.message || 'Unknown error.',
+        true,
+        /Find criteria are empty\./i.test(message.message || '')
+      );
       break;
     default:
       break;
@@ -274,7 +284,9 @@ function renderForm() {
   requestList.replaceChildren(
     ...state.model.requests.map((request, requestIndex) => renderRequest(request, requestIndex))
   );
-  sortList.replaceChildren(...state.model.sort.map((item, sortIndex) => renderSortRow(item, sortIndex)));
+  sortList.replaceChildren(
+    ...state.model.sort.map((item, sortIndex) => renderSortRow(item, sortIndex))
+  );
 }
 
 function renderRequest(request, requestIndex) {
@@ -319,7 +331,8 @@ function renderRequest(request, requestIndex) {
       makeButton('Remove request', 'link danger', () => {
         state.model.requests.splice(requestIndex, 1);
         renderForm();
-        const neighbour = requestList.children[Math.min(requestIndex, requestList.children.length - 1)];
+        const neighbour =
+          requestList.children[Math.min(requestIndex, requestList.children.length - 1)];
         focusFirst(neighbour, '.criterion-field');
       })
     );
@@ -331,7 +344,8 @@ function renderRequest(request, requestIndex) {
 
 function renderCriterion(request, criterion, requestIndex, criterionIndex) {
   const row = document.createElement('div');
-  row.className = typeof FieldStandards !== 'undefined' ? 'criterion-row fm-fields' : 'criterion-row';
+  row.className =
+    typeof FieldStandards !== 'undefined' ? 'criterion-row fm-fields' : 'criterion-row';
   const idPrefix = `req${requestIndex}-crit${criterionIndex}`;
 
   const field = document.createElement('input');
@@ -368,7 +382,9 @@ function renderCriterion(request, criterion, requestIndex, criterionIndex) {
 
   row.append(labelControl(field, 'Field'), labelControl(operator, 'Condition'));
   function sizeValues() {
-    row.querySelectorAll('.criterion-value').forEach((input) => replaceValueControl(input, criterion.field));
+    row
+      .querySelectorAll('.criterion-value')
+      .forEach((input) => replaceValueControl(input, criterion.field));
   }
 
   const definition = FindForm.getOperator(criterion.operator);
@@ -424,11 +440,19 @@ function makeValueInput(value, label, onInput) {
 // Find values use the same boxes, but remain searchable even for calculated fields.
 function replaceValueControl(input, fieldName) {
   if (typeof FieldStandards === 'undefined') return;
-  const metadata = state.fieldMetadata.find((entry) => entry.name === fieldName)
-    || state.fieldMetadata.find((entry) => entry.name === fieldName.replace(/\(\d+\)$/, '')) || {};
+  const metadata =
+    state.fieldMetadata.find((entry) => entry.name === fieldName) ||
+    state.fieldMetadata.find((entry) => entry.name === fieldName.replace(/\(\d+\)$/, '')) ||
+    {};
   const value = input.value || '';
   // A find value is plain text, so FileMaker's own syntax (=x, >5, *) can be typed into it.
-  const field = { ...metadata, kind: 'normal', type: metadata.type === 'container' ? 'text' : metadata.type, value, freeText: true };
+  const field = {
+    ...metadata,
+    kind: 'normal',
+    type: metadata.type === 'container' ? 'text' : metadata.type,
+    value,
+    freeText: true
+  };
   const control = FieldStandards.createStandardControl(document, field, value, (next) => {
     control.value = next;
     input.valueChanged(next);
@@ -528,13 +552,25 @@ function focusLast(container, selector) {
 function applyFieldNames(payload) {
   const currentProfile = profileSelect.value;
   const currentLayout = layoutSelect.value;
-  if (payload && (payload.profileId !== currentProfile || payload.layout !== currentLayout) && payload.layout) {
+  if (
+    payload &&
+    (payload.profileId !== currentProfile || payload.layout !== currentLayout) &&
+    payload.layout
+  ) {
     return;
   }
 
-  state.fieldMetadata = Array.isArray(payload && payload.fieldMetadata) ? payload.fieldMetadata : [];
+  state.fieldMetadata = Array.isArray(payload && payload.fieldMetadata)
+    ? payload.fieldMetadata
+    : [];
   const names = Array.isArray(payload && payload.fieldNames) ? payload.fieldNames : [];
-  state.fieldNames = typeof FieldStandards !== 'undefined' ? FieldStandards.orderFields({ fields: state.fieldMetadata }, Object.fromEntries(names.map((name) => [name, true]))) : names;
+  state.fieldNames =
+    typeof FieldStandards !== 'undefined'
+      ? FieldStandards.orderFields(
+          { fields: state.fieldMetadata },
+          Object.fromEntries(names.map((name) => [name, true]))
+        )
+      : names;
   fieldNameOptions.replaceChildren(
     ...state.fieldNames.map((name) => {
       const option = document.createElement('option');
@@ -545,7 +581,9 @@ function applyFieldNames(payload) {
 
   requestList.querySelectorAll('.criterion-row').forEach((row) => {
     const field = row.querySelector('.criterion-field');
-    row.querySelectorAll('.criterion-value').forEach((input) => replaceValueControl(input, field.value));
+    row
+      .querySelectorAll('.criterion-value')
+      .forEach((input) => replaceValueControl(input, field.value));
   });
   fieldNamesHint.classList.remove('error');
   if (payload && payload.error) {
@@ -657,7 +695,10 @@ copyTableButton.addEventListener('click', () => {
 // Every format button under "Copy request" names its format (and, for Save as .http, an editor destination).
 document.querySelectorAll('[data-copy-format]').forEach((button) => {
   button.addEventListener('click', () => {
-    postSnippetRequest(button.dataset.copyFormat, button.dataset.copyDestination === 'editor' ? 'editor' : 'clipboard');
+    postSnippetRequest(
+      button.dataset.copyFormat,
+      button.dataset.copyDestination === 'editor' ? 'editor' : 'clipboard'
+    );
   });
 });
 
@@ -700,9 +741,11 @@ menus.forEach((menu) => {
   });
   menu.addEventListener('toggle', () => {
     if (menu.open) {
-      menus.filter((other) => other !== menu).forEach((other) => {
-        other.open = false;
-      });
+      menus
+        .filter((other) => other !== menu)
+        .forEach((other) => {
+          other.open = false;
+        });
     }
   });
 });
@@ -808,12 +851,28 @@ function collectPayload(listRecords = false) {
   if (!listRecords && state.editorMode === 'json') {
     try {
       const query = JSON.parse(findJson.value);
-      if (Array.isArray(query) && query.every((request) => request && typeof request === 'object' && !Array.isArray(request)) &&
-          !query.some((request) => Object.entries(request).some(([name, value]) => name !== 'omit' && value !== '' && value !== null && value !== undefined))) {
-        setStatus('Find criteria are empty. Enter at least one field value to search, or choose List records instead.', true, true);
+      if (
+        Array.isArray(query) &&
+        query.every(
+          (request) => request && typeof request === 'object' && !Array.isArray(request)
+        ) &&
+        !query.some((request) =>
+          Object.entries(request).some(
+            ([name, value]) =>
+              name !== 'omit' && value !== '' && value !== null && value !== undefined
+          )
+        )
+      ) {
+        setStatus(
+          'Find criteria are empty. Enter at least one field value to search, or choose List records instead.',
+          true,
+          true
+        );
         return undefined;
       }
-    } catch { /* The host reports invalid JSON. */ }
+    } catch {
+      /* The host reports invalid JSON. */
+    }
   }
 
   return {
@@ -959,9 +1018,10 @@ function restoreModel(model) {
     const criteria = Array.isArray(source.criteria) ? source.criteria : [];
     return {
       omit: source.omit === true,
-      criteria: criteria.length > 0
-        ? criteria.map((criterion) => restoreCriterion(criterion))
-        : FindForm.createEmptyRequest().criteria
+      criteria:
+        criteria.length > 0
+          ? criteria.map((criterion) => restoreCriterion(criterion))
+          : FindForm.createEmptyRequest().criteria
     };
   });
 
@@ -1019,18 +1079,26 @@ function applyPersistedState(saved, payload) {
   }
 
   const defaults = payload.defaults;
-  const defaultProfileId = defaults && typeof defaults.profileId === 'string' ? defaults.profileId : '';
+  const defaultProfileId =
+    defaults && typeof defaults.profileId === 'string' ? defaults.profileId : '';
   const defaultLayout = defaults && typeof defaults.layout === 'string' ? defaults.layout : '';
-  const savedProfileId = typeof saved.profileId === 'string' && state.profiles.some((profile) => profile.id === saved.profileId)
-    ? saved.profileId
-    : '';
+  const savedProfileId =
+    typeof saved.profileId === 'string' &&
+    state.profiles.some((profile) => profile.id === saved.profileId)
+      ? saved.profileId
+      : '';
   const savedLayout = typeof saved.layout === 'string' ? saved.layout : '';
 
   if (!defaultProfileId && savedProfileId) {
     state.restoredProfileId = savedProfileId;
   }
   // The stored layout belongs to the stored profile, so it is only used for that profile.
-  if (!defaultLayout && savedProfileId && savedLayout && (!defaultProfileId || defaultProfileId === savedProfileId)) {
+  if (
+    !defaultLayout &&
+    savedProfileId &&
+    savedLayout &&
+    (!defaultProfileId || defaultProfileId === savedProfileId)
+  ) {
     state.restoredLayout = savedLayout;
   }
 
@@ -1038,10 +1106,11 @@ function applyPersistedState(saved, payload) {
   // put back when the host does not ask for a different one, the stored profile still
   // exists, and a layout was stored at all — without one there is no field list to
   // verify the criteria against, so they are skipped rather than shown and cleared later.
-  const criteriaFit = savedProfileId !== ''
-    && savedLayout !== ''
-    && (!defaultProfileId || defaultProfileId === savedProfileId)
-    && (!defaultLayout || defaultLayout === savedLayout);
+  const criteriaFit =
+    savedProfileId !== '' &&
+    savedLayout !== '' &&
+    (!defaultProfileId || defaultProfileId === savedProfileId) &&
+    (!defaultLayout || defaultLayout === savedLayout);
 
   // Paging values belong to the same profile and layout as the saved find. A host
   // default or saved query owns its paging values and takes precedence over the snapshot.
@@ -1173,7 +1242,10 @@ function renderProfiles() {
   }
 
   profileSelect.value = selectedProfileId;
-  requestLayouts(selectedProfileId, (state.defaults && state.defaults.layout) || state.restoredLayout);
+  requestLayouts(
+    selectedProfileId,
+    (state.defaults && state.defaults.layout) || state.restoredLayout
+  );
 }
 
 /**
@@ -1194,7 +1266,15 @@ function renderLayouts(layouts, preferredLayout) {
   // The layout list on screen is settled now, whatever gap it came out of.
   profileSwitchPending = false;
   const list = Array.isArray(layouts) ? layouts : [];
-  if (!syncSelectOptions(layoutSelect, list, (layout) => layout, (layout) => layout, 'No layouts available')) {
+  if (
+    !syncSelectOptions(
+      layoutSelect,
+      list,
+      (layout) => layout,
+      (layout) => layout,
+      'No layouts available'
+    )
+  ) {
     // No layouts at all: the select is empty, so restored criteria lost their field list too.
     if (state.restoredCriteriaLayout !== undefined) {
       clearRestoredCriteria();
@@ -1208,8 +1288,9 @@ function renderLayouts(layouts, preferredLayout) {
   // The snapshot's layout is the fallback preference when the caller did not name one: a
   // profile switch can race the layout load and drop the pending request, and the user's
   // own choice should come back whenever it still exists.
-  const want = preferredLayout
-    || ((state.restoredCriteriaLayout !== undefined && list.includes(state.restoredCriteriaLayout))
+  const want =
+    preferredLayout ||
+    (state.restoredCriteriaLayout !== undefined && list.includes(state.restoredCriteriaLayout)
       ? state.restoredCriteriaLayout
       : undefined);
 
@@ -1345,7 +1426,9 @@ function renderQueryResult(payload) {
   renderResultView();
 
   const records = getResultRecords();
-  setStatus(`Query completed. ${formatCount(records.length)} record${records.length === 1 ? '' : 's'} returned.`);
+  setStatus(
+    `Query completed. ${formatCount(records.length)} record${records.length === 1 ? '' : 's'} returned.`
+  );
 }
 
 function getResultRecords() {
@@ -1432,12 +1515,18 @@ function collectColumns(records, maxColumns = MAX_COLUMNS) {
   const seen = new Set();
 
   for (const record of records) {
-    const fieldData = record.fieldData && typeof record.fieldData === 'object' ? record.fieldData : {};
+    const fieldData =
+      record.fieldData && typeof record.fieldData === 'object' ? record.fieldData : {};
     Object.keys(fieldData).forEach((key) => seen.add(key));
   }
 
-  const columns = typeof FieldStandards !== 'undefined'
-    ? FieldStandards.orderFields({ fields: state.fieldMetadata }, Object.fromEntries([...seen].map((name) => [name, true]))) : Array.from(seen);
+  const columns =
+    typeof FieldStandards !== 'undefined'
+      ? FieldStandards.orderFields(
+          { fields: state.fieldMetadata },
+          Object.fromEntries([...seen].map((name) => [name, true]))
+        )
+      : Array.from(seen);
   return columns.slice(0, maxColumns);
 }
 
@@ -1478,7 +1567,8 @@ function buildHeaderRow(columns) {
 
   ['recordId', ...columns].forEach((column) => {
     const th = document.createElement('th');
-    const sortState = state.resultSort && state.resultSort.column === column ? state.resultSort.direction : 'none';
+    const sortState =
+      state.resultSort && state.resultSort.column === column ? state.resultSort.direction : 'none';
     th.setAttribute('aria-sort', sortState);
 
     const button = document.createElement('button');
@@ -1503,7 +1593,10 @@ function buildHeaderRow(columns) {
 
 function buildRow(record, columns) {
   const row = document.createElement('tr');
-  const recordId = record && record.recordId !== undefined && record.recordId !== null ? String(record.recordId) : '';
+  const recordId =
+    record && record.recordId !== undefined && record.recordId !== null
+      ? String(record.recordId)
+      : '';
   row.dataset.recordId = recordId;
   if (recordId) {
     row.title = 'Double-click to open this record';
@@ -1550,7 +1643,8 @@ function openRecord(recordId, mode) {
 }
 
 tableContainer.addEventListener('click', (event) => {
-  const header = event.target instanceof Element ? event.target.closest('button.sort-header') : null;
+  const header =
+    event.target instanceof Element ? event.target.closest('button.sort-header') : null;
   if (header && header.dataset.column) {
     toggleResultSort(header.dataset.column);
   }
@@ -1621,12 +1715,16 @@ function renderVirtualizedTable(records, columns) {
     // Rebuilding rows would drop keyboard focus; put it back on the same record's button.
     const focused = document.activeElement;
     const focusedRow = focused && tbody.contains(focused) ? focused.closest('tr') : null;
-    const focusKey = focusedRow ? { recordId: focusedRow.dataset.recordId, action: focused.dataset.action } : null;
+    const focusKey = focusedRow
+      ? { recordId: focusedRow.dataset.recordId, action: focused.dataset.action }
+      : null;
 
     tbody.replaceChildren(...sliceRows);
 
     if (focusKey && focusKey.recordId && focusKey.action) {
-      const row = Array.from(tbody.rows).find((candidate) => candidate.dataset.recordId === focusKey.recordId);
+      const row = Array.from(tbody.rows).find(
+        (candidate) => candidate.dataset.recordId === focusKey.recordId
+      );
       const button = row ? row.querySelector(`button[data-action="${focusKey.action}"]`) : null;
       if (button) {
         button.focus({ preventScroll: true });
@@ -1741,7 +1839,9 @@ function syncSelectOptions(select, items, getValue, getLabel, emptyLabel) {
     return false;
   }
 
-  const existingOptions = new Map(Array.from(select.options).map((option) => [option.value, option]));
+  const existingOptions = new Map(
+    Array.from(select.options).map((option) => [option.value, option])
+  );
 
   items.forEach((item, index) => {
     const value = getValue(item);

@@ -40,7 +40,9 @@ export class EnvironmentCompareService {
   ): Promise<EnvironmentCompareResult> {
     const resolvedProfiles = filterEnvironmentProfiles(environmentSet, profiles);
     if (resolvedProfiles.length < 2) {
-      throw new Error('Environment comparison requires at least two profiles from the environment set.');
+      throw new Error(
+        'Environment comparison requires at least two profiles from the environment set.'
+      );
     }
 
     const concurrency = normalizeConcurrency(options?.concurrency);
@@ -123,7 +125,9 @@ export class EnvironmentCompareService {
   ): Promise<LayoutEnvironmentDiffResult> {
     const resolvedProfiles = filterEnvironmentProfiles(environmentSet, profiles);
     if (resolvedProfiles.length < 2) {
-      throw new Error('Diff across environments requires at least two profiles from the environment set.');
+      throw new Error(
+        'Diff across environments requires at least two profiles from the environment set.'
+      );
     }
 
     const concurrency = normalizeConcurrency(options?.concurrency);
@@ -241,10 +245,14 @@ export class EnvironmentCompareService {
         .map(([profileId]) => profileId)
         .join(', ');
       const hashVariants = new Set(
-        Object.values(row.metadataHashes).filter((value): value is string => typeof value === 'string')
+        Object.values(row.metadataHashes).filter(
+          (value): value is string => typeof value === 'string'
+        )
       ).size;
 
-      lines.push(`| ${[row.layout, present || '-', missing || '-', String(hashVariants)].map(markdownCell).join(' | ')} |`);
+      lines.push(
+        `| ${[row.layout, present || '-', missing || '-', String(hashVariants)].map(markdownCell).join(' | ')} |`
+      );
     }
 
     lines.push('');
@@ -383,7 +391,10 @@ function extractScripts(metadata: Record<string, unknown>): string[] {
   return [];
 }
 
-function hasRowDifferences(row: EnvironmentLayoutMatrixRow, profiles: ConnectionProfile[]): boolean {
+function hasRowDifferences(
+  row: EnvironmentLayoutMatrixRow,
+  profiles: ConnectionProfile[]
+): boolean {
   const presenceValues = profiles.map((profile) => row.presence[profile.id] === true);
   const allPresent = presenceValues.every((value) => value);
   const nonePresent = presenceValues.every((value) => !value);
@@ -428,5 +439,7 @@ function normalizeHashAlgorithm(value: string | undefined): string {
 }
 
 function markdownCell(value: string): string {
-  return value.replace(/[&\\|[\]<>`]/g, (character) => `&#${character.charCodeAt(0)};`).replace(/[\r\n\u2028\u2029]+/g, ' ');
+  return value
+    .replace(/[&\\|[\]<>`]/g, (character) => `&#${character.charCodeAt(0)};`)
+    .replace(/[\r\n\u2028\u2029]+/g, ' ');
 }

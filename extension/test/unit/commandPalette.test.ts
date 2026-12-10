@@ -34,16 +34,22 @@ const ALWAYS_AVAILABLE = [
   'filemakerDataApiTools.listLayouts'
 ];
 function everydayCommands(): string[] {
-  const byTitle = new Map(manifest.contributes.commands.map((entry) => [entry.title, entry.command]));
+  const byTitle = new Map(
+    manifest.contributes.commands.map((entry) => [entry.title, entry.command])
+  );
   const readme = readFileSync(path.join(extensionDir, 'README.md'), 'utf8');
   const table = readme.split('## Common commands')[1]?.split('\n## ')[0] ?? '';
-  const fromReadme = [...table.matchAll(/`FileMaker: ([^`]+)`/g)].map((match) => byTitle.get(match[1]!)!);
+  const fromReadme = [...table.matchAll(/`FileMaker: ([^`]+)`/g)].map((match) =>
+    byTitle.get(match[1]!)!
+  );
   const fromWalkthrough = manifest.contributes.walkthroughs.flatMap((guide) =>
     guide.steps.flatMap((step) =>
       [...step.description.matchAll(/\(command:([A-Za-z0-9_.]+)\)/g)].map((match) => match[1]!)
     )
   );
-  const journeys = FILEMAKER_HOME_SECTIONS.flatMap((section) => section.entries.map((entry) => entry.command));
+  const journeys = FILEMAKER_HOME_SECTIONS.flatMap((section) =>
+    section.entries.map((entry) => entry.command)
+  );
   return [
     ...new Set([
       ...journeys,
@@ -82,7 +88,8 @@ describe('the Command Palette', () => {
     // them lost what they needed.
     const expected: Record<string, string> = {
       'filemakerDataApiTools.adkConnect': 'filemaker.hasAdkProject',
-      'filemakerDataApiTools.writeAgentPortalGuidance': 'workspaceFolderCount != 0 && isWorkspaceTrusted',
+      'filemakerDataApiTools.writeAgentPortalGuidance':
+        'workspaceFolderCount != 0 && isWorkspaceTrusted',
       'filemakerDataApiTools.connect': 'filemaker.hasProfiles',
       'filemakerDataApiTools.testMyServer': 'filemaker.hasProfiles',
       'filemakerDataApiTools.openQueryBuilder': 'filemaker.hasProfiles',

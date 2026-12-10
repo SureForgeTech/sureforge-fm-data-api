@@ -3,3 +3,25 @@ test/mock-server/dataset-manifest.json
 ../artifacts/e2e-ui
 coverage
 dist
+
+# Paths whose exact text is asserted by a test, so reformatting them would
+# break the assertion rather than improve the file. Keep this list to the files
+# that are actually pinned: a wider glob silently stops formatting files no test
+# cares about, so they drift from .prettierrc without format:check noticing.
+#
+#   test/fixtures/snippets/golden/** - golden expected output, compared byte for
+#                       byte (test/unit/snippets/golden.test.ts)
+#   src/webviews/queryBuilder/ui/styles.css and recordViewer/ui/styles.css -
+#                       declarations and var() pairs are read and matched
+#                       (themeColors, standardFieldSurfaces)
+#   docs/USER_GUIDE.md - the command reference table rows are matched
+#                       (test/unit/webviews/screenStyles.test.ts)
+#   src/commands/createFmWebApp.ts - two assertions in
+#                       test/unit/e2eJourneyExpectations.test.ts match its text
+#                       with line-bound regexes ([^\n]*), so a line break changes
+#                       the answer
+test/fixtures/snippets/golden/**
+src/webviews/queryBuilder/ui/styles.css
+src/webviews/recordViewer/ui/styles.css
+docs/USER_GUIDE.md
+src/commands/createFmWebApp.ts

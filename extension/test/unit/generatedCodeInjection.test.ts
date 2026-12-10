@@ -12,10 +12,18 @@ import type { ConnectionProfile } from '../../src/types/fm';
  * a template), so whoever can name them must not be able to put code into generated files.
  */
 
-const HOSTILE = "X */ evil_marker(); /* \n evil_marker();\u2028evil_marker(); // ' ${evil_marker()} `";
+const HOSTILE =
+  "X */ evil_marker(); /* \n evil_marker();\u2028evil_marker(); // ' ${evil_marker()} `";
 
 function profile(): ConnectionProfile {
-  return { id: HOSTILE, name: HOSTILE, authMode: 'direct', serverUrl: 'https://fm.local', database: 'DB', username: 'u' };
+  return {
+    id: HOSTILE,
+    name: HOSTILE,
+    authMode: 'direct',
+    serverUrl: 'https://fm.local',
+    database: 'DB',
+    username: 'u'
+  };
 }
 
 const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } as never;
@@ -24,7 +32,11 @@ function callsTo(source: string, name: string): number {
   const file = ts.createSourceFile('x.ts', source, ts.ScriptTarget.ESNext, true);
   let count = 0;
   const visit = (node: ts.Node): void => {
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === name) {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === name
+    ) {
       count += 1;
     }
     ts.forEachChild(node, visit);
@@ -45,10 +57,15 @@ describe('generated code from hostile names', () => {
         fields: [{ name: HOSTILE, type: 'text' }]
       })
     };
-    const service = new TypeGenService(schemaService as never, { listLayouts: vi.fn().mockResolvedValue([HOSTILE]) } as never, logger, {
-      getWorkspaceRoot: () => root,
-      isWorkspaceTrusted: () => true
-    });
+    const service = new TypeGenService(
+      schemaService as never,
+      { listLayouts: vi.fn().mockResolvedValue([HOSTILE]) } as never,
+      logger,
+      {
+        getWorkspaceRoot: () => root,
+        isWorkspaceTrusted: () => true
+      }
+    );
 
     const layout = await service.generateTypesForLayout(profile(), HOSTILE);
     const client = await service.generateTypeScriptClient(profile(), [HOSTILE], root);
@@ -71,8 +88,13 @@ describe('generated code from hostile names', () => {
     });
 
     const snippets = await service.generateSnippetsForLayout(profile(), "O'Brien}$");
-    const parsed = JSON.parse(snippets.content.replace(/^\/\/[^\n]*\n/, '')) as Record<string, { body: string[] }>;
-    const body = Object.values(parsed).flatMap((entry) => entry.body).join('\n');
+    const parsed = JSON.parse(snippets.content.replace(/^\/\/[^\n]*\n/, '')) as Record<
+      string,
+      { body: string[] }
+    >;
+    const body = Object.values(parsed)
+      .flatMap((entry) => entry.body)
+      .join('\n');
 
     expect(body).toContain("O\\\\'Brien\\}\\$");
   });
@@ -81,12 +103,19 @@ describe('generated code from hostile names', () => {
     const root = await mkdtemp(join(tmpdir(), 'fm-names-'));
     const schemaService = {
       isOfflineModeEnabled: () => false,
-      getLayoutSchema: vi.fn().mockResolvedValue({ supported: true, fromCache: false, metadata: {}, fields: [] })
+      getLayoutSchema: vi
+        .fn()
+        .mockResolvedValue({ supported: true, fromCache: false, metadata: {}, fields: [] })
     };
-    const service = new TypeGenService(schemaService as never, { listLayouts: vi.fn().mockResolvedValue(['A/B', 'A:B']) } as never, logger, {
-      getWorkspaceRoot: () => root,
-      isWorkspaceTrusted: () => true
-    });
+    const service = new TypeGenService(
+      schemaService as never,
+      { listLayouts: vi.fn().mockResolvedValue(['A/B', 'A:B']) } as never,
+      logger,
+      {
+        getWorkspaceRoot: () => root,
+        isWorkspaceTrusted: () => true
+      }
+    );
 
     const a = await service.generateTypesForLayout(profile(), 'A/B');
     const b = await service.generateTypesForLayout(profile(), 'A:B');

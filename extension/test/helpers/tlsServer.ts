@@ -11,7 +11,10 @@ export interface TestTlsServer {
   close(): Promise<void>;
 }
 
-const JSON_OK = JSON.stringify({ response: { token: 'test-token' }, messages: [{ code: '0', message: 'OK' }] });
+const JSON_OK = JSON.stringify({
+  response: { token: 'test-token' },
+  messages: [{ code: '0', message: 'OK' }]
+});
 
 /** An https server with the given certificate chain (leaf first) that answers every request like a login. */
 export async function startTlsServer(options: {
@@ -22,9 +25,17 @@ export async function startTlsServer(options: {
 }): Promise<TestTlsServer> {
   const requests: TestTlsServer['requests'] = [];
   const server: Server = createServer(
-    { key: keyToPem(options.key), cert: options.chain.map((c) => c.pem).join(''), ...(options.maxVersion ? { maxVersion: options.maxVersion } : {}) },
+    {
+      key: keyToPem(options.key),
+      cert: options.chain.map((c) => c.pem).join(''),
+      ...(options.maxVersion ? { maxVersion: options.maxVersion } : {})
+    },
     (request, response) => {
-      requests.push({ method: request.method, url: request.url, authorization: request.headers.authorization });
+      requests.push({
+        method: request.method,
+        url: request.url,
+        authorization: request.headers.authorization
+      });
       response.setHeader('Content-Type', 'application/json');
       response.end(options.body ?? JSON_OK);
     }

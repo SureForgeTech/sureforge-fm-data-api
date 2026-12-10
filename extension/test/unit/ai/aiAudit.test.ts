@@ -24,12 +24,30 @@ describe('formatAuditLine', () => {
     expect(line).not.toMatch(/[\n\r\u2028‮]/);
     const parsed = JSON.parse(line) as Record<string, unknown>;
     expect(parsed.outcome).toBe('refused');
-    expect(Object.keys(parsed).sort()).toEqual(['at', 'confirmed', 'connection', 'layout', 'note', 'outcome', 'recordIds', 'tool']);
+    expect(Object.keys(parsed).sort()).toEqual([
+      'at',
+      'confirmed',
+      'connection',
+      'layout',
+      'note',
+      'outcome',
+      'recordIds',
+      'tool'
+    ]);
     expect(String(parsed.layout)).toContain('\\n');
   });
 
   it('caps a very long line', () => {
-    const line = formatAuditLine({ tool: 't', connection: 'c', outcome: 'ok', confirmed: null, recordIds: Array.from({ length: 500 }, () => '1'.repeat(30)) }, at);
+    const line = formatAuditLine(
+      {
+        tool: 't',
+        connection: 'c',
+        outcome: 'ok',
+        confirmed: null,
+        recordIds: Array.from({ length: 500 }, () => '1'.repeat(30))
+      },
+      at
+    );
     expect(line.length).toBeLessThanOrEqual(2001);
   });
 });
@@ -61,7 +79,13 @@ describe('AuditLog', () => {
     const path = join(dir, 'audit.log');
     const log = new AuditLog(path, () => new Date(), 4000);
     for (let index = 0; index < 100; index += 1) {
-      await log.record({ tool: `tool_${index}`, connection: 'c', outcome: 'ok', confirmed: null, note: 'n'.repeat(50) });
+      await log.record({
+        tool: `tool_${index}`,
+        connection: 'c',
+        outcome: 'ok',
+        confirmed: null,
+        note: 'n'.repeat(50)
+      });
     }
     const size = (await stat(path)).size;
     expect(size).toBeLessThanOrEqual(4000);
@@ -76,7 +100,9 @@ describe('AuditLog', () => {
     const blocker = join(dir, 'blocker');
     await writeFile(blocker, 'x');
     const log = new AuditLog(join(blocker, 'x', 'audit.log'));
-    await expect(log.record({ tool: 'a', connection: 'c', outcome: 'ok', confirmed: null })).resolves.toBeUndefined();
+    await expect(
+      log.record({ tool: 'a', connection: 'c', outcome: 'ok', confirmed: null })
+    ).resolves.toBeUndefined();
     expect(await log.read()).toBe('');
   });
 });

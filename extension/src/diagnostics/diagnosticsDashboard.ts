@@ -33,10 +33,7 @@ export class DiagnosticsDashboardPanel {
     void this.render();
   }
 
-  public static createOrShow(
-    metricsStore: MetricsStore,
-    historyStore: HistoryStore
-  ): void {
+  public static createOrShow(metricsStore: MetricsStore, historyStore: HistoryStore): void {
     const column = vscode.ViewColumn.One;
 
     if (DiagnosticsDashboardPanel.current) {
@@ -55,14 +52,20 @@ export class DiagnosticsDashboardPanel {
       }
     );
 
-    DiagnosticsDashboardPanel.current = new DiagnosticsDashboardPanel(panel, metricsStore, historyStore);
+    DiagnosticsDashboardPanel.current = new DiagnosticsDashboardPanel(
+      panel,
+      metricsStore,
+      historyStore
+    );
   }
 
   private async clear(): Promise<void> {
     await this.metricsStore.clear();
     await this.historyStore.clear();
     await this.render();
-    vscode.window.showInformationMessage('Cleared FileMaker diagnostics metrics and request history.');
+    vscode.window.showInformationMessage(
+      'Cleared FileMaker diagnostics metrics and request history.'
+    );
   }
 
   private async render(): Promise<void> {

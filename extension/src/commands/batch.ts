@@ -38,133 +38,155 @@ interface RegisterBatchCommandsDeps {
 }
 
 export function registerBatchCommands(deps: RegisterBatchCommandsDeps): vscode.Disposable[] {
-  const { profileStore, fmClient, batchService, jobRunner, roleGuard, settingsService, logger } = deps;
+  const { profileStore, fmClient, batchService, jobRunner, roleGuard, settingsService, logger } =
+    deps;
 
   return [
-    vscode.commands.registerCommand('filemakerDataApiTools.batchExportFind', singleFlight(async (arg: unknown) => {
-      if (!(await ensureBatchEnabled(settingsService))) {
-        return;
-      }
-
-      const contextArg = parseLayoutArg(arg);
-      const profile = await resolveProfileFromArg(contextArg, profileStore, true);
-      if (!profile) {
-        return;
-      }
-
-      const layout = contextArg.layout ?? (await promptForLayout(profile, fmClient));
-      if (!layout) {
-        return;
-      }
-
-      const findJsonInput = await vscode.window.showInputBox({
-        title: 'Batch Export (Find)',
-        prompt: 'Find query JSON array',
-        value: '[{}]',
-        ignoreFocusOut: true
-      });
-      if (!findJsonInput) {
-        return;
-      }
-
-      const sortJsonInput = await vscode.window.showInputBox({
-        title: 'Batch Export (Find)',
-        prompt: 'Sort JSON array (optional)',
-        ignoreFocusOut: true
-      });
-
-      const outputUri = await vscode.window.showSaveDialog({
-        title: 'Export batch find results',
-        defaultUri: vscode.Uri.file(`${safeFileName(layout)}.jsonl`),
-        filters: {
-          JSONL: ['jsonl'],
-          CSV: ['csv']
-        }
-      });
-      if (!outputUri) {
-        return;
-      }
-
-      const findValidation = parseFindJson(findJsonInput);
-      if (!findValidation.ok || !findValidation.value) {
-        vscode.window.showErrorMessage(findValidation.error ?? 'Invalid find JSON.');
-        return;
-      }
-      const findQuery = findValidation.value;
-
-      let sort: Array<Record<string, unknown>> | undefined;
-      if (sortJsonInput && sortJsonInput.trim().length > 0) {
-        const sortValidation = parseSortJson(sortJsonInput);
-        if (!sortValidation.ok || !sortValidation.value) {
-          vscode.window.showErrorMessage(sortValidation.error ?? 'Invalid sort JSON.');
+    vscode.commands.registerCommand(
+      'filemakerDataApiTools.batchExportFind',
+      singleFlight(async (arg: unknown) => {
+        if (!(await ensureBatchEnabled(settingsService))) {
           return;
         }
 
-        sort = sortValidation.value;
-      }
+        const contextArg = parseLayoutArg(arg);
+        const profile = await resolveProfileFromArg(contextArg, profileStore, true);
+        if (!profile) {
+          return;
+        }
 
-      const maxRecords = settingsService.getBatchMaxRecords();
+        const layout = contextArg.layout ?? (await promptForLayout(profile, fmClient));
+        if (!layout) {
+          return;
+        }
 
-      const performanceMode = roleGuard.resolvePerformanceMode();
-      const { inferExportFormat } = await import('../services/batchService');
-      const selectedFormat = inferExportFormat(outputUri.fsPath);
-      const format = performanceMode === 'high-scale' ? 'jsonl' : selectedFormat;
-      const outputPath =
-        performanceMode === 'high-scale' && selectedFormat !== 'jsonl'
-          ? replaceExtension(outputUri.fsPath, '.jsonl')
-          : outputUri.fsPath;
+        const findJsonInput = await vscode.window.showInputBox({
+          title: 'Batch Export (Find)',
+          prompt: 'Find query JSON array',
+          value: '[{}]',
+          ignoreFocusOut: true
+        });
+        if (!findJsonInput) {
+          return;
+        }
 
-      if (outputPath !== outputUri.fsPath) {
-        try {
-          await lstat(outputPath);
-          const answer = await vscode.window.showWarningMessage(
-            `High-scale export uses ${displayText(outputPath)}. This file already exists. Replace it?`,
-            { modal: true }, 'Overwrite'
-          );
-          if (answer !== 'Overwrite') return;
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-            vscode.window.showErrorMessage('Could not check the JSONL export destination. Export cancelled.');
+        const sortJsonInput = await vscode.window.showInputBox({
+          title: 'Batch Export (Find)',
+          prompt: 'Sort JSON array (optional)',
+          ignoreFocusOut: true
+        });
+
+        const outputUri = await vscode.window.showSaveDialog({
+          title: 'Export batch find results',
+          defaultUri: vscode.Uri.file(`${safeFileName(layout)}.jsonl`),
+          filters: {
+            JSONL: ['jsonl'],
+            CSV: ['csv']
+          }
+        });
+        if (!outputUri) {
+          return;
+        }
+
+        const findValidation = parseFindJson(findJsonInput);
+        if (!findValidation.ok || !findValidation.value) {
+          vscode.window.showErrorMessage(findValidation.error ?? 'Invalid find JSON.');
+          return;
+        }
+        const findQuery = findValidation.value;
+
+        let sort: Array<Record<string, unknown>> | undefined;
+        if (sortJsonInput && sortJsonInput.trim().length > 0) {
+          const sortValidation = parseSortJson(sortJsonInput);
+          if (!sortValidation.ok || !sortValidation.value) {
+            vscode.window.showErrorMessage(sortValidation.error ?? 'Invalid sort JSON.');
             return;
           }
+
+          sort = sortValidation.value;
         }
-      }
 
-      const csvChoice = format === 'csv'
-        ? await vscode.window.showQuickPick(['Standard CSV', 'Excel-compatible CSV (UTF-8 BOM)'], { title: 'CSV format' })
-        : 'Standard CSV';
-      if (!csvChoice) return;
+        const maxRecords = settingsService.getBatchMaxRecords();
 
-      startBatchJob(jobRunner, `Batch Export ${layout}`, 'Batch export', async (jobContext) => {
-        jobContext.log('info', `Starting export to ${outputPath}`);
+        const performanceMode = roleGuard.resolvePerformanceMode();
+        const { inferExportFormat } = await import('../services/batchService');
+        const selectedFormat = inferExportFormat(outputUri.fsPath);
+        const format = performanceMode === 'high-scale' ? 'jsonl' : selectedFormat;
+        const outputPath =
+          performanceMode === 'high-scale' && selectedFormat !== 'jsonl'
+            ? replaceExtension(outputUri.fsPath, '.jsonl')
+            : outputUri.fsPath;
 
-        const result = await batchService.batchExportFind(
-          profile,
-          layout,
-          {
-            query: findQuery,
-            sort
-          },
-          {
-            outputPath,
-            excelCompatible: csvChoice.startsWith('Excel'),
-            format,
-            maxRecords
-          },
-          jobContext
-        );
-
-        if (result.cancelled) return result;
-        if (result.unknownColumnValues) {
-          void vscode.window.showWarningMessage(`${result.unknownColumnValues} values were not exported because their columns were unknown. See the export job for column names.`);
+        if (outputPath !== outputUri.fsPath) {
+          try {
+            await lstat(outputPath);
+            const answer = await vscode.window.showWarningMessage(
+              `High-scale export uses ${displayText(outputPath)}. This file already exists. Replace it?`,
+              { modal: true },
+              'Overwrite'
+            );
+            if (answer !== 'Overwrite') return;
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+              vscode.window.showErrorMessage(
+                'Could not check the JSONL export destination. Export cancelled.'
+              );
+              return;
+            }
+          }
         }
-        jobContext.log(
-          'info',
-          `Finished export. Records=${result.exportedRecords}, truncated=${result.truncated}`
+
+        const csvChoice =
+          format === 'csv'
+            ? await vscode.window.showQuickPick(
+                ['Standard CSV', 'Excel-compatible CSV (UTF-8 BOM)'],
+                { title: 'CSV format' }
+              )
+            : 'Standard CSV';
+        if (!csvChoice) return;
+
+        startBatchJob(
+          jobRunner,
+          `Batch Export ${layout}`,
+          'Batch export',
+          async (jobContext) => {
+            jobContext.log('info', `Starting export to ${outputPath}`);
+
+            const result = await batchService.batchExportFind(
+              profile,
+              layout,
+              {
+                query: findQuery,
+                sort
+              },
+              {
+                outputPath,
+                excelCompatible: csvChoice.startsWith('Excel'),
+                format,
+                maxRecords
+              },
+              jobContext
+            );
+
+            if (result.cancelled) return result;
+            if (result.unknownColumnValues) {
+              void vscode.window.showWarningMessage(
+                `${result.unknownColumnValues} values were not exported because their columns were unknown. See the export job for column names.`
+              );
+            }
+            jobContext.log(
+              'info',
+              `Finished export. Records=${result.exportedRecords}, truncated=${result.truncated}`
+            );
+            return result;
+          },
+          (result) =>
+            result.cancelled
+              ? undefined
+              : `Batch export finished: ${result.exportedRecords} ${result.exportedRecords === 1 ? 'record' : 'records'}.`
         );
-        return result;
-      }, (result) => result.cancelled ? undefined : `Batch export finished: ${result.exportedRecords} ${result.exportedRecords === 1 ? 'record' : 'records'}.`);
-    })),
+      })
+    ),
 
     vscode.commands.registerCommand(
       'filemakerDataApiTools.batchUpdateFromFile',
@@ -203,9 +225,8 @@ export function registerBatchCommands(deps: RegisterBatchCommandsDeps): vscode.D
           const sourceBytes = await vscode.workspace.fs.readFile(sourceUri);
           const sourceText = Buffer.from(sourceBytes).toString('utf8');
           const format = sourceUri.fsPath.toLowerCase().endsWith('.csv') ? 'csv' : 'json';
-          const { parseBatchUpdateInput, BatchUpdateFormatRefusal } = await import(
-            '../services/batchService'
-          );
+          const { parseBatchUpdateInput, BatchUpdateFormatRefusal } =
+            await import('../services/batchService');
           let entries: BatchUpdateEntry[];
           try {
             entries = parseBatchUpdateInput(sourceText, format);
@@ -240,7 +261,9 @@ export function registerBatchCommands(deps: RegisterBatchCommandsDeps): vscode.D
 
           const maxRecords = settingsService.getBatchMaxRecords();
           if (entries.length > maxRecords) {
-            vscode.window.showWarningMessage(`Batch update refused: ${entries.length} rows exceed filemaker.batch.maxRecords (${maxRecords}). Split the file or raise the setting before retrying.`);
+            vscode.window.showWarningMessage(
+              `Batch update refused: ${entries.length} rows exceed filemaker.batch.maxRecords (${maxRecords}). Split the file or raise the setting before retrying.`
+            );
             return;
           }
 
@@ -282,7 +305,11 @@ export function registerBatchCommands(deps: RegisterBatchCommandsDeps): vscode.D
               return;
             }
             let server = profile.serverUrl;
-            try { server = new URL(server).host; } catch { /* Keep the supplied address when it is not a URL. */ }
+            try {
+              server = new URL(server).host;
+            } catch {
+              /* Keep the supplied address when it is not a URL. */
+            }
             const recordWord = entries.length === 1 ? 'record' : 'records';
             const updateAction = `Update ${entries.length} ${recordWord}`;
             const confirmation = await vscode.window.showWarningMessage(
@@ -295,80 +322,108 @@ export function registerBatchCommands(deps: RegisterBatchCommandsDeps): vscode.D
             if (rowsWithModId === 0) {
               const choice = await vscode.window.showWarningMessage(
                 'This file has no modId column, so updates cannot detect newer changes. Continue without the check?',
-                { modal: true }, 'Continue'
+                { modal: true },
+                'Continue'
               );
               if (choice !== 'Continue') return;
             } else {
               const choice = await vscode.window.showWarningMessage(
                 `Check for newer changes before updating? ${rowsWithModId} rows have modId; ${entries.length - rowsWithModId} rows have no modId and cannot be checked.`,
-                { modal: true }, 'Check for newer changes (recommended)', 'Overwrite even if changed'
+                { modal: true },
+                'Check for newer changes (recommended)',
+                'Overwrite even if changed'
               );
-              if (choice !== 'Check for newer changes (recommended)' && choice !== 'Overwrite even if changed') return;
+              if (
+                choice !== 'Check for newer changes (recommended)' &&
+                choice !== 'Overwrite even if changed'
+              )
+                return;
               overwriteChanged = choice === 'Overwrite even if changed';
             }
           }
 
           const concurrency = settingsService.getBatchConcurrency();
 
-          startBatchJob(jobRunner, `Batch Update ${layout}`, 'Batch update', async (jobContext) => {
-            jobContext.log(
-              'info',
-              `Starting batch update from ${sourceUri.fsPath} (dryRun=${dryRunSelection.value})`
-            );
+          startBatchJob(
+            jobRunner,
+            `Batch Update ${layout}`,
+            'Batch update',
+            async (jobContext) => {
+              jobContext.log(
+                'info',
+                `Starting batch update from ${sourceUri.fsPath} (dryRun=${dryRunSelection.value})`
+              );
 
-            const result = await batchService.batchUpdate(
-              profile,
-              layout,
-              entries,
-              {
-                dryRun: dryRunSelection.value,
-                concurrency,
-                ...(overwriteChanged !== undefined ? { overwriteChanged } : {})
-              },
-              jobContext
-            );
-
-            jobContext.log(
-              'info',
-              `Batch update completed. Attempted=${result.attempted}, success=${result.successCount}, failures=${result.failureCount}${result.skippedReadOnlyRows ? `. ${result.skippedReadOnlyRows} rows had no editable values and were skipped` : ''}${result.skippedChanged ? `. ${result.skippedChanged} rows were skipped because the records changed after the export` : ''}${result.stoppedReason ? `. Stopped early (${result.notAttempted ?? 0} not attempted): ${result.stoppedReason}` : ''}`
-            );
-
-            if (dryRunSelection.value) {
-              const previewEntries = entries.map((entry) => ({ ...entry, fieldData: Object.fromEntries(
-                Object.entries(entry.fieldData).filter(([name]) => !result.skippedColumns?.includes(name))
-              ) }));
-              const preview = {
-                dryRun: true,
-                totalEntries: entries.length,
+              const result = await batchService.batchUpdate(
+                profile,
                 layout,
-                // The dates in the file are read in the order the developer chose, so the preview
-                // says which order that is.
-                ...dateOrder,
-                rowsWithModId: result.rowsWithModId ?? rowsWithModId,
-                rowsChecked: result.rowsChecked ?? rowsWithModId,
-                skippedColumns: result.skippedColumns ?? [],
-                warnings: result.warnings ?? [],
-                sample: previewEntries.slice(0, 5),
-                // Rows are numbered from 1 in the parsed data, excluding a CSV header.
-                flaggedRows: previewEntries.flatMap((entry, index) => {
-                  const fields = nulTextFields(entry.fieldData);
-                  return fields.length ? [{ row: index + 1, recordId: entry.recordId, fields }] : [];
-                })
-              };
-              try {
-                const document = await vscode.workspace.openTextDocument({ language: 'json', content: JSON.stringify(preview, null, 2) });
-                await vscode.window.showTextDocument(document, { preview: false, preserveFocus: true });
-              } catch {
-                jobContext.log('warn', 'The dry-run preview could not be opened. The result and warnings are still available in Jobs.');
+                entries,
+                {
+                  dryRun: dryRunSelection.value,
+                  concurrency,
+                  ...(overwriteChanged !== undefined ? { overwriteChanged } : {})
+                },
+                jobContext
+              );
+
+              jobContext.log(
+                'info',
+                `Batch update completed. Attempted=${result.attempted}, success=${result.successCount}, failures=${result.failureCount}${result.skippedReadOnlyRows ? `. ${result.skippedReadOnlyRows} rows had no editable values and were skipped` : ''}${result.skippedChanged ? `. ${result.skippedChanged} rows were skipped because the records changed after the export` : ''}${result.stoppedReason ? `. Stopped early (${result.notAttempted ?? 0} not attempted): ${result.stoppedReason}` : ''}`
+              );
+
+              if (dryRunSelection.value) {
+                const previewEntries = entries.map((entry) => ({
+                  ...entry,
+                  fieldData: Object.fromEntries(
+                    Object.entries(entry.fieldData).filter(
+                      ([name]) => !result.skippedColumns?.includes(name)
+                    )
+                  )
+                }));
+                const preview = {
+                  dryRun: true,
+                  totalEntries: entries.length,
+                  layout,
+                  // The dates in the file are read in the order the developer chose, so the preview
+                  // says which order that is.
+                  ...dateOrder,
+                  rowsWithModId: result.rowsWithModId ?? rowsWithModId,
+                  rowsChecked: result.rowsChecked ?? rowsWithModId,
+                  skippedColumns: result.skippedColumns ?? [],
+                  warnings: result.warnings ?? [],
+                  sample: previewEntries.slice(0, 5),
+                  // Rows are numbered from 1 in the parsed data, excluding a CSV header.
+                  flaggedRows: previewEntries.flatMap((entry, index) => {
+                    const fields = nulTextFields(entry.fieldData);
+                    return fields.length
+                      ? [{ row: index + 1, recordId: entry.recordId, fields }]
+                      : [];
+                  })
+                };
+                try {
+                  const document = await vscode.workspace.openTextDocument({
+                    language: 'json',
+                    content: JSON.stringify(preview, null, 2)
+                  });
+                  await vscode.window.showTextDocument(document, {
+                    preview: false,
+                    preserveFocus: true
+                  });
+                } catch {
+                  jobContext.log(
+                    'warn',
+                    'The dry-run preview could not be opened. The result and warnings are still available in Jobs.'
+                  );
+                }
               }
-            }
 
-            return result;
-          }, (result) => dryRunSelection.value
-            ? `Batch update dry run finished: ${entries.length} ${entries.length === 1 ? 'row' : 'rows'} checked, ${result.failureCount} with errors.`
-            : `Batch update finished: ${result.successCount} updated, ${result.failureCount} failed.`
+              return result;
+            },
+            (result) =>
+              dryRunSelection.value
+                ? `Batch update dry run finished: ${entries.length} ${entries.length === 1 ? 'row' : 'rows'} checked, ${result.failureCount} with errors.`
+                : `Batch update finished: ${result.successCount} updated, ${result.failureCount} failed.`
           );
-
         } catch (error) {
           await showCommandError(error, {
             fallbackMessage: 'Batch update failed to start.',

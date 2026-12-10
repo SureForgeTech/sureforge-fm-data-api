@@ -37,17 +37,26 @@ export function resetCommandMocks(): void {
   vi.mocked(vscode.window.showErrorMessage).mockResolvedValue(undefined);
   vi.mocked(vscode.workspace.openTextDocument).mockResolvedValue({} as never);
   vi.mocked(vscode.window.withProgress).mockImplementation(async (_options, task) =>
-    task({ report: vi.fn() }, { isCancellationRequested: false, onCancellationRequested: vi.fn(() => ({ dispose: vi.fn() })) })
+    task(
+      { report: vi.fn() },
+      {
+        isCancellationRequested: false,
+        onCancellationRequested: vi.fn(() => ({ dispose: vi.fn() }))
+      }
+    )
   );
-  const workspace = vscode.workspace as unknown as { isTrusted: boolean; workspaceFolders: unknown };
+  const workspace = vscode.workspace as unknown as {
+    isTrusted: boolean;
+    workspaceFolders: unknown;
+  };
   workspace.isTrusted = true;
   workspace.workspaceFolders = [{ uri: vscode.Uri.file(join('/tmp', 'workspace')) }];
 }
 
 export function command(name: string): (...args: unknown[]) => unknown {
-  const registered = vi.mocked(vscode.commands.registerCommand).mock.calls.find(
-    ([id]) => id === `filemakerDataApiTools.${name}`
-  );
+  const registered = vi
+    .mocked(vscode.commands.registerCommand)
+    .mock.calls.find(([id]) => id === `filemakerDataApiTools.${name}`);
   if (!registered) throw new Error(`Command ${name} was not registered`);
   return registered[1];
 }
@@ -72,8 +81,9 @@ export function expectSafeError(): void {
 }
 
 // Match an HTTP failure: credentials belong to request details, never the toast.
-export const serviceError = () => Object.assign(
-  new Error('Operation failed: Authorization: Bearer command-secret'),
-  { isAxiosError: true, response: { status: 500, data: {}, headers: {} },
-    config: { headers: { Authorization: 'Bearer command-secret' } } }
-);
+export const serviceError = () =>
+  Object.assign(new Error('Operation failed: Authorization: Bearer command-secret'), {
+    isAxiosError: true,
+    response: { status: 500, data: {}, headers: {} },
+    config: { headers: { Authorization: 'Bearer command-secret' } }
+  });

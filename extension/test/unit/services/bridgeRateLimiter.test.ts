@@ -102,7 +102,9 @@ describe('normalizeBridgeRateLimitConfig', () => {
   it('falls back to defaults for invalid values', () => {
     expect(normalizeBridgeRateLimitConfig({ perSecond: 0 })).toMatchObject({ perSecond: 20 });
     expect(normalizeBridgeRateLimitConfig({ burst: -1 })).toMatchObject({ burst: 60 });
-    expect(normalizeBridgeRateLimitConfig({ budget: Number.NaN })).toMatchObject({ budget: 10_000 });
+    expect(normalizeBridgeRateLimitConfig({ budget: Number.NaN })).toMatchObject({
+      budget: 10_000
+    });
     expect(normalizeBridgeRateLimitConfig(undefined)).toEqual({
       perSecond: 20,
       burst: 60,

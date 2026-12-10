@@ -39,7 +39,10 @@ export class Logger {
   private readonly channel: vscode.OutputChannel;
   private readonly settingsService: SettingsService;
 
-  public constructor(private readonly extensionName: string, settingsService?: SettingsService) {
+  public constructor(
+    private readonly extensionName: string,
+    settingsService?: SettingsService
+  ) {
     this.channel = vscode.window.createOutputChannel(this.extensionName);
     this.settingsService = settingsService ?? new SettingsService();
   }

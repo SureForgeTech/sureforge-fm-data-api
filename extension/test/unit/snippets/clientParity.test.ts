@@ -13,20 +13,31 @@ import { directProfile, hostileStrings } from './fixtures';
  */
 
 class FakeAxios {
-  public readonly request = vi.fn(async (config: { url?: string; method?: string; data?: unknown; params?: unknown }) => {
-    const isSession = config.method === 'POST' && (config.url ?? '').endsWith('/sessions');
-    return createAxiosResponse({
-      data: {
-        response: isSession
-          ? { token: 'a-token' }
-          : { data: [{ recordId: '1', modId: '1', fieldData: {} }], layouts: [], scripts: [], recordId: '1', modId: '1', fieldMetaData: [] },
-        messages: [{ code: '0', message: 'OK' }]
-      }
-    });
-  });
+  public readonly request = vi.fn(
+    async (config: { url?: string; method?: string; data?: unknown; params?: unknown }) => {
+      const isSession = config.method === 'POST' && (config.url ?? '').endsWith('/sessions');
+      return createAxiosResponse({
+        data: {
+          response: isSession
+            ? { token: 'a-token' }
+            : {
+                data: [{ recordId: '1', modId: '1', fieldData: {} }],
+                layouts: [],
+                scripts: [],
+                recordId: '1',
+                modId: '1',
+                fieldMetaData: []
+              },
+          messages: [{ code: '0', message: 'OK' }]
+        }
+      });
+    }
+  );
 }
 
-async function clientRequest(operation: SnippetOperation): Promise<{ url: string; method: string; data: unknown; params: unknown }> {
+async function clientRequest(
+  operation: SnippetOperation
+): Promise<{ url: string; method: string; data: unknown; params: unknown }> {
   const axios = new FakeAxios();
   const secretStore = new SecretStore(new InMemorySecretStorage() as never);
   await secretStore.setPassword(directProfile.id, 'pw');
@@ -47,7 +58,14 @@ async function clientRequest(operation: SnippetOperation): Promise<{ url: string
       await client.createRecord(directProfile, operation.layout, operation.fieldData);
       break;
     case 'editRecord':
-      await client.editRecord(directProfile, operation.layout, operation.recordId, operation.fieldData, undefined, { modId: '7' });
+      await client.editRecord(
+        directProfile,
+        operation.layout,
+        operation.recordId,
+        operation.fieldData,
+        undefined,
+        { modId: '7' }
+      );
       break;
     case 'deleteRecord':
       await client.deleteRecord(directProfile, operation.layout, operation.recordId);
@@ -62,10 +80,17 @@ async function clientRequest(operation: SnippetOperation): Promise<{ url: string
       await client.listScripts(directProfile);
       break;
     case 'uploadContainer':
-      await client.uploadContainer(directProfile, operation.layout, operation.recordId, operation.fieldName, { fileName: 'a.txt', content: Buffer.from('x') }, {
-        fieldRepetition: operation.fieldRepetition,
-        modId: operation.withModId ? '7' : undefined
-      });
+      await client.uploadContainer(
+        directProfile,
+        operation.layout,
+        operation.recordId,
+        operation.fieldName,
+        { fileName: 'a.txt', content: Buffer.from('x') },
+        {
+          fieldRepetition: operation.fieldRepetition,
+          modId: operation.withModId ? '7' : undefined
+        }
+      );
       break;
     default:
       throw new Error(`not compared: ${operation.kind}`);
@@ -74,7 +99,12 @@ async function clientRequest(operation: SnippetOperation): Promise<{ url: string
   if (!call) {
     throw new Error('no request was sent');
   }
-  return { url: String(call.url), method: String(call.method), data: call.data, params: call.params };
+  return {
+    url: String(call.url),
+    method: String(call.method),
+    data: call.data,
+    params: call.params
+  };
 }
 
 describe('a copied request is the request FMClient sends', () => {
@@ -101,7 +131,10 @@ describe('a copied request is the request FMClient sends', () => {
         }
         // Writes containing NUL are refused by the shared client; read requests still
         // exercise URL encoding for these names below.
-        if ((operation.kind === 'editRecord' || operation.kind === 'createRecord') && name.includes('\0')) {
+        if (
+          (operation.kind === 'editRecord' || operation.kind === 'createRecord') &&
+          name.includes('\0')
+        ) {
           await expect(clientRequest(operation)).rejects.toMatchObject({
             status: 400,
             isRetryable: false,
@@ -115,14 +148,21 @@ describe('a copied request is the request FMClient sends', () => {
         expect(spec.method, operation.kind).toBe(sent.method);
         if (operation.kind === 'editRecord' && spec.body?.kind === 'json') {
           const body = sent.data as { fieldData: unknown; modId: string };
-          expect(JSON.stringify((spec.body.value as { fieldData: unknown }).fieldData), operation.kind).toBe(JSON.stringify(body.fieldData));
+          expect(
+            JSON.stringify((spec.body.value as { fieldData: unknown }).fieldData),
+            operation.kind
+          ).toBe(JSON.stringify(body.fieldData));
         }
       }
     });
   }
 
   it('the operations without a name: login, list layouts, list scripts', async () => {
-    for (const operation of [{ kind: 'login' }, { kind: 'listLayouts' }, { kind: 'listScripts' }] as SnippetOperation[]) {
+    for (const operation of [
+      { kind: 'login' },
+      { kind: 'listLayouts' },
+      { kind: 'listScripts' }
+    ] as SnippetOperation[]) {
       const sent = await clientRequest(operation);
       const spec = buildRequestSpec(directProfile, operation);
       expect(`${spec.host}${spec.path}`, operation.kind).toBe(sent.url);
@@ -131,11 +171,21 @@ describe('a copied request is the request FMClient sends', () => {
   });
 
   it('a server address with a trailing slash, a path prefix and a custom API path is built the same way', async () => {
-    const profile = { ...directProfile, serverUrl: 'https://fm.example.com/prefix//', apiBasePath: 'custom/data/', apiVersionPath: '/v2/' };
+    const profile = {
+      ...directProfile,
+      serverUrl: 'https://fm.example.com/prefix//',
+      apiBasePath: 'custom/data/',
+      apiVersionPath: '/v2/'
+    };
     const axios = new FakeAxios();
     const secretStore = new SecretStore(new InMemorySecretStorage() as never);
     await secretStore.setPassword(profile.id, 'pw');
-    const client = new FMClient(secretStore, { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }, 15_000, axios as never);
+    const client = new FMClient(
+      secretStore,
+      { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      15_000,
+      axios as never
+    );
     await client.listLayouts(profile);
     const sent = String(axios.request.mock.calls.at(-1)?.[0]?.url);
     const spec = buildRequestSpec(profile, { kind: 'listLayouts' });
