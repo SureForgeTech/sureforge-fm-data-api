@@ -12,6 +12,11 @@ coverage/**
 eslint.config.mjs
 scripts/**
 docs/QA/**
+# Only extension/README.md links these two, and package-vsix.mjs rewrites every relative image
+# link in the packaged readme to an absolute raw.githubusercontent.com URL, so the Marketplace page
+# and the GitHub page both load them from the repository. Nothing in the package needs the copies.
+docs/marketplace/connection-wizard.gif
+docs/marketplace/query-builder-hero.png
 ARCHITECTURE.md
 e2e-ui/**
 .prettierignore
