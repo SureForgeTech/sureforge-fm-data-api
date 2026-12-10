@@ -4,10 +4,10 @@ Budgets the extension tries to meet. Where a budget is enforced in CI, a regress
 
 ## Activation time
 
-| Stage | Budget | Enforcement |
-| --- | --- | --- |
-| `activate(ctx)` in-process work | under 500 ms | CI test `extension/test/perf/activation.test.ts` (`ACTIVATE_BUDGET_MS`) |
-| Real cold start in a VS Code host | under 1500 ms | By hand |
+| Stage                             | Budget        | Enforcement                                                             |
+| --------------------------------- | ------------- | ----------------------------------------------------------------------- |
+| `activate(ctx)` in-process work   | under 500 ms  | CI test `extension/test/perf/activation.test.ts` (`ACTIVATE_BUDGET_MS`) |
+| Real cold start in a VS Code host | under 1500 ms | By hand                                                                 |
 
 VS Code measures every extension's activation: **Developer: Show Running Extensions** shows the time, and you can profile from there. The 500 ms budget is the in-process work only, not what a user sees on a cold start, so the two numbers differ.
 

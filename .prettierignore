@@ -1,0 +1,14 @@
+# Paths that must not be reformatted here, each for a stated reason. Keep this list to the
+# files that are actually pinned: a wider glob silently stops formatting files no test or
+# generator cares about, so they drift without format:check noticing.
+#
+#   docs/FILEMAKER_FAILURE_MODES.md - failureModes.test.ts and commonHelpers.test.ts read its
+#   table rows and quoted messages verbatim; Prettier pads the tables, which breaks them.
+#
+#   docs/UX_INVENTORY.md - uxInventory.test.ts asserts the exact command lists and counts.
+#
+#   AGENTS.md - the block between the fleet-core markers is generated from a fleet source
+#   that this repository does not own, and the file says to edit that source instead.
+docs/FILEMAKER_FAILURE_MODES.md
+docs/UX_INVENTORY.md
+AGENTS.md
