@@ -1,4 +1,4 @@
-import { readFileSync } from 'fs';
+import { readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 
 import { describe, expect, it } from 'vitest';
@@ -177,6 +177,76 @@ describe('extension manifest UX contract', () => {
       expect(commandIds.has(binding.command), binding.command).toBe(true);
       expect(binding.mac, binding.command).toBeTruthy();
     }
+  });
+
+  it('every viewItem value a menu depends on is still produced by the extension', () => {
+    // A menu entry whose viewItem value no longer exists loses its item silently: VS Code simply
+    // never shows it, and no build or test notices. Renaming a contextValue in a tree provider
+    // does exactly that, so the manifest is cross-checked against the source here.
+    const produced = new Set<string>();
+    const collect = (dir: string): void => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = join(dir, entry.name);
+        if (entry.isDirectory()) {
+          collect(full);
+        } else if (entry.name.endsWith('.ts')) {
+          for (const match of readFileSync(full, 'utf8').matchAll(/['"](fm[A-Za-z0-9_]+)['"]/g)) {
+            produced.add(match[1]!);
+          }
+        }
+      }
+    };
+    collect(join(extensionRoot, 'src'));
+
+    const clauses = [
+      ...Object.values(menus)
+        .flat()
+        .map((entry) => entry.when ?? ''),
+      ...(keybindings ?? []).map((binding) => binding.when ?? '')
+    ].filter((when) => when.includes('viewItem'));
+    expect(clauses.length).toBeGreaterThan(0);
+
+    let seen = 0;
+    const unhandled: string[] = [];
+    for (const when of clauses) {
+      const occurrences = (when.match(/viewItem/g) ?? []).length;
+      seen += occurrences;
+      let understood = 0;
+
+      for (const match of when.matchAll(/viewItem\s*==\s*'?([A-Za-z0-9_]+)'?/g)) {
+        understood += 1;
+        const value = match[1]!;
+        // Only this extension's own context values are policed: a clause about another view's
+        // item is not ours to check.
+        if (!value.startsWith('fm')) {
+          continue;
+        }
+        expect(produced, `nothing in src produces '${value}' (from: ${when})`).toContain(value);
+      }
+
+      // The two branches of the alternation must not overlap: `\\.` and a class that also accepts
+      // a backslash would backtrack exponentially, which CodeQL reports as a security alert.
+      for (const match of when.matchAll(/viewItem\s*=~\s*(\/(?:\\[\s\S]|[^/\\\s])+\/[a-z]*)/g)) {
+        understood += 1;
+        if (!when.includes('filemakerExplorer')) {
+          continue;
+        }
+        const [, source, flags] = /^\/([\s\S]*)\/([a-z]*)$/.exec(match[1]!)!;
+        const pattern = new RegExp(source!, flags!);
+        expect(
+          [...produced].some((candidate) => pattern.test(candidate)),
+          `no produced contextValue matches ${match[1]} (from: ${when})`
+        ).toBe(true);
+      }
+
+      if (understood !== occurrences) {
+        unhandled.push(when);
+      }
+    }
+
+    // Fail closed: a clause shape this test does not understand must not be skipped silently.
+    expect(unhandled, 'viewItem clauses this test does not understand').toEqual([]);
+    expect(seen).toBeGreaterThan(0);
   });
 
   it('shows at most two inline actions on any Connections tree item', () => {
