@@ -12,6 +12,14 @@ import { FmWebProjectService } from '../../src/services/fmWebProjectService';
 import { createBlankLayout, validateLayoutDefinition } from '../../src/fmweb/layoutSchema';
 import { FmWebRuntimeGenerator, normalizedHash } from '../../src/services/fmWebRuntimeGenerator';
 
+/**
+ * The generated project runs its whole own suite in a child process. On a shared machine that child
+ * measured between 7 s and 75 s across runs on 2026-12-10, so the earlier 30 s limit failed
+ * whenever it ran long. This is a correctness check that the generated app can test itself offline,
+ * not a timing budget, so the limit is generous on purpose.
+ */
+const GENERATED_PROJECT_TEST_TIMEOUT_MS = 120_000;
+
 let root: string;
 const logger = { debug: vi.fn(), warn: vi.fn(), info: vi.fn(), error: vi.fn() };
 beforeEach(async () => { root = await mkdtemp(path.join(tmpdir(), 'fm-followups-')); });
@@ -158,9 +166,9 @@ it.skipIf(process.platform === 'win32')('the generated project runs its own test
     await rm(path.join(nodeModules, name), { force: true });
     await symlink(path.join(repoRoot, 'runtime-next', 'node_modules', name), path.join(nodeModules, name), 'dir');
   }
-  const result = spawnSync('npm', ['test'], { cwd: output, encoding: 'utf8', timeout: 30_000 });
+  const result = spawnSync('npm', ['test'], { cwd: output, encoding: 'utf8', timeout: GENERATED_PROJECT_TEST_TIMEOUT_MS });
   expect(result.status, result.stdout + result.stderr).toBe(0);
-}, 30_000);
+}, GENERATED_PROJECT_TEST_TIMEOUT_MS);
 
 it('refreshes untouched older shared files and test config, but names and preserves edits', async () => {
   const gen = runtime(); await gen.generateRuntimeAppTemplate();
