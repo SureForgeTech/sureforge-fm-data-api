@@ -47,6 +47,18 @@ describe('SettingsService.getSchemaHashAlgorithm', () => {
     expect(onInvalid).not.toHaveBeenCalled();
   });
 
+  // A hand-edited settings.json can hold any JSON type here. activate() calls this getter, so a
+  // throw would take the whole extension down on a malformed setting.
+  it.each([5, true, null, {}, []])(
+    'falls back to sha256 without throwing for the non-string %p',
+    (configured) => {
+      const onInvalid = vi.fn();
+      expect(() => makeService(configured).getSchemaHashAlgorithm(onInvalid)).not.toThrow();
+      expect(makeService(configured).getSchemaHashAlgorithm(onInvalid)).toBe('sha256');
+      expect(onInvalid).not.toHaveBeenCalled();
+    }
+  );
+
   it('comparison is case-insensitive', () => {
     // Node returns lowercase names from getHashes(); a user could enter mixed case.
     const result = makeService('SHA256').getSchemaHashAlgorithm();

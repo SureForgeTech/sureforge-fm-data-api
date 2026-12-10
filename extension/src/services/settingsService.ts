@@ -286,10 +286,15 @@ export class SettingsService {
   }
 
   public getTypegenOutputDir(): string {
-    const configured = this.getConfiguration('filemaker').get<string>(
+    // A hand-edited settings.json can hold any JSON type here. The setting is window-scoped, so a
+    // repository's .vscode/settings.json can supply it: a non-string must fall back, not throw.
+    const configured = this.getConfiguration('filemaker').get<unknown>(
       'typegen.outputDir',
       'filemaker-types'
     );
+    if (typeof configured !== 'string') {
+      return 'filemaker-types';
+    }
     return sanitizeRelativeDir(configured, 'filemaker-types');
   }
 
@@ -395,9 +400,16 @@ export class SettingsService {
    * sees the rejection.
    */
   public getSchemaHashAlgorithm(onInvalid?: (configured: string) => void): string {
-    const raw = this.getConfiguration('filemaker')
-      .get<string>('schema.hashAlgorithm', 'sha256')
-      .trim();
+    // A hand-edited settings.json can hold any JSON type here, and activate() calls this getter:
+    // a throw here would take the whole extension down on a malformed setting.
+    const configured = this.getConfiguration('filemaker').get<unknown>(
+      'schema.hashAlgorithm',
+      'sha256'
+    );
+    if (typeof configured !== 'string') {
+      return 'sha256';
+    }
+    const raw = configured.trim();
     if (raw.length === 0) {
       return 'sha256';
     }
