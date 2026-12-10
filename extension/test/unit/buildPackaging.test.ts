@@ -109,11 +109,15 @@ describe('production bundles', () => {
     // that goes missing does not fail the build: it silently breaks the image on every published
     // listing instead. docsSite.test.ts covers the images the docs pages render, but not the ones
     // only the README links, so every relative link is checked here - markdown, titled and
-    // angle-bracket forms, and HTML <img>, all of which vsce rewrites the same way.
-    const readme = readFileSync(path.join(extensionDir, 'README.md'), 'utf8');
+    // angle-bracket forms, and HTML <img>/<video>, all of which vsce rewrites the same way.
+    // Fenced blocks are skipped: they render as code, so a link inside one never displays.
+    const readme = readFileSync(path.join(extensionDir, 'README.md'), 'utf8').replace(
+      /(?:```|~~~)[\s\S]*?(?:```|~~~)/g,
+      ''
+    );
     const relative = [
       ...readme.matchAll(/!\[[^\]]*\]\(\s*<?([^)\s"'>]+)>?(?:\s+["'][^"']*["'])?\s*\)/g),
-      ...readme.matchAll(/<img[^>]+src=["']([^"']+)["']/g)
+      ...readme.matchAll(/<(?:img|video)[^>]+src=["']([^"']+)["']/g)
     ]
       .map((match) => match[1]!.split(/[?#]/)[0]!)
       .filter((link) => link.length > 0 && !/^[a-z][a-z0-9+.-]*:/i.test(link));
