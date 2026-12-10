@@ -395,9 +395,10 @@ export class SettingsService {
 
   /**
    * Returns a hash algorithm name that is guaranteed to be supported by the
-   * current Node `crypto` runtime. Unknown / empty values silently fall back to
-   * `sha256` and are reported via the optional warning callback so the user
-   * sees the rejection.
+   * current Node `crypto` runtime. An unsupported name falls back to `sha256`
+   * and is reported via the optional warning callback so the user sees the
+   * rejection; an empty value, or a value that is not a string, falls back to
+   * `sha256` without a warning.
    */
   public getSchemaHashAlgorithm(onInvalid?: (configured: string) => void): string {
     // A hand-edited settings.json can hold any JSON type here, and activate() calls this getter:
