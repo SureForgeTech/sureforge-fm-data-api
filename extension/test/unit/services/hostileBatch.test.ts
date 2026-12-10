@@ -11,6 +11,18 @@ import { numericText } from '../../../src/utils/numericText';
 import { scrubGenericText } from '../../../src/ai/aiText';
 import { matchCertificateName } from '../../../src/services/connectionDiagnostics';
 
+/**
+ * How long a hostile input may take before it counts as a hang. The guarded inputs here are 457
+ * characters, 30 002 characters and 60 001 characters, so size this against the largest, ~60 KB.
+ *
+ * These guards exist to catch catastrophic backtracking, which takes seconds, not to measure
+ * steady-state throughput. The slowest guarded call (scrubGenericText on 60 KB) measured 175-519 ms
+ * with 8 CPU hogs on 4 cores on 2026-12-10, and the earlier 200 ms bound failed once the machine was
+ * heavily loaded. A deliberately quadratic version of that same call measured seconds against this
+ * bound on an idle machine and tens of seconds under load, so it still trips.
+ */
+const HOSTILE_INPUT_BUDGET_MS = 1_000;
+
 const profile = {
   id: 'p',
   name: 'P',
@@ -30,7 +42,7 @@ describe('hostile batch data', () => {
       `recordId,modId, Name ,__portalNote (export information)\n1,2, value ,${hostile}`,
       'csv'
     );
-    expect(performance.now() - started).toBeLessThan(200);
+    expect(performance.now() - started).toBeLessThan(HOSTILE_INPUT_BUDGET_MS);
     expect(entries[0]?.fieldData).toEqual({
       ' Name ': ' value ',
       '__portalNote (export information)': hostile
@@ -102,7 +114,7 @@ describe('hostile batch data', () => {
       }
       const started = performance.now();
       expect(parse(value)).toBe(kind === 'CSV' || kind === 'copied table' ? "'" + value : value);
-      expect(performance.now() - started).toBeLessThan(200);
+      expect(performance.now() - started).toBeLessThan(HOSTILE_INPUT_BUDGET_MS);
     }
   );
 
@@ -112,14 +124,14 @@ describe('hostile batch data', () => {
       nameMatch: false,
       noNames: true
     });
-    expect(performance.now() - started).toBeLessThan(200);
+    expect(performance.now() - started).toBeLessThan(HOSTILE_INPUT_BUDGET_MS);
   });
 
   it('B1 scrubs hostile dotted server error text promptly without inventing a hostname', () => {
     const value = 'a.'.repeat(30000) + '!';
     const started = performance.now();
     expect(scrubGenericText(value)).toBe(value);
-    expect(performance.now() - started).toBeLessThan(200);
+    expect(performance.now() - started).toBeLessThan(HOSTILE_INPUT_BUDGET_MS);
     expect(scrubGenericText('failure from fm.example.test')).toBe('failure from [host]');
   });
 
