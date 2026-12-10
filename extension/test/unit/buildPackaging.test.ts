@@ -1,5 +1,13 @@
 import { execFileSync } from 'child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'fs';
 import { createRequire } from 'module';
 import { tmpdir } from 'os';
 import path from 'path';
@@ -94,6 +102,21 @@ describe('production bundles', () => {
       expect(ignore, pattern).toContain(pattern);
     }
     expect(ignore).not.toContain('THIRD_PARTY_NOTICES.txt');
+  });
+
+  it('every image the README links to still exists', () => {
+    // package-vsix.mjs rewrites these links to absolute raw.githubusercontent.com URLs, so a file
+    // that goes missing does not fail the build: it silently breaks the image on every published
+    // listing instead. Nothing else in the repository notices, so this does.
+    const readme = readFileSync(path.join(extensionDir, 'README.md'), 'utf8');
+    const relative = [...readme.matchAll(/!\[[^\]]*\]\(([^)\s]+)\)/g)]
+      .map((match) => match[1]!.split('#')[0]!)
+      .filter((link) => !/^[a-z][a-z0-9+.-]*:/i.test(link));
+
+    expect(relative.length).toBeGreaterThan(0);
+    for (const link of relative) {
+      expect(existsSync(path.join(extensionDir, link)), link).toBe(true);
+    }
   });
 });
 
