@@ -51,7 +51,10 @@ export function collectAboutInputs(context: vscode.ExtensionContext): AboutInput
   };
 }
 
-export function aboutFactsMarkdown(context: vscode.ExtensionContext): { facts: AboutFact[]; markdown: string } {
+export function aboutFactsMarkdown(context: vscode.ExtensionContext): {
+  facts: AboutFact[];
+  markdown: string;
+} {
   const facts = buildAboutFacts(collectAboutInputs(context));
   return { facts, markdown: formatFactsMarkdown(facts) };
 }
@@ -68,7 +71,9 @@ export function registerAboutCommand(context: vscode.ExtensionContext): vscode.D
     const choice = await vscode.window.showInformationMessage(headline, COPY, CHANGELOG, REPORT);
     if (choice === COPY) {
       await vscode.env.clipboard.writeText(markdown);
-      void vscode.window.showInformationMessage('Version details copied. Paste them into your bug report.');
+      void vscode.window.showInformationMessage(
+        'Version details copied. Paste them into your bug report.'
+      );
     } else if (choice === CHANGELOG) {
       try {
         await vscode.commands.executeCommand(

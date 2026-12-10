@@ -28,29 +28,61 @@ describe('exact FileMaker names in dictionaries', () => {
     }
   });
   it.each([
-    ['globals', () => buildGlobalFieldsPayload(names.map((fieldName) => ({ fieldName, value: 'value' })))],
+    [
+      'globals',
+      () => buildGlobalFieldsPayload(names.map((fieldName) => ({ fieldName, value: 'value' })))
+    ],
     ['find criteria', () => parseCompoundFindQuery([data])[0]?.criteria],
     ['edit patches', () => new RecordEditService({} as never).computePatch({}, data)],
     ['duplicates', () => prepareDuplicateFieldData({ recordId: '1', fieldData: data })],
-    ['CSV imports and exports', () => parseBatchUpdateInput(recordsToCsv([{ recordId: '1', ...data }]), 'csv')[0]?.fieldData]
-  ] as const)('preserves fields in %s', (_label, build) => { check(build()); });
+    [
+      'CSV imports and exports',
+      () => parseBatchUpdateInput(recordsToCsv([{ recordId: '1', ...data }]), 'csv')[0]?.fieldData
+    ]
+  ] as const)('preserves fields in %s', (_label, build) => {
+    check(build());
+  });
   it('preserves portal and designer metadata names', () => {
-    const portals = Object.fromEntries(names.map((name) => [name, [{ name, type: 'normal', result: 'number' }]]));
+    const portals = Object.fromEntries(
+      names.map((name) => [name, [{ name, type: 'normal', result: 'number' }]])
+    );
     check(extractPortalMetadata({ portalMetaData: portals }), portals);
-    const model = designerLayoutMetadata('__proto__', { portalMetaData: portals, fieldMetaData: names.map((name) => ({ name, result: 'number' })) });
+    const model = designerLayoutMetadata('__proto__', {
+      portalMetaData: portals,
+      fieldMetaData: names.map((name) => ({ name, result: 'number' }))
+    });
     expect(model.fields.map((field) => field.name)).toEqual(names);
     expect(model.portals.map((portal) => portal.name)).toEqual(names);
   });
   it('preserves metadata dictionary keys through snapshots and diff comparisons', async () => {
-    const store = new SchemaSnapshotStore(new InMemoryMemento() as never, { debug() {}, info() {}, warn() {}, error() {} });
-    const snapshot = await store.captureSnapshot({ profileId: 'p', layout: '__proto__', source: 'manual', metadata: data });
+    const store = new SchemaSnapshotStore(new InMemoryMemento() as never, {
+      debug() {},
+      info() {},
+      warn() {},
+      error() {}
+    });
+    const snapshot = await store.captureSnapshot({
+      profileId: 'p',
+      layout: '__proto__',
+      source: 'manual',
+      metadata: data
+    });
     check(snapshot.metadata);
   });
   it('detects changes in prototype-like metadata attributes', () => {
     const before = JSON.parse('{"name":"__proto__","__proto__":"old"}');
     const after = JSON.parse('{"name":"__proto__","__proto__":"new"}');
-    const diff = diffSchemaFields({ profileId: 'p', layout: '__proto__', beforeFields: [before], afterFields: [after] });
+    const diff = diffSchemaFields({
+      profileId: 'p',
+      layout: '__proto__',
+      beforeFields: [before],
+      afterFields: [after]
+    });
     expect(diff.changed).toHaveLength(1);
-    expect(diff.changed[0]?.changes).toContainEqual({ attribute: '__proto__', before: 'old', after: 'new' });
+    expect(diff.changed[0]?.changes).toContainEqual({
+      attribute: '__proto__',
+      before: 'old',
+      after: 'new'
+    });
   });
 });

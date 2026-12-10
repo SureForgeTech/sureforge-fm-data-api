@@ -13,7 +13,9 @@ import { api, type RunningMock, startMockProcess } from '../unit/mockServer/mock
 
 const recordPath = '/layouts/Contacts/records';
 let mock: RunningMock;
-beforeAll(async () => { mock = await startMockProcess({ TLS: 'off', ADMIN_PORT: '0' }); }, 30000);
+beforeAll(async () => {
+  mock = await startMockProcess({ TLS: 'off', ADMIN_PORT: '0' });
+}, 30000);
 afterAll(async () => mock?.stop());
 
 async function armPostCreateDrop() {
@@ -70,24 +72,41 @@ describe('registration over the running mock FileMaker Data API', () => {
         const http = api(mock.baseUrl);
         const { token } = await http.login('Sales');
         const rejected = await http.call('POST', '/databases/Sales' + recordPath, {
-          token, body: { fieldData: { NoSuchField: 'synthetic' } }
+          token,
+          body: { fieldData: { NoSuchField: 'synthetic' } }
         });
         expect(rejected.body.messages[0].code).toBe('102');
 
         const service = new FmWebRegistrationService(target);
         expect(await service.submit(request)).toEqual({ status: 'uncertain' });
         expect(await service.submit(request)).toEqual({ status: 'uncertain' });
-        expect(await new FmWebRegistrationService(target).submit(request)).toEqual({ status: 'uncertain' });
+        expect(await new FmWebRegistrationService(target).submit(request)).toEqual({
+          status: 'uncertain'
+        });
 
-        const stored = await client.findRecords(profile, 'Contacts', { query: [{ Email: `==${email}` }] });
+        const stored = await client.findRecords(profile, 'Contacts', {
+          query: [{ Email: `==${email}` }]
+        });
         expect(stored.data).toHaveLength(1);
-        expect(stored.data[0]?.fieldData).toMatchObject({ FirstName: 'Synthetic attendee', Email: email });
+        expect(stored.data[0]?.fieldData).toMatchObject({
+          FirstName: 'Synthetic attendee',
+          Email: email
+        });
 
-        type LogEntry = { method: string; path: string; fault?: string; body?: { fieldData?: { Email?: string } } };
+        type LogEntry = {
+          method: string;
+          path: string;
+          fault?: string;
+          body?: { fieldData?: { Email?: string } };
+        };
         const logged = await fetch(mock.adminUrl + '/__admin/log');
-        const { log } = await logged.json() as { log: LogEntry[] };
-        const creates = log.filter((entry) => entry.method === 'POST' && entry.path === recordPath
-          && entry.body?.fieldData?.Email === email);
+        const { log } = (await logged.json()) as { log: LogEntry[] };
+        const creates = log.filter(
+          (entry) =>
+            entry.method === 'POST' &&
+            entry.path === recordPath &&
+            entry.body?.fieldData?.Email === email
+        );
         expect(creates).toMatchObject([{ fault: 'drop-after-create' }]);
 
         const next = await service.submit({
@@ -95,7 +114,10 @@ describe('registration over the running mock FileMaker Data API', () => {
           submissionId: randomUUID(),
           values: { ...request.values, 'field-2': `next-${email}` }
         });
-        expect(next).toMatchObject({ status: 'accepted', receipt: expect.stringMatching(/^fm-\d+$/) });
+        expect(next).toMatchObject({
+          status: 'accepted',
+          receipt: expect.stringMatching(/^fm-\d+$/)
+        });
       } finally {
         await rm(root, { recursive: true, force: true });
       }

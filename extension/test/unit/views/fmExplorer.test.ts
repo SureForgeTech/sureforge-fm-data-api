@@ -18,7 +18,9 @@ function createMockDeps() {
       hasSession: vi.fn().mockReturnValue(false)
     },
     schemaService: {
-      getLayoutMetadata: vi.fn().mockResolvedValue({ supported: false, fromCache: false, fields: [] })
+      getLayoutMetadata: vi
+        .fn()
+        .mockResolvedValue({ supported: false, fromCache: false, fields: [] })
     },
     snapshotStore: {
       listSummaries: vi.fn().mockResolvedValue([])
@@ -66,21 +68,46 @@ describe('FMExplorerProvider', () => {
       return { deps, getFields, provider: createProvider(deps) };
     }
     it('keeps exact field names and explains repetitions and validation', async () => {
-      const { provider, getFields } = setup({ supported: true, fields: [{ name: ' Name ', result: 'text', repetitions: 3, validation: { required: true } }] });
-      const children = await provider.getChildren(new FMExplorerItem({ kind: 'fieldsRoot', label: 'Fields', profileId: 'p1', layoutName: ' Layout ' }));
+      const { provider, getFields } = setup({
+        supported: true,
+        fields: [{ name: ' Name ', result: 'text', repetitions: 3, validation: { required: true } }]
+      });
+      const children = await provider.getChildren(
+        new FMExplorerItem({
+          kind: 'fieldsRoot',
+          label: 'Fields',
+          profileId: 'p1',
+          layoutName: ' Layout '
+        })
+      );
       expect(getFields).toHaveBeenCalledWith({ id: 'p1' }, ' Layout ');
       expect(children).toHaveLength(1);
-      expect(children[0]).toMatchObject({ label: ' Name ', fieldName: ' Name ', description: 'text • x3', tooltip: expect.stringContaining('Validation: {"required":true}') });
+      expect(children[0]).toMatchObject({
+        label: ' Name ',
+        fieldName: ' Name ',
+        description: 'text • x3',
+        tooltip: expect.stringContaining('Validation: {"required":true}')
+      });
     });
     it('says what kind of field it is, so a calculation is not mistaken for an ordinary field', async () => {
-      const { provider } = setup({ supported: true, fields: [
-        { name: 'Name', result: 'text', type: 'normal' },
-        { name: 'Total', result: 'number', type: 'calculation' },
-        { name: 'Count', result: 'number', type: 'summary' },
-        { name: 'Session', result: 'text', type: 'normal', global: true },
-        { name: 'Avatar', result: 'container', type: 'normal' }
-      ] });
-      const children = await provider.getChildren(new FMExplorerItem({ kind: 'fieldsRoot', label: 'Fields', profileId: 'p1', layoutName: 'L' }));
+      const { provider } = setup({
+        supported: true,
+        fields: [
+          { name: 'Name', result: 'text', type: 'normal' },
+          { name: 'Total', result: 'number', type: 'calculation' },
+          { name: 'Count', result: 'number', type: 'summary' },
+          { name: 'Session', result: 'text', type: 'normal', global: true },
+          { name: 'Avatar', result: 'container', type: 'normal' }
+        ]
+      });
+      const children = await provider.getChildren(
+        new FMExplorerItem({
+          kind: 'fieldsRoot',
+          label: 'Fields',
+          profileId: 'p1',
+          layoutName: 'L'
+        })
+      );
 
       expect(children.map((child) => [child.label, child.description])).toEqual([
         ['Name', 'text'],
@@ -96,47 +123,95 @@ describe('FMExplorerProvider', () => {
     });
 
     it('does not say the kind twice when the server writes it in another case', async () => {
-      const { provider } = setup({ supported: true, fields: [
-        { name: 'Avatar', result: 'Container', type: 'normal' }
-      ] });
-      const children = await provider.getChildren(new FMExplorerItem({ kind: 'fieldsRoot', label: 'Fields', profileId: 'p1', layoutName: 'L' }));
+      const { provider } = setup({
+        supported: true,
+        fields: [{ name: 'Avatar', result: 'Container', type: 'normal' }]
+      });
+      const children = await provider.getChildren(
+        new FMExplorerItem({
+          kind: 'fieldsRoot',
+          label: 'Fields',
+          profileId: 'p1',
+          layoutName: 'L'
+        })
+      );
 
       expect(children[0]?.description).toBe('Container');
       expect(children[0]?.tooltip).not.toContain('Kind:');
     });
 
     it.each([
-      [{ supported: false, fields: [] }, "This server doesn't share field details for this layout. Field lists, types and snapshots aren't available."],
+      [
+        { supported: false, fields: [] },
+        "This server doesn't share field details for this layout. Field lists, types and snapshots aren't available."
+      ],
       [{ supported: true, fields: [], message: 'No fields on layout' }, 'No field metadata found']
     ])('distinguishes unavailable metadata from an empty field list', async (schema, label) => {
       const { provider } = setup(schema);
-      const children = await provider.getChildren(new FMExplorerItem({ kind: 'fieldsRoot', label: 'Fields', profileId: 'p1', layoutName: 'L' }));
+      const children = await provider.getChildren(
+        new FMExplorerItem({
+          kind: 'fieldsRoot',
+          label: 'Fields',
+          profileId: 'p1',
+          layoutName: 'L'
+        })
+      );
       expect(children.map((child) => child.label)).toEqual([label]);
     });
     it.each([
       ['setting', 'Turn on field details in settings.'],
       ['offline', 'No field details were saved for offline use.']
-    ])('shows the actual %s reason and only opens the setting when it applies', async (reason, message) => {
-      const { provider } = setup({ supported: false, fields: [], unavailableReason: reason, message });
-      const [row] = await provider.getChildren(new FMExplorerItem({ kind: 'fieldsRoot', label: 'Fields', profileId: 'p1', layoutName: 'L' }));
-      expect(row?.label).toBe(message);
-      expect(row?.command).toEqual(reason === 'setting' ? {
-        command: 'workbench.action.openSettings', title: 'Open Settings', arguments: ['filemaker.schema.metadataEnabled']
-      } : undefined);
-    });
+    ])(
+      'shows the actual %s reason and only opens the setting when it applies',
+      async (reason, message) => {
+        const { provider } = setup({
+          supported: false,
+          fields: [],
+          unavailableReason: reason,
+          message
+        });
+        const [row] = await provider.getChildren(
+          new FMExplorerItem({
+            kind: 'fieldsRoot',
+            label: 'Fields',
+            profileId: 'p1',
+            layoutName: 'L'
+          })
+        );
+        expect(row?.label).toBe(message);
+        expect(row?.command).toEqual(
+          reason === 'setting'
+            ? {
+                command: 'workbench.action.openSettings',
+                title: 'Open Settings',
+                arguments: ['filemaker.schema.metadataEnabled']
+              }
+            : undefined
+        );
+      }
+    );
     it('names the failure in each of the field and value-list branches', async () => {
       const { provider, getFields } = setup(undefined);
       getFields.mockRejectedValue(new Error('offline'));
-      for (const [kind, label] of [['fieldsRoot', 'Failed to load fields'], ['valueListsRoot', 'Failed to load value lists']] as const) {
-        const children = await provider.getChildren(new FMExplorerItem({ kind, label: 'Group', profileId: 'p1', layoutName: 'L' }));
+      for (const [kind, label] of [
+        ['fieldsRoot', 'Failed to load fields'],
+        ['valueListsRoot', 'Failed to load value lists']
+      ] as const) {
+        const children = await provider.getChildren(
+          new FMExplorerItem({ kind, label: 'Group', profileId: 'p1', layoutName: 'L' })
+        );
         expect(children.map((child) => child.label)).toEqual([label]);
       }
     });
     it('says why a field list or value list could not be loaded', async () => {
       const { provider, getFields } = setup(undefined);
-      getFields.mockRejectedValue(new FMClientError('The layout is not available.', { code: '105' }));
+      getFields.mockRejectedValue(
+        new FMClientError('The layout is not available.', { code: '105' })
+      );
       for (const kind of ['fieldsRoot', 'valueListsRoot'] as const) {
-        const children = await provider.getChildren(new FMExplorerItem({ kind, label: 'Group', profileId: 'p1', layoutName: 'L' }));
+        const children = await provider.getChildren(
+          new FMExplorerItem({ kind, label: 'Group', profileId: 'p1', layoutName: 'L' })
+        );
         expect(children[0]?.description).toBe('Layout is missing (code 105)');
         expect(children[0]?.tooltip).toContain('output channel');
       }
@@ -144,8 +219,18 @@ describe('FMExplorerProvider', () => {
     it('writes the value-list failure to the output channel', async () => {
       const { deps, provider, getFields } = setup(undefined);
       getFields.mockRejectedValue(new Error('offline'));
-      await provider.getChildren(new FMExplorerItem({ kind: 'valueListsRoot', label: 'Group', profileId: 'p1', layoutName: 'L' }));
-      expect(deps.logger.warn).toHaveBeenCalledWith('Failed to load value lists for layout.', expect.objectContaining({ layoutName: 'L' }));
+      await provider.getChildren(
+        new FMExplorerItem({
+          kind: 'valueListsRoot',
+          label: 'Group',
+          profileId: 'p1',
+          layoutName: 'L'
+        })
+      );
+      expect(deps.logger.warn).toHaveBeenCalledWith(
+        'Failed to load value lists for layout.',
+        expect.objectContaining({ layoutName: 'L' })
+      );
     });
   });
 
@@ -169,15 +254,29 @@ describe('FMExplorerProvider', () => {
       expect(await provider.getChildren()).toEqual([]);
 
       deps.offlineModeService.isOfflineModeEnabled.mockReturnValue(true);
-      deps.environmentSetStore.listEnvironmentSets.mockResolvedValue([{ id: 'set', name: 'Old set' }]);
+      deps.environmentSetStore.listEnvironmentSets.mockResolvedValue([
+        { id: 'set', name: 'Old set' }
+      ]);
       expect(await provider.getChildren()).toEqual([]);
     });
 
     it('shows only in-progress jobs when no connections are configured', async () => {
       const deps = createMockDeps();
-      const running = { id: 'live', name: 'Export', status: 'running', progress: 50, startedAt: '2026-01-02' };
+      const running = {
+        id: 'live',
+        name: 'Export',
+        status: 'running',
+        progress: 50,
+        startedAt: '2026-01-02'
+      };
       deps.jobRunner.listRecentJobs.mockReturnValue([
-        { id: 'saved', name: 'Old export', status: 'completed', progress: 100, startedAt: '2026-01-01' }
+        {
+          id: 'saved',
+          name: 'Old export',
+          status: 'completed',
+          progress: 100,
+          startedAt: '2026-01-01'
+        }
       ]);
       deps.jobRunner.listJobs.mockReturnValue([running]);
       const provider = createProvider(deps);
@@ -193,7 +292,13 @@ describe('FMExplorerProvider', () => {
     it('returns profile nodes when profiles exist', async () => {
       const deps = createMockDeps();
       deps.profileStore.listProfiles.mockResolvedValue([
-        { id: 'p1', name: 'Dev Server', serverUrl: 'https://dev.fm', database: 'DevDB', authMode: 'direct' }
+        {
+          id: 'p1',
+          name: 'Dev Server',
+          serverUrl: 'https://dev.fm',
+          database: 'DevDB',
+          authMode: 'direct'
+        }
       ]);
       const provider = createProvider(deps);
       const children = await provider.getChildren();
@@ -247,7 +352,16 @@ describe('FMExplorerProvider', () => {
       deps.profileStore.listProfiles.mockResolvedValue([
         { id: 'p1', name: 'Dev', serverUrl: 'https://x', database: 'D', authMode: 'direct' }
       ]);
-      deps.jobRunner.listRecentJobs.mockReturnValue([{ id: 'j1', name: 'Update', status: 'cancelled', details: 'Cancelled after 2 of 4', progress: 50, startedAt: '2026-01-01' }]);
+      deps.jobRunner.listRecentJobs.mockReturnValue([
+        {
+          id: 'j1',
+          name: 'Update',
+          status: 'cancelled',
+          details: 'Cancelled after 2 of 4',
+          progress: 50,
+          startedAt: '2026-01-01'
+        }
+      ]);
       const provider = createProvider(deps);
       const jobs = (await provider.getChildren()).find(({ kind }) => kind === 'jobsRoot');
       expect(jobs).toBeDefined();
@@ -257,9 +371,11 @@ describe('FMExplorerProvider', () => {
 
     it('shows Jobs root when jobs exist', async () => {
       const deps = createMockDeps();
-      deps.jobRunner.listJobs = vi.fn().mockReturnValue([
-        { id: 'j1', name: 'Export', status: 'running', progress: 50, startedAt: '2026-01-01' }
-      ]);
+      deps.jobRunner.listJobs = vi
+        .fn()
+        .mockReturnValue([
+          { id: 'j1', name: 'Export', status: 'running', progress: 50, startedAt: '2026-01-01' }
+        ]);
       deps.profileStore.listProfiles.mockResolvedValue([
         { id: 'p1', name: 'Dev', serverUrl: 'https://x', database: 'D', authMode: 'direct' }
       ]);
@@ -309,9 +425,15 @@ describe('FMExplorerProvider', () => {
       const deps = createMockDeps();
       deps.fmClient.hasSession.mockReturnValue(true);
       deps.profileStore.getProfile.mockResolvedValue({ id: 'p1' });
-      const rows = await createProvider(deps).getChildren(new FMExplorerItem({ kind: 'profile', label: 'Test', profileId: 'p1' }));
-      const message = "This account can't see any layouts. In FileMaker, check that its privilege set can view at least one layout.";
-      expect(rows.find(({ label }) => label === 'No layouts found')).toMatchObject({ description: message, tooltip: message });
+      const rows = await createProvider(deps).getChildren(
+        new FMExplorerItem({ kind: 'profile', label: 'Test', profileId: 'p1' })
+      );
+      const message =
+        "This account can't see any layouts. In FileMaker, check that its privilege set can view at least one layout.";
+      expect(rows.find(({ label }) => label === 'No layouts found')).toMatchObject({
+        description: message,
+        tooltip: message
+      });
     });
 
     it('says why the layouts could not be loaded', async () => {
@@ -326,7 +448,10 @@ describe('FMExplorerProvider', () => {
       );
 
       const failure = children.find((child) => child.label === 'Failed to load layouts');
-      expect(failure?.command).toMatchObject({ command: 'filemakerDataApiTools.diagnoseConnection', arguments: [{ profileId: 'p1' }] });
+      expect(failure?.command).toMatchObject({
+        command: 'filemakerDataApiTools.diagnoseConnection',
+        arguments: [{ profileId: 'p1' }]
+      });
       expect(failure?.description).toBe('Insufficient privileges (code 9)');
       expect(failure?.tooltip).toContain('output channel');
     });

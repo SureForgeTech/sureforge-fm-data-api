@@ -16,7 +16,8 @@ import type { applyMarkerSection } from '../../src/services/aiContextWriter';
 import { REQUIRED_TEMPLATE_FILES } from '../../scripts/validate-vsix.mjs';
 
 const extensionDir = path.resolve(__dirname, '../..');
-const script = (name: string): string => pathToFileURL(path.join(extensionDir, 'scripts', name)).href;
+const script = (name: string): string =>
+  pathToFileURL(path.join(extensionDir, 'scripts', name)).href;
 
 interface BundleOptions {
   minify?: boolean;
@@ -41,7 +42,11 @@ describe('production bundles', () => {
   it('loads markdown-it only when the writer scans an existing Markdown file', async () => {
     const { outputFiles } = await build({
       entryPoints: [path.join(extensionDir, 'src/services/aiContextWriter.ts')],
-      bundle: true, platform: 'node', format: 'cjs', write: false, external: ['markdown-it']
+      bundle: true,
+      platform: 'node',
+      format: 'cjs',
+      write: false,
+      external: ['markdown-it']
     });
     const require = createRequire(path.join(extensionDir, 'package.json'));
     const module = { exports: {} as { applyMarkerSection: typeof applyMarkerSection } };
@@ -56,16 +61,25 @@ describe('production bundles', () => {
     });
     expect(loaded).not.toContain('markdown-it');
 
-    const markers = { start: '<!-- guidance:start -->', end: '<!-- guidance:end -->', name: 'guidance', markdownMarkerName: 'guidance:' };
+    const markers = {
+      start: '<!-- guidance:start -->',
+      end: '<!-- guidance:end -->',
+      name: 'guidance',
+      markdownMarkerName: 'guidance:'
+    };
     const wrapped = `${markers.start}\nNew guidance\n${markers.end}\n`;
     module.exports.applyMarkerSection(undefined, wrapped, true, markers);
     expect(loaded).not.toContain('markdown-it');
-    expect(module.exports.applyMarkerSection('# Rules', wrapped, true, markers).mode).toBe('appended');
+    expect(module.exports.applyMarkerSection('# Rules', wrapped, true, markers).mode).toBe(
+      'appended'
+    );
     expect(loaded).toContain('markdown-it');
   });
 
   it('builds the Layout Mode UI minified, for production, without source maps', () => {
-    const designer = JSON.parse(readFileSync(path.join(extensionDir, '../designer-ui/package.json'), 'utf8')) as {
+    const designer = JSON.parse(
+      readFileSync(path.join(extensionDir, '../designer-ui/package.json'), 'utf8')
+    ) as {
       scripts: Record<string, string>;
     };
     expect(designer.scripts.build).toContain('--minify');
@@ -85,8 +99,13 @@ describe('production bundles', () => {
 
 describe('THIRD_PARTY_NOTICES.txt', () => {
   it('has a licence notice for every package bundled into the extension', async () => {
-    const generator = (await import(/* @vite-ignore */ script('generate-third-party-notices.mjs'))) as {
-      collectBundledPackages(): Promise<{ packages: Array<{ name: string; text: string }>; missing: string[] }>;
+    const generator = (await import(
+      /* @vite-ignore */ script('generate-third-party-notices.mjs')
+    )) as {
+      collectBundledPackages(): Promise<{
+        packages: Array<{ name: string; text: string }>;
+        missing: string[];
+      }>;
       renderNotices(packages: unknown[]): string;
     };
     const { packages, missing } = await generator.collectBundledPackages();
@@ -106,10 +125,14 @@ describe('THIRD_PARTY_NOTICES.txt', () => {
   it('the check script passes on the committed file', () => {
     // --check exits 1 when the file is stale or a bundled package has no licence.
     expect(() =>
-      execFileSync(process.execPath, [path.join(extensionDir, 'scripts/generate-third-party-notices.mjs'), '--check'], {
-        cwd: extensionDir,
-        stdio: 'pipe'
-      })
+      execFileSync(
+        process.execPath,
+        [path.join(extensionDir, 'scripts/generate-third-party-notices.mjs'), '--check'],
+        {
+          cwd: extensionDir,
+          stdio: 'pipe'
+        }
+      )
     ).not.toThrow();
   }, 60_000);
 });
@@ -117,19 +140,34 @@ describe('THIRD_PARTY_NOTICES.txt', () => {
 // Exercise real ZIPs, not the source file list: .vscodeignore and vsce decide what ships.
 describe('VSIX contents', () => {
   const required = [
-    'dist/extension.js', 'dist/aiMcpShim.js', 'dist/schemaDiffWorker.js', 'dist/webviews/fmWebApp/ui/main.js',
-    'docs/WEB_PORTAL_PATH.md', 'docs/walkthroughs/portal-path.md', 'docs/walkthroughs/connect-adk.md'
+    'dist/extension.js',
+    'dist/aiMcpShim.js',
+    'dist/schemaDiffWorker.js',
+    'dist/webviews/fmWebApp/ui/main.js',
+    'docs/WEB_PORTAL_PATH.md',
+    'docs/walkthroughs/portal-path.md',
+    'docs/walkthroughs/connect-adk.md'
   ];
   const layout = 'dist/webviews/layoutMode/ui/index.js';
   // This list is spelled out here on purpose: it is the guard against a validator that stops
   // requiring a file, so it must not be derived from the validator it checks.
-  const templateFiles = ['runtime-next/package.json', 'runtime-next/preview-server.mjs',
-    'runtime-next/app/intake/[id]/page.tsx', 'runtime-next/app/api/intake/[id]/route.ts',
-    'runtime-next/lib/protective-headers.mjs', 'runtime-next/lib/protective-headers.d.mts',
-    'shared/package.json', 'shared/src/index.ts', 'shared/src/intake.ts', 'manifest.json'];
+  const templateFiles = [
+    'runtime-next/package.json',
+    'runtime-next/preview-server.mjs',
+    'runtime-next/app/intake/[id]/page.tsx',
+    'runtime-next/app/api/intake/[id]/route.ts',
+    'runtime-next/lib/protective-headers.mjs',
+    'runtime-next/lib/protective-headers.d.mts',
+    'shared/package.json',
+    'shared/src/index.ts',
+    'shared/src/intake.ts',
+    'manifest.json'
+  ];
   const templates: string[] = templateFiles.map((file) => `dist/fmweb-template/${file}`);
 
-  async function checkArchive(options: { missing?: string; layoutBytes?: number; map?: string; privateFile?: string } = {}): Promise<void> {
+  async function checkArchive(
+    options: { missing?: string; layoutBytes?: number; map?: string; privateFile?: string } = {}
+  ): Promise<void> {
     const require = createRequire(path.join(extensionDir, 'package.json'));
     const { ZipFile } = createRequire(require.resolve('@vscode/vsce/package.json'))('yazl');
     const { createWriteStream } = await import('fs');
@@ -140,9 +178,14 @@ describe('VSIX contents', () => {
       for (const file of [...required, ...templates].filter((file) => file !== options.missing)) {
         zip.addBuffer(Buffer.from('bundle'), `extension/${file}`);
       }
-      if (options.missing !== layout) zip.addBuffer(Buffer.alloc(options.layoutBytes ?? 205_000, 120), `extension/${layout}`);
+      if (options.missing !== layout)
+        zip.addBuffer(Buffer.alloc(options.layoutBytes ?? 205_000, 120), `extension/${layout}`);
       if (options.map) zip.addBuffer(Buffer.from('{}'), `extension/${options.map}`);
-      if (options.privateFile) zip.addBuffer(Buffer.from('synthetic-canary'), `extension/dist/fmweb-template/${options.privateFile}`);
+      if (options.privateFile)
+        zip.addBuffer(
+          Buffer.from('synthetic-canary'),
+          `extension/dist/fmweb-template/${options.privateFile}`
+        );
       zip.end();
       const archive = path.join(dir, 'test.vsix');
       await pipeline(zip.outputStream, createWriteStream(archive));
@@ -169,22 +212,34 @@ describe('VSIX contents', () => {
     await expect(checkArchive({ missing })).rejects.toThrow('FM Web template file');
   });
 
-  it.each(['runtime-next/.env.local', 'runtime-next/.npmrc', 'runtime-next/node_modules/package.json', 'shared/coverage/data.json'])
-    ('rejects private or generated state inside the template: %s', async (privateFile) => {
-      await expect(checkArchive({ privateFile })).rejects.toThrow('private or generated template state');
-    });
+  it.each([
+    'runtime-next/.env.local',
+    'runtime-next/.npmrc',
+    'runtime-next/node_modules/package.json',
+    'shared/coverage/data.json'
+  ])('rejects private or generated state inside the template: %s', async (privateFile) => {
+    await expect(checkArchive({ privateFile })).rejects.toThrow(
+      'private or generated template state'
+    );
+  });
 
   it('rejects a missing Layout Mode bundle', async () => {
     await expect(checkArchive({ missing: layout })).rejects.toThrow('Layout Mode');
   });
 
-  it.each([100, 204_800])('rejects a fallback or undersized Layout Mode bundle (%i bytes)', async (layoutBytes) => {
-    await expect(checkArchive({ layoutBytes })).rejects.toThrow('Layout Mode');
-  });
+  it.each([100, 204_800])(
+    'rejects a fallback or undersized Layout Mode bundle (%i bytes)',
+    async (layoutBytes) => {
+      await expect(checkArchive({ layoutBytes })).rejects.toThrow('Layout Mode');
+    }
+  );
 
-  it.each(['dist/extension.js.map', 'dist/webviews/layoutMode/ui/index.js.map'])('rejects source maps anywhere: %s', async (map) => {
-    await expect(checkArchive({ map })).rejects.toThrow(map);
-  });
+  it.each(['dist/extension.js.map', 'dist/webviews/layoutMode/ui/index.js.map'])(
+    'rejects source maps anywhere: %s',
+    async (map) => {
+      await expect(checkArchive({ map })).rejects.toThrow(map);
+    }
+  );
 
   it('validates the archive after vsce creates it', () => {
     const source = readFileSync(path.join(extensionDir, 'scripts/package-vsix.mjs'), 'utf8');
@@ -197,14 +252,26 @@ describe('designer build requirements', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'designer-build-'));
     try {
       mkdirSync(path.join(dir, 'extension/scripts'), { recursive: true });
-      cpSync(path.join(extensionDir, 'scripts/build-designer-ui-if-available.mjs'), path.join(dir, 'extension/scripts/build.mjs'));
+      cpSync(
+        path.join(extensionDir, 'scripts/build-designer-ui-if-available.mjs'),
+        path.join(dir, 'extension/scripts/build.mjs')
+      );
       if (designer) {
         mkdirSync(path.join(dir, 'designer-ui/dist'), { recursive: true });
-        writeFileSync(path.join(dir, 'designer-ui/package.json'), JSON.stringify({ scripts: {
-          build: `node -e "require('fs').mkdirSync('dist',{recursive:true});require('fs').writeFileSync('dist/index.js','partial');process.exit(1)"`
-        } }));
+        writeFileSync(
+          path.join(dir, 'designer-ui/package.json'),
+          JSON.stringify({
+            scripts: {
+              build: `node -e "require('fs').mkdirSync('dist',{recursive:true});require('fs').writeFileSync('dist/index.js','partial');process.exit(1)"`
+            }
+          })
+        );
         if (failure !== 'dependencies') {
-          for (const file of ['react/index.js', 'react-dom/client.js', '@fmweb/shared/package.json']) {
+          for (const file of [
+            'react/index.js',
+            'react-dom/client.js',
+            '@fmweb/shared/package.json'
+          ]) {
             const target = path.join(dir, 'designer-ui/node_modules', file);
             mkdirSync(path.dirname(target), { recursive: true });
             writeFileSync(target, '{}');
@@ -220,7 +287,8 @@ describe('designer build requirements', () => {
         env: { ...process.env, ALLOW_DESIGNER_UI_FALLBACK: allowFallback ? '1' : '' },
         stdio: 'pipe'
       });
-      if (designer) expect(() => readFileSync(path.join(dir, 'designer-ui/dist/index.js'))).toThrow();
+      if (designer)
+        expect(() => readFileSync(path.join(dir, 'designer-ui/dist/index.js'))).toThrow();
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -238,13 +306,19 @@ describe('designer build requirements', () => {
     expect(() => buildFixture(true, false, failure)).toThrow();
   });
 
-  it.each(['shared', 'build'])('allows an explicit fallback and removes partial output after %s failure', (failure) => {
-    expect(() => buildFixture(true, true, failure)).not.toThrow();
-  });
+  it.each(['shared', 'build'])(
+    'allows an explicit fallback and removes partial output after %s failure',
+    (failure) => {
+      expect(() => buildFixture(true, true, failure)).not.toThrow();
+    }
+  );
 
-  it.each([false, true])('allows an explicit development fallback (workspace present: %s)', (designer) => {
-    expect(() => buildFixture(designer, true)).not.toThrow();
-  });
+  it.each([false, true])(
+    'allows an explicit development fallback (workspace present: %s)',
+    (designer) => {
+      expect(() => buildFixture(designer, true)).not.toThrow();
+    }
+  );
 });
 
 describe('browser script linting', () => {
@@ -256,10 +330,17 @@ describe('browser script linting', () => {
     const { ESLint } = await import('eslint');
     const eslint = new ESLint({ cwd: extensionDir });
     const filePath = 'src/webviews/connectionWizard/ui/index.js';
-    const [valid] = await eslint.lintText('window.alert(document.title); acquireVsCodeApi();', { filePath });
+    const [valid] = await eslint.lintText('window.alert(document.title); acquireVsCodeApi();', {
+      filePath
+    });
     expect(valid?.errorCount).toBe(0);
-    const [invalid] = await eslint.lintText('window.alert(unknownName); window.handler = (hash) => {};', { filePath });
-    expect(invalid?.messages.map((message) => message.ruleId)).toEqual(expect.arrayContaining(['no-undef', 'no-unused-vars']));
+    const [invalid] = await eslint.lintText(
+      'window.alert(unknownName); window.handler = (hash) => {};',
+      { filePath }
+    );
+    expect(invalid?.messages.map((message) => message.ruleId)).toEqual(
+      expect.arrayContaining(['no-undef', 'no-unused-vars'])
+    );
     const results = await eslint.lintFiles('src/webviews/*/ui/*.js');
     expect(results.flatMap((result) => result.messages)).toEqual([]);
     const pkg = JSON.parse(readFileSync(path.join(extensionDir, 'package.json'), 'utf8'));

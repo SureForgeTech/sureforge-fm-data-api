@@ -42,7 +42,9 @@ export class EnvironmentSetStore {
     }
 
     const profiles = Array.from(
-      new Set(input.profiles.map((profile) => profile.trim()).filter((profile) => profile.length > 0))
+      new Set(
+        input.profiles.map((profile) => profile.trim()).filter((profile) => profile.length > 0)
+      )
     );
 
     if (profiles.length < 2) {
@@ -93,7 +95,9 @@ export class EnvironmentSetStore {
       }
 
       const profiles = Array.from(
-        new Set(seed.profiles.map((profile) => profile.trim()).filter((profile) => profile.length > 0))
+        new Set(
+          seed.profiles.map((profile) => profile.trim()).filter((profile) => profile.length > 0)
+        )
       );
       if (profiles.length < 2) {
         continue;

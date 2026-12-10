@@ -3,8 +3,16 @@ import { CertificateAdvice } from './fmClient/certificates';
 import { randomUUID } from 'crypto';
 import axios, { type AxiosInstance } from 'axios';
 import type {
-  ConnectionProfile, ContainerUploadFile, EditRecordResult, FindRecordsRequest,
-  FindRecordsResult, LoadedRecord, RequestHistoryRecorder, RequestMetricsRecorder, RunScriptRequest, RunScriptResult
+  ConnectionProfile,
+  ContainerUploadFile,
+  EditRecordResult,
+  FindRecordsRequest,
+  FindRecordsResult,
+  LoadedRecord,
+  RequestHistoryRecorder,
+  RequestMetricsRecorder,
+  RunScriptRequest,
+  RunScriptResult
 } from '../types/fm';
 import type { DataApiEnvelope, DataApiSessionResponse } from '../types/dataApi';
 import { isProxyProfile } from '../types/fm';
@@ -19,8 +27,17 @@ import { docsUrlForCode, isCredentialRejection } from '../utils/fileMakerCodes';
 import { SessionTokenTracker } from './session/sessionTokenTracker';
 import { httpsTransportFor, noteRequestTimeout, pinBypassedByHost } from './tlsAgent';
 import type {
-  LayoutCacheEntry, RequestOptions, HistoryContext, RequestTrace, ClientRequestControl,
-  FMClientContainerUploadOptions, AuthPause, SessionHealth, FMClientSessionOptions, EditRecordOptions, CreateRecordOptions
+  LayoutCacheEntry,
+  RequestOptions,
+  HistoryContext,
+  RequestTrace,
+  ClientRequestControl,
+  FMClientContainerUploadOptions,
+  AuthPause,
+  SessionHealth,
+  FMClientSessionOptions,
+  EditRecordOptions,
+  CreateRecordOptions
 } from './fmClient/types';
 import { listLayouts, listScripts, getLayoutMetadata } from './fmClient/metadata';
 import { getRecord, listRecords, findRecords } from './fmClient/records';
@@ -29,11 +46,23 @@ import { uploadContainer, downloadContainer } from './fmClient/containers';
 import type { ContainerDownload } from './fmClient/containers';
 import { runScript } from './fmClient/scripts';
 import { getProductInfo, getProductInfoDiagnostics, listHostedDatabases } from './fmClient/server';
-import { requestWithAuth, requestNoAuth, buildEndpoint, requestWithAuthRaw } from './fmClient/transport';
+import {
+  requestWithAuth,
+  requestNoAuth,
+  buildEndpoint,
+  requestWithAuthRaw
+} from './fmClient/transport';
 import { getErrorStatus, getErrorMessage } from './fmClient/response';
 import { credentialStamp, waitForSession } from './fmClient/session';
 import type { ClientContext } from './fmClient/context';
-export type { ClientRequestControl, FMClientContainerUploadOptions, SessionHealth, FMClientSessionOptions, EditRecordOptions, CreateRecordOptions } from './fmClient/types';
+export type {
+  ClientRequestControl,
+  FMClientContainerUploadOptions,
+  SessionHealth,
+  FMClientSessionOptions,
+  EditRecordOptions,
+  CreateRecordOptions
+} from './fmClient/types';
 export { MAX_SCRIPT_URL_LENGTH } from './fmClient/types';
 export type { ContainerDownload } from './fmClient/containers';
 
@@ -56,11 +85,16 @@ export class FMClient {
    * asked for a longer deadline than that has to start its own sign-in: waiting for the shorter
    * one would end its request at a deadline it never asked for.
    */
-  private readonly inFlightRefresh = new Map<string, { promise: Promise<string>; timeoutMs: number; binding: string; secretId: string }>();
+  private readonly inFlightRefresh = new Map<
+    string,
+    { promise: Promise<string>; timeoutMs: number; binding: string; secretId: string }
+  >();
   private readonly sessionSaves = new Map<string, Promise<void>>();
   private readonly health = new Map<string, SessionHealth>();
   private readonly invalidationListeners = new Set<(profileId: string) => void>();
-  private readonly healthListeners = new Set<(profileId: string, health: SessionHealth | undefined) => void>();
+  private readonly healthListeners = new Set<
+    (profileId: string, health: SessionHealth | undefined) => void
+  >();
   /**
    * Profiles whose stored credentials FileMaker rejected (210, 211, 212, 213, 214). Automatic
    * sign-ins stop for them: trying again with the same password cannot work and repeated failures
@@ -101,7 +135,8 @@ export class FMClient {
     noteRequestTimeout(this.timeoutMs);
     this.httpClient = httpClient ?? axios.create({ timeout: this.timeoutMs });
     this.proxyClient =
-      proxyClient ?? new ProxyClient(this.secretStore, this.logger, this.timeoutMs, this.httpClient);
+      proxyClient ??
+      new ProxyClient(this.secretStore, this.logger, this.timeoutMs, this.httpClient);
 
     const resolveOptions = (): FMClientSessionOptions => {
       if (typeof sessionOptions === 'function') {
@@ -183,7 +218,10 @@ export class FMClient {
     });
   }
 
-  public async createSession(profile: ConnectionProfile, control?: ClientRequestControl): Promise<string> {
+  public async createSession(
+    profile: ConnectionProfile,
+    control?: ClientRequestControl
+  ): Promise<string> {
     const binding = credentialBinding(profile);
     this.secretStore.assertProfileBinding(profileSecretId(profile), binding);
     return this.withHistory(
@@ -200,9 +238,17 @@ export class FMClient {
           // The deadline in force: the run's own when it asked for a usable one, the shared
           // timeout otherwise. The proxy hop takes the same deadline as the direct path, so a
           // proxy run's sign-in is not ended at the shared timeout either.
-          const token = await this.proxyClient.createSession(profile, control?.signal, control?.timeoutMs);
+          const token = await this.proxyClient.createSession(
+            profile,
+            control?.signal,
+            control?.timeoutMs
+          );
           const normalizedToken = token ?? 'proxy-session';
-          await this.secretStore.setSessionToken(profileSecretId(profile), normalizedToken, binding);
+          await this.secretStore.setSessionToken(
+            profileSecretId(profile),
+            normalizedToken,
+            binding
+          );
           this.sessionTracker.markIssued(profile.id, this.now());
           this.invalidateProfileCache(profile.id);
           return normalizedToken;
@@ -210,7 +256,9 @@ export class FMClient {
 
         const username = profile.username?.trim();
         if (!username) {
-          throw new FMClientError('Direct auth mode requires a username in the connection profile.');
+          throw new FMClientError(
+            'Direct auth mode requires a username in the connection profile.'
+          );
         }
 
         const password = await this.secretStore.getPassword(profileSecretId(profile));
@@ -286,7 +334,10 @@ export class FMClient {
     return new FMClient(secretStore, this.logger, this.timeoutMs, this.httpClient);
   }
 
-  public async deleteSession(profile: ConnectionProfile, control?: ClientRequestControl): Promise<void> {
+  public async deleteSession(
+    profile: ConnectionProfile,
+    control?: ClientRequestControl
+  ): Promise<void> {
     const token = await this.secretStore.getSessionToken(profileSecretId(profile));
     if (!token) {
       this.setHealth(profile.id, undefined);
@@ -332,11 +383,17 @@ export class FMClient {
     );
   }
 
-  public async listLayouts(profile: ConnectionProfile, control?: ClientRequestControl): Promise<string[]> {
+  public async listLayouts(
+    profile: ConnectionProfile,
+    control?: ClientRequestControl
+  ): Promise<string[]> {
     return listLayouts(this.context, profile, control);
   }
 
-  public async listScripts(profile: ConnectionProfile, control?: ClientRequestControl): Promise<string[]> {
+  public async listScripts(
+    profile: ConnectionProfile,
+    control?: ClientRequestControl
+  ): Promise<string[]> {
     return listScripts(this.context, profile, control);
   }
 
@@ -353,7 +410,12 @@ export class FMClient {
   public async listRecords(
     profile: ConnectionProfile,
     layout: string,
-    options: { limit?: number; offset?: number; sort?: FindRecordsRequest['sort']; dateFormats?: 0 | 1 | 2 } = {},
+    options: {
+      limit?: number;
+      offset?: number;
+      sort?: FindRecordsRequest['sort'];
+      dateFormats?: 0 | 1 | 2;
+    } = {},
     control?: ClientRequestControl
   ): Promise<FindRecordsResult> {
     return listRecords(this.context, profile, layout, options, control);
@@ -432,10 +494,15 @@ export class FMClient {
     options?: { maxBytes?: number }
   ): Promise<ContainerDownload> {
     return this.withHistory(
-      { profileId: profile.id, operation: 'downloadContainer', endpoint: 'GET /Streaming_SSL/{file}' },
-      (trace) => downloadContainer(this.context, profile, containerUrl, trace, control, {
-        maxBytes: options?.maxBytes ?? control?.maxResponseBytes
-      })
+      {
+        profileId: profile.id,
+        operation: 'downloadContainer',
+        endpoint: 'GET /Streaming_SSL/{file}'
+      },
+      (trace) =>
+        downloadContainer(this.context, profile, containerUrl, trace, control, {
+          maxBytes: options?.maxBytes ?? control?.maxResponseBytes
+        })
     );
   }
 
@@ -535,7 +602,10 @@ export class FMClient {
     return pinBypassedByHost(profile, failure) ?? failure;
   }
 
-  private async refineCertificateError(profile: ConnectionProfile, failure: FMClientError): Promise<FMClientError> {
+  private async refineCertificateError(
+    profile: ConnectionProfile,
+    failure: FMClientError
+  ): Promise<FMClientError> {
     return this.certificateAdvice.refine(profile, failure);
   }
 
@@ -545,7 +615,9 @@ export class FMClient {
   }
 
   /** Calls `listener` whenever a profile's health changes. Returns a function that stops it. */
-  public onHealthChange(listener: (profileId: string, health: SessionHealth | undefined) => void): () => void {
+  public onHealthChange(
+    listener: (profileId: string, health: SessionHealth | undefined) => void
+  ): () => void {
     this.healthListeners.add(listener);
     return () => this.healthListeners.delete(listener);
   }
@@ -588,7 +660,10 @@ export class FMClient {
     if (error.kind === 'certificate') {
       return { state: 'certificate', message: error.message, at };
     }
-    if (error.fmCategory === 'credentials' || (error.kind === 'auth' && error.fmCategory !== 'privilege')) {
+    if (
+      error.fmCategory === 'credentials' ||
+      (error.kind === 'auth' && error.fmCategory !== 'privilege')
+    ) {
       return { state: 'auth-failed', message: error.message, at };
     }
     if (error.networkCode || error.kind === 'network' || error.kind === 'timeout') {
@@ -659,21 +734,37 @@ export class FMClient {
       const seconds = Math.ceil((wait.until - this.now()) / 1000);
       throw new FMClientError(
         `FileMaker has reached its maximum number of database or Admin API sessions. Waiting ${seconds} s before signing in again (run "FileMaker: Connect" to try now), or ask the administrator to disconnect idle clients.`,
-        { code: '956', kind: 'server', fmCategory: 'transient', isRetryable: true, retryAfterMs: wait.until - this.now() }
+        {
+          code: '956',
+          kind: 'server',
+          fmCategory: 'transient',
+          isRetryable: true,
+          retryAfterMs: wait.until - this.now()
+        }
       );
     }
   }
 
-  private recordSignInFailure(profile: ConnectionProfile, stamp: string, failure: FMClientError): void {
+  private recordSignInFailure(
+    profile: ConnectionProfile,
+    stamp: string,
+    failure: FMClientError
+  ): void {
     if (isCredentialRejection(failure.code)) {
       this.authPauses.set(profile.id, { code: failure.code as string, stamp });
-      this.logger.warn('FileMaker rejected the stored credentials; automatic sign-ins are paused for this profile.', {
-        profileId: profile.id,
-        code: failure.code
-      });
+      this.logger.warn(
+        'FileMaker rejected the stored credentials; automatic sign-ins are paused for this profile.',
+        {
+          profileId: profile.id,
+          code: failure.code
+        }
+      );
     } else if (failure.code === '956') {
       const attempts = (this.sessionLimitBackoff.get(profile.id)?.attempts ?? 0) + 1;
-      const delay = Math.min(FIRST_SESSION_LIMIT_BACKOFF_MS * 2 ** (attempts - 1), MAX_SESSION_LIMIT_BACKOFF_MS);
+      const delay = Math.min(
+        FIRST_SESSION_LIMIT_BACKOFF_MS * 2 ** (attempts - 1),
+        MAX_SESSION_LIMIT_BACKOFF_MS
+      );
       this.sessionLimitBackoff.set(profile.id, { until: this.now() + delay, attempts });
     }
   }
@@ -686,7 +777,7 @@ export class FMClient {
     // A run whose deadline is the shared one still carries its own deadline, so it is told to raise
     // that one: the shared setting would not change it.
     return hasOwnDeadline(control?.timeoutMs)
-      ? 'If the server is slow, raise this request\'s timeout.'
+      ? "If the server is slow, raise this request's timeout."
       : 'If the server is slow, raise the setting filemaker.requestTimeoutMs.';
   }
 
@@ -708,7 +799,10 @@ export class FMClient {
     } while (!existing && issuance !== this.sessionTracker.getIssuance(profile.id));
     const fallbackToken = existing;
 
-    if (existing && (this.proactiveSuspended.has(profile.id) || !this.shouldRefreshSession(profile.id))) {
+    if (
+      existing &&
+      (this.proactiveSuspended.has(profile.id) || !this.shouldRefreshSession(profile.id))
+    ) {
       return existing;
     }
 
@@ -722,16 +816,24 @@ export class FMClient {
         // The sign-in in flight was given at least this request's length, less the few milliseconds
         // a run's earlier steps spend (see sharesSignIn), so waiting for it cannot end this request
         // meaningfully earlier than it allows. The wait is still bounded by this request's own deadline.
-        return waitForSession(inFlight.promise, control?.signal, wanted, this.timeoutAdvice(control));
+        return waitForSession(
+          inFlight.promise,
+          control?.signal,
+          wanted,
+          this.timeoutAdvice(control)
+        );
       }
       // The sign-in in flight runs under a shorter deadline than this request asked for. Waiting
       // for it would end this request at a deadline the user never chose, so this request signs
       // in for itself, under its own deadline.
-      this.logger.debug('A sign-in with a shorter deadline is in flight; signing in separately for this request.', {
-        profileId: profile.id,
-        inFlightTimeoutMs: inFlight.timeoutMs,
-        requestedTimeoutMs: wanted
-      });
+      this.logger.debug(
+        'A sign-in with a shorter deadline is in flight; signing in separately for this request.',
+        {
+          profileId: profile.id,
+          inFlightTimeoutMs: inFlight.timeoutMs,
+          requestedTimeoutMs: wanted
+        }
+      );
     }
 
     if (existing) {
@@ -785,7 +887,11 @@ export class FMClient {
     );
   }
 
-  private async saveDirectSession(profile: ConnectionProfile, token: string, binding: string): Promise<void> {
+  private async saveDirectSession(
+    profile: ConnectionProfile,
+    token: string,
+    binding: string
+  ): Promise<void> {
     const secretId = profileSecretId(profile);
     // Overlapping sign-ins must each retire the token they actually replace.
     const previousSave = this.sessionSaves.get(secretId);
@@ -809,12 +915,21 @@ export class FMClient {
     const timeout = Math.min(this.timeoutMs, 3000);
     try {
       const url = buildEndpoint(profile, `/sessions/${encodeURIComponent(token)}`);
-      await withRequestLimits(timeout, undefined, (limits) => this.httpClient.request({ method: 'DELETE', url,
-        headers: { Authorization: `Bearer ${token}` }, ...limits,
-        maxRedirects: 0, ...httpsTransportFor(profile, url) }));
+      await withRequestLimits(timeout, undefined, (limits) =>
+        this.httpClient.request({
+          method: 'DELETE',
+          url,
+          headers: { Authorization: `Bearer ${token}` },
+          ...limits,
+          maxRedirects: 0,
+          ...httpsTransportFor(profile, url)
+        })
+      );
     } catch {
       // Never log an exception here: it can contain the token in the URL or headers.
-      this.logger.warn('Could not close the previous FileMaker session; it will expire on the server.');
+      this.logger.warn(
+        'Could not close the previous FileMaker session; it will expire on the server.'
+      );
     }
   }
 
@@ -839,7 +954,10 @@ export class FMClient {
       issuance = this.sessionTracker.getIssuance(profile.id);
       current = await this.secretStore.getSessionToken(secretId);
       this.secretStore.assertProfileBinding(secretId, binding);
-    } while ((!current || current === rejectedToken) && issuance !== this.sessionTracker.getIssuance(profile.id));
+    } while (
+      (!current || current === rejectedToken) &&
+      issuance !== this.sessionTracker.getIssuance(profile.id)
+    );
     if (current && current !== rejectedToken) {
       return;
     }
@@ -848,22 +966,31 @@ export class FMClient {
     if (inFlight && inFlight.binding === binding && inFlight.secretId === secretId) {
       const wanted = effectiveTimeout(control?.timeoutMs, this.timeoutMs);
       if (sharesSignIn(wanted, inFlight.timeoutMs)) {
-        await waitForSession(inFlight.promise, control?.signal, wanted, this.timeoutAdvice(control));
+        await waitForSession(
+          inFlight.promise,
+          control?.signal,
+          wanted,
+          this.timeoutAdvice(control)
+        );
         return;
       }
       // A sign-in with a shorter deadline is in flight. This renewal needs a longer one, so it
       // signs in for itself below rather than ending at a deadline the user never chose.
-      this.logger.debug('A sign-in with a shorter deadline is in flight; renewing separately for this request.', {
-        profileId: profile.id,
-        inFlightTimeoutMs: inFlight.timeoutMs,
-        requestedTimeoutMs: wanted
-      });
+      this.logger.debug(
+        'A sign-in with a shorter deadline is in flight; renewing separately for this request.',
+        {
+          profileId: profile.id,
+          inFlightTimeoutMs: inFlight.timeoutMs,
+          requestedTimeoutMs: wanted
+        }
+      );
     }
 
     // Registered synchronously (no await between the check above and the set below),
     // so concurrent callers resuming after their own awaits see it.
     const issuedAt = this.sessionTracker.getIssuedAt(profile.id);
-    const presumedLive = issuedAt !== undefined && Math.max(0, this.now() - issuedAt) < this.getSessionMaxAgeMs();
+    const presumedLive =
+      issuedAt !== undefined && Math.max(0, this.now() - issuedAt) < this.getSessionMaxAgeMs();
     const renewal = (async () => {
       this.secretStore.assertProfileBinding(secretId, binding);
       await this.secretStore.deleteSessionToken(secretId);
@@ -959,14 +1086,15 @@ export class FMClient {
         reauthCount: trace.reauthCount,
         cacheHit: trace.cacheHit
       });
-      if (context.recordHistory !== false) await this.recordHistory({
-        requestId: trace.requestId,
-        profileId: context.profileId,
-        layout: context.layout,
-        operation: context.operation,
-        durationMs: Date.now() - start,
-        success: true
-      });
+      if (context.recordHistory !== false)
+        await this.recordHistory({
+          requestId: trace.requestId,
+          profileId: context.profileId,
+          layout: context.layout,
+          operation: context.operation,
+          durationMs: Date.now() - start,
+          success: true
+        });
       await this.recordMetrics({
         requestId: trace.requestId,
         profileId: context.profileId,
@@ -994,16 +1122,17 @@ export class FMClient {
         cacheHit: trace.cacheHit,
         error
       });
-      if (context.recordHistory !== false) await this.recordHistory({
-        requestId: trace.requestId,
-        profileId: context.profileId,
-        layout: context.layout,
-        operation: context.operation,
-        durationMs: Date.now() - start,
-        success: false,
-        httpStatus: getErrorStatus(error),
-        message: getErrorMessage(error)
-      });
+      if (context.recordHistory !== false)
+        await this.recordHistory({
+          requestId: trace.requestId,
+          profileId: context.profileId,
+          layout: context.layout,
+          operation: context.operation,
+          durationMs: Date.now() - start,
+          success: false,
+          httpStatus: getErrorStatus(error),
+          message: getErrorMessage(error)
+        });
       await this.recordMetrics({
         requestId: trace.requestId,
         profileId: context.profileId,

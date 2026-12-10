@@ -27,7 +27,9 @@ describe('createCsvStreamWriter', () => {
     } finally {
       await writer.close();
     }
-    expect(await readFile(file, 'utf8')).toBe(columns.join(',') + '\nvalue,value,value,value\n,,,\n');
+    expect(await readFile(file, 'utf8')).toBe(
+      columns.join(',') + '\nvalue,value,value,value\n,,,\n'
+    );
   });
 
   it('discovers columns from initial rows and writes header + data', async () => {
@@ -65,27 +67,37 @@ describe('createCsvStreamWriter', () => {
     await writer.append({ name: 'Doe, John', note: 'quote: "hi"', body: 'line1\nline2' });
     await writer.close();
     const text = await readFile(file, 'utf8');
-    expect(text).toBe(
-      'name,note,body\n"Doe, John","quote: ""hi""","line1\nline2"\n'
-    );
+    expect(text).toBe('name,note,body\n"Doe, John","quote: ""hi""","line1\nline2"\n');
   });
 
-  it.each(['', 'portal truncated'])('preserves Unicode separators in spooled CSV (portal note: %j)', async (note) => {
-    const file = join(dir, 'unicode.csv');
-    const field = 'line\u2028paragraph\u2029';
-    const value = '山田🚀\u2028middle\u2029' + 'x'.repeat(70_000) + '\r\n"end"';
-    const writer = await createCsvStreamWriter(file, {
-      columns: [field, 'note'], optionalColumn: 'note'
-    });
-    await writer.append({ [field]: value, note });
-    await writer.append({ [field]: 'last\u2029row\u2028' });
-    await writer.close();
-    expect(await readFile(file, 'utf8')).toBe(
-      field + (note ? ',note' : '') + '\n' +
-      '"' + value.replace(/"/g, '""') + '"' + (note ? ',' + note : '') + '\n' +
-      'last\u2029row\u2028' + (note ? ',' : '') + '\n'
-    );
-  });
+  it.each(['', 'portal truncated'])(
+    'preserves Unicode separators in spooled CSV (portal note: %j)',
+    async (note) => {
+      const file = join(dir, 'unicode.csv');
+      const field = 'line\u2028paragraph\u2029';
+      const value = '山田🚀\u2028middle\u2029' + 'x'.repeat(70_000) + '\r\n"end"';
+      const writer = await createCsvStreamWriter(file, {
+        columns: [field, 'note'],
+        optionalColumn: 'note'
+      });
+      await writer.append({ [field]: value, note });
+      await writer.append({ [field]: 'last\u2029row\u2028' });
+      await writer.close();
+      expect(await readFile(file, 'utf8')).toBe(
+        field +
+          (note ? ',note' : '') +
+          '\n' +
+          '"' +
+          value.replace(/"/g, '""') +
+          '"' +
+          (note ? ',' + note : '') +
+          '\n' +
+          'last\u2029row\u2028' +
+          (note ? ',' : '') +
+          '\n'
+      );
+    }
+  );
 
   it('produces an empty file when no rows are written and no columns preset', async () => {
     const file = join(dir, 'out.csv');
@@ -159,5 +171,4 @@ describe('createCsvStreamWriter', () => {
     await writer.close();
     expect(await readFile(file, 'utf8')).toBe('a,nested\n1,[1]\n2,[2]\n');
   });
-
 });

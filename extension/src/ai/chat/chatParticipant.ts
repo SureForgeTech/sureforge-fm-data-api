@@ -267,9 +267,7 @@ export class FileMakerChatHandler {
     out: (text: string) => void,
     context: AiCallContext
   ): Promise<void> {
-    const layout = prompt
-      .trim()
-      .replace(/^"(.*)"$/s, '$1');
+    const layout = prompt.trim().replace(/^"(.*)"$/s, '$1');
     if (layout === '') {
       out('Give a layout name: `/describe LAYOUT`. `/layouts` lists them.');
       return;

@@ -42,7 +42,11 @@ function makeServer() {
 // The preview app's own client, loaded from its source. Imported by a computed path so
 // the extension's type-check does not pull the other package in.
 async function loadRuntimeClient(): Promise<{
-  RuntimeBridgeClient: new (baseUrl?: string, fetchFn?: typeof fetch, token?: string) => {
+  RuntimeBridgeClient: new (
+    baseUrl?: string,
+    fetchFn?: typeof fetch,
+    token?: string
+  ) => {
     find(request: { layout: string; query: Array<Record<string, unknown>> }): Promise<unknown>;
   };
 }> {
@@ -50,9 +54,11 @@ async function loadRuntimeClient(): Promise<{
   return import(/* @vite-ignore */ pathToFileURL(file).href);
 }
 
-const previewFetch: typeof fetch = (url, init) => fetch(url, {
-  ...init, headers: { ...init?.headers, Origin: 'http://localhost:3000' }
-});
+const previewFetch: typeof fetch = (url, init) =>
+  fetch(url, {
+    ...init,
+    headers: { ...init?.headers, Origin: 'http://localhost:3000' }
+  });
 
 describe('FM Web preview bridge token (real server, real preview client)', () => {
   beforeEach(() => {
@@ -70,15 +76,19 @@ describe('FM Web preview bridge token (real server, real preview client)', () =>
       const { RuntimeBridgeClient } = await loadRuntimeClient();
       const request = { layout: 'Contacts', query: [{ Name: '*' }] };
 
-      await expect(new RuntimeBridgeClient(baseUrl, previewFetch).find(request)).rejects.toThrow(/bridge session token/);
-      await expect(new RuntimeBridgeClient(baseUrl, previewFetch, 'wrong-token').find(request)).rejects.toThrow(
+      await expect(new RuntimeBridgeClient(baseUrl, previewFetch).find(request)).rejects.toThrow(
         /bridge session token/
       );
+      await expect(
+        new RuntimeBridgeClient(baseUrl, previewFetch, 'wrong-token').find(request)
+      ).rejects.toThrow(/bridge session token/);
       expect(findRecords).not.toHaveBeenCalled();
 
       const token = server.getSessionToken();
       expect(token).toMatch(/^[0-9a-f]{64}$/);
-      const result = (await new RuntimeBridgeClient(baseUrl, previewFetch, token).find(request)) as {
+      const result = (await new RuntimeBridgeClient(baseUrl, previewFetch, token).find(
+        request
+      )) as {
         data: unknown[];
       };
       expect(result.data).toHaveLength(1);
@@ -96,7 +106,11 @@ describe('FM Web preview bridge token (real server, real preview client)', () =>
       const post = (token?: string) =>
         fetch(`${baseUrl}/find`, {
           method: 'POST',
-          headers: { Origin: 'http://localhost:3000', 'Content-Type': 'application/json', ...(token ? { 'X-FM-Bridge-Token': token } : {}) },
+          headers: {
+            Origin: 'http://localhost:3000',
+            'Content-Type': 'application/json',
+            ...(token ? { 'X-FM-Bridge-Token': token } : {})
+          },
           body: JSON.stringify({ layout: 'L', query: [{ a: 1 }] })
         });
       expect((await post()).status).toBe(403);
@@ -175,10 +189,12 @@ describe('writeBridgeEnv', () => {
     const gen = generator();
     const envPath = await gen.writeBridgeEnv('http://127.0.0.1:5000/fm', 'old-token');
     const { writeFile } = await import('fs/promises');
-    await writeFile(envPath, `${await readFile(envPath, 'utf8')}OTHER=value\n export NEXT_PUBLIC_FMWEB_BRIDGE_TOKEN=stale\n`);
+    await writeFile(
+      envPath,
+      `${await readFile(envPath, 'utf8')}OTHER=value\n export NEXT_PUBLIC_FMWEB_BRIDGE_TOKEN=stale\n`
+    );
     await gen.clearBridgeEnv();
     expect(await readFile(envPath, 'utf8')).toContain('OTHER=value\n');
-
   });
 
   it('A3 removes an env file containing only bridge entries and tolerates repeated cleanup', async () => {
@@ -190,7 +206,11 @@ describe('writeBridgeEnv', () => {
   });
 
   it('refuses values that could add lines to the env file, and refuses in an untrusted workspace', async () => {
-    await expect(generator().writeBridgeEnv('http://127.0.0.1:1/fm', 'a\nEVIL=1')).rejects.toThrow(/env file/);
-    await expect(generator(false).writeBridgeEnv('http://127.0.0.1:1/fm', 'abc')).rejects.toThrow(/trust/);
+    await expect(generator().writeBridgeEnv('http://127.0.0.1:1/fm', 'a\nEVIL=1')).rejects.toThrow(
+      /env file/
+    );
+    await expect(generator(false).writeBridgeEnv('http://127.0.0.1:1/fm', 'abc')).rejects.toThrow(
+      /trust/
+    );
   });
 });

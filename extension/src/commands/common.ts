@@ -32,7 +32,9 @@ export async function resolveProfileFromArg(
   if (profileId) {
     const profile = await profileStore.getProfile(profileId);
     if (!profile) {
-      vscode.window.showErrorMessage('That connection no longer exists. Refresh the Connections view.');
+      vscode.window.showErrorMessage(
+        'That connection no longer exists. Refresh the Connections view.'
+      );
     }
 
     return profile;
@@ -120,11 +122,19 @@ export async function promptForLayout(
   }
 
   if (layouts.length === 0) {
-    const action = await vscode.window.showWarningMessage(NO_LAYOUTS_MESSAGE, 'Edit Connection', 'Diagnose Connection');
+    const action = await vscode.window.showWarningMessage(
+      NO_LAYOUTS_MESSAGE,
+      'Edit Connection',
+      'Diagnose Connection'
+    );
     if (action === 'Edit Connection') {
-      await vscode.commands.executeCommand('filemakerDataApiTools.editConnectionProfile', { profileId: profile.id });
+      await vscode.commands.executeCommand('filemakerDataApiTools.editConnectionProfile', {
+        profileId: profile.id
+      });
     } else if (action === 'Diagnose Connection') {
-      await vscode.commands.executeCommand('filemakerDataApiTools.diagnoseConnection', { profileId: profile.id });
+      await vscode.commands.executeCommand('filemakerDataApiTools.diagnoseConnection', {
+        profileId: profile.id
+      });
     }
     return undefined;
   }
@@ -191,28 +201,39 @@ export function parseFieldNameArg(arg: unknown): string | undefined {
   }
 
   const value = arg as { fieldName?: unknown };
-  return typeof value.fieldName === 'string' && value.fieldName.length > 0 ? value.fieldName : undefined;
+  return typeof value.fieldName === 'string' && value.fieldName.length > 0
+    ? value.fieldName
+    : undefined;
 }
 
 export async function ensureTrustedWorkspace(action: string): Promise<boolean> {
   if (vscode.workspace.isTrusted) return true;
 
-  void Promise.resolve(vscode.window.showWarningMessage(
-    `${action} needs a trusted workspace.`, 'Manage Workspace Trust'
-  )).then(async (selection) => {
-    if (selection === 'Manage Workspace Trust') {
-      await vscode.commands.executeCommand('workbench.trust.manage');
-    }
-  }).catch(() => {
-    // The notice and its action run independently of the blocked command.
-  });
+  void Promise.resolve(
+    vscode.window.showWarningMessage(
+      `${action} needs a trusted workspace.`,
+      'Manage Workspace Trust'
+    )
+  )
+    .then(async (selection) => {
+      if (selection === 'Manage Workspace Trust') {
+        await vscode.commands.executeCommand('workbench.trust.manage');
+      }
+    })
+    .catch(() => {
+      // The notice and its action run independently of the blocked command.
+    });
   return false;
 }
 
 export async function showOfflineModeNotice(message: string, warning = false): Promise<void> {
   const setting = vscode.workspace.getConfiguration('filemaker').inspect?.<boolean>('offline.mode');
-  const workspaceKeepsItOn = setting?.workspaceValue === true || setting?.workspaceFolderValue === true;
-  const actions = ['Turn Off Offline Mode', ...(workspaceKeepsItOn ? ['Open Workspace Settings'] : [])];
+  const workspaceKeepsItOn =
+    setting?.workspaceValue === true || setting?.workspaceFolderValue === true;
+  const actions = [
+    'Turn Off Offline Mode',
+    ...(workspaceKeepsItOn ? ['Open Workspace Settings'] : [])
+  ];
   const action = warning
     ? await vscode.window.showWarningMessage(message, ...actions)
     : await vscode.window.showInformationMessage(message, ...actions);
@@ -225,7 +246,8 @@ export async function showOfflineModeNotice(message: string, warning = false): P
 
 export async function showDisabledSetting(feature: string, setting: string): Promise<void> {
   const selection = await vscode.window.showInformationMessage(
-    `${feature} is off. To turn it on, enable ${setting}.`, 'Open Settings'
+    `${feature} is off. To turn it on, enable ${setting}.`,
+    'Open Settings'
   );
   if (selection === 'Open Settings') {
     await vscode.commands.executeCommand('workbench.action.openSettings', setting);

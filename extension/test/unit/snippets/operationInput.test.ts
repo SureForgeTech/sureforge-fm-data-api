@@ -5,7 +5,9 @@ import { parseFindRequest, parseSnippetOperation } from '../../../src/snippets/o
 describe('parseFindRequest', () => {
   it('takes a list of requests or an object with query, sort, limit and offset', () => {
     expect(parseFindRequest([{ A: 'x' }])).toEqual({ query: [{ A: 'x' }] });
-    expect(parseFindRequest({ query: [{ A: 'x' }], sort: [{ fieldName: 'A' }], limit: 5, offset: 2 })).toEqual({
+    expect(
+      parseFindRequest({ query: [{ A: 'x' }], sort: [{ fieldName: 'A' }], limit: 5, offset: 2 })
+    ).toEqual({
       query: [{ A: 'x' }],
       sort: [{ fieldName: 'A' }],
       limit: 5,
@@ -14,7 +16,18 @@ describe('parseFindRequest', () => {
   });
 
   it('refuses anything else', () => {
-    for (const value of [null, 1, 'x', [], [1], {}, { query: [] }, { query: [{}], limit: 0 }, { query: [{}], limit: 'x' }, { query: [{}], sort: 'x' }]) {
+    for (const value of [
+      null,
+      1,
+      'x',
+      [],
+      [1],
+      {},
+      { query: [] },
+      { query: [{}], limit: 0 },
+      { query: [{}], limit: 'x' },
+      { query: [{}], sort: 'x' }
+    ]) {
       expect(parseFindRequest(value), JSON.stringify(value)).toBeUndefined();
     }
   });
@@ -23,15 +36,36 @@ describe('parseFindRequest', () => {
 describe('parseSnippetOperation', () => {
   it('accepts each operation with its fields', () => {
     expect(parseSnippetOperation({ kind: 'login' })).toEqual({ kind: 'login' });
-    expect(parseSnippetOperation({ kind: 'getRecord', layout: 'L', recordId: '1' })).toEqual({ kind: 'getRecord', layout: 'L', recordId: '1' });
-    expect(parseSnippetOperation({ kind: 'runScript', layout: 'L', scriptName: 'S', scriptParam: 'p', recordId: '3' })).toEqual({
+    expect(parseSnippetOperation({ kind: 'getRecord', layout: 'L', recordId: '1' })).toEqual({
+      kind: 'getRecord',
+      layout: 'L',
+      recordId: '1'
+    });
+    expect(
+      parseSnippetOperation({
+        kind: 'runScript',
+        layout: 'L',
+        scriptName: 'S',
+        scriptParam: 'p',
+        recordId: '3'
+      })
+    ).toEqual({
       kind: 'runScript',
       layout: 'L',
       scriptName: 'S',
       scriptParam: 'p',
       recordId: '3'
     });
-    expect(parseSnippetOperation({ kind: 'uploadContainer', layout: 'L', recordId: '1', fieldName: 'F', fieldRepetition: 2, withModId: true })).toMatchObject({
+    expect(
+      parseSnippetOperation({
+        kind: 'uploadContainer',
+        layout: 'L',
+        recordId: '1',
+        fieldName: 'F',
+        fieldRepetition: 2,
+        withModId: true
+      })
+    ).toMatchObject({
       fieldRepetition: 2,
       withModId: true
     });

@@ -10,8 +10,12 @@ describe('selectErrorActions', () => {
 
   it('offers Retry for transient errors when a retry callback is provided', () => {
     const retry = async () => {};
-    expect(selectErrorActions({ kind: 'timeout', isRetryable: true }, { retry })).toContain('Retry');
-    expect(selectErrorActions({ kind: 'network', isRetryable: true }, { retry })).toContain('Retry');
+    expect(selectErrorActions({ kind: 'timeout', isRetryable: true }, { retry })).toContain(
+      'Retry'
+    );
+    expect(selectErrorActions({ kind: 'network', isRetryable: true }, { retry })).toContain(
+      'Retry'
+    );
     expect(selectErrorActions({ kind: 'server', status: 503 }, { retry })).toContain('Retry');
   });
 
@@ -22,9 +26,9 @@ describe('selectErrorActions', () => {
   });
 
   it('offers Edit Profile on auth errors when profileId is provided', () => {
-    expect(
-      selectErrorActions({ kind: 'auth', status: 401 }, { profileId: 'p1' })
-    ).toContain('Edit Profile');
+    expect(selectErrorActions({ kind: 'auth', status: 401 }, { profileId: 'p1' })).toContain(
+      'Edit Profile'
+    );
     expect(
       selectErrorActions({ kind: 'validation', fmCategory: 'credentials' }, { profileId: 'p1' })
     ).toContain('Edit Profile');
@@ -42,22 +46,46 @@ describe('selectErrorActions', () => {
 
   it('offers Retry only where a retry can help, never for certificate problems', () => {
     const retry = () => undefined;
-    expect(selectErrorActions({ kind: 'certificate', isRetryable: false, networkCode: 'CERT_HAS_EXPIRED' }, { retry })).toEqual([]);
-    expect(selectErrorActions({ kind: 'server', status: 500, isRetryable: false, fmCategory: 'config' }, { retry })).toEqual([]);
-    expect(selectErrorActions({ kind: 'network', isRetryable: true }, { retry })).toEqual(['Retry']);
+    expect(
+      selectErrorActions(
+        { kind: 'certificate', isRetryable: false, networkCode: 'CERT_HAS_EXPIRED' },
+        { retry }
+      )
+    ).toEqual([]);
+    expect(
+      selectErrorActions(
+        { kind: 'server', status: 500, isRetryable: false, fmCategory: 'config' },
+        { retry }
+      )
+    ).toEqual([]);
+    expect(selectErrorActions({ kind: 'network', isRetryable: true }, { retry })).toEqual([
+      'Retry'
+    ]);
   });
 
   it('offers to trust a certificate, or to re-trust a changed one, for certificate errors', () => {
     const trustCertificate = () => undefined;
-    expect(selectErrorActions({ kind: 'certificate', networkCode: 'DEPTH_ZERO_SELF_SIGNED_CERT' }, { trustCertificate })).toEqual(['Trust this certificate…']);
-    expect(selectErrorActions({ kind: 'certificate', networkCode: 'FM_CERT_PIN_MISMATCH' }, { trustCertificate })).toEqual(['Review and re-trust']);
-    expect(selectErrorActions({ kind: 'network', networkCode: 'ECONNREFUSED' }, { trustCertificate })).toEqual([]);
+    expect(
+      selectErrorActions(
+        { kind: 'certificate', networkCode: 'DEPTH_ZERO_SELF_SIGNED_CERT' },
+        { trustCertificate }
+      )
+    ).toEqual(['Trust this certificate…']);
+    expect(
+      selectErrorActions(
+        { kind: 'certificate', networkCode: 'FM_CERT_PIN_MISMATCH' },
+        { trustCertificate }
+      )
+    ).toEqual(['Review and re-trust']);
+    expect(
+      selectErrorActions({ kind: 'network', networkCode: 'ECONNREFUSED' }, { trustCertificate })
+    ).toEqual([]);
   });
 
   it('does not offer Edit Profile on non-auth errors', () => {
-    expect(
-      selectErrorActions({ kind: 'timeout' }, { profileId: 'p1' })
-    ).not.toContain('Edit Profile');
+    expect(selectErrorActions({ kind: 'timeout' }, { profileId: 'p1' })).not.toContain(
+      'Edit Profile'
+    );
   });
 
   it('offers Open Settings on timeout errors when a settingsKey is provided', () => {
@@ -94,21 +122,19 @@ describe('selectErrorActions', () => {
   });
 
   it('offers Reconnect on auth errors when profileId is provided', () => {
-    expect(
-      selectErrorActions({ kind: 'auth', status: 401 }, { profileId: 'p1' })
-    ).toContain('Reconnect');
+    expect(selectErrorActions({ kind: 'auth', status: 401 }, { profileId: 'p1' })).toContain(
+      'Reconnect'
+    );
     expect(
       selectErrorActions({ kind: 'validation', fmCategory: 'credentials' }, { profileId: 'p1' })
     ).toContain('Reconnect');
   });
 
   it('does not offer Reconnect for a privilege problem or without a profile', () => {
-    expect(
-      selectErrorActions({ kind: 'auth', status: 403 }, { profileId: 'p1' })
-    ).not.toContain('Reconnect');
-    expect(
-      selectErrorActions({ kind: 'auth', status: 401 }, {})
-    ).not.toContain('Reconnect');
+    expect(selectErrorActions({ kind: 'auth', status: 403 }, { profileId: 'p1' })).not.toContain(
+      'Reconnect'
+    );
+    expect(selectErrorActions({ kind: 'auth', status: 401 }, {})).not.toContain('Reconnect');
   });
 
   it('offers Open Troubleshooting only when the error carries a troubleshooting link', () => {
@@ -122,7 +148,11 @@ describe('selectErrorActions', () => {
 
   it('puts the troubleshooting button last, after the other buttons', () => {
     const actions = selectErrorActions(
-      { kind: 'auth', status: 401, docsUrl: 'https://example.invalid/TROUBLESHOOTING.md#a-section' },
+      {
+        kind: 'auth',
+        status: 401,
+        docsUrl: 'https://example.invalid/TROUBLESHOOTING.md#a-section'
+      },
       { profileId: 'p1' }
     );
     expect(actions).toEqual(['Reconnect', 'Edit Profile', 'Open Troubleshooting']);

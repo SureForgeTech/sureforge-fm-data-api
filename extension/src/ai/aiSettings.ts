@@ -53,7 +53,9 @@ export type HiddenFieldsProblemReporter = (problem: {
 }) => void;
 
 /** Warn once per scope, problem kind and count; share the reporter between settings readers. */
-export function createHiddenFieldsWarner(warn: (message: string) => void): HiddenFieldsProblemReporter {
+export function createHiddenFieldsWarner(
+  warn: (message: string) => void
+): HiddenFieldsProblemReporter {
   const warnedHiddenFields = new Set<string>();
   return ({ scope, kind, count }) => {
     const key = `${scope}:${kind}:${count}`;
@@ -67,11 +69,16 @@ export function createHiddenFieldsWarner(warn: (message: string) => void): Hidde
         : kind === 'string-as-name'
           ? 'the value is a string, so it still hides one exact field name (commas are not separators)'
           : 'the value is not a list of names and was ignored';
-    warn(`filemaker.ai.hiddenFields (${scope}): ${what}. Fix the setting to a list of field names, for example ["SSN", "Password"].`);
+    warn(
+      `filemaker.ai.hiddenFields (${scope}): ${what}. Fix the setting to a list of field names, for example ["SSN", "Password"].`
+    );
   };
 }
 
-export function readAiSettings(configuration: Configuration, onHiddenFieldsProblem?: HiddenFieldsProblemReporter): AiSettings {
+export function readAiSettings(
+  configuration: Configuration,
+  onHiddenFieldsProblem?: HiddenFieldsProblemReporter
+): AiSettings {
   const flag = (key: string): boolean => readUserScopeValue(configuration, key, isBoolean) === true;
   const connection = readUserScopeValue(configuration, 'ai.connection', isString)?.trim();
 
@@ -79,8 +86,12 @@ export function readAiSettings(configuration: Configuration, onHiddenFieldsProbl
     enabled: flag('ai.enabled'),
     allowWrites: flag('ai.allowWrites'),
     allowScripts: flag('ai.allowScripts'),
-    scriptAllowlist: sanitizeMap(readUserScopeValue(configuration, 'ai.scriptAllowlist', isStringListMap)),
-    readableLayouts: sanitizeMap(readUserScopeValue(configuration, 'ai.readableLayouts', isStringListMap)),
+    scriptAllowlist: sanitizeMap(
+      readUserScopeValue(configuration, 'ai.scriptAllowlist', isStringListMap)
+    ),
+    readableLayouts: sanitizeMap(
+      readUserScopeValue(configuration, 'ai.readableLayouts', isStringListMap)
+    ),
     hiddenFields: readHiddenFields(configuration, onHiddenFieldsProblem),
     connection: connection ? connection : undefined
   };
@@ -98,7 +109,10 @@ function sanitizeMap(map: Record<string, string[]> | undefined): Record<string, 
  * `filemaker.ai.hiddenFields` NARROWS what a model can see, so unlike the widening settings it
  * is the union of every scope: a workspace may add names, never remove one the user set.
  */
-function readHiddenFields(configuration: Configuration, report?: HiddenFieldsProblemReporter): string[] {
+function readHiddenFields(
+  configuration: Configuration,
+  report?: HiddenFieldsProblemReporter
+): string[] {
   const inspected =
     typeof configuration.inspect === 'function'
       ? (configuration.inspect<unknown>('ai.hiddenFields') as Record<string, unknown> | undefined)

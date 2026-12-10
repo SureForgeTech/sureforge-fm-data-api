@@ -19,7 +19,11 @@ interface GeneratedClient {
   findContacts(request: unknown, options?: Record<string, string>): Promise<unknown>;
   getContacts(recordId: string, options?: Record<string, string>): Promise<unknown>;
   createContacts(fieldData: unknown, options?: Record<string, string>): Promise<unknown>;
-  editContacts(recordId: string, fieldData: unknown, options?: Record<string, string>): Promise<unknown>;
+  editContacts(
+    recordId: string,
+    fieldData: unknown,
+    options?: Record<string, string>
+  ): Promise<unknown>;
   deleteContacts(recordId: string): Promise<unknown>;
   runScriptContacts(script: string, scriptParam?: string): Promise<ScriptOutcome>;
 }
@@ -30,10 +34,7 @@ interface Captured {
   body: unknown;
 }
 
-function capturingFetch(
-  response: unknown,
-  seen: Captured[]
-): typeof globalThis.fetch {
+function capturingFetch(response: unknown, seen: Captured[]): typeof globalThis.fetch {
   return async (url, init) => {
     seen.push({
       url: String(url),
@@ -80,12 +81,13 @@ describe('the generated client and FileMaker scripts', () => {
     });
     const exports: Record<string, new (config: unknown) => GeneratedClient> = {};
     runInNewContext(compiled.outputText, { exports });
-    makeClient = (fetch) => new exports.FileMakerDataApiClient!({
-      serverUrl: 'https://fm.example',
-      database: 'DB',
-      token: 'token',
-      fetch
-    });
+    makeClient = (fetch) =>
+      new exports.FileMakerDataApiClient!({
+        serverUrl: 'https://fm.example',
+        database: 'DB',
+        token: 'token',
+        fetch
+      });
   });
   afterAll(async () => {
     await rm(root, { recursive: true, force: true });
@@ -93,10 +95,9 @@ describe('the generated client and FileMaker scripts', () => {
 
   it('runs a script on the dedicated route, with its parameter', async () => {
     const seen: Captured[] = [];
-    const client = makeClient(capturingFetch(
-      { response: { scriptResult: 'done', scriptError: '0' }, messages: [OK] },
-      seen
-    ));
+    const client = makeClient(
+      capturingFetch({ response: { scriptResult: 'done', scriptError: '0' }, messages: [OK] }, seen)
+    );
 
     const outcome = await client.runScriptContacts('Tidy All', 'a value');
 
@@ -109,10 +110,9 @@ describe('the generated client and FileMaker scripts', () => {
 
   it('runs a script with no parameter without a query', async () => {
     const seen: Captured[] = [];
-    const client = makeClient(capturingFetch(
-      { response: { scriptResult: '', scriptError: '0' }, messages: [OK] },
-      seen
-    ));
+    const client = makeClient(
+      capturingFetch({ response: { scriptResult: '', scriptError: '0' }, messages: [OK] }, seen)
+    );
 
     await client.runScriptContacts('Refresh');
 
@@ -123,10 +123,9 @@ describe('the generated client and FileMaker scripts', () => {
 
   it('reports a script failure as the outcome, not as a failed request', async () => {
     // FileMaker error code 3 is the script's own answer; the call itself succeeded.
-    const client = makeClient(capturingFetch(
-      { response: { scriptResult: '', scriptError: '3' }, messages: [OK] },
-      []
-    ));
+    const client = makeClient(
+      capturingFetch({ response: { scriptResult: '', scriptError: '3' }, messages: [OK] }, [])
+    );
 
     const outcome = await client.runScriptContacts('Fail');
 
@@ -136,30 +135,35 @@ describe('the generated client and FileMaker scripts', () => {
   it('sends the script options with a find and returns the outcome with the records', async () => {
     const seen: Captured[] = [];
     const record = { recordId: '1', modId: '0', fieldData: { Name: 'Ada' } };
-    const client = makeClient(capturingFetch(
-      {
-        response: {
-          data: [record],
-          scriptResult: 'r',
-          scriptError: '0',
-          'scriptResult.prerequest': 'pr',
-          'scriptError.prerequest': '0',
-          'scriptResult.presort': 'ps',
-          'scriptError.presort': '0'
+    const client = makeClient(
+      capturingFetch(
+        {
+          response: {
+            data: [record],
+            scriptResult: 'r',
+            scriptError: '0',
+            'scriptResult.prerequest': 'pr',
+            'scriptError.prerequest': '0',
+            'scriptResult.presort': 'ps',
+            'scriptError.presort': '0'
+          },
+          messages: [OK]
         },
-        messages: [OK]
-      },
-      seen
-    ));
+        seen
+      )
+    );
 
-    const result = await client.findContacts({ query: [{ Name: 'Ada' }] }, {
-      script: 'Tidy',
-      'script.param': 'a value',
-      'script.prerequest': 'Pre',
-      'script.prerequest.param': 'p',
-      'script.presort': 'Sort',
-      'script.presort.param': 's'
-    });
+    const result = await client.findContacts(
+      { query: [{ Name: 'Ada' }] },
+      {
+        script: 'Tidy',
+        'script.param': 'a value',
+        'script.prerequest': 'Pre',
+        'script.prerequest.param': 'p',
+        'script.presort': 'Sort',
+        'script.presort.param': 's'
+      }
+    );
 
     expect(seen[0]!.body).toEqual({
       query: [{ Name: 'Ada' }],
@@ -184,10 +188,9 @@ describe('the generated client and FileMaker scripts', () => {
   it('sends no script keys with a find that has no options, and returns the list itself', async () => {
     const seen: Captured[] = [];
     const record = { recordId: '1', modId: '0', fieldData: { Name: 'Ada' } };
-    const client = makeClient(capturingFetch(
-      { response: { data: [record] }, messages: [OK] },
-      seen
-    ));
+    const client = makeClient(
+      capturingFetch({ response: { data: [record] }, messages: [OK] }, seen)
+    );
 
     const result = await client.findContacts({ query: [{ Name: 'Ada' }] });
 
@@ -198,10 +201,12 @@ describe('the generated client and FileMaker scripts', () => {
   it('sends the script options with a get as a percent-encoded query', async () => {
     const seen: Captured[] = [];
     const record = { recordId: '1', modId: '0', fieldData: { Name: 'Ada' } };
-    const client = makeClient(capturingFetch(
-      { response: { data: [record], scriptResult: 'r', scriptError: '0' }, messages: [OK] },
-      seen
-    ));
+    const client = makeClient(
+      capturingFetch(
+        { response: { data: [record], scriptResult: 'r', scriptError: '0' }, messages: [OK] },
+        seen
+      )
+    );
 
     const result = await client.getContacts('1', { script: 'Tidy', 'script.param': 'a b' });
 
@@ -215,10 +220,9 @@ describe('the generated client and FileMaker scripts', () => {
   it('returns the record itself when a get has no options', async () => {
     const seen: Captured[] = [];
     const record = { recordId: '1', modId: '0', fieldData: { Name: 'Ada' } };
-    const client = makeClient(capturingFetch(
-      { response: { data: [record] }, messages: [OK] },
-      seen
-    ));
+    const client = makeClient(
+      capturingFetch({ response: { data: [record] }, messages: [OK] }, seen)
+    );
 
     const result = await client.getContacts('1');
 
@@ -230,12 +234,21 @@ describe('the generated client and FileMaker scripts', () => {
 
   it('carries the record version and the scripts together with an edit', async () => {
     const seen: Captured[] = [];
-    const client = makeClient(capturingFetch(
-      { response: { recordId: '1', modId: '8', scriptResult: 'r', scriptError: '0' }, messages: [OK] },
-      seen
-    ));
+    const client = makeClient(
+      capturingFetch(
+        {
+          response: { recordId: '1', modId: '8', scriptResult: 'r', scriptError: '0' },
+          messages: [OK]
+        },
+        seen
+      )
+    );
 
-    const result = await client.editContacts('1', { Name: 'Ada' }, { modId: '7', script: 'Tidy' }) as ScriptOutcome;
+    const result = (await client.editContacts(
+      '1',
+      { Name: 'Ada' },
+      { modId: '7', script: 'Tidy' }
+    )) as ScriptOutcome;
 
     expect(seen[0]!.body).toEqual({ fieldData: { Name: 'Ada' }, modId: '7', script: 'Tidy' });
     expect(result.scriptResult).toBe('r');
@@ -244,10 +257,9 @@ describe('the generated client and FileMaker scripts', () => {
   it('carries scripts with a create, and still no record version', async () => {
     // A new record has no earlier version: the create carries no modId even with scripts.
     const seen: Captured[] = [];
-    const client = makeClient(capturingFetch(
-      { response: { recordId: '1', modId: '0' }, messages: [OK] },
-      seen
-    ));
+    const client = makeClient(
+      capturingFetch({ response: { recordId: '1', modId: '0' }, messages: [OK] }, seen)
+    );
 
     await client.createContacts({ Name: 'Ada' }, { script: 'Tidy' });
 
@@ -338,6 +350,8 @@ void run;
       skipLibCheck: true
     });
     const diagnostics = ts.getPreEmitDiagnostics(program);
-    expect(diagnostics.map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'))).toEqual([]);
+    expect(diagnostics.map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'))).toEqual(
+      []
+    );
   }, 30_000);
 });

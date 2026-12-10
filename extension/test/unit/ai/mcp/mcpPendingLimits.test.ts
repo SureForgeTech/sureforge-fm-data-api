@@ -10,20 +10,41 @@ class Socket extends EventEmitter {
   public write = vi.fn();
   public setNoDelay() {}
   public setTimeout() {}
-  public destroy() { this.writable = false; this.emit('close'); }
+  public destroy() {
+    this.writable = false;
+    this.emit('close');
+  }
 }
 
-afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
 it('bounds a flood of pending handshakes, preserves authenticated clients, and expires partial hellos', async () => {
   vi.useFakeTimers();
-  let accept: (socket: Socket) => void = () => { throw new Error('server not started'); };
-  const transport = new EventEmitter() as EventEmitter & { listen: ReturnType<typeof vi.fn>; close: ReturnType<typeof vi.fn>; maxConnections: number };
+  let accept: (socket: Socket) => void = () => {
+    throw new Error('server not started');
+  };
+  const transport = new EventEmitter() as EventEmitter & {
+    listen: ReturnType<typeof vi.fn>;
+    close: ReturnType<typeof vi.fn>;
+    maxConnections: number;
+  };
   transport.listen = vi.fn((_endpoint, ready) => ready());
   transport.close = vi.fn((done) => done());
-  vi.spyOn(net, 'createServer').mockImplementation(((cb: (socket: Socket) => void) => { accept = cb; return transport; }) as never);
+  vi.spyOn(net, 'createServer').mockImplementation(((cb: (socket: Socket) => void) => {
+    accept = cb;
+    return transport;
+  }) as never);
   const core = { listTools: () => [], invoke: vi.fn() };
-  const server = new AiMcpServer({ core, token: 'token', endpoint: '/unused', serverInfo: { name: 'test', version: '1' },
-    chmodSocket: async () => {}, limits: { maxConnections: 2, maxUnauthenticated: 3, helloTimeoutMs: 1000 } });
+  const server = new AiMcpServer({
+    core,
+    token: 'token',
+    endpoint: '/unused',
+    serverInfo: { name: 'test', version: '1' },
+    chmodSocket: async () => {},
+    limits: { maxConnections: 2, maxUnauthenticated: 3, helloTimeoutMs: 1000 }
+  });
   await server.start();
   try {
     expect(transport.maxConnections).toBe(5);

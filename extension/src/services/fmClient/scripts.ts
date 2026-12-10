@@ -38,9 +38,8 @@ export async function runScript(
   // Each step gets only what is left of the run's deadline, so the retired TLS agent is told the
   // whole deadline once, here, before any step has spent part of it.
   if (hasOwnDeadline(control?.timeoutMs)) noteRequestTimeout(control.timeoutMs);
-  const remainingControl = (): ClientRequestControl | undefined => control === undefined
-    ? undefined
-    : { ...control, timeoutMs: remainingTimeout() };
+  const remainingControl = (): ClientRequestControl | undefined =>
+    control === undefined ? undefined : { ...control, timeoutMs: remainingTimeout() };
   return client.withHistory(
     {
       profileId: profile.id,
@@ -53,7 +52,12 @@ export async function runScript(
       assertUsableUrlName(request.layout, 'layout');
       if (request.recordId !== undefined) assertUsableRecordId(request.recordId);
       if (isProxyProfile(profile)) {
-        const result = await client.proxyClient.runScript(profile, request, control?.signal, remainingTimeout());
+        const result = await client.proxyClient.runScript(
+          profile,
+          request,
+          control?.signal,
+          remainingTimeout()
+        );
         return { ...result, response: scriptResponse(result.response) };
       }
 
@@ -68,9 +72,13 @@ export async function runScript(
         throw new FMClientError('Layout is required to run script.');
       }
 
-      const scriptParam = request.scriptParam !== undefined && request.scriptParam.length > 0 ? request.scriptParam : undefined;
+      const scriptParam =
+        request.scriptParam !== undefined && request.scriptParam.length > 0
+          ? request.scriptParam
+          : undefined;
       const ifTooLong = (path: string, query: Record<string, string>): boolean =>
-        buildEndpoint(profile, path).length + 1 + strictQuerySerializer(query).length > MAX_SCRIPT_URL_LENGTH;
+        buildEndpoint(profile, path).length + 1 + strictQuerySerializer(query).length >
+        MAX_SCRIPT_URL_LENGTH;
 
       const attach = async (): Promise<RunScriptResult> => {
         if (request.recordId) {
@@ -85,23 +93,49 @@ export async function runScript(
           if (dateFormats) query.dateformats = dateFormats;
           const envelope = await client.requestWithAuth<Record<string, unknown>>(
             profile,
-            { method: 'GET', path: recordPath, params: query, strictQuery: true, signal: control?.signal, timeoutMs: remainingTimeout() },
+            {
+              method: 'GET',
+              path: recordPath,
+              params: query,
+              strictQuery: true,
+              signal: control?.signal,
+              timeoutMs: remainingTimeout()
+            },
             true,
             trace
           );
           return { response: scriptResponse(envelope.response), messages: envelope.messages };
         }
         const path = `/layouts/${encodeURIComponent(layout)}/records`;
-        const params: Record<string, string | number | boolean> = { _limit: 1, ...buildScriptParams(scriptName, scriptParam) };
+        const params: Record<string, string | number | boolean> = {
+          _limit: 1,
+          ...buildScriptParams(scriptName, scriptParam)
+        };
         // The dates come back in the order the developer chose, as in every other read.
         const dateFormats = client.dateFormats();
         if (dateFormats) params.dateformats = dateFormats;
-        if (ifTooLong(path, Object.fromEntries(Object.entries(params).map(([key, value]) => [key, String(value)])))) {
+        if (
+          ifTooLong(
+            path,
+            Object.fromEntries(Object.entries(params).map(([key, value]) => [key, String(value)]))
+          )
+        ) {
           throw tooLongScriptParameter();
         }
         try {
-          const envelope = await client.requestWithAuth<Record<string, unknown>>(profile,
-            { method: 'GET', path, params, strictQuery: true, signal: control?.signal, timeoutMs: remainingTimeout() }, true, trace);
+          const envelope = await client.requestWithAuth<Record<string, unknown>>(
+            profile,
+            {
+              method: 'GET',
+              path,
+              params,
+              strictQuery: true,
+              signal: control?.signal,
+              timeoutMs: remainingTimeout()
+            },
+            true,
+            trace
+          );
           return { response: scriptResponse(envelope.response), messages: envelope.messages };
         } catch (error) {
           if (isNoRecordsFound(error)) throw scriptLayoutEmpty();
@@ -138,22 +172,41 @@ export async function runScript(
       }
 
       const scriptPath = `/layouts/${encodeURIComponent(layout)}/script/${encodeURIComponent(scriptName)}`;
-      const query: Record<string, string> = scriptParam === undefined ? {} : { 'script.param': scriptParam };
+      const query: Record<string, string> =
+        scriptParam === undefined ? {} : { 'script.param': scriptParam };
 
       if (ifTooLong(scriptPath, query)) {
-        const metadata = client.layoutMetadataCache.get(buildProfileCacheKey(profile, layout))
-          ?? await client.getLayoutMetadata(profile, layout, { signal: control?.signal, timeoutMs: remainingTimeout(), recordHistory: false });
+        const metadata =
+          client.layoutMetadataCache.get(buildProfileCacheKey(profile, layout)) ??
+          (await client.getLayoutMetadata(profile, layout, {
+            signal: control?.signal,
+            timeoutMs: remainingTimeout(),
+            recordHistory: false
+          }));
         const fields = Array.isArray(metadata.fieldMetaData) ? metadata.fieldMetaData : [];
-        const textFields = fields.filter((field): field is { name: string; result: string; type?: string } =>
-          field !== null && typeof field === 'object' && typeof field.name === 'string'
-          && typeof field.result === 'string' && field.result.toLowerCase() === 'text'
-          && (field.type === undefined || (typeof field.type === 'string' && field.type.toLowerCase() === 'normal'))
-          && field.global !== true && String(field.global).toLowerCase() !== 'true');
+        const textFields = fields.filter(
+          (field): field is { name: string; result: string; type?: string } =>
+            field !== null &&
+            typeof field === 'object' &&
+            typeof field.name === 'string' &&
+            typeof field.result === 'string' &&
+            field.result.toLowerCase() === 'text' &&
+            (field.type === undefined ||
+              (typeof field.type === 'string' && field.type.toLowerCase() === 'normal')) &&
+            field.global !== true &&
+            String(field.global).toLowerCase() !== 'true'
+        );
         // Prefer confirmed stored fields, but tolerate metadata that omits the field type.
-        const textField = textFields.find((field) => field.type?.toLowerCase() === 'normal') ?? textFields[0];
+        const textField =
+          textFields.find((field) => field.type?.toLowerCase() === 'normal') ?? textFields[0];
         if (!textField) {
           // Establish whether the layout is empty even when the parameter cannot fit a GET.
-          const records = await client.listRecords(profile, layout, { limit: 1 }, remainingControl());
+          const records = await client.listRecords(
+            profile,
+            layout,
+            { limit: 1 },
+            remainingControl()
+          );
           if (!records.data.length) throw scriptLayoutEmpty();
           return attach();
         }
@@ -163,7 +216,8 @@ export async function runScript(
           const envelope = await client.requestWithAuth<Record<string, unknown>>(
             profile,
             {
-              method: 'POST', path: `/layouts/${encodeURIComponent(layout)}/_find`,
+              method: 'POST',
+              path: `/layouts/${encodeURIComponent(layout)}/_find`,
               data: {
                 query: [{ [textField.name]: '*' }],
                 limit: 1,
@@ -181,7 +235,12 @@ export async function runScript(
           if (isNoRecordsFound(error)) {
             // '*' matches non-empty text, not every record. A read without a script distinguishes
             // an empty layout from one whose chosen field is empty in every visible record.
-            const records = await client.listRecords(profile, layout, { limit: 1 }, remainingControl());
+            const records = await client.listRecords(
+              profile,
+              layout,
+              { limit: 1 },
+              remainingControl()
+            );
             if (!records.data.length) throw scriptLayoutEmpty();
             return attach();
           }
@@ -192,7 +251,14 @@ export async function runScript(
       try {
         const envelope = await client.requestWithAuth<Record<string, unknown>>(
           profile,
-          { method: 'GET', path: scriptPath, params: query, strictQuery: true, signal: control?.signal, timeoutMs: remainingTimeout() },
+          {
+            method: 'GET',
+            path: scriptPath,
+            params: query,
+            strictQuery: true,
+            signal: control?.signal,
+            timeoutMs: remainingTimeout()
+          },
           true,
           trace
         );
@@ -232,7 +298,11 @@ function withoutRecordData(response: Record<string, unknown>): Record<string, un
 
 /** An HTTP success without the main script's status does not confirm execution. */
 function scriptResponse(response: Record<string, unknown>): Record<string, unknown> {
-  if (response.scriptError === undefined || response.scriptError === null || response.scriptError === '') {
+  if (
+    response.scriptError === undefined ||
+    response.scriptError === null ||
+    response.scriptError === ''
+  ) {
     throw new FMClientError(
       'The server did not confirm that the script ran (no scriptError in the response). Check the script before trying again.',
       { code: 'SCRIPT_NOT_CONFIRMED', kind: 'server', isRetryable: false }
@@ -287,6 +357,8 @@ function isLikelyScriptUnsupportedError(error: unknown): boolean {
 }
 
 function scriptLayoutEmpty(): FMClientError {
-  return new FMClientError('The script did not run because this layout has no records. Add a record or use a layout that has records.',
-    { code: '401', kind: 'validation', isRetryable: false });
+  return new FMClientError(
+    'The script did not run because this layout has no records. Add a record or use a layout that has records.',
+    { code: '401', kind: 'validation', isRetryable: false }
+  );
 }

@@ -11,11 +11,9 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import vm from 'vm';
 
-
 import type { ConnectionProfile } from '../../../src/types/fm';
 import type { SnippetFormat, SnippetOperation, SnippetOptions } from '../../../src/snippets/model';
 import { redactValue } from '../../../src/utils/redact';
-
 
 /** The value, or a clear failure (the tests index lists they have just built). */
 export function req<T>(value: T | undefined, what = 'value'): T {
@@ -44,19 +42,37 @@ export interface Wire {
 const enc = encodeURIComponent;
 
 /** The request that is meant, worked out here (not by the code under test) from the rules the client follows. */
-export function intendedWire(profile: ConnectionProfile, op: SnippetOperation, includeAuth: boolean, token = 'TESTTOKEN'): Wire {
+export function intendedWire(
+  profile: ConnectionProfile,
+  op: SnippetOperation,
+  includeAuth: boolean,
+  token = 'TESTTOKEN'
+): Wire {
   const host = profile.serverUrl.replace(/\/+$/, '');
   const base = `${host}/fmi/data/vLatest/databases/${enc(profile.database)}`;
-  const auth: [string, string] = ['Authorization', includeAuth ? `Bearer ${token}` : 'Bearer <REDACTED>'];
+  const auth: [string, string] = [
+    'Authorization',
+    includeAuth ? `Bearer ${token}` : 'Bearer <REDACTED>'
+  ];
   const json: [string, string] = ['Content-Type', 'application/json'];
   const layout = 'layout' in op ? `${base}/layouts/${enc(op.layout)}` : '';
   switch (op.kind) {
     case 'find':
-      return { method: 'POST', url: `${layout}/_find`, headers: [json, auth], body: JSON.stringify(redactValue(op.request)) };
+      return {
+        method: 'POST',
+        url: `${layout}/_find`,
+        headers: [json, auth],
+        body: JSON.stringify(redactValue(op.request))
+      };
     case 'getRecord':
       return { method: 'GET', url: `${layout}/records/${enc(op.recordId)}`, headers: [auth] };
     case 'createRecord':
-      return { method: 'POST', url: `${layout}/records`, headers: [json, auth], body: JSON.stringify({ fieldData: redactValue(op.fieldData) }) };
+      return {
+        method: 'POST',
+        url: `${layout}/records`,
+        headers: [json, auth],
+        body: JSON.stringify({ fieldData: redactValue(op.fieldData) })
+      };
     case 'editRecord':
       return {
         method: 'PATCH',
@@ -75,7 +91,11 @@ export function intendedWire(profile: ConnectionProfile, op: SnippetOperation, i
           headers: [auth]
         };
       }
-      return { method: 'GET', url: `${layout}/script/${enc(op.scriptName)}${param ? `?${param}` : ''}`, headers: [auth] };
+      return {
+        method: 'GET',
+        url: `${layout}/script/${enc(op.scriptName)}${param ? `?${param}` : ''}`,
+        headers: [auth]
+      };
     }
     case 'layoutMetadata':
       return { method: 'GET', url: layout, headers: [auth] };
@@ -91,21 +111,37 @@ export function intendedWire(profile: ConnectionProfile, op: SnippetOperation, i
     case 'listScripts':
       return { method: 'GET', url: `${base}/scripts`, headers: [auth] };
     case 'login':
-      return { method: 'POST', url: `${base}/sessions`, headers: [json, ['Authorization', 'Basic TESTUSER:TESTPASSWORD']], body: '{}' };
+      return {
+        method: 'POST',
+        url: `${base}/sessions`,
+        headers: [json, ['Authorization', 'Basic TESTUSER:TESTPASSWORD']],
+        body: '{}'
+      };
   }
 }
 
-export function compareWire(actual: Wire, intended: Wire, options: { bodyAsJson: boolean }): string[] {
+export function compareWire(
+  actual: Wire,
+  intended: Wire,
+  options: { bodyAsJson: boolean }
+): string[] {
   const problems: string[] = [];
-  if (actual.method !== intended.method) problems.push(`method ${actual.method} != ${intended.method}`);
+  if (actual.method !== intended.method)
+    problems.push(`method ${actual.method} != ${intended.method}`);
   if (actual.url !== intended.url) problems.push(`url ${actual.url} != ${intended.url}`);
-  const header = (list: Array<[string, string]>): string => JSON.stringify([...list].sort((a, b) => a[0].localeCompare(b[0])));
-  if (header(actual.headers) !== header(intended.headers)) problems.push(`headers ${header(actual.headers)} != ${header(intended.headers)}`);
+  const header = (list: Array<[string, string]>): string =>
+    JSON.stringify([...list].sort((a, b) => a[0].localeCompare(b[0])));
+  if (header(actual.headers) !== header(intended.headers))
+    problems.push(`headers ${header(actual.headers)} != ${header(intended.headers)}`);
   if (intended.body === undefined) {
-    if (actual.body !== undefined && actual.body !== '') problems.push(`unexpected body ${actual.body}`);
+    if (actual.body !== undefined && actual.body !== '')
+      problems.push(`unexpected body ${actual.body}`);
   } else if (options.bodyAsJson && intended.body !== '<multipart>') {
     try {
-      if (JSON.stringify(JSON.parse(actual.body ?? 'null')) !== JSON.stringify(JSON.parse(intended.body))) {
+      if (
+        JSON.stringify(JSON.parse(actual.body ?? 'null')) !==
+        JSON.stringify(JSON.parse(intended.body))
+      ) {
         problems.push(`body ${actual.body} != ${intended.body}`);
       }
     } catch {
@@ -143,14 +179,22 @@ export function bashSyntaxProblems(script: string, shell = 'bash'): string[] {
 }
 
 /** Runs the curl command under `sh` with a fake `curl` first on PATH; returns the arguments curl would have received. */
-export function runCurl(script: string, env: Record<string, string> = {}, shell = 'sh'): { args: string[]; stderr: string } {
+export function runCurl(
+  script: string,
+  env: Record<string, string> = {},
+  shell = 'sh'
+): { args: string[]; stderr: string } {
   const dir = scratch();
   const bin = join(dir, 'bin');
   mkdirSync(bin, { recursive: true });
   const dump = join(dir, 'argv.bin');
   rmSync(dump, { force: true });
   const fake = join(bin, 'curl');
-  writeFileSync(fake, `#!/bin/sh\nfor a in "$@"; do printf '%s\\0' "$a"; done > "${dump}"\n`, 'utf8');
+  writeFileSync(
+    fake,
+    `#!/bin/sh\nfor a in "$@"; do printf '%s\\0' "$a"; done > "${dump}"\n`,
+    'utf8'
+  );
   chmodSync(fake, 0o755);
   const file = join(dir, 'run.sh');
   writeFileSync(file, script, 'utf8');
@@ -181,8 +225,7 @@ export function wireFromCurl(args: string[]): Wire {
     else if (arg === '-F') {
       index += 1;
       wire.body = '<multipart>';
-    }
-    else if (arg === '-u') {
+    } else if (arg === '-u') {
       wire.headers.push(['Authorization', `Basic ${args[++index]}`]);
     } else wire.url = req(arg);
   }
@@ -212,11 +255,16 @@ export async function runScriptSnippet(
     }
   };
   const context = vm.createContext(sandbox);
-  const body = source.replace(/^import \{ readFile \} from "node:fs\/promises";$/m, 'const readFile = async () => Buffer.from("file");');
+  const body = source.replace(
+    /^import \{ readFile \} from "node:fs\/promises";$/m,
+    'const readFile = async () => Buffer.from("file");'
+  );
   // The whole snippet is one async function: it uses top-level await like a module would.
   await vm.runInContext(`(async () => {\n${body}\n})()`, context);
   const call = req(calls[0], 'fetch call');
-  const headers = Object.entries((call.init.headers ?? {}) as Record<string, string>) as Array<[string, string]>;
+  const headers = Object.entries((call.init.headers ?? {}) as Record<string, string>) as Array<
+    [string, string]
+  >;
   const isForm = call.init.body instanceof FormData;
   return {
     wire: {
@@ -243,7 +291,9 @@ export function typeErrors(sources: Record<string, string>): Record<string, stri
   mkdirSync(dir, { recursive: true });
   const extensionRoot = join(__dirname, '..', '..', '..');
   const names = Object.keys(sources);
-  names.forEach((name, index) => writeFileSync(join(dir, `s${index}.ts`), req(sources[name]), 'utf8'));
+  names.forEach((name, index) =>
+    writeFileSync(join(dir, `s${index}.ts`), req(sources[name]), 'utf8')
+  );
   writeFileSync(
     join(dir, 'tsconfig.json'),
     JSON.stringify({
@@ -254,7 +304,10 @@ export function typeErrors(sources: Record<string, string>): Record<string, stri
         moduleDetection: 'force',
         lib: ['ES2022', 'DOM'],
         types: ['node'],
-        typeRoots: [join(extensionRoot, 'node_modules', '@types'), join(extensionRoot, '..', 'node_modules', '@types')],
+        typeRoots: [
+          join(extensionRoot, 'node_modules', '@types'),
+          join(extensionRoot, '..', 'node_modules', '@types')
+        ],
         strict: true,
         noEmit: true,
         skipLibCheck: true
@@ -263,7 +316,11 @@ export function typeErrors(sources: Record<string, string>): Record<string, stri
     }),
     'utf8'
   );
-  const result = spawnSync(join(extensionRoot, 'node_modules', '.bin', 'tsc'), ['-p', dir, '--pretty', 'false'], { encoding: 'utf8' });
+  const result = spawnSync(
+    join(extensionRoot, 'node_modules', '.bin', 'tsc'),
+    ['-p', dir, '--pretty', 'false'],
+    { encoding: 'utf8' }
+  );
   const errors: Record<string, string[]> = Object.fromEntries(names.map((name) => [name, []]));
   for (const line of `${result.stdout}${result.stderr}`.split('\n')) {
     const match = /^(?:.*[\\/])?s(\d+)\.ts\((\d+),(\d+)\): error (.*)$/.exec(line);
@@ -280,13 +337,28 @@ export function typeErrors(sources: Record<string, string>): Record<string, stri
 // .http and Postman: parsed back
 // ---------------------------------------------------------------------------------------------
 
-export const ALLOWED_TEMPLATES = new Set(['host', 'token', 'modId', 'username', 'password', 'proxyApiKey', 'baseUrl']);
+export const ALLOWED_TEMPLATES = new Set([
+  'host',
+  'token',
+  'modId',
+  'username',
+  'password',
+  'proxyApiKey',
+  'baseUrl'
+]);
 
 export function unexpectedTemplates(text: string): string[] {
-  return [...text.matchAll(/\{\{([^}]*)\}\}/g)].map((match) => match[1] ?? '').filter((name) => !ALLOWED_TEMPLATES.has(name));
+  return [...text.matchAll(/\{\{([^}]*)\}\}/g)]
+    .map((match) => match[1] ?? '')
+    .filter((name) => !ALLOWED_TEMPLATES.has(name));
 }
 
-export function parseHttpFile(text: string): { wire: Wire; requestCount: number; variables: Record<string, string>; problems: string[] } {
+export function parseHttpFile(text: string): {
+  wire: Wire;
+  requestCount: number;
+  variables: Record<string, string>;
+  problems: string[];
+} {
   const problems: string[] = [];
   if (text.includes('\r')) problems.push('contains a carriage return');
   const lines = text.split('\n');
@@ -309,8 +381,13 @@ export function parseHttpFile(text: string): { wire: Wire; requestCount: number;
     headers.push([line.slice(0, colon), line.slice(colon + 1).trim()]);
     index += 1;
   }
-  const body = lines.slice(index + 1).join('\n').replace(/\n+$/, '');
-  const multipart = headers.some(([name, value]) => name === 'Content-Type' && value.startsWith('multipart/form-data'));
+  const body = lines
+    .slice(index + 1)
+    .join('\n')
+    .replace(/\n+$/, '');
+  const multipart = headers.some(
+    ([name, value]) => name === 'Content-Type' && value.startsWith('multipart/form-data')
+  );
   const url = (requestLine?.[2] ?? '').replace('{{host}}', variables.host ?? '');
   // The consumer would substitute the variables a reader fills in.
   const substitute = (value: string): string =>
@@ -343,9 +420,15 @@ export function parsePostman(text: string): { wire: Wire; problems: string[]; st
     item: Array<{ name: string; request: Record<string, unknown> }>;
     variable: Array<{ key: string; value: string }>;
   };
-  if (collection.info.schema !== 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json') problems.push('schema');
+  if (
+    collection.info.schema !==
+    'https://schema.getpostman.com/json/collection/v2.1.0/collection.json'
+  )
+    problems.push('schema');
   if (collection.item.length !== 1) problems.push(`items: ${collection.item.length}`);
-  const variables = Object.fromEntries(collection.variable.map((entry) => [entry.key, entry.value]));
+  const variables = Object.fromEntries(
+    collection.variable.map((entry) => [entry.key, entry.value])
+  );
   const request = req(collection.item[0]).request as {
     method: string;
     header: Array<{ key: string; value: string }>;
@@ -359,8 +442,12 @@ export function parsePostman(text: string): { wire: Wire; problems: string[]; st
       .replace('{{token}}', 'TESTTOKEN')
       .replace('{{proxyApiKey}}', 'TESTTOKEN')
       .replace(/\{\{modId\}\}/g, '<modId>');
-  const headers: Array<[string, string]> = request.header.map((header) => [header.key, substitute(header.value)]);
-  if (request.auth?.type === 'basic') headers.push(['Authorization', 'Basic TESTUSER:TESTPASSWORD']);
+  const headers: Array<[string, string]> = request.header.map((header) => [
+    header.key,
+    substitute(header.value)
+  ]);
+  if (request.auth?.type === 'basic')
+    headers.push(['Authorization', 'Basic TESTUSER:TESTPASSWORD']);
   const strings: string[] = [];
   const walk = (value: unknown): void => {
     if (typeof value === 'string') strings.push(value);
@@ -373,7 +460,12 @@ export function parsePostman(text: string): { wire: Wire; problems: string[]; st
       method: request.method,
       url: substitute(request.url),
       headers,
-      body: request.body?.mode === 'formdata' ? '<multipart>' : request.body?.raw === undefined ? undefined : substitute(request.body.raw)
+      body:
+        request.body?.mode === 'formdata'
+          ? '<multipart>'
+          : request.body?.raw === undefined
+            ? undefined
+            : substitute(request.body.raw)
     },
     problems,
     strings
@@ -422,7 +514,11 @@ export async function roundTrip(
     try {
       const source = format === 'typescript' ? transpile(text) : text;
       const { wire } = await runScriptSnippet(source, intendedLogin ? { ...env } : { ...env });
-      problems.push(...compareWire(wire, intendedForScript(intended, format, intendedLogin), { bodyAsJson: true }));
+      problems.push(
+        ...compareWire(wire, intendedForScript(intended, format, intendedLogin), {
+          bodyAsJson: true
+        })
+      );
     } catch (error) {
       problems.push(`evaluation failed: ${(error as Error).message}`);
     }
@@ -441,7 +537,9 @@ export async function roundTrip(
   }
   // Postman
   {
-    const text = generate(profile, operation, 'postman', { includeAuthHeader: options.includeAuth });
+    const text = generate(profile, operation, 'postman', {
+      includeAuthHeader: options.includeAuth
+    });
     const problems: string[] = [];
     try {
       const parsed = parsePostman(text);
@@ -468,5 +566,10 @@ export async function roundTrip(
 function intendedForScript(intended: Wire, _format: SnippetFormat, login: boolean): Wire {
   if (!login) return intended;
   const basic = `Basic ${Buffer.from('TESTUSER:TESTPASSWORD').toString('base64')}`;
-  return { ...intended, headers: intended.headers.map(([name, value]) => (name === 'Authorization' ? [name, basic] : [name, value])) };
+  return {
+    ...intended,
+    headers: intended.headers.map(([name, value]) =>
+      name === 'Authorization' ? [name, basic] : [name, value]
+    )
+  };
 }

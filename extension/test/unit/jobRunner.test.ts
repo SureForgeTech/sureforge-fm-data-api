@@ -63,7 +63,13 @@ describe('job outcomes', () => {
   it('retains partial results when cancelled and drains before persisting', async () => {
     const runner = new JobRunner(new InMemoryMemento() as never);
     let finish!: (value: { successCount: number }) => void;
-    const handle = runner.startJob('Partial', () => new Promise((resolve) => { finish = resolve; }));
+    const handle = runner.startJob(
+      'Partial',
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        })
+    );
     expect(runner.cancelJob(handle.id)).toBe(true);
     expect(handle.getState().status).toBe('cancelling');
     expect(runner.cancelJob(handle.id)).toBe(false);
@@ -76,59 +82,112 @@ describe('job outcomes', () => {
   });
   it('reports row failures explicitly and preserves them in recent history', async () => {
     const runner = new JobRunner(new InMemoryMemento() as never);
-    const result = { total: 3, attempted: 3, successCount: 2, failureCount: 1, failures: [{ recordId: '2', reason: 'FileMaker 1708: invalid value' }] };
+    const result = {
+      total: 3,
+      attempted: 3,
+      successCount: 2,
+      failureCount: 1,
+      failures: [{ recordId: '2', reason: 'FileMaker 1708: invalid value' }]
+    };
     const handle = runner.startJob('Batch', async () => result);
     await new Promise((resolve) => setImmediate(resolve));
-    expect(handle.getState()).toMatchObject({ status: 'completed', details: '2 succeeded, 1 failed', result });
+    expect(handle.getState()).toMatchObject({
+      status: 'completed',
+      details: '2 succeeded, 1 failed',
+      result
+    });
     expect(jobStatusText(handle.getState())).toBe('completed with 1 failed row');
     expect(runner.getRecentSummaries()[0]).toMatchObject({ result });
   });
   it('masks secrets in persisted results without losing failure codes or partial ids', async () => {
     const runner = new JobRunner(new InMemoryMemento() as never);
-    runner.startJob('Batch', async () => ({ total: 3, attempted: 2, successCount: 1, failureCount: 1,
-      updatedIds: ['1'], notAttemptedIds: ['3'], failures: [{ recordId: '2', code: '1708', reason: 'Authorization: Bearer private-value' }],
-      token: 'private-token' }));
+    runner.startJob('Batch', async () => ({
+      total: 3,
+      attempted: 2,
+      successCount: 1,
+      failureCount: 1,
+      updatedIds: ['1'],
+      notAttemptedIds: ['3'],
+      failures: [{ recordId: '2', code: '1708', reason: 'Authorization: Bearer private-value' }],
+      token: 'private-token'
+    }));
     await new Promise((resolve) => setImmediate(resolve));
-    expect(runner.getRecentSummaries()[0]?.result).toEqual({ total: 3, attempted: 2, successCount: 1, failureCount: 1,
-      updatedIds: ['1'], notAttemptedIds: ['3'], failures: [{ recordId: '2', code: '1708', reason: 'Authorization: Bearer ***' }], token: '***' });
+    expect(runner.getRecentSummaries()[0]?.result).toEqual({
+      total: 3,
+      attempted: 2,
+      successCount: 1,
+      failureCount: 1,
+      updatedIds: ['1'],
+      notAttemptedIds: ['3'],
+      failures: [{ recordId: '2', code: '1708', reason: 'Authorization: Bearer ***' }],
+      token: '***'
+    });
   });
 });
 
-it.each(['complete', 'fail'])('never retains cancelling details after a job settles: %s', async (outcome) => {
-  const runner = new JobRunner(new InMemoryMemento() as never);
-  const handle = runner.startJob('Settled', async (context) => {
-    context.reportProgress(30, 'Cancelling; waiting for requests already sent to finish.');
-    if (outcome === 'fail') throw new Error('Cancelling; waiting for requests already sent to finish.');
-  });
-  await new Promise((resolve) => setImmediate(resolve));
-  expect(handle.getState().status).toBe(outcome === 'fail' ? 'failed' : 'completed');
-  expect(handle.getState().details).not.toContain('Cancelling');
-  expect(runner.getRecentSummaries()[0]?.details).not.toContain('Cancelling');
-});
-
-it.each([999, 1000, 1001, 12000])('persists bounded batch lists of %s entries and retains complete session results', async (count) => {
-  const runner = new JobRunner(new InMemoryMemento() as never);
-  const ids = Array.from({ length: count }, (_, i) => String(i + 1));
-  const result = { total: count * 3, attempted: count * 2, successCount: count, failureCount: count, notAttempted: count,
-    updatedIds: ids, notAttemptedIds: [...ids], failures: ids.map((recordId) => ({ recordId, code: '301', reason: 'Record locked' })) };
-  const handle = runner.startJob('Large batch', async () => result);
-  await new Promise((resolve) => setImmediate(resolve));
-  expect(handle.getState().result).toEqual(result);
-  const saved = runner.getRecentSummaries()[0]?.result as typeof result & Record<string, unknown>;
-  expect(saved).toMatchObject({ total: count * 3, attempted: count * 2, successCount: count, failureCount: count, notAttempted: count });
-  for (const key of ['updatedIds', 'notAttemptedIds', 'failures'] as const) {
-    expect(saved[key]).toEqual(result[key].slice(0, 1000));
-    expect(saved[`${key}Truncated`]).toBe(count > 1000 ? true : undefined);
+it.each(['complete', 'fail'])(
+  'never retains cancelling details after a job settles: %s',
+  async (outcome) => {
+    const runner = new JobRunner(new InMemoryMemento() as never);
+    const handle = runner.startJob('Settled', async (context) => {
+      context.reportProgress(30, 'Cancelling; waiting for requests already sent to finish.');
+      if (outcome === 'fail')
+        throw new Error('Cancelling; waiting for requests already sent to finish.');
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(handle.getState().status).toBe(outcome === 'fail' ? 'failed' : 'completed');
+    expect(handle.getState().details).not.toContain('Cancelling');
+    expect(runner.getRecentSummaries()[0]?.details).not.toContain('Cancelling');
   }
-  expect(runner.listJobs()).toEqual([]);
-  expect(runner.listRecentJobs()[0]?.result).toEqual(result);
-});
+);
+
+it.each([999, 1000, 1001, 12000])(
+  'persists bounded batch lists of %s entries and retains complete session results',
+  async (count) => {
+    const runner = new JobRunner(new InMemoryMemento() as never);
+    const ids = Array.from({ length: count }, (_, i) => String(i + 1));
+    const result = {
+      total: count * 3,
+      attempted: count * 2,
+      successCount: count,
+      failureCount: count,
+      notAttempted: count,
+      updatedIds: ids,
+      notAttemptedIds: [...ids],
+      failures: ids.map((recordId) => ({ recordId, code: '301', reason: 'Record locked' }))
+    };
+    const handle = runner.startJob('Large batch', async () => result);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(handle.getState().result).toEqual(result);
+    const saved = runner.getRecentSummaries()[0]?.result as typeof result & Record<string, unknown>;
+    expect(saved).toMatchObject({
+      total: count * 3,
+      attempted: count * 2,
+      successCount: count,
+      failureCount: count,
+      notAttempted: count
+    });
+    for (const key of ['updatedIds', 'notAttemptedIds', 'failures'] as const) {
+      expect(saved[key]).toEqual(result[key].slice(0, 1000));
+      expect(saved[`${key}Truncated`]).toBe(count > 1000 ? true : undefined);
+    }
+    expect(runner.listJobs()).toEqual([]);
+    expect(runner.listRecentJobs()[0]?.result).toEqual(result);
+  }
+);
 
 it('reports a cancelled export as no file written even when rows were fetched', async () => {
   const runner = new JobRunner(new InMemoryMemento() as never);
   let finish!: (result: { exportedRecords: number; cancelled: boolean }) => void;
-  const handle = runner.startJob('Export', () => new Promise((resolve) => { finish = resolve; }));
-  handle.cancel(); finish({ exportedRecords: 7, cancelled: true });
+  const handle = runner.startJob(
+    'Export',
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+  );
+  handle.cancel();
+  finish({ exportedRecords: 7, cancelled: true });
   await new Promise((resolve) => setImmediate(resolve));
   expect(handle.getState().details).toBe('Cancelled; no file was written');
   expect(jobStatusText(runner.getRecentSummaries()[0]!)).toBe('Cancelled; no file was written');
@@ -152,15 +211,23 @@ it('keeps the first 500 log lines and reuses that snapshot on progress updates',
   expect(handle.getState().logs.map(({ message }) => message)).toEqual(
     Array.from({ length: 500 }, (_, index) => `Line ${index + 1}`)
   );
-  expect(runner.listRecentJobs()[0]).toMatchObject({ logNotice: '23 more lines not shown', status: 'completed' });
+  expect(runner.listRecentJobs()[0]).toMatchObject({
+    logNotice: '23 more lines not shown',
+    status: 'completed'
+  });
 });
 
 it('waits for summary storage before releasing jobs and keeps concurrent completions', async () => {
   const memento = new InMemoryMemento();
   const save = memento.update.bind(memento);
   let release!: () => void;
-  const blocked = new Promise<void>((resolve) => { release = resolve; });
-  memento.update = async (key, value) => { await blocked; await save(key, value); };
+  const blocked = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  memento.update = async (key, value) => {
+    await blocked;
+    await save(key, value);
+  };
   const runner = new JobRunner(memento as never);
   runner.startJob('First', async () => 'first');
   runner.startJob('Second', async () => 'second');

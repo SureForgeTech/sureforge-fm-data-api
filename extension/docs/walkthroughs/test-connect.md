@@ -11,7 +11,7 @@ Command Palette (`Ctrl/Cmd+Shift+P`). If you have no profiles, choose
 
 What you'll see:
 
-1. A toast confirming the connection (e.g. *Connected to Production*).
+1. A toast confirming the connection (e.g. _Connected to Production_).
 2. A persistent **status-bar item** that tells you which profile is active
    between reloads.
 3. The sidebar populates with the database's **layouts**, **fields**,

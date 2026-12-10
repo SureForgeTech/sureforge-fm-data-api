@@ -39,12 +39,20 @@ export function formatAuditLine(entry: AuditEntry, at: Date): string {
     recordIds: entry.recordIds?.slice(0, 50).map((id) => displayText(id, 20)),
     outcome: entry.outcome,
     confirmed: entry.confirmed,
-    note: safe(entry.note === undefined ? undefined : scrubGenericText(redactString(entry.note)), 200)
+    note: safe(
+      entry.note === undefined ? undefined : scrubGenericText(redactString(entry.note)),
+      200
+    )
   });
   return line.length > AUDIT_MAX_LINE ? `${line.slice(0, AUDIT_MAX_LINE)}…` : line;
 }
 
-const WRITE_TOOLS = new Set(['fm_edit_record', 'fm_create_record', 'fm_delete_record', 'fm_run_script']);
+const WRITE_TOOLS = new Set([
+  'fm_edit_record',
+  'fm_create_record',
+  'fm_delete_record',
+  'fm_run_script'
+]);
 
 /** A line worth keeping when the file has to shrink: a write or script attempt. */
 function isWriteLine(line: string): boolean {
@@ -122,9 +130,12 @@ export class AuditLog {
       return;
     }
 
-    const lines = (await this.io.readFile(this.filePath, 'utf8')).split('\n').filter((line) => line.length > 0);
+    const lines = (await this.io.readFile(this.filePath, 'utf8'))
+      .split('\n')
+      .filter((line) => line.length > 0);
     const target = this.maxBytes / 2;
-    const bytes = (list: string[]): number => list.reduce((total, line) => total + Buffer.byteLength(line, 'utf8') + 1, 0);
+    const bytes = (list: string[]): number =>
+      list.reduce((total, line) => total + Buffer.byteLength(line, 'utf8') + 1, 0);
     const keep = lines.map(() => true);
     let total = bytes(lines);
 
@@ -138,7 +149,11 @@ export class AuditLog {
     }
 
     const temporary = `${this.filePath}.tmp`;
-    await this.io.writeFile(temporary, `${lines.filter((_line, index) => keep[index]).join('\n')}\n`, { encoding: 'utf8', mode: 0o600 });
+    await this.io.writeFile(
+      temporary,
+      `${lines.filter((_line, index) => keep[index]).join('\n')}\n`,
+      { encoding: 'utf8', mode: 0o600 }
+    );
     await this.io.rename(temporary, this.filePath);
   }
 }

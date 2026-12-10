@@ -42,9 +42,11 @@ async function createClient(timeoutMs = 5_000) {
 }
 
 describe('FMClient integration (mocked HTTP)', () => {
-
   describe('edit with a modification id', () => {
-    const conflict = { messages: [{ code: '306', message: 'Record modification ID does not match' }], response: {} };
+    const conflict = {
+      messages: [{ code: '306', message: 'Record modification ID does not match' }],
+      response: {}
+    };
 
     it('sends modId with the edit when one is given', async () => {
       const profile = createProfile();
@@ -53,7 +55,10 @@ describe('FMClient integration (mocked HTTP)', () => {
 
       nock(server)
         .post(`${apiBase}/sessions`)
-        .reply(200, { response: { token: 'token-edit' }, messages: [{ code: '0', message: 'OK' }] });
+        .reply(200, {
+          response: { token: 'token-edit' },
+          messages: [{ code: '0', message: 'OK' }]
+        });
       nock(server)
         .patch(`${apiBase}/layouts/Contacts/records/7`, (body: Record<string, unknown>) => {
           sent = body;
@@ -61,9 +66,16 @@ describe('FMClient integration (mocked HTTP)', () => {
         })
         .reply(200, { response: { modId: '4' }, messages: [{ code: '0', message: 'OK' }] });
 
-      const result = await client.editRecord(profile, 'Contacts', '7', { Status: 'Closed' }, undefined, {
-        modId: '3'
-      });
+      const result = await client.editRecord(
+        profile,
+        'Contacts',
+        '7',
+        { Status: 'Closed' },
+        undefined,
+        {
+          modId: '3'
+        }
+      );
 
       expect(sent).toEqual({ fieldData: { Status: 'Closed' }, modId: '3' });
       expect(result.modId).toBe('4');
@@ -76,7 +88,10 @@ describe('FMClient integration (mocked HTTP)', () => {
 
       nock(server)
         .post(`${apiBase}/sessions`)
-        .reply(200, { response: { token: 'token-edit2' }, messages: [{ code: '0', message: 'OK' }] });
+        .reply(200, {
+          response: { token: 'token-edit2' },
+          messages: [{ code: '0', message: 'OK' }]
+        });
       nock(server)
         .patch(`${apiBase}/layouts/Contacts/records/7`, (body: Record<string, unknown>) => {
           sent = body;
@@ -114,22 +129,28 @@ describe('FMClient integration (mocked HTTP)', () => {
       response: { data: [], dataInfo: { foundCount: 0 } }
     };
 
-    it.each([200, 404, 500])('returns an empty result for code 401 over HTTP %i', async (status) => {
-      const profile = createProfile();
-      const { client } = await createClient();
+    it.each([200, 404, 500])(
+      'returns an empty result for code 401 over HTTP %i',
+      async (status) => {
+        const profile = createProfile();
+        const { client } = await createClient();
 
-      nock(server)
-        .post(`${apiBase}/sessions`)
-        .reply(200, { response: { token: 'token-none' }, messages: [{ code: '0', message: 'OK' }] });
-      nock(server)
-        .post(`${apiBase}/layouts/Contacts/_find`)
-        .matchHeader('authorization', 'Bearer token-none')
-        .reply(status, noMatch);
+        nock(server)
+          .post(`${apiBase}/sessions`)
+          .reply(200, {
+            response: { token: 'token-none' },
+            messages: [{ code: '0', message: 'OK' }]
+          });
+        nock(server)
+          .post(`${apiBase}/layouts/Contacts/_find`)
+          .matchHeader('authorization', 'Bearer token-none')
+          .reply(status, noMatch);
 
-      await expect(
-        client.findRecords(profile, 'Contacts', { query: [{ Email: 'nobody@example.com' }] })
-      ).resolves.toEqual({ data: [], dataInfo: { foundCount: 0, returnedCount: 0 } });
-    });
+        await expect(
+          client.findRecords(profile, 'Contacts', { query: [{ Email: 'nobody@example.com' }] })
+        ).resolves.toEqual({ data: [], dataInfo: { foundCount: 0, returnedCount: 0 } });
+      }
+    );
 
     it('treats an offset past the last match the same way', async () => {
       const profile = createProfile();
@@ -137,9 +158,15 @@ describe('FMClient integration (mocked HTTP)', () => {
 
       nock(server)
         .post(`${apiBase}/sessions`)
-        .reply(200, { response: { token: 'token-past' }, messages: [{ code: '0', message: 'OK' }] });
+        .reply(200, {
+          response: { token: 'token-past' },
+          messages: [{ code: '0', message: 'OK' }]
+        });
       nock(server)
-        .post(`${apiBase}/layouts/Contacts/_find`, (body: { offset?: number }) => body.offset === 101)
+        .post(
+          `${apiBase}/layouts/Contacts/_find`,
+          (body: { offset?: number }) => body.offset === 101
+        )
         .reply(404, noMatch);
 
       const result = await client.findRecords(profile, 'Contacts', {
@@ -161,13 +188,20 @@ describe('FMClient integration (mocked HTTP)', () => {
         .post(`${apiBase}/layouts/Nope/_find`)
         .reply(404, { messages: [{ code: '105', message: 'Layout is missing' }], response: {} });
 
-      await expect(client.findRecords(profile, 'Nope', { query: [{ Name: '*' }] })).rejects.toThrow(/105|Layout is missing/);
+      await expect(client.findRecords(profile, 'Nope', { query: [{ Name: '*' }] })).rejects.toThrow(
+        /105|Layout is missing/
+      );
     });
   });
 
   describe('expired session with parallel requests', () => {
-    const rejected = { messages: [{ code: '952', message: 'Invalid FileMaker Data API token (*)' }] };
-    const okFind = { response: { data: [], dataInfo: {} }, messages: [{ code: '0', message: 'OK' }] };
+    const rejected = {
+      messages: [{ code: '952', message: 'Invalid FileMaker Data API token (*)' }]
+    };
+    const okFind = {
+      response: { data: [], dataInfo: {} },
+      messages: [{ code: '0', message: 'OK' }]
+    };
 
     it('renews the session once for requests that all hit the expired token', async () => {
       const profile = createProfile();
@@ -186,11 +220,21 @@ describe('FMClient integration (mocked HTTP)', () => {
           sessions();
           return [200, { response: { token: 'fresh' }, messages: [{ code: '0', message: 'OK' }] }];
         });
-      nock(server).post(`${apiBase}/layouts/Contacts/_find`).matchHeader('authorization', 'Bearer old').times(5).reply(401, rejected);
-      nock(server).post(`${apiBase}/layouts/Contacts/_find`).matchHeader('authorization', 'Bearer fresh').times(5).reply(200, okFind);
+      nock(server)
+        .post(`${apiBase}/layouts/Contacts/_find`)
+        .matchHeader('authorization', 'Bearer old')
+        .times(5)
+        .reply(401, rejected);
+      nock(server)
+        .post(`${apiBase}/layouts/Contacts/_find`)
+        .matchHeader('authorization', 'Bearer fresh')
+        .times(5)
+        .reply(200, okFind);
 
       const results = await Promise.all(
-        [1, 2, 3, 4, 5].map((limit) => client.findRecords(profile, 'Contacts', { query: [{ Name: '*' }], limit }))
+        [1, 2, 3, 4, 5].map((limit) =>
+          client.findRecords(profile, 'Contacts', { query: [{ Name: '*' }], limit })
+        )
       );
 
       expect(results).toHaveLength(5);
@@ -221,7 +265,11 @@ describe('FMClient integration (mocked HTTP)', () => {
         .matchHeader('authorization', 'Bearer old')
         .delay(150)
         .reply(401, rejected);
-      nock(server).post(`${apiBase}/layouts/Contacts/_find`).matchHeader('authorization', 'Bearer fresh').times(2).reply(200, okFind);
+      nock(server)
+        .post(`${apiBase}/layouts/Contacts/_find`)
+        .matchHeader('authorization', 'Bearer fresh')
+        .times(2)
+        .reply(200, okFind);
 
       await Promise.all([
         client.findRecords(profile, 'Contacts', { query: [{ Name: '*' }], limit: 1 }),
@@ -242,11 +290,19 @@ describe('FMClient integration (mocked HTTP)', () => {
 
       nock(server)
         .post(`${apiBase}/sessions`)
-        .reply(401, { messages: [{ code: '212', message: 'Invalid user account and/or password' }] });
-      nock(server).post(`${apiBase}/layouts/Contacts/_find`).matchHeader('authorization', 'Bearer old').times(3).reply(401, rejected);
+        .reply(401, {
+          messages: [{ code: '212', message: 'Invalid user account and/or password' }]
+        });
+      nock(server)
+        .post(`${apiBase}/layouts/Contacts/_find`)
+        .matchHeader('authorization', 'Bearer old')
+        .times(3)
+        .reply(401, rejected);
 
       const settled = await Promise.allSettled(
-        [1, 2, 3].map((limit) => client.findRecords(profile, 'Contacts', { query: [{ Name: '*' }], limit }))
+        [1, 2, 3].map((limit) =>
+          client.findRecords(profile, 'Contacts', { query: [{ Name: '*' }], limit })
+        )
       );
 
       expect(settled.every((entry) => entry.status === 'rejected')).toBe(true);
@@ -281,7 +337,10 @@ describe('FMClient integration (mocked HTTP)', () => {
 
     nock(server)
       .post(`${apiBase}/sessions`)
-      .reply(200, { response: { token: 'token-folder' }, messages: [{ code: '0', message: 'OK' }] });
+      .reply(200, {
+        response: { token: 'token-folder' },
+        messages: [{ code: '0', message: 'OK' }]
+      });
 
     nock(server)
       .get(`${apiBase}/layouts`)
@@ -427,9 +486,7 @@ describe('FMClient integration (mocked HTTP)', () => {
       .post(`${apiBase}/sessions`)
       .reply(200, { response: { token: 'token-6' }, messages: [{ code: '0', message: 'OK' }] });
 
-    nock(server)
-      .get(`${apiBase}/layouts`)
-      .reply(500, 'Internal Server Error');
+    nock(server).get(`${apiBase}/layouts`).reply(500, 'Internal Server Error');
 
     await expect(client.listLayouts(profile)).rejects.toThrow('HTTP 500');
   });

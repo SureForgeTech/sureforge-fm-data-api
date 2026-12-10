@@ -2,12 +2,25 @@ import { getHashes } from 'crypto';
 
 import * as vscode from 'vscode';
 
-import type { EnterpriseRole, PerformanceMode, SavedQueryScope, SchemaSnapshotStorage } from '../types/fm';
+import type {
+  EnterpriseRole,
+  PerformanceMode,
+  SavedQueryScope,
+  SchemaSnapshotStorage
+} from '../types/fm';
 import type { LogLevel } from './logger';
 import type { SecretFallbackMode } from './secretStore';
-import { DEFAULT_CONTAINER_UPLOAD_MAX_BYTES, normalizeContainerUploadMaxBytes } from '../utils/containerUpload';
+import {
+  DEFAULT_CONTAINER_UPLOAD_MAX_BYTES,
+  normalizeContainerUploadMaxBytes
+} from '../utils/containerUpload';
 import { usableRelativeDir } from '../utils/relativeDir';
-import { isFeatureEnabled, isOfflineModeOn, readMaxRetries, readPerformanceMode } from '../utils/policySetting';
+import {
+  isFeatureEnabled,
+  isOfflineModeOn,
+  readMaxRetries,
+  readPerformanceMode
+} from '../utils/policySetting';
 import { isFormulaNeutralizationOn } from '../utils/userScopeSetting';
 
 /**
@@ -50,7 +63,8 @@ export class SettingsService {
   private readonly deprecatedKeysSeen = new Set<string>();
 
   public constructor(options?: SettingsServiceOptions) {
-    this.getConfiguration = options?.getConfiguration ?? ((section) => vscode.workspace.getConfiguration(section));
+    this.getConfiguration =
+      options?.getConfiguration ?? ((section) => vscode.workspace.getConfiguration(section));
     this.isWorkspaceTrusted = options?.isWorkspaceTrusted ?? (() => vscode.workspace.isTrusted);
   }
 
@@ -142,7 +156,12 @@ export class SettingsService {
       undefined
     );
 
-    if (configured === 'debug' || configured === 'info' || configured === 'warn' || configured === 'error') {
+    if (
+      configured === 'debug' ||
+      configured === 'info' ||
+      configured === 'warn' ||
+      configured === 'error'
+    ) {
       return configured;
     }
 
@@ -197,12 +216,18 @@ export class SettingsService {
   }
 
   public getSavedQueriesScope(): SavedQueryScope {
-    const configured = this.getConfiguration('filemaker').get<string>('savedQueries.scope', 'workspace');
+    const configured = this.getConfiguration('filemaker').get<string>(
+      'savedQueries.scope',
+      'workspace'
+    );
     return configured === 'global' ? 'global' : 'workspace';
   }
 
   public getSchemaCacheTtlSeconds(): number {
-    const configured = this.getConfiguration('filemaker').get<number>('schema.cacheTtlSeconds', 300);
+    const configured = this.getConfiguration('filemaker').get<number>(
+      'schema.cacheTtlSeconds',
+      300
+    );
     if (!Number.isFinite(configured)) {
       return 300;
     }
@@ -245,7 +270,10 @@ export class SettingsService {
   }
 
   public getSnapshotsMaxPerLayout(): number {
-    const configured = this.getConfiguration('filemaker').get<number>('schema.snapshots.maxPerLayout', 20);
+    const configured = this.getConfiguration('filemaker').get<number>(
+      'schema.snapshots.maxPerLayout',
+      20
+    );
     if (!Number.isFinite(configured)) {
       return 20;
     }
@@ -258,7 +286,10 @@ export class SettingsService {
   }
 
   public getTypegenOutputDir(): string {
-    const configured = this.getConfiguration('filemaker').get<string>('typegen.outputDir', 'filemaker-types');
+    const configured = this.getConfiguration('filemaker').get<string>(
+      'typegen.outputDir',
+      'filemaker-types'
+    );
     return sanitizeRelativeDir(configured, 'filemaker-types');
   }
 
@@ -327,7 +358,10 @@ export class SettingsService {
   }
 
   public getEnterpriseRole(): EnterpriseRole {
-    const configured = this.getConfiguration('filemaker').get<string>('enterprise.role', 'developer');
+    const configured = this.getConfiguration('filemaker').get<string>(
+      'enterprise.role',
+      'developer'
+    );
     if (configured === 'viewer' || configured === 'developer' || configured === 'admin') {
       return configured;
     }
@@ -344,7 +378,10 @@ export class SettingsService {
   }
 
   public getOfflineStaleCacheWarnHours(): number {
-    const configured = this.getConfiguration('filemaker').get<number>('offline.staleCacheWarnHours', 24);
+    const configured = this.getConfiguration('filemaker').get<number>(
+      'offline.staleCacheWarnHours',
+      24
+    );
     if (!Number.isFinite(configured) || configured < 0) {
       return 24;
     }
@@ -358,7 +395,9 @@ export class SettingsService {
    * sees the rejection.
    */
   public getSchemaHashAlgorithm(onInvalid?: (configured: string) => void): string {
-    const raw = this.getConfiguration('filemaker').get<string>('schema.hashAlgorithm', 'sha256').trim();
+    const raw = this.getConfiguration('filemaker')
+      .get<string>('schema.hashAlgorithm', 'sha256')
+      .trim();
     if (raw.length === 0) {
       return 'sha256';
     }
@@ -386,8 +425,7 @@ export class SettingsService {
       maxRetries: clamp(Number.isFinite(maxRetries) ? Math.round(maxRetries) : 3, 0, 10),
       initialMs: clamp(Number.isFinite(initialMs) ? Math.round(initialMs) : 1_000, 100, 60_000),
       maxMs: clamp(Number.isFinite(maxMs) ? Math.round(maxMs) : 30_000, 1_000, 300_000),
-      multiplier:
-        Number.isFinite(multiplier) && multiplier >= 1 ? Math.min(10, multiplier) : 2
+      multiplier: Number.isFinite(multiplier) && multiplier >= 1 ? Math.min(10, multiplier) : 2
     };
   }
 
@@ -423,7 +461,10 @@ export class SettingsService {
   }
 
   public getSessionRefreshLeadMs(): number {
-    const seconds = this.getConfiguration('filemaker').get<number>('session.refreshLeadSeconds', 30);
+    const seconds = this.getConfiguration('filemaker').get<number>(
+      'session.refreshLeadSeconds',
+      30
+    );
     if (!Number.isFinite(seconds) || seconds < 0) {
       return 30_000;
     }

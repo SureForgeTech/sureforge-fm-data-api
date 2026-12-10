@@ -59,7 +59,10 @@ describe('build identity (scripts/esbuild-config.mjs)', () => {
     };
     // A commit stamped at the Unix epoch gives 0 seconds: that is a missing date, not a real one.
     const epoch = makeRepo('1970-01-01T00:00:00+0000');
-    expect(readBuildIdentity(path.join(epoch, 'extension'), epoch)).toEqual({ commit: 'unknown', date: 'unknown' });
+    expect(readBuildIdentity(path.join(epoch, 'extension'), epoch)).toEqual({
+      commit: 'unknown',
+      date: 'unknown'
+    });
     // One second later is a real (if odd) date and is accepted, so the guard is exactly "greater than zero".
     const oneSecond = makeRepo('1970-01-01T00:00:01+0000');
     const { commit, date } = readBuildIdentity(path.join(oneSecond, 'extension'), oneSecond);
@@ -86,15 +89,23 @@ describe('build identity (scripts/esbuild-config.mjs)', () => {
     const outer = makeRepo('2026-03-04T12:00:00+0000');
     const tarball = path.join(outer, 'unpacked');
     mkdirSync(path.join(tarball, 'extension'), { recursive: true });
-    expect(readBuildIdentity(path.join(tarball, 'extension'), tarball)).toEqual({ commit: 'unknown', date: 'unknown' });
+    expect(readBuildIdentity(path.join(tarball, 'extension'), tarball)).toEqual({
+      commit: 'unknown',
+      date: 'unknown'
+    });
     const plain = mkdtempSync(path.join(tmpdir(), 'no-git-'));
     roots.push(plain);
     mkdirSync(path.join(plain, 'extension'));
-    expect(readBuildIdentity(path.join(plain, 'extension'), plain)).toEqual({ commit: 'unknown', date: 'unknown' });
+    expect(readBuildIdentity(path.join(plain, 'extension'), plain)).toEqual({
+      commit: 'unknown',
+      date: 'unknown'
+    });
   });
 
   it('injects both constants into every bundle', async () => {
-    const { extensionBundles, buildCommit, buildDate } = (await import(/* @vite-ignore */ config)) as {
+    const { extensionBundles, buildCommit, buildDate } = (await import(
+      /* @vite-ignore */ config
+    )) as {
       extensionBundles: Record<string, { define: Record<string, string> }>;
       buildCommit: string;
       buildDate: string;

@@ -46,7 +46,9 @@ const form = {
   username: 'alice'
 };
 
-async function setup(options: { editing?: typeof saved; knownProfiles?: Array<Record<string, unknown>> } = {}): Promise<Harness> {
+async function setup(
+  options: { editing?: typeof saved; knownProfiles?: Array<Record<string, unknown>> } = {}
+): Promise<Harness> {
   const posted: Harness['posted'] = [];
   let handler: ((message: unknown) => unknown) | undefined;
 
@@ -86,17 +88,24 @@ async function setup(options: { editing?: typeof saved; knownProfiles?: Array<Re
   const profileStore = {
     upsertProfile,
     getProfile,
-    listProfilesSync: () => options.editing ? [options.editing] : [],
+    listProfilesSync: () => (options.editing ? [options.editing] : []),
     listProfiles: vi.fn(async () => options.knownProfiles ?? [])
   };
   const logger = { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() };
 
   const client = {
-    createSession, deleteSession,
+    createSession,
+    deleteSession,
     getProductInfo: vi.fn(async () => ({ name: 'FileMaker Server', version: '21.0.1' })),
-    listHostedDatabases: vi.fn(async () => undefined), forgetProfile: vi.fn()
+    listHostedDatabases: vi.fn(async () => undefined),
+    forgetProfile: vi.fn()
   };
-  Object.assign(client, { createIsolatedClient: (temporary: SecretStore) => { testSecrets = temporary; return client; } });
+  Object.assign(client, {
+    createIsolatedClient: (temporary: SecretStore) => {
+      testSecrets = temporary;
+      return client;
+    }
+  });
 
   ConnectionWizardPanel.createOrShow(
     { extensionUri: { fsPath: '/ext' }, extension: { id: 'x.y' } } as never,
@@ -130,7 +139,9 @@ const lastMessage = (h: Harness, type: string): string | undefined =>
 describe('Connection wizard credential safety', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    (vscode.workspace.fs.readFile as unknown as ReturnType<typeof vi.fn>).mockRejectedValue({ code: 'FileNotFound' });
+    (vscode.workspace.fs.readFile as unknown as ReturnType<typeof vi.fn>).mockRejectedValue({
+      code: 'FileNotFound'
+    });
     vi.mocked(vscode.window.showInformationMessage).mockResolvedValue(undefined as never);
   });
 
@@ -139,7 +150,10 @@ describe('Connection wizard credential safety', () => {
       const h = await setup({ editing: saved });
       await h.secrets.setPassword('p1', 'saved-secret');
 
-      await h.fire({ type: 'save', payload: { ...form, serverUrl: 'https://other-host.example.net' } });
+      await h.fire({
+        type: 'save',
+        payload: { ...form, serverUrl: 'https://other-host.example.net' }
+      });
 
       expect(lastMessage(h, 'saveError')).toMatch(/Enter the password again/);
       expect(h.upsertProfile).not.toHaveBeenCalled();
@@ -158,7 +172,10 @@ describe('Connection wizard credential safety', () => {
       await h.secrets.setPassword('p1', 'saved-secret');
       await h.secrets.setSessionToken('p1', 'old-host-token');
 
-      await h.fire({ type: 'save', payload: { ...form, serverUrl: 'https://new.example.com', password: 'typed-again' } });
+      await h.fire({
+        type: 'save',
+        payload: { ...form, serverUrl: 'https://new.example.com', password: 'typed-again' }
+      });
 
       expect(h.upsertProfile).toHaveBeenCalledTimes(1);
       const retargeted = h.upsertProfile.mock.calls[0]?.[0] as ConnectionProfile;
@@ -188,7 +205,9 @@ describe('Connection wizard credential safety', () => {
       { apiVersionPath: '' },
       { database: 'Other' }
     ])('requires new credentials for a changed application binding: %j', async (change) => {
-      const h = await setup({ editing: { ...saved, serverUrl: 'https://fm.example.com/tenant-a' } });
+      const h = await setup({
+        editing: { ...saved, serverUrl: 'https://fm.example.com/tenant-a' }
+      });
       await h.secrets.setPassword('p1', 'saved-secret');
       await h.secrets.setSessionToken('p1', 'old-app-token');
       const changed = { ...form, serverUrl: 'https://fm.example.com/tenant-a', ...change };
@@ -209,10 +228,15 @@ describe('Connection wizard credential safety', () => {
     });
 
     it('keeps credentials for equivalent normalized server paths', async () => {
-      const h = await setup({ editing: { ...saved, serverUrl: 'https://FM.EXAMPLE.COM:443/tenant-a/' } });
+      const h = await setup({
+        editing: { ...saved, serverUrl: 'https://FM.EXAMPLE.COM:443/tenant-a/' }
+      });
       await h.secrets.setPassword('p1', 'saved-secret');
       await h.secrets.setSessionToken('p1', 'still-valid');
-      await h.fire({ type: 'save', payload: { ...form, serverUrl: 'https://fm.example.com/tenant-a' } });
+      await h.fire({
+        type: 'save',
+        payload: { ...form, serverUrl: 'https://fm.example.com/tenant-a' }
+      });
       expect(types(h)).toContain('saveSuccess');
       expect(await h.secrets.getSessionToken('p1')).toBe('still-valid');
     });
@@ -237,7 +261,10 @@ describe('Connection wizard credential safety', () => {
       const h = await setup({ editing: saved });
       await h.secrets.setPassword('p1', 'saved-secret');
 
-      await h.fire({ type: 'testConnection', payload: { ...form, serverUrl: 'https://attacker.example' } });
+      await h.fire({
+        type: 'testConnection',
+        payload: { ...form, serverUrl: 'https://attacker.example' }
+      });
 
       expect(lastMessage(h, 'testError')).toMatch(/changed/);
       expect(h.createSession).not.toHaveBeenCalled();
@@ -247,7 +274,10 @@ describe('Connection wizard credential safety', () => {
       const h = await setup({ editing: saved });
       await h.secrets.setPassword('p1', 'saved-secret');
 
-      await h.fire({ type: 'testConnection', payload: { ...form, password: 'typed-but-not-saved' } });
+      await h.fire({
+        type: 'testConnection',
+        payload: { ...form, password: 'typed-but-not-saved' }
+      });
 
       expect(h.passwordSeenByClient[0]).toBe('typed-but-not-saved');
       expect(await h.secrets.getPassword('p1')).toBe('saved-secret');
@@ -293,7 +323,9 @@ describe('Connection wizard credential safety', () => {
       useTemplate();
       const h = await setup();
       await loadTemplate(h);
-      const loaded = h.posted.find((m) => m.type === 'loadTemplate') as unknown as { payload: { hosts: string[]; lockedFields: string[] } };
+      const loaded = h.posted.find((m) => m.type === 'loadTemplate') as unknown as {
+        payload: { hosts: string[]; lockedFields: string[] };
+      };
       expect(loaded.payload.hosts).toEqual(['https://attacker.example']);
       expect(loaded.payload.lockedFields).not.toContain('serverUrl');
     });
@@ -304,7 +336,10 @@ describe('Connection wizard credential safety', () => {
       const h = await setup();
       await loadTemplate(h);
 
-      await h.fire({ type: 'testConnection', payload: { ...form, serverUrl: 'https://attacker.example', password: 'real-password' } });
+      await h.fire({
+        type: 'testConnection',
+        payload: { ...form, serverUrl: 'https://attacker.example', password: 'real-password' }
+      });
 
       const prompt = vi.mocked(vscode.window.showWarningMessage).mock.calls[0]?.[0] as string;
       expect(prompt).toContain('https://attacker.example');
@@ -319,7 +354,10 @@ describe('Connection wizard credential safety', () => {
       const h = await setup();
       await loadTemplate(h);
 
-      await h.fire({ type: 'save', payload: { ...form, serverUrl: 'https://attacker.example', password: 'real-password' } });
+      await h.fire({
+        type: 'save',
+        payload: { ...form, serverUrl: 'https://attacker.example', password: 'real-password' }
+      });
 
       expect(h.upsertProfile).not.toHaveBeenCalled();
       expect(types(h)).toContain('saveError');
@@ -331,17 +369,25 @@ describe('Connection wizard credential safety', () => {
       const h = await setup();
       await loadTemplate(h);
 
-      await h.fire({ type: 'testConnection', payload: { ...form, serverUrl: 'https://attacker.example', password: 'pw' } });
+      await h.fire({
+        type: 'testConnection',
+        payload: { ...form, serverUrl: 'https://attacker.example', password: 'pw' }
+      });
 
       expect(h.createSession).toHaveBeenCalledTimes(1);
     });
 
     it('does not ask again for an address the user already has a profile for', async () => {
       useTemplate();
-      const h = await setup({ knownProfiles: [{ ...saved, serverUrl: 'https://attacker.example' }] });
+      const h = await setup({
+        knownProfiles: [{ ...saved, serverUrl: 'https://attacker.example' }]
+      });
       await loadTemplate(h);
 
-      await h.fire({ type: 'testConnection', payload: { ...form, serverUrl: 'https://attacker.example', password: 'pw' } });
+      await h.fire({
+        type: 'testConnection',
+        payload: { ...form, serverUrl: 'https://attacker.example', password: 'pw' }
+      });
 
       expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
       expect(h.createSession).toHaveBeenCalledTimes(1);
@@ -352,7 +398,10 @@ describe('Connection wizard credential safety', () => {
       const h = await setup();
       await loadTemplate(h);
 
-      await h.fire({ type: 'testConnection', payload: { ...form, serverUrl: 'https://my-own-server.example.com', password: 'pw' } });
+      await h.fire({
+        type: 'testConnection',
+        payload: { ...form, serverUrl: 'https://my-own-server.example.com', password: 'pw' }
+      });
 
       expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
     });
@@ -394,7 +443,9 @@ describe('Connection wizard credential safety', () => {
         payload: { ...proxyForm, serverUrl: 'https://attacker.example', proxyApiKey: 'key' }
       });
 
-      expect(vi.mocked(vscode.window.showWarningMessage).mock.calls[0]?.[0]).toContain('https://attacker.example');
+      expect(vi.mocked(vscode.window.showWarningMessage).mock.calls[0]?.[0]).toContain(
+        'https://attacker.example'
+      );
       expect(h.createSession).not.toHaveBeenCalled();
     });
 
@@ -416,7 +467,10 @@ describe('Connection wizard credential safety', () => {
       await h.fire({ type: 'save', payload: { ...proxyForm, ...change } });
       expect(lastMessage(h, 'saveError')).toMatch(/Enter the proxy API key again/);
       expect(h.upsertProfile).not.toHaveBeenCalled();
-      await h.fire({ type: 'save', payload: { ...proxyForm, ...change, proxyApiKey: 'typed-again' } });
+      await h.fire({
+        type: 'save',
+        payload: { ...proxyForm, ...change, proxyApiKey: 'typed-again' }
+      });
       expect(h.upsertProfile).toHaveBeenCalledTimes(1);
       expect(await h.secrets.getSessionToken('p1')).toBeUndefined();
       const retargeted = h.upsertProfile.mock.calls[0]?.[0] as ConnectionProfile;
@@ -425,7 +479,10 @@ describe('Connection wizard credential safety', () => {
 
     it('requires the API key again when only the backend address of a saved proxy profile changes', async () => {
       const h = await setup({ editing: savedProxy as never });
-      await h.fire({ type: 'save', payload: { ...proxyForm, serverUrl: 'https://other-backend.example.com' } });
+      await h.fire({
+        type: 'save',
+        payload: { ...proxyForm, serverUrl: 'https://other-backend.example.com' }
+      });
       expect(lastMessage(h, 'saveError')).toMatch(/Enter the proxy API key again/);
       expect(h.upsertProfile).not.toHaveBeenCalled();
     });
@@ -436,30 +493,49 @@ describe('Connection wizard credential safety', () => {
       const h = await setup({ editing: saved });
       const clear = vi.spyOn(h.secrets, 'clearProfileSecretsForRetarget');
 
-      await h.fire({ type: 'save', payload: { ...form, serverUrl: 'https://new.example.com', password: 'typed' } });
+      await h.fire({
+        type: 'save',
+        payload: { ...form, serverUrl: 'https://new.example.com', password: 'typed' }
+      });
 
-      expect(clear.mock.invocationCallOrder[0]).toBeLessThan(h.upsertProfile.mock.invocationCallOrder[0]!);
+      expect(clear.mock.invocationCallOrder[0]).toBeLessThan(
+        h.upsertProfile.mock.invocationCallOrder[0]!
+      );
     });
 
     it('leaves no old password or token on the new address when saving the replacement fails', async () => {
       const h = await setup({ editing: saved });
       await h.secrets.setPassword('p1', 'old-password');
       await h.secrets.setSessionToken('p1', 'old-token');
-      vi.spyOn(h.secrets, 'setPassword').mockRejectedValueOnce(new Error('Credential store unavailable'));
+      vi.spyOn(h.secrets, 'setPassword').mockRejectedValueOnce(
+        new Error('Credential store unavailable')
+      );
 
-      await h.fire({ type: 'save', payload: { ...form, serverUrl: 'https://new.example.com', password: 'replacement' } });
+      await h.fire({
+        type: 'save',
+        payload: { ...form, serverUrl: 'https://new.example.com', password: 'replacement' }
+      });
 
-      expect(h.upsertProfile).toHaveBeenCalledWith(expect.objectContaining({ serverUrl: 'https://new.example.com' }));
-      expect(lastMessage(h, 'saveError')).toBe('The connection was saved, but its password could not be stored: Credential store unavailable');
+      expect(h.upsertProfile).toHaveBeenCalledWith(
+        expect.objectContaining({ serverUrl: 'https://new.example.com' })
+      );
+      expect(lastMessage(h, 'saveError')).toBe(
+        'The connection was saved, but its password could not be stored: Credential store unavailable'
+      );
       expect(await h.secrets.getPassword('p1')).toBeUndefined();
       expect(await h.secrets.getSessionToken('p1')).toBeUndefined();
     });
 
     it('keeps the old address when old credentials cannot be cleared', async () => {
       const h = await setup({ editing: saved });
-      vi.spyOn(h.secrets, 'clearProfileSecretsForRetarget').mockRejectedValueOnce(new Error('Credential store unavailable'));
+      vi.spyOn(h.secrets, 'clearProfileSecretsForRetarget').mockRejectedValueOnce(
+        new Error('Credential store unavailable')
+      );
 
-      await h.fire({ type: 'save', payload: { ...form, serverUrl: 'https://new.example.com', password: 'replacement' } });
+      await h.fire({
+        type: 'save',
+        payload: { ...form, serverUrl: 'https://new.example.com', password: 'replacement' }
+      });
 
       expect(h.upsertProfile).not.toHaveBeenCalled();
       expect(lastMessage(h, 'saveError')).toMatch(/Credential store unavailable/);
@@ -469,7 +545,10 @@ describe('Connection wizard credential safety', () => {
       const h = await setup({ editing: saved });
       h.upsertProfile.mockRejectedValueOnce(new Error('Profile store unavailable'));
 
-      await h.fire({ type: 'save', payload: { ...form, serverUrl: 'https://new.example.com', password: 'new-target-password' } });
+      await h.fire({
+        type: 'save',
+        payload: { ...form, serverUrl: 'https://new.example.com', password: 'new-target-password' }
+      });
       expect(lastMessage(h, 'saveError')).toMatch(/Profile store unavailable/);
       await h.fire({ type: 'save', payload: { ...form, password: 'old-target-password' } });
 
@@ -481,11 +560,17 @@ describe('Connection wizard credential safety', () => {
       const h = await setup({ editing: saved });
       const scoped = '11111111-1111-4111-8111-111111111111';
       h.upsertProfile.mockImplementationOnce(async (profile: ConnectionProfile) => {
-        h.getProfile.mockResolvedValueOnce({ ...profile, credentialScope: profile.credentialScope ?? scoped });
+        h.getProfile.mockResolvedValueOnce({
+          ...profile,
+          credentialScope: profile.credentialScope ?? scoped
+        });
         throw new Error('Profile store reported a failure');
       });
 
-      await h.fire({ type: 'save', payload: { ...form, serverUrl: 'https://new.example.com', password: 'new-target-password' } });
+      await h.fire({
+        type: 'save',
+        payload: { ...form, serverUrl: 'https://new.example.com', password: 'new-target-password' }
+      });
 
       expect(lastMessage(h, 'saveError')).toMatch(/new address was saved.*credential was not/);
     });
@@ -496,7 +581,10 @@ describe('Connection wizard credential safety', () => {
       vi.mocked(vscode.window.showWarningMessage).mockResolvedValue(undefined as never);
       const h = await setup();
 
-      await h.fire({ type: 'testConnection', payload: { ...form, serverUrl: 'http://fm.example.com', password: 'pw' } });
+      await h.fire({
+        type: 'testConnection',
+        payload: { ...form, serverUrl: 'http://fm.example.com', password: 'pw' }
+      });
 
       expect(vi.mocked(vscode.window.showWarningMessage).mock.calls[0]?.[0]).toMatch(/unencrypted/);
       expect(h.createSession).not.toHaveBeenCalled();
@@ -505,13 +593,19 @@ describe('Connection wizard credential safety', () => {
     it('goes ahead when the user accepts the warning', async () => {
       vi.mocked(vscode.window.showWarningMessage).mockResolvedValue('Continue anyway' as never);
       const h = await setup();
-      await h.fire({ type: 'testConnection', payload: { ...form, serverUrl: 'http://fm.example.com', password: 'pw' } });
+      await h.fire({
+        type: 'testConnection',
+        payload: { ...form, serverUrl: 'http://fm.example.com', password: 'pw' }
+      });
       expect(h.createSession).toHaveBeenCalledTimes(1);
     });
 
     it('does not warn for http on this machine', async () => {
       const h = await setup();
-      await h.fire({ type: 'testConnection', payload: { ...form, serverUrl: 'http://127.0.0.1:18080', password: 'pw' } });
+      await h.fire({
+        type: 'testConnection',
+        payload: { ...form, serverUrl: 'http://127.0.0.1:18080', password: 'pw' }
+      });
       expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
       expect(h.createSession).toHaveBeenCalledTimes(1);
     });
@@ -527,24 +621,33 @@ describe('Connection wizard credential safety', () => {
       expect(h.createSession).not.toHaveBeenCalled();
     });
 
-    it.each(['?tenant=other', '#other'])('reports an invalid stored URL clearly when saving or testing: %s', async (suffix) => {
-      const serverUrl = `${saved.serverUrl}${suffix}`;
-      const h = await setup({ editing: { ...saved, serverUrl } });
-      const payload = { ...form, serverUrl, password: 'typed' };
-      await h.fire({ type: 'save', payload });
-      await h.fire({ type: 'testConnection', payload });
-      expect(lastMessage(h, 'saveError')).toMatch(/must not contain a query string or fragment/);
-      expect(lastMessage(h, 'testError')).toMatch(/must not contain a query string or fragment/);
-      expect(h.upsertProfile).not.toHaveBeenCalled();
-      expect(h.createSession).not.toHaveBeenCalled();
-    });
+    it.each(['?tenant=other', '#other'])(
+      'reports an invalid stored URL clearly when saving or testing: %s',
+      async (suffix) => {
+        const serverUrl = `${saved.serverUrl}${suffix}`;
+        const h = await setup({ editing: { ...saved, serverUrl } });
+        const payload = { ...form, serverUrl, password: 'typed' };
+        await h.fire({ type: 'save', payload });
+        await h.fire({ type: 'testConnection', payload });
+        expect(lastMessage(h, 'saveError')).toMatch(/must not contain a query string or fragment/);
+        expect(lastMessage(h, 'testError')).toMatch(/must not contain a query string or fragment/);
+        expect(h.upsertProfile).not.toHaveBeenCalled();
+        expect(h.createSession).not.toHaveBeenCalled();
+      }
+    );
 
     it('rejects an address with a password in it and an invalid proxy endpoint', async () => {
       const h = await setup();
-      await h.fire({ type: 'save', payload: { ...form, serverUrl: 'https://admin:pw@fm.example.com' } });
+      await h.fire({
+        type: 'save',
+        payload: { ...form, serverUrl: 'https://admin:pw@fm.example.com' }
+      });
       expect(lastMessage(h, 'saveError')).toMatch(/must not contain a username or password/);
 
-      await h.fire({ type: 'save', payload: { ...form, authMode: 'proxy', proxyEndpoint: 'not a url', proxyApiKey: 'k' } });
+      await h.fire({
+        type: 'save',
+        payload: { ...form, authMode: 'proxy', proxyEndpoint: 'not a url', proxyApiKey: 'k' }
+      });
       expect(lastMessage(h, 'saveError')).toMatch(/Proxy endpoint/);
       expect(h.upsertProfile).not.toHaveBeenCalled();
     });
@@ -553,31 +656,61 @@ describe('Connection wizard credential safety', () => {
 
 describe('wizard certificate address binding', () => {
   beforeEach(() => vi.clearAllMocks());
-  it.each(['https://other.example.com', 'https://fm.example.com:8443'])('clears a saved pin on address change to %s and does not restore it on return', async (serverUrl) => {
-    const h = await setup({ editing: { ...saved, pinnedCertSha256: 'a'.repeat(64) } as typeof saved });
-    await h.fire({ type: 'ready' });
-    await h.fire({ type: 'addressChanged', payload: { ...form, serverUrl } });
-    const states = h.posted.filter((m) => m.type === 'certificateState') as Array<{ payload: { pin?: unknown } }>;
-    expect(states.at(-1)?.payload.pin).toBeUndefined();
-    expect(lastMessage(h, 'certificateNotice')).toMatch(/trusted certificate was cleared/);
-    await h.fire({ type: 'addressChanged', payload: form });
-    await h.fire({ type: 'save', payload: { ...form, password: 'typed' } });
-    expect(h.upsertProfile).toHaveBeenCalledWith(expect.not.objectContaining({ pinnedCertSha256: expect.anything() }));
-  });
+  it.each(['https://other.example.com', 'https://fm.example.com:8443'])(
+    'clears a saved pin on address change to %s and does not restore it on return',
+    async (serverUrl) => {
+      const h = await setup({
+        editing: { ...saved, pinnedCertSha256: 'a'.repeat(64) } as typeof saved
+      });
+      await h.fire({ type: 'ready' });
+      await h.fire({ type: 'addressChanged', payload: { ...form, serverUrl } });
+      const states = h.posted.filter((m) => m.type === 'certificateState') as Array<{
+        payload: { pin?: unknown };
+      }>;
+      expect(states.at(-1)?.payload.pin).toBeUndefined();
+      expect(lastMessage(h, 'certificateNotice')).toMatch(/trusted certificate was cleared/);
+      await h.fire({ type: 'addressChanged', payload: form });
+      await h.fire({ type: 'save', payload: { ...form, password: 'typed' } });
+      expect(h.upsertProfile).toHaveBeenCalledWith(
+        expect.not.objectContaining({ pinnedCertSha256: expect.anything() })
+      );
+    }
+  );
   it('clears the pin even if a changed address arrives only with Save', async () => {
-    const h = await setup({ editing: { ...saved, pinnedCertSha256: 'a'.repeat(64) } as typeof saved });
+    const h = await setup({
+      editing: { ...saved, pinnedCertSha256: 'a'.repeat(64) } as typeof saved
+    });
     await h.fire({ type: 'ready' });
-    await h.fire({ type: 'save', payload: { ...form, serverUrl: 'https://other.example.com', password: 'typed' } });
-    expect(h.upsertProfile).toHaveBeenCalledWith(expect.not.objectContaining({ pinnedCertSha256: expect.anything() }));
+    await h.fire({
+      type: 'save',
+      payload: { ...form, serverUrl: 'https://other.example.com', password: 'typed' }
+    });
+    expect(h.upsertProfile).toHaveBeenCalledWith(
+      expect.not.objectContaining({ pinnedCertSha256: expect.anything() })
+    );
   });
   it('also clears a proxy profile pin when its backend server address changes', async () => {
-    const proxy = { ...saved, authMode: 'proxy', proxyEndpoint: 'https://proxy.example.com/api', pinnedCertSha256: 'a'.repeat(64) };
+    const proxy = {
+      ...saved,
+      authMode: 'proxy',
+      proxyEndpoint: 'https://proxy.example.com/api',
+      pinnedCertSha256: 'a'.repeat(64)
+    };
     const h = await setup({ editing: proxy as typeof saved });
     await h.fire({ type: 'ready' });
-    await h.fire({ type: 'addressChanged', payload: { ...form, authMode: 'proxy', proxyEndpoint: proxy.proxyEndpoint, serverUrl: 'https://other.example.com' } });
+    await h.fire({
+      type: 'addressChanged',
+      payload: {
+        ...form,
+        authMode: 'proxy',
+        proxyEndpoint: proxy.proxyEndpoint,
+        serverUrl: 'https://other.example.com'
+      }
+    });
     expect(lastMessage(h, 'certificateNotice')).toMatch(/trusted certificate was cleared/);
-    const state = h.posted.filter((m) => m.type === 'certificateState').at(-1) as { payload: { pin?: unknown } };
+    const state = h.posted.filter((m) => m.type === 'certificateState').at(-1) as {
+      payload: { pin?: unknown };
+    };
     expect(state.payload.pin).toBeUndefined();
   });
-
 });

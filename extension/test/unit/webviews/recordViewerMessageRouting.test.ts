@@ -70,12 +70,15 @@ function open(overrides: Overrides = {}) {
     listLayouts: vi.fn(overrides.listLayouts ?? (async () => ['Contacts'])),
     getRecord: vi.fn(overrides.getRecord ?? (async () => loadedRecord)),
     getLayoutMetadata: vi.fn(
-      overrides.getLayoutMetadata ?? (async () => ({ fieldMetaData: [{ name: 'Status', result: 'text' }] }))
+      overrides.getLayoutMetadata ??
+        (async () => ({ fieldMetaData: [{ name: 'Status', result: 'text' }] }))
     )
   };
   const profileStore = {
     listProfiles: vi.fn(overrides.listProfiles ?? (async () => [profile])),
-    getProfile: vi.fn(overrides.getProfile ?? (async (id: string) => (id === profile.id ? profile : undefined))),
+    getProfile: vi.fn(
+      overrides.getProfile ?? (async (id: string) => (id === profile.id ? profile : undefined))
+    ),
     getActiveProfileId: vi.fn(() => profile.id)
   };
   const logger = { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
@@ -128,7 +131,15 @@ describe('Record Viewer: message routing', () => {
       expect(panel.posted).toContainEqual({
         type: 'init',
         payload: {
-          profiles: [{ id: 'p1', name: 'Production', serverOrigin: 'https://fm.example.com', database: 'Sales', authMode: 'direct' }],
+          profiles: [
+            {
+              id: 'p1',
+              name: 'Production',
+              serverOrigin: 'https://fm.example.com',
+              database: 'Sales',
+              authMode: 'direct'
+            }
+          ],
           activeProfileId: 'p1'
         }
       });
@@ -139,11 +150,17 @@ describe('Record Viewer: message routing', () => {
       await panel.send({ type: 'loadLayouts', profileId: 'p1' });
 
       expect(panel.fmClient.listLayouts).toHaveBeenCalledWith(profile);
-      expect(panel.posted).toContainEqual({ type: 'layoutsLoaded', payload: { profileId: 'p1', layouts: ['Contacts'] } });
+      expect(panel.posted).toContainEqual({
+        type: 'layoutsLoaded',
+        payload: { profileId: 'p1', layouts: ['Contacts'] }
+      });
     });
 
     it('answers "loadRecord" with the record and its presentation fields', async () => {
-      await panel.send({ type: 'loadRecord', payload: { profileId: 'p1', layout: 'Contacts', recordId: '7' } });
+      await panel.send({
+        type: 'loadRecord',
+        payload: { profileId: 'p1', layout: 'Contacts', recordId: '7' }
+      });
 
       expect(panel.fmClient.getRecord).toHaveBeenCalledWith(profile, 'Contacts', '7');
       expect(panel.posted).toContainEqual(
@@ -159,12 +176,19 @@ describe('Record Viewer: message routing', () => {
     });
 
     it('answers "exportRecord" by opening the loaded record as JSON', async () => {
-      await panel.send({ type: 'loadRecord', payload: { profileId: 'p1', layout: 'Contacts', recordId: '7' } });
+      await panel.send({
+        type: 'loadRecord',
+        payload: { profileId: 'p1', layout: 'Contacts', recordId: '7' }
+      });
       await panel.send({ type: 'exportRecord' });
 
       expect(vscode.workspace.openTextDocument).toHaveBeenCalledWith({
         language: 'json',
-        content: JSON.stringify({ profileId: 'p1', layout: 'Contacts', record: loadedRecord }, null, 2)
+        content: JSON.stringify(
+          { profileId: 'p1', layout: 'Contacts', record: loadedRecord },
+          null,
+          2
+        )
       });
       expect(vscode.window.showTextDocument).toHaveBeenCalled();
     });
@@ -172,16 +196,27 @@ describe('Record Viewer: message routing', () => {
     it('answers "copyRecordRequest" with the request on the clipboard', async () => {
       await panel.send({
         type: 'copyRecordRequest',
-        payload: { profileId: 'p1', layout: 'Contacts', recordId: '7', operation: 'get', format: 'curl' }
+        payload: {
+          profileId: 'p1',
+          layout: 'Contacts',
+          recordId: '7',
+          operation: 'get',
+          format: 'curl'
+        }
       });
 
       expect(vi.mocked(vscode.env.clipboard.writeText)).toHaveBeenCalledTimes(1);
-      expect(String(vi.mocked(vscode.env.clipboard.writeText).mock.calls.at(-1)?.[0])).toContain('curl -X GET ');
+      expect(String(vi.mocked(vscode.env.clipboard.writeText).mock.calls.at(-1)?.[0])).toContain(
+        'curl -X GET '
+      );
     });
   });
 
   describe('a script that reported an error with the record', () => {
-    const withScriptError = { ...loadedRecord, scriptErrors: [{ phase: 'script' as const, code: '3' }] };
+    const withScriptError = {
+      ...loadedRecord,
+      scriptErrors: [{ phase: 'script' as const, code: '3' }]
+    };
 
     beforeEach(() => {
       panel.close();
@@ -189,7 +224,10 @@ describe('Record Viewer: message routing', () => {
     });
 
     it('warns that the record loaded but a script reported an error', async () => {
-      await panel.send({ type: 'loadRecord', payload: { profileId: 'p1', layout: 'Contacts', recordId: '7' } });
+      await panel.send({
+        type: 'loadRecord',
+        payload: { profileId: 'p1', layout: 'Contacts', recordId: '7' }
+      });
 
       expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
         'The record loaded, but the script reported error 3 (Command is unavailable (for example, wrong operating system or mode)).'
@@ -197,7 +235,10 @@ describe('Record Viewer: message routing', () => {
     });
 
     it('still answers "loadRecord" with the record itself', async () => {
-      await panel.send({ type: 'loadRecord', payload: { profileId: 'p1', layout: 'Contacts', recordId: '7' } });
+      await panel.send({
+        type: 'loadRecord',
+        payload: { profileId: 'p1', layout: 'Contacts', recordId: '7' }
+      });
 
       expect(panel.posted).toContainEqual(
         expect.objectContaining({
@@ -210,12 +251,19 @@ describe('Record Viewer: message routing', () => {
     });
 
     it('keeps the script errors out of the exported record', async () => {
-      await panel.send({ type: 'loadRecord', payload: { profileId: 'p1', layout: 'Contacts', recordId: '7' } });
+      await panel.send({
+        type: 'loadRecord',
+        payload: { profileId: 'p1', layout: 'Contacts', recordId: '7' }
+      });
       await panel.send({ type: 'exportRecord' });
 
       expect(vscode.workspace.openTextDocument).toHaveBeenCalledWith({
         language: 'json',
-        content: JSON.stringify({ profileId: 'p1', layout: 'Contacts', record: loadedRecord }, null, 2)
+        content: JSON.stringify(
+          { profileId: 'p1', layout: 'Contacts', record: loadedRecord },
+          null,
+          2
+        )
       });
     });
   });
@@ -253,7 +301,10 @@ describe('Record Viewer: message routing', () => {
       const refused = [
         { type: 'loadRecord', payload: 'not an object' },
         { type: 'loadRecord', payload: { profileId: 'p1', layout: 'Contacts' } },
-        { type: 'copyRecordRequest', payload: { profileId: 'p1', layout: 'Contacts', recordId: '7' } }
+        {
+          type: 'copyRecordRequest',
+          payload: { profileId: 'p1', layout: 'Contacts', recordId: '7' }
+        }
       ];
 
       for (const message of refused) {
@@ -270,7 +321,10 @@ describe('Record Viewer: message routing', () => {
     it('reports a profile that no longer exists when the layouts are asked for', async () => {
       await panel.send({ type: 'loadLayouts', profileId: 'gone' });
 
-      expect(panel.posted).toContainEqual({ type: 'error', message: 'The selected connection profile could not be found.' });
+      expect(panel.posted).toContainEqual({
+        type: 'error',
+        message: 'The selected connection profile could not be found.'
+      });
       expect(panel.fmClient.listLayouts).not.toHaveBeenCalled();
     });
 
@@ -287,19 +341,34 @@ describe('Record Viewer: message routing', () => {
     });
 
     it('reports a profile that no longer exists when the record is asked for', async () => {
-      await panel.send({ type: 'loadRecord', payload: { profileId: 'gone', layout: 'Contacts', recordId: '7' } });
+      await panel.send({
+        type: 'loadRecord',
+        payload: { profileId: 'gone', layout: 'Contacts', recordId: '7' }
+      });
 
-      expect(panel.posted).toContainEqual({ type: 'error', message: 'The selected profile no longer exists.' });
+      expect(panel.posted).toContainEqual({
+        type: 'error',
+        message: 'The selected profile no longer exists.'
+      });
       expect(panel.fmClient.getRecord).not.toHaveBeenCalled();
     });
 
     it('reports a profile that no longer exists when a request is copied', async () => {
       await panel.send({
         type: 'copyRecordRequest',
-        payload: { profileId: 'gone', layout: 'Contacts', recordId: '7', operation: 'get', format: 'curl' }
+        payload: {
+          profileId: 'gone',
+          layout: 'Contacts',
+          recordId: '7',
+          operation: 'get',
+          format: 'curl'
+        }
       });
 
-      expect(panel.posted).toContainEqual({ type: 'error', message: 'The selected profile no longer exists.' });
+      expect(panel.posted).toContainEqual({
+        type: 'error',
+        message: 'The selected profile no longer exists.'
+      });
       expect(vi.mocked(vscode.env.clipboard.writeText)).not.toHaveBeenCalled();
     });
 
@@ -312,21 +381,35 @@ describe('Record Viewer: message routing', () => {
 
     it('reports a failure inside the request in the panel error shape', async () => {
       panel.close();
-      panel = open({ listProfiles: async () => { throw new Error('Profiles are unavailable.'); } });
+      panel = open({
+        listProfiles: async () => {
+          throw new Error('Profiles are unavailable.');
+        }
+      });
 
       await panel.send({ type: 'ready' });
 
       expect(panel.posted).toContainEqual({ type: 'error', message: 'Profiles are unavailable.' });
-      expect(panel.logger.error).toHaveBeenCalledWith('Record viewer request failed.', { type: 'ready', error: expect.any(Error) });
+      expect(panel.logger.error).toHaveBeenCalledWith('Record viewer request failed.', {
+        type: 'ready',
+        error: expect.any(Error)
+      });
     });
 
     it('reports a failure that is not an Error with a plain reason', async () => {
       panel.close();
-      panel = open({ listProfiles: async () => { throw 'the socket closed'; } });
+      panel = open({
+        listProfiles: async () => {
+          throw 'the socket closed';
+        }
+      });
 
       await panel.send({ type: 'ready' });
 
-      expect(panel.posted).toContainEqual({ type: 'error', message: 'Unknown error while processing record viewer request.' });
+      expect(panel.posted).toContainEqual({
+        type: 'error',
+        message: 'Unknown error while processing record viewer request.'
+      });
     });
   });
 
@@ -348,7 +431,10 @@ describe('Record Viewer: message routing', () => {
       expect(panel.reveal).toHaveBeenCalledTimes(1);
       expect(panel.posted.length).toBeGreaterThan(before);
       expect(panel.posted.slice(before)).toContainEqual(
-        expect.objectContaining({ type: 'init', payload: expect.objectContaining({ defaults: { profileId: 'p2' } }) })
+        expect.objectContaining({
+          type: 'init',
+          payload: expect.objectContaining({ defaults: { profileId: 'p2' } })
+        })
       );
     });
   });

@@ -54,15 +54,21 @@ describe('Logger metadata', () => {
         data: '{"password":"axios-body-secret"}',
         auth: { username: 'axios-user-secret', password: 'axios-auth-secret' }
       } as unknown as InternalAxiosRequestConfig;
-      const error = new AxiosError('Request failed with status code 401', 'ERR_BAD_REQUEST', config, {
-        socketSecret: 'axios-request-secret'
-      }, {
-        status: 401,
-        statusText: 'Unauthorized',
-        headers: {},
+      const error = new AxiosError(
+        'Request failed with status code 401',
+        'ERR_BAD_REQUEST',
         config,
-        data: 'axios-response-secret'
-      });
+        {
+          socketSecret: 'axios-request-secret'
+        },
+        {
+          status: 401,
+          statusText: 'Unauthorized',
+          headers: {},
+          config,
+          data: 'axios-response-secret'
+        }
+      );
       (error as { cause?: unknown }).cause = new Error('axios-cause-secret');
       return error;
     }
@@ -99,7 +105,11 @@ describe('Logger metadata', () => {
     it('keeps only name, message and code for a nested AxiosError', () => {
       const { logger, lines } = createLogger();
 
-      logger.error('Failed', { layout: 'Contacts', nested: { error: createAxiosError() }, list: [createAxiosError()] });
+      logger.error('Failed', {
+        layout: 'Contacts',
+        nested: { error: createAxiosError() },
+        list: [createAxiosError()]
+      });
 
       expect(lines[0]).toContain('"layout":"Contacts"');
       expectOnlySafeFields(lines[0] ?? '');
@@ -127,7 +137,9 @@ describe('Logger metadata', () => {
   it('redacts a secret that appears in an Error message', () => {
     const { logger, lines } = createLogger();
 
-    logger.warn('Failed', { error: new Error('GET /fmi/data?token=abc123secret failed with Bearer xyz789secret') });
+    logger.warn('Failed', {
+      error: new Error('GET /fmi/data?token=abc123secret failed with Bearer xyz789secret')
+    });
 
     expect(lines[0]).toContain('failed with Bearer ***');
     expect(lines[0]).not.toContain('abc123secret');

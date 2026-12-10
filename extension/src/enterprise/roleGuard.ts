@@ -69,7 +69,8 @@ export class RoleGuard {
     >,
     options?: RoleGuardOptions
   ) {
-    this.getConfiguration = options?.getConfiguration ?? (() => vscode.workspace.getConfiguration('filemaker'));
+    this.getConfiguration =
+      options?.getConfiguration ?? (() => vscode.workspace.getConfiguration('filemaker'));
     this.isWorkspaceTrusted = options?.isWorkspaceTrusted ?? (() => vscode.workspace.isTrusted);
     this.getWorkspaceRoot =
       options?.getWorkspaceRoot ?? (() => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath);
@@ -92,9 +93,17 @@ export class RoleGuard {
   public async applyContexts(): Promise<void> {
     await this.refresh();
 
-    await vscode.commands.executeCommand('setContext', 'filemaker.enterprise.mode', this.isEnterpriseModeEnabled());
+    await vscode.commands.executeCommand(
+      'setContext',
+      'filemaker.enterprise.mode',
+      this.isEnterpriseModeEnabled()
+    );
     await vscode.commands.executeCommand('setContext', 'filemaker.enterprise.role', this.getRole());
-    await vscode.commands.executeCommand('setContext', 'filemaker.offline.mode', this.isOfflineModeEnabled());
+    await vscode.commands.executeCommand(
+      'setContext',
+      'filemaker.offline.mode',
+      this.isOfflineModeEnabled()
+    );
   }
 
   /**
@@ -141,25 +150,36 @@ export class RoleGuard {
       }
     }
 
-    return setting.baseline === true || setting.workspace === true || this.enterpriseConfig?.enterpriseMode === true;
+    return (
+      setting.baseline === true ||
+      setting.workspace === true ||
+      this.enterpriseConfig?.enterpriseMode === true
+    );
   }
 
   /** A workspace may lower the role for itself; it can never raise it above the user's own. */
   public getRole(): EnterpriseRole {
     const setting = this.readSetting<EnterpriseRole>('enterprise.role', 'developer');
-    const candidates: EnterpriseRole[] = [isRole(setting.baseline) ? setting.baseline : 'developer'];
+    const candidates: EnterpriseRole[] = [
+      isRole(setting.baseline) ? setting.baseline : 'developer'
+    ];
     for (const requested of [setting.workspace, this.enterpriseConfig?.role]) {
       if (isRole(requested)) {
         candidates.push(requested);
       }
     }
 
-    return candidates.reduce((lowest, role) => (ROLE_RANK[role] < ROLE_RANK[lowest] ? role : lowest));
+    return candidates.reduce((lowest, role) =>
+      ROLE_RANK[role] < ROLE_RANK[lowest] ? role : lowest
+    );
   }
 
   /** What `.vscode/filemaker.config.json` asks for, for the Effective Settings view. */
   public getEnterpriseFileSettings(): { enterpriseMode?: boolean; role?: EnterpriseRole } {
-    return { enterpriseMode: this.enterpriseConfig?.enterpriseMode, role: this.enterpriseConfig?.role };
+    return {
+      enterpriseMode: this.enterpriseConfig?.enterpriseMode,
+      role: this.enterpriseConfig?.role
+    };
   }
 
   public isOfflineModeEnabled(): boolean {
@@ -309,7 +329,10 @@ const VIEWER_BLOCKED_FEATURES = new Set<EnterpriseFeatureId>([
   'writeOperations'
 ]);
 
-const DEVELOPER_BLOCKED_FEATURES = new Set<EnterpriseFeatureId>(['environmentExport', 'pluginInstall']);
+const DEVELOPER_BLOCKED_FEATURES = new Set<EnterpriseFeatureId>([
+  'environmentExport',
+  'pluginInstall'
+]);
 
 function normalizeConfig(parsed: Record<string, unknown>): EnterpriseConfigFile {
   const role =
@@ -317,7 +340,8 @@ function normalizeConfig(parsed: Record<string, unknown>): EnterpriseConfigFile 
       ? parsed.role
       : undefined;
 
-  const enforcedPerformanceMode = parsed.enforcedPerformanceMode === 'standard' ? 'standard' : undefined;
+  const enforcedPerformanceMode =
+    parsed.enforcedPerformanceMode === 'standard' ? 'standard' : undefined;
 
   const disabledFeatures = Array.isArray(parsed.disabledFeatures)
     ? parsed.disabledFeatures
@@ -341,7 +365,9 @@ function normalizeConfig(parsed: Record<string, unknown>): EnterpriseConfigFile 
     : undefined;
 
   const lockedProfiles = Array.isArray(parsed.lockedProfiles)
-    ? parsed.lockedProfiles.filter((item): item is string => typeof item === 'string' && item.length > 0)
+    ? parsed.lockedProfiles.filter(
+        (item): item is string => typeof item === 'string' && item.length > 0
+      )
     : undefined;
 
   return {
@@ -367,7 +393,9 @@ function toEnvironmentSetSeed(value: unknown): EnvironmentSetSeed | undefined {
 
   const profiles = Array.isArray(record.profiles)
     ? record.profiles
-        .filter((profile): profile is string => typeof profile === 'string' && profile.trim().length > 0)
+        .filter(
+          (profile): profile is string => typeof profile === 'string' && profile.trim().length > 0
+        )
         .map((profile) => profile.trim())
     : [];
 

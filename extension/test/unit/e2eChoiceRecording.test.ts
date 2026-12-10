@@ -4,8 +4,13 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 // @ts-expect-error The UI harness is JavaScript; this test invokes only its choice recording.
 import { Measurement, Report } from '../../e2e-ui/lib/report.mjs';
-// @ts-expect-error The UI harness is JavaScript; this test invokes only its choice recording.
-import { Session, clearCurrentMeasurement, getCurrentMeasurement, setCurrentMeasurement } from '../../e2e-ui/lib/session.mjs';
+import {
+  Session,
+  clearCurrentMeasurement,
+  getCurrentMeasurement,
+  setCurrentMeasurement
+  // @ts-expect-error The UI harness is JavaScript; this test invokes only its choice recording.
+} from '../../e2e-ui/lib/session.mjs';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -16,7 +21,11 @@ afterEach(() => {
 /** A page with a command palette that lists these rows. */
 function fakePage(rows: string[]) {
   const locator = {
-    first: () => ({ waitFor: async () => {}, click: async () => {}, innerText: async () => rows[0] ?? '' }),
+    first: () => ({
+      waitFor: async () => {},
+      click: async () => {},
+      innerText: async () => rows[0] ?? ''
+    }),
     allInnerTexts: async () => rows,
     count: async () => rows.length,
     nth: (index: number) => ({ click: async () => {}, innerText: async () => rows[index] ?? '' })
@@ -41,12 +50,14 @@ function session(rows: string[]) {
 
 /** A page whose quick input box is a multi-select box, for `pickMany`. */
 function fakeMultiSelectPage(rows: string[]) {
-  const box = { fill: async () => {}, };
+  const box = { fill: async () => {} };
   const page = fakePage(rows);
   return {
     ...page,
     locator: (selector: string) =>
-      selector === '.quick-input-box input' ? { first: () => box } : (page.locator as (value: string) => unknown)(selector)
+      selector === '.quick-input-box input'
+        ? { first: () => box }
+        : (page.locator as (value: string) => unknown)(selector)
   };
 }
 

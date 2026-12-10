@@ -1,11 +1,30 @@
 import { execFile } from 'child_process';
-import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from 'fs/promises';
+import {
+  chmod,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  stat,
+  symlink,
+  writeFile
+} from 'fs/promises';
 import { tmpdir } from 'os';
 import path from 'path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { DISCOVERY_VERSION, assertOwnerOnly, ensureOwnerOnlyDirectory, scanDiscovery, selectWindow, writeDiscovery } from '../../src/ai/mcp/discovery';
+import {
+  DISCOVERY_VERSION,
+  assertOwnerOnly,
+  ensureOwnerOnlyDirectory,
+  scanDiscovery,
+  selectWindow,
+  writeDiscovery
+} from '../../src/ai/mcp/discovery';
 import { writeFileAtomic } from '../../src/services/aiContextWriter';
 import { installShim } from '../../src/ai/mcp/mcpConfig';
 import { newToken } from '../../src/ai/mcp/auth';
@@ -21,7 +40,9 @@ const junction = (target: string, link: string): Promise<void> => symlink(target
 
 function icacls(args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile('icacls', args, { windowsHide: true, timeout: 20_000 }, (error, stdout) => (error ? reject(error) : resolve(String(stdout))));
+    execFile('icacls', args, { windowsHide: true, timeout: 20_000 }, (error, stdout) =>
+      error ? reject(error) : resolve(String(stdout))
+    );
   });
 }
 
@@ -62,16 +83,18 @@ describe.skipIf(!windows)('links and access rights on Windows', () => {
       await expect(assertOwnerOnly(link, 'directory')).rejects.toThrow(/symbolic link/);
       await expect(ensureOwnerOnlyDirectory(link)).rejects.toThrow(/symbolic link/);
       await expect(scanDiscovery(link)).rejects.toThrow(/symbolic link/);
-      await expect(writeDiscovery(link, 'a.json', {
-        version: DISCOVERY_VERSION,
-        socketPath: `\\\\.\\pipe\\fm-ai-${'a'.repeat(32)}`,
-        pid: process.pid,
-        startTime: 'x',
-        token: newToken(),
-        workspaceFolders: [],
-        label: 'l',
-        created: 'x'
-      })).rejects.toThrow(/symbolic link/);
+      await expect(
+        writeDiscovery(link, 'a.json', {
+          version: DISCOVERY_VERSION,
+          socketPath: `\\\\.\\pipe\\fm-ai-${'a'.repeat(32)}`,
+          pid: process.pid,
+          startTime: 'x',
+          token: newToken(),
+          workspaceFolders: [],
+          label: 'l',
+          created: 'x'
+        })
+      ).rejects.toThrow(/symbolic link/);
       // Nothing was written through it.
       expect(await readdir(outside)).toEqual([]);
     });
@@ -105,8 +128,16 @@ describe.skipIf(!windows)('links and access rights on Windows', () => {
       await junction(gone, path.join(workspace, 'dangling'));
       await rm(gone, { recursive: true });
 
-      for (const candidate of ['out/ai.md', 'out/deeper/new/ai.md', 'alias/ai.md', 'dangling/ai.md']) {
-        await expect(resolveConfinedFile(candidate, workspace, [workspace]), candidate).rejects.toThrow(/symbolic link/);
+      for (const candidate of [
+        'out/ai.md',
+        'out/deeper/new/ai.md',
+        'alias/ai.md',
+        'dangling/ai.md'
+      ]) {
+        await expect(
+          resolveConfinedFile(candidate, workspace, [workspace]),
+          candidate
+        ).rejects.toThrow(/symbolic link/);
       }
     });
 
@@ -116,7 +147,9 @@ describe.skipIf(!windows)('links and access rights on Windows', () => {
       const linkedRoot = path.join(dir, 'linked-workspace');
       await junction(workspace, linkedRoot);
       const result = await resolveConfinedFile('ai.md', linkedRoot, [linkedRoot]);
-      expect(result.path.toLowerCase()).toBe(path.join(await realpath(workspace), 'ai.md').toLowerCase());
+      expect(result.path.toLowerCase()).toBe(
+        path.join(await realpath(workspace), 'ai.md').toLowerCase()
+      );
       expect(result.path.toLowerCase()).not.toContain('linked-workspace');
     });
 
@@ -127,7 +160,12 @@ describe.skipIf(!windows)('links and access rights on Windows', () => {
       const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
       const generator = new FmWebRuntimeGenerator(
         { extensionUri: { fsPath: extensionDir } } as never,
-        { isWorkspaceTrusted: () => true, getGeneratedDirPath: () => generated, getWorkspaceRoot: () => dir, ensureProjectInitialized: async () => undefined } as never,
+        {
+          isWorkspaceTrusted: () => true,
+          getGeneratedDirPath: () => generated,
+          getWorkspaceRoot: () => dir,
+          ensureProjectInitialized: async () => undefined
+        } as never,
         logger
       );
       await expect(generator.generateRuntimeAppTemplate()).rejects.toThrow(/symlink/);
@@ -142,11 +180,14 @@ describe.skipIf(!windows)('links and access rights on Windows', () => {
     it.each([
       ['writeManagedFile', (target: string) => writeManagedFile(target, 'new content')],
       ['writeFileAtomic', (target: string) => writeFileAtomic(target, 'new content')],
-      ['atomicExport', async (target: string) => {
-        const file = await atomicExport(target);
-        await file.write('new content');
-        await file.close();
-      }]
+      [
+        'atomicExport',
+        async (target: string) => {
+          const file = await atomicExport(target);
+          await file.write('new content');
+          await file.close();
+        }
+      ]
     ])('%s replaces a read-only file and keeps it read-only', async (_name, write) => {
       const target = path.join(dir, 'locked.txt');
       await writeFile(target, 'old content');
@@ -171,7 +212,21 @@ describe.skipIf(!windows)('links and access rights on Windows', () => {
 
   describe('folder names are matched without regard to case', () => {
     it('selects the window for a folder named with another drive-letter case', () => {
-      const live = [{ file: 'a.json', record: { version: DISCOVERY_VERSION, socketPath: `\\\\.\\pipe\\fm-ai-${'c'.repeat(32)}`, pid: 1, startTime: 'x', token: 'a'.repeat(64), workspaceFolders: ['c:\\work\\alpha'], label: 'alpha window', created: 'x' } }] as never;
+      const live = [
+        {
+          file: 'a.json',
+          record: {
+            version: DISCOVERY_VERSION,
+            socketPath: `\\\\.\\pipe\\fm-ai-${'c'.repeat(32)}`,
+            pid: 1,
+            startTime: 'x',
+            token: 'a'.repeat(64),
+            workspaceFolders: ['c:\\work\\alpha'],
+            label: 'alpha window',
+            created: 'x'
+          }
+        }
+      ] as never;
       expect(selectWindow(live, 'C:\\Work\\Alpha', []).ok).toBe(true);
       expect(selectWindow(live, 'C:\\Work\\Beta', []).ok).toBe(false);
     });
@@ -204,7 +259,11 @@ describe.skipIf(!windows)('links and access rights on Windows', () => {
       });
       expect(JSON.parse(await readFile(file, 'utf8')).token).toMatch(/^[0-9a-f]{64}$/);
 
-      const broad = { Everyone: 'S-1-1-0', Users: 'S-1-5-32-545', 'Authenticated Users': 'S-1-5-11' };
+      const broad = {
+        Everyone: 'S-1-1-0',
+        Users: 'S-1-5-32-545',
+        'Authenticated Users': 'S-1-5-11'
+      };
       const has = async (target: string, sid: string): Promise<boolean> => {
         const output = await icacls([target, '/findsid', `*${sid}`]);
         return output.toLowerCase().includes(path.basename(target).toLowerCase());
@@ -221,4 +280,3 @@ describe.skipIf(!windows)('links and access rights on Windows', () => {
     });
   });
 });
-

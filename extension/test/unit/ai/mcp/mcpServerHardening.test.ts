@@ -6,7 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AI_TOOL_DEFINITIONS } from '../../../../src/ai/aiToolDefinitions';
 import { AiToolError } from '../../../../src/ai/aiToolService';
-import { AiMcpServer, DEFAULT_MCP_LIMITS, type McpLimits, type McpToolCore } from '../../../../src/ai/mcp/aiMcpServer';
+import {
+  AiMcpServer,
+  DEFAULT_MCP_LIMITS,
+  type McpLimits,
+  type McpToolCore
+} from '../../../../src/ai/mcp/aiMcpServer';
 import { newToken } from '../../../../src/ai/mcp/auth';
 import { createEndpoint } from '../../../../src/ai/mcp/socketPath';
 import { RawClient } from './mcpClientHelper';
@@ -43,7 +48,12 @@ describe('AiMcpServer hardening', () => {
   }
   async function initialized(): Promise<RawClient> {
     const c = await client();
-    c.send({ jsonrpc: '2.0', id: 0, method: 'initialize', params: { protocolVersion: '2025-06-18', clientInfo: { name: 'x' } } });
+    c.send({
+      jsonrpc: '2.0',
+      id: 0,
+      method: 'initialize',
+      params: { protocolVersion: '2025-06-18', clientInfo: { name: 'x' } }
+    });
     await c.json();
     return c;
   }
@@ -52,7 +62,10 @@ describe('AiMcpServer hardening', () => {
     base = await mkdtemp(join(tmpdir(), 'fmh-'));
     token = newToken();
     events.length = 0;
-    core = { listTools: () => AI_TOOL_DEFINITIONS.filter((t) => t.kind === 'read'), invoke: vi.fn(async () => ({ ok: true })) } as never;
+    core = {
+      listTools: () => AI_TOOL_DEFINITIONS.filter((t) => t.kind === 'read'),
+      invoke: vi.fn(async () => ({ ok: true }))
+    } as never;
   });
   afterEach(async () => {
     for (const c of clients.splice(0)) c.close();
@@ -103,7 +116,9 @@ describe('AiMcpServer hardening', () => {
     // A named pipe does not take the Unix socket's flood (every connect to a busy pipe server waits for
     // a free pipe instance, and a connect can take seconds), so on Windows the flood is lighter; the
     // property is the same: silent connections must not lock a real client out.
-    const flood = posix ? { perTick: 50, everyMs: 10, attempts: 100 } : { perTick: 5, everyMs: 50, attempts: 40 };
+    const flood = posix
+      ? { perTick: 50, everyMs: 10, attempts: 100 }
+      : { perTick: 5, everyMs: 50, attempts: 40 };
     it(`a real client gets in at least 95% of the time while another process opens ${flood.perTick} silent connections every ${flood.everyMs} ms`, async () => {
       await start();
       const flooder = spawn(
@@ -146,7 +161,9 @@ describe('AiMcpServer hardening', () => {
       const c = await initialized();
       let release: () => void = () => undefined;
       core.invoke.mockImplementationOnce(async () => {
-        await new Promise<void>((resolve) => { release = resolve; });
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
         return { done: true };
       });
       c.send({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'fm_list_layouts' } });
@@ -166,7 +183,10 @@ describe('AiMcpServer hardening', () => {
     it('closes a connection that sends more bytes per second than allowed, before parsing', async () => {
       await start({ maxBytesPerSecond: 5000, maxMessageBytes: 4000 });
       const c = await initialized();
-      for (let i = 0; i < 4; i += 1) c.write(`${JSON.stringify({ jsonrpc: '2.0', id: 100 + i, method: 'ping', params: { pad: 'x'.repeat(2500) } })}\n`);
+      for (let i = 0; i < 4; i += 1)
+        c.write(
+          `${JSON.stringify({ jsonrpc: '2.0', id: 100 + i, method: 'ping', params: { pad: 'x'.repeat(2500) } })}\n`
+        );
       expect(await c.waitClosed()).toBe(true);
     });
 
@@ -176,7 +196,12 @@ describe('AiMcpServer hardening', () => {
       core.invoke.mockImplementation(async () => ({ big: 'y'.repeat(400_000) }));
       c.socket.pause();
       for (let i = 0; i < 6; i += 1) {
-        c.send({ jsonrpc: '2.0', id: 200 + i, method: 'tools/call', params: { name: 'fm_list_layouts' } });
+        c.send({
+          jsonrpc: '2.0',
+          id: 200 + i,
+          method: 'tools/call',
+          params: { name: 'fm_list_layouts' }
+        });
       }
       await vi.waitFor(() => expect(server.connectionCount()).toBe(0));
     });
@@ -186,7 +211,12 @@ describe('AiMcpServer hardening', () => {
       const c = await initialized();
       core.invoke.mockImplementation(async () => ({ big: 'y'.repeat(400_000) }));
       for (let i = 0; i < 3; i += 1) {
-        c.send({ jsonrpc: '2.0', id: 300 + i, method: 'tools/call', params: { name: 'fm_list_layouts' } });
+        c.send({
+          jsonrpc: '2.0',
+          id: 300 + i,
+          method: 'tools/call',
+          params: { name: 'fm_list_layouts' }
+        });
         expect((await c.json(5000)).result.isError).toBe(false);
       }
     });
@@ -198,11 +228,13 @@ describe('AiMcpServer hardening', () => {
       const c = await initialized();
       let release: () => void = () => undefined;
       let signal: AbortSignal | undefined;
-      core.invoke.mockImplementationOnce(async (_n: string, _i: unknown, ctx: { signal: AbortSignal }) => {
-        signal = ctx.signal;
-        await new Promise<void>((resolve) => (release = resolve));
-        return { late: true };
-      });
+      core.invoke.mockImplementationOnce(
+        async (_n: string, _i: unknown, ctx: { signal: AbortSignal }) => {
+          signal = ctx.signal;
+          await new Promise<void>((resolve) => (release = resolve));
+          return { late: true };
+        }
+      );
       c.send({ jsonrpc: '2.0', id: 20, method: 'tools/call', params: { name: 'fm_list_layouts' } });
       await vi.waitFor(() => expect(signal).toBeDefined());
       c.send({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 20 } });
@@ -213,11 +245,13 @@ describe('AiMcpServer hardening', () => {
       expect(c.lines).toEqual([]);
 
       signal = undefined;
-      core.invoke.mockImplementationOnce(async (_n: string, _i: unknown, ctx: { signal: AbortSignal }) => {
-        signal = ctx.signal;
-        await new Promise((resolve) => ctx.signal.addEventListener('abort', resolve));
-        throw new AiToolError('cancelled');
-      });
+      core.invoke.mockImplementationOnce(
+        async (_n: string, _i: unknown, ctx: { signal: AbortSignal }) => {
+          signal = ctx.signal;
+          await new Promise((resolve) => ctx.signal.addEventListener('abort', resolve));
+          throw new AiToolError('cancelled');
+        }
+      );
       c.send({ jsonrpc: '2.0', id: 22, method: 'tools/call', params: { name: 'fm_list_layouts' } });
       await vi.waitFor(() => expect(signal).toBeDefined());
       c.send({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 22 } });
@@ -229,22 +263,25 @@ describe('AiMcpServer hardening', () => {
   });
 
   describe('socket mode', () => {
-    it.skipIf(!posix)('does not serve a socket it could not make owner-only: it closes and rejects', async () => {
-      endpoint = (await createEndpoint({ baseDirectory: base })).path;
-      const failing = new AiMcpServer({
-        core,
-        token,
-        endpoint,
-        serverInfo: { name: 't', version: '1' },
-        chmodSocket: async () => {
-          throw new Error('EPERM');
-        }
-      });
-      await expect(failing.start()).rejects.toThrow(/Could not restrict the socket/);
-      expect(failing.isRunning()).toBe(false);
-      await expect(RawClient.connect(endpoint)).rejects.toThrow();
-      await expect(stat(endpoint)).rejects.toThrow();
-    });
+    it.skipIf(!posix)(
+      'does not serve a socket it could not make owner-only: it closes and rejects',
+      async () => {
+        endpoint = (await createEndpoint({ baseDirectory: base })).path;
+        const failing = new AiMcpServer({
+          core,
+          token,
+          endpoint,
+          serverInfo: { name: 't', version: '1' },
+          chmodSocket: async () => {
+            throw new Error('EPERM');
+          }
+        });
+        await expect(failing.start()).rejects.toThrow(/Could not restrict the socket/);
+        expect(failing.isRunning()).toBe(false);
+        await expect(RawClient.connect(endpoint)).rejects.toThrow();
+        await expect(stat(endpoint)).rejects.toThrow();
+      }
+    );
   });
 
   describe('connection events', () => {

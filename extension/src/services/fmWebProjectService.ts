@@ -129,7 +129,8 @@ export class FmWebProjectService {
           : FMWEB_PROJECT_SCHEMA_VERSION,
       name,
       activeProfileId: typeof raw.activeProfileId === 'string' ? raw.activeProfileId : undefined,
-      activeEnvironmentId: typeof raw.activeEnvironmentId === 'string' ? raw.activeEnvironmentId : undefined,
+      activeEnvironmentId:
+        typeof raw.activeEnvironmentId === 'string' ? raw.activeEnvironmentId : undefined,
       environments: parseEnvironmentProfiles(raw.environments),
       featureFlags: parseFeatureFlags(raw.featureFlags),
       license: parseLicense(raw.license),
@@ -262,7 +263,11 @@ export class FmWebProjectService {
       const layout = await readLayoutFile(fullPath);
       const canonicalPath = this.getLayoutFilePath(layout.id);
       if (canonicalPath !== fullPath && entries.includes(path.basename(canonicalPath))) {
-        return { layout: await readLayoutFile(canonicalPath), source: 'existing', filePath: canonicalPath };
+        return {
+          layout: await readLayoutFile(canonicalPath),
+          source: 'existing',
+          filePath: canonicalPath
+        };
       }
       return { layout, source: 'existing', filePath: fullPath };
     }
@@ -294,17 +299,34 @@ export class FmWebProjectService {
     const [metadata] = await this.getDesignerLayouts([layout.fmLayoutName]);
     // The generated page shows the fields in the order of the FileMaker layout.
     const fieldOrder = metadata?.fields.map((field) => field.name);
-    return { ...layout, fieldOrder: fieldOrder?.length ? fieldOrder : layout.fieldOrder, objects: layout.objects.map((object) => {
-      if (object.type !== 'field') return object;
-      const field = metadata?.fields.find((item) => item.name === object.fmFieldName);
-      if (!field) return object;
-      const control = standardControlFor(field);
-      return { ...object, kind: field.kind ?? object.kind, result: field.type ?? object.result,
-        displayType: object.displayType !== 'editBox' ? object.displayType : control.kind === 'select' ? 'dropdown'
-          : control.kind === 'checkbox' ? 'checkbox' : control.kind === 'radio' ? 'radio' : 'editBox',
-        multiline: control.kind === 'textarea' || object.multiline,
-        options: field.options ?? object.options, required: field.required ?? object.required };
-    }) };
+    return {
+      ...layout,
+      fieldOrder: fieldOrder?.length ? fieldOrder : layout.fieldOrder,
+      objects: layout.objects.map((object) => {
+        if (object.type !== 'field') return object;
+        const field = metadata?.fields.find((item) => item.name === object.fmFieldName);
+        if (!field) return object;
+        const control = standardControlFor(field);
+        return {
+          ...object,
+          kind: field.kind ?? object.kind,
+          result: field.type ?? object.result,
+          displayType:
+            object.displayType !== 'editBox'
+              ? object.displayType
+              : control.kind === 'select'
+                ? 'dropdown'
+                : control.kind === 'checkbox'
+                  ? 'checkbox'
+                  : control.kind === 'radio'
+                    ? 'radio'
+                    : 'editBox',
+          multiline: control.kind === 'textarea' || object.multiline,
+          options: field.options ?? object.options,
+          required: field.required ?? object.required
+        };
+      })
+    };
   }
 
   public async getAvailableFields(layoutName?: string): Promise<string[]> {
@@ -330,23 +352,32 @@ export class FmWebProjectService {
 
   public async getDesignerLayouts(layoutNames?: string[]): Promise<DesignerLayoutMetadata[]> {
     const cache = await this.loadMetadataCache();
-    return Promise.all((cache?.layoutMetadata ?? []).filter((entry) => !layoutNames || layoutNames.includes(entry.layoutName)).map(async (entry) => {
-      // The index is a workspace file. A metadata filename must stay inside its directory.
-      const fileName = path.basename(entry.metadataFile);
-      let stored: { metadata?: Record<string, unknown> } | undefined;
-      if (fileName === entry.metadataFile) {
-        try {
-          const confined = await resolveConfinedFile(
-            path.join(this.getMetadataLayoutsDirPath(), fileName), this.getProjectRoot(), [this.getProjectRoot()]
-          );
-          stored = await this.readJsonSafe(confined.path);
-        } catch {
-          // Old/missing metadata or an unsafe path falls back to the cached names.
-        }
-      }
-      const parsed = designerLayoutMetadata(entry.layoutName, stored?.metadata ?? {});
-      return { ...parsed, fields: parsed.fields.length ? parsed.fields : entry.fields.map((name) => ({ name })) };
-    }));
+    return Promise.all(
+      (cache?.layoutMetadata ?? [])
+        .filter((entry) => !layoutNames || layoutNames.includes(entry.layoutName))
+        .map(async (entry) => {
+          // The index is a workspace file. A metadata filename must stay inside its directory.
+          const fileName = path.basename(entry.metadataFile);
+          let stored: { metadata?: Record<string, unknown> } | undefined;
+          if (fileName === entry.metadataFile) {
+            try {
+              const confined = await resolveConfinedFile(
+                path.join(this.getMetadataLayoutsDirPath(), fileName),
+                this.getProjectRoot(),
+                [this.getProjectRoot()]
+              );
+              stored = await this.readJsonSafe(confined.path);
+            } catch {
+              // Old/missing metadata or an unsafe path falls back to the cached names.
+            }
+          }
+          const parsed = designerLayoutMetadata(entry.layoutName, stored?.metadata ?? {});
+          return {
+            ...parsed,
+            fields: parsed.fields.length ? parsed.fields : entry.fields.map((name) => ({ name }))
+          };
+        })
+    );
   }
 
   public getProjectConfigPath(): string {
@@ -371,9 +402,15 @@ export class FmWebProjectService {
 
   private async ensureProjectDirectories(): Promise<void> {
     const projectRoot = this.getProjectRoot();
-    const directories = [projectRoot, path.join(projectRoot, 'metadata'), path.join(projectRoot, 'metadata', 'layouts'),
-      path.join(projectRoot, 'layouts'), path.join(projectRoot, 'generated')];
-    for (const directory of directories) await assertSafeOutputFolder(directory, this.requireWorkspaceRoot());
+    const directories = [
+      projectRoot,
+      path.join(projectRoot, 'metadata'),
+      path.join(projectRoot, 'metadata', 'layouts'),
+      path.join(projectRoot, 'layouts'),
+      path.join(projectRoot, 'generated')
+    ];
+    for (const directory of directories)
+      await assertSafeOutputFolder(directory, this.requireWorkspaceRoot());
     for (const directory of directories) await mkdir(directory, { recursive: true });
   }
 
@@ -477,7 +514,12 @@ function parseEnvironmentProfiles(value: unknown): FmWebEnvironmentProfile[] {
       id,
       name,
       profileId,
-      database: typeof record.database === 'string' ? record.database.trim() ? record.database : undefined : undefined
+      database:
+        typeof record.database === 'string'
+          ? record.database.trim()
+            ? record.database
+            : undefined
+          : undefined
     });
   }
 

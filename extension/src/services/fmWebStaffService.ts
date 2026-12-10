@@ -1,4 +1,11 @@
-import { intakeRelatedRecords, intakeLayout, staffEditDefinition, validateIntakeSubmission, type IntakeDefinition, type LayoutDefinition } from '@fmweb/shared';
+import {
+  intakeRelatedRecords,
+  intakeLayout,
+  staffEditDefinition,
+  validateIntakeSubmission,
+  type IntakeDefinition,
+  type LayoutDefinition
+} from '@fmweb/shared';
 import type { ConnectionProfile } from '../types/fm';
 import type { FMClient } from './fmClient';
 
@@ -15,7 +22,8 @@ interface StaffTarget {
   editRecord: Pick<FMClient, 'editRecord'>['editRecord'];
 }
 
-export type StaffRequest = { route: 'staffList'; payload: unknown }
+export type StaffRequest =
+  | { route: 'staffList'; payload: unknown }
   | { route: 'staffGetRecord'; payload: unknown }
   | { route: 'staffEditRecord'; payload: unknown };
 
@@ -24,7 +32,10 @@ const MAX_LIST = 200;
 const EXPORT_CEILING = 10000;
 
 function foundCountOf(result: { dataInfo?: unknown }): number | undefined {
-  const info = result.dataInfo && typeof result.dataInfo === 'object' ? result.dataInfo as Record<string, unknown> : undefined;
+  const info =
+    result.dataInfo && typeof result.dataInfo === 'object'
+      ? (result.dataInfo as Record<string, unknown>)
+      : undefined;
   return typeof info?.foundCount === 'number' ? info.foundCount : undefined;
 }
 
@@ -44,7 +55,8 @@ export class FmWebStaffService {
       layout: structuredClone(target.layout),
       profile: structuredClone(target.profile)
     };
-    if (!this.target.layout.fmLayoutName) throw new Error('A FileMaker layout is required for staff review.');
+    if (!this.target.layout.fmLayoutName)
+      throw new Error('A FileMaker layout is required for staff review.');
     intakeLayout(this.target.definition, this.target.layout);
   }
 
@@ -58,10 +70,20 @@ export class FmWebStaffService {
     if (!this.boundForm(payload)) return { status: 'invalid', errors: [] };
     // The screen is a summary; the export carries the whole value. A truncated file would be a
     // silent loss of what someone wrote.
-    const full = Boolean(payload && typeof payload === 'object' && (payload as Record<string, unknown>).full === true);
-    try { await this.target.assertAllowed(); } catch { return { status: 'rejected' }; }
+    const full = Boolean(
+      payload && typeof payload === 'object' && (payload as Record<string, unknown>).full === true
+    );
     try {
-      const first = await this.target.listRecords(this.target.profile, this.target.layout.fmLayoutName!, { limit: MAX_LIST, dateFormats: 0 });
+      await this.target.assertAllowed();
+    } catch {
+      return { status: 'rejected' };
+    }
+    try {
+      const first = await this.target.listRecords(
+        this.target.profile,
+        this.target.layout.fmLayoutName!,
+        { limit: MAX_LIST, dateFormats: 0 }
+      );
       const found = foundCountOf(first);
       let rows = first.data ?? [];
       if (full) {
@@ -70,8 +92,11 @@ export class FmWebStaffService {
         // that silently stops early is the one thing an export must never be.
         // The ceiling alone bounds the walk: a count that understates must not end it early.
         for (let gathered = rows.length; gathered < EXPORT_CEILING;) {
-          const page = await this.target.listRecords(this.target.profile, this.target.layout.fmLayoutName!,
-            { limit: MAX_LIST, offset: gathered + 1, dateFormats: 0 });
+          const page = await this.target.listRecords(
+            this.target.profile,
+            this.target.layout.fmLayoutName!,
+            { limit: MAX_LIST, offset: gathered + 1, dateFormats: 0 }
+          );
           const more = page.data ?? [];
           rows = rows.concat(more);
           gathered += more.length;
@@ -87,8 +112,11 @@ export class FmWebStaffService {
         // requirement: a blip on the second request keeps the page that already arrived rather
         // than losing the list to it.
         try {
-          const tail = await this.target.listRecords(this.target.profile, this.target.layout.fmLayoutName!,
-            { limit: MAX_LIST, offset: Math.max(1, found - MAX_LIST + 1), dateFormats: 0 });
+          const tail = await this.target.listRecords(
+            this.target.profile,
+            this.target.layout.fmLayoutName!,
+            { limit: MAX_LIST, offset: Math.max(1, found - MAX_LIST + 1), dateFormats: 0 }
+          );
           if (tail.data?.length) rows = tail.data;
         } catch {
           /* keep the head page */
@@ -96,12 +124,15 @@ export class FmWebStaffService {
       }
       // The list is a summary: values stay short enough that 200 of them fit the reply bound,
       // and the record view fetches the full values for one record at a time.
-      const records = rows.map((record) => this.shape(record, full ? 10000 : 1024)).filter((record) => record !== undefined);
+      const records = rows
+        .map((record) => this.shape(record, full ? 10000 : 1024))
+        .filter((record) => record !== undefined);
       // A capped list says it is capped: an export must not silently drop rows, and the count
       // the server reports is what says how much lies beyond the cap.
       // A ceiling cut is a cut whatever the count says: an understated count must not hide it.
-      const truncated = (full && records.length >= EXPORT_CEILING)
-        || (typeof found === 'number' ? found > records.length : (!full && rows.length > MAX_LIST));
+      const truncated =
+        (full && records.length >= EXPORT_CEILING) ||
+        (typeof found === 'number' ? found > records.length : !full && rows.length > MAX_LIST);
       return {
         status: 'ok',
         records,
@@ -115,46 +146,82 @@ export class FmWebStaffService {
 
   private async get(payload: unknown): Promise<Record<string, unknown>> {
     const recordId = readRecordId(payload);
-    if (!recordId || !this.boundForm(payload)) return { status: 'invalid', errors: [{ message: 'A record id is required.' }] };
-    try { await this.target.assertAllowed(); } catch { return { status: 'rejected' }; }
+    if (!recordId || !this.boundForm(payload))
+      return { status: 'invalid', errors: [{ message: 'A record id is required.' }] };
     try {
-      const record = await this.target.getRecord(this.target.profile, this.target.layout.fmLayoutName!, recordId, undefined, { dateFormats: 0 });
+      await this.target.assertAllowed();
+    } catch {
+      return { status: 'rejected' };
+    }
+    try {
+      const record = await this.target.getRecord(
+        this.target.profile,
+        this.target.layout.fmLayoutName!,
+        recordId,
+        undefined,
+        { dateFormats: 0 }
+      );
       const shaped = this.shape(record);
       const related = intakeRelatedRecords(this.target.definition, record.portalData);
       for (const group of this.target.definition.related ?? []) {
         for (const row of related[group.id] ?? []) {
           for (const field of group.fields) {
-            if (field.kind === 'date' && typeof row.values[field.id] === 'string') row.values[field.id] = isoDate(row.values[field.id]!);
+            if (field.kind === 'date' && typeof row.values[field.id] === 'string')
+              row.values[field.id] = isoDate(row.values[field.id]!);
           }
         }
       }
-      return shaped ? { status: 'ok', record: { ...shaped, ...(this.target.definition.related?.length ? { related } : {}) } } : { status: 'invalid', errors: [{ message: 'The record has no readable fields.' }] };
+      return shaped
+        ? {
+            status: 'ok',
+            record: { ...shaped, ...(this.target.definition.related?.length ? { related } : {}) }
+          }
+        : { status: 'invalid', errors: [{ message: 'The record has no readable fields.' }] };
     } catch {
       return { status: 'uncertain' };
     }
   }
 
   private async edit(payload: unknown): Promise<Record<string, unknown>> {
-    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return { status: 'invalid', errors: [] };
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload))
+      return { status: 'invalid', errors: [] };
     const value = payload as Record<string, unknown>;
     const recordId = readRecordId(value);
-    const modId = typeof value.modId === 'string' && /^\d{1,80}$/.test(value.modId) ? value.modId : undefined;
-    if (!recordId || !modId) return { status: 'invalid', errors: [{ message: 'A record id and its version are required.' }] };
-    if (Object.keys(value).some((key) => !['intakeId', 'recordId', 'modId', 'values'].includes(key))) {
+    const modId =
+      typeof value.modId === 'string' && /^\d{1,80}$/.test(value.modId) ? value.modId : undefined;
+    if (!recordId || !modId)
+      return {
+        status: 'invalid',
+        errors: [{ message: 'A record id and its version are required.' }]
+      };
+    if (
+      Object.keys(value).some((key) => !['intakeId', 'recordId', 'modId', 'values'].includes(key))
+    ) {
       return { status: 'invalid', errors: [] };
     }
     if (!this.boundForm(value)) return { status: 'invalid', errors: [] };
     // The same validation the public form runs: only the form's own inputs, its own rules. Staff
     // never re-upload a file, so a required file field is not required again here.
-    const checked = validateIntakeSubmission(staffEditDefinition(this.target.definition), value.values);
+    const checked = validateIntakeSubmission(
+      staffEditDefinition(this.target.definition),
+      value.values
+    );
     if (!checked.valid) return { status: 'invalid', errors: checked.errors };
     // Match registration: the form uses ISO dates, while direct and proxy writes use US order.
     for (const field of this.target.definition.fields) {
       const date = checked.fieldData[field.fmFieldName];
-      const iso = field.kind === 'date' && typeof date === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(date) : null;
+      const iso =
+        field.kind === 'date' && typeof date === 'string'
+          ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
+          : null;
       if (iso) checked.fieldData[field.fmFieldName] = `${iso[2]}/${iso[3]}/${iso[1]}`;
     }
-    try { await this.target.assertAllowed(); await this.target.assertEditAllowed(); } catch { return { status: 'rejected' }; }
+    try {
+      await this.target.assertAllowed();
+      await this.target.assertEditAllowed();
+    } catch {
+      return { status: 'rejected' };
+    }
     try {
       const result = await this.target.editRecord(
         this.target.profile,
@@ -164,7 +231,10 @@ export class FmWebStaffService {
         undefined,
         { modId, dateFormats: 0 }
       );
-      return { status: 'ok', ...(typeof result?.modId === 'string' ? { modId: result.modId } : {}) };
+      return {
+        status: 'ok',
+        ...(typeof result?.modId === 'string' ? { modId: result.modId } : {})
+      };
     } catch (error) {
       const code = (error as { code?: unknown }).code;
       // 306 is FileMaker's refusal to overwrite a record that changed since the version read;
@@ -172,7 +242,10 @@ export class FmWebStaffService {
       if (String(code) === '306') return { status: 'conflict' };
       // Validation refusals leave the record unchanged; anything else cannot be undone here.
       if (['201', '500', '502', '504', '506', '509'].includes(String(code))) {
-        return { status: 'invalid', errors: [{ message: 'FileMaker refused the value; check the field rules.' }] };
+        return {
+          status: 'invalid',
+          errors: [{ message: 'FileMaker refused the value; check the field rules.' }]
+        };
       }
       return { status: 'uncertain' };
     }
@@ -185,20 +258,27 @@ export class FmWebStaffService {
   }
 
   /** One record as the staff screens render it: the form's mapped fields only, as text. */
-  private shape(record: { recordId?: string; modId?: string; fieldData?: Record<string, unknown> }, maxChars = 10000): { recordId: string; modId?: string; values: Record<string, string> } | undefined {
-    if (!record || typeof record.recordId !== 'string' || !/^\d{1,80}$/.test(record.recordId)) return undefined;
+  private shape(
+    record: { recordId?: string; modId?: string; fieldData?: Record<string, unknown> },
+    maxChars = 10000
+  ): { recordId: string; modId?: string; values: Record<string, string> } | undefined {
+    if (!record || typeof record.recordId !== 'string' || !/^\d{1,80}$/.test(record.recordId))
+      return undefined;
     const values: Record<string, string> = Object.create(null) as Record<string, string>;
     for (const field of this.target.definition.fields) {
       const name = field.fmFieldName;
       const item = record.fieldData?.[name];
       // The full read's cap is the form contract's own maximum, so a value the form accepted is
       // never cut; the summary is a screen-sized view of the same value.
-      if (typeof item === 'string') values[name] = (field.kind === 'date' ? isoDate(item) : item).slice(0, maxChars);
+      if (typeof item === 'string')
+        values[name] = (field.kind === 'date' ? isoDate(item) : item).slice(0, maxChars);
       else if (typeof item === 'number' && Number.isFinite(item)) values[name] = String(item);
     }
     return {
       recordId: record.recordId,
-      ...(typeof record.modId === 'string' && /^\d{1,80}$/.test(record.modId) ? { modId: record.modId } : {}),
+      ...(typeof record.modId === 'string' && /^\d{1,80}$/.test(record.modId)
+        ? { modId: record.modId }
+        : {}),
       values
     };
   }

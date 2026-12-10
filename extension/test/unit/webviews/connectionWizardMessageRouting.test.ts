@@ -95,8 +95,12 @@ function open(overrides: Overrides = {}) {
   const secretStore = {
     getPassword: vi.fn(overrides.getPassword ?? (async () => 'stored password')),
     getProxyApiKey: vi.fn(async () => undefined),
-    setPassword: vi.fn<(id: string, password: string, binding: string) => Promise<void>>(async () => undefined),
-    setProxyApiKey: vi.fn<(id: string, apiKey: string, binding: string) => Promise<void>>(async () => undefined),
+    setPassword: vi.fn<(id: string, password: string, binding: string) => Promise<void>>(
+      async () => undefined
+    ),
+    setProxyApiKey: vi.fn<(id: string, apiKey: string, binding: string) => Promise<void>>(
+      async () => undefined
+    ),
     deletePassword: vi.fn(async () => undefined),
     deleteProxyApiKey: vi.fn(async () => undefined),
     deleteSessionToken: vi.fn(async () => undefined)
@@ -158,7 +162,13 @@ describe('Connection Wizard: message routing', () => {
       await panel.send({ type: 'ready' });
 
       expect(panel.posted).toContainEqual({ type: 'init', testPolicy: 'warn', restricted: false });
-      expect(panel.posted).toContainEqual({ type: 'loadProfile', targetVersion: 0, payload: profile, hasPassword: true, saving: false });
+      expect(panel.posted).toContainEqual({
+        type: 'loadProfile',
+        targetVersion: 0,
+        payload: profile,
+        hasPassword: true,
+        saving: false
+      });
       expect(panel.secretStore.getPassword).toHaveBeenCalledWith('p1');
     });
 
@@ -182,9 +192,16 @@ describe('Connection Wizard: message routing', () => {
           username: 'alice'
         })
       );
-      expect(panel.secretStore.setPassword).toHaveBeenCalledWith('p1', 'secret', credentialBinding(profile));
+      expect(panel.secretStore.setPassword).toHaveBeenCalledWith(
+        'p1',
+        'secret',
+        credentialBinding(profile)
+      );
       expect(panel.secretStore.deleteProxyApiKey).toHaveBeenCalledWith('p1');
-      expect(panel.posted).toContainEqual({ type: 'saveSuccess', message: 'Profile "Production" saved.' });
+      expect(panel.posted).toContainEqual({
+        type: 'saveSuccess',
+        message: 'Profile "Production" saved.'
+      });
     });
 
     it('refuses a "save" whose account name carries a colon', async () => {
@@ -192,7 +209,8 @@ describe('Connection Wizard: message routing', () => {
 
       expect(panel.posted).toContainEqual({
         type: 'saveError',
-        message: 'Username must not contain a colon. A colon separates the username from the password when the extension signs in.'
+        message:
+          'Username must not contain a colon. A colon separates the username from the password when the extension signs in.'
       });
       expect(panel.profileStore.upsertProfile).not.toHaveBeenCalled();
       expect(panel.secretStore.setPassword).not.toHaveBeenCalled();
@@ -201,14 +219,24 @@ describe('Connection Wizard: message routing', () => {
     it('saves a profile whose password carries a colon', async () => {
       await panel.send({ type: 'save', payload: { ...form, password: 'se:cret' } });
 
-      expect(panel.secretStore.setPassword).toHaveBeenCalledWith('p1', 'se:cret', credentialBinding(profile));
-      expect(panel.posted).toContainEqual({ type: 'saveSuccess', message: 'Profile "Production" saved.' });
+      expect(panel.secretStore.setPassword).toHaveBeenCalledWith(
+        'p1',
+        'se:cret',
+        credentialBinding(profile)
+      );
+      expect(panel.posted).toContainEqual({
+        type: 'saveSuccess',
+        message: 'Profile "Production" saved.'
+      });
     });
 
     it('refuses a "save" whose form the host cannot use', async () => {
       await panel.send({ type: 'save', payload: { name: 'Production' } });
 
-      expect(panel.posted).toContainEqual({ type: 'saveError', message: 'The form data was not valid.' });
+      expect(panel.posted).toContainEqual({
+        type: 'saveError',
+        message: 'The form data was not valid.'
+      });
       expect(panel.profileStore.upsertProfile).not.toHaveBeenCalled();
       expect(panel.secretStore.setPassword).not.toHaveBeenCalled();
     });
@@ -218,7 +246,10 @@ describe('Connection Wizard: message routing', () => {
       async (type) => {
         await panel.send({ type, payload: { ...form, serverUrl: 'not a url' } });
 
-        expect(panel.posted).toContainEqual({ type: 'error', message: 'Server URL must be a full address such as https://fm.example.com.' });
+        expect(panel.posted).toContainEqual({
+          type: 'error',
+          message: 'Server URL must be a full address such as https://fm.example.com.'
+        });
       }
     );
 
@@ -227,9 +258,15 @@ describe('Connection Wizard: message routing', () => {
       panel = open({ editingProfile: { ...profile, pinnedCertSha256: pinnedSha256 } });
       await panel.send({ type: 'ready' });
 
-      await panel.send({ type: 'addressChanged', payload: { serverUrl: 'https://other.example.com' } });
+      await panel.send({
+        type: 'addressChanged',
+        payload: { serverUrl: 'https://other.example.com' }
+      });
 
-      expect(panel.posted).toContainEqual({ type: 'certificateState', payload: { pin: undefined, legacy: false } });
+      expect(panel.posted).toContainEqual({
+        type: 'certificateState',
+        payload: { pin: undefined, legacy: false }
+      });
       expect(panel.posted).toContainEqual({
         type: 'certificateNotice',
         message:
@@ -243,7 +280,10 @@ describe('Connection Wizard: message routing', () => {
       await panel.send({ type: 'ready' });
       const before = panel.posted.length;
 
-      await panel.send({ type: 'addressChanged', payload: { serverUrl: 'https://fm.example.com' } });
+      await panel.send({
+        type: 'addressChanged',
+        payload: { serverUrl: 'https://fm.example.com' }
+      });
 
       expect(panel.posted.slice(before)).toEqual([]);
     });
@@ -259,68 +299,103 @@ describe('Connection Wizard: message routing', () => {
 
       await panel.send({ type: 'forgetCertificate' });
 
-      expect(panel.posted).toContainEqual({ type: 'certificateState', payload: { pin: undefined, legacy: false } });
+      expect(panel.posted).toContainEqual({
+        type: 'certificateState',
+        payload: { pin: undefined, legacy: false }
+      });
     });
 
     it('stops skipping certificate checks for "stopSkippingCertificateChecks"', async () => {
       panel.close();
       panel = open({ editingProfile: { ...profile, allowSelfSigned: true } });
       await panel.send({ type: 'ready' });
-      expect(panel.posted).toContainEqual({ type: 'certificateState', payload: { pin: undefined, legacy: true } });
+      expect(panel.posted).toContainEqual({
+        type: 'certificateState',
+        payload: { pin: undefined, legacy: true }
+      });
 
       await panel.send({ type: 'stopSkippingCertificateChecks' });
 
-      expect(panel.posted).toContainEqual({ type: 'certificateState', payload: { pin: undefined, legacy: false } });
-    });
-
-    it.each([7, 'cb209ee1-9fee-4c63-9c2d-7db062a82bb7'])('runs the connection test and echoes request ID %s', async (requestId) => {
-      await panel.send({ type: 'testConnection', payload: form, requestId });
-
-      expect(panel.posted).toContainEqual({ type: 'testStarted', timeoutMs: 15_000, requestId });
-      expect(panel.posted).toContainEqual(expect.objectContaining({ type: 'testProgress', requestId }));
-      expect(panel.fmClient.getProductInfo).toHaveBeenCalledWith(
-        expect.objectContaining({
-          name: 'Production',
-          serverUrl: 'https://fm.example.com',
-          database: 'Sales'
-        })
-      );
-      expect(panel.fmClient.createSession).toHaveBeenCalledWith(expect.anything(), { userInitiated: true });
       expect(panel.posted).toContainEqual({
-        type: 'testSuccess',
-        requestId,
-        message: 'Connection successful. Session opened and closed cleanly. Server: FileMaker Server 21.'
+        type: 'certificateState',
+        payload: { pin: undefined, legacy: false }
       });
     });
+
+    it.each([7, 'cb209ee1-9fee-4c63-9c2d-7db062a82bb7'])(
+      'runs the connection test and echoes request ID %s',
+      async (requestId) => {
+        await panel.send({ type: 'testConnection', payload: form, requestId });
+
+        expect(panel.posted).toContainEqual({ type: 'testStarted', timeoutMs: 15_000, requestId });
+        expect(panel.posted).toContainEqual(
+          expect.objectContaining({ type: 'testProgress', requestId })
+        );
+        expect(panel.fmClient.getProductInfo).toHaveBeenCalledWith(
+          expect.objectContaining({
+            name: 'Production',
+            serverUrl: 'https://fm.example.com',
+            database: 'Sales'
+          })
+        );
+        expect(panel.fmClient.createSession).toHaveBeenCalledWith(expect.anything(), {
+          userInitiated: true
+        });
+        expect(panel.posted).toContainEqual({
+          type: 'testSuccess',
+          requestId,
+          message:
+            'Connection successful. Session opened and closed cleanly. Server: FileMaker Server 21.'
+        });
+      }
+    );
 
     it('refuses a "testConnection" whose form the host cannot use', async () => {
       await panel.send({ type: 'testConnection', payload: { name: 'Production' } });
 
-      expect(panel.posted).toContainEqual({ type: 'testError', message: 'The form data was not valid.' });
+      expect(panel.posted).toContainEqual({
+        type: 'testError',
+        message: 'The form data was not valid.'
+      });
       expect(panel.fmClient.getProductInfo).not.toHaveBeenCalled();
     });
 
     it.each([
       ['password', 'setPassword', form],
-      ['proxy API key', 'setProxyApiKey', { ...form, authMode: 'proxy', proxyEndpoint: 'https://proxy.example.com', proxyApiKey: 'test-key' }]
-    ] as const)('retries storing a %s against the already saved profile after a storage failure', async (credential, method, payload) => {
-      panel.close();
-      panel = open({ editingProfile: undefined });
-      const storeCredential = panel.secretStore[method];
-      storeCredential.mockRejectedValueOnce(new Error('Credential store unavailable.'));
-      await panel.send({ type: 'save', payload });
-      expect(panel.posted).toContainEqual({
-        type: 'saveError',
-        message: `The connection was saved, but its ${credential} could not be stored: Credential store unavailable.`
-      });
-      const saved = panel.profileStore.upsertProfile.mock.calls[0]?.[0];
-      expect(saved?.id).toEqual(expect.any(String));
+      [
+        'proxy API key',
+        'setProxyApiKey',
+        {
+          ...form,
+          authMode: 'proxy',
+          proxyEndpoint: 'https://proxy.example.com',
+          proxyApiKey: 'test-key'
+        }
+      ]
+    ] as const)(
+      'retries storing a %s against the already saved profile after a storage failure',
+      async (credential, method, payload) => {
+        panel.close();
+        panel = open({ editingProfile: undefined });
+        const storeCredential = panel.secretStore[method];
+        storeCredential.mockRejectedValueOnce(new Error('Credential store unavailable.'));
+        await panel.send({ type: 'save', payload });
+        expect(panel.posted).toContainEqual({
+          type: 'saveError',
+          message: `The connection was saved, but its ${credential} could not be stored: Credential store unavailable.`
+        });
+        const saved = panel.profileStore.upsertProfile.mock.calls[0]?.[0];
+        expect(saved?.id).toEqual(expect.any(String));
 
-      await panel.send({ type: 'save', payload });
-      expect(panel.profileStore.upsertProfile).toHaveBeenNthCalledWith(2, expect.objectContaining({ id: saved?.id }));
-      expect(storeCredential.mock.calls[1]?.[0]).toBe(storeCredential.mock.calls[0]?.[0]);
-      expect(panel.posted).toContainEqual(expect.objectContaining({ type: 'saveSuccess' }));
-    });
+        await panel.send({ type: 'save', payload });
+        expect(panel.profileStore.upsertProfile).toHaveBeenNthCalledWith(
+          2,
+          expect.objectContaining({ id: saved?.id })
+        );
+        expect(storeCredential.mock.calls[1]?.[0]).toBe(storeCredential.mock.calls[0]?.[0]);
+        expect(panel.posted).toContainEqual(expect.objectContaining({ type: 'saveSuccess' }));
+      }
+    );
   });
 
   describe('a message the panel cannot use is ignored', () => {
@@ -356,7 +431,10 @@ describe('Connection Wizard: message routing', () => {
 
       await panel.send({ type: 'ready' });
 
-      expect(panel.posted).toContainEqual({ type: 'error', message: 'The stored password could not be read.' });
+      expect(panel.posted).toContainEqual({
+        type: 'error',
+        message: 'The stored password could not be read.'
+      });
       expect(panel.logger.error).toHaveBeenCalledWith('Connection wizard request failed.', {
         type: 'ready',
         error: expect.any(Error)
@@ -380,13 +458,16 @@ describe('Connection Wizard: message routing', () => {
     });
 
     it('writes the failure to the log when the page cannot be told about it', async () => {
-      const postMessage = vi.mocked(vscode.window.createWebviewPanel).mock.results.at(-1)?.value.webview
-        .postMessage as ReturnType<typeof vi.fn>;
+      const postMessage = vi.mocked(vscode.window.createWebviewPanel).mock.results.at(-1)?.value
+        .webview.postMessage as ReturnType<typeof vi.fn>;
       postMessage.mockRejectedValue(new Error('The webview is gone.'));
 
       await panel.send({ type: 'ready' });
 
-      expect(panel.logger.error).toHaveBeenCalledWith('Connection wizard request failed.', expect.anything());
+      expect(panel.logger.error).toHaveBeenCalledWith(
+        'Connection wizard request failed.',
+        expect.anything()
+      );
       expect(panel.logger.error).toHaveBeenCalledWith(
         'Could not post the Connection wizard request failure to the page.',
         expect.anything()
@@ -395,91 +476,128 @@ describe('Connection Wizard: message routing', () => {
   });
 
   describe('the panel is opened once and reused', () => {
-    it.skipIf(!JSDOM).each(['matching target', 'different target'])('handles edits after a failed save on reopening (%s)', (target) => {
-      const html = vi.mocked(vscode.window.createWebviewPanel).mock.results.at(-1)?.value.webview.html;
-      const ui = readFileSync(path.resolve(__dirname, '../../../src/webviews/connectionWizard/ui/index.js'), 'utf8');
-      const page = loadPage(html, ui);
-      page.send({ type: 'init', testPolicy: 'off' });
-      page.send({ type: 'loadProfile', targetVersion: 1, payload: profile, saving: true });
-      const save = page.document.getElementById('saveBtn')!;
-      const name = page.document.getElementById('profileName')!;
-      expect(save.disabled).toBe(true);
-      name.value = 'Draft connection';
-      name.dispatchEvent(new page.window.Event('input', { bubbles: true }));
-
-      const matches = target === 'matching target';
-      const saveError = 'The profile store is unavailable. Try saving again.';
-      page.send({ type: 'loadProfile', targetVersion: matches ? 1 : 2, payload: profile, saving: false, preserveDraft: true, saveError });
-
-      expect(save.disabled).toBe(false);
-      expect(save.textContent).toBe('Save Profile');
-      expect(name.value).toBe(matches ? 'Draft connection' : profile.name);
-      expect(page.document.getElementById('status')?.textContent).toBe(saveError);
-      save.click();
-      expect(page.posted.at(-1)).toMatchObject({ type: 'save', payload: { name: name.value } });
-    });
-
-    it.skipIf(!JSDOM)('shows the save error and reopen message while keeping edits made after reopening', () => {
-      const html = vi.mocked(vscode.window.createWebviewPanel).mock.results.at(-1)?.value.webview.html;
-      const ui = readFileSync(path.resolve(__dirname, '../../../src/webviews/connectionWizard/ui/index.js'), 'utf8');
-      const page = loadPage(html, ui);
-      page.send({ type: 'loadProfile', targetVersion: 1, payload: profile, saving: true });
-      const save = page.document.getElementById('saveBtn')!;
-      expect(save.disabled).toBe(true);
-      const name = page.document.getElementById('profileName')!;
-      name.value = 'Draft connection';
-      name.dispatchEvent(new page.window.Event('input', { bubbles: true }));
-
-      const saveError = 'The connection was saved, but its password could not be stored.';
-      page.send({ type: 'loadProfile', targetVersion: 1, payload: profile, saving: false, refreshAfterSave: true, saveError });
-
-      expect(save.disabled).toBe(false);
-      expect(save.textContent).toBe('Save Profile');
-      expect(name.value).toBe('Draft connection');
-      const status = page.document.getElementById('status')?.textContent;
-      expect(status).toContain('Reopen the connection');
-      expect(status).toContain(saveError);
-    });
-
-    it.skipIf(!JSDOM).each([false, true])('reopens Add Connection with an edited form: %s', async (edited) => {
-      vi.mocked(vscode.workspace.fs.readFile).mockRejectedValue({ code: 'FileNotFound' });
-      panel.close();
-      panel = open({ editingProfile: undefined });
-      const html = vi.mocked(vscode.window.createWebviewPanel).mock.results.at(-1)?.value.webview.html;
-      const ui = readFileSync(path.resolve(__dirname, '../../../src/webviews/connectionWizard/ui/index.js'), 'utf8');
-      const page = loadPage(html, ui);
-      await panel.send(page.posted[0]);
-      panel.posted.splice(0).forEach(page.send);
-      const name = page.document.getElementById('profileName')!;
-      if (edited) {
+    it.skipIf(!JSDOM).each(['matching target', 'different target'])(
+      'handles edits after a failed save on reopening (%s)',
+      (target) => {
+        const html = vi.mocked(vscode.window.createWebviewPanel).mock.results.at(-1)?.value
+          .webview.html;
+        const ui = readFileSync(
+          path.resolve(__dirname, '../../../src/webviews/connectionWizard/ui/index.js'),
+          'utf8'
+        );
+        const page = loadPage(html, ui);
+        page.send({ type: 'init', testPolicy: 'off' });
+        page.send({ type: 'loadProfile', targetVersion: 1, payload: profile, saving: true });
+        const save = page.document.getElementById('saveBtn')!;
+        const name = page.document.getElementById('profileName')!;
+        expect(save.disabled).toBe(true);
         name.value = 'Draft connection';
         name.dispatchEvent(new page.window.Event('input', { bubbles: true }));
-      }
-      page.document.getElementById('testBtn')!.click();
-      expect(page.document.getElementById('status')?.textContent).toContain('is required.');
-      page.posted.length = 0;
 
-      ConnectionWizardPanel.createOrShow(
-        { extensionUri: { fsPath: '/ext' } } as never,
-        panel.profileStore as never,
-        panel.secretStore as never,
-        panel.fmClient as never,
-        panel.logger as never
-      );
-      await flush();
-      panel.posted.splice(0).forEach(page.send);
-      for (const message of page.posted.splice(0)) await panel.send(message);
-      panel.posted.splice(0).forEach(page.send);
+        const matches = target === 'matching target';
+        const saveError = 'The profile store is unavailable. Try saving again.';
+        page.send({
+          type: 'loadProfile',
+          targetVersion: matches ? 1 : 2,
+          payload: profile,
+          saving: false,
+          preserveDraft: true,
+          saveError
+        });
 
-      expect(panel.reveal).toHaveBeenCalledOnce();
-      expect(name.value).toBe(edited ? 'Draft connection' : '');
-      if (edited) {
-        expect(page.document.getElementById('status')?.textContent).toContain('Server URL is required.');
-      } else {
-        expect(name.getAttribute('aria-invalid')).toBeNull();
-        expect(page.document.getElementById('status')?.textContent).toBe('');
+        expect(save.disabled).toBe(false);
+        expect(save.textContent).toBe('Save Profile');
+        expect(name.value).toBe(matches ? 'Draft connection' : profile.name);
+        expect(page.document.getElementById('status')?.textContent).toBe(saveError);
+        save.click();
+        expect(page.posted.at(-1)).toMatchObject({ type: 'save', payload: { name: name.value } });
       }
-    });
+    );
+
+    it.skipIf(!JSDOM)(
+      'shows the save error and reopen message while keeping edits made after reopening',
+      () => {
+        const html = vi.mocked(vscode.window.createWebviewPanel).mock.results.at(-1)?.value
+          .webview.html;
+        const ui = readFileSync(
+          path.resolve(__dirname, '../../../src/webviews/connectionWizard/ui/index.js'),
+          'utf8'
+        );
+        const page = loadPage(html, ui);
+        page.send({ type: 'loadProfile', targetVersion: 1, payload: profile, saving: true });
+        const save = page.document.getElementById('saveBtn')!;
+        expect(save.disabled).toBe(true);
+        const name = page.document.getElementById('profileName')!;
+        name.value = 'Draft connection';
+        name.dispatchEvent(new page.window.Event('input', { bubbles: true }));
+
+        const saveError = 'The connection was saved, but its password could not be stored.';
+        page.send({
+          type: 'loadProfile',
+          targetVersion: 1,
+          payload: profile,
+          saving: false,
+          refreshAfterSave: true,
+          saveError
+        });
+
+        expect(save.disabled).toBe(false);
+        expect(save.textContent).toBe('Save Profile');
+        expect(name.value).toBe('Draft connection');
+        const status = page.document.getElementById('status')?.textContent;
+        expect(status).toContain('Reopen the connection');
+        expect(status).toContain(saveError);
+      }
+    );
+
+    it.skipIf(!JSDOM).each([false, true])(
+      'reopens Add Connection with an edited form: %s',
+      async (edited) => {
+        vi.mocked(vscode.workspace.fs.readFile).mockRejectedValue({ code: 'FileNotFound' });
+        panel.close();
+        panel = open({ editingProfile: undefined });
+        const html = vi.mocked(vscode.window.createWebviewPanel).mock.results.at(-1)?.value
+          .webview.html;
+        const ui = readFileSync(
+          path.resolve(__dirname, '../../../src/webviews/connectionWizard/ui/index.js'),
+          'utf8'
+        );
+        const page = loadPage(html, ui);
+        await panel.send(page.posted[0]);
+        panel.posted.splice(0).forEach(page.send);
+        const name = page.document.getElementById('profileName')!;
+        if (edited) {
+          name.value = 'Draft connection';
+          name.dispatchEvent(new page.window.Event('input', { bubbles: true }));
+        }
+        page.document.getElementById('testBtn')!.click();
+        expect(page.document.getElementById('status')?.textContent).toContain('is required.');
+        page.posted.length = 0;
+
+        ConnectionWizardPanel.createOrShow(
+          { extensionUri: { fsPath: '/ext' } } as never,
+          panel.profileStore as never,
+          panel.secretStore as never,
+          panel.fmClient as never,
+          panel.logger as never
+        );
+        await flush();
+        panel.posted.splice(0).forEach(page.send);
+        for (const message of page.posted.splice(0)) await panel.send(message);
+        panel.posted.splice(0).forEach(page.send);
+
+        expect(panel.reveal).toHaveBeenCalledOnce();
+        expect(name.value).toBe(edited ? 'Draft connection' : '');
+        if (edited) {
+          expect(page.document.getElementById('status')?.textContent).toContain(
+            'Server URL is required.'
+          );
+        } else {
+          expect(name.getAttribute('aria-invalid')).toBeNull();
+          expect(page.document.getElementById('status')?.textContent).toBe('');
+        }
+      }
+    );
 
     it('reveals the open panel and sends the new profile instead of opening a second one', async () => {
       await panel.send({ type: 'ready' });
@@ -498,7 +616,13 @@ describe('Connection Wizard: message routing', () => {
 
       expect(vi.mocked(vscode.window.createWebviewPanel)).toHaveBeenCalledTimes(1);
       expect(panel.reveal).toHaveBeenCalledTimes(1);
-      expect(panel.posted.slice(before)).toContainEqual({ type: 'loadProfile', targetVersion: 1, payload: other, hasPassword: true, saving: false });
+      expect(panel.posted.slice(before)).toContainEqual({
+        type: 'loadProfile',
+        targetVersion: 1,
+        payload: other,
+        hasPassword: true,
+        saving: false
+      });
       const webviewPanel = vi.mocked(vscode.window.createWebviewPanel).mock.results.at(-1)?.value;
       expect(webviewPanel?.title).toBe('Edit Profile — Staging');
 
@@ -525,7 +649,8 @@ describe('Connection Wizard: message routing', () => {
     });
 
     it('stops listening and lets the next request open a new panel', async () => {
-      const trustListener = vi.mocked(vscode.workspace.onDidGrantWorkspaceTrust).mock.results.at(-1)?.value as {
+      const trustListener = vi.mocked(vscode.workspace.onDidGrantWorkspaceTrust).mock.results.at(-1)
+        ?.value as {
         dispose: ReturnType<typeof vi.fn>;
       };
 

@@ -49,7 +49,11 @@ describe('bridge route policy', () => {
 
   it('refuses edit, create and delete when record editing is switched off, even if the repository turns it on', () => {
     const off = config({
-      'features.recordEdit.enabled': { defaultValue: true, globalValue: false, workspaceValue: true }
+      'features.recordEdit.enabled': {
+        defaultValue: true,
+        globalValue: false,
+        workspaceValue: true
+      }
     });
     for (const route of ['/editRecord', '/createRecord', '/deleteRecord', '/submitRegistration']) {
       expect(bridgeRouteRefusal(route, off, allow)).toMatch(/features\.recordEdit\.enabled/);

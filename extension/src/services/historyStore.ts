@@ -2,7 +2,11 @@ import { randomUUID } from 'crypto';
 
 import type * as vscode from 'vscode';
 
-import type { RequestHistoryEntry, RequestHistoryRecordInput, RequestHistoryRecorder } from '../types/fm';
+import type {
+  RequestHistoryEntry,
+  RequestHistoryRecordInput,
+  RequestHistoryRecorder
+} from '../types/fm';
 import { redactString } from '../utils/redact';
 
 const HISTORY_KEY = 'filemaker.history.entries';

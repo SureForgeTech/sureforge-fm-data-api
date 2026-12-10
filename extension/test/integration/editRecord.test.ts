@@ -43,7 +43,10 @@ describe('editRecord integration (mocked HTTP)', () => {
 
     nock(server)
       .post(`${apiBase}/sessions`)
-      .reply(200, { response: { token: 'edit-token-1' }, messages: [{ code: '0', message: 'OK' }] });
+      .reply(200, {
+        response: { token: 'edit-token-1' },
+        messages: [{ code: '0', message: 'OK' }]
+      });
 
     nock(server)
       .patch(`${apiBase}/layouts/Contacts/records/10`, {
@@ -67,7 +70,10 @@ describe('editRecord integration (mocked HTTP)', () => {
 
     nock(server)
       .post(`${apiBase}/sessions`)
-      .reply(200, { response: { token: 'edit-token-2' }, messages: [{ code: '0', message: 'OK' }] });
+      .reply(200, {
+        response: { token: 'edit-token-2' },
+        messages: [{ code: '0', message: 'OK' }]
+      });
 
     nock(server)
       .patch(`${apiBase}/layouts/Contacts/records/10`)
@@ -75,8 +81,8 @@ describe('editRecord integration (mocked HTTP)', () => {
         messages: [{ code: '500', message: 'Write failed' }]
       });
 
-    await expect(client.editRecord(profile, 'Contacts', '10', { FirstName: 'Ada' })).rejects.toThrow(
-      'Write failed'
-    );
+    await expect(
+      client.editRecord(profile, 'Contacts', '10', { FirstName: 'Ada' })
+    ).rejects.toThrow('Write failed');
   });
 });

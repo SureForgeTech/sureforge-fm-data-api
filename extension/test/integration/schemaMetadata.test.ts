@@ -50,7 +50,10 @@ describe('Schema metadata integration (mocked HTTP)', () => {
 
     nock(server)
       .post(`${apiBase}/sessions`)
-      .reply(200, { response: { token: 'schema-token' }, messages: [{ code: '0', message: 'OK' }] });
+      .reply(200, {
+        response: { token: 'schema-token' },
+        messages: [{ code: '0', message: 'OK' }]
+      });
 
     nock(server)
       .get(`${apiBase}/layouts/Contacts`)
@@ -76,7 +79,10 @@ describe('Schema metadata integration (mocked HTTP)', () => {
 
     nock(server)
       .post(`${apiBase}/sessions`)
-      .reply(200, { response: { token: 'schema-token-2' }, messages: [{ code: '0', message: 'OK' }] });
+      .reply(200, {
+        response: { token: 'schema-token-2' },
+        messages: [{ code: '0', message: 'OK' }]
+      });
 
     nock(server)
       .get(`${apiBase}/layouts/Contacts`)
@@ -89,7 +95,8 @@ describe('Schema metadata integration (mocked HTTP)', () => {
     expect(result.supported).toBe(false);
     expect(result).toMatchObject({
       unavailableReason: 'server',
-      message: "This server doesn't share field details for this layout. Field lists, types and snapshots aren't available."
+      message:
+        "This server doesn't share field details for this layout. Field lists, types and snapshots aren't available."
     });
   });
 });

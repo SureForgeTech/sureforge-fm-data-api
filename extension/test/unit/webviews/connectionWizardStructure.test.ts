@@ -34,9 +34,13 @@ describe('Connection wizard HTML/JS structural contract', () => {
   });
 
   it('names the certificate group and explains the required database and account', () => {
-    expect(wizardHtmlSource).toMatch(/role="group" aria-labelledby="certificateTrustHeading">\s*<div id="certificateTrustHeading">Trusted server certificate<\/div>/);
+    expect(wizardHtmlSource).toMatch(
+      /role="group" aria-labelledby="certificateTrustHeading">\s*<div id="certificateTrustHeading">Trusted server certificate<\/div>/
+    );
     expect(wizardHtmlSource).toContain('The database name as hosted, without .fmp12.');
-    expect(wizardHtmlSource).toContain('A FileMaker account whose privilege set allows "Access via FileMaker Data API" (fmrest).');
+    expect(wizardHtmlSource).toContain(
+      'A FileMaker account whose privilege set allows "Access via FileMaker Data API" (fmrest).'
+    );
   });
 
   it('HTML template emits a <form id="wizardForm"> element', () => {
@@ -98,7 +102,9 @@ describe('Connection wizard HTML/JS structural contract', () => {
     // script (Save/Test/message handlers, ready postMessage) still binds
     // instead of halting on a null-deref. This keeps the wizard partially
     // functional until the HTML side is fixed.
-    expect(wizardJsSource).toMatch(/document\.getElementById\(['"]wizardForm['"]\)\s*\|\|\s*document\.body/);
+    expect(wizardJsSource).toMatch(
+      /document\.getElementById\(['"]wizardForm['"]\)\s*\|\|\s*document\.body/
+    );
   });
 
   it('UI script renders template banner and locked-field state', () => {

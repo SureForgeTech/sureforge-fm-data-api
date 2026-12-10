@@ -91,9 +91,7 @@ describe('buildProfileCacheKey', () => {
   });
 
   it('normalizes serverUrl so trailing slashes / case differences are treated as the same', () => {
-    expect(
-      buildProfileCacheKey(profile({ serverUrl: 'https://fm.example.com' }), 'Contacts')
-    ).toBe(
+    expect(buildProfileCacheKey(profile({ serverUrl: 'https://fm.example.com' }), 'Contacts')).toBe(
       buildProfileCacheKey(profile({ serverUrl: 'HTTPS://FM.example.com/' }), 'Contacts')
     );
   });
@@ -104,9 +102,9 @@ describe('buildProfileCacheKey', () => {
   });
 
   it('different apiVersionPath produces different keys', () => {
-    expect(
-      buildProfileCacheKey(profile({ apiVersionPath: 'vLatest' }), 'Contacts')
-    ).not.toBe(buildProfileCacheKey(profile({ apiVersionPath: 'v1' }), 'Contacts'));
+    expect(buildProfileCacheKey(profile({ apiVersionPath: 'vLatest' }), 'Contacts')).not.toBe(
+      buildProfileCacheKey(profile({ apiVersionPath: 'v1' }), 'Contacts')
+    );
   });
 });
 

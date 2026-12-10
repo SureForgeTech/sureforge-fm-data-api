@@ -28,7 +28,11 @@ import type { Logger } from '../services/logger';
 import type { ProfileStore } from '../services/profileStore';
 import type { SchemaService } from '../services/schemaService';
 import type { ConnectionProfile } from '../types/fm';
-import { PathConfinementError, resolveConfinedFile, type ConfinedPath } from '../utils/pathConfinement';
+import {
+  PathConfinementError,
+  resolveConfinedFile,
+  type ConfinedPath
+} from '../utils/pathConfinement';
 import { readUserScopeString } from '../utils/userScopeSetting';
 import { distinctFileName } from '../utils/safeText';
 import { pickProfile, showCommandError } from './common';
@@ -53,7 +57,9 @@ interface LayoutPickItem extends vscode.QuickPickItem {
   layout: string;
 }
 
-export function registerAiContextCommands(deps: RegisterAiContextCommandsDeps): vscode.Disposable[] {
+export function registerAiContextCommands(
+  deps: RegisterAiContextCommandsDeps
+): vscode.Disposable[] {
   return [
     vscode.commands.registerCommand(WRITE_AI_CONTEXT_COMMAND, async () => {
       try {
@@ -79,7 +85,7 @@ async function writeAiContext(deps: RegisterAiContextCommandsDeps): Promise<void
   const reason = !isFeatureEnabled(configuration, 'features.ai.enabled')
     ? 'AI is disabled by filemaker.features.ai.enabled.'
     : !guard.allowed
-      ? guard.reason ?? 'AI is disabled by enterprise policy.'
+      ? (guard.reason ?? 'AI is disabled by enterprise policy.')
       : isOfflineModeOn(configuration)
         ? 'Offline mode is enabled; writing AI context is unavailable.'
         : undefined;
@@ -97,11 +103,16 @@ async function writeAiContext(deps: RegisterAiContextCommandsDeps): Promise<void
   }
 
   const layoutNames = await vscode.window.withProgress(
-    { location: vscode.ProgressLocation.Window, title: `FileMaker: Loading layouts for ${profile.name}` },
+    {
+      location: vscode.ProgressLocation.Window,
+      title: `FileMaker: Loading layouts for ${profile.name}`
+    },
     () => fmClient.listLayouts(profile)
   );
   if (layoutNames.length === 0) {
-    vscode.window.showWarningMessage(`No layouts available for "${profile.name}" (${profile.database}).`);
+    vscode.window.showWarningMessage(
+      `No layouts available for "${profile.name}" (${profile.database}).`
+    );
     return;
   }
 
@@ -158,11 +169,14 @@ async function writeAiContext(deps: RegisterAiContextCommandsDeps): Promise<void
   }
 
   const globalStorage = context.globalStorageUri.fsPath;
-  const workspaceRoots = (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
+  const workspaceRoots = (vscode.workspace.workspaceFolders ?? []).map(
+    (folder) => folder.uri.fsPath
+  );
   const target = await resolveTarget(profile, globalStorage, workspaceRoots);
   // Do not replace a good section with nothing: if every picked layout failed (or nothing at
   // all was readable), deliver() asks first when a section already exists.
-  const poorResult = rendered.includedLayouts === 0 && (selected.length > 0 || rendered.includedScripts === 0);
+  const poorResult =
+    rendered.includedLayouts === 0 && (selected.length > 0 || rendered.includedScripts === 0);
   const outcome = await deliver(wrapped, target, workspaceRoots, deps, poorResult);
   if (!outcome) {
     return;
@@ -195,12 +209,23 @@ async function gatherSchema(
   layouts: string[],
   deps: RegisterAiContextCommandsDeps,
   token?: vscode.CancellationToken
-): Promise<{ layouts: AiContextLayout[]; scripts: string[] | undefined; unavailable: number; hiddenOmitted: number } | undefined> {
+): Promise<
+  | {
+      layouts: AiContextLayout[];
+      scripts: string[] | undefined;
+      unavailable: number;
+      hiddenOmitted: number;
+    }
+  | undefined
+> {
   const result: AiContextLayout[] = [];
   let unavailable = 0;
   let hiddenOmitted = 0;
   // The same setting and the same name matching the AI tools use: a hidden field is not listed here either.
-  const hidden = new HiddenFields(readAiSettings(vscode.workspace.getConfiguration('filemaker'), deps.reportHiddenFieldsProblem).hiddenFields);
+  const hidden = new HiddenFields(
+    readAiSettings(vscode.workspace.getConfiguration('filemaker'), deps.reportHiddenFieldsProblem)
+      .hiddenFields
+  );
 
   for (const layout of layouts) {
     if (token?.isCancellationRequested) {
@@ -225,7 +250,9 @@ async function gatherSchema(
         unavailable += 1;
       }
     } catch (error) {
-      deps.logger.warn(`AI context: could not read layout metadata (${error instanceof Error ? error.name : 'error'}).`);
+      deps.logger.warn(
+        `AI context: could not read layout metadata (${error instanceof Error ? error.name : 'error'}).`
+      );
       unavailable += 1;
     }
   }
@@ -235,7 +262,9 @@ async function gatherSchema(
     try {
       scripts = await deps.fmClient.listScripts(profile);
     } catch (error) {
-      deps.logger.warn(`AI context: could not read script names (${error instanceof Error ? error.name : 'error'}).`);
+      deps.logger.warn(
+        `AI context: could not read script names (${error instanceof Error ? error.name : 'error'}).`
+      );
     }
   }
   if (token?.isCancellationRequested) {
@@ -250,13 +279,18 @@ async function resolveTarget(
   globalStorage: string,
   workspaceRoots: string[]
 ): Promise<ConfinedPath> {
-  const configured = readUserScopeString(vscode.workspace.getConfiguration('filemaker'), CONTEXT_PATH_SETTING);
+  const configured = readUserScopeString(
+    vscode.workspace.getConfiguration('filemaker'),
+    CONTEXT_PATH_SETTING
+  );
   const roots = [...workspaceRoots, globalStorage];
 
   try {
     if (configured !== undefined) {
       if (/^(readme|changelog|license)(\.[^/]*)?$/i.test(basename(configured))) {
-        throw new PathConfinementError('Choose a dedicated AI context file, such as .filemaker/ai-context.md, rather than README.md or another project document.');
+        throw new PathConfinementError(
+          'Choose a dedicated AI context file, such as .filemaker/ai-context.md, rather than README.md or another project document.'
+        );
       }
       return await resolveConfinedFile(configured, workspaceRoots[0] ?? globalStorage, roots);
     }
@@ -314,7 +348,8 @@ async function deliver(
     const choice = await vscode.window.showWarningMessage(
       `${target.relativePath} already exists and has no FileMaker AI context section. Choose Add to the file to keep the current text and append the generated section, Skip existing to leave the file alone, or Cancel to stop.`,
       { modal: true },
-      'Add to the file', 'Skip existing'
+      'Add to the file',
+      'Skip existing'
     );
     if (choice !== 'Add to the file') {
       return undefined;

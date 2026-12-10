@@ -3,7 +3,10 @@ import type { SaveQueryPayload } from './types';
 import type { QueryBuilderContext } from './context';
 import { toFindRequest } from './find';
 
-export async function handleSaveQuery(context: QueryBuilderContext, payload: SaveQueryPayload): Promise<void> {
+export async function handleSaveQuery(
+  context: QueryBuilderContext,
+  payload: SaveQueryPayload
+): Promise<void> {
   const profile = await context.profileStore.getProfile(payload.profileId);
   if (!profile) {
     await context.postError('The selected profile no longer exists.');

@@ -17,16 +17,16 @@ import { redactString } from '../utils/redact';
  *
  * Closes #176.
  */
-export async function buildDiagnosticReport(
-  context: vscode.ExtensionContext
-): Promise<string> {
+export async function buildDiagnosticReport(context: vscode.ExtensionContext): Promise<string> {
   const lines: string[] = [];
   const push = (text: string) => lines.push(text);
 
   // Header ---------------------------------------------------------------
   push('# FileMaker Data API Tools — Diagnostic Report');
   push('');
-  push('_Paste this into a bug report. Secrets are already redacted; no further redaction needed._');
+  push(
+    '_Paste this into a bug report. Secrets are already redacted; no further redaction needed._'
+  );
   push('');
   push(`Generated: ${new Date().toISOString()}`);
   push('');
@@ -39,7 +39,9 @@ export async function buildDiagnosticReport(
   push(`| VS Code version | ${vscode.version} |`);
   push(`| Extension version | ${context.extension.packageJSON.version ?? 'unknown'} |`);
   push(`| Extension ID | ${context.extension.id} |`);
-  push(`| Extension mode | ${context.extensionMode === 1 ? 'Production' : context.extensionMode === 2 ? 'Development' : 'Test'} |`);
+  push(
+    `| Extension mode | ${context.extensionMode === 1 ? 'Production' : context.extensionMode === 2 ? 'Development' : 'Test'} |`
+  );
   push(`| OS | ${os.platform()} ${os.release()} (${os.arch()}) |`);
   push(`| Node | ${process.version} |`);
   push(`| Workspace trusted | ${vscode.workspace.isTrusted} |`);
@@ -62,12 +64,13 @@ export async function buildDiagnosticReport(
     id?: string;
     name?: string;
   }[];
-  const activeProfileId = context.workspaceState.get<string>('filemaker.activeProfileId')
-    ?? context.globalState.get<string>('filemaker.activeProfileId');
+  const activeProfileId =
+    context.workspaceState.get<string>('filemaker.activeProfileId') ??
+    context.globalState.get<string>('filemaker.activeProfileId');
   if (!profiles.length) {
     push('_No profiles configured._');
   } else {
-    const activeProfile = profiles.find(p => p?.id === activeProfileId);
+    const activeProfile = profiles.find((p) => p?.id === activeProfileId);
     if (activeProfile) {
       push(`- Name: \`${activeProfile.name ?? '(unnamed)'}\``);
       push('- Credentials: **redacted** (stored in OS keychain / SecretStorage)');
@@ -93,7 +96,7 @@ export async function buildDiagnosticReport(
     'enterprise.role',
     'savedQueries.scope',
     'advanced.powerUserMode',
-    'schema.hashAlgorithm',
+    'schema.hashAlgorithm'
   ];
   for (const key of settingsKeys) {
     const value = config.get(key);
@@ -144,7 +147,9 @@ export function registerShowDiagnosticsCommand(
       await vscode.window.showTextDocument(doc, { preview: false });
     } catch (error) {
       vscode.window.showErrorMessage(
-        redactString(`Failed to build diagnostic report: ${error instanceof Error ? error.message : String(error)}`)
+        redactString(
+          `Failed to build diagnostic report: ${error instanceof Error ? error.message : String(error)}`
+        )
       );
     }
   });

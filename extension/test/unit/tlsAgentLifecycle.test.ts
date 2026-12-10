@@ -20,7 +20,12 @@ import {
 import { DAY, keyToPem, makeCertificate, newKeyPair } from '../helpers/x509';
 
 const pem = (cn: string): string =>
-  makeCertificate({ subjectCn: cn, notBefore: new Date(Date.now() - DAY), notAfter: new Date(Date.now() + DAY), subjectKey: newKeyPair() }).pem;
+  makeCertificate({
+    subjectCn: cn,
+    notBefore: new Date(Date.now() - DAY),
+    notAfter: new Date(Date.now() + DAY),
+    subjectKey: newKeyPair()
+  }).pem;
 
 describe('agents that are replaced or evicted are closed', () => {
   afterEach(() => {
@@ -55,7 +60,10 @@ describe('agents that are replaced or evicted are closed', () => {
 
   it('keeps the number of cached agents bounded: the oldest is retired, newer ones stay', () => {
     vi.useFakeTimers();
-    const pins = Array.from({ length: 40 }, (_, i) => normalizeSha256(i.toString(16).padStart(2, '0').repeat(32)) as string);
+    const pins = Array.from(
+      { length: 40 },
+      (_, i) => normalizeSha256(i.toString(16).padStart(2, '0').repeat(32)) as string
+    );
     const agents = pins.map((pin) => createHttpsAgentForProfile({ pinnedCertSha256: pin }));
     const spies = agents.map((agent) => vi.spyOn(agent, 'destroy'));
 
@@ -70,15 +78,19 @@ describe('agents that are replaced or evicted are closed', () => {
     expect(createHttpsAgentForProfile({ pinnedCertSha256: pins[39] })).toBe(agents[39]);
   });
 
-  it('a retiring agent does not keep the process alive (its timer is unref\'d)', () => {
+  it("a retiring agent does not keep the process alive (its timer is unref'd)", () => {
     vi.useFakeTimers();
     const timers = vi.spyOn(globalThis, 'setTimeout');
     const first = createHttpsAgentForProfile({ pinnedCertSha256: 'a1'.repeat(32) });
     expect(first).toBeTruthy();
     for (let i = 0; i < 33; i += 1) {
-      createHttpsAgentForProfile({ pinnedCertSha256: (i + 16).toString(16).padStart(2, '0').repeat(32) });
+      createHttpsAgentForProfile({
+        pinnedCertSha256: (i + 16).toString(16).padStart(2, '0').repeat(32)
+      });
     }
-    const retireTimer = timers.mock.results.map((result) => result.value as { hasRef?: () => boolean }).find((timer) => typeof timer?.hasRef === 'function');
+    const retireTimer = timers.mock.results
+      .map((result) => result.value as { hasRef?: () => boolean })
+      .find((timer) => typeof timer?.hasRef === 'function');
     expect(retireTimer).toBeDefined();
     expect(retireTimer?.hasRef?.()).toBe(false);
     timers.mockRestore();
@@ -86,8 +98,13 @@ describe('agents that are replaced or evicted are closed', () => {
 
   it('evicts the LEAST recently used agent, not the oldest one made', () => {
     vi.useFakeTimers();
-    const pins = Array.from({ length: 33 }, (_, i) => normalizeSha256((i + 64).toString(16).padStart(2, '0').repeat(32)) as string);
-    const agents = pins.slice(0, 32).map((pin) => createHttpsAgentForProfile({ pinnedCertSha256: pin }));
+    const pins = Array.from(
+      { length: 33 },
+      (_, i) => normalizeSha256((i + 64).toString(16).padStart(2, '0').repeat(32)) as string
+    );
+    const agents = pins
+      .slice(0, 32)
+      .map((pin) => createHttpsAgentForProfile({ pinnedCertSha256: pin }));
     const spies = agents.map((agent) => vi.spyOn(agent, 'destroy'));
     // Use the first one again, so the second is now the one nobody has touched the longest.
     expect(createHttpsAgentForProfile({ pinnedCertSha256: pins[0] })).toBe(agents[0]);
@@ -102,7 +119,10 @@ describe('agents that are replaced or evicted are closed', () => {
 
   it('disposeTlsAgents also closes agents that are waiting out their grace, and cancels their timers', () => {
     vi.useFakeTimers();
-    const pins = Array.from({ length: 33 }, (_, i) => normalizeSha256((i + 100).toString(16).padStart(2, '0').repeat(32)) as string);
+    const pins = Array.from(
+      { length: 33 },
+      (_, i) => normalizeSha256((i + 100).toString(16).padStart(2, '0').repeat(32)) as string
+    );
     const agents = pins.map((pin) => createHttpsAgentForProfile({ pinnedCertSha256: pin }));
     const retired = vi.spyOn(agents[0] as Agent, 'destroy'); // evicted by the 33rd, waiting for its timer
     expect(vi.getTimerCount()).toBe(1);
@@ -145,7 +165,13 @@ describe('a pinned agent and kept-alive sockets', () => {
 
   async function listen() {
     const key = newKeyPair();
-    const cert = makeCertificate({ subjectCn: 'fm.internal', altNames: ['fm.internal'], notBefore: new Date(Date.now() - DAY), notAfter: new Date(Date.now() + DAY), subjectKey: key });
+    const cert = makeCertificate({
+      subjectCn: 'fm.internal',
+      altNames: ['fm.internal'],
+      notBefore: new Date(Date.now() - DAY),
+      notAfter: new Date(Date.now() + DAY),
+      subjectKey: key
+    });
     let connections = 0;
     const server = createServer({ key: keyToPem(key), cert: cert.pem }, (_request, response) => {
       response.end('ok');
@@ -153,7 +179,11 @@ describe('a pinned agent and kept-alive sockets', () => {
     server.on('secureConnection', () => (connections += 1));
     servers.push(server);
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-    return { port: (server.address() as AddressInfo).port, pin: normalizeSha256(cert.fingerprint256) as string, connections: () => connections };
+    return {
+      port: (server.address() as AddressInfo).port,
+      pin: normalizeSha256(cert.fingerprint256) as string,
+      connections: () => connections
+    };
   }
 
   const fetchOnce = (port: number, agent: PinnedCertificateAgent): Promise<string> =>
@@ -176,7 +206,10 @@ describe('a pinned agent and kept-alive sockets', () => {
   });
 
   it('does not change the request options it is given (Node files a kept-alive socket under a name built from them, so changing them stranded the socket)', () => {
-    const agent = new PinnedCertificateAgent({ keepAlive: true }, { sha256: 'ab'.repeat(32), allowExpired: false });
+    const agent = new PinnedCertificateAgent(
+      { keepAlive: true },
+      { sha256: 'ab'.repeat(32), allowExpired: false }
+    );
     const options = { host: '127.0.0.1', port: 1, servername: 'fm.internal' };
     const before = JSON.stringify(options);
     const socket = agent.createConnection(options);
@@ -189,13 +222,35 @@ describe('a pinned agent and kept-alive sockets', () => {
 
   it('forces its own checking options even when the caller passes others (they cannot switch the check back on or replace the identity check)', async () => {
     const { Agent: HttpsAgent } = await import('https');
-    const fakeSocket = { cork: vi.fn(), uncork: vi.fn(), once: vi.fn(), destroy: vi.fn(), isSessionReused: () => false };
-    const spy = vi.spyOn(HttpsAgent.prototype as unknown as { createConnection: (...a: unknown[]) => unknown }, 'createConnection').mockReturnValue(fakeSocket);
+    const fakeSocket = {
+      cork: vi.fn(),
+      uncork: vi.fn(),
+      once: vi.fn(),
+      destroy: vi.fn(),
+      isSessionReused: () => false
+    };
+    const spy = vi
+      .spyOn(
+        HttpsAgent.prototype as unknown as { createConnection: (...a: unknown[]) => unknown },
+        'createConnection'
+      )
+      .mockReturnValue(fakeSocket);
     try {
-      const agent = new PinnedCertificateAgent({}, { sha256: 'ab'.repeat(32), allowExpired: false });
-      const mine = { host: 'h', port: 1, rejectUnauthorized: true, checkServerIdentity: () => new Error('x') };
+      const agent = new PinnedCertificateAgent(
+        {},
+        { sha256: 'ab'.repeat(32), allowExpired: false }
+      );
+      const mine = {
+        host: 'h',
+        port: 1,
+        rejectUnauthorized: true,
+        checkServerIdentity: () => new Error('x')
+      };
       agent.createConnection(mine);
-      const passed = spy.mock.calls[0]?.[0] as { rejectUnauthorized: boolean; checkServerIdentity: () => unknown };
+      const passed = spy.mock.calls[0]?.[0] as {
+        rejectUnauthorized: boolean;
+        checkServerIdentity: () => unknown;
+      };
       expect(passed.rejectUnauthorized).toBe(false);
       expect(passed.checkServerIdentity()).toBeUndefined();
       expect(mine.rejectUnauthorized).toBe(true); // and the caller's own object is untouched
@@ -239,7 +294,10 @@ describe('the grace for a replaced agent outlives a long request', () => {
   it('an agent replaced while a long request runs is not closed until that request could have finished', () => {
     vi.useFakeTimers();
     tls.noteRequestTimeout(120_000);
-    const pins = Array.from({ length: 33 }, (_, i) => tls.normalizeSha256((i + 140).toString(16).padStart(2, '0').repeat(32)) as string);
+    const pins = Array.from(
+      { length: 33 },
+      (_, i) => tls.normalizeSha256((i + 140).toString(16).padStart(2, '0').repeat(32)) as string
+    );
     const agents = pins.map((pin) => tls.createHttpsAgentForProfile({ pinnedCertSha256: pin }));
     const evicted = vi.spyOn(agents[0] as Agent, 'destroy');
     vi.advanceTimersByTime(129_999);

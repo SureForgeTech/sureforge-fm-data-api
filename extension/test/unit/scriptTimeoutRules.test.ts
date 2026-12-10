@@ -16,7 +16,12 @@ interface FakeElement {
   textContent: string;
   children: FakeElement[];
   dataset: Record<string, string>;
-  classList: { add: (...tokens: string[]) => void; remove: (...tokens: string[]) => void; toggle: (token: string, force?: boolean) => boolean; contains: (token: string) => boolean };
+  classList: {
+    add: (...tokens: string[]) => void;
+    remove: (...tokens: string[]) => void;
+    toggle: (token: string, force?: boolean) => boolean;
+    contains: (token: string) => boolean;
+  };
   addEventListener: (type: string, listener: unknown) => void;
   setAttribute: (name: string, value: string) => void;
   querySelector: (selector: string) => FakeElement | null;
@@ -83,7 +88,7 @@ function loadPage(): { collectPayload: CollectPayload; elements: Map<string, Fak
 }
 
 describe('the deadline a request uses', () => {
-  it('is the request\'s own when it asked for a usable one', () => {
+  it("is the request's own when it asked for a usable one", () => {
     expect(effectiveTimeout(600_000, 15_000)).toBe(600_000);
     expect(effectiveTimeout(1_000, 15_000)).toBe(1_000);
   });

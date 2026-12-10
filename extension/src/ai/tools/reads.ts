@@ -11,7 +11,10 @@ export interface ReadToolRuntime {
   useLayout(env: Env, layout: string): Promise<void>;
   layoutSchema(env: Env, layout: string): Promise<SchemaMetadataResult>;
   layoutFields(env: Env, layout: string): Promise<LayoutFields>;
-  withRecords<T>(wanted: number, request: (limit: number) => Promise<{ value: T; returned: number }>): Promise<T>;
+  withRecords<T>(
+    wanted: number,
+    request: (limit: number) => Promise<{ value: T; returned: number }>
+  ): Promise<T>;
   quota(): { used: number; limit: number };
 }
 
@@ -25,7 +28,11 @@ export async function listScripts(runtime: ReadToolRuntime, env: Env): Promise<u
   return listNames('scripts', scripts);
 }
 
-export async function describeLayout(runtime: ReadToolRuntime, env: Env, layout: string): Promise<unknown> {
+export async function describeLayout(
+  runtime: ReadToolRuntime,
+  env: Env,
+  layout: string
+): Promise<unknown> {
   await runtime.useLayout(env, layout);
   const schema = await runtime.layoutSchema(env, layout);
   let unusable = 0;
@@ -41,19 +48,39 @@ export async function describeLayout(runtime: ReadToolRuntime, env: Env, layout:
       unusable += 1;
       continue;
     }
-    if (seen.has(name)) { duplicates++; continue; }
+    if (seen.has(name)) {
+      duplicates++;
+      continue;
+    }
     seen.add(name);
     const type = field.result ?? field.type;
     fields.push({
       name,
       type: typeof type === 'string' ? type.slice(0, 30) : undefined,
-      repetitions: typeof field.repetitions === 'number' && field.repetitions > 1 ? field.repetitions : undefined
+      repetitions:
+        typeof field.repetitions === 'number' && field.repetitions > 1
+          ? field.repetitions
+          : undefined
     });
   }
-  return { layout, fields, ...(duplicates ? { note: 'Repeated fields are shown once. Each exact field name has one value in a record.', duplicateFields: duplicates } : {}), unusableFields: unusable > 0 ? unusable : undefined };
+  return {
+    layout,
+    fields,
+    ...(duplicates
+      ? {
+          note: 'Repeated fields are shown once. Each exact field name has one value in a record.',
+          duplicateFields: duplicates
+        }
+      : {}),
+    unusableFields: unusable > 0 ? unusable : undefined
+  };
 }
 
-export async function findRecords(runtime: ReadToolRuntime, env: Env, input: Obj): Promise<unknown> {
+export async function findRecords(
+  runtime: ReadToolRuntime,
+  env: Env,
+  input: Obj
+): Promise<unknown> {
   const layout = input.layout as string;
   await runtime.useLayout(env, layout);
   const fields = await runtime.layoutFields(env, layout);
@@ -79,22 +106,27 @@ export async function findRecords(runtime: ReadToolRuntime, env: Env, input: Obj
     throw new AiToolError('At least one find request must not be an omit request.');
   }
 
-  const sort = ((input.sort as Array<{ field: string; order?: 'asc' | 'desc' }> | undefined) ?? []).map((item) => ({
+  const sort = (
+    (input.sort as Array<{ field: string; order?: 'asc' | 'desc' }> | undefined) ?? []
+  ).map((item) => ({
     fieldName: knownField(fields, item.field),
     sortOrder: item.order === 'desc' ? 'descend' : 'ascend'
   }));
 
-  const outcome = await runtime.withRecords((input.limit as number | undefined) ?? 20, async (limit) => {
-    const body: FindRecordsRequest = {
-      query,
-      ...(sort.length > 0 ? { sort } : {}),
-      limit,
-      ...(input.offset !== undefined ? { offset: input.offset as number } : {})
-    };
-    const result = await runtime.deps.client.findRecords(env.profile, layout, body, env.control);
-    const shaped = shapeRecords(result.data.slice(0, limit), fields, env);
-    return { value: { result, shaped, limit }, returned: shaped.records.length };
-  });
+  const outcome = await runtime.withRecords(
+    (input.limit as number | undefined) ?? 20,
+    async (limit) => {
+      const body: FindRecordsRequest = {
+        query,
+        ...(sort.length > 0 ? { sort } : {}),
+        limit,
+        ...(input.offset !== undefined ? { offset: input.offset as number } : {})
+      };
+      const result = await runtime.deps.client.findRecords(env.profile, layout, body, env.control);
+      const shaped = shapeRecords(result.data.slice(0, limit), fields, env);
+      return { value: { result, shaped, limit }, returned: shaped.records.length };
+    }
+  );
 
   env.trace.recordIds = outcome.shaped.records.map((record) => String(record.recordId));
   const foundCount = outcome.result.dataInfo?.foundCount;
@@ -107,7 +139,12 @@ export async function findRecords(runtime: ReadToolRuntime, env: Env, input: Obj
   });
 }
 
-export async function getRecord(runtime: ReadToolRuntime, env: Env, layout: string, recordId: string): Promise<unknown> {
+export async function getRecord(
+  runtime: ReadToolRuntime,
+  env: Env,
+  layout: string,
+  recordId: string
+): Promise<unknown> {
   await runtime.useLayout(env, layout);
   const fields = await runtime.layoutFields(env, layout);
   const shaped = await runtime.withRecords(1, async () => {
@@ -115,5 +152,10 @@ export async function getRecord(runtime: ReadToolRuntime, env: Env, layout: stri
     return { value: shapeRecords([record], fields, env), returned: 1 };
   });
   env.trace.recordIds = [recordId];
-  return finish({ layout, records: shaped.records, truncated: shaped.truncated, quota: runtime.quota() });
+  return finish({
+    layout,
+    records: shaped.records,
+    truncated: shaped.truncated,
+    quota: runtime.quota()
+  });
 }

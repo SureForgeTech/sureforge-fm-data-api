@@ -10,9 +10,22 @@ import type { Logger } from '../../services/logger';
 import type { ProfileStore } from '../../services/profileStore';
 import { RecordEditService } from '../../services/recordEditService';
 import type { SchemaService } from '../../services/schemaService';
-import type { ConnectionProfile, EditRecordResult, FileMakerFieldMetadata, FileMakerRecord, RecordDraftValidationResult } from '../../types/fm';
+import type {
+  ConnectionProfile,
+  EditRecordResult,
+  FileMakerFieldMetadata,
+  FileMakerRecord,
+  RecordDraftValidationResult
+} from '../../types/fm';
 import { isProxyProfile } from '../../types/fm';
-import { extractPortalSpecs, sanitizeCreatePortalData, stripPortalPrefix, type CreatePortalData, type PortalRowSpec, MAX_PORTAL_ROWS_TOTAL } from '../../utils/createPortalRows';
+import {
+  extractPortalSpecs,
+  sanitizeCreatePortalData,
+  stripPortalPrefix,
+  type CreatePortalData,
+  type PortalRowSpec,
+  MAX_PORTAL_ROWS_TOTAL
+} from '../../utils/createPortalRows';
 import { buildWebviewCsp, createNonce, profileImageSources, serverOrigin } from '../common/csp';
 import { guardDispatch, requestType } from '../common/dispatch';
 import { getStringField, toRecord } from '../common/messageValidation';
@@ -32,10 +45,16 @@ import { editableFieldData, metadataForField } from '../../utils/fieldAccess';
 const OFFLINE_WRITE_MESSAGE =
   "Offline mode is on, so changes can't be sent. Turn it off from the Offline item in Connections.";
 
-function validationForFieldInputs(validation: RecordDraftValidationResult, fields: Record<string, unknown>): RecordDraftValidationResult {
+function validationForFieldInputs(
+  validation: RecordDraftValidationResult,
+  fields: Record<string, unknown>
+): RecordDraftValidationResult {
   return {
     ...validation,
-    errors: validation.errors.map((error) => ({ ...error, field: recordFieldKey(fields, error.field) }))
+    errors: validation.errors.map((error) => ({
+      ...error,
+      field: recordFieldKey(fields, error.field)
+    }))
   };
 }
 
@@ -86,8 +105,17 @@ type IncomingMessage =
   | { type: 'copyRecordRequest'; payload: RecordRequestPayload };
 
 const RECORD_EDITOR_REQUEST_TYPES: ReadonlySet<string> = new Set<IncomingMessage['type']>([
-  'ready', 'confirmDiscardDraft', 'loadLayouts', 'loadRecord', 'validateDraft', 'previewPatch',
-  'saveRecord', 'createRecord', 'loadLayoutFields', 'exportRecord', 'copyRecordRequest'
+  'ready',
+  'confirmDiscardDraft',
+  'loadLayouts',
+  'loadRecord',
+  'validateDraft',
+  'previewPatch',
+  'saveRecord',
+  'createRecord',
+  'loadLayoutFields',
+  'exportRecord',
+  'copyRecordRequest'
 ]);
 
 export class RecordEditorPanel {
@@ -146,22 +174,18 @@ export class RecordEditorPanel {
     }
 
     const isCreateMode = defaults?.mode === 'create';
-    const panelTitle = isCreateMode && defaults?.layout
-      ? `Create Record — ${defaults.layout}`
-      : 'FileMaker Record Editor';
+    const panelTitle =
+      isCreateMode && defaults?.layout
+        ? `Create Record — ${defaults.layout}`
+        : 'FileMaker Record Editor';
 
-    const panel = vscode.window.createWebviewPanel(
-      'filemakerRecordEditor',
-      panelTitle,
-      column,
-      {
-        enableScripts: true,
-        retainContextWhenHidden: true,
-        localResourceRoots: [
-          vscode.Uri.joinPath(context.extensionUri, 'dist', 'webviews', 'recordEditor', 'ui')
-        ]
-      }
-    );
+    const panel = vscode.window.createWebviewPanel('filemakerRecordEditor', panelTitle, column, {
+      enableScripts: true,
+      retainContextWhenHidden: true,
+      localResourceRoots: [
+        vscode.Uri.joinPath(context.extensionUri, 'dist', 'webviews', 'recordEditor', 'ui')
+      ]
+    });
 
     RecordEditorPanel.currentPanel = new RecordEditorPanel(
       panel,
@@ -194,9 +218,11 @@ export class RecordEditorPanel {
     if (!incoming) {
       const type = requestType(message);
       if (type && RECORD_EDITOR_REQUEST_TYPES.has(type)) {
-        await this.postError(type === 'createRecord'
-          ? `Could not create the record. Check the field values and use at most ${MAX_CREATE_FIELDS} fields and ${MAX_PORTAL_ROWS_TOTAL} related rows.`
-          : 'The record editor could not read the request. Check the profile, layout and record ID, then try again.');
+        await this.postError(
+          type === 'createRecord'
+            ? `Could not create the record. Check the field values and use at most ${MAX_CREATE_FIELDS} fields and ${MAX_PORTAL_ROWS_TOTAL} related rows.`
+            : 'The record editor could not read the request. Check the profile, layout and record ID, then try again.'
+        );
       }
       return;
     }
@@ -204,9 +230,12 @@ export class RecordEditorPanel {
     if (incoming.type === 'confirmDiscardDraft') {
       let confirmed = false;
       try {
-        confirmed = await vscode.window.showWarningMessage(
-          'Discard your unsaved changes?', { modal: true }, 'Discard Changes'
-        ) === 'Discard Changes';
+        confirmed =
+          (await vscode.window.showWarningMessage(
+            'Discard your unsaved changes?',
+            { modal: true },
+            'Discard Changes'
+          )) === 'Discard Changes';
       } finally {
         await this.panel.webview.postMessage({ type: 'discardDraftConfirmed', confirmed });
       }
@@ -230,18 +259,29 @@ export class RecordEditorPanel {
     // A user's own switch-off of record editing also applies to a panel that is already open.
     if (
       (incoming.type === 'saveRecord' || incoming.type === 'createRecord') &&
-      !isFeatureEnabled(vscode.workspace.getConfiguration('filemaker'), 'features.recordEdit.enabled')
+      !isFeatureEnabled(
+        vscode.workspace.getConfiguration('filemaker'),
+        'features.recordEdit.enabled'
+      )
     ) {
       await this.postError(RECORD_EDIT_DISABLED_MESSAGE);
       return;
     }
 
     const guarded = ['loadRecord', 'saveRecord', 'createRecord'].includes(incoming.type);
-    const requestKey = guarded && 'payload' in incoming ? incoming.type === 'loadRecord' ? `load:${JSON.stringify(incoming.payload)}` : 'write' : undefined;
+    const requestKey =
+      guarded && 'payload' in incoming
+        ? incoming.type === 'loadRecord'
+          ? `load:${JSON.stringify(incoming.payload)}`
+          : 'write'
+        : undefined;
     if (requestKey && this.requestsInFlight.has(requestKey)) return;
     if (requestKey) this.requestsInFlight.add(requestKey);
     try {
-      if ((incoming.type === 'saveRecord' || incoming.type === 'createRecord') && !(await this.allowWrite())) {
+      if (
+        (incoming.type === 'saveRecord' || incoming.type === 'createRecord') &&
+        !(await this.allowWrite())
+      ) {
         return;
       }
       switch (incoming.type) {
@@ -298,7 +338,9 @@ export class RecordEditorPanel {
     for (const feature of ['writeOperations', 'recordEdit'] as const) {
       const guard = policy.getFeatureGuard(feature);
       if (!guard.allowed) {
-        await this.postError(`Record writes are unavailable. ${guard.reason ?? 'Restricted by policy.'}`);
+        await this.postError(
+          `Record writes are unavailable. ${guard.reason ?? 'Restricted by policy.'}`
+        );
         return false;
       }
     }
@@ -384,7 +426,10 @@ export class RecordEditorPanel {
           layout: payload.layout,
           record,
           fields: schema.fields,
-          presentationFields: designerLayoutMetadata(payload.layout, schema.metadata ?? { fields: schema.fields }).fields,
+          presentationFields: designerLayoutMetadata(
+            payload.layout,
+            schema.metadata ?? { fields: schema.fields }
+          ).fields,
           metadataSupported: schema.supported,
           message: schema.message
         }
@@ -411,7 +456,10 @@ export class RecordEditorPanel {
   }
 
   private async previewPatch(payload: DraftPayload): Promise<void> {
-    const preview = this.recordEditService.previewPatch(payload.originalFieldData, payload.draftFieldData);
+    const preview = this.recordEditService.previewPatch(
+      payload.originalFieldData,
+      payload.draftFieldData
+    );
     await this.panel.webview.postMessage({
       type: 'patchPreview',
       payload: preview
@@ -452,11 +500,15 @@ export class RecordEditorPanel {
     }
 
     const fields = this.fieldsByLayout.get(this.layoutKey(payload.profileId, payload.layout));
-    payload = { ...payload,
+    payload = {
+      ...payload,
       originalFieldData: editableFieldData(payload.originalFieldData, fields),
       draftFieldData: editableFieldData(payload.draftFieldData, fields)
     };
-    const initialPreview = this.recordEditService.previewPatch(payload.originalFieldData, payload.draftFieldData);
+    const initialPreview = this.recordEditService.previewPatch(
+      payload.originalFieldData,
+      payload.draftFieldData
+    );
     if (initialPreview.changedFields.length === 0) {
       await this.postError('No field changes detected.');
       return;
@@ -468,7 +520,9 @@ export class RecordEditorPanel {
 
     const preview = this.recordEditService.previewPatch(payload.originalFieldData, draftFieldData);
     if (preview.changedFields.length === 0) {
-      void vscode.window.showInformationMessage('After removing the NUL characters, the values match the original record. Nothing needs to be saved.');
+      void vscode.window.showInformationMessage(
+        'After removing the NUL characters, the values match the original record. Nothing needs to be saved.'
+      );
       await this.panel.webview.postMessage({ type: 'saveCancelled' });
       return;
     }
@@ -575,7 +629,10 @@ export class RecordEditorPanel {
       changedByOthers = Object.keys(
         this.recordEditService.computePatch(
           payload.originalFieldData,
-          editableFieldData(current.fieldData, this.fieldsByLayout.get(this.layoutKey(payload.profileId, payload.layout)))
+          editableFieldData(
+            current.fieldData,
+            this.fieldsByLayout.get(this.layoutKey(payload.profileId, payload.layout))
+          )
         )
       ).sort((left, right) => left.localeCompare(right));
     } catch (error) {
@@ -610,14 +667,25 @@ export class RecordEditorPanel {
       const schema = await this.schemaService.getFields(profile, payload.layout);
       this.fieldsByLayout.set(this.layoutKey(payload.profileId, payload.layout), schema.fields);
       const specs = extractPortalSpecs(schema.metadata ?? { fields: schema.fields });
-      this.portalsByLayout.set(this.layoutKey(payload.profileId, payload.layout), { verified: schema.supported, specs });
+      this.portalsByLayout.set(this.layoutKey(payload.profileId, payload.layout), {
+        verified: schema.supported,
+        specs
+      });
       await this.panel.webview.postMessage({
         type: 'layoutFields',
         payload: {
           profileId: payload.profileId,
           layout: payload.layout,
-          presentationFields: designerLayoutMetadata(payload.layout, schema.metadata ?? { fields: schema.fields }).fields,
-          fields: schema.fields.map((field) => ({ name: field.name, type: field.type, global: field.global, result: field.result })),
+          presentationFields: designerLayoutMetadata(
+            payload.layout,
+            schema.metadata ?? { fields: schema.fields }
+          ).fields,
+          fields: schema.fields.map((field) => ({
+            name: field.name,
+            type: field.type,
+            global: field.global,
+            result: field.result
+          })),
           portals: specs,
           authMode: profile.authMode,
           metadataSupported: schema.supported,
@@ -656,7 +724,9 @@ export class RecordEditorPanel {
           specs: extractPortalSpecs(schema.metadata ?? { fields: schema.fields })
         });
       } catch (error) {
-        await this.postError(`Could not load the layout's fields: ${formatError(error).replace(/\.$/, '')}. Try again.`);
+        await this.postError(
+          `Could not load the layout's fields: ${formatError(error).replace(/\.$/, '')}. Try again.`
+        );
         return;
       }
     }
@@ -677,7 +747,9 @@ export class RecordEditorPanel {
     }
 
     let nonEmptyFields = Object.fromEntries(
-      Object.entries(editableFieldData(payload.fieldData, known)).filter(([, v]) => v !== '' && v !== undefined && v !== null)
+      Object.entries(editableFieldData(payload.fieldData, known)).filter(
+        ([, v]) => v !== '' && v !== undefined && v !== null
+      )
     );
     const names = Object.keys(nonEmptyFields);
 
@@ -686,20 +758,26 @@ export class RecordEditorPanel {
     if (known?.length) {
       const unknown = names.filter((name) => !metadataForField(known, name));
       if (unknown.length > 0) {
-        await this.postError(`These are not fields on layout "${payload.layout}": ${unknown.join(', ')}.`);
+        await this.postError(
+          `These are not fields on layout "${payload.layout}": ${unknown.join(', ')}.`
+        );
         return;
       }
     }
 
     // Related rows are validated against the layout's portal metadata when it is verified;
     // both `Portal::Field` and plain field names are accepted from the page.
-    const portalsKnown = this.portalsByLayout.get(this.layoutKey(payload.profileId, payload.layout));
+    const portalsKnown = this.portalsByLayout.get(
+      this.layoutKey(payload.profileId, payload.layout)
+    );
     if (portalData && portalsKnown?.verified) {
       const unknownPortals = Object.keys(portalData).filter(
         (portal) => !portalsKnown.specs.some((spec) => spec.portal === portal)
       );
       if (unknownPortals.length > 0) {
-        await this.postError(`These are not portals on layout "${payload.layout}": ${unknownPortals.join(', ')}.`);
+        await this.postError(
+          `These are not portals on layout "${payload.layout}": ${unknownPortals.join(', ')}.`
+        );
         return;
       }
       const unknownRowFields: string[] = [];
@@ -723,7 +801,9 @@ export class RecordEditorPanel {
     }
 
     if (names.length === 0 && !portalData) {
-      await this.postError('At least one field must have a value, or one related row, to create a record.');
+      await this.postError(
+        'At least one field must have a value, or one related row, to create a record.'
+      );
       return;
     }
 
@@ -741,7 +821,8 @@ export class RecordEditorPanel {
       return;
     }
 
-    const shown = names.slice(0, 10).join(', ') + (names.length > 10 ? `, and ${names.length - 10} more` : '');
+    const shown =
+      names.slice(0, 10).join(', ') + (names.length > 10 ? `, and ${names.length - 10} more` : '');
     const rowCount = portalData
       ? Object.values(portalData).reduce((sum, rows) => sum + rows.length, 0)
       : 0;
@@ -768,7 +849,9 @@ export class RecordEditorPanel {
     this.saving = true;
     try {
       const result = portalData
-        ? await this.fmClient.createRecord(profile, payload.layout, nonEmptyFields, undefined, { portalData })
+        ? await this.fmClient.createRecord(profile, payload.layout, nonEmptyFields, undefined, {
+            portalData
+          })
         : await this.fmClient.createRecord(profile, payload.layout, nonEmptyFields);
 
       void vscode.window.showInformationMessage(`Record created (ID: ${result.recordId}).`);
@@ -808,10 +891,15 @@ export class RecordEditorPanel {
           ])
         )
       : undefined;
-    const empty = (value: unknown): boolean => value === '' || (Array.isArray(value) && value.every(empty));
+    const empty = (value: unknown): boolean =>
+      value === '' || (Array.isArray(value) && value.every(empty));
     const emptied = names.filter((name) => empty(cleaned[name]));
-    const emptyWarning = emptied.length ? ` Removing the character will leave these fields empty: ${emptied.join(', ')}. They will be sent as empty values if you continue.` : '';
-    const rowWarning = rowHits.length ? ` Related rows with the character: ${rowHits.join(', ')}.` : '';
+    const emptyWarning = emptied.length
+      ? ` Removing the character will leave these fields empty: ${emptied.join(', ')}. They will be sent as empty values if you continue.`
+      : '';
+    const rowWarning = rowHits.length
+      ? ` Related rows with the character: ${rowHits.join(', ')}.`
+      : '';
     const choice = await vscode.window.showWarningMessage(
       `NUL character (U+0000) in field(s): ${names.join(', ')}${rowHits.length ? ` and in related row(s): ${rowHits.join(', ')}` : ''}. ${NUL_TEXT_WARNING}${emptyWarning}${rowWarning}`,
       { modal: true },
@@ -882,18 +970,46 @@ export class RecordEditorPanel {
 
   private getHtmlForWebview(webview: vscode.Webview): string {
     const styleUri = webview.asWebviewUri(
-      vscode.Uri.joinPath(this.context.extensionUri, 'dist', 'webviews', 'recordEditor', 'ui', 'styles.css')
+      vscode.Uri.joinPath(
+        this.context.extensionUri,
+        'dist',
+        'webviews',
+        'recordEditor',
+        'ui',
+        'styles.css'
+      )
     );
 
     const scriptUri = webview.asWebviewUri(
-      vscode.Uri.joinPath(this.context.extensionUri, 'dist', 'webviews', 'recordEditor', 'ui', 'index.js')
+      vscode.Uri.joinPath(
+        this.context.extensionUri,
+        'dist',
+        'webviews',
+        'recordEditor',
+        'ui',
+        'index.js'
+      )
     );
 
     const standardsStyleUri = webview.asWebviewUri(
-      vscode.Uri.joinPath(this.context.extensionUri, 'dist', 'webviews', 'recordEditor', 'ui', 'fieldStandards.css')
+      vscode.Uri.joinPath(
+        this.context.extensionUri,
+        'dist',
+        'webviews',
+        'recordEditor',
+        'ui',
+        'fieldStandards.css'
+      )
     );
     const standardsScriptUri = webview.asWebviewUri(
-      vscode.Uri.joinPath(this.context.extensionUri, 'dist', 'webviews', 'recordEditor', 'ui', 'fieldStandards.js')
+      vscode.Uri.joinPath(
+        this.context.extensionUri,
+        'dist',
+        'webviews',
+        'recordEditor',
+        'ui',
+        'fieldStandards.js'
+      )
     );
 
     const nonce = createNonce();
@@ -1040,7 +1156,12 @@ function parseIncomingMessage(raw: unknown): IncomingMessage | undefined {
     };
   }
 
-  if (type === 'loadRecord' || type === 'validateDraft' || type === 'previewPatch' || type === 'saveRecord') {
+  if (
+    type === 'loadRecord' ||
+    type === 'validateDraft' ||
+    type === 'previewPatch' ||
+    type === 'saveRecord'
+  ) {
     const payload = parseDraftPayload(value.payload, type === 'loadRecord');
     if (!payload) {
       return undefined;
@@ -1071,7 +1192,9 @@ function parseIncomingMessage(raw: unknown): IncomingMessage | undefined {
  * null when malformed (the request is rejected, as with other unparseable payloads);
  * the precise validation and its error messages happen in the create path itself.
  */
-function readCreatePortalData(value: unknown): Record<string, Array<Record<string, unknown>>> | undefined | null {
+function readCreatePortalData(
+  value: unknown
+): Record<string, Array<Record<string, unknown>>> | undefined | null {
   if (value === undefined || value === null) {
     return undefined;
   }
@@ -1151,7 +1274,9 @@ function sameRecordId(left: unknown, right: unknown): boolean {
 /** The write worked, but a script that ran with it reported an error: say so next to the success. */
 function warnAboutScriptErrors(done: string, result: EditRecordResult): void {
   if (result.scriptErrors && result.scriptErrors.length > 0) {
-    void vscode.window.showWarningMessage(`${done}, but ${describeScriptErrors(result.scriptErrors)}.`);
+    void vscode.window.showWarningMessage(
+      `${done}, but ${describeScriptErrors(result.scriptErrors)}.`
+    );
   }
 }
 

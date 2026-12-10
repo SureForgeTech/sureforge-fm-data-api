@@ -30,7 +30,9 @@ if (diffHeader && diffSections.length > 0) {
 }
 
 window.addEventListener('message', (event) => {
-  if (event.origin !== window.location.origin) { return; }
+  if (event.origin !== window.location.origin) {
+    return;
+  }
   const message = event.data;
   if (!message || typeof message.type !== 'string') {
     return;
@@ -191,7 +193,9 @@ function createFieldCell(field, status, side, changes) {
 
   if (!field) {
     cell.appendChild(createStatusBadge(status));
-    cell.appendChild(createEmptyMessage(status === 'added' ? 'Added in new schema' : 'Removed from new schema'));
+    cell.appendChild(
+      createEmptyMessage(status === 'added' ? 'Added in new schema' : 'Removed from new schema')
+    );
     return cell;
   }
 

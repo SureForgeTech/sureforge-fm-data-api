@@ -92,10 +92,24 @@ describe('extractValueLists', () => {
 });
 
 it('drops only exact FileMaker divider values, keeping display labels and whitespace intact', () => {
-  expect(extractValueLists({ valueLists: [{ name: 'Title', values: [
-    { value: 'Mr.' }, { value: '-', displayValue: 'Divider' }, { value: ' - ', displayValue: ' - ' },
-    { value: 'Prof.', displayValue: '-' }, { value: '-' }
-  ] }] })[0]?.values).toEqual([
-    { value: 'Mr.', displayValue: 'Mr.' }, { value: ' - ', displayValue: ' - ' }, { value: 'Prof.', displayValue: '-' }
+  expect(
+    extractValueLists({
+      valueLists: [
+        {
+          name: 'Title',
+          values: [
+            { value: 'Mr.' },
+            { value: '-', displayValue: 'Divider' },
+            { value: ' - ', displayValue: ' - ' },
+            { value: 'Prof.', displayValue: '-' },
+            { value: '-' }
+          ]
+        }
+      ]
+    })[0]?.values
+  ).toEqual([
+    { value: 'Mr.', displayValue: 'Mr.' },
+    { value: ' - ', displayValue: ' - ' },
+    { value: 'Prof.', displayValue: '-' }
   ]);
 });

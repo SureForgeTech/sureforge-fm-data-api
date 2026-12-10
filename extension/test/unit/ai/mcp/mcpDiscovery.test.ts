@@ -28,7 +28,9 @@ const uid = process.getuid?.() ?? 0;
 // Windows has no socket folders: the endpoint is a named pipe, and the 12 hex digits of the name
 // make the pipe name 32 hex digits long.
 const socketPath = (name = 'abcdef012345'): string =>
-  posix ? `/tmp/${socketFolderName(uid, 'storage-a')}/${name}.sock` : `\\\\.\\pipe\\fm-ai-${name.padEnd(32, '0')}`;
+  posix
+    ? `/tmp/${socketFolderName(uid, 'storage-a')}/${name}.sock`
+    : `\\\\.\\pipe\\fm-ai-${name.padEnd(32, '0')}`;
 
 function record(overrides: Partial<DiscoveryRecord> = {}): DiscoveryRecord {
   return {
@@ -102,24 +104,29 @@ describe('files on disk', () => {
     await expect(stat(file)).rejects.toThrow();
   });
 
-  it.skipIf(!posix)('refuses a folder or file that others can read, and a symbolic link', async () => {
-    const open = join(base, 'open');
-    await mkdir(open, { mode: 0o755 });
-    await chmod(open, 0o755);
-    await expect(assertOwnerOnly(open, 'directory')).rejects.toThrow(/accessible by other users/);
-    await expect(ensureOwnerOnlyDirectory(open)).rejects.toThrow(/accessible by other users/);
+  it.skipIf(!posix)(
+    'refuses a folder or file that others can read, and a symbolic link',
+    async () => {
+      const open = join(base, 'open');
+      await mkdir(open, { mode: 0o755 });
+      await chmod(open, 0o755);
+      await expect(assertOwnerOnly(open, 'directory')).rejects.toThrow(/accessible by other users/);
+      await expect(ensureOwnerOnlyDirectory(open)).rejects.toThrow(/accessible by other users/);
 
-    const safe = join(base, 'safe');
-    await ensureOwnerOnlyDirectory(safe);
-    const file = join(safe, 'a.json');
-    await writeFile(file, '{}', { mode: 0o644 });
-    await chmod(file, 0o644);
-    await expect(assertOwnerOnly(file, 'file')).rejects.toThrow(/accessible by other users/);
+      const safe = join(base, 'safe');
+      await ensureOwnerOnlyDirectory(safe);
+      const file = join(safe, 'a.json');
+      await writeFile(file, '{}', { mode: 0o644 });
+      await chmod(file, 0o644);
+      await expect(assertOwnerOnly(file, 'file')).rejects.toThrow(/accessible by other users/);
 
-    await symlink(safe, join(base, 'link'));
-    await expect(assertOwnerOnly(join(base, 'link'), 'directory')).rejects.toThrow(/symbolic link/);
-    await expect(assertOwnerOnly(file, 'directory')).rejects.toThrow(/not a directory/);
-  });
+      await symlink(safe, join(base, 'link'));
+      await expect(assertOwnerOnly(join(base, 'link'), 'directory')).rejects.toThrow(
+        /symbolic link/
+      );
+      await expect(assertOwnerOnly(file, 'directory')).rejects.toThrow(/not a directory/);
+    }
+  );
 
   it('scan: live, stale (dead pid, other run), and unsafe files are told apart and nothing is deleted', async () => {
     const directory = join(base, 'ai-mcp');
@@ -139,7 +146,9 @@ describe('files on disk', () => {
     expect(scan.live.map((window) => window.record.label)).toEqual(['live']);
     expect(scan.stale.map((file) => basename(file)).sort()).toEqual(['dead.json', 'reused.json']);
     // The world-readable file is only unsafe where file modes exist.
-    expect(scan.unsafe.map((entry) => basename(entry.file)).sort()).toEqual(posix ? ['junk.json', 'loose.json'] : ['junk.json']);
+    expect(scan.unsafe.map((entry) => basename(entry.file)).sort()).toEqual(
+      posix ? ['junk.json', 'loose.json'] : ['junk.json']
+    );
     await expect(stat(join(directory, 'dead.json'))).resolves.toBeDefined();
   });
 
@@ -155,8 +164,12 @@ describe('files on disk', () => {
     const directory = join(base, 'ai-mcp');
     const file = await writeDiscovery(directory, 'a.json', record());
     const mine = process.getuid?.() as number;
-    await expect(assertOwnerOnly(directory, 'directory', mine + 1)).rejects.toThrow(/not owned by the current user/);
-    await expect(assertOwnerOnly(file, 'file', mine + 1)).rejects.toThrow(/not owned by the current user/);
+    await expect(assertOwnerOnly(directory, 'directory', mine + 1)).rejects.toThrow(
+      /not owned by the current user/
+    );
+    await expect(assertOwnerOnly(file, 'file', mine + 1)).rejects.toThrow(
+      /not owned by the current user/
+    );
     await expect(assertOwnerOnly(file, 'file', mine)).resolves.toBeUndefined();
   });
 
@@ -171,11 +184,25 @@ describe('files on disk', () => {
 
   it('a file that names a socket this extension would not create is unsafe', async () => {
     const directory = join(base, 'ai-mcp');
-    await writeDiscovery(directory, 'a.json', record({ pid: 1, startTime: 'A', socketPath: '/tmp/evil.sock' }));
-    await writeDiscovery(directory, 'b.json', record({ pid: 1, startTime: 'A', socketPath: `/etc/${socketFolderName(uid, 'storage-a')}/../x.sock` }));
+    await writeDiscovery(
+      directory,
+      'a.json',
+      record({ pid: 1, startTime: 'A', socketPath: '/tmp/evil.sock' })
+    );
+    await writeDiscovery(
+      directory,
+      'b.json',
+      record({
+        pid: 1,
+        startTime: 'A',
+        socketPath: `/etc/${socketFolderName(uid, 'storage-a')}/../x.sock`
+      })
+    );
     const scan = await scanDiscovery(directory, liveness([1], { 1: 'A' }));
     expect(scan.live).toHaveLength(0);
-    expect(scan.unsafe.map((entry) => entry.reason)).toEqual(Array(2).fill('it names a socket this extension would not create'));
+    expect(scan.unsafe.map((entry) => entry.reason)).toEqual(
+      Array(2).fill('it names a socket this extension would not create')
+    );
   });
 
   it.skipIf(!posix)('refuses to scan an unsafe folder', async () => {
@@ -216,7 +243,10 @@ describe('safeText', () => {
 });
 
 describe('selectWindow', () => {
-  const window = (label: string, folders: string[], pid: number) => ({ file: `${label}.json`, record: record({ label, workspaceFolders: folders, pid }) });
+  const window = (label: string, folders: string[], pid: number) => ({
+    file: `${label}.json`,
+    record: record({ label, workspaceFolders: folders, pid })
+  });
   const alpha = window('alpha', ['/work/alpha'], 1);
   const beta = window('beta', ['/work/beta', '/work/shared'], 2);
   const other = window('other', ['/other/shared'], 3);
@@ -270,23 +300,28 @@ describe('selectWindow', () => {
 describe('socketFolderName', () => {
   it('is per user and per storage path, so products sharing a temp folder do not share a socket folder', () => {
     expect(socketFolderName(501, '/code/storage')).toBe(socketFolderName(501, '/code/storage'));
-    expect(socketFolderName(501, '/code/storage')).not.toBe(socketFolderName(501, '/cursor/storage'));
+    expect(socketFolderName(501, '/code/storage')).not.toBe(
+      socketFolderName(501, '/cursor/storage')
+    );
     expect(socketFolderName(501, '/code/storage')).not.toBe(socketFolderName(502, '/code/storage'));
     expect(socketFolderName(501, '/x')).toMatch(/^fmai-501-[0-9a-f]{8}$/);
   });
 
-  it.skipIf(!posix)('createEndpoint puts different storage paths in different folders under the macOS length limit', async () => {
-    const base = await mkdtemp(join(tmpdir(), 'fmp-'));
-    try {
-      const a = await createEndpoint({ baseDirectory: base, scope: '/code/storage' });
-      const b = await createEndpoint({ baseDirectory: base, scope: '/cursor/storage' });
-      expect(dirname(a.path)).not.toBe(dirname(b.path));
-      expect(isExpectedSocketPath(a.path, uid)).toBe(true);
-      expect(Buffer.byteLength(a.path)).toBeLessThanOrEqual(103);
-    } finally {
-      await rm(base, { recursive: true, force: true });
+  it.skipIf(!posix)(
+    'createEndpoint puts different storage paths in different folders under the macOS length limit',
+    async () => {
+      const base = await mkdtemp(join(tmpdir(), 'fmp-'));
+      try {
+        const a = await createEndpoint({ baseDirectory: base, scope: '/code/storage' });
+        const b = await createEndpoint({ baseDirectory: base, scope: '/cursor/storage' });
+        expect(dirname(a.path)).not.toBe(dirname(b.path));
+        expect(isExpectedSocketPath(a.path, uid)).toBe(true);
+        expect(Buffer.byteLength(a.path)).toBeLessThanOrEqual(103);
+      } finally {
+        await rm(base, { recursive: true, force: true });
+      }
     }
-  });
+  );
 });
 
 describe('createEndpoint folder choice', () => {
@@ -295,38 +330,46 @@ describe('createEndpoint folder choice', () => {
     else process.env[name] = value;
   };
 
-  it.skipIf(!posix)('ignores an empty or relative XDG_RUNTIME_DIR and uses the temp folder, so the socket path is always absolute', async () => {
-    const saved = process.env.XDG_RUNTIME_DIR;
-    try {
-      for (const bad of ['', 'relative/run']) {
-        process.env.XDG_RUNTIME_DIR = bad;
-        const endpoint = await createEndpoint({ scope: `scope-${bad || 'empty'}` });
-        expect(endpoint.path.startsWith('/')).toBe(true);
+  it.skipIf(!posix)(
+    'ignores an empty or relative XDG_RUNTIME_DIR and uses the temp folder, so the socket path is always absolute',
+    async () => {
+      const saved = process.env.XDG_RUNTIME_DIR;
+      try {
+        for (const bad of ['', 'relative/run']) {
+          process.env.XDG_RUNTIME_DIR = bad;
+          const endpoint = await createEndpoint({ scope: `scope-${bad || 'empty'}` });
+          expect(endpoint.path.startsWith('/')).toBe(true);
+          expect(endpoint.path.startsWith(tmpdir())).toBe(true);
+          await rm(dirname(endpoint.path), { recursive: true, force: true });
+        }
+      } finally {
+        restore('XDG_RUNTIME_DIR', saved);
+      }
+    }
+  );
+
+  it.skipIf(!posix)(
+    'falls back to the temp folder when XDG_RUNTIME_DIR cannot be used, but never when the caller named a folder',
+    async () => {
+      const saved = process.env.XDG_RUNTIME_DIR;
+      // A folder "inside a file" cannot be created on any system (ENOTDIR), and fails fast.
+      const holder = await mkdtemp(join(tmpdir(), 'fmu-'));
+      const blocked = join(holder, 'file', 'run');
+      try {
+        await writeFile(join(holder, 'file'), 'x');
+        process.env.XDG_RUNTIME_DIR = blocked;
+        const endpoint = await createEndpoint({ scope: 'fallback' });
         expect(endpoint.path.startsWith(tmpdir())).toBe(true);
         await rm(dirname(endpoint.path), { recursive: true, force: true });
+        await expect(
+          createEndpoint({ baseDirectory: blocked, scope: 'explicit' })
+        ).rejects.toThrow();
+      } finally {
+        restore('XDG_RUNTIME_DIR', saved);
+        await rm(holder, { recursive: true, force: true });
       }
-    } finally {
-      restore('XDG_RUNTIME_DIR', saved);
     }
-  });
-
-  it.skipIf(!posix)('falls back to the temp folder when XDG_RUNTIME_DIR cannot be used, but never when the caller named a folder', async () => {
-    const saved = process.env.XDG_RUNTIME_DIR;
-    // A folder "inside a file" cannot be created on any system (ENOTDIR), and fails fast.
-    const holder = await mkdtemp(join(tmpdir(), 'fmu-'));
-    const blocked = join(holder, 'file', 'run');
-    try {
-      await writeFile(join(holder, 'file'), 'x');
-      process.env.XDG_RUNTIME_DIR = blocked;
-      const endpoint = await createEndpoint({ scope: 'fallback' });
-      expect(endpoint.path.startsWith(tmpdir())).toBe(true);
-      await rm(dirname(endpoint.path), { recursive: true, force: true });
-      await expect(createEndpoint({ baseDirectory: blocked, scope: 'explicit' })).rejects.toThrow();
-    } finally {
-      restore('XDG_RUNTIME_DIR', saved);
-      await rm(holder, { recursive: true, force: true });
-    }
-  });
+  );
 
   it.skipIf(!posix)('uses an absolute XDG_RUNTIME_DIR when it is set', async () => {
     const saved = process.env.XDG_RUNTIME_DIR;
@@ -357,19 +400,24 @@ describe('createEndpoint', () => {
     }
   });
 
-  it.skipIf(!posix)('refuses an existing socket folder that others can read, and a path that is too long', async () => {
-    const base = await mkdtemp(join(tmpdir(), 'fmp-'));
-    try {
-      const uid = process.getuid?.() ?? 0;
-      await mkdir(join(base, socketFolderName(uid, undefined)), { mode: 0o755 });
-      await chmod(join(base, socketFolderName(uid, undefined)), 0o755);
-      await expect(createEndpoint({ baseDirectory: base })).rejects.toThrow(/accessible by other users/);
-      const long = join(base, 'x'.repeat(90));
-      await expect(createEndpoint({ baseDirectory: long })).rejects.toThrow(/byte limit/);
-    } finally {
-      await rm(base, { recursive: true, force: true });
+  it.skipIf(!posix)(
+    'refuses an existing socket folder that others can read, and a path that is too long',
+    async () => {
+      const base = await mkdtemp(join(tmpdir(), 'fmp-'));
+      try {
+        const uid = process.getuid?.() ?? 0;
+        await mkdir(join(base, socketFolderName(uid, undefined)), { mode: 0o755 });
+        await chmod(join(base, socketFolderName(uid, undefined)), 0o755);
+        await expect(createEndpoint({ baseDirectory: base })).rejects.toThrow(
+          /accessible by other users/
+        );
+        const long = join(base, 'x'.repeat(90));
+        await expect(createEndpoint({ baseDirectory: long })).rejects.toThrow(/byte limit/);
+      } finally {
+        await rm(base, { recursive: true, force: true });
+      }
     }
-  });
+  );
 
   it('uses an unguessable named pipe on Windows', async () => {
     const a = await createEndpoint({ platform: 'win32' });
@@ -381,7 +429,10 @@ describe('createEndpoint', () => {
 });
 
 describe('selectWindow with Windows-style folder paths', () => {
-  const window = (folder: string) => ({ file: 'a.json', record: record({ workspaceFolders: [folder], label: 'win' }) });
+  const window = (folder: string) => ({
+    file: 'a.json',
+    record: record({ workspaceFolders: [folder], label: 'win' })
+  });
 
   // Only the comparison is under test; it must agree with samePath for the platform it runs on.
   it.skipIf(posix)('matches c:\\work\\alpha with C:\\Work\\Alpha on Windows', () => {

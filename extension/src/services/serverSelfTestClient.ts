@@ -15,14 +15,22 @@ import { profileSecretId } from '../utils/credentialBinding';
 
 /** A private, memory-only session: testing never logs out the active connection. */
 export async function createSelfTestClient(
-  profile: ConnectionProfile, stored: SecretStore, logger: Logger, timeout: number
+  profile: ConnectionProfile,
+  stored: SecretStore,
+  logger: Logger,
+  timeout: number
 ): Promise<SelfTestClient> {
   const memory = new Map<string, string>();
   const secrets = new Set<string>();
   const storage = {
     get: async (key: string) => memory.get(key),
-    store: async (key: string, value: string) => { memory.set(key, value); if (value) secrets.add(value); },
-    delete: async (key: string) => { memory.delete(key); }
+    store: async (key: string, value: string) => {
+      memory.set(key, value);
+      if (value) secrets.add(value);
+    },
+    delete: async (key: string) => {
+      memory.delete(key);
+    }
   } as Pick<vscode.SecretStorage, 'get' | 'store' | 'delete'>;
   const temporary = new SecretStore(storage as vscode.SecretStorage);
   const secretId = profileSecretId(profile);
@@ -35,9 +43,11 @@ export async function createSelfTestClient(
   let requestFailed = false;
   const observe = (response: AxiosResponse<unknown> | undefined) => {
     if (!response) return;
-    const data = response.data as { messages?: Array<{ code?: unknown; message?: unknown }> } | undefined;
+    const data = response.data as
+      { messages?: Array<{ code?: unknown; message?: unknown }> } | undefined;
     const first = data?.messages?.[0];
-    const request = response.request as { socket?: { getProtocol?: () => string | null } } | undefined;
+    const request = response.request as
+      { socket?: { getProtocol?: () => string | null } } | undefined;
     observed = {
       status: response.status,
       code: first?.code === undefined ? undefined : String(first.code),
@@ -45,28 +55,45 @@ export async function createSelfTestClient(
       tls: request?.socket?.getProtocol?.() ?? undefined
     };
   };
-  http.interceptors.response.use((response) => { observe(response); return response; }, (error: unknown) => {
-    requestFailed = true;
-    if (axios.isAxiosError(error)) observe(error.response);
-    return Promise.reject(error);
-  });
+  http.interceptors.response.use(
+    (response) => {
+      observe(response);
+      return response;
+    },
+    (error: unknown) => {
+      requestFailed = true;
+      if (axios.isAxiosError(error)) observe(error.response);
+      return Promise.reject(error);
+    }
+  );
   // No request history: in particular no scratch values or script parameter is saved there.
-  const client = new FMClient(temporary, {
-    debug: (message) => logger.debug(redactString(message)),
-    info: (message) => logger.info(redactString(message)),
-    warn: (message) => logger.warn(redactString(message)),
-    error: (message) => logger.error(redactString(message))
-  }, timeout, http);
+  const client = new FMClient(
+    temporary,
+    {
+      debug: (message) => logger.debug(redactString(message)),
+      info: (message) => logger.info(redactString(message)),
+      warn: (message) => logger.warn(redactString(message)),
+      error: (message) => logger.error(redactString(message))
+    },
+    timeout,
+    http
+  );
   const logout = client.deleteSession.bind(client);
   return Object.assign(client, {
-    resetObservation: () => { observed = {}; requestFailed = false; },
+    resetObservation: () => {
+      observed = {};
+      requestFailed = false;
+    },
     deleteSession: async (target: ConnectionProfile) => {
       observed = {};
       requestFailed = false;
       await logout(target);
       // Normal Disconnect intentionally swallows errors. A self-test must report them.
       if (requestFailed || (observed.code !== undefined && observed.code !== '0')) {
-        throw new FMClientError('Logout was not confirmed.', { status: observed.status, code: observed.code });
+        throw new FMClientError('Logout was not confirmed.', {
+          status: observed.status,
+          code: observed.code
+        });
       }
     },
     observation: () => ({ ...observed }),
@@ -82,9 +109,13 @@ export async function createSelfTestClient(
       const path = `/${(target.apiBasePath ?? '/fmi/data').replace(/^\/+|\/+$/g, '')}/${(target.apiVersionPath ?? 'vLatest').replace(/^\/+|\/+$/g, '')}/databases/${encodeURIComponent(target.database)}/layouts`;
       const url = `${base}${path}`;
       // Deliberately bypass automatic re-login. This request tests the old token itself.
-      const response = await withRequestLimits(timeout, signal, (limits) => http.get(url, {
-        headers: { Authorization: `Bearer ${token}` }, ...limits, ...httpsTransportFor(target, url)
-      }));
+      const response = await withRequestLimits(timeout, signal, (limits) =>
+        http.get(url, {
+          headers: { Authorization: `Bearer ${token}` },
+          ...limits,
+          ...httpsTransportFor(target, url)
+        })
+      );
       parseDataApiEnvelope(response);
     }
   });

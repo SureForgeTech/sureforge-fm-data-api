@@ -9,8 +9,16 @@ let realGetProxyForUrl: (url: string) => string;
 let realShouldBypass: (url: string) => boolean;
 
 const NAMES = [
-  'HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy', 'ALL_PROXY', 'all_proxy',
-  'NO_PROXY', 'no_proxy', 'npm_config_https_proxy', 'npm_config_proxy'
+  'HTTPS_PROXY',
+  'https_proxy',
+  'HTTP_PROXY',
+  'http_proxy',
+  'ALL_PROXY',
+  'all_proxy',
+  'NO_PROXY',
+  'no_proxy',
+  'npm_config_https_proxy',
+  'npm_config_proxy'
 ];
 
 const urls = [
@@ -35,9 +43,25 @@ const environments: Array<Record<string, string>> = [
   { npm_config_https_proxy: 'http://proxy:3128' },
   { npm_config_proxy: 'http://proxy:3128' },
   ...[
-    '*', 'corp.com', '.corp.com', '*.corp.com', 'fms.corp.com', 'fms.corp.com:443', 'fms.corp.com:444',
-    'fm.example.com:16000', 'fm.example.com:443', 'localhost', '127.0.0.1', '10.0.0.0/8', '10.1.2.3',
-    '::1', '[::1]', 'example.com', '.example.com', 'other.net, corp.com', 'LOCALHOST'
+    '*',
+    'corp.com',
+    '.corp.com',
+    '*.corp.com',
+    'fms.corp.com',
+    'fms.corp.com:443',
+    'fms.corp.com:444',
+    'fm.example.com:16000',
+    'fm.example.com:443',
+    'localhost',
+    '127.0.0.1',
+    '10.0.0.0/8',
+    '10.1.2.3',
+    '::1',
+    '[::1]',
+    'example.com',
+    '.example.com',
+    'other.net, corp.com',
+    'LOCALHOST'
   ].flatMap((noProxy): Array<Record<string, string>> => [
     { HTTPS_PROXY: 'http://proxy:3128', NO_PROXY: noProxy },
     { https_proxy: 'http://proxy:3128', no_proxy: noProxy }
@@ -52,8 +76,12 @@ describe('environmentProxyFor agrees with axios about when a proxy applies', () 
       saved[name] = process.env[name];
       delete process.env[name];
     }
-    const proxyFromEnv = (await import(/* @vite-ignore */ ['proxy', 'from', 'env'].join('-'))) as { getProxyForUrl: (url: string) => string };
-    const bypass = (await import(/* @vite-ignore */ ['axios', 'unsafe', 'helpers', 'shouldBypassProxy.js'].join('/'))) as { default: (url: string) => boolean };
+    const proxyFromEnv = (await import(/* @vite-ignore */ ['proxy', 'from', 'env'].join('-'))) as {
+      getProxyForUrl: (url: string) => string;
+    };
+    const bypass = (await import(
+      /* @vite-ignore */ ['axios', 'unsafe', 'helpers', 'shouldBypassProxy.js'].join('/')
+    )) as { default: (url: string) => boolean };
     realGetProxyForUrl = proxyFromEnv.getProxyForUrl;
     realShouldBypass = bypass.default;
   });

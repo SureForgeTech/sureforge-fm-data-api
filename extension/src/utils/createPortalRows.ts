@@ -59,8 +59,15 @@ export function extractPortalSpecs(metadata: unknown): PortalRowSpec[] {
     portal,
     fields: Array.isArray(entries)
       ? entries
-          .filter((entry) => entry && typeof entry === 'object' && typeof (entry as Record<string, unknown>).name === 'string')
-          .map((entry) => stripPortalPrefix(portal, String((entry as Record<string, unknown>).name)))
+          .filter(
+            (entry) =>
+              entry &&
+              typeof entry === 'object' &&
+              typeof (entry as Record<string, unknown>).name === 'string'
+          )
+          .map((entry) =>
+            stripPortalPrefix(portal, String((entry as Record<string, unknown>).name))
+          )
       : []
   }));
 }
@@ -106,22 +113,34 @@ export function sanitizeCreatePortalData(raw: unknown): CreatePortalData | undef
       throw new FMClientError(`Portal "${portal}" rows must be an array.`, { status: 400 });
     }
     if (rows.length > MAX_PORTAL_ROWS_PER_PORTAL) {
-      throw new FMClientError(`Portal "${portal}" has ${rows.length} rows; at most ${MAX_PORTAL_ROWS_PER_PORTAL} related rows can be created at once.`, { status: 400 });
+      throw new FMClientError(
+        `Portal "${portal}" has ${rows.length} rows; at most ${MAX_PORTAL_ROWS_PER_PORTAL} related rows can be created at once.`,
+        { status: 400 }
+      );
     }
 
     const kept: Array<Record<string, unknown>> = [];
     for (const [index, row] of rows.entries()) {
       if (!isPlainObject(row)) {
-        throw new FMClientError(`Portal "${portal}" row ${index + 1} must be an object of field values.`, { status: 400 });
+        throw new FMClientError(
+          `Portal "${portal}" row ${index + 1} must be an object of field values.`,
+          { status: 400 }
+        );
       }
       if (row.recordId !== undefined || row.modId !== undefined) {
-        throw new FMClientError(`Portal "${portal}" row ${index + 1} sets recordId/modId; create only adds new related rows.`, { status: 400 });
+        throw new FMClientError(
+          `Portal "${portal}" row ${index + 1} sets recordId/modId; create only adds new related rows.`,
+          { status: 400 }
+        );
       }
       const fields = Object.fromEntries(
         Object.entries(row).filter(([, value]) => {
           if (emptyValue(value)) return false;
           if (!isScalar(value)) {
-            throw new FMClientError(`Portal "${portal}" row ${index + 1} has a non-text value; related rows accept only text, number or boolean values.`, { status: 400 });
+            throw new FMClientError(
+              `Portal "${portal}" row ${index + 1} has a non-text value; related rows accept only text, number or boolean values.`,
+              { status: 400 }
+            );
           }
           return true;
         })
@@ -136,7 +155,10 @@ export function sanitizeCreatePortalData(raw: unknown): CreatePortalData | undef
       total += kept.length;
     }
     if (total > MAX_PORTAL_ROWS_TOTAL) {
-      throw new FMClientError(`At most ${MAX_PORTAL_ROWS_TOTAL} related rows can be created at once.`, { status: 400 });
+      throw new FMClientError(
+        `At most ${MAX_PORTAL_ROWS_TOTAL} related rows can be created at once.`,
+        { status: 400 }
+      );
     }
   }
 

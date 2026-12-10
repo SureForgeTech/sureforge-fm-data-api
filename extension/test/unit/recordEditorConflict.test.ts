@@ -55,7 +55,12 @@ function openEditor(editRecord: ReturnType<typeof vi.fn>, currentRecord = loaded
     getProfile: vi.fn(async () => profile),
     getActiveProfileId: vi.fn(() => profile.id)
   };
-  const getFields = vi.fn<() => Promise<{ supported: boolean; fields: Array<{ name: string; type?: string; result?: string }> }>>(async () => ({ supported: false, fields: [] }));
+  const getFields = vi.fn<
+    () => Promise<{
+      supported: boolean;
+      fields: Array<{ name: string; type?: string; result?: string }>;
+    }>
+  >(async () => ({ supported: false, fields: [] }));
   const schemaService = { getFields };
   const logger = { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
 
@@ -74,7 +79,9 @@ function openEditor(editRecord: ReturnType<typeof vi.fn>, currentRecord = loaded
       await vi.waitFor(() => expect(editRecord).toHaveBeenCalledTimes(1));
     } else {
       // saveReceived is only an acknowledgement; policy reads and the save still have to finish.
-      await vi.waitFor(() => expect(posted.slice(before).some((reply) => reply.type !== 'saveReceived')).toBe(true));
+      await vi.waitFor(() =>
+        expect(posted.slice(before).some((reply) => reply.type !== 'saveReceived')).toBe(true)
+      );
     }
   };
 
@@ -95,20 +102,42 @@ describe('Record Editor save conflicts', () => {
     vi.mocked(vscode.window.showWarningMessage).mockResolvedValue('Save' as never);
   });
 
-  it.each(['A\0B\u200bC\ufeffD', 'A\0B\0C\u200bD\ufeffE'].flatMap((value) =>
-    [undefined, 'Cancel', 'Remove the character and continue'].map((choice) => ({ value, choice }))
-  ))('handles NUL before saving: $value / $choice', async ({ value, choice }) => {
+  it.each(
+    ['A\0B\u200bC\ufeffD', 'A\0B\0C\u200bD\ufeffE'].flatMap((value) =>
+      [undefined, 'Cancel', 'Remove the character and continue'].map((choice) => ({
+        value,
+        choice
+      }))
+    )
+  )('handles NUL before saving: $value / $choice', async ({ value, choice }) => {
     const editRecord = vi.fn().mockResolvedValue({ recordId: '7', modId: '4' });
     const editor = openEditor(editRecord);
     await editor.send({ type: 'loadRecord', payload: target });
-    vi.mocked(vscode.window.showWarningMessage).mockReset().mockResolvedValueOnce(choice as never).mockResolvedValueOnce('Save' as never);
-    await editor.send({ type: 'saveRecord', payload: { ...draft, draftFieldData: { ...draft.draftFieldData, Status: value } } });
+    vi.mocked(vscode.window.showWarningMessage)
+      .mockReset()
+      .mockResolvedValueOnce(choice as never)
+      .mockResolvedValueOnce('Save' as never);
+    await editor.send({
+      type: 'saveRecord',
+      payload: { ...draft, draftFieldData: { ...draft.draftFieldData, Status: value } }
+    });
     expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
-      expect.stringContaining('Status'), { modal: true }, 'Remove the character and continue'
+      expect.stringContaining('Status'),
+      { modal: true },
+      'Remove the character and continue'
     );
-    expect(vi.mocked(vscode.window.showWarningMessage).mock.calls[0]?.[0]).toContain('On the FileMaker server we tested, FileMaker kept only the text before this character and dropped the rest.');
+    expect(vi.mocked(vscode.window.showWarningMessage).mock.calls[0]?.[0]).toContain(
+      'On the FileMaker server we tested, FileMaker kept only the text before this character and dropped the rest.'
+    );
     if (choice === 'Remove the character and continue') {
-      expect(editRecord).toHaveBeenCalledWith(profile, 'Contacts', '7', { Status: value === 'A\0B\u200bC\ufeffD' ? 'AB\u200bC\ufeffD' : 'ABC\u200bD\ufeffE' }, undefined, { modId: '3' });
+      expect(editRecord).toHaveBeenCalledWith(
+        profile,
+        'Contacts',
+        '7',
+        { Status: value === 'A\0B\u200bC\ufeffD' ? 'AB\u200bC\ufeffD' : 'ABC\u200bD\ufeffE' },
+        undefined,
+        { modId: '3' }
+      );
     } else {
       expect(editRecord).not.toHaveBeenCalled();
       expect(editor.posted.map((message) => message.type)).toContain('saveCancelled');
@@ -119,10 +148,17 @@ describe('Record Editor save conflicts', () => {
     const editRecord = vi.fn();
     const editor = openEditor(editRecord);
     await editor.send({ type: 'loadRecord', payload: target });
-    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Remove the character and continue' as never);
-    await editor.send({ type: 'saveRecord', payload: { ...draft, draftFieldData: { ...loadedRecord.fieldData, Status: 'O\0p\0en' } } });
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(
+      'Remove the character and continue' as never
+    );
+    await editor.send({
+      type: 'saveRecord',
+      payload: { ...draft, draftFieldData: { ...loadedRecord.fieldData, Status: 'O\0p\0en' } }
+    });
     expect(vscode.window.showWarningMessage).toHaveBeenCalledTimes(1);
-    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith('After removing the NUL characters, the values match the original record. Nothing needs to be saved.');
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
+      'After removing the NUL characters, the values match the original record. Nothing needs to be saved.'
+    );
     expect(editRecord).not.toHaveBeenCalled();
     expect(editor.posted.map((message) => message.type)).toContain('saveCancelled');
     expect(editor.posted.map((message) => message.type)).not.toContain('error');
@@ -132,50 +168,120 @@ describe('Record Editor save conflicts', () => {
     const editRecord = vi.fn().mockResolvedValue({ recordId: '7', modId: '4' });
     const editor = openEditor(editRecord);
     await editor.send({ type: 'loadRecord', payload: target });
-    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Remove the character and continue' as never);
-    await editor.send({ type: 'saveRecord', payload: { ...draft, draftFieldData: { ...loadedRecord.fieldData, Status: 'O\0p\0en', Region: 'East' } } });
-    expect(vscode.window.showWarningMessage).toHaveBeenLastCalledWith(expect.stringContaining('Save 1 field changes to record 7? (Region)'), { modal: true }, 'Save');
-    expect(editRecord).toHaveBeenCalledWith(profile, 'Contacts', '7', { Region: 'East' }, undefined, { modId: '3' });
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(
+      'Remove the character and continue' as never
+    );
+    await editor.send({
+      type: 'saveRecord',
+      payload: {
+        ...draft,
+        draftFieldData: { ...loadedRecord.fieldData, Status: 'O\0p\0en', Region: 'East' }
+      }
+    });
+    expect(vscode.window.showWarningMessage).toHaveBeenLastCalledWith(
+      expect.stringContaining('Save 1 field changes to record 7? (Region)'),
+      { modal: true },
+      'Save'
+    );
+    expect(editRecord).toHaveBeenCalledWith(
+      profile,
+      'Contacts',
+      '7',
+      { Region: 'East' },
+      undefined,
+      { modId: '3' }
+    );
   });
 
   it('filters read-only fields in the host save handler, including repetition keys', async () => {
     const editRecord = vi.fn().mockResolvedValue({ recordId: '7', modId: '4' });
     const editor = openEditor(editRecord);
-    editor.getFields.mockResolvedValue({ supported: true, fields: [
-      { name: 'Calc', type: ' Calculation ', result: 'number' },
-      { name: 'Summary', type: ' SUMMARY ' },
-      { name: 'Photo', result: ' Container ' }
-    ] });
+    editor.getFields.mockResolvedValue({
+      supported: true,
+      fields: [
+        { name: 'Calc', type: ' Calculation ', result: 'number' },
+        { name: 'Summary', type: ' SUMMARY ' },
+        { name: 'Photo', result: ' Container ' }
+      ]
+    });
     await editor.send({ type: 'loadRecord', payload: target });
-    await editor.send({ type: 'saveRecord', payload: { ...draft,
-      originalFieldData: { ...draft.originalFieldData, 'Calc(1)': 1, 'Photo(2)': 'old' },
-      draftFieldData: { ...draft.draftFieldData, 'Calc(1)': 9, 'Summary(2)': 8, 'Photo(2)': 'new' }
-    } });
-    expect(editRecord).toHaveBeenCalledWith(profile, 'Contacts', '7', { Status: 'Closed' }, undefined, { modId: '3' });
-    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining('(Status)'), { modal: true }, 'Save');
+    await editor.send({
+      type: 'saveRecord',
+      payload: {
+        ...draft,
+        originalFieldData: { ...draft.originalFieldData, 'Calc(1)': 1, 'Photo(2)': 'old' },
+        draftFieldData: {
+          ...draft.draftFieldData,
+          'Calc(1)': 9,
+          'Summary(2)': 8,
+          'Photo(2)': 'new'
+        }
+      }
+    });
+    expect(editRecord).toHaveBeenCalledWith(
+      profile,
+      'Contacts',
+      '7',
+      { Status: 'Closed' },
+      undefined,
+      { modId: '3' }
+    );
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+      expect.stringContaining('(Status)'),
+      { modal: true },
+      'Save'
+    );
   });
 
   it('compares only editable server fields when describing a conflict', async () => {
     const editRecord = vi.fn().mockRejectedValue(new FMClientError('stale', { code: '306' }));
-    const editor = openEditor(editRecord, { ...loadedRecord, fieldData: { ...loadedRecord.fieldData, Status: 'Pending', 'Calc(1)': 9, Summary: 10, Photo: 'url' } } as typeof loadedRecord);
-    editor.getFields.mockResolvedValue({ supported: true, fields: [
-      { name: 'Calc', type: 'calculation' }, { name: 'Summary', type: 'summary' }, { name: 'Photo', result: 'container' }
-    ] });
+    const editor = openEditor(editRecord, {
+      ...loadedRecord,
+      fieldData: {
+        ...loadedRecord.fieldData,
+        Status: 'Pending',
+        'Calc(1)': 9,
+        Summary: 10,
+        Photo: 'url'
+      }
+    } as typeof loadedRecord);
+    editor.getFields.mockResolvedValue({
+      supported: true,
+      fields: [
+        { name: 'Calc', type: 'calculation' },
+        { name: 'Summary', type: 'summary' },
+        { name: 'Photo', result: 'container' }
+      ]
+    });
     await editor.send({ type: 'loadRecord', payload: target });
     await editor.send({ type: 'saveRecord', payload: draft });
-    expect(editor.posted.find((message) => message.type === 'saveConflict')).toMatchObject({ payload: {
-      changedByOthers: ['Status'], yourFields: ['Status'], overlap: ['Status']
-    } });
+    expect(editor.posted.find((message) => message.type === 'saveConflict')).toMatchObject({
+      payload: {
+        changedByOthers: ['Status'],
+        yourFields: ['Status'],
+        overlap: ['Status']
+      }
+    });
   });
 
   it('drops stale host field metadata when a later load has no field list', async () => {
     const editRecord = vi.fn().mockResolvedValue({ recordId: '7', modId: '4' });
     const editor = openEditor(editRecord);
-    editor.getFields.mockResolvedValueOnce({ supported: true, fields: [{ name: 'Status', type: 'calculation' }] });
+    editor.getFields.mockResolvedValueOnce({
+      supported: true,
+      fields: [{ name: 'Status', type: 'calculation' }]
+    });
     await editor.send({ type: 'loadRecord', payload: target });
     await editor.send({ type: 'loadRecord', payload: target });
     await editor.send({ type: 'saveRecord', payload: draft });
-    expect(editRecord).toHaveBeenCalledWith(profile, 'Contacts', '7', { Status: 'Closed' }, undefined, { modId: '3' });
+    expect(editRecord).toHaveBeenCalledWith(
+      profile,
+      'Contacts',
+      '7',
+      { Status: 'Closed' },
+      undefined,
+      { modId: '3' }
+    );
   });
 
   it('sends the modId the record was loaded with', async () => {
@@ -185,16 +291,25 @@ describe('Record Editor save conflicts', () => {
     await editor.send({ type: 'loadRecord', payload: target });
     await editor.send({ type: 'saveRecord', payload: draft });
 
-    expect(editRecord).toHaveBeenCalledWith(profile, 'Contacts', '7', { Status: 'Closed' }, undefined, {
-      modId: '3'
-    });
+    expect(editRecord).toHaveBeenCalledWith(
+      profile,
+      'Contacts',
+      '7',
+      { Status: 'Closed' },
+      undefined,
+      {
+        modId: '3'
+      }
+    );
     expect(editor.posted.map((message) => message.type)).toContain('recordSaved');
   });
 
   it('reports a conflict with the fields others changed, and writes nothing more', async () => {
     const editRecord = vi
       .fn()
-      .mockRejectedValue(new FMClientError('Record modification ID does not match', { status: 500, code: '306' }));
+      .mockRejectedValue(
+        new FMClientError('Record modification ID does not match', { status: 500, code: '306' })
+      );
     const current = {
       recordId: '7',
       modId: '4',
@@ -206,7 +321,12 @@ describe('Record Editor save conflicts', () => {
     await editor.send({ type: 'saveRecord', payload: draft });
 
     const conflict = editor.posted.find((message) => message.type === 'saveConflict') as {
-      payload: { recordId: string; changedByOthers: string[]; yourFields: string[]; overlap: string[] };
+      payload: {
+        recordId: string;
+        changedByOthers: string[];
+        yourFields: string[];
+        overlap: string[];
+      };
     };
     expect(conflict.payload).toEqual({
       recordId: '7',
@@ -222,20 +342,27 @@ describe('Record Editor save conflicts', () => {
   it('keeps the original modId on a retry, so a second save is still refused', async () => {
     const editRecord = vi
       .fn()
-      .mockRejectedValue(new FMClientError('Record modification ID does not match', { status: 500, code: '306' }));
+      .mockRejectedValue(
+        new FMClientError('Record modification ID does not match', { status: 500, code: '306' })
+      );
     const editor = openEditor(editRecord, { ...loadedRecord, modId: '4' });
 
     await editor.send({ type: 'loadRecord', payload: target });
     await editor.send({ type: 'saveRecord', payload: draft });
     await editor.send({ type: 'saveRecord', payload: draft });
 
-    expect(editRecord.mock.calls.map((call) => (call[5] as { modId: string }).modId)).toEqual(['3', '3']);
+    expect(editRecord.mock.calls.map((call) => (call[5] as { modId: string }).modId)).toEqual([
+      '3',
+      '3'
+    ]);
   });
 
   it('still reports a conflict when the current record cannot be read', async () => {
     const editRecord = vi
       .fn()
-      .mockRejectedValue(new FMClientError('Record modification ID does not match', { status: 500, code: '306' }));
+      .mockRejectedValue(
+        new FMClientError('Record modification ID does not match', { status: 500, code: '306' })
+      );
     const editor = openEditor(editRecord);
     (editor.fmClient.getRecord as ReturnType<typeof vi.fn>).mockReset();
     (editor.fmClient.getRecord as ReturnType<typeof vi.fn>)
@@ -252,7 +379,9 @@ describe('Record Editor save conflicts', () => {
   });
 
   it('reports other save failures as ordinary errors', async () => {
-    const editRecord = vi.fn().mockRejectedValue(new FMClientError('Field is missing', { status: 500, code: '102' }));
+    const editRecord = vi
+      .fn()
+      .mockRejectedValue(new FMClientError('Field is missing', { status: 500, code: '102' }));
     const editor = openEditor(editRecord);
 
     await editor.send({ type: 'loadRecord', payload: target });
@@ -287,17 +416,28 @@ describe('Record Editor save conflicts', () => {
 
   it('protects the next edit with the modId returned after a save', async () => {
     const editRecord = vi.fn().mockResolvedValue({ recordId: '7', modId: '4' });
-    const afterSave = { recordId: '7', modId: '4', fieldData: { ...loadedRecord.fieldData, Status: 'Closed' } };
+    const afterSave = {
+      recordId: '7',
+      modId: '4',
+      fieldData: { ...loadedRecord.fieldData, Status: 'Closed' }
+    };
     const editor = openEditor(editRecord, afterSave);
 
     await editor.send({ type: 'loadRecord', payload: target });
     await editor.send({ type: 'saveRecord', payload: draft });
     await editor.send({
       type: 'saveRecord',
-      payload: { ...target, originalFieldData: afterSave.fieldData, draftFieldData: { ...afterSave.fieldData, Region: 'East' } }
+      payload: {
+        ...target,
+        originalFieldData: afterSave.fieldData,
+        draftFieldData: { ...afterSave.fieldData, Region: 'East' }
+      }
     });
 
-    expect(editRecord.mock.calls.map((call) => (call[5] as { modId: string }).modId)).toEqual(['3', '4']);
+    expect(editRecord.mock.calls.map((call) => (call[5] as { modId: string }).modId)).toEqual([
+      '3',
+      '4'
+    ]);
   });
 
   it('does not report a false conflict when the record cannot be re-read after a successful save', async () => {
@@ -331,7 +471,14 @@ describe('Record Editor save conflicts', () => {
     await editor.send({ type: 'loadRecord', payload: target });
     await editor.send({ type: 'saveRecord', payload: draft });
 
-    expect(editRecord).toHaveBeenCalledWith(profile, 'Contacts', '7', { Status: 'Closed' }, undefined, undefined);
+    expect(editRecord).toHaveBeenCalledWith(
+      profile,
+      'Contacts',
+      '7',
+      { Status: 'Closed' },
+      undefined,
+      undefined
+    );
   });
 
   it('refuses to load another record while a save is in progress', async () => {
@@ -343,16 +490,24 @@ describe('Record Editor save conflicts', () => {
     await editor.send({ type: 'saveRecord', payload: draft }, true);
     await editor.send({ type: 'loadRecord', payload: { ...target, recordId: '9' } });
 
-    const error = editor.posted.filter((message) => message.type === 'error').pop() as { message: string };
+    const error = editor.posted.filter((message) => message.type === 'error').pop() as {
+      message: string;
+    };
     expect(error.message).toMatch(/save is in progress/);
 
     finishSave({ recordId: '7', modId: '4' });
-    await vi.waitFor(() => expect(editor.posted.map((message) => message.type)).toContain('recordSaved'));
+    await vi.waitFor(() =>
+      expect(editor.posted.map((message) => message.type)).toContain('recordSaved')
+    );
   });
 
   it('keeps checking saves against the previous record when a reload fails after reading it', async () => {
     const editRecord = vi.fn().mockResolvedValue({ recordId: '7', modId: '5' });
-    const newer = { recordId: '7', modId: '4', fieldData: { ...loadedRecord.fieldData, Email: 'new@example.com' } };
+    const newer = {
+      recordId: '7',
+      modId: '4',
+      fieldData: { ...loadedRecord.fieldData, Email: 'new@example.com' }
+    };
     const editor = openEditor(editRecord, newer);
 
     await editor.send({ type: 'loadRecord', payload: target });

@@ -78,10 +78,7 @@ export class CircuitBreakerRegistry {
   }
 }
 
-export function renderCircuitBreakerStatus(
-  entries: RegistryEntry[],
-  now = Date.now()
-): string {
+export function renderCircuitBreakerStatus(entries: RegistryEntry[], now = Date.now()): string {
   if (entries.length === 0) {
     return [
       '# FileMaker Circuit Breaker Status',

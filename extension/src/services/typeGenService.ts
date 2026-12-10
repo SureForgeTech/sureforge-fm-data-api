@@ -4,8 +4,19 @@ import { constants } from 'fs';
 import { lstat, open, readdir, readFile } from 'fs/promises';
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'path';
 
-import { GENERATED_MARKER, GenerationSkippedError, GenerationCancelledError, assertSafeOutputFolder, isGeneratedFile, writeGeneratedFiles } from './generatedFileWriter';
-import { hasInvisiblePathCharacter, PathConfinementError, resolveConfinedFile } from '../utils/pathConfinement';
+import {
+  GENERATED_MARKER,
+  GenerationSkippedError,
+  GenerationCancelledError,
+  assertSafeOutputFolder,
+  isGeneratedFile,
+  writeGeneratedFiles
+} from './generatedFileWriter';
+import {
+  hasInvisiblePathCharacter,
+  PathConfinementError,
+  resolveConfinedFile
+} from '../utils/pathConfinement';
 import type { FMClient } from './fmClient';
 import type { Logger } from './logger';
 import type { SchemaService } from './schemaService';
@@ -48,7 +59,11 @@ export class TypeGenService {
     layout: string,
     fileStem?: string
   ): Promise<GeneratedLayoutArtifacts> {
-    return this.generateLayoutTypes(profile, layout, fileStem === undefined ? undefined : { catalogStem: fileStem });
+    return this.generateLayoutTypes(
+      profile,
+      layout,
+      fileStem === undefined ? undefined : { catalogStem: fileStem }
+    );
   }
 
   public async generateTypesForAllLayouts(
@@ -63,9 +78,12 @@ export class TypeGenService {
     for (const [index, layout] of layouts.entries()) {
       if (token?.isCancellationRequested) break;
       try {
-        artifacts.push(await this.generateLayoutTypes(profile, layout, catalogNaming(layouts, fileStems, index)));
+        artifacts.push(
+          await this.generateLayoutTypes(profile, layout, catalogNaming(layouts, fileStems, index))
+        );
       } catch (error) {
-        if (error instanceof GenerationCancelledError || error instanceof GenerationOutputError) throw error;
+        if (error instanceof GenerationCancelledError || error instanceof GenerationOutputError)
+          throw error;
         this.logger.warn('Skipping type generation for layout due to metadata error.', {
           profileId: profile.id,
           layout,
@@ -91,10 +109,15 @@ export class TypeGenService {
 
     const metadataHash = hashObject(schema.metadata ?? schema.fields);
     const content = this.renderTypeFile(profile, layout, schema.fields, metadataHash);
-    const filePath = await this.writeTypeFile(profile, layout, naming, content).catch((error: unknown) => {
-      if (error instanceof GenerationCancelledError || error instanceof GenerationSkippedError) throw error;
-      throw new GenerationOutputError(error instanceof Error ? error.message : String(error), { cause: error });
-    });
+    const filePath = await this.writeTypeFile(profile, layout, naming, content).catch(
+      (error: unknown) => {
+        if (error instanceof GenerationCancelledError || error instanceof GenerationSkippedError)
+          throw error;
+        throw new GenerationOutputError(error instanceof Error ? error.message : String(error), {
+          cause: error
+        });
+      }
+    );
 
     return {
       layout,
@@ -109,18 +132,24 @@ export class TypeGenService {
    * The list is optional: when it cannot be read the name is chosen from the files on disk instead.
    * Offline mode never asks the server, so there the name is always chosen from the files on disk.
    */
-  private async namingFromLayoutList(profile: ConnectionProfile, layout: string): Promise<FileNaming | undefined> {
+  private async namingFromLayoutList(
+    profile: ConnectionProfile,
+    layout: string
+  ): Promise<FileNaming | undefined> {
     if (this.schemaService.isOfflineModeEnabled()) return undefined;
     let listed: string[];
     try {
       listed = await this.fmClient.listLayouts(profile);
       if (!Array.isArray(listed)) return undefined;
     } catch (error) {
-      this.logger.debug('Layout list unavailable; naming the type file from the files already on disk.', {
-        profileId: profile.id,
-        layout,
-        error
-      });
+      this.logger.debug(
+        'Layout list unavailable; naming the type file from the files already on disk.',
+        {
+          profileId: profile.id,
+          layout,
+          error
+        }
+      );
       return undefined;
     }
     // The selected layout is always part of the set, even if the server's list leaves it out.
@@ -141,18 +170,30 @@ export class TypeGenService {
       throw new Error('Open a workspace folder to generate snippets.');
     }
 
-    const filePath = await resolveConfinedWorkspaceFile(root, 'snippets', 'filemaker-data-api.code-snippets');
+    const filePath = await resolveConfinedWorkspaceFile(
+      root,
+      'snippets',
+      'filemaker-data-api.code-snippets'
+    );
 
     let fieldDescription = '';
     try {
       const schema = await this.schemaService.getLayoutSchema(profile, layout);
       if (schema.supported && schema.fields.length > 0) {
-        fieldDescription = ' Fields: ' + fieldsForGeneration(schema.fields).map((field) =>
-          `${field.name}: ${field.result ?? field.type ?? 'unknown'}${field.type ? ` (kind: ${field.type})` : ''}`
-        ).join('; ');
+        fieldDescription =
+          ' Fields: ' +
+          fieldsForGeneration(schema.fields)
+            .map(
+              (field) =>
+                `${field.name}: ${field.result ?? field.type ?? 'unknown'}${field.type ? ` (kind: ${field.type})` : ''}`
+            )
+            .join('; ');
       }
     } catch (error) {
-      this.logger.warn('Field metadata is unavailable for snippet descriptions.', { layout, error });
+      this.logger.warn('Field metadata is unavailable for snippet descriptions.', {
+        layout,
+        error
+      });
     }
 
     const snippets = await this.readExistingSnippets(filePath);
@@ -205,7 +246,8 @@ export class TypeGenService {
       throw new Error('Choose at least one layout to generate a TypeScript client.');
     }
 
-    if (/\.[a-z0-9]+$/i.test(basename(outputDirectory))) throw new Error('Choose an output folder, not a file name such as README.md.');
+    if (/\.[a-z0-9]+$/i.test(basename(outputDirectory)))
+      throw new Error('Choose an output folder, not a file name such as README.md.');
     // path-join disposition: the folder is the one the user picked in the folder picker, so it is the target root of these files.
     const outputDir = resolve(outputDirectory);
 
@@ -235,13 +277,21 @@ export class TypeGenService {
 
     const workspaceRoot = this.getWorkspaceRoot();
     const outputRelative = workspaceRoot ? relative(workspaceRoot, outputDir) : undefined;
-    const root = outputRelative !== undefined && outputRelative !== '..' && !outputRelative.startsWith(`..${sep}`) && !isAbsolute(outputRelative)
-      ? workspaceRoot : outputDir;
-    const skippedPaths = await writeGeneratedFiles([
-      { path: typesPath, content: typesContent },
-      { path: clientPath, content: clientContent },
-      { path: readmePath, content: readmeContent }
-    ], root);
+    const root =
+      outputRelative !== undefined &&
+      outputRelative !== '..' &&
+      !outputRelative.startsWith(`..${sep}`) &&
+      !isAbsolute(outputRelative)
+        ? workspaceRoot
+        : outputDir;
+    const skippedPaths = await writeGeneratedFiles(
+      [
+        { path: typesPath, content: typesContent },
+        { path: clientPath, content: clientContent },
+        { path: readmePath, content: readmeContent }
+      ],
+      root
+    );
 
     return {
       directory: outputDir,
@@ -269,8 +319,14 @@ export class TypeGenService {
     }
 
     const outputDir = sanitizeRelativeOutputDir(this.getOutputDir());
-    const fileFor = (stem: string): Promise<string> => resolveConfinedWorkspaceFile(root, outputDir, 'layouts', `${stem}.ts`);
-    const stem = await chooseTypeFileStem(layout, naming ?? await this.namingFromLayoutList(profile, layout), fileFor, root);
+    const fileFor = (stem: string): Promise<string> =>
+      resolveConfinedWorkspaceFile(root, outputDir, 'layouts', `${stem}.ts`);
+    const stem = await chooseTypeFileStem(
+      layout,
+      naming ?? (await this.namingFromLayoutList(profile, layout)),
+      fileFor,
+      root
+    );
     const filePath = await fileFor(stem);
 
     const skipped = await writeGeneratedFiles([{ path: filePath, content }], root);
@@ -295,9 +351,7 @@ export class TypeGenService {
     const findRequestTypeName = `${baseName}FindRequest`;
     const findResponseTypeName = `${baseName}FindResponse`;
 
-    const rawTypeRows = fields
-      .map(renderFieldRow)
-      .join('\n');
+    const rawTypeRows = fields.map(renderFieldRow).join('\n');
 
     const friendlyRows = nameMap.mappings
       .map(
@@ -307,7 +361,10 @@ export class TypeGenService {
       .join('\n');
 
     const mapRows = nameMap.mappings
-      .map((mapping) => `  ${JSON.stringify(mapping.friendlyName)}: ${JSON.stringify(mapping.rawName)},`)
+      .map(
+        (mapping) =>
+          `  ${JSON.stringify(mapping.friendlyName)}: ${JSON.stringify(mapping.rawName)},`
+      )
       .join('\n');
 
     return `/**
@@ -356,7 +413,9 @@ export interface ${findResponseTypeName} {
   private async readExistingSnippets(path: string): Promise<Record<string, unknown>> {
     try {
       const content = await readFile(path, 'utf8');
-      const parsed = JSON.parse(content.replace(/^\/\/ Generated by FileMaker Data API Tools\.\r?\n/, '')) as Record<string, unknown>;
+      const parsed = JSON.parse(
+        content.replace(/^\/\/ Generated by FileMaker Data API Tools\.\r?\n/, '')
+      ) as Record<string, unknown>;
       return parsed && typeof parsed === 'object' ? parsed : {};
     } catch {
       return {};
@@ -379,7 +438,12 @@ function toTsType(field: FileMakerFieldMetadata | undefined): string {
 
   const type = `${field.result ?? field.type ?? ''}`.toLowerCase();
 
-  if (type.includes('number') || type.includes('integer') || type.includes('float') || type.includes('decimal')) {
+  if (
+    type.includes('number') ||
+    type.includes('integer') ||
+    type.includes('float') ||
+    type.includes('decimal')
+  ) {
     return 'number';
   }
 
@@ -445,9 +509,7 @@ function renderClientTypes(
 ): string {
   const layoutBlocks = schemas.map((schema) => {
     const suffix = typeSuffixForLayout(layoutNames, schema.layout);
-    const rows = fieldsForGeneration(schema.fields)
-      .map(renderFieldRow)
-      .join('\n');
+    const rows = fieldsForGeneration(schema.fields).map(renderFieldRow).join('\n');
 
     return `export interface ${suffix}FieldData {
 ${rows}
@@ -464,13 +526,22 @@ export interface ${suffix}FindRequest {
   });
 
   const recordMapRows = schemas
-    .map((schema) => `  ${JSON.stringify(schema.layout)}: ${typeSuffixForLayout(layoutNames, schema.layout)}Record;`)
+    .map(
+      (schema) =>
+        `  ${JSON.stringify(schema.layout)}: ${typeSuffixForLayout(layoutNames, schema.layout)}Record;`
+    )
     .join('\n');
   const fieldDataMapRows = schemas
-    .map((schema) => `  ${JSON.stringify(schema.layout)}: ${typeSuffixForLayout(layoutNames, schema.layout)}FieldData;`)
+    .map(
+      (schema) =>
+        `  ${JSON.stringify(schema.layout)}: ${typeSuffixForLayout(layoutNames, schema.layout)}FieldData;`
+    )
     .join('\n');
   const findRequestMapRows = schemas
-    .map((schema) => `  ${JSON.stringify(schema.layout)}: ${typeSuffixForLayout(layoutNames, schema.layout)}FindRequest;`)
+    .map(
+      (schema) =>
+        `  ${JSON.stringify(schema.layout)}: ${typeSuffixForLayout(layoutNames, schema.layout)}FindRequest;`
+    )
     .join('\n');
 
   return `/**
@@ -606,7 +677,9 @@ function renderClientSource(
     .sort();
 
   const methods = schemas
-    .map((schema) => renderLayoutClientMethods(schema.layout, typeSuffixForLayout(layoutNames, schema.layout)))
+    .map((schema) =>
+      renderLayoutClientMethods(schema.layout, typeSuffixForLayout(layoutNames, schema.layout))
+    )
     .join('\n\n');
 
   return `/**
@@ -1196,12 +1269,21 @@ const RESERVED_CLIENT_TYPE_NAMES = new Set([
  */
 function allocateClientTypeSuffixes(layouts: string[]): Map<string, string> {
   const nameMap = createNameMap(layouts);
-  const natural = new Map(layouts.map((layout): [string, string] => [layout, toPascalCaseIdentifier(nameMap.rawToFriendly[layout] ?? layout)]));
+  const natural = new Map(
+    layouts.map((layout): [string, string] => [
+      layout,
+      toPascalCaseIdentifier(nameMap.rawToFriendly[layout] ?? layout)
+    ])
+  );
   const used = new Set(natural.values());
   const suffixes = new Map<string, string>();
   for (const [layout, suffix] of natural) {
     let chosen = suffix;
-    for (let attempt = 1; isReservedClientSuffix(chosen) || (chosen !== suffix && used.has(chosen)); attempt += 1) {
+    for (
+      let attempt = 1;
+      isReservedClientSuffix(chosen) || (chosen !== suffix && used.has(chosen));
+      attempt += 1
+    ) {
       chosen = `${suffix}Layout${attempt === 1 ? '' : attempt}`;
     }
     used.add(chosen);
@@ -1211,7 +1293,9 @@ function allocateClientTypeSuffixes(layouts: string[]): Map<string, string> {
 }
 
 function isReservedClientSuffix(suffix: string): boolean {
-  return ['FieldData', 'Record', 'FindRequest'].some((name) => RESERVED_CLIENT_TYPE_NAMES.has(`${suffix}${name}`));
+  return ['FieldData', 'Record', 'FindRequest'].some((name) =>
+    RESERVED_CLIENT_TYPE_NAMES.has(`${suffix}${name}`)
+  );
 }
 
 function typeSuffixForLayout(layoutNames: Map<string, string>, layout: string): string {
@@ -1292,7 +1376,9 @@ function catalogNaming(layouts: string[], stems: string[], index: number): FileN
   const layout = layouts[index]!;
   return {
     catalogStem: stems[index]!,
-    reserved: new Set(stems.filter((_, other) => layouts[other] !== layout).map((stem) => stem.toLowerCase()))
+    reserved: new Set(
+      stems.filter((_, other) => layouts[other] !== layout).map((stem) => stem.toLowerCase())
+    )
   };
 }
 
@@ -1385,10 +1471,12 @@ async function chooseTypeFileStem(
 
   const folder = dirname(await fileFor(wanted));
   await assertSafeOutputFolder(folder, root);
-  const names = (await readdir(folder).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT') return [];
-    throw error;
-  })).map((name) => name.toLowerCase());
+  const names = (
+    await readdir(folder).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    })
+  ).map((name) => name.toLowerCase());
   const present = new Set(names);
   const isPresent = (stem: string): boolean => present.has(`${stem}.ts`.toLowerCase());
 
@@ -1409,14 +1497,22 @@ async function chooseTypeFileStem(
 
   const usual = [wanted, base, hashed];
   const existing = new Set<string>();
-  for (const stem of [...usual, ...numberedFor(wanted), ...numberedFor(base), ...numberedFor(hashed)]) {
+  for (const stem of [
+    ...usual,
+    ...numberedFor(wanted),
+    ...numberedFor(base),
+    ...numberedFor(hashed)
+  ]) {
     if (existing.has(stem.toLowerCase())) continue;
     existing.add(stem.toLowerCase());
     if (!isPresent(stem)) continue;
-    if (await inspectTypeFile(await fileFor(stem), layout) === 'exact') return stem;
+    if ((await inspectTypeFile(await fileFor(stem), layout)) === 'exact') return stem;
   }
 
-  const numbered = Array.from({ length: MAX_NUMBERED_STEMS }, (_, index) => `${hashed}-${index + 1}`);
+  const numbered = Array.from(
+    { length: MAX_NUMBERED_STEMS },
+    (_, index) => `${hashed}-${index + 1}`
+  );
   for (const stem of [wanted, hashed, ...numbered]) {
     const lower = stem.toLowerCase();
     if (stem !== wanted && reserved.has(lower)) continue;
@@ -1425,7 +1521,8 @@ async function chooseTypeFileStem(
       if (owner === 'absent') return stem;
       continue;
     }
-    if (stem === wanted && await inspectTypeFile(await fileFor(stem), layout) === 'foreign') return stem;
+    if (stem === wanted && (await inspectTypeFile(await fileFor(stem), layout)) === 'foreign')
+      return stem;
   }
   throw new Error(`Could not find a free file name for layout ${JSON.stringify(layout)}.`);
 }
@@ -1437,10 +1534,19 @@ function sanitizeSnippetKey(layout: string): string {
 }
 
 function sanitizeRelativeOutputDir(value: string): string {
-  const normalized = value.replace(/\\/g, '/').trim().replace(/^\/+|\/+$/g, '');
+  const normalized = value
+    .replace(/\\/g, '/')
+    .trim()
+    .replace(/^\/+|\/+$/g, '');
   // A colon also rules out Windows drive-relative paths such as "D:folder", which are not
   // "absolute" to isAbsolute() but still leave the workspace.
-  if (hasInvisiblePathCharacter(value) || !normalized || normalized.includes('..') || normalized.includes(':') || isAbsolute(normalized)) {
+  if (
+    hasInvisiblePathCharacter(value) ||
+    !normalized ||
+    normalized.includes('..') ||
+    normalized.includes(':') ||
+    isAbsolute(normalized)
+  ) {
     return 'filemaker-types';
   }
 
@@ -1454,14 +1560,21 @@ function sanitizeRelativeOutputDir(value: string): string {
  * The path keeps the spelling of the root the caller gave, so the file that is written is the
  * one the caller reports.
  */
-export async function resolveConfinedWorkspaceFile(root: string, ...segments: string[]): Promise<string> {
+export async function resolveConfinedWorkspaceFile(
+  root: string,
+  ...segments: string[]
+): Promise<string> {
   const relativePath = segments.join('/');
   // path-join disposition: guarded by resolveConfinedFile below; the path keeps the root's own spelling.
   const resolved = resolve(root, ...segments);
   const relativeToRoot = relative(root, resolved);
   // One absolute name makes the join leave the root, so the joined path itself is compared with
   // the root and not only the names that were checked.
-  if (relativeToRoot === '..' || relativeToRoot.startsWith(`..${sep}`) || isAbsolute(relativeToRoot)) {
+  if (
+    relativeToRoot === '..' ||
+    relativeToRoot.startsWith(`..${sep}`) ||
+    isAbsolute(relativeToRoot)
+  ) {
     throw new PathConfinementError('Refusing to write outside the workspace root.');
   }
 
@@ -1471,7 +1584,10 @@ export async function resolveConfinedWorkspaceFile(root: string, ...segments: st
     if (!(error instanceof PathConfinementError)) throw error;
     // A link at the file itself is refused with the wording the writer uses for it; a link in
     // the folders above it is refused with the helper's own message.
-    const linked = await lstat(resolved).then((stats) => stats.isSymbolicLink(), () => false);
+    const linked = await lstat(resolved).then(
+      (stats) => stats.isSymbolicLink(),
+      () => false
+    );
     const reason = linked
       ? `Cannot replace ${resolved}: it is not a regular file.`
       : `${error.message} Refusing to write outside the workspace or through a symlink.`;

@@ -75,10 +75,30 @@ describe('SecretStore', () => {
     it('waits for an old sign-in token write and rejects late old-target writes', async () => {
       const storage = new InMemorySecretStorage();
       const store = new SecretStore(storage as never);
-      const oldBinding = credentialBinding({ id: 'p', name: 'Old', authMode: 'direct', serverUrl: 'https://old.example', database: 'DB', username: 'user', apiBasePath: '/fmi/data', apiVersionPath: 'vLatest' });
-      const newBinding = credentialBinding({ id: 'p', name: 'New', authMode: 'direct', serverUrl: 'https://new.example', database: 'DB', username: 'user', apiBasePath: '/fmi/data', apiVersionPath: 'vLatest' });
+      const oldBinding = credentialBinding({
+        id: 'p',
+        name: 'Old',
+        authMode: 'direct',
+        serverUrl: 'https://old.example',
+        database: 'DB',
+        username: 'user',
+        apiBasePath: '/fmi/data',
+        apiVersionPath: 'vLatest'
+      });
+      const newBinding = credentialBinding({
+        id: 'p',
+        name: 'New',
+        authMode: 'direct',
+        serverUrl: 'https://new.example',
+        database: 'DB',
+        username: 'user',
+        apiBasePath: '/fmi/data',
+        apiVersionPath: 'vLatest'
+      });
       let releaseWrite!: () => void;
-      const writeReady = new Promise<void>((resolve) => { releaseWrite = resolve; });
+      const writeReady = new Promise<void>((resolve) => {
+        releaseWrite = resolve;
+      });
       const originalStore = storage.store.bind(storage);
       vi.spyOn(storage, 'store').mockImplementationOnce(async (key, value) => {
         await writeReady;
@@ -87,7 +107,9 @@ describe('SecretStore', () => {
 
       const writing = store.setSessionToken('p', 'old-token', oldBinding);
       const clearing = store.clearProfileSecretsForRetarget('p', newBinding);
-      await expect(store.setSessionToken('p', 'late-token', oldBinding)).rejects.toThrow(/profile changed/);
+      await expect(store.setSessionToken('p', 'late-token', oldBinding)).rejects.toThrow(
+        /profile changed/
+      );
       releaseWrite();
       await Promise.all([writing, clearing]);
       await expect(store.getSessionToken('p')).resolves.toBeUndefined();
@@ -97,7 +119,9 @@ describe('SecretStore', () => {
       const storage = new InMemorySecretStorage();
       const store = new SecretStore(storage as never);
       let releaseWrite!: () => void;
-      const writeReady = new Promise<void>((resolve) => { releaseWrite = resolve; });
+      const writeReady = new Promise<void>((resolve) => {
+        releaseWrite = resolve;
+      });
       const originalStore = storage.store.bind(storage);
       vi.spyOn(storage, 'store').mockImplementationOnce(async (key, value) => {
         await writeReady;
@@ -105,7 +129,9 @@ describe('SecretStore', () => {
       });
       const writing = store.setPassword('p', 'old-password', 'old-target');
       const clearing = store.clearProfileSecretsForRetarget('p', 'new-target');
-      await expect(store.setPassword('p', 'late-password', 'old-target')).rejects.toThrow(/profile changed/);
+      await expect(store.setPassword('p', 'late-password', 'old-target')).rejects.toThrow(
+        /profile changed/
+      );
       releaseWrite();
       await Promise.all([writing, clearing]);
       await expect(store.getPassword('p')).resolves.toBeUndefined();
@@ -118,7 +144,10 @@ describe('SecretStore', () => {
       await enabled.setPassword('p', 'old-password');
       await enabled.setSessionToken('p', 'old-token');
       await enabled.setProxyApiKey('p', 'old-key');
-      const disabled = new SecretStore(storage as never, { fallbackMode: 'disabled', workspaceState: memento as never });
+      const disabled = new SecretStore(storage as never, {
+        fallbackMode: 'disabled',
+        workspaceState: memento as never
+      });
       await disabled.clearProfileSecretsForRetarget('p');
       await expect(enabled.getPassword('p')).resolves.toBeUndefined();
       await expect(enabled.getSessionToken('p')).resolves.toBeUndefined();
@@ -128,11 +157,14 @@ describe('SecretStore', () => {
     it('clears an old workspace fallback while persistence is disabled', async () => {
       const memento = new InMemoryMemento();
       const fallback = new SecretStore(new FailingSecretStorage() as never, {
-        fallbackMode: 'workspace-state', workspaceState: memento as never, machineId: 'machine-A'
+        fallbackMode: 'workspace-state',
+        workspaceState: memento as never,
+        machineId: 'machine-A'
       });
       await fallback.setPassword('p', 'old-password');
       const disabled = new SecretStore(new InMemorySecretStorage() as never, {
-        fallbackMode: 'disabled', workspaceState: memento as never
+        fallbackMode: 'disabled',
+        workspaceState: memento as never
       });
       await disabled.clearProfileSecretsForRetarget('p');
       await expect(fallback.getPassword('p')).resolves.toBeUndefined();
@@ -151,7 +183,9 @@ describe('SecretStore', () => {
   describe('workspace-state fallback mode', () => {
     let memento: InMemoryMemento;
     let logger: ReturnType<typeof createSilentLogger>;
-    let onFallbackEngaged: ReturnType<typeof vi.fn<NonNullable<SecretStoreOptions['onFallbackEngaged']>>>;
+    let onFallbackEngaged: ReturnType<
+      typeof vi.fn<NonNullable<SecretStoreOptions['onFallbackEngaged']>>
+    >;
 
     beforeEach(() => {
       memento = new InMemoryMemento();
@@ -180,7 +214,8 @@ describe('SecretStore', () => {
       await expect(store.getPassword('p1')).resolves.toBe('super-secret');
 
       // Persisted as an obfuscated envelope, not plaintext
-      const map = memento.get<Record<string, unknown>>('filemakerDataApiTools.fallbackSecrets.v1') ?? {};
+      const map =
+        memento.get<Record<string, unknown>>('filemakerDataApiTools.fallbackSecrets.v1') ?? {};
       const keys = Object.keys(map);
       expect(keys).toHaveLength(1);
       const [key] = keys;
@@ -203,11 +238,15 @@ describe('SecretStore', () => {
     it('refuses retargeting when primary credential deletion is unavailable', async () => {
       const failing = new FailingSecretStorage();
       const store = new SecretStore(failing as never, {
-        fallbackMode: 'workspace-state', workspaceState: memento as never, machineId: 'machine-A'
+        fallbackMode: 'workspace-state',
+        workspaceState: memento as never,
+        machineId: 'machine-A'
       });
       await store.setPassword('p', 'old-password');
 
-      await expect(store.clearProfileSecretsForRetarget('p')).rejects.toThrow(/SecretStorage unavailable: delete/);
+      await expect(store.clearProfileSecretsForRetarget('p')).rejects.toThrow(
+        /SecretStorage unavailable: delete/
+      );
       await expect(store.getPassword('p')).resolves.toBe('old-password');
     });
 
@@ -294,9 +333,10 @@ describe('SecretStore', () => {
       await store.setPassword('p7', 'still-works');
 
       // Stored envelope keeps the original shape: v=1, 12-byte IV, 16-byte tag
-      const map = memento.get<Record<string, Record<string, string>>>(
-        'filemakerDataApiTools.fallbackSecrets.v1'
-      ) ?? {};
+      const map =
+        memento.get<Record<string, Record<string, string>>>(
+          'filemakerDataApiTools.fallbackSecrets.v1'
+        ) ?? {};
       const [entryKey] = Object.keys(map);
       assert.isDefined(entryKey);
       const envelope = map[entryKey as string];

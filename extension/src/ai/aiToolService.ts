@@ -6,20 +6,45 @@ import type { AuditEntry } from './aiAudit';
 import { explainFileMakerError } from './fileMakerErrors';
 import { AiInputError, validateInput } from './aiSchema';
 import type { AiSettings } from './aiSettings';
-import { AI_TOOL_DEFINITIONS, findToolDefinition, type AiToolDefinition } from './aiToolDefinitions';
+import {
+  AI_TOOL_DEFINITIONS,
+  findToolDefinition,
+  type AiToolDefinition
+} from './aiToolDefinitions';
 import { HiddenFields, displayText, safeNameOrUndefined } from './aiText';
 import { accountName } from './aiConfirmations';
 import { scrub } from './aiScrub';
 import { AiToolError, errorNote, toModelError } from './tools/errors';
 import { usableFieldName } from './tools/fields';
 import { describeLayout, findRecords, getRecord, listLayouts, listScripts } from './tools/reads';
-import { createRecord, deleteRecord, editRecord, runScript, type WriteToolRuntime } from './tools/writes';
-import type { AiCallContext, AiStatus, AiToolDeps, ConfirmSpec, Control, Env, LayoutFields, Obj, Trace } from './tools/types';
+import {
+  createRecord,
+  deleteRecord,
+  editRecord,
+  runScript,
+  type WriteToolRuntime
+} from './tools/writes';
+import type {
+  AiCallContext,
+  AiStatus,
+  AiToolDeps,
+  ConfirmSpec,
+  Control,
+  Env,
+  LayoutFields,
+  Obj,
+  Trace
+} from './tools/types';
 
 export { AiToolError, toModelError } from './tools/errors';
 export { MAX_RESULT_CHARS } from './tools/results';
 export type { AiCallContext, AiStatus, AiToolDeps, ConfirmSpec } from './tools/types';
-export { buildCreateConfirmation, buildDeleteConfirmation, buildEditConfirmation, buildScriptConfirmation } from './aiConfirmations';
+export {
+  buildCreateConfirmation,
+  buildDeleteConfirmation,
+  buildEditConfirmation,
+  buildScriptConfirmation
+} from './aiConfirmations';
 export { scrub } from './aiScrub';
 
 export const SESSION_RECORD_QUOTA = 500;
@@ -103,7 +128,9 @@ export class AiToolService {
     return AI_TOOL_DEFINITIONS.filter(
       (tool) =>
         tool.kind === 'read' ||
-        (tool.kind === 'write' && settings.allowWrites && this.featuresAllow(['recordEdit', 'writeOperations'])) ||
+        (tool.kind === 'write' &&
+          settings.allowWrites &&
+          this.featuresAllow(['recordEdit', 'writeOperations'])) ||
         (tool.kind === 'script' && settings.allowScripts && this.featuresAllow(['scriptRunner']))
     );
   }
@@ -118,24 +145,47 @@ export class AiToolService {
     try {
       profile = await this.gate(definition);
       this.takeCallSlot();
-      if (definition.name === 'fm_find_records' && input && typeof input === 'object' &&
-          Array.isArray((input as Obj).requests) && ((input as Obj).requests as unknown[]).length === 0) {
+      if (
+        definition.name === 'fm_find_records' &&
+        input &&
+        typeof input === 'object' &&
+        Array.isArray((input as Obj).requests) &&
+        ((input as Obj).requests as unknown[]).length === 0
+      ) {
         throw new AiToolError(EMPTY_FIND_ADVICE);
       }
       validateInput(definition.inputSchema, input);
       context.signal?.throwIfAborted();
     } catch (error) {
-      await this.audit(definition, profile, { client: context.client }, error instanceof AiToolError || error instanceof AiInputError ? 'refused' : 'error', null, errorNote(error));
+      await this.audit(
+        definition,
+        profile,
+        { client: context.client },
+        error instanceof AiToolError || error instanceof AiInputError ? 'refused' : 'error',
+        null,
+        errorNote(error)
+      );
       throw toModelError(error, profile);
     }
 
     const trace: Trace = { confirmed: null, client: context.client };
     try {
       const result = await this.dispatch(definition, input as Obj, profile, context, trace);
-      await this.audit(definition, profile, trace, trace.declined ? 'declined' : 'ok', trace.confirmed, trace.note);
+      await this.audit(
+        definition,
+        profile,
+        trace,
+        trace.declined ? 'declined' : 'ok',
+        trace.confirmed,
+        trace.note
+      );
       return result;
     } catch (error) {
-      const outcome = trace.declined ? 'declined' : error instanceof AiToolError ? error.outcome : 'error';
+      const outcome = trace.declined
+        ? 'declined'
+        : error instanceof AiToolError
+          ? error.outcome
+          : 'error';
       await this.audit(definition, profile, trace, outcome, trace.confirmed, errorNote(error));
       throw toModelError(error, profile);
     }
@@ -189,12 +239,16 @@ export class AiToolService {
     const settings = this.deps.settings();
     if (definition.kind === 'write') {
       if (!settings.allowWrites) {
-        throw new AiToolError('Write tools are off. The user can turn them on with filemaker.ai.allowWrites.');
+        throw new AiToolError(
+          'Write tools are off. The user can turn them on with filemaker.ai.allowWrites.'
+        );
       }
       this.requireFeatures(['recordEdit', 'writeOperations']);
     } else if (definition.kind === 'script') {
       if (!settings.allowScripts) {
-        throw new AiToolError('Script tools are off. The user can turn them on with filemaker.ai.allowScripts.');
+        throw new AiToolError(
+          'Script tools are off. The user can turn them on with filemaker.ai.allowScripts.'
+        );
       }
       this.requireFeatures(['scriptRunner']);
     }
@@ -204,7 +258,9 @@ export class AiToolService {
     }
 
     if (!settings.connection) {
-      throw new AiToolError('No connection is chosen for AI use. The user sets filemaker.ai.connection.');
+      throw new AiToolError(
+        'No connection is chosen for AI use. The user sets filemaker.ai.connection.'
+      );
     }
     const profile = await this.deps.getProfile(settings.connection);
     if (!profile) {
@@ -234,7 +290,9 @@ export class AiToolService {
     const now = this.deps.now();
     prune(this.callTimes, now);
     if (this.callTimes.length >= CALLS_PER_MINUTE) {
-      throw new AiToolError(`Rate limit: at most ${CALLS_PER_MINUTE} AI tool calls per minute. Wait and try again.`);
+      throw new AiToolError(
+        `Rate limit: at most ${CALLS_PER_MINUTE} AI tool calls per minute. Wait and try again.`
+      );
     }
     this.callTimes.push(now);
   }
@@ -244,10 +302,14 @@ export class AiToolService {
     const now = this.deps.now();
     prune(this.writeTimes, now);
     if (this.writesUsed >= WRITES_PER_SESSION) {
-      throw new AiToolError(`Write cap reached: ${WRITES_PER_SESSION} write attempts per session. The user can run "FileMaker: Start New AI Session".`);
+      throw new AiToolError(
+        `Write cap reached: ${WRITES_PER_SESSION} write attempts per session. The user can run "FileMaker: Start New AI Session".`
+      );
     }
     if (this.writeTimes.length >= WRITES_PER_MINUTE) {
-      throw new AiToolError(`Write cap: at most ${WRITES_PER_MINUTE} write attempts per minute. Wait and try again.`);
+      throw new AiToolError(
+        `Write cap: at most ${WRITES_PER_MINUTE} write attempts per minute. Wait and try again.`
+      );
     }
     this.writesUsed += 1;
     this.writeTimes.push(now);
@@ -261,7 +323,9 @@ export class AiToolService {
   private reserveRecords(wanted: number): { reserved: number; generation: number } {
     const remaining = SESSION_RECORD_QUOTA - this.recordsUsed;
     if (remaining <= 0) {
-      throw new AiToolError(`The record quota for this session (${SESSION_RECORD_QUOTA}) is used up.`);
+      throw new AiToolError(
+        `The record quota for this session (${SESSION_RECORD_QUOTA}) is used up.`
+      );
     }
     const reserved = Math.min(wanted, remaining);
     this.recordsUsed += reserved;
@@ -273,7 +337,10 @@ export class AiToolService {
    * A reservation made before a session reset belongs to the old session: its refund is
    * ignored, so the new session's counter cannot go negative.
    */
-  private settleRecords(reservation: { reserved: number; generation: number }, returned: number): void {
+  private settleRecords(
+    reservation: { reserved: number; generation: number },
+    returned: number
+  ): void {
     if (reservation.generation !== this.generation) {
       return;
     }
@@ -281,7 +348,10 @@ export class AiToolService {
   }
 
   /** Runs `request` with `wanted` records reserved; refunds what it did not return. */
-  private async withRecords<T>(wanted: number, request: (limit: number) => Promise<{ value: T; returned: number }>): Promise<T> {
+  private async withRecords<T>(
+    wanted: number,
+    request: (limit: number) => Promise<{ value: T; returned: number }>
+  ): Promise<T> {
     const reservation = this.reserveRecords(wanted);
     let returned = 0;
     try {
@@ -381,20 +451,31 @@ export class AiToolService {
   private async recheck(env: Env): Promise<void> {
     try {
       const profile = await this.gate(env.definition);
-      if (profile === undefined || profileFingerprint(profile) !== profileFingerprint(env.profile)) {
+      if (
+        profile === undefined ||
+        profileFingerprint(profile) !== profileFingerprint(env.profile)
+      ) {
         throw new AiToolError('The connection for AI use changed.');
       }
       const settings = this.deps.settings();
-      if (env.trace.layout !== undefined && !this.layoutAllowed(settings, env.profile, env.trace.layout)) {
+      if (
+        env.trace.layout !== undefined &&
+        !this.layoutAllowed(settings, env.profile, env.trace.layout)
+      ) {
         throw new AiToolError('The layout is no longer approved for AI reads.');
       }
-      if (env.trace.script !== undefined && !(settings.scriptAllowlist[env.profile.id] ?? []).includes(env.trace.script)) {
+      if (
+        env.trace.script !== undefined &&
+        !(settings.scriptAllowlist[env.profile.id] ?? []).includes(env.trace.script)
+      ) {
         throw new AiToolError('The script is no longer on the allowlist.');
       }
       env.control.signal?.throwIfAborted();
     } catch (error) {
       if (error instanceof AiToolError) {
-        throw new AiToolError(`Policy changed while a dialog was open, so nothing was written: ${error.message}`);
+        throw new AiToolError(
+          `Policy changed while a dialog was open, so nothing was written: ${error.message}`
+        );
       }
       throw error;
     }
@@ -402,7 +483,10 @@ export class AiToolService {
 
   /** A layout may be read if the user listed it for this connection or approved it this session. */
   private layoutAllowed(settings: AiSettings, profile: ConnectionProfile, layout: string): boolean {
-    return (settings.readableLayouts[profile.id] ?? []).includes(layout) || this.consented.has(layoutConsentKey(profile, layout));
+    return (
+      (settings.readableLayouts[profile.id] ?? []).includes(layout) ||
+      this.consented.has(layoutConsentKey(profile, layout))
+    );
   }
 
   // ---------------------------------------------------------------------------------------
@@ -415,7 +499,7 @@ export class AiToolService {
       throw new AiToolError('Unknown layout. Use a name from fm_list_layouts.');
     }
     if (safeNameOrUndefined(layout) === undefined) {
-      throw new AiToolError('That layout\'s name cannot be used by AI tools.');
+      throw new AiToolError("That layout's name cannot be used by AI tools.");
     }
     env.trace.layout = layout;
 
@@ -432,7 +516,9 @@ export class AiToolService {
     let pending = this.consentInFlight.get(key);
     if (!pending) {
       if (this.consentPrompts >= MAX_CONSENT_PROMPTS) {
-        throw new AiToolError('Too many layout approval requests this session. The user can run "FileMaker: Start New AI Session".');
+        throw new AiToolError(
+          'Too many layout approval requests this session. The user can run "FileMaker: Start New AI Session".'
+        );
       }
       this.consentPrompts += 1;
       const prompt: Promise<boolean> = this.deps.ui
@@ -477,7 +563,9 @@ export class AiToolService {
   private async layoutSchema(env: Env, layout: string): Promise<SchemaMetadataResult> {
     const schema = await this.deps.schema.getLayoutSchema(env.profile, layout);
     if (!schema.supported) {
-      throw new AiToolError('Layout metadata is not available for this connection, so fields cannot be checked.');
+      throw new AiToolError(
+        'Layout metadata is not available for this connection, so fields cannot be checked.'
+      );
     }
     return schema;
   }

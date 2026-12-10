@@ -20,16 +20,36 @@ describe('the extra certificate look after an untrusted-certificate failure', ()
   const saved = { ...process.env };
   let clock: number;
   let refine: Refiner;
-  const profile = { id: 'p', name: 'p', authMode: 'direct', serverUrl: 'https://fm.example.com', database: 'D' };
-  const failure = (code = 'UNABLE_TO_VERIFY_LEAF_SIGNATURE'): FMClientError => new FMClientError('x', { kind: 'certificate', networkCode: code } as never);
+  const profile = {
+    id: 'p',
+    name: 'p',
+    authMode: 'direct',
+    serverUrl: 'https://fm.example.com',
+    database: 'D'
+  };
+  const failure = (code = 'UNABLE_TO_VERIFY_LEAF_SIGNATURE'): FMClientError =>
+    new FMClientError('x', { kind: 'certificate', networkCode: code } as never);
 
   beforeEach(() => {
-    for (const key of ['HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy', 'ALL_PROXY', 'all_proxy']) delete process.env[key];
+    for (const key of [
+      'HTTPS_PROXY',
+      'https_proxy',
+      'HTTP_PROXY',
+      'http_proxy',
+      'ALL_PROXY',
+      'all_proxy'
+    ])
+      delete process.env[key];
     inspect.mockReset();
     clock = 1_000_000;
     const fm = new FMClient(
       new SecretStore(new InMemorySecretStorage() as never),
-      { debug: () => undefined, info: () => undefined, warn: () => undefined, error: () => undefined } as never,
+      {
+        debug: () => undefined,
+        info: () => undefined,
+        warn: () => undefined,
+        error: () => undefined
+      } as never,
       500,
       undefined,
       undefined,

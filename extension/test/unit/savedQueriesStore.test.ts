@@ -117,11 +117,23 @@ it.each([
   ['{"queries":{}}', 'That JSON file does not contain saved queries'],
   ['[null]', 'That JSON file does not contain saved queries'],
   ['[{}]', 'That JSON file does not contain saved queries'],
-  [JSON.stringify([{ ...createQuery('new'), findJson: [null] }]), 'That JSON file does not contain saved queries'],
-  [JSON.stringify([{ ...createQuery('new'), sortJson: {} }]), 'That JSON file does not contain saved queries'],
-  [JSON.stringify([createQuery('new'), { unrelated: true }]), 'That JSON file does not contain saved queries']
+  [
+    JSON.stringify([{ ...createQuery('new'), findJson: [null] }]),
+    'That JSON file does not contain saved queries'
+  ],
+  [
+    JSON.stringify([{ ...createQuery('new'), sortJson: {} }]),
+    'That JSON file does not contain saved queries'
+  ],
+  [
+    JSON.stringify([createQuery('new'), { unrelated: true }]),
+    'That JSON file does not contain saved queries'
+  ]
 ])('rejects invalid import %s without changing saved queries', async (text, message) => {
-  const store = new SavedQueriesStore(new InMemoryMemento() as never, new InMemoryMemento() as never);
+  const store = new SavedQueriesStore(
+    new InMemoryMemento() as never,
+    new InMemoryMemento() as never
+  );
   await store.saveSavedQuery(createQuery('keep'));
   const before = await store.listSavedQueries();
   await expect(store.importSavedQueries(text)).rejects.toThrow(message);

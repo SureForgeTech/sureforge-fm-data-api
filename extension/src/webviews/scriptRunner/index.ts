@@ -109,13 +109,18 @@ export class ScriptRunnerPanel {
       return;
     }
 
-    const panel = vscode.window.createWebviewPanel('filemakerScriptRunner', 'FileMaker Script Runner', column, {
-      enableScripts: true,
-      retainContextWhenHidden: true,
-      localResourceRoots: [
-        vscode.Uri.joinPath(context.extensionUri, 'dist', 'webviews', 'scriptRunner', 'ui')
-      ]
-    });
+    const panel = vscode.window.createWebviewPanel(
+      'filemakerScriptRunner',
+      'FileMaker Script Runner',
+      column,
+      {
+        enableScripts: true,
+        retainContextWhenHidden: true,
+        localResourceRoots: [
+          vscode.Uri.joinPath(context.extensionUri, 'dist', 'webviews', 'scriptRunner', 'ui')
+        ]
+      }
+    );
 
     ScriptRunnerPanel.currentPanel = new ScriptRunnerPanel(
       panel,
@@ -199,7 +204,10 @@ export class ScriptRunnerPanel {
     const configuration = vscode.workspace.getConfiguration('filemaker');
     const scriptRunnerEnabled = isFeatureEnabled(configuration, 'features.scriptRunner.enabled');
     const includeAuthByDefault = configuration.get<boolean>('snippets.includeAuthByDefault', false);
-    const parameterBuilderEnabled = configuration.get<boolean>('scripts.parameterBuilder.enabled', true);
+    const parameterBuilderEnabled = configuration.get<boolean>(
+      'scripts.parameterBuilder.enabled',
+      true
+    );
 
     await this.postMessage({
       type: 'init',
@@ -228,7 +236,10 @@ export class ScriptRunnerPanel {
    */
   private async loadScripts(profileId: string): Promise<void> {
     const configuration = vscode.workspace.getConfiguration('filemaker');
-    if (!isFeatureEnabled(configuration, 'features.scriptRunner.enabled') || isOfflineModeOn(configuration)) {
+    if (
+      !isFeatureEnabled(configuration, 'features.scriptRunner.enabled') ||
+      isOfflineModeOn(configuration)
+    ) {
       // Nothing can be run and nothing should be read, so no list is fetched. The name can
       // still be typed.
       await this.postMessage({
@@ -303,7 +314,8 @@ export class ScriptRunnerPanel {
     if (offlineMode) {
       await this.postMessage({
         type: 'unsupported',
-        message: 'Offline mode is on, so changes can\'t be sent. Turn it off from the Offline item in Connections.'
+        message:
+          "Offline mode is on, so changes can't be sent. Turn it off from the Offline item in Connections."
       });
       return;
     }
@@ -312,7 +324,9 @@ export class ScriptRunnerPanel {
     await policy.refresh();
     const guard = policy.getFeatureGuard('scriptRunner');
     if (!guard.allowed) {
-      await this.postError(`Script execution is unavailable. ${guard.reason ?? 'Restricted by policy.'}`);
+      await this.postError(
+        `Script execution is unavailable. ${guard.reason ?? 'Restricted by policy.'}`
+      );
       return;
     }
 
@@ -454,14 +468,35 @@ export class ScriptRunnerPanel {
 
   private getHtml(webview: vscode.Webview): string {
     const standardsStyleUri = webview.asWebviewUri(
-      vscode.Uri.joinPath(this.context.extensionUri, 'dist', 'webviews', 'scriptRunner', 'ui', 'fieldStandards.css')
+      vscode.Uri.joinPath(
+        this.context.extensionUri,
+        'dist',
+        'webviews',
+        'scriptRunner',
+        'ui',
+        'fieldStandards.css'
+      )
     );
     const styleUri = webview.asWebviewUri(
-      vscode.Uri.joinPath(this.context.extensionUri, 'dist', 'webviews', 'scriptRunner', 'ui', 'styles.css')
+      vscode.Uri.joinPath(
+        this.context.extensionUri,
+        'dist',
+        'webviews',
+        'scriptRunner',
+        'ui',
+        'styles.css'
+      )
     );
 
     const scriptUri = webview.asWebviewUri(
-      vscode.Uri.joinPath(this.context.extensionUri, 'dist', 'webviews', 'scriptRunner', 'ui', 'index.js')
+      vscode.Uri.joinPath(
+        this.context.extensionUri,
+        'dist',
+        'webviews',
+        'scriptRunner',
+        'ui',
+        'index.js'
+      )
     );
 
     const nonce = createNonce();
@@ -597,7 +632,10 @@ function parseRunPayload(value: unknown): RunScriptPayload | undefined {
   };
 }
 
-function parseCopyPayload(value: unknown, fallbackFormat?: SnippetFormat): CopySnippetPayload | undefined {
+function parseCopyPayload(
+  value: unknown,
+  fallbackFormat?: SnippetFormat
+): CopySnippetPayload | undefined {
   const payload = parseRunPayload(value);
   const raw = toRecord(value);
   const delivery = raw ? parseSnippetDelivery(raw, fallbackFormat) : undefined;
@@ -608,7 +646,10 @@ function parseCopyPayload(value: unknown, fallbackFormat?: SnippetFormat): CopyS
   return { ...payload, delivery };
 }
 
-function validateRunScriptPayload(payload: RunScriptPayload): { request: RunScriptRequest; timeoutMs?: number } {
+function validateRunScriptPayload(payload: RunScriptPayload): {
+  request: RunScriptRequest;
+  timeoutMs?: number;
+} {
   // Script and layout names are used exactly as given: a leading or trailing space is part of the name.
   const scriptName = payload.scriptName;
 
@@ -620,7 +661,12 @@ function validateRunScriptPayload(payload: RunScriptPayload): { request: RunScri
   assertUsableUrlName(layout, 'layout');
 
   const seconds = payload.timeoutSeconds;
-  if (seconds !== undefined && (!Number.isInteger(seconds) || seconds < MIN_SCRIPT_TIMEOUT_SECONDS || seconds > MAX_SCRIPT_TIMEOUT_SECONDS)) {
+  if (
+    seconds !== undefined &&
+    (!Number.isInteger(seconds) ||
+      seconds < MIN_SCRIPT_TIMEOUT_SECONDS ||
+      seconds > MAX_SCRIPT_TIMEOUT_SECONDS)
+  ) {
     throw new FMClientError(
       `The timeout must be a whole number of seconds between ${MIN_SCRIPT_TIMEOUT_SECONDS} and ${MAX_SCRIPT_TIMEOUT_SECONDS}.`
     );
@@ -643,7 +689,10 @@ function formatError(error: unknown, options?: { scriptRun?: boolean }): string 
     // The request gave up waiting; the server was not told to stop. Only a script run can leave a
     // script running on the server, and only a script run has a Timeout field. A run that gave up
     // waiting for the sign-in never reached the server, so no script is running.
-    if (!options?.scriptRun || (error instanceof FMClientError && error.code === 'SESSION_WAIT_TIMEOUT')) {
+    if (
+      !options?.scriptRun ||
+      (error instanceof FMClientError && error.code === 'SESSION_WAIT_TIMEOUT')
+    ) {
       return error.message;
     }
     return `${error.message} The script may still be running on the server. Raise the Timeout field in this panel to give the script longer.`;

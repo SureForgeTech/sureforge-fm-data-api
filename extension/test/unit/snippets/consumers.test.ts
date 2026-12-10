@@ -4,7 +4,13 @@ import { join } from 'path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { bashSyntaxProblems, cleanupScratch, runScriptSnippet, transpile, typeErrors } from './checks';
+import {
+  bashSyntaxProblems,
+  cleanupScratch,
+  runScriptSnippet,
+  transpile,
+  typeErrors
+} from './checks';
 
 /** Reads every golden file with the tools that will receive it. Shell and compiler checks need a POSIX machine. */
 const GOLDEN = join(__dirname, '..', '..', 'fixtures', 'snippets', 'golden');
@@ -15,7 +21,10 @@ function goldenFiles(suffix: string): Array<{ name: string; text: string }> {
   for (const directory of readdirSync(GOLDEN)) {
     for (const file of readdirSync(join(GOLDEN, directory))) {
       if (file.endsWith(suffix)) {
-        files.push({ name: `${directory}/${file}`, text: readFileSync(join(GOLDEN, directory, file), 'utf8') });
+        files.push({
+          name: `${directory}/${file}`,
+          text: readFileSync(join(GOLDEN, directory, file), 'utf8')
+        });
       }
     }
   }
@@ -52,8 +61,12 @@ describe.skipIf(!posix)('curl commands', () => {
     for (const script of scripts) {
       const dir = join(__dirname, '..', '..', 'fixtures', 'snippets', 'golden');
       const file = join(dir, script.name);
-      const result = spawnSync('shellcheck', ['--shell=sh', '--severity=style', file], { encoding: 'utf8' });
-      expect(`${script.name}\n${result.stdout}`, `${script.name}\n${result.stdout}`).toBe(`${script.name}\n`);
+      const result = spawnSync('shellcheck', ['--shell=sh', '--severity=style', file], {
+        encoding: 'utf8'
+      });
+      expect(`${script.name}\n${result.stdout}`, `${script.name}\n${result.stdout}`).toBe(
+        `${script.name}\n`
+      );
     }
   });
 });
@@ -63,7 +76,12 @@ describe('fetch() snippets', () => {
     const files = goldenFiles('.fetch.js');
     expect(files.length).toBeGreaterThanOrEqual(30);
     for (const file of files) {
-      const { wire } = await runScriptSnippet(file.text, { FM_TOKEN: 'TESTTOKEN', FM_USERNAME: 'u', FM_PASSWORD: 'p', FM_PROXY_API_KEY: 'k' });
+      const { wire } = await runScriptSnippet(file.text, {
+        FM_TOKEN: 'TESTTOKEN',
+        FM_USERNAME: 'u',
+        FM_PASSWORD: 'p',
+        FM_PROXY_API_KEY: 'k'
+      });
       expect(wire.method, file.name).toMatch(/^(GET|POST|PATCH|DELETE)$/);
       expect(wire.url, file.name).toMatch(/^https:\/\//);
       if (wire.body !== undefined && wire.body !== '<multipart>') {
@@ -86,10 +104,18 @@ describe.skipIf(!posix)('TypeScript snippets', () => {
 
   it('run, send exactly one request and parse their own body', async () => {
     for (const file of files) {
-      const { wire } = await runScriptSnippet(transpile(file.text), { FM_TOKEN: 'TESTTOKEN', FM_USERNAME: 'u', FM_PASSWORD: 'p', FM_PROXY_API_KEY: 'k' });
+      const { wire } = await runScriptSnippet(transpile(file.text), {
+        FM_TOKEN: 'TESTTOKEN',
+        FM_USERNAME: 'u',
+        FM_PASSWORD: 'p',
+        FM_PROXY_API_KEY: 'k'
+      });
       expect(wire.method, file.name).toMatch(/^(GET|POST|PATCH|DELETE)$/);
       if (wire.method === 'GET' || wire.method === 'DELETE') {
-        expect(wire.headers.map(([name]) => name), file.name).not.toContain('Content-Type');
+        expect(
+          wire.headers.map(([name]) => name),
+          file.name
+        ).not.toContain('Content-Type');
       }
       if (wire.body !== undefined && wire.body !== '<multipart>') {
         expect(() => JSON.parse(wire.body as string), file.name).not.toThrow();
@@ -103,7 +129,10 @@ describe('.http and Postman files', () => {
     for (const file of goldenFiles('.http.http')) {
       expect(file.text.endsWith('\n'), file.name).toBe(true);
       expect(file.text.includes('\r'), file.name).toBe(false);
-      expect(file.text.split('\n').filter((line) => line.startsWith('###')), file.name).toHaveLength(1);
+      expect(
+        file.text.split('\n').filter((line) => line.startsWith('###')),
+        file.name
+      ).toHaveLength(1);
     }
   });
 
@@ -114,7 +143,9 @@ describe('.http and Postman files', () => {
         item: unknown[];
         variable: Array<{ key: string; value: string }>;
       };
-      expect(collection.info.schema, file.name).toBe('https://schema.getpostman.com/json/collection/v2.1.0/collection.json');
+      expect(collection.info.schema, file.name).toBe(
+        'https://schema.getpostman.com/json/collection/v2.1.0/collection.json'
+      );
       expect(collection.item, file.name).toHaveLength(1);
       const keys = collection.variable.map((entry) => entry.key);
       expect(keys, file.name).toContain('baseUrl');

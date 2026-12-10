@@ -120,10 +120,13 @@ describe('extension lazy FM runtime loading', () => {
     let finish!: () => void;
     const handle = runner.startJob('Import', async (job) => {
       job.reportProgress(40);
-      await new Promise<void>((resolve) => { finish = resolve; });
+      await new Promise<void>((resolve) => {
+        finish = resolve;
+      });
     });
-    const status = vi.mocked(vscode.window.createStatusBarItem).mock.results
-      .map((result) => result.value as { command: string; text: string })
+    const status = vi
+      .mocked(vscode.window.createStatusBarItem)
+      .mock.results.map((result) => result.value as { command: string; text: string })
       .find((item) => item.command === 'filemakerDataApiTools.showJobs')!;
     expect(status.text).toBe('$(sync~spin) FM Job: Import 40%');
     handle.cancel();
@@ -154,13 +157,17 @@ describe('extension lazy FM runtime loading', () => {
     const context = createActivationContext();
     await activate(context);
 
-    const registered = new Set(vi.mocked(vscode.commands.registerCommand).mock.calls.map(([id]) => id));
+    const registered = new Set(
+      vi.mocked(vscode.commands.registerCommand).mock.calls.map(([id]) => id)
+    );
     disposeSubscriptions(context);
 
     const { contributes } = (await import('../../package.json')) as {
       contributes: { commands: Array<{ command: string }> };
     };
-    expect(contributes.commands.map(({ command }) => command).filter((id) => !registered.has(id))).toEqual([]);
+    expect(
+      contributes.commands.map(({ command }) => command).filter((id) => !registered.has(id))
+    ).toEqual([]);
   });
 
   it('shows the installed version at activation: runtime version, Output line, Explorer description, status bar', async () => {
@@ -172,16 +179,30 @@ describe('extension lazy FM runtime loading', () => {
     const { getRuntimeVersion } = await import('../../src/about/runtimeVersion');
     expect(getRuntimeVersion()).toBe('1.1.0');
 
-    const channel = vi.mocked(vscode.window.createOutputChannel).mock.results[0]?.value as { appendLine: ReturnType<typeof vi.fn> };
+    const channel = vi.mocked(vscode.window.createOutputChannel).mock.results[0]?.value as {
+      appendLine: ReturnType<typeof vi.fn>;
+    };
     const lines = channel.appendLine.mock.calls.map(([line]) => String(line));
-    expect(lines.some((line) => line.includes('FileMaker Data API Tools v1.1.0 (unknown) on VS Code 1.96.0'))).toBe(true);
+    expect(
+      lines.some((line) =>
+        line.includes('FileMaker Data API Tools v1.1.0 (unknown) on VS Code 1.96.0')
+      )
+    ).toBe(true);
 
-    const treeCall = vi.mocked(vscode.window.createTreeView).mock.calls.findIndex(([id]) => id === 'filemakerExplorer');
-    const tree = vi.mocked(vscode.window.createTreeView).mock.results[treeCall]?.value as { description?: string };
+    const treeCall = vi
+      .mocked(vscode.window.createTreeView)
+      .mock.calls.findIndex(([id]) => id === 'filemakerExplorer');
+    const tree = vi.mocked(vscode.window.createTreeView).mock.results[treeCall]?.value as {
+      description?: string;
+    };
     expect(tree.description).toBe('v1.1.0');
 
-    const tooltips = vi.mocked(vscode.window.createStatusBarItem).mock.results.map((r) => String((r.value as { tooltip?: string }).tooltip));
-    expect(tooltips.some((tooltip) => tooltip.includes('FileMaker Data API Tools v1.1.0'))).toBe(true);
+    const tooltips = vi
+      .mocked(vscode.window.createStatusBarItem)
+      .mock.results.map((r) => String((r.value as { tooltip?: string }).tooltip));
+    expect(tooltips.some((tooltip) => tooltip.includes('FileMaker Data API Tools v1.1.0'))).toBe(
+      true
+    );
   });
 
   it('only asks the AI server controller to autostart (it starts nothing by itself), once', async () => {
@@ -201,19 +222,27 @@ describe('extension lazy FM runtime loading', () => {
 
   it('stops the AI server when the external-server permission setting changes, and ignores other settings', async () => {
     const { AiMcpController } = await import('../../src/ai/mcp/aiMcpController');
-    const handle = vi.spyOn(AiMcpController.prototype, 'handleSettingChange').mockResolvedValue(undefined);
+    const handle = vi
+      .spyOn(AiMcpController.prototype, 'handleSettingChange')
+      .mockResolvedValue(undefined);
     vi.spyOn(AiMcpController.prototype, 'autostart').mockResolvedValue(undefined);
     const { activate } = await import('../../src/extension');
     const context = createActivationContext();
     await activate(context);
 
-    const listeners = vi.mocked(vscode.workspace.onDidChangeConfiguration).mock.calls.map(([listener]) => listener);
+    const listeners = vi
+      .mocked(vscode.workspace.onDidChangeConfiguration)
+      .mock.calls.map(([listener]) => listener);
     for (const listener of listeners) {
-      listener({ affectsConfiguration: (section: string) => section === 'filemaker.offline' } as never);
+      listener({
+        affectsConfiguration: (section: string) => section === 'filemaker.offline'
+      } as never);
     }
     expect(handle).not.toHaveBeenCalled();
     for (const listener of listeners) {
-      listener({ affectsConfiguration: (section: string) => section === 'filemaker.ai.externalServer' } as never);
+      listener({
+        affectsConfiguration: (section: string) => section === 'filemaker.ai.externalServer'
+      } as never);
     }
     expect(handle).toHaveBeenCalledTimes(1);
     disposeSubscriptions(context);
@@ -231,9 +260,22 @@ describe('extension lazy FM runtime loading', () => {
     await activate(context);
     status.mockClear();
     ai.mockClear();
-    const profiles = [{ id: 'p2', name: 'Changed elsewhere', authMode: 'direct', serverUrl: 'https://fm.example.test', database: 'Other', aiAccess: 'none' }];
+    const profiles = [
+      {
+        id: 'p2',
+        name: 'Changed elsewhere',
+        authMode: 'direct',
+        serverUrl: 'https://fm.example.test',
+        database: 'Other',
+        aiAccess: 'none'
+      }
+    ];
     vi.mocked(context.globalState.get).mockImplementation(((key: string, fallback: unknown) =>
-      key === 'filemakerDataApiTools.profiles' ? profiles : key === 'filemakerDataApiTools.activeProfileId' ? 'p2' : fallback) as never);
+      key === 'filemakerDataApiTools.profiles'
+        ? profiles
+        : key === 'filemakerDataApiTools.activeProfileId'
+          ? 'p2'
+          : fallback) as never);
     // Configuration and secret events also check shared state; a timer handles profile-only changes.
     const check = vi.spyOn(ProfileStore.prototype, 'checkForExternalChanges');
     for (const [listener] of vi.mocked(vscode.workspace.onDidChangeConfiguration).mock.calls) {
@@ -242,8 +284,15 @@ describe('extension lazy FM runtime loading', () => {
     expect(check).toHaveBeenCalled();
     expect(status).toHaveBeenCalled();
     expect(ai).toHaveBeenCalled();
-    await expect.poll(() => vi.mocked(vscode.window.createStatusBarItem).mock.results
-      .some((r) => String((r.value as { text: string }).text).includes('Changed elsewhere'))).toBe(true);
+    await expect
+      .poll(() =>
+        vi
+          .mocked(vscode.window.createStatusBarItem)
+          .mock.results.some((r) =>
+            String((r.value as { text: string }).text).includes('Changed elsewhere')
+          )
+      )
+      .toBe(true);
     status.mockClear();
     ai.mockClear();
     const secretListener = vi.mocked(context.secrets.onDidChange).mock.calls[0]?.[0];
@@ -283,15 +332,19 @@ describe('extension lazy FM runtime loading', () => {
       profileListeners.push(listener);
       return { dispose: () => undefined };
     });
-    vi.spyOn(FmWebProjectService.prototype, 'onDidChangeProject').mockImplementation((listener: () => void) => {
-      projectListeners.push(listener);
-      return { dispose: () => undefined };
-    });
+    vi.spyOn(FmWebProjectService.prototype, 'onDidChangeProject').mockImplementation(
+      (listener: () => void) => {
+        projectListeners.push(listener);
+        return { dispose: () => undefined };
+      }
+    );
     const { activate } = await import('../../src/extension');
     const context = createActivationContext();
     await activate(context);
     const keyCalls = (key: string) =>
-      vi.mocked(vscode.commands.executeCommand).mock.calls.filter(([command, name]) => command === 'setContext' && name === key).length;
+      vi
+        .mocked(vscode.commands.executeCommand)
+        .mock.calls.filter(([command, name]) => command === 'setContext' && name === key).length;
     await vi.waitFor(() => {
       expect(keyCalls('filemaker.hasProfiles')).toBeGreaterThan(0);
       expect(keyCalls('filemaker.fmWebProjectInitialized')).toBeGreaterThan(0);
@@ -305,52 +358,74 @@ describe('extension lazy FM runtime loading', () => {
 
     const projectKeyBefore = keyCalls('filemaker.fmWebProjectInitialized');
     projectListeners[0]?.();
-    await vi.waitFor(() => expect(keyCalls('filemaker.fmWebProjectInitialized')).toBe(projectKeyBefore + 1));
+    await vi.waitFor(() =>
+      expect(keyCalls('filemaker.fmWebProjectInitialized')).toBe(projectKeyBefore + 1)
+    );
 
     // A project.json created, changed or deleted outside the extension is noticed as well.
-    const watcherCalls = vi.mocked(vscode.workspace.createFileSystemWatcher).mock.calls.map(([pattern]) => String(pattern));
+    const watcherCalls = vi
+      .mocked(vscode.workspace.createFileSystemWatcher)
+      .mock.calls.map(([pattern]) => String(pattern));
     expect(watcherCalls).toContain('**/.fmweb/project.json');
     const watcher = vi.mocked(vscode.workspace.createFileSystemWatcher).mock.results[
-      vi.mocked(vscode.workspace.createFileSystemWatcher).mock.calls.findIndex(([pattern]) => String(pattern) === '**/.fmweb/project.json')
+      vi
+        .mocked(vscode.workspace.createFileSystemWatcher)
+        .mock.calls.findIndex(([pattern]) => String(pattern) === '**/.fmweb/project.json')
     ]?.value as Record<'onDidChange' | 'onDidCreate' | 'onDidDelete', ReturnType<typeof vi.fn>>;
     for (const event of ['onDidCreate', 'onDidChange', 'onDidDelete'] as const) {
       const callback = watcher[event].mock.calls[0]?.[0] as (() => void) | undefined;
       expect(callback, event).toBeTypeOf('function');
       const before = keyCalls('filemaker.fmWebProjectInitialized');
       callback?.();
-      await vi.waitFor(() => expect(keyCalls('filemaker.fmWebProjectInitialized'), event).toBe(before + 1));
+      await vi.waitFor(() =>
+        expect(keyCalls('filemaker.fmWebProjectInitialized'), event).toBe(before + 1)
+      );
     }
     disposeSubscriptions(context);
     vi.restoreAllMocks();
   });
 
   it('activation registers a serializer for every webview panel type, so restored tabs are not dead', async () => {
-    const { RESTORABLE_PANELS, LIVE_SERIALIZER_PANELS } = await import('../../src/webviews/common/panelRestore');
+    const { RESTORABLE_PANELS, LIVE_SERIALIZER_PANELS } =
+      await import('../../src/webviews/common/panelRestore');
     const { activate } = await import('../../src/extension');
     const context = createActivationContext();
     await activate(context);
-    const registered = vi.mocked(vscode.window.registerWebviewPanelSerializer).mock.calls.map(([viewType]) => viewType);
+    const registered = vi
+      .mocked(vscode.window.registerWebviewPanelSerializer)
+      .mock.calls.map(([viewType]) => viewType);
     disposeSubscriptions(context);
-    const expected = [...RESTORABLE_PANELS.map((panel) => panel.viewType), ...LIVE_SERIALIZER_PANELS];
+    const expected = [
+      ...RESTORABLE_PANELS.map((panel) => panel.viewType),
+      ...LIVE_SERIALIZER_PANELS
+    ];
     expect(registered.sort()).toEqual(expected.sort());
   });
 
-  it.each(['openWelcomeWalkthrough', 'openUserGuide', 'openWebPortalPath'])('opens the requested %s help surface', async (name) => {
-    const { activate } = await import('../../src/extension');
-    const context = createActivationContext();
-    await activate(context);
-    vi.mocked(vscode.commands.executeCommand).mockClear();
-    await registeredCommand(`filemakerDataApiTools.${name}`)();
-    if (name === 'openWelcomeWalkthrough') {
-      expect(vscode.commands.executeCommand).toHaveBeenCalledWith('workbench.action.openWalkthrough',
-        { category: `${context.extension.id}#filemakerGettingStarted` }, false);
-    } else {
-      const guide = name === 'openUserGuide' ? 'USER_GUIDE.md' : 'WEB_PORTAL_PATH.md';
-      expect(vscode.commands.executeCommand).toHaveBeenCalledWith('markdown.showPreview',
-        expect.objectContaining({ fsPath: `docs/${guide}` }));
+  it.each(['openWelcomeWalkthrough', 'openUserGuide', 'openWebPortalPath'])(
+    'opens the requested %s help surface',
+    async (name) => {
+      const { activate } = await import('../../src/extension');
+      const context = createActivationContext();
+      await activate(context);
+      vi.mocked(vscode.commands.executeCommand).mockClear();
+      await registeredCommand(`filemakerDataApiTools.${name}`)();
+      if (name === 'openWelcomeWalkthrough') {
+        expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+          'workbench.action.openWalkthrough',
+          { category: `${context.extension.id}#filemakerGettingStarted` },
+          false
+        );
+      } else {
+        const guide = name === 'openUserGuide' ? 'USER_GUIDE.md' : 'WEB_PORTAL_PATH.md';
+        expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+          'markdown.showPreview',
+          expect.objectContaining({ fsPath: `docs/${guide}` })
+        );
+      }
+      disposeSubscriptions(context);
     }
-    disposeSubscriptions(context);
-  });
+  );
 
   it('logs a walkthrough command failure without rejecting', async () => {
     const { Logger } = await import('../../src/services/logger');
@@ -359,8 +434,13 @@ describe('extension lazy FM runtime loading', () => {
     const context = createActivationContext();
     await activate(context);
     vi.mocked(vscode.commands.executeCommand).mockRejectedValueOnce(new Error('host unavailable'));
-    await expect(registeredCommand('filemakerDataApiTools.openWelcomeWalkthrough')()).resolves.toBeUndefined();
-    expect(warn).toHaveBeenCalledWith('Failed to open getting-started walkthrough.', expect.anything());
+    await expect(
+      registeredCommand('filemakerDataApiTools.openWelcomeWalkthrough')()
+    ).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalledWith(
+      'Failed to open getting-started walkthrough.',
+      expect.anything()
+    );
     disposeSubscriptions(context);
   });
 
@@ -384,7 +464,9 @@ describe('extension lazy FM runtime loading', () => {
       const document = {} as vscode.TextDocument;
       vi.mocked(vscode.workspace.openTextDocument).mockResolvedValueOnce(document);
       await registeredCommand(`filemakerDataApiTools.${command}`)();
-      expect(vscode.workspace.openTextDocument).toHaveBeenCalledWith(expect.objectContaining({ fsPath: `docs/${filename}` }));
+      expect(vscode.workspace.openTextDocument).toHaveBeenCalledWith(
+        expect.objectContaining({ fsPath: `docs/${filename}` })
+      );
       expect(vscode.window.showTextDocument).toHaveBeenCalledExactlyOnceWith(document);
       expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
       disposeSubscriptions(context);
@@ -392,30 +474,51 @@ describe('extension lazy FM runtime loading', () => {
 
     it('names the guide if it also fails to open as text', async () => {
       const context = await activateWithFailedPreview();
-      vi.mocked(vscode.workspace.openTextDocument).mockRejectedValueOnce(new Error('Guide unavailable'));
-      await expect(registeredCommand(`filemakerDataApiTools.${command}`)()).resolves.toBeUndefined();
-      expect(vscode.window.showErrorMessage).toHaveBeenCalledExactlyOnceWith(`Could not open the ${title}. Reload VS Code and try again.`);
+      vi.mocked(vscode.workspace.openTextDocument).mockRejectedValueOnce(
+        new Error('Guide unavailable')
+      );
+      await expect(
+        registeredCommand(`filemakerDataApiTools.${command}`)()
+      ).resolves.toBeUndefined();
+      expect(vscode.window.showErrorMessage).toHaveBeenCalledExactlyOnceWith(
+        `Could not open the ${title}. Reload VS Code and try again.`
+      );
       disposeSubscriptions(context);
     });
   });
 
-  it.each([true, false])('only marks the first-run walkthrough shown after it opens (host succeeds=%s)', async (succeeds) => {
-    const { activate } = await import('../../src/extension');
-    const context = createActivationContext();
-    vi.mocked(vscode.commands.executeCommand).mockImplementation((async (id: string) => {
-      if (id === 'workbench.action.openWalkthrough' && !succeeds) throw new Error('host unavailable');
-    }) as never);
-    await activate(context);
-    if (succeeds) {
-      await vi.waitFor(() => expect(context.globalState.update).toHaveBeenCalledWith('filemaker.walkthrough.shownOnce', true));
-    } else {
-      expect(context.globalState.update).not.toHaveBeenCalledWith('filemaker.walkthrough.shownOnce', true);
+  it.each([true, false])(
+    'only marks the first-run walkthrough shown after it opens (host succeeds=%s)',
+    async (succeeds) => {
+      const { activate } = await import('../../src/extension');
+      const context = createActivationContext();
+      vi.mocked(vscode.commands.executeCommand).mockImplementation((async (id: string) => {
+        if (id === 'workbench.action.openWalkthrough' && !succeeds)
+          throw new Error('host unavailable');
+      }) as never);
+      await activate(context);
+      if (succeeds) {
+        await vi.waitFor(() =>
+          expect(context.globalState.update).toHaveBeenCalledWith(
+            'filemaker.walkthrough.shownOnce',
+            true
+          )
+        );
+      } else {
+        expect(context.globalState.update).not.toHaveBeenCalledWith(
+          'filemaker.walkthrough.shownOnce',
+          true
+        );
+      }
+      expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+        'workbench.action.openWalkthrough',
+        { category: `${context.extension.id}#filemakerGettingStarted` },
+        false
+      );
+      disposeSubscriptions(context);
+      vi.mocked(vscode.commands.executeCommand).mockReset();
     }
-    expect(vscode.commands.executeCommand).toHaveBeenCalledWith('workbench.action.openWalkthrough',
-      { category: `${context.extension.id}#filemakerGettingStarted` }, false);
-    disposeSubscriptions(context);
-    vi.mocked(vscode.commands.executeCommand).mockReset();
-  });
+  );
 
   it('does not reopen the walkthrough after the first-run flag was saved', async () => {
     const { activate } = await import('../../src/extension');
@@ -424,36 +527,72 @@ describe('extension lazy FM runtime loading', () => {
     vi.mocked(context.globalState.get).mockImplementation(((key: string, fallback: unknown) =>
       key === 'filemaker.walkthrough.shownOnce' ? true : originalGet(key, fallback)) as never);
     await activate(context);
-    expect(vi.mocked(vscode.commands.executeCommand).mock.calls.some(([id]) => id === 'workbench.action.openWalkthrough')).toBe(false);
+    expect(
+      vi
+        .mocked(vscode.commands.executeCommand)
+        .mock.calls.some(([id]) => id === 'workbench.action.openWalkthrough')
+    ).toBe(false);
     disposeSubscriptions(context);
   });
 
-  it.each(['dismiss', 'settings', 'empty', 'one', 'many', 'failure'])('handles the deprecated-settings offer: %s', async (action) => {
-    const { SettingsService } = await import('../../src/services/settingsService');
-    vi.spyOn(SettingsService.prototype, 'consumeDeprecatedSettingsUsed').mockReturnValue(['filemakerDataApiTools.requestTimeoutMs']);
-    const migrate = vi.spyOn(SettingsService.prototype, 'migrateDeprecatedSettings').mockResolvedValue(
-      action === 'empty' ? [] : action === 'many' ? ['filemaker.requestTimeoutMs', 'filemaker.logging.level'] : ['filemaker.requestTimeoutMs']
-    );
-    if (action === 'failure') migrate.mockRejectedValue(new Error('settings locked'));
-    vi.mocked(vscode.window.showWarningMessage).mockResolvedValue((action === 'dismiss' ? undefined : action === 'settings' ? 'Open Settings' : 'Migrate Settings') as never);
-    const { activate } = await import('../../src/extension');
-    const context = createActivationContext();
-    await activate(context);
-    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining('filemaker.requestTimeoutMs'), 'Migrate Settings', 'Open Settings');
-    if (action === 'dismiss' || action === 'settings') {
-      expect(migrate).not.toHaveBeenCalled();
-      if (action === 'settings') expect(vscode.commands.executeCommand).toHaveBeenCalledWith('workbench.action.openSettings', 'filemakerDataApiTools');
-    } else if (action === 'failure') {
-      await vi.waitFor(() => expect(vscode.window.showErrorMessage).toHaveBeenCalledWith('FileMaker: could not migrate settings. Edit them in Settings instead.'));
-    } else {
-      await vi.waitFor(() => expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
-        action === 'empty' ? 'FileMaker: nothing to migrate in user or workspace settings. Check folder-level settings.' :
-          `FileMaker: migrated ${action === 'many' ? '2 settings' : '1 setting'} to the filemaker.* names.`
-      ));
+  it.each(['dismiss', 'settings', 'empty', 'one', 'many', 'failure'])(
+    'handles the deprecated-settings offer: %s',
+    async (action) => {
+      const { SettingsService } = await import('../../src/services/settingsService');
+      vi.spyOn(SettingsService.prototype, 'consumeDeprecatedSettingsUsed').mockReturnValue([
+        'filemakerDataApiTools.requestTimeoutMs'
+      ]);
+      const migrate = vi
+        .spyOn(SettingsService.prototype, 'migrateDeprecatedSettings')
+        .mockResolvedValue(
+          action === 'empty'
+            ? []
+            : action === 'many'
+              ? ['filemaker.requestTimeoutMs', 'filemaker.logging.level']
+              : ['filemaker.requestTimeoutMs']
+        );
+      if (action === 'failure') migrate.mockRejectedValue(new Error('settings locked'));
+      vi.mocked(vscode.window.showWarningMessage).mockResolvedValue(
+        (action === 'dismiss'
+          ? undefined
+          : action === 'settings'
+            ? 'Open Settings'
+            : 'Migrate Settings') as never
+      );
+      const { activate } = await import('../../src/extension');
+      const context = createActivationContext();
+      await activate(context);
+      expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+        expect.stringContaining('filemaker.requestTimeoutMs'),
+        'Migrate Settings',
+        'Open Settings'
+      );
+      if (action === 'dismiss' || action === 'settings') {
+        expect(migrate).not.toHaveBeenCalled();
+        if (action === 'settings')
+          expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+            'workbench.action.openSettings',
+            'filemakerDataApiTools'
+          );
+      } else if (action === 'failure') {
+        await vi.waitFor(() =>
+          expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(
+            'FileMaker: could not migrate settings. Edit them in Settings instead.'
+          )
+        );
+      } else {
+        await vi.waitFor(() =>
+          expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
+            action === 'empty'
+              ? 'FileMaker: nothing to migrate in user or workspace settings. Check folder-level settings.'
+              : `FileMaker: migrated ${action === 'many' ? '2 settings' : '1 setting'} to the filemaker.* names.`
+          )
+        );
+      }
+      disposeSubscriptions(context);
+      vi.mocked(vscode.window.showWarningMessage).mockReset();
     }
-    disposeSubscriptions(context);
-    vi.mocked(vscode.window.showWarningMessage).mockReset();
-  });
+  );
 
   it('reapplies roles and reloads plugins when workspace trust is granted', async () => {
     const { RoleGuard } = await import('../../src/enterprise/roleGuard');
@@ -465,7 +604,8 @@ describe('extension lazy FM runtime loading', () => {
     await activate(context);
     apply.mockClear();
     reload.mockClear();
-    for (const [listener] of vi.mocked(vscode.workspace.onDidGrantWorkspaceTrust).mock.calls) await listener();
+    for (const [listener] of vi.mocked(vscode.workspace.onDidGrantWorkspaceTrust).mock.calls)
+      await listener();
     expect(apply).toHaveBeenCalledOnce();
     expect(reload).toHaveBeenCalledOnce();
     expect(apply.mock.invocationCallOrder[0]!).toBeLessThan(reload.mock.invocationCallOrder[0]!);
@@ -485,11 +625,18 @@ describe('extension lazy FM runtime loading', () => {
     apply.mockClear();
     reload.mockClear();
     let release!: () => void;
-    const pending = new Promise<void>((resolve) => { release = resolve; });
-    apply.mockReturnValueOnce(pending).mockRejectedValueOnce(new Error('configuration failed')).mockResolvedValue(undefined);
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    apply
+      .mockReturnValueOnce(pending)
+      .mockRejectedValueOnce(new Error('configuration failed'))
+      .mockResolvedValue(undefined);
     const notify = () => {
       for (const [listener] of vi.mocked(vscode.workspace.onDidChangeConfiguration).mock.calls) {
-        listener({ affectsConfiguration: (key: string) => key === 'filemaker.enterprise.role' } as never);
+        listener({
+          affectsConfiguration: (key: string) => key === 'filemaker.enterprise.role'
+        } as never);
       }
     };
     notify();
@@ -497,7 +644,12 @@ describe('extension lazy FM runtime loading', () => {
     await vi.waitFor(() => expect(apply).toHaveBeenCalledOnce());
     expect(reload).not.toHaveBeenCalled();
     release();
-    await vi.waitFor(() => expect(error).toHaveBeenCalledWith('Failed to apply FileMaker configuration change.', expect.anything()));
+    await vi.waitFor(() =>
+      expect(error).toHaveBeenCalledWith(
+        'Failed to apply FileMaker configuration change.',
+        expect.anything()
+      )
+    );
     expect(reload).toHaveBeenCalledOnce();
     notify();
     await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(2));
@@ -516,7 +668,9 @@ describe('extension lazy FM runtime loading', () => {
     apply.mockClear();
     reload.mockClear();
     for (const [listener] of vi.mocked(vscode.workspace.onDidChangeConfiguration).mock.calls) {
-      listener({ affectsConfiguration: (key: string) => key === 'filemaker.performance.mode' } as never);
+      listener({
+        affectsConfiguration: (key: string) => key === 'filemaker.performance.mode'
+      } as never);
     }
     disposeSubscriptions(context);
     await new Promise<void>((resolve) => setImmediate(resolve));
@@ -526,7 +680,9 @@ describe('extension lazy FM runtime loading', () => {
 
   it('selects the exact explorer layout and ignores non-layout selections', async () => {
     const { LayoutInspectorProvider } = await import('../../src/views/layoutInspector');
-    const select = vi.spyOn(LayoutInspectorProvider.prototype, 'selectLayout').mockImplementation(() => undefined);
+    const select = vi
+      .spyOn(LayoutInspectorProvider.prototype, 'selectLayout')
+      .mockImplementation(() => undefined);
     const { activate } = await import('../../src/extension');
     const context = createActivationContext();
     await activate(context);
@@ -534,7 +690,9 @@ describe('extension lazy FM runtime loading', () => {
     const onSelection = vi.mocked(tree.onDidChangeSelection).mock.calls[0]![0];
     onSelection({ selection: [{ kind: 'profile', profileId: 'p1' }] } as never);
     expect(select).not.toHaveBeenCalled();
-    onSelection({ selection: [{ kind: 'layout', profileId: 'p1', layoutName: ' Exact layout ' }] } as never);
+    onSelection({
+      selection: [{ kind: 'layout', profileId: 'p1', layoutName: ' Exact layout ' }]
+    } as never);
     expect(select).toHaveBeenCalledWith('p1', ' Exact layout ');
     disposeSubscriptions(context);
   });
@@ -542,11 +700,15 @@ describe('extension lazy FM runtime loading', () => {
   it('deactivation waits for private preview cleanup', async () => {
     const previews = await import('../../src/services/fmWebPreviewProcess');
     let release!: () => void;
-    const cleanup = new Promise<void>((resolve) => { release = resolve; });
+    const cleanup = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     const stop = vi.spyOn(previews, 'stopFmWebPreviews').mockReturnValueOnce(cleanup);
     const { deactivate } = await import('../../src/extension');
     let finished = false;
-    const shutdown = deactivate().then(() => { finished = true; });
+    const shutdown = deactivate().then(() => {
+      finished = true;
+    });
     expect(stop).toHaveBeenCalledOnce();
     await Promise.resolve();
     expect(finished).toBe(false);

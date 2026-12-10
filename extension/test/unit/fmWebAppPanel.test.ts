@@ -9,19 +9,48 @@ import { JSDOM, type DomElement } from '../helpers/jsdomPage';
 let dispose: () => void;
 let receive: (message: unknown) => void;
 let dom: InstanceType<NonNullable<typeof JSDOM>> | undefined;
-const context = { extensionUri: { fsPath: '/extension' }, subscriptions: [] } as unknown as vscode.ExtensionContext;
-const client = readFileSync(path.resolve(__dirname, '../../src/webviews/fmWebApp/ui/main.js'), 'utf8');
+const context = {
+  extensionUri: { fsPath: '/extension' },
+  subscriptions: []
+} as unknown as vscode.ExtensionContext;
+const client = readFileSync(
+  path.resolve(__dirname, '../../src/webviews/fmWebApp/ui/main.js'),
+  'utf8'
+);
 function fixture(saved?: IntakeDefinition, app = eventRegistrationExample()) {
-  const save = vi.fn<(definition: IntakeDefinition) => Promise<void>>().mockResolvedValue(undefined);
+  const save = vi
+    .fn<(definition: IntakeDefinition) => Promise<void>>()
+    .mockResolvedValue(undefined);
   const run = vi.fn<(action: string) => Promise<void>>().mockResolvedValue(undefined);
   const assertAvailable = vi.fn();
   const changeSource = vi.fn(async () => undefined);
-  const webview = { html: '', cspSource: 'vscode-resource:', asWebviewUri: (uri: unknown) => String(uri),
-    onDidReceiveMessage: (listener: typeof receive) => { receive = listener; },
-    postMessage: vi.fn(async (message) => { dom?.window.dispatchEvent(new dom.window.MessageEvent('message', { data: message }));return true; }) };
-  const panel = { webview, reveal: vi.fn(), onDidDispose: (listener: () => void) => { dispose = listener; }, dispose: vi.fn(() => dispose()) };
+  const webview = {
+    html: '',
+    cspSource: 'vscode-resource:',
+    asWebviewUri: (uri: unknown) => String(uri),
+    onDidReceiveMessage: (listener: typeof receive) => {
+      receive = listener;
+    },
+    postMessage: vi.fn(async (message) => {
+      dom?.window.dispatchEvent(new dom.window.MessageEvent('message', { data: message }));
+      return true;
+    })
+  };
+  const panel = {
+    webview,
+    reveal: vi.fn(),
+    onDidDispose: (listener: () => void) => {
+      dispose = listener;
+    },
+    dispose: vi.fn(() => dispose())
+  };
   vi.mocked(vscode.window.createWebviewPanel).mockReturnValue(panel as never);
-  FmWebAppPanel.open(context, saved ?? app.definition, app.layout, { save, run, assertAvailable, changeSource });
+  FmWebAppPanel.open(context, saved ?? app.definition, app.layout, {
+    save,
+    run,
+    assertAvailable,
+    changeSource
+  });
   return { app, save, run, assertAvailable, changeSource, panel, webview };
 }
 function browser(html: string) {
@@ -29,14 +58,28 @@ function browser(html: string) {
   dom = new JSDOM(html, { runScripts: 'outside-only', url: 'https://panel.invalid/' });
   const sent = vi.fn((message: unknown) => receive(message));
   Object.assign(dom.window, { acquireVsCodeApi: () => ({ postMessage: sent }) });
-  dom.window.eval(client);return { window: dom.window, document: dom.window.document as typeof dom.window.document & { querySelector(selector: string): DomElement | null }, sent };
+  dom.window.eval(client);
+  return {
+    window: dom.window,
+    document: dom.window.document as typeof dom.window.document & {
+      querySelector(selector: string): DomElement | null;
+    },
+    sent
+  };
 }
-beforeEach(() => { vi.clearAllMocks(); });
-afterEach(() => { dispose?.();if (dom) (dom.window as unknown as { close(): void }).close();dom = undefined; });
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+afterEach(() => {
+  dispose?.();
+  if (dom) (dom.window as unknown as { close(): void }).close();
+  dom = undefined;
+});
 
 describe('FM Web app form editor', () => {
   it('saves changed labels, rules, choices, order and branding without opening JSON, then requests preview', async () => {
-    const { webview, save, run } = fixture();const { document } = browser(webview.html);
+    const { webview, save, run } = fixture();
+    const { document } = browser(webview.html);
     (document.getElementById('title') as DomElement).value = 'New workshop';
     (document.getElementById('organization') as DomElement).value = 'Example team';
     (document.querySelector('.field-label') as DomElement).value = 'Attendee name';
@@ -51,76 +94,125 @@ describe('FM Web app form editor', () => {
     await vi.waitFor(() => expect(run).toHaveBeenCalledWith('preview'));
     expect(save).toHaveBeenCalledOnce();
     const definition = save.mock.calls[0]![0];
-    expect(definition.title).toBe('New workshop');expect(definition.branding?.organizationName).toBe('Example team');
+    expect(definition.title).toBe('New workshop');
+    expect(definition.branding?.organizationName).toBe('Example team');
     expect(definition.fields.map((field) => field.id)).toEqual(['email', 'name', 'session']);
-    expect(definition.fields[1]).toMatchObject({ fmFieldName: ' Full Name ', label: 'Attendee name', required: false, helpText: 'Enter your name' });
+    expect(definition.fields[1]).toMatchObject({
+      fmFieldName: ' Full Name ',
+      label: 'Attendee name',
+      required: false,
+      helpText: 'Enter your name'
+    });
     expect(definition.fields[2]?.options).toEqual(['Morning', 'Evening']);
     expect(definition.fields[2]?.display).toBe('checkbox');
     expect(save.mock.invocationCallOrder[0]).toBeLessThan(run.mock.invocationCallOrder[0]!);
     expect(vscode.workspace.openTextDocument).not.toHaveBeenCalled();
   });
   it('confirms changing fields without saving an invalid draft', async () => {
-    const { webview, save, changeSource, panel } = fixture();const { document } = browser(webview.html);
+    const { webview, save, changeSource, panel } = fixture();
+    const { document } = browser(webview.html);
     (document.getElementById('title') as DomElement).value = '';
     vi.mocked(vscode.window.showWarningMessage).mockResolvedValue('Choose fields' as never);
     (document.querySelector('[data-action="source"]') as DomElement).click();
     await vi.waitFor(() => expect(changeSource).toHaveBeenCalledOnce());
-    expect(save).not.toHaveBeenCalled();expect(panel.dispose).toHaveBeenCalledOnce();
+    expect(save).not.toHaveBeenCalled();
+    expect(panel.dispose).toHaveBeenCalledOnce();
   });
   it('opens prompt drafting from an existing editor only after confirmation', async () => {
-    const { webview, save, changeSource, panel } = fixture();const { document } = browser(webview.html);
+    const { webview, save, changeSource, panel } = fixture();
+    const { document } = browser(webview.html);
     vi.mocked(vscode.window.showWarningMessage).mockResolvedValue('Draft form' as never);
     (document.querySelector('[data-action="draft"]') as DomElement).click();
     await vi.waitFor(() => expect(changeSource).toHaveBeenCalledWith('draft'));
-    expect(save).not.toHaveBeenCalled();expect(panel.dispose).toHaveBeenCalledOnce();
+    expect(save).not.toHaveBeenCalled();
+    expect(panel.dispose).toHaveBeenCalledOnce();
   });
   it('offers the invented data again and asks for it after confirmation', async () => {
-    const { webview, save, changeSource, panel } = fixture();const { document } = browser(webview.html);
+    const { webview, save, changeSource, panel } = fixture();
+    const { document } = browser(webview.html);
     vi.mocked(vscode.window.showWarningMessage).mockResolvedValue('Try sample fields' as never);
     (document.querySelector('[data-action="sample"]') as DomElement).click();
     await vi.waitFor(() => expect(changeSource).toHaveBeenCalledWith('sample'));
-    expect(save).not.toHaveBeenCalled();expect(panel.dispose).toHaveBeenCalledOnce();
+    expect(save).not.toHaveBeenCalled();
+    expect(panel.dispose).toHaveBeenCalledOnce();
   });
   it('keeps the editor and draft when changing fields is canceled', async () => {
-    const { webview, save, changeSource, panel } = fixture();const { document } = browser(webview.html);
+    const { webview, save, changeSource, panel } = fixture();
+    const { document } = browser(webview.html);
     vi.mocked(vscode.window.showWarningMessage).mockResolvedValue(undefined);
     (document.querySelector('[data-action="source"]') as DomElement).click();
     await vi.waitFor(() => expect(webview.postMessage).toHaveBeenCalled());
-    expect(save).not.toHaveBeenCalled();expect(changeSource).not.toHaveBeenCalled();expect(panel.dispose).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+    expect(changeSource).not.toHaveBeenCalled();
+    expect(panel.dispose).not.toHaveBeenCalled();
   });
   it('marks a reordered saved form as unsaved', async () => {
-    const { webview, save } = fixture();const { document } = browser(webview.html);
+    const { webview, save } = fixture();
+    const { document } = browser(webview.html);
     (document.getElementById('save') as DomElement).click();
     await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
-    await vi.waitFor(() => expect(document.getElementById('status')?.textContent).toBe('App saved.'));
-    (document.querySelectorAll('.app-field')[1]!.querySelector('[data-move="up"]') as DomElement).click();
+    await vi.waitFor(() =>
+      expect(document.getElementById('status')?.textContent).toBe('App saved.')
+    );
+    (
+      document.querySelectorAll('.app-field')[1]!.querySelector('[data-move="up"]') as DomElement
+    ).click();
     expect(document.getElementById('status')?.textContent).toBe('Unsaved changes');
   });
   it('refuses tampered targets, names and unsupported actions at the host boundary', async () => {
     const { app, save, webview } = fixture();
-    for (const message of [null, { action: 'runScript', definition: app.definition },
+    for (const message of [
+      null,
+      { action: 'runScript', definition: app.definition },
       { action: 'save', definition: { ...app.definition, environmentId: 'live' } },
-      { action: 'save', definition: { ...app.definition, fields: [{ ...app.definition.fields[0], fmFieldName: 'Admin' }] } }]) {
-      receive(message);await vi.waitFor(() => expect(webview.postMessage).toHaveBeenCalled());webview.postMessage.mockClear();
+      {
+        action: 'save',
+        definition: {
+          ...app.definition,
+          fields: [{ ...app.definition.fields[0], fmFieldName: 'Admin' }]
+        }
+      }
+    ]) {
+      receive(message);
+      await vi.waitFor(() => expect(webview.postMessage).toHaveBeenCalled());
+      webview.postMessage.mockClear();
     }
     expect(save).not.toHaveBeenCalled();
   });
   it('serializes saves and never starts preview after a failed save', async () => {
     const { app, save, run, webview } = fixture();
     let fail!: (reason: Error) => void;
-    save.mockImplementationOnce(() => new Promise<void>((_resolve, reject) => { fail = reject; }));
-    receive({ action: 'preview', definition: app.definition });receive({ action: 'preview', definition: app.definition });
-    expect(save).toHaveBeenCalledOnce();fail(new Error('Edited elsewhere'));
-    await vi.waitFor(() => expect(webview.postMessage).toHaveBeenCalledWith({ type: 'error', message: 'Edited elsewhere' }));
+    save.mockImplementationOnce(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          fail = reject;
+        })
+    );
+    receive({ action: 'preview', definition: app.definition });
+    receive({ action: 'preview', definition: app.definition });
+    expect(save).toHaveBeenCalledOnce();
+    fail(new Error('Edited elsewhere'));
+    await vi.waitFor(() =>
+      expect(webview.postMessage).toHaveBeenCalledWith({
+        type: 'error',
+        message: 'Edited elsewhere'
+      })
+    );
     expect(run).not.toHaveBeenCalled();
   });
   it('reports validation errors while keeping inputs editable and permits retry', async () => {
-    const { webview, save } = fixture();const { document } = browser(webview.html);
-    const label = document.querySelector('.field-label') as DomElement;label.value = ' ';
+    const { webview, save } = fixture();
+    const { document } = browser(webview.html);
+    const label = document.querySelector('.field-label') as DomElement;
+    label.value = ' ';
     (document.getElementById('save') as DomElement).click();
-    await vi.waitFor(() => expect(document.getElementById('status')?.textContent).toContain('visible label'));
-    expect(save).not.toHaveBeenCalled();expect(label.disabled).toBe(false);
-    label.value = 'Corrected label';(document.getElementById('save') as DomElement).click();
+    await vi.waitFor(() =>
+      expect(document.getElementById('status')?.textContent).toContain('visible label')
+    );
+    expect(save).not.toHaveBeenCalled();
+    expect(label.disabled).toBe(false);
+    label.value = 'Corrected label';
+    (document.getElementById('save') as DomElement).click();
     await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
   });
   it('says a rule conflict is a rule conflict, not a label problem', async () => {
@@ -128,12 +220,20 @@ describe('FM Web app form editor', () => {
     // operator saw "Check the form title, labels and character limits" for a rule conflict.
     const { app, save, webview } = fixture();
     const fields = app.definition.fields.map((field: Record<string, unknown>, index: number) =>
-      index === 0 ? { ...field, showWhen: { fieldId: 'email', equals: 'x' } }
-        : index === 1 ? { ...field, showWhen: { fieldId: 'name', equals: 'x' } } : field);
+      index === 0
+        ? { ...field, showWhen: { fieldId: 'email', equals: 'x' } }
+        : index === 1
+          ? { ...field, showWhen: { fieldId: 'name', equals: 'x' } }
+          : field
+    );
     receive({ action: 'save', definition: { ...app.definition, fields } });
 
-    await vi.waitFor(() => expect(webview.postMessage).toHaveBeenCalledWith(
-      { type: 'error', message: expect.stringContaining('always shown') }));
+    await vi.waitFor(() =>
+      expect(webview.postMessage).toHaveBeenCalledWith({
+        type: 'error',
+        message: expect.stringContaining('always shown')
+      })
+    );
     expect(save).not.toHaveBeenCalled();
   });
 
@@ -144,25 +244,39 @@ describe('FM Web app form editor', () => {
     const definition = {
       ...app.definition,
       fields: app.definition.fields.map((field) =>
-        field.id === 'notes' ? { ...field, showWhen: { fieldId: 'name', equals: 'Ada' } } : field)
+        field.id === 'notes' ? { ...field, showWhen: { fieldId: 'name', equals: 'Ada' } } : field
+      )
     };
-    const webview = { cspSource: 'vscode-resource:', asWebviewUri: () => 'vscode-resource:/main.js' } as never;
+    const webview = {
+      cspSource: 'vscode-resource:',
+      asWebviewUri: () => 'vscode-resource:/main.js'
+    } as never;
     const html = renderAppEditor(webview, context, definition as never, definition.fields as never);
     const page = browser(html);
     const rows = Array.from(page.document.querySelectorAll('.app-field')) as DomElement[];
-    const notesRow = rows.find((row) => (row.querySelector('.showwhen') as DomElement).value === 'name');
+    const notesRow = rows.find(
+      (row) => (row.querySelector('.showwhen') as DomElement).value === 'name'
+    );
     expect(notesRow, 'the rule target is offered and selected').toBeTruthy();
     const valueInput = notesRow!.querySelector('.showwhen-value') as DomElement;
     expect(valueInput.value).toBe('Ada');
   });
 
   it('escapes markup and script terminators in data, and shares the existing webview CSP/theme', () => {
-    const app = eventRegistrationExample();app.definition.title = '</script><script>attack()</script>';
-    const webview = { cspSource: 'vscode-resource:', asWebviewUri: () => 'vscode-resource:/main.js' } as never;
+    const app = eventRegistrationExample();
+    app.definition.title = '</script><script>attack()</script>';
+    const webview = {
+      cspSource: 'vscode-resource:',
+      asWebviewUri: () => 'vscode-resource:/main.js'
+    } as never;
     const html = renderAppEditor(webview, context, app.definition, app.definition.fields);
     const page = browser(html);
     expect(page.document.querySelectorAll('script')).toHaveLength(2);
-    expect(page.document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content')).toContain("default-src 'none'");
+    expect(
+      page.document
+        .querySelector('meta[http-equiv="Content-Security-Policy"]')
+        ?.getAttribute('content')
+    ).toContain("default-src 'none'");
     expect((page.document.getElementById('title') as DomElement).value).toBe(app.definition.title);
   });
 });
@@ -185,14 +299,20 @@ describe('pages in the form editor', () => {
     const app = eventRegistrationExample();
     const saved = JSON.parse(JSON.stringify(app.definition)) as Record<string, unknown>;
     saved.schemaVersion = 3;
-    saved.fields = (saved.fields as Array<Record<string, unknown>>).map((field, index) =>
-      ({ ...field, pageId: index < 2 ? 'page-1' : 'page-2' }));
-    saved.pages = [{ id: 'page-1', title: titles[0], description: '' }, { id: 'page-2', title: titles[1], description: '' }];
+    saved.fields = (saved.fields as Array<Record<string, unknown>>).map((field, index) => ({
+      ...field,
+      pageId: index < 2 ? 'page-1' : 'page-2'
+    }));
+    saved.pages = [
+      { id: 'page-1', title: titles[0], description: '' },
+      { id: 'page-2', title: titles[1], description: '' }
+    ];
     return saved as unknown as IntakeDefinition;
   };
 
   it('adds a page, moves fields onto it and saves every field with its page', async () => {
-    const { webview, save } = fixture();const { document } = browser(webview.html);
+    const { webview, save } = fixture();
+    const { document } = browser(webview.html);
     (document.querySelector('[data-page-add]') as DomElement).click();
     const blocks = document.querySelectorAll('.app-page');
     expect(blocks).toHaveLength(2);
@@ -202,9 +322,16 @@ describe('pages in the form editor', () => {
     (document.getElementById('save') as DomElement).click();
     await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
     const definition = save.mock.calls[0]![0];
-    expect(definition.pages?.map((page) => [page.id, page.title])).toEqual([['page-1', ''], ['page-2', 'Your details']]);
-    expect(definition.fields.map((field) => [field.id, field.pageId]))
-      .toEqual([['name', 'page-1'], ['email', 'page-1'], ['session', 'page-1'], ['notes', 'page-2']]);
+    expect(definition.pages?.map((page) => [page.id, page.title])).toEqual([
+      ['page-1', ''],
+      ['page-2', 'Your details']
+    ]);
+    expect(definition.fields.map((field) => [field.id, field.pageId])).toEqual([
+      ['name', 'page-1'],
+      ['email', 'page-1'],
+      ['session', 'page-1'],
+      ['notes', 'page-2']
+    ]);
   });
 
   it('opens a saved two-page app with its pages selected, and removing a page moves its fields to the one before', async () => {
@@ -218,7 +345,8 @@ describe('pages in the form editor', () => {
     (blocks[1]!.querySelector('[data-page-remove]') as DomElement).click();
     expect(document.querySelectorAll('.app-page')).toHaveLength(1);
     expect(Array.from(document.querySelectorAll('.pageof')) as DomElement[]).toHaveLength(4);
-    for (const select of Array.from(document.querySelectorAll('.pageof')) as DomElement[]) expect(select.value).toBe('page-1');
+    for (const select of Array.from(document.querySelectorAll('.pageof')) as DomElement[])
+      expect(select.value).toBe('page-1');
     (document.getElementById('save') as DomElement).click();
     await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
     const definition = save.mock.calls[0]![0];
@@ -239,12 +367,14 @@ describe('pages in the form editor', () => {
   it('saves a one-page app back with no pages at all', async () => {
     // The fail-before case of the migration: opening an app from before pages and saving it must
     // not grow a pages structure behind the creator's back.
-    const { webview, save } = fixture();const { document } = browser(webview.html);
+    const { webview, save } = fixture();
+    const { document } = browser(webview.html);
     (document.getElementById('save') as DomElement).click();
     await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
     const definition = save.mock.calls[0]![0] as unknown as Record<string, unknown>;
     expect(definition.pages).toBeUndefined();
-    for (const field of definition.fields as Array<Record<string, unknown>>) expect(field.pageId).toBeUndefined();
+    for (const field of definition.fields as Array<Record<string, unknown>>)
+      expect(field.pageId).toBeUndefined();
   });
 
   it('moves a field within its own page and never past another page', async () => {
@@ -255,10 +385,17 @@ describe('pages in the form editor', () => {
     (rows[1]!.querySelector('[data-move="up"]') as DomElement).click();
     // Row 1 (now email) moves up again: name is its page neighbour; session is on page-2 and
     // must not be jumped.
-    (document.querySelectorAll('.app-field')[0]!.querySelector('[data-move="up"]') as DomElement).click();
+    (
+      document.querySelectorAll('.app-field')[0]!.querySelector('[data-move="up"]') as DomElement
+    ).click();
     (document.getElementById('save') as DomElement).click();
     await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
-    expect(save.mock.calls[0]![0].fields.map((field) => field.id)).toEqual(['email', 'name', 'session', 'notes']);
+    expect(save.mock.calls[0]![0].fields.map((field) => field.id)).toEqual([
+      'email',
+      'name',
+      'session',
+      'notes'
+    ]);
   });
 });
 
@@ -267,9 +404,14 @@ describe('what the review found in the page editor', () => {
     const app = eventRegistrationExample();
     const saved = JSON.parse(JSON.stringify(app.definition)) as Record<string, unknown>;
     saved.schemaVersion = 3;
-    saved.fields = (saved.fields as Array<Record<string, unknown>>).map((field, index) =>
-      ({ ...field, pageId: index < 2 ? 'page-1' : 'page-2' }));
-    saved.pages = [{ id: 'page-1', title: 'About you', description: '' }, { id: 'page-2', title: 'Your details', description: '' }];
+    saved.fields = (saved.fields as Array<Record<string, unknown>>).map((field, index) => ({
+      ...field,
+      pageId: index < 2 ? 'page-1' : 'page-2'
+    }));
+    saved.pages = [
+      { id: 'page-1', title: 'About you', description: '' },
+      { id: 'page-2', title: 'Your details', description: '' }
+    ];
     return saved as unknown as IntakeDefinition;
   };
 
@@ -282,33 +424,44 @@ describe('what the review found in the page editor', () => {
     // session (page 2) moves up past email (page 1): nothing may swap.
     (rows[2]!.querySelector('[data-move="up"]') as DomElement).click();
     rows = document.querySelectorAll('.app-field');
-    expect(Array.from(rows).map((row) => (row.querySelector('.field-label') as DomElement).value))
-      .toEqual(['Your name', 'Email address', 'Workshop session', 'Anything we should know?']);
+    expect(
+      Array.from(rows).map((row) => (row.querySelector('.field-label') as DomElement).value)
+    ).toEqual(['Your name', 'Email address', 'Workshop session', 'Anything we should know?']);
     // Within page 2, notes swaps with session.
     (rows[3]!.querySelector('[data-move="up"]') as DomElement).click();
     (document.getElementById('save') as DomElement).click();
     await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
-    expect(save.mock.calls[0]![0].fields.map((field) => field.id)).toEqual(['name', 'email', 'notes', 'session']);
+    expect(save.mock.calls[0]![0].fields.map((field) => field.id)).toEqual([
+      'name',
+      'email',
+      'notes',
+      'session'
+    ]);
   });
 
   it('takes an included field for a new page, not an unchecked one', async () => {
     // The fail-before case: the new page took the last row whatever its state, so an unchecked
     // field left the page empty and the save refused with a message that named no page.
-    const { webview, save } = fixture();const { document } = browser(webview.html);
+    const { webview, save } = fixture();
+    const { document } = browser(webview.html);
     const rows = document.querySelectorAll('.app-field');
     (rows[3]!.querySelector('.include') as DomElement).checked = false;
     (document.querySelector('[data-page-add]') as DomElement).click();
     (document.getElementById('save') as DomElement).click();
     await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
     const definition = save.mock.calls[0]![0];
-    expect(definition.fields.map((field) => [field.id, field.pageId]))
-      .toEqual([['name', 'page-1'], ['email', 'page-1'], ['session', 'page-2']]);
+    expect(definition.fields.map((field) => [field.id, field.pageId])).toEqual([
+      ['name', 'page-1'],
+      ['email', 'page-1'],
+      ['session', 'page-2']
+    ]);
   });
 });
 
 describe('record pages in the form editor', () => {
   it('saves the checked fields, the rule and the access choice - and keeps the detail in step', async () => {
-    const { webview, save } = fixture();const { document } = browser(webview.html);
+    const { webview, save } = fixture();
+    const { document } = browser(webview.html);
     for (const box of Array.from(document.querySelectorAll('.list-field')) as DomElement[]) {
       if (['name', 'email'].includes(box.getAttribute('data-field-id') ?? '')) box.checked = true;
     }
@@ -320,16 +473,22 @@ describe('record pages in the form editor', () => {
     (document.querySelector('.list-access') as DomElement).value = 'staff';
     (document.getElementById('save') as DomElement).click();
     await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
-    const definition = save.mock.calls[0]![0] as unknown as { views: { list: Record<string, unknown>; detail: Record<string, unknown> } };
+    const definition = save.mock.calls[0]![0] as unknown as {
+      views: { list: Record<string, unknown>; detail: Record<string, unknown> };
+    };
     expect(definition.views.list.fields).toEqual(['name', 'email']);
     expect(definition.views.list.filter).toEqual([{ fieldId: 'session', equals: 'Morning' }]);
     expect(definition.views.list.access).toBe('staff');
     // The detail keeps the list's rule: the list and its detail agree about which records exist.
-    expect(definition.views.detail).toMatchObject({ fields: ['name'], filter: [{ fieldId: 'session', equals: 'Morning' }] });
+    expect(definition.views.detail).toMatchObject({
+      fields: ['name'],
+      filter: [{ fieldId: 'session', equals: 'Morning' }]
+    });
   });
 
   it('saves a form without record pages back without them', async () => {
-    const { webview, save } = fixture();const { document } = browser(webview.html);
+    const { webview, save } = fixture();
+    const { document } = browser(webview.html);
     (document.getElementById('save') as DomElement).click();
     await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
     expect((save.mock.calls[0]![0] as unknown as Record<string, unknown>).views).toBeUndefined();
@@ -338,20 +497,29 @@ describe('record pages in the form editor', () => {
 
 describe('the confirmation settings in the form editor', () => {
   it('saves the address field, the subject and the message - and nothing when they are blank', async () => {
-    const { webview, save } = fixture();const { document } = browser(webview.html);
+    const { webview, save } = fixture();
+    const { document } = browser(webview.html);
     (document.querySelector('.confirm-address') as DomElement).value = 'email';
     (document.querySelector('.confirm-subject') as DomElement).value = 'Thanks, {name}';
     (document.querySelector('.confirm-body') as DomElement).value = 'We received it.';
     (document.getElementById('save') as DomElement).click();
     await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
-    expect(save.mock.calls[0]![0].confirmation).toEqual({ addressFieldId: 'email', subject: 'Thanks, {name}', body: 'We received it.' });
+    expect(save.mock.calls[0]![0].confirmation).toEqual({
+      addressFieldId: 'email',
+      subject: 'Thanks, {name}',
+      body: 'We received it.'
+    });
     // The form stays busy until the save round-trip releases it.
-    await vi.waitFor(() => expect(document.getElementById('status')?.textContent).toContain('App saved'));
+    await vi.waitFor(() =>
+      expect(document.getElementById('status')?.textContent).toContain('App saved')
+    );
 
     (document.querySelector('.confirm-address') as DomElement).value = '';
     (document.getElementById('save') as DomElement).click();
     await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
-    expect((save.mock.calls[1]![0] as unknown as Record<string, unknown>).confirmation).toBeUndefined();
+    expect(
+      (save.mock.calls[1]![0] as unknown as Record<string, unknown>).confirmation
+    ).toBeUndefined();
   });
 });
 
@@ -362,10 +530,19 @@ describe('the record pickers name the form, not the layout', () => {
     // picker offered a field the schema refuses.
     const app = eventRegistrationExample();
     const extra = { ...app.definition.fields[0]!, id: 'extra', fmFieldName: ' Extra ' };
-    const webview = { cspSource: 'vscode-resource:', asWebviewUri: () => 'vscode-resource:/main.js' } as never;
-    const html = renderAppEditor(webview, context, app.definition, [...app.definition.fields, extra] as never);
+    const webview = {
+      cspSource: 'vscode-resource:',
+      asWebviewUri: () => 'vscode-resource:/main.js'
+    } as never;
+    const html = renderAppEditor(webview, context, app.definition, [
+      ...app.definition.fields,
+      extra
+    ] as never);
     const page = browser(html);
-    const pickers = [...page.document.querySelectorAll('.list-field'), ...page.document.querySelectorAll('.detail-field')] as DomElement[];
+    const pickers = [
+      ...page.document.querySelectorAll('.list-field'),
+      ...page.document.querySelectorAll('.detail-field')
+    ] as DomElement[];
     expect(pickers.length).toBe(app.definition.fields.length * 2);
     expect(pickers.some((box) => box.getAttribute('data-field-id') === 'extra')).toBe(false);
   });
@@ -373,7 +550,8 @@ describe('the record pickers name the form, not the layout', () => {
 
 describe('a file field in the form editor', () => {
   it('saves its bounds with it, and nothing without it', async () => {
-    const { webview, save } = fixture();const { document } = browser(webview.html);
+    const { webview, save } = fixture();
+    const { document } = browser(webview.html);
     const rows = document.querySelectorAll('.app-field');
     (rows[0]!.querySelector('.kind') as DomElement).value = 'file';
     (rows[0]!.querySelector('.max-bytes') as DomElement).value = '4096';
@@ -388,24 +566,37 @@ describe('a file field in the form editor', () => {
 
 describe('the approved script in the form editor', () => {
   it('saves its name with the app, and nothing when the box is blank', async () => {
-    const { webview, save } = fixture();const { document } = browser(webview.html);
+    const { webview, save } = fixture();
+    const { document } = browser(webview.html);
     (document.querySelector('.post-script') as DomElement).value = 'After submission';
     (document.getElementById('save') as DomElement).click();
     await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
     expect(save.mock.calls[0]![0].postSubmitScript).toEqual({ name: 'After submission' });
-    await vi.waitFor(() => expect(document.getElementById('status')?.textContent).toContain('App saved'));
+    await vi.waitFor(() =>
+      expect(document.getElementById('status')?.textContent).toContain('App saved')
+    );
     (document.querySelector('.post-script') as DomElement).value = '';
     (document.getElementById('save') as DomElement).click();
     await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
-    expect((save.mock.calls[1]![0] as unknown as Record<string, unknown>).postSubmitScript).toBeUndefined();
+    expect(
+      (save.mock.calls[1]![0] as unknown as Record<string, unknown>).postSubmitScript
+    ).toBeUndefined();
   });
 });
 
 it('lets the developer include a portal and choose its mapped fields in the editor', async () => {
   const { registrationAppFromFields } = await import('../../src/services/fmWebAppModel');
-  const app = registrationAppFromFields('Contact Details', [{ name: 'Name' }], { portals: [{ name: 'Phone Numbers', fields: [
-    { name: 'Phone Numbers::Number', type: 'text' }, { name: 'Phone Numbers::Type', options: ['Work', 'Home'], displayType: 'popupList' }
-  ] }] });
+  const app = registrationAppFromFields('Contact Details', [{ name: 'Name' }], {
+    portals: [
+      {
+        name: 'Phone Numbers',
+        fields: [
+          { name: 'Phone Numbers::Number', type: 'text' },
+          { name: 'Phone Numbers::Type', options: ['Work', 'Home'], displayType: 'popupList' }
+        ]
+      }
+    ]
+  });
   const { webview, save } = fixture(undefined, app);
   const { document } = browser(webview.html);
   expect(webview.html).toContain('Phone Numbers::Number');
@@ -416,14 +607,27 @@ it('lets the developer include a portal and choose its mapped fields in the edit
   (document.querySelectorAll('.related-field')[1] as DomElement).checked = false;
   (document.querySelector('#save') as DomElement).click();
   await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
-  expect(save.mock.calls[0]![0].related?.[0]).toMatchObject({ portal: 'Phone Numbers', label: 'Your phone numbers', minRows: 1, maxRows: 3, fields: [{ fmFieldName: 'Phone Numbers::Number' }] });
+  expect(save.mock.calls[0]![0].related?.[0]).toMatchObject({
+    portal: 'Phone Numbers',
+    label: 'Your phone numbers',
+    minRows: 1,
+    maxRows: 3,
+    fields: [{ fmFieldName: 'Phone Numbers::Number' }]
+  });
   expect(save.mock.calls[0]![0].related?.[0]!.fields).toHaveLength(1);
 });
 
 function manyPortalApp() {
-  return import('../../src/services/fmWebAppModel').then(({ registrationAppFromFields }) => registrationAppFromFields('Contacts', [{ name: 'Name' }], {
-    portals: Array.from({ length: 6 }, (_, index) => ({ name: `Portal${index}`, fields: Array.from({ length: 11 }, (_, field) => ({ name: `Portal${index}::Field${field}` })) }))
-  }));
+  return import('../../src/services/fmWebAppModel').then(({ registrationAppFromFields }) =>
+    registrationAppFromFields('Contacts', [{ name: 'Name' }], {
+      portals: Array.from({ length: 6 }, (_, index) => ({
+        name: `Portal${index}`,
+        fields: Array.from({ length: 11 }, (_, field) => ({
+          name: `Portal${index}::Field${field}`
+        }))
+      }))
+    })
+  );
 }
 
 it('offers portals as opt-in choices and preselects at most ten fields per new portal', async () => {
@@ -449,8 +653,11 @@ it('keeps a saved portal selection even when the chosen field is past the first 
   const { webview, save } = fixture(undefined, app);
   const { document } = browser(webview.html);
   expect((document.querySelector('.include-related') as DomElement).checked).toBe(true);
-  const checked = document.querySelectorAll('.app-related')[0]!.querySelectorAll('.related-field:checked');
-  expect(checked).toHaveLength(1);expect(checked[0]!.getAttribute('data-field')).toBe('10');
+  const checked = document
+    .querySelectorAll('.app-related')[0]!
+    .querySelectorAll('.related-field:checked');
+  expect(checked).toHaveLength(1);
+  expect(checked[0]!.getAttribute('data-field')).toBe('10');
   (document.querySelector('#save') as DomElement).click();
   await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
   expect(save.mock.calls[0]![0].related).toEqual(app.definition.related);
@@ -462,14 +669,20 @@ it('explains portal and field limits before sending an invalid form', async () =
   const portals = document.querySelectorAll('.app-related');
   for (const portal of portals) (portal.querySelector('.include-related') as DomElement).click();
   (document.querySelector('#save') as DomElement).click();
-  expect(document.getElementById('status')?.textContent).toBe('A form can include up to 5 related portals');
+  expect(document.getElementById('status')?.textContent).toBe(
+    'A form can include up to 5 related portals'
+  );
   expect(sent).not.toHaveBeenCalled();
   expect(document.activeElement).toBe(document.getElementById('status'));
-  for (const portal of Array.from(portals).slice(1)) (portal.querySelector('.include-related') as DomElement).click();
+  for (const portal of Array.from(portals).slice(1))
+    (portal.querySelector('.include-related') as DomElement).click();
   (portals[0]!.querySelectorAll('.related-field')[10] as DomElement).checked = true;
   (document.querySelector('#save') as DomElement).click();
-  expect(document.getElementById('status')?.textContent).toBe('Choose up to 10 fields from one portal');
-  expect(sent).not.toHaveBeenCalled();expect(save).not.toHaveBeenCalled();
+  expect(document.getElementById('status')?.textContent).toBe(
+    'Choose up to 10 fields from one portal'
+  );
+  expect(sent).not.toHaveBeenCalled();
+  expect(save).not.toHaveBeenCalled();
   (portals[0]!.querySelectorAll('.related-field')[10] as DomElement).checked = false;
   (document.querySelector('#save') as DomElement).click();
   await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
@@ -484,20 +697,27 @@ it.each([
   const { editableRelatedGroups } = await import('../../src/services/fmWebAppModel');
   const { save, webview } = fixture(undefined, app);
   const groups = editableRelatedGroups(app.definition, app.layout);
-  const related = limit === 'portals' ? groups.map((group) => ({ ...group, fields: group.fields.slice(0, 10) })) : [groups[0]];
+  const related =
+    limit === 'portals'
+      ? groups.map((group) => ({ ...group, fields: group.fields.slice(0, 10) }))
+      : [groups[0]];
   receive({ action: 'save', definition: { ...app.definition, related } });
-  await vi.waitFor(() => expect(webview.postMessage).toHaveBeenCalledWith({ type: 'error', message }));
+  await vi.waitFor(() =>
+    expect(webview.postMessage).toHaveBeenCalledWith({ type: 'error', message })
+  );
   expect(save).not.toHaveBeenCalled();
 });
 
-
-it.each(['text', 'email'] as const)('keeps masking only while the editor saves input type %s', async (kind) => {
-  const app = eventRegistrationExample();
-  app.definition.fields[0] = { ...app.definition.fields[0]!, kind: 'text', masked: true };
-  const { webview, save } = fixture(undefined, app);
-  const { document } = browser(webview.html);
-  (document.querySelector('.kind') as DomElement).value = kind;
-  (document.querySelector('#save') as DomElement).click();
-  await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
-  expect(save.mock.calls[0]![0].fields[0]?.masked).toBe(kind === 'text' ? true : undefined);
-});
+it.each(['text', 'email'] as const)(
+  'keeps masking only while the editor saves input type %s',
+  async (kind) => {
+    const app = eventRegistrationExample();
+    app.definition.fields[0] = { ...app.definition.fields[0]!, kind: 'text', masked: true };
+    const { webview, save } = fixture(undefined, app);
+    const { document } = browser(webview.html);
+    (document.querySelector('.kind') as DomElement).value = kind;
+    (document.querySelector('#save') as DomElement).click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(save.mock.calls[0]![0].fields[0]?.masked).toBe(kind === 'text' ? true : undefined);
+  }
+);

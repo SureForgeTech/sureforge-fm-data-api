@@ -112,15 +112,28 @@ describe('Query Builder: message routing', () => {
   });
 
   it('refuses an overlong sort instead of running the query unsorted', async () => {
-    await panel.send({ type: 'runQuery', payload: { ...runPayload, sortJson: ' '.repeat(64 * 1024 + 1), runId: 9 } });
-    expect(panel.posted).toContainEqual({ type: 'error', message: 'The sort is too long. Shorten it and try again.', runId: 9 });
+    await panel.send({
+      type: 'runQuery',
+      payload: { ...runPayload, sortJson: ' '.repeat(64 * 1024 + 1), runId: 9 }
+    });
+    expect(panel.posted).toContainEqual({
+      type: 'error',
+      message: 'The sort is too long. Shorten it and try again.',
+      runId: 9
+    });
     expect(panel.fmClient.findRecords).not.toHaveBeenCalled();
     expect(panel.fmClient.listRecords).not.toHaveBeenCalled();
   });
 
   it('reports an overlong record ID when opening a query result', async () => {
-    await panel.send({ type: 'openRecord', payload: { ...runPayload, recordId: '1'.repeat(64 * 1024 + 1) } });
-    expect(panel.posted).toContainEqual({ type: 'error', message: 'The record ID is too long. Check it and try again.' });
+    await panel.send({
+      type: 'openRecord',
+      payload: { ...runPayload, recordId: '1'.repeat(64 * 1024 + 1) }
+    });
+    expect(panel.posted).toContainEqual({
+      type: 'error',
+      message: 'The record ID is too long. Check it and try again.'
+    });
     expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
   });
 
@@ -132,7 +145,14 @@ describe('Query Builder: message routing', () => {
         expect.objectContaining({
           type: 'init',
           payload: expect.objectContaining({
-            profiles: [expect.objectContaining({ id: 'p1', name: 'Production', database: 'Sales', authMode: 'direct' })],
+            profiles: [
+              expect.objectContaining({
+                id: 'p1',
+                name: 'Production',
+                database: 'Sales',
+                authMode: 'direct'
+              })
+            ],
             activeProfileId: 'p1',
             savedQueries: []
           })
@@ -146,7 +166,10 @@ describe('Query Builder: message routing', () => {
       await panel.send({ type: 'loadLayouts', profileId: 'p1' });
 
       expect(panel.fmClient.listLayouts).toHaveBeenCalledWith(profile);
-      expect(panel.posted).toContainEqual({ type: 'layoutsLoaded', payload: { profileId: 'p1', layouts: ['Contacts'] } });
+      expect(panel.posted).toContainEqual({
+        type: 'layoutsLoaded',
+        payload: { profileId: 'p1', layouts: ['Contacts'] }
+      });
     });
 
     it('answers "loadFieldNames" with the fields of that layout', async () => {
@@ -154,20 +177,32 @@ describe('Query Builder: message routing', () => {
 
       expect(panel.fmClient.getLayoutMetadata).toHaveBeenCalledWith(profile, 'Contacts');
       expect(panel.posted).toContainEqual(
-        expect.objectContaining({ type: 'fieldNamesLoaded', payload: expect.objectContaining({ profileId: 'p1', layout: 'Contacts' }) })
+        expect.objectContaining({
+          type: 'fieldNamesLoaded',
+          payload: expect.objectContaining({ profileId: 'p1', layout: 'Contacts' })
+        })
       );
     });
 
     it('answers "uploadContainer" with the result of the upload command', async () => {
       vi.mocked(vscode.commands.executeCommand).mockResolvedValueOnce(true);
 
-      await panel.send({ type: 'uploadContainer', payload: { profileId: 'p1', layout: 'Contacts' } });
-
-      expect(vscode.commands.executeCommand).toHaveBeenCalledWith('filemakerDataApiTools.uploadContainer', {
-        profileId: 'p1',
-        layout: 'Contacts'
+      await panel.send({
+        type: 'uploadContainer',
+        payload: { profileId: 'p1', layout: 'Contacts' }
       });
-      expect(panel.posted).toContainEqual({ type: 'containerUploadResult', payload: { completed: true } });
+
+      expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+        'filemakerDataApiTools.uploadContainer',
+        {
+          profileId: 'p1',
+          layout: 'Contacts'
+        }
+      );
+      expect(panel.posted).toContainEqual({
+        type: 'containerUploadResult',
+        payload: { completed: true }
+      });
     });
 
     it('answers "refreshHistory" with the history again', async () => {
@@ -226,7 +261,10 @@ describe('Query Builder: message routing', () => {
     it('reports a profile that no longer exists', async () => {
       await panel.send({ type: 'loadLayouts', profileId: 'gone' });
 
-      expect(panel.posted).toContainEqual({ type: 'error', message: 'The selected connection profile could not be found.' });
+      expect(panel.posted).toContainEqual({
+        type: 'error',
+        message: 'The selected connection profile could not be found.'
+      });
       expect(panel.fmClient.listLayouts).not.toHaveBeenCalled();
     });
 
@@ -236,7 +274,10 @@ describe('Query Builder: message routing', () => {
       await panel.send({ type: 'loadLayouts', profileId: 'p1' });
 
       expect(panel.posted).toContainEqual({ type: 'error', message: 'Layouts are unavailable.' });
-      expect(panel.logger.error).toHaveBeenCalledWith('Failed to load layouts for query builder.', { profileId: 'p1', error: expect.any(Error) });
+      expect(panel.logger.error).toHaveBeenCalledWith('Failed to load layouts for query builder.', {
+        profileId: 'p1',
+        error: expect.any(Error)
+      });
     });
 
     it('reports field names that cannot be read, in the payload the page reads', async () => {
@@ -246,9 +287,17 @@ describe('Query Builder: message routing', () => {
 
       expect(panel.posted).toContainEqual({
         type: 'fieldNamesLoaded',
-        payload: { profileId: 'p1', layout: 'Contacts', fieldNames: [], error: 'Metadata is unavailable.' }
+        payload: {
+          profileId: 'p1',
+          layout: 'Contacts',
+          fieldNames: [],
+          error: 'Metadata is unavailable.'
+        }
       });
-      expect(panel.logger.warn).toHaveBeenCalledWith('Failed to load field names for query builder.', { profileId: 'p1', layout: 'Contacts', error: expect.any(Error) });
+      expect(panel.logger.warn).toHaveBeenCalledWith(
+        'Failed to load field names for query builder.',
+        { profileId: 'p1', layout: 'Contacts', error: expect.any(Error) }
+      );
     });
 
     it('reports a profile that is gone when the fields are asked for', async () => {
@@ -256,56 +305,97 @@ describe('Query Builder: message routing', () => {
 
       expect(panel.posted).toContainEqual({
         type: 'fieldNamesLoaded',
-        payload: { profileId: 'gone', layout: 'Contacts', fieldNames: [], error: 'Profile not found.' }
+        payload: {
+          profileId: 'gone',
+          layout: 'Contacts',
+          fieldNames: [],
+          error: 'Profile not found.'
+        }
       });
       expect(panel.fmClient.getLayoutMetadata).not.toHaveBeenCalled();
     });
 
     it('reports an upload that cannot start', async () => {
-      vi.mocked(vscode.commands.executeCommand).mockRejectedValueOnce(new Error('The container could not be uploaded.'));
+      vi.mocked(vscode.commands.executeCommand).mockRejectedValueOnce(
+        new Error('The container could not be uploaded.')
+      );
 
-      await panel.send({ type: 'uploadContainer', payload: { profileId: 'p1', layout: 'Contacts' } });
+      await panel.send({
+        type: 'uploadContainer',
+        payload: { profileId: 'p1', layout: 'Contacts' }
+      });
 
-      expect(panel.posted).toContainEqual({ type: 'error', message: 'The container could not be uploaded.' });
+      expect(panel.posted).toContainEqual({
+        type: 'error',
+        message: 'The container could not be uploaded.'
+      });
       expect(panel.posted.some((message) => message.type === 'containerUploadResult')).toBe(false);
     });
 
     it('reports a record that cannot be opened', async () => {
-      vi.mocked(vscode.commands.executeCommand).mockRejectedValueOnce(new Error('The record could not be opened.'));
+      vi.mocked(vscode.commands.executeCommand).mockRejectedValueOnce(
+        new Error('The record could not be opened.')
+      );
 
-      await panel.send({ type: 'openRecord', payload: { profileId: 'p1', layout: 'Contacts', recordId: '42', mode: 'view' } });
+      await panel.send({
+        type: 'openRecord',
+        payload: { profileId: 'p1', layout: 'Contacts', recordId: '42', mode: 'view' }
+      });
 
-      expect(panel.posted).toContainEqual({ type: 'error', message: 'The record could not be opened.' });
+      expect(panel.posted).toContainEqual({
+        type: 'error',
+        message: 'The record could not be opened.'
+      });
     });
 
     it('reports a failure inside the request in the panel error shape', async () => {
       panel.close();
-      panel = open({ listProfiles: async () => { throw new Error('Profiles are unavailable.'); } });
+      panel = open({
+        listProfiles: async () => {
+          throw new Error('Profiles are unavailable.');
+        }
+      });
 
       await panel.send({ type: 'ready' });
 
       expect(panel.posted).toContainEqual({ type: 'error', message: 'Profiles are unavailable.' });
-      expect(panel.logger.error).toHaveBeenCalledWith('Query builder request failed.', { type: 'ready', error: expect.any(Error) });
+      expect(panel.logger.error).toHaveBeenCalledWith('Query builder request failed.', {
+        type: 'ready',
+        error: expect.any(Error)
+      });
     });
 
     it('reports a failure that is not an Error with a plain reason', async () => {
       panel.close();
-      panel = open({ listProfiles: async () => { throw 'the socket closed'; } });
+      panel = open({
+        listProfiles: async () => {
+          throw 'the socket closed';
+        }
+      });
 
       await panel.send({ type: 'ready' });
 
-      expect(panel.posted).toContainEqual({ type: 'error', message: 'Unknown error while processing query builder request.' });
+      expect(panel.posted).toContainEqual({
+        type: 'error',
+        message: 'Unknown error while processing query builder request.'
+      });
     });
 
     it('writes the failure to the log when the page cannot be told about it', async () => {
-      const postMessage = vi.mocked(vscode.window.createWebviewPanel).mock.results.at(-1)?.value.webview.postMessage as
-        ReturnType<typeof vi.fn>;
+      const postMessage = vi.mocked(vscode.window.createWebviewPanel).mock.results.at(-1)?.value
+        .webview.postMessage as ReturnType<typeof vi.fn>;
       postMessage.mockRejectedValue(new Error('The webview is gone.'));
 
       await panel.send({ type: 'ready' });
 
-      expect(panel.logger.error).toHaveBeenCalledWith('Query builder request failed.', expect.anything());
-      expect(panel.logger.error).toHaveBeenCalledWith('Could not post the Query builder request failure to the page.', expect.anything());
+      expect(panel.logger.error).toHaveBeenCalledWith(
+        'Query builder request failed.',
+        expect.anything()
+      );
+      expect(panel.logger.error).toHaveBeenCalledWith(
+        'Could not post the Query builder request failure to the page.',
+        expect.anything()
+      );
     });
   });
 
@@ -329,7 +419,10 @@ describe('Query Builder: message routing', () => {
       expect(panel.reveal).toHaveBeenCalledTimes(1);
       expect(panel.posted.length).toBeGreaterThan(before);
       expect(panel.posted.slice(before)).toContainEqual(
-        expect.objectContaining({ type: 'init', payload: expect.objectContaining({ defaults: { profileId: 'p2' } }) })
+        expect.objectContaining({
+          type: 'init',
+          payload: expect.objectContaining({ defaults: { profileId: 'p2' } })
+        })
       );
     });
 

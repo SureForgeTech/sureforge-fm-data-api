@@ -9,8 +9,17 @@ import { ScriptRunnerPanel } from '../../../src/webviews/scriptRunner';
 import { JSDOM, loadPage } from '../../helpers/jsdomPage';
 import { InMemoryMemento } from '../mocks';
 
-const uiSource = readFileSync(path.resolve(__dirname, '../../../src/webviews/scriptRunner/ui/index.js'), 'utf8');
-const profile = { id: 'p1', name: 'Dev', authMode: 'direct', serverUrl: 'https://fm.example.com', database: 'Sales' };
+const uiSource = readFileSync(
+  path.resolve(__dirname, '../../../src/webviews/scriptRunner/ui/index.js'),
+  'utf8'
+);
+const profile = {
+  id: 'p1',
+  name: 'Dev',
+  authMode: 'direct',
+  serverUrl: 'https://fm.example.com',
+  database: 'Sales'
+};
 
 function open(runScript: ReturnType<typeof vi.fn>) {
   let onMessage: ((message: unknown) => void) | undefined;
@@ -21,7 +30,10 @@ function open(runScript: ReturnType<typeof vi.fn>) {
       cspSource: 'x',
       asWebviewUri: (u: unknown) => u,
       postMessage: vi.fn(async (m: Record<string, unknown>) => (posted.push(m), true)),
-      onDidReceiveMessage: (cb: (message: unknown) => void) => ((onMessage = cb), { dispose: vi.fn() })
+      onDidReceiveMessage: (cb: (message: unknown) => void) => (
+        (onMessage = cb),
+        { dispose: vi.fn() }
+      )
     },
     onDidDispose: vi.fn(() => ({ dispose: vi.fn() })),
     reveal: vi.fn(),
@@ -30,16 +42,36 @@ function open(runScript: ReturnType<typeof vi.fn>) {
   (ScriptRunnerPanel as unknown as { currentPanel: unknown }).currentPanel = undefined;
   ScriptRunnerPanel.createOrShow(
     { extensionUri: { fsPath: '/ext' }, workspaceState: new InMemoryMemento() } as never,
-    { listProfiles: vi.fn(async () => [profile]), getProfile: vi.fn(async () => profile), getActiveProfileId: () => 'p1' } as never,
-    { listLayouts: vi.fn(async () => ['Contacts']), listScripts: vi.fn(async () => ['Go']), runScript } as never,
+    {
+      listProfiles: vi.fn(async () => [profile]),
+      getProfile: vi.fn(async () => profile),
+      getActiveProfileId: () => 'p1'
+    } as never,
+    {
+      listLayouts: vi.fn(async () => ['Contacts']),
+      listScripts: vi.fn(async () => ['Go']),
+      runScript
+    } as never,
     { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() } as never
   );
-  const html = (vi.mocked(vscode.window.createWebviewPanel).mock.results.at(-1)?.value as { webview: { html: string } }).webview.html;
+  const html = (
+    vi.mocked(vscode.window.createWebviewPanel).mock.results.at(-1)?.value as {
+      webview: { html: string };
+    }
+  ).webview.html;
   const run = async () => {
-    onMessage?.({ type: 'runScript', payload: { profileId: 'p1', layout: 'Contacts', scriptName: 'Go' } });
+    onMessage?.({
+      type: 'runScript',
+      payload: { profileId: 'p1', layout: 'Contacts', scriptName: 'Go' }
+    });
     // The handler reads the enterprise policy from disk before it runs the script, which takes
     // longer on slow machines, so wait for its answer instead of a fixed pause.
-    for (let i = 0; i < 400 && !posted.some((message) => message.type === 'scriptResult' || message.type === 'error'); i += 1) {
+    for (
+      let i = 0;
+      i < 400 &&
+      !posted.some((message) => message.type === 'scriptResult' || message.type === 'error');
+      i += 1
+    ) {
       await new Promise((resolve) => setTimeout(resolve, 5));
     }
     await new Promise((resolve) => setTimeout(resolve, 5));
@@ -56,7 +88,10 @@ describe('Script Runner: the scripts the server lists', () => {
   it('keeps the disabled explanation visible after opening the page', () => {
     const { html } = open(vi.fn());
     const { document, send } = loadPage(html, uiSource);
-    send({ type: 'init', payload: { profiles: [profile], activeProfileId: 'p1', scriptRunnerEnabled: false } });
+    send({
+      type: 'init',
+      payload: { profiles: [profile], activeProfileId: 'p1', scriptRunnerEnabled: false }
+    });
     expect(document.getElementById('runButton')!.disabled).toBe(true);
     expect(document.getElementById('status')!.textContent).toContain('Script Runner is off.');
   });
@@ -64,18 +99,29 @@ describe('Script Runner: the scripts the server lists', () => {
   it.each(['ctrlKey', 'metaKey'])('sends the same run request on Enter with %s', (modifier) => {
     const { html } = open(vi.fn());
     const { document, posted, send, window } = loadPage(html, uiSource);
-    send({ type: 'init', payload: { profiles: [profile], activeProfileId: 'p1', scriptRunnerEnabled: true } });
+    send({
+      type: 'init',
+      payload: { profiles: [profile], activeProfileId: 'p1', scriptRunnerEnabled: true }
+    });
     send({ type: 'layoutsLoaded', payload: { profileId: 'p1', layouts: [' Contacts '] } });
     document.getElementById('scriptNameInput')!.value = ' Go ';
-    window.eval(`document.getElementById('scriptNameInput').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
+    window.eval(
+      `document.getElementById('scriptNameInput').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`
+    );
     expect(posted.some(({ type }) => type === 'runScript')).toBe(false);
     window.eval(`document.getElementById('scriptNameInput').dispatchEvent(new KeyboardEvent('keydown', {
       key: 'Enter', ${modifier}: true, bubbles: true, cancelable: true
     }))`);
-    expect(posted.at(-1)).toEqual(expect.objectContaining({
-      type: 'runScript',
-      payload: expect.objectContaining({ profileId: 'p1', layout: ' Contacts ', scriptName: ' Go ' })
-    }));
+    expect(posted.at(-1)).toEqual(
+      expect.objectContaining({
+        type: 'runScript',
+        payload: expect.objectContaining({
+          profileId: 'p1',
+          layout: ' Contacts ',
+          scriptName: ' Go '
+        })
+      })
+    );
   });
 
   it.each([
@@ -89,7 +135,8 @@ describe('Script Runner: the scripts the server lists', () => {
     send({ type: 'init', payload: { profiles: [profile], activeProfileId: 'p1' } });
     send({ type: 'layoutsLoaded', payload: { profileId: 'p1', layouts: ['Contacts'] } });
     document.getElementById('scriptNameInput')!.value = 'Go';
-    const shortcut = (repeat = false) => window.eval(`document.getElementById('runButton').dispatchEvent(new KeyboardEvent('keydown', {
+    const shortcut = (repeat = false) =>
+      window.eval(`document.getElementById('runButton').dispatchEvent(new KeyboardEvent('keydown', {
       key: 'Enter', ${modifier}: true, repeat: ${repeat}, bubbles: true, cancelable: true
     }))`);
 
@@ -100,7 +147,8 @@ describe('Script Runner: the scripts the server lists', () => {
     expect(shortcut(true)).toBe(false);
     expect(posted.some(({ type }) => type === 'runScript')).toBe(false);
 
-    if (overlay === 'parameter builder') document.getElementById('closeParameterBuilderButton')!.click();
+    if (overlay === 'parameter builder')
+      document.getElementById('closeParameterBuilderButton')!.click();
     else window.eval("document.getElementById('copyRequestMenu').open = false");
     shortcut();
     expect(posted.at(-1)).toMatchObject({ type: 'runScript' });
@@ -109,7 +157,10 @@ describe('Script Runner: the scripts the server lists', () => {
   it('leaves the busy state after an unsupported reply so Run works after reinitialization', () => {
     const { html } = open(vi.fn());
     const { document, posted, send } = loadPage(html, uiSource);
-    const init = { type: 'init', payload: { profiles: [profile], activeProfileId: 'p1', scriptRunnerEnabled: true } };
+    const init = {
+      type: 'init',
+      payload: { profiles: [profile], activeProfileId: 'p1', scriptRunnerEnabled: true }
+    };
     send(init);
     send({ type: 'layoutsLoaded', payload: { profileId: 'p1', layouts: ['Contacts'] } });
     document.getElementById('scriptNameInput')!.value = 'Go';
@@ -140,11 +191,18 @@ describe('Script Runner: the scripts the server lists', () => {
       }
     });
 
-    await vi.waitFor(() => expect(page.posted.some((message) => message.type === 'loadScripts')).toBe(true));
+    await vi.waitFor(() =>
+      expect(page.posted.some((message) => message.type === 'loadScripts')).toBe(true)
+    );
 
-    page.send({ type: 'scriptsLoaded', payload: { profileId: 'p1', scripts: ['Send Welcome', 'Close Order'] } });
+    page.send({
+      type: 'scriptsLoaded',
+      payload: { profileId: 'p1', scripts: ['Send Welcome', 'Close Order'] }
+    });
 
-    const options = Array.from(page.document.querySelectorAll('#scriptNameList option')).map((option) => option.getAttribute('value'));
+    const options = Array.from(page.document.querySelectorAll('#scriptNameList option')).map(
+      (option) => option.getAttribute('value')
+    );
     expect(options).toEqual(['Send Welcome', 'Close Order']);
     // The list only suggests: the name that runs is the one in the box, exactly as typed.
     expect((page.document.getElementById('scriptNameInput') as { value: string }).value).toBe('');
@@ -176,13 +234,17 @@ describe('Script Runner: the scripts of the profile that is selected', () => {
     };
 
     page.send(init);
-    await vi.waitFor(() => expect(page.posted.some((message) => message.type === 'loadScripts')).toBe(true));
+    await vi.waitFor(() =>
+      expect(page.posted.some((message) => message.type === 'loadScripts')).toBe(true)
+    );
     page.send({ type: 'scriptsLoaded', payload: { profileId: 'p1', scripts: ['Alpha One'] } });
     expect(suggestions(page)).toEqual(['Alpha One']);
 
     // Another profile: its names replace the ones of the profile left behind.
     chooseProfile(page, 'p2');
-    await vi.waitFor(() => expect(page.posted.filter((message) => message.type === 'loadScripts').length).toBe(2));
+    await vi.waitFor(() =>
+      expect(page.posted.filter((message) => message.type === 'loadScripts').length).toBe(2)
+    );
     expect(suggestions(page)).toEqual([]);
     page.send({ type: 'scriptsLoaded', payload: { profileId: 'p2', scripts: ['Beta Two'] } });
     expect(suggestions(page)).toEqual(['Beta Two']);
@@ -204,29 +266,35 @@ describe('Script Runner: a long list of script names', () => {
   // The list of a file with more scripts than the engine can take in one call is the case this
   // protects: the options are built in a fragment, not spread into one call. The timeout is
   // generous because the list is large.
-  it('offers every name of a file with very many scripts, and does not throw', { timeout: 60_000 }, async () => {
-    const { html } = open(vi.fn());
-    const page = loadPage(html, uiSource);
-    const many = Array.from({ length: 70_000 }, (_, index) => `Script ${index}`);
+  it(
+    'offers every name of a file with very many scripts, and does not throw',
+    { timeout: 60_000 },
+    async () => {
+      const { html } = open(vi.fn());
+      const page = loadPage(html, uiSource);
+      const many = Array.from({ length: 70_000 }, (_, index) => `Script ${index}`);
 
-    page.send({
-      type: 'init',
-      payload: {
-        profiles: [{ id: 'p1', name: 'Dev', database: 'Sales', authMode: 'direct' }],
-        activeProfileId: 'p1',
-        defaults: undefined,
-        scriptRunnerEnabled: true,
-        includeAuthByDefault: false,
-        parameterBuilderEnabled: true
-      }
-    });
-    await vi.waitFor(() => expect(page.posted.some((message) => message.type === 'loadScripts')).toBe(true));
+      page.send({
+        type: 'init',
+        payload: {
+          profiles: [{ id: 'p1', name: 'Dev', database: 'Sales', authMode: 'direct' }],
+          activeProfileId: 'p1',
+          defaults: undefined,
+          scriptRunnerEnabled: true,
+          includeAuthByDefault: false,
+          parameterBuilderEnabled: true
+        }
+      });
+      await vi.waitFor(() =>
+        expect(page.posted.some((message) => message.type === 'loadScripts')).toBe(true)
+      );
 
-    page.send({ type: 'scriptsLoaded', payload: { profileId: 'p1', scripts: many } });
+      page.send({ type: 'scriptsLoaded', payload: { profileId: 'p1', scripts: many } });
 
-    expect(suggestions(page)).toHaveLength(70_000);
-    expect(suggestions(page)[0]).toBe('Script 0');
-  });
+      expect(suggestions(page)).toHaveLength(70_000);
+      expect(suggestions(page)[0]).toBe('Script 0');
+    }
+  );
 
   it('offers only names, and ignores anything else in the list', async () => {
     const { html } = open(vi.fn());
@@ -243,21 +311,40 @@ describe('Script Runner: a long list of script names', () => {
         parameterBuilderEnabled: true
       }
     });
-    await vi.waitFor(() => expect(page.posted.some((message) => message.type === 'loadScripts')).toBe(true));
+    await vi.waitFor(() =>
+      expect(page.posted.some((message) => message.type === 'loadScripts')).toBe(true)
+    );
 
-    page.send({ type: 'scriptsLoaded', payload: { profileId: 'p1', scripts: ['Real Script', null, 42, { name: 'Object' }] } });
+    page.send({
+      type: 'scriptsLoaded',
+      payload: { profileId: 'p1', scripts: ['Real Script', null, 42, { name: 'Object' }] }
+    });
 
     expect(suggestions(page)).toEqual(['Real Script']);
   });
 });
 
-function suggestions(page: { document: { querySelectorAll: (selector: string) => ArrayLike<{ getAttribute: (name: string) => string | null }> } }): Array<string | null> {
-  return Array.from(page.document.querySelectorAll('#scriptNameList option')).map((option) => option.getAttribute('value'));
+function suggestions(page: {
+  document: {
+    querySelectorAll: (
+      selector: string
+    ) => ArrayLike<{ getAttribute: (name: string) => string | null }>;
+  };
+}): Array<string | null> {
+  return Array.from(page.document.querySelectorAll('#scriptNameList option')).map((option) =>
+    option.getAttribute('value')
+  );
 }
 
 /** Picks another profile in the panel, the way a user does. */
-function chooseProfile(page: { document: { getElementById: (id: string) => unknown }; window: unknown }, profileId: string): void {
-  const select = page.document.getElementById('profileSelect') as { value: string; dispatchEvent: (event: unknown) => void };
+function chooseProfile(
+  page: { document: { getElementById: (id: string) => unknown }; window: unknown },
+  profileId: string
+): void {
+  const select = page.document.getElementById('profileSelect') as {
+    value: string;
+    dispatchEvent: (event: unknown) => void;
+  };
   select.value = profileId;
   const Event = (page.window as { Event: new (type: string) => unknown }).Event;
   select.dispatchEvent(new Event('change'));
@@ -270,26 +357,39 @@ describe('Script Runner: a script that ran but reported an error', () => {
   });
 
   it('the panel sends the script error codes and their meaning with the result', async () => {
-    const runScript = vi.fn(async () => ({ response: { scriptError: '3', scriptResult: '' }, messages: [{ code: '0', message: 'OK' }] }));
+    const runScript = vi.fn(async () => ({
+      response: { scriptError: '3', scriptResult: '' },
+      messages: [{ code: '0', message: 'OK' }]
+    }));
     const { posted, run } = open(runScript);
     await run();
-    const result = posted.find((message) => message.type === 'scriptResult') as { payload: { scriptErrors: Array<{ code: string }>; scriptErrorText: string } };
+    const result = posted.find((message) => message.type === 'scriptResult') as {
+      payload: { scriptErrors: Array<{ code: string }>; scriptErrorText: string };
+    };
     expect(result.payload.scriptErrors).toEqual([{ phase: 'script', code: '3' }]);
     expect(result.payload.scriptErrorText).toMatch(/the script reported error 3 \(/);
   });
 
   it('sends no script errors for a script that worked, or reported 0', async () => {
     for (const response of [{ scriptResult: 'done' }, { scriptError: '0' }]) {
-      const { posted, run } = open(vi.fn(async () => ({ response, messages: [{ code: '0', message: 'OK' }] })));
+      const { posted, run } = open(
+        vi.fn(async () => ({ response, messages: [{ code: '0', message: 'OK' }] }))
+      );
       await run();
-      const result = posted.find((message) => message.type === 'scriptResult') as { payload: { scriptErrors: unknown[]; scriptErrorText?: string } };
+      const result = posted.find((message) => message.type === 'scriptResult') as {
+        payload: { scriptErrors: unknown[]; scriptErrorText?: string };
+      };
       expect(result.payload.scriptErrors).toEqual([]);
       expect(result.payload.scriptErrorText).toBeUndefined();
     }
   });
 
   it('a timeout says the script may still be running', async () => {
-    const { posted, run } = open(vi.fn(async () => { throw new FMClientError('Connecting to fm timed out.', { kind: 'timeout' }); }));
+    const { posted, run } = open(
+      vi.fn(async () => {
+        throw new FMClientError('Connecting to fm timed out.', { kind: 'timeout' });
+      })
+    );
     await run();
     const error = posted.find((message) => message.type === 'error') as { message: string };
     expect(error.message).toMatch(/timed out\. The script may still be running on the server\./);
@@ -297,10 +397,12 @@ describe('Script Runner: a script that ran but reported an error', () => {
 
   describe.skipIf(!JSDOM)('what the page shows', () => {
     const page = async (response: Record<string, unknown>) => {
-      const { html, posted, run } = open(vi.fn(async () => ({ response, messages: [{ code: '0', message: 'OK' }] })));
+      const { html, posted, run } = open(
+        vi.fn(async () => ({ response, messages: [{ code: '0', message: 'OK' }] }))
+      );
       await run();
       const { document, send } = loadPage(html, uiSource);
-      send((posted.find((message) => message.type === 'scriptResult') as Record<string, unknown>));
+      send(posted.find((message) => message.type === 'scriptResult') as Record<string, unknown>);
       return document;
     };
 
@@ -308,7 +410,9 @@ describe('Script Runner: a script that ran but reported an error', () => {
       const document = await page({ scriptError: '3' });
       const summary = document.getElementById('summary');
       const status = document.getElementById('status');
-      expect(summary?.textContent).toMatch(/^Script reported an error: the script reported error 3/);
+      expect(summary?.textContent).toMatch(
+        /^Script reported an error: the script reported error 3/
+      );
       expect(summary?.classList.contains('error')).toBe(true);
       expect(status?.textContent).toBe('Script ran, but it reported an error.');
       expect(status?.classList.contains('error')).toBe(true);
@@ -318,14 +422,24 @@ describe('Script Runner: a script that ran but reported an error', () => {
     it('refuses a script or layout named "." or ".." in the page, before anything is posted', async () => {
       const { html } = open(vi.fn());
       const { document, send, posted } = loadPage(html, uiSource);
-      send({ type: 'init', payload: { profiles: [{ id: 'p1', name: 'Dev', database: 'Sales' }], activeProfileId: 'p1', scriptRunnerEnabled: true } });
+      send({
+        type: 'init',
+        payload: {
+          profiles: [{ id: 'p1', name: 'Dev', database: 'Sales' }],
+          activeProfileId: 'p1',
+          scriptRunnerEnabled: true
+        }
+      });
       send({ type: 'layoutsLoaded', payload: { profileId: 'p1', layouts: ['Contacts', '..'] } });
-      const set = (id: string, value: string) => ((document.getElementById(id) as unknown as { value: string }).value = value);
+      const set = (id: string, value: string) =>
+        ((document.getElementById(id) as unknown as { value: string }).value = value);
       set('layoutSelect', 'Contacts');
       for (const name of ['..', '.']) {
         set('scriptNameInput', name);
         document.getElementById('runButton')?.click();
-        expect(document.getElementById('status')?.textContent).toMatch(/named "\." or "\.\." cannot be used/);
+        expect(document.getElementById('status')?.textContent).toMatch(
+          /named "\." or "\.\." cannot be used/
+        );
       }
       set('scriptNameInput', 'Echo');
       set('layoutSelect', '..');

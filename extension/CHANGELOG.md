@@ -63,6 +63,7 @@ _Release notes prepared 2026-12-06._
 - **Keyboard:** Enter in the Record ID box loads the record; Ctrl+Enter (Cmd+Enter on a Mac) runs a script, with the same confirmation as the button.
 - **Plainer wording** in the connection wizard hints, the Record Editor ("Preview changes", "Changes to be sent"), delete and batch confirmations, Test My Server and the first-run walkthroughs. The README says which commands appear only with power-user mode on.
 - **Screen readers:** a field marked invalid in the wizard is cleared when the form is reused.
+
 ### Web portal setup
 
 - **Forms can collect related records.** Pick a portal from the FileMaker layout (for example Phone Numbers) and visitors can add one or more rows, which are saved into that portal with the new record in one step. You set how many rows are allowed and which are required. The portal checks every row itself, including value-list choices that FileMaker would accept without checking. Staff see the rows read-only. The publishing guide lists the extra privilege the account needs.

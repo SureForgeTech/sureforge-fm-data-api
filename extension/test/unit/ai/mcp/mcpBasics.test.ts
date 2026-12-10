@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { HELLO_ACK, helloLine, newToken, parseHello, tokensMatch } from '../../../../src/ai/mcp/auth';
+import {
+  HELLO_ACK,
+  helloLine,
+  newToken,
+  parseHello,
+  tokensMatch
+} from '../../../../src/ai/mcp/auth';
 import { FrameTooLargeError, LineSplitter, encodeLine } from '../../../../src/ai/mcp/framing';
 import { getProcessStartTime, isProcessAlive } from '../../../../src/ai/mcp/processInfo';
 import { RateLimiter } from '../../../../src/ai/mcp/rateLimiter';
@@ -21,7 +27,9 @@ describe('LineSplitter', () => {
   });
 
   it('refuses a line over the limit, whether it has ended or is still arriving', () => {
-    expect(() => new LineSplitter(10).push(Buffer.from('x'.repeat(11) + '\n'))).toThrow(FrameTooLargeError);
+    expect(() => new LineSplitter(10).push(Buffer.from('x'.repeat(11) + '\n'))).toThrow(
+      FrameTooLargeError
+    );
     const splitter = new LineSplitter(10);
     expect(splitter.push(Buffer.from('x'.repeat(10)))).toEqual([]);
     expect(() => splitter.push(Buffer.from('y'))).toThrow(FrameTooLargeError);
@@ -45,7 +53,12 @@ describe('RateLimiter', () => {
   it('allows max events per window and recovers when the window moves', () => {
     let now = 0;
     const limiter = new RateLimiter(3, 1000, () => now);
-    expect([limiter.take(), limiter.take(), limiter.take(), limiter.take()]).toEqual([true, true, true, false]);
+    expect([limiter.take(), limiter.take(), limiter.take(), limiter.take()]).toEqual([
+      true,
+      true,
+      true,
+      false
+    ]);
     now = 999;
     expect(limiter.take()).toBe(false);
     now = 1000;

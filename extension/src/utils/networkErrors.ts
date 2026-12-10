@@ -50,8 +50,14 @@ const UNTRUSTED_NEUTRAL =
   "This server's certificate is not trusted by this computer. The certificate chain could not be verified, and a missing intermediate certificate on the server is a common cause. You can trust this certificate, or ask the administrator to install the full certificate chain.";
 
 /** Whether a presented certificate has the shape of FileMaker Server's default one. */
-export function isFileMakerDefaultCertificate(certificate: { subject?: string; issuer?: string }): boolean {
-  return /Claris Root Authority/i.test(certificate.issuer ?? '') || /Claris Self Signed Certificate/i.test(certificate.subject ?? '');
+export function isFileMakerDefaultCertificate(certificate: {
+  subject?: string;
+  issuer?: string;
+}): boolean {
+  return (
+    /Claris Root Authority/i.test(certificate.issuer ?? '') ||
+    /Claris Self Signed Certificate/i.test(certificate.subject ?? '')
+  );
 }
 
 const CLOCK_HINT = "First check that your computer's date and time are correct.";
@@ -63,7 +69,9 @@ const CLOCK_HINT = "First check that your computer's date and time are correct."
 const CA_HINT =
   "Or, if the server's certificate lists its host names and was issued by your company's own authority, ask your FileMaker administrator for that CA certificate (a .pem file) and set it as the connection's CA file.";
 const caHint = (context: NetworkFailureContext): string =>
-  context.certificateListsHostNames === true && !context.fileMakerDefaultCertificate ? ` ${CA_HINT}` : '';
+  context.certificateListsHostNames === true && !context.fileMakerDefaultCertificate
+    ? ` ${CA_HINT}`
+    : '';
 
 /** Error codes that are certificate problems, with the certificate-specific wording. */
 const CERTIFICATE_CODES = new Set([
@@ -83,7 +91,8 @@ const CERTIFICATE_CODES = new Set([
 ]);
 
 /** Shared advice for a pin refused before connecting through a proxy. */
-export const PIN_THROUGH_PROXY_MESSAGE = "A proxy is configured on this computer (HTTPS_PROXY, VS Code http.proxy, or a system/PAC proxy), and a trusted (pinned) server certificate cannot be checked through a proxy, so the connection was not made. For an environment proxy, add this server's host name to NO_PROXY so the connection goes direct. For a VS Code or system proxy, exclude the server in that proxy's settings, or remove the proxy setting. A custom CA file does not help here, because a trusted certificate does not use the CA file. To keep the proxy, forget the trusted certificate and use a CA file for a certificate that lists the server's host names.";
+export const PIN_THROUGH_PROXY_MESSAGE =
+  "A proxy is configured on this computer (HTTPS_PROXY, VS Code http.proxy, or a system/PAC proxy), and a trusted (pinned) server certificate cannot be checked through a proxy, so the connection was not made. For an environment proxy, add this server's host name to NO_PROXY so the connection goes direct. For a VS Code or system proxy, exclude the server in that proxy's settings, or remove the proxy setting. A custom CA file does not help here, because a trusted certificate does not use the CA file. To keep the proxy, forget the trusted certificate and use a CA file for a certificate that lists the server's host names.";
 
 /** Stable code for a certificate that differs from the one the user pinned. */
 export const CERT_PIN_MISMATCH_CODE = 'FM_CERT_PIN_MISMATCH';
@@ -130,8 +139,17 @@ export function extractNetworkMessage(error: unknown): string | undefined {
       return undefined;
     }
     seen.add(value);
-    const record = value as { code?: unknown; message?: unknown; cause?: unknown; errors?: unknown };
-    if (typeof record.code === 'string' && isKnownNetworkCode(record.code) && typeof record.message === 'string') {
+    const record = value as {
+      code?: unknown;
+      message?: unknown;
+      cause?: unknown;
+      errors?: unknown;
+    };
+    if (
+      typeof record.code === 'string' &&
+      isKnownNetworkCode(record.code) &&
+      typeof record.message === 'string'
+    ) {
       return record.message;
     }
     const fromCause = visit(record.cause, depth + 1);
@@ -235,9 +253,12 @@ export function describeNetworkFailure(
         kind: 'certificate',
         retryable: false,
         trustable: true,
-        message: /does not contain a DNS name|cert is empty|is not cert's CN|no (subject )?alt/i.test(nodeMessage)
-          ? `The certificate of ${target} lists no host names, so it cannot match the name you connected with. You can trust this certificate, or ask the administrator for one issued for this server's name.`
-          : `The certificate of ${target} was not issued for that name. Connect using a name the certificate lists (not an IP address unless it is listed), or ask the administrator which host name the certificate was issued for.`
+        message:
+          /does not contain a DNS name|cert is empty|is not cert's CN|no (subject )?alt/i.test(
+            nodeMessage
+          )
+            ? `The certificate of ${target} lists no host names, so it cannot match the name you connected with. You can trust this certificate, or ask the administrator for one issued for this server's name.`
+            : `The certificate of ${target} was not issued for that name. Connect using a name the certificate lists (not an IP address unless it is listed), or ask the administrator which host name the certificate was issued for.`
       };
     case 'CERT_REVOKED':
       return {
@@ -326,7 +347,11 @@ export function describeNetworkFailure(
     if (/wrong version number/i.test(nodeMessage)) {
       return describeNetworkFailure('ERR_SSL_WRONG_VERSION_NUMBER', context);
     }
-    if (/protocol[_ ]version|unsupported[_ ]protocol|no[_ ]protocols[_ ]available|tlsv1 alert|ssl alert number 70|version too low|ssl3_get_record/i.test(`${nodeMessage} ${code}`)) {
+    if (
+      /protocol[_ ]version|unsupported[_ ]protocol|no[_ ]protocols[_ ]available|tlsv1 alert|ssl alert number 70|version too low|ssl3_get_record/i.test(
+        `${nodeMessage} ${code}`
+      )
+    ) {
       return {
         code,
         kind: 'network',

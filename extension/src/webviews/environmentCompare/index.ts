@@ -89,7 +89,9 @@ function renderCompare(compare: EnvironmentCompareResult): string {
       const presence = Object.entries(row.presence)
         .map(([profileId, present]) => `${escapeHtml(profileId)}=${present ? 'Y' : 'N'}`)
         .join(' | ');
-      const hashes = Object.values(row.metadataHashes).filter((value): value is string => Boolean(value));
+      const hashes = Object.values(row.metadataHashes).filter((value): value is string =>
+        Boolean(value)
+      );
       const hashVariants = new Set(hashes).size;
       const scripts = Object.entries(row.scripts)
         .map(([profileId, values]) => `${escapeHtml(profileId)}(${values.length})`)

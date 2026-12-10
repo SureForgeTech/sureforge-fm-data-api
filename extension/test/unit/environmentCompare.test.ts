@@ -73,11 +73,20 @@ describe('EnvironmentCompareService', () => {
   it('escapes every Markdown table cell without changing names used for matching', async () => {
     const layout = 'x | y |\r\n\n# H\n[click](https://evil)';
     const profiles = createProfiles().map((profile) => ({ ...profile, id: profile.id + '|[x]\n' }));
-    const fmClient = { listLayouts: vi.fn(async () => [layout]), getLayoutMetadata: vi.fn(async () => ({})) };
+    const fmClient = {
+      listLayouts: vi.fn(async () => [layout]),
+      getLayoutMetadata: vi.fn(async () => ({}))
+    };
     const schema = { getLayoutSchema: vi.fn(async () => ({ supported: true, metadata: {} })) };
-    const service = new EnvironmentCompareService(fmClient as never, schema as never, { debug: vi.fn(), warn: vi.fn() });
-    const result = await service.compareEnvironmentSet({ ...createSet(), profiles: profiles.map((p) => p.id) }, profiles,
-      { concurrency: 2, hashAlgorithm: 'sha256' });
+    const service = new EnvironmentCompareService(fmClient as never, schema as never, {
+      debug: vi.fn(),
+      warn: vi.fn()
+    });
+    const result = await service.compareEnvironmentSet(
+      { ...createSet(), profiles: profiles.map((p) => p.id) },
+      profiles,
+      { concurrency: 2, hashAlgorithm: 'sha256' }
+    );
     expect(result.rows[0]?.layout).toBe(layout);
     expect(schema.getLayoutSchema).toHaveBeenCalledWith(profiles[0], layout);
     const report = service.toMarkdownReport(result);

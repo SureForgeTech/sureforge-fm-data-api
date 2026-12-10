@@ -85,7 +85,9 @@ export class ConnectionWizardPanel {
     editingProfile?: ConnectionProfile,
     options: ConnectionWizardOptions = {}
   ): void {
-    const title = editingProfile ? `Edit Profile — ${editingProfile.name}` : 'Add Connection Profile';
+    const title = editingProfile
+      ? `Edit Profile — ${editingProfile.name}`
+      : 'Add Connection Profile';
     const current = ConnectionWizardPanel.currentPanel;
     if (current && !options.prefill && !current.options.prefill) {
       const reopeningAdd = !current.editingProfile && !editingProfile;
@@ -138,28 +140,38 @@ export class ConnectionWizardPanel {
       if (ConnectionWizardPanel.currentPanel !== current) return;
       if (current.replacing) {
         if (current.replacing === 'prompting') {
-          void vscode.window.showInformationMessage('Finish the current connection wizard request, then try again.');
+          void vscode.window.showInformationMessage(
+            'Finish the current connection wizard request, then try again.'
+          );
         }
         return;
       }
       current.replacing = 'checkingDraft';
       const targetVersion = current.targetVersion;
-      const isCurrent = () => ConnectionWizardPanel.currentPanel === current && current.targetVersion === targetVersion;
+      const isCurrent = () =>
+        ConnectionWizardPanel.currentPanel === current && current.targetVersion === targetVersion;
       try {
         current.panel.reveal(vscode.ViewColumn.One);
         const edited = await current.checkDraft();
         if (!isCurrent()) return;
         if (edited === undefined) {
-          void vscode.window.showWarningMessage('Could not check for unsaved connection details. Close the wizard tab and try again.');
+          void vscode.window.showWarningMessage(
+            'Could not check for unsaved connection details. Close the wizard tab and try again.'
+          );
           return;
         }
         const pending = options.prefill ? current.options.afterSave : undefined;
         const carryAfterSave = pending && !edited && !current.editingProfile && !editingProfile;
         if (edited || (pending && !carryAfterSave)) {
-          const replace = edited ? 'Replace the connection details you were typing?' : 'Replace this connection form?';
+          const replace = edited
+            ? 'Replace the connection details you were typing?'
+            : 'Replace this connection form?';
           current.replacing = 'prompting';
           const answer = await vscode.window.showWarningMessage(
-            replace + (pending ? ' The new form will not continue to the portal builder after you save.' : ''),
+            replace +
+              (pending
+                ? ' The new form will not continue to the portal builder after you save.'
+                : ''),
             { modal: true },
             'Replace'
           );
@@ -168,7 +180,9 @@ export class ConnectionWizardPanel {
         // A fresh panel keeps any credentials from the old form out of the new one.
         if (pending) current.options.afterSave = undefined;
         current.panel.dispose();
-        openPanel(carryAfterSave ? { ...options, afterSave: options.afterSave ?? pending } : options);
+        openPanel(
+          carryAfterSave ? { ...options, afterSave: options.afterSave ?? pending } : options
+        );
       } finally {
         current.replacing = undefined;
       }
@@ -189,7 +203,12 @@ export class ConnectionWizardPanel {
       // An accepted post does not guarantee the page received it. Keep the form if it cannot reply.
       void Promise.resolve()
         .then(() => this.panel.webview.postMessage({ type: 'checkDraft', requestId }))
-        .then((posted) => { if (!posted) finish(); }, () => finish());
+        .then(
+          (posted) => {
+            if (!posted) finish();
+          },
+          () => finish()
+        );
     });
   }
 
@@ -213,7 +232,6 @@ export class ConnectionWizardPanel {
       certState: typeof host.certState;
     };
   }
-
 
   /**
    * The host hands the panel a message and returns; the handler runs on its own. A failure is
@@ -244,7 +262,9 @@ export class ConnectionWizardPanel {
       'ui'
     );
     const styleUri = webview.asWebviewUri(vscode.Uri.joinPath(uiBase, 'styles.css'));
-    const standardsStyleUri = webview.asWebviewUri(vscode.Uri.joinPath(uiBase, 'fieldStandards.css'));
+    const standardsStyleUri = webview.asWebviewUri(
+      vscode.Uri.joinPath(uiBase, 'fieldStandards.css')
+    );
     const scriptUri = webview.asWebviewUri(vscode.Uri.joinPath(uiBase, 'index.js'));
     const csp = buildWebviewCsp(webview, { nonce });
 

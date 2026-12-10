@@ -4,7 +4,8 @@ export interface CircuitBreakerTransition {
   from: CircuitBreakerState;
   to: CircuitBreakerState;
   at: number;
-  reason: 'failure-threshold' | 'half-open-success' | 'half-open-failure' | 'auto-half-open' | 'reset';
+  reason:
+    'failure-threshold' | 'half-open-success' | 'half-open-failure' | 'auto-half-open' | 'reset';
 }
 
 export interface CircuitBreakerDiagnostics {
@@ -103,7 +104,12 @@ export class CircuitBreaker {
     this.halfOpenSuccessCount = 0;
     this.openUntil = 0;
     if (prev !== 'closed') {
-      this.emit({ from: prev, to: 'closed', at: now, reason: this.transitionReason(prev, 'closed') });
+      this.emit({
+        from: prev,
+        to: 'closed',
+        at: now,
+        reason: this.transitionReason(prev, 'closed')
+      });
     }
   }
 

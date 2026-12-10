@@ -81,12 +81,20 @@ const admin = async (route: string, body?: unknown): Promise<any> =>
 const L = (name: string) => `/databases/Quality/layouts/${encodeURIComponent(name)}`;
 
 describe('owner-verified empty find contract', () => {
-  it.each([{ query: [] }, { query: [{}] }, {}])('returns the real-server status, code and message for %j', async (body) => {
-    const response = await http.call('POST', `${L('Customers')}/_find`, { token, body });
-    const missing = !('query' in body);
-    expect(response.status).toBe(missing ? 400 : 500);
-    expect(response.body.messages).toEqual([{ code: missing ? '10' : '400', message: missing ? 'Missing required property: query' : 'Find criteria are empty' }]);
-  });
+  it.each([{ query: [] }, { query: [{}] }, {}])(
+    'returns the real-server status, code and message for %j',
+    async (body) => {
+      const response = await http.call('POST', `${L('Customers')}/_find`, { token, body });
+      const missing = !('query' in body);
+      expect(response.status).toBe(missing ? 400 : 500);
+      expect(response.body.messages).toEqual([
+        {
+          code: missing ? '10' : '400',
+          message: missing ? 'Missing required property: query' : 'Find criteria are empty'
+        }
+      ]);
+    }
+  );
 });
 
 describe('documented response shapes', () => {
@@ -306,27 +314,48 @@ describe('documented response shapes', () => {
     ).toBe(405);
   });
   it('the script endpoint is GET only, takes script.param in the URL, and a script run reads no record', async () => {
-    const log = async () => ((await (await fetch(`${mock.adminUrl}/__admin/log`)).json()) as { log: Array<{ method: string; path: string; query: string }> }).log;
+    const log = async () =>
+      (
+        (await (await fetch(`${mock.adminUrl}/__admin/log`)).json()) as {
+          log: Array<{ method: string; path: string; query: string }>;
+        }
+      ).log;
     const before = (await log()).length;
     const name = 'Run / Ünï';
     const param = 'a b|c+d&e=f';
-    const r = await http.call('GET', `${L('Customers')}/script/${encodeURIComponent(name)}?script.param=${encodeURIComponent(param)}`, { token });
+    const r = await http.call(
+      'GET',
+      `${L('Customers')}/script/${encodeURIComponent(name)}?script.param=${encodeURIComponent(param)}`,
+      { token }
+    );
     // Unknown script: FileMaker error 104 as the answer, still no record request.
     expect(r.body.messages[0].code).toBe('104');
-    const echo = await http.call('GET', `${L('Customers')}/script/Echo?script.param=${encodeURIComponent(param)}`, { token });
+    const echo = await http.call(
+      'GET',
+      `${L('Customers')}/script/Echo?script.param=${encodeURIComponent(param)}`,
+      { token }
+    );
     expect(echo.body.response.scriptResult).toBe(param);
     const noParam = await http.call('GET', `${L('Customers')}/script/Echo`, { token });
     expect(noParam.body.response.scriptError).toBe('0');
     for (const method of ['POST', 'PATCH', 'DELETE', 'PUT']) {
-      expect((await http.call(method, `${L('Customers')}/script/Echo`, { token, body: {} })).status, method).toBe(405);
+      expect(
+        (await http.call(method, `${L('Customers')}/script/Echo`, { token, body: {} })).status,
+        method
+      ).toBe(405);
     }
     const seen = (await log()).slice(before);
     expect(seen.some((entry) => /\/records|_find/.test(entry.path))).toBe(false);
-    expect(seen.filter((entry) => entry.method === 'GET').every((entry) => /\/script\//.test(entry.path))).toBe(true);
+    expect(
+      seen.filter((entry) => entry.method === 'GET').every((entry) => /\/script\//.test(entry.path))
+    ).toBe(true);
   });
   it('a script can be attached to a find in the BODY (the documented form for a long parameter), limited to one record', async () => {
     const param = 'x'.repeat(5000);
-    const r = await http.call('POST', `${L('Customers')}/_find`, { token, body: { query: [{ LastName: '*' }], limit: 1, script: 'Echo', 'script.param': param } });
+    const r = await http.call('POST', `${L('Customers')}/_find`, {
+      token,
+      body: { query: [{ LastName: '*' }], limit: 1, script: 'Echo', 'script.param': param }
+    });
     expect(r.body.response.data).toHaveLength(1);
     expect(r.body.response.scriptResult).toBe(param);
     expect(r.body.response.scriptError).toBe('0');
@@ -334,14 +363,23 @@ describe('documented response shapes', () => {
   it('a no-match find does not run or report its attached script', async () => {
     const before = await http.call('GET', `${L('Customers')}/records?_limit=1`, { token });
     const r = await http.call('POST', `${L('Customers')}/_find`, {
-      token, body: { query: [{ LastName: '==NEVER_MATCH_THIS_SCRIPT_FIND' }], limit: 1, script: 'Create Customer', 'script.prerequest': 'Create Customer', 'script.presort': 'Create Customer' }
+      token,
+      body: {
+        query: [{ LastName: '==NEVER_MATCH_THIS_SCRIPT_FIND' }],
+        limit: 1,
+        script: 'Create Customer',
+        'script.prerequest': 'Create Customer',
+        'script.presort': 'Create Customer'
+      }
     });
     expect(r.body.messages[0].code).toBe('401');
     expect(r.body.response).not.toHaveProperty('scriptError');
     expect(r.body.response).not.toHaveProperty('scriptResult');
     expect(Object.keys(r.body.response).some((key) => key.startsWith('script'))).toBe(false);
     const after = await http.call('GET', `${L('Customers')}/records?_limit=1`, { token });
-    expect(after.body.response.dataInfo.totalRecordCount).toBe(before.body.response.dataInfo.totalRecordCount);
+    expect(after.body.response.dataInfo.totalRecordCount).toBe(
+      before.body.response.dataInfo.totalRecordCount
+    );
   });
   it('v1 and v2 URLs are accepted', async () => {
     for (const v of ['v1', 'v2']) {

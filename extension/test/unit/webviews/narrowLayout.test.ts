@@ -10,7 +10,13 @@ import { describe, expect, it } from 'vitest';
 const root = path.resolve(__dirname, '../../..');
 const read = (file: string): string => readFileSync(path.join(root, file), 'utf8');
 
-const PAGES = ['recordEditor', 'recordViewer', 'scriptRunner', 'queryBuilder', 'connectionWizard'] as const;
+const PAGES = [
+  'recordEditor',
+  'recordViewer',
+  'scriptRunner',
+  'queryBuilder',
+  'connectionWizard'
+] as const;
 
 describe('page stylesheets keep long layout names and controls inside the panel', () => {
   for (const page of PAGES) {
@@ -25,10 +31,22 @@ describe('page stylesheets keep long layout names and controls inside the panel'
 
   it('the layout lists put the full name in the option tooltip', () => {
     for (const [file, pattern] of [
-      ['src/webviews/recordEditor/ui/index.js', /option\.textContent = layout;\s*option\.title = layout;/],
-      ['src/webviews/recordViewer/ui/index.js', /option\.textContent = layout;\s*option\.title = layout;/],
-      ['src/webviews/scriptRunner/ui/index.js', /option\.textContent = label;\s*option\.title = label;/],
-      ['src/webviews/queryBuilder/ui/index.js', /option\.textContent = label;\s*option\.title = label;/]
+      [
+        'src/webviews/recordEditor/ui/index.js',
+        /option\.textContent = layout;\s*option\.title = layout;/
+      ],
+      [
+        'src/webviews/recordViewer/ui/index.js',
+        /option\.textContent = layout;\s*option\.title = layout;/
+      ],
+      [
+        'src/webviews/scriptRunner/ui/index.js',
+        /option\.textContent = label;\s*option\.title = label;/
+      ],
+      [
+        'src/webviews/queryBuilder/ui/index.js',
+        /option\.textContent = label;\s*option\.title = label;/
+      ]
     ] as const) {
       expect(read(file), file).toMatch(pattern);
     }
@@ -36,7 +54,9 @@ describe('page stylesheets keep long layout names and controls inside the panel'
 
   it('Query Builder menus open in the flow on a narrow panel instead of running off it', () => {
     const css = read('src/webviews/queryBuilder/ui/styles.css');
-    expect(css).toMatch(/@media \(max-width: 640px\)\s*\{[^}]*\.menu-items \{[^}]*position: static;/s);
+    expect(css).toMatch(
+      /@media \(max-width: 640px\)\s*\{[^}]*\.menu-items \{[^}]*position: static;/s
+    );
   });
 });
 
@@ -64,8 +84,12 @@ describe('Layout Mode and Diagnostics', () => {
 
   it('Layout Mode narrows its three columns and stacks them in a narrow editor', () => {
     const css = read('../designer-ui/src/styles.css');
-    expect(css).toMatch(/@media \(max-width: 1320px\)\s*\{\s*\.app-shell \{\s*grid-template-columns: 220px minmax\(0, 1fr\) 240px;/);
-    expect(css).toMatch(/@media \(max-width: 860px\)[\s\S]*grid-template-columns: minmax\(0, 1fr\);[\s\S]*height: auto;/);
+    expect(css).toMatch(
+      /@media \(max-width: 1320px\)\s*\{\s*\.app-shell \{\s*grid-template-columns: 220px minmax\(0, 1fr\) 240px;/
+    );
+    expect(css).toMatch(
+      /@media \(max-width: 860px\)[\s\S]*grid-template-columns: minmax\(0, 1fr\);[\s\S]*height: auto;/
+    );
   });
 
   it('Diagnostics scrolls its tables inside their cards, and its buttons and stat tiles wrap', () => {

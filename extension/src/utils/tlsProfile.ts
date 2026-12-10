@@ -12,13 +12,17 @@ export function readCaBundleFile(filePath: string): string {
   const fd = openSync(filePath, constants.O_RDONLY | constants.O_NONBLOCK);
   try {
     const info = fstatSync(fd);
-    const invalid = (message: string): FMClientError => new FMClientError(message, {
-      code: 'TLS_CA_BUNDLE_INVALID', kind: 'validation', isRetryable: false
-    });
+    const invalid = (message: string): FMClientError =>
+      new FMClientError(message, {
+        code: 'TLS_CA_BUNDLE_INVALID',
+        kind: 'validation',
+        isRetryable: false
+      });
     if (!info.isFile()) {
       throw invalid('The CA certificate path is not a file.');
     }
-    const tooLarge = 'The CA certificate file is larger than 1 MB, so it is probably not a certificate.';
+    const tooLarge =
+      'The CA certificate file is larger than 1 MB, so it is probably not a certificate.';
     if (info.size > MAX_CA_BUNDLE_BYTES) {
       throw invalid(tooLarge);
     }
@@ -37,7 +41,9 @@ export function readCaBundleFile(filePath: string): string {
     }
     const content = bytes.subarray(0, length).toString('utf8');
     if (/-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(content)) {
-      throw invalid('That file contains a private key. Choose the CA certificate (public) file instead.');
+      throw invalid(
+        'That file contains a private key. Choose the CA certificate (public) file instead.'
+      );
     }
     return content;
   } finally {
@@ -70,10 +76,19 @@ export async function validateCaBundleFile(rawPath: string): Promise<CaBundleVal
   try {
     const content = readCaBundleFile(trimmed);
     if (!/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/.test(content)) {
-      return { ok: false, error: 'The file is not a PEM certificate (no BEGIN CERTIFICATE block found).' };
+      return {
+        ok: false,
+        error: 'The file is not a PEM certificate (no BEGIN CERTIFICATE block found).'
+      };
     }
   } catch (error) {
-    return { ok: false, error: error instanceof FMClientError ? error.message : 'The CA certificate file could not be read. Check the path and permissions.' };
+    return {
+      ok: false,
+      error:
+        error instanceof FMClientError
+          ? error.message
+          : 'The CA certificate file could not be read. Check the path and permissions.'
+    };
   }
 
   return { ok: true, value: trimmed };
@@ -81,7 +96,10 @@ export async function validateCaBundleFile(rawPath: string): Promise<CaBundleVal
 
 /** Short text for profile lists and tooltips when the profile changes how TLS is checked. */
 export function describeTlsSettings(
-  profile: Pick<ConnectionProfile, 'allowSelfSigned' | 'caBundlePath' | 'pinnedCertSha256' | 'pinnedCertAllowExpired'>
+  profile: Pick<
+    ConnectionProfile,
+    'allowSelfSigned' | 'caBundlePath' | 'pinnedCertSha256' | 'pinnedCertAllowExpired'
+  >
 ): string | undefined {
   const parts: string[] = [];
   if (profile.pinnedCertSha256) {
@@ -91,7 +109,9 @@ export function describeTlsSettings(
         : 'trusts one pinned certificate'
     );
   } else if (profile.allowSelfSigned === true) {
-    parts.push('⚠ skips ALL certificate checks (older setting; convert it to a pinned certificate)');
+    parts.push(
+      '⚠ skips ALL certificate checks (older setting; convert it to a pinned certificate)'
+    );
   }
   if (profile.caBundlePath?.trim()) {
     parts.push('custom CA');

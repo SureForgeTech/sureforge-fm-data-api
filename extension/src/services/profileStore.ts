@@ -30,7 +30,10 @@ export class ProfileStore {
   }
 
   private profileState(): string {
-    return JSON.stringify([this.globalState.get(PROFILES_KEY), this.globalState.get(ACTIVE_PROFILE_KEY)]);
+    return JSON.stringify([
+      this.globalState.get(PROFILES_KEY),
+      this.globalState.get(ACTIVE_PROFILE_KEY)
+    ]);
   }
 
   /** Memento has no public change event; observe updates delivered from other VS Code windows. */
@@ -101,16 +104,35 @@ export class ProfileStore {
         const secrets = this.secrets;
         if (original.authMode !== 'direct' || !secrets) continue;
         try {
-          if (await withSecretStorageTimeout(() => secrets.getPassword(profileSecretId(normalized))) === undefined) {
+          if (
+            (await withSecretStorageTimeout(() =>
+              secrets.getPassword(profileSecretId(normalized))
+            )) === undefined
+          ) {
             const password = decodeURIComponent(url.password);
             // A wizard save may have completed while the first read was pending.
-            if (await withSecretStorageTimeout(() => secrets.getPassword(profileSecretId(normalized))) === undefined) {
+            if (
+              (await withSecretStorageTimeout(() =>
+                secrets.getPassword(profileSecretId(normalized))
+              )) === undefined
+            ) {
               // The profile may have been edited (new address) or removed meanwhile: its old
               // password must not be saved for whatever the profile points at now.
               if (!this.isStored(snapshot)) continue;
-              await withSecretStorageTimeout(() => secrets.setPassword(profileSecretId(normalized), password, credentialBinding(normalized)));
+              await withSecretStorageTimeout(() =>
+                secrets.setPassword(
+                  profileSecretId(normalized),
+                  password,
+                  credentialBinding(normalized)
+                )
+              );
               // Disabled persistence can resolve a write without storing anything.
-              if (await withSecretStorageTimeout(() => secrets.getPassword(profileSecretId(normalized))) === undefined) continue;
+              if (
+                (await withSecretStorageTimeout(() =>
+                  secrets.getPassword(profileSecretId(normalized))
+                )) === undefined
+              )
+                continue;
             }
           }
         } catch {
@@ -169,7 +191,8 @@ export class ProfileStore {
     const profiles = Array.isArray(rawProfiles) ? [...rawProfiles] : [];
     const existing = profiles.filter((item) => normalizeProfile(item)?.id === normalizedProfile.id);
     // Compare addresses in the same form normalizeProfile() gives the stored ones.
-    const newAddress = normalizeProfile(normalizedProfile)?.serverUrl ?? normalizedProfile.serverUrl;
+    const newAddress =
+      normalizeProfile(normalizedProfile)?.serverUrl ?? normalizedProfile.serverUrl;
     let replaced = false;
     const updated = profiles.flatMap((item) => {
       const stored = normalizeProfile(item);
@@ -181,9 +204,12 @@ export class ProfileStore {
       // and keep every duplicate until migration succeeds; each may hold credentials.
       // That holds only while the whole credential target and secret scope are unchanged.
       // A changed account, database, API path or server must drop the embedded password.
-      if ((url.username || url.password) && stored.serverUrl === newAddress &&
-          credentialBinding(stored) === credentialBinding(normalizedProfile) &&
-          profileSecretId(stored) === profileSecretId(normalizedProfile)) {
+      if (
+        (url.username || url.password) &&
+        stored.serverUrl === newAddress &&
+        credentialBinding(stored) === credentialBinding(normalizedProfile) &&
+        profileSecretId(stored) === profileSecretId(normalizedProfile)
+      ) {
         return [{ ...normalizedProfile, serverUrl: rawUrl }];
       }
       if (replaced) return [];
@@ -252,7 +278,10 @@ export class ProfileStore {
 async function withSecretStorageTimeout<T>(operation: () => Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error('Secret storage timed out.')), SECRET_STORAGE_TIMEOUT_MS);
+    timer = setTimeout(
+      () => reject(new Error('Secret storage timed out.')),
+      SECRET_STORAGE_TIMEOUT_MS
+    );
   });
   try {
     return await Promise.race([operation(), timeout]);
@@ -270,7 +299,9 @@ function normalizeProfile(value: unknown): ConnectionProfile | undefined {
     // Reading is lenient about a user name or password in the address: a profile saved
     // that way before it was rejected must stay visible so it can be fixed, not vanish
     // (and be dropped for good the next time the list is written back).
-    const profile = validateConnectionProfile(value as ConnectionProfile, { allowCredentialsInUrl: true });
+    const profile = validateConnectionProfile(value as ConnectionProfile, {
+      allowCredentialsInUrl: true
+    });
     const url = new URL(profile.serverUrl);
     url.username = '';
     url.password = '';
@@ -308,12 +339,24 @@ function validateConnectionProfile(
   return {
     ...profile,
     id: idValidation.value,
-    credentialScope: typeof profile.credentialScope === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(profile.credentialScope)
-      ? profile.credentialScope.toLowerCase() : undefined,
+    credentialScope:
+      typeof profile.credentialScope === 'string' &&
+      /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(profile.credentialScope)
+        ? profile.credentialScope.toLowerCase()
+        : undefined,
     retiredCredentialScopes: Array.isArray(profile.retiredCredentialScopes)
-      ? [...new Set(profile.retiredCredentialScopes.filter((scope): scope is string =>
-          scope === '' || (typeof scope === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(scope))
-        ).map((scope) => scope.toLowerCase()))]
+      ? [
+          ...new Set(
+            profile.retiredCredentialScopes
+              .filter(
+                (scope): scope is string =>
+                  scope === '' ||
+                  (typeof scope === 'string' &&
+                    /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(scope))
+              )
+              .map((scope) => scope.toLowerCase())
+          )
+        ]
       : undefined,
     name: profile.name.trim(),
     serverUrl: serverUrlValidation.value,
@@ -327,10 +370,12 @@ function validateConnectionProfile(
     // Hydration is lenient: an unusable value is dropped, never an error.
     pinnedCertSha256: normalizeSha256(profile.pinnedCertSha256),
     pinnedCertAllowExpired:
-      normalizeSha256(profile.pinnedCertSha256) !== undefined && profile.pinnedCertAllowExpired === true
+      normalizeSha256(profile.pinnedCertSha256) !== undefined &&
+      profile.pinnedCertAllowExpired === true
         ? true
         : undefined,
     // Anything but a known value is "none"; the stored default is no key at all.
-    aiAccess: profile.aiAccess === 'read' || profile.aiAccess === 'write' ? profile.aiAccess : undefined
+    aiAccess:
+      profile.aiAccess === 'read' || profile.aiAccess === 'write' ? profile.aiAccess : undefined
   };
 }

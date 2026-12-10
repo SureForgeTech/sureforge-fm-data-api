@@ -49,7 +49,9 @@ describe('renameReplacing', () => {
   });
 
   it('keeps the original error when the source is missing', async () => {
-    await expect(renameReplacing(join(dir, 'nothing'), join(dir, 'a'))).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(renameReplacing(join(dir, 'nothing'), join(dir, 'a'))).rejects.toMatchObject({
+      code: 'ENOENT'
+    });
   });
 
   it('does not touch a folder at the target: that failure is not a read-only file', async () => {
@@ -60,7 +62,8 @@ describe('renameReplacing', () => {
   });
 
   describe('the Windows retry branch (platform injected, rename made to fail with EPERM)', () => {
-    const eperm = (): NodeJS.ErrnoException => Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' });
+    const eperm = (): NodeJS.ErrnoException =>
+      Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' });
     const realRename = async (from: unknown, to: unknown): Promise<void> => {
       const actual = await vi.importActual<typeof FsPromises>('fs/promises');
       return actual.rename(String(from), String(to));
@@ -94,21 +97,24 @@ describe('renameReplacing', () => {
       expect(await readFile(target, 'utf8')).toBe('new');
     });
 
-    it.skipIf(process.platform === 'win32')('the retry copies only permission bits when clearing read-only', async () => {
-      const target = join(dir, 'special');
-      const source = join(dir, 'source');
-      await writeFile(target, 'old');
-      await writeFile(source, 'new');
-      await chmod(target, 0o1444);
-      const modes: number[] = [];
-      vi.mocked(fsp.rename).mockImplementation(async (from, to) => {
-        modes.push((await stat(target)).mode & 0o7777);
-        if (modes.length === 1) throw eperm();
-        return realRename(from, to);
-      });
-      await renameReplacing(source, target, 'win32');
-      expect(modes).toEqual([0o1444, 0o644]);
-    });
+    it.skipIf(process.platform === 'win32')(
+      'the retry copies only permission bits when clearing read-only',
+      async () => {
+        const target = join(dir, 'special');
+        const source = join(dir, 'source');
+        await writeFile(target, 'old');
+        await writeFile(source, 'new');
+        await chmod(target, 0o1444);
+        const modes: number[] = [];
+        vi.mocked(fsp.rename).mockImplementation(async (from, to) => {
+          modes.push((await stat(target)).mode & 0o7777);
+          if (modes.length === 1) throw eperm();
+          return realRename(from, to);
+        });
+        await renameReplacing(source, target, 'win32');
+        expect(modes).toEqual([0o1444, 0o644]);
+      }
+    );
 
     it('puts the read-only bit back and reports the second error when the retry fails too', async () => {
       const target = join(dir, 'locked');

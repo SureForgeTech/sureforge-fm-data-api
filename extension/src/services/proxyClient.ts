@@ -23,7 +23,14 @@ import { docsUrlForCode, getFileMakerErrorInfo } from '../utils/fileMakerCodes';
 import { normalizeError } from '../utils/normalizeError';
 import { redactValue } from '../utils/redact';
 import { httpsTransportFor, pinBypassedByHost } from './tlsAgent';
-import { assertRecord, assertRecordList, invalidResponseShape, isJsonObject, isRecordId, NOT_DATA_API_CODE } from './responseGuard';
+import {
+  assertRecord,
+  assertRecordList,
+  invalidResponseShape,
+  isJsonObject,
+  isRecordId,
+  NOT_DATA_API_CODE
+} from './responseGuard';
 
 /**
  * What a proxy answers. On failure (`ok: false`, with HTTP status 200 or an error status) the proxy
@@ -83,7 +90,8 @@ export class ProxyClient {
   private readonly logger: Pick<Logger, 'debug' | 'info' | 'warn' | 'error'>;
 
   public constructor(
-    private readonly secretStore: Pick<SecretStore, 'getProxyApiKey'> & Partial<Pick<SecretStore, 'assertProfileBinding'>>,
+    private readonly secretStore: Pick<SecretStore, 'getProxyApiKey'> &
+      Partial<Pick<SecretStore, 'assertProfileBinding'>>,
     logger: Pick<Logger, 'debug' | 'info' | 'warn' | 'error'>,
     private readonly timeoutMs: number,
     httpClient?: AxiosInstance
@@ -97,7 +105,13 @@ export class ProxyClient {
     signal?: AbortSignal,
     timeoutMs?: number
   ): Promise<string | undefined> {
-    const data = await this.invoke<ProxySessionResponse>(profile, 'createSession', {}, signal, timeoutMs);
+    const data = await this.invoke<ProxySessionResponse>(
+      profile,
+      'createSession',
+      {},
+      signal,
+      timeoutMs
+    );
     return data.token;
   }
 
@@ -139,7 +153,12 @@ export class ProxyClient {
     signal?: AbortSignal
   ): Promise<FindRecordsResult> {
     assertFindCriteria(body.query);
-    const data = await this.invoke<ProxyFindResponse>(profile, 'findRecords', { layout, body }, signal);
+    const data = await this.invoke<ProxyFindResponse>(
+      profile,
+      'findRecords',
+      { layout, body },
+      signal
+    );
 
     if (!isJsonObject(data.result)) throw invalidResponseShape('Proxy', 'a find result');
     const records = data.result.data ?? [];
@@ -173,7 +192,8 @@ export class ProxyClient {
       throw invalidResponseShape('Proxy', 'a script result with a response');
     }
     const messages = data.result.messages ?? [];
-    if (!Array.isArray(messages)) throw invalidResponseShape('Proxy', 'a valid script message list');
+    if (!Array.isArray(messages))
+      throw invalidResponseShape('Proxy', 'a valid script message list');
     return { ...data.result, messages };
   }
 
@@ -185,12 +205,17 @@ export class ProxyClient {
     signal?: AbortSignal,
     modId?: string
   ): Promise<EditRecordResult> {
-    const data = await this.invoke<ProxyRecordWriteResponse>(profile, 'editRecord', {
-      layout,
-      recordId,
-      fieldData: fieldDataPartial,
-      ...(modId !== undefined ? { modId } : {})
-    }, signal);
+    const data = await this.invoke<ProxyRecordWriteResponse>(
+      profile,
+      'editRecord',
+      {
+        layout,
+        recordId,
+        fieldData: fieldDataPartial,
+        ...(modId !== undefined ? { modId } : {})
+      },
+      signal
+    );
 
     return recordWriteResult(data.result, recordId);
   }
@@ -302,19 +327,25 @@ export class ProxyClient {
         payload
       };
       // Include the JSON envelope and base64 overhead in the upload budget.
-      const uploadBytes = action === 'uploadContainer' ? Buffer.byteLength(JSON.stringify(body)) : 0;
+      const uploadBytes =
+        action === 'uploadContainer' ? Buffer.byteLength(JSON.stringify(body)) : 0;
       // A hop that may last longer than the shared timeout needs its retired agent to outlive it.
       noteRequestTimeout(deadline);
-      const response = await withRequestLimits(deadline, signal, (limits) => this.httpClient.post<ProxyEnvelope<T> | T>(
-        endpoint,
-        body,
-        {
-          headers,
-          ...transport,
-          ...limits,
-          maxRedirects: 0
-        }
-      ), undefined, action === 'uploadContainer' ? 'upload' : ['getRecord', 'findRecords'].includes(action), transport.transport, uploadBytes);
+      const response = await withRequestLimits(
+        deadline,
+        signal,
+        (limits) =>
+          this.httpClient.post<ProxyEnvelope<T> | T>(endpoint, body, {
+            headers,
+            ...transport,
+            ...limits,
+            maxRedirects: 0
+          }),
+        undefined,
+        action === 'uploadContainer' ? 'upload' : ['getRecord', 'findRecords'].includes(action),
+        transport.transport,
+        uploadBytes
+      );
 
       const responseData = response.data;
       if (!isJsonObject(responseData)) {
@@ -386,7 +417,10 @@ export class ProxyClient {
   }
 }
 
-function recordWriteResult(result: ProxyRecordWriteResult | undefined, requestedId?: string): EditRecordResult {
+function recordWriteResult(
+  result: ProxyRecordWriteResult | undefined,
+  requestedId?: string
+): EditRecordResult {
   if (!isJsonObject(result)) {
     throw invalidResponseShape('Proxy', 'a record write result');
   }
@@ -398,10 +432,16 @@ function recordWriteResult(result: ProxyRecordWriteResult | undefined, requested
 }
 
 /** A failure reported by the proxy, rebuilt as the error direct mode would have raised. */
-function proxyFailure(envelope: ProxyEnvelope<unknown>, httpStatus: number | undefined): FMClientError {
-  const text = typeof envelope.error === 'string' ? envelope.error
-    : typeof envelope.message === 'string' ? envelope.message
-      : 'The proxy reported an error. Check the proxy endpoint and try again.';
+function proxyFailure(
+  envelope: ProxyEnvelope<unknown>,
+  httpStatus: number | undefined
+): FMClientError {
+  const text =
+    typeof envelope.error === 'string'
+      ? envelope.error
+      : typeof envelope.message === 'string'
+        ? envelope.message
+        : 'The proxy reported an error. Check the proxy endpoint and try again.';
   const fmCode = envelope.fmCode === undefined ? undefined : String(envelope.fmCode);
   const status = typeof envelope.status === 'number' ? envelope.status : httpStatus;
   if (fmCode === undefined) {

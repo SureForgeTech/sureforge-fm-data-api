@@ -18,7 +18,10 @@ export interface Endpoint {
 
 /** `fmai-<uid>-<8 hex of the storage path>`. */
 export function socketFolderName(uid: number, scope: string | undefined): string {
-  return `fmai-${uid}-${createHash('sha256').update(scope ?? '').digest('hex').slice(0, 8)}`;
+  return `fmai-${uid}-${createHash('sha256')
+    .update(scope ?? '')
+    .digest('hex')
+    .slice(0, 8)}`;
 }
 
 /**
@@ -57,7 +60,10 @@ export async function createEndpoint(
           { base: process.env.XDG_RUNTIME_DIR, variable: 'XDG_RUNTIME_DIR' },
           { base: tmpdir(), variable: 'TMPDIR' }
         ]
-  ).filter((candidate): candidate is { base: string; variable: string } => typeof candidate.base === 'string' && isAbsolute(candidate.base));
+  ).filter(
+    (candidate): candidate is { base: string; variable: string } =>
+      typeof candidate.base === 'string' && isAbsolute(candidate.base)
+  );
   // VS Code, Cursor and Insiders share the temp folder but each has its own storage: the
   // folder carries a short hash of the storage path, so one product never sees another's sockets.
   const folder = socketFolderName(uid, options.scope);
@@ -80,12 +86,16 @@ export async function createEndpoint(
     }
   }
   if (!directory) {
-    throw new Error(`No usable folder for the AI server socket. ${failures.length > 0 ? failures.join(' ') : 'XDG_RUNTIME_DIR and TMPDIR are empty or not absolute paths.'}`);
+    throw new Error(
+      `No usable folder for the AI server socket. ${failures.length > 0 ? failures.join(' ') : 'XDG_RUNTIME_DIR and TMPDIR are empty or not absolute paths.'}`
+    );
   }
   // path-join disposition: the file name is 12 hex characters of a random id with the fixed ".sock" suffix, so it has no separator and no ".." segment.
   const path = join(directory, `${id.slice(0, 12)}.sock`);
   if (Buffer.byteLength(path) > MAX_SOCKET_PATH_BYTES) {
-    throw new Error(`The socket path would be ${Buffer.byteLength(path)} bytes, over the ${MAX_SOCKET_PATH_BYTES} byte limit. Set ${chosenVariable} to a shorter folder.`);
+    throw new Error(
+      `The socket path would be ${Buffer.byteLength(path)} bytes, over the ${MAX_SOCKET_PATH_BYTES} byte limit. Set ${chosenVariable} to a shorter folder.`
+    );
   }
   return { path, isPipe: false };
 }
@@ -106,7 +116,9 @@ export function probeSocket(path: string, timeoutMs = 1000): Promise<'dead' | 'a
     };
     const timer = setTimeout(() => done('unknown'), timeoutMs);
     socket.once('connect', () => done('alive'));
-    socket.once('error', (error: NodeJS.ErrnoException) => done(error.code === 'ECONNREFUSED' || error.code === 'ENOENT' ? 'dead' : 'unknown'));
+    socket.once('error', (error: NodeJS.ErrnoException) =>
+      done(error.code === 'ECONNREFUSED' || error.code === 'ENOENT' ? 'dead' : 'unknown')
+    );
   });
 }
 

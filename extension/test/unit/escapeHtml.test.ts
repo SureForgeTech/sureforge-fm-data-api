@@ -18,10 +18,14 @@ describe('escapeHtml', () => {
   });
 
   it('keeps the restore page apostrophe behavior while escaping the other characters', () => {
-    expect(escapeHtml('&<>"\'', false)).toBe('&amp;&lt;&gt;&quot;\'');
+    expect(escapeHtml('&<>"\'', false)).toBe("&amp;&lt;&gt;&quot;'");
   });
 
-  it.each([[undefined, 'undefined'], [null, 'null'], [42, '42']] as const)('keeps environment comparison string coercion for %j', (value, expected) => {
+  it.each([
+    [undefined, 'undefined'],
+    [null, 'null'],
+    [42, '42']
+  ] as const)('keeps environment comparison string coercion for %j', (value, expected) => {
     expect(escapeHtml(value)).toBe(expected);
   });
 });

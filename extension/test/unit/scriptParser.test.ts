@@ -21,13 +21,7 @@ describe('extractScriptNames', () => {
 
   it('deduplicates names and ignores invalid values', () => {
     const raw = {
-      scripts: [
-        { name: 'Duplicate' },
-        { scriptName: 'Duplicate' },
-        { invalid: true },
-        null,
-        42
-      ]
+      scripts: [{ name: 'Duplicate' }, { scriptName: 'Duplicate' }, { invalid: true }, null, 42]
     };
 
     const names = extractScriptNames(raw);
@@ -36,6 +30,14 @@ describe('extractScriptNames', () => {
   });
 
   it('keeps names exactly (a leading or trailing space is part of the name) and drops blank ones', () => {
-    expect(extractScriptNames([{ name: ' Echo' }, { name: 'Echo' }, { name: 'Echo ' }, { name: '   ' }, ' Inline '])).toEqual([' Echo', 'Echo', 'Echo ', ' Inline ']);
+    expect(
+      extractScriptNames([
+        { name: ' Echo' },
+        { name: 'Echo' },
+        { name: 'Echo ' },
+        { name: '   ' },
+        ' Inline '
+      ])
+    ).toEqual([' Echo', 'Echo', 'Echo ', ' Inline ']);
   });
 });

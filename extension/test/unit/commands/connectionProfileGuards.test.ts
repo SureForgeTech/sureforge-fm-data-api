@@ -43,7 +43,10 @@ function register(deps: MockDeps): void {
 
 function makeDeps(overrides: Partial<MockDeps> = {}): MockDeps {
   return {
-    context: { subscriptions: [], extensionUri: { fsPath: '/ext' } } as unknown as vscode.ExtensionContext,
+    context: {
+      subscriptions: [],
+      extensionUri: { fsPath: '/ext' }
+    } as unknown as vscode.ExtensionContext,
     profileStore: baseProfileStore(),
     secretStore: {
       setPassword: vi.fn(),
@@ -116,7 +119,10 @@ describe('connection profile command guards', () => {
 
       await command('addConnectionProfile')();
 
-      expect(deps.roleGuard.assertFeature).toHaveBeenCalledWith('writeOperations', 'Add Connection Profile');
+      expect(deps.roleGuard.assertFeature).toHaveBeenCalledWith(
+        'writeOperations',
+        'Add Connection Profile'
+      );
       expect(wizard.createOrShow).not.toHaveBeenCalled();
     });
 
@@ -128,7 +134,11 @@ describe('connection profile command guards', () => {
 
       expect(wizard.createOrShow).toHaveBeenCalledTimes(1);
       expect(wizard.createOrShow).toHaveBeenCalledWith(
-        expect.anything(), expect.anything(), expect.anything(), expect.anything(), expect.anything(),
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
         undefined,
         expect.objectContaining({ afterSave: undefined })
       );
@@ -137,10 +147,18 @@ describe('connection profile command guards', () => {
     it('carries a portal draft through afterSave when the portal asked to continue', async () => {
       register(makeDeps());
 
-      await command('addConnectionProfile')({ continueToFmWebApp: true, draft: true, starter: 'starter-9' });
+      await command('addConnectionProfile')({
+        continueToFmWebApp: true,
+        draft: true,
+        starter: 'starter-9'
+      });
 
       expect(wizard.createOrShow).toHaveBeenCalledWith(
-        expect.anything(), expect.anything(), expect.anything(), expect.anything(), expect.anything(),
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
         undefined,
         expect.objectContaining({ afterSave: { source: 'draft', starter: 'starter-9' } })
       );
@@ -152,7 +170,11 @@ describe('connection profile command guards', () => {
       await command('addConnectionProfile')({ continueToFmWebApp: true });
 
       expect(wizard.createOrShow).toHaveBeenCalledWith(
-        expect.anything(), expect.anything(), expect.anything(), expect.anything(), expect.anything(),
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
         undefined,
         expect.objectContaining({ afterSave: { source: 'filemaker', starter: undefined } })
       );
@@ -164,7 +186,11 @@ describe('connection profile command guards', () => {
       await command('addConnectionProfile')({ somethingElse: true });
 
       expect(wizard.createOrShow).toHaveBeenCalledWith(
-        expect.anything(), expect.anything(), expect.anything(), expect.anything(), expect.anything(),
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
         undefined,
         expect.objectContaining({ afterSave: undefined })
       );
@@ -178,7 +204,9 @@ describe('connection profile command guards', () => {
 
       await command('editConnectionProfile')({ profileId: 'p1' });
 
-      expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(expect.stringContaining('no longer exists'));
+      expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(
+        expect.stringContaining('no longer exists')
+      );
       expect(wizard.createOrShow).not.toHaveBeenCalled();
       expect(deps.roleGuard.assertFeature).not.toHaveBeenCalled();
     });
@@ -189,7 +217,9 @@ describe('connection profile command guards', () => {
 
       await command('editConnectionProfile')({ profileId: 'p1' });
 
-      expect(vscode.window.showWarningMessage).toHaveBeenCalledWith('This profile is locked by enterprise configuration.');
+      expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+        'This profile is locked by enterprise configuration.'
+      );
       expect(deps.roleGuard.assertFeature).not.toHaveBeenCalled();
       expect(wizard.createOrShow).not.toHaveBeenCalled();
     });
@@ -200,7 +230,10 @@ describe('connection profile command guards', () => {
 
       await command('editConnectionProfile')({ profileId: 'p1' });
 
-      expect(deps.roleGuard.assertFeature).toHaveBeenCalledWith('writeOperations', 'Edit Connection Profile');
+      expect(deps.roleGuard.assertFeature).toHaveBeenCalledWith(
+        'writeOperations',
+        'Edit Connection Profile'
+      );
       expect(wizard.createOrShow).not.toHaveBeenCalled();
     });
 
@@ -210,7 +243,11 @@ describe('connection profile command guards', () => {
       await command('editConnectionProfile')({ profileId: 'p1' });
 
       expect(wizard.createOrShow).toHaveBeenCalledWith(
-        expect.anything(), expect.anything(), expect.anything(), expect.anything(), expect.anything(),
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
         profile,
         expect.objectContaining({ getTestPolicy: undefined })
       );
@@ -224,7 +261,9 @@ describe('connection profile command guards', () => {
 
       await command('removeConnectionProfile')({ profileId: 'p1' });
 
-      expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(expect.stringContaining('no longer exists'));
+      expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(
+        expect.stringContaining('no longer exists')
+      );
       expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
       expect(deps.profileStore.removeProfile).not.toHaveBeenCalled();
     });
@@ -235,7 +274,9 @@ describe('connection profile command guards', () => {
 
       await command('removeConnectionProfile')({ profileId: 'p1' });
 
-      expect(vscode.window.showWarningMessage).toHaveBeenCalledWith('This profile is locked by enterprise configuration.');
+      expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+        'This profile is locked by enterprise configuration.'
+      );
       expect(deps.profileStore.removeProfile).not.toHaveBeenCalled();
       expect(deps.roleGuard.assertFeature).not.toHaveBeenCalled();
     });
@@ -246,7 +287,10 @@ describe('connection profile command guards', () => {
 
       await command('removeConnectionProfile')({ profileId: 'p1' });
 
-      expect(deps.roleGuard.assertFeature).toHaveBeenCalledWith('writeOperations', 'Remove Connection Profile');
+      expect(deps.roleGuard.assertFeature).toHaveBeenCalledWith(
+        'writeOperations',
+        'Remove Connection Profile'
+      );
       expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
       expect(deps.profileStore.removeProfile).not.toHaveBeenCalled();
     });
@@ -259,7 +303,9 @@ describe('connection profile command guards', () => {
 
       await command('trustServerCertificate')({ profileId: 'p1' });
 
-      expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(expect.stringContaining('no longer exists'));
+      expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(
+        expect.stringContaining('no longer exists')
+      );
       expect(deps.roleGuard.assertFeature).not.toHaveBeenCalled();
     });
 
@@ -269,18 +315,25 @@ describe('connection profile command guards', () => {
 
       await command('trustServerCertificate')({ profileId: 'p1' });
 
-      expect(vscode.window.showWarningMessage).toHaveBeenCalledWith('This profile is locked by enterprise configuration.');
+      expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+        'This profile is locked by enterprise configuration.'
+      );
       expect(deps.roleGuard.assertFeature).not.toHaveBeenCalled();
     });
 
     it('does not prompt to trust a certificate when the role guard denies writeOperations', async () => {
       const deps = makeDeps({ roleGuard: DENYING_GUARD, profileStore: storeWithProfile(profile) });
-      const review = vi.spyOn(certificateTrust, 'reviewAndTrustCertificate').mockResolvedValue(undefined);
+      const review = vi
+        .spyOn(certificateTrust, 'reviewAndTrustCertificate')
+        .mockResolvedValue(undefined);
       register(deps);
 
       await command('trustServerCertificate')({ profileId: 'p1' });
 
-      expect(deps.roleGuard.assertFeature).toHaveBeenCalledWith('writeOperations', 'Trust Server Certificate');
+      expect(deps.roleGuard.assertFeature).toHaveBeenCalledWith(
+        'writeOperations',
+        'Trust Server Certificate'
+      );
       // The decision point is the review itself: nothing downstream of this guard opens a dialog,
       // so asserting on a dialog would pass even with the guard removed.
       expect(review).not.toHaveBeenCalled();
@@ -295,13 +348,18 @@ describe('connection profile command guards', () => {
 
       await command('disconnect')({ profileId: 'p1' });
 
-      expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(expect.stringContaining('no longer exists'));
+      expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(
+        expect.stringContaining('no longer exists')
+      );
       expect(deps.fmClient.deleteSession).not.toHaveBeenCalled();
     });
 
     it('ends the session, clears the active profile and refreshes the views', async () => {
       const deps = makeDeps({
-        profileStore: { ...storeWithProfile(profile), getActiveProfileId: vi.fn().mockReturnValue('p1') }
+        profileStore: {
+          ...storeWithProfile(profile),
+          getActiveProfileId: vi.fn().mockReturnValue('p1')
+        }
       });
       register(deps);
 
@@ -312,13 +370,18 @@ describe('connection profile command guards', () => {
       expect(deps.onProfileDisconnected).toHaveBeenCalledExactlyOnceWith('p1');
       expect(deps.refreshExplorer).toHaveBeenCalledTimes(1);
       expect(deps.refreshConnectionStatus).toHaveBeenCalledTimes(1);
-      expect(vscode.window.showInformationMessage).toHaveBeenCalledWith('Disconnected from "Development".');
+      expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
+        'Disconnected from "Development".'
+      );
     });
 
     it('leaves the active profile alone when disconnecting a different one', async () => {
       const other = { ...profile, id: 'p2', name: 'Other' };
       const deps = makeDeps({
-        profileStore: { ...storeWithProfile(other), getActiveProfileId: vi.fn().mockReturnValue('p1') }
+        profileStore: {
+          ...storeWithProfile(other),
+          getActiveProfileId: vi.fn().mockReturnValue('p1')
+        }
       });
       register(deps);
 
@@ -326,7 +389,9 @@ describe('connection profile command guards', () => {
 
       expect(deps.profileStore.setActiveProfileId).not.toHaveBeenCalled();
       expect(deps.onProfileDisconnected).toHaveBeenCalledExactlyOnceWith('p2');
-      expect(vscode.window.showInformationMessage).toHaveBeenCalledWith('Disconnected from "Other".');
+      expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
+        'Disconnected from "Other".'
+      );
     });
   });
 
@@ -337,7 +402,9 @@ describe('connection profile command guards', () => {
 
       await command('listLayouts')({ profileId: 'p1' });
 
-      expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(expect.stringContaining('no longer exists'));
+      expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(
+        expect.stringContaining('no longer exists')
+      );
       expect(deps.fmClient.listLayouts).not.toHaveBeenCalled();
     });
   });
@@ -352,12 +419,17 @@ describe('connection profile command guards', () => {
       try {
         // The picker labels each file with its folder name, so the fixture folder needs one.
         const workspace = vscode.workspace as unknown as { workspaceFolders: unknown[] };
-        workspace.workspaceFolders = [{ uri: vscode.Uri.file('/tmp/workspace'), name: 'workspace' }];
+        workspace.workspaceFolders = [
+          { uri: vscode.Uri.file('/tmp/workspace'), name: 'workspace' }
+        ];
         register(deps);
 
         await command('adkConnect')();
 
-        expect(deps.roleGuard.assertFeature).toHaveBeenCalledWith('writeOperations', 'Add Connection Profile');
+        expect(deps.roleGuard.assertFeature).toHaveBeenCalledWith(
+          'writeOperations',
+          'Add Connection Profile'
+        );
         expect(wizard.createOrShow).not.toHaveBeenCalled();
       } finally {
         read.mockRestore();
@@ -372,16 +444,24 @@ describe('connection profile command guards', () => {
       try {
         // The picker labels every file with its folder name, so the fixture folder needs one.
         const workspace = vscode.workspace as unknown as { workspaceFolders: unknown[] };
-        workspace.workspaceFolders = [{ uri: vscode.Uri.file('/tmp/workspace'), name: 'workspace' }];
+        workspace.workspaceFolders = [
+          { uri: vscode.Uri.file('/tmp/workspace'), name: 'workspace' }
+        ];
         register(makeDeps());
 
         await command('adkConnect')();
 
         expect(wizard.createOrShow).toHaveBeenCalledTimes(1);
         expect(wizard.createOrShow).toHaveBeenCalledWith(
-          expect.anything(), expect.anything(), expect.anything(), expect.anything(), expect.anything(),
+          expect.anything(),
+          expect.anything(),
+          expect.anything(),
+          expect.anything(),
+          expect.anything(),
           undefined,
-          expect.objectContaining({ prefill: expect.objectContaining({ serverUrl: 'https://fm.example.test' }) })
+          expect.objectContaining({
+            prefill: expect.objectContaining({ serverUrl: 'https://fm.example.test' })
+          })
         );
       } finally {
         read.mockRestore();

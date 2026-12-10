@@ -27,31 +27,39 @@ describe('The webview dispatch guard', () => {
     const log = logger();
     const postError = vi.fn(async () => undefined);
 
-    guardDispatch(async () => {
-      throw new Error('The panel gave up.');
-    }, {
-      label: 'Record viewer request',
-      logger: log,
-      formatError: (error) => (error as Error).message,
-      postError
-    });
+    guardDispatch(
+      async () => {
+        throw new Error('The panel gave up.');
+      },
+      {
+        label: 'Record viewer request',
+        logger: log,
+        formatError: (error) => (error as Error).message,
+        postError
+      }
+    );
 
     await vi.waitFor(() => expect(postError).toHaveBeenCalledWith('The panel gave up.'));
-    expect(log.error).toHaveBeenCalledWith('Record viewer request failed.', { error: expect.any(Error) });
+    expect(log.error).toHaveBeenCalledWith('Record viewer request failed.', {
+      error: expect.any(Error)
+    });
   });
 
   it('catches a failure thrown before the request even starts', async () => {
     const log = logger();
     const postError = vi.fn(async () => undefined);
 
-    guardDispatch(() => {
-      throw new Error('The panel could not start.');
-    }, {
-      label: 'Record viewer request',
-      logger: log,
-      formatError: (error) => (error as Error).message,
-      postError
-    });
+    guardDispatch(
+      () => {
+        throw new Error('The panel could not start.');
+      },
+      {
+        label: 'Record viewer request',
+        logger: log,
+        formatError: (error) => (error as Error).message,
+        postError
+      }
+    );
 
     await vi.waitFor(() => expect(postError).toHaveBeenCalledWith('The panel could not start.'));
     expect(log.error).toHaveBeenCalledTimes(1);
@@ -65,14 +73,17 @@ describe('The webview dispatch guard', () => {
     };
     const postError = vi.fn(async () => undefined);
 
-    guardDispatch(async () => {
-      throw new Error('The panel gave up.');
-    }, {
-      label: 'Record viewer request',
-      logger: log,
-      formatError: (error) => (error as Error).message,
-      postError
-    });
+    guardDispatch(
+      async () => {
+        throw new Error('The panel gave up.');
+      },
+      {
+        label: 'Record viewer request',
+        logger: log,
+        formatError: (error) => (error as Error).message,
+        postError
+      }
+    );
 
     await vi.waitFor(() => expect(postError).toHaveBeenCalledWith('The panel gave up.'));
   });
@@ -83,14 +94,17 @@ describe('The webview dispatch guard', () => {
       throw new Error('The page is gone.');
     });
 
-    guardDispatch(async () => {
-      throw new Error('The panel gave up.');
-    }, {
-      label: 'Record viewer request',
-      logger: log,
-      formatError: (error) => (error as Error).message,
-      postError
-    });
+    guardDispatch(
+      async () => {
+        throw new Error('The panel gave up.');
+      },
+      {
+        label: 'Record viewer request',
+        logger: log,
+        formatError: (error) => (error as Error).message,
+        postError
+      }
+    );
 
     await vi.waitFor(() => expect(log.error).toHaveBeenCalledTimes(2));
     expect(log.error).toHaveBeenLastCalledWith(
@@ -119,45 +133,50 @@ describe('The webview dispatch guard', () => {
     const log = logger();
     const postError = vi.fn(async () => undefined);
 
-    guardDispatch(async () => {
-      throw new Error('The panel gave up.');
-    }, {
-      label: 'Record viewer request',
-      type: 'loadRecord',
-      logger: log,
-      formatError: (error) => (error as Error).message,
-      postError
-    });
+    guardDispatch(
+      async () => {
+        throw new Error('The panel gave up.');
+      },
+      {
+        label: 'Record viewer request',
+        type: 'loadRecord',
+        logger: log,
+        formatError: (error) => (error as Error).message,
+        postError
+      }
+    );
 
     await vi.waitFor(() => expect(postError).toHaveBeenCalled());
-    expect(log.error).toHaveBeenCalledWith(
-      'Record viewer request failed.',
-      { type: 'loadRecord', error: expect.any(Error) }
-    );
+    expect(log.error).toHaveBeenCalledWith('Record viewer request failed.', {
+      type: 'loadRecord',
+      error: expect.any(Error)
+    });
   });
 
   it('still shows the failure when the message cannot be formatted', async () => {
     const log = logger();
     const postError = vi.fn(async () => undefined);
 
-    guardDispatch(async () => {
-      throw new Error('The panel gave up.');
-    }, {
-      label: 'Record viewer request',
-      logger: log,
-      formatError: () => {
-        throw new Error('The formatter is broken.');
+    guardDispatch(
+      async () => {
+        throw new Error('The panel gave up.');
       },
-      postError
-    });
+      {
+        label: 'Record viewer request',
+        logger: log,
+        formatError: () => {
+          throw new Error('The formatter is broken.');
+        },
+        postError
+      }
+    );
 
     await vi.waitFor(() => expect(postError).toHaveBeenCalled());
     // The page gets the reason as plain text, not an empty panel.
     expect(postError).toHaveBeenCalledWith('The panel gave up.');
-    expect(log.error).toHaveBeenCalledWith(
-      'Record viewer request failed.',
-      { error: expect.any(Error) }
-    );
+    expect(log.error).toHaveBeenCalledWith('Record viewer request failed.', {
+      error: expect.any(Error)
+    });
     expect(log.error).toHaveBeenCalledWith(
       'Could not format the Record viewer request failure message.',
       { error: expect.any(Error) }
@@ -171,23 +190,25 @@ describe('The webview dispatch guard', () => {
       posts.push(message);
     });
 
-    guardDispatch(async () => {
-      throw new Error('The panel gave up.');
-    }, {
-      label: 'Record viewer request',
-      logger: log,
-      // Panels pass the reason through as it is, and a reason can be empty.
-      formatError: () => '',
-      postError
-    });
+    guardDispatch(
+      async () => {
+        throw new Error('The panel gave up.');
+      },
+      {
+        label: 'Record viewer request',
+        logger: log,
+        // Panels pass the reason through as it is, and a reason can be empty.
+        formatError: () => '',
+        postError
+      }
+    );
 
     await settle();
     // The page gets the reason, not an empty line dressed as an error.
     expect(posts).toEqual(['The panel gave up.']);
-    expect(log.error).toHaveBeenCalledWith(
-      'Record viewer request failed.',
-      { error: expect.objectContaining({ message: 'The panel gave up.' }) }
-    );
+    expect(log.error).toHaveBeenCalledWith('Record viewer request failed.', {
+      error: expect.objectContaining({ message: 'The panel gave up.' })
+    });
   });
 
   it('shows the reason when the formatter has only spaces to say', async () => {
@@ -197,21 +218,23 @@ describe('The webview dispatch guard', () => {
       posts.push(message);
     });
 
-    guardDispatch(async () => {
-      throw new Error('The panel gave up.');
-    }, {
-      label: 'Record viewer request',
-      logger: log,
-      formatError: () => '   ',
-      postError
-    });
+    guardDispatch(
+      async () => {
+        throw new Error('The panel gave up.');
+      },
+      {
+        label: 'Record viewer request',
+        logger: log,
+        formatError: () => '   ',
+        postError
+      }
+    );
 
     await settle();
     expect(posts).toEqual(['The panel gave up.']);
-    expect(log.error).toHaveBeenCalledWith(
-      'Record viewer request failed.',
-      { error: expect.objectContaining({ message: 'The panel gave up.' }) }
-    );
+    expect(log.error).toHaveBeenCalledWith('Record viewer request failed.', {
+      error: expect.objectContaining({ message: 'The panel gave up.' })
+    });
   });
 
   it('shows something when the failure itself has no reason', async () => {
@@ -221,24 +244,26 @@ describe('The webview dispatch guard', () => {
       posts.push(message);
     });
 
-    guardDispatch(async () => {
-      throw new Error();
-    }, {
-      label: 'Record viewer request',
-      logger: log,
-      // The panel passes the reason of the failure through as it is.
-      formatError: (error) => (error as Error).message,
-      postError
-    });
+    guardDispatch(
+      async () => {
+        throw new Error();
+      },
+      {
+        label: 'Record viewer request',
+        logger: log,
+        // The panel passes the reason of the failure through as it is.
+        formatError: (error) => (error as Error).message,
+        postError
+      }
+    );
 
     await settle();
     // The page gets something to show, not an empty line dressed as an error.
     expect(posts).toHaveLength(1);
     expect((posts[0] ?? '').trim()).not.toBe('');
-    expect(log.error).toHaveBeenCalledWith(
-      'Record viewer request failed.',
-      { error: expect.any(Error) }
-    );
+    expect(log.error).toHaveBeenCalledWith('Record viewer request failed.', {
+      error: expect.any(Error)
+    });
   });
 
   it('leaves no unhandled rejection when the log and the formatter both fail', async () => {
@@ -258,16 +283,19 @@ describe('The webview dispatch guard', () => {
         posts.push(message);
       });
 
-      guardDispatch(async () => {
-        throw new Error('The panel gave up.');
-      }, {
-        label: 'Record viewer request',
-        logger: log,
-        formatError: () => {
-          throw new Error('The formatter is broken.');
+      guardDispatch(
+        async () => {
+          throw new Error('The panel gave up.');
         },
-        postError
-      });
+        {
+          label: 'Record viewer request',
+          logger: log,
+          formatError: () => {
+            throw new Error('The formatter is broken.');
+          },
+          postError
+        }
+      );
 
       await settle();
       // The page still gets the reason, even though the log and the formatter both failed.

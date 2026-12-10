@@ -14,13 +14,18 @@ const manifest = JSON.parse(readFileSync(path.join(extensionDir, 'package.json')
   };
   contributes: {
     commands: Array<{ title: string }>;
-    configuration: Array<{ properties: Record<string, { enum?: unknown[]; enumDescriptions?: unknown[]; scope?: string }> }>;
+    configuration: Array<{
+      properties: Record<
+        string,
+        { enum?: unknown[]; enumDescriptions?: unknown[]; scope?: string }
+      >;
+    }>;
   };
 };
-const settings = Object.assign({}, ...manifest.contributes.configuration.map((section) => section.properties)) as Record<
-  string,
-  { enum?: unknown[]; enumDescriptions?: unknown[]; scope?: string }
->;
+const settings = Object.assign(
+  {},
+  ...manifest.contributes.configuration.map((section) => section.properties)
+) as Record<string, { enum?: unknown[]; enumDescriptions?: unknown[]; scope?: string }>;
 
 describe('marketplace manifest', () => {
   it('does not advertise unsupported FileMaker Cloud sign-in in search keywords', () => {
@@ -30,8 +35,15 @@ describe('marketplace manifest', () => {
   it('documents every contributed command in the User Guide command reference', () => {
     const guide = readFileSync(path.join(extensionDir, 'docs/USER_GUIDE.md'), 'utf8');
     const reference = guide.split(/^## Command reference\r?\n/m)[1]?.split(/^## /m)[0] ?? '';
-    const rows = reference.split(/\r?\n/).filter((line) => line.startsWith('| '))
-      .map((line) => line.split('|').slice(1, -1).map((cell) => cell.trim()));
+    const rows = reference
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith('| '))
+      .map((line) =>
+        line
+          .split('|')
+          .slice(1, -1)
+          .map((cell) => cell.trim())
+      );
     for (const { title } of manifest.contributes.commands) {
       const row = rows.find(([command]) => command === title);
       expect(row, `Missing command reference row: ${title}`).toBeDefined();
@@ -51,9 +63,13 @@ describe('marketplace manifest', () => {
   it('declares virtual and untrusted workspace support truthfully', () => {
     expect(manifest.capabilities.virtualWorkspaces?.supported).toBe(false);
     expect(manifest.capabilities.virtualWorkspaces?.description).toBeTruthy();
-    expect(manifest.capabilities.untrustedWorkspaces.description).toMatch(/AI tools are not registered/);
+    expect(manifest.capabilities.untrustedWorkspaces.description).toMatch(
+      /AI tools are not registered/
+    );
     expect(manifest.capabilities.untrustedWorkspaces.description).toMatch(/Script Runner/);
-    expect(manifest.capabilities.untrustedWorkspaces.restrictedConfigurations).toContain('filemaker.typegen.outputDir');
+    expect(manifest.capabilities.untrustedWorkspaces.restrictedConfigurations).toContain(
+      'filemaker.typegen.outputDir'
+    );
   });
 
   it('describes every choice of every enum setting', () => {
@@ -68,7 +84,9 @@ describe('marketplace manifest', () => {
     expect(settings['filemaker.secrets.fallback']?.scope).toBe('application');
     // The fallback is obfuscation keyed from the machine id; no user-facing text may call it encryption.
     expect(JSON.stringify(settings['filemaker.secrets.fallback'])).not.toMatch(/encrypt/i);
-    expect(readFileSync(path.join(extensionDir, 'src/extension.ts'), 'utf8')).not.toMatch(/encrypted workspace state/);
+    expect(readFileSync(path.join(extensionDir, 'src/extension.ts'), 'utf8')).not.toMatch(
+      /encrypted workspace state/
+    );
   });
 
   it('carries the Claris trademark statement in the README', () => {

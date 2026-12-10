@@ -6,7 +6,10 @@ import type { FindRecordsRequest } from '../../types/fm';
 import type { RunQueryPayload } from './types';
 import type { QueryBuilderContext } from './context';
 
-export async function handleRunQuery(context: QueryBuilderContext, payload: RunQueryPayload): Promise<void> {
+export async function handleRunQuery(
+  context: QueryBuilderContext,
+  payload: RunQueryPayload
+): Promise<void> {
   const controller = new AbortController();
   const run = { runId: payload.runId ?? 0, controller };
   context.activeRun = run;
@@ -30,9 +33,15 @@ export async function handleRunQuery(context: QueryBuilderContext, payload: RunQ
     const request = toFindRequest(payload, payload.listRecords === true);
     const { limit, offset, sort } = request;
     const control = { signal: controller.signal };
-    const result = payload.listRecords === true
-      ? await context.fmClient.listRecords(profile, payload.layout, { limit, offset, sort }, control)
-      : await context.fmClient.findRecords(profile, payload.layout, request, control);
+    const result =
+      payload.listRecords === true
+        ? await context.fmClient.listRecords(
+            profile,
+            payload.layout,
+            { limit, offset, sort },
+            control
+          )
+        : await context.fmClient.findRecords(profile, payload.layout, request, control);
     if (controller.signal.aborted) {
       if (!context.disposed) {
         await context.panel.webview.postMessage({ type: 'runCancelled', runId: payload.runId });
@@ -41,7 +50,9 @@ export async function handleRunQuery(context: QueryBuilderContext, payload: RunQ
     }
     if (!isCurrent()) return;
     if (result.scriptErrors && result.scriptErrors.length > 0) {
-      void vscode.window.showWarningMessage(`The find worked, but ${describeScriptErrors(result.scriptErrors)}.`);
+      void vscode.window.showWarningMessage(
+        `The find worked, but ${describeScriptErrors(result.scriptErrors)}.`
+      );
     }
 
     context.lastResult = {
@@ -87,7 +98,9 @@ export async function handleRunQuery(context: QueryBuilderContext, payload: RunQ
 }
 
 export function toFindRequest(payload: RunQueryPayload, listRecords = false): FindRecordsRequest {
-  const findValidation = listRecords ? { ok: true, value: [], error: undefined } : parseFindJson(payload.findJson || '[{}]');
+  const findValidation = listRecords
+    ? { ok: true, value: [], error: undefined }
+    : parseFindJson(payload.findJson || '[{}]');
 
   if (!findValidation.ok || !findValidation.value) {
     throw new FMClientError(findValidation.error ?? 'Find JSON is invalid.');

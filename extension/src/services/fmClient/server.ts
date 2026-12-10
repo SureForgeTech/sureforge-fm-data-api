@@ -19,7 +19,8 @@ export async function getProductInfo(
   profile: ConnectionProfile,
   control?: ClientRequestControl
 ): Promise<{ name?: string; version?: string }> {
-  const envelope = await requestServerLevel<{ productInfo?: Record<string, unknown> }>(client,
+  const envelope = await requestServerLevel<{ productInfo?: Record<string, unknown> }>(
+    client,
     profile,
     '/productInfo',
     control,
@@ -39,9 +40,16 @@ export async function getProductInfoDiagnostics(
   control?: ClientRequestControl
 ): Promise<{ status: number; code?: string; name?: string; version?: string }> {
   let status = 0;
-  const envelope = await requestServerLevel<{ productInfo?: Record<string, unknown> }>(client,
-    profile, '/productInfo', control, 'Failed to reach the FileMaker Data API.',
-    (value) => { status = value; }, true
+  const envelope = await requestServerLevel<{ productInfo?: Record<string, unknown> }>(
+    client,
+    profile,
+    '/productInfo',
+    control,
+    'Failed to reach the FileMaker Data API.',
+    (value) => {
+      status = value;
+    },
+    true
   );
   const info = envelope.response.productInfo ?? {};
   return {
@@ -63,7 +71,8 @@ export async function listHostedDatabases(
   control?: ClientRequestControl
 ): Promise<string[] | undefined> {
   try {
-    const envelope = await requestServerLevel<{ databases?: Array<{ name?: unknown }> }>(client,
+    const envelope = await requestServerLevel<{ databases?: Array<{ name?: unknown }> }>(
+      client,
       profile,
       '/databases',
       control,
@@ -93,26 +102,34 @@ export async function requestServerLevel<TResponse extends Record<string, unknow
   const basePath = normalizePath(profile.apiBasePath ?? '/fmi/data');
   const version = (profile.apiVersionPath ?? 'vLatest').replace(/^\/+|\/+$/g, '');
   try {
-    const response = await withRequestLimits(effectiveTimeout(control?.timeoutMs, client.timeoutMs), control?.signal, (limits) => client.httpClient.request<unknown>({
-      method: 'GET',
-      url: `${base}${basePath}/${version}${path}`,
-      headers: { Accept: 'application/json' },
-      ...limits,
-      maxRedirects: 0,
-      ...httpsTransportFor(profile, `${base}${basePath}/${version}${path}`)
-    }), control?.maxResponseBytes);
+    const response = await withRequestLimits(
+      effectiveTimeout(control?.timeoutMs, client.timeoutMs),
+      control?.signal,
+      (limits) =>
+        client.httpClient.request<unknown>({
+          method: 'GET',
+          url: `${base}${basePath}/${version}${path}`,
+          headers: { Accept: 'application/json' },
+          ...limits,
+          maxRedirects: 0,
+          ...httpsTransportFor(profile, `${base}${basePath}/${version}${path}`)
+        }),
+      control?.maxResponseBytes
+    );
     onStatus?.(response.status);
     return parseDataApiEnvelope<TResponse>(response);
   } catch (error) {
-    const failure = toFMClientError(normalizeError(error, {
-      fallbackMessage,
-      endpoint: `GET ${path}`,
-      // A request under its own deadline is not governed by the shared setting.
-      timeoutOverride: hasOwnDeadline(control?.timeoutMs)
-    }));
+    const failure = toFMClientError(
+      normalizeError(error, {
+        fallbackMessage,
+        endpoint: `GET ${path}`,
+        // A request under its own deadline is not governed by the shared setting.
+        timeoutOverride: hasOwnDeadline(control?.timeoutMs)
+      })
+    );
     // Diagnosis already read the peer certificate with its own cancellable deadline.
-    throw (skipCertificateInspection
+    throw skipCertificateInspection
       ? client.explainPinnedFailure(profile, failure)
-      : await client.refineCertificateError(profile, failure));
+      : await client.refineCertificateError(profile, failure);
   }
 }

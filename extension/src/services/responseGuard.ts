@@ -16,20 +16,35 @@ export function isRecordId(value: unknown): boolean {
   return typeof value === 'string' || typeof value === 'number';
 }
 
-export function invalidResponseShape(source: 'FileMaker' | 'Proxy', expected: string): FMClientError {
-  const setting = source === 'Proxy' ? 'the proxy endpoint' : 'the FileMaker Server address and layout';
-  return new FMClientError(`${source} returned a response without ${expected}. Check ${setting} and try again.`, {
-    code: NOT_DATA_API_CODE, kind: 'server', isRetryable: false
-  });
+export function invalidResponseShape(
+  source: 'FileMaker' | 'Proxy',
+  expected: string
+): FMClientError {
+  const setting =
+    source === 'Proxy' ? 'the proxy endpoint' : 'the FileMaker Server address and layout';
+  return new FMClientError(
+    `${source} returned a response without ${expected}. Check ${setting} and try again.`,
+    {
+      code: NOT_DATA_API_CODE,
+      kind: 'server',
+      isRetryable: false
+    }
+  );
 }
 
-export function assertRecord(value: unknown, source: 'FileMaker' | 'Proxy'): asserts value is FileMakerRecord {
+export function assertRecord(
+  value: unknown,
+  source: 'FileMaker' | 'Proxy'
+): asserts value is FileMakerRecord {
   if (!isJsonObject(value) || !isJsonObject(value.fieldData) || !isRecordId(value.recordId)) {
     throw invalidResponseShape(source, 'a valid record with a record ID and fields');
   }
 }
 
-export function assertRecordList(value: unknown, source: 'FileMaker' | 'Proxy'): asserts value is FileMakerRecord[] {
+export function assertRecordList(
+  value: unknown,
+  source: 'FileMaker' | 'Proxy'
+): asserts value is FileMakerRecord[] {
   if (!Array.isArray(value)) throw invalidResponseShape(source, 'a list of records');
   for (const record of value) assertRecord(record, source);
 }
@@ -49,7 +64,10 @@ function contentTypeOf(headers: unknown): string | undefined {
     return undefined;
   }
   const record = headers as Record<string, unknown> & { get?: (name: string) => unknown };
-  const value = typeof record.get === 'function' ? record.get('content-type') : (record['content-type'] ?? record['Content-Type']);
+  const value =
+    typeof record.get === 'function'
+      ? record.get('content-type')
+      : (record['content-type'] ?? record['Content-Type']);
   return typeof value === 'string' ? value.split(';')[0]?.trim().toLowerCase() : undefined;
 }
 
@@ -80,13 +98,18 @@ function notDataApi(raw: RawResponse, what: string): FMClientError {
  * clear error instead of a `Cannot read properties of undefined` later. Claris documents that
  * status 200 "doesn't indicate response errors", so a non-zero `messages[0].code` is raised too.
  */
-export function parseDataApiEnvelope<T extends Record<string, unknown>>(raw: RawResponse): DataApiEnvelope<T> {
+export function parseDataApiEnvelope<T extends Record<string, unknown>>(
+  raw: RawResponse
+): DataApiEnvelope<T> {
   const data = raw.data;
   if (data === undefined || data === null || data === '') {
     throw notDataApi(raw, 'empty response');
   }
   if (typeof data === 'string') {
-    throw notDataApi(raw, /^\s*</.test(data) ? 'it looks like a web page' : 'the text is not valid JSON, or was cut off');
+    throw notDataApi(
+      raw,
+      /^\s*</.test(data) ? 'it looks like a web page' : 'the text is not valid JSON, or was cut off'
+    );
   }
   if (typeof data !== 'object' || Array.isArray(data)) {
     throw notDataApi(raw, 'JSON, but not a Data API response');
@@ -95,7 +118,12 @@ export function parseDataApiEnvelope<T extends Record<string, unknown>>(raw: Raw
   const envelope = data as Record<string, unknown>;
   const messages = envelope.messages;
   const response = envelope.response;
-  if (!Array.isArray(messages) || typeof response !== 'object' || response === null || Array.isArray(response)) {
+  if (
+    !Array.isArray(messages) ||
+    typeof response !== 'object' ||
+    response === null ||
+    Array.isArray(response)
+  ) {
     throw notDataApi(raw, 'JSON without the Data API "response" and "messages"');
   }
 
@@ -103,7 +131,8 @@ export function parseDataApiEnvelope<T extends Record<string, unknown>>(raw: Raw
   const code = first?.code === undefined ? undefined : String(first.code);
   if (code !== undefined && code !== '0') {
     const info = getFileMakerErrorInfo(code);
-    const text = typeof first?.message === 'string' ? first.message : 'FileMaker reported an error.';
+    const text =
+      typeof first?.message === 'string' ? first.message : 'FileMaker reported an error.';
     throw new FMClientError(
       `FileMaker API error (HTTP ${raw.status}) [${code}]: ${text}${info?.advice ? ` ${info.advice}` : ''}`,
       {
@@ -152,7 +181,12 @@ export function describeScriptErrors(errors: ScriptErrorReport[]): string {
   return errors
     .map((error) => {
       const info = getFileMakerErrorInfo(error.code);
-      const where = error.phase === 'script' ? 'the script' : error.phase === 'prerequest' ? 'the pre-request script' : 'the pre-sort script';
+      const where =
+        error.phase === 'script'
+          ? 'the script'
+          : error.phase === 'prerequest'
+            ? 'the pre-request script'
+            : 'the pre-sort script';
       return `${where} reported error ${error.code}${info ? ` (${info.meaning.replace(/\.$/, '')})` : ''}`;
     })
     .join('; ');

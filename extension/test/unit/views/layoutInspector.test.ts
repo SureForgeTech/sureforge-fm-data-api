@@ -44,7 +44,12 @@ function createProvider() {
 describe('LayoutInspectorProvider', () => {
   it('renders one key for duplicate Photo containers', async () => {
     const { provider, schemaService } = createProvider();
-    schemaService.getLayoutSchema.mockResolvedValueOnce({ supported: true, fromCache: false, fields: duplicatePhotoMetadata.fieldMetaData, metadata: duplicatePhotoMetadata } as never);
+    schemaService.getLayoutSchema.mockResolvedValueOnce({
+      supported: true,
+      fromCache: false,
+      fields: duplicatePhotoMetadata.fieldMetaData,
+      metadata: duplicatePhotoMetadata
+    } as never);
     provider.selectLayout('p1', 'Contact Details');
     const categories = await provider.getChildren();
     const fields = await provider.getChildren(categories[0]);

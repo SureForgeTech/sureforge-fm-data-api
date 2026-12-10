@@ -45,7 +45,9 @@ export { serverOrigin };
  * The origins of the configured servers, so a container image can be shown in a webview. Only
  * those exact origins are allowed; every host on the internet is not.
  */
-export function profileImageSources(store: { listProfilesSync?: () => unknown } | undefined): string[] {
+export function profileImageSources(
+  store: { listProfilesSync?: () => unknown } | undefined
+): string[] {
   const profiles = store?.listProfilesSync?.();
   if (!Array.isArray(profiles)) return [];
   const origins = profiles

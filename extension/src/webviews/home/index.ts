@@ -3,7 +3,13 @@ import * as vscode from 'vscode';
 import { versionFooterHtml } from '../../about/runtimeVersion';
 import { buildWebviewCsp, createNonce } from '../common/csp';
 import { toRecord } from '../common/messageValidation';
-import { FILEMAKER_ADVANCED_SECTIONS, FILEMAKER_HOME_COMMANDS, FILEMAKER_HOME_SECTIONS, FILEMAKER_TOOL_SECTIONS, type HomeSection } from './catalogue';
+import {
+  FILEMAKER_ADVANCED_SECTIONS,
+  FILEMAKER_HOME_COMMANDS,
+  FILEMAKER_HOME_SECTIONS,
+  FILEMAKER_TOOL_SECTIONS,
+  type HomeSection
+} from './catalogue';
 
 /**
  * The FileMaker home: the four journeys and the advanced tools, each entry running a contributed
@@ -13,7 +19,10 @@ import { FILEMAKER_ADVANCED_SECTIONS, FILEMAKER_HOME_COMMANDS, FILEMAKER_HOME_SE
 export class FileMakerHomePanel {
   private static currentPanel: FileMakerHomePanel | undefined;
 
-  private constructor(private readonly panel: vscode.WebviewPanel, private readonly context: vscode.ExtensionContext) {
+  private constructor(
+    private readonly panel: vscode.WebviewPanel,
+    private readonly context: vscode.ExtensionContext
+  ) {
     this.panel.webview.html = this.renderHtml(this.panel.webview);
     this.panel.onDidDispose(() => {
       FileMakerHomePanel.currentPanel = undefined;
@@ -29,11 +38,18 @@ export class FileMakerHomePanel {
       current.panel.reveal(vscode.ViewColumn.One);
       return;
     }
-    const panel = vscode.window.createWebviewPanel('filemakerHome', 'FileMaker', vscode.ViewColumn.One, {
-      enableScripts: true,
-      retainContextWhenHidden: true,
-      localResourceRoots: [vscode.Uri.joinPath(context.extensionUri, 'dist', 'webviews', 'home', 'ui')]
-    });
+    const panel = vscode.window.createWebviewPanel(
+      'filemakerHome',
+      'FileMaker',
+      vscode.ViewColumn.One,
+      {
+        enableScripts: true,
+        retainContextWhenHidden: true,
+        localResourceRoots: [
+          vscode.Uri.joinPath(context.extensionUri, 'dist', 'webviews', 'home', 'ui')
+        ]
+      }
+    );
     FileMakerHomePanel.currentPanel = new FileMakerHomePanel(panel, context);
   }
 

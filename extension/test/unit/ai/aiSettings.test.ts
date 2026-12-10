@@ -2,7 +2,12 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { describe, expect, it, vi } from 'vitest';
 
-import { createHiddenFieldsWarner, isAiFeatureSwitchOn, isExternalServerEnabled, readAiSettings } from '../../../src/ai/aiSettings';
+import {
+  createHiddenFieldsWarner,
+  isAiFeatureSwitchOn,
+  isExternalServerEnabled,
+  readAiSettings
+} from '../../../src/ai/aiSettings';
 
 function configuration(values: Record<string, Record<string, unknown>>) {
   return {
@@ -50,8 +55,14 @@ describe('readAiSettings', () => {
         'ai.allowWrites': hostile,
         'ai.allowScripts': hostile,
         'ai.connection': { workspaceValue: 'evil', globalRemoteValue: 'evil' },
-        'ai.scriptAllowlist': { workspaceValue: { p1: ['Evil'] }, globalRemoteValue: { p1: ['Evil'] } },
-        'ai.readableLayouts': { workspaceValue: { p1: ['Evil'] }, globalRemoteValue: { p1: ['Evil'] } }
+        'ai.scriptAllowlist': {
+          workspaceValue: { p1: ['Evil'] },
+          globalRemoteValue: { p1: ['Evil'] }
+        },
+        'ai.readableLayouts': {
+          workspaceValue: { p1: ['Evil'] },
+          globalRemoteValue: { p1: ['Evil'] }
+        }
       })
     );
     expect(settings).toEqual({
@@ -84,7 +95,7 @@ describe('readAiSettings', () => {
     expect(settings.readableLayouts).toEqual({});
   });
 
-  it('hiddenFields only grows: a workspace adds names, and cannot remove the user\'s', () => {
+  it("hiddenFields only grows: a workspace adds names, and cannot remove the user's", () => {
     const settings = readAiSettings(
       configuration({
         'ai.hiddenFields': {
@@ -97,7 +108,9 @@ describe('readAiSettings', () => {
     );
     expect(settings.hiddenFields.sort()).toEqual(['Dob', 'Phone', 'SSN', 'Salary']);
 
-    const replaced = readAiSettings(configuration({ 'ai.hiddenFields': { globalValue: ['Salary'], workspaceValue: [] } }));
+    const replaced = readAiSettings(
+      configuration({ 'ai.hiddenFields': { globalValue: ['Salary'], workspaceValue: [] } })
+    );
     expect(replaced.hiddenFields).toEqual(['Salary']);
   });
 
@@ -120,7 +133,11 @@ describe('readAiSettings', () => {
     const problems: unknown[] = [];
     const settings = readAiSettings(
       configuration({
-        'ai.hiddenFields': { globalValue: 'SSN, Password', workspaceValue: { a: 1 }, workspaceFolderValue: [' SSN ', 'Password'] }
+        'ai.hiddenFields': {
+          globalValue: 'SSN, Password',
+          workspaceValue: { a: 1 },
+          workspaceFolderValue: [' SSN ', 'Password']
+        }
       }),
       (problem) => problems.push(problem)
     );
@@ -133,7 +150,10 @@ describe('readAiSettings', () => {
 
   it('hiddenFields reports nothing for a clean list', () => {
     const problems: unknown[] = [];
-    readAiSettings(configuration({ 'ai.hiddenFields': { globalValue: ['A'], workspaceValue: [] } }), (p) => problems.push(p));
+    readAiSettings(
+      configuration({ 'ai.hiddenFields': { globalValue: ['A'], workspaceValue: [] } }),
+      (p) => problems.push(p)
+    );
     expect(problems).toEqual([]);
   });
 });
@@ -141,23 +161,40 @@ describe('readAiSettings', () => {
 describe('isAiFeatureSwitchOn (restrict-only)', () => {
   it('is on by default, off when a workspace turns it off, and a workspace cannot turn on what the user turned off', () => {
     expect(isAiFeatureSwitchOn(configuration({}))).toBe(true);
-    expect(isAiFeatureSwitchOn(configuration({ 'features.ai.enabled': { workspaceValue: false } }))).toBe(false);
-    expect(isAiFeatureSwitchOn(configuration({ 'features.ai.enabled': { globalValue: false, workspaceValue: true } }))).toBe(false);
+    expect(
+      isAiFeatureSwitchOn(configuration({ 'features.ai.enabled': { workspaceValue: false } }))
+    ).toBe(false);
+    expect(
+      isAiFeatureSwitchOn(
+        configuration({ 'features.ai.enabled': { globalValue: false, workspaceValue: true } })
+      )
+    ).toBe(false);
   });
 });
 
 describe('manifest', () => {
-  const manifest = JSON.parse(readFileSync(join(__dirname, '..', '..', '..', 'package.json'), 'utf8')) as {
-    contributes: { configuration: Array<{ properties: Record<string, { scope?: string; default?: unknown }> }> };
+  const manifest = JSON.parse(
+    readFileSync(join(__dirname, '..', '..', '..', 'package.json'), 'utf8')
+  ) as {
+    contributes: {
+      configuration: Array<{ properties: Record<string, { scope?: string; default?: unknown }> }>;
+    };
     capabilities: { untrustedWorkspaces: { restrictedConfigurations: string[] } };
   };
-  const properties = Object.assign({}, ...manifest.contributes.configuration.map((section) => section.properties)) as Record<
-    string,
-    { scope?: string; default?: unknown }
-  >;
+  const properties = Object.assign(
+    {},
+    ...manifest.contributes.configuration.map((section) => section.properties)
+  ) as Record<string, { scope?: string; default?: unknown }>;
 
   it('declares every setting that widens AI use as application-scoped, with a safe default', () => {
-    for (const key of ['enabled', 'allowWrites', 'allowScripts', 'scriptAllowlist', 'readableLayouts', 'connection']) {
+    for (const key of [
+      'enabled',
+      'allowWrites',
+      'allowScripts',
+      'scriptAllowlist',
+      'readableLayouts',
+      'connection'
+    ]) {
       expect(properties[`filemaker.ai.${key}`]?.scope, key).toBe('application');
     }
     expect(properties['filemaker.ai.enabled']?.default).toBe(false);
@@ -174,20 +211,36 @@ describe('manifest', () => {
   it('lets a workspace add hidden fields (not application-scoped) and switch AI off', () => {
     expect(properties['filemaker.ai.hiddenFields']?.scope).toBeUndefined();
     expect(properties['filemaker.features.ai.enabled']?.default).toBe(true);
-    expect(manifest.capabilities.untrustedWorkspaces.restrictedConfigurations).toContain('filemaker.features.ai.enabled');
+    expect(manifest.capabilities.untrustedWorkspaces.restrictedConfigurations).toContain(
+      'filemaker.features.ai.enabled'
+    );
   });
 });
 
 describe('isExternalServerEnabled', () => {
   it('reads the user value only: workspace, folder and dev-container values cannot start the server', () => {
-    expect(isExternalServerEnabled(configuration({ 'ai.externalServer.enabled': { globalValue: true } }))).toBe(true);
+    expect(
+      isExternalServerEnabled(configuration({ 'ai.externalServer.enabled': { globalValue: true } }))
+    ).toBe(true);
     expect(
       isExternalServerEnabled(
-        configuration({ 'ai.externalServer.enabled': { workspaceValue: true, workspaceFolderValue: true, globalRemoteValue: true, globalLocalValue: true, defaultValue: false } })
+        configuration({
+          'ai.externalServer.enabled': {
+            workspaceValue: true,
+            workspaceFolderValue: true,
+            globalRemoteValue: true,
+            globalLocalValue: true,
+            defaultValue: false
+          }
+        })
       )
     ).toBe(false);
     expect(isExternalServerEnabled({ get: () => true } as never)).toBe(false);
-    expect(isExternalServerEnabled(configuration({ 'ai.externalServer.enabled': { globalValue: 'true' } }))).toBe(false);
+    expect(
+      isExternalServerEnabled(
+        configuration({ 'ai.externalServer.enabled': { globalValue: 'true' } })
+      )
+    ).toBe(false);
   });
 });
 
@@ -195,17 +248,37 @@ describe('createHiddenFieldsWarner', () => {
   const fix = 'Fix the setting to a list of field names, for example ["SSN", "Password"].';
 
   it.each([
-    [' SSN, Password ', [' SSN, Password '], 'the value is a string, so it still hides one exact field name (commas are not separators)'],
-    ['', [''], 'the value is a string, so it still hides one exact field name (commas are not separators)'],
-    [[' Exact ', 42], [' Exact '], '1 entry is not text and was ignored; the other names still hide'],
-    [[' Exact ', null, false], [' Exact '], '2 entries are not text and were ignored; the other names still hide'],
+    [
+      ' SSN, Password ',
+      [' SSN, Password '],
+      'the value is a string, so it still hides one exact field name (commas are not separators)'
+    ],
+    [
+      '',
+      [''],
+      'the value is a string, so it still hides one exact field name (commas are not separators)'
+    ],
+    [
+      [' Exact ', 42],
+      [' Exact '],
+      '1 entry is not text and was ignored; the other names still hide'
+    ],
+    [
+      [' Exact ', null, false],
+      [' Exact '],
+      '2 entries are not text and were ignored; the other names still hide'
+    ],
     [{}, [], 'the value is not a list of names and was ignored']
   ])('warns for %j while retaining valid names and other scopes', (value, names, problem) => {
     const warn = vi.fn();
     const report = createHiddenFieldsWarner(warn);
-    const config = configuration({ 'ai.hiddenFields': { globalValue: value, workspaceValue: ['KeepHidden'] } });
+    const config = configuration({
+      'ai.hiddenFields': { globalValue: value, workspaceValue: ['KeepHidden'] }
+    });
     expect(readAiSettings(config, report).hiddenFields).toEqual([...names, 'KeepHidden']);
-    expect(warn.mock.calls).toEqual([[`filemaker.ai.hiddenFields (globalValue): ${problem}. ${fix}`]]);
+    expect(warn.mock.calls).toEqual([
+      [`filemaker.ai.hiddenFields (globalValue): ${problem}. ${fix}`]
+    ]);
     readAiSettings(config, report);
     expect(warn).toHaveBeenCalledTimes(1);
   });
@@ -224,12 +297,18 @@ describe('createHiddenFieldsWarner', () => {
     expect(warn).toHaveBeenCalledTimes(5);
   });
 
-  it.each([[], undefined, null])('does not warn for an empty or unset value %j, or remove hiding from another scope', (value) => {
-    const warn = vi.fn();
-    const settings = readAiSettings(configuration({
-      'ai.hiddenFields': { globalValue: ['KeepHidden'], workspaceValue: value }
-    }), createHiddenFieldsWarner(warn));
-    expect(settings.hiddenFields).toEqual(['KeepHidden']);
-    expect(warn).not.toHaveBeenCalled();
-  });
+  it.each([[], undefined, null])(
+    'does not warn for an empty or unset value %j, or remove hiding from another scope',
+    (value) => {
+      const warn = vi.fn();
+      const settings = readAiSettings(
+        configuration({
+          'ai.hiddenFields': { globalValue: ['KeepHidden'], workspaceValue: value }
+        }),
+        createHiddenFieldsWarner(warn)
+      );
+      expect(settings.hiddenFields).toEqual(['KeepHidden']);
+      expect(warn).not.toHaveBeenCalled();
+    }
+  );
 });

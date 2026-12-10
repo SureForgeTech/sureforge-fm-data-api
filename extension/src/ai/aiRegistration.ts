@@ -34,22 +34,35 @@ export interface AiStatusModel {
 export function computeAiStatus(
   tools: readonly AiToolDefinition[],
   settings: Pick<AiSettings, 'enabled'>,
-  state: { killed: boolean; recordsUsed: number; recordQuota: number; writesUsed: number; writeCap: number },
+  state: {
+    killed: boolean;
+    recordsUsed: number;
+    recordQuota: number;
+    writesUsed: number;
+    writeCap: number;
+  },
   account: string | undefined,
   /** What the chosen connection allows; the state shown is the effective one. */
   access: AiAccess | undefined
 ): AiStatusModel {
   if (state.killed) {
-    return { text: '$(circle-slash) AI: off', tooltip: 'AI tools are switched off for this session. Click to switch them back on.' };
+    return {
+      text: '$(circle-slash) AI: off',
+      tooltip: 'AI tools are switched off for this session. Click to switch them back on.'
+    };
   }
   if (!settings.enabled || tools.length === 0) {
-    return { text: '$(circle-slash) AI: off', tooltip: 'AI tools are not available (filemaker.ai.enabled, policy, trust or offline mode).' };
+    return {
+      text: '$(circle-slash) AI: off',
+      tooltip: 'AI tools are not available (filemaker.ai.enabled, policy, trust or offline mode).'
+    };
   }
 
   if (access === undefined || access === 'none') {
     return {
       text: '$(circle-slash) AI: off (connection not enabled)',
-      tooltip: 'The connection chosen for AI is not enabled. Run "FileMaker: Set AI Access for Connection".'
+      tooltip:
+        'The connection chosen for AI is not enabled. Run "FileMaker: Set AI Access for Connection".'
     };
   }
 
@@ -140,8 +153,12 @@ export class AiToolsController implements vscode.Disposable {
         const controller = new AbortController();
         const subscription = token?.onCancellationRequested?.(() => controller.abort());
         try {
-          const result = await this.service.invoke(definition.name, options.input, { signal: controller.signal });
-          return new vscode.LanguageModelToolResult([new vscode.LanguageModelTextPart(JSON.stringify(result))]);
+          const result = await this.service.invoke(definition.name, options.input, {
+            signal: controller.signal
+          });
+          return new vscode.LanguageModelToolResult([
+            new vscode.LanguageModelTextPart(JSON.stringify(result))
+          ]);
         } finally {
           subscription?.dispose();
         }

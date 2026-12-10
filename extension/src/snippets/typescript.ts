@@ -4,7 +4,8 @@ import { bodyJson, hasProtoKey, pathAndQuery } from './render';
 
 const STYLE = { modId: '<modId>' };
 
-const RECORD = '{ recordId: string; modId: string; fieldData: Record<string, unknown>; portalData?: Record<string, unknown[]> }';
+const RECORD =
+  '{ recordId: string; modId: string; fieldData: Record<string, unknown>; portalData?: Record<string, unknown[]> }';
 
 const RESPONSE_TYPES: Record<ResponseKind, string> = {
   session: '{ token: string }',
@@ -13,9 +14,12 @@ const RESPONSE_TYPES: Record<ResponseKind, string> = {
   modified: '{ modId?: string }',
   empty: 'Record<string, never>',
   script: '{ scriptResult?: string; scriptError?: string }',
-  layouts: '{ layouts: Array<{ name: string; isFolder?: boolean; folderLayoutNames?: unknown[] }> }',
-  scripts: '{ scripts: Array<{ name: string; isFolder?: boolean; folderScriptNames?: unknown[] }> }',
-  metadata: '{ fieldMetaData: Array<Record<string, unknown>>; portalMetaData?: Record<string, unknown> }',
+  layouts:
+    '{ layouts: Array<{ name: string; isFolder?: boolean; folderLayoutNames?: unknown[] }> }',
+  scripts:
+    '{ scripts: Array<{ name: string; isFolder?: boolean; folderScriptNames?: unknown[] }> }',
+  metadata:
+    '{ fieldMetaData: Array<Record<string, unknown>>; portalMetaData?: Record<string, unknown> }',
   proxy: 'unknown'
 };
 

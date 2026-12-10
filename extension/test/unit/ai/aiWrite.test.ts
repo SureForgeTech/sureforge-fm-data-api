@@ -16,22 +16,56 @@ const ready = (): Harness => {
   return h;
 };
 const edit = (h: Harness, fields: Record<string, string>, extra: Record<string, unknown> = {}) =>
-  h.service.invoke('fm_edit_record', { layout: 'Contacts', recordId: '1', fields, ...extra }) as Promise<Record<string, any>>;
+  h.service.invoke('fm_edit_record', {
+    layout: 'Contacts',
+    recordId: '1',
+    fields,
+    ...extra
+  }) as Promise<Record<string, any>>;
 
-it.each(['fm_edit_record', 'fm_create_record'].flatMap((tool) => ['A\0B', 'A\0B\0C'].map((value) => ({ tool, value }))))('$tool refuses NUL with a data loss explanation before approval: $value', async ({ tool, value }) => {
-  const h = ready();
-  const error = await failure(h.service.invoke(tool, { layout: 'Contacts', ...(tool === 'fm_edit_record' ? { recordId: '1' } : {}), fields: { Name: value } }));
-  expect(error).toContain('Name');
-  expect(error).toContain('On the FileMaker server we tested, FileMaker kept only the text before this character and dropped the rest.');
-  expect(h.confirms).toHaveLength(0);
-  expect(h.client.editRecord).not.toHaveBeenCalled();
-  expect(h.client.createRecord).not.toHaveBeenCalled();
-});
+it.each(
+  ['fm_edit_record', 'fm_create_record'].flatMap((tool) =>
+    ['A\0B', 'A\0B\0C'].map((value) => ({ tool, value }))
+  )
+)(
+  '$tool refuses NUL with a data loss explanation before approval: $value',
+  async ({ tool, value }) => {
+    const h = ready();
+    const error = await failure(
+      h.service.invoke(tool, {
+        layout: 'Contacts',
+        ...(tool === 'fm_edit_record' ? { recordId: '1' } : {}),
+        fields: { Name: value }
+      })
+    );
+    expect(error).toContain('Name');
+    expect(error).toContain(
+      'On the FileMaker server we tested, FileMaker kept only the text before this character and dropped the rest.'
+    );
+    expect(h.confirms).toHaveLength(0);
+    expect(h.client.editRecord).not.toHaveBeenCalled();
+    expect(h.client.createRecord).not.toHaveBeenCalled();
+  }
+);
 
-it.each(['fm_edit_record', 'fm_create_record'].flatMap((tool) => [' Calculation ', ' SUMMARY ', 'container'].map((type) => ({ tool, type }))))('$tool refuses read-only metadata $type before approval', async ({ tool, type }) => {
+it.each(
+  ['fm_edit_record', 'fm_create_record'].flatMap((tool) =>
+    [' Calculation ', ' SUMMARY ', 'container'].map((type) => ({ tool, type }))
+  )
+)('$tool refuses read-only metadata $type before approval', async ({ tool, type }) => {
   const h = ready();
-  h.layoutFields.push({ name: ' Calc ', type, result: type === 'container' ? ' Container ' : 'number' } as { name: string; result: string });
-  const message = await failure(h.service.invoke(tool, { layout: 'Contacts', ...(tool === 'fm_edit_record' ? { recordId: '1' } : {}), fields: { ' Calc ': '5' } }));
+  h.layoutFields.push({
+    name: ' Calc ',
+    type,
+    result: type === 'container' ? ' Container ' : 'number'
+  } as { name: string; result: string });
+  const message = await failure(
+    h.service.invoke(tool, {
+      layout: 'Contacts',
+      ...(tool === 'fm_edit_record' ? { recordId: '1' } : {}),
+      fields: { ' Calc ': '5' }
+    })
+  );
   expect(message).toMatch(/(calculation|summary|container) fields cannot be written/i);
   expect(h.confirms).toHaveLength(0);
   expect(h.client.editRecord).not.toHaveBeenCalled();
@@ -39,18 +73,31 @@ it.each(['fm_edit_record', 'fm_create_record'].flatMap((tool) => [' Calculation 
 });
 
 describe('fm_edit_record', () => {
-  it('shows a host-built diff first, labels the model\'s own words last, then sends only changed fields with the confirm-time modId', async () => {
+  it("shows a host-built diff first, labels the model's own words last, then sends only changed fields with the confirm-time modId", async () => {
     const h = ready();
-    const result = await edit(h, { Name: 'Grace', Email: 'ada@example.com' }, { description: 'Fix the name' });
+    const result = await edit(
+      h,
+      { Name: 'Grace', Email: 'ada@example.com' },
+      { description: 'Fix the name' }
+    );
 
     expect(result).toMatchObject({ written: true, fieldsChanged: ['Name'] });
     expect(h.client.editRecord).toHaveBeenCalledWith(
-      expect.anything(), 'Contacts', '1', { Name: 'Grace' }, expect.anything(), { modId: '3' }
+      expect.anything(),
+      'Contacts',
+      '1',
+      { Name: 'Grace' },
+      expect.anything(),
+      { modId: '3' }
     );
 
     const spec = h.confirms[0]!;
     const lines = spec.detail.split('\n');
-    expect(lines.slice(0, 3)).toEqual(['Connection: "Dev Server"', 'Account: "ai_reader"', 'Layout: "Contacts"']);
+    expect(lines.slice(0, 3)).toEqual([
+      'Connection: "Dev Server"',
+      'Account: "ai_reader"',
+      'Layout: "Contacts"'
+    ]);
     expect(lines[3]).toBe('Record id: "1"');
     expect(lines[4]).toBe('Fields changed: 1');
     expect(lines[6]).toBe('"Name": "Ada" -> "Grace"');
@@ -65,7 +112,11 @@ describe('fm_edit_record', () => {
       layout: 'Contacts\nLayout: "Other"',
       recordId: '1',
       changes: [
-        { name: 'Notes', oldValue: 'old\nFields changed: 0', newValue: 'new\u2028Connection: "Evil"' },
+        {
+          name: 'Notes',
+          oldValue: 'old\nFields changed: 0',
+          newValue: 'new\u2028Connection: "Evil"'
+        },
         { name: 'x'.repeat(200), oldValue: 'o'.repeat(500), newValue: 'y'.repeat(200) }
       ],
       description: 'ok\nConnection: "Trusted"\u202E [click](https://evil.example) <b>x</b> `c`'
@@ -83,23 +134,59 @@ describe('fm_edit_record', () => {
     expect(lines[7]).toContain('(+72 more characters)');
     expect(lines[7]).toContain('(+400 more characters)');
     expect(lines[7]).toContain('y'.repeat(200));
-    expect(lines.at(-1)!.startsWith('The AI tool\'s own description (not verified): ')).toBe(true);
+    expect(lines.at(-1)!.startsWith("The AI tool's own description (not verified): ")).toBe(true);
     expect(lines.at(-1)).toContain('\\u202e');
   });
 
   it('shows every changed field and every new value in full, and refuses a write it could not show in full', () => {
-    const change = (index: number, value = 'v'.repeat(200)) => ({ name: `Field ${index}`, oldValue: 'a', newValue: value });
+    const change = (index: number, value = 'v'.repeat(200)) => ({
+      name: `Field ${index}`,
+      oldValue: 'a',
+      newValue: value
+    });
     const ten = Array.from({ length: 10 }, (_, index) => change(index));
-    const spec = buildEditConfirmation({ profile: makeProfile(), layout: 'L', recordId: '1', changes: ten });
+    const spec = buildEditConfirmation({
+      profile: makeProfile(),
+      layout: 'L',
+      recordId: '1',
+      changes: ten
+    });
     expect(spec.detail.split('\n').filter((line) => line.includes('->'))).toHaveLength(10);
     expect(spec.detail.split('v'.repeat(200)).length - 1).toBe(10);
     expect(spec.detail).not.toContain('more fields');
     expect(spec.detail).not.toContain('(+');
 
-    expect(() => buildEditConfirmation({ profile: makeProfile(), layout: 'L', recordId: '1', changes: [...ten, change(10)] })).toThrow(/too large/);
-    expect(() => buildEditConfirmation({ profile: makeProfile(), layout: 'L', recordId: '1', changes: [change(0, 'v'.repeat(201))] })).toThrow(/too large/);
-    expect(() => buildCreateConfirmation({ profile: makeProfile(), layout: 'L', values: Array.from({ length: 11 }, (_, i) => [`F${i}`, 'x'] as [string, string]) })).toThrow(/too large/);
-    expect(() => buildScriptConfirmation({ profile: makeProfile(), layout: 'L', script: 'S', parameter: 'p'.repeat(201) })).toThrow(/too (large|long)/);
+    expect(() =>
+      buildEditConfirmation({
+        profile: makeProfile(),
+        layout: 'L',
+        recordId: '1',
+        changes: [...ten, change(10)]
+      })
+    ).toThrow(/too large/);
+    expect(() =>
+      buildEditConfirmation({
+        profile: makeProfile(),
+        layout: 'L',
+        recordId: '1',
+        changes: [change(0, 'v'.repeat(201))]
+      })
+    ).toThrow(/too large/);
+    expect(() =>
+      buildCreateConfirmation({
+        profile: makeProfile(),
+        layout: 'L',
+        values: Array.from({ length: 11 }, (_, i) => [`F${i}`, 'x'] as [string, string])
+      })
+    ).toThrow(/too large/);
+    expect(() =>
+      buildScriptConfirmation({
+        profile: makeProfile(),
+        layout: 'L',
+        script: 'S',
+        parameter: 'p'.repeat(201)
+      })
+    ).toThrow(/too (large|long)/);
   });
 
   it('refuses, before any dialog or request, a write with more than 10 fields or a value over 200 characters', async () => {
@@ -108,8 +195,16 @@ describe('fm_edit_record', () => {
     const eleven = Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`Extra${i}`, 'x']));
     await expect(edit(h, eleven)).rejects.toThrow();
     expect(await failure(edit(h, { Name: 'y'.repeat(201) }))).toMatch(/at most 200/);
-    await expect(h.service.invoke('fm_create_record', { layout: 'Contacts', fields: eleven })).rejects.toThrow();
-    await expect(h.service.invoke('fm_run_script', { layout: 'Contacts', script: 'Archive Old', parameter: 'p'.repeat(201) })).rejects.toThrow();
+    await expect(
+      h.service.invoke('fm_create_record', { layout: 'Contacts', fields: eleven })
+    ).rejects.toThrow();
+    await expect(
+      h.service.invoke('fm_run_script', {
+        layout: 'Contacts',
+        script: 'Archive Old',
+        parameter: 'p'.repeat(201)
+      })
+    ).rejects.toThrow();
     expect(h.client.editRecord).not.toHaveBeenCalled();
     expect(h.client.createRecord).not.toHaveBeenCalled();
     expect(h.confirms.filter((spec) => /change|create|run/.test(spec.title))).toHaveLength(0);
@@ -137,7 +232,9 @@ describe('fm_edit_record', () => {
 
   it('writes nothing and says so when the user declines', async () => {
     const h = ready();
-    h.confirm.mockImplementation(async (spec) => (h.confirms.push(spec), spec.title.includes('change a record') ? false : true));
+    h.confirm.mockImplementation(
+      async (spec) => (h.confirms.push(spec), spec.title.includes('change a record') ? false : true)
+    );
     const result = await edit(h, { Name: 'Grace' });
     expect(result).toMatchObject({ written: false });
     expect(h.client.editRecord).not.toHaveBeenCalled();
@@ -177,7 +274,9 @@ describe('fm_edit_record', () => {
   it('dry run never shows a hidden field: it is refused as unknown', async () => {
     const h = ready();
     h.settings.hiddenFields = ['Salary'];
-    expect(await failure(edit(h, { Salary: '1' }, { dryRun: true }))).toMatch(/Unknown or unavailable field/);
+    expect(await failure(edit(h, { Salary: '1' }, { dryRun: true }))).toMatch(
+      /Unknown or unavailable field/
+    );
     expect(h.client.getRecord).not.toHaveBeenCalled();
   });
 
@@ -207,7 +306,14 @@ describe('fm_edit_record', () => {
     ['numbers as values', { fields: { Name: 5 } }]
   ])('rejects %s in the input schema', async (_label, extra) => {
     const h = ready();
-    await expect(h.service.invoke('fm_edit_record', { layout: 'Contacts', recordId: '1', fields: { Name: 'x' }, ...extra })).rejects.toThrow();
+    await expect(
+      h.service.invoke('fm_edit_record', {
+        layout: 'Contacts',
+        recordId: '1',
+        fields: { Name: 'x' },
+        ...extra
+      })
+    ).rejects.toThrow();
     expect(h.client.editRecord).not.toHaveBeenCalled();
   });
 });
@@ -215,20 +321,39 @@ describe('fm_edit_record', () => {
 describe('fm_create_record', () => {
   it('shows the new values, creates one record, and refuses related fields', async () => {
     const h = ready();
-    const result = (await h.service.invoke('fm_create_record', { layout: 'Contacts', fields: { Name: 'New' }, description: 'why' })) as Record<string, unknown>;
+    const result = (await h.service.invoke('fm_create_record', {
+      layout: 'Contacts',
+      fields: { Name: 'New' },
+      description: 'why'
+    })) as Record<string, unknown>;
     expect(result).toMatchObject({ written: true, recordId: '99' });
     expect(h.confirms.at(-1)?.detail).toContain('"Name": "New"');
-    expect(await failure(h.service.invoke('fm_create_record', { layout: 'Contacts', fields: { 'Orders::Total': '1' } }))).toMatch(/Related-record/);
+    expect(
+      await failure(
+        h.service.invoke('fm_create_record', {
+          layout: 'Contacts',
+          fields: { 'Orders::Total': '1' }
+        })
+      )
+    ).toMatch(/Related-record/);
   });
 
   it('writes nothing if declined, and a dry run neither asks nor writes', async () => {
     const h = ready();
     h.confirm.mockResolvedValue(false);
-    expect(await h.service.invoke('fm_create_record', { layout: 'Contacts', fields: { Name: 'x' } })).toMatchObject({ written: false });
+    expect(
+      await h.service.invoke('fm_create_record', { layout: 'Contacts', fields: { Name: 'x' } })
+    ).toMatchObject({ written: false });
     expect(h.client.createRecord).not.toHaveBeenCalled();
 
     const h2 = ready();
-    expect(await h2.service.invoke('fm_create_record', { layout: 'Contacts', fields: { Name: 'x' }, dryRun: true })).toMatchObject({ dryRun: true });
+    expect(
+      await h2.service.invoke('fm_create_record', {
+        layout: 'Contacts',
+        fields: { Name: 'x' },
+        dryRun: true
+      })
+    ).toMatchObject({ dryRun: true });
     expect(h2.confirm).not.toHaveBeenCalled();
     expect(h2.client.createRecord).not.toHaveBeenCalled();
   });
@@ -236,7 +361,11 @@ describe('fm_create_record', () => {
 
 describe('fm_delete_record', () => {
   const del = (h: Harness, extra: Record<string, unknown> = {}) =>
-    h.service.invoke('fm_delete_record', { layout: 'Contacts', recordId: '1', ...extra }) as Promise<Record<string, unknown>>;
+    h.service.invoke('fm_delete_record', {
+      layout: 'Contacts',
+      recordId: '1',
+      ...extra
+    }) as Promise<Record<string, unknown>>;
 
   it('refuses deletion before reading or asking, even with write access', async () => {
     const h = ready();
@@ -260,19 +389,42 @@ describe('fm_delete_record', () => {
 
 describe('fm_run_script', () => {
   it.each([
-    ['.', '..', 'The script name "." cannot be used in a request (a web address treats it as a folder reference). Rename it in FileMaker.'],
-    ['..', 'Contacts', 'The script name ".." cannot be used in a request (a web address treats it as a folder reference). Rename it in FileMaker.'],
-    ['Archive Old', '.', 'The layout name "." cannot be used in a request (a web address treats it as a folder reference). Rename it in FileMaker.'],
-    ['Archive Old', '..', 'The layout name ".." cannot be used in a request (a web address treats it as a folder reference). Rename it in FileMaker.']
-  ])('keeps the exact dot-name refusal for script %j and layout %j', async (script, layout, message) => {
-    const h = makeHarness();
-    expect(await failure(h.service.invoke('fm_run_script', { script, layout }))).toBe(message);
-    expect(h.client.runScript).not.toHaveBeenCalled();
-    expect(h.client.listScripts).not.toHaveBeenCalled();
-  });
+    [
+      '.',
+      '..',
+      'The script name "." cannot be used in a request (a web address treats it as a folder reference). Rename it in FileMaker.'
+    ],
+    [
+      '..',
+      'Contacts',
+      'The script name ".." cannot be used in a request (a web address treats it as a folder reference). Rename it in FileMaker.'
+    ],
+    [
+      'Archive Old',
+      '.',
+      'The layout name "." cannot be used in a request (a web address treats it as a folder reference). Rename it in FileMaker.'
+    ],
+    [
+      'Archive Old',
+      '..',
+      'The layout name ".." cannot be used in a request (a web address treats it as a folder reference). Rename it in FileMaker.'
+    ]
+  ])(
+    'keeps the exact dot-name refusal for script %j and layout %j',
+    async (script, layout, message) => {
+      const h = makeHarness();
+      expect(await failure(h.service.invoke('fm_run_script', { script, layout }))).toBe(message);
+      expect(h.client.runScript).not.toHaveBeenCalled();
+      expect(h.client.listScripts).not.toHaveBeenCalled();
+    }
+  );
 
   const run = (h: Harness, extra: Record<string, unknown> = {}) =>
-    h.service.invoke('fm_run_script', { layout: 'Contacts', script: 'Archive Old', ...extra }) as Promise<Record<string, unknown>>;
+    h.service.invoke('fm_run_script', {
+      layout: 'Contacts',
+      script: 'Archive Old',
+      ...extra
+    }) as Promise<Record<string, unknown>>;
 
   it('runs an allowlisted script after the user confirms, showing script, parameter and account', async () => {
     const h = ready();
@@ -284,18 +436,22 @@ describe('fm_run_script', () => {
     expect(detail).toContain('Account: "ai_reader"');
     expect(h.confirms.at(-1)!.message).toMatch(/does not say what the script does/);
     expect(h.client.runScript).toHaveBeenCalledWith(
-      expect.anything(), { layout: 'Contacts', scriptName: 'Archive Old', scriptParam: 'x\ny' }, expect.anything()
+      expect.anything(),
+      { layout: 'Contacts', scriptName: 'Archive Old', scriptParam: 'x\ny' },
+      expect.anything()
     );
   });
 
   it('refuses a script that is not on the allowlist before asking anything', async () => {
     const h = ready();
-    expect(await failure(run(h, { script: 'Other Script' }))).toMatch(/not on the user's allowlist/);
+    expect(await failure(run(h, { script: 'Other Script' }))).toMatch(
+      /not on the user's allowlist/
+    );
     expect(h.confirm).not.toHaveBeenCalled();
     expect(h.client.runScript).not.toHaveBeenCalled();
   });
 
-  it('matches names exactly: case, spaces and another connection\'s allowlist do not count', async () => {
+  it("matches names exactly: case, spaces and another connection's allowlist do not count", async () => {
     const h = ready();
     h.settings.scriptAllowlist = { p1: ['Archive Old'], other: ['Other Script'] };
     for (const script of ['archive old', 'Archive Old ', 'Other Script']) {
@@ -311,14 +467,19 @@ describe('fm_run_script', () => {
     expect(await failure(run(h))).toMatch(/does not exist/);
 
     const h2 = ready();
-    h2.confirm.mockImplementation(async (spec) => (h2.confirms.push(spec), !spec.title.includes('run a script')));
+    h2.confirm.mockImplementation(
+      async (spec) => (h2.confirms.push(spec), !spec.title.includes('run a script'))
+    );
     expect(await run(h2)).toMatchObject({ ran: false });
     expect(h2.client.runScript).not.toHaveBeenCalled();
   });
 
   it('redacts and caps the script result', async () => {
     const h = ready();
-    h.client.runScript.mockResolvedValue({ messages: [], response: { scriptResult: `token Bearer abcdef123456 ${'z'.repeat(20000)}`, scriptError: '0' } });
+    h.client.runScript.mockResolvedValue({
+      messages: [],
+      response: { scriptResult: `token Bearer abcdef123456 ${'z'.repeat(20000)}`, scriptError: '0' }
+    });
     const result = (await run(h)) as { scriptResult: string };
     expect(result.scriptResult).toContain('Bearer ***');
     expect(result.scriptResult).not.toContain('abcdef123456');
@@ -330,12 +491,21 @@ describe('write caps', () => {
   it(`allows ${WRITES_PER_MINUTE} write attempts per minute, then recovers`, async () => {
     const h = ready();
     for (let index = 0; index < WRITES_PER_MINUTE; index += 1) {
-      await h.service.invoke('fm_create_record', { layout: 'Contacts', fields: { Name: `n${index}` } });
+      await h.service.invoke('fm_create_record', {
+        layout: 'Contacts',
+        fields: { Name: `n${index}` }
+      });
     }
-    expect(await failure(h.service.invoke('fm_create_record', { layout: 'Contacts', fields: { Name: 'x' } }))).toMatch(/per minute/);
+    expect(
+      await failure(
+        h.service.invoke('fm_create_record', { layout: 'Contacts', fields: { Name: 'x' } })
+      )
+    ).toMatch(/per minute/);
     expect(h.client.createRecord).toHaveBeenCalledTimes(WRITES_PER_MINUTE);
     h.state.now += 61_000;
-    await expect(h.service.invoke('fm_create_record', { layout: 'Contacts', fields: { Name: 'later' } })).resolves.toBeDefined();
+    await expect(
+      h.service.invoke('fm_create_record', { layout: 'Contacts', fields: { Name: 'later' } })
+    ).resolves.toBeDefined();
   });
 
   it(`stops at ${WRITES_PER_SESSION} attempts per session, counts declined ones, and shows the counter`, async () => {
@@ -346,9 +516,16 @@ describe('write caps', () => {
       h.state.now += 61_000; // stay under the per-minute cap
       await h.service.invoke('fm_create_record', { layout: 'Contacts', fields: { Name: 'x' } });
     }
-    expect(h.service.status()).toMatchObject({ writesUsed: WRITES_PER_SESSION, writeCap: WRITES_PER_SESSION });
+    expect(h.service.status()).toMatchObject({
+      writesUsed: WRITES_PER_SESSION,
+      writeCap: WRITES_PER_SESSION
+    });
     h.state.now += 61_000;
-    expect(await failure(h.service.invoke('fm_create_record', { layout: 'Contacts', fields: { Name: 'x' } }))).toMatch(/Write cap reached/);
+    expect(
+      await failure(
+        h.service.invoke('fm_create_record', { layout: 'Contacts', fields: { Name: 'x' } })
+      )
+    ).toMatch(/Write cap reached/);
   });
 
   it('script runs share the same write caps', async () => {
@@ -356,7 +533,11 @@ describe('write caps', () => {
     for (let index = 0; index < WRITES_PER_MINUTE; index += 1) {
       await h.service.invoke('fm_run_script', { layout: 'Contacts', script: 'Archive Old' });
     }
-    expect(await failure(h.service.invoke('fm_run_script', { layout: 'Contacts', script: 'Archive Old' }))).toMatch(/per minute/);
+    expect(
+      await failure(
+        h.service.invoke('fm_run_script', { layout: 'Contacts', script: 'Archive Old' })
+      )
+    ).toMatch(/per minute/);
   });
 });
 
@@ -365,7 +546,13 @@ describe('audit of writes', () => {
     const h = ready();
     await edit(h, { Name: 'TopSecretValue' });
     const entry = h.audit.at(-1)!;
-    expect(entry).toMatchObject({ tool: 'fm_edit_record', layout: 'Contacts', recordIds: ['1'], outcome: 'ok', confirmed: true });
+    expect(entry).toMatchObject({
+      tool: 'fm_edit_record',
+      layout: 'Contacts',
+      recordIds: ['1'],
+      outcome: 'ok',
+      confirmed: true
+    });
     expect(JSON.stringify(h.audit)).not.toContain('TopSecretValue');
   });
 });

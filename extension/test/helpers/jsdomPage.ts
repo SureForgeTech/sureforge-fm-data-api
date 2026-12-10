@@ -35,11 +35,18 @@ export interface JsdomWindow {
   Event: new (type: string, init?: { bubbles: boolean }) => unknown;
   location: { origin: string };
 }
-type JsdomCtor = new (html: string, options: { runScripts: string; url: string }) => { window: JsdomWindow };
+type JsdomCtor = new (
+  html: string,
+  options: { runScripts: string; url: string }
+) => { window: JsdomWindow };
 
 export let JSDOM: JsdomCtor | undefined;
 try {
-  JSDOM = (createRequire(path.resolve(__dirname, '../../../designer-ui/package.json'))('jsdom') as { JSDOM: JsdomCtor }).JSDOM;
+  JSDOM = (
+    createRequire(path.resolve(__dirname, '../../../designer-ui/package.json'))('jsdom') as {
+      JSDOM: JsdomCtor;
+    }
+  ).JSDOM;
 } catch {
   JSDOM = undefined;
 }
@@ -52,7 +59,12 @@ export interface WebviewStateOptions {
 }
 
 /** Loads a webview's HTML and runs its page script; returns the window, what the page posts, and a way to message it. */
-export function loadPage(html: string, uiSource: string, url = 'https://panel.invalid/', options: WebviewStateOptions = {}) {
+export function loadPage(
+  html: string,
+  uiSource: string,
+  url = 'https://panel.invalid/',
+  options: WebviewStateOptions = {}
+) {
   const dom = new (JSDOM as JsdomCtor)(html, { runScripts: 'outside-only', url });
   const { window } = dom;
   window.document.querySelectorAll('script[src]').forEach((script) => script.remove());
@@ -72,11 +84,22 @@ export function loadPage(html: string, uiSource: string, url = 'https://panel.in
     }
   });
   if (html.includes('fieldStandards.js')) {
-    window.eval(buildSync({ entryPoints: [path.resolve(__dirname, '../../../shared/src/field-standards.ts')],
-      bundle: true, platform: 'browser', format: 'iife', globalName: 'FieldStandards', write: false }).outputFiles[0]!.text + '\nwindow.FieldStandards = FieldStandards;');
+    window.eval(
+      buildSync({
+        entryPoints: [path.resolve(__dirname, '../../../shared/src/field-standards.ts')],
+        bundle: true,
+        platform: 'browser',
+        format: 'iife',
+        globalName: 'FieldStandards',
+        write: false
+      }).outputFiles[0]!.text + '\nwindow.FieldStandards = FieldStandards;'
+    );
   }
   window.eval(uiSource);
   window.document.dispatchEvent(new window.Event('DOMContentLoaded'));
-  const send = (data: unknown) => window.dispatchEvent(new window.MessageEvent('message', { data, origin: window.location.origin }));
+  const send = (data: unknown) =>
+    window.dispatchEvent(
+      new window.MessageEvent('message', { data, origin: window.location.origin })
+    );
   return { window, document: window.document, posted, send };
 }

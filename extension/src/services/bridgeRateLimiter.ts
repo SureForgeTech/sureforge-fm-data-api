@@ -134,14 +134,17 @@ export function normalizeBridgeRateLimitConfig(
   raw: Partial<BridgeRateLimitConfig> | undefined
 ): BridgeRateLimitConfig {
   const cfg = raw ?? {};
-  const perSecond = Number.isFinite(cfg.perSecond) && (cfg.perSecond ?? 0) > 0
-    ? Math.floor(cfg.perSecond as number)
-    : DEFAULT_BRIDGE_RATE_LIMIT.perSecond;
-  const burst = Number.isFinite(cfg.burst) && (cfg.burst ?? 0) > 0
-    ? Math.floor(cfg.burst as number)
-    : DEFAULT_BRIDGE_RATE_LIMIT.burst;
-  const budget = Number.isFinite(cfg.budget) && (cfg.budget ?? 0) > 0
-    ? Math.floor(cfg.budget as number)
-    : DEFAULT_BRIDGE_RATE_LIMIT.budget;
+  const perSecond =
+    Number.isFinite(cfg.perSecond) && (cfg.perSecond ?? 0) > 0
+      ? Math.floor(cfg.perSecond as number)
+      : DEFAULT_BRIDGE_RATE_LIMIT.perSecond;
+  const burst =
+    Number.isFinite(cfg.burst) && (cfg.burst ?? 0) > 0
+      ? Math.floor(cfg.burst as number)
+      : DEFAULT_BRIDGE_RATE_LIMIT.burst;
+  const budget =
+    Number.isFinite(cfg.budget) && (cfg.budget ?? 0) > 0
+      ? Math.floor(cfg.budget as number)
+      : DEFAULT_BRIDGE_RATE_LIMIT.budget;
   return { perSecond, burst, budget };
 }

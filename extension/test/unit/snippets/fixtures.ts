@@ -35,21 +35,66 @@ export const OPERATIONS: Record<string, SnippetOperation> = {
   find: {
     kind: 'find',
     layout: 'Contacts',
-    request: { query: [{ City: 'Portland', Status: '==Active' }, { City: 'Seattle', omit: 'true' }], sort: [{ fieldName: 'Name', sortOrder: 'ascend' }], limit: 25, offset: 26 }
+    request: {
+      query: [
+        { City: 'Portland', Status: '==Active' },
+        { City: 'Seattle', omit: 'true' }
+      ],
+      sort: [{ fieldName: 'Name', sortOrder: 'ascend' }],
+      limit: 25,
+      offset: 26
+    }
   },
   getRecord: { kind: 'getRecord', layout: 'Contacts', recordId: '42' },
-  createRecord: { kind: 'createRecord', layout: 'Contacts', fieldData: { Name: 'Ada Lovelace', Email: 'ada@example.com' } },
-  editRecord: { kind: 'editRecord', layout: 'Contacts', recordId: '42', fieldData: { Status: 'Inactive' } },
+  createRecord: {
+    kind: 'createRecord',
+    layout: 'Contacts',
+    fieldData: { Name: 'Ada Lovelace', Email: 'ada@example.com' }
+  },
+  editRecord: {
+    kind: 'editRecord',
+    layout: 'Contacts',
+    recordId: '42',
+    fieldData: { Status: 'Inactive' }
+  },
   deleteRecord: { kind: 'deleteRecord', layout: 'Contacts', recordId: '42' },
-  runScript: { kind: 'runScript', layout: 'Contacts', scriptName: 'Send Welcome', scriptParam: '{"id": 42, "note": "a b&c"}' },
+  runScript: {
+    kind: 'runScript',
+    layout: 'Contacts',
+    scriptName: 'Send Welcome',
+    scriptParam: '{"id": 42, "note": "a b&c"}'
+  },
   runScriptNoParam: { kind: 'runScript', layout: 'Contacts', scriptName: 'Refresh' },
-  runScriptWithRecord: { kind: 'runScript', layout: 'Contacts', scriptName: 'Send Welcome', scriptParam: 'hi', recordId: '42' },
-  runScriptLongParam: { kind: 'runScript', layout: 'Contacts', scriptName: 'Import', scriptParam: 'x'.repeat(2100) },
+  runScriptWithRecord: {
+    kind: 'runScript',
+    layout: 'Contacts',
+    scriptName: 'Send Welcome',
+    scriptParam: 'hi',
+    recordId: '42'
+  },
+  runScriptLongParam: {
+    kind: 'runScript',
+    layout: 'Contacts',
+    scriptName: 'Import',
+    scriptParam: 'x'.repeat(2100)
+  },
   listLayouts: { kind: 'listLayouts' },
   listScripts: { kind: 'listScripts' },
   layoutMetadata: { kind: 'layoutMetadata', layout: 'Contacts' },
-  uploadContainer: { kind: 'uploadContainer', layout: 'Contacts', recordId: '42', fieldName: 'Photo' },
-  uploadContainerModId: { kind: 'uploadContainer', layout: 'Contacts', recordId: '42', fieldName: 'Photo', fieldRepetition: 2, withModId: true }
+  uploadContainer: {
+    kind: 'uploadContainer',
+    layout: 'Contacts',
+    recordId: '42',
+    fieldName: 'Photo'
+  },
+  uploadContainerModId: {
+    kind: 'uploadContainer',
+    layout: 'Contacts',
+    recordId: '42',
+    fieldName: 'Photo',
+    fieldRepetition: 2,
+    withModId: true
+  }
 };
 
 /**
@@ -79,14 +124,35 @@ export function hostileStrings(pwn: string): Record<string, string> {
 /** Every place a name or value from the database ends up in a request, with the hostile text in it. */
 export function hostileOperations(value: string): Record<string, SnippetOperation> {
   return {
-    find: { kind: 'find', layout: value, request: { query: [{ [value]: value, Other: `==${value}` }], sort: [{ fieldName: value }] } },
+    find: {
+      kind: 'find',
+      layout: value,
+      request: { query: [{ [value]: value, Other: `==${value}` }], sort: [{ fieldName: value }] }
+    },
     getRecord: { kind: 'getRecord', layout: value, recordId: value },
     createRecord: { kind: 'createRecord', layout: value, fieldData: { [value]: value } },
-    editRecord: { kind: 'editRecord', layout: value, recordId: value, fieldData: { [value]: value } },
+    editRecord: {
+      kind: 'editRecord',
+      layout: value,
+      recordId: value,
+      fieldData: { [value]: value }
+    },
     deleteRecord: { kind: 'deleteRecord', layout: value, recordId: value },
     runScript: { kind: 'runScript', layout: value, scriptName: value, scriptParam: value },
-    runScriptWithRecord: { kind: 'runScript', layout: value, scriptName: value, scriptParam: value, recordId: value },
+    runScriptWithRecord: {
+      kind: 'runScript',
+      layout: value,
+      scriptName: value,
+      scriptParam: value,
+      recordId: value
+    },
     layoutMetadata: { kind: 'layoutMetadata', layout: value },
-    uploadContainer: { kind: 'uploadContainer', layout: value, recordId: value, fieldName: value, withModId: true }
+    uploadContainer: {
+      kind: 'uploadContainer',
+      layout: value,
+      recordId: value,
+      fieldName: value,
+      withModId: true
+    }
   };
 }

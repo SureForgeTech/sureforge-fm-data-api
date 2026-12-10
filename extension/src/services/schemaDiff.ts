@@ -244,7 +244,9 @@ function diffFieldAttributes(
 ): FieldDiffAttributeChange[] {
   const beforeComparable = buildComparableField(beforeField);
   const afterComparable = buildComparableField(afterField);
-  const keys = Array.from(new Set([...Object.keys(beforeComparable), ...Object.keys(afterComparable)])).sort();
+  const keys = Array.from(
+    new Set([...Object.keys(beforeComparable), ...Object.keys(afterComparable)])
+  ).sort();
   const changes: FieldDiffAttributeChange[] = [];
 
   for (const key of keys) {

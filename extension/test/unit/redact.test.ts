@@ -44,19 +44,29 @@ describe('redact: places a secret used to slip through', () => {
   });
 
   it('redacts access tokens and similar query parameters', () => {
-    const text = redactString('GET /x?access_token=abc&page=2&sessionToken=def&api_key=ghi&signature=jkl');
+    const text = redactString(
+      'GET /x?access_token=abc&page=2&sessionToken=def&api_key=ghi&signature=jkl'
+    );
     expect(text).toBe('GET /x?access_token=***&page=2&sessionToken=***&api_key=***&signature=***');
   });
 
   it('redacts secret JSON keys whatever their prefix or suffix', () => {
-    const json = JSON.stringify({ sessionToken: 'tok1', access_token: 'tok2', proxyApiKey: 'k', clientSecret: 's', name: 'ok' });
+    const json = JSON.stringify({
+      sessionToken: 'tok1',
+      access_token: 'tok2',
+      proxyApiKey: 'k',
+      clientSecret: 's',
+      name: 'ok'
+    });
     const text = redactString(json);
     expect(text).not.toMatch(/tok1|tok2|"k"|"s"/);
     expect(text).toContain('"name":"ok"');
   });
 
   it('does not over-redact ordinary names', () => {
-    expect(redactString('GET /x?design=1&author=2&assignee=3')).toBe('GET /x?design=1&author=2&assignee=3');
+    expect(redactString('GET /x?design=1&author=2&assignee=3')).toBe(
+      'GET /x?design=1&author=2&assignee=3'
+    );
     expect(redactString('GET /layouts/sessions/records/1')).toBe('GET /layouts/sessions/records/1');
     expect(redactString('http://[::1]:8080?email=a@b.com')).toBe('http://[::1]:8080?email=a@b.com');
   });
@@ -73,7 +83,18 @@ describe('redact: places a secret used to slip through', () => {
   });
 
   it('stays fast on long hostile input', () => {
-    for (const piece of ['&token', '?sig', '"token', '/sessions/', 'a=', 'a.', 'a-', 'a:', 'a://', 'a@']) {
+    for (const piece of [
+      '&token',
+      '?sig',
+      '"token',
+      '/sessions/',
+      'a=',
+      'a.',
+      'a-',
+      'a:',
+      'a://',
+      'a@'
+    ]) {
       const input = piece.repeat(60_000);
       const start = Date.now();
       redactString(input);
@@ -89,14 +110,20 @@ describe('redact: places a secret used to slip through', () => {
   });
 
   it('redacts single-quoted keys as a printed object or dict shows them', () => {
-    expect(redactString("{'sessionToken': 'abc', 'name': 'ok', 'password': 123456}")).toBe("{'sessionToken': '***', 'name': 'ok', 'password': '***'}");
+    expect(redactString("{'sessionToken': 'abc', 'name': 'ok', 'password': 123456}")).toBe(
+      "{'sessionToken': '***', 'name': 'ok', 'password': '***'}"
+    );
     expect(redactString("{'api_key': 'it\\'s secret'}")).not.toMatch(/secret/);
   });
 
   it('redacts a Cookie, Set-Cookie or Authorization line printed as plain text', () => {
-    expect(redactString('Cookie: a=b; session=xyz\nHost: fm.example.com')).toBe('Cookie: ***\nHost: fm.example.com');
+    expect(redactString('Cookie: a=b; session=xyz\nHost: fm.example.com')).toBe(
+      'Cookie: ***\nHost: fm.example.com'
+    );
     expect(redactString('Set-Cookie: sid=abc; Path=/; HttpOnly')).toBe('Set-Cookie: ***');
-    expect(redactString('request headers\r\nAuthorization: Digest username=bob\r\nAccept: */*')).toBe('request headers\r\nAuthorization: ***\r\nAccept: */*');
+    expect(
+      redactString('request headers\r\nAuthorization: Digest username=bob\r\nAccept: */*')
+    ).toBe('request headers\r\nAuthorization: ***\r\nAccept: */*');
     expect(redactString('Proxy-Authorization: Negotiate abcdef')).toBe('Proxy-Authorization: ***');
     // Already redacted text is left as it is, and ordinary prose is not touched.
     expect(redactString('Authorization: Bearer abc')).toBe('Authorization: Bearer ***');
@@ -113,30 +140,46 @@ describe('redact: places a secret used to slip through', () => {
   });
 });
 
-it.each(['request failed: api_key=private-value', 'api_key=private-value&other=ok', 'X-FM-Data-Access-Token: private-value', 'response headers: x-fm-data-access-token: private-value'])('masks free text secrets in %s', (text) => {
+it.each([
+  'request failed: api_key=private-value',
+  'api_key=private-value&other=ok',
+  'X-FM-Data-Access-Token: private-value',
+  'response headers: x-fm-data-access-token: private-value'
+])('masks free text secrets in %s', (text) => {
   expect(redactString(text)).not.toContain('private-value');
   expect(redactString(text)).toContain('***');
   expect(redactString(redactString(text))).toBe(redactString(text));
 });
 
 it.each([
-  ['https://example.test/#access_token=private-value&state=ok', 'https://example.test/#access_token=***&state=ok'],
+  [
+    'https://example.test/#access_token=private-value&state=ok',
+    'https://example.test/#access_token=***&state=ok'
+  ],
   ['token: private-value\nname: visible', 'token: ***\nname: visible'],
   ['{token: "private-value", name: "visible"}', '{token: ***, name: "visible"}'],
   ["{ token: 'private-value' }", '{ token: *** }'],
   ['Authorization=Bearer%20private-value', 'Authorization=Bearer ***'],
   ['DELETE /sessions%2Fprivate-value', 'DELETE /sessions%2F***'],
   ['sessions%2fprivate-value', 'sessions%2f***'],
-  ...['jwt', 'auth', 'key', 'fmsid'].map((key) => [`/x?${key}=private-value&page=2`, `/x?${key}=***&page=2`])
+  ...['jwt', 'auth', 'key', 'fmsid'].map((key) => [
+    `/x?${key}=private-value&page=2`,
+    `/x?${key}=***&page=2`
+  ])
 ])('redacts additional secret form %s', (input, expected) => {
   expect(redactString(input!)).toBe(expected);
   expect(redactString(redactString(input!))).toBe(expected);
 });
 
-it.each(['token count: 2', '{ name: "visible" }', 'GET /x?author=A&monkey=B&jwtVersion=1', 'a key to the city', 'name: Ada\ncount: 2'])('preserves non-secret text %s', (input) => {
+it.each([
+  'token count: 2',
+  '{ name: "visible" }',
+  'GET /x?author=A&monkey=B&jwtVersion=1',
+  'a key to the city',
+  'name: Ada\ncount: 2'
+])('preserves non-secret text %s', (input) => {
   expect(redactString(input)).toBe(input);
 });
-
 
 it('handles an empty encoded or whitespace authorization value without slow backtracking', () => {
   for (const separator of [' ', '%20']) {

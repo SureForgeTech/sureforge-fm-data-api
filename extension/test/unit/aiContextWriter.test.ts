@@ -1,9 +1,24 @@
-import { chmod, mkdir, mkdtemp, readFile, stat, readdir, realpath, rm, symlink, writeFile } from 'fs/promises';
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  stat,
+  readdir,
+  realpath,
+  rm,
+  symlink,
+  writeFile
+} from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { AI_CONTEXT_END_MARKER, AI_CONTEXT_START_MARKER, wrapInMarkers } from '../../src/services/aiContextRenderer';
+import {
+  AI_CONTEXT_END_MARKER,
+  AI_CONTEXT_START_MARKER,
+  wrapInMarkers
+} from '../../src/services/aiContextRenderer';
 import {
   addToGitignore,
   applyMarkerSection,
@@ -19,7 +34,10 @@ const section = wrapInMarkers('NEW CONTENT\n');
 
 describe('applyMarkerSection', () => {
   it('creates the file when there is none, or it is empty', () => {
-    expect(applyMarkerSection(undefined, section, false)).toEqual({ text: section, mode: 'created' });
+    expect(applyMarkerSection(undefined, section, false)).toEqual({
+      text: section,
+      mode: 'created'
+    });
     expect(applyMarkerSection('', section, false)).toEqual({ text: section, mode: 'created' });
   });
 
@@ -43,12 +61,18 @@ describe('applyMarkerSection', () => {
   });
 
   it('appends with the file line ending, and leaves an LF file alone', () => {
-    expect(applyMarkerSection('# Hi\r\n', section, true).text).toBe(`# Hi\r\n\r\n${section.replace(/\n/g, '\r\n')}`);
+    expect(applyMarkerSection('# Hi\r\n', section, true).text).toBe(
+      `# Hi\r\n\r\n${section.replace(/\n/g, '\r\n')}`
+    );
     expect(applyMarkerSection('# Hi\n', section, true).text).not.toContain('\r');
   });
 
   it('replaces a section at the very end of the file without a trailing newline', () => {
-    const result = applyMarkerSection(`top\n${AI_CONTEXT_START_MARKER}\nOLD\n${AI_CONTEXT_END_MARKER}`, section, false);
+    const result = applyMarkerSection(
+      `top\n${AI_CONTEXT_START_MARKER}\nOLD\n${AI_CONTEXT_END_MARKER}`,
+      section,
+      false
+    );
     expect(result.text).toBe(`top\n${section}`);
   });
 
@@ -93,8 +117,12 @@ describe('file writing', () => {
   });
 
   it('rejects paths that cannot be represented as one ignore line without writing a file', async () => {
-    await expect(addToGitignore(dir, 'first\nsecond.md')).rejects.toThrow(/single \.gitignore line/);
-    await expect(addToGitignore(dir, 'first\rsecond.md')).rejects.toThrow(/single \.gitignore line/);
+    await expect(addToGitignore(dir, 'first\nsecond.md')).rejects.toThrow(
+      /single \.gitignore line/
+    );
+    await expect(addToGitignore(dir, 'first\rsecond.md')).rejects.toThrow(
+      /single \.gitignore line/
+    );
     expect(await readdir(dir)).toEqual([]);
   });
 
@@ -114,16 +142,19 @@ describe('file writing', () => {
     expect(await readdir(join(dir, 'a', 'b'))).toEqual(['ai.md']);
   });
 
-  it.skipIf(process.platform === 'win32')('new context exports are owner-only even with a permissive umask', async () => {
-    const previous = process.umask(0);
-    try {
-      const target = join(dir, 'private.md');
-      await writeFileAtomic(target, 'private export');
-      expect((await stat(target)).mode & 0o7777).toBe(0o600);
-    } finally {
-      process.umask(previous);
+  it.skipIf(process.platform === 'win32')(
+    'new context exports are owner-only even with a permissive umask',
+    async () => {
+      const previous = process.umask(0);
+      try {
+        const target = join(dir, 'private.md');
+        await writeFileAtomic(target, 'private export');
+        expect((await stat(target)).mode & 0o7777).toBe(0o600);
+      } finally {
+        process.umask(previous);
+      }
     }
-  });
+  );
 
   it('replaces a link at the target instead of writing through it', async () => {
     const victim = join(dir, 'victim.md');

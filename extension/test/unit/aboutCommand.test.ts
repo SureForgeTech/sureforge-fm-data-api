@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as vscode from 'vscode';
 
-import { aboutFactsMarkdown, activationLogLine, collectAboutInputs, registerAboutCommand } from '../../src/about/aboutCommand';
+import {
+  aboutFactsMarkdown,
+  activationLogLine,
+  collectAboutInputs,
+  registerAboutCommand
+} from '../../src/about/aboutCommand';
 import { buildDiagnosticReport } from '../../src/commands/showDiagnostics';
 
 const makeContext = (overrides: Record<string, unknown> = {}) =>
@@ -19,7 +24,9 @@ const env = vscode.env as unknown as Record<string, unknown>;
 function handler(): () => Promise<void> {
   vi.mocked(vscode.commands.registerCommand).mockClear();
   registerAboutCommand(makeContext());
-  const call = vi.mocked(vscode.commands.registerCommand).mock.calls.find(([id]) => id === 'filemakerDataApiTools.about');
+  const call = vi
+    .mocked(vscode.commands.registerCommand)
+    .mock.calls.find(([id]) => id === 'filemakerDataApiTools.about');
   expect(call).toBeDefined();
   return call?.[1] as () => Promise<void>;
 }
@@ -33,7 +40,8 @@ describe('About / Show Version command', () => {
   it('shows the version, build and VS Code version in the message with three buttons', async () => {
     vi.mocked(vscode.window.showInformationMessage).mockResolvedValue(undefined);
     await handler()();
-    const [message, ...buttons] = vi.mocked(vscode.window.showInformationMessage).mock.calls[0] as string[];
+    const [message, ...buttons] = vi.mocked(vscode.window.showInformationMessage).mock
+      .calls[0] as string[];
     expect(message).toContain('FileMaker Data API Tools 2.3.4');
     expect(message).toContain('Build unknown (unknown)');
     expect(message).toContain('VS Code 1.96.0');
@@ -50,7 +58,9 @@ describe('About / Show Version command', () => {
   });
 
   it('Copy for bug report writes the Markdown block to the clipboard', async () => {
-    vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce('Copy for bug report' as never);
+    vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce(
+      'Copy for bug report' as never
+    );
     await handler()();
     const text = vi.mocked(vscode.env.clipboard.writeText).mock.calls[0]?.[0] as string;
     expect(text).toContain('**FileMaker Data API Tools: version details**');
@@ -60,23 +70,34 @@ describe('About / Show Version command', () => {
   });
 
   it('Open Changelog previews the CHANGELOG.md shipped in the extension', async () => {
-    vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce('Open Changelog' as never);
+    vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce(
+      'Open Changelog' as never
+    );
     await handler()();
     expect(vscode.Uri.joinPath).toHaveBeenCalledWith(expect.anything(), 'CHANGELOG.md');
-    expect(vscode.commands.executeCommand).toHaveBeenCalledWith('markdown.showPreview', expect.objectContaining({ fsPath: 'CHANGELOG.md' }));
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+      'markdown.showPreview',
+      expect.objectContaining({ fsPath: 'CHANGELOG.md' })
+    );
     expect(vscode.env.openExternal).not.toHaveBeenCalled();
   });
 
   it('Open Changelog falls back to the GitHub releases page when the preview fails', async () => {
-    vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce('Open Changelog' as never);
+    vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce(
+      'Open Changelog' as never
+    );
     vi.mocked(vscode.commands.executeCommand).mockRejectedValueOnce(new Error('no preview'));
     await handler()();
-    expect(vscode.Uri.parse).toHaveBeenCalledWith('https://github.com/SureForgeTech/sureforge-fm-data-api/releases');
+    expect(vscode.Uri.parse).toHaveBeenCalledWith(
+      'https://github.com/SureForgeTech/sureforge-fm-data-api/releases'
+    );
     expect(vscode.env.openExternal).toHaveBeenCalledTimes(1);
   });
 
   it('Report an Issue opens the https new-issue URL with the version fields', async () => {
-    vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce('Report an Issue' as never);
+    vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce(
+      'Report an Issue' as never
+    );
     await handler()();
     const url = vi.mocked(vscode.Uri.parse).mock.calls.at(-1)?.[0] as string;
     const parsed = new URL(url);
@@ -121,7 +142,9 @@ describe('collectAboutInputs', () => {
   });
 
   it('maps the extension mode to the install kind and has no Electron when the host is plain Node', () => {
-    expect(collectAboutInputs(makeContext({ extensionMode: 2 })).installKind).toBe('development host');
+    expect(collectAboutInputs(makeContext({ extensionMode: 2 })).installKind).toBe(
+      'development host'
+    );
     expect(collectAboutInputs(makeContext({ extensionMode: 3 })).installKind).toBe('test host');
     Object.defineProperty(process, 'versions', {
       value: { ...versions, electron: undefined },
@@ -137,13 +160,19 @@ describe('collectAboutInputs', () => {
 
   it('reads the AI switch and enterprise mode from the settings', () => {
     vi.mocked(vscode.workspace.getConfiguration).mockReturnValueOnce({
-      get: (key: string, fallback: unknown) => (key === 'enterprise.mode' ? true : key === 'features.ai.enabled' ? false : fallback)
+      get: (key: string, fallback: unknown) =>
+        key === 'enterprise.mode' ? true : key === 'features.ai.enabled' ? false : fallback
     } as never);
-    expect(collectAboutInputs(makeContext())).toMatchObject({ aiEnabled: false, enterpriseMode: true });
+    expect(collectAboutInputs(makeContext())).toMatchObject({
+      aiEnabled: false,
+      enterpriseMode: true
+    });
   });
 
   it('builds the activation line from the live values', () => {
-    expect(activationLogLine(makeContext())).toBe(`FileMaker Data API Tools v2.3.4 (unknown) on VS Code 1.96.0, ${process.platform}-${process.arch}`);
+    expect(activationLogLine(makeContext())).toBe(
+      `FileMaker Data API Tools v2.3.4 (unknown) on VS Code 1.96.0, ${process.platform}-${process.arch}`
+    );
   });
 });
 

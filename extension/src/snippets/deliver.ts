@@ -1,7 +1,11 @@
 import * as vscode from 'vscode';
 
 import type { ConnectionProfile } from '../types/fm';
-import { getOptionalBooleanField, getStringField, toRecord } from '../webviews/common/messageValidation';
+import {
+  getOptionalBooleanField,
+  getStringField,
+  toRecord
+} from '../webviews/common/messageValidation';
 import { generateSnippet } from './index';
 import { includeAuthByDefault } from './settings';
 import {
@@ -25,7 +29,8 @@ export function parseSnippetDelivery(
   fallbackFormat?: SnippetFormat
 ): SnippetDelivery | undefined {
   const rawFormat = getStringField(raw, 'format', { maxLength: 32 });
-  const format = rawFormat === undefined ? fallbackFormat : isSnippetFormat(rawFormat) ? rawFormat : undefined;
+  const format =
+    rawFormat === undefined ? fallbackFormat : isSnippetFormat(rawFormat) ? rawFormat : undefined;
   if (!format) {
     return undefined;
   }
@@ -56,7 +61,10 @@ export async function deliverSnippet(
   const format = SNIPPET_FORMATS.find((candidate) => candidate.id === delivery.format);
 
   if (delivery.destination === 'editor') {
-    const document = await vscode.workspace.openTextDocument({ language: format?.language ?? 'plaintext', content: text });
+    const document = await vscode.workspace.openTextDocument({
+      language: format?.language ?? 'plaintext',
+      content: text
+    });
     await vscode.window.showTextDocument(document, { preview: false });
     return;
   }
@@ -112,11 +120,16 @@ export function parseRecordRequestPayload(raw: unknown): RecordRequestPayload | 
 
   // These panels have no "include auth" checkbox: they follow the setting.
   const includeAuthHeader =
-    payload.includeAuthHeader === undefined
-      ? includeAuthByDefault()
-      : delivery.includeAuthHeader;
+    payload.includeAuthHeader === undefined ? includeAuthByDefault() : delivery.includeAuthHeader;
 
-  return { profileId, layout, recordId, kind, delivery: { ...delivery, includeAuthHeader }, draftFieldData };
+  return {
+    profileId,
+    layout,
+    recordId,
+    kind,
+    delivery: { ...delivery, includeAuthHeader },
+    draftFieldData
+  };
 }
 
 /**
@@ -139,7 +152,8 @@ export function recordOperation(
         kind: 'editRecord',
         layout,
         recordId,
-        fieldData: patch && Object.keys(patch).length > 0 ? patch : { '<field name>': '<new value>' }
+        fieldData:
+          patch && Object.keys(patch).length > 0 ? patch : { '<field name>': '<new value>' }
       };
   }
 }

@@ -45,11 +45,12 @@ function makeService() {
     fields: [{ name: 'Name', type: 'normal', result: 'text' }],
     metadata: {}
   };
-  return new TypeGenService(
-    { getLayoutSchema: async () => schema } as never,
-    {} as never,
-    { debug() {}, info() {}, warn() {}, error() {} }
-  );
+  return new TypeGenService({ getLayoutSchema: async () => schema } as never, {} as never, {
+    debug() {},
+    info() {},
+    warn() {},
+    error() {}
+  });
 }
 
 describe('the generated client and its own session', () => {
@@ -75,12 +76,13 @@ describe('the generated client and its own session', () => {
     const exports: Record<string, new (config: unknown) => GeneratedClient> = {};
     // The vm sandbox has only ECMAScript built-ins; Node 18 and browsers provide these two.
     runInNewContext(compiled.outputText, { exports, TextEncoder, btoa });
-    makeClient = (fetch, token = 'token') => new exports.FileMakerDataApiClient!({
-      serverUrl: 'https://fm.example',
-      database: 'DB',
-      token,
-      fetch
-    });
+    makeClient = (fetch, token = 'token') =>
+      new exports.FileMakerDataApiClient!({
+        serverUrl: 'https://fm.example',
+        database: 'DB',
+        token,
+        fetch
+      });
   });
   afterAll(async () => {
     await rm(root, { recursive: true, force: true });
@@ -88,10 +90,9 @@ describe('the generated client and its own session', () => {
 
   it('signs in with the Data API Basic sign-in and keeps the token', async () => {
     const seen: Captured[] = [];
-    const client = makeClient(capturingFetch(
-      { response: { token: 'fresh-token' }, messages: [OK] },
-      seen
-    ));
+    const client = makeClient(
+      capturingFetch({ response: { token: 'fresh-token' }, messages: [OK] }, seen)
+    );
 
     const token = await client.createSession('tester', 'testpass1');
 
@@ -127,10 +128,7 @@ describe('the generated client and its own session', () => {
 
   it('builds the Basic header from the UTF-8 name and password', async () => {
     const seen: Captured[] = [];
-    const client = makeClient(capturingFetch(
-      { response: { token: 't' }, messages: [OK] },
-      seen
-    ));
+    const client = makeClient(capturingFetch({ response: { token: 't' }, messages: [OK] }, seen));
 
     await client.createSession('üser', 'päss');
 
@@ -139,11 +137,13 @@ describe('the generated client and its own session', () => {
   });
 
   it('reports a refused sign-in as the error it is', async () => {
-    const client = makeClient(capturingFetch(
-      { response: {}, messages: [{ code: '212', message: 'Invalid username and password' }] },
-      [],
-      401
-    ));
+    const client = makeClient(
+      capturingFetch(
+        { response: {}, messages: [{ code: '212', message: 'Invalid username and password' }] },
+        [],
+        401
+      )
+    );
 
     await expect(client.createSession('tester', 'wrong')).rejects.toMatchObject({
       name: 'FileMakerDataApiError',
@@ -191,11 +191,14 @@ describe('the generated client and its own session', () => {
   });
 
   it('reports a dead token when checked', async () => {
-    const client = makeClient(capturingFetch(
-      { response: {}, messages: [{ code: '952', message: 'Invalid data' }] },
-      [],
-      401
-    ), 'a token');
+    const client = makeClient(
+      capturingFetch(
+        { response: {}, messages: [{ code: '952', message: 'Invalid data' }] },
+        [],
+        401
+      ),
+      'a token'
+    );
 
     await expect(client.validateSession()).rejects.toMatchObject({
       name: 'FileMakerDataApiError',
@@ -266,6 +269,8 @@ void run;
       skipLibCheck: true
     });
     const diagnostics = ts.getPreEmitDiagnostics(program);
-    expect(diagnostics.map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'))).toEqual([]);
+    expect(diagnostics.map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'))).toEqual(
+      []
+    );
   }, 30_000);
 });

@@ -43,7 +43,9 @@ export function renderFetch(spec: RequestSpec, options: SnippetOptions = {}): st
   lines.push(`const response = await fetch(${url}, {`);
   lines.push(`  method: ${jsString(spec.method)},`);
   lines.push('  headers: {');
-  lines.push(...headers.map((header, index) => `    ${header}${index < headers.length - 1 ? ',' : ''}`));
+  lines.push(
+    ...headers.map((header, index) => `    ${header}${index < headers.length - 1 ? ',' : ''}`)
+  );
   lines.push('  },');
   if (bodyLine) {
     lines.push(bodyLine);

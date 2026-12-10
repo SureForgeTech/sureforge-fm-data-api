@@ -37,7 +37,9 @@ export interface FileMakerPluginApi {
   log: (level: 'info' | 'warn' | 'error', message: string, meta?: unknown) => void;
   showInformationMessage: (message: string) => Thenable<string | undefined>;
   executeCommand: (command: string, ...args: unknown[]) => Thenable<unknown>;
-  listProfiles: () => Promise<Array<Pick<ConnectionProfile, 'id' | 'name' | 'database' | 'authMode'>>>;
+  listProfiles: () => Promise<
+    Array<Pick<ConnectionProfile, 'id' | 'name' | 'database' | 'authMode'>>
+  >;
   listLayouts: (profileId: string) => Promise<string[]>;
   getLayoutMetadata: (profileId: string, layout: string) => Promise<Record<string, unknown>>;
 }

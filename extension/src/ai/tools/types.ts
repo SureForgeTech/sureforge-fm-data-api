@@ -39,8 +39,18 @@ export interface AiToolDeps {
   client: {
     listLayouts(profile: ConnectionProfile, control?: Control): Promise<string[]>;
     listScripts(profile: ConnectionProfile, control?: Control): Promise<string[]>;
-    getRecord(profile: ConnectionProfile, layout: string, recordId: string, control?: Control): Promise<FileMakerRecord>;
-    findRecords(profile: ConnectionProfile, layout: string, body: FindRecordsRequest, control?: Control): Promise<FindRecordsResult>;
+    getRecord(
+      profile: ConnectionProfile,
+      layout: string,
+      recordId: string,
+      control?: Control
+    ): Promise<FileMakerRecord>;
+    findRecords(
+      profile: ConnectionProfile,
+      layout: string,
+      body: FindRecordsRequest,
+      control?: Control
+    ): Promise<FindRecordsResult>;
     editRecord(
       profile: ConnectionProfile,
       layout: string,
@@ -49,11 +59,27 @@ export interface AiToolDeps {
       control?: Control,
       options?: { modId?: string }
     ): Promise<EditRecordResult>;
-    createRecord(profile: ConnectionProfile, layout: string, fieldData: Record<string, unknown>, control?: Control): Promise<EditRecordResult>;
-    deleteRecord(profile: ConnectionProfile, layout: string, recordId: string, control?: Control): Promise<EditRecordResult>;
-    runScript(profile: ConnectionProfile, request: RunScriptRequest, control?: Control): Promise<RunScriptResult>;
+    createRecord(
+      profile: ConnectionProfile,
+      layout: string,
+      fieldData: Record<string, unknown>,
+      control?: Control
+    ): Promise<EditRecordResult>;
+    deleteRecord(
+      profile: ConnectionProfile,
+      layout: string,
+      recordId: string,
+      control?: Control
+    ): Promise<EditRecordResult>;
+    runScript(
+      profile: ConnectionProfile,
+      request: RunScriptRequest,
+      control?: Control
+    ): Promise<RunScriptResult>;
   };
-  schema: { getLayoutSchema(profile: ConnectionProfile, layout: string): Promise<SchemaMetadataResult> };
+  schema: {
+    getLayoutSchema(profile: ConnectionProfile, layout: string): Promise<SchemaMetadataResult>;
+  };
   ui: {
     /** A modal the user must answer; true only for an explicit confirm. */
     confirm(spec: ConfirmSpec): Promise<boolean>;

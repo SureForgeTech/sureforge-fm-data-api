@@ -1,5 +1,17 @@
-import type { IncomingMessage, RunQueryPayload, SaveQueryPayload, OpenRecordPayload, CopySnippetPayload, UploadContainerPayload } from './types';
-import { getOptionalNumberField, getStringField, isStringTooLong, toRecord } from '../common/messageValidation';
+import type {
+  IncomingMessage,
+  RunQueryPayload,
+  SaveQueryPayload,
+  OpenRecordPayload,
+  CopySnippetPayload,
+  UploadContainerPayload
+} from './types';
+import {
+  getOptionalNumberField,
+  getStringField,
+  isStringTooLong,
+  toRecord
+} from '../common/messageValidation';
 import { parseSnippetDelivery } from '../../snippets/deliver';
 import type { SnippetFormat } from '../../snippets/model';
 
@@ -185,7 +197,10 @@ function parseOpenRecordPayload(rawPayload: unknown): OpenRecordPayload | undefi
   };
 }
 
-function parseCopySnippetPayload(rawPayload: unknown, fallbackFormat?: SnippetFormat): CopySnippetPayload | undefined {
+function parseCopySnippetPayload(
+  rawPayload: unknown,
+  fallbackFormat?: SnippetFormat
+): CopySnippetPayload | undefined {
   const payload = parseRunQueryPayload(rawPayload);
   const raw = toRecord(rawPayload);
   const delivery = raw ? parseSnippetDelivery(raw, fallbackFormat) : undefined;

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { createNameMap, sanitizeToIdentifier, toPascalCaseIdentifier } from '../../src/utils/nameSanitize';
+import {
+  createNameMap,
+  sanitizeToIdentifier,
+  toPascalCaseIdentifier
+} from '../../src/utils/nameSanitize';
 
 describe('nameSanitize', () => {
   it('converts FileMaker names to stable TypeScript identifiers', () => {

@@ -40,14 +40,25 @@ function createConfiguration(values: Record<string, unknown>) {
 describe('RoleGuard', () => {
   it('ignores the enterprise file until workspace trust is granted, then reloads it', async () => {
     let trusted = false;
-    const readConfigFile = vi.fn().mockResolvedValue(JSON.stringify({
-      enterpriseMode: true, role: 'viewer', enforcedPerformanceMode: 'high-scale',
-      lockedProfiles: ['p1'], disabledFeatures: ['ai'], defaultEnvironmentSets: [{ name: 'Set', profiles: ['p1'] }]
-    }));
-    const guard = new RoleGuard({ debug: vi.fn(), warn: vi.fn() }, {
-      getConfiguration: () => createConfiguration({ 'enterprise.role': 'admin' }) as never,
-      isWorkspaceTrusted: () => trusted, getWorkspaceRoot: () => '/workspace', readConfigFile
-    });
+    const readConfigFile = vi.fn().mockResolvedValue(
+      JSON.stringify({
+        enterpriseMode: true,
+        role: 'viewer',
+        enforcedPerformanceMode: 'high-scale',
+        lockedProfiles: ['p1'],
+        disabledFeatures: ['ai'],
+        defaultEnvironmentSets: [{ name: 'Set', profiles: ['p1'] }]
+      })
+    );
+    const guard = new RoleGuard(
+      { debug: vi.fn(), warn: vi.fn() },
+      {
+        getConfiguration: () => createConfiguration({ 'enterprise.role': 'admin' }) as never,
+        isWorkspaceTrusted: () => trusted,
+        getWorkspaceRoot: () => '/workspace',
+        readConfigFile
+      }
+    );
     await guard.applyContexts();
     expect(readConfigFile).not.toHaveBeenCalled();
     expect(guard.isEnterpriseModeEnabled()).toBe(false);
@@ -56,7 +67,10 @@ describe('RoleGuard', () => {
     expect(guard.isProfileLocked('p1')).toBe(false);
     expect(guard.getFeatureGuard('ai').allowed).toBe(true);
     expect(guard.getDefaultEnvironmentSetSeeds()).toEqual([]);
-    expect(guard.getEnterpriseFileSettings()).toEqual({ enterpriseMode: undefined, role: undefined });
+    expect(guard.getEnterpriseFileSettings()).toEqual({
+      enterpriseMode: undefined,
+      role: undefined
+    });
     trusted = true;
     await guard.applyContexts();
     expect(readConfigFile).toHaveBeenCalledOnce();
@@ -99,7 +113,13 @@ describe('RoleGuard', () => {
     const guard = new RoleGuard(
       { debug: vi.fn(), warn: vi.fn() },
       {
-        getConfiguration: () => createConfiguration({ 'enterprise.mode': false, 'enterprise.role': 'admin', 'performance.mode': 'high-scale', 'offline.mode': false }) as never,
+        getConfiguration: () =>
+          createConfiguration({
+            'enterprise.mode': false,
+            'enterprise.role': 'admin',
+            'performance.mode': 'high-scale',
+            'offline.mode': false
+          }) as never,
         isWorkspaceTrusted: () => true,
         getWorkspaceRoot: () => '/workspace',
         readConfigFile: async () => JSON.stringify({ enforcedPerformanceMode: 'standard' })
@@ -170,7 +190,10 @@ describe('RoleGuard', () => {
 
   describe('workspace content can only make policy stricter', () => {
     /** A configuration that reports where each value was set, as VS Code's inspect() does. */
-    function scopedConfiguration(user: Record<string, unknown>, workspace: Record<string, unknown> = {}) {
+    function scopedConfiguration(
+      user: Record<string, unknown>,
+      workspace: Record<string, unknown> = {}
+    ) {
       const defaults: Record<string, unknown> = {
         'enterprise.mode': false,
         'enterprise.role': 'developer',
@@ -228,13 +251,21 @@ describe('RoleGuard', () => {
       expect(guard.getFeatureGuard('pluginInstall').allowed).toBe(false);
     });
 
-    it('cannot raise the role above the user\'s own', async () => {
-      expect((await guardFor({}, { 'enterprise.role': 'admin' }, { role: 'admin' })).getRole()).toBe('developer');
-      expect((await guardFor({ 'enterprise.role': 'viewer' }, {}, { role: 'admin' })).getRole()).toBe('viewer');
+    it("cannot raise the role above the user's own", async () => {
+      expect(
+        (await guardFor({}, { 'enterprise.role': 'admin' }, { role: 'admin' })).getRole()
+      ).toBe('developer');
+      expect(
+        (await guardFor({ 'enterprise.role': 'viewer' }, {}, { role: 'admin' })).getRole()
+      ).toBe('viewer');
     });
 
     it('lets a repo turn enterprise mode on and lower the role for itself', async () => {
-      const guard = await guardFor({ 'enterprise.role': 'admin' }, { 'enterprise.mode': true }, { role: 'viewer' });
+      const guard = await guardFor(
+        { 'enterprise.role': 'admin' },
+        { 'enterprise.mode': true },
+        { role: 'viewer' }
+      );
 
       expect(guard.isEnterpriseModeEnabled()).toBe(true);
       expect(guard.getRole()).toBe('viewer');

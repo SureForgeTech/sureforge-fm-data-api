@@ -39,7 +39,10 @@ export class FmBridgeServer {
   private rateLimiter: BridgeRateLimiter | undefined;
   private rateLimitWarningEmitted = false;
   private registrationHandler?: (payload: unknown) => Promise<Record<string, unknown>>;
-  private staffHandler?: (route: 'staffList' | 'staffGetRecord' | 'staffEditRecord', payload: unknown) => Promise<Record<string, unknown>>;
+  private staffHandler?: (
+    route: 'staffList' | 'staffGetRecord' | 'staffEditRecord',
+    payload: unknown
+  ) => Promise<Record<string, unknown>>;
   private scriptPromptPending = false;
   private scriptPromptAfter = 0;
 
@@ -47,9 +50,18 @@ export class FmBridgeServer {
     private readonly profileStore: Pick<ProfileStore, 'getActiveProfileId' | 'getProfile'>,
     private readonly fmClient: Pick<
       FMClient,
-      'listRecords' | 'findRecords' | 'getRecord' | 'editRecord' | 'createRecord' | 'deleteRecord' | 'runScript'
+      | 'listRecords'
+      | 'findRecords'
+      | 'getRecord'
+      | 'editRecord'
+      | 'createRecord'
+      | 'deleteRecord'
+      | 'runScript'
     >,
-    private readonly fmWebProjectService: Pick<FmWebProjectService, 'isWorkspaceTrusted' | 'readProjectConfig'>,
+    private readonly fmWebProjectService: Pick<
+      FmWebProjectService,
+      'isWorkspaceTrusted' | 'readProjectConfig'
+    >,
     private readonly logger: Pick<Logger, 'debug' | 'info' | 'warn' | 'error'>,
     private readonly options: FmBridgeServerOptions = {}
   ) {}
@@ -104,8 +116,19 @@ export class FmBridgeServer {
     };
   }
 
-  public setRegistrationHandler(handler: (payload: unknown) => Promise<Record<string, unknown>>): void { this.registrationHandler = handler; }
-  public setStaffHandler(handler: (route: 'staffList' | 'staffGetRecord' | 'staffEditRecord', payload: unknown) => Promise<Record<string, unknown>>): void { this.staffHandler = handler; }
+  public setRegistrationHandler(
+    handler: (payload: unknown) => Promise<Record<string, unknown>>
+  ): void {
+    this.registrationHandler = handler;
+  }
+  public setStaffHandler(
+    handler: (
+      route: 'staffList' | 'staffGetRecord' | 'staffEditRecord',
+      payload: unknown
+    ) => Promise<Record<string, unknown>>
+  ): void {
+    this.staffHandler = handler;
+  }
 
   public async stop(): Promise<void> {
     this.registrationHandler = undefined;
@@ -226,7 +249,10 @@ export class FmBridgeServer {
         error,
         status
       });
-      this.sendJson(response, status, { error: message, ...(error instanceof FMClientError && error.code ? { code: error.code } : {}) });
+      this.sendJson(response, status, {
+        error: message,
+        ...(error instanceof FMClientError && error.code ? { code: error.code } : {})
+      });
     }
   }
 
@@ -242,12 +268,22 @@ export class FmBridgeServer {
     if (route === '/staffList' || route === '/staffGetRecord' || route === '/staffEditRecord') {
       // The staff review handlers bind their own profile, layout and mapped fields, exactly as
       // registration saves do; the app cannot name another connection or reach other fields.
-      if (!this.staffHandler) throw new FMClientError('Staff review has not been approved for this preview.', { status: 403 });
-      return this.staffHandler(route.slice(1) as 'staffList' | 'staffGetRecord' | 'staffEditRecord', payload);
+      if (!this.staffHandler)
+        throw new FMClientError('Staff review has not been approved for this preview.', {
+          status: 403
+        });
+      return this.staffHandler(
+        route.slice(1) as 'staffList' | 'staffGetRecord' | 'staffEditRecord',
+        payload
+      );
     }
 
     if (route === '/submitRegistration') {
-      if (!this.registrationHandler) throw new FMClientError('FileMaker registration saves have not been approved for this preview.', { status: 403 });
+      if (!this.registrationHandler)
+        throw new FMClientError(
+          'FileMaker registration saves have not been approved for this preview.',
+          { status: 403 }
+        );
       return this.registrationHandler(payload);
     }
 
@@ -273,9 +309,17 @@ export class FmBridgeServer {
       const sessionToken = this.sessionToken;
       await this.confirmScriptRun(profile, payload);
       const refusal = await this.options.authorizeRoute?.(route);
-      if (!this.fmWebProjectService.isWorkspaceTrusted() || refusal ||
-          sessionToken !== this.sessionToken || await this.resolveProfileId() !== profile.id) {
-        throw new FMClientError(refusal ?? 'The bridge session, workspace trust or active connection changed; script was not run.', { status: 403 });
+      if (
+        !this.fmWebProjectService.isWorkspaceTrusted() ||
+        refusal ||
+        sessionToken !== this.sessionToken ||
+        (await this.resolveProfileId()) !== profile.id
+      ) {
+        throw new FMClientError(
+          refusal ??
+            'The bridge session, workspace trust or active connection changed; script was not run.',
+          { status: 403 }
+        );
       }
     }
 
@@ -285,7 +329,8 @@ export class FmBridgeServer {
     try {
       if (route === '/find') {
         const layout = payload.layout;
-        if (typeof layout !== 'string' || /^\s*$/.test(layout)) throw new Error('layout is required.');
+        if (typeof layout !== 'string' || /^\s*$/.test(layout))
+          throw new Error('layout is required.');
         const query = payload.query;
         if (!Array.isArray(query)) {
           throw new Error('find route requires a query array.');
@@ -293,14 +338,29 @@ export class FmBridgeServer {
 
         const request: FindRecordsRequest = {
           query: query as Array<Record<string, unknown>>,
-          sort: Array.isArray(payload.sort) ? (payload.sort as Array<Record<string, unknown>>) : undefined,
+          sort: Array.isArray(payload.sort)
+            ? (payload.sort as Array<Record<string, unknown>>)
+            : undefined,
           limit: parseOptionalNumber(payload.limit),
           offset: parseOptionalNumber(payload.offset)
         };
 
         // Runtime Find All uses [] or [{}] at the local bridge, never an empty Data API find.
-        if (query.every((item) => item !== null && typeof item === 'object' && !Array.isArray(item) && Object.keys(item).length === 0)) {
-          return await this.fmClient.listRecords(profile, layout, { limit: request.limit, offset: request.offset, sort: request.sort }, { signal: controller.signal }) as unknown as Record<string, unknown>;
+        if (
+          query.every(
+            (item) =>
+              item !== null &&
+              typeof item === 'object' &&
+              !Array.isArray(item) &&
+              Object.keys(item).length === 0
+          )
+        ) {
+          return (await this.fmClient.listRecords(
+            profile,
+            layout,
+            { limit: request.limit, offset: request.offset, sort: request.sort },
+            { signal: controller.signal }
+          )) as unknown as Record<string, unknown>;
         }
         assertFindCriteria(request.query);
         const result = await this.fmClient.findRecords(profile, layout, request, {
@@ -324,9 +384,16 @@ export class FmBridgeServer {
         const fieldData = asObject(payload.fieldData, 'fieldData');
         assertNoNulText(fieldData);
         const modId = typeof payload.modId === 'string' ? payload.modId : undefined;
-        const result = await this.fmClient.editRecord(profile, layout, recordId, fieldData, {
-          signal: controller.signal
-        }, modId !== undefined ? { modId } : undefined);
+        const result = await this.fmClient.editRecord(
+          profile,
+          layout,
+          recordId,
+          fieldData,
+          {
+            signal: controller.signal
+          },
+          modId !== undefined ? { modId } : undefined
+        );
         return result as unknown as Record<string, unknown>;
       }
 
@@ -342,8 +409,16 @@ export class FmBridgeServer {
         }
         // Keep the four-argument call for a plain create; only related rows add the options argument.
         const result = portalData
-          ? await this.fmClient.createRecord(profile, layout, fieldData, { signal: controller.signal }, { portalData })
-          : await this.fmClient.createRecord(profile, layout, fieldData, { signal: controller.signal });
+          ? await this.fmClient.createRecord(
+              profile,
+              layout,
+              fieldData,
+              { signal: controller.signal },
+              { portalData }
+            )
+          : await this.fmClient.createRecord(profile, layout, fieldData, {
+              signal: controller.signal
+            });
         return result as unknown as Record<string, unknown>;
       }
 
@@ -381,12 +456,18 @@ export class FmBridgeServer {
     }
   }
 
-  private async confirmScriptRun(profile: ConnectionProfile, payload: Record<string, unknown>): Promise<void> {
+  private async confirmScriptRun(
+    profile: ConnectionProfile,
+    payload: Record<string, unknown>
+  ): Promise<void> {
     const layout = requireString(payload.layout, 'layout');
     const script = requireString(payload.scriptName, 'scriptName');
     const parameter = typeof payload.scriptParam === 'string' ? payload.scriptParam : undefined;
     const recordId = readString(payload.recordId);
-    const target = profile.authMode === 'proxy' ? profile.proxyEndpoint ?? profile.serverUrl : profile.serverUrl;
+    const target =
+      profile.authMode === 'proxy'
+        ? (profile.proxyEndpoint ?? profile.serverUrl)
+        : profile.serverUrl;
     const host = new URL(target).host;
     const message = [
       `Run script ${confirmationText(script, 'Script name', 512)} on layout ${confirmationText(layout, 'Layout name', 512)}?`,
@@ -396,17 +477,27 @@ export class FmBridgeServer {
       'This request came from a layout file in your workspace.'
     ].join('\n\n');
 
-    if (message.length > 4000) throw new FMClientError('Script confirmation is too long to show in full; script was not run.', { status: 400 });
+    if (message.length > 4000)
+      throw new FMClientError(
+        'Script confirmation is too long to show in full; script was not run.',
+        { status: 400 }
+      );
 
     // Independent of the configurable request limiter: never queue prompts, even if it is disabled.
     if (this.scriptPromptPending || Date.now() < this.scriptPromptAfter) {
-      throw new FMClientError('Script confirmation is rate limited. Wait until the current prompt closes and at least 5 seconds before retrying.', { status: 429 });
+      throw new FMClientError(
+        'Script confirmation is rate limited. Wait until the current prompt closes and at least 5 seconds before retrying.',
+        { status: 429 }
+      );
     }
     this.scriptPromptPending = true;
     try {
       const answer = await vscode.window.showWarningMessage(message, { modal: true }, 'Run script');
       if (answer !== 'Run script') {
-        throw new FMClientError('Script run cancelled; nothing was run.', { status: 403, code: 'SCRIPT_CANCELLED' });
+        throw new FMClientError('Script run cancelled; nothing was run.', {
+          status: 403,
+          code: 'SCRIPT_CANCELLED'
+        });
       }
     } finally {
       this.scriptPromptPending = false;
@@ -465,7 +556,10 @@ function tokenMatches(presented: string | undefined, expected: string | undefine
 function confirmationText(value: string, label: string, maxLength: number): string {
   const escaped = displayText(value, Infinity);
   if (escaped.length > maxLength) {
-    throw new FMClientError(`${label} is too long to show in full in a confirmation; script was not run.`, { status: 400 });
+    throw new FMClientError(
+      `${label} is too long to show in full in a confirmation; script was not run.`,
+      { status: 400 }
+    );
   }
   return escaped;
 }
@@ -508,7 +602,9 @@ function isLocalSocket(remoteAddress: string | undefined): boolean {
     return false;
   }
 
-  return remoteAddress === '127.0.0.1' || remoteAddress === '::1' || remoteAddress === '::ffff:127.0.0.1';
+  return (
+    remoteAddress === '127.0.0.1' || remoteAddress === '::1' || remoteAddress === '::ffff:127.0.0.1'
+  );
 }
 
 function isAllowedOrigin(origin: string | undefined): boolean {

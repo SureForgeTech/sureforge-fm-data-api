@@ -45,7 +45,9 @@ const bool = (value: boolean) => tlv(0x01, Buffer.from([value ? 0xff : 0]));
 const time = (date: Date) => {
   const iso = date.toISOString().replace(/[-:T]/g, '').slice(0, 14);
   const year = date.getUTCFullYear();
-  return year >= 1950 && year < 2050 ? tlv(0x17, Buffer.from(`${iso.slice(2)}Z`)) : tlv(0x18, Buffer.from(`${iso}Z`));
+  return year >= 1950 && year < 2050
+    ? tlv(0x17, Buffer.from(`${iso.slice(2)}Z`))
+    : tlv(0x18, Buffer.from(`${iso}Z`));
 };
 const name = (cn: string) => seq(set(seq(oid('2.5.4.3'), utf8(cn))));
 const extension = (id: string, critical: boolean, value: Buffer) =>

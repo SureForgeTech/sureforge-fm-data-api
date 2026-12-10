@@ -43,22 +43,37 @@ describe('PluginRegistry', () => {
   it('A7 visibly escapes plugin filenames in the default consent without changing approval hashing', async () => {
     const name = 'safe\n\u202e\u034f.js';
     const update = vi.fn(async () => undefined);
-    const registry = new PluginRegistry({} as never, {} as never,
+    const registry = new PluginRegistry(
+      {} as never,
+      {} as never,
       { getFeatureGuard: () => ({ allowed: true }) } as never,
-      { info: vi.fn(), warn: vi.fn(), error: vi.fn() }, {
-        getWorkspaceRoot: () => '/workspace', isWorkspaceTrusted: () => true,
-        readDir: async () => [name], listFiles: async () => [join('/workspace/.vscode/filemaker-plugins', name)],
+      { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      {
+        getWorkspaceRoot: () => '/workspace',
+        isWorkspaceTrusted: () => true,
+        readDir: async () => [name],
+        listFiles: async () => [join('/workspace/.vscode/filemaker-plugins', name)],
         readFileBytes: async () => Buffer.from('same bytes'),
         approvalState: { get: (_key: string, fallback?: unknown) => fallback, update } as never,
-        importModule: async () => ({ default: { id: 'test', name: 'test', activate: async () => undefined } })
-      });
+        importModule: async () => ({
+          default: { id: 'test', name: 'test', activate: async () => undefined }
+        })
+      }
+    );
     vi.mocked(vscode.window.showWarningMessage).mockResolvedValue('Run plugins' as never);
     await registry.reload();
     const prompt = String(vi.mocked(vscode.window.showWarningMessage).mock.calls.at(-1)?.[0]);
     expect(prompt).toContain('safe\\n\\u202e\\u034f.js');
     expect(prompt).not.toContain(name);
-    const expectedHash = createHash('sha256').update(name).update('\0').update('same bytes').update('\0').digest('hex');
-    expect(update).toHaveBeenCalledWith('filemakerDataApiTools.approvedWorkspacePlugins', { '/workspace|.vscode/filemaker-plugins': expectedHash });
+    const expectedHash = createHash('sha256')
+      .update(name)
+      .update('\0')
+      .update('same bytes')
+      .update('\0')
+      .digest('hex');
+    expect(update).toHaveBeenCalledWith('filemakerDataApiTools.approvedWorkspacePlugins', {
+      '/workspace|.vscode/filemaker-plugins': expectedHash
+    });
     registry.dispose();
   });
 
@@ -425,9 +440,18 @@ describe('PluginRegistry', () => {
         const askConsent = vi.fn(async () => true);
         const importModule = pluginModule();
         const registry = new PluginRegistry(
-          { listProfiles: vi.fn(async () => []), getProfile: vi.fn(async () => undefined) } as never,
-          { listLayouts: vi.fn(async () => []), getLayoutMetadata: vi.fn(async () => ({})) } as never,
-          { getFeatureGuard: vi.fn(() => ({ allowed: true })), assertFeature: vi.fn(async () => true) } as never,
+          {
+            listProfiles: vi.fn(async () => []),
+            getProfile: vi.fn(async () => undefined)
+          } as never,
+          {
+            listLayouts: vi.fn(async () => []),
+            getLayoutMetadata: vi.fn(async () => ({}))
+          } as never,
+          {
+            getFeatureGuard: vi.fn(() => ({ allowed: true })),
+            assertFeature: vi.fn(async () => true)
+          } as never,
           { info: vi.fn(), warn: vi.fn(), error: vi.fn() } as never,
           {
             internalPlugins: [],

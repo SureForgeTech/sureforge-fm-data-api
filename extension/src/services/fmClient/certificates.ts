@@ -1,7 +1,11 @@
 import type { ConnectionProfile } from '../../types/fm';
 import { FMClientError } from '../errors';
 import { certificateTargetUrl, inspectServerCertificate } from '../certificateInspect';
-import { describeNetworkFailure, isFileMakerDefaultCertificate, targetOfUrl } from '../../utils/networkErrors';
+import {
+  describeNetworkFailure,
+  isFileMakerDefaultCertificate,
+  targetOfUrl
+} from '../../utils/networkErrors';
 import { environmentProxyFor, pinBypassedByHost } from '../tlsAgent';
 
 const CERTIFICATE_LOOK_TTL_MS = 60_000;
@@ -9,7 +13,10 @@ const CERTIFICATE_LOOK_TTL_MS = 60_000;
 /** Best-effort certificate advice, cached independently of a profile's session. */
 export class CertificateAdvice {
   /** The better certificate message (or none) per server and failure code, kept briefly so repeated failures do not each pay for a look. */
-  private readonly certificateLooks = new Map<string, { at: number; message: Promise<string | undefined> }>();
+  private readonly certificateLooks = new Map<
+    string,
+    { at: number; message: Promise<string | undefined> }
+  >();
 
   public constructor(private readonly now: () => number) {}
 
@@ -30,7 +37,11 @@ export class CertificateAdvice {
     if (bypassed) {
       return bypassed;
     }
-    if (failure.kind !== 'certificate' || !failure.networkCode || !untrusted.has(failure.networkCode)) {
+    if (
+      failure.kind !== 'certificate' ||
+      !failure.networkCode ||
+      !untrusted.has(failure.networkCode)
+    ) {
       return failure;
     }
     const url = certificateTargetUrl(profile);

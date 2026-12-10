@@ -16,13 +16,22 @@ interface Manifest {
     menus: Record<string, MenuEntry[]>;
     configuration: Array<{ title: string; properties: Record<string, unknown> }>;
     viewsWelcome: Array<{ view: string; contents: string }>;
-    walkthroughs: Array<{ steps: Array<{ id: string; title: string; description: string; when?: string; media?: { markdown?: string } }> }>;
+    walkthroughs: Array<{
+      steps: Array<{
+        id: string;
+        title: string;
+        description: string;
+        when?: string;
+        media?: { markdown?: string };
+      }>;
+    }>;
   };
 }
 
 const extensionRoot = join(__dirname, '..', '..');
 const manifest = JSON.parse(readFileSync(join(extensionRoot, 'package.json'), 'utf8')) as Manifest;
-const { commands, keybindings, menus, configuration, viewsWelcome, walkthroughs } = manifest.contributes;
+const { commands, keybindings, menus, configuration, viewsWelcome, walkthroughs } =
+  manifest.contributes;
 const commandIds = new Set(commands.map((command) => command.command));
 const palette = new Map((menus.commandPalette ?? []).map((entry) => [entry.command, entry.when]));
 const id = (name: string): string => `filemakerDataApiTools.${name}`;
@@ -30,10 +39,15 @@ const id = (name: string): string => `filemakerDataApiTools.${name}`;
 describe('extension manifest UX contract', () => {
   it('offers the web portal guide in the palette and the Connections welcome view', () => {
     const command = id('openWebPortalPath');
-    expect(commands).toContainEqual({ command, title: 'Open the Web Portal Guide', category: 'FileMaker' });
+    expect(commands).toContainEqual({
+      command,
+      title: 'Open the Web Portal Guide',
+      category: 'FileMaker'
+    });
     expect(palette.has(command)).toBe(false);
-    expect(viewsWelcome.find(({ view }) => view === 'filemakerExplorer')?.contents)
-      .toContain(`[Web Portal Guide](command:${command})`);
+    expect(viewsWelcome.find(({ view }) => view === 'filemakerExplorer')?.contents).toContain(
+      `[Web Portal Guide](command:${command})`
+    );
   });
 
   it('starts the walkthrough with the portal guide and offers ADK steps in an ADK project', () => {
@@ -42,20 +56,30 @@ describe('extension manifest UX contract', () => {
     expect(steps[0]?.when).toBeUndefined();
     expect(steps[0]?.description).toContain(`(command:${id('openWebPortalPath')})`);
     const adk = steps.find(({ id: stepId }) => stepId === 'connect-adk');
-    expect(adk).toMatchObject({ title: 'Connect from your Claris ADK project', when: 'filemaker.hasAdkProject' });
+    expect(adk).toMatchObject({
+      title: 'Connect from your Claris ADK project',
+      when: 'filemaker.hasAdkProject'
+    });
     for (const name of ['adkConnect', 'writeAgentPortalGuidance']) {
       expect(adk?.description).toContain(`(command:${id(name)})`);
     }
-    expect(adk?.description).toContain("These steps follow [Claris's ADK help](https://help.claris.com/en/agentic-development-kit-help/content/index.html)");
+    expect(adk?.description).toContain(
+      "These steps follow [Claris's ADK help](https://help.claris.com/en/agentic-development-kit-help/content/index.html)"
+    );
     expect(adk?.description).toContain('pre-release software');
     expect(adk?.description).toContain('tried with ADK 0.18.0');
   });
 
-  it.each(['portal-path', 'connect-adk'])('opens the portal guide from %s walkthrough media', (stepId) => {
-    const media = walkthroughs[0]!.steps.find((step) => step.id === stepId)?.media?.markdown;
-    expect(media).toBeDefined();
-    expect(readFileSync(join(extensionRoot, media!), 'utf8')).toContain(`(command:${id('openWebPortalPath')})`);
-  });
+  it.each(['portal-path', 'connect-adk'])(
+    'opens the portal guide from %s walkthrough media',
+    (stepId) => {
+      const media = walkthroughs[0]!.steps.find((step) => step.id === stepId)?.media?.markdown;
+      expect(media).toBeDefined();
+      expect(readFileSync(join(extensionRoot, media!), 'utf8')).toContain(
+        `(command:${id('openWebPortalPath')})`
+      );
+    }
+  );
 
   it('offers diagnosis and its copy command even before any profile exists', () => {
     for (const name of ['diagnoseConnection', 'copyConnectionDiagnosis']) {
@@ -79,12 +103,26 @@ describe('extension manifest UX contract', () => {
   });
 
   it('keeps primary workflows in the palette once profiles exist', () => {
-    const alwaysVisible = ['addConnectionProfile', 'openWelcomeWalkthrough', 'openUserGuide', 'showDiagnostics', 'cancelJob', 'showJobs'];
+    const alwaysVisible = [
+      'addConnectionProfile',
+      'openWelcomeWalkthrough',
+      'openUserGuide',
+      'showDiagnostics',
+      'cancelJob',
+      'showJobs'
+    ];
     for (const name of alwaysVisible) {
       expect(palette.has(id(name)), name).toBe(false);
     }
 
-    const primary = ['connect', 'disconnect', 'openQueryBuilder', 'openRecordViewer', 'openScriptRunner', 'listLayouts'];
+    const primary = [
+      'connect',
+      'disconnect',
+      'openQueryBuilder',
+      'openRecordViewer',
+      'openScriptRunner',
+      'listLayouts'
+    ];
     for (const name of primary) {
       expect(palette.get(id(name)), name).toBe('filemaker.hasProfiles');
     }
@@ -112,10 +150,14 @@ describe('extension manifest UX contract', () => {
   it('offers profile connection actions on right-click', () => {
     const entries = menus['view/item/context'] ?? [];
     for (const name of ['connect', 'disconnect']) {
-      const inline = entries.find((entry) => entry.command === id(name) && entry.group?.startsWith('inline'));
+      const inline = entries.find(
+        (entry) => entry.command === id(name) && entry.group?.startsWith('inline')
+      );
       expect(inline).toBeDefined();
       expect(entries).toContainEqual({
-        command: id(name), when: inline?.when, group: '0_connection@1'
+        command: id(name),
+        when: inline?.when,
+        group: '0_connection@1'
       });
     }
     expect(entries).toContainEqual({
@@ -150,7 +192,14 @@ describe('extension manifest UX contract', () => {
   });
 
   it('never binds macOS system chords such as Log Out (Shift+Option+Cmd+Q)', () => {
-    const reserved = new Set(['cmd+alt+shift+q', 'cmd+shift+q', 'cmd+q', 'cmd+alt+esc', 'ctrl+cmd+q', 'cmd+alt+h']);
+    const reserved = new Set([
+      'cmd+alt+shift+q',
+      'cmd+shift+q',
+      'cmd+q',
+      'cmd+alt+esc',
+      'ctrl+cmd+q',
+      'cmd+alt+h'
+    ]);
     for (const binding of keybindings ?? []) {
       const mac = (binding.mac ?? binding.key).toLowerCase().split('+').sort().join('+');
       for (const chord of reserved) {
@@ -187,7 +236,9 @@ describe('extension manifest UX contract', () => {
       expect(binding?.mac, name).toBe(mac);
       expect(binding?.when, name).toBe(when);
       expect(binding?.when, name).toBe(paletteWhen(name));
-      for (const combo of binding?.key === binding?.mac ? [binding?.key ?? ''] : [binding?.key ?? '', binding?.mac ?? '']) {
+      for (const combo of binding?.key === binding?.mac
+        ? [binding?.key ?? '']
+        : [binding?.key ?? '', binding?.mac ?? '']) {
         expect(seen.has(combo), `duplicate binding ${combo}`).toBe(false);
         seen.add(combo);
       }
@@ -216,13 +267,15 @@ describe('extension manifest UX contract', () => {
 
   it('declares the AI context command and keeps its path setting user-scope only', () => {
     expect(commandIds.has(id('writeAiContext'))).toBe(true);
-    expect(commands.find((command) => command.command === id('writeAiContext'))?.title).toBe('Write AI Context');
+    expect(commands.find((command) => command.command === id('writeAiContext'))?.title).toBe(
+      'Write AI Context'
+    );
     expect(palette.get(id('writeAiContext'))).toBe('filemaker.hasProfiles');
 
-    const properties = Object.assign({}, ...configuration.map((section) => section.properties)) as Record<
-      string,
-      { scope?: string; default?: unknown }
-    >;
+    const properties = Object.assign(
+      {},
+      ...configuration.map((section) => section.properties)
+    ) as Record<string, { scope?: string; default?: unknown }>;
     // An application-scoped setting cannot come from a workspace file; the extension also
     // reads only the user value (see userScopeSetting.test.ts).
     expect(properties['filemaker.ai.contextPath']?.scope).toBe('application');
@@ -237,15 +290,18 @@ describe('extension manifest UX contract', () => {
     expect(palette.get(id('copyRequestAsCode'))).toBe('filemaker.hasProfiles');
     const extensionSource = readFileSync(join(extensionRoot, 'src', 'extension.ts'), 'utf8');
     expect(extensionSource).toContain('registerCopyRequestCommands');
-    const commandSource = readFileSync(join(extensionRoot, 'src', 'commands', 'copyRequest.ts'), 'utf8');
+    const commandSource = readFileSync(
+      join(extensionRoot, 'src', 'commands', 'copyRequest.ts'),
+      'utf8'
+    );
     expect(commandSource).toContain(`'${id('copyRequestAsCode')}'`);
   });
 
   it('says in the include-auth setting that a real token, password or key is never written', () => {
-    const properties = Object.assign({}, ...configuration.map((section) => section.properties)) as Record<
-      string,
-      { default?: unknown; description?: string; markdownDescription?: string }
-    >;
+    const properties = Object.assign(
+      {},
+      ...configuration.map((section) => section.properties)
+    ) as Record<string, { default?: unknown; description?: string; markdownDescription?: string }>;
     const setting = properties['filemaker.snippets.includeAuthByDefault'];
     expect(setting?.default).toBe(false);
     for (const text of [setting?.description, setting?.markdownDescription]) {
@@ -262,7 +318,11 @@ describe('extension manifest UX contract', () => {
       // They are not everyday commands, so they sit behind the power-user setting.
       expect(palette.get(id(name)), name).toBe('filemaker.hasProfiles && filemaker.powerUserMode');
     }
-    const scripts = (JSON.parse(readFileSync(join(extensionRoot, 'package.json'), 'utf8')) as { scripts: Record<string, string> }).scripts;
+    const scripts = (
+      JSON.parse(readFileSync(join(extensionRoot, 'package.json'), 'utf8')) as {
+        scripts: Record<string, string>;
+      }
+    ).scripts;
     // The bundle itself is defined in scripts/esbuild-config.mjs.
     expect(scripts['bundle:ai-mcp-shim']).toContain('bundle.mjs aiMcpShim');
     const config = readFileSync(join(extensionRoot, 'scripts/esbuild-config.mjs'), 'utf8');

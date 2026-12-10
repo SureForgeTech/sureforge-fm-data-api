@@ -54,7 +54,9 @@ export function parseDiscovery(text: string): DiscoveryRecord | undefined {
 
 /** A file name for one window: stable for the same folders and process. */
 export function discoveryFileName(workspaceFolders: readonly string[], pid: number): string {
-  const digest = createHash('sha256').update(JSON.stringify([workspaceFolders, pid])).digest('hex');
+  const digest = createHash('sha256')
+    .update(JSON.stringify([workspaceFolders, pid]))
+    .digest('hex');
   return `${digest.slice(0, 16)}.json`;
 }
 
@@ -71,13 +73,21 @@ const WINDOWS_PIPE = /^\\\\\.\\pipe\\fm-ai-[0-9a-f]{32}$/;
  * on Unix, `\\.\pipe\fm-ai-<32 hex>` on Windows. A discovery file that names anything else is
  * not trusted (the folder itself is checked on disk by the shim).
  */
-export function isExpectedSocketPath(path: string, uid: number | undefined = currentUid()): boolean {
+export function isExpectedSocketPath(
+  path: string,
+  uid: number | undefined = currentUid()
+): boolean {
   if (WINDOWS_PIPE.test(path)) {
     return true;
   }
   const folder = /^fmai-(\d+)-[0-9a-f]{8}$/.exec(basename(dirname(path)));
   // path-join disposition: resolve(path) === path is the canonical-path check itself: a path with a ".." segment or a doubled separator is not equal to its own resolved form, so it is refused and no file is read here.
-  return UNIX_SOCKET_NAME.test(basename(path)) && folder !== null && folder[1] === String(uid ?? 0) && resolve(path) === path;
+  return (
+    UNIX_SOCKET_NAME.test(basename(path)) &&
+    folder !== null &&
+    folder[1] === String(uid ?? 0) &&
+    resolve(path) === path
+  );
 }
 
 function currentUid(): number | undefined {
@@ -88,7 +98,11 @@ function currentUid(): number | undefined {
  * On Unix: the path must not be a symbolic link, must be owned by this user and must not be
  * accessible by group or others. On Windows there is no check; the token is the control.
  */
-export async function assertOwnerOnly(path: string, kind: 'directory' | 'file', uid: number | undefined = currentUid()): Promise<void> {
+export async function assertOwnerOnly(
+  path: string,
+  kind: 'directory' | 'file',
+  uid: number | undefined = currentUid()
+): Promise<void> {
   const stats = await lstat(path);
   if (stats.isSymbolicLink()) {
     throw new Error(`${path} is a symbolic link.`);
@@ -101,7 +115,9 @@ export async function assertOwnerOnly(path: string, kind: 'directory' | 'file', 
       throw new Error(`${path} is not owned by the current user.`);
     }
     if ((stats.mode & 0o077) !== 0) {
-      throw new Error(`${path} is accessible by other users (mode ${(stats.mode & 0o777).toString(8)}).`);
+      throw new Error(
+        `${path} is accessible by other users (mode ${(stats.mode & 0o777).toString(8)}).`
+      );
     }
   }
 }
@@ -119,14 +135,22 @@ export async function ensureOwnerOnlyDirectory(path: string): Promise<void> {
 }
 
 /** Writes the record by creating a new 0600 file and renaming it into place. */
-export async function writeDiscovery(directory: string, fileName: string, record: DiscoveryRecord): Promise<string> {
+export async function writeDiscovery(
+  directory: string,
+  fileName: string,
+  record: DiscoveryRecord
+): Promise<string> {
   await ensureOwnerOnlyDirectory(directory);
   // path-join disposition: the file name comes from discoveryFileName() (16 hex characters of a SHA-256 digest), so it has no separator and no ".." segment; the folder is owner-only and was just checked.
   const target = join(directory, fileName);
   // path-join disposition: the temporary name is that same file name with a dot and the process id around it, so it has no separator and no ".." segment either.
   const temporary = join(directory, `.${fileName}.${process.pid}.tmp`);
   try {
-    await writeFile(temporary, `${JSON.stringify(record)}\n`, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
+    await writeFile(temporary, `${JSON.stringify(record)}\n`, {
+      encoding: 'utf8',
+      flag: 'wx',
+      mode: 0o600
+    });
     await rename(temporary, target);
   } catch (error) {
     await rm(temporary, { force: true });
@@ -149,7 +173,10 @@ export interface Liveness {
   startTime(pid: number): Promise<string | undefined>;
 }
 
-const REAL_LIVENESS: Liveness = { alive: isProcessAlive, startTime: (pid) => getProcessStartTime(pid) };
+const REAL_LIVENESS: Liveness = {
+  alive: isProcessAlive,
+  startTime: (pid) => getProcessStartTime(pid)
+};
 
 export interface DiscoveryScan {
   live: LiveWindow[];
@@ -162,11 +189,16 @@ export interface DiscoveryScan {
 }
 
 /** Reads every discovery file and sorts them into live, stale and unsafe. Never deletes. */
-export async function scanDiscovery(directory: string, liveness: Liveness = REAL_LIVENESS): Promise<DiscoveryScan> {
+export async function scanDiscovery(
+  directory: string,
+  liveness: Liveness = REAL_LIVENESS
+): Promise<DiscoveryScan> {
   const scan: DiscoveryScan = { live: [], unverified: [], stale: [], unsafe: [] };
   await assertOwnerOnly(directory, 'directory');
 
-  for (const name of (await readdir(directory)).filter((entry) => entry.endsWith('.json') && !entry.startsWith('.')).sort()) {
+  for (const name of (await readdir(directory))
+    .filter((entry) => entry.endsWith('.json') && !entry.startsWith('.'))
+    .sort()) {
     // path-join disposition: the name comes from readdir, which cannot return a name with a separator, and the folder was checked with assertOwnerOnly, so the joined file stays inside it.
     const file = join(directory, name);
     try {
@@ -203,7 +235,11 @@ export type Selection = { ok: true; window: LiveWindow } | { ok: false; message:
  * True when two folder paths name the same place. Windows file names are case-insensitive, and VS Code
  * reports a drive letter in lower case (`c:\\work`) while a person types it in upper case (`C:\\work`).
  */
-export function samePath(a: string, b: string, platform: NodeJS.Platform = process.platform): boolean {
+export function samePath(
+  a: string,
+  b: string,
+  platform: NodeJS.Platform = process.platform
+): boolean {
   // path-join disposition: the two folder names are only resolved so they can be compared; no file is read or written, so a ".." segment cannot be followed.
   const left = platform === 'win32' ? win32.resolve(a) : resolve(a);
   // path-join disposition: the other folder name is resolved the same way and for the same reason: a comparison of two names, not a file access.
@@ -220,7 +256,11 @@ function describe(window: LiveWindow): string {
  * the window label) it must match exactly one live window; without one there must be exactly
  * one live window. It never guesses.
  */
-export function selectWindow(live: readonly LiveWindow[], workspace: string | undefined, unverified: readonly LiveWindow[] = []): Selection {
+export function selectWindow(
+  live: readonly LiveWindow[],
+  workspace: string | undefined,
+  unverified: readonly LiveWindow[] = []
+): Selection {
   if (live.length === 0 && unverified.length > 0) {
     return {
       ok: false,
@@ -230,7 +270,8 @@ export function selectWindow(live: readonly LiveWindow[], workspace: string | un
   if (live.length === 0) {
     return {
       ok: false,
-      message: 'No VS Code window is running the FileMaker AI server. Enable filemaker.ai.externalServer.enabled in your user settings and run "FileMaker: Start/Stop AI Server for External Tools".'
+      message:
+        'No VS Code window is running the FileMaker AI server. Enable filemaker.ai.externalServer.enabled in your user settings and run "FileMaker: Start/Stop AI Server for External Tools".'
     };
   }
 
@@ -239,7 +280,9 @@ export function selectWindow(live: readonly LiveWindow[], workspace: string | un
     ? live.filter(
         (window) =>
           window.record.label === wanted ||
-          window.record.workspaceFolders.some((folder) => samePath(folder, wanted) || basename(folder) === wanted)
+          window.record.workspaceFolders.some(
+            (folder) => samePath(folder, wanted) || basename(folder) === wanted
+          )
       )
     : [...live];
 
@@ -247,7 +290,10 @@ export function selectWindow(live: readonly LiveWindow[], workspace: string | un
     return { ok: true, window: candidates[0] as LiveWindow };
   }
   if (candidates.length === 0) {
-    return { ok: false, message: `No live window matches "${safeText(wanted ?? '', 80)}". Live windows:\n${live.map(describe).join('\n')}` };
+    return {
+      ok: false,
+      message: `No live window matches "${safeText(wanted ?? '', 80)}". Live windows:\n${live.map(describe).join('\n')}`
+    };
   }
   return {
     ok: false,

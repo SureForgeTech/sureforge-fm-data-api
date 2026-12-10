@@ -212,7 +212,10 @@ describe.skipIf(!JSDOM)('the container save affordance', () => {
 
   it('offers Save file on a container value and not on other values', () => {
     const { document, send, posted } = loadPage(pageHtml(), uiSource);
-    send({ type: 'init', payload: { profiles: [profile], activeProfileId: 'p1', defaults: undefined } });
+    send({
+      type: 'init',
+      payload: { profiles: [profile], activeProfileId: 'p1', defaults: undefined }
+    });
     send({
       type: 'recordLoaded',
       payload: {
@@ -242,7 +245,10 @@ describe.skipIf(!JSDOM)('the container save affordance', () => {
 
   it('shows what was saved when the host reports it', () => {
     const { document, send } = loadPage(pageHtml(), uiSource);
-    send({ type: 'init', payload: { profiles: [profile], activeProfileId: 'p1', defaults: undefined } });
+    send({
+      type: 'init',
+      payload: { profiles: [profile], activeProfileId: 'p1', defaults: undefined }
+    });
     send({ type: 'containerSaved', message: 'Saved upload-1-photo.png.' });
     expect(document.getElementById('status')?.textContent).toBe('Saved upload-1-photo.png.');
   });

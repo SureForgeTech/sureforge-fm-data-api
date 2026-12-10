@@ -1,7 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
 import * as vscode from 'vscode';
 
-import { createNonce, buildWebviewCsp, profileImageSources, serverOrigin } from '../../src/webviews/common/csp';
+import {
+  createNonce,
+  buildWebviewCsp,
+  profileImageSources,
+  serverOrigin
+} from '../../src/webviews/common/csp';
 
 function mockWebview(cspSource = 'https://cdn.test'): vscode.Webview {
   return { cspSource } as unknown as vscode.Webview;
@@ -104,7 +109,10 @@ describe('profileImageSources', () => {
         { serverUrl: 'not a url' }
       ]
     };
-    expect(profileImageSources(store)).toEqual(['https://fm.example.com', 'http://other.example.com:8080']);
+    expect(profileImageSources(store)).toEqual([
+      'https://fm.example.com',
+      'http://other.example.com:8080'
+    ]);
   });
 
   it('has no source when the profiles cannot be read', () => {
@@ -118,7 +126,8 @@ describe('the panels that show a record', () => {
   /** Answers every call with a resolved undefined, so a panel constructor can run against it. */
   const loose = (): never =>
     new Proxy(function () {} as never, {
-      get: (_target, property) => (property === 'then' ? undefined : () => Promise.resolve(undefined)),
+      get: (_target, property) =>
+        property === 'then' ? undefined : () => Promise.resolve(undefined),
       apply: () => Promise.resolve(undefined)
     });
 
@@ -128,12 +137,16 @@ describe('the panels that show a record', () => {
     const webview = {
       onDidReceiveMessage: vi.fn(),
       postMessage: vi.fn().mockResolvedValue(true),
-      asWebviewUri: vi.fn((uri: { fsPath: string }) => ({ toString: () => `https://cdn${uri.fsPath}` })),
+      asWebviewUri: vi.fn((uri: { fsPath: string }) => ({
+        toString: () => `https://cdn${uri.fsPath}`
+      })),
       cspSource: 'https://cdn.test'
     };
     Object.defineProperty(webview, 'html', {
       get: () => html,
-      set: (value: string) => { html = value; },
+      set: (value: string) => {
+        html = value;
+      },
       configurable: true
     });
     vi.mocked(vscode.window.createWebviewPanel).mockReturnValue({
@@ -150,7 +163,10 @@ describe('the panels that show a record', () => {
   const imageSources = (html: string): string[] => {
     const csp = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(html)?.[1] ?? '';
     const part = csp.split(';').find((piece) => piece.trim().startsWith('img-src')) ?? '';
-    return part.replace(/^\s*img-src\s*/, '').split(/\s+/).filter(Boolean);
+    return part
+      .replace(/^\s*img-src\s*/, '')
+      .split(/\s+/)
+      .filter(Boolean);
   };
 
   const context = { extensionUri: vscode.Uri.file('/ext'), subscriptions: [] } as never;
@@ -160,21 +176,24 @@ describe('the panels that show a record', () => {
     listProfiles: () => Promise.resolve([{ serverUrl: 'https://fm.example.com/fmi/data' }])
   } as never;
 
-  it.each(['recordEditor', 'recordViewer'] as const)('%s allows an image from the server of a profile', async (surface) => {
-    const captured = capturePanel();
-    if (surface === 'recordEditor') {
-      const { RecordEditorPanel } = await import('../../src/webviews/recordEditor/index');
-      (RecordEditorPanel as unknown as { currentPanel: undefined }).currentPanel = undefined;
-      RecordEditorPanel.createOrShow(context, profileStore, loose(), loose(), logger);
-    } else {
-      const { RecordViewerPanel } = await import('../../src/webviews/recordViewer/index');
-      (RecordViewerPanel as unknown as { currentPanel: undefined }).currentPanel = undefined;
-      RecordViewerPanel.createOrShow(context, profileStore, loose(), logger);
+  it.each(['recordEditor', 'recordViewer'] as const)(
+    '%s allows an image from the server of a profile',
+    async (surface) => {
+      const captured = capturePanel();
+      if (surface === 'recordEditor') {
+        const { RecordEditorPanel } = await import('../../src/webviews/recordEditor/index');
+        (RecordEditorPanel as unknown as { currentPanel: undefined }).currentPanel = undefined;
+        RecordEditorPanel.createOrShow(context, profileStore, loose(), loose(), logger);
+      } else {
+        const { RecordViewerPanel } = await import('../../src/webviews/recordViewer/index');
+        (RecordViewerPanel as unknown as { currentPanel: undefined }).currentPanel = undefined;
+        RecordViewerPanel.createOrShow(context, profileStore, loose(), logger);
+      }
+      const sources = imageSources(captured.html());
+      // A container image is served by the FileMaker server of a profile.
+      expect(sources).toContain('https://fm.example.com');
+      // Every host on the internet stays out of the webview.
+      expect(sources).not.toContain('https:');
     }
-    const sources = imageSources(captured.html());
-    // A container image is served by the FileMaker server of a profile.
-    expect(sources).toContain('https://fm.example.com');
-    // Every host on the internet stays out of the webview.
-    expect(sources).not.toContain('https:');
-  });
+  );
 });

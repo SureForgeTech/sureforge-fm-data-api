@@ -19,7 +19,11 @@ const NUMBER_OR_PHONE = /^[-+][\d\s().,/-]*$/;
  * as table); test/unit/queryBuilderCellText.test.ts compares the two.
  */
 export function neutralizeFormula(text: string): string {
-  if (!/^'*[=+\-@\t\r]/.test(text) || PLAIN_NUMBER.test(text) || (NUMBER_OR_PHONE.test(text) && /\d/.test(text))) {
+  if (
+    !/^'*[=+\-@\t\r]/.test(text) ||
+    PLAIN_NUMBER.test(text) ||
+    (NUMBER_OR_PHONE.test(text) && /\d/.test(text))
+  ) {
     return text;
   }
 
@@ -80,7 +84,20 @@ export function recordsToCsv(
   }
 
   for (const row of rows) {
-    lines.push(columns.map((column) => escapeCsvValue(row instanceof Map ? row.get(column) : (Object.hasOwn(row, column) ? row[column] : undefined), options)).join(','));
+    lines.push(
+      columns
+        .map((column) =>
+          escapeCsvValue(
+            row instanceof Map
+              ? row.get(column)
+              : Object.hasOwn(row, column)
+                ? row[column]
+                : undefined,
+            options
+          )
+        )
+        .join(',')
+    );
   }
 
   return (options?.excelCompatible ? '\uFEFF' : '') + lines.join(lineEnding);

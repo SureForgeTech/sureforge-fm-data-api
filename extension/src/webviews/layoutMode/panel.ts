@@ -17,11 +17,7 @@ import type { ConnectionProfile } from '../../types/fm';
 import type { FmWebProjectService } from '../../services/fmWebProjectService';
 import { buildWebviewCsp, createNonce } from '../common/csp';
 import { guardDispatch, requestType } from '../common/dispatch';
-import {
-  getOptionalBooleanField,
-  getStringField,
-  toRecord
-} from '../common/messageValidation';
+import { getOptionalBooleanField, getStringField, toRecord } from '../common/messageValidation';
 import { executeBehaviorBinding, type BehaviorExecutionResult } from './behaviorExecution';
 import { isFeatureEnabled, isOfflineModeOn } from '../../utils/policySetting';
 import { versionFooterHtml } from '../../about/runtimeVersion';
@@ -91,19 +87,25 @@ export class LayoutModePanel {
     const current = LayoutModePanel.currentPanel;
     if (current) {
       current.panel.reveal(column);
-      current.pendingLayoutId = options?.layoutId ?? current.currentLayoutId ?? current.pendingLayoutId;
+      current.pendingLayoutId =
+        options?.layoutId ?? current.currentLayoutId ?? current.pendingLayoutId;
       current.assertScriptRunAllowed = options.assertScriptRunAllowed;
       current.dispatch(() => current.sendInitState(), 'init');
       return;
     }
 
-    const panel = vscode.window.createWebviewPanel('filemakerLayoutMode', 'FileMaker Layout Mode', column, {
-      enableScripts: true,
-      retainContextWhenHidden: true,
-      localResourceRoots: [
-        vscode.Uri.joinPath(context.extensionUri, 'dist', 'webviews', 'layoutMode', 'ui')
-      ]
-    });
+    const panel = vscode.window.createWebviewPanel(
+      'filemakerLayoutMode',
+      'FileMaker Layout Mode',
+      column,
+      {
+        enableScripts: true,
+        retainContextWhenHidden: true,
+        localResourceRoots: [
+          vscode.Uri.joinPath(context.extensionUri, 'dist', 'webviews', 'layoutMode', 'ui')
+        ]
+      }
+    );
 
     LayoutModePanel.currentPanel = new LayoutModePanel(
       panel,
@@ -142,9 +144,13 @@ export class LayoutModePanel {
         break;
       case 'loadTemplateMetadata':
         try {
-          const layouts = await this.fmWebProjectService.getDesignerLayouts([message.payload.layoutName]);
+          const layouts = await this.fmWebProjectService.getDesignerLayouts([
+            message.payload.layoutName
+          ]);
           await this.panel.webview.postMessage({ type: 'templateMetadata', payload: layouts[0] });
-        } catch (error) { await this.postError(this.formatError(error)); }
+        } catch (error) {
+          await this.postError(this.formatError(error));
+        }
         break;
       case 'saveLayout':
         await this.handleSaveLayout(message.payload.layout, message.payload.autosave ?? false);
@@ -165,10 +171,18 @@ export class LayoutModePanel {
       if (version !== this.initVersion) return;
       const loaded = await this.fmWebProjectService.loadOrCreateLayout(layoutId);
       const metadataCache = await this.fmWebProjectService.loadMetadataCache();
-      const templateLayoutNames = (metadataCache?.layoutMetadata ?? []).map((entry) => entry.layoutName);
-      const sourceName = loaded.layout.fmLayoutName ?? (loaded.source === 'created' ? templateLayoutNames[0] : undefined);
-      const designerLayouts = await this.fmWebProjectService.getDesignerLayouts(loaded.layout.fmLayoutName === undefined ? undefined : [loaded.layout.fmLayoutName]);
-      const availableFields = await this.fmWebProjectService.getAvailableFields(loaded.layout.fmLayoutName);
+      const templateLayoutNames = (metadataCache?.layoutMetadata ?? []).map(
+        (entry) => entry.layoutName
+      );
+      const sourceName =
+        loaded.layout.fmLayoutName ??
+        (loaded.source === 'created' ? templateLayoutNames[0] : undefined);
+      const designerLayouts = await this.fmWebProjectService.getDesignerLayouts(
+        loaded.layout.fmLayoutName === undefined ? undefined : [loaded.layout.fmLayoutName]
+      );
+      const availableFields = await this.fmWebProjectService.getAvailableFields(
+        loaded.layout.fmLayoutName
+      );
 
       if (version !== this.initVersion) return;
       this.currentLayoutId = loaded.layout.id;
@@ -179,9 +193,13 @@ export class LayoutModePanel {
           layout: loaded.layout,
           availableFields,
           availableFieldMetadata: loaded.layout.fmLayoutName
-            ? designerLayouts.find((entry) => entry.layoutName === loaded.layout.fmLayoutName)?.fields ?? []
+            ? (designerLayouts.find((entry) => entry.layoutName === loaded.layout.fmLayoutName)
+                ?.fields ?? [])
             : boundedDesignerFields(designerLayouts),
-          templateLayouts: loaded.source === 'created' ? designerLayouts.filter((entry) => entry.layoutName === sourceName) : undefined,
+          templateLayouts:
+            loaded.source === 'created'
+              ? designerLayouts.filter((entry) => entry.layoutName === sourceName)
+              : undefined,
           templateLayoutNames: loaded.source === 'created' ? templateLayoutNames : undefined,
           isNewLayout: loaded.source === 'created',
           scripts: metadataCache?.scripts ?? [],
@@ -231,7 +249,12 @@ export class LayoutModePanel {
       if (payload.behavior.type === 'runScript' && profile) {
         const refusal = await this.refuseScriptRun(payload, profile);
         if (refusal) {
-          await this.postBehaviorResult({ ok: false, action: 'runScript', stub: false, message: refusal });
+          await this.postBehaviorResult({
+            ok: false,
+            action: 'runScript',
+            stub: false,
+            message: refusal
+          });
           return;
         }
       }
@@ -249,7 +272,9 @@ export class LayoutModePanel {
         this.logger.warn('Layout behavior execution reported a non-ok result.', {
           scriptName: payload.behavior.scriptName,
           layout: payload.fmLayoutName ?? payload.layoutName,
-          codes: extractScriptErrors(toRecord(result.detail)?.response).map(({ code }) => code).filter((code) => /^\d+$/.test(code))
+          codes: extractScriptErrors(toRecord(result.detail)?.response)
+            .map(({ code }) => code)
+            .filter((code) => /^\d+$/.test(code))
         });
       }
 
@@ -276,7 +301,12 @@ export class LayoutModePanel {
    * connection. Returns why it must not run, or undefined when the user said yes.
    */
   private async refuseScriptRun(
-    payload: { layoutName: string; fmLayoutName?: string; objectName: string; behavior: BehaviorBinding },
+    payload: {
+      layoutName: string;
+      fmLayoutName?: string;
+      objectName: string;
+      behavior: BehaviorBinding;
+    },
     profile: ConnectionProfile
   ): Promise<string | undefined> {
     if (!vscode.workspace.isTrusted) {
@@ -301,30 +331,30 @@ export class LayoutModePanel {
     const target = profile.authMode === 'proxy' ? profile.proxyEndpoint : profile.serverUrl;
     const project = await this.fmWebProjectService.readProjectConfig();
     const userProfileId = this.profileStore.getActiveProfileId();
-    const chosenByProject = Boolean(project?.activeProfileId) && project?.activeProfileId !== userProfileId;
+    const chosenByProject =
+      Boolean(project?.activeProfileId) && project?.activeProfileId !== userProfileId;
 
     const message = [
-        `Run the script ${oneLine(scriptName, 512)} on the FileMaker layout ${oneLine(layout, 512)}?`,
-        `Parameter (${parameter.length} UTF-16 code units): ${oneLine(parameter, 2048)}`,
-        `Connection: ${oneLine(profile.name, 512)} (${oneLine(target ?? profile.serverUrl, 512)})`,
-        chosenByProject
-          ? 'The project file in this workspace chose this connection; it is not your active connection.'
-          : '',
-        'This request comes from the layout file in your workspace, not from you.'
-      ]
-        .filter(Boolean)
-        .join('\n\n');
-    if (message.length > 4000) return 'Script confirmation is too long to show in full; script was not run.';
-    const answer = await vscode.window.showWarningMessage(
-      message,
-      { modal: true },
-      'Run script'
-    );
+      `Run the script ${oneLine(scriptName, 512)} on the FileMaker layout ${oneLine(layout, 512)}?`,
+      `Parameter (${parameter.length} UTF-16 code units): ${oneLine(parameter, 2048)}`,
+      `Connection: ${oneLine(profile.name, 512)} (${oneLine(target ?? profile.serverUrl, 512)})`,
+      chosenByProject
+        ? 'The project file in this workspace chose this connection; it is not your active connection.'
+        : '',
+      'This request comes from the layout file in your workspace, not from you.'
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+    if (message.length > 4000)
+      return 'Script confirmation is too long to show in full; script was not run.';
+    const answer = await vscode.window.showWarningMessage(message, { modal: true }, 'Run script');
 
     return answer === 'Run script' ? undefined : 'Script run cancelled.';
   }
 
-  private async resolveActiveProfile(): Promise<Awaited<ReturnType<ProfileStore['getProfile']>> | undefined> {
+  private async resolveActiveProfile(): Promise<
+    Awaited<ReturnType<ProfileStore['getProfile']>> | undefined
+  > {
     const project = await this.fmWebProjectService.readProjectConfig();
     const profileId = project?.activeProfileId ?? this.profileStore.getActiveProfileId();
     if (!profileId) {
@@ -428,13 +458,34 @@ export class LayoutModePanel {
   private getHtml(webview: vscode.Webview): string {
     const nonce = createNonce();
     const scriptUri = webview.asWebviewUri(
-      vscode.Uri.joinPath(this.context.extensionUri, 'dist', 'webviews', 'layoutMode', 'ui', 'index.js')
+      vscode.Uri.joinPath(
+        this.context.extensionUri,
+        'dist',
+        'webviews',
+        'layoutMode',
+        'ui',
+        'index.js'
+      )
     );
     const standardsStyleUri = webview.asWebviewUri(
-      vscode.Uri.joinPath(this.context.extensionUri, 'dist', 'webviews', 'layoutMode', 'ui', 'fieldStandards.css')
+      vscode.Uri.joinPath(
+        this.context.extensionUri,
+        'dist',
+        'webviews',
+        'layoutMode',
+        'ui',
+        'fieldStandards.css'
+      )
     );
     const styleUri = webview.asWebviewUri(
-      vscode.Uri.joinPath(this.context.extensionUri, 'dist', 'webviews', 'layoutMode', 'ui', 'index.css')
+      vscode.Uri.joinPath(
+        this.context.extensionUri,
+        'dist',
+        'webviews',
+        'layoutMode',
+        'ui',
+        'index.css'
+      )
     );
 
     const csp = buildWebviewCsp(webview, {
@@ -483,9 +534,10 @@ function parseBehaviorBinding(value: unknown): BehaviorBinding | undefined {
   }
 
   const typeRaw = getStringField(behavior, 'type');
-  const type = typeRaw && BEHAVIOR_TYPES.has(typeRaw as Exclude<BehaviorBinding['type'], undefined>)
-    ? (typeRaw as Exclude<BehaviorBinding['type'], undefined>)
-    : undefined;
+  const type =
+    typeRaw && BEHAVIOR_TYPES.has(typeRaw as Exclude<BehaviorBinding['type'], undefined>)
+      ? (typeRaw as Exclude<BehaviorBinding['type'], undefined>)
+      : undefined;
 
   return {
     type,
@@ -501,6 +553,9 @@ function parseBehaviorBinding(value: unknown): BehaviorBinding | undefined {
 /** Show every character or refuse the run; never hide part of what will execute. */
 function oneLine(value: string, max: number): string {
   const escaped = displayText(value, Infinity);
-  if (escaped.length > max) throw new Error('Script value is too long to show in full in a confirmation; script was not run.');
+  if (escaped.length > max)
+    throw new Error(
+      'Script value is too long to show in full in a confirmation; script was not run.'
+    );
   return escaped;
 }

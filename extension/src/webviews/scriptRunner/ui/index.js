@@ -46,7 +46,9 @@ if (scriptRunnerHeader && scriptRunnerPanels.length > 0) {
 }
 
 window.addEventListener('message', (event) => {
-  if (event.origin !== window.location.origin) { return; }
+  if (event.origin !== window.location.origin) {
+    return;
+  }
   const message = event.data;
   if (!message || typeof message.type !== 'string') {
     return;
@@ -108,7 +110,12 @@ closeParameterBuilderButton.addEventListener('click', () => {
 window.addEventListener('keydown', (event) => {
   if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.isComposing) {
     event.preventDefault();
-    if (event.repeat || !parameterBuilderPanel.classList.contains('hidden') || document.querySelector('dialog[open], details.menu[open]')) return;
+    if (
+      event.repeat ||
+      !parameterBuilderPanel.classList.contains('hidden') ||
+      document.querySelector('dialog[open], details.menu[open]')
+    )
+      return;
     runButton.click();
   }
 });
@@ -195,7 +202,11 @@ function applyInit(payload) {
   }
 
   if (state.scriptRunnerEnabled) setStatus('Ready.');
-  else setStatus('Script Runner is off. To turn it on, enable filemaker.features.scriptRunner.enabled.', true);
+  else
+    setStatus(
+      'Script Runner is off. To turn it on, enable filemaker.features.scriptRunner.enabled.',
+      true
+    );
 }
 
 function renderProfiles() {
@@ -355,7 +366,10 @@ function collectPayload(needsTimeout) {
 
   if (scriptName === '.' || scriptName === '..' || layout === '.' || layout === '..') {
     // A web address treats these as folder references, so the request would be a different one.
-    setStatus('A script or layout named "." or ".." cannot be used in a request. Rename it in FileMaker.', true);
+    setStatus(
+      'A script or layout named "." or ".." cannot be used in a request. Rename it in FileMaker.',
+      true
+    );
     return undefined;
   }
 
@@ -814,7 +828,10 @@ function renderResult(payload) {
   summary.classList.toggle('error', failed);
 
   rawResult.textContent = JSON.stringify(payload, null, 2);
-  setStatus(failed ? 'Script ran, but it reported an error.' : 'Script execution completed.', failed);
+  setStatus(
+    failed ? 'Script ran, but it reported an error.' : 'Script execution completed.',
+    failed
+  );
 }
 
 function setStatus(message, isError = false) {

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { HiddenFields, displayText, exactFieldNameOrUndefined, safeNameOrUndefined } from '../../../src/ai/aiText';
+import {
+  HiddenFields,
+  displayText,
+  exactFieldNameOrUndefined,
+  safeNameOrUndefined
+} from '../../../src/ai/aiText';
 
 describe('displayText', () => {
   it('JSON-escapes quotes, newlines and backslashes so a value stays on one line', () => {
@@ -57,7 +62,16 @@ describe('names', () => {
 describe('HiddenFields', () => {
   it('matches case-insensitively, trimmed, with and without a table prefix', () => {
     const hidden = new HiddenFields([' Salary ', 'Emp::SSN']);
-    for (const name of ['Salary', 'salary', 'SALARY ', 'Emp::Salary', 'Other::SALARY', 'SSN', 'Emp::ssn', 'X::SSN']) {
+    for (const name of [
+      'Salary',
+      'salary',
+      'SALARY ',
+      'Emp::Salary',
+      'Other::SALARY',
+      'SSN',
+      'Emp::ssn',
+      'X::SSN'
+    ]) {
       expect(hidden.isHidden(name), name).toBe(true);
     }
     for (const name of ['Salaries', 'Pay', 'Emp::Name']) {

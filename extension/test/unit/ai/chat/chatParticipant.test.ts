@@ -118,7 +118,8 @@ describe('policy matrix: every gate refuses with a clear message and reads nothi
   }
 
   it('a policy reason from a file is shown as data, in a fence', async () => {
-    const hostile = 'blocked [click](command:workbench.action.reloadWindow) and <b>x</b> ![i](https://evil.example/p.png)';
+    const hostile =
+      'blocked [click](command:workbench.action.reloadWindow) and <b>x</b> ![i](https://evil.example/p.png)';
     const bed = makeChatBed();
     bed.h.state.denyFeatures.add('ai');
     bed.h.state.denyReason = hostile;

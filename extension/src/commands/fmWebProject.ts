@@ -1,4 +1,9 @@
-import { intakeDefinitionSchema, intakeStarters, layoutDefinitionSchema, stableRecordStringify } from '@fmweb/shared';
+import {
+  intakeDefinitionSchema,
+  intakeStarters,
+  layoutDefinitionSchema,
+  stableRecordStringify
+} from '@fmweb/shared';
 import { FmWebRegistrationService } from '../services/fmWebRegistrationService';
 import { FmWebStaffService } from '../services/fmWebStaffService';
 import { designerLayoutMetadata, designerPortalMetadata } from '../fmweb/fieldMetadata';
@@ -7,7 +12,11 @@ import { bridgeRouteRefusal } from '../utils/bridgePolicy';
 import { mkdir, readFile, realpath, writeFile } from 'fs/promises';
 import path from 'path';
 import { displayText } from '../ai/aiText';
-import { FmWebPreviewProcess, previewInstallDescription, PREVIEW_DEV_DESCRIPTION } from '../services/fmWebPreviewProcess';
+import {
+  FmWebPreviewProcess,
+  previewInstallDescription,
+  PREVIEW_DEV_DESCRIPTION
+} from '../services/fmWebPreviewProcess';
 import * as vscode from 'vscode';
 
 import type { FMClient } from '../services/fmClient';
@@ -15,7 +24,12 @@ import type { FmBridgeServer } from '../services/fmBridgeServer';
 import { FmWebIntakeService } from '../services/fmWebIntakeService';
 import type { FmWebProjectService } from '../services/fmWebProjectService';
 import type { FmWebRuntimeGenerator } from '../services/fmWebRuntimeGenerator';
-import { assertSafeOutputFolder, GenerationCancelledError, GenerationSkippedError, refuseSymlink } from '../services/generatedFileWriter';
+import {
+  assertSafeOutputFolder,
+  GenerationCancelledError,
+  GenerationSkippedError,
+  refuseSymlink
+} from '../services/generatedFileWriter';
 import type { Logger } from '../services/logger';
 import type { ProfileStore } from '../services/profileStore';
 import type { SchemaService } from '../services/schemaService';
@@ -60,16 +74,53 @@ export function registerFmWebProjectCommands(
   let preview: FmWebPreviewProcess | undefined;
   let previewStarting = false;
   let appStarting = false;
-  context.subscriptions?.push({ dispose: () => { void preview?.dispose().catch(() => undefined); } });
+  context.subscriptions?.push({
+    dispose: () => {
+      void preview?.dispose().catch(() => undefined);
+    }
+  });
 
   return [
-    vscode.commands.registerCommand('filemakerDataApiTools.createFmWebApp', async (arg: unknown) => {
-      if (appStarting) return;
-      appStarting = true;
-      try { await createFmWebApp({ context, project: fmWebProjectService, generator: fmWebRuntimeGenerator, profileStore, fmClient }, arg && typeof arg === 'object' ? { source: 'source' in arg && (arg.source === 'filemaker' || arg.source === 'draft' || arg.source === 'sample') ? arg.source : undefined, changeSource: 'changeSource' in arg && arg.changeSource === true, starter: 'starter' in arg && typeof arg.starter === 'string' ? arg.starter : undefined } : {}); }
-      catch (error) { await showCommandError(error, { fallbackMessage: 'Could not create the FM Web app.', logger, logMessage: 'Create FM Web App failed.' }); }
-      finally { appStarting = false; }
-    }),
+    vscode.commands.registerCommand(
+      'filemakerDataApiTools.createFmWebApp',
+      async (arg: unknown) => {
+        if (appStarting) return;
+        appStarting = true;
+        try {
+          await createFmWebApp(
+            {
+              context,
+              project: fmWebProjectService,
+              generator: fmWebRuntimeGenerator,
+              profileStore,
+              fmClient
+            },
+            arg && typeof arg === 'object'
+              ? {
+                  source:
+                    'source' in arg &&
+                    (arg.source === 'filemaker' ||
+                      arg.source === 'draft' ||
+                      arg.source === 'sample')
+                      ? arg.source
+                      : undefined,
+                  changeSource: 'changeSource' in arg && arg.changeSource === true,
+                  starter:
+                    'starter' in arg && typeof arg.starter === 'string' ? arg.starter : undefined
+                }
+              : {}
+          );
+        } catch (error) {
+          await showCommandError(error, {
+            fallbackMessage: 'Could not create the FM Web app.',
+            logger,
+            logMessage: 'Create FM Web App failed.'
+          });
+        } finally {
+          appStarting = false;
+        }
+      }
+    ),
     vscode.commands.registerCommand('filemakerDataApiTools.buildPortal', async () => {
       if (!(await ensureTrustedWorkspace('Building a portal'))) {
         return;
@@ -78,54 +129,127 @@ export function registerFmWebProjectCommands(
         // The starter names the app, so it comes first, the way the wizard asks for it.
         const picked = await vscode.window.showQuickPick(
           [
-            ...intakeStarters.map((item) => ({ label: item.label, description: item.description, starter: item })),
-            { label: 'Read the web portal guide', description: 'Plan, build, test and publish a portal', starter: undefined }
+            ...intakeStarters.map((item) => ({
+              label: item.label,
+              description: item.description,
+              starter: item
+            })),
+            {
+              label: 'Read the web portal guide',
+              description: 'Plan, build, test and publish a portal',
+              starter: undefined
+            }
           ],
-          { title: 'Build a Portal · Starter', placeHolder: 'What kind of form are you making?', ignoreFocusOut: true });
+          {
+            title: 'Build a Portal · Starter',
+            placeHolder: 'What kind of form are you making?',
+            ignoreFocusOut: true
+          }
+        );
         if (!picked) return;
         if (!picked.starter) {
           await vscode.commands.executeCommand('filemakerDataApiTools.openWebPortalPath');
           return;
         }
         const starter = picked.starter;
-        const action = await vscode.window.showQuickPick([
-          { label: 'Create or resume the app', action: 'create', description: 'Open the form editor with sample or FileMaker fields' },
-          { label: 'Edit form and exact field mappings', action: 'edit', description: 'Open the form editor to change fields, labels and branding' },
-          { label: 'Preview saved portal', action: 'preview', description: 'Validate definitions, then start the private sample preview' },
-          { label: 'Export app scaffold', action: 'export', description: 'Generate the runtime with saved forms and layouts; lists changed files before replacing them' },
-          { label: 'Prepare for publishing', action: 'publish', description: 'Deployment folder, environment contract and pre-flight for one Node runtime' },
-          { label: 'Open source layout', action: 'layout', description: 'Continue in the existing Layout Mode designer' },
-          { label: 'Open the saved definition file', action: 'definition', description: 'Advanced: inspect or repair the form JSON' }
-        ], { title: 'Build a Portal', placeHolder: 'Create → edit → preview → publish' });
+        const action = await vscode.window.showQuickPick(
+          [
+            {
+              label: 'Create or resume the app',
+              action: 'create',
+              description: 'Open the form editor with sample or FileMaker fields'
+            },
+            {
+              label: 'Edit form and exact field mappings',
+              action: 'edit',
+              description: 'Open the form editor to change fields, labels and branding'
+            },
+            {
+              label: 'Preview saved portal',
+              action: 'preview',
+              description: 'Validate definitions, then start the private sample preview'
+            },
+            {
+              label: 'Export app scaffold',
+              action: 'export',
+              description:
+                'Generate the runtime with saved forms and layouts; lists changed files before replacing them'
+            },
+            {
+              label: 'Prepare for publishing',
+              action: 'publish',
+              description:
+                'Deployment folder, environment contract and pre-flight for one Node runtime'
+            },
+            {
+              label: 'Open source layout',
+              action: 'layout',
+              description: 'Continue in the existing Layout Mode designer'
+            },
+            {
+              label: 'Open the saved definition file',
+              action: 'definition',
+              description: 'Advanced: inspect or repair the form JSON'
+            }
+          ],
+          { title: 'Build a Portal', placeHolder: 'Create → edit → preview → publish' }
+        );
         if (!action) return;
         if (action.action === 'create' || action.action === 'edit') {
-          await vscode.commands.executeCommand('filemakerDataApiTools.createFmWebApp', { starter: starter.id });
+          await vscode.commands.executeCommand('filemakerDataApiTools.createFmWebApp', {
+            starter: starter.id
+          });
           return;
         }
         if (action.action === 'definition') {
           const file = await intakes.definitionPathForEdit(starter.id);
-          await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(file)));
-          try { await intakes.load(starter.id); }
-          catch { void vscode.window.showWarningMessage('The saved definition is open for repair. Check its JSON and its field mappings to the source layout before previewing again.'); }
+          await vscode.window.showTextDocument(
+            await vscode.workspace.openTextDocument(vscode.Uri.file(file))
+          );
+          try {
+            await intakes.load(starter.id);
+          } catch {
+            void vscode.window.showWarningMessage(
+              'The saved definition is open for repair. Check its JSON and its field mappings to the source layout before previewing again.'
+            );
+          }
           return;
         }
         if (action.action === 'layout') {
           const source = await intakes.layoutForEdit(starter.id);
-          if (source.valid) await vscode.commands.executeCommand('filemakerDataApiTools.openLayoutMode', { layoutId: source.id });
+          if (source.valid)
+            await vscode.commands.executeCommand('filemakerDataApiTools.openLayoutMode', {
+              layoutId: source.id
+            });
           else {
-            await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(source.filePath)));
-            void vscode.window.showWarningMessage('The source layout is open for repair or migration. Your file was preserved. Layout Mode needs current schema JSON with the same layout ID.');
+            await vscode.window.showTextDocument(
+              await vscode.workspace.openTextDocument(vscode.Uri.file(source.filePath))
+            );
+            void vscode.window.showWarningMessage(
+              'The source layout is open for repair or migration. Your file was preserved. Layout Mode needs current schema JSON with the same layout ID.'
+            );
           }
           return;
         }
         let saved;
-        try { saved = await intakes.load(starter.id); }
-        catch (error) {
+        try {
+          saved = await intakes.load(starter.id);
+        } catch (error) {
           // A missing source layout on an existing form keeps its own error.
           if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-          try { await intakes.definitionPathForEdit(starter.id); throw error; }
-          catch (definitionError) { if ((definitionError as NodeJS.ErrnoException).code !== 'ENOENT' || definitionError === error) throw definitionError; }
-          void vscode.window.showWarningMessage(`The ${picked.label} portal has not been created yet. Run Build a Portal again, pick ${picked.label}, and choose Create or resume the app first.`);
+          try {
+            await intakes.definitionPathForEdit(starter.id);
+            throw error;
+          } catch (definitionError) {
+            if (
+              (definitionError as NodeJS.ErrnoException).code !== 'ENOENT' ||
+              definitionError === error
+            )
+              throw definitionError;
+          }
+          void vscode.window.showWarningMessage(
+            `The ${picked.label} portal has not been created yet. Run Build a Portal again, pick ${picked.label}, and choose Create or resume the app first.`
+          );
           return;
         }
         if (action.action === 'export' || action.action === 'publish') {
@@ -133,15 +257,21 @@ export function registerFmWebProjectCommands(
             await vscode.commands.executeCommand('filemakerDataApiTools.generateFmWebNextApp');
             return;
           }
-          const generated = await vscode.commands.executeCommand<PublishingExport | 'portal-data-incomplete' | false | undefined>('filemakerDataApiTools.generateFmWebNextApp', { forPublishing: true });
+          const generated = await vscode.commands.executeCommand<
+            PublishingExport | 'portal-data-incomplete' | false | undefined
+          >('filemakerDataApiTools.generateFmWebNextApp', { forPublishing: true });
           if (generated === 'portal-data-incomplete') {
-            void vscode.window.showWarningMessage('Publishing was not prepared: the portal data export was not completed. Run Prepare for publishing again and confirm the portal data export.');
+            void vscode.window.showWarningMessage(
+              'Publishing was not prepared: the portal data export was not completed. Run Prepare for publishing again and confirm the portal data export.'
+            );
             return;
           }
           if (!generated) {
             // A cancelled or failed regenerate leaves the OLD app in place: a fresh deployment
             // guide beside it would read as "ready" for an app that was never updated.
-            void vscode.window.showWarningMessage('Publishing was not prepared: the app was not regenerated, so it may still be an older version. Run Prepare for publishing again and confirm the regenerate step.');
+            void vscode.window.showWarningMessage(
+              'Publishing was not prepared: the app was not regenerated, so it may still be an older version. Run Prepare for publishing again and confirm the regenerate step.'
+            );
             return;
           }
           // The guided deployment path for one supported server runtime: the generated app
@@ -162,36 +292,53 @@ export function registerFmWebProjectCommands(
           // components and refuses the planted ones.
           await assertSafeOutputFolder(destination, deployRoot);
           await mkdir(destination, { recursive: true });
-          for (const target of [path.join(destination, 'DEPLOY.md'), path.join(destination, '.env.example')]) {
+          for (const target of [
+            path.join(destination, 'DEPLOY.md'),
+            path.join(destination, '.env.example')
+          ]) {
             await refuseSymlink(target);
           }
           const source = await intakes.layoutForEdit(starter.id);
           const layout = source.valid
             ? layoutDefinitionSchema.parse(JSON.parse(await readFile(source.filePath, 'utf8')))
             : undefined;
-          await writeFile(path.join(destination, 'DEPLOY.md'), deployGuide(starter.id, generated, layout?.fmLayoutName, generated.hasRelated), { flag: 'w' });
-          await writeFile(path.join(destination, '.env.example'), deployEnvExample(), { flag: 'w' });
+          await writeFile(
+            path.join(destination, 'DEPLOY.md'),
+            deployGuide(starter.id, generated, layout?.fmLayoutName, generated.hasRelated),
+            { flag: 'w' }
+          );
+          await writeFile(path.join(destination, '.env.example'), deployEnvExample(), {
+            flag: 'w'
+          });
           const ready = Boolean(layout?.fmLayoutName);
           const sampleWording = /no filemaker record was created|invented|sample/i.test(
             `${saved.definition.successMessage} ${saved.definition.title}`
           );
-          const message = `Publishing folder is ready in ${destination}. DEPLOY.md names the one supported runtime and the environment the host must set.`
-            + (ready
+          const message =
+            `Publishing folder is ready in ${destination}. DEPLOY.md names the one supported runtime and the environment the host must set.` +
+            (ready
               ? ` The form writes to the FileMaker layout ${displayText(layout!.fmLayoutName!, Infinity)}.`
-              : ' Choose a FileMaker layout for the form before publishing: the deployment writes to it by name.')
-            + (sampleWording
+              : ' Choose a FileMaker layout for the form before publishing: the deployment writes to it by name.') +
+            (sampleWording
               ? ' The form still carries the sample wording: edit its title and success message before publishing, or visitors will read that no record was created.'
-              : '')
-            + ' Secrets belong in the host\'s environment, never in files or the browser bundle.';
+              : '') +
+            " Secrets belong in the host's environment, never in files or the browser bundle.";
           if (ready) void vscode.window.showInformationMessage(message);
           else void vscode.window.showWarningMessage(message);
         } else if (action.action === 'preview') {
           // The preview opens the app the user picked. Without it the browser lands on the
           // template's home page, whose links only reach the two starters it knows.
-          await vscode.commands.executeCommand('filemakerDataApiTools.startFmWebPreviewServer', { intakeId: starter.id });
+          await vscode.commands.executeCommand('filemakerDataApiTools.startFmWebPreviewServer', {
+            intakeId: starter.id
+          });
         }
       } catch (error) {
-        await showCommandError(error, { fallbackMessage: 'Could not build the portal. Create the starter first, or choose Open the saved definition file or Open source layout to fix a saved portal.', logger, logMessage: 'Build a Portal command failed.' });
+        await showCommandError(error, {
+          fallbackMessage:
+            'Could not build the portal. Create the starter first, or choose Open the saved definition file or Open source layout to fix a saved portal.',
+          logger,
+          logMessage: 'Build a Portal command failed.'
+        });
       }
     }),
     vscode.commands.registerCommand('filemakerDataApiTools.initializeFmWebProject', async () => {
@@ -213,324 +360,515 @@ export function registerFmWebProjectCommands(
       }
     }),
 
-    vscode.commands.registerCommand('filemakerDataApiTools.selectActiveProfile', async (arg: unknown) => {
-      const profile = await resolveProfileFromArg(arg, profileStore);
-      if (!profile) {
-        return;
-      }
-
-      try {
-        await fmWebProjectService.setActiveProfile(profile.id);
-        refreshExplorer();
-        vscode.window.showInformationMessage(`Selected active profile: ${profile.name}.`);
-      } catch (error) {
-        await showCommandError(error, {
-          fallbackMessage: 'Failed to set active profile for FM Web project.',
-          logger,
-          logMessage: 'Select active profile command failed.'
-        });
-      }
-    }),
-
-    vscode.commands.registerCommand('filemakerDataApiTools.syncFmWebMetadata', async (arg: unknown) => {
-      if (!(await ensureTrustedWorkspace('Syncing FM Web metadata'))) {
-        return;
-      }
-
-      const profile = await resolveProfileFromArg(arg, profileStore, true);
-      if (!profile) {
-        return;
-      }
-
-      try {
-        await fmWebProjectService.setActiveProfile(profile.id);
-        const summary = await fmWebProjectService.syncMetadata(profile);
-        schemaService.invalidateProfile(profile.id);
-        fmClient.invalidateProfileCache(profile.id);
-        refreshExplorer();
-
-        vscode.window.showInformationMessage(
-          `Metadata synced: ${summary.layoutCount} layouts, ${summary.scriptCount} scripts, ${summary.fieldCount} fields.`
-        );
-      } catch (error) {
-        await showCommandError(error, {
-          fallbackMessage: 'Failed to sync FM Web metadata.',
-          logger,
-          logMessage: 'Sync FM Web metadata command failed.'
-        });
-      }
-    }),
-
-    vscode.commands.registerCommand('filemakerDataApiTools.openLayoutMode', async (arg: unknown) => {
-      if (!(await ensureTrustedWorkspace('Layout Mode'))) {
-        return;
-      }
-
-      try {
-        await fmWebProjectService.ensureProjectInitialized();
-
-        const record =
-          arg && typeof arg === 'object' && !Array.isArray(arg)
-            ? (arg as Record<string, unknown>)
-            : undefined;
-        const layoutId = typeof record?.layoutId === 'string' ? record.layoutId : undefined;
-
-        LayoutModePanel.createOrShow(context, fmWebProjectService, profileStore, fmClient, logger, {
-          layoutId,
-          assertScriptRunAllowed: () => roleGuard.assertFeature('scriptRunner', 'Run script from Layout Mode')
-        });
-      } catch (error) {
-        await showCommandError(error, {
-          fallbackMessage: 'Failed to open Layout Mode.',
-          logger,
-          logMessage: 'Open Layout Mode command failed.'
-        });
-      }
-    }),
-
-    vscode.commands.registerCommand('filemakerDataApiTools.generateFmWebNextApp', async (options?: { forPublishing?: boolean }) => {
-      if (!(await ensureTrustedWorkspace('Generating the FM Web app'))) {
-        return;
-      }
-
-      try {
-        const portalFiles = await intakes.previewFiles('export');
-        const files = await fmWebRuntimeGenerator.inspectPreviewFiles({ forRegeneration: true });
-        if (files.length) {
-          const listing = files.map((file) => displayText(file, Infinity)).join('\n');
-          if (listing.length > 12000) throw new Error('Too many runtime files to show safely. Regenerate fewer files at a time.');
-          const choice = await vscode.window.showWarningMessage(
-            `Regenerate the runtime from the shipped template? This removes the listed files and folder contents, keeping lockfiles, environment files, dependencies and build output.\n\n${listing}`,
-            { modal: true }, 'Regenerate from template'
-          );
-          if (choice !== 'Regenerate from template') return false;
-          await fmWebRuntimeGenerator.removePreviewFiles(files);
+    vscode.commands.registerCommand(
+      'filemakerDataApiTools.selectActiveProfile',
+      async (arg: unknown) => {
+        const profile = await resolveProfileFromArg(arg, profileStore);
+        if (!profile) {
+          return;
         }
-        const summary = await fmWebRuntimeGenerator.generateRuntimeAppTemplate();
-        vscode.window.showInformationMessage(
-          `Generated Next.js runtime template in .fmweb/generated/runtime-next (${summary.created.length} created, ${summary.updated.length} updated, ${summary.skipped.length} skipped).`
-        );
-        warnAboutEditedManagedFiles(summary.needsManualUpdate);
+
         try {
-          const skippedPortalFiles = await intakes.exportSnapshot(portalFiles);
-          if (skippedPortalFiles.length) {
-            if (options?.forPublishing) return 'portal-data-incomplete';
-            void vscode.window.showWarningMessage('Some existing portal data files were preserved. The exported app uses those saved copies; review them before running it.');
-          }
+          await fmWebProjectService.setActiveProfile(profile.id);
+          refreshExplorer();
+          vscode.window.showInformationMessage(`Selected active profile: ${profile.name}.`);
         } catch (error) {
-          if (!(error instanceof GenerationCancelledError)) throw error;
-          if (options?.forPublishing) return 'portal-data-incomplete';
-          void vscode.window.showInformationMessage('The runtime app was generated. Only portal data export was cancelled; existing exported data was preserved.');
-        }
-        if (options?.forPublishing) {
-          const formIds: string[] = [];
-          const recordPages: RecordPage[] = [];
-          let hasRelated = false;
-          for (const raw of portalFiles.intakes.values()) {
-            const { id, views, related } = intakeDefinitionSchema.parse(JSON.parse(raw.toString('utf8')));
-            formIds.push(id);
-            hasRelated ||= Boolean(related?.length);
-            if (views?.list) recordPages.push({ path: `/portal/${id}`, access: views.list.access });
-            if (views?.detail && views.detail.access !== views.list?.access) {
-              recordPages.push({ path: `/portal/${id}/record/<record-id>`, access: views.detail.access });
-            }
-          }
-          return { formIds, recordPages, hasRelated };
-        }
-        return true;
-      } catch (error) {
-        await showCommandError(error, {
-          fallbackMessage: 'Failed to generate FM Web Next.js runtime template.',
-          logger,
-          logMessage: 'Generate FM Web Next.js runtime template command failed.'
-        });
-      }
-    }),
-
-    vscode.commands.registerCommand('filemakerDataApiTools.generateFmWebLayoutPage', async (arg: unknown) => {
-      if (!(await ensureTrustedWorkspace('Generating an FM Web layout page'))) {
-        return;
-      }
-
-      try {
-        const layouts = await fmWebRuntimeGenerator.listLayoutDefinitions();
-        if (layouts.length === 0) {
-          vscode.window.showWarningMessage('No layout definitions were found. Save a layout first.');
-          return;
-        }
-
-        const selectedId =
-          extractLayoutIdArg(arg) ??
-          (await vscode.window.showQuickPick(
-            layouts.map((layout) => ({
-              label: layout.name,
-              description: layout.id,
-              id: layout.id
-            })),
-            {
-              title: 'Generate Runtime Layout Artifact',
-              placeHolder: 'Choose a layout to generate'
-            }
-          ))?.id;
-
-        if (!selectedId) {
-          return;
-        }
-
-        const generated = await fmWebRuntimeGenerator.generateLayoutPage(selectedId);
-        vscode.window.showInformationMessage(
-          `Generated layout artifact for "${generated.name}" at .fmweb/generated/layouts/${generated.id}.layout.json.`
-        );
-      } catch (error) {
-        await showCommandError(error, {
-          fallbackMessage: 'Failed to generate FM Web layout runtime artifact.',
-          logger,
-          logMessage: 'Generate FM Web layout runtime artifact command failed.'
-        });
-      }
-    }),
-
-    vscode.commands.registerCommand('filemakerDataApiTools.startFmWebPreviewServer', async (arg: unknown) => {
-      if (!(await ensureTrustedWorkspace('Starting the FM Web preview'))) {
-        return;
-      }
-
-      if (previewStarting) return;
-      previewStarting = true;
-      try {
-        await preview?.dispose().catch(() => {
-          void vscode.window.showWarningMessage('Could not stop the previous preview process tree. Its temporary-file cleanup was attempted; starting a new preview.');
-        });
-        preview = undefined;
-        await fmBridgeServer.stop();
-        const ignored = await fmWebRuntimeGenerator.inspectPreviewFiles();
-        const listing = ignored.map((file) => displayText(file, Infinity)).join('\n');
-        if (listing.length > 12000) throw new Error('Too many ignored runtime files to show safely in the preview confirmation.');
-        const portalFiles = await intakes.previewFiles();
-        const layouts = new Map<string, Buffer>();
-        const skippedLayouts: string[] = [];
-        for (const layout of await fmWebRuntimeGenerator.listLayoutDefinitions()) {
-          try {
-            const generated = await fmWebRuntimeGenerator.generateLayoutPage(layout.id);
-            layouts.set(path.basename(generated.outputPath), await readFile(generated.outputPath));
-          } catch (error) {
-            if (!(error instanceof GenerationSkippedError)) throw error;
-            skippedLayouts.push(displayText(layout.name, Infinity));
-          }
-        }
-        if (skippedLayouts.length) void vscode.window.showWarningMessage(`These layouts were skipped in the preview because their generated files were edited or are symbolic links: ${skippedLayouts.join(', ')}. Your files were left untouched.`);
-        const runtimeRoot = fmWebRuntimeGenerator.getGeneratedRuntimeRoot();
-        const templateFiles = await fmWebRuntimeGenerator.previewTemplateFiles();
-        const real = arg && typeof arg === 'object' && 'registrationMode' in arg && arg.registrationMode === 'filemaker';
-        const requestedIntake = arg && typeof arg === 'object' && 'intakeId' in arg ? arg.intakeId : undefined;
-        const project = await fmWebProjectService.readProjectConfig();
-        const profileId = project?.activeProfileId ?? profileStore.getActiveProfileId();
-        const storedProfile = profileId ? await profileStore.getProfile(profileId) : undefined;
-        const profile = storedProfile ? structuredClone(storedProfile) : undefined;
-        const workspaceRoot = real ? fmWebProjectService.getWorkspaceRoot() : undefined;
-        let registration: { definition: ReturnType<typeof intakeDefinitionSchema.parse>; layout: ReturnType<typeof layoutDefinitionSchema.parse> } | undefined;
-        if (real) {
-          if (!profile || !context.globalStorageUri?.fsPath || !workspaceRoot) throw new Error('Choose FileMaker fields and a saved connection before enabling FileMaker saves.');
-          if (typeof requestedIntake !== 'string' || !/^[a-z][a-z0-9_-]{0,63}$/.test(requestedIntake)) throw new Error('Choose an existing app.');
-          const raw = portalFiles.intakes.get(`${requestedIntake}.intake.json`);
-          if (!raw) throw new Error('Choose an existing app.');
-          const definition = intakeDefinitionSchema.parse(JSON.parse(raw.toString('utf8')));
-          const source = portalFiles.layouts.get(`${definition.layoutId}.layout.json`);
-          if (!source) throw new Error('The source layout is missing.');
-          const layout = layoutDefinitionSchema.parse(JSON.parse(source.toString('utf8')));
-          if (!layout.fmLayoutName) throw new Error('Choose a FileMaker layout before enabling saves.');
-          const metadata = await fmClient.getLayoutMetadata(profile, layout.fmLayoutName, { recordHistory: false });
-          const live = designerLayoutMetadata(layout.fmLayoutName, metadata).fields;
-          const writable = new Set(writableAppFields(live).map((field) => field.name));
-          // A file field takes a stored container; every other field a writable, nonglobal one.
-          const containers = new Set(containerAppFields(live).map((field) => field.name));
-          if (definition.fields.some((field) => field.kind !== 'file' && !writable.has(field.fmFieldName))) throw new Error('The form contains fields that are missing, global or read-only on this connection. Choose FileMaker fields again.');
-          if (definition.fields.some((field) => field.kind === 'file' && !containers.has(field.fmFieldName))) throw new Error('A file field must map to a stored, nonglobal container field on this connection. Choose FileMaker fields again.');
-          for (const group of definition.related ?? []) {
-            const portal = designerPortalMetadata(metadata).find((item) => item.name === group.portal);
-            const writableRelated = new Set(writableAppFields(portal?.fields ?? []).map((field) => field.name));
-            if (!portal || group.fields.some((field) => !writableRelated.has(field.fmFieldName))) throw new Error('A related field is missing, global or read-only. Choose FileMaker fields again.');
-          }
-          const refusal = bridgeRouteRefusal('/submitRegistration', vscode.workspace.getConfiguration('filemaker'), roleGuard);
-          if (refusal) throw new Error(refusal);
-          registration = { definition, layout };
-        }
-        const fieldNames = registration && [...registration.definition.fields, ...(registration.definition.related ?? []).flatMap((group) => group.fields)].map((field) => displayText(field.fmFieldName, Infinity)).join(', ');
-        if (fieldNames && fieldNames.length > 12000) throw new Error('Choose fewer fields so the FileMaker save approval can show every exact field name.');
-        const connectionHost = registration && profile ? displayText(new URL(profile.authMode === 'proxy' ? profile.proxyEndpoint ?? profile.serverUrl : profile.serverUrl).host, Infinity) : '';
-        const runLabel = real ? 'Enable FileMaker saves' : 'Run';
-        const destination = registration && profile ? `\n\nREAL FILEMAKER SAVES: Submitting this form will create records.\nConnection: ${displayText(profile.name, Infinity)}\nServer host: ${connectionHost}\nDatabase: ${displayText(profile.database, Infinity)}\nLayout: ${displayText(registration.layout.fmLayoutName!, Infinity)}\nFields (${registration.definition.fields.length}): ${fieldNames}.\nDuplicate protection persists across restarts; uncertain writes must be checked in FileMaker before a new submission.` : '';
-        const answer = await vscode.window.showWarningMessage(
-          `Start the FM Web preview?${destination}\n\nA fresh private temporary copy of the shipped template will run these commands:\n${previewInstallDescription(templateFiles)}\n${PREVIEW_DEV_DESCRIPTION}\n\nThe npm command uses pinned empty --userconfig and --globalconfig files, an explicit --prefix and private cache, and a cleared configuration environment. The template's preview server runs Next on 127.0.0.1:3000 and checks the private session before every request, hot reload included. Dependencies named in the template package.json are downloaded from registry.npmjs.org. No install scripts run.\n\nThe runtime checked was:\n${displayText(runtimeRoot, Infinity)}\n\nWorkspace npm configuration and .env overrides are ignored. Your runtime files are left untouched.${ignored.length ? `\nThese edited or added files are ignored in the private preview:\n${listing}` : ''}\n\nThe extension opens your browser with a one-time private launch link.`,
-          { modal: true }, runLabel
-        );
-        if (answer !== runLabel) { await fmWebRuntimeGenerator.clearBridgeEnv(); return; }
-        const bridge = await fmBridgeServer.ensureStarted();
-        const token = fmBridgeServer.getSessionToken();
-        if (!token) throw new Error('Bridge session is not ready.');
-        if (registration && profile) {
-          const binding = stableRecordStringify(profile as unknown as Record<string, unknown>);
-          // One gate for every bound app service: the approved connection, workspace, session
-          // and, for writes, the record policy must all still hold when a request is served.
-          const assertBinding = async (refusal: string | undefined): Promise<void> => {
-            const currentProject = await fmWebProjectService.readProjectConfig();
-            const currentProfile = await profileStore.getProfile(profile.id);
-            if (!vscode.workspace.isTrusted || fmWebProjectService.getWorkspaceRoot() !== workspaceRoot || fmBridgeServer.getSessionToken() !== token
-              || (currentProject?.activeProfileId ?? profileStore.getActiveProfileId()) !== profile.id || !currentProfile
-              || stableRecordStringify(currentProfile as unknown as Record<string, unknown>) !== binding || refusal) throw new Error('The approved connection, workspace, session or write policy changed. Start Save to FileMaker again.');
-          };
-          const service = new FmWebRegistrationService({ ...registration, profile, ledgerRoot: path.join(context.globalStorageUri.fsPath, 'registration-receipts'),
-            createRecord: fmClient.createRecord.bind(fmClient),
-            assertAllowed: async () => assertBinding(bridgeRouteRefusal('/submitRegistration', vscode.workspace.getConfiguration('filemaker'), roleGuard)) });
-          fmBridgeServer.setRegistrationHandler((payload) => service.submit(payload));
-          // The staff review screens answer only over the same binding, and only over the
-          // fields the form maps: the app cannot reach another connection or another field.
-          const staffService = new FmWebStaffService({
-            ...registration, profile,
-            listRecords: fmClient.listRecords.bind(fmClient),
-            getRecord: fmClient.getRecord.bind(fmClient),
-            editRecord: fmClient.editRecord.bind(fmClient),
-            assertAllowed: async () => assertBinding(undefined),
-            assertEditAllowed: async () => assertBinding(bridgeRouteRefusal('/editRecord', vscode.workspace.getConfiguration('filemaker'), roleGuard))
+          await showCommandError(error, {
+            fallbackMessage: 'Failed to set active profile for FM Web project.',
+            logger,
+            logMessage: 'Select active profile command failed.'
           });
-          fmBridgeServer.setStaffHandler((route, payload) => staffService.handle({ route, payload }));
         }
-        preview = new FmWebPreviewProcess();
-        const intakeId = arg && typeof arg === 'object' && 'intakeId' in arg ? arg.intakeId : undefined;
-        if (intakeId !== undefined && (typeof intakeId !== 'string' || !/^[a-z][a-z0-9_-]{0,63}$/.test(intakeId) || !portalFiles.intakes.has(`${intakeId}.intake.json`))) throw new Error('Choose an existing app to preview.');
-        const previewArgs = [templateFiles, layouts, bridge.baseUrl, token, profile?.serverUrl, portalFiles.intakes, portalFiles.layouts] as const;
-        if (real && typeof intakeId === 'string') await preview.start(...previewArgs, intakeId, 'filemaker');
-        else if (typeof intakeId === 'string') await preview.start(...previewArgs, intakeId);
-        else await preview.start(...previewArgs);
-        vscode.window.showInformationMessage(
-          `FM Web preview is ready in your browser. Restarting it invalidates the previous launch and session.`
-          + (preview.launchLinkPath
-            ? ` If no browser opened, the private link is in ${preview.launchLinkPath}. It works once, within two minutes of the preview starting.`
-          + (preview.staffCredentialPath ? ` Staff sign-in for the review screens is in ${preview.staffCredentialPath}.` : '')
-            : '')
-        );
-      } catch (error) {
-        await preview?.dispose().catch(() => logger.warn('Could not stop the private preview or finish its temporary-file cleanup.'));
-        preview = undefined;
-        await fmBridgeServer.stop();
-        await showCommandError(error, {
-          fallbackMessage: 'Failed to start FM Web preview server.',
-          logger,
-          logMessage: 'Start FM Web preview server command failed.'
-        });
-      } finally {
-        previewStarting = false;
       }
-    })
+    ),
+
+    vscode.commands.registerCommand(
+      'filemakerDataApiTools.syncFmWebMetadata',
+      async (arg: unknown) => {
+        if (!(await ensureTrustedWorkspace('Syncing FM Web metadata'))) {
+          return;
+        }
+
+        const profile = await resolveProfileFromArg(arg, profileStore, true);
+        if (!profile) {
+          return;
+        }
+
+        try {
+          await fmWebProjectService.setActiveProfile(profile.id);
+          const summary = await fmWebProjectService.syncMetadata(profile);
+          schemaService.invalidateProfile(profile.id);
+          fmClient.invalidateProfileCache(profile.id);
+          refreshExplorer();
+
+          vscode.window.showInformationMessage(
+            `Metadata synced: ${summary.layoutCount} layouts, ${summary.scriptCount} scripts, ${summary.fieldCount} fields.`
+          );
+        } catch (error) {
+          await showCommandError(error, {
+            fallbackMessage: 'Failed to sync FM Web metadata.',
+            logger,
+            logMessage: 'Sync FM Web metadata command failed.'
+          });
+        }
+      }
+    ),
+
+    vscode.commands.registerCommand(
+      'filemakerDataApiTools.openLayoutMode',
+      async (arg: unknown) => {
+        if (!(await ensureTrustedWorkspace('Layout Mode'))) {
+          return;
+        }
+
+        try {
+          await fmWebProjectService.ensureProjectInitialized();
+
+          const record =
+            arg && typeof arg === 'object' && !Array.isArray(arg)
+              ? (arg as Record<string, unknown>)
+              : undefined;
+          const layoutId = typeof record?.layoutId === 'string' ? record.layoutId : undefined;
+
+          LayoutModePanel.createOrShow(
+            context,
+            fmWebProjectService,
+            profileStore,
+            fmClient,
+            logger,
+            {
+              layoutId,
+              assertScriptRunAllowed: () =>
+                roleGuard.assertFeature('scriptRunner', 'Run script from Layout Mode')
+            }
+          );
+        } catch (error) {
+          await showCommandError(error, {
+            fallbackMessage: 'Failed to open Layout Mode.',
+            logger,
+            logMessage: 'Open Layout Mode command failed.'
+          });
+        }
+      }
+    ),
+
+    vscode.commands.registerCommand(
+      'filemakerDataApiTools.generateFmWebNextApp',
+      async (options?: { forPublishing?: boolean }) => {
+        if (!(await ensureTrustedWorkspace('Generating the FM Web app'))) {
+          return;
+        }
+
+        try {
+          const portalFiles = await intakes.previewFiles('export');
+          const files = await fmWebRuntimeGenerator.inspectPreviewFiles({ forRegeneration: true });
+          if (files.length) {
+            const listing = files.map((file) => displayText(file, Infinity)).join('\n');
+            if (listing.length > 12000)
+              throw new Error(
+                'Too many runtime files to show safely. Regenerate fewer files at a time.'
+              );
+            const choice = await vscode.window.showWarningMessage(
+              `Regenerate the runtime from the shipped template? This removes the listed files and folder contents, keeping lockfiles, environment files, dependencies and build output.\n\n${listing}`,
+              { modal: true },
+              'Regenerate from template'
+            );
+            if (choice !== 'Regenerate from template') return false;
+            await fmWebRuntimeGenerator.removePreviewFiles(files);
+          }
+          const summary = await fmWebRuntimeGenerator.generateRuntimeAppTemplate();
+          vscode.window.showInformationMessage(
+            `Generated Next.js runtime template in .fmweb/generated/runtime-next (${summary.created.length} created, ${summary.updated.length} updated, ${summary.skipped.length} skipped).`
+          );
+          warnAboutEditedManagedFiles(summary.needsManualUpdate);
+          try {
+            const skippedPortalFiles = await intakes.exportSnapshot(portalFiles);
+            if (skippedPortalFiles.length) {
+              if (options?.forPublishing) return 'portal-data-incomplete';
+              void vscode.window.showWarningMessage(
+                'Some existing portal data files were preserved. The exported app uses those saved copies; review them before running it.'
+              );
+            }
+          } catch (error) {
+            if (!(error instanceof GenerationCancelledError)) throw error;
+            if (options?.forPublishing) return 'portal-data-incomplete';
+            void vscode.window.showInformationMessage(
+              'The runtime app was generated. Only portal data export was cancelled; existing exported data was preserved.'
+            );
+          }
+          if (options?.forPublishing) {
+            const formIds: string[] = [];
+            const recordPages: RecordPage[] = [];
+            let hasRelated = false;
+            for (const raw of portalFiles.intakes.values()) {
+              const { id, views, related } = intakeDefinitionSchema.parse(
+                JSON.parse(raw.toString('utf8'))
+              );
+              formIds.push(id);
+              hasRelated ||= Boolean(related?.length);
+              if (views?.list)
+                recordPages.push({ path: `/portal/${id}`, access: views.list.access });
+              if (views?.detail && views.detail.access !== views.list?.access) {
+                recordPages.push({
+                  path: `/portal/${id}/record/<record-id>`,
+                  access: views.detail.access
+                });
+              }
+            }
+            return { formIds, recordPages, hasRelated };
+          }
+          return true;
+        } catch (error) {
+          await showCommandError(error, {
+            fallbackMessage: 'Failed to generate FM Web Next.js runtime template.',
+            logger,
+            logMessage: 'Generate FM Web Next.js runtime template command failed.'
+          });
+        }
+      }
+    ),
+
+    vscode.commands.registerCommand(
+      'filemakerDataApiTools.generateFmWebLayoutPage',
+      async (arg: unknown) => {
+        if (!(await ensureTrustedWorkspace('Generating an FM Web layout page'))) {
+          return;
+        }
+
+        try {
+          const layouts = await fmWebRuntimeGenerator.listLayoutDefinitions();
+          if (layouts.length === 0) {
+            vscode.window.showWarningMessage(
+              'No layout definitions were found. Save a layout first.'
+            );
+            return;
+          }
+
+          const selectedId =
+            extractLayoutIdArg(arg) ??
+            (
+              await vscode.window.showQuickPick(
+                layouts.map((layout) => ({
+                  label: layout.name,
+                  description: layout.id,
+                  id: layout.id
+                })),
+                {
+                  title: 'Generate Runtime Layout Artifact',
+                  placeHolder: 'Choose a layout to generate'
+                }
+              )
+            )?.id;
+
+          if (!selectedId) {
+            return;
+          }
+
+          const generated = await fmWebRuntimeGenerator.generateLayoutPage(selectedId);
+          vscode.window.showInformationMessage(
+            `Generated layout artifact for "${generated.name}" at .fmweb/generated/layouts/${generated.id}.layout.json.`
+          );
+        } catch (error) {
+          await showCommandError(error, {
+            fallbackMessage: 'Failed to generate FM Web layout runtime artifact.',
+            logger,
+            logMessage: 'Generate FM Web layout runtime artifact command failed.'
+          });
+        }
+      }
+    ),
+
+    vscode.commands.registerCommand(
+      'filemakerDataApiTools.startFmWebPreviewServer',
+      async (arg: unknown) => {
+        if (!(await ensureTrustedWorkspace('Starting the FM Web preview'))) {
+          return;
+        }
+
+        if (previewStarting) return;
+        previewStarting = true;
+        try {
+          await preview?.dispose().catch(() => {
+            void vscode.window.showWarningMessage(
+              'Could not stop the previous preview process tree. Its temporary-file cleanup was attempted; starting a new preview.'
+            );
+          });
+          preview = undefined;
+          await fmBridgeServer.stop();
+          const ignored = await fmWebRuntimeGenerator.inspectPreviewFiles();
+          const listing = ignored.map((file) => displayText(file, Infinity)).join('\n');
+          if (listing.length > 12000)
+            throw new Error(
+              'Too many ignored runtime files to show safely in the preview confirmation.'
+            );
+          const portalFiles = await intakes.previewFiles();
+          const layouts = new Map<string, Buffer>();
+          const skippedLayouts: string[] = [];
+          for (const layout of await fmWebRuntimeGenerator.listLayoutDefinitions()) {
+            try {
+              const generated = await fmWebRuntimeGenerator.generateLayoutPage(layout.id);
+              layouts.set(
+                path.basename(generated.outputPath),
+                await readFile(generated.outputPath)
+              );
+            } catch (error) {
+              if (!(error instanceof GenerationSkippedError)) throw error;
+              skippedLayouts.push(displayText(layout.name, Infinity));
+            }
+          }
+          if (skippedLayouts.length)
+            void vscode.window.showWarningMessage(
+              `These layouts were skipped in the preview because their generated files were edited or are symbolic links: ${skippedLayouts.join(', ')}. Your files were left untouched.`
+            );
+          const runtimeRoot = fmWebRuntimeGenerator.getGeneratedRuntimeRoot();
+          const templateFiles = await fmWebRuntimeGenerator.previewTemplateFiles();
+          const real =
+            arg &&
+            typeof arg === 'object' &&
+            'registrationMode' in arg &&
+            arg.registrationMode === 'filemaker';
+          const requestedIntake =
+            arg && typeof arg === 'object' && 'intakeId' in arg ? arg.intakeId : undefined;
+          const project = await fmWebProjectService.readProjectConfig();
+          const profileId = project?.activeProfileId ?? profileStore.getActiveProfileId();
+          const storedProfile = profileId ? await profileStore.getProfile(profileId) : undefined;
+          const profile = storedProfile ? structuredClone(storedProfile) : undefined;
+          const workspaceRoot = real ? fmWebProjectService.getWorkspaceRoot() : undefined;
+          let registration:
+            | {
+                definition: ReturnType<typeof intakeDefinitionSchema.parse>;
+                layout: ReturnType<typeof layoutDefinitionSchema.parse>;
+              }
+            | undefined;
+          if (real) {
+            if (!profile || !context.globalStorageUri?.fsPath || !workspaceRoot)
+              throw new Error(
+                'Choose FileMaker fields and a saved connection before enabling FileMaker saves.'
+              );
+            if (
+              typeof requestedIntake !== 'string' ||
+              !/^[a-z][a-z0-9_-]{0,63}$/.test(requestedIntake)
+            )
+              throw new Error('Choose an existing app.');
+            const raw = portalFiles.intakes.get(`${requestedIntake}.intake.json`);
+            if (!raw) throw new Error('Choose an existing app.');
+            const definition = intakeDefinitionSchema.parse(JSON.parse(raw.toString('utf8')));
+            const source = portalFiles.layouts.get(`${definition.layoutId}.layout.json`);
+            if (!source) throw new Error('The source layout is missing.');
+            const layout = layoutDefinitionSchema.parse(JSON.parse(source.toString('utf8')));
+            if (!layout.fmLayoutName)
+              throw new Error('Choose a FileMaker layout before enabling saves.');
+            const metadata = await fmClient.getLayoutMetadata(profile, layout.fmLayoutName, {
+              recordHistory: false
+            });
+            const live = designerLayoutMetadata(layout.fmLayoutName, metadata).fields;
+            const writable = new Set(writableAppFields(live).map((field) => field.name));
+            // A file field takes a stored container; every other field a writable, nonglobal one.
+            const containers = new Set(containerAppFields(live).map((field) => field.name));
+            if (
+              definition.fields.some(
+                (field) => field.kind !== 'file' && !writable.has(field.fmFieldName)
+              )
+            )
+              throw new Error(
+                'The form contains fields that are missing, global or read-only on this connection. Choose FileMaker fields again.'
+              );
+            if (
+              definition.fields.some(
+                (field) => field.kind === 'file' && !containers.has(field.fmFieldName)
+              )
+            )
+              throw new Error(
+                'A file field must map to a stored, nonglobal container field on this connection. Choose FileMaker fields again.'
+              );
+            for (const group of definition.related ?? []) {
+              const portal = designerPortalMetadata(metadata).find(
+                (item) => item.name === group.portal
+              );
+              const writableRelated = new Set(
+                writableAppFields(portal?.fields ?? []).map((field) => field.name)
+              );
+              if (!portal || group.fields.some((field) => !writableRelated.has(field.fmFieldName)))
+                throw new Error(
+                  'A related field is missing, global or read-only. Choose FileMaker fields again.'
+                );
+            }
+            const refusal = bridgeRouteRefusal(
+              '/submitRegistration',
+              vscode.workspace.getConfiguration('filemaker'),
+              roleGuard
+            );
+            if (refusal) throw new Error(refusal);
+            registration = { definition, layout };
+          }
+          const fieldNames =
+            registration &&
+            [
+              ...registration.definition.fields,
+              ...(registration.definition.related ?? []).flatMap((group) => group.fields)
+            ]
+              .map((field) => displayText(field.fmFieldName, Infinity))
+              .join(', ');
+          if (fieldNames && fieldNames.length > 12000)
+            throw new Error(
+              'Choose fewer fields so the FileMaker save approval can show every exact field name.'
+            );
+          const connectionHost =
+            registration && profile
+              ? displayText(
+                  new URL(
+                    profile.authMode === 'proxy'
+                      ? (profile.proxyEndpoint ?? profile.serverUrl)
+                      : profile.serverUrl
+                  ).host,
+                  Infinity
+                )
+              : '';
+          const runLabel = real ? 'Enable FileMaker saves' : 'Run';
+          const destination =
+            registration && profile
+              ? `\n\nREAL FILEMAKER SAVES: Submitting this form will create records.\nConnection: ${displayText(profile.name, Infinity)}\nServer host: ${connectionHost}\nDatabase: ${displayText(profile.database, Infinity)}\nLayout: ${displayText(registration.layout.fmLayoutName!, Infinity)}\nFields (${registration.definition.fields.length}): ${fieldNames}.\nDuplicate protection persists across restarts; uncertain writes must be checked in FileMaker before a new submission.`
+              : '';
+          const answer = await vscode.window.showWarningMessage(
+            `Start the FM Web preview?${destination}\n\nA fresh private temporary copy of the shipped template will run these commands:\n${previewInstallDescription(templateFiles)}\n${PREVIEW_DEV_DESCRIPTION}\n\nThe npm command uses pinned empty --userconfig and --globalconfig files, an explicit --prefix and private cache, and a cleared configuration environment. The template's preview server runs Next on 127.0.0.1:3000 and checks the private session before every request, hot reload included. Dependencies named in the template package.json are downloaded from registry.npmjs.org. No install scripts run.\n\nThe runtime checked was:\n${displayText(runtimeRoot, Infinity)}\n\nWorkspace npm configuration and .env overrides are ignored. Your runtime files are left untouched.${ignored.length ? `\nThese edited or added files are ignored in the private preview:\n${listing}` : ''}\n\nThe extension opens your browser with a one-time private launch link.`,
+            { modal: true },
+            runLabel
+          );
+          if (answer !== runLabel) {
+            await fmWebRuntimeGenerator.clearBridgeEnv();
+            return;
+          }
+          const bridge = await fmBridgeServer.ensureStarted();
+          const token = fmBridgeServer.getSessionToken();
+          if (!token) throw new Error('Bridge session is not ready.');
+          if (registration && profile) {
+            const binding = stableRecordStringify(profile as unknown as Record<string, unknown>);
+            // One gate for every bound app service: the approved connection, workspace, session
+            // and, for writes, the record policy must all still hold when a request is served.
+            const assertBinding = async (refusal: string | undefined): Promise<void> => {
+              const currentProject = await fmWebProjectService.readProjectConfig();
+              const currentProfile = await profileStore.getProfile(profile.id);
+              if (
+                !vscode.workspace.isTrusted ||
+                fmWebProjectService.getWorkspaceRoot() !== workspaceRoot ||
+                fmBridgeServer.getSessionToken() !== token ||
+                (currentProject?.activeProfileId ?? profileStore.getActiveProfileId()) !==
+                  profile.id ||
+                !currentProfile ||
+                stableRecordStringify(currentProfile as unknown as Record<string, unknown>) !==
+                  binding ||
+                refusal
+              )
+                throw new Error(
+                  'The approved connection, workspace, session or write policy changed. Start Save to FileMaker again.'
+                );
+            };
+            const service = new FmWebRegistrationService({
+              ...registration,
+              profile,
+              ledgerRoot: path.join(context.globalStorageUri.fsPath, 'registration-receipts'),
+              createRecord: fmClient.createRecord.bind(fmClient),
+              assertAllowed: async () =>
+                assertBinding(
+                  bridgeRouteRefusal(
+                    '/submitRegistration',
+                    vscode.workspace.getConfiguration('filemaker'),
+                    roleGuard
+                  )
+                )
+            });
+            fmBridgeServer.setRegistrationHandler((payload) => service.submit(payload));
+            // The staff review screens answer only over the same binding, and only over the
+            // fields the form maps: the app cannot reach another connection or another field.
+            const staffService = new FmWebStaffService({
+              ...registration,
+              profile,
+              listRecords: fmClient.listRecords.bind(fmClient),
+              getRecord: fmClient.getRecord.bind(fmClient),
+              editRecord: fmClient.editRecord.bind(fmClient),
+              assertAllowed: async () => assertBinding(undefined),
+              assertEditAllowed: async () =>
+                assertBinding(
+                  bridgeRouteRefusal(
+                    '/editRecord',
+                    vscode.workspace.getConfiguration('filemaker'),
+                    roleGuard
+                  )
+                )
+            });
+            fmBridgeServer.setStaffHandler((route, payload) =>
+              staffService.handle({ route, payload })
+            );
+          }
+          preview = new FmWebPreviewProcess();
+          const intakeId =
+            arg && typeof arg === 'object' && 'intakeId' in arg ? arg.intakeId : undefined;
+          if (
+            intakeId !== undefined &&
+            (typeof intakeId !== 'string' ||
+              !/^[a-z][a-z0-9_-]{0,63}$/.test(intakeId) ||
+              !portalFiles.intakes.has(`${intakeId}.intake.json`))
+          )
+            throw new Error('Choose an existing app to preview.');
+          const previewArgs = [
+            templateFiles,
+            layouts,
+            bridge.baseUrl,
+            token,
+            profile?.serverUrl,
+            portalFiles.intakes,
+            portalFiles.layouts
+          ] as const;
+          if (real && typeof intakeId === 'string')
+            await preview.start(...previewArgs, intakeId, 'filemaker');
+          else if (typeof intakeId === 'string') await preview.start(...previewArgs, intakeId);
+          else await preview.start(...previewArgs);
+          vscode.window.showInformationMessage(
+            `FM Web preview is ready in your browser. Restarting it invalidates the previous launch and session.` +
+              (preview.launchLinkPath
+                ? ` If no browser opened, the private link is in ${preview.launchLinkPath}. It works once, within two minutes of the preview starting.` +
+                  (preview.staffCredentialPath
+                    ? ` Staff sign-in for the review screens is in ${preview.staffCredentialPath}.`
+                    : '')
+                : '')
+          );
+        } catch (error) {
+          await preview
+            ?.dispose()
+            .catch(() =>
+              logger.warn(
+                'Could not stop the private preview or finish its temporary-file cleanup.'
+              )
+            );
+          preview = undefined;
+          await fmBridgeServer.stop();
+          await showCommandError(error, {
+            fallbackMessage: 'Failed to start FM Web preview server.',
+            logger,
+            logMessage: 'Start FM Web preview server command failed.'
+          });
+        } finally {
+          previewStarting = false;
+        }
+      }
+    )
   ];
 }
 
 /** The deployment guide written into the generated app: one supported runtime, no secrets in files. */
-function deployGuide(formId: string, { formIds: publicFormIds, recordPages }: PublishingExport, fmLayoutName: string | undefined, hasRelated = false): string {
+function deployGuide(
+  formId: string,
+  { formIds: publicFormIds, recordPages }: PublishingExport,
+  fmLayoutName: string | undefined,
+  hasRelated = false
+): string {
   const publicForms = publicFormIds.map((id) => `  - \`/intake/${id}\``).join('\n');
-  const recordPageLines = recordPages.map((page) =>
-    `- Record pages at \`${page.path}\`: ${page.access === 'public' ? 'open to anyone with the link' : 'signed-in staff only'}\n`
-  ).join('');
+  const recordPageLines = recordPages
+    .map(
+      (page) =>
+        `- Record pages at \`${page.path}\`: ${page.access === 'public' ? 'open to anyone with the link' : 'signed-in staff only'}\n`
+    )
+    .join('');
   return `# Publishing this portal
 
 The one supported server runtime is a Node.js host (Node 20.9 or later) running this app's
@@ -608,9 +946,11 @@ dedicated account before sharing the portal.
 
 The app sends dates as ISO 8601 (\`dateformats: 2\`), matching the YYYY-MM-DD its forms validate.
 
-${fmLayoutName
-  ? `The form writes to the FileMaker layout \`${fmLayoutName}\`, with its own mapped fields.`
-  : 'The form has no FileMaker layout yet. Choose one before publishing: the deployment writes to it by name.'}
+${
+  fmLayoutName
+    ? `The form writes to the FileMaker layout \`${fmLayoutName}\`, with its own mapped fields.`
+    : 'The form has no FileMaker layout yet. Choose one before publishing: the deployment writes to it by name.'
+}
 
 ## What the deployment serves
 

@@ -18,7 +18,10 @@ export function isContainerField(field: FileMakerFieldMetadata): boolean {
  *
  * Or they may already be full URLs.
  */
-export function resolveContainerUrl(serverUrl: string, containerValue: unknown): string | undefined {
+export function resolveContainerUrl(
+  serverUrl: string,
+  containerValue: unknown
+): string | undefined {
   if (typeof containerValue !== 'string' || containerValue.length === 0) {
     return undefined;
   }

@@ -14,8 +14,20 @@ import { InMemoryMemento } from './mocks';
  * snapshot it stored itself, so the panel comes back with the work in it.
  */
 
-const devProfile = { id: 'p1', name: 'Dev', database: 'Sales', authMode: 'direct', serverUrl: 'https://fm.example.com' };
-const prodProfile = { id: 'p2', name: 'Prod', database: 'Sales', authMode: 'direct', serverUrl: 'https://fm2.example.com' };
+const devProfile = {
+  id: 'p1',
+  name: 'Dev',
+  database: 'Sales',
+  authMode: 'direct',
+  serverUrl: 'https://fm.example.com'
+};
+const prodProfile = {
+  id: 'p2',
+  name: 'Prod',
+  database: 'Sales',
+  authMode: 'direct',
+  serverUrl: 'https://fm2.example.com'
+};
 
 type Handler = (message: unknown) => void;
 
@@ -50,16 +62,19 @@ function revivedPanel() {
 function registerSerializer() {
   QueryBuilderPanel.registerSerializer(
     { extensionUri: { fsPath: '/ext' }, workspaceState: new InMemoryMemento() } as never,
-    { listProfiles: async () => [devProfile, prodProfile], getActiveProfileId: () => 'p1' } as never,
+    {
+      listProfiles: async () => [devProfile, prodProfile],
+      getActiveProfileId: () => 'p1'
+    } as never,
     { listSavedQueries: async () => [] } as never,
     undefined,
     {} as never,
     { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() } as never
   );
 
-  const call = vi.mocked(vscode.window.registerWebviewPanelSerializer).mock.calls.find(
-    ([viewType]) => viewType === 'filemakerQueryBuilder'
-  );
+  const call = vi
+    .mocked(vscode.window.registerWebviewPanelSerializer)
+    .mock.calls.find(([viewType]) => viewType === 'filemakerQueryBuilder');
   if (!call) {
     throw new Error('The Query Builder serializer was not registered.');
   }
@@ -70,14 +85,25 @@ function registerSerializer() {
 function open() {
   const panel = {
     webview: {
-      html: '', cspSource: 'x', asWebviewUri: (uri: unknown) => uri, postMessage: vi.fn(async () => true),
+      html: '',
+      cspSource: 'x',
+      asWebviewUri: (uri: unknown) => uri,
+      postMessage: vi.fn(async () => true),
       onDidReceiveMessage: () => ({ dispose: vi.fn() })
     },
-    onDidDispose: vi.fn(), reveal: vi.fn()
+    onDidDispose: vi.fn(),
+    reveal: vi.fn()
   };
   vi.mocked(vscode.window.createWebviewPanel).mockReturnValue(panel as never);
-  const context = { extensionUri: { fsPath: '/ext' }, workspaceState: new InMemoryMemento() } as never;
-  const store = { listProfiles: async () => [devProfile], getProfile: async () => devProfile, getActiveProfileId: () => 'p1' } as never;
+  const context = {
+    extensionUri: { fsPath: '/ext' },
+    workspaceState: new InMemoryMemento()
+  } as never;
+  const store = {
+    listProfiles: async () => [devProfile],
+    getProfile: async () => devProfile,
+    getActiveProfileId: () => 'p1'
+  } as never;
   const logger = { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() } as never;
   const saved = { listSavedQueries: async () => [] } as never;
   (QueryBuilderPanel as unknown as { currentPanel: unknown }).currentPanel = undefined;
@@ -85,7 +111,10 @@ function open() {
   const source = [
     readFileSync(path.resolve(__dirname, '../../src/webviews/queryBuilder/ui/cellText.js'), 'utf8'),
     readFileSync(path.resolve(__dirname, '../../src/webviews/queryBuilder/ui/findForm.js'), 'utf8'),
-    readFileSync(path.resolve(__dirname, '../../src/webviews/queryBuilder/ui/resultModel.js'), 'utf8'),
+    readFileSync(
+      path.resolve(__dirname, '../../src/webviews/queryBuilder/ui/resultModel.js'),
+      'utf8'
+    ),
     readFileSync(path.resolve(__dirname, '../../src/webviews/queryBuilder/ui/index.js'), 'utf8')
   ].join('\n');
   // A window reload leaves no panel behind, so the serializer revives a new one.
@@ -130,8 +159,11 @@ describe.skipIf(!JSDOM)('Query Builder restore', () => {
 
     await serializer.deserializeWebviewPanel(panel as never, { v: 1 });
 
-    expect(vi.mocked(vscode.window.registerWebviewPanelSerializer).mock.calls.map(([viewType]) => viewType))
-      .toEqual(['filemakerQueryBuilder']);
+    expect(
+      vi
+        .mocked(vscode.window.registerWebviewPanelSerializer)
+        .mock.calls.map(([viewType]) => viewType)
+    ).toEqual(['filemakerQueryBuilder']);
     expect(panel.webview.html).toContain('<title>FileMaker Query Builder');
     expect(panel.webview.html).toContain('id="findJson"');
     expect(panel.webview.html).not.toContain('Close this tab and open it again');
@@ -146,19 +178,34 @@ describe.skipIf(!JSDOM)('Query Builder restore', () => {
     let options: unknown = { enableScripts: false, localResourceRoots: [staleRoot] };
     Object.defineProperty(panel.webview, 'options', {
       get: () => options,
-      set: (value) => { options = value; calls.push('options'); }
+      set: (value) => {
+        options = value;
+        calls.push('options');
+      }
     });
     let html = '';
     Object.defineProperty(panel.webview, 'html', {
       get: () => html,
-      set: (value: string) => { html = value; calls.push('html'); }
+      set: (value: string) => {
+        html = value;
+        calls.push('html');
+      }
     });
     const serializer = registerSerializer();
 
     await serializer.deserializeWebviewPanel(panel as never, { v: 1 });
 
-    const restored = options as { enableScripts: boolean; localResourceRoots: Array<{ fsPath: string }> };
-    expect(vi.mocked(vscode.Uri.joinPath)).toHaveBeenCalledWith({ fsPath: '/ext' }, 'dist', 'webviews', 'queryBuilder', 'ui');
+    const restored = options as {
+      enableScripts: boolean;
+      localResourceRoots: Array<{ fsPath: string }>;
+    };
+    expect(vi.mocked(vscode.Uri.joinPath)).toHaveBeenCalledWith(
+      { fsPath: '/ext' },
+      'dist',
+      'webviews',
+      'queryBuilder',
+      'ui'
+    );
     expect(restored.enableScripts).toBe(true);
     expect(restored.localResourceRoots).toHaveLength(1);
     expect(restored.localResourceRoots).not.toContain(staleRoot);
@@ -169,14 +216,21 @@ describe.skipIf(!JSDOM)('Query Builder restore', () => {
   it('opens a new panel with the same options a restored one gets', async () => {
     open();
     const [, , , newOptions] = vi.mocked(vscode.window.createWebviewPanel).mock.calls.at(-1)!;
-    const panel = revivedPanel() as ReturnType<typeof revivedPanel> & { webview: { options?: unknown } };
+    const panel = revivedPanel() as ReturnType<typeof revivedPanel> & {
+      webview: { options?: unknown };
+    };
     (QueryBuilderPanel as unknown as { currentPanel: unknown }).currentPanel = undefined;
     await registerSerializer().deserializeWebviewPanel(panel as never, { v: 1 });
 
-    const restored = panel.webview.options as { enableScripts: boolean; localResourceRoots: Array<{ fsPath: string }> };
+    const restored = panel.webview.options as {
+      enableScripts: boolean;
+      localResourceRoots: Array<{ fsPath: string }>;
+    };
     const created = newOptions as unknown as typeof restored & { retainContextWhenHidden: boolean };
     expect(created.enableScripts).toBe(restored.enableScripts);
-    expect(created.localResourceRoots.map((root) => root.fsPath)).toEqual(restored.localResourceRoots.map((root) => root.fsPath));
+    expect(created.localResourceRoots.map((root) => root.fsPath)).toEqual(
+      restored.localResourceRoots.map((root) => root.fsPath)
+    );
     expect(created.retainContextWhenHidden).toBe(true);
   });
 
@@ -186,8 +240,14 @@ describe.skipIf(!JSDOM)('Query Builder restore', () => {
     const first = loadPage(view.html, view.source, 'https://panel.invalid/', {
       onSetState: (value) => states.push(value)
     });
-    first.send({ type: 'init', payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p1' } });
-    first.send({ type: 'layoutsLoaded', payload: { profileId: 'p1', layouts: ['Contacts', 'Orders'] } });
+    first.send({
+      type: 'init',
+      payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p1' }
+    });
+    first.send({
+      type: 'layoutsLoaded',
+      payload: { profileId: 'p1', layouts: ['Contacts', 'Orders'] }
+    });
     choose(first.window, 'profileSelect', 'p2');
     first.send({ type: 'layoutsLoaded', payload: { profileId: 'p2', layouts: ['Invoices'] } });
     first.document.getElementById('jsonTab')!.click();
@@ -201,9 +261,17 @@ describe.skipIf(!JSDOM)('Query Builder restore', () => {
     await serializer.deserializeWebviewPanel(panel as never, snapshot);
 
     // The page the serializer wrote, loaded with the state the serializer was given.
-    const restored = loadPage(panel.webview.html, view.source, 'https://panel.invalid/', { state: snapshot });
-    restored.send({ type: 'init', payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p1' } });
-    restored.send({ type: 'layoutsLoaded', payload: { profileId: 'p2', layouts: ['Contacts', 'Invoices'] } });
+    const restored = loadPage(panel.webview.html, view.source, 'https://panel.invalid/', {
+      state: snapshot
+    });
+    restored.send({
+      type: 'init',
+      payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p1' }
+    });
+    restored.send({
+      type: 'layoutsLoaded',
+      payload: { profileId: 'p2', layouts: ['Contacts', 'Invoices'] }
+    });
 
     expect(restored.document.getElementById('profileSelect')!.value).toBe('p2');
     expect(restored.document.getElementById('layoutSelect')!.value).toBe('Invoices');
@@ -217,7 +285,10 @@ describe.skipIf(!JSDOM)('Query Builder restore', () => {
     const first = loadPage(view.html, view.source, 'https://panel.invalid/', {
       onSetState: (value) => states.push(value)
     });
-    first.send({ type: 'init', payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p1' } });
+    first.send({
+      type: 'init',
+      payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p1' }
+    });
     first.send({ type: 'layoutsLoaded', payload: { profileId: 'p1', layouts: ['Contacts'] } });
     typeText(first.window, 'limitInput', '007');
     typeText(first.window, 'offsetInput', '0009');
@@ -227,8 +298,13 @@ describe.skipIf(!JSDOM)('Query Builder restore', () => {
     const panel = revivedPanel();
     const serializer = registerSerializer();
     await serializer.deserializeWebviewPanel(panel as never, snapshot);
-    const restored = loadPage(panel.webview.html, view.source, 'https://panel.invalid/', { state: snapshot });
-    restored.send({ type: 'init', payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p1' } });
+    const restored = loadPage(panel.webview.html, view.source, 'https://panel.invalid/', {
+      state: snapshot
+    });
+    restored.send({
+      type: 'init',
+      payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p1' }
+    });
     restored.send({ type: 'layoutsLoaded', payload: { profileId: 'p1', layouts: ['Contacts'] } });
     expect(element(restored.window, 'limitInput').value).toBe('007');
     expect(element(restored.window, 'offsetInput').value).toBe('0009');
@@ -244,7 +320,9 @@ describe.skipIf(!JSDOM)('Query Builder restore', () => {
     const handler = panel.handlers[0];
     expect(handler).toBeTypeOf('function');
     handler!({ type: 'ready' });
-    await vi.waitFor(() => expect(panel.posted.map((message) => String(message.type))).toContain('init'));
+    await vi.waitFor(() =>
+      expect(panel.posted.map((message) => String(message.type))).toContain('init')
+    );
     expect(panel.posted).toContainEqual(
       expect.objectContaining({
         type: 'init',

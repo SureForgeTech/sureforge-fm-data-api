@@ -194,14 +194,14 @@ Your connections, saved queries and settings carry over. Read the [upgrade notes
 
 ## Documentation
 
-| I want to... | Read |
-| --- | --- |
-| Read the full manual | [User Guide](https://sureforgetech.github.io/sureforge-fm-data-api/guide/) (also [on GitHub](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/USER_GUIDE.md), or run **FileMaker: Open User Guide**) |
-| Browse the website | [Documentation home](https://sureforgetech.github.io/sureforge-fm-data-api/) |
-| See what changed | [Changelog by version](https://sureforgetech.github.io/sureforge-fm-data-api/changelog/) and [upgrade notes](https://sureforgetech.github.io/sureforge-fm-data-api/upgrade/) |
-| Check supported versions | [Compatibility](https://sureforgetech.github.io/sureforge-fm-data-api/guide/compatibility/) |
-| Report a problem or ask for a feature | [Report a bug or request a feature](https://github.com/SureForgeTech/sureforge-fm-data-api/issues) |
-| Help with the project | [Contributing](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/CONTRIBUTING.md) and [architecture](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/ARCHITECTURE.md) |
+| I want to...                          | Read                                                                                                                                                                                                                                |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Read the full manual                  | [User Guide](https://sureforgetech.github.io/sureforge-fm-data-api/guide/) (also [on GitHub](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/USER_GUIDE.md), or run **FileMaker: Open User Guide**) |
+| Browse the website                    | [Documentation home](https://sureforgetech.github.io/sureforge-fm-data-api/)                                                                                                                                                        |
+| See what changed                      | [Changelog by version](https://sureforgetech.github.io/sureforge-fm-data-api/changelog/) and [upgrade notes](https://sureforgetech.github.io/sureforge-fm-data-api/upgrade/)                                                        |
+| Check supported versions              | [Compatibility](https://sureforgetech.github.io/sureforge-fm-data-api/guide/compatibility/)                                                                                                                                         |
+| Report a problem or ask for a feature | [Report a bug or request a feature](https://github.com/SureForgeTech/sureforge-fm-data-api/issues)                                                                                                                                  |
+| Help with the project                 | [Contributing](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/CONTRIBUTING.md) and [architecture](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/ARCHITECTURE.md)           |
 
 More about the product: [SureForge FM Data API product page](https://sureforgetech.com/products/sureforge-fm-data-api/).
 

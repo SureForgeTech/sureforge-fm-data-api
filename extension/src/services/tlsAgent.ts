@@ -7,7 +7,12 @@ import * as tls from 'tls';
 import shouldBypassProxy from 'axios/unsafe/helpers/shouldBypassProxy.js';
 
 import type { ConnectionProfile } from '../types/fm';
-import { CERT_PIN_EXPIRED_CODE, CERT_PIN_MISMATCH_CODE, PIN_THROUGH_PROXY_MESSAGE, isTrustableCertificateCode } from '../utils/networkErrors';
+import {
+  CERT_PIN_EXPIRED_CODE,
+  CERT_PIN_MISMATCH_CODE,
+  PIN_THROUGH_PROXY_MESSAGE,
+  isTrustableCertificateCode
+} from '../utils/networkErrors';
 import { FMClientError } from './errors';
 import { readCaBundleFile } from '../utils/tlsProfile';
 
@@ -29,7 +34,11 @@ let retiredAgentGraceMs = RETIRED_AGENT_GRACE_MS;
 /** Tells the agent cache how long a request may run, so a replaced agent outlives it. Only ever raises the grace. */
 export function noteRequestTimeout(timeoutMs: number): void {
   if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
-    retiredAgentGraceMs = Math.max(retiredAgentGraceMs, RETIRED_AGENT_GRACE_MS, timeoutMs + GRACE_MARGIN_MS);
+    retiredAgentGraceMs = Math.max(
+      retiredAgentGraceMs,
+      RETIRED_AGENT_GRACE_MS,
+      timeoutMs + GRACE_MARGIN_MS
+    );
   }
 }
 
@@ -180,7 +189,10 @@ export function checkPinnedCertificate(
 ): { code: string; message: string } | undefined {
   const fingerprint = normalizeSha256(presented?.fingerprint256);
   if (!fingerprint || fingerprint !== pin.sha256) {
-    return { code: CERT_PIN_MISMATCH_CODE, message: 'The server presented a different certificate than the one you trusted.' };
+    return {
+      code: CERT_PIN_MISMATCH_CODE,
+      message: 'The server presented a different certificate than the one you trusted.'
+    };
   }
   if (!pin.allowExpired) {
     const from = Date.parse(presented?.valid_from ?? '');
@@ -189,7 +201,10 @@ export function checkPinnedCertificate(
       return { code: CERT_PIN_EXPIRED_CODE, message: 'The certificate you trusted has expired.' };
     }
     if (now < from) {
-      return { code: 'CERT_NOT_YET_VALID', message: 'The certificate you trusted is not valid yet.' };
+      return {
+        code: 'CERT_NOT_YET_VALID',
+        message: 'The certificate you trusted is not valid yet.'
+      };
     }
   }
   return undefined;
@@ -243,7 +258,11 @@ export class PinnedCertificateAgent extends Agent {
     socket.once('secureConnect', () => {
       // A resumed session shows no certificate, so it could not be checked: never accept it.
       const failure = socket.isSessionReused()
-        ? { code: CERT_PIN_MISMATCH_CODE, message: 'The connection resumed an earlier session, so the certificate could not be checked.' }
+        ? {
+            code: CERT_PIN_MISMATCH_CODE,
+            message:
+              'The connection resumed an earlier session, so the certificate could not be checked.'
+          }
         : checkPinnedCertificate(socket.getPeerCertificate(false), this.pin);
       if (failure) {
         socket.destroy(Object.assign(new Error(failure.message), { code: failure.code }));
@@ -293,14 +312,17 @@ function isLoopbackUrl(url: string | undefined): boolean {
 
 /** A fallback for an untrusted pin/legacy request left on axios's environment-proxy route. */
 export function pinBypassedByHost(
-  profile: TlsProfileOptions & Partial<Pick<ConnectionProfile, 'authMode' | 'serverUrl' | 'proxyEndpoint'>>,
+  profile: TlsProfileOptions &
+    Partial<Pick<ConnectionProfile, 'authMode' | 'serverUrl' | 'proxyEndpoint'>>,
   failure?: FMClientError
 ): FMClientError | undefined {
   const url = profile.authMode === 'proxy' ? profile.proxyEndpoint : profile.serverUrl;
   // Only localhost and 127.0.0.1 retain the supplied agent in the host request patch.
   if (
     !needsCustomTlsTransport(profile) ||
-    !url || !/^https:/i.test(url) || !environmentProxyFor(url) ||
+    !url ||
+    !/^https:/i.test(url) ||
+    !environmentProxyFor(url) ||
     !failure ||
     !hostReplacesAgentFor(url)
   ) {
@@ -311,7 +333,14 @@ export function pinBypassedByHost(
     if (
       failure.kind !== 'certificate' ||
       !isTrustableCertificateCode(code) ||
-      !['UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'UNABLE_TO_GET_ISSUER_CERT', 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'SELF_SIGNED_CERT_IN_CHAIN', 'CERT_UNTRUSTED'].includes(code ?? '') ||
+      ![
+        'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+        'UNABLE_TO_GET_ISSUER_CERT',
+        'UNABLE_TO_GET_ISSUER_CERT_LOCALLY',
+        'DEPTH_ZERO_SELF_SIGNED_CERT',
+        'SELF_SIGNED_CERT_IN_CHAIN',
+        'CERT_UNTRUSTED'
+      ].includes(code ?? '') ||
       code === CERT_PIN_MISMATCH_CODE ||
       code === CERT_PIN_EXPIRED_CODE
     ) {
@@ -338,7 +367,14 @@ function readEnv(key: string): string {
   return process.env[key.toLowerCase()] || process.env[key.toUpperCase()] || '';
 }
 
-const DEFAULT_PORTS: Record<string, number> = { ftp: 21, gopher: 70, http: 80, https: 443, ws: 80, wss: 443 };
+const DEFAULT_PORTS: Record<string, number> = {
+  ftp: 21,
+  gopher: 70,
+  http: 80,
+  https: 443,
+  ws: 80,
+  wss: 443
+};
 
 /** `proxy-from-env`'s `shouldProxy` (its own NO_PROXY rules: exact host unless the entry starts with `.` or `*`). */
 function proxyFromEnvShouldProxy(hostname: string, port: number): boolean {
@@ -409,20 +445,24 @@ const initialClientRequest = http.ClientRequest;
 export function hostNetworkingPatched(): boolean {
   const original = (https as PatchedHttps).__vscodeOriginal;
   const originalHttp = (http as PatchedHttp).__vscodeOriginal;
-  return https.request !== (original?.request ?? initialRequest) ||
-    http.ClientRequest !== (originalHttp?.ClientRequest ?? initialClientRequest);
+  return (
+    https.request !== (original?.request ?? initialRequest) ||
+    http.ClientRequest !== (originalHttp?.ClientRequest ?? initialClientRequest)
+  );
 }
 
 function needsCustomTlsTransport(profile: TlsProfileOptions): boolean {
-  return normalizeSha256(profile.pinnedCertSha256) !== undefined ||
-    profile.allowSelfSigned === true;
+  return (
+    normalizeSha256(profile.pinnedCertSha256) !== undefined || profile.allowSelfSigned === true
+  );
 }
 
 function pinThroughProxy(): FMClientError {
-  return new FMClientError(
-    PIN_THROUGH_PROXY_MESSAGE,
-    { code: 'PIN_THROUGH_PROXY', kind: 'certificate', isRetryable: false }
-  );
+  return new FMClientError(PIN_THROUGH_PROXY_MESSAGE, {
+    code: 'PIN_THROUGH_PROXY',
+    kind: 'certificate',
+    isRetryable: false
+  });
 }
 
 /**
@@ -437,23 +477,37 @@ async function hostProxyRequired(url: string): Promise<boolean> {
   const parsed = new URL(url);
   // A no-op agent prevents even a synchronous connect if the patch honours the supplied agent.
   const sentinel = new Agent() as DispatchAgent;
-  sentinel.addRequest = (req) => { process.nextTick(() => rejectPendingRequest(req, new Error('Proxy decision only: no connection'))); };
+  sentinel.addRequest = (req) => {
+    process.nextTick(() =>
+      rejectPendingRequest(req, new Error('Proxy decision only: no connection'))
+    );
+  };
   const options: RequestOptions = {
-    protocol: 'https:', hostname: parsed.hostname, port: parsed.port || 443,
-    path: `${parsed.pathname}${parsed.search}`, method: 'HEAD', agent: sentinel
+    protocol: 'https:',
+    hostname: parsed.hostname,
+    port: parsed.port || 443,
+    path: `${parsed.pathname}${parsed.search}`,
+    method: 'HEAD',
+    agent: sentinel
   };
   const probe = https.request(options);
   probe.on('error', () => undefined);
   const agent = (probe as RequestWithAgent).agent as Agent & {
     connect?: (...args: unknown[]) => Promise<unknown>;
-    resolver?: (req: ClientRequest, opts: RequestOptions, url: string) => Promise<string | undefined>;
+    resolver?: (
+      req: ClientRequest,
+      opts: RequestOptions,
+      url: string
+    ) => Promise<string | undefined>;
   };
   try {
     if (agent === options.agent) return false; // off/on: the patch honoured our explicit agent
     if (!agent || typeof agent.connect !== 'function' || typeof agent.resolver !== 'function') {
       throw pinThroughProxy();
     }
-    agent.connect = async () => { throw new Error('Proxy decision only: no connection'); };
+    agent.connect = async () => {
+      throw new Error('Proxy decision only: no connection');
+    };
     probe.destroy();
     const result = await agent.resolver(probe, options, url);
     // The first recognised PAC entry is the route the installed agent would use.
@@ -483,7 +537,9 @@ type DispatchAgent = Agent & { addRequest(req: ClientRequest, options: RequestOp
 interface HttpsTransport {
   httpsAgent: Agent;
   proxy?: false;
-  transport?: { request(options: RequestOptions, callback: (response: IncomingMessage) => void): ClientRequest };
+  transport?: {
+    request(options: RequestOptions, callback: (response: IncomingMessage) => void): ClientRequest;
+  };
 }
 
 /** Preserve pin/legacy agents under VS Code's request patch; CA-only profiles keep axios's proxy route. */
@@ -510,13 +566,21 @@ export function httpsTransportFor(profile: TlsProfileOptions, url: string): Http
           pendingRoute = true;
           const gate = new Agent() as DispatchAgent;
           gate.addRequest = (req, opts) => {
-            void hostProxyRequired(url).then((required) => {
-              if (req.destroyed) return;
-              pendingRoute = false;
-              if (required) { rejectPendingRequest(req, pinThroughProxy()); return; }
-              (req as RequestWithAgent).agent = httpsAgent;
-              (httpsAgent as DispatchAgent).addRequest(req, opts);
-            }).catch((error: Error) => { pendingRoute = false; rejectPendingRequest(req, error); });
+            void hostProxyRequired(url)
+              .then((required) => {
+                if (req.destroyed) return;
+                pendingRoute = false;
+                if (required) {
+                  rejectPendingRequest(req, pinThroughProxy());
+                  return;
+                }
+                (req as RequestWithAgent).agent = httpsAgent;
+                (httpsAgent as DispatchAgent).addRequest(req, opts);
+              })
+              .catch((error: Error) => {
+                pendingRoute = false;
+                rejectPendingRequest(req, error);
+              });
           };
           agent = gate;
         }
@@ -525,7 +589,10 @@ export function httpsTransportFor(profile: TlsProfileOptions, url: string): Http
         // native connect-phase deadline for this transport too (setTimeout alone waits for a socket).
         const setTimeout = req.setTimeout.bind(req);
         let deadline: NodeJS.Timeout | undefined;
-        const clearDeadline = (): void => { clearTimeout(deadline); deadline = undefined; };
+        const clearDeadline = (): void => {
+          clearTimeout(deadline);
+          deadline = undefined;
+        };
         req.setTimeout = (ms, listener) => {
           clearDeadline();
           if (ms > 0) deadline = globalThis.setTimeout(() => req.emit('timeout'), ms);
@@ -569,7 +636,11 @@ export function createHttpsAgentForProfile(profile: TlsProfileOptions): Agent {
       throw buildCaBundleError(caBundlePath, error);
     }
   }
-  const mode = pinned ? `pinned-${pinned}-${allowExpired ? 'expired-ok' : 'strict'}` : allowSelfSigned ? 'self-signed' : 'verified';
+  const mode = pinned
+    ? `pinned-${pinned}-${allowExpired ? 'expired-ok' : 'strict'}`
+    : allowSelfSigned
+      ? 'self-signed'
+      : 'verified';
   const prefix = `${mode}:${caBundlePath ?? 'none'}:${systemRoots ? 'system' : 'default'}:`;
   const cacheKey = `${prefix}${fileStamp}`;
   const cachedAgent = agentCache.get(cacheKey);

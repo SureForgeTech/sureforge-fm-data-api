@@ -4,9 +4,7 @@ import type { FileMakerRecord } from '../types/fm';
  * Extract field data from a record suitable for creating a duplicate.
  * Strips recordId, modId, and portal data — only copies fieldData.
  */
-export function extractDuplicateFieldData(
-  record: FileMakerRecord
-): Record<string, unknown> {
+export function extractDuplicateFieldData(record: FileMakerRecord): Record<string, unknown> {
   const fieldData = { ...record.fieldData };
 
   // Remove any auto-entered or system fields that shouldn't be duplicated.
@@ -38,7 +36,7 @@ export function isLikelyAutoEnterField(fieldName: string): boolean {
     lower.includes('recordid') ||
     lower.includes('record_id') ||
     lower.endsWith('_id') ||
-    lower.endsWith('id') && lower.length <= 4
+    (lower.endsWith('id') && lower.length <= 4)
   );
 }
 

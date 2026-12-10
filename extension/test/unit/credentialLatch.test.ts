@@ -12,7 +12,8 @@ import type { ConnectionProfile } from '../../src/types/fm';
 import { InMemorySecretStorage } from './mocks';
 
 const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } as never;
-const json = (response: Record<string, unknown>, code = '0', message = 'OK') => JSON.stringify({ response, messages: [{ code, message }] });
+const json = (response: Record<string, unknown>, code = '0', message = 'OK') =>
+  JSON.stringify({ response, messages: [{ code, message }] });
 
 describe('failed sign-ins do not repeat on their own', () => {
   const servers: Server[] = [];
@@ -22,7 +23,9 @@ describe('failed sign-ins do not repeat on their own', () => {
     nock.disableNetConnect();
   });
   afterEach(async () => {
-    await Promise.all(servers.splice(0).map((server) => new Promise((resolve) => server.close(resolve))));
+    await Promise.all(
+      servers.splice(0).map((server) => new Promise((resolve) => server.close(resolve)))
+    );
   });
 
   interface Rig {
@@ -37,8 +40,14 @@ describe('failed sign-ins do not repeat on their own', () => {
     revokeTokens: () => void;
   }
 
-  async function rig(initial: { status: number; code: string } = { status: 401, code: '212' }): Promise<Rig> {
-    let login = { status: initial.status, code: initial.code, message: 'Invalid user account and/or password' };
+  async function rig(
+    initial: { status: number; code: string } = { status: 401, code: '212' }
+  ): Promise<Rig> {
+    let login = {
+      status: initial.status,
+      code: initial.code,
+      message: 'Invalid user account and/or password'
+    };
     let accepted: string | undefined;
     let posts = 0;
     let gets = 0;
@@ -47,7 +56,12 @@ describe('failed sign-ins do not repeat on their own', () => {
       response.setHeader('Content-Type', 'application/json');
       if (request.url?.endsWith('/sessions') && request.method === 'POST') {
         posts += 1;
-        const supplied = Buffer.from((request.headers.authorization ?? '').replace('Basic ', ''), 'base64').toString().split(':')[1];
+        const supplied = Buffer.from(
+          (request.headers.authorization ?? '').replace('Basic ', ''),
+          'base64'
+        )
+          .toString()
+          .split(':')[1];
         if (accepted !== undefined && supplied === accepted) {
           valid.add('tok');
           response.end(json({ token: 'tok' }));
@@ -70,13 +84,29 @@ describe('failed sign-ins do not repeat on their own', () => {
     const secrets = new SecretStore(new InMemorySecretStorage() as never);
     await secrets.setPassword('p1', 'stored-password');
     let clock = 1_000_000;
-    const fm = new FMClient(secrets, logger, 3000, undefined, undefined, undefined, undefined, () => ({ now: () => clock }));
+    const fm = new FMClient(
+      secrets,
+      logger,
+      3000,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      () => ({ now: () => clock })
+    );
     return {
       loginPosts: () => posts,
       dataGets: () => gets,
       fm,
       secrets,
-      profile: { id: 'p1', name: 'T', authMode: 'direct', serverUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, database: 'Sales', username: 'u' },
+      profile: {
+        id: 'p1',
+        name: 'T',
+        authMode: 'direct',
+        serverUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+        database: 'Sales',
+        username: 'u'
+      },
       setLogin: (status, code, message = 'x') => (login = { status, code, message }),
       setClock: (ms) => (clock = ms),
       acceptPassword: (password) => (accepted = password),
@@ -127,12 +157,19 @@ describe('failed sign-ins do not repeat on their own', () => {
 
   it('parallel requests share one login attempt', async () => {
     const r = await rig();
-    const results = await Promise.all(Array.from({ length: 6 }, () => settle(r.fm.listLayouts(r.profile))));
+    const results = await Promise.all(
+      Array.from({ length: 6 }, () => settle(r.fm.listLayouts(r.profile)))
+    );
     expect(r.loginPosts()).toBe(1);
     expect(results.every((error) => error?.code === '212')).toBe(true);
   });
 
-  it.each([['210', 401], ['211', 401], ['214', 401], ['212', 500]])('error %s (HTTP %i) pauses automatic sign-ins', async (code, status) => {
+  it.each([
+    ['210', 401],
+    ['211', 401],
+    ['214', 401],
+    ['212', 500]
+  ])('error %s (HTTP %i) pauses automatic sign-ins', async (code, status) => {
     const r = await rig({ status, code });
     await settle(r.fm.listLayouts(r.profile));
     await settle(r.fm.listLayouts(r.profile));
@@ -145,7 +182,9 @@ describe('failed sign-ins do not repeat on their own', () => {
     await settle(r.fm.listLayouts(r.profile));
     expect(r.loginPosts()).toBe(1);
 
-    expect((await settle(r.fm.createSession(r.profile, { userInitiated: true })))?.code).toBe('212');
+    expect((await settle(r.fm.createSession(r.profile, { userInitiated: true })))?.code).toBe(
+      '212'
+    );
     expect(r.loginPosts()).toBe(2);
 
     r.acceptPassword('stored-password');
@@ -171,7 +210,9 @@ describe('failed sign-ins do not repeat on their own', () => {
     expect(r.loginPosts()).toBe(1);
 
     const waiting = await settle(r.fm.listLayouts(r.profile));
-    expect(waiting?.message).toMatch(/maximum number of database or Admin API sessions.*Waiting \d+ s/s);
+    expect(waiting?.message).toMatch(
+      /maximum number of database or Admin API sessions.*Waiting \d+ s/s
+    );
     expect(r.loginPosts()).toBe(1);
 
     r.setClock(1_000_000 + 31_000);
@@ -200,12 +241,19 @@ describe('failed sign-ins do not repeat on their own', () => {
   });
 
   it('Connect retries only what a retry can fix', () => {
-    const e = (options: ConstructorParameters<typeof FMClientError>[1]) => new FMClientError('x', options);
-    expect(isRetryableConnectError(e({ isRetryable: true, networkCode: 'ECONNREFUSED' }))).toBe(true);
+    const e = (options: ConstructorParameters<typeof FMClientError>[1]) =>
+      new FMClientError('x', options);
+    expect(isRetryableConnectError(e({ isRetryable: true, networkCode: 'ECONNREFUSED' }))).toBe(
+      true
+    );
     expect(isRetryableConnectError(e({ isRetryable: true, code: '956', status: 500 }))).toBe(true);
-    expect(isRetryableConnectError(e({ isRetryable: false, status: 500, code: '802' }))).toBe(false);
+    expect(isRetryableConnectError(e({ isRetryable: false, status: 500, code: '802' }))).toBe(
+      false
+    );
     expect(isRetryableConnectError(e({ isRetryable: false, kind: 'certificate' }))).toBe(false);
-    expect(isRetryableConnectError(e({ isRetryable: false, status: 401, code: '212' }))).toBe(false);
+    expect(isRetryableConnectError(e({ isRetryable: false, status: 401, code: '212' }))).toBe(
+      false
+    );
     expect(isRetryableConnectError(new Error('timeout reset'))).toBe(false);
   });
 });

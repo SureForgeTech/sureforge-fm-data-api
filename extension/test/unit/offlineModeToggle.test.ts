@@ -3,7 +3,14 @@ import * as vscode from 'vscode';
 
 import { registerOfflineCommands } from '../../src/commands/offline';
 import { OfflineModeService } from '../../src/offline/offlineModeService';
-import { command, layout, logger, profile, profileStore, resetCommandMocks } from '../helpers/commandHarness';
+import {
+  command,
+  layout,
+  logger,
+  profile,
+  profileStore,
+  resetCommandMocks
+} from '../helpers/commandHarness';
 
 interface Scopes {
   globalValue?: boolean;
@@ -33,10 +40,13 @@ function makeConfiguration(initial: Scopes) {
 
 function makeService(initial: Scopes) {
   const settings = makeConfiguration(initial);
-  const service = new OfflineModeService({ warn: vi.fn() }, {
-    getWorkspaceRoot: () => undefined,
-    getConfiguration: () => settings.configuration as never
-  });
+  const service = new OfflineModeService(
+    { warn: vi.fn() },
+    {
+      getWorkspaceRoot: () => undefined,
+      getConfiguration: () => settings.configuration as never
+    }
+  );
   return { service, ...settings };
 }
 
@@ -67,9 +77,9 @@ describe('OfflineModeService.toggleOfflineMode', () => {
   });
 
   it('names the workspace folder as the source when it is the one keeping it on', async () => {
-    expect((await makeService({ workspaceFolderValue: true }).service.toggleOfflineMode(false)).keptOnBy).toBe(
-      'the workspace folder settings'
-    );
+    expect(
+      (await makeService({ workspaceFolderValue: true }).service.toggleOfflineMode(false)).keptOnBy
+    ).toBe('the workspace folder settings');
   });
 });
 
@@ -90,7 +100,9 @@ describe('Toggle Offline Mode command', () => {
     });
     const handler = vi
       .mocked(vscode.commands.registerCommand)
-      .mock.calls.find(([id]) => id === 'filemakerDataApiTools.toggleOfflineMode')?.[1] as () => Promise<void>;
+      .mock.calls.find(
+        ([id]) => id === 'filemakerDataApiTools.toggleOfflineMode'
+      )?.[1] as () => Promise<void>;
     await handler();
     return String(vi.mocked(vscode.window.showInformationMessage).mock.calls.at(-1)?.[0]);
   }
@@ -101,11 +113,16 @@ describe('Toggle Offline Mode command', () => {
   });
 
   it('does not claim it is disabled when a workspace setting keeps it on', async () => {
-    vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce('Open Workspace Settings' as never);
+    vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce(
+      'Open Workspace Settings' as never
+    );
     const message = await run({ globalValue: true, workspaceValue: true });
     expect(message).toContain('still on because of the workspace settings');
     expect(message).not.toContain('disabled');
-    expect(vscode.commands.executeCommand).toHaveBeenCalledWith('workbench.action.openWorkspaceSettings', { query: '@id:filemaker.offline.mode' });
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+      'workbench.action.openWorkspaceSettings',
+      { query: '@id:filemaker.offline.mode' }
+    );
   });
 });
 
@@ -138,7 +155,11 @@ describe('Refresh Offline Metadata Cache command', () => {
     const { client, refreshExplorer } = setup(failed);
     await command('refreshOfflineCache')({ profileId: profile.id });
     expect(vscode.window.withProgress).toHaveBeenCalledWith(
-      { location: vscode.ProgressLocation.Notification, title: 'FileMaker: Saving layouts for offline use…', cancellable: true },
+      {
+        location: vscode.ProgressLocation.Notification,
+        title: 'FileMaker: Saving layouts for offline use…',
+        cancellable: true
+      },
       expect.any(Function)
     );
     expect(client.getLayoutMetadata).toHaveBeenCalledWith(profile, layout);
@@ -152,16 +173,21 @@ describe('Refresh Offline Metadata Cache command', () => {
       task({ report: vi.fn() }, { isCancellationRequested: true, onCancellationRequested: vi.fn() })
     );
     await command('refreshOfflineCache')({ profileId: profile.id });
-    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith('Refresh cancelled. Saved 3 layouts for offline use.');
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
+      'Refresh cancelled. Saved 3 layouts for offline use.'
+    );
   });
 
   it('offers to manage workspace trust before refreshing', async () => {
     const { refreshCache } = setup(0);
     (vscode.workspace as { isTrusted: boolean }).isTrusted = false;
-    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Manage Workspace Trust' as never);
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(
+      'Manage Workspace Trust' as never
+    );
     await command('refreshOfflineCache')({ profileId: profile.id });
     expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
-      'Refreshing the offline cache needs a trusted workspace.', 'Manage Workspace Trust'
+      'Refreshing the offline cache needs a trusted workspace.',
+      'Manage Workspace Trust'
     );
     expect(vscode.commands.executeCommand).toHaveBeenCalledWith('workbench.trust.manage');
     expect(refreshCache).not.toHaveBeenCalled();

@@ -133,7 +133,11 @@ describe('environment compare integration (mocked HTTP)', () => {
     expect(compare.summary.totalLayouts).toBe(2);
     expect(compare.summary.differentLayouts).toBeGreaterThan(0);
 
-    const diff = await compareService.diffLayoutAcrossEnvironments(createSet(), 'Contacts', profiles);
+    const diff = await compareService.diffLayoutAcrossEnvironments(
+      createSet(),
+      'Contacts',
+      profiles
+    );
     const prod = diff.profileResults.find((item) => item.profileId === 'prod');
     expect(prod?.addedFields).toContain('ExternalId');
     expect(prod?.changedFields.some((item) => item.fieldName === 'Name')).toBe(true);

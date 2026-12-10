@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as vscode from 'vscode';
 
-import { computeOfflineStatus, formatAge, OfflineStatusBar } from '../../../src/views/offlineStatusBar';
+import {
+  computeOfflineStatus,
+  formatAge,
+  OfflineStatusBar
+} from '../../../src/views/offlineStatusBar';
 
 describe('formatAge', () => {
   it('renders sub-hour ages in minutes (with floor of 1m)', () => {
@@ -27,11 +31,7 @@ describe('computeOfflineStatus', () => {
 
   it('hides when offline=false and cache is fresh', () => {
     const fresh = new Date(now.getTime() - 60 * 60 * 1000); // 1 hour ago
-    const status = computeOfflineStatus(
-      { offlineMode: false, newestCapturedAt: fresh },
-      24,
-      now
-    );
+    const status = computeOfflineStatus({ offlineMode: false, newestCapturedAt: fresh }, 24, now);
     expect(status.visible).toBe(false);
     expect(status.stale).toBe(false);
   });
@@ -43,11 +43,7 @@ describe('computeOfflineStatus', () => {
 
   it('shows offline label when offline=true regardless of staleness', () => {
     const fresh = new Date(now.getTime() - 60 * 60 * 1000);
-    const status = computeOfflineStatus(
-      { offlineMode: true, newestCapturedAt: fresh },
-      24,
-      now
-    );
+    const status = computeOfflineStatus({ offlineMode: true, newestCapturedAt: fresh }, 24, now);
     expect(status.visible).toBe(true);
     expect(status.text).toContain('Offline');
     expect(status.text).toContain('1h');
@@ -56,11 +52,7 @@ describe('computeOfflineStatus', () => {
 
   it('hides an old offline copy when offline mode is off', () => {
     const old = new Date(now.getTime() - 30 * 60 * 60 * 1000); // 30 hours ago
-    const status = computeOfflineStatus(
-      { offlineMode: false, newestCapturedAt: old },
-      24,
-      now
-    );
+    const status = computeOfflineStatus({ offlineMode: false, newestCapturedAt: old }, 24, now);
     expect(status.visible).toBe(false);
     expect(status.stale).toBe(false);
   });
@@ -75,11 +67,7 @@ describe('computeOfflineStatus', () => {
 
   it('disables stale check when staleHours <= 0', () => {
     const old = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-    const status = computeOfflineStatus(
-      { offlineMode: false, newestCapturedAt: old },
-      0,
-      now
-    );
+    const status = computeOfflineStatus({ offlineMode: false, newestCapturedAt: old }, 0, now);
     expect(status.visible).toBe(false);
     expect(status.stale).toBe(false);
   });
@@ -96,34 +84,50 @@ describe('computeOfflineStatus', () => {
 });
 
 describe('Offline cache warning', () => {
-  it.each([undefined, 'Refresh now'])('offers a way to refresh a stale cache (%s)', async (action) => {
-    vi.clearAllMocks();
-    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(action as never);
-    const bar = new OfflineStatusBar({
-      isOfflineModeEnabled: () => true,
-      listCacheEntries: async () => [{ capturedAt: new Date(Date.now() - 25 * 3_600_000).toISOString() }]
-    } as never, { getStaleHours: () => 24 });
-    await bar.refresh();
-    await bar.refresh();
+  it.each([undefined, 'Refresh now'])(
+    'offers a way to refresh a stale cache (%s)',
+    async (action) => {
+      vi.clearAllMocks();
+      vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(action as never);
+      const bar = new OfflineStatusBar(
+        {
+          isOfflineModeEnabled: () => true,
+          listCacheEntries: async () => [
+            { capturedAt: new Date(Date.now() - 25 * 3_600_000).toISOString() }
+          ]
+        } as never,
+        { getStaleHours: () => 24 }
+      );
+      await bar.refresh();
+      await bar.refresh();
 
-    expect(vscode.window.showWarningMessage).toHaveBeenCalledExactlyOnceWith(
-      "FileMaker's saved copy of your layouts is more than 24 hours old.", 'Refresh now'
-    );
-    if (action) {
-      expect(vscode.commands.executeCommand).toHaveBeenCalledWith('filemakerDataApiTools.refreshOfflineCache');
-    } else {
-      expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
+      expect(vscode.window.showWarningMessage).toHaveBeenCalledExactlyOnceWith(
+        "FileMaker's saved copy of your layouts is more than 24 hours old.",
+        'Refresh now'
+      );
+      if (action) {
+        expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+          'filemakerDataApiTools.refreshOfflineCache'
+        );
+      } else {
+        expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
+      }
+      bar.dispose();
     }
-    bar.dispose();
-  });
+  );
 });
 
 it('does not send a stale warning while online', async () => {
   vi.clearAllMocks();
-  const bar = new OfflineStatusBar({
-    isOfflineModeEnabled: () => false,
-    listCacheEntries: async () => [{ capturedAt: new Date(Date.now() - 25 * 3_600_000).toISOString() }]
-  } as never, { getStaleHours: () => 24 });
+  const bar = new OfflineStatusBar(
+    {
+      isOfflineModeEnabled: () => false,
+      listCacheEntries: async () => [
+        { capturedAt: new Date(Date.now() - 25 * 3_600_000).toISOString() }
+      ]
+    } as never,
+    { getStaleHours: () => 24 }
+  );
   await bar.refresh();
   expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
   bar.dispose();

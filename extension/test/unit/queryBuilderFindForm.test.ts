@@ -22,7 +22,10 @@ interface FindFormApi {
   modelToFindQuery(model: FindFormModel): Array<Record<string, string>>;
   findDuplicateField(model: FindFormModel): string | undefined;
   modelToSort(model: FindFormModel): Array<{ fieldName: string; sortOrder: string }>;
-  jsonToModel(findText: string, sortText?: string): { ok: boolean; reason?: string; model?: FindFormModel };
+  jsonToModel(
+    findText: string,
+    sortText?: string
+  ): { ok: boolean; reason?: string; model?: FindFormModel };
 }
 
 const FindForm = createRequire(import.meta.url)(
@@ -45,7 +48,9 @@ describe('Query Builder find form', () => {
       ['notEmpty', {}, '*']
     ];
 
-    expect(cases.map(([operator]) => operator).sort()).toEqual(FindForm.OPERATORS.map((op) => op.id).sort());
+    expect(cases.map(([operator]) => operator).sort()).toEqual(
+      FindForm.OPERATORS.map((op) => op.id).sort()
+    );
 
     for (const [operator, values, expected] of cases) {
       expect(FindForm.criterionToFindValue({ operator, ...values })).toBe(expected);
@@ -56,8 +61,12 @@ describe('Query Builder find form', () => {
   });
 
   it('escapes FileMaker operator characters except under "matches"', () => {
-    expect(FindForm.criterionToFindValue({ operator: 'equals', value: 'a@b.com' })).toBe('==a\\@b.com');
-    expect(FindForm.criterionToFindValue({ operator: 'contains', value: 'say "hi" 50%*' })).toBe('*"say \\"hi\\" 50%*"');
+    expect(FindForm.criterionToFindValue({ operator: 'equals', value: 'a@b.com' })).toBe(
+      '==a\\@b.com'
+    );
+    expect(FindForm.criterionToFindValue({ operator: 'contains', value: 'say "hi" 50%*' })).toBe(
+      '*"say \\"hi\\" 50%*"'
+    );
     expect(FindForm.criterionToFindValue({ operator: 'match', value: 'a@b.com' })).toBe('a@b.com');
     expect(FindForm.findValueToCriterion('Email', '==a\\@b.com')).toMatchObject({
       operator: 'equals',
@@ -82,17 +91,28 @@ describe('Query Builder find form', () => {
       for (const value of values) {
         const value2 = operator === 'between' ? [...value].reverse().join('') : '';
         const encoded = FindForm.criterionToFindValue({ operator, value, value2 });
-        expect(FindForm.findValueToCriterion('F', encoded), `${operator} ${encoded}`).toMatchObject({
-          operator,
-          value,
-          value2
-        });
+        expect(FindForm.findValueToCriterion('F', encoded), `${operator} ${encoded}`).toMatchObject(
+          {
+            operator,
+            value,
+            value2
+          }
+        );
       }
     }
   });
 
   it('leaves raw find JSON unchanged when it passes through the form', () => {
-    const raw = ['<//', '==*@gmail.com', '*a@b*', '1/1/2020...//', '==C:\\temp', 'Sm*', '1..5', '**'];
+    const raw = [
+      '<//',
+      '==*@gmail.com',
+      '*a@b*',
+      '1/1/2020...//',
+      '==C:\\temp',
+      'Sm*',
+      '1..5',
+      '**'
+    ];
     const parsed = FindForm.jsonToModel(JSON.stringify(raw.map((value) => ({ F: value }))));
     expect(parsed.ok).toBe(true);
     expect(FindForm.modelToFindQuery(parsed.model!).map((request) => request.F)).toEqual(raw);
@@ -102,7 +122,10 @@ describe('Query Builder find form', () => {
       for (const second of chars) {
         for (const third of ['', ...chars]) {
           const value = first + second + third;
-          expect(FindForm.criterionToFindValue(FindForm.findValueToCriterion('F', value)), value).toBe(value);
+          expect(
+            FindForm.criterionToFindValue(FindForm.findValueToCriterion('F', value)),
+            value
+          ).toBe(value);
         }
       }
     }
@@ -112,7 +135,10 @@ describe('Query Builder find form', () => {
     const value = '1/2/2026///notes';
     const encoded = FindForm.criterionToFindValue({ operator: 'equals', value });
     expect(encoded).toBe('==1/2/2026' + '\\/'.repeat(3) + 'notes');
-    expect(FindForm.findValueToCriterion('F', encoded)).toMatchObject({ operator: 'equals', value });
+    expect(FindForm.findValueToCriterion('F', encoded)).toMatchObject({
+      operator: 'equals',
+      value
+    });
   });
 
   it('escapes two-period runs so equals never becomes a range', () => {
@@ -143,7 +169,10 @@ describe('Query Builder find form', () => {
             { field: '  ', operator: 'match', value: 'ignored', value2: '' }
           ]
         },
-        { omit: true, criteria: [{ field: 'Region', operator: 'match', value: 'West', value2: '' }] },
+        {
+          omit: true,
+          criteria: [{ field: 'Region', operator: 'match', value: 'West', value2: '' }]
+        },
         { omit: false, criteria: [{ field: '', operator: 'match', value: '', value2: '' }] }
       ],
       sort: [
@@ -181,7 +210,9 @@ describe('Query Builder find form', () => {
     expect(FindForm.jsonToModel('not json').ok).toBe(false);
     expect(FindForm.jsonToModel('{"a":"b"}').ok).toBe(false);
     expect(FindForm.jsonToModel('[{"Portal::Field":{"nested":true}}]').ok).toBe(false);
-    expect(FindForm.jsonToModel('[{}]', '[{"fieldName":"A","sortOrder":"ByValueList"}]').ok).toBe(false);
+    expect(FindForm.jsonToModel('[{}]', '[{"fieldName":"A","sortOrder":"ByValueList"}]').ok).toBe(
+      false
+    );
   });
 
   it('accepts numeric values and an empty request', () => {
@@ -201,7 +232,10 @@ describe('Query Builder find form', () => {
       { field: 'Name', operator: 'match', value: 'B', value2: '' },
       { field: '   ', operator: 'match', value: 'ignored', value2: '' }
     ];
-    model.sort = [{ fieldName: ' Name', sortOrder: 'descend' }, { fieldName: '  ', sortOrder: 'ascend' }];
+    model.sort = [
+      { fieldName: ' Name', sortOrder: 'descend' },
+      { fieldName: '  ', sortOrder: 'ascend' }
+    ];
     expect(FindForm.modelToFindQuery(model)).toEqual([{ ' Name': 'A', Name: 'B' }]);
     expect(FindForm.modelToSort(model)).toEqual([{ fieldName: ' Name', sortOrder: 'descend' }]);
     // The duplicate check treats ` Name` and `Name` as two different fields.
@@ -211,6 +245,16 @@ describe('Query Builder find form', () => {
 
 it('preserves prototype-like field names when building find JSON', () => {
   const names = ['__proto__', 'constructor', 'toString', 'hasOwnProperty'];
-  const query = FindForm.modelToFindQuery({ requests: [{ omit: false, criteria: names.map((field) => ({ field, operator: 'match', value: 'value', value2: '' })) }], sort: [] });
-  expect(JSON.parse(JSON.stringify(query))).toEqual([Object.fromEntries(names.map((name) => [name, 'value']))]);
+  const query = FindForm.modelToFindQuery({
+    requests: [
+      {
+        omit: false,
+        criteria: names.map((field) => ({ field, operator: 'match', value: 'value', value2: '' }))
+      }
+    ],
+    sort: []
+  });
+  expect(JSON.parse(JSON.stringify(query))).toEqual([
+    Object.fromEntries(names.map((name) => [name, 'value']))
+  ]);
 });

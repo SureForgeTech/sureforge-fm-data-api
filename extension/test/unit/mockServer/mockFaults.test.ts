@@ -192,33 +192,37 @@ describe('accounts and record faults', () => {
   });
 });
 
-describe.skipIf(!hasOpenssl)('TLS modes produce the Node errors the catalogue lists', { timeout: 30_000 }, () => {
-  const get = (url: string, options: https.RequestOptions) =>
-    new Promise<string>((resolve) => {
-      https
-        .get(url, options, (res) => {
-          res.resume();
-          resolve(`OK ${res.statusCode}`);
-        })
-        .on('error', (e: NodeJS.ErrnoException) => resolve(e.code ?? e.message));
+describe.skipIf(!hasOpenssl)(
+  'TLS modes produce the Node errors the catalogue lists',
+  { timeout: 30_000 },
+  () => {
+    const get = (url: string, options: https.RequestOptions) =>
+      new Promise<string>((resolve) => {
+        https
+          .get(url, options, (res) => {
+            res.resume();
+            resolve(`OK ${res.statusCode}`);
+          })
+          .on('error', (e: NodeJS.ErrnoException) => resolve(e.code ?? e.message));
+      });
+    it.each([
+      ['claris-default-cert', 'ERR_TLS_CERT_ALTNAME_INVALID'],
+      ['expired', 'CERT_HAS_EXPIRED'],
+      ['notyet', 'CERT_NOT_YET_VALID'],
+      ['wronghost', 'ERR_TLS_CERT_ALTNAME_INVALID'],
+      ['missing-intermediate', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE'],
+      ['tls10-only', 'EPROTO']
+    ])('%s with the CA trusted gives %s', async (mode, code) => {
+      const m = await startMockProcess({ TLS: mode });
+      try {
+        expect(
+          await get(`${m.baseUrl}/fmi/data/vLatest/productInfo`, {
+            ca: readFileSync(m.caPath!, 'utf8')
+          })
+        ).toBe(code);
+      } finally {
+        await m.stop();
+      }
     });
-  it.each([
-    ['claris-default-cert', 'ERR_TLS_CERT_ALTNAME_INVALID'],
-    ['expired', 'CERT_HAS_EXPIRED'],
-    ['notyet', 'CERT_NOT_YET_VALID'],
-    ['wronghost', 'ERR_TLS_CERT_ALTNAME_INVALID'],
-    ['missing-intermediate', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE'],
-    ['tls10-only', 'EPROTO']
-  ])('%s with the CA trusted gives %s', async (mode, code) => {
-    const m = await startMockProcess({ TLS: mode });
-    try {
-      expect(
-        await get(`${m.baseUrl}/fmi/data/vLatest/productInfo`, {
-          ca: readFileSync(m.caPath!, 'utf8')
-        })
-      ).toBe(code);
-    } finally {
-      await m.stop();
-    }
-  });
-});
+  }
+);

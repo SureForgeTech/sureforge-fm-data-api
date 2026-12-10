@@ -3,11 +3,17 @@ import { describe, expect, it } from 'vitest';
 import { AiInputError, validateInput, type JsonSchema } from '../../../src/ai/aiSchema';
 import { AI_TOOL_DEFINITIONS } from '../../../src/ai/aiToolDefinitions';
 
-function everyObjectSchema(schema: JsonSchema, path: string, visit: (schema: JsonSchema, path: string) => void): void {
+function everyObjectSchema(
+  schema: JsonSchema,
+  path: string,
+  visit: (schema: JsonSchema, path: string) => void
+): void {
   if (schema.type === 'object') {
     visit(schema, path);
-    for (const [key, child] of Object.entries(schema.properties ?? {})) everyObjectSchema(child, `${path}.${key}`, visit);
-    if (typeof schema.additionalProperties === 'object') everyObjectSchema(schema.additionalProperties, `${path}[]`, visit);
+    for (const [key, child] of Object.entries(schema.properties ?? {}))
+      everyObjectSchema(child, `${path}.${key}`, visit);
+    if (typeof schema.additionalProperties === 'object')
+      everyObjectSchema(schema.additionalProperties, `${path}[]`, visit);
   }
   if (schema.items) everyObjectSchema(schema.items, `${path}[]`, visit);
 }
@@ -34,22 +40,43 @@ describe('tool input schemas', () => {
   });
 
   it('have unique names and reference names', () => {
-    expect(new Set(AI_TOOL_DEFINITIONS.map((tool) => tool.name)).size).toBe(AI_TOOL_DEFINITIONS.length);
-    expect(new Set(AI_TOOL_DEFINITIONS.map((tool) => tool.toolReferenceName)).size).toBe(AI_TOOL_DEFINITIONS.length);
+    expect(new Set(AI_TOOL_DEFINITIONS.map((tool) => tool.name)).size).toBe(
+      AI_TOOL_DEFINITIONS.length
+    );
+    expect(new Set(AI_TOOL_DEFINITIONS.map((tool) => tool.toolReferenceName)).size).toBe(
+      AI_TOOL_DEFINITIONS.length
+    );
   });
 });
 
 describe('validateInput', () => {
   const schema: JsonSchema = {
     type: 'object',
-    properties: { n: { type: 'integer', minimum: 1, maximum: 3 }, s: { type: 'string', maxLength: 3 }, list: { type: 'array', maxItems: 1, items: { type: 'string' } } },
+    properties: {
+      n: { type: 'integer', minimum: 1, maximum: 3 },
+      s: { type: 'string', maxLength: 3 },
+      list: { type: 'array', maxItems: 1, items: { type: 'string' } }
+    },
     required: ['n'],
     additionalProperties: false
   };
 
   it('accepts valid input and rejects each kind of violation', () => {
     expect(() => validateInput(schema, { n: 2, s: 'abc', list: ['x'] })).not.toThrow();
-    for (const bad of [{}, { n: 0 }, { n: 4 }, { n: 1.5 }, { n: '1' }, { n: 1, s: 'abcd' }, { n: 1, list: ['a', 'b'] }, { n: 1, x: 1 }, null, [], 'x', { n: NaN }]) {
+    for (const bad of [
+      {},
+      { n: 0 },
+      { n: 4 },
+      { n: 1.5 },
+      { n: '1' },
+      { n: 1, s: 'abcd' },
+      { n: 1, list: ['a', 'b'] },
+      { n: 1, x: 1 },
+      null,
+      [],
+      'x',
+      { n: NaN }
+    ]) {
       expect(() => validateInput(schema, bad), JSON.stringify(bad)).toThrow(AiInputError);
     }
   });

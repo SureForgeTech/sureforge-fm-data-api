@@ -3,3 +3,20 @@ test/mock-server/dataset-manifest.json
 ../artifacts/e2e-ui
 coverage
 dist
+
+# Paths whose exact text is asserted by a test, so reformatting them would
+# break the assertion rather than improve the file:
+#   test/fixtures/**  - golden expected output, compared byte for byte
+#                       (test/unit/snippets/golden.test.ts)
+#   src/webviews/*/ui/styles.css - declarations and var() pairs are read and
+#                       audited (themeColors, standardFieldSurfaces, screenStyles)
+#   docs/USER_GUIDE.md - the command reference table rows are matched
+#                       (test/unit/webviews/screenStyles.test.ts)
+test/fixtures/**
+src/webviews/*/ui/styles.css
+docs/USER_GUIDE.md
+
+#   src/commands/createFmWebApp.ts - two assertions in
+#                       test/unit/e2eJourneyExpectations.test.ts match its text with
+#                       line-bound regexes ([^\n]*), so a line break changes the answer
+src/commands/createFmWebApp.ts

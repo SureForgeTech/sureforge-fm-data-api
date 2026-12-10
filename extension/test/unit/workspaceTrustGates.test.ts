@@ -30,7 +30,13 @@ function commandHandler(name: string): (arg?: unknown) => Promise<unknown> {
   return call[1] as (arg?: unknown) => Promise<unknown>;
 }
 
-const profile = { id: 'p1', name: 'Dev', authMode: 'direct', serverUrl: 'https://fm.example.com', database: 'DB' };
+const profile = {
+  id: 'p1',
+  name: 'Dev',
+  authMode: 'direct',
+  serverUrl: 'https://fm.example.com',
+  database: 'DB'
+};
 
 function recordDeps(trusted: boolean) {
   const fmClient = { listLayouts: vi.fn(), uploadContainer: vi.fn(), deleteRecord: vi.fn() };
@@ -68,7 +74,7 @@ describe('RoleGuard trust gating', () => {
     }
   );
 
-  it('does not trust-gate writeOperations (it also guards the user\'s own profile and set edits)', () => {
+  it("does not trust-gate writeOperations (it also guards the user's own profile and set edits)", () => {
     expect(makeGuard(false).getFeatureGuard('writeOperations').allowed).toBe(true);
   });
 });
@@ -82,17 +88,23 @@ describe('record and script commands in an untrusted workspace', () => {
   it('refuses promptly while the trust notice is open and handles a later click', async () => {
     workspace.isTrusted = false;
     let selectManageTrust!: (selection: string) => void;
-    const notice = new Promise<string>((resolve) => { selectManageTrust = resolve; });
+    const notice = new Promise<string>((resolve) => {
+      selectManageTrust = resolve;
+    });
     vi.mocked(vscode.window.showWarningMessage).mockReturnValueOnce(notice as never);
     const gate = ensureTrustedWorkspace('Deleting a record');
-    const nextTurn = new Promise<string>((resolve) => { setImmediate(() => resolve('pending')); });
+    const nextTurn = new Promise<string>((resolve) => {
+      setImmediate(() => resolve('pending'));
+    });
     try {
       expect(await Promise.race([gate, nextTurn])).toBe(false);
       expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
     } finally {
       selectManageTrust('Manage Workspace Trust');
     }
-    await vi.waitFor(() => expect(vscode.commands.executeCommand).toHaveBeenCalledWith('workbench.trust.manage'));
+    await vi.waitFor(() =>
+      expect(vscode.commands.executeCommand).toHaveBeenCalledWith('workbench.trust.manage')
+    );
   });
 
   it.each([
@@ -120,31 +132,41 @@ describe('record and script commands in an untrusted workspace', () => {
   ])('%s offers workspace trust settings before touching a profile', async (command, action) => {
     const { deps, profileStore } = recordDeps(false);
     workspace.isTrusted = false;
-    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Manage Workspace Trust' as never);
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(
+      'Manage Workspace Trust' as never
+    );
     registerRecordEditCommands(deps);
     await commandHandler(command)({});
     expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
-      `${action} needs a trusted workspace.`, 'Manage Workspace Trust'
+      `${action} needs a trusted workspace.`,
+      'Manage Workspace Trust'
     );
     expect(vscode.commands.executeCommand).toHaveBeenCalledWith('workbench.trust.manage');
     expect(profileStore.listProfiles).not.toHaveBeenCalled();
   });
 
-  it.each(['openRecordEditor', 'editRecordById', 'createRecord', 'deleteRecord', 'uploadContainer'])(
-    '%s offers the record editing setting when disabled',
-    async (command) => {
-      const { deps, profileStore } = recordDeps(true);
-      deps.settingsService = { isRecordEditEnabled: () => false } as never;
-      vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce('Open Settings' as never);
-      registerRecordEditCommands(deps);
-      await commandHandler(`filemakerDataApiTools.${command}`)({});
-      expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
-        'Record editing is off. To turn it on, enable filemaker.features.recordEdit.enabled.', 'Open Settings'
-      );
-      expect(vscode.commands.executeCommand).toHaveBeenCalledWith('workbench.action.openSettings', 'filemaker.features.recordEdit.enabled');
-      expect(profileStore.listProfiles).not.toHaveBeenCalled();
-    }
-  );
+  it.each([
+    'openRecordEditor',
+    'editRecordById',
+    'createRecord',
+    'deleteRecord',
+    'uploadContainer'
+  ])('%s offers the record editing setting when disabled', async (command) => {
+    const { deps, profileStore } = recordDeps(true);
+    deps.settingsService = { isRecordEditEnabled: () => false } as never;
+    vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce('Open Settings' as never);
+    registerRecordEditCommands(deps);
+    await commandHandler(`filemakerDataApiTools.${command}`)({});
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
+      'Record editing is off. To turn it on, enable filemaker.features.recordEdit.enabled.',
+      'Open Settings'
+    );
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+      'workbench.action.openSettings',
+      'filemaker.features.recordEdit.enabled'
+    );
+    expect(profileStore.listProfiles).not.toHaveBeenCalled();
+  });
 
   it('Open Script Runner refuses in an untrusted workspace', async () => {
     const { profileStore, fmClient } = recordDeps(false);
@@ -182,7 +204,14 @@ function fakePanel() {
     reveal: vi.fn(),
     onDidDispose: vi.fn()
   };
-  return { panel, postMessage, send: async (m: unknown) => { handlers.forEach((h) => h(m)); await new Promise((r) => setTimeout(r, 0)); } };
+  return {
+    panel,
+    postMessage,
+    send: async (m: unknown) => {
+      handlers.forEach((h) => h(m));
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  };
 }
 
 const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } as never;
@@ -196,17 +225,35 @@ describe('webview panels in an untrusted workspace', () => {
   it('the record editor panel will not open, and refuses save/create messages if trust is lost', async () => {
     const { fmClient, profileStore } = recordDeps(true);
     workspace.isTrusted = false;
-    RecordEditorPanel.createOrShow({ extensionUri: { fsPath: '/ext' } } as never, profileStore as never, fmClient as never, {} as never, logger);
+    RecordEditorPanel.createOrShow(
+      { extensionUri: { fsPath: '/ext' } } as never,
+      profileStore as never,
+      fmClient as never,
+      {} as never,
+      logger
+    );
     expect(vscode.window.createWebviewPanel).not.toHaveBeenCalled();
 
     workspace.isTrusted = true;
     const fake = fakePanel();
     vi.mocked(vscode.window.createWebviewPanel).mockReturnValue(fake.panel as never);
-    RecordEditorPanel.createOrShow({ extensionUri: { fsPath: '/ext' } } as never, profileStore as never, fmClient as never, {} as never, logger);
+    RecordEditorPanel.createOrShow(
+      { extensionUri: { fsPath: '/ext' } } as never,
+      profileStore as never,
+      fmClient as never,
+      {} as never,
+      logger
+    );
     expect(vscode.window.createWebviewPanel).toHaveBeenCalledTimes(1);
 
     workspace.isTrusted = false;
-    const draft = { profileId: 'p1', layout: 'L', recordId: '1', originalFieldData: { a: 1 }, draftFieldData: { a: 2 } };
+    const draft = {
+      profileId: 'p1',
+      layout: 'L',
+      recordId: '1',
+      originalFieldData: { a: 1 },
+      draftFieldData: { a: 2 }
+    };
     await fake.send({ type: 'saveRecord', payload: draft });
     await fake.send({ type: 'loadRecord', payload: draft });
     // The immediate receipt lets the page distinguish this live refusal from a disconnected panel.
@@ -223,18 +270,35 @@ describe('webview panels in an untrusted workspace', () => {
     const { fmClient, profileStore } = recordDeps(true);
     (fmClient as unknown as Record<string, unknown>).runScript = vi.fn();
     workspace.isTrusted = false;
-    ScriptRunnerPanel.createOrShow({ extensionUri: { fsPath: '/ext' } } as never, profileStore as never, fmClient as never, logger);
+    ScriptRunnerPanel.createOrShow(
+      { extensionUri: { fsPath: '/ext' } } as never,
+      profileStore as never,
+      fmClient as never,
+      logger
+    );
     expect(vscode.window.createWebviewPanel).not.toHaveBeenCalled();
 
     workspace.isTrusted = true;
     const fake = fakePanel();
     vi.mocked(vscode.window.createWebviewPanel).mockReturnValue(fake.panel as never);
-    ScriptRunnerPanel.createOrShow({ extensionUri: { fsPath: '/ext' } } as never, profileStore as never, fmClient as never, logger);
+    ScriptRunnerPanel.createOrShow(
+      { extensionUri: { fsPath: '/ext' } } as never,
+      profileStore as never,
+      fmClient as never,
+      logger
+    );
 
     workspace.isTrusted = false;
-    await fake.send({ type: 'runScript', payload: { profileId: 'p1', layout: 'L', scriptName: 'S' } });
-    expect((fmClient as unknown as { runScript: ReturnType<typeof vi.fn> }).runScript).not.toHaveBeenCalled();
-    expect(JSON.stringify(fake.postMessage.mock.calls.at(-1)?.[0])).toContain('untrusted workspaces');
+    await fake.send({
+      type: 'runScript',
+      payload: { profileId: 'p1', layout: 'L', scriptName: 'S' }
+    });
+    expect(
+      (fmClient as unknown as { runScript: ReturnType<typeof vi.fn> }).runScript
+    ).not.toHaveBeenCalled();
+    expect(JSON.stringify(fake.postMessage.mock.calls.at(-1)?.[0])).toContain(
+      'untrusted workspaces'
+    );
   });
 });
 
@@ -251,11 +315,15 @@ describe('Delete Record policy', () => {
         getConfiguration: () =>
           ({
             get: (key: string, fallback?: unknown) =>
-              ({ 'enterprise.mode': options.mode ?? false, 'enterprise.role': options.role ?? 'developer' })[key] ?? fallback
+              ({
+                'enterprise.mode': options.mode ?? false,
+                'enterprise.role': options.role ?? 'developer'
+              })[key] ?? fallback
           }) as never,
         isWorkspaceTrusted: () => true,
         getWorkspaceRoot: () => '/ws',
-        readConfigFile: async () => (options.disabled ? JSON.stringify({ disabledFeatures: options.disabled }) : undefined)
+        readConfigFile: async () =>
+          options.disabled ? JSON.stringify({ disabledFeatures: options.disabled }) : undefined
       }
     );
     return guard;
@@ -265,9 +333,9 @@ describe('Delete Record policy', () => {
     await guard.refresh();
     const { deps, fmClient } = recordDeps(true);
     deps.roleGuard = guard;
-    (deps.settingsService as unknown as { isRecordEditEnabled: ReturnType<typeof vi.fn> }).isRecordEditEnabled.mockReturnValue(
-      recordEditEnabled
-    );
+    (
+      deps.settingsService as unknown as { isRecordEditEnabled: ReturnType<typeof vi.fn> }
+    ).isRecordEditEnabled.mockReturnValue(recordEditEnabled);
     registerRecordEditCommands(deps);
     vi.mocked(vscode.window.showInputBox).mockResolvedValue('5');
     vi.mocked(vscode.window.showWarningMessage).mockResolvedValue('Delete' as never);
@@ -293,16 +361,24 @@ describe('Delete Record policy', () => {
   });
 
   it('opens only one Delete dialog during rapid repeated commands and allows retry after cancellation', async () => {
-    const guard = guardWith({}); await guard.refresh();
-    const { deps } = recordDeps(true); deps.roleGuard = guard;
+    const guard = guardWith({});
+    await guard.refresh();
+    const { deps } = recordDeps(true);
+    deps.roleGuard = guard;
     registerRecordEditCommands(deps);
     let finish!: (value: undefined) => void;
-    vi.mocked(vscode.window.showInputBox).mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    vi.mocked(vscode.window.showInputBox).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        })
+    );
     const run = commandHandler('filemakerDataApiTools.deleteRecord');
     const pending = Array.from({ length: 15 }, () => run({ profileId: 'p1', layout: 'L' }));
     await new Promise((resolve) => setImmediate(resolve));
     expect(vscode.window.showInputBox).toHaveBeenCalledTimes(1);
-    finish(undefined); await Promise.all(pending);
+    finish(undefined);
+    await Promise.all(pending);
     vi.mocked(vscode.window.showInputBox).mockResolvedValue(undefined);
     await run({ profileId: 'p1', layout: 'L' });
     expect(vscode.window.showInputBox).toHaveBeenCalledTimes(2);

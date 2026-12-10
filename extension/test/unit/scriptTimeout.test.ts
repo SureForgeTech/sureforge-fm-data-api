@@ -16,7 +16,8 @@ import { InMemorySecretStorage } from './mocks';
  */
 
 const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } as never;
-const ok = (response: Record<string, unknown>) => JSON.stringify({ response, messages: [{ code: '0', message: 'OK' }] });
+const ok = (response: Record<string, unknown>) =>
+  JSON.stringify({ response, messages: [{ code: '0', message: 'OK' }] });
 
 describe('a script run may ask for its own deadline', () => {
   const servers: Server[] = [];
@@ -29,7 +30,9 @@ describe('a script run may ask for its own deadline', () => {
   });
 
   afterEach(async () => {
-    await Promise.all(servers.splice(0).map((server) => new Promise((resolve) => server.close(resolve))));
+    await Promise.all(
+      servers.splice(0).map((server) => new Promise((resolve) => server.close(resolve)))
+    );
   });
 
   /** A server whose script answers after `delayMs`, and whose session answers at once. */
@@ -55,7 +58,14 @@ describe('a script run may ask for its own deadline', () => {
     const secrets = new SecretStore(new InMemorySecretStorage() as never);
     await secrets.setPassword('p1', 'pw');
     await secrets.setSessionToken('p1', 'tok');
-    const profile: ConnectionProfile = { id: 'p1', name: 'T', authMode: 'direct', serverUrl: url, database: 'Sales Db', username: 'u' };
+    const profile: ConnectionProfile = {
+      id: 'p1',
+      name: 'T',
+      authMode: 'direct',
+      serverUrl: url,
+      database: 'Sales Db',
+      username: 'u'
+    };
     return { fm: new FMClient(secrets, logger, timeoutMs), profile };
   }
 
@@ -65,7 +75,11 @@ describe('a script run may ask for its own deadline', () => {
     // let it finish.
     const { fm, profile } = await client(url, 150);
 
-    const result = await fm.runScript(profile, { layout: 'Contacts', scriptName: 'Slow' }, { timeoutMs: 5000 });
+    const result = await fm.runScript(
+      profile,
+      { layout: 'Contacts', scriptName: 'Slow' },
+      { timeoutMs: 5000 }
+    );
 
     expect(result.response).toEqual({ scriptResult: 'done', scriptError: '0' });
   });
@@ -76,7 +90,10 @@ describe('a script run may ask for its own deadline', () => {
 
     const failure = await fm
       .runScript(profile, { layout: 'Contacts', scriptName: 'Slow' }, { timeoutMs: 100 })
-      .then(() => undefined, (error: unknown) => error as { kind?: string; message: string });
+      .then(
+        () => undefined,
+        (error: unknown) => error as { kind?: string; message: string }
+      );
 
     expect(failure?.kind).toBe('timeout');
     expect(failure?.message).toContain('timed out');
@@ -88,18 +105,24 @@ describe('a script run may ask for its own deadline', () => {
 
     const failure = await fm
       .runScript(profile, { layout: 'Contacts', scriptName: 'Slow' }, { timeoutMs: 100 })
-      .then(() => undefined, (error: unknown) => error as { kind?: string; message: string });
+      .then(
+        () => undefined,
+        (error: unknown) => error as { kind?: string; message: string }
+      );
 
     expect(failure?.message).toContain('The change may have been applied.');
   });
 
-  it('points at the run\'s own deadline, not at the shared setting, when the run asked for one', async () => {
+  it("points at the run's own deadline, not at the shared setting, when the run asked for one", async () => {
     const url = await serve(400);
     const { fm, profile } = await client(url, 30_000);
 
     const failure = await fm
       .runScript(profile, { layout: 'Contacts', scriptName: 'Slow' }, { timeoutMs: 100 })
-      .then(() => undefined, (error: unknown) => error as { message: string });
+      .then(
+        () => undefined,
+        (error: unknown) => error as { message: string }
+      );
 
     expect(failure?.message).toContain("raise this request's timeout");
     expect(failure?.message).not.toContain('filemaker.requestTimeoutMs');
@@ -109,7 +132,11 @@ describe('a script run may ask for its own deadline', () => {
     const url = await serve(10);
     const { fm, profile } = await client(url, 30_000);
 
-    await fm.runScript(profile, { layout: 'Contacts', scriptName: 'Quick' }, { timeoutMs: 600_000 });
+    await fm.runScript(
+      profile,
+      { layout: 'Contacts', scriptName: 'Quick' },
+      { timeoutMs: 600_000 }
+    );
 
     // The retired agent has to outlive a run that may last ten minutes, or the run is cut off
     // when the agent is replaced.
@@ -120,9 +147,10 @@ describe('a script run may ask for its own deadline', () => {
     const url = await serve(400);
     const { fm, profile } = await client(url, 100);
 
-    const failure = await fm
-      .runScript(profile, { layout: 'Contacts', scriptName: 'Slow' })
-      .then(() => undefined, (error: unknown) => error as { message: string });
+    const failure = await fm.runScript(profile, { layout: 'Contacts', scriptName: 'Slow' }).then(
+      () => undefined,
+      (error: unknown) => error as { message: string }
+    );
 
     expect(failure?.message).toContain('raise the setting filemaker.requestTimeoutMs');
   });

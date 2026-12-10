@@ -10,7 +10,11 @@ import type { ClientRequestControl } from './types';
 import type { ClientContext } from './context';
 import { DEFAULT_LAYOUT_TTL_MS } from './types';
 
-export async function listLayouts(client: ClientContext, profile: ConnectionProfile, control?: ClientRequestControl): Promise<string[]> {
+export async function listLayouts(
+  client: ClientContext,
+  profile: ConnectionProfile,
+  control?: ClientRequestControl
+): Promise<string[]> {
   return client.withHistory(
     {
       profileId: profile.id,
@@ -69,7 +73,11 @@ export async function listLayouts(client: ClientContext, profile: ConnectionProf
  */
 export const SCRIPTS_PATH = '/scripts';
 
-export async function listScripts(client: ClientContext, profile: ConnectionProfile, control?: ClientRequestControl): Promise<string[]> {
+export async function listScripts(
+  client: ClientContext,
+  profile: ConnectionProfile,
+  control?: ClientRequestControl
+): Promise<string[]> {
   return client.withHistory(
     {
       profileId: profile.id,

@@ -6,7 +6,11 @@ import { validateDatabaseName, validateServerUrl } from '../utils/jsonValidate';
 export const PROFILE_TEMPLATE_RELATIVE_PATH = '.filemaker/profile-template.json';
 // The server address (serverUrl, proxyEndpoint) is deliberately never locked: workspace
 // content must not stop the user from seeing and changing where their credentials go.
-export const PROFILE_TEMPLATE_LOCKED_FIELDS = ['database', 'apiBasePath', 'apiVersionPath'] as const;
+export const PROFILE_TEMPLATE_LOCKED_FIELDS = [
+  'database',
+  'apiBasePath',
+  'apiVersionPath'
+] as const;
 
 export interface ConnectionProfileTemplate {
   name?: string;

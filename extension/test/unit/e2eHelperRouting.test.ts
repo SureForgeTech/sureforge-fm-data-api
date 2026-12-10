@@ -8,7 +8,9 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { Session } from '../../e2e-ui/lib/session.mjs';
 
 const roots: string[] = [];
-afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
+afterEach(() =>
+  roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true }))
+);
 
 function helperHost(dir: string, workspacePath: string) {
   let poll!: () => Promise<void>;
@@ -18,23 +20,36 @@ function helperHost(dir: string, workspacePath: string) {
     workspace: { workspaceFolders: [{ uri: { fsPath: workspacePath } }] },
     lm: { invokeTool }
   };
-  runInNewContext(fs.readFileSync(path.join(__dirname, '../../e2e-ui/helper-extension/extension.js'), 'utf8'), {
-    module, process: { env: { FM_E2E_HELPER_DIR: dir } },
-    require: (name: string) => ({ vscode, fs, path })[name as 'vscode' | 'fs' | 'path'],
-    setInterval: (fn: typeof poll) => { poll = fn; }, clearInterval: vi.fn()
-  });
+  runInNewContext(
+    fs.readFileSync(path.join(__dirname, '../../e2e-ui/helper-extension/extension.js'), 'utf8'),
+    {
+      module,
+      process: { env: { FM_E2E_HELPER_DIR: dir } },
+      require: (name: string) => ({ vscode, fs, path })[name as 'vscode' | 'fs' | 'path'],
+      setInterval: (fn: typeof poll) => {
+        poll = fn;
+      },
+      clearInterval: vi.fn()
+    }
+  );
   module.exports.activate({ subscriptions: [] });
   return { poll, invokeTool };
 }
 
-it('does not replay another window\'s tool calls or completed requests after a reload', async () => {
+it("does not replay another window's tool calls or completed requests after a reload", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-helper-routing-'));
   roots.push(dir);
   const main = helperHost(dir, '/workspace/main');
-  const request = (id: string, workspacePath: string) => fs.writeFileSync(
-    path.join(dir, 'requests', `${id}.json`),
-    JSON.stringify({ action: 'invokeTool', name: 'fm_describe_layout', input: { layout: 'Products' }, workspacePath })
-  );
+  const request = (id: string, workspacePath: string) =>
+    fs.writeFileSync(
+      path.join(dir, 'requests', `${id}.json`),
+      JSON.stringify({
+        action: 'invokeTool',
+        name: 'fm_describe_layout',
+        input: { layout: 'Products' },
+        workspacePath
+      })
+    );
   request('old', '/workspace/main');
   await main.poll();
   expect(main.invokeTool).toHaveBeenCalledOnce();
@@ -61,5 +76,7 @@ it('addresses a helper request to the session workspace', async () => {
     await Session.prototype.helper.call({ helperIO: dir, ws: '/workspace/main', reqN: 0 }, 'ping');
     const req = JSON.parse(fs.readFileSync(path.join(dir, 'requests', 'r123-1.json'), 'utf8'));
     expect(req).toEqual({ action: 'ping', workspacePath: '/workspace/main' });
-  } finally { now.mockRestore(); }
+  } finally {
+    now.mockRestore();
+  }
 });

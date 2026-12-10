@@ -11,14 +11,25 @@ import { docsUrlForCode } from '../../utils/fileMakerCodes';
 import type { WizardFormData } from './types';
 import type { WizardContext } from './context';
 import { confirmCredentialTargets, credentialBindingChanged } from './credentials';
-import { clearCertificateForChangedAddress, resolveTlsSettings, certificateAddress, sendCertificateState } from './certificates';
+import {
+  clearCertificateForChangedAddress,
+  resolveTlsSettings,
+  certificateAddress,
+  sendCertificateState
+} from './certificates';
 import { profileSecretId } from '../../utils/credentialBinding';
 
-export async function handleTestConnection(ctx: WizardContext, data: WizardFormData, requestId?: string | number, offeredTrust = false): Promise<void> {
-  const postTestMessage = (message: Record<string, unknown>) => ctx.panel.webview.postMessage({
-    ...message,
-    ...(requestId === undefined ? {} : { requestId })
-  });
+export async function handleTestConnection(
+  ctx: WizardContext,
+  data: WizardFormData,
+  requestId?: string | number,
+  offeredTrust = false
+): Promise<void> {
+  const postTestMessage = (message: Record<string, unknown>) =>
+    ctx.panel.webview.postMessage({
+      ...message,
+      ...(requestId === undefined ? {} : { requestId })
+    });
   const postTestProgress = (phase: string) => postTestMessage({ type: 'testProgress', phase });
   const timeoutMs = vscode.workspace
     .getConfiguration('filemaker')
@@ -31,15 +42,23 @@ export async function handleTestConnection(ctx: WizardContext, data: WizardFormD
   const memory = new Map<string, string>();
   const temporary = new SecretStore({
     get: async (key: string) => memory.get(key),
-    store: async (key: string, value: string) => { memory.set(key, value); },
-    delete: async (key: string) => { memory.delete(key); }
+    store: async (key: string, value: string) => {
+      memory.set(key, value);
+    },
+    delete: async (key: string) => {
+      memory.delete(key);
+    }
   });
   let client: FMClient | undefined;
 
   try {
     const serverValidation = validateServerUrl(data.serverUrl, undefined, { defaultHttps: true });
     if (!serverValidation.ok) {
-      await postTestMessage({ type: 'testError', field: 'serverUrl', message: serverValidation.error });
+      await postTestMessage({
+        type: 'testError',
+        field: 'serverUrl',
+        message: serverValidation.error
+      });
       return;
     }
     data = { ...data, serverUrl: serverValidation.value! };
@@ -129,7 +148,9 @@ export async function handleTestConnection(ctx: WizardContext, data: WizardFormD
       }
 
       rung = 'sign-in';
-      await postTestProgress(data.authMode === 'direct' ? 'Step 3 of 3: signing in…' : 'Opening session…');
+      await postTestProgress(
+        data.authMode === 'direct' ? 'Step 3 of 3: signing in…' : 'Opening session…'
+      );
       // A test is the user asking for a sign-in, so it goes ahead even if automatic ones are paused.
       await client.createSession(tempProfile, { userInitiated: true });
     } catch (error) {
@@ -140,12 +161,21 @@ export async function handleTestConnection(ctx: WizardContext, data: WizardFormD
     await client.deleteSession(tempProfile);
 
     const notes: string[] = [];
-    if (hosted && !hosted.some((name) => name.toLowerCase() === tempProfile.database.toLowerCase())) {
-      notes.push(`The server does not list a database called "${tempProfile.database}" (it lists: ${hosted.join(', ') || 'none'}), although sign-in worked.`);
+    if (
+      hosted &&
+      !hosted.some((name) => name.toLowerCase() === tempProfile.database.toLowerCase())
+    ) {
+      notes.push(
+        `The server does not list a database called "${tempProfile.database}" (it lists: ${hosted.join(', ') || 'none'}), although sign-in worked.`
+      );
     }
     await postTestMessage({
       type: 'testSuccess',
-      message: ['Connection successful. Session opened and closed cleanly.', product ? `Server: ${product}.` : '', ...notes]
+      message: [
+        'Connection successful. Session opened and closed cleanly.',
+        product ? `Server: ${product}.` : '',
+        ...notes
+      ]
         .filter(Boolean)
         .join(' ')
     });
@@ -155,12 +185,20 @@ export async function handleTestConnection(ctx: WizardContext, data: WizardFormD
     const networkCode = error instanceof FMClientError ? error.networkCode : undefined;
     if (!offeredTrust && networkCode && describeNetworkFailure(networkCode)?.trustable) {
       const decision = await reviewAndTrustCertificate(
-        { name: data.name || 'this connection', authMode: data.authMode, serverUrl: data.serverUrl, proxyEndpoint: data.proxyEndpoint },
+        {
+          name: data.name || 'this connection',
+          authMode: data.authMode,
+          serverUrl: data.serverUrl,
+          proxyEndpoint: data.proxyEndpoint
+        },
         { networkCode, previousSha256: ctx.certState.pin?.sha256 }
       );
       if (decision) {
         ctx.certificateTarget = certificateAddress(data);
-        ctx.certState = { pin: { sha256: decision.sha256, allowExpired: decision.allowExpired }, legacy: false };
+        ctx.certState = {
+          pin: { sha256: decision.sha256, allowExpired: decision.allowExpired },
+          legacy: false
+        };
         await sendCertificateState(ctx, requestId);
         await handleTestConnection(ctx, data, requestId, true);
         return;

@@ -63,7 +63,9 @@ export function registerAiMcpCommands(deps: Deps): vscode.Disposable[] {
     vscode.commands.registerCommand(COPY_MCP_CONFIG_COMMAND, async () => {
       const storage = deps.globalStoragePath;
       if (!storage || !isAbsolute(storage)) {
-        void vscode.window.showErrorMessage('The extension\'s storage folder is not available, so there is no config to copy.');
+        void vscode.window.showErrorMessage(
+          "The extension's storage folder is not available, so there is no config to copy."
+        );
         return;
       }
       // The extension folder's name changes with every version; a copy in storage does not.
@@ -77,7 +79,9 @@ export function registerAiMcpCommands(deps: Deps): vscode.Disposable[] {
       await vscode.env.clipboard.writeText(JSON.stringify(config, null, 2));
       void vscode.window.showInformationMessage(
         `MCP config copied. Paste it into your Claude Code .mcp.json (or run "claude mcp add-json filemaker" with the filemaker entry) or Cursor mcp.json. It needs Node.js 18 or newer on your PATH. The server must be running in this window, and what the tools read goes to your AI model provider.${
-          shim.stable ? ' The shim path is kept up to date when the extension updates.' : ' The shim path points into the extension folder; copy the config again after the extension updates.'
+          shim.stable
+            ? ' The shim path is kept up to date when the extension updates.'
+            : ' The shim path points into the extension folder; copy the config again after the extension updates.'
         }`
       );
     })
@@ -89,13 +93,17 @@ export function registerAiMcpCommands(deps: Deps): vscode.Disposable[] {
  * here" flag is cleared. The setting is only a permission; it never starts anything.
  */
 export function watchExternalServerSetting(deps: {
-  onDidChangeConfiguration: (listener: (event: { affectsConfiguration(section: string): boolean }) => unknown) => vscode.Disposable;
+  onDidChangeConfiguration: (
+    listener: (event: { affectsConfiguration(section: string): boolean }) => unknown
+  ) => vscode.Disposable;
   controller: Pick<AiMcpController, 'handleSettingChange'>;
   log?: (message: string) => void;
 }): vscode.Disposable {
   return deps.onDidChangeConfiguration((event) => {
     if (event.affectsConfiguration('filemaker.ai.externalServer')) {
-      deps.controller.handleSettingChange().catch((error: Error) => deps.log?.(`AI server settings change failed: ${error.message}`));
+      deps.controller
+        .handleSettingChange()
+        .catch((error: Error) => deps.log?.(`AI server settings change failed: ${error.message}`));
     }
   });
 }

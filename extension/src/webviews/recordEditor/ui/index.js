@@ -86,13 +86,24 @@ if (recordEditorPanel) {
 }
 
 window.addEventListener('message', (event) => {
-  if (event.origin !== window.location.origin) { return; }
+  if (event.origin !== window.location.origin) {
+    return;
+  }
   const message = event.data;
   if (!message || typeof message.type !== 'string') {
     return;
   }
 
-  if (['recordLoaded', 'recordSaved', 'recordCreated', 'saveCancelled', 'saveConflict', 'error'].includes(message.type)) {
+  if (
+    [
+      'recordLoaded',
+      'recordSaved',
+      'recordCreated',
+      'saveCancelled',
+      'saveConflict',
+      'error'
+    ].includes(message.type)
+  ) {
     clearSaveAcknowledgement();
     setBusy(false);
   }
@@ -237,7 +248,10 @@ saveButton.addEventListener('click', () => {
   saveAcknowledgementTimer = setTimeout(() => {
     saveAcknowledgementTimer = undefined;
     setBusy(false);
-    setStatus('The extension did not answer Save. VS Code may have restarted it because this workspace is now untrusted or the window reloaded. Close this panel and open the Record Editor again; check the record before repeating Save.', true);
+    setStatus(
+      'The extension did not answer Save. VS Code may have restarted it because this workspace is now untrusted or the window reloaded. Close this panel and open the Record Editor again; check the record before repeating Save.',
+      true
+    );
   }, 2000);
   setBusy(true);
   vscode.postMessage({ type: 'saveRecord', payload });
@@ -285,7 +299,10 @@ createButton.addEventListener('click', () => {
   }
   const portalData = collectPortalData();
   if (Object.keys(fieldData).length === 0 && !portalData) {
-    setStatus('Enter a value in at least one field, or add one related row, to create a record.', true);
+    setStatus(
+      'Enter a value in at least one field, or add one related row, to create a record.',
+      true
+    );
     return;
   }
 
@@ -297,7 +314,6 @@ createButton.addEventListener('click', () => {
   });
   setStatus('Creating record...');
 });
-
 
 // "Copy request for this record": the two selects pick the request and the format, the host builds it.
 const copyRecordMenu = document.getElementById('copyRecordMenu');
@@ -324,8 +340,12 @@ function postRecordRequest(destination) {
   });
 }
 
-document.getElementById('copyRecordButton').addEventListener('click', () => postRecordRequest('clipboard'));
-document.getElementById('saveRecordHttpButton').addEventListener('click', () => postRecordRequest('editor'));
+document
+  .getElementById('copyRecordButton')
+  .addEventListener('click', () => postRecordRequest('clipboard'));
+document
+  .getElementById('saveRecordHttpButton')
+  .addEventListener('click', () => postRecordRequest('editor'));
 
 // The menu closes after a choice, on outside click, and on Escape.
 copyRecordMenu.addEventListener('click', (event) => {
@@ -356,7 +376,9 @@ function applyMode() {
     recordEditorHeading.textContent = creating ? 'New Record' : 'Field Data';
   }
   // The patch preview and raw JSON belong to editing an existing record.
-  patchPreview.parentElement.querySelectorAll('h3, pre').forEach((element) => element.classList.toggle('hidden', creating));
+  patchPreview.parentElement
+    .querySelectorAll('h3, pre')
+    .forEach((element) => element.classList.toggle('hidden', creating));
   renderPortalEditor();
   if (creating) {
     // Nothing to load: show the (empty) form straight away.
@@ -388,7 +410,9 @@ function applyLayoutFields(payload) {
   state.fields = payload.fields || [];
   fieldInputs.clear();
   state.presentationFields = payload.presentationFields || payload.fields || [];
-  state.portals = Array.isArray(payload.portals) ? payload.portals.filter((spec) => spec && typeof spec.portal === 'string') : [];
+  state.portals = Array.isArray(payload.portals)
+    ? payload.portals.filter((spec) => spec && typeof spec.portal === 'string')
+    : [];
   state.authMode = typeof payload.authMode === 'string' ? payload.authMode : undefined;
   state.portalRows = Object.create(null);
   state.originalFieldData = Object.create(null);
@@ -405,7 +429,7 @@ function applyLayoutFields(payload) {
   setStatus(
     payload.metadataSupported
       ? `Enter values for the new record, then click Create Record (${payload.fields.length} fields).`
-      : (payload.message || 'Field list is unavailable for this layout.'),
+      : payload.message || 'Field list is unavailable for this layout.',
     !payload.metadataSupported
   );
 }
@@ -419,7 +443,9 @@ function showDuplicateFieldNote(fields) {
     if (seen.has(field.name)) duplicates.add(field.name);
     seen.add(field.name);
   }
-  note.textContent = duplicates.size ? `Repeated fields are shown once: ${Array.from(duplicates).join(', ')}. Each name has one value in a record.` : '';
+  note.textContent = duplicates.size
+    ? `Repeated fields are shown once: ${Array.from(duplicates).join(', ')}. Each name has one value in a record.`
+    : '';
   note.classList.toggle('hidden', duplicates.size === 0);
 }
 
@@ -435,7 +461,9 @@ function applyCreated(payload) {
   state.portalRows = Object.create(null);
   renderFieldEditor();
   renderPortalEditor();
-  setStatus(`Record created on ${payload.layout}: record ID ${payload.recordId}${payload.modId ? ` (modId ${payload.modId})` : ''}.`);
+  setStatus(
+    `Record created on ${payload.layout}: record ID ${payload.recordId}${payload.modId ? ` (modId ${payload.modId})` : ''}.`
+  );
 }
 
 function applyInit(payload) {
@@ -445,9 +473,11 @@ function applyInit(payload) {
   }
   if (hasUnsavedChanges()) {
     debouncedMarkDirtyState.cancel();
-    setStatus(state.mode === 'create'
-      ? 'Create the record or click Discard Changes, then open the other record again.'
-      : 'Your unsaved changes are still here. Save or discard them, then open the other record again.');
+    setStatus(
+      state.mode === 'create'
+        ? 'Create the record or click Discard Changes, then open the other record again.'
+        : 'Your unsaved changes are still here. Save or discard them, then open the other record again.'
+    );
     return;
   }
   state.profiles = Array.isArray(payload.profiles) ? payload.profiles : [];
@@ -494,7 +524,9 @@ function applyRecord(payload) {
   patchPreview.textContent = '';
   renderFieldEditor();
   showHiddenFieldNote(payload);
-  setStatus(`Loaded record ${payload.record.recordId}.${payload.metadataSupported === false || !state.fields.length ? ' Read-only fields cannot be identified because the field list is unavailable. Check the field types before saving.' : ''}`);
+  setStatus(
+    `Loaded record ${payload.record.recordId}.${payload.metadataSupported === false || !state.fields.length ? ' Read-only fields cannot be identified because the field list is unavailable. Check the field types before saving.' : ''}`
+  );
 }
 
 /**
@@ -506,7 +538,9 @@ function showHiddenFieldNote(payload) {
     return;
   }
   const present = new Set(Object.keys(payload.record.fieldData));
-  const listed = Array.isArray(payload.fields) ? payload.fields.map((field) => field && field.name).filter((name) => typeof name === 'string') : [];
+  const listed = Array.isArray(payload.fields)
+    ? payload.fields.map((field) => field && field.name).filter((name) => typeof name === 'string')
+    : [];
   const missing = listed.filter((name) => !present.has(name));
   if (missing.length === 0) {
     // Nothing is missing, so there is nothing to explain.
@@ -514,7 +548,8 @@ function showHiddenFieldNote(payload) {
     hiddenNote.classList.add('hidden');
     return;
   }
-  const names = missing.slice(0, 5).join(', ') + (missing.length > 5 ? `, and ${missing.length - 5} more` : '');
+  const names =
+    missing.slice(0, 5).join(', ') + (missing.length > 5 ? `, and ${missing.length - 5} more` : '');
   // textContent, never innerHTML: a field name is text from the database.
   hiddenNote.textContent = `${missing.length} field${missing.length === 1 ? '' : 's'} on this layout ${missing.length === 1 ? 'is' : 'are'} not shown (hidden by your account or its privileges): ${names}. Fields your account has no access to are not shown here.`;
   hiddenNote.classList.remove('hidden');
@@ -553,7 +588,10 @@ function applyValidation(payload) {
     }
     error.textContent = error.textContent ? `${error.textContent} ${message}` : message;
   }
-  const summary = unmatched.length < errors.length ? 'Check the marked fields and try again.' : 'Check the field values and try again.';
+  const summary =
+    unmatched.length < errors.length
+      ? 'Check the marked fields and try again.'
+      : 'Check the field values and try again.';
   setStatus([summary, ...unmatched].join(' '), true);
 }
 
@@ -563,7 +601,10 @@ function clearFieldError(input) {
   if (!error) return;
   error.remove();
   input.removeAttribute('aria-invalid');
-  const describedBy = input.getAttribute('aria-describedby').split(/\s+/).filter((part) => part !== id);
+  const describedBy = input
+    .getAttribute('aria-describedby')
+    .split(/\s+/)
+    .filter((part) => part !== id);
   if (describedBy.length) input.setAttribute('aria-describedby', describedBy.join(' '));
   else input.removeAttribute('aria-describedby');
 }
@@ -602,7 +643,8 @@ function showConflict(payload) {
   if (overlap.length > 0) {
     text += ` You both edited: ${overlap.join(', ')}.`;
   }
-  text += ' Your edits are still in the form. Reload to see the current values, then redo your changes.';
+  text +=
+    ' Your edits are still in the form. Reload to see the current values, then redo your changes.';
 
   conflictText.textContent = text;
   conflictBanner.classList.remove('hidden');
@@ -721,8 +763,10 @@ function loadLayouts(profileId) {
 }
 
 function renderFieldEditor() {
-  const keys = typeof FieldStandards !== 'undefined'
-    ? FieldStandards.orderFields({ fields: state.presentationFields }, state.draftFieldData) : Object.keys(state.draftFieldData);
+  const keys =
+    typeof FieldStandards !== 'undefined'
+      ? FieldStandards.orderFields({ fields: state.presentationFields }, state.draftFieldData)
+      : Object.keys(state.draftFieldData);
   if (!keys.length) {
     showEmptyFieldEditor();
     return;
@@ -765,7 +809,8 @@ function buildFieldEditor(keys) {
   for (const key of keys) {
     const tr = document.createElement('tr');
     if (typeof FieldStandards !== 'undefined') tr.className = 'fm-field';
-    if (typeof FieldStandards !== 'undefined') FieldStandards.applyStandardField(tr, fieldPresentation(key));
+    if (typeof FieldStandards !== 'undefined')
+      FieldStandards.applyStandardField(tr, fieldPresentation(key));
 
     const labelCell = document.createElement('td');
     if (typeof FieldStandards !== 'undefined') labelCell.className = 'fm-field-label';
@@ -781,10 +826,19 @@ function buildFieldEditor(keys) {
       state.draftFieldData[key] = parseEditableValue(value, key, state.originalFieldData[key]);
       debouncedMarkDirtyState();
     };
-    const input = typeof FieldStandards !== 'undefined'
-      ? FieldStandards.createStandardControl(document, fieldPresentation(key), toEditableValue(state.draftFieldData[key]), change, Boolean(note),
-        state.profiles.find((profile) => profile.id === (state.loaded?.profileId || profileSelect.value))?.serverOrigin)
-      : document.createElement('textarea');
+    const input =
+      typeof FieldStandards !== 'undefined'
+        ? FieldStandards.createStandardControl(
+            document,
+            fieldPresentation(key),
+            toEditableValue(state.draftFieldData[key]),
+            change,
+            Boolean(note),
+            state.profiles.find(
+              (profile) => profile.id === (state.loaded?.profileId || profileSelect.value)
+            )?.serverOrigin
+          )
+        : document.createElement('textarea');
     input.id = `record-field-${fieldInputs.size}`;
     input.classList.add('fm-field-control');
     input.setAttribute('aria-label', key);
@@ -796,7 +850,11 @@ function buildFieldEditor(keys) {
     }
     fieldInputs.set(key, input);
     inputCell.appendChild(input);
-    const noteText = note || (isGlobalField(metadataForField(state.fields, key)) ? 'Session-wide: changes apply throughout this session.' : '');
+    const noteText =
+      note ||
+      (isGlobalField(metadataForField(state.fields, key))
+        ? 'Session-wide: changes apply throughout this session.'
+        : '');
     if (noteText) {
       const help = document.createElement('p');
       help.id = `${input.id}-note`;
@@ -815,7 +873,11 @@ function buildFieldEditor(keys) {
 }
 
 function metadataForField(fields, name) {
-  return fields.find((field) => field.name === name) || fields.find((field) => field.name === name.replace(/\(\d+\)$/, '')) || {};
+  return (
+    fields.find((field) => field.name === name) ||
+    fields.find((field) => field.name === name.replace(/\(\d+\)$/, '')) ||
+    {}
+  );
 }
 
 function normalizedType(value) {
@@ -823,14 +885,23 @@ function normalizedType(value) {
 }
 
 function isGlobalField(metadata) {
-  return metadata.global === true || normalizedType(metadata.global) === 'true' || normalizedType(metadata.type) === 'global';
+  return (
+    metadata.global === true ||
+    normalizedType(metadata.global) === 'true' ||
+    normalizedType(metadata.type) === 'global'
+  );
 }
 
 function readOnlyNote(name) {
   const metadata = metadataForField(state.fields, name);
-  if (normalizedType(metadata.type) === 'calculation') return 'Calculated by FileMaker; cannot be edited';
+  if (normalizedType(metadata.type) === 'calculation')
+    return 'Calculated by FileMaker; cannot be edited';
   if (normalizedType(metadata.type) === 'summary') return 'Summary field; cannot be edited';
-  if (normalizedType(metadata.result) === 'container' || normalizedType(metadata.type) === 'container') return 'Use Upload to container';
+  if (
+    normalizedType(metadata.result) === 'container' ||
+    normalizedType(metadata.type) === 'container'
+  )
+    return 'Use Upload to container';
   return '';
 }
 
@@ -840,13 +911,19 @@ function editableFields(values) {
 
 function fieldPresentation(name) {
   const metadata = metadataForField(state.presentationFields, name);
-  return { ...metadata, name, type: metadata.result || metadata.type, value: toEditableValue(state.draftFieldData[name]) };
+  return {
+    ...metadata,
+    name,
+    type: metadata.result || metadata.type,
+    value: toEditableValue(state.draftFieldData[name])
+  };
 }
 
-
 function hasUnsavedChanges() {
-  return JSON.stringify(state.originalFieldData) !== JSON.stringify(state.draftFieldData)
-    || Object.values(state.portalRows).some((rows) => rows.length > 0);
+  return (
+    JSON.stringify(state.originalFieldData) !== JSON.stringify(state.draftFieldData) ||
+    Object.values(state.portalRows).some((rows) => rows.length > 0)
+  );
 }
 
 function markDirtyState() {
@@ -893,7 +970,8 @@ function toEditableValue(value) {
 function parseEditableValue(value, name, original) {
   const metadata = metadataForField(state.presentationFields, name);
   if (normalizedType(metadata.result || metadata.type) !== 'number') return value;
-  if ((typeof original === 'number' || typeof original === 'string') && String(original) === value) return original;
+  if ((typeof original === 'number' || typeof original === 'string') && String(original) === value)
+    return original;
   // Keep this decimal check in step with utils/numericText.ts (covered by parity tests).
   const match = /^[-+]?(\d+(?:\.\d*)?|\.\d+)(?:[eE]([-+]?\d+))?$/.exec(value);
   if (!match) return value;
@@ -904,7 +982,11 @@ function parseEditableValue(value, name, original) {
   if (!digits) return number;
   if (number === 0) return value;
   const [roundTripMantissa, roundTripExponent = '0'] = String(Math.abs(number)).split('e');
-  if (decimalIdentity(mantissa, Number(match[2] || 0)) !== decimalIdentity(roundTripMantissa, Number(roundTripExponent))) return value;
+  if (
+    decimalIdentity(mantissa, Number(match[2] || 0)) !==
+    decimalIdentity(roundTripMantissa, Number(roundTripExponent))
+  )
+    return value;
   const places = digits.length + Number(match[2] || 0) - (mantissa.split('.')[1]?.length || 0);
   if (places < 16) return number;
   if (places > 16) return value;
@@ -1091,7 +1173,8 @@ vscode.postMessage({ type: 'ready' });
 
 function setBusy(busy, keepLoadFocusable = false) {
   state.busy = busy;
-  for (const control of [saveButton, createButton, discardButton, profileSelect, layoutSelect]) control.disabled = busy;
+  for (const control of [saveButton, createButton, discardButton, profileSelect, layoutSelect])
+    control.disabled = busy;
   // After confirmation, Load needs to accept focus while its click handler blocks a second request.
   loadButton.disabled = busy && !keepLoadFocusable;
   if (busy && keepLoadFocusable) loadButton.setAttribute('aria-disabled', 'true');
@@ -1108,7 +1191,9 @@ function setBusy(busy, keepLoadFocusable = false) {
 
 function lockFieldControls(container) {
   for (const control of container.querySelectorAll('input, textarea, select, button')) {
-    const property = control.matches('select, button, input[type="checkbox"], input[type="radio"]') ? 'disabled' : 'readOnly';
+    const property = control.matches('select, button, input[type="checkbox"], input[type="radio"]')
+      ? 'disabled'
+      : 'readOnly';
     if (control[property]) continue;
     control[property] = true;
     busyControls.set(control, property);

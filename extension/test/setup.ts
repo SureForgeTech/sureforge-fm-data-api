@@ -82,7 +82,9 @@ vi.mock('vscode', () => {
     Uri: {
       parse: vi.fn((value: string) => createUri(value)),
       file: vi.fn((value: string) => createUri(value)),
-      joinPath: vi.fn((_base: { fsPath: string }, ...segments: string[]) => createUri(segments.join('/')))
+      joinPath: vi.fn((_base: { fsPath: string }, ...segments: string[]) =>
+        createUri(segments.join('/'))
+      )
     },
     LanguageModelTextPart: class {
       constructor(public value: string) {}
@@ -99,10 +101,19 @@ vi.mock('vscode', () => {
       }))
     },
     Range: class {
-      constructor(public startLine: number, public startCharacter: number, public endLine: number, public endCharacter: number) {}
+      constructor(
+        public startLine: number,
+        public startCharacter: number,
+        public endLine: number,
+        public endCharacter: number
+      ) {}
     },
     Diagnostic: class {
-      constructor(public range: unknown, public message: string, public severity: number) {}
+      constructor(
+        public range: unknown,
+        public message: string,
+        public severity: number
+      ) {}
     },
     DiagnosticSeverity: {
       Error: 0,

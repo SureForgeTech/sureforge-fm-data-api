@@ -1,6 +1,12 @@
 import { pushUnique, toRecord } from './parsing';
 
-const CHILD_LAYOUT_KEYS = ['folderLayoutNames', 'layouts', 'children', 'items', 'layoutNames'] as const;
+const CHILD_LAYOUT_KEYS = [
+  'folderLayoutNames',
+  'layouts',
+  'children',
+  'items',
+  'layoutNames'
+] as const;
 
 // FileMaker layout list payloads can include folder nodes with nested layout arrays.
 // This parser walks mixed shapes and returns a flat layout name list. Names are kept exactly; only an

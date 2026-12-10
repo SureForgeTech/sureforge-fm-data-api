@@ -49,12 +49,15 @@ describe('validateDatabaseName', () => {
     expect(validateDatabaseName(' Sales Archive ')).toEqual({ ok: true, value: 'Sales Archive' });
   });
 
-  it.each(['\u0000', '\u0001', '\t', '\n', '\r', '\u001f'])('rejects an embedded control character %j', (control) => {
-    expect(validateDatabaseName(`Sales${control}Archive`)).toEqual({
-      ok: false,
-      error: 'Database name contains invalid control characters.'
-    });
-  });
+  it.each(['\u0000', '\u0001', '\t', '\n', '\r', '\u001f'])(
+    'rejects an embedded control character %j',
+    (control) => {
+      expect(validateDatabaseName(`Sales${control}Archive`)).toEqual({
+        ok: false,
+        error: 'Database name contains invalid control characters.'
+      });
+    }
+  );
 });
 
 describe('validateAccountName', () => {
@@ -69,7 +72,8 @@ describe('validateAccountName', () => {
   it('rejects a colon, which would separate the name from the password when signing in', () => {
     expect(validateAccountName('api:user')).toEqual({
       ok: false,
-      error: 'Username must not contain a colon. A colon separates the username from the password when the extension signs in.'
+      error:
+        'Username must not contain a colon. A colon separates the username from the password when the extension signs in.'
     });
   });
 
@@ -81,7 +85,10 @@ describe('validateAccountName', () => {
 
 describe('validateServerUrl', () => {
   it('accepts http and https addresses and trims trailing slashes', () => {
-    expect(validateServerUrl('https://fm.example.com/')).toEqual({ ok: true, value: 'https://fm.example.com' });
+    expect(validateServerUrl('https://fm.example.com/')).toEqual({
+      ok: true,
+      value: 'https://fm.example.com'
+    });
     expect(validateServerUrl('http://127.0.0.1:18080').ok).toBe(true);
   });
 
@@ -90,13 +97,20 @@ describe('validateServerUrl', () => {
     ['[::1]:8443', 'https://[::1]:8443'],
     ['http://fm.example.com', 'http://fm.example.com']
   ])('fills in HTTPS for a bare host without changing explicit HTTP (%s)', (typed, url) => {
-    expect(validateServerUrl(typed, undefined, { defaultHttps: true })).toEqual({ ok: true, value: url });
+    expect(validateServerUrl(typed, undefined, { defaultHttps: true })).toEqual({
+      ok: true,
+      value: url
+    });
   });
 
-  it.each(['not a URL', 'ftp://fm.example.com'])('shows an example when the server address is invalid (%s)', (typed) => {
-    expect(validateServerUrl(typed, undefined, { defaultHttps: true }).error)
-      .toBe('Server URL must be a full address such as https://fm.example.com.');
-  });
+  it.each(['not a URL', 'ftp://fm.example.com'])(
+    'shows an example when the server address is invalid (%s)',
+    (typed) => {
+      expect(validateServerUrl(typed, undefined, { defaultHttps: true }).error).toBe(
+        'Server URL must be a full address such as https://fm.example.com.'
+      );
+    }
+  );
 
   it('rejects a username or password in the address', () => {
     const result = validateServerUrl('https://admin:Hunter2@fm.example.com');
@@ -105,18 +119,23 @@ describe('validateServerUrl', () => {
     expect(validateServerUrl('https://admin@fm.example.com').ok).toBe(false);
   });
 
-  it.each(['?tenant=other', '#other', '?tenant=other#other'])('rejects query strings and fragments: %s', (suffix) => {
-    for (const label of ['Server URL', 'Proxy endpoint']) {
-      expect(validateServerUrl(`https://fm.example.com/tenant${suffix}`, label)).toEqual({
-        ok: false,
-        error: `${label} must not contain a query string or fragment.`
-      });
+  it.each(['?tenant=other', '#other', '?tenant=other#other'])(
+    'rejects query strings and fragments: %s',
+    (suffix) => {
+      for (const label of ['Server URL', 'Proxy endpoint']) {
+        expect(validateServerUrl(`https://fm.example.com/tenant${suffix}`, label)).toEqual({
+          ok: false,
+          error: `${label} must not contain a query string or fragment.`
+        });
+      }
     }
-  });
+  );
 
   it('uses the given label in messages', () => {
     expect(validateServerUrl('', 'Proxy endpoint').error).toBe('Proxy endpoint is required.');
-    expect(validateServerUrl('ftp://x', 'Proxy endpoint').error).toMatch(/^Proxy endpoint must start with/);
+    expect(validateServerUrl('ftp://x', 'Proxy endpoint').error).toMatch(
+      /^Proxy endpoint must start with/
+    );
   });
 
   it('tells loopback from remote cleartext addresses', () => {
@@ -131,6 +150,8 @@ describe('validateServerUrl', () => {
 });
 
 it.each(['Limit', 'Offset'])('rejects zero %s before calling FileMaker', (label) => {
-  expect(() => parseOptionalPositiveInteger('0', label)).toThrow(`${label} must be an integer and must be at least 1.`);
+  expect(() => parseOptionalPositiveInteger('0', label)).toThrow(
+    `${label} must be an integer and must be at least 1.`
+  );
   expect(parseOptionalPositiveInteger('1', label)).toBe(1);
 });

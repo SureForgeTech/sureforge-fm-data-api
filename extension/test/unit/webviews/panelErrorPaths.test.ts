@@ -17,8 +17,14 @@ import { InMemorySecretStorage } from '../mocks';
  * the reason, in the place the panel keeps its status, and no skeleton left spinning.
  */
 
-const wizardUi = readFileSync(path.resolve(__dirname, '../../../src/webviews/connectionWizard/ui/index.js'), 'utf8');
-const schemaDiffUi = readFileSync(path.resolve(__dirname, '../../../src/webviews/schemaDiff/ui/index.js'), 'utf8');
+const wizardUi = readFileSync(
+  path.resolve(__dirname, '../../../src/webviews/connectionWizard/ui/index.js'),
+  'utf8'
+);
+const schemaDiffUi = readFileSync(
+  path.resolve(__dirname, '../../../src/webviews/schemaDiff/ui/index.js'),
+  'utf8'
+);
 
 const diff: SchemaDiffResult = {
   profileId: 'p1',
@@ -56,7 +62,11 @@ function wizardPage() {
     {} as never,
     { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() } as never
   );
-  const html = (vi.mocked(vscode.window.createWebviewPanel).mock.results.at(-1)?.value as { webview: { html: string } }).webview.html;
+  const html = (
+    vi.mocked(vscode.window.createWebviewPanel).mock.results.at(-1)?.value as {
+      webview: { html: string };
+    }
+  ).webview.html;
   return loadPage(html, wizardUi, 'https://wizard.invalid/');
 }
 
@@ -68,8 +78,16 @@ function schemaDiffPage() {
     diff,
     { error: vi.fn() }
   );
-  const html = (vi.mocked(vscode.window.createWebviewPanel).mock.results.at(-1)?.value as { webview: { html: string } }).webview.html;
-  return loadPage(html, 'window.requestAnimationFrame = (callback) => callback();\n' + schemaDiffUi, 'https://schemadiff.invalid/');
+  const html = (
+    vi.mocked(vscode.window.createWebviewPanel).mock.results.at(-1)?.value as {
+      webview: { html: string };
+    }
+  ).webview.html;
+  return loadPage(
+    html,
+    'window.requestAnimationFrame = (callback) => callback();\n' + schemaDiffUi,
+    'https://schemadiff.invalid/'
+  );
 }
 
 describe.skipIf(!JSDOM)('The connection wizard shows a failure the host reports', () => {
@@ -104,7 +122,9 @@ describe.skipIf(!JSDOM)('The schema diff shows a failure the host reports', () =
 
     page.send({ type: 'error', message: 'The schema snapshots could not be read.' });
 
-    expect(page.document.getElementById('summary')?.textContent).toBe('The schema snapshots could not be read.');
+    expect(page.document.getElementById('summary')?.textContent).toBe(
+      'The schema snapshots could not be read.'
+    );
     expect(page.document.querySelectorAll('.loading-skeleton:not(.hidden)')).toHaveLength(0);
     expect(page.document.querySelectorAll('.diff-section.loaded')).toHaveLength(2);
   });

@@ -237,7 +237,7 @@ export function resolveContainerDownloadUrl(serverUrl: string, containerUrl: str
     refuse('only http and https links are read.');
   }
   if (target.protocol !== base.protocol) {
-    refuse('it does not use the server\'s own protocol.');
+    refuse("it does not use the server's own protocol.");
   }
   if (target.host !== base.host) refuse('it points at another server.');
   if (!/\/Streaming_SSL\//i.test(target.pathname)) {
@@ -332,11 +332,16 @@ export async function downloadContainer(
       timeoutOverride: hasOwnDeadline(control?.timeoutMs)
     });
     // A streaming URL can hold credentials in its path, and a server can echo it in its answer.
-    throw client.explainPinnedFailure(profile, toFMClientError({
-      ...failure,
-      message: /\/Streaming_SSL\//i.test(failure.message) ? `${fallbackMessage}. Try again or re-read the record for a current link.` : failure.message,
-      details: undefined,
-      safeHeaders: undefined
-    }));
+    throw client.explainPinnedFailure(
+      profile,
+      toFMClientError({
+        ...failure,
+        message: /\/Streaming_SSL\//i.test(failure.message)
+          ? `${fallbackMessage}. Try again or re-read the record for a current link.`
+          : failure.message,
+        details: undefined,
+        safeHeaders: undefined
+      })
+    );
   }
 }

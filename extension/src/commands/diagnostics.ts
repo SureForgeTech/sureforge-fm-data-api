@@ -9,7 +9,9 @@ interface RegisterDiagnosticsCommandDeps {
   historyStore: HistoryStore;
 }
 
-export function registerDiagnosticsCommands(deps: RegisterDiagnosticsCommandDeps): vscode.Disposable[] {
+export function registerDiagnosticsCommands(
+  deps: RegisterDiagnosticsCommandDeps
+): vscode.Disposable[] {
   const { metricsStore, historyStore } = deps;
 
   return [

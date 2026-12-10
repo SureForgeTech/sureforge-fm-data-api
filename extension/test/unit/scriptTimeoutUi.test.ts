@@ -14,7 +14,12 @@ interface FakeElement {
   textContent: string;
   children: FakeElement[];
   dataset: Record<string, string>;
-  classList: { add: (...tokens: string[]) => void; remove: (...tokens: string[]) => void; toggle: (token: string, force?: boolean) => boolean; contains: (token: string) => boolean };
+  classList: {
+    add: (...tokens: string[]) => void;
+    remove: (...tokens: string[]) => void;
+    toggle: (token: string, force?: boolean) => boolean;
+    contains: (token: string) => boolean;
+  };
   addEventListener: (type: string, listener: unknown) => void;
   setAttribute: (name: string, value: string) => void;
   querySelector: (selector: string) => FakeElement | null;
@@ -54,7 +59,10 @@ function createFakeElement(): FakeElement {
 /** The page's own reading of the timeout field. */
 type ReadTimeoutSeconds = () => number | null | undefined;
 
-function loadTimeoutReader(): { readTimeoutSeconds: ReadTimeoutSeconds; elements: Map<string, FakeElement> } {
+function loadTimeoutReader(): {
+  readTimeoutSeconds: ReadTimeoutSeconds;
+  elements: Map<string, FakeElement>;
+} {
   const uiScriptPath = resolve(__dirname, '../../src/webviews/scriptRunner/ui/index.js');
   const source = readFileSync(uiScriptPath, 'utf8');
   const elements = new Map<string, FakeElement>();

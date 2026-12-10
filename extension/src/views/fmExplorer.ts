@@ -83,7 +83,9 @@ export class FMExplorerItem extends vscode.TreeItem {
 }
 
 export class FMExplorerProvider implements vscode.TreeDataProvider<FMExplorerItem> {
-  private readonly onDidChangeTreeDataEmitter = new vscode.EventEmitter<FMExplorerItem | undefined>();
+  private readonly onDidChangeTreeDataEmitter = new vscode.EventEmitter<
+    FMExplorerItem | undefined
+  >();
 
   public readonly onDidChangeTreeData = this.onDidChangeTreeDataEmitter.event;
 
@@ -236,7 +238,9 @@ export class FMExplorerProvider implements vscode.TreeDataProvider<FMExplorerIte
     );
   }
 
-  private async getEnvironmentSetChildren(environmentSetId: string | undefined): Promise<FMExplorerItem[]> {
+  private async getEnvironmentSetChildren(
+    environmentSetId: string | undefined
+  ): Promise<FMExplorerItem[]> {
     if (!environmentSetId) {
       return [];
     }
@@ -366,7 +370,10 @@ export class FMExplorerProvider implements vscode.TreeDataProvider<FMExplorerIte
         label: profile.name,
         profileId: profile.id,
         description: `${profile.database} (${profile.authMode})${profile.allowSelfSigned === true && !profile.pinnedCertSha256 ? ' ⚠ no TLS checks' : ''}`,
-        tooltip: [`${profile.serverUrl}\nDatabase: ${profile.database}`, describeTlsSettings(profile)]
+        tooltip: [
+          `${profile.serverUrl}\nDatabase: ${profile.database}`,
+          describeTlsSettings(profile)
+        ]
           .filter(Boolean)
           .join('\n'),
         collapsibleState: vscode.TreeItemCollapsibleState.Collapsed,
@@ -617,11 +624,14 @@ export class FMExplorerProvider implements vscode.TreeDataProvider<FMExplorerIte
             kind: 'placeholder',
             label: schema.message ?? UNSUPPORTED_METADATA_MESSAGE,
             tooltip: schema.message ?? UNSUPPORTED_METADATA_MESSAGE,
-            command: schema.unavailableReason === 'setting' ? {
-              command: 'workbench.action.openSettings',
-              title: 'Open Settings',
-              arguments: ['filemaker.schema.metadataEnabled']
-            } : undefined,
+            command:
+              schema.unavailableReason === 'setting'
+                ? {
+                    command: 'workbench.action.openSettings',
+                    title: 'Open Settings',
+                    arguments: ['filemaker.schema.metadataEnabled']
+                  }
+                : undefined,
             iconPath: new vscode.ThemeIcon('warning')
           })
         ];
@@ -735,7 +745,9 @@ export class FMExplorerProvider implements vscode.TreeDataProvider<FMExplorerIte
     }
   }
 
-  public async resolveProfile(itemOrId: FMExplorerItem | string): Promise<ConnectionProfile | undefined> {
+  public async resolveProfile(
+    itemOrId: FMExplorerItem | string
+  ): Promise<ConnectionProfile | undefined> {
     const profileId = typeof itemOrId === 'string' ? itemOrId : itemOrId.profileId;
     if (!profileId) {
       return undefined;

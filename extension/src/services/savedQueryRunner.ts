@@ -1,6 +1,11 @@
 import { assertFindCriteria } from '../utils/findCriteria';
 import type { FMClient } from './fmClient';
-import type { ConnectionProfile, FindRecordsRequest, FindRecordsResult, SavedQuery } from '../types/fm';
+import type {
+  ConnectionProfile,
+  FindRecordsRequest,
+  FindRecordsResult,
+  SavedQuery
+} from '../types/fm';
 
 export async function executeSavedQueryAgainstClient(
   query: SavedQuery,

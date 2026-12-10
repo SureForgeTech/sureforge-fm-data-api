@@ -13,7 +13,9 @@ function configuration(inspected: Inspected | undefined, merged?: unknown) {
 
 describe('readUserScopeString', () => {
   it('returns the user (global) value', () => {
-    expect(readUserScopeString(configuration({ globalValue: 'docs/ai.md' }), 'ai.contextPath')).toBe('docs/ai.md');
+    expect(
+      readUserScopeString(configuration({ globalValue: 'docs/ai.md' }), 'ai.contextPath')
+    ).toBe('docs/ai.md');
   });
 
   it('ignores workspace and workspace-folder values', () => {
@@ -28,7 +30,11 @@ describe('readUserScopeString', () => {
   it('ignores a fake dev-container (remote) value and a local value', () => {
     expect(
       readUserScopeString(
-        configuration({ globalRemoteValue: '.git/hooks/pre-commit', globalLocalValue: 'x.md', defaultValue: '' }),
+        configuration({
+          globalRemoteValue: '.git/hooks/pre-commit',
+          globalLocalValue: 'x.md',
+          defaultValue: ''
+        }),
         'ai.contextPath'
       )
     ).toBeUndefined();
@@ -64,6 +70,8 @@ describe('readUserScopeValue', () => {
   it('uses the validator', () => {
     const isBoolean = (value: unknown): value is boolean => typeof value === 'boolean';
     expect(readUserScopeValue(configuration({ globalValue: true }), 'k', isBoolean)).toBe(true);
-    expect(readUserScopeValue(configuration({ globalValue: 'true' }), 'k', isBoolean)).toBeUndefined();
+    expect(
+      readUserScopeValue(configuration({ globalValue: 'true' }), 'k', isBoolean)
+    ).toBeUndefined();
   });
 });

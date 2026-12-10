@@ -6,13 +6,15 @@ import { describe, expect, it } from 'vitest';
 
 import { escapeCsvValue, neutralizeFormula } from '../../src/utils/exportCsv';
 
-const CellText = createRequire(import.meta.url)('../../src/webviews/queryBuilder/ui/cellText.js') as {
+const CellText = createRequire(import.meta.url)(
+  '../../src/webviews/queryBuilder/ui/cellText.js'
+) as {
   neutralizeFormula(text: string): string;
 };
 
 const corpus = [
   '=HYPERLINK("http://evil.example","x")',
-  '+cmd|\' /C calc\'!A0',
+  "+cmd|' /C calc'!A0",
   '-2+3',
   '@SUM(1+1)',
   '\t=1+1',

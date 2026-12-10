@@ -1,9 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
-import { encodeQuery, jsString, prefixedLines, safeJson, shellComment, shellQuote, singleLine } from '../../../src/snippets/escape';
+import {
+  encodeQuery,
+  jsString,
+  prefixedLines,
+  safeJson,
+  shellComment,
+  shellQuote,
+  singleLine
+} from '../../../src/snippets/escape';
 
 describe('shellQuote', () => {
-  it('wraps in single quotes and writes a single quote as \'\\\'\'', () => {
+  it("wraps in single quotes and writes a single quote as '\\''", () => {
     expect(shellQuote('plain')).toBe("'plain'");
     expect(shellQuote("it's")).toBe("'it'\\''s'");
     expect(shellQuote("''")).toBe("''\\'''\\'''");
@@ -21,7 +29,9 @@ describe('shellQuote', () => {
 describe('singleLine and comments', () => {
   it('turns every line break and control character into a visible escape', () => {
     expect(singleLine('a\nb\rc\td')).toBe('a\\nb\\rc\\td');
-    expect(singleLine('a\u2028b\u2029c\u0085d\u000be\u000cf\u0000g')).toBe('a\\u2028b\\u2029c\\x85d\\x0be\\x0cf\\x00g');
+    expect(singleLine('a\u2028b\u2029c\u0085d\u000be\u000cf\u0000g')).toBe(
+      'a\\u2028b\\u2029c\\x85d\\x0be\\x0cf\\x00g'
+    );
     expect(singleLine('line')).not.toMatch(/[\n\r]/);
   });
 
@@ -34,8 +44,19 @@ describe('singleLine and comments', () => {
 
 describe('safeJson and jsString', () => {
   it('round-trips every value, including what it escapes', () => {
-    const value = { a: '\u2028\u2029</script><!--', 'k"ey': ['\u0000', '{{x}}', 'café \u{1F600}'], n: 1, b: true, z: null };
-    for (const options of [{}, { space: 2 }, { neutralizeTemplates: true }, { space: 2, neutralizeTemplates: true }]) {
+    const value = {
+      a: '\u2028\u2029</script><!--',
+      'k"ey': ['\u0000', '{{x}}', 'café \u{1F600}'],
+      n: 1,
+      b: true,
+      z: null
+    };
+    for (const options of [
+      {},
+      { space: 2 },
+      { neutralizeTemplates: true },
+      { space: 2, neutralizeTemplates: true }
+    ]) {
       expect(JSON.parse(safeJson(value, options))).toEqual(value);
     }
   });
@@ -49,7 +70,10 @@ describe('safeJson and jsString', () => {
   });
 
   it('breaks every {{ inside strings when asked, and leaves ordinary braces alone', () => {
-    const text = safeJson({ param: '{{$processEnv HOME}} {{{x}}} {"id": 1}' }, { neutralizeTemplates: true });
+    const text = safeJson(
+      { param: '{{$processEnv HOME}} {{{x}}} {"id": 1}' },
+      { neutralizeTemplates: true }
+    );
     expect(text).not.toContain('{{');
     expect(text).toContain(String.raw`{\"id\": 1}`);
     expect(text.startsWith('{"param"')).toBe(true);
@@ -64,7 +88,14 @@ describe('safeJson and jsString', () => {
 
 describe('encodeQuery', () => {
   it('percent-encodes keys and values with %20 for a space and %2B for +', () => {
-    expect(encodeQuery([['script.param', 'a b+c&d=e/f']])).toBe('script.param=a%20b%2Bc%26d%3De%2Ff');
-    expect(encodeQuery([['a', '1'], ['b', '2']])).toBe('a=1&b=2');
+    expect(encodeQuery([['script.param', 'a b+c&d=e/f']])).toBe(
+      'script.param=a%20b%2Bc%26d%3De%2Ff'
+    );
+    expect(
+      encodeQuery([
+        ['a', '1'],
+        ['b', '2']
+      ])
+    ).toBe('a=1&b=2');
   });
 });

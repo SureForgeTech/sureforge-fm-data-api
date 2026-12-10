@@ -147,7 +147,12 @@ function activate(context) {
   const seen = new Set();
   const timer = setInterval(async () => {
     for (const name of fs.readdirSync(path.join(dir, 'requests'))) {
-      if (seen.has(name) || !name.endsWith('.json') || fs.existsSync(path.join(dir, 'responses', name))) continue;
+      if (
+        seen.has(name) ||
+        !name.endsWith('.json') ||
+        fs.existsSync(path.join(dir, 'responses', name))
+      )
+        continue;
       seen.add(name);
       let id = name.replace(/\.json$/, '');
       let out;

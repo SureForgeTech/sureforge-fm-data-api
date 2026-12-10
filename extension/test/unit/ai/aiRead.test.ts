@@ -5,10 +5,17 @@ import { MAX_RESULT_CHARS, SESSION_RECORD_QUOTA } from '../../../src/ai/aiToolSe
 import type { FileMakerRecord } from '../../../src/types/fm';
 import { failure, makeHarness, SECRET_HOST } from './harness';
 
-type Result = Record<string, unknown> & { records?: Array<Record<string, any>>; fields?: Array<Record<string, any>> };
+type Result = Record<string, unknown> & {
+  records?: Array<Record<string, any>>;
+  fields?: Array<Record<string, any>>;
+};
 
 const find = (h: ReturnType<typeof makeHarness>, extra: Record<string, unknown> = {}) =>
-  h.service.invoke('fm_find_records', { layout: 'Contacts', requests: [{ fields: { Name: 'Ada' } }], ...extra }) as Promise<Result>;
+  h.service.invoke('fm_find_records', {
+    layout: 'Contacts',
+    requests: [{ fields: { Name: 'Ada' } }],
+    ...extra
+  }) as Promise<Result>;
 
 describe('listing', () => {
   it('lists layouts and scripts, flagging names the tools cannot use', async () => {
@@ -68,8 +75,17 @@ describe('layout consent', () => {
   it('refuses without reading when the user says no, and does not ask again', async () => {
     const h = makeHarness();
     h.confirm.mockResolvedValueOnce(false);
-    expect(await failure(h.service.invoke('fm_find_records', { layout: 'Contacts', requests: [{ fields: { Name: 'a' } }] }))).toMatch(/did not allow/);
-    expect(await failure(h.service.invoke('fm_describe_layout', { layout: 'Contacts' }))).toMatch(/did not allow/);
+    expect(
+      await failure(
+        h.service.invoke('fm_find_records', {
+          layout: 'Contacts',
+          requests: [{ fields: { Name: 'a' } }]
+        })
+      )
+    ).toMatch(/did not allow/);
+    expect(await failure(h.service.invoke('fm_describe_layout', { layout: 'Contacts' }))).toMatch(
+      /did not allow/
+    );
     expect(h.confirm).toHaveBeenCalledTimes(1);
     expect(h.client.findRecords).not.toHaveBeenCalled();
     expect(h.schema.getLayoutSchema).not.toHaveBeenCalled();
@@ -81,29 +97,36 @@ describe('layout consent', () => {
     ['serverUrl', 'https://another.example.test', false],
     ['apiBasePath', '/other/data', true],
     ['apiVersionPath', 'v2', true]
-  ])('asks again after %s changes to %s when the previous decision was %s', async (field, value, firstDecision) => {
-    const h = makeHarness();
-    const read = () => h.service.invoke('fm_describe_layout', { layout: 'Contacts' });
-    h.confirm.mockResolvedValueOnce(firstDecision).mockResolvedValueOnce(!firstDecision);
-    if (firstDecision) await read();
-    else expect(await failure(read())).toMatch(/did not allow/);
+  ])(
+    'asks again after %s changes to %s when the previous decision was %s',
+    async (field, value, firstDecision) => {
+      const h = makeHarness();
+      const read = () => h.service.invoke('fm_describe_layout', { layout: 'Contacts' });
+      h.confirm.mockResolvedValueOnce(firstDecision).mockResolvedValueOnce(!firstDecision);
+      if (firstDecision) await read();
+      else expect(await failure(read())).toMatch(/did not allow/);
 
-    const newProfile = { ...h.profile, [field]: value };
-    h.profiles.set(h.profile.id, newProfile);
-    if (firstDecision) {
-      expect(await failure(read())).toMatch(/did not allow/);
-      expect(h.schema.getLayoutSchema).not.toHaveBeenCalledWith(newProfile, 'Contacts');
-    } else {
-      await read();
-      expect(h.schema.getLayoutSchema).toHaveBeenCalledWith(newProfile, 'Contacts');
+      const newProfile = { ...h.profile, [field]: value };
+      h.profiles.set(h.profile.id, newProfile);
+      if (firstDecision) {
+        expect(await failure(read())).toMatch(/did not allow/);
+        expect(h.schema.getLayoutSchema).not.toHaveBeenCalledWith(newProfile, 'Contacts');
+      } else {
+        await read();
+        expect(h.schema.getLayoutSchema).toHaveBeenCalledWith(newProfile, 'Contacts');
+      }
+      expect(h.confirm).toHaveBeenCalledTimes(2);
     }
-    expect(h.confirm).toHaveBeenCalledTimes(2);
-  });
+  );
 
   it('rejects an unknown layout and a layout whose name tools cannot use', async () => {
     const h = makeHarness();
-    expect(await failure(h.service.invoke('fm_describe_layout', { layout: 'Nope' }))).toMatch(/Unknown layout/);
-    expect(await failure(h.service.invoke('fm_describe_layout', { layout: 'Odd/Layout' }))).toMatch(/cannot be used/);
+    expect(await failure(h.service.invoke('fm_describe_layout', { layout: 'Nope' }))).toMatch(
+      /Unknown layout/
+    );
+    expect(await failure(h.service.invoke('fm_describe_layout', { layout: 'Odd/Layout' }))).toMatch(
+      /cannot be used/
+    );
     expect(h.confirm).not.toHaveBeenCalled();
   });
 });
@@ -124,7 +147,9 @@ describe('fm_describe_layout', () => {
     const h = makeHarness();
     h.settings.readableLayouts = { p1: ['Contacts'] };
     h.schema.getLayoutSchema.mockResolvedValue({ supported: false, fromCache: false, fields: [] });
-    expect(await failure(h.service.invoke('fm_describe_layout', { layout: 'Contacts' }))).toMatch(/metadata is not available/);
+    expect(await failure(h.service.invoke('fm_describe_layout', { layout: 'Contacts' }))).toMatch(
+      /metadata is not available/
+    );
   });
 });
 
@@ -138,7 +163,10 @@ describe('fm_find_records: closed grammar', () => {
   it('builds the Data API body from validated fields, omit, sort, limit and offset', async () => {
     const h = ready();
     await find(h, {
-      requests: [{ fields: { Name: 'Ada', Email: '==a@x' } }, { fields: { Name: 'Bob' }, omit: true }],
+      requests: [
+        { fields: { Name: 'Ada', Email: '==a@x' } },
+        { fields: { Name: 'Bob' }, omit: true }
+      ],
       sort: [{ field: 'Name', order: 'desc' }, { field: 'Email' }],
       limit: 5,
       offset: 3
@@ -147,8 +175,14 @@ describe('fm_find_records: closed grammar', () => {
       expect.anything(),
       'Contacts',
       {
-        query: [{ Name: 'Ada', Email: '==a@x' }, { Name: 'Bob', omit: 'true' }],
-        sort: [{ fieldName: 'Name', sortOrder: 'descend' }, { fieldName: 'Email', sortOrder: 'ascend' }],
+        query: [
+          { Name: 'Ada', Email: '==a@x' },
+          { Name: 'Bob', omit: 'true' }
+        ],
+        sort: [
+          { fieldName: 'Name', sortOrder: 'descend' },
+          { fieldName: 'Email', sortOrder: 'ascend' }
+        ],
         limit: 5,
         offset: 3
       },
@@ -178,25 +212,40 @@ describe('fm_find_records: closed grammar', () => {
     expect(h.client.findRecords).not.toHaveBeenCalled();
   });
 
-  it.each([[], [{ fields: {} }], [{ fields: { Name: '' } }]].map((requests) => ({ requests })))('gives plain advice for empty AI criteria $requests', async ({ requests }) => {
-    const h = ready();
-    expect(await failure(find(h, { requests }))).toContain('Enter at least one field value to search, or use Get records to list records');
-    expect(h.client.findRecords).not.toHaveBeenCalled();
-  });
+  it.each([[], [{ fields: {} }], [{ fields: { Name: '' } }]].map((requests) => ({ requests })))(
+    'gives plain advice for empty AI criteria $requests',
+    async ({ requests }) => {
+      const h = ready();
+      expect(await failure(find(h, { requests }))).toContain(
+        'Enter at least one field value to search, or use Get records to list records'
+      );
+      expect(h.client.findRecords).not.toHaveBeenCalled();
+    }
+  );
 
   it('rejects an empty request and a find made only of omit requests', async () => {
     const h = ready();
-    expect(await failure(find(h, { requests: [{ fields: {} }] }))).toContain('Enter at least one field value to search, or use Get records to list records');
-    expect(await failure(find(h, { requests: [{ fields: { Name: 'a' }, omit: true }] }))).toMatch(/must not be an omit/);
+    expect(await failure(find(h, { requests: [{ fields: {} }] }))).toContain(
+      'Enter at least one field value to search, or use Get records to list records'
+    );
+    expect(await failure(find(h, { requests: [{ fields: { Name: 'a' }, omit: true }] }))).toMatch(
+      /must not be an omit/
+    );
   });
 
   it('validates field names against the layout, including Table::Field', async () => {
     const h = ready();
-    await expect(find(h, { requests: [{ fields: { 'Orders::Total': '>5' } }] })).resolves.toBeDefined();
+    await expect(
+      find(h, { requests: [{ fields: { 'Orders::Total': '>5' } }] })
+    ).resolves.toBeDefined();
     for (const name of ['Nope', 'orders::total', '__proto__', 'constructor', 'Name; DROP']) {
-      expect(await failure(find(h, { requests: [{ fields: { [name]: 'a' } }] })), name).toMatch(/Unknown or unavailable field/);
+      expect(await failure(find(h, { requests: [{ fields: { [name]: 'a' } }] })), name).toMatch(
+        /Unknown or unavailable field/
+      );
     }
-    expect(await failure(find(h, { sort: [{ field: 'Nope' }] }))).toMatch(/Unknown or unavailable field/);
+    expect(await failure(find(h, { sort: [{ field: 'Nope' }] }))).toMatch(
+      /Unknown or unavailable field/
+    );
   });
 
   it('shows hidden fields exactly as unknown fields in criteria and sort (no probing)', async () => {
@@ -213,9 +262,13 @@ describe('fm_find_records: closed grammar', () => {
   it('hides a field named with a table prefix when the entry has none, and the reverse', async () => {
     const h = ready();
     h.settings.hiddenFields = ['Orders::Total'];
-    expect(await failure(find(h, { requests: [{ fields: { 'Orders::Total': '1' } }] }))).toMatch(/Unknown or unavailable/);
+    expect(await failure(find(h, { requests: [{ fields: { 'Orders::Total': '1' } }] }))).toMatch(
+      /Unknown or unavailable/
+    );
     h.settings.hiddenFields = ['Total'];
-    expect(await failure(find(h, { requests: [{ fields: { 'Orders::Total': '1' } }] }))).toMatch(/Unknown or unavailable/);
+    expect(await failure(find(h, { requests: [{ fields: { 'Orders::Total': '1' } }] }))).toMatch(
+      /Unknown or unavailable/
+    );
   });
 });
 
@@ -239,7 +292,13 @@ describe('results', () => {
 
   it('redacts secrets inside values but leaves names and ordinary text alone', async () => {
     const h = ready();
-    h.records.get('2')!.fieldData = { Name: 'Basic Info', Email: 'x', Salary: '1', Photo: '', Notes: 'Password Reset flow' };
+    h.records.get('2')!.fieldData = {
+      Name: 'Basic Info',
+      Email: 'x',
+      Salary: '1',
+      Photo: '',
+      Notes: 'Password Reset flow'
+    };
     h.layoutFields.push({ name: 'Session Token', result: 'text' });
     h.records.get('2')!.fieldData['Session Token'] = 'abc';
     const result = await find(h);
@@ -261,11 +320,17 @@ describe('results', () => {
 
   it('shrinks the limit to what is left of the quota and then refuses', async () => {
     const h = ready();
-    const many: FileMakerRecord[] = Array.from({ length: 50 }, (_, index) => ({ recordId: String(index), modId: '0', fieldData: { Name: 'n' } }));
-    h.client.findRecords.mockImplementation(async (_p: unknown, _l: unknown, body: { limit: number }) => ({
-      data: many.slice(0, body.limit),
-      dataInfo: { foundCount: 9999 }
+    const many: FileMakerRecord[] = Array.from({ length: 50 }, (_, index) => ({
+      recordId: String(index),
+      modId: '0',
+      fieldData: { Name: 'n' }
     }));
+    h.client.findRecords.mockImplementation(
+      async (_p: unknown, _l: unknown, body: { limit: number }) => ({
+        data: many.slice(0, body.limit),
+        dataInfo: { foundCount: 9999 }
+      })
+    );
     for (let index = 0; index < 9; index += 1) {
       await find(h, { limit: 50 });
     }
@@ -273,7 +338,9 @@ describe('results', () => {
     await find(h, { limit: 50 });
     expect(h.service.status().recordsUsed).toBe(500);
     expect(await failure(find(h))).toMatch(/quota/);
-    expect(await failure(h.service.invoke('fm_get_record', { layout: 'Contacts', recordId: '1' }))).toMatch(/quota/);
+    expect(
+      await failure(h.service.invoke('fm_get_record', { layout: 'Contacts', recordId: '1' }))
+    ).toMatch(/quota/);
     const lastLimit = h.client.findRecords.mock.calls.at(-1)?.[2] as { limit: number };
     expect(lastLimit.limit).toBe(50);
   });
@@ -290,9 +357,15 @@ describe('results', () => {
     const big = Array.from({ length: 50 }, (_, index) => ({
       recordId: String(index),
       modId: '0',
-      fieldData: Object.fromEntries(Array.from({ length: 20 }, (_u, f) => [`F${f}`, 'y'.repeat(1900)]))
+      fieldData: Object.fromEntries(
+        Array.from({ length: 20 }, (_u, f) => [`F${f}`, 'y'.repeat(1900)])
+      )
     }));
-    h.layoutFields.splice(0, h.layoutFields.length, ...Array.from({ length: 20 }, (_, f) => ({ name: `F${f}`, result: 'text' })));
+    h.layoutFields.splice(
+      0,
+      h.layoutFields.length,
+      ...Array.from({ length: 20 }, (_, f) => ({ name: `F${f}`, result: 'text' }))
+    );
     h.client.findRecords.mockResolvedValue({ data: big, dataInfo: { foundCount: 50 } });
     const result = await find(h, { requests: [{ fields: { F0: 'y' } }], limit: 50 });
     expect(JSON.stringify(result).length).toBeLessThanOrEqual(MAX_RESULT_CHARS);
@@ -309,13 +382,17 @@ describe('results', () => {
 
   it('get_record rejects a malformed id before any call', async () => {
     const h = ready();
-    expect(await failure(h.service.invoke('fm_get_record', { layout: 'Contacts', recordId: '../1' }))).toMatch(/invalid format/);
+    expect(
+      await failure(h.service.invoke('fm_get_record', { layout: 'Contacts', recordId: '../1' }))
+    ).toMatch(/invalid format/);
     expect(h.client.getRecord).not.toHaveBeenCalled();
   });
 
   it('turns a client failure into a message without server details', async () => {
     const h = ready();
-    h.client.findRecords.mockRejectedValue(new Error(`timeout calling https://${SECRET_HOST}:16000 as ai_reader`));
+    h.client.findRecords.mockRejectedValue(
+      new Error(`timeout calling https://${SECRET_HOST}:16000 as ai_reader`)
+    );
     const message = await failure(find(h));
     expect(message).not.toContain(SECRET_HOST);
   });
@@ -324,18 +401,35 @@ describe('results', () => {
 describe('QA metadata regression checks', () => {
   it('describes repeated exact field names once, with a note, keeping distinct spaced names', async () => {
     const h = makeHarness();
-    h.schema.getLayoutSchema.mockResolvedValue({ supported: true, fields: [{ name: 'Photo', type: 'container' }, { name: 'Photo', type: 'container' }, { name: ' Photo ', type: 'text' }] } as never);
-    const result = await h.service.invoke('fm_describe_layout', { layout: 'Contacts' }) as Result;
+    h.schema.getLayoutSchema.mockResolvedValue({
+      supported: true,
+      fields: [
+        { name: 'Photo', type: 'container' },
+        { name: 'Photo', type: 'container' },
+        { name: ' Photo ', type: 'text' }
+      ]
+    } as never);
+    const result = (await h.service.invoke('fm_describe_layout', { layout: 'Contacts' })) as Result;
     expect(result.fields?.map((field) => field.name)).toEqual(['Photo', ' Photo ']);
     expect(result.note).toContain('Repeated fields are shown once');
   });
-  it.each([20, 60])('reports clipping and server portal totals honestly (%i rows returned)', async (count) => {
-    const h = makeHarness();
-    h.client.getRecord.mockResolvedValue({ recordId: '1', fieldData: {}, portalData: { ' Lines ': Array.from({ length: count }, () => ({ Value: 'row' })) },
-      portalDataInfo: [{ portalObjectName: ' Lines ', foundCount: 60, returnedCount: count }] });
-    const result = await h.service.invoke('fm_get_record', { layout: 'Contacts', recordId: '1' }) as Result;
-    expect(result.truncated).toBe(true);
-    expect(result.records?.[0]?.portals[' Lines ']).toHaveLength(20);
-    expect(result.records?.[0]?.portalCounts[' Lines ']).toEqual({ returned: 20, total: 60 });
-  });
+  it.each([20, 60])(
+    'reports clipping and server portal totals honestly (%i rows returned)',
+    async (count) => {
+      const h = makeHarness();
+      h.client.getRecord.mockResolvedValue({
+        recordId: '1',
+        fieldData: {},
+        portalData: { ' Lines ': Array.from({ length: count }, () => ({ Value: 'row' })) },
+        portalDataInfo: [{ portalObjectName: ' Lines ', foundCount: 60, returnedCount: count }]
+      });
+      const result = (await h.service.invoke('fm_get_record', {
+        layout: 'Contacts',
+        recordId: '1'
+      })) as Result;
+      expect(result.truncated).toBe(true);
+      expect(result.records?.[0]?.portals[' Lines ']).toHaveLength(20);
+      expect(result.records?.[0]?.portalCounts[' Lines ']).toEqual({ returned: 20, total: 60 });
+    }
+  );
 });

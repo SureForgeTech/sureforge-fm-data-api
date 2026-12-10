@@ -54,7 +54,8 @@ export async function executeBehaviorBinding(
       };
     }
 
-    const layout = normalizeOptionalString(args.fmLayoutName) ?? normalizeOptionalString(args.layoutName);
+    const layout =
+      normalizeOptionalString(args.fmLayoutName) ?? normalizeOptionalString(args.layoutName);
     if (!layout) {
       return {
         ok: false,
@@ -72,7 +73,9 @@ export async function executeBehaviorBinding(
 
     try {
       const result = await args.runScript(args.profile, request);
-      const scriptErrors = extractScriptErrors((result as { response?: unknown } | undefined)?.response);
+      const scriptErrors = extractScriptErrors(
+        (result as { response?: unknown } | undefined)?.response
+      );
       if (scriptErrors.length > 0) {
         return {
           ok: false,
@@ -149,9 +152,15 @@ export async function executeBehaviorBinding(
     }
 
     try {
-      if (!['http:', 'https:'].includes(new URL(url).protocol)) throw new Error('Unsupported URL scheme.');
+      if (!['http:', 'https:'].includes(new URL(url).protocol))
+        throw new Error('Unsupported URL scheme.');
     } catch {
-      return { ok: false, action, stub: true, message: 'Only http: and https: URLs can be opened.' };
+      return {
+        ok: false,
+        action,
+        stub: true,
+        message: 'Only http: and https: URLs can be opened.'
+      };
     }
 
     return {

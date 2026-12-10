@@ -9,13 +9,18 @@ it('keeps the ledger instructions and starts a fresh ledger for the next release
   const root = readRoot('CHANGELOG.md');
   expect(root).toContain('labels, or\napplies the `changelog-skip` label');
   const unreleased = root.split('\n## Unreleased\n')[1]?.split('\n## ')[0];
-  expect(unreleased?.match(/^### \[(?:BREAKING|FEATURE|FIX|INTERNAL|SECURITY)\]$/gm)).toHaveLength(5);
+  expect(unreleased?.match(/^### \[(?:BREAKING|FEATURE|FIX|INTERNAL|SECURITY)\]$/gm)).toHaveLength(
+    5
+  );
   for (const section of unreleased?.split(/^### /m).slice(1) ?? []) {
     expect(section).toMatch(/^- .+/m);
   }
   expect(root).toContain('\n## 1.7.0 (2026-10-22)\n');
   expect(root).not.toMatch(/^## 1\.6\.0/m);
-  const features = root.split('\n## 1.7.0 (2026-10-22)\n')[1]?.split('### [FEATURE]')[1]?.split('### [FIX]')[0];
+  const features = root
+    .split('\n## 1.7.0 (2026-10-22)\n')[1]
+    ?.split('### [FEATURE]')[1]
+    ?.split('### [FIX]')[0];
   expect(features).toContain('Diagnose Connection');
   expect(features).toContain('Test My Server');
 });
@@ -35,15 +40,18 @@ it('makes 1.7.0 notes available to the release helper and preserves earlier user
 
 it('agrees on the package version, release instructions and current user guide', () => {
   const manifest = JSON.parse(readExtension('package.json')) as { version: string };
-  const lock = JSON.parse(readRoot('package-lock.json')) as { packages: Record<string, { version: string }> };
+  const lock = JSON.parse(readRoot('package-lock.json')) as {
+    packages: Record<string, { version: string }>;
+  };
   expect(manifest.version).toBe('1.12.1');
   expect(lock.packages.extension?.version).toBe(manifest.version);
   const jobAid = readRoot('docs/JOB_AID_MANUAL_RELEASE.md');
-  expect(jobAid).toContain("grep -c 'Upgrading from 1.12.0 to 1.12.1' artifacts/RELEASE_NOTES_v1.12.1.md");
+  expect(jobAid).toContain(
+    "grep -c 'Upgrading from 1.12.0 to 1.12.1' artifacts/RELEASE_NOTES_v1.12.1.md"
+  );
   expect(jobAid).toContain("--grep='^\\[patch\\] Release 1\\.12\\.1'");
   expect(readExtension('docs/USER_GUIDE.md')).toContain('### New in 1.12.1');
 });
-
 
 it('records offline cache ignores and transfer limits once with accurate snapshot behavior', () => {
   for (const [changelog, heading] of [
@@ -51,10 +59,14 @@ it('records offline cache ignores and transfer limits once with accurate snapsho
     [readExtension('CHANGELOG.md'), '## 1.9.0']
   ] as const) {
     const release = changelog.split(`\n${heading}\n`)[1]?.split('\n## ')[0] ?? '';
-    const ignores = release.split('\n').filter((line) => /offline metadata cache.*ignore their own contents in Git/i.test(line));
+    const ignores = release
+      .split('\n')
+      .filter((line) => /offline metadata cache.*ignore their own contents in Git/i.test(line));
     expect(ignores).toHaveLength(1);
     expect(ignores[0]).toMatch(/snapshots (?:are not ignored|remain available to commit)/);
-    const deadlines = release.split('\n').filter((line) => /upload.*(?:deadline|ceiling)/i.test(line));
+    const deadlines = release
+      .split('\n')
+      .filter((line) => /upload.*(?:deadline|ceiling)/i.test(line));
     expect(deadlines).toHaveLength(1);
     expect(deadlines[0]).toMatch(/(?:deadline.*grow.*size|deadline that grows with the size)/);
     expect(deadlines[0]).toMatch(/30 minute(?:s| ceiling)/);
@@ -107,7 +119,15 @@ it('documents timeout seconds as optional and omitted for uploads', () => {
 });
 
 it('limits progress renewal to record reads and caps the base timeout setting', () => {
-  for (const doc of releaseDocs([upgrade, troubleshooting, faq, guide, security, failures, ...changelogs])) {
+  for (const doc of releaseDocs([
+    upgrade,
+    troubleshooting,
+    faq,
+    guide,
+    security,
+    failures,
+    ...changelogs
+  ])) {
     expect(doc).toMatch(/record GET and find reads.*64 KiB/);
     expect(doc).toContain('120000 ms (2 minutes)');
     expect(doc).not.toMatch(/small requests.*fixed|Small (?:Data API )?requests/);
@@ -117,7 +137,9 @@ it('limits progress renewal to record reads and caps the base timeout setting', 
 it('distinguishes ignored cache contents from the committable ignore file', () => {
   for (const doc of releaseDocs([upgrade, guide, faq, security, handling, ...changelogs])) {
     expect(doc).toMatch(/ignore (?:their|its) own contents in Git/);
-    expect(doc).toMatch(/\.gitignore` (?:file )?(?:itself )?(?:stays visible and can be committed|remains available to commit)/);
+    expect(doc).toMatch(
+      /\.gitignore` (?:file )?(?:itself )?(?:stays visible and can be committed|remains available to commit)/
+    );
     expect(doc).not.toMatch(/ignore themselves|ignores itself|self-ignoring/);
   }
 });
@@ -134,19 +156,30 @@ it('explains username-only cleanup, direct-auth password migration and retained-
 it('describes session closure on profile removal as an attempt', () => {
   for (const doc of releaseDocs([upgrade, guide, security, handling, failures, ...changelogs])) {
     expect(doc).toMatch(/attempts to close\s+(?:its|the) server session/);
-    expect(doc).not.toMatch(/(?:[Rr]emoving a profile|[Pp]rofile deletion|[Dd]eleting a connection profile) closes/);
+    expect(doc).not.toMatch(
+      /(?:[Rr]emoving a profile|[Pp]rofile deletion|[Dd]eleting a connection profile) closes/
+    );
   }
 });
 
 it('documents the batch and trust gates that still apply to dry runs', () => {
   for (const doc of releaseDocs([upgrade, faq, security])) {
-    expect(doc).toContain('Dry runs still require `filemaker.features.batch.enabled` and a trusted folder');
+    expect(doc).toContain(
+      'Dry runs still require `filemaker.features.batch.enabled` and a trusted folder'
+    );
     expect(doc).toMatch(/(?:row cap applies to dry runs|including dry runs)/);
   }
 });
 
 it('documents Windows executable layout requirements without requiring a shared PATH entry', () => {
-  for (const doc of releaseDocs([upgrade, troubleshooting, 'extension/docs/FM_WEB.md', faq, guide, security])) {
+  for (const doc of releaseDocs([
+    upgrade,
+    troubleshooting,
+    'extension/docs/FM_WEB.md',
+    faq,
+    guide,
+    security
+  ])) {
     expect(doc).toContain('absolute PATH entries');
     expect(doc).toContain('`node.exe`');
     expect(doc).toContain('`node_modules\\npm\\bin\\npm-cli.js`');

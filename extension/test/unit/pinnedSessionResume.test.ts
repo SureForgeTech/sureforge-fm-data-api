@@ -9,7 +9,11 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import type { FMClientError } from '../../src/services/errors';
 import { FMClient } from '../../src/services/fmClient';
 import { SecretStore } from '../../src/services/secretStore';
-import { PinnedCertificateAgent, httpsTransportFor, normalizeSha256 } from '../../src/services/tlsAgent';
+import {
+  PinnedCertificateAgent,
+  httpsTransportFor,
+  normalizeSha256
+} from '../../src/services/tlsAgent';
 import { DAY, keyToPem, makeCertificate, newKeyPair } from '../helpers/x509';
 import { InMemorySecretStorage } from './mocks';
 
@@ -17,7 +21,16 @@ const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } 
 const now = Date.now();
 const material = () => {
   const key = newKeyPair();
-  return { key, cert: makeCertificate({ subjectCn: 'fm.internal', altNames: ['fm.internal'], notBefore: new Date(now - DAY), notAfter: new Date(now + DAY), subjectKey: key }) };
+  return {
+    key,
+    cert: makeCertificate({
+      subjectCn: 'fm.internal',
+      altNames: ['fm.internal'],
+      notBefore: new Date(now - DAY),
+      notAfter: new Date(now + DAY),
+      subjectKey: key
+    })
+  };
 };
 const pinOf = (m: ReturnType<typeof material>) => normalizeSha256(m.cert.fingerprint256) as string;
 
@@ -37,18 +50,34 @@ describe('a pinned agent works on every connection, including after TLS sessions
     );
   });
 
-  async function listen(m: ReturnType<typeof material>, version: 'TLSv1.2' | 'TLSv1.3', port = 0): Promise<{ port: number; requests: string[]; connections: () => number }> {
+  async function listen(
+    m: ReturnType<typeof material>,
+    version: 'TLSv1.2' | 'TLSv1.3',
+    port = 0
+  ): Promise<{ port: number; requests: string[]; connections: () => number }> {
     const requests: string[] = [];
     let connections = 0;
-    const server = createServer({ key: keyToPem(m.key), cert: m.cert.pem, minVersion: version, maxVersion: version }, (request, response) => {
-      requests.push(String(request.url));
-      response.setHeader('Content-Type', 'application/json');
-      response.end(JSON.stringify({ response: { token: 'test-token' }, messages: [{ code: '0', message: 'OK' }] }));
-    });
+    const server = createServer(
+      { key: keyToPem(m.key), cert: m.cert.pem, minVersion: version, maxVersion: version },
+      (request, response) => {
+        requests.push(String(request.url));
+        response.setHeader('Content-Type', 'application/json');
+        response.end(
+          JSON.stringify({
+            response: { token: 'test-token' },
+            messages: [{ code: '0', message: 'OK' }]
+          })
+        );
+      }
+    );
     server.on('secureConnection', () => (connections += 1));
     servers.push(server);
     await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve));
-    return { port: (server.address() as AddressInfo).port, requests, connections: () => connections };
+    return {
+      port: (server.address() as AddressInfo).port,
+      requests,
+      connections: () => connections
+    };
   }
 
   const fetchOnce = (port: number, agent: PinnedCertificateAgent): Promise<string> =>
@@ -68,7 +97,10 @@ describe('a pinned agent works on every connection, including after TLS sessions
     it('accepts the pinned certificate on ten sequential requests through one agent', async () => {
       const m = material();
       const server = await listen(m, version);
-      const agent = new PinnedCertificateAgent({ keepAlive }, { sha256: pinOf(m), allowExpired: false });
+      const agent = new PinnedCertificateAgent(
+        { keepAlive },
+        { sha256: pinOf(m), allowExpired: false }
+      );
       const results: string[] = [];
       for (let i = 0; i < 10; i += 1) {
         results.push(await fetchOnce(server.port, agent));
@@ -82,7 +114,10 @@ describe('a pinned agent works on every connection, including after TLS sessions
 
     it('refuses a server with another certificate on every request, and sends nothing', async () => {
       const server = await listen(material(), version);
-      const agent = new PinnedCertificateAgent({ keepAlive }, { sha256: pinOf(material()), allowExpired: false });
+      const agent = new PinnedCertificateAgent(
+        { keepAlive },
+        { sha256: pinOf(material()), allowExpired: false }
+      );
       const results: string[] = [];
       for (let i = 0; i < 6; i += 1) {
         results.push(await fetchOnce(server.port, agent));
@@ -95,8 +130,15 @@ describe('a pinned agent works on every connection, including after TLS sessions
     it('refuses the requests that come after the certificate is swapped', async () => {
       const original = material();
       const first = await listen(original, version);
-      const agent = new PinnedCertificateAgent({ keepAlive }, { sha256: pinOf(original), allowExpired: false });
-      expect([await fetchOnce(first.port, agent), await fetchOnce(first.port, agent), await fetchOnce(first.port, agent)]).toEqual(['OK', 'OK', 'OK']);
+      const agent = new PinnedCertificateAgent(
+        { keepAlive },
+        { sha256: pinOf(original), allowExpired: false }
+      );
+      expect([
+        await fetchOnce(first.port, agent),
+        await fetchOnce(first.port, agent),
+        await fetchOnce(first.port, agent)
+      ]).toEqual(['OK', 'OK', 'OK']);
 
       const [old] = servers.splice(0);
       (old as Server).closeAllConnections();
@@ -112,31 +154,52 @@ describe('a pinned agent works on every connection, including after TLS sessions
     });
   });
 
-  it.each(['TLSv1.2', 'TLSv1.3'] as const)('the Test Connection ladder (product info, databases, sign-in, sign-out) works against a pinned %s server, repeatedly', async (version) => {
-    const m = material();
-    const server = await listen(m, version);
-    const secrets = new SecretStore(new InMemorySecretStorage() as never);
-    await secrets.setPassword('p1', 'pw');
-    const fm = new FMClient(secrets, logger, 3000);
-    const profile = { id: 'p1', name: 'T', authMode: 'direct' as const, serverUrl: `https://127.0.0.1:${server.port}`, database: 'Sales', username: 'u', pinnedCertSha256: pinOf(m) };
+  it.each(['TLSv1.2', 'TLSv1.3'] as const)(
+    'the Test Connection ladder (product info, databases, sign-in, sign-out) works against a pinned %s server, repeatedly',
+    async (version) => {
+      const m = material();
+      const server = await listen(m, version);
+      const secrets = new SecretStore(new InMemorySecretStorage() as never);
+      await secrets.setPassword('p1', 'pw');
+      const fm = new FMClient(secrets, logger, 3000);
+      const profile = {
+        id: 'p1',
+        name: 'T',
+        authMode: 'direct' as const,
+        serverUrl: `https://127.0.0.1:${server.port}`,
+        database: 'Sales',
+        username: 'u',
+        pinnedCertSha256: pinOf(m)
+      };
 
-    for (let round = 0; round < 3; round += 1) {
-      await fm.getProductInfo(profile);
-      await fm.listHostedDatabases(profile);
-      expect(await fm.createSession(profile, { userInitiated: true })).toBe('test-token');
-      await fm.deleteSession(profile);
+      for (let round = 0; round < 3; round += 1) {
+        await fm.getProductInfo(profile);
+        await fm.listHostedDatabases(profile);
+        expect(await fm.createSession(profile, { userInitiated: true })).toBe('test-token');
+        await fm.deleteSession(profile);
+      }
+      expect(server.requests.length).toBeGreaterThanOrEqual(12);
     }
-    expect(server.requests.length).toBeGreaterThanOrEqual(12);
-  });
+  );
 
   it('through FMClient a wrong pin is refused on every request, with nothing delivered', async () => {
     const server = await listen(material(), 'TLSv1.2');
     const secrets = new SecretStore(new InMemorySecretStorage() as never);
     await secrets.setPassword('p1', 'pw');
     const fm = new FMClient(secrets, logger, 3000);
-    const profile = { id: 'p1', name: 'T', authMode: 'direct' as const, serverUrl: `https://127.0.0.1:${server.port}`, database: 'Sales', username: 'u', pinnedCertSha256: pinOf(material()) };
+    const profile = {
+      id: 'p1',
+      name: 'T',
+      authMode: 'direct' as const,
+      serverUrl: `https://127.0.0.1:${server.port}`,
+      database: 'Sales',
+      username: 'u',
+      pinnedCertSha256: pinOf(material())
+    };
     for (let i = 0; i < 4; i += 1) {
-      const error = (await fm.createSession(profile, { userInitiated: true }).catch((e) => e)) as FMClientError;
+      const error = (await fm
+        .createSession(profile, { userInitiated: true })
+        .catch((e) => e)) as FMClientError;
       expect(error.networkCode).toBe('FM_CERT_PIN_MISMATCH');
     }
     expect(server.requests).toHaveLength(0);
@@ -160,9 +223,13 @@ describe('a pinned agent works on every connection, including after TLS sessions
 
   it('the pinned transport tells axios not to use a proxy of its own (the pin is checked by the agent alone)', () => {
     const m = material();
-    expect(httpsTransportFor({ pinnedCertSha256: pinOf(m) }, 'https://fm.example.com')).toMatchObject({ proxy: false });
+    expect(
+      httpsTransportFor({ pinnedCertSha256: pinOf(m) }, 'https://fm.example.com')
+    ).toMatchObject({ proxy: false });
     expect(httpsTransportFor({}, 'https://fm.example.com')).not.toHaveProperty('proxy');
     // A pin has no meaning for plain http, so no change there.
-    expect(httpsTransportFor({ pinnedCertSha256: pinOf(m) }, 'http://fm.example.com')).not.toHaveProperty('proxy');
+    expect(
+      httpsTransportFor({ pinnedCertSha256: pinOf(m) }, 'http://fm.example.com')
+    ).not.toHaveProperty('proxy');
   });
 });

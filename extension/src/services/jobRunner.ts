@@ -55,7 +55,9 @@ export class JobRunner {
 
     return {
       id,
-      cancel: () => { this.cancelJob(id); },
+      cancel: () => {
+        this.cancelJob(id);
+      },
       getState: () => ({ ...state })
     };
   }
@@ -154,22 +156,26 @@ export class JobRunner {
         state.details = error instanceof Error ? sanitizeLogMessage(error.message) : 'Job failed.';
       }
     } finally {
-      if (state.details?.startsWith('Cancelling')) state.details = state.status === 'cancelled' ? cancelledDetails(state.result) : state.status;
+      if (state.details?.startsWith('Cancelling'))
+        state.details =
+          state.status === 'cancelled' ? cancelledDetails(state.result) : state.status;
       state.finishedAt = new Date().toISOString();
       this.emit(state);
       this.jobControllers.delete(state.id);
-      this.summaryWrites = this.summaryWrites.then(async () => {
-        await this.persistSummary(state);
-        this.recentJobs.set(state.id, state);
-        const retained = new Set(this.getRecentSummaries().map((job) => job.id));
-        for (const id of this.recentJobs.keys()) {
-          if (!retained.has(id)) this.recentJobs.delete(id);
-        }
-        this.activeJobs.delete(state.id);
-        this.emit(state);
-      }).catch(() => {
-        // Keep the finished job available in this session if saving the summary fails.
-      });
+      this.summaryWrites = this.summaryWrites
+        .then(async () => {
+          await this.persistSummary(state);
+          this.recentJobs.set(state.id, state);
+          const retained = new Set(this.getRecentSummaries().map((job) => job.id));
+          for (const id of this.recentJobs.keys()) {
+            if (!retained.has(id)) this.recentJobs.delete(id);
+          }
+          this.activeJobs.delete(state.id);
+          this.emit(state);
+        })
+        .catch(() => {
+          // Keep the finished job available in this session if saving the summary fails.
+        });
       await this.summaryWrites;
     }
   }
@@ -239,12 +245,14 @@ function batchCounts(result: unknown): { successCount: number; failureCount: num
   if (!result || typeof result !== 'object') return undefined;
   const counts = result as { successCount?: unknown; failureCount?: unknown };
   return typeof counts.successCount === 'number' && typeof counts.failureCount === 'number'
-    ? counts as { successCount: number; failureCount: number } : undefined;
+    ? (counts as { successCount: number; failureCount: number })
+    : undefined;
 }
 
 function cancelledDetails(result: unknown): string {
   if (result && typeof result === 'object') {
-    if ('attempted' in result && 'total' in result) return `Cancelled after ${result.attempted} of ${result.total}`;
+    if ('attempted' in result && 'total' in result)
+      return `Cancelled after ${result.attempted} of ${result.total}`;
     if ('exportedRecords' in result) return 'Cancelled; no file was written';
   }
   return 'Cancelled';

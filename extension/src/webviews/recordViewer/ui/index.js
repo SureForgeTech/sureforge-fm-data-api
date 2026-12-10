@@ -39,7 +39,9 @@ if (recordViewerPanel) {
 }
 
 window.addEventListener('message', (event) => {
-  if (event.origin !== window.location.origin) { return; }
+  if (event.origin !== window.location.origin) {
+    return;
+  }
   const message = event.data;
   if (!message || typeof message.type !== 'string') {
     return;
@@ -110,7 +112,6 @@ exportButton.addEventListener('click', () => {
   vscode.postMessage({ type: 'exportRecord' });
 });
 
-
 // "Copy request for this record": the two selects pick the request and the format, the host builds it.
 const copyRecordMenu = document.getElementById('copyRecordMenu');
 const copyOperationSelect = document.getElementById('copyOperationSelect');
@@ -133,8 +134,12 @@ function postRecordRequest(destination) {
   });
 }
 
-document.getElementById('copyRecordButton').addEventListener('click', () => postRecordRequest('clipboard'));
-document.getElementById('saveRecordHttpButton').addEventListener('click', () => postRecordRequest('editor'));
+document
+  .getElementById('copyRecordButton')
+  .addEventListener('click', () => postRecordRequest('clipboard'));
+document
+  .getElementById('saveRecordHttpButton')
+  .addEventListener('click', () => postRecordRequest('editor'));
 
 // The menu closes after a choice, on outside click, and on Escape.
 copyRecordMenu.addEventListener('click', (event) => {
@@ -301,8 +306,10 @@ function renderRecord(payload) {
   state.lastRecord = payload;
 
   const record = payload.record || {};
-  const fieldData = record.fieldData && typeof record.fieldData === 'object' ? record.fieldData : {};
-  const relatedData = record.portalData && typeof record.portalData === 'object' ? record.portalData : {};
+  const fieldData =
+    record.fieldData && typeof record.fieldData === 'object' ? record.fieldData : {};
+  const relatedData =
+    record.portalData && typeof record.portalData === 'object' ? record.portalData : {};
 
   presentationFields = payload.presentationFields || [];
   renderFieldData(fieldData);
@@ -343,8 +350,10 @@ function revealRecordViewer() {
 }
 
 function renderFieldData(fieldData) {
-  const fieldKeys = typeof FieldStandards !== 'undefined'
-    ? FieldStandards.orderFields({ fields: presentationFields }, fieldData) : Object.keys(fieldData);
+  const fieldKeys =
+    typeof FieldStandards !== 'undefined'
+      ? FieldStandards.orderFields({ fields: presentationFields }, fieldData)
+      : Object.keys(fieldData);
   if (!fieldKeys.length) {
     fieldCellRefs.clear();
     fieldDataContainer.replaceChildren(createEmptyMessage('No field data.'));
@@ -402,8 +411,14 @@ function buildFieldTable(fieldData, fieldKeys) {
     const standard = typeof FieldStandards !== 'undefined';
     valueCell.className = standard ? 'fm-field-control viewer-value' : '';
     const valueControl = standard
-      ? FieldStandards.createStandardControl(document, fieldPresentation(field, fieldData[field]), toText(fieldData[field]), () => {}, true,
-        state.profiles.find((profile) => profile.id === state.lastRecord?.profileId)?.serverOrigin)
+      ? FieldStandards.createStandardControl(
+          document,
+          fieldPresentation(field, fieldData[field]),
+          toText(fieldData[field]),
+          () => {},
+          true,
+          state.profiles.find((profile) => profile.id === state.lastRecord?.profileId)?.serverOrigin
+        )
       : document.createElement('span');
     if (standard) {
       valueControl.setAttribute('aria-label', field);
@@ -435,7 +450,8 @@ function buildFieldTable(fieldData, fieldKeys) {
     const containerValue = fieldData[field];
     if (
       fieldPresentation(field, containerValue).result === 'container' &&
-      typeof containerValue === 'string' && containerValue.trim().length > 0
+      typeof containerValue === 'string' &&
+      containerValue.trim().length > 0
     ) {
       const saveButton = document.createElement('button');
       saveButton.textContent = 'Save file…';
@@ -466,8 +482,10 @@ function buildFieldTable(fieldData, fieldKeys) {
 }
 
 function fieldPresentation(name, value) {
-  const metadata = presentationFields.find((entry) => entry.name === name)
-    || presentationFields.find((entry) => entry.name === name.replace(/\(\d+\)$/, '')) || {};
+  const metadata =
+    presentationFields.find((entry) => entry.name === name) ||
+    presentationFields.find((entry) => entry.name === name.replace(/\(\d+\)$/, '')) ||
+    {};
   return { ...metadata, name, value: toText(value) };
 }
 
@@ -488,7 +506,10 @@ function renderPortalData(relatedData) {
 }
 
 function hasMatchingPortalSections(portalKeys) {
-  return portalSectionRefs.size === portalKeys.length && portalKeys.every((portalKey) => portalSectionRefs.has(portalKey));
+  return (
+    portalSectionRefs.size === portalKeys.length &&
+    portalKeys.every((portalKey) => portalSectionRefs.has(portalKey))
+  );
 }
 
 function buildPortalSections(relatedData, portalKeys) {
@@ -502,7 +523,9 @@ function buildPortalSections(relatedData, portalKeys) {
     const summary = document.createElement('summary');
     details.appendChild(summary);
 
-    const content = renderRelatedRows(Array.isArray(relatedData[portalKey]) ? relatedData[portalKey] : []);
+    const content = renderRelatedRows(
+      Array.isArray(relatedData[portalKey]) ? relatedData[portalKey] : []
+    );
     details.appendChild(content);
 
     portalSectionRefs.set(portalKey, { details, summary, content });
@@ -520,7 +543,9 @@ function updatePortalSections(relatedData, portalKeys) {
     }
 
     const entries = Array.isArray(relatedData[portalKey]) ? relatedData[portalKey] : [];
-    const info = (state.lastRecord?.record?.portalDataInfo || []).find((item) => (item.portalObjectName || item.table) === portalKey);
+    const info = (state.lastRecord?.record?.portalDataInfo || []).find(
+      (item) => (item.portalObjectName || item.table) === portalKey
+    );
     section.summary.textContent = info
       ? `${portalKey}: showing ${entries.length} of ${info.foundCount}`
       : `${portalKey} (${entries.length})`;
@@ -531,15 +556,22 @@ function updatePortalSections(relatedData, portalKeys) {
       more.addEventListener('click', (event) => {
         event.preventDefault();
         more.disabled = true;
-        vscode.postMessage({ type: 'loadRecord', payload: {
-          profileId: state.lastRecord.profileId, layout: state.lastRecord.layout,
-          recordId: state.lastRecord.record.recordId, portal: portalKey,
-          portalLimit: Math.min(entries.length + 50, info.foundCount)
-        } });
+        vscode.postMessage({
+          type: 'loadRecord',
+          payload: {
+            profileId: state.lastRecord.profileId,
+            layout: state.lastRecord.layout,
+            recordId: state.lastRecord.record.recordId,
+            portal: portalKey,
+            portalLimit: Math.min(entries.length + 50, info.foundCount)
+          }
+        });
       });
       section.summary.appendChild(more);
     }
-    section.content.textContent = entries.length ? JSON.stringify(entries, null, 2) : 'No related rows.';
+    section.content.textContent = entries.length
+      ? JSON.stringify(entries, null, 2)
+      : 'No related rows.';
   });
 }
 

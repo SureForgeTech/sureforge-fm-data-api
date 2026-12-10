@@ -1,7 +1,12 @@
 import { isRecordModifiedConflict } from '../../services/errors';
 import { redactString } from '../../utils/redact';
 import { assertUsableUrlName } from '../../utils/urlSegment';
-import { buildCreateConfirmation, buildEditConfirmation, buildScriptConfirmation, valueText } from '../aiConfirmations';
+import {
+  buildCreateConfirmation,
+  buildEditConfirmation,
+  buildScriptConfirmation,
+  valueText
+} from '../aiConfirmations';
 import { scrub } from '../aiScrub';
 import { AiToolError } from './errors';
 import { validateWriteFields } from './fields';
@@ -19,7 +24,11 @@ export interface WriteToolRuntime extends ReadToolRuntime {
   recheck(env: Env): Promise<void>;
 }
 
-export async function editRecord(runtime: WriteToolRuntime, env: Env, input: Obj): Promise<unknown> {
+export async function editRecord(
+  runtime: WriteToolRuntime,
+  env: Env,
+  input: Obj
+): Promise<unknown> {
   const layout = input.layout as string;
   const recordId = input.recordId as string;
   await runtime.useLayout(env, layout);
@@ -33,11 +42,19 @@ export async function editRecord(runtime: WriteToolRuntime, env: Env, input: Obj
   env.trace.recordIds = [recordId];
 
   const changes = requested
-    .map(([name, value]) => ({ name, oldValue: valueText(record.fieldData?.[name]), newValue: value }))
+    .map(([name, value]) => ({
+      name,
+      oldValue: valueText(record.fieldData?.[name]),
+      newValue: value
+    }))
     .filter((change) => change.oldValue !== change.newValue);
   if (changes.length === 0) {
     // Reads one record (quota) but asks nothing, writes nothing and uses no write attempt.
-    return { recordId, changed: false, message: 'Every given value already matches the record. Nothing was written.' };
+    return {
+      recordId,
+      changed: false,
+      message: 'Every given value already matches the record. Nothing was written.'
+    };
   }
 
   if (input.dryRun === true) {
@@ -72,25 +89,47 @@ export async function editRecord(runtime: WriteToolRuntime, env: Env, input: Obj
 
   const fieldData = Object.fromEntries(changes.map((change) => [change.name, change.newValue]));
   try {
-    const result = await runtime.deps.client.editRecord(env.profile, layout, recordId, fieldData, env.control, {
-      modId: record.modId === undefined ? undefined : String(record.modId)
-    });
-    return { recordId, written: true, modId: result.modId, fieldsChanged: changes.map((change) => change.name) };
+    const result = await runtime.deps.client.editRecord(
+      env.profile,
+      layout,
+      recordId,
+      fieldData,
+      env.control,
+      {
+        modId: record.modId === undefined ? undefined : String(record.modId)
+      }
+    );
+    return {
+      recordId,
+      written: true,
+      modId: result.modId,
+      fieldsChanged: changes.map((change) => change.name)
+    };
   } catch (error) {
     if (isRecordModifiedConflict(error)) {
-      throw new AiToolError('The record was changed by someone else after it was read, so nothing was written. Read it again and retry.', 'error');
+      throw new AiToolError(
+        'The record was changed by someone else after it was read, so nothing was written. Read it again and retry.',
+        'error'
+      );
     }
     throw error;
   }
 }
 
-export async function createRecord(runtime: WriteToolRuntime, env: Env, input: Obj): Promise<unknown> {
+export async function createRecord(
+  runtime: WriteToolRuntime,
+  env: Env,
+  input: Obj
+): Promise<unknown> {
   const layout = input.layout as string;
   await runtime.useLayout(env, layout);
   const fields = await runtime.layoutFields(env, layout);
   const requested = validateWriteFields(fields, input.fields as Record<string, string>);
   if (input.dryRun === true) {
-    return { dryRun: true, wouldCreate: requested.map(([name, value]) => ({ field: name, new: value })) };
+    return {
+      dryRun: true,
+      wouldCreate: requested.map(([name, value]) => ({ field: name, new: value }))
+    };
   }
 
   const confirmation = buildCreateConfirmation({
@@ -119,11 +158,17 @@ export async function createRecord(runtime: WriteToolRuntime, env: Env, input: O
   return { written: true, recordId: result.recordId, modId: result.modId };
 }
 
-export async function deleteRecord(runtime: WriteToolRuntime, env: Env, input: Obj): Promise<unknown> {
+export async function deleteRecord(
+  runtime: WriteToolRuntime,
+  env: Env,
+  input: Obj
+): Promise<unknown> {
   // The Data API's DELETE route has no modId condition. A read before DELETE cannot
   // guarantee the record is still the version the user approved.
   if (input.dryRun !== true) {
-    throw new AiToolError('AI deletion is unavailable because FileMaker cannot check the record version during delete. Use FileMaker: Delete Record to delete it yourself.');
+    throw new AiToolError(
+      'AI deletion is unavailable because FileMaker cannot check the record version during delete. Use FileMaker: Delete Record to delete it yourself.'
+    );
   }
   const layout = input.layout as string;
   const recordId = input.recordId as string;
@@ -147,7 +192,9 @@ export async function runScript(runtime: WriteToolRuntime, env: Env, input: Obj)
   assertUsableUrlName(layout, 'layout', (message) => new AiToolError(message));
   const allowlist = runtime.deps.settings().scriptAllowlist[env.profile.id] ?? [];
   if (!allowlist.includes(script)) {
-    throw new AiToolError('That script is not on the user\'s allowlist for this connection (filemaker.ai.scriptAllowlist), so it cannot be run.');
+    throw new AiToolError(
+      "That script is not on the user's allowlist for this connection (filemaker.ai.scriptAllowlist), so it cannot be run."
+    );
   }
   await runtime.useLayout(env, layout);
   const scripts = await runtime.deps.client.listScripts(env.profile, env.control);

@@ -6,7 +6,13 @@ import path from 'path';
 import * as vscode from 'vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../src/services/fmWebIntakeService', () => ({ FmWebIntakeService: class { async previewFiles() { return { intakes: new Map(), layouts: new Map() }; } } }));
+vi.mock('../../src/services/fmWebIntakeService', () => ({
+  FmWebIntakeService: class {
+    async previewFiles() {
+      return { intakes: new Map(), layouts: new Map() };
+    }
+  }
+}));
 
 import { registerFmWebProjectCommands } from '../../src/commands/fmWebProject';
 import {
@@ -18,11 +24,17 @@ import {
 
 const extensionDir = path.resolve(__dirname, '../..');
 const manifest = JSON.parse(readFileSync(path.join(extensionDir, 'package.json'), 'utf8')) as {
-  contributes: { commandPalette: Array<{ command: string; when?: string }>; menus: Record<string, Array<{ command: string; when?: string }>> };
+  contributes: {
+    commandPalette: Array<{ command: string; when?: string }>;
+    menus: Record<string, Array<{ command: string; when?: string }>>;
+  };
 };
 
 /** Commands require a complete template, from the packaged kit or a source development installation. */
-const NEEDS_TEMPLATE = ['filemakerDataApiTools.generateFmWebNextApp', 'filemakerDataApiTools.startFmWebPreviewServer'];
+const NEEDS_TEMPLATE = [
+  'filemakerDataApiTools.generateFmWebNextApp',
+  'filemakerDataApiTools.startFmWebPreviewServer'
+];
 
 describe('preview commands are hidden when the installation has no runtime template', () => {
   let dir: string;
@@ -34,7 +46,9 @@ describe('preview commands are hidden when the installation has no runtime templ
   });
 
   it('is computed the way the generator finds the template (the repository layout and an extension-local copy count; an empty folder does not)', async () => {
-    expect(await resolveRuntimeTemplateRoot(extensionDir, true)).toBe(path.resolve(extensionDir, '..', 'runtime-next'));
+    expect(await resolveRuntimeTemplateRoot(extensionDir, true)).toBe(
+      path.resolve(extensionDir, '..', 'runtime-next')
+    );
 
     const marketplace = path.join(dir, 'ext');
     await mkdir(marketplace, { recursive: true });
@@ -43,7 +57,9 @@ describe('preview commands are hidden when the installation has no runtime templ
     await mkdir(path.join(marketplace, 'runtime-next'), { recursive: true });
     expect(await resolveRuntimeTemplateRoot(marketplace)).toBeUndefined(); // a folder without package.json is not a template
     await writeFile(path.join(marketplace, 'runtime-next', 'package.json'), '{}');
-    expect(await resolveRuntimeTemplateRoot(marketplace)).toBe(path.join(marketplace, 'runtime-next'));
+    expect(await resolveRuntimeTemplateRoot(marketplace)).toBe(
+      path.join(marketplace, 'runtime-next')
+    );
   });
 
   it('sets the context key to false for a Marketplace layout and true for the repository layout', async () => {
@@ -70,7 +86,8 @@ describe('preview commands are hidden when the installation has no runtime templ
     await writeFile(path.join(root, 'shared/src/index.ts'), 'export {};');
     expect(await resolveRuntimeTemplateRoot(installed)).toBe(path.join(root, 'runtime-next'));
     // An unrelated sibling cannot shadow the template in an installed VSIX.
-    await mkdir(path.join(dir, 'runtime-next'));await writeFile(path.join(dir, 'runtime-next/package.json'), '{}');
+    await mkdir(path.join(dir, 'runtime-next'));
+    await writeFile(path.join(dir, 'runtime-next/package.json'), '{}');
     expect(await resolveRuntimeTemplateRoot(installed)).toBe(path.join(root, 'runtime-next'));
     expect(await resolveRuntimeTemplateRoot(installed, true)).toBe(path.join(dir, 'runtime-next'));
     const setContext = vi.fn();
@@ -91,7 +108,9 @@ describe('preview commands are hidden when the installation has no runtime templ
   it('the Command Palette entries of the template-dependent commands require the key (and the project)', () => {
     expect(PREVIEW_AVAILABLE_CONTEXT_KEY).toBe('filemaker.fmWebPreviewAvailable');
     for (const command of NEEDS_TEMPLATE) {
-      const entry = (manifest.contributes.menus.commandPalette ?? []).find((item) => item.command === command);
+      const entry = (manifest.contributes.menus.commandPalette ?? []).find(
+        (item) => item.command === command
+      );
       expect(entry?.when, command).toContain(PREVIEW_AVAILABLE_CONTEXT_KEY);
       expect(entry?.when, command).toContain('filemaker.fmWebProjectInitialized');
     }
@@ -106,8 +125,13 @@ describe('preview commands are hidden when the installation has no runtime templ
   });
 
   it('Layout Mode and layout-page generation do not need the template, so they stay available', () => {
-    for (const command of ['filemakerDataApiTools.openLayoutMode', 'filemakerDataApiTools.generateFmWebLayoutPage']) {
-      const entry = (manifest.contributes.menus.commandPalette ?? []).find((item) => item.command === command);
+    for (const command of [
+      'filemakerDataApiTools.openLayoutMode',
+      'filemakerDataApiTools.generateFmWebLayoutPage'
+    ]) {
+      const entry = (manifest.contributes.menus.commandPalette ?? []).find(
+        (item) => item.command === command
+      );
       expect(entry?.when, command).not.toContain(PREVIEW_AVAILABLE_CONTEXT_KEY);
     }
   });
@@ -143,7 +167,10 @@ describe('preview commands are hidden when the installation has no runtime templ
         refreshExplorer: vi.fn()
       });
       const handler = (id: string) =>
-        vi.mocked(vscode.commands.registerCommand).mock.calls.filter(([name]) => name === id).pop()?.[1] as () => Promise<void>;
+        vi
+          .mocked(vscode.commands.registerCommand)
+          .mock.calls.filter(([name]) => name === id)
+          .pop()?.[1] as () => Promise<void>;
       return Object.assign(handler, { createTerminal, inspectPreviewFiles, stop, ensureStarted });
     }
 
@@ -153,7 +180,10 @@ describe('preview commands are hidden when the installation has no runtime templ
           throw new RuntimeTemplateUnavailableError();
         });
         await handler(command)();
-        const shown = vi.mocked(vscode.window.showErrorMessage).mock.calls.map((call) => String(call[0])).join('\n');
+        const shown = vi
+          .mocked(vscode.window.showErrorMessage)
+          .mock.calls.map((call) => String(call[0]))
+          .join('\n');
         expect(shown).toMatch(/not available in this installation/);
         expect(shown).toMatch(/missing its runtime-next and shared template packages/);
         expect(handler.createTerminal).not.toHaveBeenCalled();

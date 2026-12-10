@@ -98,5 +98,7 @@ export function encodeComponent(value: string): string {
  * client sends script parameters.
  */
 export function encodeQuery(pairs: ReadonlyArray<readonly [string, string]>): string {
-  return pairs.map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`).join('&');
+  return pairs
+    .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
+    .join('&');
 }

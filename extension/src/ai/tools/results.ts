@@ -1,7 +1,13 @@
 import type { ConnectionProfile, FileMakerRecord } from '../../types/fm';
 import { redactString } from '../../utils/redact';
 import { MAX_RECORDS_PER_CALL } from '../aiToolDefinitions';
-import { CONTAINER_MARKER, URL_OMITTED_MARKER, baseFieldName, exactFieldNameOrUndefined, safeNameOrUndefined } from '../aiText';
+import {
+  CONTAINER_MARKER,
+  URL_OMITTED_MARKER,
+  baseFieldName,
+  exactFieldNameOrUndefined,
+  safeNameOrUndefined
+} from '../aiText';
 import { scrub } from '../aiScrub';
 import type { Env, LayoutFields, Obj } from './types';
 
@@ -14,7 +20,9 @@ const MAX_LAYOUTS_LISTED = 200;
 export function finish(result: { records: unknown[]; truncated: boolean } & Obj): Obj {
   const records = result.records;
   const sizes = records.map((record) => JSON.stringify(record).length + 1);
-  let total = JSON.stringify({ ...result, records: [], truncated: true }).length + sizes.reduce((sum, size) => sum + size, 0);
+  let total =
+    JSON.stringify({ ...result, records: [], truncated: true }).length +
+    sizes.reduce((sum, size) => sum + size, 0);
   while (total > MAX_RESULT_CHARS && records.length > 0) {
     total -= sizes.pop() as number;
     records.pop();
@@ -43,12 +51,18 @@ export function shapeRecords(
         if (name === undefined || env.hidden.isHidden(portalName) || !Array.isArray(rows)) {
           continue;
         }
-        const info = record.portalDataInfo?.find((item) => item.portalObjectName === portalName || (!item.portalObjectName && item.table === portalName));
+        const info = record.portalDataInfo?.find(
+          (item) =>
+            item.portalObjectName === portalName ||
+            (!item.portalObjectName && item.table === portalName)
+        );
         const total = typeof info?.foundCount === 'number' ? info.foundCount : undefined;
         const returned = Math.min(rows.length, MAX_PORTAL_ROWS);
         if (rows.length > returned || (total !== undefined && total > returned)) truncated = true;
         portalCounts[name] = { returned, ...(total !== undefined ? { total } : {}) };
-        portals[name] = rows.slice(0, MAX_PORTAL_ROWS).map((row) => shapeValues(row, env, new Set()));
+        portals[name] = rows
+          .slice(0, MAX_PORTAL_ROWS)
+          .map((row) => shapeValues(row, env, new Set()));
       }
       out.portals = portals;
       out.portalCounts = portalCounts;
@@ -65,7 +79,9 @@ function cut(value: string): string {
 export function listNames(key: 'layouts' | 'scripts', names: string[]): Obj {
   const listed = names.slice(0, MAX_LAYOUTS_LISTED).map((name) => {
     const safe = safeNameOrUndefined(name);
-    return safe === undefined ? { name: '[name omitted]', usable: false } : { name: safe, usable: true };
+    return safe === undefined
+      ? { name: '[name omitted]', usable: false }
+      : { name: safe, usable: true };
   });
   return { [key]: listed, count: names.length, truncated: names.length > MAX_LAYOUTS_LISTED };
 }
@@ -85,7 +101,11 @@ export function valueForModel(value: string, profile: ConnectionProfile): string
 }
 
 /** Record values for the model: hidden fields removed, containers dropped, URLs and secrets handled. */
-export function shapeValues(data: Record<string, unknown>, env: Pick<Env, 'hidden' | 'profile'>, containers: Set<string>): Obj {
+export function shapeValues(
+  data: Record<string, unknown>,
+  env: Pick<Env, 'hidden' | 'profile'>,
+  containers: Set<string>
+): Obj {
   // No prototype, so a field named "__proto__" is only a key.
   const out = Object.create(null) as Obj;
   for (const [key, value] of Object.entries(data)) {

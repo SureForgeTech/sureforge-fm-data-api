@@ -16,13 +16,17 @@ it('retries a Windows read-only replacement through renameReplacing', async () =
   const dir = await mkdtemp(join(tmpdir(), 'atomic-windows-'));
   const target = join(dir, 'readonly.csv');
   const actual = replacing.renameReplacing;
-  const replacement = vi.spyOn(replacing, 'renameReplacing').mockImplementation((source, destination) => actual(source, destination, 'win32'));
+  const replacement = vi
+    .spyOn(replacing, 'renameReplacing')
+    .mockImplementation((source, destination) => actual(source, destination, 'win32'));
   try {
     await writeFile(target, 'original');
     await chmod(target, 0o444);
     const file = await atomicExport(target);
     await file.write('complete');
-    vi.mocked(fsp.rename).mockRejectedValueOnce(Object.assign(new Error('read-only target'), { code: 'EPERM' }));
+    vi.mocked(fsp.rename).mockRejectedValueOnce(
+      Object.assign(new Error('read-only target'), { code: 'EPERM' })
+    );
     await file.close();
     expect(await readFile(target, 'utf8')).toBe('complete');
     expect((await stat(target)).mode & 0o222).toBe(0);

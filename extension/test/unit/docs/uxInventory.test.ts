@@ -4,7 +4,10 @@ import path from 'node:path';
 import { intakeStarters } from '@fmweb/shared';
 import { describe, expect, it } from 'vitest';
 
-import { FILEMAKER_HOME_COMMANDS, FILEMAKER_HOME_SECTIONS } from '../../../src/webviews/home/catalogue';
+import {
+  FILEMAKER_HOME_COMMANDS,
+  FILEMAKER_HOME_SECTIONS
+} from '../../../src/webviews/home/catalogue';
 
 const root = path.resolve(__dirname, '../../../..');
 const manifest = JSON.parse(readFileSync(path.join(root, 'extension/package.json'), 'utf8')) as {
@@ -24,12 +27,16 @@ const walkthrough = (name: string) => readFileSync(path.join(walkthroughFolder, 
 
 it('points readers to the advanced commands and the shipped query shortcut', () => {
   const powerUserSetting = 'filemaker.advanced.powerUserMode';
-  expect(manifest.contributes.configuration.some(({ properties }) => powerUserSetting in properties)).toBe(true);
+  expect(
+    manifest.contributes.configuration.some(({ properties }) => powerUserSetting in properties)
+  ).toBe(true);
   for (const guide of [readme, walkthrough('generate-types.md'), walkthrough('query-builder.md')]) {
     expect(guide).toMatch(/Advanced Tools.*FileMaker: Start Here/);
     expect(guide).toContain(powerUserSetting);
   }
-  const query = manifest.contributes.keybindings.find(({ command }) => command === 'filemakerDataApiTools.openQueryBuilder');
+  const query = manifest.contributes.keybindings.find(
+    ({ command }) => command === 'filemakerDataApiTools.openQueryBuilder'
+  );
   expect(query).toMatchObject({ key: 'ctrl+alt+q', mac: 'cmd+alt+q' });
   expect(walkthrough('query-builder.md')).toMatch(/Ctrl\+Alt\+Q[\s\S]*Cmd\+Option\+Q/);
 });
@@ -42,9 +49,15 @@ it('describes the connection actions and uses step headings without numbers', ()
   for (const file of readdirSync(walkthroughFolder).filter((name) => name.endsWith('.md'))) {
     expect(walkthrough(file)).not.toMatch(/^# Step \d+/);
   }
-  expect(manifest.contributes.walkthroughs.flatMap((entry) => entry.steps).some((step) =>
-    step.description.startsWith('Sign in to your server. Brief network failures are retried for you, and the sign-in is kept fresh while you work.')
-  )).toBe(true);
+  expect(
+    manifest.contributes.walkthroughs
+      .flatMap((entry) => entry.steps)
+      .some((step) =>
+        step.description.startsWith(
+          'Sign in to your server. Brief network failures are retried for you, and the sign-in is kept fresh while you work.'
+        )
+      )
+  ).toBe(true);
 });
 
 const palette = new Map(
@@ -77,19 +90,27 @@ function whenTerms(when: string): string[] {
   expect(when, 'a when clause uses ||, which this model does not evaluate').not.toContain('||');
   const terms = when.split('&&').map((term) => term.trim());
   for (const term of terms) {
-    expect(CONTEXT_KEYS.includes(term), `a when clause uses an unknown context key: ${term}`).toBe(true);
+    expect(CONTEXT_KEYS.includes(term), `a when clause uses an unknown context key: ${term}`).toBe(
+      true
+    );
   }
   return terms;
 }
 
 /** How many commands the palette shows with the given context. */
-function visibleCount(profile: boolean, power: boolean, snapshots: boolean, trustedFolder = false, adk = false): number {
+function visibleCount(
+  profile: boolean,
+  power: boolean,
+  snapshots: boolean,
+  trustedFolder = false,
+  adk = false
+): number {
   const context: Record<string, boolean> = {
     'filemaker.hasProfiles': profile,
     'filemaker.powerUserMode': power,
     'filemaker.hasSchemaSnapshots': snapshots,
     'filemaker.hasAdkProject': adk,
-    'isWorkspaceTrusted': trustedFolder,
+    isWorkspaceTrusted: trustedFolder,
     'workspaceFolderCount != 0': trustedFolder || adk,
     // Off in every counted state: an enterprise server, the AI tools, an initialised FM Web
     // project and its preview.
@@ -147,7 +168,9 @@ function commandsOutOfPalette(): string[] {
  * extension README's "Common commands" table and the walkthrough's steps.
  */
 function threeDocuments(): { commands: Set<string>; sources: number } {
-  const byTitle = new Map(manifest.contributes.commands.map((entry) => [entry.title, entry.command]));
+  const byTitle = new Map(
+    manifest.contributes.commands.map((entry) => [entry.title, entry.command])
+  );
   const table = readme.split('## Common commands')[1]?.split('\n## ')[0] ?? '';
   const fromReadme = [...table.matchAll(/`FileMaker: ([^`]+)`/g)]
     .map((match) => byTitle.get(match[1]!))
@@ -160,7 +183,9 @@ function threeDocuments(): { commands: Set<string>; sources: number } {
   const fromJourneys = FILEMAKER_HOME_SECTIONS.flatMap((section) =>
     section.entries.map((entry) => entry.command)
   );
-  const sources = [fromJourneys, fromReadme, fromWalkthrough].filter((list) => list.length > 0).length;
+  const sources = [fromJourneys, fromReadme, fromWalkthrough].filter(
+    (list) => list.length > 0
+  ).length;
   return { commands: new Set([...fromJourneys, ...fromReadme, ...fromWalkthrough]), sources };
 }
 
@@ -169,7 +194,9 @@ function threeDocuments(): { commands: Set<string>; sources: number } {
  * would leave the checked sentence to chance, so the count is asserted.
  */
 function statedMatch(pattern: RegExp, what: string): RegExpMatchArray {
-  const global = pattern.flags.includes('g') ? pattern : new RegExp(pattern.source, `${pattern.flags}g`);
+  const global = pattern.flags.includes('g')
+    ? pattern
+    : new RegExp(pattern.source, `${pattern.flags}g`);
   const matches = [...inventory.matchAll(global)];
   expect(matches, `the inventory should carry ${what} exactly once`).toHaveLength(1);
   return matches[0]!;
@@ -208,7 +235,10 @@ function numberIn(text: string): number {
     return Number(trimmed);
   }
   const word = trimmed.toLowerCase();
-  expect(Object.hasOwn(NUMBER_WORDS, word), `the inventory should state a number, not "${text}"`).toBe(true);
+  expect(
+    Object.hasOwn(NUMBER_WORDS, word),
+    `the inventory should state a number, not "${text}"`
+  ).toBe(true);
   return NUMBER_WORDS[word]!;
 }
 
@@ -217,16 +247,23 @@ describe('the UX inventory', () => {
     expect(statedNumber(/declares \*\*(\d+) commands\*\*/, 'the command count')).toBe(
       manifest.contributes.commands.length
     );
-    expect(statedNumber(/\*\*(\d+) configuration properties\*\*/, 'the configuration property count')).toBe(
-      manifest.contributes.configuration.flatMap((section) => Object.keys(section.properties)).length
+    expect(
+      statedNumber(/\*\*(\d+) configuration properties\*\*/, 'the configuration property count')
+    ).toBe(
+      manifest.contributes.configuration.flatMap((section) => Object.keys(section.properties))
+        .length
     );
   });
 
   it('states the commands visible in each state', () => {
     expect(stated('Fresh install, no connection')).toBe(visibleCount(false, false, false));
     expect(stated('One connection')).toBe(visibleCount(true, false, false));
-    expect(stated('One connection and `filemaker.advanced.powerUserMode`')).toBe(visibleCount(true, true, false));
-    expect(stated('One connection, power-user mode and saved schema snapshots')).toBe(visibleCount(true, true, true));
+    expect(stated('One connection and `filemaker.advanced.powerUserMode`')).toBe(
+      visibleCount(true, true, false)
+    );
+    expect(stated('One connection, power-user mode and saved schema snapshots')).toBe(
+      visibleCount(true, true, true)
+    );
   });
 
   it('counts guidance in a trusted folder and the connection command when an ADK project is present', () => {
@@ -239,10 +276,12 @@ describe('the UX inventory', () => {
   it('states the everyday commands the palette shows without the power-user setting', () => {
     const everyday = everydayCommands();
     expect(everyday.length).toBeGreaterThan(0);
-    expect(statedNumber(/The palette now has (\d+) everyday commands/, 'the everyday set size')).toBe(
-      everyday.length
-    );
-    expect(statedNumber(/palette showed (\d+) everyday commands/, 'the original everyday set size')).toBe(31);
+    expect(
+      statedNumber(/The palette now has (\d+) everyday commands/, 'the everyday set size')
+    ).toBe(everyday.length);
+    expect(
+      statedNumber(/palette showed (\d+) everyday commands/, 'the original everyday set size')
+    ).toBe(31);
   });
 
   it('states how many of the everyday commands need a connection', () => {
@@ -276,7 +315,9 @@ describe('the UX inventory', () => {
         FILEMAKER_HOME_SECTIONS.length
       );
     }
-    expect(statedNumber(/and is (\d+)\s+commands/, 'the three-document count')).toBe(documents.size);
+    expect(statedNumber(/and is (\d+)\s+commands/, 'the three-document count')).toBe(
+      documents.size
+    );
     const everyday = new Set(everydayCommands());
     for (const command of documents) {
       expect(everyday.has(command), command).toBe(true);
@@ -286,34 +327,44 @@ describe('the UX inventory', () => {
   it('states the same counts where the document repeats them', () => {
     const withConnection = stated('One connection');
     const freshInstall = stated('Fresh install, no connection');
-    expect(statedNumber(/one of (\d+) palette entries with a connection/, 'the palette size with a connection')).toBe(
-      withConnection
-    );
-    expect(statedNumber(/a fresh install shows (\d+)\s+of them in the palette/, 'the fresh-install count')).toBe(
-      freshInstall
-    );
+    expect(
+      statedNumber(
+        /one of (\d+) palette entries with a connection/,
+        'the palette size with a connection'
+      )
+    ).toBe(withConnection);
+    expect(
+      statedNumber(
+        /a fresh install shows (\d+)\s+of them in the palette/,
+        'the fresh-install count'
+      )
+    ).toBe(freshInstall);
     const closing = statedMatch(
       /Whether the (\d+) commands visible on a fresh install are the right (\d+)/,
       'the closing fresh-install count'
     );
     expect(Number(closing[1])).toBe(freshInstall);
     expect(Number(closing[2])).toBe(freshInstall);
-    expect(statedNumber(/entries when this was measured, and now lists (\d+)/, 'the palette size today')).toBe(
-      withConnection
-    );
+    expect(
+      statedNumber(/entries when this was measured, and now lists (\d+)/, 'the palette size today')
+    ).toBe(withConnection);
   });
 
   it('names every command the palette shows without a connection in the FileMaker home', () => {
     // The criterion the inventory applies to the commands visible on a fresh install: a command
     // belongs there when the repository's own launcher offers it.
     const paletteCommands = new Set(
-      (manifest.contributes.menus?.commandPalette ?? []).map((entry: { command: string }) => entry.command)
+      (manifest.contributes.menus?.commandPalette ?? []).map(
+        (entry: { command: string }) => entry.command
+      )
     );
     const alwaysVisible = manifest.contributes.commands
       .map((command: { command: string }) => command.command)
       .filter((command: string) => !paletteCommands.has(command));
     expect(alwaysVisible.length).toBeGreaterThan(0);
-    const named = alwaysVisible.filter((command: string) => FILEMAKER_HOME_COMMANDS.includes(command));
+    const named = alwaysVisible.filter((command: string) =>
+      FILEMAKER_HOME_COMMANDS.includes(command)
+    );
     expect(named).toEqual(alwaysVisible);
   });
 
@@ -327,7 +378,10 @@ describe('the UX inventory', () => {
   it('states the starter set the extension ships', () => {
     const count = intakeStarters.length;
     expect(count).toBeGreaterThan(0);
-    const inHeader = statedMatch(/the\s+starter set grew from two to ([A-Za-z]+)/, 'the starter count in the header');
+    const inHeader = statedMatch(
+      /the\s+starter set grew from two to ([A-Za-z]+)/,
+      'the starter count in the header'
+    );
     expect(numberIn(inHeader[1]!)).toBe(count);
     const inJourney = statedMatch(
       /the starter set was two entries\s+when this was measured, and is ([A-Za-z]+) now/,
@@ -339,22 +393,33 @@ describe('the UX inventory', () => {
   it('states the command category the extension uses', () => {
     const categories = new Set(manifest.contributes.commands.map((entry) => entry.category));
     expect(categories.size).toBe(1);
-    const match = statedMatch(/in ([A-Za-z]+) `FileMaker`\s+command category/, 'the number of command categories');
+    const match = statedMatch(
+      /in ([A-Za-z]+) `FileMaker`\s+command category/,
+      'the number of command categories'
+    );
     expect(numberIn(match[1]!)).toBe(categories.size);
   });
 
   it('states the walkthrough the way the extension ships it', () => {
-    const steps = manifest.contributes.walkthroughs.reduce((total, guide) => total + guide.steps.length, 0);
+    const steps = manifest.contributes.walkthroughs.reduce(
+      (total, guide) => total + guide.steps.length,
+      0
+    );
     expect(steps).toBeGreaterThan(0);
     const inTable = statedMatch(/\| ([A-Za-z]+) steps covering/, 'the number of walkthrough steps');
     expect(numberIn(inTable[1]!)).toBe(steps);
-    const inProposal = statedMatch(/the walkthrough's ([A-Za-z]+) steps/, 'the number of walkthrough steps');
+    const inProposal = statedMatch(
+      /the walkthrough's ([A-Za-z]+) steps/,
+      'the number of walkthrough steps'
+    );
     expect(numberIn(inProposal[1]!)).toBe(steps);
   });
 
   it('names the commands the palette hides on purpose', () => {
     const hidden = commandsOutOfPalette();
-    const byCommand = new Map(manifest.contributes.commands.map((entry) => [entry.command, entry.title]));
+    const byCommand = new Map(
+      manifest.contributes.commands.map((entry) => [entry.command, entry.title])
+    );
     // The sentence that lists them, not the whole document.
     const sentence = statedMatch(
       /apart from [A-Za-z]+ that are hidden from the palette\s+on purpose \([^)]*\)/,
@@ -431,22 +496,22 @@ describe('the UX inventory', () => {
       (command) => !documents.has(command) && command !== 'filemakerDataApiTools.startHere'
     );
     expect(extra.length).toBeGreaterThan(0);
-    const byCommand = new Map(manifest.contributes.commands.map((entry) => [entry.command, entry.title]));
+    const byCommand = new Map(
+      manifest.contributes.commands.map((entry) => [entry.command, entry.title])
+    );
     const original = statedMatch(
       /plus the ([A-Za-z]+) the User Guide's command table[\s\S]*?\.\n/,
       'the original everyday commands the three documents do not cover'
     );
     const originalTitles = [...original[0].matchAll(/\*\*([^*]+)\*\*/g)].map((match) => match[1]);
     expect(originalTitles).toHaveLength(numberIn(original[1]!));
-    expect(originalTitles.sort()).toEqual(
-      extra.map((command) => byCommand.get(command)).sort()
-    );
+    expect(originalTitles.sort()).toEqual(extra.map((command) => byCommand.get(command)).sort());
   });
 
   it('states that the home names every command, and the home does', () => {
-    expect(statedNumber(/names \*\*all (\d+) commands\*\*/, 'the number of commands the home names')).toBe(
-      manifest.contributes.commands.length
-    );
+    expect(
+      statedNumber(/names \*\*all (\d+) commands\*\*/, 'the number of commands the home names')
+    ).toBe(manifest.contributes.commands.length);
     const named = new Set(FILEMAKER_HOME_COMMANDS);
     for (const { command } of manifest.contributes.commands) {
       expect(named.has(command), command).toBe(true);

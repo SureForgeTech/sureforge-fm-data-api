@@ -68,9 +68,7 @@ const jsonl = [
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(vscode.workspace.fs.readFile).mockResolvedValue(
-    Buffer.from(jsonl) as never
-  );
+  vi.mocked(vscode.workspace.fs.readFile).mockResolvedValue(Buffer.from(jsonl) as never);
   vi.mocked(vscode.window.showOpenDialog).mockResolvedValue([
     { fsPath: '/tmp/contacts.jsonl', path: '/tmp/contacts.jsonl' }
   ] as never);
@@ -128,8 +126,7 @@ describe('the batch update import', () => {
     });
 
     const options = vi.mocked(vscode.window.showOpenDialog).mock.calls[0]![0] as
-      | { filters?: Record<string, string[]> }
-      | undefined;
+      { filters?: Record<string, string[]> } | undefined;
     expect(Object.keys(options?.filters ?? {})).toContain('JSONL');
   });
 
@@ -149,8 +146,7 @@ describe('the batch update import', () => {
 
     // The mode picker says which order the dates are read in.
     const modePick = vi.mocked(vscode.window.showQuickPick).mock.calls[1]![1] as
-      | { placeHolder?: string }
-      | undefined;
+      { placeHolder?: string } | undefined;
     expect(modePick?.placeHolder).toMatch(/ISO 8601/);
     // The preview carries it too.
     const opened = vi.mocked(vscode.workspace.openTextDocument).mock.calls[0]![0] as {
@@ -198,8 +194,7 @@ describe('the batch update import', () => {
     });
 
     const modePick = vi.mocked(vscode.window.showQuickPick).mock.calls[1]![1] as
-      | { placeHolder?: string }
-      | undefined;
+      { placeHolder?: string } | undefined;
     expect(modePick?.placeHolder).toMatch(/proxy/i);
     expect(modePick?.placeHolder).not.toMatch(/ISO 8601/);
     const opened = vi.mocked(vscode.workspace.openTextDocument).mock.calls[0]![0] as {

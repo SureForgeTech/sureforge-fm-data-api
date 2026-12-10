@@ -29,7 +29,9 @@ export function computeConnectionStatus(
   version?: string
 ): ConnectionStatusModel {
   const model = renderStatus(activeProfile, health);
-  return version ? { ...model, tooltip: `${model.tooltip}\nFileMaker Data API Tools v${version}` } : model;
+  return version
+    ? { ...model, tooltip: `${model.tooltip}\nFileMaker Data API Tools v${version}` }
+    : model;
 }
 
 function renderStatus(
@@ -53,9 +55,16 @@ function renderStatus(
 
   switch (health?.state) {
     case 'connecting':
-      return { text: `$(sync~spin) FileMaker: ${name}${marker}`, tooltip: `Connecting to ${place}…${insecure}` };
+      return {
+        text: `$(sync~spin) FileMaker: ${name}${marker}`,
+        tooltip: `Connecting to ${place}…${insecure}`
+      };
     case 'connected':
-      return { text: `$(plug) FileMaker: ${name}${marker}`, tooltip: `Connected to ${place}. Click for actions.${insecure}`, warning: Boolean(insecure) };
+      return {
+        text: `$(plug) FileMaker: ${name}${marker}`,
+        tooltip: `Connected to ${place}. Click for actions.${insecure}`,
+        warning: Boolean(insecure)
+      };
     case 'auth-failed':
       return {
         text: `$(error) FileMaker: ${name} — sign-in failed`,
@@ -107,7 +116,9 @@ export class ConnectionStatusBar implements vscode.Disposable {
     private readonly profileStore: ProfileStore,
     private readonly health?: {
       getHealth(profileId: string): SessionHealth | undefined;
-      onHealthChange(listener: (profileId: string, health: SessionHealth | undefined) => void): () => void;
+      onHealthChange(
+        listener: (profileId: string, health: SessionHealth | undefined) => void
+      ): () => void;
     },
     private readonly version?: string
   ) {
@@ -148,7 +159,13 @@ export class ConnectionStatusBar implements vscode.Disposable {
     try {
       const profile = await this.profileStore.getProfile(profileId);
       if (!this.disposed && revision === this.revision) {
-        this.applyModel(computeConnectionStatus(profile, profile ? this.health?.getHealth(profile.id) : undefined, this.version));
+        this.applyModel(
+          computeConnectionStatus(
+            profile,
+            profile ? this.health?.getHealth(profile.id) : undefined,
+            this.version
+          )
+        );
       }
     } catch {
       if (!this.disposed && revision === this.revision) {
@@ -177,9 +194,7 @@ export class ConnectionStatusBar implements vscode.Disposable {
  * Open Explorer / Add Profile). Exposed as a top-level command so the
  * status-bar item can wire it as its `command`.
  */
-export async function showConnectionQuickPick(
-  profileStore: ProfileStore
-): Promise<void> {
+export async function showConnectionQuickPick(profileStore: ProfileStore): Promise<void> {
   const activeProfileId = profileStore.getActiveProfileId();
   const profiles = await profileStore.listProfiles();
 
@@ -214,9 +229,7 @@ export async function showConnectionQuickPick(
 
   const choice = await vscode.window.showQuickPick(items, {
     title: 'FileMaker Connection',
-    placeHolder: activeProfileId
-      ? 'Active profile actions'
-      : 'Not connected — choose an action'
+    placeHolder: activeProfileId ? 'Active profile actions' : 'Not connected — choose an action'
   });
   if (!choice) return;
 

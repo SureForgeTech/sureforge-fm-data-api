@@ -31,7 +31,9 @@ const ALL_CERT_CODES = [
 describe("FileMaker Server's default certificate: the message never offers a CA file", () => {
   for (const code of UNTRUSTED_CODES) {
     it(`${code}: trusting the certificate is the action, and a CA file is not mentioned`, () => {
-      const message = describeNetworkFailure(code, { host: 'fm.example.com', fileMakerDefaultCertificate: true })?.message ?? '';
+      const message =
+        describeNetworkFailure(code, { host: 'fm.example.com', fileMakerDefaultCertificate: true })
+          ?.message ?? '';
       expect(message).toMatch(/^This server uses a certificate that is not trusted/);
       expect(message).toMatch(/You can trust this certificate/);
       expect(message).not.toMatch(/CA file|CA certificate|\.pem/i);
@@ -42,9 +44,11 @@ describe("FileMaker Server's default certificate: the message never offers a CA 
 describe('other certificates: the CA file is offered only where it can work', () => {
   for (const code of UNTRUSTED_CODES) {
     it(`${code}: trusting the certificate comes first; the CA file is the second option and names its condition`, () => {
-      const message = describeNetworkFailure(code, { host: 'fm.example.com', certificateListsHostNames: true })?.message ?? '';
+      const message =
+        describeNetworkFailure(code, { host: 'fm.example.com', certificateListsHostNames: true })
+          ?.message ?? '';
       const trust = message.indexOf('trust this certificate');
-      const caFile = message.indexOf("CA file");
+      const caFile = message.indexOf('CA file');
       expect(trust).toBeGreaterThanOrEqual(0);
       expect(caFile).toBeGreaterThan(trust);
       // It works only for a certificate that lists the server's host names, and says so.
@@ -55,7 +59,9 @@ describe('other certificates: the CA file is offered only where it can work', ()
   it('no other certificate message mentions a CA file (host-name, expiry, pin and revocation problems cannot be fixed with one)', () => {
     for (const code of ALL_CERT_CODES.filter((entry) => !UNTRUSTED_CODES.includes(entry))) {
       for (const fileMakerDefaultCertificate of [true, false]) {
-        const message = describeNetworkFailure(code, { host: 'fm.example.com', fileMakerDefaultCertificate })?.message ?? '';
+        const message =
+          describeNetworkFailure(code, { host: 'fm.example.com', fileMakerDefaultCertificate })
+            ?.message ?? '';
         expect(message, code).not.toMatch(/CA file|CA certificate/i);
         expect(message.length, code).toBeGreaterThan(0);
       }
@@ -65,7 +71,8 @@ describe('other certificates: the CA file is offered only where it can work', ()
   it('the host-name message for a certificate with no names offers trusting it, not a CA file', () => {
     const failure = describeNetworkFailure('ERR_TLS_CERT_ALTNAME_INVALID', {
       host: 'fm.example.com',
-      nodeMessage: "Hostname/IP does not match certificate's altnames: Cert does not contain a DNS name"
+      nodeMessage:
+        "Hostname/IP does not match certificate's altnames: Cert does not contain a DNS name"
     });
     expect(failure?.message).toMatch(/lists no host names/);
     expect(failure?.message).toMatch(/trust this certificate/);
@@ -102,7 +109,9 @@ describe('a trusted (pinned) certificate behind an environment proxy', () => {
     const error = refusal();
     expect(error.code).toBe('PIN_THROUGH_PROXY');
     expect(error.message).toMatch(/add this server's host name to NO_PROXY/);
-    expect(error.message).toMatch(/forget the trusted certificate and use a CA file for a certificate that lists the server's host names/);
+    expect(error.message).toMatch(
+      /forget the trusted certificate and use a CA file for a certificate that lists the server's host names/
+    );
   });
 
   it('does not tell the user to use a CA file as if it would help the pinned profile', () => {
@@ -120,10 +129,18 @@ describe('a trusted (pinned) certificate behind an environment proxy', () => {
       { name: 'T', authMode: 'direct', serverUrl: 'https://127.0.0.1:1' },
       { networkCode: 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' },
       {
-        inspect: async () => ({
-          subject: 'CN=x', issuer: 'CN=y', altNames: [], sha256: PIN, validFrom: new Date(0).toISOString(), validTo: new Date(Date.now() + 1e9).toISOString(),
-          expired: false, notYetValid: false, selfSigned: true
-        }) as never,
+        inspect: async () =>
+          ({
+            subject: 'CN=x',
+            issuer: 'CN=y',
+            altNames: [],
+            sha256: PIN,
+            validFrom: new Date(0).toISOString(),
+            validTo: new Date(Date.now() + 1e9).toISOString(),
+            expired: false,
+            notYetValid: false,
+            selfSigned: true
+          }) as never,
         confirm: async (_message, detail) => {
           details.push(detail);
           return undefined;
@@ -138,13 +155,20 @@ describe('a trusted (pinned) certificate behind an environment proxy', () => {
   });
 });
 
-
 describe('the trust dialog explains the refusal in the same words as the error message', () => {
   const PIN = 'ab'.repeat(32);
   const info = (overrides: Record<string, unknown>) =>
     ({
-      subject: 'CN=x', issuer: 'CN=y', altNames: [], sha256: PIN, validFrom: new Date(0).toISOString(),
-      validTo: new Date(Date.now() + 1e9).toISOString(), expired: false, notYetValid: false, selfSigned: false, ...overrides
+      subject: 'CN=x',
+      issuer: 'CN=y',
+      altNames: [],
+      sha256: PIN,
+      validFrom: new Date(0).toISOString(),
+      validTo: new Date(Date.now() + 1e9).toISOString(),
+      expired: false,
+      notYetValid: false,
+      selfSigned: false,
+      ...overrides
     }) as never;
 
   async function dialogFor(certificate: Record<string, unknown>): Promise<string> {
@@ -152,14 +176,22 @@ describe('the trust dialog explains the refusal in the same words as the error m
     await reviewAndTrustCertificate(
       { name: 'T', authMode: 'direct', serverUrl: 'https://fm.example.com' },
       { networkCode: 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' },
-      { inspect: async () => info(certificate), confirm: async (_m, detail) => (details.push(detail), undefined) }
+      {
+        inspect: async () => info(certificate),
+        confirm: async (_m, detail) => (details.push(detail), undefined)
+      }
     );
     return details.join('\n');
   }
 
   it("FileMaker Server's default certificate gets the plain wording and no CA-file advice", async () => {
-    const dialog = await dialogFor({ subject: 'CN=Claris Self Signed Certificate (Not for Production Use)', issuer: 'CN=Claris Root Authority' });
-    expect(dialog).toContain("Why it was refused: This server uses a certificate that is not trusted: FileMaker Server's default certificate is self-signed.");
+    const dialog = await dialogFor({
+      subject: 'CN=Claris Self Signed Certificate (Not for Production Use)',
+      issuer: 'CN=Claris Root Authority'
+    });
+    expect(dialog).toContain(
+      "Why it was refused: This server uses a certificate that is not trusted: FileMaker Server's default certificate is self-signed."
+    );
     expect(dialog).not.toMatch(/CA file|CA certificate/);
   });
 
@@ -177,7 +209,7 @@ describe('the trust dialog explains the refusal in the same words as the error m
 });
 
 describe('error 956', () => {
-  it("keeps pointing at Admin Console > Databases (where Data API clients are listed and disconnected), not the Connectors tab", () => {
+  it('keeps pointing at Admin Console > Databases (where Data API clients are listed and disconnected), not the Connectors tab', () => {
     const info = getFileMakerErrorInfo('956');
     expect(info?.advice).toContain('Admin Console > Databases');
     expect(info?.advice).not.toContain('Connectors');
@@ -199,7 +231,12 @@ describe('describeNetworkFailure without knowing whether the certificate lists h
 
   it('never offers one for the Claris default, even if host names were somehow reported', () => {
     for (const code of UNTRUSTED_CODES) {
-      const message = describeNetworkFailure(code, { host: 'h', fileMakerDefaultCertificate: true, certificateListsHostNames: true })?.message ?? '';
+      const message =
+        describeNetworkFailure(code, {
+          host: 'h',
+          fileMakerDefaultCertificate: true,
+          certificateListsHostNames: true
+        })?.message ?? '';
       expect(message, code).not.toMatch(/CA file|CA certificate/);
     }
   });
@@ -212,12 +249,36 @@ describe('describeNetworkFailure without knowing whether the certificate lists h
     process.env.HTTPS_PROXY = 'http://127.0.0.1:1';
     try {
       const secrets = new SecretStore(new InMemorySecretStorage() as never);
-      const fm = new FMClient(secrets, { debug: () => undefined, info: () => undefined, warn: () => undefined, error: () => undefined } as never, 500) as unknown as {
-        refineCertificateError: (profile: unknown, failure: unknown) => Promise<{ message: string }>;
+      const fm = new FMClient(
+        secrets,
+        {
+          debug: () => undefined,
+          info: () => undefined,
+          warn: () => undefined,
+          error: () => undefined
+        } as never,
+        500
+      ) as unknown as {
+        refineCertificateError: (
+          profile: unknown,
+          failure: unknown
+        ) => Promise<{ message: string }>;
       };
       const { FMClientError } = await import('../../src/services/errors');
-      const failure = new FMClientError('x', { kind: 'certificate', networkCode: 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' } as never);
-      const same = await fm.refineCertificateError({ id: 'p', name: 'p', authMode: 'direct', serverUrl: 'https://fm.example.com', database: 'D' }, failure);
+      const failure = new FMClientError('x', {
+        kind: 'certificate',
+        networkCode: 'UNABLE_TO_VERIFY_LEAF_SIGNATURE'
+      } as never);
+      const same = await fm.refineCertificateError(
+        {
+          id: 'p',
+          name: 'p',
+          authMode: 'direct',
+          serverUrl: 'https://fm.example.com',
+          database: 'D'
+        },
+        failure
+      );
       expect(same).toBe(failure); // skipped: nothing is changed, and the unrefined text (built without the flag) offers no CA file
     } finally {
       for (const key of Object.keys(process.env)) {
@@ -239,7 +300,9 @@ describe('describeNetworkFailure without knowing whether the certificate lists h
 describe('the other messages use the softened wording', () => {
   it('error 1703 does not claim Cloud "uses a Claris ID token" or that a password cannot work', () => {
     const advice = getFileMakerErrorInfo('1703')?.advice ?? '';
-    expect(advice).toContain('FileMaker Cloud normally uses Claris ID sign-in, which this extension does not support');
+    expect(advice).toContain(
+      'FileMaker Cloud normally uses Claris ID sign-in, which this extension does not support'
+    );
     expect(advice).toContain('may not be accepted by your Cloud tenant');
     expect(advice).not.toMatch(/uses a Claris ID token/);
   });

@@ -1,8 +1,17 @@
 import * as vscode from 'vscode';
 
 import type { ConnectionProfile } from '../types/fm';
-import { describeNetworkFailure, isFileMakerDefaultCertificate, targetOfUrl } from '../utils/networkErrors';
-import { certificateTargetUrl, formatFingerprint, inspectServerCertificate, type ServerCertificateInfo } from './certificateInspect';
+import {
+  describeNetworkFailure,
+  isFileMakerDefaultCertificate,
+  targetOfUrl
+} from '../utils/networkErrors';
+import {
+  certificateTargetUrl,
+  formatFingerprint,
+  inspectServerCertificate,
+  type ServerCertificateInfo
+} from './certificateInspect';
 import { installAgentReplacedPolicy } from './proxySupport';
 import { environmentProxyFor, normalizeSha256 } from './tlsAgent';
 
@@ -32,7 +41,9 @@ export function quoteCertificateText(value: string): string {
 }
 
 export function describeCertificate(info: ServerCertificateInfo): string {
-  const names = info.altNames.slice(0, 6).map(quoteCertificateText).join(', ') + (info.altNames.length > 6 ? `, and ${info.altNames.length - 6} more` : '');
+  const names =
+    info.altNames.slice(0, 6).map(quoteCertificateText).join(', ') +
+    (info.altNames.length > 6 ? `, and ${info.altNames.length - 6} more` : '');
   return [
     `Server: ${quoteCertificateText(`${info.host}${info.port === '443' ? '' : `:${info.port}`}`)}`,
     `Subject: ${info.subject ? quoteCertificateText(info.subject) : '(none)'}`,
@@ -46,7 +57,7 @@ export function describeCertificate(info: ServerCertificateInfo): string {
 /** This look at the certificate dials the server directly. Say so when a proxy is configured for it. */
 const PROXY_NOTE = (url: string): string =>
   environmentProxyFor(url)
-    ? ' Note: this check connects directly to the server and does not use the HTTP proxy configured on this computer, and a trusted (pinned) certificate cannot be used through a proxy. To use it, add this server\'s host name to NO_PROXY so the connection goes direct.'
+    ? " Note: this check connects directly to the server and does not use the HTTP proxy configured on this computer, and a trusted (pinned) certificate cannot be used through a proxy. To use it, add this server's host name to NO_PROXY so the connection goes direct."
     : '';
 
 export interface TrustFlowDeps {
@@ -85,7 +96,7 @@ export async function reviewAndTrustCertificate(
   } catch (error) {
     const failure = describeNetworkFailure((error as { code?: string }).code, targetOfUrl(url));
     void vscode.window.showErrorMessage(
-      `${failure?.message ?? 'The server\'s certificate could not be read. Check the address and that the server is reachable.'}${PROXY_NOTE(url)}`
+      `${failure?.message ?? "The server's certificate could not be read. Check the address and that the server is reachable."}${PROXY_NOTE(url)}`
     );
     return undefined;
   }
@@ -99,9 +110,10 @@ export async function reviewAndTrustCertificate(
       ...targetOfUrl(url),
       fileMakerDefaultCertificate: isFileMakerDefaultCertificate(info),
       certificateListsHostNames: info.altNames.length > 0
-    })?.message ?? (info.verifyError ? `This computer does not trust it (${info.verifyError}).` : undefined);
+    })?.message ??
+    (info.verifyError ? `This computer does not trust it (${info.verifyError}).` : undefined);
   const lines = [
-    changed ? 'The server\'s certificate is different from the one you trusted before.' : undefined,
+    changed ? "The server's certificate is different from the one you trusted before." : undefined,
     why ? `Why it was refused: ${why}` : undefined,
     '',
     describeCertificate(info),
@@ -118,11 +130,9 @@ export async function reviewAndTrustCertificate(
     : changed
       ? 'Trust the new certificate'
       : 'Trust this certificate';
-  const answer = await confirm(
-    `Trust this certificate for "${profile.name}"?`,
-    lines.join('\n'),
-    [buttonLabel]
-  );
+  const answer = await confirm(`Trust this certificate for "${profile.name}"?`, lines.join('\n'), [
+    buttonLabel
+  ]);
   if (answer !== buttonLabel) {
     return undefined;
   }
@@ -130,7 +140,10 @@ export async function reviewAndTrustCertificate(
 }
 
 /** A copy of the profile with the user's decision applied: pinned, and the older blanket flag removed. */
-export function withPinnedCertificate(profile: ConnectionProfile, decision: TrustDecision): ConnectionProfile {
+export function withPinnedCertificate(
+  profile: ConnectionProfile,
+  decision: TrustDecision
+): ConnectionProfile {
   return {
     ...profile,
     pinnedCertSha256: decision.sha256,

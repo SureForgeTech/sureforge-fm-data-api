@@ -23,7 +23,8 @@ async function readBody(request: IncomingMessage): Promise<string> {
   for await (const chunk of request) chunks.push(Buffer.from(chunk));
   return Buffer.concat(chunks).toString('utf8');
 }
-const ok = (response: Record<string, unknown>) => JSON.stringify({ response, messages: [{ code: '0', message: 'OK' }] });
+const ok = (response: Record<string, unknown>) =>
+  JSON.stringify({ response, messages: [{ code: '0', message: 'OK' }] });
 
 describe("a request's deadline is not shortened by a sign-in in flight", () => {
   const servers: Server[] = [];
@@ -35,10 +36,14 @@ describe("a request's deadline is not shortened by a sign-in in flight", () => {
   });
 
   afterEach(async () => {
-    await Promise.all(servers.splice(0).map((server) => new Promise((resolve) => server.close(resolve))));
+    await Promise.all(
+      servers.splice(0).map((server) => new Promise((resolve) => server.close(resolve)))
+    );
   });
 
-  async function listen(handler: (request: IncomingMessage, response: ServerResponse) => void): Promise<string> {
+  async function listen(
+    handler: (request: IncomingMessage, response: ServerResponse) => void
+  ): Promise<string> {
     const server = createServer(handler);
     servers.push(server);
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -48,7 +53,14 @@ describe("a request's deadline is not shortened by a sign-in in flight", () => {
   async function client(url: string, timeoutMs: number) {
     const secrets = new SecretStore(new InMemorySecretStorage() as never);
     await secrets.setPassword('p1', 'pw');
-    const profile: ConnectionProfile = { id: 'p1', name: 'T', authMode: 'direct', serverUrl: url, database: 'Sales Db', username: 'u' };
+    const profile: ConnectionProfile = {
+      id: 'p1',
+      name: 'T',
+      authMode: 'direct',
+      serverUrl: url,
+      database: 'Sales Db',
+      username: 'u'
+    };
     return { fm: new FMClient(secrets, logger, timeoutMs), profile, secrets };
   }
 
@@ -73,10 +85,16 @@ describe("a request's deadline is not shortened by a sign-in in flight", () => {
     const { fm, profile } = await client(url, 150);
 
     // The first run asks for the shared timeout, so its sign-in runs under the shared deadline.
-    const first = fm.runScript(profile, { layout: 'Contacts', scriptName: 'Quick' }).catch((error: unknown) => error as { message: string });
+    const first = fm
+      .runScript(profile, { layout: 'Contacts', scriptName: 'Quick' })
+      .catch((error: unknown) => error as { message: string });
     // The second run asks for longer and starts while the first sign-in is still in flight.
     await new Promise((resolve) => setTimeout(resolve, 30));
-    const second = await fm.runScript(profile, { layout: 'Contacts', scriptName: 'Quick' }, { timeoutMs: 5000 });
+    const second = await fm.runScript(
+      profile,
+      { layout: 'Contacts', scriptName: 'Quick' },
+      { timeoutMs: 5000 }
+    );
 
     expect(second.response).toEqual({ scriptResult: 'done', scriptError: '0' });
     // The slow first sign-in still fails at the shared timeout; that failure belongs to the first
@@ -139,13 +157,23 @@ describe("a request's deadline is not shortened by a sign-in in flight", () => {
     // which asks for longer, has to sign in for itself.
     const { fm, profile } = await client(url, 150);
 
-    const first = fm.runScript(profile, { layout: 'Contacts', scriptName: 'Quick' }).catch(() => undefined);
+    const first = fm
+      .runScript(profile, { layout: 'Contacts', scriptName: 'Quick' })
+      .catch(() => undefined);
     await new Promise((resolve) => setTimeout(resolve, 20));
-    const second = fm.runScript(profile, { layout: 'Contacts', scriptName: 'Quick' }, { timeoutMs: 5000 });
+    const second = fm.runScript(
+      profile,
+      { layout: 'Contacts', scriptName: 'Quick' },
+      { timeoutMs: 5000 }
+    );
     // The third request arrives after the first sign-in has settled and while the second one is
     // still in flight.
     await new Promise((resolve) => setTimeout(resolve, 250));
-    const third = fm.runScript(profile, { layout: 'Contacts', scriptName: 'Quick' }, { timeoutMs: 5000 });
+    const third = fm.runScript(
+      profile,
+      { layout: 'Contacts', scriptName: 'Quick' },
+      { timeoutMs: 5000 }
+    );
 
     await second;
     await third;
@@ -179,7 +207,11 @@ describe("a request's deadline is not shortened by a sign-in in flight", () => {
     });
     const { fm, profile, secrets } = await client(url, 30_000);
 
-    const first = fm.runScript(profile, { layout: 'Contacts', scriptName: 'Quick' }, { timeoutMs: 1000 });
+    const first = fm.runScript(
+      profile,
+      { layout: 'Contacts', scriptName: 'Quick' },
+      { timeoutMs: 1000 }
+    );
     await new Promise((resolve) => setTimeout(resolve, 20));
     await fm.runScript(profile, { layout: 'Contacts', scriptName: 'Quick' }, { timeoutMs: 5000 });
     await first;
@@ -244,9 +276,17 @@ describe("a request's deadline is not shortened by a sign-in in flight", () => {
     });
     const { fm, profile } = await client(url, 150);
 
-    const first = fm.runScript(profile, { layout: 'Contacts', scriptName: 'Quick' }, { timeoutMs: 5000 });
+    const first = fm.runScript(
+      profile,
+      { layout: 'Contacts', scriptName: 'Quick' },
+      { timeoutMs: 5000 }
+    );
     await new Promise((resolve) => setTimeout(resolve, 30));
-    const second = await fm.runScript(profile, { layout: 'Contacts', scriptName: 'Quick' }, { timeoutMs: 5000 });
+    const second = await fm.runScript(
+      profile,
+      { layout: 'Contacts', scriptName: 'Quick' },
+      { timeoutMs: 5000 }
+    );
 
     expect((await first).response).toEqual({ scriptResult: 'done', scriptError: '0' });
     expect(second.response).toEqual({ scriptResult: 'done', scriptError: '0' });

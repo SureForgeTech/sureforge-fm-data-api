@@ -50,8 +50,12 @@ function openPanel(overrides?: { findRecords?: ReturnType<typeof vi.fn> }) {
   const fmClient = {
     listLayouts: vi.fn(async () => ['Contacts']),
     getLayoutMetadata: vi.fn(async () => ({})),
-    listRecords: vi.fn(async () => ({ data: [{ recordId: '1', fieldData: { Name: 'Ada' } }], dataInfo: { foundCount: 9 } })),
-    findRecords: overrides?.findRecords ?? vi.fn(async () => ({ data: [], dataInfo: { foundCount: 0 } }))
+    listRecords: vi.fn(async () => ({
+      data: [{ recordId: '1', fieldData: { Name: 'Ada' } }],
+      dataInfo: { foundCount: 9 }
+    })),
+    findRecords:
+      overrides?.findRecords ?? vi.fn(async () => ({ data: [], dataInfo: { foundCount: 0 } }))
   };
   const savedQueriesStore = {
     listSavedQueries: vi.fn(async () => []),
@@ -92,37 +96,95 @@ describe('QueryBuilderPanel messages', () => {
     panel = openPanel();
   });
 
-  it.each(['not json', '[null]'])('refuses invalid sorting before running a find: %s', async (sortJson) => {
-    await panel.send({ type: 'runQuery', payload: { profileId: 'p1', layout: ' Contacts ', findJson: '[{" Name ":"Ada"}]', sortJson, runId: 12 } });
-    expect(panel.fmClient.findRecords).not.toHaveBeenCalled();
-    expect(panel.posted).toContainEqual(expect.objectContaining({ type: 'error', runId: 12, message: expect.stringMatching(/sort|JSON/i) }));
-  });
+  it.each(['not json', '[null]'])(
+    'refuses invalid sorting before running a find: %s',
+    async (sortJson) => {
+      await panel.send({
+        type: 'runQuery',
+        payload: {
+          profileId: 'p1',
+          layout: ' Contacts ',
+          findJson: '[{" Name ":"Ada"}]',
+          sortJson,
+          runId: 12
+        }
+      });
+      expect(panel.fmClient.findRecords).not.toHaveBeenCalled();
+      expect(panel.posted).toContainEqual(
+        expect.objectContaining({
+          type: 'error',
+          runId: 12,
+          message: expect.stringMatching(/sort|JSON/i)
+        })
+      );
+    }
+  );
 
   it('lists only after an explicit action and keeps exact names, sort and paging', async () => {
-    const payload = { profileId: 'p1', layout: ' Contacts ', findJson: '[{}]', sortJson: '[{"fieldName":" Name ","sortOrder":"descend"}]', limit: 2, offset: 3, runId: 20 };
+    const payload = {
+      profileId: 'p1',
+      layout: ' Contacts ',
+      findJson: '[{}]',
+      sortJson: '[{"fieldName":" Name ","sortOrder":"descend"}]',
+      limit: 2,
+      offset: 3,
+      runId: 20
+    };
     await panel.send({ type: 'runQuery', payload });
     expect(panel.fmClient.findRecords).not.toHaveBeenCalled();
     expect(panel.fmClient.listRecords).not.toHaveBeenCalled();
     await panel.send({ type: 'runQuery', payload: { ...payload, listRecords: true } });
-    expect(panel.fmClient.listRecords).toHaveBeenCalledWith(profile, ' Contacts ', { limit: 2, offset: 3, sort: [{ fieldName: ' Name ', sortOrder: 'descend' }] }, expect.objectContaining({ signal: expect.any(AbortSignal) }));
-    expect(panel.posted).toContainEqual(expect.objectContaining({ type: 'queryResult', payload: expect.objectContaining({ query: expect.objectContaining({ listRecords: true, runId: 20 }), result: expect.objectContaining({ dataInfo: { foundCount: 9 } }) }) }));
+    expect(panel.fmClient.listRecords).toHaveBeenCalledWith(
+      profile,
+      ' Contacts ',
+      { limit: 2, offset: 3, sort: [{ fieldName: ' Name ', sortOrder: 'descend' }] },
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
+    expect(panel.posted).toContainEqual(
+      expect.objectContaining({
+        type: 'queryResult',
+        payload: expect.objectContaining({
+          query: expect.objectContaining({ listRecords: true, runId: 20 }),
+          result: expect.objectContaining({ dataInfo: { foundCount: 9 } })
+        })
+      })
+    );
   });
 
-  it.each([{ sortJson: '[null]' }, { limit: 0 }, { offset: 0 }])('validates list options before any request: %j', async (options) => {
-    await panel.send({ type: 'runQuery', payload: { profileId: 'p1', layout: 'Contacts', findJson: '[{}]', listRecords: true, ...options } });
-    expect(panel.fmClient.listRecords).not.toHaveBeenCalled();
-    expect(panel.posted).toContainEqual(expect.objectContaining({ type: 'error' }));
-  });
+  it.each([{ sortJson: '[null]' }, { limit: 0 }, { offset: 0 }])(
+    'validates list options before any request: %j',
+    async (options) => {
+      await panel.send({
+        type: 'runQuery',
+        payload: {
+          profileId: 'p1',
+          layout: 'Contacts',
+          findJson: '[{}]',
+          listRecords: true,
+          ...options
+        }
+      });
+      expect(panel.fmClient.listRecords).not.toHaveBeenCalled();
+      expect(panel.posted).toContainEqual(expect.objectContaining({ type: 'error' }));
+    }
+  );
 
   it('exports the latest successful result as JSON and reports write failures', async () => {
     const data = [{ recordId: '42', fieldData: { ' Name ': '007' } }];
     panel.fmClient.findRecords.mockResolvedValueOnce({ data, dataInfo: { foundCount: 1 } });
-    await panel.send({ type: 'runQuery', payload: { profileId: 'p1', layout: ' Contacts ', findJson: '[{" Name ":"Ada"}]' } });
+    await panel.send({
+      type: 'runQuery',
+      payload: { profileId: 'p1', layout: ' Contacts ', findJson: '[{" Name ":"Ada"}]' }
+    });
     const uri = vscode.Uri.file('/tmp/results.json');
     vi.mocked(vscode.window.showSaveDialog).mockResolvedValue(uri);
     vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce('Open' as never);
     await panel.send({ type: 'exportResultsJsonFile' });
-    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith('Saved results to results.json.', 'Open', 'Reveal in Finder/Explorer');
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
+      'Saved results to results.json.',
+      'Open',
+      'Reveal in Finder/Explorer'
+    );
     expect(vscode.commands.executeCommand).toHaveBeenCalledWith('vscode.open', uri);
     const write = vi.mocked(vscode.workspace.fs.writeFile).mock.calls.at(-1)!;
     expect(write[0]).toBe(uri);
@@ -136,69 +198,149 @@ describe('QueryBuilderPanel messages', () => {
     const folder = await mkdtemp(join(tmpdir(), 'fm-query-export-'));
     try {
       panel.fmClient.findRecords.mockResolvedValueOnce({
-        data: [{ fieldData: { Name: 'Ada' } }], dataInfo: { foundCount: 1 }
+        data: [{ fieldData: { Name: 'Ada' } }],
+        dataInfo: { foundCount: 1 }
       });
-      await panel.send({ type: 'runQuery', payload: { profileId: 'p1', layout: ' Contacts ', findJson: '[{" Name ":"Ada"}]' } });
+      await panel.send({
+        type: 'runQuery',
+        payload: { profileId: 'p1', layout: ' Contacts ', findJson: '[{" Name ":"Ada"}]' }
+      });
       const uri = vscode.Uri.file(join(folder, 'contacts.csv'));
       vi.mocked(vscode.window.showQuickPick).mockResolvedValueOnce('Standard CSV' as never);
       vi.mocked(vscode.window.showSaveDialog).mockResolvedValueOnce(uri);
-      vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce('Reveal in Finder/Explorer' as never);
+      vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce(
+        'Reveal in Finder/Explorer' as never
+      );
 
       await panel.send({ type: 'exportResultsCsvFile' });
 
-      await vi.waitFor(() => expect(vscode.commands.executeCommand).toHaveBeenCalledWith('revealFileInOS', uri));
+      await vi.waitFor(() =>
+        expect(vscode.commands.executeCommand).toHaveBeenCalledWith('revealFileInOS', uri)
+      );
       expect(await readFile(uri.fsPath, 'utf8')).toContain('Ada');
-      expect(vscode.window.showInformationMessage).toHaveBeenCalledWith('Saved results to contacts.csv.', 'Open', 'Reveal in Finder/Explorer');
+      expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
+        'Saved results to contacts.csv.',
+        'Open',
+        'Reveal in Finder/Explorer'
+      );
     } finally {
       await rm(folder, { recursive: true, force: true });
     }
   });
 
   it('exports colliding and digit-only fields with unambiguous ordered metadata', () => {
-    const panelType = QueryBuilderPanel as unknown as { prototype: { toCsvRows(input: unknown): Map<string, unknown>[] } };
-    const rows = panelType.prototype.toCsvRows({ result: { data: [{ recordId: '42', modId: '7', fieldData: { recordId: 'field', modId: 'fieldmod', '123': 'digit' } }] } });
+    const panelType = QueryBuilderPanel as unknown as {
+      prototype: { toCsvRows(input: unknown): Map<string, unknown>[] };
+    };
+    const rows = panelType.prototype.toCsvRows({
+      result: {
+        data: [
+          {
+            recordId: '42',
+            modId: '7',
+            fieldData: { recordId: 'field', modId: 'fieldmod', '123': 'digit' }
+          }
+        ]
+      }
+    });
     const csv = recordsToCsv(rows);
     expect(csv.split('\n')[0]).toBe('__recordId,__modId,123,recordId,modId');
-    expect(parseBatchUpdateInput(csv, 'csv')).toEqual([{ recordId: '42', modId: '7', fieldData: { recordId: 'field', modId: 'fieldmod', '123': 'digit' } }]);
+    expect(parseBatchUpdateInput(csv, 'csv')).toEqual([
+      {
+        recordId: '42',
+        modId: '7',
+        fieldData: { recordId: 'field', modId: 'fieldmod', '123': 'digit' }
+      }
+    ]);
   });
 
   it('loads duplicate Photo metadata without duplicate query choices', async () => {
     panel.fmClient.getLayoutMetadata.mockResolvedValueOnce(duplicatePhotoMetadata);
     await panel.send({ type: 'loadFieldNames', profileId: 'p1', layout: 'Contact Details' });
-    expect(panel.posted.find((message) => message.type === 'fieldNamesLoaded')).toMatchObject({ payload: { fieldNames: ['Photo'], fieldMetadata: [expect.objectContaining({ name: 'Photo', type: 'container' }), expect.objectContaining({ name: 'Photo', type: 'container' })] } });
+    expect(panel.posted.find((message) => message.type === 'fieldNamesLoaded')).toMatchObject({
+      payload: {
+        fieldNames: ['Photo'],
+        fieldMetadata: [
+          expect.objectContaining({ name: 'Photo', type: 'container' }),
+          expect.objectContaining({ name: 'Photo', type: 'container' })
+        ]
+      }
+    });
   });
 
   it.each([1, 3])('exports a portal note only when related rows are missing: %s', (foundCount) => {
-    const panelType = QueryBuilderPanel as unknown as { prototype: { toCsvRows(input: unknown): Map<string, unknown>[] } };
-    const records = [{ recordId: '1', fieldData: { '__portalNote (export information)': 'real field' }, portalDataInfo: [{ portalObjectName: ' Lines ', returnedCount: 1, foundCount }] }];
+    const panelType = QueryBuilderPanel as unknown as {
+      prototype: { toCsvRows(input: unknown): Map<string, unknown>[] };
+    };
+    const records = [
+      {
+        recordId: '1',
+        fieldData: { '__portalNote (export information)': 'real field' },
+        portalDataInfo: [{ portalObjectName: ' Lines ', returnedCount: 1, foundCount }]
+      }
+    ];
     const rows = panelType.prototype.toCsvRows({ result: { data: records } });
     expect(rows[0]?.get('__portalNote (export information)')).toBe('real field');
     expect(rows[0]?.has('___portalNote (export information)')).toBe(foundCount > 1);
-    if (foundCount > 1) expect(rows[0]?.get('___portalNote (export information)')).toBe(' Lines : showing 1 of 3');
+    if (foundCount > 1)
+      expect(rows[0]?.get('___portalNote (export information)')).toBe(' Lines : showing 1 of 3');
   });
 
   it('loads every webview script under the nonce', () => {
-    const html = vi.mocked(vscode.window.createWebviewPanel).mock.results[0]?.value.webview.html as string;
-    const nonces = [...html.matchAll(/<script nonce="([^"]+)" src="[^"]*(findForm|cellText|index)\.js"/g)];
+    const html = vi.mocked(vscode.window.createWebviewPanel).mock.results[0]?.value.webview
+      .html as string;
+    const nonces = [
+      ...html.matchAll(/<script nonce="([^"]+)" src="[^"]*(findForm|cellText|index)\.js"/g)
+    ];
     expect(nonces).toHaveLength(3);
     expect(html).toContain(`'nonce-${nonces[0]?.[1]}'`);
   });
 
   it('answers a run request that fails validation instead of leaving the webview waiting', async () => {
-    await panel.send({ type: 'runQuery', payload: { profileId: 'p1', layout: 'Contacts', findJson: '', runId: 3 } });
+    await panel.send({
+      type: 'runQuery',
+      payload: { profileId: 'p1', layout: 'Contacts', findJson: '', runId: 3 }
+    });
     expect(panel.posted).toContainEqual(expect.objectContaining({ type: 'error', runId: 3 }));
     expect(panel.fmClient.findRecords).not.toHaveBeenCalled();
   });
 
-  it.each(['[]', '[{}]', '[{"omit":"true"}]', '[{"Name":""}]'])('refuses an empty form %s before sending a find', async (findJson) => {
-    await panel.send({ type: 'runQuery', payload: { profileId: 'p1', layout: 'Contacts', findJson, runId: 4 } });
-    expect(panel.fmClient.findRecords).not.toHaveBeenCalled();
-    expect(panel.posted).toContainEqual(expect.objectContaining({ type: 'error', message: expect.stringContaining('Enter at least one field value to search'), runId: 4 }));
-  });
+  it.each(['[]', '[{}]', '[{"omit":"true"}]', '[{"Name":""}]'])(
+    'refuses an empty form %s before sending a find',
+    async (findJson) => {
+      await panel.send({
+        type: 'runQuery',
+        payload: { profileId: 'p1', layout: 'Contacts', findJson, runId: 4 }
+      });
+      expect(panel.fmClient.findRecords).not.toHaveBeenCalled();
+      expect(panel.posted).toContainEqual(
+        expect.objectContaining({
+          type: 'error',
+          message: expect.stringContaining('Enter at least one field value to search'),
+          runId: 4
+        })
+      );
+    }
+  );
 
   it.each(['limit', 'offset'])('refuses zero %s with a next step', async (field) => {
-    await panel.send({ type: 'runQuery', payload: { profileId: 'p1', layout: 'Contacts', findJson: '[{"Name":"Ada"}]', [field]: 0, runId: 4 } });
-    expect(panel.posted).toContainEqual(expect.objectContaining({ type: 'error', runId: 4, message: expect.stringContaining('must be at least 1') }));
+    await panel.send({
+      type: 'runQuery',
+      payload: {
+        profileId: 'p1',
+        layout: 'Contacts',
+        findJson: '[{"Name":"Ada"}]',
+        [field]: 0,
+        runId: 4
+      }
+    });
+    expect(panel.posted).toContainEqual(
+      expect.objectContaining({
+        type: 'error',
+        runId: 4,
+        message: expect.stringContaining('must be at least 1')
+      })
+    );
     expect(panel.fmClient.findRecords).not.toHaveBeenCalled();
   });
 
@@ -209,12 +351,19 @@ describe('QueryBuilderPanel messages', () => {
     await panel.send({ type: 'runQuery', payload });
     await panel.send({ type: 'exportResultsToEditor' });
     expect(vscode.workspace.openTextDocument).not.toHaveBeenCalled();
-    expect(panel.posted).toContainEqual(expect.objectContaining({ type: 'error', message: expect.stringMatching(/Run a query|No query result/i) }));
+    expect(panel.posted).toContainEqual(
+      expect.objectContaining({
+        type: 'error',
+        message: expect.stringMatching(/Run a query|No query result/i)
+      })
+    );
   });
 
   it('tags a failed run with its run id', async () => {
     panel.close();
-    panel = openPanel({ findRecords: vi.fn(async () => Promise.reject(new Error('Field is missing'))) });
+    panel = openPanel({
+      findRecords: vi.fn(async () => Promise.reject(new Error('Field is missing')))
+    });
     await panel.send({
       type: 'runQuery',
       payload: { profileId: 'p1', layout: 'Contacts', findJson: '[{"Status":"Open"}]', runId: 9 }
@@ -225,41 +374,74 @@ describe('QueryBuilderPanel messages', () => {
   it('echoes the run id with query results', async () => {
     await panel.send({
       type: 'runQuery',
-      payload: { profileId: 'p1', layout: 'Contacts', findJson: '[{"Status":"Open"}]', offset: 21, runId: 7 }
+      payload: {
+        profileId: 'p1',
+        layout: 'Contacts',
+        findJson: '[{"Status":"Open"}]',
+        offset: 21,
+        runId: 7
+      }
     });
     const result = panel.posted.find((message) => message.type === 'queryResult') as {
       payload: { query: { runId: number; offset: number } };
     };
     expect(result.payload.query).toMatchObject({ runId: 7, offset: 21 });
-    expect(panel.fmClient.findRecords).toHaveBeenCalledWith(profile, 'Contacts', expect.objectContaining({ offset: 21 }), expect.objectContaining({ signal: expect.any(AbortSignal) }));
+    expect(panel.fmClient.findRecords).toHaveBeenCalledWith(
+      profile,
+      'Contacts',
+      expect.objectContaining({ offset: 21 }),
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
   });
 
   it('shows script errors reported next to a find that worked, and shows nothing when there are none', async () => {
     panel.close();
     panel = openPanel({
-      findRecords: vi.fn(async () => ({ data: [], dataInfo: { foundCount: 0 }, scriptErrors: [{ phase: 'prerequest' as const, code: '105' }] }))
+      findRecords: vi.fn(async () => ({
+        data: [],
+        dataInfo: { foundCount: 0 },
+        scriptErrors: [{ phase: 'prerequest' as const, code: '105' }]
+      }))
     });
-    await panel.send({ type: 'runQuery', payload: { profileId: 'p1', layout: 'Contacts', findJson: '[{"Status":"Open"}]', runId: 1 } });
-    const warning = vi.mocked(vscode.window.showWarningMessage).mock.calls.map((call) => String(call[0])).join('\n');
+    await panel.send({
+      type: 'runQuery',
+      payload: { profileId: 'p1', layout: 'Contacts', findJson: '[{"Status":"Open"}]', runId: 1 }
+    });
+    const warning = vi
+      .mocked(vscode.window.showWarningMessage)
+      .mock.calls.map((call) => String(call[0]))
+      .join('\n');
     expect(warning).toMatch(/The find worked, but the pre-request script reported error 105/);
     expect(panel.posted.some((message) => message.type === 'queryResult')).toBe(true);
 
     vi.mocked(vscode.window.showWarningMessage).mockClear();
     panel.close();
     panel = openPanel();
-    await panel.send({ type: 'runQuery', payload: { profileId: 'p1', layout: 'Contacts', findJson: '[{"Status":"Open"}]', runId: 2 } });
+    await panel.send({
+      type: 'runQuery',
+      payload: { profileId: 'p1', layout: 'Contacts', findJson: '[{"Status":"Open"}]', runId: 2 }
+    });
     expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
   });
 
   it('opens a result row in the viewer or editor with its record id', async () => {
-    await panel.send({ type: 'openRecord', payload: { profileId: 'p1', layout: 'Contacts', recordId: '42', mode: 'edit' } });
-    expect(vscode.commands.executeCommand).toHaveBeenCalledWith('filemakerDataApiTools.openRecordEditor', {
-      profileId: 'p1',
-      layout: 'Contacts',
-      recordId: '42'
+    await panel.send({
+      type: 'openRecord',
+      payload: { profileId: 'p1', layout: 'Contacts', recordId: '42', mode: 'edit' }
     });
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+      'filemakerDataApiTools.openRecordEditor',
+      {
+        profileId: 'p1',
+        layout: 'Contacts',
+        recordId: '42'
+      }
+    );
 
-    await panel.send({ type: 'openRecord', payload: { profileId: 'p1', layout: 'Contacts', recordId: '42' } });
+    await panel.send({
+      type: 'openRecord',
+      payload: { profileId: 'p1', layout: 'Contacts', recordId: '42' }
+    });
     expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
       'filemakerDataApiTools.openRecordViewer',
       expect.objectContaining({ recordId: '42' })
@@ -267,7 +449,10 @@ describe('QueryBuilderPanel messages', () => {
   });
 
   it('rejects a non-numeric record id', async () => {
-    await panel.send({ type: 'openRecord', payload: { profileId: 'p1', layout: 'Contacts', recordId: '1; drop' } });
+    await panel.send({
+      type: 'openRecord',
+      payload: { profileId: 'p1', layout: 'Contacts', recordId: '1; drop' }
+    });
     expect(vscode.commands.executeCommand).not.toHaveBeenCalledWith(
       'filemakerDataApiTools.openRecordViewer',
       expect.anything()
@@ -286,7 +471,12 @@ describe('QueryBuilderPanel messages', () => {
   });
 
   it('asks for a name when saving and stops if the prompt is cancelled', async () => {
-    const payload = { profileId: 'p1', layout: 'Contacts', findJson: '[{"Status":"Open"}]', name: '' };
+    const payload = {
+      profileId: 'p1',
+      layout: 'Contacts',
+      findJson: '[{"Status":"Open"}]',
+      name: ''
+    };
 
     vi.mocked(vscode.window.showInputBox).mockResolvedValueOnce(undefined);
     await panel.send({ type: 'saveQuery', payload });
@@ -294,10 +484,15 @@ describe('QueryBuilderPanel messages', () => {
 
     vi.mocked(vscode.window.showInputBox).mockResolvedValueOnce('Open contacts');
     await panel.send({ type: 'saveQuery', payload });
-    expect(vscode.window.showInputBox).toHaveBeenLastCalledWith(expect.objectContaining({ value: 'Contacts' }));
+    expect(vscode.window.showInputBox).toHaveBeenLastCalledWith(
+      expect.objectContaining({ value: 'Contacts' })
+    );
     expect(panel.savedQueriesStore.saveSavedQuery).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'Open contacts', findJson: [{ Status: 'Open' }] })
     );
-    expect(panel.posted).toContainEqual({ type: 'querySaved', payload: { id: 'q-new', name: 'Open contacts' } });
+    expect(panel.posted).toContainEqual({
+      type: 'querySaved',
+      payload: { id: 'q-new', name: 'Open contacts' }
+    });
   });
 });

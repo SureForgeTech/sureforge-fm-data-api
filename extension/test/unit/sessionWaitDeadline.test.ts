@@ -29,10 +29,14 @@ describe('a request waits for a session only as long as its own deadline allows'
   });
 
   afterEach(async () => {
-    await Promise.all(servers.splice(0).map((server) => new Promise((resolve) => server.close(resolve))));
+    await Promise.all(
+      servers.splice(0).map((server) => new Promise((resolve) => server.close(resolve)))
+    );
   });
 
-  async function listen(handler: (request: IncomingMessage, response: ServerResponse) => void): Promise<string> {
+  async function listen(
+    handler: (request: IncomingMessage, response: ServerResponse) => void
+  ): Promise<string> {
     const server = createServer(handler);
     servers.push(server);
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -68,12 +72,19 @@ describe('a request waits for a session only as long as its own deadline allows'
     });
     const { fm, profile } = await client(url, 30_000);
 
-    const long = fm.runScript(profile, { layout: 'Contacts', scriptName: 'Quick' }, { timeoutMs: 5000 });
+    const long = fm.runScript(
+      profile,
+      { layout: 'Contacts', scriptName: 'Quick' },
+      { timeoutMs: 5000 }
+    );
     await new Promise((resolve) => setTimeout(resolve, 20));
     const startedAt = Date.now();
     const short = await fm
       .runScript(profile, { layout: 'Contacts', scriptName: 'Quick' }, { timeoutMs: 100 })
-      .then(() => undefined, (error: unknown) => error as { kind?: string; message?: string });
+      .then(
+        () => undefined,
+        (error: unknown) => error as { kind?: string; message?: string }
+      );
     const waited = Date.now() - startedAt;
 
     // The short request is ended by its own deadline, well before the sign-in arrives.
@@ -98,7 +109,10 @@ describe('a request waits for a session only as long as its own deadline allows'
 
     const failure = await fm
       .runScript(profile, { layout: 'Contacts', scriptName: 'Quick' }, { timeoutMs: 100 })
-      .then(() => undefined, (error: unknown) => error as { message?: string });
+      .then(
+        () => undefined,
+        (error: unknown) => error as { message?: string }
+      );
 
     expect(failure?.message).toBeDefined();
     expect(failure?.message).toContain('this request');

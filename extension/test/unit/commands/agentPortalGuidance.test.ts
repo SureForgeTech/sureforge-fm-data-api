@@ -5,16 +5,22 @@ import { join } from 'path';
 import * as vscode from 'vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { registerAgentPortalGuidance, WRITE_AGENT_PORTAL_GUIDANCE } from '../../../src/commands/agentPortalGuidance';
+import {
+  registerAgentPortalGuidance,
+  WRITE_AGENT_PORTAL_GUIDANCE
+} from '../../../src/commands/agentPortalGuidance';
 import { AGENT_PORTAL_GUIDANCE } from '../../../src/services/agentPortalGuidance';
 import type * as AiContextWriter from '../../../src/services/aiContextWriter';
 
 vi.mock('../../../src/services/aiContextWriter', async (importOriginal) => ({
-  ...await importOriginal<typeof AiContextWriter>(),
+  ...(await importOriginal<typeof AiContextWriter>()),
   isTrackedByGit: vi.fn(async () => true)
 }));
 
-const workspace = vscode.workspace as { workspaceFolders: readonly vscode.WorkspaceFolder[]; isTrusted: boolean };
+const workspace = vscode.workspace as {
+  workspaceFolders: readonly vscode.WorkspaceFolder[];
+  isTrusted: boolean;
+};
 const originalFolders = workspace.workspaceFolders;
 const start = '<!-- filemaker-data-api-tools:web-portal:start -->';
 const end = '<!-- filemaker-data-api-tools:web-portal:end -->';
@@ -41,7 +47,9 @@ describe('FileMaker: Add Web Portal Guidance for AI Agents', () => {
 
   async function run() {
     registerAgentPortalGuidance();
-    const command = vi.mocked(vscode.commands.registerCommand).mock.calls.find(([id]) => id === WRITE_AGENT_PORTAL_GUIDANCE)?.[1];
+    const command = vi
+      .mocked(vscode.commands.registerCommand)
+      .mock.calls.find(([id]) => id === WRITE_AGENT_PORTAL_GUIDANCE)?.[1];
     if (!command) throw new Error('Portal guidance command was not registered');
     await command();
   }
@@ -53,7 +61,9 @@ describe('FileMaker: Add Web Portal Guidance for AI Agents', () => {
     }) as never);
     await run();
     expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
-      expect.stringMatching(/AGENTS\.md\?.*Git tracks this file/), { modal: true }, 'Write Guidance'
+      expect.stringMatching(/AGENTS\.md\?.*Git tracks this file/),
+      { modal: true },
+      'Write Guidance'
     );
     expect(await readFile(target, 'utf8')).toBe(`${section}\n`);
   });
@@ -77,22 +87,29 @@ describe('FileMaker: Add Web Portal Guidance for AI Agents', () => {
     const after = '\r\n## Other guidance\nKeep this text.\n';
     await writeFile(target, `${before}${start}\nOutdated rules\n${end}${after}`);
     await run();
-    expect(await readFile(target, 'utf8')).toBe(`${before}${section.replace(/\n/g, '\r\n')}${after}`);
+    expect(await readFile(target, 'utf8')).toBe(
+      `${before}${section.replace(/\n/g, '\r\n')}${after}`
+    );
   });
 
   it.each([
     ['````markdown', '```', '````'],
     ['~~~markdown', '```', '~~~~']
-  ])('ignores example markers inside %s and updates only the real section on later runs', async (opening, inner, closing) => {
-    const example = ['# ADK rules', opening, inner, start, 'Example only', end, closing, ''].join('\n');
-    await writeFile(target, example);
-    await run();
-    expect(await readFile(target, 'utf8')).toBe(`${example}\n${section}\n`);
+  ])(
+    'ignores example markers inside %s and updates only the real section on later runs',
+    async (opening, inner, closing) => {
+      const example = ['# ADK rules', opening, inner, start, 'Example only', end, closing, ''].join(
+        '\n'
+      );
+      await writeFile(target, example);
+      await run();
+      expect(await readFile(target, 'utf8')).toBe(`${example}\n${section}\n`);
 
-    await writeFile(target, `${example}\n${start}\nPrevious guidance\n${end}\n`);
-    await run();
-    expect(await readFile(target, 'utf8')).toBe(`${example}\n${section}\n`);
-  });
+      await writeFile(target, `${example}\n${start}\nPrevious guidance\n${end}\n`);
+      await run();
+      expect(await readFile(target, 'utf8')).toBe(`${example}\n${section}\n`);
+    }
+  );
 
   it.each([
     ['- ```bash', '  ', '  ```'],
@@ -100,31 +117,50 @@ describe('FileMaker: Add Web Portal Guidance for AI Agents', () => {
     ['> ```markdown', '> ', '> ```'],
     ['> - ```markdown', '>   ', '>   ```']
   ])('preserves the fence opened by %s and appends after it', async (opening, prefix, closing) => {
-    const example = ['# ADK rules', '', opening, prefix + start, prefix + end, closing, ''].join('\n');
+    const example = ['# ADK rules', '', opening, prefix + start, prefix + end, closing, ''].join(
+      '\n'
+    );
     await writeFile(target, example);
     await run();
     expect(await readFile(target, 'utf8')).toBe(`${example}\n${section}\n`);
   });
 
-  it.each([['~~~text', `  ${start}`], ['```text', '  example']])('appends after an open %s list continuation fence and replaces the section on the next run', async (opening, example) => {
-    const original = ['- Notes', '', `  ${opening}`, example, '', 'Outside the list.'].join('\n');
-    await writeFile(target, original);
-    await run();
-    const appended = `${original}\n\n${section}\n`;
-    expect(await readFile(target, 'utf8')).toBe(appended);
-    expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
+  it.each([
+    ['~~~text', `  ${start}`],
+    ['```text', '  example']
+  ])(
+    'appends after an open %s list continuation fence and replaces the section on the next run',
+    async (opening, example) => {
+      const original = ['- Notes', '', `  ${opening}`, example, '', 'Outside the list.'].join('\n');
+      await writeFile(target, original);
+      await run();
+      const appended = `${original}\n\n${section}\n`;
+      expect(await readFile(target, 'utf8')).toBe(appended);
+      expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
 
-    await writeFile(target, `${original}\n\n${start}\nPrevious guidance\n${end}\n`);
-    await run();
-    expect(await readFile(target, 'utf8')).toBe(appended);
-    expect(vscode.window.showWarningMessage).toHaveBeenCalledTimes(2);
-    expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
-  });
+      await writeFile(target, `${original}\n\n${start}\nPrevious guidance\n${end}\n`);
+      await run();
+      expect(await readFile(target, 'utf8')).toBe(appended);
+      expect(vscode.window.showWarningMessage).toHaveBeenCalledTimes(2);
+      expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
+    }
+  );
 
   it('ends a nested list fence at its parent and still recognizes a fence in the parent', async () => {
     const original = [
-      '- Notes', '  - Nested item', '', '    ~~~text', '    example', `    ${start}`,
-      '', '  Parent item again.', '', '  ```text', `  ${end}`, '', 'Outside the list.'
+      '- Notes',
+      '  - Nested item',
+      '',
+      '    ~~~text',
+      '    example',
+      `    ${start}`,
+      '',
+      '  Parent item again.',
+      '',
+      '  ```text',
+      `  ${end}`,
+      '',
+      'Outside the list.'
     ].join('\n');
     await writeFile(target, original);
     await run();
@@ -132,7 +168,19 @@ describe('FileMaker: Add Web Portal Guidance for AI Agents', () => {
   });
 
   it('updates the existing guidance below an explicitly closed continuation fence in place', async () => {
-    const before = ['# ADK rules', '', '- Notes', '', '  ```bash', '  echo example', '  ```', '', 'Outside the list.', '', ''].join('\n');
+    const before = [
+      '# ADK rules',
+      '',
+      '- Notes',
+      '',
+      '  ```bash',
+      '  echo example',
+      '  ```',
+      '',
+      'Outside the list.',
+      '',
+      ''
+    ].join('\n');
     const after = '\n## More guidance\n';
     await writeFile(target, `${before}${start}\nPrevious guidance\n${end}${after}`);
     await run();
@@ -174,7 +222,10 @@ describe('FileMaker: Add Web Portal Guidance for AI Agents', () => {
   it.each([
     ['at the start of the file', ['```markdown', start, end, '- ```']],
     ['at the left edge after a list', ['- Notes', '', '~~~text', start, end]],
-    ['at the left edge after a list fence', ['- Notes', '', '  ~~~text', '  example', '~~~', start, end]],
+    [
+      'at the left edge after a list fence',
+      ['- Notes', '', '  ~~~text', '  example', '~~~', start, end]
+    ],
     ['after a thematic break', ['- - -', '', '  ~~~text', start, end]]
   ])('refuses to write when a top-level fence remains open %s', async (_description, lines) => {
     const original = lines.join('\n');
@@ -189,53 +240,90 @@ describe('FileMaker: Add Web Portal Guidance for AI Agents', () => {
 
   it.each([
     ['an ordered list marker following plain text', ['text', '2. x'], '   ```markdown'],
-    ['an ordered list marker that cannot interrupt a paragraph', ['# Rules', '', 'Example of the marked section:', '2. keep this'], '   ```markdown'],
+    [
+      'an ordered list marker that cannot interrupt a paragraph',
+      ['# Rules', '', 'Example of the marked section:', '2. keep this'],
+      '   ```markdown'
+    ],
     ['an empty list item followed by a blank line', ['- '], '  ```markdown'],
     ['an empty ordered item followed by a blank line', ['1. '], '   ```markdown'],
-    ['an empty list item directly after a paragraph', ['Example of the marked section:', '- '], '  ```markdown'],
+    [
+      'an empty list item directly after a paragraph',
+      ['Example of the marked section:', '- '],
+      '  ```markdown'
+    ],
     ['an empty list item below a title', ['Title', '- '], '  ```markdown'],
     ['a list marker inside an HTML block', ['<div>', '2. x'], '   ```markdown'],
-    ['an earlier list fence and a non-interrupting ordered list marker', ['- ```bash', '  example', '  ```', '', 'Example:', '2. x'], '   ```']
-  ])('preserves the code example after %s and appends real guidance', async (_description, before, opening) => {
-    const original = [
-      ...before, '', opening, start, 'old', end, '```', '', 'More text', '', '```bash', 'echo hi', '```'
-    ].join('\n');
-    await writeFile(target, original);
-    await run();
-    expect(await readFile(target, 'utf8')).toBe(`${original}\n\n${section}\n`);
-    expect(vscode.window.showWarningMessage).toHaveBeenCalledOnce();
-    expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
-  });
-
-  it.each([start, `${end}\n${start}`, `${start}\n${start}\n${end}`,
-    `${start.replace('start', 'strt')}\n${end.replace('end', 'nd')}`, `Inline ${start}\n${end}`])(
-    'refuses damaged marker case %# before asking to write', async (damaged) => {
-      const original = `# ADK rules\n${damaged}\n`;
+    [
+      'an earlier list fence and a non-interrupting ordered list marker',
+      ['- ```bash', '  example', '  ```', '', 'Example:', '2. x'],
+      '   ```'
+    ]
+  ])(
+    'preserves the code example after %s and appends real guidance',
+    async (_description, before, opening) => {
+      const original = [
+        ...before,
+        '',
+        opening,
+        start,
+        'old',
+        end,
+        '```',
+        '',
+        'More text',
+        '',
+        '```bash',
+        'echo hi',
+        '```'
+      ].join('\n');
       await writeFile(target, original);
       await run();
-      expect(await readFile(target, 'utf8')).toBe(original);
-      expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
-      expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(expect.stringMatching(/marker/i));
+      expect(await readFile(target, 'utf8')).toBe(`${original}\n\n${section}\n`);
+      expect(vscode.window.showWarningMessage).toHaveBeenCalledOnce();
+      expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
     }
   );
+
+  it.each([
+    start,
+    `${end}\n${start}`,
+    `${start}\n${start}\n${end}`,
+    `${start.replace('start', 'strt')}\n${end.replace('end', 'nd')}`,
+    `Inline ${start}\n${end}`
+  ])('refuses damaged marker case %# before asking to write', async (damaged) => {
+    const original = `# ADK rules\n${damaged}\n`;
+    await writeFile(target, original);
+    await run();
+    expect(await readFile(target, 'utf8')).toBe(original);
+    expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
+    expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(expect.stringMatching(/marker/i));
+  });
 
   it('refuses to write in an untrusted workspace', async () => {
     workspace.isTrusted = false;
     await run();
-    expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(expect.stringContaining('Trust this workspace'));
+    expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(
+      expect.stringContaining('Trust this workspace')
+    );
     expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
     await expect(lstat(target)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
-  it.skipIf(process.platform === 'win32')('refuses an AGENTS.md symlink before asking to write', async () => {
-    const other = join(root, 'other.md');
-    await writeFile(other, 'Keep this file.');
-    await symlink(other, target);
-    await run();
-    expect(await readFile(other, 'utf8')).toBe('Keep this file.');
-    expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
-    expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(expect.stringContaining('symbolic link'));
-  });
+  it.skipIf(process.platform === 'win32')(
+    'refuses an AGENTS.md symlink before asking to write',
+    async () => {
+      const other = join(root, 'other.md');
+      await writeFile(other, 'Keep this file.');
+      await symlink(other, target);
+      await run();
+      expect(await readFile(other, 'utf8')).toBe('Keep this file.');
+      expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
+      expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(
+        expect.stringContaining('symbolic link')
+      );
+    }
+  );
 
   it('leaves the file alone when the user cancels or edits it during confirmation', async () => {
     vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(undefined);
@@ -247,33 +335,69 @@ describe('FileMaker: Add Web Portal Guidance for AI Agents', () => {
     }) as never);
     await run();
     expect(await readFile(target, 'utf8')).toBe('Another editor created this file.');
-    expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(expect.stringContaining('changed while'));
+    expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(
+      expect.stringContaining('changed while')
+    );
   });
 
   it('pins the guidance about the two tools, their commands, files, secrets and real-server checks', () => {
     for (const text of [
       '## Web portals over the FileMaker Data API (FileMaker Data API Tools)',
-      '`filemaker` CLI and `adk` tools', 'skip hand-written Data API fetch code and Web Viewer apps',
-      'dedicated account', '`fmrest` extended privilege', "Per Claris's documentation, the ADK uses a [Full Access] account", 'stored, non-global',
-      'value lists', 'Never trim them', 'regenerate and retest',
-      '.fmweb/intakes/<form-id>.intake.json', '.fmweb/layouts/<layout-id>.layout.json', '.fmweb/generated/runtime-next/',
-      '.fmweb/generated/intakes/', '.fmweb/generated/intake-layouts/', '.fmweb/deploy/DEPLOY.md', 'fmweb-managed',
-      'FileMaker: Create FM Web App', 'FileMaker: Build a Portal', 'Preview saved portal',
-      'FileMaker: Start FM Web Preview Server', 'Prepare for publishing',
-      'HTTPS', 'FMWEB_DATA_API_URL', 'FMWEB_DATA_DATABASE', 'FMWEB_DATA_USERNAME', 'FMWEB_DATA_PASSWORD', 'FMWEB_STAFF_SECRET',
-      'test database', 'error 101', 'code 401 with HTTP 200', 'maximum length of 0',
-      "Per Claris's documentation, `adk mcp` works through FileMaker Pro", 'read-only unless the user allows writes', 'tried with ADK 0.18.0'
-    ]) expect(AGENT_PORTAL_GUIDANCE).toContain(text);
+      '`filemaker` CLI and `adk` tools',
+      'skip hand-written Data API fetch code and Web Viewer apps',
+      'dedicated account',
+      '`fmrest` extended privilege',
+      "Per Claris's documentation, the ADK uses a [Full Access] account",
+      'stored, non-global',
+      'value lists',
+      'Never trim them',
+      'regenerate and retest',
+      '.fmweb/intakes/<form-id>.intake.json',
+      '.fmweb/layouts/<layout-id>.layout.json',
+      '.fmweb/generated/runtime-next/',
+      '.fmweb/generated/intakes/',
+      '.fmweb/generated/intake-layouts/',
+      '.fmweb/deploy/DEPLOY.md',
+      'fmweb-managed',
+      'FileMaker: Create FM Web App',
+      'FileMaker: Build a Portal',
+      'Preview saved portal',
+      'FileMaker: Start FM Web Preview Server',
+      'Prepare for publishing',
+      'HTTPS',
+      'FMWEB_DATA_API_URL',
+      'FMWEB_DATA_DATABASE',
+      'FMWEB_DATA_USERNAME',
+      'FMWEB_DATA_PASSWORD',
+      'FMWEB_STAFF_SECRET',
+      'test database',
+      'error 101',
+      'code 401 with HTTP 200',
+      'maximum length of 0',
+      "Per Claris's documentation, `adk mcp` works through FileMaker Pro",
+      'read-only unless the user allows writes',
+      'tried with ADK 0.18.0'
+    ])
+      expect(AGENT_PORTAL_GUIDANCE).toContain(text);
   });
 
   it('follows Claris ADK help and separates hosted ADK access from portal access', () => {
-    expect(AGENT_PORTAL_GUIDANCE).toContain('https://help.claris.com/en/agentic-development-kit-help/content/index.html');
+    expect(AGENT_PORTAL_GUIDANCE).toContain(
+      'https://help.claris.com/en/agentic-development-kit-help/content/index.html'
+    );
     expect(AGENT_PORTAL_GUIDANCE).toContain('pre-release software');
     const connections = AGENT_PORTAL_GUIDANCE.split('### Keep the two MCP connections separate')[1];
     for (const text of [
-      'port 5003', 'Full Access', 'Allow ADK Connections', 'FileMaker Server 26.1.1 or later',
+      'port 5003',
+      'Full Access',
+      'Allow ADK Connections',
+      'FileMaker Server 26.1.1 or later',
       '26.1.1 needs a manual ClarisConfig.json step; 26.1.2 and later do not',
-      'Data API over HTTPS', 'separate limited account', '`fmrest`', "Never give the portal the ADK's account"
-    ]) expect(connections).toContain(text);
+      'Data API over HTTPS',
+      'separate limited account',
+      '`fmrest`',
+      "Never give the portal the ADK's account"
+    ])
+      expect(connections).toContain(text);
   });
 });

@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  BatchUpdateFormatRefusal,
-  parseBatchUpdateInput
-} from '../../src/services/batchService';
+import { BatchUpdateFormatRefusal, parseBatchUpdateInput } from '../../src/services/batchService';
 import { dateFormatLabel } from '../../src/utils/dateFormat';
 
 describe('the shapes a batch update file can be in', () => {
   it('reads a JSONL file, one record per line, when the developer says so', () => {
     const jsonl = [
-      JSON.stringify({ recordId: '1', modId: '0', fieldData: { Name: 'Ada', Created: '02/10/2026' } }),
+      JSON.stringify({
+        recordId: '1',
+        modId: '0',
+        fieldData: { Name: 'Ada', Created: '02/10/2026' }
+      }),
       JSON.stringify({ recordId: '2', fieldData: { Name: 'Grace', Created: '03/10/2026' } })
     ].join('\n');
 
@@ -25,9 +26,18 @@ describe('the shapes a batch update file can be in', () => {
   });
 
   it.each([
-    ['recordId,Size\r\n1,12" pipe\r\n2,3" pipe', /stray quote mark on line 2.*double quotes around the whole cell/],
-    ['recordId,Size\n1,"two\nlines"y', /stray quote mark on line 3.*leave no text after the closing quote/],
-    ['recordId,Size\n1,"two\nlines"\n2,"left open', /starts with a double quote on line 4 but never closes/],
+    [
+      'recordId,Size\r\n1,12" pipe\r\n2,3" pipe',
+      /stray quote mark on line 2.*double quotes around the whole cell/
+    ],
+    [
+      'recordId,Size\n1,"two\nlines"y',
+      /stray quote mark on line 3.*leave no text after the closing quote/
+    ],
+    [
+      'recordId,Size\n1,"two\nlines"\n2,"left open',
+      /starts with a double quote on line 4 but never closes/
+    ],
     ['recordId,Size\n1,"two\nlines"\n2,3,extra', /Line 4 has more cells than the header/],
     ['recordId,Size\n1,3,,extra', /Line 2 has more cells than the header/]
   ])('refuses a malformed CSV instead of dropping or joining cells (%s)', (csv, error) => {
@@ -37,26 +47,30 @@ describe('the shapes a batch update file can be in', () => {
   it('keeps line breaks, doubled quotes, and exact field names in valid CSV', () => {
     const csv = 'recordId," Size "\r\n1,"12"" pipe\r\nsecond line"\r\n2,10';
     expect(parseBatchUpdateInput(csv, 'csv').map(({ fieldData }) => fieldData)).toEqual([
-      { ' Size ': '12" pipe\r\nsecond line' }, { ' Size ': '10' }
+      { ' Size ': '12" pipe\r\nsecond line' },
+      { ' Size ': '10' }
     ]);
   });
 
   it('drops spaces and tabs before opening quotes while preserving the exact cell text', () => {
     const csv = 'recordId, \t" Size "\n1, " x "\n2, x';
     expect(parseBatchUpdateInput(csv, 'csv').map(({ fieldData }) => fieldData)).toEqual([
-      { ' Size ': ' x ' }, { ' Size ': ' x' }
+      { ' Size ': ' x ' },
+      { ' Size ': ' x' }
     ]);
   });
 
   it('ignores empty extra cells at the end of a batch row', () => {
     expect(parseBatchUpdateInput('recordId,Size\n1,2,\n2,3,,""', 'csv')).toEqual([
-      { recordId: '1', fieldData: { Size: '2' } }, { recordId: '2', fieldData: { Size: '3' } }
+      { recordId: '1', fieldData: { Size: '2' } },
+      { recordId: '2', fieldData: { Size: '3' } }
     ]);
   });
 
   it('ignores spaces and tabs after a closing quote and extra cells holding only spaces', () => {
     expect(parseBatchUpdateInput('recordId,"Size" \t\n1,"x" ,  \n2,"y"\t', 'csv')).toEqual([
-      { recordId: '1', fieldData: { Size: 'x' } }, { recordId: '2', fieldData: { Size: 'y' } }
+      { recordId: '1', fieldData: { Size: 'x' } },
+      { recordId: '2', fieldData: { Size: 'y' } }
     ]);
   });
 
@@ -77,7 +91,8 @@ describe('the shapes a batch update file can be in', () => {
   });
 
   it('refuses a JSONL file by default and says which shape it looks like', () => {
-    const jsonl = '{"recordId":"1","fieldData":{"Name":"Ada"}}\n{"recordId":"2","fieldData":{"Name":"Grace"}}\n';
+    const jsonl =
+      '{"recordId":"1","fieldData":{"Name":"Ada"}}\n{"recordId":"2","fieldData":{"Name":"Grace"}}\n';
 
     let refusal: unknown;
     try {
@@ -194,10 +209,7 @@ describe('the shapes a batch update file can be in', () => {
   });
 
   it('reads a JSONL file that holds one record', () => {
-    const entries = parseBatchUpdateInput(
-      '{"recordId":"1","fieldData":{"Name":"Ada"}}\n',
-      'jsonl'
-    );
+    const entries = parseBatchUpdateInput('{"recordId":"1","fieldData":{"Name":"Ada"}}\n', 'jsonl');
 
     expect(entries).toHaveLength(1);
     expect(entries[0]!.fieldData).toEqual({ Name: 'Ada' });

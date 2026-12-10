@@ -7,7 +7,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TypeGenService } from '../../src/services/typeGenService';
 
 interface GeneratedClient {
-  editContacts(recordId: string, fieldData: unknown, options?: { modId?: string }): Promise<unknown>;
+  editContacts(
+    recordId: string,
+    fieldData: unknown,
+    options?: { modId?: string }
+  ): Promise<unknown>;
   createContacts(fieldData: unknown): Promise<unknown>;
 }
 
@@ -38,12 +42,13 @@ describe('the generated client and the record version', () => {
     });
     const exports: Record<string, new (config: unknown) => GeneratedClient> = {};
     runInNewContext(compiled.outputText, { exports });
-    makeClient = (fetch) => new exports.FileMakerDataApiClient!({
-      serverUrl: 'https://fm.example',
-      database: 'DB',
-      token: 'token',
-      fetch
-    });
+    makeClient = (fetch) =>
+      new exports.FileMakerDataApiClient!({
+        serverUrl: 'https://fm.example',
+        database: 'DB',
+        token: 'token',
+        fetch
+      });
   });
   afterAll(async () => {
     await rm(root, { recursive: true, force: true });
@@ -53,7 +58,13 @@ describe('the generated client and the record version', () => {
     let body: unknown;
     const client = makeClient(async (_url, init) => {
       body = JSON.parse(String(init?.body));
-      return new Response(JSON.stringify({ response: { recordId: '1', modId: '8' }, messages: [{ code: '0', message: 'OK' }] }), { status: 200 });
+      return new Response(
+        JSON.stringify({
+          response: { recordId: '1', modId: '8' },
+          messages: [{ code: '0', message: 'OK' }]
+        }),
+        { status: 200 }
+      );
     });
 
     const result = await client.editContacts('1', { Name: 'Ada' }, { modId: '7' });
@@ -66,7 +77,13 @@ describe('the generated client and the record version', () => {
     let body: unknown;
     const client = makeClient(async (_url, init) => {
       body = JSON.parse(String(init?.body));
-      return new Response(JSON.stringify({ response: { recordId: '1', modId: '8' }, messages: [{ code: '0', message: 'OK' }] }), { status: 200 });
+      return new Response(
+        JSON.stringify({
+          response: { recordId: '1', modId: '8' },
+          messages: [{ code: '0', message: 'OK' }]
+        }),
+        { status: 200 }
+      );
     });
 
     await client.editContacts('1', { Name: 'Ada' });
@@ -81,7 +98,13 @@ describe('the generated client and the record version', () => {
     let body: unknown;
     const client = makeClient(async (_url, init) => {
       body = JSON.parse(String(init?.body));
-      return new Response(JSON.stringify({ response: { recordId: '1', modId: '0' }, messages: [{ code: '0', message: 'OK' }] }), { status: 200 });
+      return new Response(
+        JSON.stringify({
+          response: { recordId: '1', modId: '0' },
+          messages: [{ code: '0', message: 'OK' }]
+        }),
+        { status: 200 }
+      );
     });
 
     await client.createContacts({ Name: 'Ada' });

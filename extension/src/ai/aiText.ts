@@ -30,7 +30,11 @@ export function displayText(value: unknown, max = 80): string {
   // of these may reach a dialog as itself.
   const escaped = JSON.stringify(kept).replace(
     /[\p{C}\p{Default_Ignorable_Code_Point}\u2028\u2029[\]<>`*~|]/gu,
-    (character) => character.split('').map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`).join('')
+    (character) =>
+      character
+        .split('')
+        .map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`)
+        .join('')
   );
   const cut = characters.length - Math.min(characters.length, max);
   return cut > 0 ? `${escaped}…(+${cut} more characters)` : escaped;
@@ -49,7 +53,11 @@ const FIELD_NAME_MAX = 128;
  * unless it is long or contains control, format or separator characters, which hide or split text.
  */
 export function exactFieldNameOrUndefined(name: unknown): string | undefined {
-  if (typeof name !== 'string' || name.trim().length === 0 || Array.from(name).length > FIELD_NAME_MAX) {
+  if (
+    typeof name !== 'string' ||
+    name.trim().length === 0 ||
+    Array.from(name).length > FIELD_NAME_MAX
+  ) {
     return undefined;
   }
   return /[\p{C}\u2028\u2029]/u.test(name) ? undefined : name;
@@ -91,7 +99,9 @@ export class HiddenFields {
   private readonly forms: Set<string>;
 
   public constructor(entries: readonly string[]) {
-    this.forms = new Set(entries.flatMap((entry) => nameForms(entry)).filter((form) => form.length > 0));
+    this.forms = new Set(
+      entries.flatMap((entry) => nameForms(entry)).filter((form) => form.length > 0)
+    );
   }
 
   public isHidden(fieldName: string): boolean {
@@ -109,13 +119,15 @@ export class HiddenFields {
  * names (a TLS error names the certificate's DNS names). Applied to error text and audit notes.
  */
 export function scrubGenericText(text: string): string {
-  return text
-    .replace(/\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b/g, '[address]')
-    .replace(/(?<![\w:])[0-9a-f:]{3,}(?![\w:])/gi, (token) =>
-      token.split(':').length > 2 && /[0-9a-f]/i.test(token) ? '[address]' : token
-    )
-    .replace(/[A-Za-z]:\\[^\s'"<>|]+/g, '[path]')
-    .replace(/(?<![\w.:@-])\/(?:[\w.~@%+-]+\/)+[\w.~@%+-]*/g, '[path]')
-    // Bound label retries when hostile dotted text has no valid final label.
-    .replace(/\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){1,126}[a-z]{2,}\b/gi, '[host]');
+  return (
+    text
+      .replace(/\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b/g, '[address]')
+      .replace(/(?<![\w:])[0-9a-f:]{3,}(?![\w:])/gi, (token) =>
+        token.split(':').length > 2 && /[0-9a-f]/i.test(token) ? '[address]' : token
+      )
+      .replace(/[A-Za-z]:\\[^\s'"<>|]+/g, '[path]')
+      .replace(/(?<![\w.:@-])\/(?:[\w.~@%+-]+\/)+[\w.~@%+-]*/g, '[path]')
+      // Bound label retries when hostile dotted text has no valid final label.
+      .replace(/\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){1,126}[a-z]{2,}\b/gi, '[host]')
+  );
 }

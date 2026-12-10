@@ -39,16 +39,52 @@ export const leakyOperations: SnippetOperation[] = [
     kind: 'find',
     layout: 'Contacts',
     request: {
-      query: [{ Note: `Authorization: Bearer ${SENTINELS.token}`, Login: `password=${SENTINELS.password}`, sessionToken: SENTINELS.token }],
+      query: [
+        {
+          Note: `Authorization: Bearer ${SENTINELS.token}`,
+          Login: `password=${SENTINELS.password}`,
+          sessionToken: SENTINELS.token
+        }
+      ],
       sort: [{ fieldName: 'apiKey', sortOrder: 'ascend' }]
     }
   },
   { kind: 'getRecord', layout: 'Contacts', recordId: '1' },
-  { kind: 'createRecord', layout: 'Contacts', fieldData: { password: SENTINELS.password, apiKey: SENTINELS.apiKey, Note: `Bearer ${SENTINELS.token}` } },
-  { kind: 'editRecord', layout: 'Contacts', recordId: '1', fieldData: { token: SENTINELS.token, Note: `Basic ${SENTINELS.password}` } },
+  {
+    kind: 'createRecord',
+    layout: 'Contacts',
+    fieldData: {
+      password: SENTINELS.password,
+      apiKey: SENTINELS.apiKey,
+      Note: `Bearer ${SENTINELS.token}`
+    }
+  },
+  {
+    kind: 'editRecord',
+    layout: 'Contacts',
+    recordId: '1',
+    fieldData: { token: SENTINELS.token, Note: `Basic ${SENTINELS.password}` }
+  },
   { kind: 'deleteRecord', layout: 'Contacts', recordId: '1' },
-  { kind: 'runScript', layout: 'Contacts', scriptName: 'Sync', scriptParam: `user=bob&password=${SENTINELS.password}&token=${SENTINELS.token}` },
-  { kind: 'runScript', layout: 'Contacts', scriptName: 'Sync', scriptParam: `Bearer ${SENTINELS.token}`, recordId: '1' },
+  {
+    kind: 'runScript',
+    layout: 'Contacts',
+    scriptName: 'Sync',
+    scriptParam: `user=bob&password=${SENTINELS.password}&token=${SENTINELS.token}`
+  },
+  {
+    kind: 'runScript',
+    layout: 'Contacts',
+    scriptName: 'Sync',
+    scriptParam: `Bearer ${SENTINELS.token}`,
+    recordId: '1'
+  },
   { kind: 'layoutMetadata', layout: 'Contacts' },
-  { kind: 'uploadContainer', layout: 'Contacts', recordId: '1', fieldName: 'Photo', withModId: true }
+  {
+    kind: 'uploadContainer',
+    layout: 'Contacts',
+    recordId: '1',
+    fieldName: 'Photo',
+    withModId: true
+  }
 ];

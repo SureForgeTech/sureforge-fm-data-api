@@ -21,7 +21,10 @@ interface LocalhostCertificate {
   cert: string;
 }
 
-function createProfile(serverUrl: string, overrides?: Partial<ConnectionProfile>): ConnectionProfile {
+function createProfile(
+  serverUrl: string,
+  overrides?: Partial<ConnectionProfile>
+): ConnectionProfile {
   return {
     id: 'tls-profile',
     name: 'TLS Profile',

@@ -42,12 +42,7 @@ describe('extractLayoutFieldNames', () => {
         }
       }
     };
-    expect(extractLayoutFieldNames(metadata)).toEqual([
-      'amount',
-      'orderId',
-      'qty',
-      'sku'
-    ]);
+    expect(extractLayoutFieldNames(metadata)).toEqual(['amount', 'orderId', 'qty', 'sku']);
   });
 
   it('deduplicates names appearing in both regular and portal arrays', () => {

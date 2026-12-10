@@ -18,7 +18,9 @@ function guardWith(config: Record<string, unknown>, offline = false) {
     { debug: vi.fn(), warn: vi.fn() },
     {
       getConfiguration: () =>
-        ({ get: (key: string, fallback?: unknown) => (key === 'offline.mode' ? offline : fallback) }) as never,
+        ({
+          get: (key: string, fallback?: unknown) => (key === 'offline.mode' ? offline : fallback)
+        }) as never,
       isWorkspaceTrusted: () => true,
       getWorkspaceRoot: () => '/workspace',
       readConfigFile: async () => JSON.stringify(config)
@@ -90,8 +92,16 @@ describe('profile aiAccess', () => {
   it('saving refuses a server address with credentials, and a profile stored that way before keeps its access when read back', async () => {
     const memento = new InMemoryMemento();
     const store = new ProfileStore(memento as never, new InMemoryMemento() as never);
-    await expect(store.upsertProfile({ ...base, aiAccess: 'write', serverUrl: 'https://user:pw@fm.example.com' })).rejects.toThrow();
-    await memento.update('filemakerDataApiTools.profiles', [{ ...base, aiAccess: 'write', serverUrl: 'https://user:pw@fm.example.com' }]);
+    await expect(
+      store.upsertProfile({
+        ...base,
+        aiAccess: 'write',
+        serverUrl: 'https://user:pw@fm.example.com'
+      })
+    ).rejects.toThrow();
+    await memento.update('filemakerDataApiTools.profiles', [
+      { ...base, aiAccess: 'write', serverUrl: 'https://user:pw@fm.example.com' }
+    ]);
     expect((await store.listProfiles())[0]?.aiAccess).toBe('write');
     await store.upsertProfile({ ...base, id: 'ok', aiAccess: 'write' });
     expect((await store.getProfile('ok'))?.aiAccess).toBe('write');

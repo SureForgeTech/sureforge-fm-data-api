@@ -108,26 +108,39 @@ describe('Schema Diff: message routing', () => {
       expect(options.defaultUri.fsPath).toBe('schema-diff-Contacts.json');
       expect(options.filters).toEqual({ JSON: ['json'] });
       expect(vscode.workspace.fs.writeFile).toHaveBeenCalledTimes(1);
-      const [uri, bytes] = vi.mocked(vscode.workspace.fs.writeFile).mock.calls[0] as [unknown, Buffer];
+      const [uri, bytes] = vi.mocked(vscode.workspace.fs.writeFile).mock.calls[0] as [
+        unknown,
+        Buffer
+      ];
       expect(uri).toBe(target);
       expect(bytes.toString('utf8')).toBe(`${JSON.stringify(diff, null, 2)}\n`);
-      expect(vscode.window.showInformationMessage).toHaveBeenCalledWith('Exported schema diff to /tmp/schema-diff.json');
+      expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
+        'Exported schema diff to /tmp/schema-diff.json'
+      );
     });
 
     it.each([
-      ['../ Layout/Name\\x\0', 'Layout-Name-x'], ['..', 'export'], ['CON', '_CON'], ['LPT1', '_LPT1']
-    ])('uses a safe default path for layout %j without changing the exported name', async (layout, safe) => {
-      panel.close();
-      panel = open({ ...diff, layout });
-      const target = vscode.Uri.file('/tmp/schema-diff.json');
-      vi.mocked(vscode.window.showSaveDialog).mockResolvedValueOnce(target as never);
-      await panel.send({ type: 'exportJson' });
-      expect(vscode.window.showSaveDialog).toHaveBeenCalledWith(expect.objectContaining({
-        defaultUri: expect.objectContaining({ fsPath: `schema-diff-${safe}.json` })
-      }));
-      const bytes = vi.mocked(vscode.workspace.fs.writeFile).mock.calls[0]![1] as Buffer;
-      expect(JSON.parse(bytes.toString()).layout).toBe(layout);
-    });
+      ['../ Layout/Name\\x\0', 'Layout-Name-x'],
+      ['..', 'export'],
+      ['CON', '_CON'],
+      ['LPT1', '_LPT1']
+    ])(
+      'uses a safe default path for layout %j without changing the exported name',
+      async (layout, safe) => {
+        panel.close();
+        panel = open({ ...diff, layout });
+        const target = vscode.Uri.file('/tmp/schema-diff.json');
+        vi.mocked(vscode.window.showSaveDialog).mockResolvedValueOnce(target as never);
+        await panel.send({ type: 'exportJson' });
+        expect(vscode.window.showSaveDialog).toHaveBeenCalledWith(
+          expect.objectContaining({
+            defaultUri: expect.objectContaining({ fsPath: `schema-diff-${safe}.json` })
+          })
+        );
+        const bytes = vi.mocked(vscode.workspace.fs.writeFile).mock.calls[0]![1] as Buffer;
+        expect(JSON.parse(bytes.toString()).layout).toBe(layout);
+      }
+    );
 
     it('writes nothing when the save dialog is dismissed', async () => {
       vi.mocked(vscode.window.showSaveDialog).mockResolvedValueOnce(undefined as never);
@@ -161,12 +174,19 @@ describe('Schema Diff: message routing', () => {
 
   describe('a failure is posted to the webview as an error', () => {
     it('reports a diff that cannot be written, in the panel error shape', async () => {
-      vi.mocked(vscode.window.showSaveDialog).mockResolvedValueOnce(vscode.Uri.file('/tmp/schema-diff.json') as never);
-      vi.mocked(vscode.workspace.fs.writeFile).mockRejectedValueOnce(new Error('The file could not be written.'));
+      vi.mocked(vscode.window.showSaveDialog).mockResolvedValueOnce(
+        vscode.Uri.file('/tmp/schema-diff.json') as never
+      );
+      vi.mocked(vscode.workspace.fs.writeFile).mockRejectedValueOnce(
+        new Error('The file could not be written.')
+      );
 
       await panel.send({ type: 'exportJson' });
 
-      expect(panel.posted).toContainEqual({ type: 'error', message: 'The file could not be written.' });
+      expect(panel.posted).toContainEqual({
+        type: 'error',
+        message: 'The file could not be written.'
+      });
       expect(panel.logger.error).toHaveBeenCalledWith('Schema diff request failed.', {
         type: 'exportJson',
         error: expect.any(Error)
@@ -174,7 +194,9 @@ describe('Schema Diff: message routing', () => {
     });
 
     it('reports a failure that is not an Error with a plain reason', async () => {
-      vi.mocked(vscode.window.showSaveDialog).mockResolvedValueOnce(vscode.Uri.file('/tmp/schema-diff.json') as never);
+      vi.mocked(vscode.window.showSaveDialog).mockResolvedValueOnce(
+        vscode.Uri.file('/tmp/schema-diff.json') as never
+      );
       vi.mocked(vscode.workspace.fs.writeFile).mockRejectedValueOnce('the disk is full');
 
       await panel.send({ type: 'exportJson' });
@@ -192,7 +214,11 @@ describe('Schema Diff: message routing', () => {
       const before = panel.posted.length;
       const other: SchemaDiffResult = { ...diff, layout: 'Orders' };
 
-      SchemaDiffPanel.createOrShow({ extensionUri: { fsPath: '/ext' } } as never, other, panel.logger);
+      SchemaDiffPanel.createOrShow(
+        { extensionUri: { fsPath: '/ext' } } as never,
+        other,
+        panel.logger
+      );
       await flush();
 
       expect(vi.mocked(vscode.window.createWebviewPanel)).toHaveBeenCalledTimes(1);
@@ -203,7 +229,11 @@ describe('Schema Diff: message routing', () => {
     it('lets the next request open a new panel once the old one was closed', async () => {
       panel.close();
 
-      SchemaDiffPanel.createOrShow({ extensionUri: { fsPath: '/ext' } } as never, diff, panel.logger);
+      SchemaDiffPanel.createOrShow(
+        { extensionUri: { fsPath: '/ext' } } as never,
+        diff,
+        panel.logger
+      );
 
       expect(vi.mocked(vscode.window.createWebviewPanel)).toHaveBeenCalledTimes(2);
     });

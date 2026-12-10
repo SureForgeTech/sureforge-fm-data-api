@@ -103,9 +103,14 @@ export function selectErrorActions(
     out.push(RETRY_ACTION);
   }
   // Only where trusting makes sense: not for, say, a revoked certificate.
-  if (actions.trustCertificate && isCertificate && isTrustableCertificateCode(normalized.networkCode)) {
+  if (
+    actions.trustCertificate &&
+    isCertificate &&
+    isTrustableCertificateCode(normalized.networkCode)
+  ) {
     out.push(
-      normalized.networkCode === 'FM_CERT_PIN_MISMATCH' || normalized.networkCode === 'FM_CERT_PIN_EXPIRED'
+      normalized.networkCode === 'FM_CERT_PIN_MISMATCH' ||
+        normalized.networkCode === 'FM_CERT_PIN_EXPIRED'
         ? RETRUST_CERTIFICATE_ACTION
         : TRUST_CERTIFICATE_ACTION
     );
@@ -143,10 +148,13 @@ export async function showErrorWithDetails(
           options.actions.trustCertificate ??
           (options.actions.profileId
             ? async () => {
-                await vscode.commands.executeCommand('filemakerDataApiTools.trustServerCertificate', {
-                  profileId: options.actions?.profileId,
-                  networkCode: normalized.networkCode
-                });
+                await vscode.commands.executeCommand(
+                  'filemakerDataApiTools.trustServerCertificate',
+                  {
+                    profileId: options.actions?.profileId,
+                    networkCode: normalized.networkCode
+                  }
+                );
               }
             : undefined)
       }
@@ -276,7 +284,8 @@ export function toShortErrorSummary(error: unknown, fallbackMessage = 'Unknown e
   // Only a FileMaker code is shown as a code. The extension's own names for a failure
   // (SCRIPT_CANCELLED, PROXY_UNREACHABLE, ...) are not; the network code, the kind or the
   // message is shown instead.
-  const code = normalized.code !== undefined && /^-?\d+$/.test(normalized.code) ? normalized.code : undefined;
+  const code =
+    normalized.code !== undefined && /^-?\d+$/.test(normalized.code) ? normalized.code : undefined;
   const info = code === undefined ? undefined : getFileMakerErrorInfo(code);
   if (info) {
     const meaning = info.meaning.replace(/\.$/, '');
@@ -398,7 +407,13 @@ export function renderErrorReport(
   if (normalized.safeHeaders && Object.keys(normalized.safeHeaders).length > 0) {
     lines.push('## Response headers (redacted)');
     lines.push('');
-    lines.push(fencedText(Object.entries(normalized.safeHeaders).map(([key, value]) => `${key}: ${value}`).join('\n')));
+    lines.push(
+      fencedText(
+        Object.entries(normalized.safeHeaders)
+          .map(([key, value]) => `${key}: ${value}`)
+          .join('\n')
+      )
+    );
     lines.push('');
   }
 

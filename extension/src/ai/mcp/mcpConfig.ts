@@ -15,7 +15,11 @@ export function discoveryDirectory(globalStoragePath: string): string {
  * Cursor `mcp.json`). It names the bundled shim, the discovery folder and the window to use.
  * It contains no token: the shim reads that from the discovery file.
  */
-export function buildMcpConfig(args: { shimPath: string; discoveryDir: string; workspaceFolder?: string }): {
+export function buildMcpConfig(args: {
+  shimPath: string;
+  discoveryDir: string;
+  workspaceFolder?: string;
+}): {
   mcpServers: { filemaker: { command: string; args: string[] } };
 } {
   return {
@@ -64,7 +68,9 @@ export async function installShim(
     await rename(temporary, target);
     renamed = true;
     await assertOwnerOnly(target, 'file');
-    const written = createHash('sha256').update(await read(target)).digest('hex');
+    const written = createHash('sha256')
+      .update(await read(target))
+      .digest('hex');
     if (written !== expected) {
       throw new Error('The copied shim does not match the original.');
     }
