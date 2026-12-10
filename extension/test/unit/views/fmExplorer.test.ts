@@ -523,7 +523,11 @@ describe('FMExplorerProvider child groups', () => {
   }
 
   it('returns nothing for a kind it does not expand', async () => {
-    const provider = createProvider(baseDeps());
+    // A profile exists, so a default arm that fell through to the root getter would answer with
+    // rows instead of nothing.
+    const deps = baseDeps();
+    deps.profileStore.listProfiles.mockResolvedValue([profile]);
+    const provider = createProvider(deps);
 
     expect(
       await provider.getChildren(new FMExplorerItem({ kind: 'field', label: 'Name' }))
@@ -562,7 +566,7 @@ describe('FMExplorerProvider child groups', () => {
       // Two sets, so a getter that returned only the first one could not pass.
       deps.environmentSetStore.listEnvironmentSets.mockResolvedValue([
         { id: 's1', name: 'Staging', profiles: ['p1', 'p2'], createdAt: '2026-12-01' },
-        { id: 's2', name: 'Production', profiles: ['p3'], createdAt: '2026-12-02' }
+        { id: 's2', name: 'Production', profiles: ['p3', 'p4'], createdAt: '2026-12-02' }
       ]);
       const provider = createProvider(deps);
 
@@ -570,10 +574,15 @@ describe('FMExplorerProvider child groups', () => {
         new FMExplorerItem({ kind: 'environmentSetsRoot', label: 'Environment Sets' })
       );
 
-      expect(rows.map((row) => [row.label, row.environmentSetId, row.description])).toEqual([
-        ['Staging', 's1', '2 profiles'],
-        ['Production', 's2', '1 profiles']
+      expect(
+        rows.map((row) => [row.kind, row.label, row.environmentSetId, row.description])
+      ).toEqual([
+        ['environmentSet', 'Staging', 's1', '2 profiles'],
+        ['environmentSet', 'Production', 's2', '2 profiles']
       ]);
+      // A set row has to stay expandable and keep its menu, or its actions become unreachable.
+      expect(rows[0]?.contextValue).toBe('fmEnvironmentSet');
+      expect(rows[0]?.collapsibleState).toBe(1); // TreeItemCollapsibleState.Collapsed
       expect(rows[0]?.tooltip).toContain('p1');
       expect(rows[0]?.tooltip).toContain('Created: 2026-12-01');
       expect(rows[0]?.command).toEqual({
@@ -598,11 +607,23 @@ describe('FMExplorerProvider child groups', () => {
         new FMExplorerItem({ kind: 'environmentSet', label: 'Staging', environmentSetId: 's1' })
       );
 
-      expect(rows.map((row) => [row.label, row.command?.command])).toEqual([
-        ['Compare Environments', 'filemakerDataApiTools.compareEnvironments'],
-        ['Diff Layout Across Environments…', 'filemakerDataApiTools.diffLayoutAcrossEnvironments'],
-        ['Export Comparison Report', 'filemakerDataApiTools.exportEnvironmentComparisonReport'],
-        ['Open Set JSON', 'filemakerDataApiTools.openEnvironmentSetJson']
+      expect(rows.map((row) => [row.kind, row.label, row.command?.command])).toEqual([
+        [
+          'environmentSetAction',
+          'Compare Environments',
+          'filemakerDataApiTools.compareEnvironments'
+        ],
+        [
+          'environmentSetAction',
+          'Diff Layout Across Environments…',
+          'filemakerDataApiTools.diffLayoutAcrossEnvironments'
+        ],
+        [
+          'environmentSetAction',
+          'Export Comparison Report',
+          'filemakerDataApiTools.exportEnvironmentComparisonReport'
+        ],
+        ['environmentSetAction', 'Open Set JSON', 'filemakerDataApiTools.openEnvironmentSetJson']
       ]);
       expect(rows[0]?.command?.arguments).toEqual([{ environmentSetId: 's1' }]);
     });
@@ -657,9 +678,11 @@ describe('FMExplorerProvider child groups', () => {
       );
 
       expect(listSavedQueries).toHaveBeenCalledWith({ profileId: 'p1' });
-      expect(rows.map((row) => [row.label, row.queryId, row.description])).toEqual([
-        ['Open leads', 'q1', 'Contacts'],
-        ['Drafts', 'q2', 'Projects']
+      expect(
+        rows.map((row) => [row.kind, row.label, row.queryId, row.profileId, row.description])
+      ).toEqual([
+        ['savedQuery', 'Open leads', 'q1', 'p1', 'Contacts'],
+        ['savedQuery', 'Drafts', 'q2', 'p1', 'Projects']
       ]);
       expect(rows[0]?.tooltip).toContain('Last run: 2026-12-09');
       expect(rows[1]?.tooltip).not.toContain('Last run:');
@@ -717,6 +740,14 @@ describe('FMExplorerProvider child groups', () => {
         title: 'Diff Schema Snapshots',
         arguments: [{ profileId: 'p1', layout: 'Contacts' }]
       });
+      expect(children.map((child) => child.contextValue)).toEqual([
+        'fmFieldsRoot',
+        'fmValueListsRoot',
+        'fmSchemaSnapshotsRoot',
+        'fmSchemaDiffAction'
+      ]);
+      // The three groups have to stay expandable, or they render as dead leaves.
+      expect(children.slice(0, 3).map((child) => child.collapsibleState)).toEqual([1, 1, 1]);
     });
 
     it('needs both a profile and a layout to list snapshots', async () => {
@@ -783,9 +814,9 @@ describe('FMExplorerProvider child groups', () => {
       );
 
       expect(listSnapshots).toHaveBeenCalledWith({ profileId: 'p1', layout: 'Contacts' });
-      expect(rows.map((row) => [row.label, row.snapshotId, row.description])).toEqual([
-        ['2026-12-08T10:00:00.000Z', 'snap1', 'live'],
-        ['2026-12-09T11:00:00.000Z', 'snap2', 'cache']
+      expect(rows.map((row) => [row.kind, row.label, row.snapshotId, row.description])).toEqual([
+        ['schemaSnapshot', '2026-12-08T10:00:00.000Z', 'snap1', 'live'],
+        ['schemaSnapshot', '2026-12-09T11:00:00.000Z', 'snap2', 'cache']
       ]);
       expect(rows[0]?.command).toEqual({
         command: 'filemakerDataApiTools.openSchemaSnapshotJson',
