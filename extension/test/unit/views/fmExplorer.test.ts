@@ -563,10 +563,13 @@ describe('FMExplorerProvider child groups', () => {
 
     it('lists each set with its profile count', async () => {
       const deps = baseDeps();
-      // Two sets, so a getter that returned only the first one could not pass.
+      // Two sets, so a getter that returned only the first one could not pass, and one of them has
+      // a single profile so both wordings are pinned. The production store refuses a set with
+      // fewer than two profiles, so the singular row is not a state the product can produce today;
+      // this pins the rendering for the case where that rule is relaxed.
       deps.environmentSetStore.listEnvironmentSets.mockResolvedValue([
         { id: 's1', name: 'Staging', profiles: ['p1', 'p2'], createdAt: '2026-12-01' },
-        { id: 's2', name: 'Production', profiles: ['p3', 'p4'], createdAt: '2026-12-02' }
+        { id: 's2', name: 'Production', profiles: ['p3'], createdAt: '2026-12-02' }
       ]);
       const provider = createProvider(deps);
 
@@ -578,7 +581,7 @@ describe('FMExplorerProvider child groups', () => {
         rows.map((row) => [row.kind, row.label, row.environmentSetId, row.description])
       ).toEqual([
         ['environmentSet', 'Staging', 's1', '2 profiles'],
-        ['environmentSet', 'Production', 's2', '2 profiles']
+        ['environmentSet', 'Production', 's2', '1 profile']
       ]);
       // A set row has to stay expandable and keep its menu, or its actions become unreachable.
       expect(rows[0]?.contextValue).toBe('fmEnvironmentSet');
