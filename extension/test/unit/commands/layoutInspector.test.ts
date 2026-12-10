@@ -57,6 +57,20 @@ describe('layout inspector commands', () => {
     expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
   });
 
+  it('stops before selecting anything when the connection is gone, even with a layout', async () => {
+    // A stale id can arrive together with a layout, which parseLayoutArg accepts. Without the
+    // profile guard the command would call selectLayout(undefined, 'Contacts') and focus the view.
+    const { provider } = setup(undefined);
+
+    await command('selectLayoutForInspector')({ profileId: 'gone', layout: 'Contacts' });
+
+    expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(
+      'That connection no longer exists. Refresh the Connections view.'
+    );
+    expect(provider.selectLayout).not.toHaveBeenCalled();
+    expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
+  });
+
   it('uses the layout from the argument without prompting', async () => {
     const { provider } = setup(profile);
 
@@ -104,6 +118,20 @@ describe('layout inspector commands', () => {
     await command('refreshLayoutInspector')();
 
     expect(log.error).toHaveBeenCalledWith('Layout Inspector refresh failed.', expect.anything());
-    expect(vscode.window.showErrorMessage).toHaveBeenCalled();
+    // The toast carries action buttons after the message, so the message itself is asserted.
+    expect(vi.mocked(vscode.window.showErrorMessage).mock.calls[0]?.[0]).toBe('boom');
+  });
+
+  it('falls back to its own wording when the failure carries no message', async () => {
+    // An empty message is where the command's fallbackMessage is what the user actually reads,
+    // so this pins that string rather than only proving that some toast appeared.
+    const { provider } = setup(profile);
+    provider.refreshCurrent.mockRejectedValue(new Error(''));
+
+    await command('refreshLayoutInspector')();
+
+    expect(vi.mocked(vscode.window.showErrorMessage).mock.calls[0]?.[0]).toBe(
+      'Failed to refresh Layout Inspector.'
+    );
   });
 });

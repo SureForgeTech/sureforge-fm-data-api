@@ -12,8 +12,12 @@ const request = {
 function makePort() {
   let captured: MessageListener | undefined;
   const port = {
-    once: vi.fn((_event: string, listener: MessageListener) => {
-      captured = listener;
+    once: vi.fn((event: string, listener: MessageListener) => {
+      // Only the 'message' listener is the request handler: registering any other event would
+      // leave the worker deaf to its parent, and this fake must notice that.
+      if (event === 'message') {
+        captured = listener;
+      }
       return port;
     }),
     postMessage: vi.fn(),
@@ -50,6 +54,7 @@ describe('schema diff worker', () => {
 
     deliver(request);
 
+    expect(port.once).toHaveBeenCalledWith('message', expect.any(Function));
     expect(diffSchemaFields).toHaveBeenCalledWith(request);
     expect(port.postMessage).toHaveBeenCalledWith({ type: 'success', diff });
     expect(port.close).toHaveBeenCalledTimes(1);

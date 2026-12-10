@@ -13,6 +13,14 @@ const activePlugin = {
   treeProviderCount: 1
 };
 
+const secondPlugin = {
+  id: 'p2',
+  name: 'Beta',
+  source: 'internal' as const,
+  commandCount: 0,
+  treeProviderCount: 3
+};
+
 function setup(active: unknown[] = []): { reload: ReturnType<typeof vi.fn> } {
   const pluginRegistry = {
     reload: vi.fn().mockResolvedValue(undefined),
@@ -80,16 +88,17 @@ describe('plugin commands', () => {
   });
 
   it('opens the picked plugin as JSON', async () => {
-    setup([activePlugin]);
+    // Two entries and the second one picked, so this cannot pass by opening the first list entry.
+    setup([activePlugin, secondPlugin]);
     vi.mocked(vscode.window.showQuickPick).mockImplementationOnce(
-      (async (items: unknown[]) => items[0]) as never
+      (async (items: unknown[]) => items[1]) as never
     );
 
     await command('listActivePlugins')();
 
     expect(vscode.workspace.openTextDocument).toHaveBeenCalledWith({
       language: 'json',
-      content: JSON.stringify(activePlugin, null, 2)
+      content: JSON.stringify(secondPlugin, null, 2)
     });
     expect(vscode.window.showTextDocument).toHaveBeenCalledWith({}, { preview: false });
   });
