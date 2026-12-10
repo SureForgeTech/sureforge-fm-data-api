@@ -1,5 +1,13 @@
 import { execFileSync } from 'child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'fs';
 import { createRequire } from 'module';
 import { tmpdir } from 'os';
 import path from 'path';
@@ -94,6 +102,30 @@ describe('production bundles', () => {
       expect(ignore, pattern).toContain(pattern);
     }
     expect(ignore).not.toContain('THIRD_PARTY_NOTICES.txt');
+  });
+
+  it('every image the README links to still exists', () => {
+    // package-vsix.mjs rewrites these links to absolute raw.githubusercontent.com URLs, so a file
+    // that goes missing does not fail the build: it silently breaks the image on every published
+    // listing instead. docsSite.test.ts covers the images the docs pages render, but not the ones
+    // only the README links, so every relative link is checked here - markdown, titled and
+    // angle-bracket forms, and HTML <img>/<video>, all of which vsce rewrites the same way.
+    // Fenced blocks are skipped: they render as code, so a link inside one never displays.
+    const readme = readFileSync(path.join(extensionDir, 'README.md'), 'utf8').replace(
+      /(?:```|~~~)[\s\S]*?(?:```|~~~)/g,
+      ''
+    );
+    const relative = [
+      ...readme.matchAll(/!\[[^\]]*\]\(\s*<?([^)\s"'>]+)>?(?:\s+["'][^"']*["'])?\s*\)/g),
+      ...readme.matchAll(/<(?:img|video)[^>]+src=["']([^"']+)["']/g)
+    ]
+      .map((match) => match[1]!.split(/[?#]/)[0]!)
+      .filter((link) => link.length > 0 && !/^[a-z][a-z0-9+.-]*:/i.test(link));
+
+    expect(relative.length).toBeGreaterThan(0);
+    for (const link of relative) {
+      expect(existsSync(path.join(extensionDir, link)), link).toBe(true);
+    }
   });
 });
 
