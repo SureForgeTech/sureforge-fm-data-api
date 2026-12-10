@@ -12,11 +12,14 @@ import { scrubGenericText } from '../../../src/ai/aiText';
 import { matchCertificateName } from '../../../src/services/connectionDiagnostics';
 
 /**
- * How long a ~30 KB hostile input may take before it counts as a hang. These guards exist to catch
- * catastrophic backtracking, which takes seconds, not to measure steady-state throughput: the linear
- * path already measures about 90 ms median on a quiet machine and up to about 520 ms on a loaded
- * runner (CI spawns 336 vitest workers on 4 vCPU), so a tighter bound reports the runner, not the
- * code. Measured 2026-12-10 with 8 CPU hogs on 4 cores.
+ * How long a hostile input may take before it counts as a hang. The guarded inputs here are 457
+ * characters, 30 002 characters and 60 001 characters, so size this against the largest, ~60 KB.
+ *
+ * These guards exist to catch catastrophic backtracking, which takes seconds, not to measure
+ * steady-state throughput. The slowest guarded call (scrubGenericText on 60 KB) measured 65-152 ms
+ * on a quiet machine and 175-519 ms with 8 CPU hogs on 4 cores on 2026-12-10, which is why the
+ * earlier 200 ms bound failed whenever the machine was busy. A deliberately quadratic version of
+ * that same call measured tens of seconds against this bound, so it still trips.
  */
 const HOSTILE_INPUT_BUDGET_MS = 1_000;
 

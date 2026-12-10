@@ -13,9 +13,10 @@ import { createBlankLayout, validateLayoutDefinition } from '../../src/fmweb/lay
 import { FmWebRuntimeGenerator, normalizedHash } from '../../src/services/fmWebRuntimeGenerator';
 
 /**
- * The generated project runs its whole own suite in a child process: about 29 s on a quiet machine,
- * so a 30 s limit was already at its edge and fails whenever the runner is busy. This is a
- * correctness check that the generated app can test itself offline, not a timing budget.
+ * The generated project runs its whole own suite in a child process. On a shared machine that child
+ * measured between 7 s and 75 s across runs on 2026-12-10, so the earlier 30 s limit failed
+ * whenever it ran long. This is a correctness check that the generated app can test itself offline,
+ * not a timing budget, so the limit is generous on purpose.
  */
 const GENERATED_PROJECT_TEST_TIMEOUT_MS = 120_000;
 
