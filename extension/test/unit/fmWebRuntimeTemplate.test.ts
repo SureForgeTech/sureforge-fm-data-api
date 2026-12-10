@@ -865,10 +865,6 @@ describe('FM Web runtime template', () => {
     });
   });
 
-  // 26 sequential reads of the shipped template. That is about 9 ms on a Linux runner, but the
-  // Windows job runs coverage after build, lint and typecheck, and a stalled worker there once
-  // pushed this past vitest's 5 s default. It gets the same explicit budget as the other slow
-  // test in this file; the assertions are unchanged.
   it('keeps the current marker on every shipped file', async () => {
     for (const file of Object.keys(SHIPPED_MARKED_HASHES)) {
       const source = await readFile(path.resolve(extensionDir, '..', 'runtime-next', file));
@@ -876,8 +872,12 @@ describe('FM Web runtime template', () => {
         new RegExp(`fmweb-managed: runtime template v${RUNTIME_TEMPLATE_VERSION}\\b`)
       );
     }
-  }, 30_000);
+  });
 
+  // Generates the whole runtime app template twice and reads the results back: about 280 ms on a
+  // Linux runner, and it exceeded vitest's 5 s default on the Windows cross-platform job, which
+  // runs coverage only after build, lint and typecheck. Same explicit budget as the other slow
+  // test in this file; the assertions are unchanged.
   it('refreshes the v25 Next config and installs the protective headers it imports', async () => {
     const gen = generator();
     const root = gen.getGeneratedRuntimeRoot();
@@ -904,7 +904,7 @@ describe('FM Web runtime template', () => {
     await writeFile(path.join(root, config), edited);
     expect((await gen.generateRuntimeAppTemplate()).needsManualUpdate).toEqual([config]);
     expect(await readFile(path.join(root, config), 'utf8')).toBe(edited);
-  });
+  }, 30_000);
 
   it('refreshes newly managed v24 portal files and preserves local changes to those files', async () => {
     const legacyFiles = [
