@@ -1,4 +1,4 @@
-import { readFileSync } from 'fs';
+import { readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 
 import { describe, expect, it } from 'vitest';
@@ -176,6 +176,47 @@ describe('extension manifest UX contract', () => {
     for (const binding of keybindings ?? []) {
       expect(commandIds.has(binding.command), binding.command).toBe(true);
       expect(binding.mac, binding.command).toBeTruthy();
+    }
+  });
+
+  it('every viewItem value a menu depends on is still produced by the extension', () => {
+    // A menu entry whose viewItem value no longer exists loses its item silently: VS Code simply
+    // never shows it, and no build or test notices. Renaming a contextValue in a tree provider
+    // does exactly that, so the manifest is cross-checked against the source here.
+    const produced = new Set<string>();
+    const collect = (dir: string): void => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = join(dir, entry.name);
+        if (entry.isDirectory()) {
+          collect(full);
+        } else if (entry.name.endsWith('.ts')) {
+          for (const match of readFileSync(full, 'utf8').matchAll(/'(fm[A-Za-z]+)'/g)) {
+            produced.add(match[1]!);
+          }
+        }
+      }
+    };
+    collect(join(extensionRoot, 'src'));
+
+    const clauses = Object.values(menus)
+      .flat()
+      .map((entry) => entry.when ?? '')
+      .filter((when) => when.includes('viewItem'));
+    expect(clauses.length).toBeGreaterThan(0);
+
+    for (const when of clauses) {
+      for (const match of when.matchAll(/viewItem\s*==\s*([A-Za-z0-9_]+)/g)) {
+        expect(produced, `nothing in src produces '${match[1]}' (from: ${when})`).toContain(
+          match[1]
+        );
+      }
+      for (const match of when.matchAll(/viewItem\s*=~\s*(\/[^/\s]+\/[a-z]*)/g)) {
+        const pattern = new RegExp(match[1]!.replace(/^\/|\/[a-z]*$/g, ''));
+        expect(
+          [...produced].some((candidate) => pattern.test(candidate)),
+          `no produced contextValue matches ${match[1]} (from: ${when})`
+        ).toBe(true);
+      }
     }
   });
 
