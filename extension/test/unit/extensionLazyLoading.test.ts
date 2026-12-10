@@ -751,7 +751,8 @@ describe('extension lazy FM runtime loading', () => {
     await activate(context);
     disposeSubscriptions(context);
 
-    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+    // Exactly once: this is the one-shot validation, so a second identical warning is a defect.
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledExactlyOnceWith(
       "FileMaker: schema.hashAlgorithm 'not-a-real-hash' is not supported on this runtime. Falling back to sha256."
     );
     expect(warn).toHaveBeenCalledWith(
@@ -770,7 +771,14 @@ describe('extension lazy FM runtime loading', () => {
       throw new Error('client construction failed');
     });
 
-    await connect({ profileId: 'p1' }).catch(() => undefined);
+    // The command resolves and reports the failure, so the load error has to reach the user
+    // rather than being swallowed and turning into a later undefined-client failure. The toast
+    // carries action buttons after the message, so the message itself is asserted.
+    await connect({ profileId: 'p1' });
+    expect(vi.mocked(vscode.window.showErrorMessage).mock.calls[0]?.[0]).toContain(
+      'client construction failed'
+    );
+
     await connect({ profileId: 'p1' });
     disposeSubscriptions(context);
 
