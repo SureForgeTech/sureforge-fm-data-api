@@ -224,7 +224,7 @@ export class FMExplorerProvider implements vscode.TreeDataProvider<FMExplorerIte
           kind: 'environmentSet',
           label: set.name,
           environmentSetId: set.id,
-          description: `${set.profiles.length} profiles`,
+          description: `${set.profiles.length} ${set.profiles.length === 1 ? 'profile' : 'profiles'}`,
           tooltip: `${set.profiles.join('\n')}\nCreated: ${set.createdAt}`,
           collapsibleState: vscode.TreeItemCollapsibleState.Collapsed,
           contextValue: 'fmEnvironmentSet',
