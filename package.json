@@ -31,9 +31,10 @@
   "devDependencies": {
     "@typescript-eslint/eslint-plugin": "^8.75.0",
     "@typescript-eslint/parser": "^8.72.0",
-    "typedoc": "^0.28.20",
     "@vitest/coverage-v8": "^5.1.0",
     "markdown-it": "^15.0.3",
+    "prettier": "^3.10.2",
+    "typedoc": "^0.28.20",
     "typescript": "~6.0.3",
     "yaml": "2.9.1"
   },
