@@ -28,7 +28,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [FIX]
 
-- None.
+- A settings file that holds something other than text for `filemaker.schema.hashAlgorithm` or `filemaker.typegen.outputDir` no longer breaks the extension: the first stopped it from activating at all, the second broke the type generator. Both now fall back to their default.
 
 ### [INTERNAL]
 

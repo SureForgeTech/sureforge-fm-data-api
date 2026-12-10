@@ -11,9 +11,9 @@ import { SettingsService } from '../../../src/services/settingsService';
  * ranges and negatives, enum fallbacks and boolean reads - it does not feed non-numbers to those
  * getters.
  *
- * getTypegenOutputDir is covered for its string inputs only: it calls sanitizeRelativeDir without
- * a typeof guard, so a non-string outputDir throws rather than falling back. That is a production
- * gap this test-only change cannot close.
+ * getTypegenOutputDir and getSchemaHashAlgorithm read a setting whose JSON type is not enforced by
+ * VS Code, so both are covered with non-string values as well as strings: each must fall back to
+ * its default rather than throw.
  */
 function createSettings(values: Record<string, unknown> = {}, trusted = true): SettingsService {
   return new SettingsService({
@@ -247,6 +247,20 @@ describe('SettingsService fallbacks and clamps', () => {
       );
       expect(createSettings({}).getTypegenOutputDir()).toBe('filemaker-types');
     });
+
+    // The setting is window-scoped, so a repository's .vscode/settings.json can supply it. A
+    // non-string must fall back rather than throw and take the command down with it.
+    it.each([5, true, null, {}, []])(
+      'falls back for a non-string typegen output directory (%p)',
+      (configured) => {
+        expect(() =>
+          createSettings({ 'typegen.outputDir': configured }).getTypegenOutputDir()
+        ).not.toThrow();
+        expect(createSettings({ 'typegen.outputDir': configured }).getTypegenOutputDir()).toBe(
+          'filemaker-types'
+        );
+      }
+    );
   });
 
   describe('bridge rate limit config', () => {
