@@ -16,10 +16,10 @@ import { matchCertificateName } from '../../../src/services/connectionDiagnostic
  * characters, 30 002 characters and 60 001 characters, so size this against the largest, ~60 KB.
  *
  * These guards exist to catch catastrophic backtracking, which takes seconds, not to measure
- * steady-state throughput. The slowest guarded call (scrubGenericText on 60 KB) measured 65-152 ms
- * on a quiet machine and 175-519 ms with 8 CPU hogs on 4 cores on 2026-12-10, which is why the
- * earlier 200 ms bound failed whenever the machine was busy. A deliberately quadratic version of
- * that same call measured tens of seconds against this bound, so it still trips.
+ * steady-state throughput. The slowest guarded call (scrubGenericText on 60 KB) measured 175-519 ms
+ * with 8 CPU hogs on 4 cores on 2026-12-10, and the earlier 200 ms bound failed once the machine was
+ * heavily loaded. A deliberately quadratic version of that same call measured seconds against this
+ * bound on an idle machine and tens of seconds under load, so it still trips.
  */
 const HOSTILE_INPUT_BUDGET_MS = 1_000;
 
