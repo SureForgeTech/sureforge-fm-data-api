@@ -408,3 +408,12 @@ it('Test My Server counts duplicate fields once, preserving distinct exact names
   const report = await run();
   expect(report?.facts).toContain(`Layout ${layout}: 2 fields.`);
 });
+
+it('says "1 field" when a layout has exactly one', async () => {
+  const { run, client } = harness();
+  client.getLayoutMetadata.mockResolvedValue({
+    fieldMetaData: [{ name: 'Name', result: 'text' }]
+  });
+  const report = await run();
+  expect(report?.facts).toContain(`Layout ${layout}: 1 field.`);
+});

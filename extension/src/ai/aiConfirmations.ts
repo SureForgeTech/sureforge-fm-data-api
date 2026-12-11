@@ -141,7 +141,7 @@ export function buildDeleteConfirmation(args: {
     const lines = [
       ...hostFacts(args.profile, args.layout),
       `Record id: ${displayText(args.recordId, 20)}`,
-      `The record as it is now (first ${shown} of ${entries.length} fields):`,
+      `The record as it is now (first ${shown} of ${entries.length} field${entries.length === 1 ? '' : 's'}):`,
       ...entries
         .slice(0, shown)
         .map(([name, value]) => `${displayText(name, 128)}: ${displayText(valueText(value), 60)}`)

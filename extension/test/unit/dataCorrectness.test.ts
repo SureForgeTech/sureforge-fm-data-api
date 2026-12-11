@@ -229,6 +229,61 @@ it('counts every omitted late value, and keeps the exact unknown column names in
   expect(await readFile(path, 'utf8')).toBe('recordId,modId,Name\n1,,A\n2,,B\n3,,C\n');
 });
 
+it('says one value was not exported when exactly one column is unknown', async () => {
+  const dir = await folder();
+  const path = join(dir, 'single.csv');
+  // The first page fixes the CSV columns, so the unknown value has to arrive on a later page -
+  // that is the only way onUnknownField fires.
+  const findRecords = vi
+    .fn()
+    .mockResolvedValueOnce({ data: [{ recordId: '1', fieldData: { Name: 'A' } }] })
+    .mockResolvedValueOnce({ data: [{ recordId: '2', fieldData: { Name: 'B', Odd: 'x' } }] })
+    .mockResolvedValueOnce({ data: [] });
+  const service = new BatchService({
+    findRecords,
+    getLayoutMetadata: vi
+      .fn()
+      .mockResolvedValue({ fieldMetaData: [{ name: 'Name', result: 'text' }] })
+  } as never);
+  const result = await service.batchExportFind(
+    profile,
+    'Layout',
+    { query: [{}] },
+    { outputPath: path, format: 'csv', pageSize: 1, maxRecords: 100 },
+    { log: vi.fn(), reportProgress: vi.fn(), isCancellationRequested: () => false }
+  );
+  expect(result).toMatchObject({
+    exportedRecords: 2,
+    unknownColumnValues: 1,
+    warnings: ['1 value was not exported because its column was unknown: "Odd".']
+  });
+});
+
+it('reports one exported record in the singular', async () => {
+  const dir = await folder();
+  const path = join(dir, 'one-record.csv');
+  const findRecords = vi
+    .fn()
+    .mockResolvedValueOnce({ data: [{ recordId: '1', fieldData: { Name: 'A' } }] })
+    .mockResolvedValueOnce({ data: [] });
+  const reportProgress = vi.fn();
+  const service = new BatchService({
+    findRecords,
+    getLayoutMetadata: vi
+      .fn()
+      .mockResolvedValue({ fieldMetaData: [{ name: 'Name', result: 'text' }] })
+  } as never);
+  const result = await service.batchExportFind(
+    profile,
+    'Layout',
+    { query: [{}] },
+    { outputPath: path, format: 'csv', pageSize: 1, maxRecords: 100 },
+    { log: vi.fn(), reportProgress, isCancellationRequested: () => false }
+  );
+  expect(result.exportedRecords).toBe(1);
+  expect(reportProgress).toHaveBeenLastCalledWith(expect.any(Number), 'Exported 1 record.');
+});
+
 it.each(['csv', 'jsonl'] as const)(
   'failed %s export preserves destination and removes temporary files',
   async (format) => {

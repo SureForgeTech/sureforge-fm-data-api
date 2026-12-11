@@ -116,8 +116,9 @@ export class OfflineStatusBar implements vscode.Disposable {
 
     if (status.stale && !this.staleWarningShown) {
       this.staleWarningShown = true;
+      const staleHours = this.options.getStaleHours();
       const selection = await vscode.window.showWarningMessage(
-        `FileMaker's saved copy of your layouts is more than ${this.options.getStaleHours()} hours old.`,
+        `FileMaker's saved copy of your layouts is more than ${staleHours} hour${staleHours === 1 ? '' : 's'} old.`,
         'Refresh now'
       );
       if (selection === 'Refresh now') {

@@ -352,6 +352,22 @@ describe('batch commands', () => {
     );
   });
 
+  it('says one value when exactly one column was unknown', async () => {
+    const { tasks, batchService } = setup();
+    batchService.batchExportFind.mockResolvedValue({
+      exportedRecords: 3,
+      truncated: false,
+      unknownColumnValues: 1
+    } as never);
+    exportInputs();
+    vi.mocked(vscode.window.showQuickPick).mockResolvedValue('Standard CSV' as never);
+    await command('batchExportFind')(arg);
+    await tasks[0]!({ log: vi.fn(), isCancellationRequested: () => false } as never);
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+      '1 value was not exported because its column was unknown. See the export job for column names.'
+    );
+  });
+
   it('does not log a finished export after cancellation', async () => {
     const { tasks, batchService } = setup();
     batchService.batchExportFind.mockResolvedValue({
@@ -667,8 +683,9 @@ describe('batch commands', () => {
         .mockResolvedValueOnce('Update 1 record' as never)
         .mockResolvedValueOnce(choice as never);
       await command('batchUpdateFromFile')(arg);
+      // One entry carries a modId, so the modal must read "1 row has modId" rather than the plural.
       expect(vscode.window.showWarningMessage).toHaveBeenLastCalledWith(
-        expect.stringContaining('newer changes'),
+        expect.stringMatching(/newer changes.*1 row has modId; 0 rows have no modId/),
         { modal: true },
         'Check for newer changes (recommended)',
         'Overwrite even if changed'
@@ -733,7 +750,7 @@ describe('batch commands', () => {
     await tasks[0]!({ log, isCancellationRequested: () => false } as never);
     expect(log).toHaveBeenCalledWith(
       'info',
-      expect.stringContaining('1 rows were skipped because the records changed after the export')
+      expect.stringContaining('1 row was skipped because the records changed after the export')
     );
   });
 

@@ -224,6 +224,56 @@ describe('FileMaker: Write AI Context', () => {
     expect(vi.mocked(vscode.window.showInformationMessage).mock.calls).toHaveLength(1);
   });
 
+  it('says how many layouts and scripts it wrote, in the singular', async () => {
+    fmClient.listLayouts.mockResolvedValue(['People']);
+    await run();
+
+    const summary = vi.mocked(vscode.window.showInformationMessage).mock.calls[0]?.[0] as string;
+    expect(summary).toContain('AI context written (1 layout, 1 script');
+    expect(summary).not.toContain('(1 layouts');
+    expect(summary).not.toContain(', 1 scripts)');
+  });
+
+  it('says how many layouts it left out, in the singular', async () => {
+    // One oversized layout and one small one: the renderer drops the oversized one for size.
+    layoutPicks = ['Big', 'Small'];
+    fmClient.listLayouts.mockResolvedValue(['Big', 'Small']);
+    schemaService.getLayoutSchema.mockImplementation(async (_profile: unknown, layout: string) =>
+      layout === 'Big'
+        ? {
+            supported: true,
+            fromCache: false,
+            fields: Array.from({ length: 3000 }, (_, index) => ({
+              name: `Field${index}`,
+              result: 'text'
+            })),
+            metadata: {}
+          }
+        : {
+            supported: true,
+            fromCache: false,
+            fields: [{ name: 'Name', result: 'text' }],
+            metadata: {}
+          }
+    );
+    await run();
+
+    const summary = vi.mocked(vscode.window.showInformationMessage).mock.calls[0]?.[0] as string;
+    expect(summary).toContain('1 layout left out for size');
+    expect(summary).not.toContain('1 layouts left out');
+  });
+
+  it('says how many names it replaced, in the singular', async () => {
+    // '#' is not in the allowlist for a name, so it is replaced; the layout is still included.
+    layoutPicks = ['Sales#1'];
+    fmClient.listLayouts.mockResolvedValue(['Sales#1']);
+    await run();
+
+    const summary = vi.mocked(vscode.window.showInformationMessage).mock.calls[0]?.[0] as string;
+    expect(summary).toContain('1 name replaced');
+    expect(summary).not.toContain('1 names replaced');
+  });
+
   it('offers no layouts selected by default and caps the pick at 50', async () => {
     layoutPicks = [];
     fmClient.listLayouts.mockResolvedValue(
