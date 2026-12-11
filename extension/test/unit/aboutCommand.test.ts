@@ -67,6 +67,11 @@ describe('About / Show Version command', () => {
 
     try {
       expect(collectAboutInputs(makeContext()).enterpriseMode).toBe(true);
+      // The file may only make this stricter, never looser: a file that turns it off must not
+      // override the user's own setting. (This is what distinguishes || from ??.)
+      expect(collectAboutInputs(makeContext(), { enterpriseMode: false }).enterpriseMode).toBe(
+        true
+      );
     } finally {
       // This file has no afterEach(restoreAllMocks), and clearAllMocks does not undo a
       // mockReturnValue, so the shared mock is put back by hand.

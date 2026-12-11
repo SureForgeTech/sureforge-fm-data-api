@@ -178,15 +178,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const settingsService = new SettingsService();
   const logger = new Logger('FileMaker Data API Tools', settingsService);
   setRuntimeVersion((context.extension.packageJSON as { version?: string }).version);
-  // RoleGuard is loaded before the activation line: the line reports enterprise mode, and a
-  // repository that enables it in .vscode/filemaker.config.json must not be reported as off.
-  const roleGuard = new RoleGuard(logger);
-  await roleGuard.refresh();
   try {
-    logger.info(activationLogLine(context, roleGuard.getEnterpriseFileSettings()));
+    logger.info(activationLogLine(context));
   } catch {
     // The version line is a courtesy; it must never stop activation.
   }
+  const roleGuard = new RoleGuard(logger);
   await roleGuard.applyContexts();
 
   // One-shot validation: surface an invalid hashAlgorithm setting as a toast.

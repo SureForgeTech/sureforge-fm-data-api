@@ -72,11 +72,10 @@ export function aboutFactsMarkdown(
   return { facts, markdown: formatFactsMarkdown(facts) };
 }
 
-export function activationLogLine(
-  context: vscode.ExtensionContext,
-  enterpriseFile: { enterpriseMode?: boolean } = {}
-): string {
-  return formatActivationLine(collectAboutInputs(context, enterpriseFile));
+export function activationLogLine(context: vscode.ExtensionContext): string {
+  // formatActivationLine renders the version, build, VS Code, platform and arch only - it has
+  // never shown enterprise mode, so it needs no settings here.
+  return formatActivationLine(collectAboutInputs(context));
 }
 
 export function registerAboutCommand(
