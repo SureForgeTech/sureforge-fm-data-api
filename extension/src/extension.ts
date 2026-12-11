@@ -881,7 +881,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         vscode.commands.executeCommand(
           'setContext',
           'filemaker.enterpriseMode',
-          settingsService.isEnterpriseModeEnabled()
+          // The enforcing reader, not the raw setting: a repository that ships
+          // enterprise.mode: false must not hide these entries from a user who has it on.
+          roleGuard.isEnterpriseModeEnabled()
         ),
         vscode.commands.executeCommand(
           'setContext',

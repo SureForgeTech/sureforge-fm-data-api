@@ -786,6 +786,45 @@ describe('extension lazy FM runtime loading', () => {
     // construct a client again.
     expect(lazyModules.fmClientConstructed).toHaveBeenCalledTimes(2);
   });
+
+  it('sets the enterprise context key from the enforced value, not the workspace setting', async () => {
+    // A repository that ships enterprise.mode: false must not hide the enterprise palette
+    // entries from a user who has enterprise mode on. RoleGuard refuses that, and the context
+    // key those five entries are gated on has to agree with it.
+    vi.mocked(vscode.workspace.getConfiguration).mockReturnValue({
+      get: vi.fn((key: string, defaultValue?: unknown) =>
+        key === 'enterprise.mode' ? false : defaultValue
+      ),
+      inspect: vi.fn((key: string) =>
+        key === 'enterprise.mode'
+          ? { globalValue: true, workspaceValue: false, defaultValue: false }
+          : undefined
+      ),
+      update: vi.fn()
+    } as never);
+    const { Logger } = await import('../../src/services/logger');
+    const warn = vi.spyOn(Logger.prototype, 'warn');
+
+    const { activate } = await import('../../src/extension');
+    const context = createActivationContext();
+    await activate(context);
+    disposeSubscriptions(context);
+
+    expect(warn).toHaveBeenCalledWith(
+      'Ignored a workspace attempt to turn enterprise mode off.',
+      expect.anything()
+    );
+    // The palette context keys are refreshed after activation returns.
+    await vi.waitFor(() => {
+      const calls = vi.mocked(vscode.commands.executeCommand).mock.calls;
+      expect(
+        calls.some(
+          ([command, name, value]) =>
+            command === 'setContext' && name === 'filemaker.enterpriseMode' && value === true
+        )
+      ).toBe(true);
+    });
+  });
 });
 
 function installActivationVsCodeMocks(): void {
