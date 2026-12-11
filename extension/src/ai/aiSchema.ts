@@ -47,7 +47,9 @@ export function validateInput(schema: JsonSchema, value: unknown, path = 'input'
     case 'string':
       if (typeof value !== 'string') throw new AiInputError(`${path} must be a string.`);
       if (schema.minLength !== undefined && value.length < schema.minLength) {
-        throw new AiInputError(`${path} must have at least ${schema.minLength} characters.`);
+        throw new AiInputError(
+          `${path} must have at least ${schema.minLength} character${schema.minLength === 1 ? '' : 's'}.`
+        );
       }
       if (schema.maxLength !== undefined && value.length > schema.maxLength) {
         throw new AiInputError(`${path} must have at most ${schema.maxLength} characters.`);
@@ -116,7 +118,9 @@ function validateArray(schema: JsonSchema, value: unknown, path: string): void {
     throw new AiInputError(`${path} must be an array.`);
   }
   if (schema.minItems !== undefined && value.length < schema.minItems) {
-    throw new AiInputError(`${path} must have at least ${schema.minItems} items.`);
+    throw new AiInputError(
+      `${path} must have at least ${schema.minItems} item${schema.minItems === 1 ? '' : 's'}.`
+    );
   }
   if (schema.maxItems !== undefined && value.length > schema.maxItems) {
     throw new AiInputError(`${path} must have at most ${schema.maxItems} items.`);

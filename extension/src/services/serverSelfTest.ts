@@ -146,7 +146,7 @@ export async function testMyServer(
       const data = await client.getLayoutMetadata(profile, layout, control);
       const fields = textFields(data);
       const count = fieldsForGeneration(extractFieldsFromMetadata(data)).length;
-      report.facts.push(`Layout ${layout}: ${count} fields.`);
+      report.facts.push(`Layout ${layout}: ${count} field${count === 1 ? '' : 's'}.`);
       return fields;
     });
   try {

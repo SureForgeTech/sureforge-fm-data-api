@@ -84,6 +84,26 @@ describe('computeOfflineStatus', () => {
 });
 
 describe('Offline cache warning', () => {
+  it('says "1 hour" when the threshold is a single hour', async () => {
+    vi.clearAllMocks();
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(undefined as never);
+    const bar = new OfflineStatusBar(
+      {
+        isOfflineModeEnabled: () => true,
+        listCacheEntries: async () => [
+          { capturedAt: new Date(Date.now() - 2 * 3_600_000).toISOString() }
+        ]
+      } as never,
+      { getStaleHours: () => 1 }
+    );
+    await bar.refresh();
+
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledExactlyOnceWith(
+      "FileMaker's saved copy of your layouts is more than 1 hour old.",
+      'Refresh now'
+    );
+  });
+
   it.each([undefined, 'Refresh now'])(
     'offers a way to refresh a stale cache (%s)',
     async (action) => {

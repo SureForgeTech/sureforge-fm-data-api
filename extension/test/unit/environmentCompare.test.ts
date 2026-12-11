@@ -70,6 +70,37 @@ describe('EnvironmentCompareService', () => {
     expect(invoices?.presence.prod).toBe(false);
   });
 
+  it('says how many layouts and differing layouts the summary found, in the singular', async () => {
+    // A comparison needs at least two profiles, so profileCount can never be 1 - but the layout
+    // counts can, and both were written with a fixed plural.
+    const profiles = createProfiles();
+    const fmClient = {
+      listLayouts: vi.fn(async () => ['Contacts']),
+      getLayoutMetadata: vi.fn(async (profile: ConnectionProfile, layout: string) => ({
+        layout,
+        profileId: profile.id,
+        fieldMetaData: [{ name: 'Name', type: profile.id === 'dev' ? 'text' : 'number' }]
+      }))
+    };
+    const service = new EnvironmentCompareService(
+      fmClient as never,
+      { getLayoutSchema: vi.fn() } as never,
+      { debug: vi.fn(), warn: vi.fn() }
+    );
+
+    const result = await service.compareEnvironmentSet(createSet(), profiles, {
+      concurrency: 1,
+      hashAlgorithm: 'sha256'
+    });
+    const report = service.toMarkdownReport(result);
+
+    expect(result.summary.totalLayouts).toBe(1);
+    expect(result.summary.differentLayouts).toBe(0);
+    expect(report).toContain('Summary: 2 profiles, 1 layout, 0 differing layouts.');
+    expect(report).not.toContain('1 layouts,');
+    expect(report).not.toContain('1 differing layouts');
+  });
+
   it('escapes every Markdown table cell without changing names used for matching', async () => {
     const layout = 'x | y |\r\n\n# H\n[click](https://evil)';
     const profiles = createProfiles().map((profile) => ({ ...profile, id: profile.id + '|[x]\n' }));

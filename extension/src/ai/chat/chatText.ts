@@ -136,7 +136,7 @@ export function renderRecords(result: unknown): string {
     if (isObject(record.portals)) {
       for (const [portal, rows] of Object.entries(record.portals)) {
         lines.push(
-          `  portal ${safeLine(portal, MAX_NAME_CHARS)}: ${Array.isArray(rows) ? rows.length : 0} rows (not shown)`
+          `  portal ${safeLine(portal, MAX_NAME_CHARS)}: ${Array.isArray(rows) ? rows.length : 0} row${Array.isArray(rows) && rows.length === 1 ? '' : 's'} (not shown)`
         );
       }
     }
