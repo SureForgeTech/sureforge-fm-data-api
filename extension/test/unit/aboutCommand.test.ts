@@ -51,7 +51,9 @@ describe('About / Show Version command', () => {
   it('reports the enforced enterprise mode, not the workspace setting', () => {
     // A repository that ships enterprise.mode: false must not make About report enterprise mode
     // as off for a user who has it on.
-    vi.mocked(vscode.workspace.getConfiguration).mockReturnValue({
+    const getConfiguration = vi.mocked(vscode.workspace.getConfiguration);
+    const original = getConfiguration.getMockImplementation();
+    getConfiguration.mockReturnValue({
       get: vi.fn((key: string, defaultValue?: unknown) =>
         key === 'enterprise.mode' ? false : defaultValue
       ),
@@ -63,7 +65,15 @@ describe('About / Show Version command', () => {
       update: vi.fn()
     } as never);
 
-    expect(collectAboutInputs(makeContext()).enterpriseMode).toBe(true);
+    try {
+      expect(collectAboutInputs(makeContext()).enterpriseMode).toBe(true);
+    } finally {
+      // This file has no afterEach(restoreAllMocks), and clearAllMocks does not undo a
+      // mockReturnValue, so the shared mock is put back by hand.
+      if (original) {
+        getConfiguration.mockImplementation(original);
+      }
+    }
   });
 
   it('does nothing when the message is dismissed', async () => {

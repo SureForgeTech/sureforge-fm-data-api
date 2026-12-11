@@ -30,7 +30,7 @@ PR title prefix matches the highest-tier label added:
 
 - A settings file that holds something other than text for `filemaker.schema.hashAlgorithm` or `filemaker.typegen.outputDir` no longer breaks the extension: the first stopped it from activating at all, the second broke the type generator. Both now fall back to their default.
 
-- A repository that turns `filemaker.enterprise.mode` off in its own settings can no longer hide the environment-set commands from someone who has enterprise mode switched on. The setting's rule is that a workspace may only make it stricter, and the Command Palette now follows that rule.
+- A repository that turns `filemaker.enterprise.mode` off in its own settings can no longer make the extension look as though enterprise mode is off for someone who has it switched on: the Command Palette keeps the environment-set commands, and About and the activation log line report the enforced value. The setting's rule is that a workspace may only make it stricter.
 
 ### [INTERNAL]
 
