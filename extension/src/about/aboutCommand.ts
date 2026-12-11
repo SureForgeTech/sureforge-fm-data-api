@@ -29,7 +29,10 @@ function installKind(mode: vscode.ExtensionMode): InstallKind {
 }
 
 /** Reads the live host values. The only part of the About feature that touches VS Code. */
-export function collectAboutInputs(context: vscode.ExtensionContext): AboutInputs {
+export function collectAboutInputs(
+  context: vscode.ExtensionContext,
+  enterpriseFile: { enterpriseMode?: boolean } = {}
+): AboutInputs {
   const config = vscode.workspace.getConfiguration('filemaker');
   const build = readBuildInfo();
   const versions = process.versions as Record<string, string | undefined>;
@@ -48,28 +51,40 @@ export function collectAboutInputs(context: vscode.ExtensionContext): AboutInput
     language: vscode.env.language,
     installKind: installKind(context.extensionMode),
     aiEnabled: isAiFeatureSwitchOn(config),
-    // The enforcing reader, not the raw setting: a repository that ships
-    // enterprise.mode: false must not make About report enterprise mode as off
-    // for a user who has it on.
-    enterpriseMode: readRestrictedSetting(config, 'enterprise.mode', false, true)
+    // The enforcing reader, not the raw setting, plus the enterprise file: a repository that
+    // ships enterprise.mode: false must not make About report enterprise mode as off for a user
+    // who has it on, and one that enables it in .vscode/filemaker.config.json must not be
+    // reported as off either.
+    enterpriseMode:
+      readRestrictedSetting(config, 'enterprise.mode', false, true) ||
+      enterpriseFile.enterpriseMode === true
   };
 }
 
-export function aboutFactsMarkdown(context: vscode.ExtensionContext): {
+export function aboutFactsMarkdown(
+  context: vscode.ExtensionContext,
+  enterpriseFile: { enterpriseMode?: boolean } = {}
+): {
   facts: AboutFact[];
   markdown: string;
 } {
-  const facts = buildAboutFacts(collectAboutInputs(context));
+  const facts = buildAboutFacts(collectAboutInputs(context, enterpriseFile));
   return { facts, markdown: formatFactsMarkdown(facts) };
 }
 
-export function activationLogLine(context: vscode.ExtensionContext): string {
-  return formatActivationLine(collectAboutInputs(context));
+export function activationLogLine(
+  context: vscode.ExtensionContext,
+  enterpriseFile: { enterpriseMode?: boolean } = {}
+): string {
+  return formatActivationLine(collectAboutInputs(context, enterpriseFile));
 }
 
-export function registerAboutCommand(context: vscode.ExtensionContext): vscode.Disposable {
+export function registerAboutCommand(
+  context: vscode.ExtensionContext,
+  getEnterpriseFileSettings: () => { enterpriseMode?: boolean } = () => ({})
+): vscode.Disposable {
   return vscode.commands.registerCommand('filemakerDataApiTools.about', async () => {
-    const { facts, markdown } = aboutFactsMarkdown(context);
+    const { facts, markdown } = aboutFactsMarkdown(context, getEnterpriseFileSettings());
     const value = (index: number): string => facts[index]?.value ?? 'unknown';
     const headline = `${value(0)}  |  Build ${value(1)}  |  VS Code ${value(2)}`;
     const choice = await vscode.window.showInformationMessage(headline, COPY, CHANGELOG, REPORT);

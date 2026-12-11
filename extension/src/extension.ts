@@ -178,12 +178,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const settingsService = new SettingsService();
   const logger = new Logger('FileMaker Data API Tools', settingsService);
   setRuntimeVersion((context.extension.packageJSON as { version?: string }).version);
+  // RoleGuard is loaded before the activation line: the line reports enterprise mode, and a
+  // repository that enables it in .vscode/filemaker.config.json must not be reported as off.
+  const roleGuard = new RoleGuard(logger);
+  await roleGuard.refresh();
   try {
-    logger.info(activationLogLine(context));
+    logger.info(activationLogLine(context, roleGuard.getEnterpriseFileSettings()));
   } catch {
     // The version line is a courtesy; it must never stop activation.
   }
-  const roleGuard = new RoleGuard(logger);
   await roleGuard.applyContexts();
 
   // One-shot validation: surface an invalid hashAlgorithm setting as a toast.
@@ -961,7 +964,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     )
   );
 
-  registerWalkthroughCommands(context, logger);
+  registerWalkthroughCommands(context, logger, () => roleGuard.getEnterpriseFileSettings());
   runAndReport('Opening the first-run walkthrough', logger, () =>
     maybeOpenFirstRunWalkthrough(context, logger)
   );
@@ -1019,7 +1022,8 @@ function walkthroughId(context: vscode.ExtensionContext): string {
 
 function registerWalkthroughCommands(
   context: vscode.ExtensionContext,
-  logger: { warn: (message: string, meta?: unknown) => void }
+  logger: { warn: (message: string, meta?: unknown) => void },
+  getEnterpriseFileSettings: () => { enterpriseMode?: boolean } = () => ({})
 ): void {
   const openGuide = (filename: string, title: string) => async () => {
     const uri = vscode.Uri.joinPath(context.extensionUri, 'docs', filename);
@@ -1056,8 +1060,8 @@ function registerWalkthroughCommands(
       'filemakerDataApiTools.openWebPortalPath',
       openGuide('WEB_PORTAL_PATH.md', 'Web Portal Guide')
     ),
-    registerShowDiagnosticsCommand(context),
-    registerAboutCommand(context)
+    registerShowDiagnosticsCommand(context, getEnterpriseFileSettings),
+    registerAboutCommand(context, getEnterpriseFileSettings)
   );
 }
 

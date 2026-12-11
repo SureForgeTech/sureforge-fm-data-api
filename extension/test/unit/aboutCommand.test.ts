@@ -76,6 +76,14 @@ describe('About / Show Version command', () => {
     }
   });
 
+  it("reports enterprise mode when the repository's own enterprise file enables it", () => {
+    // A trusted repository may turn enterprise mode ON for itself in
+    // .vscode/filemaker.config.json, and About must report that, not just the settings.
+    expect(collectAboutInputs(makeContext(), { enterpriseMode: true }).enterpriseMode).toBe(true);
+    expect(collectAboutInputs(makeContext(), { enterpriseMode: false }).enterpriseMode).toBe(false);
+    expect(collectAboutInputs(makeContext()).enterpriseMode).toBe(false);
+  });
+
   it('does nothing when the message is dismissed', async () => {
     vi.mocked(vscode.window.showInformationMessage).mockResolvedValue(undefined);
     await handler()();
