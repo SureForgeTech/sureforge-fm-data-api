@@ -9,7 +9,7 @@
 - **A project can no longer make enterprise mode look switched off.** If you have FileMaker enterprise mode switched on and open a project that turns it off in its own settings, the environment-set commands used to disappear from the Command Palette and About reported enterprise mode as off. Both now follow the enforced value, because a project may only make this setting stricter, never looser.
 - **Counts of one now read correctly.** The Layout Inspector's portal tooltip, the jobs menu, the saved-query export message and the Query Builder, Schema Diff and Record Editor panels said "1 fields", "1 failed rows" and "Exported 1 saved queries." when there was exactly one. They now say "1 field", "1 failed row" and "Exported 1 saved query."
 
-- **About now reports enterprise mode the way the extension enforces it.** If a project turns enterprise mode on for itself in `.vscode/filemaker.config.json`, About used to report it as off. They now follow the enforced value, and the diagnostics report says plainly that its settings block shows configured values.
+- **About now reports enterprise mode the way the extension enforces it.** If a project turns enterprise mode on for itself in `.vscode/filemaker.config.json`, About used to report it as off. It now follows the enforced value, and the diagnostics report says plainly that its settings block shows configured values.
 
 ## 1.12.1
 

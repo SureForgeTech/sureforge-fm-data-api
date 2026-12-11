@@ -30,7 +30,7 @@ PR title prefix matches the highest-tier label added:
 
 - A settings file that holds something other than text for `filemaker.schema.hashAlgorithm` or `filemaker.typegen.outputDir` no longer breaks the extension: the first stopped it from activating at all, the second broke the type generator. Both now fall back to their default.
 
-- A repository that turns `filemaker.enterprise.mode` off in its own settings can no longer make the extension look as though enterprise mode is off for someone who has it switched on: the Command Palette keeps the environment-set commands, and About and the activation log line report the enforced value. The setting's rule is that a workspace may only make it stricter.
+- A repository that turns `filemaker.enterprise.mode` off in its own settings can no longer make the extension look as though enterprise mode is off for someone who has it switched on: the Command Palette keeps the environment-set commands and About reports the enforced value. The setting's rule is that a workspace may only make it stricter.
 - Six places that count things for the user now use the singular when there is exactly one: the Layout Inspector's portal tooltip, the jobs menu's "Copy failures" entry, the saved-query export message, and the Query Builder, Schema Diff and Record Editor webviews. They read "1 fields", "1 failed rows" and "Exported 1 saved queries." before.
 
 - About now reports enterprise mode exactly as the extension enforces it, including when a repository enables it in `.vscode/filemaker.config.json`; the diagnostics report labels its settings block as configured values so it cannot contradict the version details above it.
