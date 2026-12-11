@@ -337,10 +337,6 @@ export class SettingsService {
     );
   }
 
-  public isEnterpriseModeEnabled(): boolean {
-    return this.getConfiguration('filemaker').get<boolean>('enterprise.mode', false);
-  }
-
   /**
    * Controls whether the advanced/diagnostic command palette entries
    * (Show Jobs, Open Diagnostics Dashboard, Circuit Breaker, plugins,

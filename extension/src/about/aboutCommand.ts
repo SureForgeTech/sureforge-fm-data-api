@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 
 import { isAiFeatureSwitchOn } from '../ai/aiSettings';
+import { readRestrictedSetting } from '../utils/policySetting';
 import {
   buildAboutFacts,
   buildIssueUrl,
@@ -47,7 +48,10 @@ export function collectAboutInputs(context: vscode.ExtensionContext): AboutInput
     language: vscode.env.language,
     installKind: installKind(context.extensionMode),
     aiEnabled: isAiFeatureSwitchOn(config),
-    enterpriseMode: config.get<boolean>('enterprise.mode', false) === true
+    // The enforcing reader, not the raw setting: a repository that ships
+    // enterprise.mode: false must not make About report enterprise mode as off
+    // for a user who has it on.
+    enterpriseMode: readRestrictedSetting(config, 'enterprise.mode', false, true)
   };
 }
 
