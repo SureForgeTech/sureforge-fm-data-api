@@ -54,8 +54,7 @@ function deps() {
       getBatchMaxRecords: vi.fn(() => 1000),
       getBatchConcurrency: vi.fn(() => 1),
       getDateFormats: vi.fn(() => 2),
-      isRecordEditEnabled: vi.fn(() => true),
-      isEnterpriseModeEnabled: vi.fn(() => false)
+      isRecordEditEnabled: vi.fn(() => true)
     },
     logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }
   };

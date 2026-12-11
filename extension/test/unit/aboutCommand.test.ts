@@ -48,6 +48,24 @@ describe('About / Show Version command', () => {
     expect(buttons).toEqual(['Copy for bug report', 'Open Changelog', 'Report an Issue']);
   });
 
+  it('reports the enforced enterprise mode, not the workspace setting', () => {
+    // A repository that ships enterprise.mode: false must not make About report enterprise mode
+    // as off for a user who has it on.
+    vi.mocked(vscode.workspace.getConfiguration).mockReturnValue({
+      get: vi.fn((key: string, defaultValue?: unknown) =>
+        key === 'enterprise.mode' ? false : defaultValue
+      ),
+      inspect: vi.fn((key: string) =>
+        key === 'enterprise.mode'
+          ? { globalValue: true, workspaceValue: false, defaultValue: false }
+          : undefined
+      ),
+      update: vi.fn()
+    } as never);
+
+    expect(collectAboutInputs(makeContext()).enterpriseMode).toBe(true);
+  });
+
   it('does nothing when the message is dismissed', async () => {
     vi.mocked(vscode.window.showInformationMessage).mockResolvedValue(undefined);
     await handler()();
