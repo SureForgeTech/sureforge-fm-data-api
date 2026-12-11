@@ -10,6 +10,7 @@
 - **Counts of one now read correctly.** The Layout Inspector's portal tooltip, the jobs menu, the saved-query export message and the Query Builder, Schema Diff and Record Editor panels said "1 fields", "1 failed rows" and "Exported 1 saved queries." when there was exactly one. They now say "1 field", "1 failed row" and "Exported 1 saved query."
 
 - **More counts of one now read correctly.** The FM Web metadata sync summary, the AI context summary, the batch export warnings and job log, the server self-test facts, the AI chat portal lines, the environment comparison report and the AI record confirmation said "1 layouts", "1 values were not exported" and "1 rows were skipped" when there was exactly one. They now use the singular, and so do the offline status-bar cache warning ("more than 1 hour old") and the AI tool input-validation errors ("at least 1 character.", "at least 1 item.").
+- **About now reports enterprise mode the way the extension enforces it.** If a project turns enterprise mode on for itself in `.vscode/filemaker.config.json`, About used to report it as off. It now follows the enforced value, and the diagnostics report says plainly that its settings block shows configured values.
 
 ## 1.12.1
 

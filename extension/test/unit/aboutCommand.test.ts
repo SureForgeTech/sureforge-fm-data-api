@@ -67,6 +67,11 @@ describe('About / Show Version command', () => {
 
     try {
       expect(collectAboutInputs(makeContext()).enterpriseMode).toBe(true);
+      // The file may only make this stricter, never looser: a file that turns it off must not
+      // override the user's own setting. (This is what distinguishes || from ??.)
+      expect(collectAboutInputs(makeContext(), { enterpriseMode: false }).enterpriseMode).toBe(
+        true
+      );
     } finally {
       // This file has no afterEach(restoreAllMocks), and clearAllMocks does not undo a
       // mockReturnValue, so the shared mock is put back by hand.
@@ -74,6 +79,14 @@ describe('About / Show Version command', () => {
         getConfiguration.mockImplementation(original);
       }
     }
+  });
+
+  it("reports enterprise mode when the repository's own enterprise file enables it", () => {
+    // A trusted repository may turn enterprise mode ON for itself in
+    // .vscode/filemaker.config.json, and About must report that, not just the settings.
+    expect(collectAboutInputs(makeContext(), { enterpriseMode: true }).enterpriseMode).toBe(true);
+    expect(collectAboutInputs(makeContext(), { enterpriseMode: false }).enterpriseMode).toBe(false);
+    expect(collectAboutInputs(makeContext()).enterpriseMode).toBe(false);
   });
 
   it('does nothing when the message is dismissed', async () => {

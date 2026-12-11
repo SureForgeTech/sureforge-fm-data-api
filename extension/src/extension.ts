@@ -961,7 +961,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     )
   );
 
-  registerWalkthroughCommands(context, logger);
+  registerWalkthroughCommands(context, logger, () => roleGuard.getEnterpriseFileSettings());
   runAndReport('Opening the first-run walkthrough', logger, () =>
     maybeOpenFirstRunWalkthrough(context, logger)
   );
@@ -1019,7 +1019,8 @@ function walkthroughId(context: vscode.ExtensionContext): string {
 
 function registerWalkthroughCommands(
   context: vscode.ExtensionContext,
-  logger: { warn: (message: string, meta?: unknown) => void }
+  logger: { warn: (message: string, meta?: unknown) => void },
+  getEnterpriseFileSettings: () => { enterpriseMode?: boolean } = () => ({})
 ): void {
   const openGuide = (filename: string, title: string) => async () => {
     const uri = vscode.Uri.joinPath(context.extensionUri, 'docs', filename);
@@ -1056,8 +1057,8 @@ function registerWalkthroughCommands(
       'filemakerDataApiTools.openWebPortalPath',
       openGuide('WEB_PORTAL_PATH.md', 'Web Portal Guide')
     ),
-    registerShowDiagnosticsCommand(context),
-    registerAboutCommand(context)
+    registerShowDiagnosticsCommand(context, getEnterpriseFileSettings),
+    registerAboutCommand(context, getEnterpriseFileSettings)
   );
 }
 
