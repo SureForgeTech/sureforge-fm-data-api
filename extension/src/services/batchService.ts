@@ -218,7 +218,7 @@ export class BatchService {
         if (job) {
           job.reportProgress(
             Math.round((exported / maxRecords) * 100),
-            `Exported ${exported} records.`
+            `Exported ${exported} record${exported === 1 ? '' : 's'}.`
           );
         }
 
@@ -261,7 +261,7 @@ export class BatchService {
       const warnings =
         !cancelled && unknownColumnValues > 0
           ? [
-              `${unknownColumnValues} values were not exported because their columns were unknown: ${[...unknownColumns].map((name) => JSON.stringify(name)).join(', ')}.`
+              `${unknownColumnValues} value${unknownColumnValues === 1 ? '' : 's'} ${unknownColumnValues === 1 ? 'was' : 'were'} not exported because ${unknownColumnValues === 1 ? 'its column was' : 'their columns were'} unknown: ${[...unknownColumns].map((name) => JSON.stringify(name)).join(', ')}.`
             ]
           : [];
       for (const warning of warnings) job?.log('warn', warning);

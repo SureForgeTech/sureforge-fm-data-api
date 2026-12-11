@@ -402,7 +402,7 @@ export function registerFmWebProjectCommands(
           refreshExplorer();
 
           vscode.window.showInformationMessage(
-            `Metadata synced: ${summary.layoutCount} layouts, ${summary.scriptCount} scripts, ${summary.fieldCount} fields.`
+            `Metadata synced: ${summary.layoutCount} layout${summary.layoutCount === 1 ? '' : 's'}, ${summary.scriptCount} script${summary.scriptCount === 1 ? '' : 's'}, ${summary.fieldCount} field${summary.fieldCount === 1 ? '' : 's'}.`
           );
         } catch (error) {
           await showCommandError(error, {

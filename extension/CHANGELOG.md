@@ -9,6 +9,8 @@
 - **A project can no longer make enterprise mode look switched off.** If you have FileMaker enterprise mode switched on and open a project that turns it off in its own settings, the environment-set commands used to disappear from the Command Palette and About reported enterprise mode as off. Both now follow the enforced value, because a project may only make this setting stricter, never looser.
 - **Counts of one now read correctly.** The Layout Inspector's portal tooltip, the jobs menu, the saved-query export message and the Query Builder, Schema Diff and Record Editor panels said "1 fields", "1 failed rows" and "Exported 1 saved queries." when there was exactly one. They now say "1 field", "1 failed row" and "Exported 1 saved query."
 
+- **More counts of one now read correctly.** The FM Web metadata sync summary, the AI context summary, the batch export warnings and job log, the server self-test facts, the AI chat portal lines, the environment comparison report and the AI record confirmation said "1 layouts", "1 values were not exported" and "1 rows were skipped" when there was exactly one. They now use the singular.
+
 ## 1.12.1
 
 _Release notes prepared 2026-12-07._

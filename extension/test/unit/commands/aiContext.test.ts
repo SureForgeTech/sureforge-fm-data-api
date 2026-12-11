@@ -224,6 +224,16 @@ describe('FileMaker: Write AI Context', () => {
     expect(vi.mocked(vscode.window.showInformationMessage).mock.calls).toHaveLength(1);
   });
 
+  it('says how many layouts and scripts it wrote, in the singular', async () => {
+    fmClient.listLayouts.mockResolvedValue(['People']);
+    await run();
+
+    const summary = vi.mocked(vscode.window.showInformationMessage).mock.calls[0]?.[0] as string;
+    expect(summary).toContain('AI context written (1 layout, 1 script');
+    expect(summary).not.toContain('(1 layouts');
+    expect(summary).not.toContain(', 1 scripts)');
+  });
+
   it('offers no layouts selected by default and caps the pick at 50', async () => {
     layoutPicks = [];
     fmClient.listLayouts.mockResolvedValue(
