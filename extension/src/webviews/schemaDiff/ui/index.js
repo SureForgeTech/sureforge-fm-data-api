@@ -248,7 +248,7 @@ function renderTree(rows) {
   rootSummary.textContent = currentDiff.layout;
   const count = document.createElement('span');
   count.className = 'tree-count';
-  count.textContent = `${rows.length} fields`;
+  count.textContent = `${rows.length} field${rows.length === 1 ? '' : 's'}`;
   rootSummary.appendChild(count);
   details.appendChild(rootSummary);
 

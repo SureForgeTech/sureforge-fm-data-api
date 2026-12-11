@@ -6,6 +6,8 @@
 
 - **A hand-edited settings file can no longer stop the extension from starting.** `filemaker.schema.hashAlgorithm` set to anything that is not text (a number, `true`, `null`, an object or a list) used to fail while the extension was activating, so the extension did not load at all; it now falls back to `sha256`. `filemaker.typegen.outputDir` had the same fault and now falls back to `filemaker-types`.
 
+- **Counts of one now read correctly.** The Layout Inspector's portal tooltip, the jobs menu, the saved-query export message and the Query Builder, Schema Diff and Record Editor panels said "1 fields", "1 failed rows" and "Exported 1 saved queries." when there was exactly one. They now say "1 field", "1 failed row" and "Exported 1 saved query."
+
 ## 1.12.1
 
 _Release notes prepared 2026-12-07._

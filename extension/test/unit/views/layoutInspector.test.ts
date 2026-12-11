@@ -42,6 +42,36 @@ function createProvider() {
 }
 
 describe('LayoutInspectorProvider', () => {
+  it('says how many fields a portal has, in the singular and the plural', async () => {
+    const { provider, schemaService } = createProvider();
+    provider.selectLayout('p1', 'Contact Details');
+    const categories = await provider.getChildren();
+    const portals = categories.find((category) => category.label === 'Portals');
+    const [single] = await provider.getChildren(portals);
+    expect(single?.tooltip).toContain('1 field');
+    expect(single?.tooltip).not.toContain('1 fields');
+
+    schemaService.getLayoutSchema.mockResolvedValueOnce({
+      supported: true,
+      fromCache: false,
+      fields: [],
+      metadata: {
+        portalMetaData: {
+          Lines: [
+            { name: 'LineItems::Amount', result: 'number' },
+            { name: 'LineItems::Quantity', result: 'number' }
+          ]
+        },
+        valueLists: []
+      }
+    } as never);
+    provider.selectLayout('p1', 'Orders');
+    const again = await provider.getChildren();
+    const portalsAgain = again.find((category) => category.label === 'Portals');
+    const [plural] = await provider.getChildren(portalsAgain);
+    expect(plural?.tooltip).toContain('2 fields');
+  });
+
   it('renders one key for duplicate Photo containers', async () => {
     const { provider, schemaService } = createProvider();
     schemaService.getLayoutSchema.mockResolvedValueOnce({
