@@ -7,6 +7,7 @@ const lazyModules = vi.hoisted(() => ({
   createSession: vi.fn(async () => 'token'),
   batchServiceModuleLoaded: vi.fn(),
   circuitBreakerModuleLoaded: vi.fn(),
+  circuitBreakerConstructed: vi.fn(),
   backoffModuleLoaded: vi.fn(),
   retryWithBackoff: vi.fn(async (operation: () => Promise<unknown>) => operation())
 }));
@@ -74,6 +75,10 @@ vi.mock('../../src/performance/circuitBreakerRegistry', () => {
 
   return {
     CircuitBreakerRegistry: class {
+      public constructor(...args: unknown[]) {
+        lazyModules.circuitBreakerConstructed(...args);
+      }
+
       public list(): unknown[] {
         return [];
       }
@@ -824,6 +829,20 @@ describe('extension lazy FM runtime loading', () => {
         )
       ).toBe(true);
     });
+  });
+
+  it('answers the circuit-breaker status command before the registry is loaded', async () => {
+    const { activate } = await import('../../src/extension');
+    const context = createActivationContext();
+    await activate(context);
+
+    await registeredCommand('filemakerDataApiTools.showCircuitBreakerStatus')();
+    disposeSubscriptions(context);
+
+    // The lazy registry answers [] without constructing a real one: the command still imports the
+    // module for its renderer, but never builds a registry.
+    expect(lazyModules.circuitBreakerConstructed).not.toHaveBeenCalled();
+    expect(vscode.window.showTextDocument).toHaveBeenCalled();
   });
 });
 
