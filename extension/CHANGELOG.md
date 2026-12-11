@@ -6,6 +6,8 @@
 
 - **A hand-edited settings file can no longer stop the extension from starting.** `filemaker.schema.hashAlgorithm` set to anything that is not text (a number, `true`, `null`, an object or a list) used to fail while the extension was activating, so the extension did not load at all; it now falls back to `sha256`. `filemaker.typegen.outputDir` had the same fault and now falls back to `filemaker-types`.
 
+- **A project can no longer hide the environment-set commands.** If you have FileMaker enterprise mode switched on and open a project that turns it off in its own settings, the environment-set commands used to disappear from the Command Palette. They now stay, because a project may only make this setting stricter, never looser.
+
 ## 1.12.1
 
 _Release notes prepared 2026-12-07._
