@@ -348,7 +348,7 @@ export class BatchService {
     };
     job?.log(
       'info',
-      `${rowsWithModId} rows have modId; ${coverage.rowsChecked} rows will be checked for newer changes. ${total - rowsWithModId} rows have no modId.`
+      `${rowsWithModId} ${rowsWithModId === 1 ? 'row has' : 'rows have'} modId; ${coverage.rowsChecked} ${coverage.rowsChecked === 1 ? 'row' : 'rows'} will be checked for newer changes. ${total - rowsWithModId} ${total - rowsWithModId === 1 ? 'row has' : 'rows have'} no modId.`
     );
     const queue = entries.map((entry) => ({
       ...entry,
