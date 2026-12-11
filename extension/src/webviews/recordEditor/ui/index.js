@@ -428,7 +428,7 @@ function applyLayoutFields(payload) {
   renderPortalEditor();
   setStatus(
     payload.metadataSupported
-      ? `Enter values for the new record, then click Create Record (${payload.fields.length} fields).`
+      ? `Enter values for the new record, then click Create Record (${payload.fields.length} field${payload.fields.length === 1 ? '' : 's'}).`
       : payload.message || 'Field list is unavailable for this layout.',
     !payload.metadataSupported
   );

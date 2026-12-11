@@ -956,6 +956,12 @@ describe('Record Editor create mode (stubbed services)', () => {
       }
     });
 
+    // One field, so the status must say "1 field", not "1 fields".
+    expect(page.document.getElementById('status')!.textContent).toContain(
+      'Create Record (1 field)'
+    );
+    expect(page.document.getElementById('status')!.textContent).not.toContain('1 fields');
+
     page.document.getElementById('createButton')!.click();
     let submission = page.posted.find((message) => message.type === 'createRecord');
     expect(submission).toBeUndefined();

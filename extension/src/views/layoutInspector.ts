@@ -328,7 +328,7 @@ function toPortalItem(portal: LayoutInspectorPortal): LayoutInspectorItem {
     tooltip: [
       `Portal key: ${portal.key}`,
       `Related table: ${portal.relatedTable}`,
-      `${portal.fields.length} fields`
+      `${portal.fields.length} field${portal.fields.length === 1 ? '' : 's'}`
     ].join('\n'),
     collapsibleState:
       portal.fields.length > 0
