@@ -7,12 +7,12 @@ export default defineConfig({
     globals: true,
     setupFiles: ['test/setup.ts'],
     // Vitest's 5 s default is not achievable on the Windows cross-platform job when the runner
-    // stalls. Four files have failed a legitimate test at 5000ms on it: fmWebRuntimeTemplate,
-    // generatorFollowups, fmWebPreviewProcess and fmWebTemplatePackaging. #727 and #738 fixed two
-    // of them with per-file budgets; this sets the default instead, so a fifth file does not need
-    // its own pull request. 30 s matches those budgets and is far inside the job's 35-minute
-    // timeout - a test that really hangs still fails, just later. The per-file budgets stay as
-    // documentation of which files needed it first.
+    // stalls. Five files have failed a legitimate test at 5000ms on it: fmWebRuntimeTemplate,
+    // generatorFollowups, fmWebPreviewProcess, fmWebTemplatePackaging and buildIdentity. #727 and
+    // #738 fixed two of them with per-file budgets; this sets the default instead, so a sixth file
+    // does not need its own pull request. 30 s matches those budgets and is far inside the job's
+    // 35-minute timeout - a test that really hangs still fails, just later. The per-file budgets
+    // stay as documentation of which files needed it first.
     testTimeout: 30_000,
     coverage: {
       provider: 'v8',
