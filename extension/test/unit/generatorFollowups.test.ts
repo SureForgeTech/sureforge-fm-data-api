@@ -21,10 +21,11 @@ import { FmWebRuntimeGenerator, normalizedHash } from '../../src/services/fmWebR
 const GENERATED_PROJECT_TEST_TIMEOUT_MS = 120_000;
 
 // Most tests here generate the whole runtime app template, which takes hundreds of milliseconds on
-// a fast machine and far longer on a loaded one: two of them failed at vitest's 5 s default on the
-// Windows cross-platform job when the runner stalled (the run on e3ecc61). The file gets the same
-// explicit budget as the other template test file. The one test that already carries
-// GENERATED_PROJECT_TEST_TIMEOUT_MS keeps its own larger budget. vi.setConfig is scoped to this file.
+// a fast machine and far longer on a loaded one: three of them (lines 109, 173 and 253) failed at
+// vitest's 5 s default on the Windows cross-platform job when the runner stalled (the run on
+// e3ecc61). The file gets the same explicit budget as the other template test file. The one test
+// that already carries GENERATED_PROJECT_TEST_TIMEOUT_MS keeps its own larger budget. vi.setConfig
+// is scoped to this file.
 vi.setConfig({ testTimeout: 30_000 });
 
 let root: string;
