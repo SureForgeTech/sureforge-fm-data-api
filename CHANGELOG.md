@@ -40,7 +40,8 @@ PR title prefix matches the highest-tier label added:
 
 ### [INTERNAL]
 
-- None.
+- The generated portal deployment guide now also tells the operator to forward the scheme (`proxy_set_header X-Forwarded-Proto $scheme;`): the app sends HSTS only when it sees the request as HTTPS, which it learns from that header, so a proxy that forwarded only `Host` left a portal served over HTTPS without it.
+- Documentation and comments now match what the code does: the preview runs every request and every WebSocket upgrade (live reload included) through the launch-link cookie and Host gate before Next.js sees it, rather than leaving live reload outside the check; and the staff sign-in hold-off comment no longer claims a successful sign-in resets the counter or that the counter is per credential, neither of which the code does.
 
 ### [SECURITY]
 

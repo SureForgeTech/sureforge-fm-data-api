@@ -105,8 +105,8 @@ Extension host services
   dialogs also show hidden characters and refuse oversized values.
 - Preview browser requests go to `127.0.0.1:3000`; the server adds the bridge token
   to requests to the local extension bridge. The launch link sets a private cookie
-  checked on pages/assets and independently by the bridge route. Next.js
-  development endpoints, such as live reload, are outside the cookie check.
+  checked on pages/assets and independently by the bridge route. Every request
+  and every WebSocket upgrade, including live reload, passes that gate first.
 - There are no new network destinations in 1.9.0. Preview installation still
   downloads dependencies from `registry.npmjs.org`, with install scripts disabled,
   empty npm configuration and a private cache. Each start resolves package versions

@@ -189,8 +189,8 @@ in the user's browser. Proxy exchanges the launch code once, within two minutes
 of server start, for an HttpOnly, SameSite=Strict, Path=/ session cookie and
 redirects to `/` without the code. An exclusively created file in the private
 temporary directory makes redemption single-use across workers and recompiles.
-Pages and assets without the cookie receive 401 (Next.js development endpoints,
-such as live reload, are outside the cookie check); the bridge-proxy route also
+Pages and assets without the cookie receive 401 (every request, and every WebSocket upgrade
+including live reload, passes the Host and session gate before Next.js sees it); the bridge-proxy route also
 checks the cookie independently and returns 401 without it. Wrong Host values
 are refused: only `127.0.0.1:3000` and `localhost:3000` are accepted. This prevents
 DNS rebinding. Preview responses use no-store and launch responses suppress the

@@ -126,12 +126,13 @@ describe('the staff session', () => {
     expect(staffSignInWait('other', now)).toBe(0);
   });
 
-  it('starts the count over after a success', () => {
+  it('clears a scope on demand, which a successful sign-in never does', () => {
     const now = Date.now();
     clearStaffSignInFailures();
     for (let i = 0; i < 10; i += 1) recordStaffSignInFailure('form', now);
     expect(staffSignInWait('form', now)).toBeGreaterThan(0);
-    // What a successful sign-in does.
+    // The reset helper tests use for cleanup. The sign-in route does not call it after a
+    // success, so a window a guesser opened runs to its own end (staff-route.test.ts).
     clearStaffSignInFailures('form');
     expect(staffSignInWait('form', now)).toBe(0);
   });

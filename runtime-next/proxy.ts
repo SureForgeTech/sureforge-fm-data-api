@@ -10,8 +10,9 @@ export const config = {
 };
 
 /** Requests reaching this proxy require the private preview session.
- * Next dev handles HMR and some /__nextjs_* endpoints before application routing;
- * those endpoints are outside this cookie gate. The dev server stays loopback-only.
+ * Next dev handles HMR and some /__nextjs_* endpoints before application routing, so they
+ * never reach this proxy - preview-server.mjs gates every request and every upgrade, HMR
+ * included, before Next sees it. The dev server stays loopback-only.
  */
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   let response: NextResponse;
