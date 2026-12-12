@@ -68,7 +68,8 @@ describe('About / Show Version command', () => {
     try {
       expect(collectAboutInputs(makeContext()).enterpriseMode).toBe(true);
       // The file may only make this stricter, never looser: a file that turns it off must not
-      // override the user's own setting. (This is what distinguishes || from ??.)
+      // override the user's own setting. (What distinguishes `||` from `??` is the test below,
+      // where the settings read false and the file is the only thing that turns it on.)
       expect(collectAboutInputs(makeContext(), { enterpriseMode: false }).enterpriseMode).toBe(
         true
       );
@@ -87,6 +88,35 @@ describe('About / Show Version command', () => {
     expect(collectAboutInputs(makeContext(), { enterpriseMode: true }).enterpriseMode).toBe(true);
     expect(collectAboutInputs(makeContext(), { enterpriseMode: false }).enterpriseMode).toBe(false);
     expect(collectAboutInputs(makeContext()).enterpriseMode).toBe(false);
+  });
+
+  it('does not report enterprise mode as on when the setting holds a non-boolean', () => {
+    // A hand-edited settings file can hold "filemaker.enterprise.mode": "true". RoleGuard reads
+    // that as off, because it compares with === true, so About must too: the governance line
+    // must never say on while nothing enforces it.
+    const getConfiguration = vi.mocked(vscode.workspace.getConfiguration);
+    const original = getConfiguration.getMockImplementation();
+    getConfiguration.mockReturnValue({
+      get: vi.fn((key: string, defaultValue?: unknown) =>
+        key === 'enterprise.mode' ? 'true' : defaultValue
+      ),
+      inspect: vi.fn((key: string) =>
+        key === 'enterprise.mode'
+          ? { globalValue: 'true', workspaceValue: undefined, defaultValue: false }
+          : undefined
+      ),
+      update: vi.fn()
+    } as never);
+
+    try {
+      expect(collectAboutInputs(makeContext()).enterpriseMode).toBe(false);
+      // The file's own value is still read strictly: a genuine true still reports on.
+      expect(collectAboutInputs(makeContext(), { enterpriseMode: true }).enterpriseMode).toBe(true);
+    } finally {
+      if (original) {
+        getConfiguration.mockImplementation(original);
+      }
+    }
   });
 
   it('does nothing when the message is dismissed', async () => {

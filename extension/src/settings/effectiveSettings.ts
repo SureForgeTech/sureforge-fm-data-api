@@ -151,8 +151,10 @@ function effectiveValue(
     case 'performance.mode':
       return readPerformanceMode(config);
     case 'enterprise.mode':
+      // === true, the comparison RoleGuard enforces with: a truthy non-boolean from a
+      // hand-edited settings file must not display as on while nothing enforces it.
       return (
-        readRestrictedSetting(config, setting.key, false, true) ||
+        readRestrictedSetting(config, setting.key, false, true) === true ||
         enterpriseFile.enterpriseMode === true
       );
     case 'enterprise.role':

@@ -36,6 +36,8 @@ PR title prefix matches the highest-tier label added:
 - Fourteen more places that count things for the user now use the singular when there is exactly one: the FM Web metadata sync summary, the AI context summary and its log line, the batch export warnings, progress and job log, the batch-update modId confirmation and job log, the server self-test facts, the AI chat portal lines, the environment comparison report, the AI record confirmation, the offline status-bar cache warning and the AI tool input-validation errors. They read "1 layouts", "1 values were not exported", "1 rows were skipped" and "more than 1 hours old" before.
 - About now reports enterprise mode exactly as the extension enforces it, including when a repository enables it in `.vscode/filemaker.config.json`; the diagnostics report labels its settings block as configured values so it cannot contradict the version details above it.
 
+- About no longer shows enterprise mode as on when nothing enforces it: a hand-edited settings file holding `"filemaker.enterprise.mode": "true"` as text used to make About say "on" while the extension read the same value as off, and the effective-settings report put that same truthy value where a boolean belongs. Both now compare the setting exactly the way the extension enforces it.
+
 ### [INTERNAL]
 
 - The generated portal deployment guide now also tells the operator to forward the scheme (`proxy_set_header X-Forwarded-Proto $scheme;`): the app sends HSTS only when it sees the request as HTTPS, which it learns from that header, so a proxy that forwarded only `Host` left a portal served over HTTPS without it.
