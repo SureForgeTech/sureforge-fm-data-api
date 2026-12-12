@@ -54,9 +54,11 @@ export function collectAboutInputs(
     // The enforcing reader, not the raw setting, plus the enterprise file: a repository that
     // ships enterprise.mode: false must not make About report enterprise mode as off for a user
     // who has it on, and one that enables it in .vscode/filemaker.config.json must not be
-    // reported as off either.
+    // reported as off either. Compared with === true, the same comparison RoleGuard enforces
+    // with: the reader can hand back a truthy non-boolean from a hand-edited settings file, and
+    // a truthy value must not read as on while nothing enforces it.
     enterpriseMode:
-      readRestrictedSetting(config, 'enterprise.mode', false, true) ||
+      readRestrictedSetting(config, 'enterprise.mode', false, true) === true ||
       enterpriseFile.enterpriseMode === true
   };
 }
