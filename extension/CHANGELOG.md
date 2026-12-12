@@ -12,7 +12,7 @@
 - **More counts of one now read correctly.** The FM Web metadata sync summary, the AI context summary, the batch export warnings and job log, the server self-test facts, the AI chat portal lines, the environment comparison report and the AI record confirmation said "1 layouts", "1 values were not exported" and "1 rows were skipped" when there was exactly one. They now use the singular, and so do the offline status-bar cache warning ("more than 1 hour old") and the AI tool input-validation errors ("at least 1 character.", "at least 1 item.").
 - **About now reports enterprise mode the way the extension enforces it.** If a project turns enterprise mode on for itself in `.vscode/filemaker.config.json`, About used to report it as off. It now follows the enforced value, and the diagnostics report says plainly that its settings block shows configured values.
 
-- **About can no longer show enterprise mode as on when nothing enforces it.** A hand-edited settings file holding `"filemaker.enterprise.mode": "true"` as text rather than true/false used to make About and the effective-settings report say enterprise mode was on while the extension itself read it as off. Both now compare the setting exactly the way the extension enforces it.
+- **About can no longer show enterprise mode as on when nothing enforces it.** A hand-edited settings file holding `"filemaker.enterprise.mode": "true"` as text rather than true/false used to make About say enterprise mode was on while the extension read it as off; the effective-settings report put the same truthy value where a boolean belongs. Both now compare the setting exactly the way the extension enforces it.
 
 ## 1.12.1
 
