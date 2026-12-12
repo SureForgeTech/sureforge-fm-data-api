@@ -6,10 +6,15 @@ const lazyModules = vi.hoisted(() => ({
   fmClientConstructed: vi.fn(),
   createSession: vi.fn(async () => 'token'),
   batchServiceModuleLoaded: vi.fn(),
+  batchServiceConstructed: vi.fn(),
   circuitBreakerModuleLoaded: vi.fn(),
   circuitBreakerConstructed: vi.fn(),
   backoffModuleLoaded: vi.fn(),
-  retryWithBackoff: vi.fn(async (operation: () => Promise<unknown>) => operation())
+  retryWithBackoff: vi.fn(async (operation: () => Promise<unknown>) => operation()),
+  listLayouts: vi.fn(async () => [] as string[]),
+  // The callbacks the loaded client hands to the extension's forwarding loops.
+  profileInvalidated: undefined as ((profileId: string) => void) | undefined,
+  healthChanged: undefined as ((profileId: string, health: unknown) => void) | undefined
 }));
 
 vi.mock('../../src/services/fmClient', () => {
@@ -23,7 +28,7 @@ vi.mock('../../src/services/fmClient', () => {
 
       public createSession = lazyModules.createSession;
       public deleteSession = async (): Promise<void> => {};
-      public listLayouts = async (): Promise<string[]> => [];
+      public listLayouts = lazyModules.listLayouts;
       public listScripts = async (): Promise<string[]> => [];
       public getRecord = async (): Promise<Record<string, unknown>> => ({});
       public findRecords = async (): Promise<Record<string, unknown>> => ({});
@@ -33,11 +38,17 @@ vi.mock('../../src/services/fmClient', () => {
       public deleteRecord = async (): Promise<Record<string, unknown>> => ({});
       public runScript = async (): Promise<Record<string, unknown>> => ({});
       public invalidateProfileCache(): void {}
-      public onProfileInvalidated(): () => void {
-        return () => undefined;
+      public onProfileInvalidated(listener: (profileId: string) => void): () => void {
+        lazyModules.profileInvalidated = listener;
+        return () => {
+          lazyModules.profileInvalidated = undefined;
+        };
       }
-      public onHealthChange(): () => void {
-        return () => undefined;
+      public onHealthChange(listener: (profileId: string, health: unknown) => void): () => void {
+        lazyModules.healthChanged = listener;
+        return () => {
+          lazyModules.healthChanged = undefined;
+        };
       }
       public getHealth(): undefined {
         return undefined;
@@ -58,11 +69,19 @@ vi.mock('../../src/services/batchService', () => {
 
   return {
     BatchService: class {
+      public constructor(...args: unknown[]) {
+        lazyModules.batchServiceConstructed(...args);
+      }
+
       public getDefaultBatchUpdateOptions(): { dryRun: boolean; concurrency: number } {
         return { dryRun: true, concurrency: 4 };
       }
 
-      public batchExportFind = async (): Promise<Record<string, unknown>> => ({});
+      public batchExportFind = async (): Promise<Record<string, unknown>> => ({
+        cancelled: false,
+        exportedRecords: 0,
+        truncated: false
+      });
       public batchUpdate = async (): Promise<Record<string, unknown>> => ({});
     },
     inferExportFormat: vi.fn(() => 'jsonl'),
@@ -106,6 +125,8 @@ describe('extension lazy FM runtime loading', () => {
     vi.mocked(vscode.commands.executeCommand).mockReset();
     vi.mocked(vscode.window.showWarningMessage).mockReset().mockResolvedValue(undefined);
     installActivationVsCodeMocks();
+    lazyModules.profileInvalidated = undefined;
+    lazyModules.healthChanged = undefined;
     // Avoid filesystem reads from an earlier activation completing during the next test.
     const { FmWebProjectService } = await import('../../src/services/fmWebProjectService');
     const { SchemaSnapshotStore } = await import('../../src/services/schemaSnapshotStore');
@@ -843,6 +864,163 @@ describe('extension lazy FM runtime loading', () => {
     // module for its renderer, but never builds a registry.
     expect(lazyModules.circuitBreakerConstructed).not.toHaveBeenCalled();
     expect(vscode.window.showTextDocument).toHaveBeenCalled();
+  });
+
+  it('delivers profile invalidation and health changes from the loaded client to its subscribers', async () => {
+    const { SchemaService } = await import('../../src/services/schemaService');
+    const { ConnectionStatusBar } = await import('../../src/views/connectionStatusBar');
+    const invalidate = vi.spyOn(SchemaService.prototype, 'invalidateProfile');
+    const refresh = vi.spyOn(ConnectionStatusBar.prototype, 'refresh');
+    const { activate } = await import('../../src/extension');
+    const context = createActivationContext();
+    await activate(context);
+    // The schema service and the connection status bar subscribe through the proxy during
+    // activation, before any client exists; the loaded client's callbacks must reach them.
+    await registeredCommand('filemakerDataApiTools.connect')({ profileId: 'p1' });
+    refresh.mockClear();
+
+    expect(lazyModules.profileInvalidated).toBeTypeOf('function');
+    expect(lazyModules.healthChanged).toBeTypeOf('function');
+    lazyModules.profileInvalidated?.('p1');
+    lazyModules.healthChanged?.('p1', undefined);
+
+    expect(invalidate).toHaveBeenCalledWith('p1');
+    expect(refresh).toHaveBeenCalled();
+    disposeSubscriptions(context);
+    invalidate.mockRestore();
+    refresh.mockRestore();
+  });
+
+  it('warns once and falls back to workspace state when SecretStorage fails', async () => {
+    vi.mocked(vscode.workspace.getConfiguration).mockReturnValue({
+      get: vi.fn((key: string, defaultValue?: unknown) =>
+        key === 'secrets.fallback' ? 'workspace-state' : defaultValue
+      ),
+      inspect: vi.fn(() => undefined),
+      update: vi.fn()
+    } as never);
+    const { activate } = await import('../../src/extension');
+    const context = createActivationContext();
+    vi.mocked(context.secrets.get).mockRejectedValue(new Error('storage unavailable'));
+    const originalGet = vi.mocked(context.globalState.get).getMockImplementation()!;
+    vi.mocked(context.globalState.get).mockImplementation(((key: string, fallback: unknown) =>
+      key === 'filemakerDataApiTools.activeProfileId'
+        ? 'p1'
+        : originalGet(key, fallback)) as never);
+    // The self-test reads the stored password through the real SecretStore, which is where a
+    // SecretStorage failure is noticed; it then stops at the first dialog, before any request.
+    vi.mocked(vscode.window.withProgress).mockImplementation((_options, task) =>
+      task({ report: vi.fn() }, {
+        isCancellationRequested: false,
+        onCancellationRequested: () => ({ dispose: vi.fn() })
+      } as never)
+    );
+
+    await activate(context);
+    await registeredCommand('filemakerDataApiTools.testMyServer')();
+    disposeSubscriptions(context);
+
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+      expect.stringContaining('SecretStorage unavailable (SecretStorage.get failed)')
+    );
+  });
+
+  it('does not cache a failed batch or circuit-breaker load, and serves both from cache afterwards', async () => {
+    const { activate } = await import('../../src/extension');
+    const context = createActivationContext();
+    await activate(context);
+    const batchExport = registeredCommand('filemakerDataApiTools.batchExportFind');
+    let inputCalls = 0;
+    vi.mocked(vscode.window.showInputBox).mockImplementation(async () =>
+      inputCalls++ % 2 === 0 ? '[{"Name":"x"}]' : undefined
+    );
+    vi.mocked(vscode.window.showSaveDialog).mockResolvedValue(
+      vscode.Uri.file('/tmp/batch-export.jsonl')
+    );
+    const errors = vi.mocked(vscode.window.showErrorMessage);
+    const infos = vi.mocked(vscode.window.showInformationMessage);
+    const runExport = async (outcome: 'failed' | 'finished') => {
+      errors.mockClear();
+      infos.mockClear();
+      await batchExport({ profileId: 'p1', layout: 'Contacts' });
+      if (outcome === 'failed') {
+        await vi.waitFor(() =>
+          expect(errors).toHaveBeenCalledWith(
+            expect.stringContaining('Batch export failed'),
+            'Show Jobs'
+          )
+        );
+      } else {
+        await vi.waitFor(() =>
+          expect(infos).toHaveBeenCalledWith(
+            expect.stringContaining('Batch export finished'),
+            'Show Jobs'
+          )
+        );
+      }
+    };
+
+    // The registry fails to construct: the batch load fails with it and neither is cached.
+    lazyModules.circuitBreakerConstructed.mockImplementationOnce(() => {
+      throw new Error('registry construction failed');
+    });
+    await runExport('failed');
+    expect(lazyModules.circuitBreakerConstructed).toHaveBeenCalledTimes(1);
+    expect(lazyModules.batchServiceConstructed).not.toHaveBeenCalled();
+
+    // The registry now loads; the batch service fails to construct instead.
+    lazyModules.batchServiceConstructed.mockImplementationOnce(() => {
+      throw new Error('batch construction failed');
+    });
+    await runExport('failed');
+    expect(lazyModules.circuitBreakerConstructed).toHaveBeenCalledTimes(2);
+    expect(lazyModules.batchServiceConstructed).toHaveBeenCalledTimes(1);
+
+    // Both load: the registry is served from cache (still two constructions) while the batch
+    // service is constructed for the first time that succeeds.
+    await runExport('finished');
+    expect(lazyModules.circuitBreakerConstructed).toHaveBeenCalledTimes(2);
+    expect(lazyModules.batchServiceConstructed).toHaveBeenCalledTimes(2);
+
+    // Everything is cached now: a further export constructs nothing.
+    await runExport('finished');
+    expect(lazyModules.batchServiceConstructed).toHaveBeenCalledTimes(2);
+    disposeSubscriptions(context);
+  });
+
+  it('hands the layout the user picks during Connect to the layout inspector', async () => {
+    const { LayoutInspectorProvider } = await import('../../src/views/layoutInspector');
+    const selectLayout = vi.spyOn(LayoutInspectorProvider.prototype, 'selectLayout');
+    const { activate } = await import('../../src/extension');
+    const context = createActivationContext();
+    await activate(context);
+    lazyModules.listLayouts.mockResolvedValueOnce(['Contacts']);
+    vi.mocked(vscode.window.showQuickPick).mockResolvedValueOnce('Contacts' as never);
+
+    await registeredCommand('filemakerDataApiTools.connect')({ profileId: 'p1' });
+    disposeSubscriptions(context);
+
+    expect(selectLayout).toHaveBeenCalledWith('p1', 'Contacts');
+    selectLayout.mockRestore();
+  });
+
+  it('tells the schema service and the inspector when a connection profile is removed', async () => {
+    const { SchemaService } = await import('../../src/services/schemaService');
+    const { LayoutInspectorProvider } = await import('../../src/views/layoutInspector');
+    const invalidate = vi.spyOn(SchemaService.prototype, 'invalidateProfile');
+    const clear = vi.spyOn(LayoutInspectorProvider.prototype, 'clearProfile');
+    const { activate } = await import('../../src/extension');
+    const context = createActivationContext();
+    await activate(context);
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValue('Remove' as never);
+
+    await registeredCommand('filemakerDataApiTools.removeConnectionProfile')({ profileId: 'p1' });
+    disposeSubscriptions(context);
+
+    expect(invalidate).toHaveBeenCalledWith('p1');
+    expect(clear).toHaveBeenCalledWith('p1');
+    invalidate.mockRestore();
+    clear.mockRestore();
   });
 });
 

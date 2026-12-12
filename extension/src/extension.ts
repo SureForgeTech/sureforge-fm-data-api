@@ -85,7 +85,9 @@ import { runAndReport } from './utils/fireAndForget';
 
 type HealthListener = Parameters<FMClient['onHealthChange']>[0];
 
-function createLazyFmClient(
+// Exported so the lazy-proxy contract has a direct test: the sync reads that must answer
+// without loading, and `then` staying undefined so awaiting the proxy never triggers a load.
+export function createLazyFmClient(
   loadClient: () => Promise<FMClient>,
   getLoadedClient: () => FMClient | undefined,
   healthListeners: Set<HealthListener>,
@@ -150,7 +152,7 @@ function createLazyFmClient(
   });
 }
 
-function createLazyBatchService(loadService: () => Promise<BatchService>): BatchService {
+export function createLazyBatchService(loadService: () => Promise<BatchService>): BatchService {
   return new Proxy({} as BatchService, {
     get(_target, property) {
       if (property === 'then') {
