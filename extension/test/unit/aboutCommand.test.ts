@@ -111,9 +111,7 @@ describe('About / Show Version command', () => {
     try {
       expect(collectAboutInputs(makeContext()).enterpriseMode).toBe(false);
       // The file's own value is still read strictly: a genuine true still reports on.
-      expect(collectAboutInputs(makeContext(), { enterpriseMode: true }).enterpriseMode).toBe(
-        true
-      );
+      expect(collectAboutInputs(makeContext(), { enterpriseMode: true }).enterpriseMode).toBe(true);
     } finally {
       if (original) {
         getConfiguration.mockImplementation(original);
