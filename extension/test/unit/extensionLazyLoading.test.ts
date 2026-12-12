@@ -920,9 +920,21 @@ describe('extension lazy FM runtime loading', () => {
     await registeredCommand('filemakerDataApiTools.testMyServer')();
     disposeSubscriptions(context);
 
-    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
-      expect.stringContaining('SecretStorage unavailable (SecretStorage.get failed)')
-    );
+    // Exactly once: the SecretStore guards the notification, so a second identical warning
+    // would mean that guard is gone.
+    const fallbackWarnings = vi
+      .mocked(vscode.window.showWarningMessage)
+      .mock.calls.filter(([text]) => String(text).includes('SecretStorage unavailable'));
+    expect(fallbackWarnings).toHaveLength(1);
+    expect(String(fallbackWarnings[0]?.[0])).toContain('SecretStorage.get failed');
+    // The password read happened (it is what failed), then the self-test stopped at its first
+    // dialog: no session was ever opened, so no request left the process.
+    const selfTestDialogs = vi
+      .mocked(vscode.window.showWarningMessage)
+      .mock.calls.filter(([text]) => String(text).includes('This will check product info'));
+    expect(selfTestDialogs).toHaveLength(1);
+    expect(selfTestDialogs[0]?.[2]).toBe('Run read-only test');
+    expect(lazyModules.createSession).not.toHaveBeenCalled();
   });
 
   it('does not cache a failed batch or circuit-breaker load, and serves both from cache afterwards', async () => {
