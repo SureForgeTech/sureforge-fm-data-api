@@ -891,7 +891,10 @@ served over plain HTTP. The proxy must forward the ORIGINAL Host header (nginx:
 comparing the Origin against the Host it receives ($http_host is the header as the client
 sent it, port included; $host strips the port and breaks any non-default port), so a proxy that rewrites Host to
 \`127.0.0.1:3000\` makes every submission from the public form fail. To run it on another port, \`npx next start --hostname 127.0.0.1 --port
-<port>\` and adjust the proxy target.
+<port>\` and adjust the proxy target. Forward the scheme as well (nginx:
+\`proxy_set_header X-Forwarded-Proto $scheme;\`): the app sends the Strict-Transport-Security
+header only when it sees the request as HTTPS, which it learns from that header, so a proxy
+that does not forward it leaves a portal served over HTTPS without HSTS.
 
 ## Keep it running
 

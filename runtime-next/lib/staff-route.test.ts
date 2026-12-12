@@ -155,9 +155,8 @@ describe('the staff review endpoint', () => {
     // was close.
     const held = await POST(request({ action: 'signIn', password: secret }), context());
     expect(held.status).toBe(429);
-    // The hold-off counts the credential, not the form's URL: the same secret behind another
-    // form must not hand a guesser a fresh allowance.
-    // The hold-off is deployment-wide now: every account's guesses count together.
+    // The hold-off is deployment-wide: every account's guesses count together, and a
+    // successful sign-in does not clear the window.
     expect(staffSignInWait(staffSignInScope('staff'))).toBeGreaterThan(0);
     vi.mocked(previewIntakes.load).mockImplementation(async () => eventRegistrationExample());
     const other = await POST(request({ action: 'signIn', password: 'wrong' }), context('application'));

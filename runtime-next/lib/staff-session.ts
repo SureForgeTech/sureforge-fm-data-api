@@ -168,18 +168,22 @@ export function clearStaffSessionCookie(secure = false): string {
 
 /**
  * Repeated sign-in guesses are held off: after MAX_FAILURES refusals in a window the sign-in
- * answers with a wait, and a success starts the count over. The counter is per credential and in
- * memory - one host process, as the deployment guide prescribes - so a restart clears it. It
- * counts the credential, not the form's URL, and deliberately does not identify clients (a
- * proxy would lie about the address). A wrong-guess flood can hold the sign-in off until the
- * window clears; the deployment guide says so.
+ * answers with a wait, and a successful sign-in does NOT clear it - the window runs to its own
+ * end, so traffic cannot flush it. One counter covers the whole deployment (the sign-in route
+ * scopes it to a single constant, not to a credential or a form URL) and lives in memory - one
+ * host process, as the deployment guide prescribes - so a restart clears it. It deliberately
+ * does not identify clients (a proxy would lie about the address). A wrong-guess flood can hold
+ * the sign-in off until the window clears; the deployment guide says so.
  */
 const failures = new Map<string, { count: number; windowEnds: number }>();
 
-/** The scope the hold-off counts in: the credential, not the form's URL. */
-export function staffSignInScope(secret: string): string {
-  // The counter is keyed by the credential itself; it never leaves this process.
-  return secret;
+/**
+ * The scope the hold-off counts in. The sign-in route passes one constant for the whole
+ * deployment, so every account's guesses count together; it is never the form's URL.
+ */
+export function staffSignInScope(scope: string): string {
+  // The counter is keyed by this value; it never leaves this process.
+  return scope;
 }
 
 /** How many seconds this scope must wait, or 0 when it may try now. */

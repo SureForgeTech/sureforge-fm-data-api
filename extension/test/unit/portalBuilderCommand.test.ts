@@ -205,6 +205,9 @@ describe('Build a Portal guided entry', () => {
     // any non-default-port portal, which the same-origin check then refuses.
     expect(guide).toContain('ORIGINAL Host header');
     expect(guide).toContain('proxy_set_header Host $http_host;');
+    // The scheme too: HSTS is only sent when the app sees the request as HTTPS, which it
+    // learns from this header, so a proxy that forwards only Host leaves HTTPS without it.
+    expect(guide).toContain('proxy_set_header X-Forwarded-Proto $scheme;');
     // The staff session's properties and their tradeoffs are the operator's business too.
     expect(guide).toContain('the password never travels in a cookie');
     expect(guide).toContain('random server-side token');
