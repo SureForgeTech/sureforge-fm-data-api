@@ -66,6 +66,40 @@ Flows:
 
 Design constraints: webviews never reach FileMaker directly; FileMaker credentials stay in the extension host; the bridge binds to loopback only. The browser calls a route on the private preview server, which adds the bridge token server-side.
 
+## Portal health
+
+`GET /api/health` checks whether the runtime can answer a request. It returns HTTP 200 with `{"ok":true,"version":"1.2.3"}` when the portal release version is `1.2.3`. The response carries `Cache-Control: no-store`. Private previews require the usual preview session.
+
+The server reads the `version` field from `.fmweb/generated/portal.meta.json`, beside the `runtime-next` directory. Use a release identifier of up to 128 characters, starting with a letter or digit and containing only ASCII letters, digits, dots, underscores, plus signs or hyphens. Missing or invalid metadata yields `"version":"unknown"`. This check runs without contacting FileMaker and returns only `ok` and `version`.
+
+## Local portal releases
+
+For separate deployment targets, add named environments to the existing `.fmweb/project.json`. Use the exact saved connection profile ID. A database override preserves spaces and case. Omitting the database selects that profile’s database. The optional public URL is an HTTPS origin. Keep credentials in the host environment.
+
+```json
+{
+  "schemaVersion": 1,
+  "name": "Registration portal",
+  "environments": [
+    { "id": "test", "name": "Test", "profileId": "fm-test", "database": "Registration Test" },
+    { "id": "staging", "name": "Staging", "profileId": "fm-stage", "database": "Registration QA", "publicUrl": "https://staging.example.com" },
+    { "id": "live", "name": "Live", "profileId": "fm-live", "database": "Registration", "publicUrl": "https://portal.example.com" }
+  ]
+}
+```
+
+Choose **Build a Portal → Prepare for publishing**, then the destination. Prepare assigns an increasing project-wide version and writes the build time and original environment ID to `.fmweb/generated/portal.meta.json`. Each destination retains up to five immutable versions under `.fmweb/releases/<id>/<version>/`. The active copy is in `.fmweb/deploy/<id>/` with its deployment guide and blank `.env.example`. Prepare copies the current generated contents of each approved template path, including edits. Its `deployment.json` records the destination profile ID, database and public origin outside the archived artifact. A project with no named environments keeps its guide and blank environment example in `.fmweb/deploy/` and uses `default` for local release history.
+
+Choose **Promote a prepared release** to copy the source environment’s active version to another destination. **Roll back a release** restores the destination’s previous activation, including the saved form and layout files. Both operations work locally, including when the source forms have changed since preparation.
+
+Copy the active folder to the host as a unit, including `portal.meta.json`, `runtime-next/shared`, `intakes` and `intake-layouts`. Configure the host’s FileMaker URL and credentials for the destination profile and set `FMWEB_DATA_DATABASE` to the exact destination database. From the copied `runtime-next` directory, follow `DEPLOY.md` to install, build and restart the Node process. After each manual restart, request `GET /api/health` at the destination’s public origin and compare its version with the active folder’s `portal.meta.json`.
+
+### Recover an interrupted release
+
+If the wizard reports another release in progress, let it finish before retrying. On the same machine, retrying recovers a lock left by an exited extension host before it began replacing files. If the wizard says the release needs inspection, close every VS Code window using this workspace, including on other machines, and make a backup of the entire `.fmweb` folder.
+
+For an interruption during replacement, the `transaction` file in `.fmweb/.portal-release-lock/` names the staging folder under `.fmweb/`. Restore the last consistent `deploy/`, `releases/` and `generated/portal.meta.json` together from a pre-operation backup. Keep the staging folder for recovery if you need its `previous/` active bundle or saved files. Once the release folders are consistent and all writers have stopped, move the lock directory out of `.fmweb/`, reopen the workspace and retry. The same steps apply to an older empty lock directory.
+
 ## Project paths
 
 | Path                                       | Contents                                                                                                                                                 |

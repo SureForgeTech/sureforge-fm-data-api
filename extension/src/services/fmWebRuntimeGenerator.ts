@@ -85,8 +85,8 @@ export function withoutMonorepoTooling(pkg: PackageManifest): PackageManifest {
   return result;
 }
 
-/** Bump together with the `fmweb-managed: runtime template vN` line in the managed files. */
-export const RUNTIME_TEMPLATE_VERSION = 27;
+/** Version stamped on managed files in the generated app. */
+export const RUNTIME_TEMPLATE_VERSION = 28;
 const MANAGED_MARKER = /^(?:\/\/|\/\*) fmweb-managed: runtime template v(\d+)/;
 
 /**
@@ -102,6 +102,7 @@ const MANAGED_MARKER = /^(?:\/\/|\/\*) fmweb-managed: runtime template v(\d+)/;
  * here. The hash of the raw template file in use is appended at runtime, so it does not.
  */
 export const MANAGED_TEMPLATE_FILES: Record<string, string[]> = {
+  'app/api/health/route.ts': [],
   'lib/file-upload.ts': ['f87f17a108b8f08c8e3182b15c468daa890ea43ca6832a5b1f49ff615e334752'],
   'lib/intake-registry.ts': ['96f09d2453081ddf04c75ea59ea974780b74b81d8eeb5e4a4b71b5234cef6475'],
   'app/page.tsx': ['25d7453646fc8ea2cf35bdab4af3730a2aed7886928f69b404e409d165e5493c'],
@@ -395,7 +396,8 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
     'ba7db4b5fd154ebfe607581dce45a82b523e98c34803ea2763dc4f41c90bc422',
     'e2d2ebad591815b88b419ddec87887129fe08883360f33552c170a1ce1946c66',
     '2d95c42a979e80a431c1ece76211ae9bf00f763ce8ba68d918e2d831884701bb',
-    'f9208cdec6ce919d38854a9f46639c91e4ee563e3b67c46f42062b73693d7796'
+    'f9208cdec6ce919d38854a9f46639c91e4ee563e3b67c46f42062b73693d7796',
+    'c8bb378fc1a050551daeb82348c1dfc52ddc3856fe2a4b73a13d3220ec77a2d1'
   ],
   'app/styles.css': [
     'f08d4b9e03100a795f64e3bfa897e8edb44fb424e7a4430d8ea3036dbbf154fb',
@@ -653,6 +655,28 @@ export const SHIPPED_SHARED_HASHES: Record<string, string[]> = {
   ]
 };
 
+function generatedRuntimeContent(name: string, content: Buffer): Buffer {
+  if (name === 'package.json') {
+    const pkg = JSON.parse(content.toString());
+    content = Buffer.from(
+      `${JSON.stringify({ ...withoutMonorepoTooling(pkg), dependencies: { ...pkg.dependencies, '@fmweb/shared': 'file:./shared' } }, null, 2)}\n`
+    );
+  } else if (name === 'vitest.config.ts') {
+    content = Buffer.from(
+      content.toString().replace("'../shared/src/index.ts'", "'./shared/src/index.ts'")
+    );
+  }
+  if (MANAGED_TEMPLATE_FILES[name]) {
+    const source = content.toString('utf8');
+    const stamped = source.replace(
+      /^(\/\/|\/\*) fmweb-managed: runtime template v27\b/m,
+      `$1 fmweb-managed: runtime template v${RUNTIME_TEMPLATE_VERSION}`
+    );
+    if (stamped !== source) return Buffer.from(stamped);
+  }
+  return content;
+}
+
 export function normalizedHash(content: Buffer): string {
   return createHash('sha256').update(content.toString('utf8').replace(/\r\n/g, '\n')).digest('hex');
 }
@@ -791,18 +815,8 @@ export class FmWebRuntimeGenerator {
     if (!root) throw new RuntimeTemplateUnavailableError();
     const files = new Map<string, Buffer>();
     for (const name of await collectFiles(root, root)) {
-      let content = await readFile(path.join(root, name));
-      if (name === 'package.json') {
-        const pkg = JSON.parse(content.toString());
-        content = Buffer.from(
-          `${JSON.stringify({ ...withoutMonorepoTooling(pkg), dependencies: { ...pkg.dependencies, '@fmweb/shared': 'file:./shared' } }, null, 2)}\n`
-        );
-      } else if (name === 'vitest.config.ts') {
-        content = Buffer.from(
-          content.toString().replace("'../shared/src/index.ts'", "'./shared/src/index.ts'")
-        );
-      }
-      files.set(name, content);
+      const content = await readFile(path.join(root, name));
+      files.set(name, generatedRuntimeContent(name, content));
     }
     const shared = path.join(root, '..', 'shared');
     for (const name of [
@@ -949,28 +963,7 @@ export class FmWebRuntimeGenerator {
       const outputPath = path.join(outputRoot, relativePath);
       const managedKey = relativePath;
       const sourceContent = await readFile(sourcePath);
-      const content =
-        relativePath === 'package.json'
-          ? Buffer.from(
-              `${JSON.stringify(
-                {
-                  ...withoutMonorepoTooling(JSON.parse(sourceContent.toString('utf8'))),
-                  dependencies: {
-                    ...JSON.parse(sourceContent.toString('utf8')).dependencies,
-                    '@fmweb/shared': 'file:./shared'
-                  }
-                },
-                null,
-                2
-              )}\n`
-            )
-          : relativePath === 'vitest.config.ts'
-            ? Buffer.from(
-                sourceContent
-                  .toString('utf8')
-                  .replace("'../shared/src/index.ts'", "'./shared/src/index.ts'")
-              )
-            : sourceContent;
+      const content = generatedRuntimeContent(relativePath, sourceContent);
 
       // lstat, not access: a link (even a dangling one) is something the user or the repository put
       // there, and a write would follow it to wherever it points. Leave it alone; for a managed
@@ -1003,7 +996,9 @@ export class FmWebRuntimeGenerator {
               ? decideManagedRefresh(
                   await readFile(outputPath),
                   legacyHashes,
-                  SHIPPED_MARKED_HASHES[managedKey] ?? []
+                  content !== sourceContent
+                    ? [...(SHIPPED_MARKED_HASHES[managedKey] ?? []), normalizedHash(sourceContent)]
+                    : SHIPPED_MARKED_HASHES[managedKey] ?? []
                 )
               : 'skip';
         if (decision === 'refresh') {

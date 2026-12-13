@@ -9,7 +9,7 @@ import { FmWebStaffService } from '../services/fmWebStaffService';
 import { designerLayoutMetadata, designerPortalMetadata } from '../fmweb/fieldMetadata';
 import { containerAppFields, writableAppFields } from '../services/fmWebAppModel';
 import { bridgeRouteRefusal } from '../utils/bridgePolicy';
-import { mkdir, readFile, realpath, writeFile } from 'fs/promises';
+import { readFile } from 'fs/promises';
 import path from 'path';
 import { displayText } from '../ai/aiText';
 import {
@@ -22,14 +22,11 @@ import * as vscode from 'vscode';
 import type { FMClient } from '../services/fmClient';
 import type { FmBridgeServer } from '../services/fmBridgeServer';
 import { FmWebIntakeService } from '../services/fmWebIntakeService';
+import { changePortalRelease } from '../services/fmWebReleases';
+import type { FmWebEnvironmentProfile } from '../types/fmWeb';
 import type { FmWebProjectService } from '../services/fmWebProjectService';
 import type { FmWebRuntimeGenerator } from '../services/fmWebRuntimeGenerator';
-import {
-  assertSafeOutputFolder,
-  GenerationCancelledError,
-  GenerationSkippedError,
-  refuseSymlink
-} from '../services/generatedFileWriter';
+import { GenerationCancelledError, GenerationSkippedError } from '../services/generatedFileWriter';
 import type { Logger } from '../services/logger';
 import type { ProfileStore } from '../services/profileStore';
 import type { SchemaService } from '../services/schemaService';
@@ -182,6 +179,16 @@ export function registerFmWebProjectCommands(
                 'Deployment folder, environment contract and pre-flight for one Node runtime'
             },
             {
+              label: 'Promote a prepared release',
+              action: 'promote',
+              description: 'Activate the same local bundle in another named environment'
+            },
+            {
+              label: 'Roll back a release',
+              action: 'rollback',
+              description: 'Restore the previously active local bundle'
+            },
+            {
               label: 'Open source layout',
               action: 'layout',
               description: 'Continue in the existing Layout Mode designer'
@@ -231,6 +238,51 @@ export function registerFmWebProjectCommands(
           }
           return;
         }
+        let environment: FmWebEnvironmentProfile | undefined;
+        if (['publish', 'promote', 'rollback'].includes(action.action)) {
+          const environments = await fmWebProjectService.publishingEnvironments();
+          const choose = async (title: string, choices: FmWebEnvironmentProfile[]) =>
+            (
+              await vscode.window.showQuickPick(
+                choices.map((env) => ({
+                  label: env.name,
+                  description: env.id,
+                  environment: env
+                })),
+                { title, ignoreFocusOut: true }
+              )
+            )?.environment;
+          let from: FmWebEnvironmentProfile | undefined;
+          if (action.action === 'promote') {
+            if (environments.length < 2)
+              throw new Error('Promotion needs two named environments in project.json.');
+            from = await choose('Promote from environment', environments);
+            if (!from) return;
+          }
+          if (environments.length) {
+            environment = await choose(
+              'Destination environment',
+              environments.filter((env) => env.id !== from?.id)
+            );
+            if (!environment) return;
+            const profile = await profileStore.getProfile(environment.profileId);
+            if (!profile) throw new Error('The destination connection profile is unavailable.');
+            const database = environment.database ?? profile.database;
+            if (!database?.trim()) throw new Error('The destination needs a FileMaker database.');
+            environment = { ...environment, database };
+          }
+          if (action.action !== 'publish') {
+            const result = await changePortalRelease(
+              fmWebProjectService.getWorkspaceRoot()!,
+              environment,
+              from ? { kind: 'promote', from: from.id } : { kind: 'rollback' }
+            );
+            void vscode.window.showInformationMessage(
+              `Release ${result.version} is active in ${result.directory}. Copy the bundle and restart the host to apply it.`
+            );
+            return;
+          }
+        }
         let saved;
         try {
           saved = await intakes.load(starter.id);
@@ -274,48 +326,32 @@ export function registerFmWebProjectCommands(
             );
             return;
           }
-          // The guided deployment path for one supported server runtime: the generated app
-          // plus the environment contract and a pre-flight report. The secrets themselves
-          // are never written anywhere the repository or the browser bundle can read.
-          // Beside the generated app, not inside it: regenerating the app must not delete the
-          // deployment contract the operator was handed.
-          // The root and the destination must share one spelling: a resolved temp path (the
-          // 8.3 form on Windows) would otherwise read as outside the workspace.
-          const deployRoot = await realpath(fmWebProjectService.getWorkspaceRoot() ?? '.');
-          const destination = path.join(deployRoot, '.fmweb', 'deploy');
-          // The contract's folder is beside the generated app and is created here: nothing
-          // else makes it, and a write without it fails the whole step. It is also the one
-          // write path in this file, so it gets the same link refusals as every other: a link
-          // planted at the folder or at either file could redirect these writes elsewhere.
-          // The check runs before the folder is created: a link planted at .fmweb must not
-          // let mkdir create the folder outside the workspace. It tolerates the missing
-          // components and refuses the planted ones.
-          await assertSafeOutputFolder(destination, deployRoot);
-          await mkdir(destination, { recursive: true });
-          for (const target of [
-            path.join(destination, 'DEPLOY.md'),
-            path.join(destination, '.env.example')
-          ]) {
-            await refuseSymlink(target);
-          }
           const source = await intakes.layoutForEdit(starter.id);
           const layout = source.valid
             ? layoutDefinitionSchema.parse(JSON.parse(await readFile(source.filePath, 'utf8')))
             : undefined;
-          await writeFile(
-            path.join(destination, 'DEPLOY.md'),
-            deployGuide(starter.id, generated, layout?.fmLayoutName, generated.hasRelated),
-            { flag: 'w' }
-          );
-          await writeFile(path.join(destination, '.env.example'), deployEnvExample(), {
-            flag: 'w'
+          const root = fmWebProjectService.getWorkspaceRoot()!;
+          const release = await changePortalRelease(root, environment, {
+            kind: 'prepare',
+            template: await fmWebRuntimeGenerator.previewTemplateFiles(),
+            formIds: generated.formIds,
+            contract: {
+              'DEPLOY.md': deployGuide(
+                starter.id,
+                generated,
+                layout?.fmLayoutName,
+                generated.hasRelated
+              ),
+              '.env.example': deployEnvExample()
+            }
           });
           const ready = Boolean(layout?.fmLayoutName);
           const sampleWording = /no filemaker record was created|invented|sample/i.test(
             `${saved.definition.successMessage} ${saved.definition.title}`
           );
           const message =
-            `Publishing folder is ready in ${destination}. DEPLOY.md names the one supported runtime and the environment the host must set.` +
+            `Publishing folder is ready in ${release.directory} (version ${release.version}). DEPLOY.md names the one supported runtime and the environment the host must set.` +
+            (environment ? '' : ` A copy of the guide is in ${path.join('.fmweb', 'deploy', 'DEPLOY.md')}.`) +
             (ready
               ? ` The form writes to the FileMaker layout ${displayText(layout!.fmLayoutName!, Infinity)}.`
               : ' Choose a FileMaker layout for the form before publishing: the deployment writes to it by name.') +
@@ -471,10 +507,14 @@ export function registerFmWebProjectCommands(
             const choice = await vscode.window.showWarningMessage(
               `Regenerate the runtime from the shipped template? This removes the listed files and folder contents, keeping lockfiles, environment files, dependencies and build output.\n\n${listing}`,
               { modal: true },
-              'Regenerate from template'
+              'Regenerate from template',
+              ...(options?.forPublishing ? ['Keep edits for publishing'] : [])
             );
-            if (choice !== 'Regenerate from template') return false;
-            await fmWebRuntimeGenerator.removePreviewFiles(files);
+            if (choice === 'Regenerate from template') {
+              await fmWebRuntimeGenerator.removePreviewFiles(files);
+            } else if (!options?.forPublishing || choice !== 'Keep edits for publishing') {
+              return false;
+            }
           }
           const summary = await fmWebRuntimeGenerator.generateRuntimeAppTemplate();
           vscode.window.showInformationMessage(
@@ -966,9 +1006,10 @@ ${recordPageLines}- Delete any saved form you do not want public before publishi
   and export records that the portal account can read on the form's layout. Staff with edit
   access can edit mapped fields. Every edit carries the record version so a newer change is preserved.
   The sign-in cookie is a random server-side token that dies with its expiry - the password never travels in a cookie - and a leaked cookie can be revoked at sign-out. A restart of the host clears every session, and repeated sign-in guesses are held off across the deployment for a window. The sessions live in the server's memory: run the app as the one process these instructions describe (two replicas behind the proxy would each hold their own sessions). Choose a long, random \`FMWEB_STAFF_SECRET\` anyway: it is the password a guesser attacks.
-- Copy the generated folder as ONE unit: the app reads its saved forms and layouts from beside
-  it (\`.fmweb/generated/runtime-next\` with its \`intakes\` and \`intake-layouts\` siblings).
-  Copy the saved forms and layouts with the app so visitors can open the forms you published.
+- Copy the active bundle as ONE unit, including \`portal.meta.json\`, \`runtime-next\`, \`intakes\`
+  and \`intake-layouts\`. Install and build in the host copy of \`runtime-next\`.
+  Restart the host process after promotion or rollback. Request \`/api/health\` at the public
+  origin and compare the returned version with the copied \`portal.meta.json\`.
 - The post-submission script the app names (if any) runs once per accepted submission, on the
   record just created, through the account above. It is the ONE approved script - no request
   can name a different one - and a failure is a note on a saved record, never a lost answer.

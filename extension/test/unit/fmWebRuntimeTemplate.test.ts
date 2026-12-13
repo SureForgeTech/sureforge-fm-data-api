@@ -33,6 +33,7 @@ import { standardFieldSize } from '@fmweb/shared/dist/field-standards';
 import { createBlankLayout } from '../../src/fmweb/layoutSchema';
 import { FmBridgeServer } from '../../src/services/fmBridgeServer';
 import { FmWebIntakeService } from '../../src/services/fmWebIntakeService';
+import { changePortalRelease } from '../../src/services/fmWebReleases';
 import { FmWebProjectService } from '../../src/services/fmWebProjectService';
 import {
   FmWebRuntimeGenerator,
@@ -50,6 +51,15 @@ import {
 } from '../../src/services/fmWebRuntimeGenerator';
 
 const extensionDir = path.resolve(__dirname, '../..');
+
+async function expectedMarkedTemplate(file: string): Promise<string> {
+  const source = await readFile(path.join(extensionDir, '..', 'runtime-next', file), 'utf8');
+  return source.replace(
+    'fmweb-managed: runtime template v27',
+    `fmweb-managed: runtime template v${RUNTIME_TEMPLATE_VERSION}`
+  );
+}
+
 const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 
 // 41 of the 78 tests here call generateRuntimeAppTemplate(), which takes hundreds of milliseconds on
@@ -71,12 +81,12 @@ describe('FM Web runtime template', () => {
     await rm(dir, { recursive: true, force: true });
   });
 
-  function generator(extensionRoot = extensionDir, trusted = true): FmWebRuntimeGenerator {
+  function generator(extensionRoot = extensionDir, trusted = true, generated = dir): FmWebRuntimeGenerator {
     return new FmWebRuntimeGenerator(
       { extensionUri: { fsPath: extensionRoot } } as never,
       {
         isWorkspaceTrusted: () => trusted,
-        getGeneratedDirPath: () => dir,
+        getGeneratedDirPath: () => generated,
         getProjectRoot: () => path.dirname(dir),
         ensureProjectInitialized: async () => undefined
       } as never,
@@ -636,9 +646,11 @@ describe('FM Web runtime template', () => {
   const bridgeClientPath = () => path.join(dir, 'runtime-next', 'lib', 'bridge-client.ts');
 
   it('generates the managed files with the current template version marker', async () => {
-    expect(RUNTIME_TEMPLATE_VERSION).toBe(27);
+    expect(RUNTIME_TEMPLATE_VERSION).toBe(28);
     const summary = await generator().generateRuntimeAppTemplate();
     expect(summary.created).toContain('lib/bridge-client.ts');
+    expect(summary.created).toContain('app/api/health/route.ts');
+    expect(MANAGED_TEMPLATE_FILES['app/api/health/route.ts']).toBeDefined();
     for (const file of [
       'lib/intake-submission.ts',
       'lib/filemaker-data-api.ts',
@@ -647,6 +659,7 @@ describe('FM Web runtime template', () => {
       'lib/runtime-data.ts',
       'lib/runtime-behavior.ts',
       'app/layouts/[id]/runtime-layout-client.tsx',
+      'app/api/health/route.ts',
       'app/api/intake/[id]/route.ts',
       'app/api/staff/[id]/route.ts',
       'app/staff/[id]/staff-app.tsx',
@@ -742,6 +755,86 @@ describe('FM Web runtime template', () => {
     expect(second.updated).toEqual([]);
   });
 
+  it('updates just the marker on an otherwise current v27 file once', async () => {
+    const gen = generator();
+    const file = 'app/layouts/[id]/runtime-layout-client.tsx';
+    const target = path.join(gen.getGeneratedRuntimeRoot(), file);
+    await mkdir(path.dirname(target), { recursive: true });
+    await writeFile(target, await readFile(path.join(extensionDir, '../runtime-next', file)));
+    expect((await gen.generateRuntimeAppTemplate()).updated).toContain(file);
+    expect(await readFile(target, 'utf8')).toBe(await expectedMarkedTemplate(file));
+    expect((await gen.generateRuntimeAppTemplate()).updated).toEqual([]);
+  }, 30_000);
+
+  it('upgrades the shipped v27 proxy for health and keeps a customized copy', async () => {
+    // Exact proxy shipped at 48e4fcce, independent of the installed template and Git history.
+    const shipped = `// fmweb-managed: runtime template v27. Preview session security; keep this file identical to the shipped template.
+import { NextRequest, NextResponse } from 'next/server';
+import { INSECURE_DATA_API } from './lib/filemaker-data-api';
+import { consumeLaunchCode, deployConfigError, PORTAL_UNAVAILABLE, portalResponseHeaders, previewHostAllowed, previewSessionAllowed, SESSION_COOKIE } from './lib/preview-security';
+
+export const config = {
+  // Next buffers request bodies before routing through the proxy. The upload handler checks
+  // the same preview gates itself and must see the stream first to enforce its own limits.
+  matcher: '/((?!api/intake/[^/]+/upload/?$).*)'
+};
+
+/** Requests reaching this proxy require the private preview session.
+ * Next dev handles HMR and some /__nextjs_* endpoints before application routing, so they
+ * never reach this proxy - preview-server.mjs gates every request and every upgrade, HMR
+ * included, before Next sees it. The dev server stays loopback-only.
+ */
+export async function proxy(request: NextRequest): Promise<NextResponse> {
+  let response: NextResponse;
+  const pathname = request.nextUrl.pathname;
+  const configError = deployConfigError();
+  if (configError === INSECURE_DATA_API) {
+    if (pathname.startsWith('/api/')) {
+      const error = /^\\/api\\/staff\\/[^/]+\\/?$/.test(pathname) ? configError : PORTAL_UNAVAILABLE;
+      response = NextResponse.json({ error }, { status: 503 });
+    } else {
+      response = new NextResponse(PORTAL_UNAVAILABLE, { status: 503 });
+    }
+  } else if (!previewHostAllowed(request)) {
+    response = new NextResponse('Preview Host is not allowed.', { status: 403 });
+  } else if (request.nextUrl.searchParams.has('launch')) {
+    if (await consumeLaunchCode(request)) {
+      // Construct from the checked Host, never from forwarded headers.
+      response = NextResponse.redirect(new URL('/', \`http://\${request.headers.get('host')}\`), 303);
+      response.cookies.set(SESSION_COOKIE, process.env.FMWEB_PREVIEW_SESSION!, {
+        httpOnly: true, sameSite: 'strict', path: '/'
+      });
+    } else {
+      response = new NextResponse('Preview launch is invalid, expired or already used. Start a new preview from VS Code.', { status: 401 });
+    }
+  } else if (!previewSessionAllowed(request)) {
+    response = new NextResponse('Open this preview using the private launch link from VS Code.', { status: 401 });
+  } else {
+    response = NextResponse.next();
+  }
+  response.headers.set('Cache-Control', 'no-store');
+  for (const [name, value] of Object.entries(portalResponseHeaders(request))) response.headers.set(name, value);
+  return response;
+}
+`;
+    expect(normalizedHash(Buffer.from(shipped))).toBe(
+      'c8bb378fc1a050551daeb82348c1dfc52ddc3856fe2a4b73a13d3220ec77a2d1'
+    );
+    const gen = generator();
+    const root = gen.getGeneratedRuntimeRoot();
+    const target = path.join(root, 'proxy.ts');
+    await mkdir(root, { recursive: true });
+    await writeFile(target, shipped);
+    expect((await gen.generateRuntimeAppTemplate()).updated).toContain('proxy.ts');
+    expect(await readFile(target, 'utf8')).toContain("pathname === '/api/health'");
+    expect((await gen.previewTemplateFiles()).get('proxy.ts')).toEqual(await readFile(target));
+
+    const edited = shipped + '// local proxy customization\n';
+    await writeFile(target, edited);
+    expect((await gen.generateRuntimeAppTemplate()).needsManualUpdate).toContain('proxy.ts');
+    expect(await readFile(target, 'utf8')).toBe(edited);
+  }, 30000);
+
   it('refreshes the 1.11.0 submission store, which refused every submission after 1,000, and keeps an edited copy', async () => {
     const legacy = await readFile(
       path.join(extensionDir, 'test/fixtures/legacy-intake-submission.ts.txt'),
@@ -768,8 +861,8 @@ describe('FM Web runtime template', () => {
       expect.arrayContaining(['lib/intake-submission.ts', 'app/api/intake/[id]/route.ts'])
     );
     expect(first.needsManualUpdate).toEqual([]);
-    expect(await readFile(store)).toEqual(
-      await readFile(path.join(extensionDir, '..', 'runtime-next', 'lib/intake-submission.ts'))
+    expect(await readFile(store, 'utf8')).toBe(
+      await expectedMarkedTemplate('lib/intake-submission.ts')
     );
     expect(await readFile(route, 'utf8')).toContain('${outcome.receipt}');
 
@@ -799,7 +892,7 @@ describe('FM Web runtime template', () => {
     const first = await generator().generateRuntimeAppTemplate();
     expect(first.updated).toContain('app/layouts/[id]/page.tsx');
     expect(await readFile(page, 'utf8')).toBe(
-      await readFile(path.join(extensionDir, '../runtime-next/app/layouts/[id]/page.tsx'), 'utf8')
+      await expectedMarkedTemplate('app/layouts/[id]/page.tsx')
     );
     const edited = Buffer.concat([legacy, Buffer.from('\n// my application change\n')]);
     await writeFile(page, edited);
@@ -872,9 +965,11 @@ describe('FM Web runtime template', () => {
     });
   });
 
-  it('keeps the current marker on every shipped file', async () => {
+  it('writes the current marker on every shipped file', async () => {
+    const gen = generator();
+    await gen.generateRuntimeAppTemplate();
     for (const file of Object.keys(SHIPPED_MARKED_HASHES)) {
-      const source = await readFile(path.resolve(extensionDir, '..', 'runtime-next', file));
+      const source = await readFile(path.join(gen.getGeneratedRuntimeRoot(), file));
       expect(source.toString('utf8').split(/\r?\n/).slice(0, 5).join('\n'), file).toMatch(
         new RegExp(`fmweb-managed: runtime template v${RUNTIME_TEMPLATE_VERSION}\\b`)
       );
@@ -902,8 +997,8 @@ describe('FM Web runtime template', () => {
     );
     for (const file of ['lib/protective-headers.mjs', 'lib/protective-headers.d.mts']) {
       expect(summary.created).toContain(file);
-      expect(await readFile(path.join(root, file))).toEqual(
-        await readFile(path.join(extensionDir, '..', 'runtime-next', file))
+      expect(await readFile(path.join(root, file), 'utf8')).toBe(
+        await expectedMarkedTemplate(file)
       );
     }
 
@@ -1016,9 +1111,9 @@ describe('FM Web runtime template', () => {
     );
   });
 
-  it('registers every marked file and records its current hash when shipped', async () => {
-    // Remove the v27 exception when releasing it and recording its final hashes.
-    const unreleased = RUNTIME_TEMPLATE_VERSION === 27;
+  it('registers every marked file and reserves its generated v28 hash until release', async () => {
+    const gen = generator();
+    await gen.generateRuntimeAppTemplate();
     const root = path.resolve(extensionDir, '..', 'runtime-next');
     const marked: string[] = [];
     const walk = (dir: string): void => {
@@ -1031,7 +1126,7 @@ describe('FM Web runtime template', () => {
           !entry.name.includes('.test.')
         ) {
           const source = readFileSync(full, 'utf8');
-          if (source.includes(`fmweb-managed: runtime template v${RUNTIME_TEMPLATE_VERSION}`)) {
+          if (/^(?:\/\/|\/\*) fmweb-managed: runtime template v\d+\b/m.test(source)) {
             marked.push(path.relative(root, full).split(path.sep).join('/'));
           }
         }
@@ -1039,22 +1134,18 @@ describe('FM Web runtime template', () => {
     };
     walk(root);
     expect(marked.length).toBeGreaterThan(0);
+    const unreleased = RUNTIME_TEMPLATE_VERSION === 28;
     for (const file of marked) {
       expect(
         MANAGED_TEMPLATE_FILES[file],
         `${file}: ADD it to MANAGED_TEMPLATE_FILES`
       ).toBeTruthy();
-      const current = normalizedHash(await readFile(path.join(root, file)));
+      const current = normalizedHash(await readFile(path.join(gen.getGeneratedRuntimeRoot(), file)));
       const hashes = SHIPPED_MARKED_HASHES[file] ?? [];
       if (unreleased) {
-        expect(hashes, `${file}: record the current hash when the template ships`).not.toContain(
-          current
-        );
+        expect(hashes, file).not.toContain(current);
       } else {
-        expect(
-          hashes,
-          `${file}: add the shipped hash and keep the older ones: ${current}`
-        ).toContain(current);
+        expect(hashes, `${file}: record the shipped hash`).toContain(current);
       }
     }
   });
@@ -1120,9 +1211,9 @@ describe('FM Web runtime template', () => {
           `${JSON.stringify({ ...withoutMonorepoTooling(pkg), main: 'src/index.ts', types: 'src/index.ts', scripts: {} }, null, 2)}\n`
         );
       }
-      // Template 27 is unreleased: these changed sources must not enter the shipped history.
+      // Template 28 is unreleased: these changed sources must not enter the shipped history.
       if (
-        RUNTIME_TEMPLATE_VERSION === 27 &&
+        RUNTIME_TEMPLATE_VERSION === 28 &&
         ['src/intake.ts', 'src/index.ts', 'src/ui-renderer.tsx', 'src/layout-schema.ts'].includes(
           file
         )
@@ -1360,14 +1451,14 @@ describe('FM Web runtime template', () => {
     await expect(stat(path.join(dir, 'runtime-next'))).rejects.toThrow();
   });
 
-  it('generates and previews from a staged kit without access to the source repository layout', async () => {
+  it('prepares every file from the shipped template using its generated bytes', async () => {
     const installed = path.join(dir, 'installed');
     const kit = path.join(installed, 'dist/fmweb-template');
     execFileSync(process.execPath, [
       path.join(extensionDir, 'scripts/build-fmweb-template.mjs'),
       kit
     ]);
-    const gen = generator(installed);
+    const gen = generator(installed, true, path.join(dir, '.fmweb/generated'));
     const files = await gen.previewTemplateFiles();
     expect(files.has('app/intake/[id]/page.tsx')).toBe(true);
     expect(files.has('shared/src/intake.ts')).toBe(true);
@@ -1381,6 +1472,18 @@ describe('FM Web runtime template', () => {
     expect(
       await readFile(path.join(gen.getGeneratedRuntimeRoot(), 'shared/src/intake.ts'), 'utf8')
     ).toContain('validateIntakeSubmission');
+    const release = await changePortalRelease(dir, undefined, {
+      kind: 'prepare',
+      template: files,
+      formIds: [],
+      contract: { 'DEPLOY.md': 'Deployment guide', '.env.example': 'FMWEB_DATA_DATABASE=\n' }
+    });
+    const manifest = JSON.parse(await readFile(path.join(kit, 'manifest.json'), 'utf8'));
+    for (const name of Object.keys(manifest.files)) {
+      const relative = name.replace(/^runtime-next\//, '');
+      const published = path.join(release.directory, 'runtime-next', relative);
+      expect(await readFile(published), name).toEqual(files.get(relative));
+    }
   });
 
   it('writes .env.local without following a symbolic link, and refuses a link at the target', async () => {

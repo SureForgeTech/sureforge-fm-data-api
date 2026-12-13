@@ -142,7 +142,7 @@ The **FileMaker home** leads to the everyday commands: **Build a Web App**, **Co
 | Refresh Offline Metadata Cache | Reads layouts and metadata into the offline cache. | Shown in power-user mode; needs a profile and workspace trust. |
 | Create FM Web App | Creates or reopens a web form from a starter (Event Registration, Feedback or Request Form, Service Inquiry, Appointment Request, Application, Contact Form, Support Ticket, Membership Sign-up, Suggestion Box or RSVP). You choose the fields and edit the form without JSON: pages, fields shown only when another answer matches, file uploads, record pages, a confirmation email and a script to run after each submission. Then preview it with made-up data, or save real records after you confirm. | Always shown; needs a trusted workspace folder. Real submissions need a saved connection and record-creation permission; sample fields do not. |
 | Build a Portal | Offers **Read the web portal guide** or a starter. After you pick a starter, you can create or resume the app, edit its saved file, preview it, export it, prepare it for publishing, or open its layout in Layout Mode. | Always shown; needs an open trusted workspace. No saved profile is needed for the sample. |
-| Prepare for publishing (in the Build a Portal picker) | Builds the app and writes `DEPLOY.md` (the deployment guide) and `.env.example` (the settings your host must set) to `.fmweb/deploy`. A message then says which FileMaker layout the form writes to, or what to fix first. | Not a separate command: run Build a Portal, pick the starter, then choose Prepare for publishing. Needs a trusted workspace and an app you have already created. |
+| Prepare for publishing (in the Build a Portal picker) | Saves a versioned portal bundle with a deployment guide and host settings list. | Run Build a Portal, pick the starter, then choose Prepare for publishing. Needs a trusted workspace and an existing app. |
 | Initialize FM Web Project | Creates the .fmweb project structure and configuration. | Shown in power-user mode with a profile; needs a trusted workspace folder. |
 | Sync FM Web Project Metadata | Saves layouts, scripts and fields for the selected project profile. | Shown in power-user mode with an initialized FM Web project; needs a profile and trust. |
 | Select Active Profile | Selects the active profile and, in a trusted folder, saves it to the FM Web project (creating the project if needed). | Shown in power-user mode with a profile. |
@@ -308,7 +308,11 @@ Good to know:
 2. Pick the same starter.
 3. Choose **Prepare for publishing**.
 
-The extension writes the app into `.fmweb/generated/runtime-next` and writes two files to `.fmweb/deploy`:
+For named environments, choose the destination. Its ready-to-copy bundle is in `.fmweb/deploy/<environment-id>/`. The same picker offers **Promote a prepared release** to activate its version elsewhere and **Roll back a release** to restore a previous activation. See the [sample project manifest and release folder reference](FM_WEB.md#local-portal-releases).
+
+If the runtime contains edits you want to publish, choose **Keep edits for publishing**. Prepare includes edits at shipped template paths. Additional workspace files stay in your workspace.
+
+For a project without named environments, the extension writes the app into `.fmweb/generated/runtime-next` and writes two files to `.fmweb/deploy`:
 
 - `DEPLOY.md`, the deployment guide for this form;
 - `.env.example`, the list of settings your host must set. It holds names only, never values.
@@ -322,7 +326,7 @@ A message then says which FileMaker layout the form writes to. Fix what it asks 
 
 ### Step 10: Run it on your host
 
-1. **Copy the whole `.fmweb/generated` folder to your host.** The app needs the saved forms and layouts in the folders beside `runtime-next` (`intakes` and `intake-layouts`). Keep `DEPLOY.md` and `.env.example` with it for reference. [Choose a web host](WEB_PORTAL_PATH.md#choose-a-web-host)
+1. **Copy the whole active bundle from `.fmweb/deploy/<environment-id>/` to your host.** Use `default` for a project without named environments. After building and restarting the host process, open `/api/health` and compare its version with the copied `portal.meta.json`. The app needs the saved forms and layouts in the folders beside `runtime-next` (`intakes` and `intake-layouts`). Keep `DEPLOY.md` and `.env.example` with it for reference. [Choose a web host](WEB_PORTAL_PATH.md#choose-a-web-host)
 2. **Set the environment variables** on the host. Put the values in the host's environment only: never in a file, the repository, or anything the browser can read.
 
    | Name | What to put in it | When you need it |
