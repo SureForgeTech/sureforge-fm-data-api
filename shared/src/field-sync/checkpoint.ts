@@ -10,8 +10,7 @@ export interface CheckpointAttempt {
 }
 
 export type CheckpointResult =
-  | { kind: 'advance'; cursor: string }
-  | { kind: 'hold'; cursor: Cursor };
+  { kind: 'advance'; cursor: string } | { kind: 'hold'; cursor: Cursor };
 
 /**
  * Decide whether a checkpoint may move on.

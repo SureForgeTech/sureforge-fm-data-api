@@ -1,6 +1,16 @@
 import { planChunk, type AttachmentPlan } from './attachment-progress';
-import { advanceCheckpoint, type CheckpointAttempt, type CheckpointResult, type Cursor } from './checkpoint';
-import { resolveParent, type ParentMappingEntry, type ParentReference, type ParentResolution } from './map-parent';
+import {
+  advanceCheckpoint,
+  type CheckpointAttempt,
+  type CheckpointResult,
+  type Cursor
+} from './checkpoint';
+import {
+  resolveParent,
+  type ParentMappingEntry,
+  type ParentReference,
+  type ParentResolution
+} from './map-parent';
 import { mergeField, type FieldValue, type MergeFieldResult } from './merge-field';
 import { shouldClearPending, type EditReply, type PendingEdit } from './pending-edit';
 import { compareSnapshot, type SnapshotDiff } from './snapshot-diff';
@@ -83,6 +93,7 @@ export type SyncOutcome =
   | { kind: 'checkpoint'; result: CheckpointResult }
   | { kind: 'field'; field: string; result: MergeFieldResult }
   | { kind: 'parent'; reference: ParentReference; result: ParentResolution }
+  | { kind: 'mappings'; entries: readonly ParentMappingEntry[] }
   | { kind: 'edit'; edit: EditOutcome }
   | { kind: 'attachment'; plan: AttachmentPlan; confirmed: number };
 
@@ -90,6 +101,9 @@ const unique = (ids: readonly string[]): string[] => [...new Set(ids)];
 
 const referenceKey = (reference: ParentReference): string =>
   JSON.stringify([reference.sourceId, reference.table, reference.localId]);
+
+const entryKey = (entry: ParentMappingEntry): string =>
+  JSON.stringify([entry.sourceId, entry.table, entry.localId, entry.officeId]);
 
 /** A session that knows nothing yet, with the clock and the attachment it starts with. */
 export function initialSession(options: {
@@ -191,7 +205,9 @@ export function reduceSession(
       const advanced = result.kind === 'advance';
       let lastSuccessMs = state.lastSuccessMs;
       let lastFailureMs = state.lastFailureMs;
-      if (advanced && stamped !== null) lastSuccessMs = stamped;
+      if (advanced && stamped !== null && (lastSuccessMs === null || stamped > lastSuccessMs)) {
+        lastSuccessMs = stamped;
+      }
       if (
         !event.attempt.committed &&
         stamped !== null &&
@@ -220,11 +236,23 @@ export function reduceSession(
       };
     }
 
-    case 'parentMappings':
+    case 'parentMappings': {
+      // Mappings accumulate: an office that sends them in several messages must not lose the
+      // earlier ones, and a second mapping for the same child has to make it ambiguous rather
+      // than silently replace the first.
+      const seen = new Set(state.parentEntries.map(entryKey));
+      const parentEntries = [...state.parentEntries];
+      for (const entry of event.entries) {
+        const key = entryKey(entry);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        parentEntries.push(entry);
+      }
       return {
-        state: { ...state, parentEntries: [...event.entries] },
-        outcome: { kind: 'records', ids: state.localIds }
+        state: { ...state, parentEntries },
+        outcome: { kind: 'mappings', entries: parentEntries }
       };
+    }
 
     case 'resolveParent': {
       const result = resolveParent(state.parentEntries, event.reference);

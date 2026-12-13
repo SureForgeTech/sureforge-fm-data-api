@@ -66,9 +66,13 @@ describe('advanceCheckpoint', () => {
   });
 
   it('holds at the null cursor for anything that does not start there', () => {
-    expect(advanceCheckpoint(null, attempt({ from: 'c1' }))).toStrictEqual({ kind: 'hold', cursor: null });
-    expect(advanceCheckpoint(null, attempt({ from: null, next: '', complete: true, committed: true })))
-      .toStrictEqual({ kind: 'hold', cursor: null });
+    expect(advanceCheckpoint(null, attempt({ from: 'c1' }))).toStrictEqual({
+      kind: 'hold',
+      cursor: null
+    });
+    expect(
+      advanceCheckpoint(null, attempt({ from: null, next: '', complete: true, committed: true }))
+    ).toStrictEqual({ kind: 'hold', cursor: null });
   });
 
   it('keeps holding across retries of an attempt that failed its commit', () => {

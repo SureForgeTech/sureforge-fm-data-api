@@ -50,7 +50,11 @@ describe('shouldClearPending', () => {
   it('does not clear a newer edit when the reply to the older one arrives late', () => {
     // The user changed the record again while the first operation was in flight, so the
     // pending edit now names op-3 and a new digest. The late answer to op-2 must not clear it.
-    const newer: PendingEdit = { deviceId: 'device-1', operationId: 'op-3', payloadDigest: 'sha256:cccc' };
+    const newer: PendingEdit = {
+      deviceId: 'device-1',
+      operationId: 'op-3',
+      payloadDigest: 'sha256:cccc'
+    };
     const late = {
       deviceId: 'device-1',
       operationId: 'op-2',

@@ -20,7 +20,11 @@ export type MergeFieldResult =
  * the field differently, the result keeps all three values so the person resolving it can see
  * what was lost either way.
  */
-export function mergeField(base: FieldValue, local: FieldValue, office: FieldValue): MergeFieldResult {
+export function mergeField(
+  base: FieldValue,
+  local: FieldValue,
+  office: FieldValue
+): MergeFieldResult {
   // Both sides hold the same value, changed or not.
   if (local === office) return { kind: 'merged', value: local };
   // Only the office changed the field.

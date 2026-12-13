@@ -14,9 +14,7 @@ export interface ParentReference {
 }
 
 export type ParentResolution =
-  | { kind: 'resolved'; officeId: string }
-  | { kind: 'pending' }
-  | { kind: 'ambiguous' };
+  { kind: 'resolved'; officeId: string } | { kind: 'pending' } | { kind: 'ambiguous' };
 
 /**
  * Resolve a local identifier to the office identifier it stands for.

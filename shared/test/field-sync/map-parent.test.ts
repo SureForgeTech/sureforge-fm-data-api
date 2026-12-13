@@ -60,19 +60,21 @@ describe('resolveParent', () => {
   it('keeps leading zeroes significant', () => {
     const mappings = [entry({ localId: '017' })];
     expect(resolveParent(mappings, reference)).toStrictEqual({ kind: 'pending' });
-    expect(
-      resolveParent(mappings, { ...reference, localId: '017' })
-    ).toStrictEqual({ kind: 'resolved', officeId: 'office-900' });
+    expect(resolveParent(mappings, { ...reference, localId: '017' })).toStrictEqual({
+      kind: 'resolved',
+      officeId: 'office-900'
+    });
   });
 
   it('does not let a delimiter inside one part collide with another part', () => {
     const mappings = [entry({ sourceId: 'a|b', table: 'c', localId: 'd' })];
-    expect(
-      resolveParent(mappings, { sourceId: 'a', table: 'b|c', localId: 'd' })
-    ).toStrictEqual({ kind: 'pending' });
-    expect(
-      resolveParent(mappings, { sourceId: 'a|b', table: 'c', localId: 'd' })
-    ).toStrictEqual({ kind: 'resolved', officeId: 'office-900' });
+    expect(resolveParent(mappings, { sourceId: 'a', table: 'b|c', localId: 'd' })).toStrictEqual({
+      kind: 'pending'
+    });
+    expect(resolveParent(mappings, { sourceId: 'a|b', table: 'c', localId: 'd' })).toStrictEqual({
+      kind: 'resolved',
+      officeId: 'office-900'
+    });
   });
 
   it('compares every part exactly, including case and spaces', () => {

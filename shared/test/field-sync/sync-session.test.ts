@@ -295,9 +295,9 @@ function runRoundTrip(options: RoundTripOptions) {
     edit: { kind: 'rejected', reason: 'operation-id-reused' }
   });
   device = reuse.state;
-  expect(office.receive({ deviceId: 'device-a', operationId: 'op-1', payloadDigest: 'sha256:bbbb' })).toBe(
-    'changed-reuse'
-  );
+  expect(
+    office.receive({ deviceId: 'device-a', operationId: 'op-1', payloadDigest: 'sha256:bbbb' })
+  ).toBe('changed-reuse');
   expect(office.effects).toStrictEqual(['op-1']);
 
   // A delayed receipt for the older operation cannot clear the newer edit.
@@ -308,7 +308,10 @@ function runRoundTrip(options: RoundTripOptions) {
   };
   device = drive(device, { type: 'queueEdit', edit: newerEdit }).state;
   const late = drive(device, { type: 'pushReply', reply: { ...firstEdit, outcome: 'accepted' } });
-  expect(late.outcome).toStrictEqual({ kind: 'edit', edit: { kind: 'kept', reason: 'stale-reply' } });
+  expect(late.outcome).toStrictEqual({
+    kind: 'edit',
+    edit: { kind: 'kept', reason: 'stale-reply' }
+  });
   device = late.state;
   expect(device.pending).toStrictEqual(newerEdit);
 
@@ -343,7 +346,11 @@ function runRoundTrip(options: RoundTripOptions) {
       plan:
         endExclusive === PHOTO.length
           ? { kind: 'complete' }
-          : { kind: 'send', start: endExclusive, endExclusive: Math.min(endExclusive + 5, PHOTO.length) },
+          : {
+              kind: 'send',
+              start: endExclusive,
+              endExclusive: Math.min(endExclusive + 5, PHOTO.length)
+            },
       confirmed: endExclusive
     });
     device = confirmed.state;
@@ -354,6 +361,8 @@ function runRoundTrip(options: RoundTripOptions) {
   return {
     fields: device.fields,
     cursor: device.cursor,
+    lastSuccessMs: device.lastSuccessMs,
+    lastFailureMs: device.lastFailureMs,
     localIds: device.localIds,
     pending: device.pending,
     appliedOperations: device.appliedOperations,
@@ -404,7 +413,11 @@ describe('sync session guards', () => {
     });
 
   it('refuses to send a queued edit after reassignment, and keeps it', () => {
-    const edit: PendingEdit = { deviceId: 'device-a', operationId: 'op-9', payloadDigest: 'sha256:dddd' };
+    const edit: PendingEdit = {
+      deviceId: 'device-a',
+      operationId: 'op-9',
+      payloadDigest: 'sha256:dddd'
+    };
     let device = drive(session(), { type: 'queueEdit', edit }).state;
     device = drive(device, { type: 'assignment', assignment: 'reassigned' }).state;
     const refused = drive(device, { type: 'dispatchPending' });
@@ -416,13 +429,19 @@ describe('sync session guards', () => {
   });
 
   it('reports a missing reply, a rejected reply and a stale reply as kept', () => {
-    const edit: PendingEdit = { deviceId: 'device-a', operationId: 'op-1', payloadDigest: 'sha256:aaaa' };
+    const edit: PendingEdit = {
+      deviceId: 'device-a',
+      operationId: 'op-1',
+      payloadDigest: 'sha256:aaaa'
+    };
     const device = drive(session(), { type: 'queueEdit', edit }).state;
     expect(drive(device, { type: 'pushReply', reply: null }).outcome).toStrictEqual({
       kind: 'edit',
       edit: { kind: 'kept', reason: 'no-reply' }
     });
-    expect(drive(device, { type: 'pushReply', reply: { ...edit, outcome: 'rejected' } }).outcome).toStrictEqual({
+    expect(
+      drive(device, { type: 'pushReply', reply: { ...edit, outcome: 'rejected' } }).outcome
+    ).toStrictEqual({
       kind: 'edit',
       edit: { kind: 'kept', reason: 'rejected-reply' }
     });
@@ -502,7 +521,9 @@ describe('sync session guards', () => {
       kind: 'checkpoint',
       result: { kind: 'advance', cursor: 'page-2' }
     });
-    expect(drive(recovered.state, { type: 'tick', nowMs: NOW + OVERDUE_AFTER + 2 }).outcome).toStrictEqual({
+    expect(
+      drive(recovered.state, { type: 'tick', nowMs: NOW + OVERDUE_AFTER + 2 }).outcome
+    ).toStrictEqual({
       kind: 'health',
       health: 'current'
     });
@@ -531,7 +552,11 @@ describe('sync session guards', () => {
       kind: 'snapshot',
       diff: { added: [], absent: [], uncertain: ['r1', 'r2'] }
     });
-    const afterDeletion = drive(started.state, { type: 'snapshotPage', ids: ['r1'], complete: true });
+    const afterDeletion = drive(started.state, {
+      type: 'snapshotPage',
+      ids: ['r1'],
+      complete: true
+    });
     expect(afterDeletion.outcome).toStrictEqual({
       kind: 'snapshot',
       diff: { added: [], absent: ['r2'], uncertain: [] }
@@ -628,13 +653,135 @@ describe('sync session guards', () => {
     expect(device.cursor).toBe('page-2');
   });
 
+  it('does not stamp a failure for a download that was interrupted before it committed', () => {
+    const held = drive(session(), {
+      type: 'commitPage',
+      attempt: { from: null, next: 'page-1', complete: false, committed: true },
+      nowMs: NOW
+    });
+    expect(held.outcome).toStrictEqual({
+      kind: 'checkpoint',
+      result: { kind: 'hold', cursor: null }
+    });
+    expect(held.state.lastSuccessMs).toBeNull();
+    expect(held.state.lastFailureMs).toBeNull();
+    expect(drive(held.state, { type: 'tick', nowMs: NOW + 1 }).outcome).toStrictEqual({
+      kind: 'health',
+      health: 'never'
+    });
+  });
+
+  it('never moves a success stamp backwards either', () => {
+    const first = drive(session(), {
+      type: 'commitPage',
+      attempt: { from: null, next: 'page-1', complete: true, committed: true },
+      nowMs: NOW + 1000
+    });
+    expect(first.state.lastSuccessMs).toBe(NOW + 1000);
+    const backwards = drive(first.state, {
+      type: 'commitPage',
+      attempt: { from: 'page-1', next: 'page-2', complete: true, committed: true },
+      nowMs: NOW + 500
+    });
+    expect(backwards.outcome).toStrictEqual({
+      kind: 'checkpoint',
+      result: { kind: 'advance', cursor: 'page-2' }
+    });
+    expect(backwards.state.lastSuccessMs).toBe(NOW + 1000);
+    const forwards = drive(backwards.state, {
+      type: 'commitPage',
+      attempt: { from: 'page-2', next: 'page-3', complete: true, committed: true },
+      nowMs: NOW + 2000
+    });
+    expect(forwards.state.lastSuccessMs).toBe(NOW + 2000);
+  });
+
+  it('ignores an unsafe clock and keeps the state JSON-safe', () => {
+    const device = drive(session(), { type: 'tick', nowMs: NOW }).state;
+    const unsafe = drive(device, { type: 'tick', nowMs: Number.NaN });
+    expect(unsafe.outcome).toStrictEqual({ kind: 'health', health: 'invalid' });
+    expect(unsafe.state.nowMs).toBe(NOW);
+    expect(JSON.parse(JSON.stringify(unsafe.state))).toStrictEqual(unsafe.state);
+  });
+
+  it('says so when there is nothing pending to send or to clear', () => {
+    const device = session();
+    expect(drive(device, { type: 'dispatchPending' }).outcome).toStrictEqual({
+      kind: 'edit',
+      edit: { kind: 'refused', reason: 'nothing-pending' }
+    });
+    expect(drive(device, { type: 'pushReply', reply: null }).outcome).toStrictEqual({
+      kind: 'edit',
+      edit: { kind: 'kept', reason: 'nothing-pending' }
+    });
+  });
+
+  it('accumulates parent mappings across messages', () => {
+    const first = drive(session(), {
+      type: 'parentMappings',
+      entries: [
+        { sourceId: 'device-a', table: 'Inspection', localId: '17', officeId: 'office-900' }
+      ]
+    });
+    // The same entry again adds nothing.
+    const repeated = drive(first.state, {
+      type: 'parentMappings',
+      entries: [
+        { sourceId: 'device-a', table: 'Inspection', localId: '17', officeId: 'office-900' }
+      ]
+    });
+    expect(repeated.outcome).toStrictEqual({
+      kind: 'mappings',
+      entries: [
+        { sourceId: 'device-a', table: 'Inspection', localId: '17', officeId: 'office-900' }
+      ]
+    });
+    const second = drive(repeated.state, {
+      type: 'parentMappings',
+      entries: [
+        { sourceId: 'device-a', table: 'Inspection', localId: '18', officeId: 'office-901' }
+      ]
+    });
+    expect(second.outcome).toStrictEqual({
+      kind: 'mappings',
+      entries: [
+        { sourceId: 'device-a', table: 'Inspection', localId: '17', officeId: 'office-900' },
+        { sourceId: 'device-a', table: 'Inspection', localId: '18', officeId: 'office-901' }
+      ]
+    });
+    // The earlier mapping still resolves.
+    const resolved = drive(second.state, {
+      type: 'resolveParent',
+      reference: { sourceId: 'device-a', table: 'Inspection', localId: '17' }
+    }).outcome;
+    if (resolved.kind !== 'parent') throw new Error('expected a parent outcome');
+    expect(resolved.result).toStrictEqual({ kind: 'resolved', officeId: 'office-900' });
+    // A second mapping for the same child makes it ambiguous rather than replacing the first.
+    const competing = drive(second.state, {
+      type: 'parentMappings',
+      entries: [
+        { sourceId: 'device-a', table: 'Inspection', localId: '17', officeId: 'office-999' }
+      ]
+    }).state;
+    const held = drive(competing, {
+      type: 'resolveParent',
+      reference: { sourceId: 'device-a', table: 'Inspection', localId: '17' }
+    }).outcome;
+    if (held.kind !== 'parent') throw new Error('expected a parent outcome');
+    expect(held.result).toStrictEqual({ kind: 'ambiguous' });
+  });
+
   it('is pure: it mutates nothing, and the same events give the same result', () => {
     const start = session();
     const before = JSON.stringify(start);
     const events: SyncEvent[] = [
       { type: 'pullAssigned', ids: ['work-1', 'work-2'] },
       { type: 'snapshotPage', ids: ['work-1'], complete: false },
-      { type: 'commitPage', attempt: { from: null, next: 'page-1', complete: true, committed: true }, nowMs: NOW }
+      {
+        type: 'commitPage',
+        attempt: { from: null, next: 'page-1', complete: true, committed: true },
+        nowMs: NOW
+      }
     ];
     const first = events.reduce((state, event) => drive(state, event).state, start);
     const second = events.reduce((state, event) => drive(state, event).state, start);

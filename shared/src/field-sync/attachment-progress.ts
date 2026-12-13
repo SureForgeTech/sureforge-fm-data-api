@@ -15,7 +15,11 @@ export type AttachmentPlan =
  * sends those bytes again and never skips them. The last span is truncated to what is left.
  */
 export function planChunk(size: number, confirmed: number, limit: number): AttachmentPlan {
-  if (!Number.isSafeInteger(size) || !Number.isSafeInteger(confirmed) || !Number.isSafeInteger(limit)) {
+  if (
+    !Number.isSafeInteger(size) ||
+    !Number.isSafeInteger(confirmed) ||
+    !Number.isSafeInteger(limit)
+  ) {
     return { kind: 'invalid' };
   }
   if (size < 0 || confirmed < 0 || confirmed > size || limit <= 0) return { kind: 'invalid' };
