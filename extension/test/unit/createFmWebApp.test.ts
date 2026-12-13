@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm } from 'fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'fs/promises';
 import path from 'path';
 import { tmpdir } from 'os';
 import * as vscode from 'vscode';
@@ -360,6 +360,17 @@ describe('Create FM Web App production controller', () => {
     expect(intakeDefinitionSchema.safeParse(definition).success).toBe(true);
     await actions().save(definition);
     expect((await service.load('membership-signup')).definition.pages).toHaveLength(1);
+  });
+  it('stops before field selection if the saved source has a mismatched ID', async () => {
+    const { deps, project } = fixture();
+    const sample = eventRegistrationExample();
+    const service = new FmWebIntakeService(project);
+    const saved = await service.createApp(sample.definition, sample.layout);
+    await writeFile(saved.layoutPath, JSON.stringify({ ...sample.layout, id: membershipSignupExample().layout.id }));
+    await expect(createFmWebApp(deps as never, { source: 'filemaker', changeSource: true }))
+      .rejects.toThrow('source layout IDs differ');
+    expect(vscode.window.showQuickPick).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
   });
   it('treats an identically named container as a new upload and saves it', async () => {
     const { deps, project, fmClient } = fixture();

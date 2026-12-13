@@ -85,6 +85,9 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
     try { await intakes.definitionPathForEdit(appId);throw new Error('The saved app has a missing source layout. Open Build a Portal to repair it.', { cause: error }); }
     catch (existingError) { if ((existingError as NodeJS.ErrnoException).code !== 'ENOENT') throw existingError; }
   }
+  if (saved && options.changeSource && saved.definition.layoutId !== saved.layout.id) {
+    throw new Error('The saved form and source layout IDs differ. Repair the source before switching fields.');
+  }
   if (!saved || options.changeSource) {
     const source = options.source ? { value: options.source } : await vscode.window.showQuickPick([
       { label: 'Try sample fields', description: 'Start immediately without a FileMaker connection', value: 'sample' },
