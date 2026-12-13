@@ -64,9 +64,10 @@ export function prepareStarterSwitch(
   );
   list(
     'Removed steps',
-    (previous.pages ?? [])
-      .filter((page) => !pages?.some((next) => next.id === page.id))
-      .map((page) => page.title)
+    (previous.pages ?? []).flatMap((page, index) => {
+      if (pages?.some((next) => next.id === page.id)) return [];
+      return [page.title.trim() ? `Step ${index + 1} — ${page.title}` : `Step ${index + 1}`];
+    })
   );
   if (previous.views?.list) lines.push('Record list turned off.');
   if (previous.views?.detail) lines.push('Record detail page turned off.');

@@ -30,3 +30,22 @@ it.each([true, false])(
     expect(draft.postSubmitScript).toBeUndefined();
   }
 );
+
+it('identifies removed untitled steps by their original position', () => {
+  const { definition } = supportTicketExample();
+  const previous = {
+    ...definition,
+    pages: [
+      { id: 'first', title: '', description: '' },
+      { id: 'last', title: '', description: '' }
+    ],
+    fields: definition.fields.map((field, index) => ({
+      ...field,
+      pageId: index ? 'first' : 'last'
+    }))
+  };
+  const proposed = { ...previous, fields: previous.fields.slice(1) };
+  expect(prepareStarterSwitch(previous, proposed, true).detail).toContain(
+    'Removed steps — "Step 2"'
+  );
+});

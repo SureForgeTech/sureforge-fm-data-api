@@ -409,7 +409,7 @@ describe('Create FM Web App production controller', () => {
       expect(detail).toContain('Retained fields — " Full Name "');
       expect(detail).toContain('Removed choices — "Session"');
     }
-    if (starter.id === 'membership-signup') expect(detail).toContain('Removed steps — "Your membership"');
+    if (starter.id === 'membership-signup') expect(detail).toContain('Removed steps — "Step 2 — Your membership"');
     if (starter.id === 'support-ticket') expect(detail).toContain('Removed conditions — "Order Number"');
     expect(open).not.toHaveBeenCalled();
     expect(project.setActiveProfile).not.toHaveBeenCalled();
