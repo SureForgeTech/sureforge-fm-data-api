@@ -18,7 +18,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   let response: NextResponse;
   const pathname = request.nextUrl.pathname;
   const configError = deployConfigError();
-  if (configError === INSECURE_DATA_API) {
+  if (request.method === 'GET' && pathname === '/api/health' && !process.env.FMWEB_PREVIEW_SESSION) {
+    response = NextResponse.next();
+  } else if (configError === INSECURE_DATA_API) {
     if (pathname.startsWith('/api/')) {
       const error = /^\/api\/staff\/[^/]+\/?$/.test(pathname) ? configError : PORTAL_UNAVAILABLE;
       response = NextResponse.json({ error }, { status: 503 });

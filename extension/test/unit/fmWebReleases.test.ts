@@ -1,0 +1,285 @@
+import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import { hostname, tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { eventRegistrationExample } from '@fmweb/shared';
+import { changePortalRelease, environmentId, publicOrigin } from '../../src/services/fmWebReleases';
+
+const test = { id: 'test', profileId: 'test-profile', database: ' Test DB ' };
+const live = {
+  id: 'live',
+  profileId: 'live-profile',
+  database: ' Live DB ',
+  publicUrl: 'https://portal.example'
+};
+const { definition, layout } = eventRegistrationExample();
+const formName = 'intakes/' + definition.id + '.intake.json';
+const layoutName = 'intake-layouts/' + layout.id + '.layout.json';
+const template = new Map(
+  ['package.json', 'shared/package.json', 'shared/src/index.ts', 'app/api/health/route.ts'].map(
+    (name) => [name, Buffer.from(name)] as const
+  )
+);
+const prepare = {
+  kind: 'prepare' as const,
+  formIds: [definition.id],
+  template,
+  contract: { 'DEPLOY.md': '# Publishing this portal\n', '.env.example': 'FMWEB_DATA_PASSWORD=\n' }
+};
+
+describe('versioned portal bundles', () => {
+  let root: string;
+  let generated: string;
+  let releases: string;
+  let deploy: string;
+  beforeEach(async () => {
+    root = await mkdtemp(path.join(tmpdir(), 'fmweb-releases-'));
+    generated = path.join(root, '.fmweb/generated');
+    releases = path.join(root, '.fmweb/releases/test');
+    deploy = path.join(root, '.fmweb/deploy/test');
+    for (const [name, bytes] of [
+      ...[...template].map(([key, value]) => ['runtime-next/' + key, value] as const),
+      [formName, JSON.stringify(definition)],
+      [layoutName, JSON.stringify(layout)],
+      ['runtime-next/.env.local', 'private'],
+      ['runtime-next/shared/.npmrc', 'private'],
+      ['runtime-next/node_modules/local/index.js', 'private'],
+      ['runtime-next/.next/cache/local', 'private'],
+      ['intakes/unselected.intake.json', '{}']
+    ] as const) {
+      const file = path.join(generated, name);
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, bytes);
+    }
+  });
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it('promotes the exact archived bytes, keeps destination settings external and restores previous bytes', async () => {
+    await changePortalRelease(root, test, prepare);
+    await changePortalRelease(root, live, { kind: 'promote', from: 'test' });
+    const oldForm = await readFile(path.join(deploy, formName));
+    const oldLayout = await readFile(path.join(deploy, layoutName));
+    await writeFile(path.join(generated, formName), JSON.stringify(definition, null, 2));
+    await writeFile(path.join(generated, layoutName), JSON.stringify(layout, null, 4));
+    await changePortalRelease(root, test, prepare);
+    const next = await changePortalRelease(root, live, { kind: 'promote', from: 'test' });
+    expect(next.version).toBe('2');
+    expect(await readFile(path.join(next.directory, formName))).not.toEqual(oldForm);
+    expect(await readFile(path.join(next.directory, layoutName))).not.toEqual(oldLayout);
+    expect(await readFile(path.join(next.directory, 'portal.meta.json'))).toEqual(
+      await readFile(path.join(releases, '2/portal.meta.json'))
+    );
+    expect(
+      JSON.parse(await readFile(path.join(next.directory, 'deployment.json'), 'utf8'))
+    ).toMatchObject({
+      environmentId: live.id,
+      database: live.database,
+      profileId: live.profileId,
+      publicUrl: live.publicUrl
+    });
+    expect(await readdir(path.join(releases, '2'))).not.toContain('deployment.json');
+    await rm(generated, { recursive: true });
+    await changePortalRelease(root, live, { kind: 'rollback' });
+    expect(await readFile(path.join(next.directory, formName))).toEqual(oldForm);
+    expect(await readFile(path.join(next.directory, layoutName))).toEqual(oldLayout);
+    expect(await readdir(path.join(next.directory, 'intakes'))).toEqual([
+      definition.id + '.intake.json'
+    ]);
+    expect((await readdir(path.join(next.directory, 'runtime-next'))).sort()).toEqual([
+      'app',
+      'package.json',
+      'shared'
+    ]);
+    expect((await readdir(path.join(next.directory, 'runtime-next/shared'))).sort()).toEqual([
+      'package.json',
+      'src'
+    ]);
+  });
+
+  it('rolls back re-promotions in activation order, including a previously seen version', async () => {
+    for (let i = 0; i < 2; i++) {
+      await changePortalRelease(root, test, prepare);
+      await changePortalRelease(root, live, { kind: 'promote', from: 'test' });
+    }
+    await changePortalRelease(root, test, { kind: 'rollback' });
+    for (let i = 0; i < 2; i++) {
+      expect(
+        (await changePortalRelease(root, live, { kind: 'promote', from: 'test' })).version
+      ).toBe('1');
+    }
+    expect((await changePortalRelease(root, live, { kind: 'rollback' })).version).toBe('2');
+    expect((await changePortalRelease(root, live, { kind: 'rollback' })).version).toBe('1');
+  });
+
+  it('bounds history and rolls back by activation order after repeated prepares', async () => {
+    for (let i = 1; i <= 6; i++)
+      expect((await changePortalRelease(root, test, prepare)).version).toBe(String(i));
+    expect((await readdir(releases)).sort()).toEqual(['2', '3', '4', '5', '6']);
+    for (const version of ['5', '4', '3', '2']) {
+      expect((await changePortalRelease(root, test, { kind: 'rollback' })).version).toBe(version);
+    }
+    await expect(changePortalRelease(root, test, { kind: 'rollback' })).rejects.toThrow(/previous/);
+    expect((await changePortalRelease(root, test, prepare)).version).toBe('7');
+  });
+
+  it('refuses an immutable collision and preserves unrelated deploy files', async () => {
+    await changePortalRelease(root, test, prepare);
+    const previous = await readFile(path.join(deploy, 'portal.meta.json'));
+    await mkdir(path.join(releases, '2'));
+    await expect(changePortalRelease(root, test, prepare)).rejects.toThrow(/exists/);
+    expect(await readdir(path.join(releases, '2'))).toEqual([]);
+    expect(await readFile(path.join(generated, 'portal.meta.json'))).toEqual(previous);
+    await writeFile(path.join(deploy, 'local.txt'), 'keep');
+    await expect(changePortalRelease(root, test, prepare)).rejects.toThrow();
+    expect(await readFile(path.join(deploy, 'local.txt'), 'utf8')).toBe('keep');
+    expect(await readFile(path.join(deploy, 'portal.meta.json'))).toEqual(previous);
+  });
+
+  it('refreshes older default guides and publishes customized generated files', async () => {
+    const first = await changePortalRelease(root, undefined, prepare);
+    const contract = path.join(root, '.fmweb/deploy/.env.example');
+    const name = 'runtime-next/shared/src/index.ts';
+    await writeFile(contract, 'local changes');
+    await writeFile(path.join(generated, name), 'customized runtime');
+    const second = await changePortalRelease(root, undefined, prepare);
+    expect(second.version).toBe('2');
+    expect(await readFile(contract, 'utf8')).toBe(prepare.contract['.env.example']);
+    expect(await readFile(path.join(second.directory, name), 'utf8')).toBe('customized runtime');
+    expect(await readFile(path.join(root, '.fmweb/releases/default', first.version, name))).toEqual(
+      template.get('shared/src/index.ts')
+    );
+  });
+
+  it('unwinds a failed guide replacement after staging metadata and history', async () => {
+    await changePortalRelease(root, undefined, prepare);
+    const contract = path.join(root, '.fmweb/deploy/.env.example');
+    await rm(contract);
+    await mkdir(contract);
+    await expect(changePortalRelease(root, undefined, prepare)).rejects.toThrow();
+    expect(
+      JSON.parse(await readFile(path.join(generated, 'portal.meta.json'), 'utf8')).version
+    ).toBe('1');
+    expect(await readdir(path.join(root, '.fmweb/releases/default'))).toEqual(['1']);
+    expect(await readdir(contract)).toEqual([]);
+  });
+
+  it('keeps shipped route groups, dotted names, assets and the runtime lockfile through promotion', async () => {
+    const names = ['app/(portal)/x.y.ts', 'lib/form.defaults.json', 'public/icon.svg', 'package-lock.json'];
+    const shipped = new Map(template);
+    for (const name of names) {
+      const bytes = Buffer.from(name);
+      shipped.set(name, bytes);
+      const file = path.join(generated, 'runtime-next', name);
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, bytes);
+    }
+    await changePortalRelease(root, test, { ...prepare, template: shipped });
+    const promoted = await changePortalRelease(root, live, { kind: 'promote', from: 'test' });
+    for (const name of names) {
+      expect(await readFile(path.join(promoted.directory, 'runtime-next', name))).toEqual(shipped.get(name));
+    }
+  });
+
+  it('stops before activating if the template contains an unapproved path', async () => {
+    const unsafe = new Map(template).set('.env.local', Buffer.from('private'));
+    await expect(changePortalRelease(root, test, { ...prepare, template: unsafe })).rejects.toThrow(
+      /Unsupported publishing template file/
+    );
+    expect(await readdir(releases)).toEqual([]);
+  });
+
+  it('reclaims a dead local owner only when no transaction needs recovery', async () => {
+    const lock = path.join(root, '.fmweb/.portal-release-lock');
+    const host = createHash('sha256').update(hostname()).digest('hex').slice(0, 16);
+    await mkdir(lock);
+    const checkOccupiedLock = (message: RegExp) =>
+      expect(changePortalRelease(root, test, prepare)).rejects.toMatchObject({
+        message: expect.stringMatching(message),
+        cause: { code: 'EEXIST' }
+      });
+    await checkOccupiedLock(/needs inspection/);
+    const otherHost = host === '0'.repeat(16) ? '1'.repeat(16) : '0'.repeat(16);
+    const remoteOwner = path.join(lock, `owner-${otherHost}-1-${randomUUID()}`);
+    await writeFile(remoteOwner, '');
+    await checkOccupiedLock(/needs inspection/);
+    await rm(remoteOwner);
+    await writeFile(path.join(lock, `owner-${host}-${process.pid}-${randomUUID()}`), '');
+    await checkOccupiedLock(/in progress/);
+    const probe = vi.spyOn(process, 'kill').mockImplementation(() => {
+      throw Object.assign(new Error('process exited'), { code: 'ESRCH' });
+    });
+    try {
+      await writeFile(path.join(lock, 'transaction'), 'backup');
+      await expect(changePortalRelease(root, test, prepare)).rejects.toMatchObject({
+        message: expect.stringMatching(/needs inspection/),
+        cause: { code: 'ESRCH' }
+      });
+      expect(await readFile(path.join(lock, 'transaction'), 'utf8')).toBe('backup');
+      await rm(path.join(lock, 'transaction'));
+      expect((await changePortalRelease(root, test, prepare)).version).toBe('1');
+    } finally {
+      probe.mockRestore();
+    }
+  });
+
+  it('refuses to reuse a version in another environment after generated metadata is lost', async () => {
+    await changePortalRelease(root, test, prepare);
+    await rm(path.join(generated, 'portal.meta.json'));
+    await expect(changePortalRelease(root, live, prepare)).rejects.toThrow(/already exists/);
+    expect(await readdir(releases)).toEqual(['1']);
+    expect(await readdir(path.join(root, '.fmweb/deploy'))).toEqual(['test']);
+  });
+
+  it('rejects malformed version and history metadata before replacing the active bundle', async () => {
+    await changePortalRelease(root, test, prepare);
+    const previous = await readFile(path.join(deploy, 'portal.meta.json'));
+    await writeFile(path.join(generated, 'portal.meta.json'), '{"version":"../outside"}');
+    await expect(changePortalRelease(root, test, prepare)).rejects.toThrow();
+    await writeFile(
+      path.join(deploy, 'deployment.json'),
+      JSON.stringify({
+        environmentId: 'test',
+        history: [{ version: '../other', digest: '0'.repeat(64) }]
+      })
+    );
+    await expect(changePortalRelease(root, test, { kind: 'rollback' })).rejects.toThrow();
+    expect(await readFile(path.join(deploy, 'portal.meta.json'))).toEqual(previous);
+  });
+
+  it.skipIf(process.platform === 'win32')(
+    'refuses a linked source or archive ancestor',
+    async () => {
+      await changePortalRelease(root, test, prepare);
+      await rm(path.join(generated, formName));
+      await symlink(path.join(deploy, formName), path.join(generated, formName));
+      await expect(changePortalRelease(root, test, prepare)).rejects.toThrow();
+      const outside = path.join(root, 'outside');
+      await mkdir(outside);
+      await symlink(outside, path.join(root, '.fmweb/releases/live'));
+      await expect(
+        changePortalRelease(root, live, { kind: 'promote', from: 'test' })
+      ).rejects.toThrow();
+      expect(await readdir(outside)).toEqual([]);
+      expect(await readdir(releases)).toEqual(['1']);
+    }
+  );
+
+  it.each(['../live', 'live/path', 'a\\b', 'NUL', 'prn', 'com1', 'lpt9', 'Live', 'live.', 'live '])(
+    'rejects unsafe ID %j',
+    (id) => {
+      expect(() => environmentId(id)).toThrow();
+    }
+  );
+  it.each([
+    'http://portal.example',
+    'https://user:key@portal.example',
+    'https://portal.example/path',
+    'https://portal.example?token=x',
+    'https://portal.example/#key'
+  ])('rejects unsafe public URL %j', (url) => {
+    expect(() => publicOrigin(url)).toThrow();
+  });
+});

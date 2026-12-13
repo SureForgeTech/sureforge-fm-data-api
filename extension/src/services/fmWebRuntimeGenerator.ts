@@ -102,6 +102,7 @@ const MANAGED_MARKER = /^(?:\/\/|\/\*) fmweb-managed: runtime template v(\d+)/;
  * here. The hash of the raw template file in use is appended at runtime, so it does not.
  */
 export const MANAGED_TEMPLATE_FILES: Record<string, string[]> = {
+  'app/api/health/route.ts': [],
   'lib/file-upload.ts': ['f87f17a108b8f08c8e3182b15c468daa890ea43ca6832a5b1f49ff615e334752'],
   'lib/intake-registry.ts': ['96f09d2453081ddf04c75ea59ea974780b74b81d8eeb5e4a4b71b5234cef6475'],
   'app/page.tsx': ['25d7453646fc8ea2cf35bdab4af3730a2aed7886928f69b404e409d165e5493c'],
