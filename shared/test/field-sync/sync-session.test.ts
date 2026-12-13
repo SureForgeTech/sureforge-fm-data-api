@@ -173,7 +173,9 @@ function runRoundTrip(options: RoundTripOptions) {
     const interrupted = drive(device, {
       type: 'commitPage',
       attempt: { from: null, next: 'page-1', complete: false, committed: true },
-      nowMs: NOW
+      // A different instant from the retry below, so a stamp this hold must not make would
+      // show up when the interrupted and uninterrupted runs are compared.
+      nowMs: NOW + 1
     });
     expect(interrupted.outcome).toStrictEqual({
       kind: 'checkpoint',
@@ -777,6 +779,12 @@ describe('sync session guards', () => {
     const events: SyncEvent[] = [
       { type: 'pullAssigned', ids: ['work-1', 'work-2'] },
       { type: 'snapshotPage', ids: ['work-1'], complete: false },
+      {
+        type: 'parentMappings',
+        entries: [
+          { sourceId: 'device-a', table: 'Inspection', localId: '17', officeId: 'office-900' }
+        ]
+      },
       {
         type: 'commitPage',
         attempt: { from: null, next: 'page-1', complete: true, committed: true },
