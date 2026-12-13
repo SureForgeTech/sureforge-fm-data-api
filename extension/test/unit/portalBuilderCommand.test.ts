@@ -297,6 +297,13 @@ describe('Build a Portal guided entry', () => {
       { forPublishing: true }
     );
     const deployRoot = path.join(workspaceRoot, '.fmweb', 'deploy');
+    const defaultBundle = await filesystem.realpath(path.join(deployRoot, 'default'));
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
+      expect.stringContaining(`Publishing folder is ready in ${defaultBundle} (version 1)`)
+    );
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
+      expect.stringContaining(`A copy of the guide is in ${path.join('.fmweb', 'deploy', 'DEPLOY.md')}.`)
+    );
     const guide = readFileSync(path.join(deployRoot, 'DEPLOY.md'), 'utf8');
     const envExample = readFileSync(path.join(deployRoot, '.env.example'), 'utf8');
     // The folder the contract is written into must exist - the writes happen for real here, so

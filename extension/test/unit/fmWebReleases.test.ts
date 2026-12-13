@@ -125,6 +125,21 @@ describe('versioned portal bundles', () => {
     expect((await changePortalRelease(root, test, prepare)).version).toBe('7');
   });
 
+  it('preserves the deployment and history when multibyte settings exceed the byte limit', async () => {
+    await changePortalRelease(root, test, prepare);
+    const deployment = path.join(deploy, 'deployment.json');
+    const previous = await readFile(deployment);
+    const previousMeta = await readFile(path.join(deploy, 'portal.meta.json'));
+    const oversized = { ...test, database: '界'.repeat(6000) };
+    await expect(changePortalRelease(root, oversized, prepare)).rejects.toThrow(
+      /deployment\.json exceeds/
+    );
+    expect(await readFile(deployment)).toEqual(previous);
+    expect(await readFile(path.join(deploy, 'portal.meta.json'))).toEqual(previousMeta);
+    expect(await readdir(releases)).toEqual(['1']);
+    expect((await changePortalRelease(root, test, prepare)).version).toBe('2');
+  });
+
   it('refuses an immutable collision and preserves unrelated deploy files', async () => {
     await changePortalRelease(root, test, prepare);
     const previous = await readFile(path.join(deploy, 'portal.meta.json'));

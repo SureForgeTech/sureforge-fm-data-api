@@ -21,6 +21,7 @@ import { assertSafeOutputFolder } from './generatedFileWriter';
 const LIMIT = 5;
 const META = 'portal.meta.json';
 const ACTIVE = 'deployment.json';
+const MAX_DEPLOYMENT_BYTES = 16_384;
 type Files = Map<string, Buffer>;
 type Entry = { version: string; digest: string };
 type Destination = Pick<FmWebEnvironmentProfile, 'id' | 'profileId' | 'database' | 'publicUrl'>;
@@ -232,7 +233,9 @@ async function current(root: string, id: string) {
   const dir = path.join(root, '.fmweb', 'deploy', environmentId(id));
   await assertSafeOutputFolder(dir, root);
   if (!(await exists(dir))) return { dir, history: [] as Entry[], retained: [] as Entry[] };
-  const state = JSON.parse((await read(root, path.join(dir, ACTIVE), 16384)).toString());
+  const state = JSON.parse(
+    (await read(root, path.join(dir, ACTIVE), MAX_DEPLOYMENT_BYTES)).toString()
+  );
   if (
     state.environmentId !== id ||
     Object.keys(state).some(
@@ -426,6 +429,9 @@ export async function changePortalRelease(
         ...history.filter((old) => retained.some((keep) => keep.version === old.version))
       ].slice(0, LIMIT);
     }
+    const deployment = json({ environmentId: id, ...settings, history, retained });
+    if (deployment.byteLength > MAX_DEPLOYMENT_BYTES)
+      throw new Error(`deployment.json exceeds ${MAX_DEPLOYMENT_BYTES} bytes.`);
     const target = path.join(store, version);
     if (await exists(target)) {
       if (
@@ -441,10 +447,7 @@ export async function changePortalRelease(
 
     const next = path.join(stage, 'active');
     await writeTree(next, files);
-    await writeFile(
-      path.join(next, ACTIVE),
-      json({ environmentId: id, ...settings, history, retained })
-    );
+    await writeFile(path.join(next, ACTIVE), deployment);
     const replacements: Files = new Map();
     if (op.kind === 'prepare') {
       replacements.set(generatedMeta, files.get(META)!);

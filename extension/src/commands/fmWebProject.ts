@@ -345,13 +345,13 @@ export function registerFmWebProjectCommands(
               '.env.example': deployEnvExample()
             }
           });
-          const destination = environment ? release.directory : path.join(root, '.fmweb', 'deploy');
           const ready = Boolean(layout?.fmLayoutName);
           const sampleWording = /no filemaker record was created|invented|sample/i.test(
             `${saved.definition.successMessage} ${saved.definition.title}`
           );
           const message =
-            `Publishing folder is ready in ${destination} (version ${release.version}). DEPLOY.md names the one supported runtime and the environment the host must set.` +
+            `Publishing folder is ready in ${release.directory} (version ${release.version}). DEPLOY.md names the one supported runtime and the environment the host must set.` +
+            (environment ? '' : ` A copy of the guide is in ${path.join('.fmweb', 'deploy', 'DEPLOY.md')}.`) +
             (ready
               ? ` The form writes to the FileMaker layout ${displayText(layout!.fmLayoutName!, Infinity)}.`
               : ' Choose a FileMaker layout for the form before publishing: the deployment writes to it by name.') +
