@@ -75,7 +75,9 @@ Form**, **Support Ticket**, **Membership Sign-up**, **Suggestion Box** and **RSV
 first starters to use what the form gained after this document was written: radio buttons and
 checkboxes, a field shown only when another answer calls for it, a form in steps, and a public
 list and detail page. The counts and the starter list above are the ones measured at `3c3a931`;
-`grep -n "id: '" shared/src/intake-starters.ts` lists today's ten.
+`grep -n "^  { id: '" shared/src/intake-starters.ts` lists today's ten. Three rows further down
+are overtaken by them: a contact page has its own starter, and the multi-step form (proposal 2) is
+delivered - Membership Sign-up is the two-step starter.
 
 ## What a starter is, and what it is not
 

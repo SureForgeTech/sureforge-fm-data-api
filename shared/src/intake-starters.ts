@@ -192,8 +192,8 @@ export function membershipSignupExample() {
     submitLabel: 'Join with sample data',
     successMessage: 'Sample membership accepted. No FileMaker record was created.',
     pages: [
-      { id: 'about', title: 'About you', description: 'Step 1 of 2' },
-      { id: 'membership', title: 'Your membership', description: 'Step 2 of 2' }
+      { id: 'about', title: 'About you' },
+      { id: 'membership', title: 'Your membership' }
     ],
     fields: [
       { id: 'name', fmFieldName: 'Full Name', label: 'Your name', kind: 'text', required: true, maxLength: 120, pageId: 'about' },
@@ -222,8 +222,8 @@ export function suggestionBoxExample() {
     submitLabel: 'Suggest with sample data',
     successMessage: 'Sample suggestion accepted. No FileMaker record was created.',
     fields: [
-      { id: 'idea', fmFieldName: 'Idea', label: 'Your idea in one line', kind: 'text', required: true, maxLength: 160 },
-      { id: 'area', fmFieldName: 'Area', label: 'What is it about?', kind: 'select', required: true, options: ['Products', 'Service', 'Website', 'Something else'], maxLength: 40 },
+      { id: 'idea', fmFieldName: 'Idea', label: 'Your idea in one line', kind: 'text', required: true, helpText: 'Shown publicly.', maxLength: 160 },
+      { id: 'area', fmFieldName: 'Area', label: 'What is it about?', kind: 'select', required: true, helpText: 'Shown publicly.', options: ['Products', 'Service', 'Website', 'Something else'], maxLength: 40 },
       { id: 'details', fmFieldName: 'Details', label: 'Tell us more', kind: 'textarea', helpText: 'Shown publicly. Use invented information in this sample.', maxLength: 2000 },
       { id: 'name', fmFieldName: 'Full Name', label: 'Your name', kind: 'text', helpText: 'Optional. Never shown on the public pages.', maxLength: 120 },
       { id: 'email', fmFieldName: 'Email Address', label: 'Email address', kind: 'email', helpText: 'Optional. Never shown on the public pages.', maxLength: 254 }

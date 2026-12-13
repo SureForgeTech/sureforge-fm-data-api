@@ -576,7 +576,7 @@ export const SHIPPED_SHARED_HASHES: Record<string, string[]> = {
     '2a464f2ed137dcdc677214245e29d64626e327aa94ea2ab62fec13a325167af2',
     'fbde56291fa2e796e3232feb4d0a9945e948d7340d72075a83a6c1fb3ba8cb0a',
     '9ca1278bce4d99f3a1f10eb5ce6e88b49a4cf50eddafff1f8fa673a1d8f9d4a2',
-    '0fd147255aebadc30f17768465a7c8517f683cb33e1a1bdf63424ff1cc149322'
+    '04c00e56f83dff13542a9ec88b74f219363154adc74dc198698311f5bf328d7d'
   ],
   'src/field-order.ts': [
     '2c1a5d992d4daf838e2d13c43b1939043a4163eb13af4eae0cbddf6ad27ec966',

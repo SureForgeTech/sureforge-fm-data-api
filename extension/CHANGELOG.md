@@ -5,6 +5,7 @@
 ### Easier to use
 
 - **Ten starters instead of five.** **Create FM Web App** and **Build a Portal** now also offer **Contact Form**, **Support Ticket**, **Membership Sign-up**, **Suggestion Box** and **RSVP**. Each previews with invented data before you have a server. The new ones show what a form can do beyond plain fields: radio buttons and checkboxes, a question that appears only when an earlier answer calls for it, a form in two steps, and a public list and detail page of what was sent. Your saved apps are not changed.
+- **Switching a form in steps to your own FileMaker fields no longer blocks the save.** The new fields start on the first step and a step left empty is removed, so the form opens ready to save. Before, the save was refused until you moved a field or removed the empty step by hand.
 
 ### Fixes
 

@@ -17,7 +17,9 @@ Reference for the FM Web workflow (Layout Mode, generated Next.js runtime and th
 
 ### The ten starters
 
-Every starter is a complete form with invented data. It previews with **Try sample fields** before you have a server, and keeps its wording when you switch to your own FileMaker fields.
+Every starter is a complete form with invented data. It previews with **Try sample fields** before you have a server. When you switch to your own FileMaker fields the starter keeps its wording only: add the steps, choice styles, conditional questions and record pages you want in the form editor.
+
+The Suggestion Box shows every submission on its public pages as soon as it is sent; nothing holds one back for approval. Publish it only where that is what you want, or set its record pages to signed-in staff in the form editor.
 
 | Starter | What it collects | What it shows off |
 | --- | --- | --- |

@@ -7,7 +7,7 @@ overlap, and which journey a first-time user should be able to finish without le
 
 Every number below is measured from the manifest and the sources, and each one says how to
 reproduce it. Four things changed while it was being written, all delivered the same day: the
-starter set grew from two to ten in pull request #590 (proposal 4 below) and a later one that added five more, the home learned to name
+starter set grew from two to ten (to five that day in pull request #590, proposal 4 below; the other five came on 2026-12-12), the home learned to name
 every command in #593 (proposal 1), the home gained a filter in #595 (proposal 2), and the palette
 was shortened to the everyday set in #596 (proposal 3). A test
 (`extension/test/unit/docs/uxInventory.test.ts`) recomputes the sizes and counts this document
