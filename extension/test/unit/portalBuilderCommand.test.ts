@@ -356,12 +356,16 @@ describe('Build a Portal guided entry', () => {
     expect(guide).toContain('Delete any saved form you do not want public before publishing');
     expect(guide).toContain('per server process. Set a per-IP limit');
     expect(guide).toContain('FMWEB_INTAKE_MAX_PER_MINUTE');
+    // The record reads share one deployment-wide budget, and the guide says so.
+    expect(guide).toContain('FMWEB_LIST_MAX_PER_MINUTE');
+    expect(guide).toContain('whole deployment');
     expect(guide).toContain('Plain HTTP is refused');
     expect(guide).toContain('FMWEB_ALLOW_INSECURE_DATA_API');
     expect(envExample).toContain('FMWEB_DATA_API_URL');
     expect(envExample).toContain('FMWEB_STAFF_SECRET');
     expect(envExample).toContain('\nFMWEB_ALLOW_INSECURE_DATA_API=\n');
     expect(envExample).toContain('\nFMWEB_INTAKE_MAX_PER_MINUTE=\n');
+    expect(envExample).toContain('\nFMWEB_LIST_MAX_PER_MINUTE=\n');
     // The secrets themselves are named, never written.
     // Every line of the contract file names a variable and nothing more: no value may be
     // written beside an equals sign.

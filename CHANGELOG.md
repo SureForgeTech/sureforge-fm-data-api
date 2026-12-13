@@ -46,7 +46,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [SECURITY]
 
-- None.
+- A published portal's public record reads now share one deployment-wide budget of 120 a minute (lists and single records together, `FMWEB_LIST_MAX_PER_MINUTE` to change it). Before, nothing limited them: an unauthenticated loop over more than sixteen published forms drove a full FileMaker list walk per request. Over the budget the portal answers 429 with a `Retry-After` header, and the private preview is not limited.
 
 ## 1.12.1 (2026-12-07)
 

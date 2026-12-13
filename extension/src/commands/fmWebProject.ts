@@ -955,6 +955,7 @@ browser bundle can read.
 | \`FMWEB_DATA_PASSWORD\` | Its password |
 | \`FMWEB_ALLOW_INSECURE_DATA_API\` | Use HTTPS for the Data API. Plain HTTP is refused except on localhost, 127.0.0.1 or ::1, or when this setting is explicitly set to \`1\`. |
 | \`FMWEB_INTAKE_MAX_PER_MINUTE\` | A positive whole number of new submissions allowed per minute per form. The default is 60. |
+| \`FMWEB_LIST_MAX_PER_MINUTE\` | A positive whole number of public record reads - lists and single records together - allowed per minute for the whole deployment. The default is 120. |
 | \`FMWEB_STAFF_SECRET\` | The staff sign-in password for \`/staff/${formId}\` |
 | \`FMWEB_STAFF_ACCOUNTS\` | Named staff accounts with roles: \`alice=<secret>:edit,bob=<secret>:view\`. An account is revoked by taking it out and restarting; its sessions die with it. A name or a secret may not be given twice. |
 | \`FMWEB_MAIL_SMTP_URL\` | The operator's own mail relay (\`smtp://host:587\` or \`smtps://host:465\`) for the confirmation email. Without it the preview shows the message instead of sending it. |
@@ -1041,6 +1042,8 @@ FMWEB_DATA_PASSWORD=
 FMWEB_ALLOW_INSECURE_DATA_API=
 # Optional. New submissions per minute per form. Default: 60.
 FMWEB_INTAKE_MAX_PER_MINUTE=
+# Optional. Public record reads per minute for the whole deployment. Default: 120.
+FMWEB_LIST_MAX_PER_MINUTE=
 # The staff sign-in password for /staff/<form>.
 FMWEB_STAFF_SECRET=
 FMWEB_STAFF_ACCOUNTS=
