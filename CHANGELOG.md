@@ -24,7 +24,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
-- None.
+- Five more portal starters bring the set to ten: Contact Form, Support Ticket (radio buttons and a conditional question), Membership Sign-up (two steps and checkboxes), Suggestion Box (public list and detail pages) and RSVP (a number field and conditional questions). Each is synthetic and previews without a FileMaker server; saved apps are unchanged.
 
 ### [FIX]
 

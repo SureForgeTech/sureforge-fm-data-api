@@ -400,7 +400,12 @@ describe('Build a Portal guided entry', () => {
         expect.objectContaining({ label: 'Feedback or Request Form' }),
         expect.objectContaining({ label: 'Service Inquiry' }),
         expect.objectContaining({ label: 'Appointment Request' }),
-        expect.objectContaining({ label: 'Application' })
+        expect.objectContaining({ label: 'Application' }),
+        expect.objectContaining({ label: 'Contact Form' }),
+        expect.objectContaining({ label: 'Support Ticket' }),
+        expect.objectContaining({ label: 'Membership Sign-up' }),
+        expect.objectContaining({ label: 'Suggestion Box' }),
+        expect.objectContaining({ label: 'RSVP' })
       ]),
       expect.objectContaining({ title: 'Build a Portal · Starter' })
     );

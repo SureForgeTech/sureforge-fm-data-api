@@ -7,13 +7,30 @@ Reference for the FM Web workflow (Layout Mode, generated Next.js runtime and th
 **FileMaker: Create FM Web App** is the main entry point. It is also available from the new-file button above Connections and the first Getting Started step.
 
 1. Open a trusted workspace folder. If none is open, the wizard offers to open one and resumes by itself once the window reloads.
-2. Choose a starter: **Event Registration**, **Feedback or Request Form**, **Service Inquiry**, **Appointment Request** or **Application**. The starter names the saved app, its file and its preview address, so choosing the same starter again reopens that app.
+2. Choose a starter: **Event Registration**, **Feedback or Request Form**, **Service Inquiry**, **Appointment Request**, **Application**, **Contact Form**, **Support Ticket**, **Membership Sign-up**, **Suggestion Box** or **RSVP**. The starter names the saved app, its file and its preview address, so choosing the same starter again reopens that app.
 3. Choose where the fields come from: **Try sample fields** starts immediately with invented data and no connection, **Use FileMaker fields** selects a saved connection, layout and fields, and **Draft form from a prompt** describes the form in your own words. If no connection exists, the flow offers the existing connection setup and resumes once it is saved.
 4. For FileMaker fields, choose a saved connection, a layout and the fields. The picker offers writable fields and stored, non-global container fields (which become file uploads). It leaves out calculations, summaries and globals. Exact layout and field names are preserved.
 5. For a prompt, describe the form in your own words. The extension suggests the writable fields of the chosen layout that your wording points at, marks the ones you called required or optional, and lists the requests it could not map. Review the suggestions in the field picker and the form editor before saving. Exact layout and field names are preserved, and read-only or ambiguous fields are never suggested. A requirement you take back is read the same way in both wordings: "Do not require phone" and "not required phone" both mark phone as a field of the form that is not required.
 6. Customize the form in its editor: title and description, submit/success text, organization and accent color, included fields, labels, help, required rules, input types, maximum lengths and single-choice options. Move fields up or down to set their order. The editor can also change where the fields come from, including **Try sample fields**, which puts the invented data back without starting over. Your saved app stays as it is until you save the replacement.
 7. Choose **Save and preview sample** for a sample-only browser session with invented details, or **Save to FileMaker** to accept real submissions. The latter saves the form, names the connection, database and layout in a native confirmation, and opens a private browser session only after you choose **Enable FileMaker saves**. Submitting that browser form creates a real FileMaker record.
 8. Run **Create FM Web App** again to continue editing the saved app. No setup commands or JSON editing are needed for the normal create/customize/preview path.
+
+### The ten starters
+
+Every starter is a complete form with invented data. It previews with **Try sample fields** before you have a server, and keeps its wording when you switch to your own FileMaker fields.
+
+| Starter | What it collects | What it shows off |
+| --- | --- | --- |
+| Event Registration | Name, email, a session choice, a note | The basic form |
+| Feedback or Request Form | Name, email, a topic, a message | A drop-down choice |
+| Service Inquiry | Name, email, the service needed, a message | A drop-down choice |
+| Appointment Request | Name, email, a date, a time of day, a reason | A date field |
+| Application | Name, email, a role, a statement | Long answers |
+| Contact Form | Name, email, a message | The shortest form there is |
+| Support Ticket | Name, email, a category, an order number, a priority, details | Radio buttons, and a question that appears only when an answer calls for it |
+| Membership Sign-up | Name, email, phone, a plan, interests, a start date | A form in two steps, and checkboxes for several answers |
+| Suggestion Box | An idea, an area, details, an optional name and email | A public list and detail page. The name and email are never shown on them |
+| RSVP | Name, email, whether you are coming, guests, dietary needs | A number field, and questions asked only of people who are coming |
 
 Saves preserve the authored source layout and refuse to replace a form changed by another editor. Reopen the app editor to load those changes. Cancelling field selection creates no app definition. The advanced **Export app** action generates an editable app folder and reveals it in VS Code; **Source layout** opens Layout Mode. Export builds the app. To publish it, use **Build a Portal → Prepare for publishing** and follow `DEPLOY.md`.
 

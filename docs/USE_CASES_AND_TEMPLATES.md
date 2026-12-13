@@ -70,6 +70,13 @@ The five starters are **Event Registration**, **Feedback or Request Form**, **Se
 copy, and it opens in the visual editor and previews with invented data, so a developer can see a
 working form before they have a server.
 
+Implementation follow-through (2026-12-12): five more starters bring the set to ten - **Contact
+Form**, **Support Ticket**, **Membership Sign-up**, **Suggestion Box** and **RSVP**. They are the
+first starters to use what the form gained after this document was written: radio buttons and
+checkboxes, a field shown only when another answer calls for it, a form in steps, and a public
+list and detail page. The counts and the starter list above are the ones measured at `3c3a931`;
+`grep -n "id: '" shared/src/intake-starters.ts` lists today's ten.
+
 ## What a starter is, and what it is not
 
 A starter is an `IntakeDefinition` (`shared/src/intake.ts`): a title, a description, a submit label, a
