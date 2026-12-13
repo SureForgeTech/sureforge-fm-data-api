@@ -77,7 +77,7 @@ describe('offline work order protocol model', () => {
   it('preserves both edits when two offline devices started at the same version', () => {
     const first = reconnect(initial(), 'north', edit);
     const other = { ...edit, note: 'Needs parts' };
-    const second = reconnect(first.office, 'south', other);
+    const second = reconnect(structuredClone(first.office), 'south', { ...other });
     expect(second.reply).toEqual({ status: 'conflict', current: edit.note, version: 2 });
     expect(second.pending).toEqual(other);
     expect(second.office).toEqual(first.office);
@@ -85,7 +85,7 @@ describe('offline work order protocol model', () => {
 
   it('does not resurrect a deleted order', () => {
     const deleted = { ...initial(), note: null, version: 2 };
-    expect(reconnect(deleted, 'north', edit)).toEqual({
+    expect(reconnect(structuredClone(deleted), 'north', { ...edit })).toEqual({
       office: deleted,
       pending: edit,
       reply: { status: 'deleted' }
@@ -95,7 +95,7 @@ describe('offline work order protocol model', () => {
   it.each([{ note: 'Changed' }, { base: 2 }])('rejects changed reuse of an ID %o', (patch) => {
     const first = reconnect(initial(), 'north', edit, true);
     const changed = { ...edit, ...patch };
-    expect(reconnect(first.office, 'north', changed)).toEqual({
+    expect(reconnect(structuredClone(first.office), 'north', { ...changed })).toEqual({
       office: first.office,
       pending: changed,
       reply: { status: 'id reused' }
@@ -110,7 +110,7 @@ describe('offline work order protocol model', () => {
       else office.assigned.splice(0, 1);
       const before = structuredClone(office);
       for (const pending of [edit, { ...edit, id: 'op-2', base: 2 }]) {
-        expect(reconnect(office, 'north', pending)).toEqual({
+        expect(reconnect(office, 'north', { ...pending })).toEqual({
           office: before,
           reply: { status: 'denied' },
           pending
