@@ -153,7 +153,8 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
     const related = previous.layout.fmLayoutName === model!.layout.fmLayoutName ? previous.definition.related : undefined;
     let fields = model!.definition.fields.map((field) => {
       const existing = previous.layout.fmLayoutName === model!.layout.fmLayoutName
-        ? previous.definition.fields.find((item) => item.fmFieldName === field.fmFieldName) : undefined;
+        ? previous.definition.fields.find((item) => item.fmFieldName === field.fmFieldName &&
+          (item.kind === 'file') === (field.kind === 'file')) : undefined;
       return existing ? { ...existing, id: field.id, fmFieldName: field.fmFieldName } : field;
     });
     // The saved form's steps stay, but a new field names no step yet: it starts on the first one,

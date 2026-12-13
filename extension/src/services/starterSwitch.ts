@@ -10,7 +10,10 @@ export function prepareStarterSwitch(
   const matches = new Map<string, IntakeDefinition['fields'][number]>();
   if (sameLayout) {
     for (const old of previous.fields) {
-      const next = proposed.fields.find((field) => field.fmFieldName === old.fmFieldName);
+      const next = proposed.fields.find(
+        (field) =>
+          field.fmFieldName === old.fmFieldName && (field.kind === 'file') === (old.kind === 'file')
+      );
       if (next) matches.set(old.id, next);
     }
   }

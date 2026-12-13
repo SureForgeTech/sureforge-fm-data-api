@@ -361,6 +361,23 @@ describe('Create FM Web App production controller', () => {
     await actions().save(definition);
     expect((await service.load('membership-signup')).definition.pages).toHaveLength(1);
   });
+  it('treats an identically named container as a new upload and saves it', async () => {
+    const { deps, project, fmClient } = fixture();
+    const sample = eventRegistrationExample();
+    const service = new FmWebIntakeService(project);
+    await service.createApp(sample.definition, sample.layout);
+    fmClient.getLayoutMetadata.mockResolvedValueOnce({ fieldMetaData: [
+      { name: ' Full Name ', type: 'normal', result: 'text' },
+      { name: 'Session', type: 'normal', result: 'container' }
+    ] });
+    pickFileMaker();
+    const warning = vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Open draft' as never);
+    await createFmWebApp(deps as never, { source: 'filemaker', changeSource: true });
+    expect((warning.mock.calls[0]![1] as vscode.MessageOptions).detail).toContain('New fields — "Session"');
+    const definition = open.mock.calls[0]![1] as typeof sample.definition;
+    await actions().save(definition);
+    expect((await service.load('event-registration')).definition.fields[1]?.kind).toBe('file');
+  });
   it.each(intakeStarters)('reviews $id and leaves the saved sample untouched on dismissal', async (starter) => {
     const { deps, project } = fixture();
     const sample = starter.example();

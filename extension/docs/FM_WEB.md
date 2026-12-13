@@ -17,7 +17,7 @@ Reference for the FM Web workflow (Layout Mode, generated Next.js runtime and th
 
 ### The ten starters
 
-Every starter is a complete form with invented data. It previews with **Try sample fields** before you have a server. When switching a saved sample to FileMaker fields, choose the fields first. The review shows what changes. Matching layout and field names keep their field settings. New inputs start on the first step. Empty steps and conditions missing their controlling field disappear. Review any newly unconditional questions and replace sample wording before publishing.
+Every starter is a complete form with invented data. It previews with **Try sample fields** before you have a server. When switching a saved sample to FileMaker fields, choose the fields first. The review shows what changes. Matching layout and field names keep their field settings unless the mapping changes between an ordinary field and a container. New inputs start on the first step. Empty steps and conditions missing their controlling field disappear. Review any newly unconditional questions and replace sample wording before publishing.
 
 Choose **Open draft** to continue. Record pages, related rows, confirmation email and the after-submit script start turned off. Configure them again only after checking the new source and audience. Cancel leaves the saved app unchanged. The earlier warning about discarding unsaved edits still applies. This review covers saved built-in samples, including switches made with a prompt.
 
@@ -36,7 +36,7 @@ The Suggestion Box shows every submission on its public pages as soon as it is s
 | Suggestion Box | An idea, an area, details, an optional name and email | A public list and detail page. The name and email are never shown on them |
 | RSVP | Name, email, whether you are coming, guests, dietary needs | A number field, and questions asked only of people who are coming |
 
-Saves preserve the authored source layout and refuse to replace a form changed by another editor. Reopen the app editor to load those changes. Cancelling field selection creates no app definition. The advanced **Export app** action generates an editable app folder and reveals it in VS Code; **Source layout** opens Layout Mode. Export builds the app. To publish it, use **Build a Portal → Prepare for publishing** and follow `DEPLOY.md`.
+Saves preserve the authored source layout and refuse to replace a form changed by another editor. Reopen the app editor to load those changes. Cancelling field selection creates no app definition. The advanced **Save and export app** action generates an editable app folder and reveals it in VS Code; **Save and open source layout** opens Layout Mode. Export builds the app. To publish it, use **Build a Portal → Prepare for publishing** and follow `DEPLOY.md`.
 
 ### Save real submissions
 

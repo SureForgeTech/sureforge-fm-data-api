@@ -318,7 +318,7 @@ A message then says which FileMaker layout the form writes to. Fix what it asks 
 - If it says to choose a FileMaker layout, go back to step 5 and choose **Use FileMaker fields**.
 - If it says the form still has the sample wording, change the title and the thank-you message. Otherwise visitors read that no record was created.
 
-**Export app** in the form editor (or **Export app scaffold** in Build a Portal) only builds the app. It does not write the deployment guide.
+**Save and export app** in the form editor (or **Export app scaffold** in Build a Portal) only builds the app. It does not write the deployment guide.
 
 ### Step 10: Run it on your host
 
