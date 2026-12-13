@@ -22,6 +22,7 @@ export function prepareStarterSwitch(
     if (names.length)
       lines.push(label + ' — ' + names.map((name) => JSON.stringify(name)).join(', '));
   };
+  if (previous.title !== proposed.title) list('New title', [proposed.title]);
   const kept = new Set(matches.values());
   const omitted = previous.fields.filter((field) => !matches.has(field.id));
   list(

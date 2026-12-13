@@ -411,10 +411,12 @@ describe('Create FM Web App production controller', () => {
     const service = new FmWebIntakeService(project);
     await service.createApp(sample.definition, sample.layout);
     pickFileMaker();
-    vi.mocked(vscode.window.showInputBox).mockResolvedValueOnce('Require email');
+    vi.mocked(vscode.window.showInputBox).mockResolvedValueOnce('Draft a form titled "Ideas". Require email.');
     vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Open draft' as never);
     await createFmWebApp(deps as never, { source: 'draft', changeSource: true, starter: 'suggestion-box' });
     const definition = open.mock.calls[0]![1] as typeof sample.definition;
+    const review = vi.mocked(vscode.window.showWarningMessage).mock.calls[0]![1] as vscode.MessageOptions;
+    expect(review.detail).toContain('New title — "Ideas"');
     expect(definition.views).toBeUndefined();
     expect((await service.load('suggestion-box')).definition.views?.list?.access).toBe('public');
     await actions().save(definition);
