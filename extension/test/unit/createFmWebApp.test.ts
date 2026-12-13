@@ -3,7 +3,7 @@ import path from 'path';
 import { tmpdir } from 'os';
 import * as vscode from 'vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { eventRegistrationExample, intakeDefinitionSchema, membershipSignupExample, type feedbackRequestExample } from '@fmweb/shared';
+import { eventRegistrationExample, intakeDefinitionSchema, intakeStarters, membershipSignupExample, type feedbackRequestExample } from '@fmweb/shared';
 import { createFmWebApp, PENDING_FIRST_RUN_KEY } from '../../src/commands/createFmWebApp';
 import { FmWebAppPanel, type AppEditorActions } from '../../src/webviews/fmWebApp';
 import { FmWebIntakeService } from '../../src/services/fmWebIntakeService';
@@ -327,6 +327,7 @@ describe('Create FM Web App production controller', () => {
     const old = await service.createApp(sample.definition, sample.layout);
     const bytes = await readFile(old.layoutPath, 'utf8');
     pickFileMaker();
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Open draft' as never);
     await createFmWebApp(deps as never, { source: 'filemaker', changeSource: true });
     expect((await service.load('event-registration')).revision).toBe(old.revision);
     const definition = open.mock.calls[0]![1] as typeof sample.definition;
@@ -346,6 +347,7 @@ describe('Create FM Web App production controller', () => {
     const service = new FmWebIntakeService(project);
     await service.createApp(sample.definition, sample.layout);
     pickFileMaker();
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Open draft' as never);
     await createFmWebApp(deps as never, {
       source: 'filemaker',
       changeSource: true,
@@ -358,6 +360,48 @@ describe('Create FM Web App production controller', () => {
     expect(intakeDefinitionSchema.safeParse(definition).success).toBe(true);
     await actions().save(definition);
     expect((await service.load('membership-signup')).definition.pages).toHaveLength(1);
+  });
+  it.each(intakeStarters)('reviews $id and leaves the saved sample untouched on dismissal', async (starter) => {
+    const { deps, project } = fixture();
+    const sample = starter.example();
+    const service = new FmWebIntakeService(project);
+    const saved = await service.createApp(sample.definition, sample.layout);
+    const files = [saved.layoutPath, path.join(root, '.fmweb/intakes', starter.id + '.intake.json')];
+    const bytes = () => Promise.all(files.map((file) => readFile(file)));
+    const before = await bytes();
+    pickFileMaker();
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(undefined);
+    await createFmWebApp(deps as never, { source: 'filemaker', changeSource: true, starter: starter.id });
+    const warning = vi.mocked(vscode.window.showWarningMessage);
+    expect(warning).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ modal: true }), 'Open draft');
+    const { detail } = warning.mock.calls[0]![1] as vscode.MessageOptions;
+    expect(detail).toContain('Removed inputs');
+    expect(detail).toContain('New fields');
+    if (starter.id === 'event-registration') {
+      expect(detail).toContain('Retained fields — " Full Name "');
+      expect(detail).toContain('Removed choices — "Session"');
+    }
+    if (starter.id === 'membership-signup') expect(detail).toContain('Removed steps — "Your membership"');
+    if (starter.id === 'support-ticket') expect(detail).toContain('Removed conditions — "Order Number"');
+    expect(open).not.toHaveBeenCalled();
+    expect(project.setActiveProfile).not.toHaveBeenCalled();
+    expect(project.syncMetadata).not.toHaveBeenCalled();
+    expect(await bytes()).toEqual(before);
+  });
+  it('turns sample sharing off in a prompt-selected draft and after saving', async () => {
+    const { deps, project } = fixture();
+    const sample = intakeStarters.find((item) => item.id === 'suggestion-box')!.example();
+    const service = new FmWebIntakeService(project);
+    await service.createApp(sample.definition, sample.layout);
+    pickFileMaker();
+    vi.mocked(vscode.window.showInputBox).mockResolvedValueOnce('Require email');
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Open draft' as never);
+    await createFmWebApp(deps as never, { source: 'draft', changeSource: true, starter: 'suggestion-box' });
+    const definition = open.mock.calls[0]![1] as typeof sample.definition;
+    expect(definition.views).toBeUndefined();
+    expect((await service.load('suggestion-box')).definition.views?.list?.access).toBe('public');
+    await actions().save(definition);
+    expect((await service.load('suggestion-box')).definition.views).toBeUndefined();
   });
   it('cancels a source change without modifying the saved sample', async () => {
     const { deps, project } = fixture();

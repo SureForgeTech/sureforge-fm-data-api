@@ -24,6 +24,8 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
+- Switching a saved sample to FileMaker fields now shows which inputs, choices, conditions and steps will change. Record pages, confirmation emails and scripts start turned off in the new draft. You can cancel before opening it.
+
 - Five more portal starters bring the set to ten: Contact Form, Support Ticket (radio buttons and a conditional question), Membership Sign-up (two steps and checkboxes), Suggestion Box (public list and detail pages) and RSVP (a number field and conditional questions). Each is synthetic and previews without a FileMaker server; saved apps are unchanged. Changing a saved multi-step form to FileMaker fields now puts the new fields on the first step and drops a step they leave empty, so the form saves as opened.
 
 ### [FIX]

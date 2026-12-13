@@ -17,7 +17,9 @@ Reference for the FM Web workflow (Layout Mode, generated Next.js runtime and th
 
 ### The ten starters
 
-Every starter is a complete form with invented data. It previews with **Try sample fields** before you have a server. When you switch to your own FileMaker fields the starter keeps its wording only: add the steps, choice styles, conditional questions and record pages you want in the form editor.
+Every starter is a complete form with invented data. It previews with **Try sample fields** before you have a server. When switching a saved sample to FileMaker fields, choose the fields first. The review shows what changes. Matching layout and field names keep their field settings. New inputs start on the first step. Empty steps and conditions missing their controlling field disappear. Review any newly unconditional questions and replace sample wording before publishing.
+
+Choose **Open draft** to continue. Record pages, related rows, confirmation email and the after-submit script start turned off. Configure them again only after checking the new source and audience. Cancel leaves the saved app unchanged. The earlier warning about discarding unsaved edits still applies. This review covers saved built-in samples, including switches made with a prompt.
 
 The Suggestion Box shows every submission on its public pages as soon as it is sent; nothing holds one back for approval. Publish it only where that is what you want, or set its record pages to signed-in staff in the form editor.
 

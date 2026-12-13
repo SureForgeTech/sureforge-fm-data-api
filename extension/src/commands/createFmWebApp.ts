@@ -1,3 +1,4 @@
+import { prepareStarterSwitch } from '../services/starterSwitch';
 import * as vscode from 'vscode';
 import { eventRegistrationExample, intakeStarters, starterById, type IntakeDefinition, type IntakeStarter, type LayoutDefinition } from '@fmweb/shared';
 import { designerLayoutMetadata, designerPortalMetadata } from '../fmweb/fieldMetadata';
@@ -174,6 +175,21 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
     }
   }
   assertAvailable();
+  // Both generated and synthetic forms use the sample environment. Only the
+  // catalogue layout ID identifies a saved sample, even if the layout names match.
+  if (saved && options.changeSource && profile && saved.layout.id === starterById(appId)?.example().layout.id) {
+    const review = prepareStarterSwitch(saved.definition, model!.definition,
+      saved.layout.fmLayoutName === model!.layout.fmLayoutName);
+    const proceed = 'Open draft';
+    const choice = await vscode.window.showWarningMessage(
+      'Switch this starter to FileMaker fields?',
+      { modal: true, detail: review.detail + '\n\nReview the draft before saving. Your saved app stays unchanged until you save.' },
+      proceed
+    );
+    if (choice !== proceed) return;
+    assertAvailable();
+    model!.definition = review.definition;
+  }
   let preparedProfile = false;
   const selectedModel = model!;
   FmWebAppPanel.open(context, selectedModel.definition, selectedModel.layout, {
