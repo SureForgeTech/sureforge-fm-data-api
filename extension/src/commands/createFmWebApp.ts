@@ -149,11 +149,21 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
   }
   if (saved && options.changeSource) {
     const previous = saved;
-    model = { ...model!, definition: { ...previous.definition, layoutId: model!.layout.id, related: previous.layout.fmLayoutName === model!.layout.fmLayoutName ? previous.definition.related : undefined, fields: model!.definition.fields.map((field) => {
+    const related = previous.layout.fmLayoutName === model!.layout.fmLayoutName ? previous.definition.related : undefined;
+    let fields = model!.definition.fields.map((field) => {
       const existing = previous.layout.fmLayoutName === model!.layout.fmLayoutName
         ? previous.definition.fields.find((item) => item.fmFieldName === field.fmFieldName) : undefined;
       return existing ? { ...existing, id: field.id, fmFieldName: field.fmFieldName } : field;
-    }) } };
+    });
+    // The saved form's steps stay, but a new field names no step yet: it starts on the first one,
+    // and a step the new fields leave empty goes, so the form the editor opens can be saved as it is.
+    let pages = previous.definition.pages;
+    if (pages) {
+      const known = new Set(pages.map((page) => page.id));
+      fields = fields.map((field) => field.pageId && known.has(field.pageId) ? field : { ...field, pageId: pages![0]!.id });
+      pages = pages.filter((page) => fields.some((field) => field.pageId === page.id) || (related ?? []).some((group) => group.pageId === page.id));
+    }
+    model = { ...model!, definition: { ...previous.definition, layoutId: model!.layout.id, related, pages, fields } };
   }
   if (draft) {
     if (draft.title) model!.definition.title = draft.title;
