@@ -22,7 +22,7 @@
 
 - **About can no longer show enterprise mode as on when nothing enforces it.** A hand-edited settings file holding `"filemaker.enterprise.mode": "true"` as text rather than true/false used to make About say enterprise mode was on while the extension read it as off; the effective-settings report put the same truthy value where a boolean belongs. Both now compare the setting exactly the way the extension enforces it.
 
-- **A published portal can no longer be read in a loop.** Public record reads - lists and single records together - now share one budget of 120 a minute for the whole deployment, and a read over the budget is answered with 429 and a `Retry-After` header. Before, nothing limited them, so a loop over more than sixteen published forms asked FileMaker for every record on each request. Set `FMWEB_LIST_MAX_PER_MINUTE` to change the budget; the private preview is not limited.
+- **A published portal can no longer be read in a loop.** Public record reads - the record pages and the JSON routes together - now share one budget of 120 a minute per server process, and a read over the budget is answered with 429 and a `Retry-After` header. Before, nothing limited them, so a loop over more than sixteen published forms asked FileMaker for every record on each request. Set `FMWEB_LIST_MAX_PER_MINUTE` to change the budget; the private preview is not limited.
 
 ## 1.12.1
 

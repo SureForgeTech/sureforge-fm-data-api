@@ -35,9 +35,11 @@ const recordReads = new IntakeRateLimiter();
  * seconds the caller must wait, or 0 when the read may proceed.
  */
 export function recordReadRetryAfter(now = Date.now()): number {
-  return recordReads.admit(
-    'record-reads',
-    process.env.FMWEB_LIST_MAX_PER_MINUTE ?? String(RECORD_READ_DEFAULT_MAX),
-    now
-  );
+  // An unusable value falls back to the documented default of this budget, not to the intake
+  // limiter's own default: an operator who mistypes the variable must not silently halve it.
+  const configured = process.env.FMWEB_LIST_MAX_PER_MINUTE ?? '';
+  const parsed = /^\d+$/.test(configured) ? Number(configured) : 0;
+  const limit =
+    Number.isSafeInteger(parsed) && parsed > 0 ? configured : String(RECORD_READ_DEFAULT_MAX);
+  return recordReads.admit('record-reads', limit, now);
 }

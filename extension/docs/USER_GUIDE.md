@@ -337,7 +337,7 @@ A message then says which FileMaker layout the form writes to. Fix what it asks 
    | `FMWEB_DATA_PASSWORD` | That account's password | Always |
    | `FMWEB_ALLOW_INSECURE_DATA_API` | Set to `1` if a private network requires plain HTTP to FileMaker. Loopback addresses already allow HTTP. | Optional |
    | `FMWEB_INTAKE_MAX_PER_MINUTE` | A positive whole number of new submissions allowed per minute per form. The default is 60. | Optional |
-   | `FMWEB_LIST_MAX_PER_MINUTE` | A positive whole number of public record reads - lists and single records together - allowed per minute for the whole deployment. The default is 120. | Optional |
+   | `FMWEB_LIST_MAX_PER_MINUTE` | A positive whole number of public record reads - the record pages and the JSON routes together - allowed per minute per server process. The default is 120. | Optional |
    | `FMWEB_STAFF_SECRET` | The staff sign-in password. Make it long and random. | For the staff area |
    | `FMWEB_STAFF_ACCOUNTS` | Named staff accounts with a role each, for example `alice=<secret>:edit,bob=<secret>:view`. A `view` account can read but not change anything. To remove someone, take them out and restart the app. | For more than one staff account |
    | `FMWEB_MAIL_SMTP_URL` | Your own mail server, `smtp://host:587` or `smtps://host:465` | For the confirmation email |

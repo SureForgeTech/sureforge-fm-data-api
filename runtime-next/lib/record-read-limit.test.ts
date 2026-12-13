@@ -28,9 +28,14 @@ const deployment = (): void => {
   vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
 };
 
-const listRequest = (): NextRequest => new NextRequest('https://portal.example.invalid/api/portal/event-registration');
-const detailRequest = (): NextRequest =>
-  new NextRequest('https://portal.example.invalid/api/portal/event-registration/record/r1');
+const listRequest = (formId = 'event-registration'): NextRequest =>
+  new NextRequest(`https://portal.example.invalid/api/portal/${formId}`);
+const detailRequest = (formId = 'event-registration'): NextRequest =>
+  new NextRequest(`https://portal.example.invalid/api/portal/${formId}/record/r1`);
+const pageRequest = (formId = 'event-registration'): NextRequest =>
+  new NextRequest(`https://portal.example.invalid/portal/${formId}`);
+const recordPageRequest = (formId = 'event-registration'): NextRequest =>
+  new NextRequest(`https://portal.example.invalid/portal/${formId}/record/r1`);
 const listContext = { params: Promise.resolve({ id: 'event-registration' }) };
 const detailContext = { params: Promise.resolve({ id: 'event-registration', recordId: 'r1' }) };
 
@@ -71,17 +76,33 @@ describe('the deployment-wide record-read budget', () => {
     expect(portalSourceFor).toHaveBeenCalledTimes(1);
   });
 
-  it('counts lists and single records against one budget, so many forms cannot multiply it', async () => {
+  it('counts lists and single records from different forms against one budget', async () => {
     deployment();
     vi.stubEnv('FMWEB_LIST_MAX_PER_MINUTE', '2');
     const { GET: list } = await import('../app/api/portal/[id]/route');
     const { GET: detail } = await import('../app/api/portal/[id]/record/[recordId]/route');
 
-    expect((await list(listRequest(), listContext)).status).toBe(200);
-    expect((await detail(detailRequest(), detailContext)).status).toBe(200);
-    // Whichever route the third read takes, the budget is spent.
+    expect((await list(listRequest('event-registration'), listContext)).status).toBe(200);
+    expect((await detail(detailRequest('other-form'), detailContext)).status).toBe(200);
+    // A per-form budget would admit this; one deployment-wide budget does not.
+    expect((await list(listRequest('third-form'), listContext)).status).toBe(429);
+    expect((await detail(detailRequest('fourth-form'), detailContext)).status).toBe(429);
+  });
+
+  it('counts the public record pages against the same budget', async () => {
+    deployment();
+    vi.stubEnv('FMWEB_LIST_MAX_PER_MINUTE', '2');
+    const { proxy } = await import('../proxy');
+    const { GET: list } = await import('../app/api/portal/[id]/route');
+
+    // The pages are the documented public surface and read FileMaker themselves.
+    expect((await proxy(pageRequest())).status).toBe(200);
+    expect((await proxy(recordPageRequest())).status).toBe(200);
+    // The JSON route shares what is left of the budget with them.
     expect((await list(listRequest(), listContext)).status).toBe(429);
-    expect((await detail(detailRequest(), detailContext)).status).toBe(429);
+    const refusedPage = await proxy(pageRequest());
+    expect(refusedPage.status).toBe(429);
+    expect(refusedPage.headers.get('Retry-After')).toMatch(/^\d+$/);
   });
 
   it('does not limit the loopback preview', async () => {
@@ -109,20 +130,28 @@ describe('the deployment-wide record-read budget', () => {
     expect(recordReadRetryAfter(now)).toBeGreaterThan(0);
   });
 
-  it('honours the environment override and ignores an unusable one', async () => {
+  it('honours the environment override', async () => {
     deployment();
     vi.stubEnv('FMWEB_LIST_MAX_PER_MINUTE', '3');
-    const first = await import('./intake-rate-limit');
+    const { recordReadRetryAfter } = await import('./intake-rate-limit');
     const now = 2_000_000;
-    expect(first.recordReadRetryAfter(now)).toBe(0);
-    expect(first.recordReadRetryAfter(now)).toBe(0);
-    expect(first.recordReadRetryAfter(now)).toBe(0);
-    expect(first.recordReadRetryAfter(now)).toBeGreaterThan(0);
 
-    vi.resetModules();
-    vi.stubEnv('FMWEB_LIST_MAX_PER_MINUTE', 'not a number');
-    const second = await import('./intake-rate-limit');
-    // The default budget applies again rather than an unusable one.
-    expect(second.recordReadRetryAfter(now)).toBe(0);
+    expect(recordReadRetryAfter(now)).toBe(0);
+    expect(recordReadRetryAfter(now)).toBe(0);
+    expect(recordReadRetryAfter(now)).toBe(0);
+    expect(recordReadRetryAfter(now)).toBeGreaterThan(0);
+  });
+
+  it('falls back to the documented default, not to a smaller one, when the value is unusable', async () => {
+    deployment();
+    vi.stubEnv('FMWEB_LIST_MAX_PER_MINUTE', '120/min');
+    const { recordReadRetryAfter } = await import('./intake-rate-limit');
+    const now = 3_000_000;
+
+    // The intake limiter's own default is 60; this budget must not inherit it.
+    for (let admitted = 0; admitted < 120; admitted += 1) {
+      expect(recordReadRetryAfter(now)).toBe(0);
+    }
+    expect(recordReadRetryAfter(now)).toBeGreaterThan(0);
   });
 });

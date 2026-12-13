@@ -358,7 +358,7 @@ describe('Build a Portal guided entry', () => {
     expect(guide).toContain('FMWEB_INTAKE_MAX_PER_MINUTE');
     // The record reads share one deployment-wide budget, and the guide says so.
     expect(guide).toContain('FMWEB_LIST_MAX_PER_MINUTE');
-    expect(guide).toContain('whole deployment');
+    expect(guide).toContain('per server process');
     expect(guide).toContain('Plain HTTP is refused');
     expect(guide).toContain('FMWEB_ALLOW_INSECURE_DATA_API');
     expect(envExample).toContain('FMWEB_DATA_API_URL');
