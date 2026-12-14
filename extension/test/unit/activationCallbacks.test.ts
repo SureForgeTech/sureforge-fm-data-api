@@ -21,7 +21,7 @@ const captured = vi.hoisted(() => ({
 
 vi.mock('../../src/services/savedQueriesStore', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
-  const Original = actual.SavedQueriesStore as new (...args: unknown[]) => unknown;
+  const Original = actual.SavedQueriesStore as new (...args: unknown[]) => object;
   return {
     ...actual,
     SavedQueriesStore: class extends Original {
@@ -35,7 +35,7 @@ vi.mock('../../src/services/savedQueriesStore', async (importOriginal) => {
 
 vi.mock('../../src/services/historyStore', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
-  const Original = actual.HistoryStore as new (...args: unknown[]) => unknown;
+  const Original = actual.HistoryStore as new (...args: unknown[]) => object;
   return {
     ...actual,
     HistoryStore: class extends Original {
@@ -49,7 +49,7 @@ vi.mock('../../src/services/historyStore', async (importOriginal) => {
 
 vi.mock('../../src/diagnostics/metricsStore', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
-  const Original = actual.MetricsStore as new (...args: unknown[]) => unknown;
+  const Original = actual.MetricsStore as new (...args: unknown[]) => object;
   return {
     ...actual,
     MetricsStore: class extends Original {
@@ -63,7 +63,7 @@ vi.mock('../../src/diagnostics/metricsStore', async (importOriginal) => {
 
 vi.mock('../../src/services/schemaService', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
-  const Original = actual.SchemaService as new (...args: unknown[]) => unknown;
+  const Original = actual.SchemaService as new (...args: unknown[]) => object;
   return {
     ...actual,
     SchemaService: class extends Original {
@@ -77,7 +77,7 @@ vi.mock('../../src/services/schemaService', async (importOriginal) => {
 
 vi.mock('../../src/services/schemaSnapshotStore', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
-  const Original = actual.SchemaSnapshotStore as new (...args: unknown[]) => unknown;
+  const Original = actual.SchemaSnapshotStore as new (...args: unknown[]) => object;
   return {
     ...actual,
     SchemaSnapshotStore: class extends Original {
@@ -91,7 +91,7 @@ vi.mock('../../src/services/schemaSnapshotStore', async (importOriginal) => {
 
 vi.mock('../../src/services/typeGenService', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
-  const Original = actual.TypeGenService as new (...args: unknown[]) => unknown;
+  const Original = actual.TypeGenService as new (...args: unknown[]) => object;
   return {
     ...actual,
     TypeGenService: class extends Original {
@@ -105,7 +105,7 @@ vi.mock('../../src/services/typeGenService', async (importOriginal) => {
 
 vi.mock('../../src/services/fmBridgeServer', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
-  const Original = actual.FmBridgeServer as new (...args: unknown[]) => unknown;
+  const Original = actual.FmBridgeServer as new (...args: unknown[]) => object;
   return {
     ...actual,
     FmBridgeServer: class extends Original {
@@ -119,7 +119,7 @@ vi.mock('../../src/services/fmBridgeServer', async (importOriginal) => {
 
 vi.mock('../../src/ai/aiToolService', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
-  const Original = actual.AiToolService as new (...args: unknown[]) => unknown;
+  const Original = actual.AiToolService as new (...args: unknown[]) => object;
   return {
     ...actual,
     AiToolService: class extends Original {
@@ -133,7 +133,7 @@ vi.mock('../../src/ai/aiToolService', async (importOriginal) => {
 
 vi.mock('../../src/ai/mcp/aiMcpController', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
-  const Original = actual.AiMcpController as new (...args: unknown[]) => unknown;
+  const Original = actual.AiMcpController as new (...args: unknown[]) => object;
   return {
     ...actual,
     AiMcpController: class extends Original {
