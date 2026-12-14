@@ -92,8 +92,8 @@ record pages (`views`), related rows and a confirmation email. The generated app
 So the shape every starter has today is:
 
 > **one anonymous visitor, one submit, one record** — a real FileMaker record once
-> FileMaker saves are enabled, and an invented receipt before that. Some starters add steps, and
-> one of them adds public record pages.
+> FileMaker saves are enabled, and an invented receipt before that. One starter adds steps, and
+> another adds public record pages.
 
 That shape covers a large part of what people build, and it is the shape Claris Studio's "Publish to
 Web" users built by hand for simple forms. It does not cover the rest.
@@ -255,7 +255,7 @@ views and data for a specific purpose and for a specific group of people to use.
 
 | Studio capability                                                                                                                                                                                                                                                                                                                                                                      | In this extension                                                                                                                                          | Evidence                                      | Verdict                                                                                          |
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| **Attachment fields** — files in a record; "The size limit of files in attachment fields has been increased from 5 to 10 MB" (`whats-new.html`); attachments also appear in the revision-history and copy-paste notes                                                                                                                                                                  | A form can collect one file per submission; attachments on a record (revision history, notes) are not offered                                              | `shared/src/intake.ts` (`file`)               | **Partly** — the form file field is delivered; ticket #666 stays in scope for record attachments |
+| **Attachment fields** — files in a record; "The size limit of files in attachment fields has been increased from 5 to 10 MB" (`whats-new.html`); attachments also appear in the revision-history and copy-paste notes                                                                                                                                                                  | A form can collect one file per file field; attachments on a record (revision history, notes) are not offered                                              | `shared/src/intake.ts` (`file`)               | **Partly** — the form file field is delivered; ticket #666 stays in scope for record attachments |
 | **Field types** — Studio "has more field types" than FileMaker (`overview-of-claris-studio.html`), among them short text, long text, rich text, comment, number, drop-down, checkboxes, single choice, date, time, timestamp, phone, email, signature, currency, user, calculation, ranking, rating, address and attachment (`studio-fields-that-work-in-apps.html`, `whats-new.html`) | The intake kinds (text, email, number, date, textarea, select, file) cover the common form fields; phone, currency, signature and the rest are not offered | `shared/src/intake.ts`                        | **Partly** — each new kind is its own small increment; recorded on #660                          |
 | **CSV import and download** (`views-and-hubs.html`, `import-data-into-claris-studio.html`)                                                                                                                                                                                                                                                                                             | Download only (the staff CSV export)                                                                                                                       | `runtime-next/lib/filemaker-staff-adapter.ts` | **Partly** — import into a form's data is not offered                                            |
 | **FileMaker interop** — Studio tables link into FileMaker Pro as a data source (`filemaker-data-sources-in-claris-studio.html`; the pro-help pages read earlier)                                                                                                                                                                                                                       | The extension is the other direction: FileMaker is the home of the data, and the portal writes to it                                                       | `runtime-next/lib/filemaker-deploy.ts`        | **Covered** (the opposite direction, which is this product's premise)                            |
@@ -271,8 +271,10 @@ views and data for a specific purpose and for a specific group of people to use.
 
 - **The order of the remaining tickets stands**: #662 (multi-step), #663 (list/detail), #664 (staff
   list-detail, board, accounts), #665 (confirmation email), #666 (file upload), #667 (the
-  end-to-end journey, last). Every one of them is a documented Studio capability this extension
-  lacks; nothing read here justifies reordering.
+  end-to-end journey, last). Nothing read here justifies reordering. Four of the capabilities this
+  section lists as missing have since been delivered - multi-step pages, a public list and detail
+  page, a form's confirmation email and the form file field - and the rows above say which; the
+  rest of the list is unchanged.
 - **#666 (file upload) stays in scope.** Its condition was that this research show Studio users
   relied on file fields. The evidence: attachment fields are a maintained Studio field type whose
   size limit Claris raised from 5 to 10 MB in a release, and attachments carry their own caveats in
@@ -282,8 +284,9 @@ views and data for a specific purpose and for a specific group of people to use.
   deferral of "sensitive-document uploads" is respected by #666's own constraints (developer-set
   size and type limits enforced on the server, files never publicly readable, staff-only retrieval).
 - **#665 (confirmation email) is an improvement, not a replacement**: no notification feature was
-  found in Studio's guide. The ticket stands on its own "why" — a confirmation is a basic
-  expectation — and the roadmap lists it.
+  found in Studio's guide. A form's confirmation email has since been delivered
+  (`runtime-next/lib/confirmation.ts`, sent through the host's mail relay); the ticket's own
+  "why" — a confirmation is a basic expectation — still stands for anything beyond it.
 - **Deliberately deferred, with the reasons in the rows above**: dashboard, gallery, timeline,
   calendar, custom views (Phase 2 surface), pre-filled form links, page-level branching, groups,
   external IdP sign-in, per-visitor "own records" access (Phase 3, a roadmap decision), CSV import,
@@ -293,8 +296,8 @@ views and data for a specific purpose and for a specific group of people to use.
 
 ## The proposals, smallest first
 
-Each names the check that would show it worked. The one marked **Done the same day** was
-delivered; the rest are the decisions this document is asking for.
+Each names the check that would show it worked. The ones marked **Done** were delivered; the rest
+are the decisions this document is asking for.
 
 1. **Let a developer go back to invented data.** A developer who picked a starter, then "Use
    FileMaker fields", has no way back to the invented-data preview: the editor's source switch offers
@@ -307,12 +310,9 @@ delivered; the rest are the decisions this document is asking for.
    switch back to the invented-data preview without starting over; the saved app is unchanged until
    they save it.
    _Size:_ small. It touches the source switch in the form editor and the app's source state.
-2. **A multi-step starter.** The definition has a flat field list, so a two-page form needs a page
-   concept in `shared/src/intake.ts`, a page switch in the generated app, and a test that a
-   submission still writes one record. The intake definition pins its schema version and has no
-   migration of its own yet, so that has to be written with it.
-   _Acceptance:_ a two-page starter exists, the preview shows the second page only after the first is
-   valid, and one submission writes one record with every field.
+2. **A multi-step starter.** **Done:** the definition carries `pages` (with its migration), the
+   generated app steps through them, and Membership Sign-up ships as a two-page starter. One
+   submission still writes one record with every field.
    _Size:_ medium. It is a schema change, which the definition has not done before.
 3. **A template for the "remote regular user" case.** Not a starter. It needs a hosted app with its
    own sign-in and its own data boundary, and the extension cannot hold a user's session for a
