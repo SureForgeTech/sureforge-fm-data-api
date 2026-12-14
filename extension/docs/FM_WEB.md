@@ -19,7 +19,7 @@ Reference for the FM Web workflow (Layout Mode, generated Next.js runtime and th
 
 Every starter is a complete form with invented data. It previews with **Try sample fields** before you have a server. When you switch to your own FileMaker fields the starter keeps its wording only: add the steps, choice styles, conditional questions and record pages you want in the form editor.
 
-The Suggestion Box shows every submission on its public pages as soon as it is sent; nothing holds one back for approval. Publish it only where that is what you want, or set its record pages to signed-in staff in the form editor.
+The Suggestion Box's public pages carry no filter, so once it is published they show **every record on the layout the form is mapped to** - not only the ones visitors submitted - and nothing holds a submission back for approval. Map it to a layout that holds nothing else, or set its record pages to signed-in staff in the form editor.
 
 | Starter                  | What it collects                                              | What it shows off                                                           |
 | ------------------------ | ------------------------------------------------------------- | --------------------------------------------------------------------------- |
