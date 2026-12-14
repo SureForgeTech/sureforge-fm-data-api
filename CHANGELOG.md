@@ -29,6 +29,8 @@ PR title prefix matches the highest-tier label added:
 
 ### [FIX]
 
+- A portal release that has already been promoted is no longer reported as a failure when its staging folder cannot be removed afterwards; the release is reported and the leftover folder stays in `.fmweb/`.
+
 - A settings file that holds something other than text for `filemaker.schema.hashAlgorithm` or `filemaker.typegen.outputDir` no longer breaks the extension: the first stopped it from activating at all, the second broke the type generator. Both now fall back to their default.
 
 - A repository that turns `filemaker.enterprise.mode` off in its own settings can no longer make the extension look as though enterprise mode is off for someone who has it switched on: the Command Palette keeps the environment-set commands and About reports the enforced value. The setting's rule is that a workspace may only make it stricter.

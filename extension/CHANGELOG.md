@@ -24,6 +24,8 @@
 
 - **A published portal can no longer be read in a loop.** Public record reads are now limited to one budget of 120 a minute per server process, counted at the proxy for the record pages and the JSON routes, and a read over the budget is answered with 429 and a `Retry-After` header. Before, nothing limited them, so a loop over more than sixteen published forms asked FileMaker for every record on each request. Set `FMWEB_LIST_MAX_PER_MINUTE` to change the budget; the private preview is not limited.
 
+- **A finished portal release no longer reports a failure.** If the staging folder cannot be removed after a release has already been promoted, the wizard now reports the release that happened instead of an error; the leftover folder stays in `.fmweb/` and can be deleted.
+
 ## 1.12.1
 
 _Release notes prepared 2026-12-07._
