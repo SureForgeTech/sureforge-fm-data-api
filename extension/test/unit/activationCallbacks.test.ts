@@ -322,6 +322,56 @@ describe('the dependency callbacks activation builds', () => {
     disposeSubscriptions(context);
   });
 
+  it('sets the command-palette context keys again when enterprise mode changes', async () => {
+    const { SchemaSnapshotStore } = await import('../../src/services/schemaSnapshotStore');
+    const { FmWebProjectService } = await import('../../src/services/fmWebProjectService');
+    const snapshots = vi.spyOn(SchemaSnapshotStore.prototype, 'listSnapshots');
+    const project = vi.spyOn(FmWebProjectService.prototype, 'readProjectConfig');
+    const context = await activateWith({});
+    snapshots.mockClear();
+    project.mockClear();
+
+    // The listener is registered during activation; an unrelated setting must not refresh, and
+    // the enterprise-mode one must re-read what the palette keys depend on.
+    for (const [listener] of vi.mocked(vscode.workspace.onDidChangeConfiguration).mock.calls) {
+      listener({ affectsConfiguration: () => false } as never);
+    }
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    expect(snapshots).not.toHaveBeenCalled();
+
+    vi.mocked(vscode.commands.executeCommand).mockClear();
+    for (const [listener] of vi.mocked(vscode.workspace.onDidChangeConfiguration).mock.calls) {
+      listener({
+        affectsConfiguration: (key: string) => key === 'filemaker.enterprise.mode'
+      } as never);
+    }
+    // What this asserts is the observable effect: after an enterprise-mode change the palette
+    // keys are set again. It does not isolate the listener at extension.ts:940-949 - the other
+    // configuration listener reaches the same refresh through the explorer - so a regression
+    // confined to that one listener would not be caught here.
+    await vi.waitFor(() => {
+      expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+        'setContext',
+        'filemaker.hasSchemaSnapshots',
+        expect.any(Boolean)
+      );
+    });
+    disposeSubscriptions(context);
+  });
+
+  it('resumes the first-run wizard when a folder choice left it pending', async () => {
+    const context = await activateWith({}, { pendingFirstRun: true });
+
+    expect(context.globalState.update).toHaveBeenCalledWith(
+      'filemaker.pendingFirstRunWizard',
+      undefined
+    );
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+      'filemakerDataApiTools.createFmWebApp'
+    );
+    disposeSubscriptions(context);
+  });
+
   it('refuses a bridge write route while offline mode is on', async () => {
     const context = await activateWith({ 'offline.mode': true });
     const bridge = argsOf('bridge')[4] as BridgeOptions;
@@ -334,7 +384,10 @@ describe('the dependency callbacks activation builds', () => {
 });
 
 /** Activation with the given `filemaker.*` overrides, shaped like a real configuration. */
-async function activateWith(overrides: Record<string, unknown>): Promise<vscode.ExtensionContext> {
+async function activateWith(
+  overrides: Record<string, unknown>,
+  options: { pendingFirstRun?: boolean } = {}
+): Promise<vscode.ExtensionContext> {
   vi.mocked(vscode.workspace.getConfiguration).mockReturnValue({
     get: vi.fn((key: string, defaultValue?: unknown) =>
       key in overrides ? overrides[key] : defaultValue
@@ -353,7 +406,7 @@ async function activateWith(overrides: Record<string, unknown>): Promise<vscode.
     update: vi.fn()
   } as never);
   const { activate } = await import('../../src/extension');
-  const context = createActivationContext();
+  const context = createActivationContext(options.pendingFirstRun ?? false);
   await activate(context);
   return context;
 }
@@ -413,7 +466,7 @@ function installActivationVsCodeMocks(): void {
   vi.mocked(vscode.commands.registerCommand).mockImplementation(() => disposable());
 }
 
-function createActivationContext(): vscode.ExtensionContext {
+function createActivationContext(pendingFirstRun = false): vscode.ExtensionContext {
   const profile = {
     id: 'p1',
     name: 'Development',
@@ -425,6 +478,10 @@ function createActivationContext(): vscode.ExtensionContext {
   const globalState = createMemento((key, defaultValue) => {
     if (key === 'filemakerDataApiTools.profiles') {
       return [profile];
+    }
+    // Choosing a folder reloads the window; the wizard is resumed on the next activation.
+    if (key === 'filemaker.pendingFirstRunWizard') {
+      return pendingFirstRun;
     }
     return defaultValue;
   });
