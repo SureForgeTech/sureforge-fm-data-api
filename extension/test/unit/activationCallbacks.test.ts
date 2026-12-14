@@ -322,7 +322,7 @@ describe('the dependency callbacks activation builds', () => {
     disposeSubscriptions(context);
   });
 
-  it('refreshes the command-palette contexts when a relevant setting changes', async () => {
+  it('sets the command-palette context keys again when enterprise mode changes', async () => {
     const { SchemaSnapshotStore } = await import('../../src/services/schemaSnapshotStore');
     const { FmWebProjectService } = await import('../../src/services/fmWebProjectService');
     const snapshots = vi.spyOn(SchemaSnapshotStore.prototype, 'listSnapshots');
@@ -345,8 +345,10 @@ describe('the dependency callbacks activation builds', () => {
         affectsConfiguration: (key: string) => key === 'filemaker.enterprise.mode'
       } as never);
     }
-    // The palette keys are what this refresh owns: the stores may also be read by the explorer,
-    // so the context keys are what proves this particular refresh ran.
+    // What this asserts is the observable effect: after an enterprise-mode change the palette
+    // keys are set again. It does not isolate the listener at extension.ts:940-949 - the other
+    // configuration listener reaches the same refresh through the explorer - so a regression
+    // confined to that one listener would not be caught here.
     await vi.waitFor(() => {
       expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
         'setContext',
