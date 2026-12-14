@@ -206,6 +206,7 @@ describe('the dependency callbacks activation builds', () => {
 
     expect(deps.featureSwitchOn()).toBe(false);
     expect(deps.isOffline()).toBe(true);
+    const before = Date.now();
     expect(deps.isTrusted()).toBe(true);
     // Offline mode is on in this activation, and the guard the AI tools ask is the same one
     // the commands ask: writes are refused with the reason the user will be shown.
@@ -214,7 +215,9 @@ describe('the dependency callbacks activation builds', () => {
       reason: 'Offline mode is enabled; write operations are disabled.'
     });
     await expect(deps.getProfile('p1')).resolves.toMatchObject({ id: 'p1' });
-    expect(typeof deps.now()).toBe('number');
+    // The clock the AI tools stamp their audit with is the real one, not a frozen value.
+    expect(deps.now()).toBeGreaterThanOrEqual(before);
+    expect(deps.now()).toBeLessThanOrEqual(Date.now());
     disposeSubscriptions(context);
   });
 
@@ -275,7 +278,11 @@ describe('the dependency callbacks activation builds', () => {
   it('answers the option getters of the stores and services it built', async () => {
     const context = await activateWith({
       'savedQueries.scope': 'global',
-      'history.maxEntries': 42
+      'history.maxEntries': 42,
+      'schema.cacheTtlSeconds': 30,
+      'schema.metadataEnabled': false,
+      'schema.snapshots.storage': 'workspaceState',
+      'typegen.outputDir': 'my-types'
     });
 
     expect((argsOf('savedQueries')[2] as { getScope: () => string }).getScope()).toBe('global');
@@ -287,15 +294,16 @@ describe('the dependency callbacks activation builds', () => {
       getCacheTtlMs: () => number;
       isMetadataEnabled: () => boolean;
     };
-    expect(typeof schema.getCacheTtlMs()).toBe('number');
-    expect(typeof schema.isMetadataEnabled()).toBe('boolean');
+    // 30 configured seconds, normalised to milliseconds.
+    expect(schema.getCacheTtlMs()).toBe(30_000);
+    expect(schema.isMetadataEnabled()).toBe(false);
 
     const snapshots = argsOf('snapshotStore')[2] as {
       getStorageMode: () => string;
       getWorkspaceRoot: () => string | undefined;
       isWorkspaceTrusted: () => boolean;
     };
-    expect(typeof snapshots.getStorageMode()).toBe('string');
+    expect(snapshots.getStorageMode()).toBe('workspaceState');
     expect(snapshots.getWorkspaceRoot()).toBe('/tmp/workspace');
     expect(snapshots.isWorkspaceTrusted()).toBe(true);
 
@@ -304,7 +312,7 @@ describe('the dependency callbacks activation builds', () => {
       getWorkspaceRoot: () => string | undefined;
       isWorkspaceTrusted: () => boolean;
     };
-    expect(typeof typeGen.getOutputDir()).toBe('string');
+    expect(typeGen.getOutputDir()).toBe('my-types');
     expect(typeGen.getWorkspaceRoot()).toBe('/tmp/workspace');
     expect(typeGen.isWorkspaceTrusted()).toBe(true);
 
