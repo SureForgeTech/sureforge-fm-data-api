@@ -6,6 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eventRegistrationExample } from '@fmweb/shared';
 import { changePortalRelease, environmentId, publicOrigin } from '../../src/services/fmWebReleases';
 
+const fsReal = vi.hoisted(() => ({ rm: undefined as unknown }));
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  fsReal.rm = actual.rm;
+  return { ...actual, rm: vi.fn(actual.rm) };
+});
+
 const test = { id: 'test', profileId: 'test-profile', database: ' Test DB ' };
 const live = {
   id: 'live',
@@ -289,6 +296,61 @@ describe('versioned portal bundles', () => {
     }
   );
 
+  it('refuses a roll-back whose archived bytes no longer match the recorded digest', async () => {
+    await changePortalRelease(root, test, prepare);
+    await changePortalRelease(root, test, prepare);
+    await changePortalRelease(root, live, { kind: 'promote', from: 'test' });
+    const active = await changePortalRelease(root, live, { kind: 'promote', from: 'test' });
+    const before = await readFile(path.join(active.directory, 'portal.meta.json'));
+
+    // Every retained archive is re-read and re-hashed before a roll-back uses one, so a
+    // changed byte anywhere in them must refuse the operation.
+    const archives = path.join(root, '.fmweb/releases/live');
+    for (const entry of await readdir(archives)) {
+      await writeFile(
+        path.join(archives, entry, 'runtime-next/package.json'),
+        Buffer.from('tampered')
+      );
+    }
+    await expect(changePortalRelease(root, live, { kind: 'rollback' })).rejects.toThrow();
+    // The active bundle still serves what it served before the refused roll-back.
+    expect(await readFile(path.join(active.directory, 'portal.meta.json'))).toEqual(before);
+  });
+
+  it('refuses a roll-back whose archived target is gone', async () => {
+    await changePortalRelease(root, test, prepare);
+    await changePortalRelease(root, test, prepare);
+    await changePortalRelease(root, live, { kind: 'promote', from: 'test' });
+    const active = await changePortalRelease(root, live, { kind: 'promote', from: 'test' });
+    const before = await readFile(path.join(active.directory, 'portal.meta.json'));
+
+    const archives = path.join(root, '.fmweb/releases/live');
+    for (const entry of await readdir(archives)) {
+      await rm(path.join(archives, entry), { recursive: true, force: true });
+    }
+    await expect(changePortalRelease(root, live, { kind: 'rollback' })).rejects.toThrow();
+    expect(await readFile(path.join(active.directory, 'portal.meta.json'))).toEqual(before);
+  });
+
+  it('reports a completed release even when the staging folder cannot be removed', async () => {
+    const fs = await import('node:fs/promises');
+    const real = fsReal.rm as typeof fs.rm;
+    const spy = vi.mocked(fs.rm);
+    // The only recursive removal in an operation is the staging folder's cleanup.
+    spy.mockImplementation(async (target, options) => {
+      if (options && typeof options === 'object' && 'recursive' in options && options.recursive) {
+        throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' });
+      }
+      return real(target, options);
+    });
+    try {
+      const result = await changePortalRelease(root, test, prepare);
+      expect(result.version).toBe('1');
+      expect(await readdir(result.directory)).toContain('portal.meta.json');
+    } finally {
+      spy.mockImplementation(real as never);
+    }
+  });
   it.each(['../live', 'live/path', 'a\\b', 'NUL', 'prn', 'com1', 'lpt9', 'Live', 'live.', 'live '])(
     'rejects unsafe ID %j',
     (id) => {
