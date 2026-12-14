@@ -502,19 +502,22 @@ export async function changePortalRelease(
     }
     throw error;
   } finally {
-    if (stage || !changing) {
-      if (changing) await rm(transaction);
+    // Cleanup never changes the operation's outcome: a release that happened must be reported,
+    // and a release that failed must report why. Whatever cannot be removed stays where it is,
+    // and the next operation reports it.
+    const discard = async (run: () => Promise<unknown>): Promise<void> => {
       try {
-        if (stage) await rm(stage, { recursive: true, force: true });
+        await run();
       } catch {
-        // A staging folder that cannot be removed (something still holds a file in it) is
-        // inert: the operation's own outcome is what the caller needs, and a release that
-        // already happened must not be reported as a failure. The folder stays under
-        // `.fmweb/` and can be deleted.
-      } finally {
-        await rm(owner);
-        await rmdir(lock);
+        // left in place; see above
       }
+    };
+    if (stage || !changing) {
+      if (changing) await discard(() => rm(transaction));
+      const staging = stage;
+      if (staging) await discard(() => rm(staging, { recursive: true, force: true }));
+      await discard(() => rm(owner));
+      await discard(() => rmdir(lock));
     }
   }
 }

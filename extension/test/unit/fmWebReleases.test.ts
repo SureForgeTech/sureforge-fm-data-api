@@ -298,40 +298,37 @@ describe('versioned portal bundles', () => {
 
   it('refuses a roll-back whose archived bytes no longer match the recorded digest', async () => {
     await changePortalRelease(root, test, prepare);
-    await changePortalRelease(root, test, prepare);
     await changePortalRelease(root, live, { kind: 'promote', from: 'test' });
+    await changePortalRelease(root, test, prepare);
     const active = await changePortalRelease(root, live, { kind: 'promote', from: 'test' });
     const before = await readFile(path.join(active.directory, 'portal.meta.json'));
 
-    // Every retained archive is re-read and re-hashed before a roll-back uses one, so a
-    // changed byte anywhere in them must refuse the operation.
-    const archives = path.join(root, '.fmweb/releases/live');
-    for (const entry of await readdir(archives)) {
-      await writeFile(
-        path.join(archives, entry, 'runtime-next/package.json'),
-        Buffer.from('tampered')
-      );
-    }
-    await expect(changePortalRelease(root, live, { kind: 'rollback' })).rejects.toThrow();
+    // Live now serves version 2 with version 1 archived behind it. Every retained archive is
+    // re-read and re-hashed before a roll-back uses one, so a changed byte in the one it would
+    // restore must refuse the operation for that reason - not as "no previous active release".
+    await writeFile(
+      path.join(root, '.fmweb/releases/live/1/runtime-next/package.json'),
+      Buffer.from('tampered')
+    );
+    await expect(changePortalRelease(root, live, { kind: 'rollback' })).rejects.toThrow(
+      /Invalid portal release data/
+    );
     // The active bundle still serves what it served before the refused roll-back.
     expect(await readFile(path.join(active.directory, 'portal.meta.json'))).toEqual(before);
   });
-
   it('refuses a roll-back whose archived target is gone', async () => {
     await changePortalRelease(root, test, prepare);
-    await changePortalRelease(root, test, prepare);
     await changePortalRelease(root, live, { kind: 'promote', from: 'test' });
+    await changePortalRelease(root, test, prepare);
     const active = await changePortalRelease(root, live, { kind: 'promote', from: 'test' });
     const before = await readFile(path.join(active.directory, 'portal.meta.json'));
 
-    const archives = path.join(root, '.fmweb/releases/live');
-    for (const entry of await readdir(archives)) {
-      await rm(path.join(archives, entry), { recursive: true, force: true });
-    }
-    await expect(changePortalRelease(root, live, { kind: 'rollback' })).rejects.toThrow();
+    // The roll-back target is the archived version 1. Without it the operation must fail where
+    // the archive is read, not be treated as having no previous active release.
+    await rm(path.join(root, '.fmweb/releases/live/1'), { recursive: true, force: true });
+    await expect(changePortalRelease(root, live, { kind: 'rollback' })).rejects.toThrow(/ENOENT/);
     expect(await readFile(path.join(active.directory, 'portal.meta.json'))).toEqual(before);
   });
-
   it('reports a completed release even when the staging folder cannot be removed', async () => {
     const real = fsReal.rm as typeof rm;
     const spy = vi.mocked(rm);
@@ -349,6 +346,50 @@ describe('versioned portal bundles', () => {
     } finally {
       spy.mockImplementation(real as never);
     }
+    // The folder that could not be removed stays under `.fmweb/` and blocks nothing.
+    const base = path.join(root, '.fmweb');
+    expect(
+      (await readdir(base)).filter(
+        (name) => name !== '.portal-release-lock' && name.startsWith('.portal-release-')
+      )
+    ).toHaveLength(1);
+    expect((await changePortalRelease(root, test, prepare)).version).toBe('2');
+  });
+
+  it('reports a failed operation and releases the lock when its cleanup also fails', async () => {
+    await changePortalRelease(root, test, prepare);
+    // An unreadable deployment makes the next operation fail after its staging folder exists.
+    await writeFile(
+      path.join(deploy, 'deployment.json'),
+      JSON.stringify({
+        environmentId: 'test',
+        history: [{ version: '../other', digest: '0'.repeat(64) }]
+      })
+    );
+    const real = fsReal.rm as typeof rm;
+    const spy = vi.mocked(rm);
+    spy.mockImplementation(async (target, options) => {
+      if (options && typeof options === 'object' && 'recursive' in options && options.recursive) {
+        throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' });
+      }
+      return real(target, options);
+    });
+    try {
+      // The caller is told why the operation failed, not that its cleanup failed.
+      await expect(changePortalRelease(root, test, prepare)).rejects.toThrow(
+        /Invalid portal release data/
+      );
+    } finally {
+      spy.mockImplementation(real as never);
+    }
+    const base = path.join(root, '.fmweb');
+    expect(
+      (await readdir(base)).filter(
+        (name) => name !== '.portal-release-lock' && name.startsWith('.portal-release-')
+      )
+    ).toHaveLength(1);
+    // The lock was released, so nothing reports another release in progress.
+    expect(await readdir(base)).not.toContain('.portal-release-lock');
   });
   it.each(['../live', 'live/path', 'a\\b', 'NUL', 'prn', 'com1', 'lpt9', 'Live', 'live.', 'live '])(
     'rejects unsafe ID %j',
