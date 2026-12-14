@@ -147,6 +147,8 @@ interface Case {
   layers: Record<string, Layers>;
   enterpriseFile?: string;
   enforced: boolean;
+  /** The effective-settings row must not credit this source for the value. */
+  rowSourceNot?: string;
 }
 
 const CASES: Case[] = [
@@ -182,11 +184,26 @@ const CASES: Case[] = [
     name: 'a hand-edited workspace value that is not a boolean',
     layers: { 'enterprise.mode': { user: false, workspace: 'true' } },
     enforced: false
+  },
+  {
+    // The folder layer outranks the workspace layer: flipping that precedence in either reader
+    // makes the enforcer and the surfaces disagree.
+    name: 'a folder setting turned it on over a workspace setting that turned it off',
+    layers: { 'enterprise.mode': { user: false, workspace: false, folder: true } },
+    enforced: true
+  },
+  {
+    // The file reader keeps only booleans, so a hand-edited string is not an enterprise mode.
+    name: 'a hand-edited enterprise file value that is not a boolean',
+    layers: {},
+    enterpriseFile: JSON.stringify({ enterpriseMode: 'true' }),
+    enforced: false,
+    rowSourceNot: 'Enterprise file'
   }
 ];
 
 describe('enterprise mode reporting agrees with the enforcer', () => {
-  it.each(CASES)('$name', async ({ layers, enterpriseFile, enforced }) => {
+  it.each(CASES)('$name', async ({ layers, enterpriseFile, enforced, rowSourceNot }) => {
     const deps = setup(layers, enterpriseFile);
     await deps.roleGuard.refresh();
     const file = deps.roleGuard.getEnterpriseFileSettings();
@@ -194,13 +211,24 @@ describe('enterprise mode reporting agrees with the enforcer', () => {
     // The enforcer is the reference; the three surfaces must match it exactly.
     expect(deps.roleGuard.isEnterpriseModeEnabled()).toBe(enforced);
     expect(collectAboutInputs(deps.context, file).enterpriseMode).toBe(enforced);
-    expect(find(await collectExplanations(deps), 'enterprise.mode').effective).toBe(enforced);
+    const row = find(await collectExplanations(deps), 'enterprise.mode');
+    expect(row.effective).toBe(enforced);
+    if (rowSourceNot) expect(row.source).not.toBe(rowSourceNot);
 
     const report = await buildDiagnosticReport(deps.context, () =>
       deps.roleGuard.getEnterpriseFileSettings()
     );
     expect(report).toContain(`- **Enterprise mode:** ${enforced ? 'on' : 'off'}`);
     expect(report).not.toContain(`- **Enterprise mode:** ${enforced ? 'off' : 'on'}`);
+  });
+
+  it('keeps only booleans from the enterprise file', async () => {
+    // A hand-edited .vscode/filemaker.config.json may hold anything; only a real boolean is an
+    // enterprise mode, so a string must not reach the surfaces as a file setting.
+    const deps = setup({}, JSON.stringify({ enterpriseMode: 'true' }));
+    await deps.roleGuard.refresh();
+    expect(deps.roleGuard.getEnterpriseFileSettings().enterpriseMode).toBeUndefined();
+    expect(deps.roleGuard.isEnterpriseModeEnabled()).toBe(false);
   });
 
   it('never renders a truthy non-boolean as on', async () => {
