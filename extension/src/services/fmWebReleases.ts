@@ -123,9 +123,18 @@ export async function readPublishingManifest(root: string): Promise<unknown> {
 }
 
 const runtimeRootFiles = new Set([
-  'package.json', 'package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'pnpm-lock.yaml',
-  'tsconfig.json', 'next-env.d.ts', 'next.config.ts', 'proxy.ts', 'preview-server.mjs',
-  'vitest.config.ts', 'shared/package.json'
+  'package.json',
+  'package-lock.json',
+  'npm-shrinkwrap.json',
+  'yarn.lock',
+  'pnpm-lock.yaml',
+  'tsconfig.json',
+  'next-env.d.ts',
+  'next.config.ts',
+  'proxy.ts',
+  'preview-server.mjs',
+  'vitest.config.ts',
+  'shared/package.json'
 ]);
 
 function allowed(name: string) {
@@ -138,12 +147,15 @@ function allowed(name: string) {
   if (runtimeRootFiles.has(relative)) return true;
   if (!/^(?:app|lib|public|shared\/src)\//.test(relative)) return false;
   if (!/\.(?:ts|tsx|mts|mjs|js|jsx|css|json|svg|png|ico|woff2?)$/.test(relative)) return false;
-  return relative.split('/').every((part) =>
-    /^[a-zA-Z0-9_[\]()-][a-zA-Z0-9_.[\]()-]*$/.test(part) &&
-    !part.endsWith('.') &&
-    !/^(?:node_modules|coverage|dist)$/i.test(part) &&
-    !/^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(part)
-  );
+  return relative
+    .split('/')
+    .every(
+      (part) =>
+        /^[a-zA-Z0-9_[\]()-][a-zA-Z0-9_.[\]()-]*$/.test(part) &&
+        !part.endsWith('.') &&
+        !/^(?:node_modules|coverage|dist)$/i.test(part) &&
+        !/^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(part)
+    );
 }
 
 async function prepareFiles(root: string, op: Extract<Operation, { kind: 'prepare' }>) {

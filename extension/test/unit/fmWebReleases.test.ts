@@ -182,7 +182,12 @@ describe('versioned portal bundles', () => {
   });
 
   it('keeps shipped route groups, dotted names, assets and the runtime lockfile through promotion', async () => {
-    const names = ['app/(portal)/x.y.ts', 'lib/form.defaults.json', 'public/icon.svg', 'package-lock.json'];
+    const names = [
+      'app/(portal)/x.y.ts',
+      'lib/form.defaults.json',
+      'public/icon.svg',
+      'package-lock.json'
+    ];
     const shipped = new Map(template);
     for (const name of names) {
       const bytes = Buffer.from(name);
@@ -194,7 +199,9 @@ describe('versioned portal bundles', () => {
     await changePortalRelease(root, test, { ...prepare, template: shipped });
     const promoted = await changePortalRelease(root, live, { kind: 'promote', from: 'test' });
     for (const name of names) {
-      expect(await readFile(path.join(promoted.directory, 'runtime-next', name))).toEqual(shipped.get(name));
+      expect(await readFile(path.join(promoted.directory, 'runtime-next', name))).toEqual(
+        shipped.get(name)
+      );
     }
   });
 

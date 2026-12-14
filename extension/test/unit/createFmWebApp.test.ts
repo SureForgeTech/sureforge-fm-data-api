@@ -3,7 +3,12 @@ import path from 'path';
 import { tmpdir } from 'os';
 import * as vscode from 'vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { eventRegistrationExample, intakeDefinitionSchema, membershipSignupExample, type feedbackRequestExample } from '@fmweb/shared';
+import {
+  eventRegistrationExample,
+  intakeDefinitionSchema,
+  membershipSignupExample,
+  type feedbackRequestExample
+} from '@fmweb/shared';
 import { createFmWebApp, PENDING_FIRST_RUN_KEY } from '../../src/commands/createFmWebApp';
 import { FmWebAppPanel, type AppEditorActions } from '../../src/webviews/fmWebApp';
 import { FmWebIntakeService } from '../../src/services/fmWebIntakeService';
