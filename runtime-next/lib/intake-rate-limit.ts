@@ -30,9 +30,9 @@ const RECORD_READ_DEFAULT_MAX = 120;
 const recordReads = new IntakeRateLimiter();
 
 /**
- * One deployment-wide budget for the public record reads: lists and single records share it, so
- * a loop over many forms cannot multiply the FileMaker reads one request may cause. Returns the
- * seconds the caller must wait, or 0 when the read may proceed.
+ * One budget per server process for the public record reads: the record pages and the JSON
+ * routes are counted against it, so a loop over many forms cannot multiply the FileMaker reads one
+ * request may cause. Returns the seconds the caller must wait, or 0 when the read may proceed.
  */
 export function recordReadRetryAfter(now = Date.now()): number {
   // An unusable value falls back to the documented default of this budget, not to the intake

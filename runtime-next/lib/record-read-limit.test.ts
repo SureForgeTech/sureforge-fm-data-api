@@ -36,8 +36,14 @@ const pageRequest = (formId = 'event-registration'): NextRequest =>
   new NextRequest(`https://portal.example.invalid/portal/${formId}`);
 const recordPageRequest = (formId = 'event-registration'): NextRequest =>
   new NextRequest(`https://portal.example.invalid/portal/${formId}/record/r1`);
-const listContext = { params: Promise.resolve({ id: 'event-registration' }) };
-const detailContext = { params: Promise.resolve({ id: 'event-registration', recordId: 'r1' }) };
+// The route resolves the form from the context, not from the URL: each call must pass the id
+// it addresses, or a per-form budget would pass a test that claims to exclude one.
+const listContext = (formId = 'event-registration') => ({
+  params: Promise.resolve({ id: formId })
+});
+const detailContext = (formId = 'event-registration') => ({
+  params: Promise.resolve({ id: formId, recordId: 'r1' })
+});
 
 beforeEach(() => {
   // A fresh module registry per test: the budget is process state, exactly as it is in one host.
@@ -54,9 +60,9 @@ describe('the deployment-wide record-read budget', () => {
     vi.stubEnv('FMWEB_LIST_MAX_PER_MINUTE', '2');
     const { GET: list } = await import('../app/api/portal/[id]/route');
 
-    expect((await list(listRequest(), listContext)).status).toBe(200);
-    expect((await list(listRequest(), listContext)).status).toBe(200);
-    const refused = await list(listRequest(), listContext);
+    expect((await list(listRequest(), listContext())).status).toBe(200);
+    expect((await list(listRequest(), listContext())).status).toBe(200);
+    const refused = await list(listRequest(), listContext());
 
     expect(refused.status).toBe(429);
     expect(refused.headers.get('Retry-After')).toMatch(/^\d+$/);
@@ -69,10 +75,10 @@ describe('the deployment-wide record-read budget', () => {
     const { GET: list } = await import('../app/api/portal/[id]/route');
     const { portalSourceFor } = await import('./portal-source');
 
-    expect((await list(listRequest(), listContext)).status).toBe(200);
+    expect((await list(listRequest(), listContext())).status).toBe(200);
     expect(portalSourceFor).toHaveBeenCalledTimes(1);
 
-    expect((await list(listRequest(), listContext)).status).toBe(429);
+    expect((await list(listRequest(), listContext())).status).toBe(429);
     expect(portalSourceFor).toHaveBeenCalledTimes(1);
   });
 
@@ -82,11 +88,17 @@ describe('the deployment-wide record-read budget', () => {
     const { GET: list } = await import('../app/api/portal/[id]/route');
     const { GET: detail } = await import('../app/api/portal/[id]/record/[recordId]/route');
 
-    expect((await list(listRequest('event-registration'), listContext)).status).toBe(200);
-    expect((await detail(detailRequest('other-form'), detailContext)).status).toBe(200);
-    // A per-form budget would admit this; one deployment-wide budget does not.
-    expect((await list(listRequest('third-form'), listContext)).status).toBe(429);
-    expect((await detail(detailRequest('fourth-form'), detailContext)).status).toBe(429);
+    expect(
+      (await list(listRequest('event-registration'), listContext('event-registration'))).status
+    ).toBe(200);
+    expect((await detail(detailRequest('other-form'), detailContext('other-form'))).status).toBe(
+      200
+    );
+    // A per-form budget would admit these; one budget for the process does not.
+    expect((await list(listRequest('third-form'), listContext('third-form'))).status).toBe(429);
+    expect((await detail(detailRequest('fourth-form'), detailContext('fourth-form'))).status).toBe(
+      429
+    );
   });
 
   it('counts the public record pages against the same budget', async () => {
@@ -99,7 +111,7 @@ describe('the deployment-wide record-read budget', () => {
     expect((await proxy(pageRequest())).status).toBe(200);
     expect((await proxy(recordPageRequest())).status).toBe(200);
     // The JSON route shares what is left of the budget with them.
-    expect((await list(listRequest(), listContext)).status).toBe(429);
+    expect((await list(listRequest(), listContext())).status).toBe(429);
     const refusedPage = await proxy(pageRequest());
     expect(refusedPage.status).toBe(429);
     expect(refusedPage.headers.get('Retry-After')).toMatch(/^\d+$/);
@@ -115,7 +127,7 @@ describe('the deployment-wide record-read budget', () => {
       });
 
     for (let attempt = 0; attempt < 5; attempt += 1) {
-      expect((await list(previewRequest(), listContext)).status).toBe(200);
+      expect((await list(previewRequest(), listContext())).status).toBe(200);
     }
   });
 

@@ -48,9 +48,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   } else if (!previewSessionAllowed(request)) {
     response = new NextResponse('Open this preview using the private launch link from VS Code.', { status: 401 });
   } else if (deployMode() && recordPagePath(pathname)) {
-    // The record pages read FileMaker as well, so they are counted against the same
-    // deployment-wide budget as the JSON routes. Counted here rather than in the page, because
-    // only the proxy can answer 429.
+    // The record pages read FileMaker as well, so they are counted against the same budget as
+    // the JSON routes. Counted here rather than in the page, because only the proxy can answer
+    // 429.
     const retryAfter = recordReadRetryAfter();
     response = retryAfter > 0
       ? new NextResponse('Too many record requests. Try again shortly.', {
