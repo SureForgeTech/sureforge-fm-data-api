@@ -502,14 +502,23 @@ export async function changePortalRelease(
     }
     throw error;
   } finally {
-    if (stage || !changing) {
-      if (changing) await rm(transaction);
+    // Cleanup never changes the operation's outcome: a release that happened must be reported,
+    // and a release that failed must report why. Whatever cannot be removed stays where it is: a
+    // leftover transaction file, owner marker or lock directory is reported by the next
+    // operation, and a leftover staging folder is inert and can be deleted.
+    const discard = async (run: () => Promise<unknown>): Promise<void> => {
       try {
-        if (stage) await rm(stage, { recursive: true, force: true });
-      } finally {
-        await rm(owner);
-        await rmdir(lock);
+        await run();
+      } catch {
+        // left in place; see above
       }
+    };
+    if (stage || !changing) {
+      if (changing) await discard(() => rm(transaction));
+      const staging = stage;
+      if (staging) await discard(() => rm(staging, { recursive: true, force: true }));
+      await discard(() => rm(owner));
+      await discard(() => rmdir(lock));
     }
   }
 }
