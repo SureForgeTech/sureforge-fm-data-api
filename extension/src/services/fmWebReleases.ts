@@ -503,8 +503,9 @@ export async function changePortalRelease(
     throw error;
   } finally {
     // Cleanup never changes the operation's outcome: a release that happened must be reported,
-    // and a release that failed must report why. Whatever cannot be removed stays where it is,
-    // and the next operation reports it.
+    // and a release that failed must report why. Whatever cannot be removed stays where it is: a
+    // leftover transaction file, owner marker or lock directory is reported by the next
+    // operation, and a leftover staging folder is inert and can be deleted.
     const discard = async (run: () => Promise<unknown>): Promise<void> => {
       try {
         await run();

@@ -70,7 +70,7 @@ Design constraints: webviews never reach FileMaker directly; FileMaker credentia
 
 `GET /api/health` checks whether the runtime can answer a request. It returns HTTP 200 with `{"ok":true,"version":"1.2.3"}` when the portal release version is `1.2.3`. The response carries `Cache-Control: no-store`. Private previews require the usual preview session.
 
-The server reads the `version` field from `.fmweb/generated/portal.meta.json`, beside the `runtime-next` directory. The endpoint accepts a release identifier of up to 128 characters, starting with a letter or digit and containing only ASCII letters, digits, dots, underscores, plus signs or hyphens, and echoes it. The release tooling assigns a positive whole number, so a hand-edited dotted identifier is accepted here but refused by Prepare, Promote and Roll back. Missing or invalid metadata yields `"version":"unknown"`. This check runs without contacting FileMaker and returns only `ok` and `version`.
+The server reads the `version` field from `.fmweb/generated/portal.meta.json`, beside the `runtime-next` directory. The endpoint accepts a release identifier of up to 128 characters, starting with a letter or digit and containing only ASCII letters, digits, dots, underscores, plus signs or hyphens, and echoes it. The release tooling assigns a positive whole number, so a hand-edited dotted identifier is accepted here; wherever the release tooling reads it - the generated file on Prepare, the managed copies on Promote and Roll back - it is refused. Missing or invalid metadata yields `"version":"unknown"`. This check runs without contacting FileMaker and returns only `ok` and `version`.
 
 ## Local portal releases
 
