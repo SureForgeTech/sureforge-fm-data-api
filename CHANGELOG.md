@@ -46,7 +46,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [SECURITY]
 
-- A published portal's public record reads are now limited to a budget of 120 a minute per server process (`FMWEB_LIST_MAX_PER_MINUTE` to change it), and both the record pages and the JSON routes are counted. Before, nothing limited them: an unauthenticated loop over more than sixteen published forms drove a full FileMaker list walk per request. Over the budget the portal answers 429 with a `Retry-After` header, and the private preview is not limited.
+- A published portal's public record reads are now limited to one budget of 120 a minute per server process (`FMWEB_LIST_MAX_PER_MINUTE` to change it), counted at the proxy for the record pages and the JSON routes. Before, nothing limited them: an unauthenticated loop over more than sixteen published forms drove a full FileMaker list walk per request. Over the budget the portal answers 429 with a `Retry-After` header, and the private preview is not limited.
 
 ## 1.12.1 (2026-12-07)
 

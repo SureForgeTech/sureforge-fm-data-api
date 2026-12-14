@@ -28,16 +28,8 @@ const deployment = (): void => {
   vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
 };
 
-const listRequest = (formId = 'event-registration'): NextRequest =>
-  new NextRequest(`https://portal.example.invalid/api/portal/${formId}`);
-const detailRequest = (formId = 'event-registration'): NextRequest =>
-  new NextRequest(`https://portal.example.invalid/api/portal/${formId}/record/r1`);
-const pageRequest = (formId = 'event-registration'): NextRequest =>
-  new NextRequest(`https://portal.example.invalid/portal/${formId}`);
-const recordPageRequest = (formId = 'event-registration'): NextRequest =>
-  new NextRequest(`https://portal.example.invalid/portal/${formId}/record/r1`);
-// The route resolves the form from the context, not from the URL: each call must pass the id
-// it addresses, or a per-form budget would pass a test that claims to exclude one.
+const request = (path: string): NextRequest =>
+  new NextRequest(`https://portal.example.invalid${path}`);
 const listContext = (formId = 'event-registration') => ({
   params: Promise.resolve({ id: formId })
 });
@@ -54,80 +46,78 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('the deployment-wide record-read budget', () => {
-  it('answers while the budget lasts and refuses with Retry-After after it', async () => {
+describe('the record-read budget', () => {
+  it('counts page reads and refuses the one over the budget with Retry-After', async () => {
     deployment();
     vi.stubEnv('FMWEB_LIST_MAX_PER_MINUTE', '2');
-    const { GET: list } = await import('../app/api/portal/[id]/route');
+    const { proxy } = await import('../proxy');
 
-    expect((await list(listRequest(), listContext())).status).toBe(200);
-    expect((await list(listRequest(), listContext())).status).toBe(200);
-    const refused = await list(listRequest(), listContext());
+    expect((await proxy(request('/portal/event-registration'))).status).toBe(200);
+    expect((await proxy(request('/portal/event-registration/record/r1'))).status).toBe(200);
+    const refused = await proxy(request('/portal/event-registration'));
 
     expect(refused.status).toBe(429);
-    expect(refused.headers.get('Retry-After')).toMatch(/^\d+$/);
+    expect(refused.headers.get('Retry-After')).toMatch(/^[1-9]\d*$/);
+    expect(await refused.text()).toBe('Too many record requests. Try again shortly.');
+  });
+
+  it('answers a JSON record read over the budget with a JSON 429', async () => {
+    deployment();
+    vi.stubEnv('FMWEB_LIST_MAX_PER_MINUTE', '1');
+    const { proxy } = await import('../proxy');
+
+    expect((await proxy(request('/api/portal/event-registration'))).status).toBe(200);
+    const refused = await proxy(request('/api/portal/event-registration/record/r1'));
+
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get('Retry-After')).toMatch(/^[1-9]\d*$/);
     expect(await refused.json()).toEqual({ error: 'Too many record requests. Try again shortly.' });
   });
 
-  it('refuses before it reads anything from the record source', async () => {
+  it('counts pages and JSON routes from different forms against one budget', async () => {
     deployment();
-    vi.stubEnv('FMWEB_LIST_MAX_PER_MINUTE', '1');
-    const { GET: list } = await import('../app/api/portal/[id]/route');
-    const { portalSourceFor } = await import('./portal-source');
+    vi.stubEnv('FMWEB_LIST_MAX_PER_MINUTE', '2');
+    const { proxy } = await import('../proxy');
 
-    expect((await list(listRequest(), listContext())).status).toBe(200);
-    expect(portalSourceFor).toHaveBeenCalledTimes(1);
-
-    expect((await list(listRequest(), listContext())).status).toBe(429);
-    expect(portalSourceFor).toHaveBeenCalledTimes(1);
+    expect((await proxy(request('/portal/event-registration'))).status).toBe(200);
+    expect((await proxy(request('/api/portal/other-form'))).status).toBe(200);
+    // A per-form budget would admit these; one budget for the process does not.
+    expect((await proxy(request('/portal/third-form'))).status).toBe(429);
+    expect((await proxy(request('/api/portal/fourth-form/record/r1'))).status).toBe(429);
   });
 
-  it('counts lists and single records from different forms against one budget', async () => {
+  it('is counted only at the proxy: the route handlers do not count', async () => {
     deployment();
     vi.stubEnv('FMWEB_LIST_MAX_PER_MINUTE', '2');
     const { GET: list } = await import('../app/api/portal/[id]/route');
     const { GET: detail } = await import('../app/api/portal/[id]/record/[recordId]/route');
+    const { portalSourceFor } = await import('./portal-source');
 
-    expect(
-      (await list(listRequest('event-registration'), listContext('event-registration'))).status
-    ).toBe(200);
-    expect((await detail(detailRequest('other-form'), detailContext('other-form'))).status).toBe(
-      200
-    );
-    // A per-form budget would admit these; one budget for the process does not.
-    expect((await list(listRequest('third-form'), listContext('third-form'))).status).toBe(429);
-    expect((await detail(detailRequest('fourth-form'), detailContext('fourth-form'))).status).toBe(
-      429
-    );
-  });
-
-  it('counts the public record pages against the same budget', async () => {
-    deployment();
-    vi.stubEnv('FMWEB_LIST_MAX_PER_MINUTE', '2');
-    const { proxy } = await import('../proxy');
-    const { GET: list } = await import('../app/api/portal/[id]/route');
-
-    // The pages are the documented public surface and read FileMaker themselves.
-    expect((await proxy(pageRequest())).status).toBe(200);
-    expect((await proxy(recordPageRequest())).status).toBe(200);
-    // The JSON route shares what is left of the budget with them.
-    expect((await list(listRequest(), listContext())).status).toBe(429);
-    const refusedPage = await proxy(pageRequest());
-    expect(refusedPage.status).toBe(429);
-    expect(refusedPage.headers.get('Retry-After')).toMatch(/^\d+$/);
+    // A production build gives the proxy and the handlers separate module state, so a handler
+    // that counted would give the process a second budget.
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      expect((await list(request('/api/portal/event-registration'), listContext())).status).toBe(
+        200
+      );
+      expect(
+        (await detail(request('/api/portal/event-registration/record/r1'), detailContext())).status
+      ).toBe(200);
+    }
+    expect(portalSourceFor).toHaveBeenCalledTimes(10);
   });
 
   it('does not limit the loopback preview', async () => {
     vi.stubEnv('FMWEB_PREVIEW_SESSION', SESSION);
     vi.stubEnv('FMWEB_LIST_MAX_PER_MINUTE', '1');
-    const { GET: list } = await import('../app/api/portal/[id]/route');
-    const previewRequest = (): NextRequest =>
-      new NextRequest('http://127.0.0.1:3000/api/portal/event-registration', {
+    const { proxy } = await import('../proxy');
+    const previewRequest = (path: string): NextRequest =>
+      new NextRequest(`http://127.0.0.1:3000${path}`, {
         headers: { host: '127.0.0.1:3000', cookie: `fmweb_preview=${SESSION}` }
       });
 
     for (let attempt = 0; attempt < 5; attempt += 1) {
-      expect((await list(previewRequest(), listContext())).status).toBe(200);
+      expect((await proxy(previewRequest('/portal/event-registration'))).status).toBe(200);
+      expect((await proxy(previewRequest('/api/portal/event-registration'))).status).toBe(200);
     }
   });
 
