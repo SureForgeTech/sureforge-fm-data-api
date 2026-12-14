@@ -1,7 +1,13 @@
 // fmweb-managed: runtime template v27. Preview session security; keep this file identical to the shipped template.
 import { NextRequest, NextResponse } from 'next/server';
 import { INSECURE_DATA_API } from './lib/filemaker-data-api';
-import { consumeLaunchCode, deployConfigError, PORTAL_UNAVAILABLE, portalResponseHeaders, previewHostAllowed, previewSessionAllowed, SESSION_COOKIE } from './lib/preview-security';
+import { recordReadRetryAfter } from './lib/intake-rate-limit';
+import { consumeLaunchCode, deployConfigError, deployMode, PORTAL_UNAVAILABLE, portalResponseHeaders, previewHostAllowed, previewSessionAllowed, SESSION_COOKIE } from './lib/preview-security';
+
+/** The public record pages: the list page and the single-record page. The JSON routes count
+ * themselves, so they are deliberately not matched here. */
+const recordPagePath = (pathname: string): boolean =>
+  /^\/portal\/[^/]+(?:\/record\/[^/]+)?\/?$/.test(pathname);
 
 export const config = {
   // Next buffers request bodies before routing through the proxy. The upload handler checks
@@ -41,6 +47,17 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     }
   } else if (!previewSessionAllowed(request)) {
     response = new NextResponse('Open this preview using the private launch link from VS Code.', { status: 401 });
+  } else if (deployMode() && recordPagePath(pathname)) {
+    // The record pages read FileMaker as well, so they are counted against the same budget as
+    // the JSON routes. Counted here rather than in the page, because only the proxy can answer
+    // 429.
+    const retryAfter = recordReadRetryAfter();
+    response = retryAfter > 0
+      ? new NextResponse('Too many record requests. Try again shortly.', {
+        status: 429,
+        headers: { 'Retry-After': String(retryAfter) }
+      })
+      : NextResponse.next();
   } else {
     response = NextResponse.next();
   }
