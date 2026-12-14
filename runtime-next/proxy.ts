@@ -4,10 +4,13 @@ import { INSECURE_DATA_API } from './lib/filemaker-data-api';
 import { recordReadRetryAfter } from './lib/intake-rate-limit';
 import { consumeLaunchCode, deployConfigError, deployMode, PORTAL_UNAVAILABLE, portalResponseHeaders, previewHostAllowed, previewSessionAllowed, SESSION_COOKIE } from './lib/preview-security';
 
-/** The public record pages: the list page and the single-record page. The JSON routes count
- * themselves, so they are deliberately not matched here. */
-const recordPagePath = (pathname: string): boolean =>
-  /^\/portal\/[^/]+(?:\/record\/[^/]+)?\/?$/.test(pathname);
+/**
+ * The public record reads: the list and single-record pages, and the JSON routes behind them.
+ * A production build gives the proxy and the route handlers separate module state, so counting
+ * here is what makes the budget one per server process - the routes deliberately do not count.
+ */
+const recordReadPath = (pathname: string): boolean =>
+  /^\/(?:api\/)?portal\/[^/]+(?:\/record\/[^/]+)?\/?$/.test(pathname);
 
 export const config = {
   // Next buffers request bodies before routing through the proxy. The upload handler checks
@@ -47,17 +50,18 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     }
   } else if (!previewSessionAllowed(request)) {
     response = new NextResponse('Open this preview using the private launch link from VS Code.', { status: 401 });
-  } else if (deployMode() && recordPagePath(pathname)) {
-    // The record pages read FileMaker as well, so they are counted against the same budget as
-    // the JSON routes. Counted here rather than in the page, because only the proxy can answer
-    // 429.
+  } else if (deployMode() && recordReadPath(pathname)) {
+    // Every public record read - the pages and the JSON routes - is counted here, before the
+    // page or the handler can ask FileMaker for anything.
     const retryAfter = recordReadRetryAfter();
-    response = retryAfter > 0
-      ? new NextResponse('Too many record requests. Try again shortly.', {
-        status: 429,
-        headers: { 'Retry-After': String(retryAfter) }
-      })
-      : NextResponse.next();
+    if (retryAfter > 0) {
+      const error = 'Too many record requests. Try again shortly.';
+      response = pathname.startsWith('/api/')
+        ? NextResponse.json({ error }, { status: 429, headers: { 'Retry-After': String(retryAfter) } })
+        : new NextResponse(error, { status: 429, headers: { 'Retry-After': String(retryAfter) } });
+    } else {
+      response = NextResponse.next();
+    }
   } else {
     response = NextResponse.next();
   }
