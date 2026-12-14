@@ -351,7 +351,9 @@ export function registerFmWebProjectCommands(
           );
           const message =
             `Publishing folder is ready in ${release.directory} (version ${release.version}). DEPLOY.md names the one supported runtime and the environment the host must set.` +
-            (environment ? '' : ` A copy of the guide is in ${path.join('.fmweb', 'deploy', 'DEPLOY.md')}.`) +
+            (environment
+              ? ''
+              : ` A copy of the guide is in ${path.join('.fmweb', 'deploy', 'DEPLOY.md')}.`) +
             (ready
               ? ` The form writes to the FileMaker layout ${displayText(layout!.fmLayoutName!, Infinity)}.`
               : ' Choose a FileMaker layout for the form before publishing: the deployment writes to it by name.') +

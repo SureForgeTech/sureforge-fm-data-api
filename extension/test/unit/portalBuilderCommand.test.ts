@@ -149,7 +149,9 @@ describe('Build a Portal guided entry', () => {
     choose(1);
     await run();
     const live = path.join(workspaceRoot, '.fmweb/deploy/live');
-    expect(readFileSync(path.join(live, '.env.example'), 'utf8')).toContain('FMWEB_DATA_DATABASE=\n');
+    expect(readFileSync(path.join(live, '.env.example'), 'utf8')).toContain(
+      'FMWEB_DATA_DATABASE=\n'
+    );
     expect(JSON.parse(readFileSync(path.join(live, 'portal.meta.json'), 'utf8'))).toMatchObject({
       version: '2',
       environmentId: 'test'
@@ -174,17 +176,26 @@ describe('Build a Portal guided entry', () => {
       inspectPreviewFiles: async () => ['app/page.tsx'],
       removePreviewFiles: vi.fn(),
       generateRuntimeAppTemplate: vi.fn(async () => ({
-        created: [], updated: [], skipped: ['app/page.tsx'], needsManualUpdate: []
+        created: [],
+        updated: [],
+        skipped: ['app/page.tsx'],
+        needsManualUpdate: []
       }))
     };
     handler(runtime);
-    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Keep edits for publishing' as never);
-    const generate = vi.mocked(vscode.commands.registerCommand).mock.calls
-      .filter(([id]) => id === 'filemakerDataApiTools.generateFmWebNextApp').pop()![1];
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(
+      'Keep edits for publishing' as never
+    );
+    const generate = vi
+      .mocked(vscode.commands.registerCommand)
+      .mock.calls.filter(([id]) => id === 'filemakerDataApiTools.generateFmWebNextApp')
+      .pop()![1];
     expect(await generate({ forPublishing: true })).toMatchObject({ formIds: [] });
     expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
-      expect.stringContaining('app/page.tsx'), { modal: true },
-      'Regenerate from template', 'Keep edits for publishing'
+      expect.stringContaining('app/page.tsx'),
+      { modal: true },
+      'Regenerate from template',
+      'Keep edits for publishing'
     );
     expect(runtime.removePreviewFiles).not.toHaveBeenCalled();
     expect(runtime.generateRuntimeAppTemplate).toHaveBeenCalledOnce();
@@ -302,7 +313,9 @@ describe('Build a Portal guided entry', () => {
       expect.stringContaining(`Publishing folder is ready in ${defaultBundle} (version 1)`)
     );
     expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
-      expect.stringContaining(`A copy of the guide is in ${path.join('.fmweb', 'deploy', 'DEPLOY.md')}.`)
+      expect.stringContaining(
+        `A copy of the guide is in ${path.join('.fmweb', 'deploy', 'DEPLOY.md')}.`
+      )
     );
     const guide = readFileSync(path.join(deployRoot, 'DEPLOY.md'), 'utf8');
     const envExample = readFileSync(path.join(deployRoot, '.env.example'), 'utf8');
