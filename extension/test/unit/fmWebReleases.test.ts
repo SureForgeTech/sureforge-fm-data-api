@@ -8,9 +8,9 @@ import { changePortalRelease, environmentId, publicOrigin } from '../../src/serv
 
 const fsReal = vi.hoisted(() => ({ rm: undefined as unknown }));
 vi.mock('node:fs/promises', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  const actual = (await importOriginal()) as Record<string, unknown>;
   fsReal.rm = actual.rm;
-  return { ...actual, rm: vi.fn(actual.rm) };
+  return { ...actual, rm: vi.fn(actual.rm as (...args: unknown[]) => unknown) };
 });
 
 const test = { id: 'test', profileId: 'test-profile', database: ' Test DB ' };
@@ -333,9 +333,8 @@ describe('versioned portal bundles', () => {
   });
 
   it('reports a completed release even when the staging folder cannot be removed', async () => {
-    const fs = await import('node:fs/promises');
-    const real = fsReal.rm as typeof fs.rm;
-    const spy = vi.mocked(fs.rm);
+    const real = fsReal.rm as typeof rm;
+    const spy = vi.mocked(rm);
     // The only recursive removal in an operation is the staging folder's cleanup.
     spy.mockImplementation(async (target, options) => {
       if (options && typeof options === 'object' && 'recursive' in options && options.recursive) {

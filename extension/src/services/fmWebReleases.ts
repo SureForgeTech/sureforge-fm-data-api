@@ -397,7 +397,6 @@ export async function changePortalRelease(
     await rename(from, to);
     undo.push(() => rename(to, from));
   }
-  let completed = false;
   try {
     stage = await mkdtemp(path.join(base, '.portal-release-'));
     const active = await current(root, id);
@@ -491,9 +490,6 @@ export async function changePortalRelease(
     }
     if (active.history.length) await move(active.dir, path.join(stage, 'previous'));
     await move(next, active.dir);
-    // From here the destination already serves the new release: nothing after this point may
-    // turn a completed operation into a reported failure.
-    completed = true;
     return { version, directory: active.dir };
   } catch (error) {
     try {
@@ -510,11 +506,11 @@ export async function changePortalRelease(
       if (changing) await rm(transaction);
       try {
         if (stage) await rm(stage, { recursive: true, force: true });
-      } catch (error) {
+      } catch {
         // A staging folder that cannot be removed (something still holds a file in it) is
-        // inert once the swap is done: report the release that happened, not a failure. A
-        // failed operation still surfaces its cleanup error.
-        if (!completed) throw error;
+        // inert: the operation's own outcome is what the caller needs, and a release that
+        // already happened must not be reported as a failure. The folder stays under
+        // `.fmweb/` and can be deleted.
       } finally {
         await rm(owner);
         await rmdir(lock);
