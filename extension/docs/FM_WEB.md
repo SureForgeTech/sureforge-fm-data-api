@@ -21,18 +21,18 @@ Every starter is a complete form with invented data. It previews with **Try samp
 
 The Suggestion Box shows every submission on its public pages as soon as it is sent; nothing holds one back for approval. Publish it only where that is what you want, or set its record pages to signed-in staff in the form editor.
 
-| Starter | What it collects | What it shows off |
-| --- | --- | --- |
-| Event Registration | Name, email, a session choice, a note | The basic form |
-| Feedback or Request Form | Name, email, a topic, a message | A drop-down choice |
-| Service Inquiry | Name, email, the service needed, a message | A drop-down choice |
-| Appointment Request | Name, email, a date, a time of day, a reason | A date field |
-| Application | Name, email, a role, a statement | Long answers |
-| Contact Form | Name, email, a message | The shortest form there is |
-| Support Ticket | Name, email, a category, an order number, a priority, details | Radio buttons, and a question that appears only when an answer calls for it |
-| Membership Sign-up | Name, email, phone, a plan, interests, a start date | A form in two steps, and checkboxes for several answers |
-| Suggestion Box | An idea, an area, details, an optional name and email | A public list and detail page. The name and email are never shown on them |
-| RSVP | Name, email, whether you are coming, guests, dietary needs | A number field, and questions asked only of people who are coming |
+| Starter                  | What it collects                                              | What it shows off                                                           |
+| ------------------------ | ------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Event Registration       | Name, email, a session choice, a note                         | The basic form                                                              |
+| Feedback or Request Form | Name, email, a topic, a message                               | A drop-down choice                                                          |
+| Service Inquiry          | Name, email, the service needed, a message                    | A drop-down choice                                                          |
+| Appointment Request      | Name, email, a date, a time of day, a reason                  | A date field                                                                |
+| Application              | Name, email, a role, a statement                              | Long answers                                                                |
+| Contact Form             | Name, email, a message                                        | The shortest form there is                                                  |
+| Support Ticket           | Name, email, a category, an order number, a priority, details | Radio buttons, and a question that appears only when an answer calls for it |
+| Membership Sign-up       | Name, email, phone, a plan, interests, a start date           | A form in two steps, and checkboxes for several answers                     |
+| Suggestion Box           | An idea, an area, details, an optional name and email         | A public list and detail page. The name and email are never shown on them   |
+| RSVP                     | Name, email, whether you are coming, guests, dietary needs    | A number field, and questions asked only of people who are coming           |
 
 Saves preserve the authored source layout and refuse to replace a form changed by another editor. Reopen the app editor to load those changes. Cancelling field selection creates no app definition. The advanced **Export app** action generates an editable app folder and reveals it in VS Code; **Source layout** opens Layout Mode. Export builds the app. To publish it, use **Build a Portal → Prepare for publishing** and follow `DEPLOY.md`.
 
@@ -82,8 +82,20 @@ For separate deployment targets, add named environments to the existing `.fmweb/
   "name": "Registration portal",
   "environments": [
     { "id": "test", "name": "Test", "profileId": "fm-test", "database": "Registration Test" },
-    { "id": "staging", "name": "Staging", "profileId": "fm-stage", "database": "Registration QA", "publicUrl": "https://staging.example.com" },
-    { "id": "live", "name": "Live", "profileId": "fm-live", "database": "Registration", "publicUrl": "https://portal.example.com" }
+    {
+      "id": "staging",
+      "name": "Staging",
+      "profileId": "fm-stage",
+      "database": "Registration QA",
+      "publicUrl": "https://staging.example.com"
+    },
+    {
+      "id": "live",
+      "name": "Live",
+      "profileId": "fm-live",
+      "database": "Registration",
+      "publicUrl": "https://portal.example.com"
+    }
   ]
 }
 ```

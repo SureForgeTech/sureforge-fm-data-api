@@ -81,7 +81,11 @@ describe('FM Web runtime template', () => {
     await rm(dir, { recursive: true, force: true });
   });
 
-  function generator(extensionRoot = extensionDir, trusted = true, generated = dir): FmWebRuntimeGenerator {
+  function generator(
+    extensionRoot = extensionDir,
+    trusted = true,
+    generated = dir
+  ): FmWebRuntimeGenerator {
     return new FmWebRuntimeGenerator(
       { extensionUri: { fsPath: extensionRoot } } as never,
       {
@@ -1140,7 +1144,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
         MANAGED_TEMPLATE_FILES[file],
         `${file}: ADD it to MANAGED_TEMPLATE_FILES`
       ).toBeTruthy();
-      const current = normalizedHash(await readFile(path.join(gen.getGeneratedRuntimeRoot(), file)));
+      const current = normalizedHash(
+        await readFile(path.join(gen.getGeneratedRuntimeRoot(), file))
+      );
       const hashes = SHIPPED_MARKED_HASHES[file] ?? [];
       if (unreleased) {
         expect(hashes, file).not.toContain(current);

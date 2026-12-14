@@ -998,7 +998,7 @@ export class FmWebRuntimeGenerator {
                   legacyHashes,
                   content !== sourceContent
                     ? [...(SHIPPED_MARKED_HASHES[managedKey] ?? []), normalizedHash(sourceContent)]
-                    : SHIPPED_MARKED_HASHES[managedKey] ?? []
+                    : (SHIPPED_MARKED_HASHES[managedKey] ?? [])
                 )
               : 'skip';
         if (decision === 'refresh') {
