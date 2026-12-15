@@ -2,6 +2,18 @@
 
 What to do, and what will look different, when you move from one version to the next. Each section lists only changes you can notice. For everything else, see the [Changelog](./CHANGELOG.md).
 
+## Pending the next release
+
+Marketplace 1.12.1 has five starters. The next release adds **Contact Form**, **Support Ticket**, **Membership Sign-up**, **Suggestion Box** and **RSVP**, bringing the total to ten. Pick the same starter to reopen its saved app. [Starter reference](docs/FM_WEB.md#the-ten-starters)
+
+The form editor’s **Export app** and **Open source layout** buttons become **Save and export app** and **Save and open source layout**. Both save the form before running the action in either version.
+
+When you switch a saved starter sample to FileMaker fields, choose the fields and read **Switch this starter to FileMaker fields?**. Choose **Open draft** to review the result. Record pages, confirmation email, the after-submit script and related rows start turned off. Review mappings, conditions, steps and sample wording before saving. Cancel the review to keep the saved app as it was. [Review a switch to FileMaker fields](docs/FM_WEB.md#review-a-switch-to-filemaker-fields)
+
+To adopt local releases for an existing portal, run **Build a Portal → Prepare for publishing** with the new extension and complete the app generation and portal data export. Without named environments, the deployable bundle is `.fmweb/deploy/default/`. The guide and blank environment example are also copied to `.fmweb/deploy/` for compatibility. With named environments, choose a destination and use `.fmweb/deploy/<environment-id>/`. The first prepare establishes a versioned activation. Rollback needs a previous activation in that destination, so keep the deployment you used before upgrading.
+
+Copy the reported active bundle as a unit, set the host’s environment, then build and restart the app. Compare `GET /api/health` with the version in the copied `portal.meta.json` and verify a submission separately. Promotion and rollback also require copying the new active folder and rebuilding and restarting the host. Installing a different extension version leaves the hosted app running its deployed files. [Local portal releases](docs/FM_WEB.md#local-portal-releases)
+
 ## Upgrading from 1.12.0 to 1.12.1
 
 Your connections, saved queries, settings, forms and published portals carry over. No command or setting was added, removed or renamed, and setting defaults are unchanged. The portal template is unchanged, so published portals do not need to be regenerated.
@@ -39,7 +51,7 @@ Your connections, saved queries, settings and existing forms carry over. Three c
 
 The app in `.fmweb/generated/runtime-next` moves to **template version 27**. New or updated files include `lib/intake-submission.ts`, `app/api/intake/[id]/route.ts`, the form at `app/intake/[id]/intake-form.tsx`, `lib/filemaker-deploy.ts`, `lib/filemaker-staff-adapter.ts`, `lib/portal-source.ts` and `lib/protective-headers.mjs`, along with the upload, record and staff pages and handlers.
 
-When you generate again (**Prepare for publishing**, **Export app scaffold**, **Save and export app** or **FileMaker: Generate FM Web Next.js App**), the extension lists every app file that differs from the new version and asks to delete it before writing the new copy. If you cancel, nothing is generated and Prepare for publishing stops. If you edited a listed file, copy your edits somewhere safe before confirming, then copy them back into the new files. A listed folder is deleted with everything in it, including files the list does not name, so copy the whole folder if you added files to it. Regeneration keeps lockfiles and environment files. Complete the portal data export when asked; Prepare for publishing stops if you skip it. Forms deleted from the project are removed from the export.
+When you generate again (**Prepare for publishing**, **Export app scaffold**, **Export app** or **FileMaker: Generate FM Web Next.js App**), the extension lists every app file that differs from the new version and asks to delete it before writing the new copy. If you cancel, nothing is generated and Prepare for publishing stops. If you edited a listed file, copy your edits somewhere safe before confirming, then copy them back into the new files. A listed folder is deleted with everything in it, including files the list does not name, so copy the whole folder if you added files to it. Regeneration keeps lockfiles and environment files. Complete the portal data export when asked; Prepare for publishing stops if you skip it. Forms deleted from the project are removed from the export.
 
 ### Anything you need to do
 
@@ -73,7 +85,7 @@ Your connections, saved queries and settings carry over. No command or setting w
 
 ### Portal files the extension generated earlier
 
-The app the extension generates (in `.fmweb/generated/runtime-next`) moves to a new version of its built-in files (template version 23). Portal files the extension generated earlier are replaced the next time you generate. You generate when you choose **Prepare for publishing**, **Save and export app** or **Export app scaffold**, or run **FileMaker: Generate FM Web Next.js App**. It first lists every app file that differs from the new version and asks to delete them; if you cancel, nothing is generated.
+The app the extension generates (in `.fmweb/generated/runtime-next`) moves to a new version of its built-in files (template version 23). Portal files the extension generated earlier are replaced the next time you generate. You generate when you choose **Prepare for publishing**, **Export app** or **Export app scaffold**, or run **FileMaker: Generate FM Web Next.js App**. It first lists every app file that differs from the new version and asks to delete them; if you cancel, nothing is generated.
 
 If you edited a listed file, copy your edits somewhere safe before you confirm, then copy them back into the new file. The private preview is not affected: it always runs a clean copy of the new files.
 

@@ -17,7 +17,8 @@ This guidance follows [Claris's ADK help](https://help.claris.com/en/agentic-dev
 
 - Run **FileMaker: Create FM Web App** to choose fields and build the form. Your editable source files are \`.fmweb/intakes/<form-id>.intake.json\` and \`.fmweb/layouts/<layout-id>.layout.json\`. Change those definitions or use the extension's editor.
 - Use **Save and preview sample** in the form editor or **FileMaker: Build a Portal** → **Preview saved portal**. The direct preview command is **FileMaker: Start FM Web Preview Server**. Use **Save to FileMaker** only with a test database.
-- Run **FileMaker: Build a Portal** → **Prepare for publishing** for the chosen starter. The generated runtime lives in \`.fmweb/generated/runtime-next/\`. Keep it with the exported data in \`.fmweb/generated/intakes/\` and \`.fmweb/generated/intake-layouts/\`. The deployment guide is \`.fmweb/deploy/DEPLOY.md\`, beside \`.env.example\`.
+- Run **FileMaker: Build a Portal** → **Prepare for publishing** for the chosen starter. Copy the whole active bundle from the directory the wizard reports. The default is \`.fmweb/deploy/default/\` and a named environment uses \`.fmweb/deploy/<environment-id>/\`. Use the bundle’s \`DEPLOY.md\` and \`.env.example\`. The default guide is also copied to \`.fmweb/deploy/DEPLOY.md\`.
+- Use the same copy, build and restart procedure after a promotion or rollback. Keep \`runtime-next/\`, \`intakes/\` and \`intake-layouts/\` together. Check \`GET /api/health\` against the copied \`portal.meta.json\` before sending a test submission and checking it in FileMaker.
 - Runtime files marked \`fmweb-managed\` are extension-managed and may be overwritten on regeneration. Keep changes in the source definitions and rerun the extension's commands. Keep your lockfile and host settings. Exported definitions are deployment copies of user-owned JSON. The extension asks before replacing changed copies.
 
 ### Set up the host and test
