@@ -36,6 +36,30 @@ describe('what a record page may show', () => {
     expect(JSON.stringify(listed)).not.toContain('Biography');
   });
 
+  it('a blank filter matches only an explicit blank value on list and detail routes', async () => {
+    const filtered = intakeDefinitionSchema.parse({
+      ...definition,
+      views: {
+        list: { fields: ['name'], filter: [{ fieldId: 'status', equals: '' }] },
+        detail: { fields: ['name'], filter: [{ fieldId: 'status', equals: '' }] }
+      }
+    });
+    const rows: PortalSourceRecord[] = [
+      { recordId: 'blank', values: { ' Full Name ': 'Blank', ' Status ': '' } },
+      { recordId: 'missing', values: { ' Full Name ': 'Missing' } },
+      { recordId: 'null', values: { ' Full Name ': 'Null', ' Status ': null } },
+      { recordId: 'other', values: { ' Full Name ': 'Other', ' Status ': 'Published' } }
+    ];
+    const input = { all: async () => rows, get: async (id: string) => rows.find((row) => row.recordId === id) };
+    expect(await portalList(filtered, 'list', input)).toMatchObject({
+      status: 'ok', records: [{ recordId: 'blank', values: { name: 'Blank' } }]
+    });
+    expect(await portalDetail(filtered, input, 'blank')).toMatchObject({ status: 'ok' });
+    for (const id of ['missing', 'null', 'other']) {
+      expect(await portalDetail(filtered, input, id)).toEqual({ status: 'not-found' });
+    }
+  });
+
   it('pages over the kept records with the server own page size', async () => {
     const first = await portalList(definition, 'list', source, { page: 1 });
     const second = await portalList(definition, 'list', source, { page: 2 });

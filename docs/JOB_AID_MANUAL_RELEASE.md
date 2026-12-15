@@ -70,6 +70,13 @@ Sources: <https://code.visualstudio.com/api/working-with-extensions/publishing-e
 
 ## 2. Upload the VSIX to the Marketplace by hand
 
+Check that this release has no remote tag before you consume its Marketplace version. If the query fails or the tag already exists, stop and reconcile the release state.
+
+```bash
+EXISTING_TAG="$(git ls-remote --refs origin refs/tags/v1.13.0)" || exit 1
+test -z "$EXISTING_TAG" || exit 1
+```
+
 1. Open <https://marketplace.visualstudio.com/manage> and sign in with the Microsoft account that owns the **SureForgeTech** publisher.
 2. Open the **FileMaker Data API Tools** extension. Choose the action to update it with a new package and select `artifacts/filemaker-data-api-tools-1.13.0.vsix`.
 3. Wait for verification to finish. The Marketplace validates the package and then shows the new version.
@@ -90,14 +97,18 @@ Checked 2026-10-19 (<https://cli.github.com/manual/gh_release_create>): without 
 2. Create the tag yourself, at the release commit (an admin bypasses the `release-tags` ruleset):
 
    ```bash
-   git tag -a v1.13.0 -m "v1.13.0" "$RELEASE_SHA"
-   git push origin v1.13.0
+   git tag -a v1.13.0 -m "v1.13.0" "$RELEASE_SHA" || exit 1
+   git push origin refs/tags/v1.13.0 || exit 1
    ```
 
 3. Create the release on that existing tag. `--verify-tag` makes `gh` stop instead of creating a tag if it is missing (checked: <https://cli.github.com/manual/gh_release_create>):
 
    ```bash
-   bash tools/release-notes.sh v1.13.0 > artifacts/RELEASE_NOTES_v1.13.0.md
+   REMOTE_TAG="$(git ls-remote origin 'refs/tags/v1.13.0^{}')" || exit 1
+   REMOTE_SHA="$(printf '%s\n' "$REMOTE_TAG" | awk '$2 == "refs/tags/v1.13.0^{}" {print $1}')"
+   test -n "$RELEASE_SHA" && test "$REMOTE_SHA" = "$RELEASE_SHA" || exit 1
+   (cd artifacts && shasum -a 256 -c SHA256SUMS.txt) || exit 1
+   bash tools/release-notes.sh v1.13.0 > artifacts/RELEASE_NOTES_v1.13.0.md || exit 1
    wc -l < artifacts/RELEASE_NOTES_v1.13.0.md                                   # more than 5 lines, never 0
    grep -c 'Upgrading from 1.12.1 to 1.13.0' artifacts/RELEASE_NOTES_v1.13.0.md   # must print 1
    gh release create v1.13.0 \
