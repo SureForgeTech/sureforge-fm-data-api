@@ -360,25 +360,31 @@ export function resolvePortalRows(
 ): RuntimeLayoutData['portalRowsByObjectId'] {
   const mapped: NonNullable<RuntimeLayoutData['portalRowsByObjectId']> = {};
   const portalData = currentRecord?.portalData ?? {};
-  // A fallback array names no portal, so it is given to one portal only: the first portal
-  // without a context key must not show the rows that belong to the next one.
-  const fallbackRows = Object.values(portalData).filter((rows) => Array.isArray(rows));
-  const assigned = new Set<(typeof fallbackRows)[number]>();
 
   const portals = layout.objects.filter((item): item is Extract<LayoutObject, { type: 'portal' }> => item.type === 'portal');
+  // An array that names a portal's context belongs to that portal. An unnamed portal may fall
+  // back only to the arrays that name none, and each of those to one portal only - whatever
+  // order the objects are in, two related sections never show the same rows.
+  const named = new Set<unknown[]>();
+  for (const portal of portals) {
+    const rows = portal.relatedContext ? portalData[portal.relatedContext] : undefined;
+    if (Array.isArray(rows)) named.add(rows);
+  }
+  const fallbackRows = Object.values(portalData).filter(
+    (rows) => Array.isArray(rows) && !named.has(rows)
+  );
+  let nextFallback = 0;
   for (const portal of portals) {
     const contextKey = portal.relatedContext;
     const exact = contextKey ? portalData[contextKey] : undefined;
     if (exact && Array.isArray(exact)) {
       mapped[portal.id] = exact;
-      // The array names this portal, so an unnamed portal must not fall back to it.
-      assigned.add(exact);
       continue;
     }
 
-    const fallback = fallbackRows.find((rows) => !assigned.has(rows));
+    const fallback = fallbackRows[nextFallback];
     if (fallback) {
-      assigned.add(fallback);
+      nextFallback += 1;
       mapped[portal.id] = fallback;
     }
   }

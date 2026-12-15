@@ -47,6 +47,26 @@ describe('portal rows on a record', () => {
     expect(rows![unnamed!]).toEqual([{ n: 2 }]);
   });
 
+  it('gives the unnamed portal its own rows when it comes first', () => {
+    const parsed = layout(['', 'Orders']);
+    const [unnamed, named] = parsed.objects.map((object) => object.id);
+    const rows = resolvePortalRows(parsed, record({ Orders: [{ n: 1 }], Other: [{ n: 2 }] }));
+    expect(rows![unnamed!]).toEqual([{ n: 2 }]);
+    expect(rows![named!]).toEqual([{ n: 1 }]);
+  });
+
+  it('does not repeat a named portal rows across two unnamed portals', () => {
+    const parsed = layout(['', 'Orders', '']);
+    const [first, named, second] = parsed.objects.map((object) => object.id);
+    const rows = resolvePortalRows(
+      parsed,
+      record({ Orders: [{ n: 1 }], A: [{ n: 2 }], B: [{ n: 3 }] })
+    );
+    expect(rows![first!]).toEqual([{ n: 2 }]);
+    expect(rows![named!]).toEqual([{ n: 1 }]);
+    expect(rows![second!]).toEqual([{ n: 3 }]);
+  });
+
   it('still falls back to the only array for a single portal', () => {
     const parsed = layout(['']);
     const rows = resolvePortalRows(parsed, record({ Whatever: [{ n: 1 }] }));
