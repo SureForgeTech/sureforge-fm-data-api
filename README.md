@@ -14,7 +14,7 @@ It works with FileMaker Server through the Data API. FileMaker Cloud sign-in wit
 
 ## Install and use
 
-**Marketplace 1.13.0** includes ten form starters, a review before switching a saved sample to FileMaker fields, and local portal releases with preparation, promotion, rollback and a runtime health endpoint. [Release notes](https://github.com/SureForgeTech/sureforge-fm-data-api/releases/tag/v1.13.0) · [Upgrade notes](extension/UPGRADE.md#upgrading-from-1121-to-1130)
+**Version 1.13.0** includes ten form starters, a review before switching a saved sample to FileMaker fields, and local portal releases with preparation, promotion, rollback and a runtime health endpoint. [Release notes](https://github.com/SureForgeTech/sureforge-fm-data-api/releases/tag/v1.13.0) · [Upgrade notes](extension/UPGRADE.md#upgrading-from-1121-to-1130)
 
 - **Install** from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=SureForgeTech.filemaker-data-api-tools), or search for **FileMaker Data API Tools** (publisher SureForgeTech) in VS Code's Extensions view.
 - **Start** with **FileMaker: Start Here** in VS Code. Use **Connect and Test → Add Connection Profile** for your server, or **Build a Web App → Create FM Web App → Try sample fields** for a form without a connection.
