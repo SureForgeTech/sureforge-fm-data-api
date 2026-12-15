@@ -80,10 +80,9 @@ test('the required build-test job enforces formatting after installing dependenc
 });
 
 test('the local checklist in the CI guide runs every npm script the required job runs', () => {
-  const guide = readRepo('docs/CI.md');
-  const lines = [...guide.matchAll(/```bash\n([\s\S]*?)```/g)].flatMap((block) =>
-    block[1].split('\n').map((line) => line.trim())
-  );
+  // The fenced block that follows the sentence introducing the local checklist.
+  const checklist = readRepo('docs/CI.md').split('To run the checks locally')[1]?.split('```')[1];
+  const lines = (checklist ?? '').split('\n').map((line) => line.trim());
   const scripts = ci.jobs['build-test'].steps
     .map((step) => step.run)
     .filter((run) => typeof run === 'string' && run.startsWith('npm run '));
