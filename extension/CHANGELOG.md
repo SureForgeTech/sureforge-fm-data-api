@@ -21,6 +21,8 @@
 
 - Staff can keep historical dates when editing existing records. New appointment submissions still require today or a later date.
 
+- Promotion and rollback show the archived FileMaker mappings for approval before activating the bundle. Hosted forms replace built-in sample instructions and keep custom copy.
+
 - **Prepare for publishing** asks you to approve the exact layout and field mappings for every bundled form. Use **Choose FileMaker fields** to map saved samples before publishing. Sample previews still work.
 - **Keep edits for publishing** stops and lists additional runtime files or local lockfiles that the bundle cannot carry. The previous publishing bundle stays active. Keep a verified lockfile with the host copy for repeatable builds.
 

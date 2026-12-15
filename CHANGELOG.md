@@ -40,6 +40,8 @@ PR title prefix matches the highest-tier label added:
 
 - Staff can keep historical dates when editing existing records. New appointment submissions still require today or a later date.
 
+- Promotion and rollback show the archived FileMaker mappings for approval before activating the bundle. Hosted forms replace built-in sample instructions and keep custom copy.
+
 - Generated ADK portal guidance directs deployment to the active release bundle and includes a version check after promotion or rollback.
 
 - A portal release that has already been promoted is no longer reported as a failure when its staging folder cannot be removed afterwards; the release is reported and the leftover folder stays in `.fmweb/`.
