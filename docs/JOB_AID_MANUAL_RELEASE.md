@@ -96,6 +96,24 @@ What Microsoft documents: the publishing guide only says to upload the `.vsix` o
 
 If the upload is rejected, read the message on the page. A version that is not higher, a missing icon, or a manifest error are the usual causes; do not change the version to get around it without telling the team.
 
+Before tagging or creating the GitHub release, download the public package for this exact version and compare it byte for byte with the verified VSIX. A version match alone cannot establish which file was uploaded.
+
+```bash
+(cd artifacts && shasum -a 256 -c SHA256SUMS.txt) || exit 1
+MARKETPLACE_VSIX="$(mktemp)" || exit 1
+if ! curl --fail --silent --show-error --location --compressed --max-time 120 \
+  'https://marketplace.visualstudio.com/_apis/public/gallery/publishers/SureForgeTech/vsextensions/filemaker-data-api-tools/1.13.0/vspackage' \
+  -o "$MARKETPLACE_VSIX" ||
+  ! cmp -s artifacts/filemaker-data-api-tools-1.13.0.vsix "$MARKETPLACE_VSIX"; then
+  rm -f "$MARKETPLACE_VSIX"
+  printf '%s\n' 'Marketplace package identity is unconfirmed. Stop before tagging.' >&2
+  exit 1
+fi
+rm -f "$MARKETPLACE_VSIX"
+```
+
+If the download has yet to propagate, wait and retry. If the bytes differ, reconcile the package with the publisher before tagging or attaching release assets.
+
 ## 3. Create the GitHub release without a failing publish run
 
 **What a tag does here.** `ci.yml` runs on every pushed `v*` tag: `build-test`, then `package`, then `publish` (which waits for the `marketplace` environment's approval, then fails at "Require the Azure identity settings" because `AZURE_CLIENT_ID` and `AZURE_TENANT_ID` are not set), then `publish-ovsx` and `release` (both skipped because `publish` failed). So **any `v1.13.0` tag, however created, starts that run**. Only repository admins can create `v*` tags (ruleset `release-tags`); you are one. (After the Entra setup is done, an approved tag run continues into `publish-ovsx`, which needs the `OVSX_PAT` secret — see [RELEASE.md](./RELEASE.md#how-publishing-works).)
@@ -104,7 +122,7 @@ Checked 2026-10-19 (<https://cli.github.com/manual/gh_release_create>): without 
 
 **Safest sequence** (kept simple because whether a release creates its tag early or late is not documented)
 
-1. Upload to the Marketplace first (step 2) and confirm the version is live, so a problem there does not leave a GitHub release pointing at a version users cannot install.
+1. Upload to the Marketplace first (step 2) and verify the downloaded package against the reviewed VSIX using the byte comparison in step 2.
 2. Create the tag yourself, at the release commit (an admin bypasses the `release-tags` ruleset):
 
    ```bash
