@@ -130,7 +130,10 @@ try {
   await save('staff-form', 'staff', {
     description: 'A custom form description.',
     submitLabel: 'Send request',
-    successMessage: 'We will contact you tomorrow.'
+    successMessage: 'We will contact you tomorrow.',
+    fields: example.definition.fields.map((field) => field.id === 'notes'
+      ? { ...field, helpText: 'Include your preferred contact time.' }
+      : field)
   });
   await save('event-registration', 'staff');
   await save('feedback-request', 'staff', { ...feedback.definition, layoutId: feedbackLayout });
@@ -156,12 +159,13 @@ try {
     for (const id of ['event-registration', 'feedback-request']) {
       const starterPage = await (await probe('/intake/' + id)).text();
       assert.match(starterPage, /Thank you\. Your submission has been received\./);
-      assert.doesNotMatch(starterPage, /No FileMaker record was created|This private preview does not contact a FileMaker server|with sample data/);
+      assert.doesNotMatch(starterPage, /No FileMaker record was created|This private preview does not contact a FileMaker server|with sample data|Use invented information in this sample/);
     }
     const customPage = await (await probe('/intake/staff-form')).text();
     assert.match(customPage, /We will contact you tomorrow\./);
     assert.match(customPage, /A custom form description\./);
     assert.match(customPage, /Send request/);
+    assert.match(customPage, /Include your preferred contact time\./);
 
     assert.equal((await probe('/api/portal/staff-form')).status, 401);
     assert.equal((await probe('/api/portal/unknown')).status, 404);
