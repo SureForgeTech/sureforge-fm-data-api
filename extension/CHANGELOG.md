@@ -21,6 +21,8 @@
 
 - Publishing updates untouched runtime files from earlier templates. Hosted forms replace the starter’s sample receipt with a submission confirmation and retain custom receipt messages.
 
+- Accepted appointment submissions can still return their original receipt on retry after the UTC date changes.
+
 - Staff can keep historical dates when editing existing records. New appointment submissions still require today or a later date.
 
 - Changing a form input type clears a date or guest-count rule that only applied to the previous input type.
