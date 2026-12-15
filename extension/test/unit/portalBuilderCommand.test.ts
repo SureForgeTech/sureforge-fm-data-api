@@ -60,7 +60,10 @@ function seedGenerated(withRelated = false) {
   };
   const fields = [definition.fields[0]!.id];
   const views = [
-    { list: { fields, access: 'public' }, detail: { fields, access: 'staff' } },
+    {
+      list: { fields, access: 'public', filter: [{ fieldId: 'session', equals: 'Morning' }] },
+      detail: { fields: ['email'], access: 'staff' }
+    },
     { list: { fields, access: 'staff' } },
     { detail: { fields, access: 'public' } },
     undefined
@@ -198,6 +201,20 @@ describe('Build a Portal guided entry', () => {
     expect(JSON.parse(readFileSync(path.join(live, 'portal.meta.json'), 'utf8')).version).toBe('1');
     expect(vscode.commands.executeCommand).toHaveBeenCalledTimes(2);
     expect(load).toHaveBeenCalledTimes(2);
+    const approvals = vi
+      .mocked(vscode.window.showWarningMessage)
+      .mock.calls.filter(([message]) => message.startsWith('Approve the exact FileMaker mappings'));
+    expect(approvals).toHaveLength(4);
+    for (const [, options] of approvals) {
+      const detail = (options as vscode.MessageOptions).detail;
+      expect(detail).toContain(
+        'Record list (public)\n    Shows " Full Name "\n    Only records where "Session"'
+      );
+      expect(detail).toContain(
+        'Record detail (signed-in staff only)\n    Shows "Email Address"\n    No record filter'
+      );
+      expect(detail).toContain('Record pages disabled');
+    }
   });
 
   it('offers to keep edited runtime files when generating for publishing', async () => {
