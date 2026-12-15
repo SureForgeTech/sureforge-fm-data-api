@@ -36,10 +36,15 @@ export default async function IntakePage({ params }: IntakePageProps): Promise<R
   delete layout.fmLayoutName;
   const published = deployMode();
   const mode = published || process.env.FMWEB_REGISTRATION_MODE === 'filemaker' ? 'filemaker' : 'sample';
-  const starter = published ? starterById(id) : undefined;
-  if (starter && (definition.successMessage === starter.copy.successMessage
-    || definition.successMessage === starter.example().definition.successMessage)) {
-    definition.successMessage = 'Thank you. Your submission has been received.';
+  const starter = mode === 'filemaker' ? starterById(id) : undefined;
+  if (starter) {
+    const sample = starter.example().definition;
+    if (definition.description === sample.description) definition.description = starter.copy.description;
+    if (definition.submitLabel === sample.submitLabel) definition.submitLabel = starter.copy.submitLabel;
+    if (definition.successMessage === starter.copy.successMessage
+      || definition.successMessage === sample.successMessage) {
+      definition.successMessage = 'Thank you. Your submission has been received.';
+    }
   }
   const listHref = example.definition.views?.list?.access === 'public' ? `/portal/${id}` : undefined;
   return <main className="portal-shell" data-portal-style={starterStyles.get(definition.id) ?? "light"} style={{ '--portal-accent': definition.branding?.accentColor } as React.CSSProperties}>

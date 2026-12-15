@@ -8,7 +8,7 @@ Related: [release cadence](./RELEASE_CADENCE.md) (when and how big), [rollback](
 
 Pushing a tag named `vX.Y.Z` starts the **CI** workflow (`.github/workflows/ci.yml`). For a tag it runs five jobs in order:
 
-1. **build-test**: install, audit, lint, typecheck, tests with coverage, build, package check and the VSIX size budget. This is the required check on `main` as well.
+1. **build-test**: install, audit, lint, formatting, typecheck, tests with coverage, build, package check and the VSIX size budget. This is the required check on `main` as well.
 2. **package**: builds the VSIX and uploads it as the run artifact `extension-vsix`.
 3. **publish**: waits for approval of the **`marketplace`** environment (a required reviewer). It then checks that the tag points at a commit on `main` and that the tag equals `v` plus the version in `extension/package.json`. It installs the publish tools (`vsce` and `ovsx`) from the pinned lockfile in `tools/publish`, signs in to Azure with a short-lived GitHub OIDC token (Microsoft Entra ID, no stored token) and runs `vsce publish --azure-credential`.
 4. **publish-ovsx**: only after **publish** succeeds, waits for the same **`marketplace`** environment approval (a second reviewer sign-off in the run), then publishes the same VSIX to open-vsx.org (Cursor, Windsurf and other compatible editors). It requires the `OVSX_PAT` secret ([#265](https://github.com/SureForgeTech/sureforge-fm-data-api/issues/265)) and fails closed without it, so the run stops before **release** with a named error. It is a separate job so that "Re-run failed jobs" never re-runs `vsce publish`, which the Marketplace rejects as a duplicate version ("Re-run all jobs" would re-run it and fail there).

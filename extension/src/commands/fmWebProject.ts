@@ -271,10 +271,12 @@ export function registerFmWebProjectCommands(
             environment = { ...environment, database };
           }
           if (action.action !== 'publish') {
+            const approve = (forms: PublishingForm[]) =>
+              approvePublishingMappings(forms, environment);
             const result = await changePortalRelease(
               fmWebProjectService.getWorkspaceRoot()!,
               environment,
-              from ? { kind: 'promote', from: from.id } : { kind: 'rollback' }
+              from ? { kind: 'promote', from: from.id, approve } : { kind: 'rollback', approve }
             );
             void vscode.window.showInformationMessage(
               `Release ${result.version} is active in ${result.directory}. Copy the bundle and restart the host to apply it.`
@@ -352,6 +354,7 @@ export function registerFmWebProjectCommands(
           });
         }
       } catch (error) {
+        if (error instanceof GenerationCancelledError) return;
         await showCommandError(error, {
           fallbackMessage:
             'Could not build the portal. Create the starter first, or choose Open the saved definition file or Open source layout to fix a saved portal.',

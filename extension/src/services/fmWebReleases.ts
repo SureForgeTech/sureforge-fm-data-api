@@ -42,8 +42,8 @@ type Operation =
       formIds: string[];
       approve: (forms: PublishingForm[]) => Promise<Contract>;
     }
-  | { kind: 'promote'; from: string }
-  | { kind: 'rollback' };
+  | { kind: 'promote'; from: string; approve: (forms: PublishingForm[]) => Promise<void> }
+  | { kind: 'rollback'; approve: (forms: PublishingForm[]) => Promise<void> };
 
 function invalid(): never {
   throw new Error(
@@ -519,8 +519,9 @@ export async function changePortalRelease(
       files = await archive(root, id, active.history[1]);
     }
 
-    // Validate the selected older artifact too. Legacy mapped bundles remain usable.
-    if (op.kind !== 'prepare') publishingForms(files);
+    // Review the selected archive while holding the release lock. The destination has
+    // its own FileMaker account and database even when the archive was approved elsewhere.
+    if (op.kind !== 'prepare') await op.approve(publishingForms(files));
     const { version } = metadata(files.get(META)!);
     const entry = { version, digest: digest(files) };
     const retained = [entry, ...active.retained.filter((old) => old.version !== version)].slice(

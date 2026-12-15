@@ -151,7 +151,7 @@ try {
     for (const id of ['event-registration', 'feedback-request']) {
       const starterPage = await (await probe('/intake/' + id)).text();
       assert.match(starterPage, /Thank you\. Your submission has been received\./);
-      assert.doesNotMatch(starterPage, /No FileMaker record was created/);
+      assert.doesNotMatch(starterPage, /No FileMaker record was created|This private preview does not contact a FileMaker server|Register with sample data/);
     }
     const customPage = await (await probe('/intake/staff-form')).text();
     assert.match(customPage, /We will contact you tomorrow\./);

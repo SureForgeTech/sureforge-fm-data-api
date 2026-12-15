@@ -26,6 +26,7 @@ The Marketplace has no "yank one version" that `vsce` can do: `vsce unpublish` r
    npm ci
    npm run build
    npm run lint
+   npm run format:check
    npm run typecheck
    npm test
    npm run package:check

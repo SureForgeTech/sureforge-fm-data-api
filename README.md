@@ -77,6 +77,7 @@ Before you send a change, run the full set of checks:
 ```bash
 npm ci
 npm run lint
+npm run format:check
 npm run build -w shared
 npm run typecheck
 npm run mock:check -w extension
