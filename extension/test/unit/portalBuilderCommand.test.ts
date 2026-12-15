@@ -162,6 +162,10 @@ describe('Build a Portal guided entry', () => {
         publicUrl: 'https://portal.example'
       }
     ];
+    getProfile.mockResolvedValue({
+      database: 'Profile DB',
+      serverUrl: 'https://person:synthetic@profile.example.test/private?token=synthetic-private'
+    });
     const run = handler();
     const choose = (index: number) =>
       vi
@@ -214,6 +218,11 @@ describe('Build a Portal guided entry', () => {
         'Record detail (signed-in staff only)\n    Shows "Email Address"\n    No record filter'
       );
       expect(detail).toContain('Record pages disabled');
+      expect(detail).toContain('Selected profile server: "https://profile.example.test"');
+      expect(detail).not.toContain('synthetic');
+      expect(detail).toContain('including records outside the page filters');
+      expect(detail).toContain('Staff with edit access can update those records.');
+      expect(detail).not.toContain('edited or older runtime files');
     }
   });
 
