@@ -2,24 +2,24 @@
 
 Reference for the FM Web workflow (Layout Mode, generated Next.js runtime and the local bridge). To build, test and publish a portal, follow [The path to a FileMaker web portal](./WEB_PORTAL_PATH.md).
 
+This reference follows the current source. The five additional starters, the saved-sample switch review, local release bundles and `/api/health` are pending the next release. [Marketplace 1.12.1 upgrade notes](../UPGRADE.md#upgrading-from-1120-to-1121)
+
 ## Create FM Web App
 
-**FileMaker: Create FM Web App** is the main entry point. It is also available from the new-file button above Connections and the first Getting Started step.
+**FileMaker: Create FM Web App** is the main entry point. Open it from **Start Here → Build a Web App**, the new-file button above Connections or the first Getting Started step. **Build a Portal → Create or resume the app** opens the same editor for the chosen starter, and **Build a Portal** also offers preview, export and deployment actions.
 
 1. Open a trusted workspace folder. If none is open, the wizard offers to open one and resumes by itself once the window reloads.
-2. Choose a starter: **Event Registration**, **Feedback or Request Form**, **Service Inquiry**, **Appointment Request**, **Application**, **Contact Form**, **Support Ticket**, **Membership Sign-up**, **Suggestion Box** or **RSVP**. The starter names the saved app, its file and its preview address, so choosing the same starter again reopens that app.
+2. Choose a starter: **Event Registration**, **Feedback or Request Form**, **Service Inquiry**, **Appointment Request**, **Application**, **Contact Form**, **Support Ticket**, **Membership Sign-up**, **Suggestion Box** or **RSVP**. Marketplace 1.12.1 offers the first five. The starter names the saved app, its file and its preview address, so choosing the same starter again reopens that app.
 3. Choose where the fields come from: **Try sample fields** starts immediately with invented data and no connection, **Use FileMaker fields** selects a saved connection, layout and fields, and **Draft form from a prompt** describes the form in your own words. If no connection exists, the flow offers the existing connection setup and resumes once it is saved.
 4. For FileMaker fields, choose a saved connection, a layout and the fields. The picker offers writable fields and stored, non-global container fields (which become file uploads). It leaves out calculations, summaries and globals. Exact layout and field names are preserved.
 5. For a prompt, describe the form in your own words. The extension suggests the writable fields of the chosen layout that your wording points at, marks the ones you called required or optional, and lists the requests it could not map. Review the suggestions in the field picker and the form editor before saving. Exact layout and field names are preserved, and read-only or ambiguous fields are never suggested. A requirement you take back is read the same way in both wordings: "Do not require phone" and "not required phone" both mark phone as a field of the form that is not required.
 6. Customize the form in its editor: title and description, submit/success text, organization and accent color, included fields, labels, help, required rules, input types, maximum lengths and single-choice options. Move fields up or down to set their order. The editor can also change where the fields come from, including **Try sample fields**, which puts the invented data back without starting over. Your saved app stays as it is until you save the replacement.
-7. Choose **Save and preview sample** for a sample-only browser session with invented details, or **Save to FileMaker** to accept real submissions. The latter saves the form, names the connection, database and layout in a native confirmation, and opens a private browser session only after you choose **Enable FileMaker saves**. Submitting that browser form creates a real FileMaker record.
+7. Choose **Save app** to keep the form and layout in the workspace, **Save and preview sample** for a sample-only browser session with invented details, or **Save to FileMaker** to accept real submissions. The latter saves the form, names the connection, database and layout in a native confirmation, and opens a private browser session only after you choose **Enable FileMaker saves**. Submitting that browser form creates a real FileMaker record.
 8. Run **Create FM Web App** again to continue editing the saved app. No setup commands or JSON editing are needed for the normal create/customize/preview path.
 
 ### The ten starters
 
-Every starter is a complete form with invented data. It previews with **Try sample fields** before you have a server. When switching a saved sample to FileMaker fields, choose the fields first. The review shows what changes. Matching layout and field names keep their field settings unless the mapping changes between an ordinary field and a container. New inputs start on the first step. Empty steps and conditions missing their controlling field disappear. Review any newly unconditional questions and replace sample wording before publishing.
-
-Choose **Open draft** to continue. Record pages, related rows, confirmation email and the after-submit script start turned off. Configure them again only after checking the new source and audience. Cancel leaves the saved app unchanged. The earlier warning about discarding unsaved edits still applies. This review covers saved built-in samples, including switches made with a prompt.
+Each starter previews with **Try sample fields** before you have a server. The last five rows are pending the next release.
 
 The Suggestion Box's public pages carry no filter, so once it is published they show **every record on the layout the form is mapped to** - not only the ones visitors submitted, up to the walk ceiling of 10,000 records - and nothing holds a submission back for approval. Map it to a layout that holds nothing else, or set its record pages to signed-in staff in the form editor.
 
@@ -36,7 +36,13 @@ The Suggestion Box's public pages carry no filter, so once it is published they 
 | Suggestion Box           | An idea, an area, details, an optional name and email         | A public list and detail page. The name and email are never shown on them   |
 | RSVP                     | Name, email, whether you are coming, guests, dietary needs    | A number field, and questions asked only of people who are coming           |
 
-Saves preserve the authored source layout and refuse to replace a form changed by another editor. Reopen the app editor to load those changes. Cancelling field selection creates no app definition. The advanced **Save and export app** action generates an editable app folder and reveals it in VS Code; **Save and open source layout** opens Layout Mode. Export builds the app. To publish it, use **Build a Portal → Prepare for publishing** and follow `DEPLOY.md`.
+### Review a switch to FileMaker fields
+
+Pending the next release. Open a saved sample, choose **Choose FileMaker fields** or **Draft form from a prompt**, and select the fields. **Switch this starter to FileMaker fields?** shows retained, new and removed inputs, removed choices and conditions, changed required rules and removed steps when applicable. Matching exact layout and field names keep their settings when both mappings are ordinary fields or both are containers. New inputs go on the first step. Empty steps and conditions whose controlling field was removed are dropped.
+
+Choose **Open draft** to inspect the proposed form. Cancel the review to return without opening a draft. The saved form changes only when you save the draft. Record list and detail pages, related rows, confirmation email and the after-submit script start turned off in the draft. Review newly unconditional questions, replace sample wording and check the new source and audience before re-enabling features. The earlier warning about discarding unsaved edits still applies.
+
+Saves preserve the authored source layout and refuse to replace a form changed by another editor. Reopen the app editor to load those changes. Cancelling field selection creates no app definition. Under **Advanced tools**, **Save and export app** saves the form and generates a local scaffold. **Save and open source layout** saves and opens Layout Mode. Marketplace 1.12.1 labels these actions **Export app** and **Open source layout**. To create the deployment guide and prepare the portal for the host, use **Build a Portal → Prepare for publishing**.
 
 ### Save real submissions
 
@@ -46,7 +52,7 @@ The browser submits only the form identifier, submission identifier and entered 
 
 Submission tracking is stored in the extension's local storage before a write is dispatched. Repeating the same submission identifier returns its original receipt after success, including after a preview restart. An identifier reused with different values is refused. A timeout or unknown result locks further submission and is never retried automatically; check FileMaker before starting a new submission. This protection follows the submission identifier, not the attendee's name or email, and does not prevent a second submission made with a new identifier or from another installation.
 
-The form identifies real FileMaker mode and reports a successful submission only after a confirmed record-creation response. **Save and preview sample** still uses synthetic submissions. Export builds the app. To publish it, use **Build a Portal → Prepare for publishing** and follow `DEPLOY.md`.
+The form identifies real FileMaker mode and reports a successful submission only after a confirmed record-creation response. **Save and preview sample** uses synthetic submissions.
 
 The [Build a Portal actions](#build-a-portal-actions) also include tools for repairing a saved definition and opening its source layout.
 
@@ -70,13 +76,11 @@ Design constraints: webviews never reach FileMaker directly; FileMaker credentia
 
 ## Portal health
 
-`GET /api/health` checks whether the runtime can answer a request. It returns HTTP 200 with `{"ok":true,"version":"1.2.3"}` when the portal release version is `1.2.3`. The response carries `Cache-Control: no-store`. Private previews require the usual preview session.
-
-The server reads the `version` field from `.fmweb/generated/portal.meta.json`, beside the `runtime-next` directory. The endpoint accepts a release identifier of up to 128 characters, starting with a letter or digit and containing only ASCII letters, digits, dots, underscores, plus signs or hyphens, and echoes it. The release tooling assigns a positive whole number, so a hand-edited dotted identifier is accepted here; wherever the release tooling reads it - the generated file on Prepare, the managed copies on Promote and Roll back - it is refused. Missing or invalid metadata yields `"version":"unknown"`. This check runs without contacting FileMaker and returns only `ok` and `version`.
+Pending the next release. `GET /api/health` returns HTTP 200 with `{"ok":true,"version":"1"}` for portal release 1 and sends `Cache-Control: no-store`. The runtime reads `portal.meta.json` from the parent directory of `runtime-next`, which is the copied bundle root on the host. Missing or invalid metadata yields `"version":"unknown"`. The endpoint checks the runtime response and release metadata without contacting FileMaker. Verify FileMaker access separately with a test submission. Private previews require the usual preview session.
 
 ## Local portal releases
 
-For separate deployment targets, add named environments to the existing `.fmweb/project.json`. Use the exact saved connection profile ID. A database override preserves spaces and case. Omitting the database selects that profile’s database. The optional public URL is an HTTPS origin. Keep credentials in the host environment.
+Pending the next release. For separate deployment targets, add named environments to the existing `.fmweb/project.json`. Use the exact saved connection profile ID. Use unique environment IDs and reserve `default` for projects without named environments. A database override preserves spaces and case. Omitting the database selects that profile’s database. The optional public URL is an HTTPS origin. Keep credentials in the host environment.
 
 ```json
 {
@@ -102,9 +106,9 @@ For separate deployment targets, add named environments to the existing `.fmweb/
 }
 ```
 
-Choose **Build a Portal → Prepare for publishing**, then the destination. Prepare assigns an increasing project-wide version and writes the build time and original environment ID to `.fmweb/generated/portal.meta.json`. Each destination retains up to five immutable versions under `.fmweb/releases/<id>/<version>/`. The active copy is in `.fmweb/deploy/<id>/` with its deployment guide and blank `.env.example`. Prepare copies the current generated contents of each approved template path, including edits. Its `deployment.json` records the destination profile ID, database and public origin outside the archived artifact. A project with no named environments keeps its guide and blank environment example in `.fmweb/deploy/` and uses `default` for local release history.
+Choose **Build a Portal → Prepare for publishing**, then the destination. Prepare assigns an increasing project-wide version and writes the build time and original environment ID to `.fmweb/generated/portal.meta.json`. Each destination retains up to five immutable versions under `.fmweb/releases/<id>/<version>/`. The active copy is in `.fmweb/deploy/<id>/` with its deployment guide and blank `.env.example`. Prepare copies the current generated contents of each approved template path, including edits. Its `deployment.json` records the destination profile ID, database and public origin outside the archived artifact. A project with no named environments uses `.fmweb/deploy/default/` for the active bundle and `.fmweb/releases/default/` for history. Prepare also copies the guide and blank environment example to `.fmweb/deploy/` for compatibility. With Marketplace 1.12.1, follow that guide and deploy `runtime-next`, `intakes` and `intake-layouts` together from `.fmweb/generated/`.
 
-Choose **Promote a prepared release** to copy the source environment’s active version to another destination. **Roll back a release** restores the destination’s previous activation, including the saved form and layout files. Both operations work locally, including when the source forms have changed since preparation.
+Choose **Promote a prepared release** to copy the source environment’s active version to another destination. Promotion requires at least two named environments and uses the destination’s profile and database settings. **Roll back a release** restores the destination’s previous activation, including the bundled forms and layouts. Both operate on prepared bundles, so they work even when you have since edited the source forms.
 
 Copy the whole active folder to the host as a unit: `portal.meta.json`, `deployment.json`, `DEPLOY.md`, `.env.example`, the `runtime-next` app (including `runtime-next/shared`), `intakes` and `intake-layouts`. Configure the host’s FileMaker URL and credentials for the destination profile and set `FMWEB_DATA_DATABASE` to the exact destination database. From the copied `runtime-next` directory, follow `DEPLOY.md` to install, build and restart the Node process. After each manual restart, request `GET /api/health` at the destination’s public origin and compare its version with the active folder’s `portal.meta.json`.
 
@@ -195,8 +199,8 @@ Run **FileMaker: Build a Portal** in a trusted workspace and pick the starter th
 - **Preview saved portal** opens a private preview for the selected form. The confirmation explains the dependency download and browser launch. The preview uses a validated snapshot of up to 50 forms and their layouts. Submit made-up details and restart the preview after edits. To test real submissions, choose **Save to FileMaker** in the form editor.
 - **Export app scaffold** builds the app and copies validated forms and layouts into `.fmweb/generated/intakes/` and `.fmweb/generated/intake-layouts/`. It asks before overwriting changed copies. Skipping a copy keeps its previous content. Cancelling the data export preserves the existing exported files. When you remove a saved form, generation removes its old exported copy if it is a valid export.
 - **Prepare for publishing** builds the app, checks that the portal data export completed and writes `DEPLOY.md` and `.env.example`. Follow the deployment guide to publish the portal.
-- **Promote a prepared release** copies one environment's active version to another destination.
-- **Roll back a release** restores a destination's previous activation, including the saved form and layout files.
+- **Promote a prepared release** (pending the next release) copies one environment's active version to another destination.
+- **Roll back a release** (pending the next release) restores a destination's previous activation, including the saved form and layout files.
 - **Open the saved definition file** opens the form JSON for inspection or repair, even when it is invalid. Preserve the stable input IDs and the exact FileMaker field names, including spaces and case.
 - **Open source layout** opens Layout Mode. If the layout JSON needs repair or migration, this action opens the file. Keep the same layout ID when you migrate it.
 
