@@ -24,7 +24,9 @@ export async function startFromNoApp(s) {
 }
 
 /** Prepare the default release and wait for the command to finish activating it. */
-export async function preparePortalRelease(s, starter) {
+export async function preparePortalRelease(s, starter, { intake, layout, fields }) {
+  const approveMapping = 'Approve FileMaker mappings';
+  let mappingApproved = false;
   await s.dismissToasts();
   await s.cmd('FileMaker: Build a Portal');
   await s.pick(starter);
@@ -36,6 +38,7 @@ export async function preparePortalRelease(s, starter) {
   do {
     toasts = await s.toasts();
     if (toasts.some((toast) => toast.includes(`${PUBLISH_READY} ${bundle} (version `))) {
+      assert(mappingApproved, 'the publishing bundle was activated without reviewing its mapping');
       for (const file of DEPLOY_FILES) {
         assert(fs.existsSync(path.join(bundle, file)), `${file} is missing from ${ACTIVE_BUNDLE_FOLDER}`);
       }
@@ -45,8 +48,16 @@ export async function preparePortalRelease(s, starter) {
     if (refusal) throw new Error(refusal);
     if (await s.modalVisible()) {
       const buttons = await s.modalButtons();
-      const answer = buttons.find((button) => ['Overwrite', 'Regenerate from template'].includes(button));
+      const answer = buttons.find((button) => ['Overwrite', 'Regenerate from template', approveMapping].includes(button));
       if (!answer) throw new Error(`Unexpected publishing confirmation: ${buttons.join(' | ')}`);
+      if (answer === approveMapping) {
+        const review = await s.modalText();
+        assert(review.includes(`/intake/${intake} → layout ${JSON.stringify(layout)}`), 'the publishing review omitted the expected layout');
+        for (const field of fields) {
+          assert(review.includes(`→ ${JSON.stringify(field)}`), `the publishing review omitted ${field}`);
+        }
+        mappingApproved = true;
+      }
       s.choice(`publish confirmation: ${answer}`);
       await s.modal(answer);
     }

@@ -143,6 +143,7 @@ try {
     assert.equal((await probe('/api/portal/unknown')).status, 404);
     assert.equal((await probe('/api/portal/public-form/record/r1')).status, 404);
     assert.equal((await probe('/api/portal/public-form', { method: 'OPTIONS' })).status, 204);
+    assert.equal((await probe('/portal/public-form', { method: 'OPTIONS' })).status, 400);
     assert.equal(upstreamCalls, 0);
 
     // The staff API and HTML page must continue using the same snapshot as the proxy.

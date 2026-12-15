@@ -107,7 +107,7 @@ export async function run(ctx) {
 
   let host;
   await s.step(J, 'Prepare for publishing writes the deployment contract', 'the active deployment bundle is copied out with its guide and environment contract', async () => {
-    const bundle = await preparePortalRelease(s, BENCHMARK_STARTER);
+    const bundle = await preparePortalRelease(s, BENCHMARK_STARTER, { intake: INTAKE, layout: LAYOUT, fields: BENCHMARK_FIELDS });
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'fmweb-host-'));
     cleanups.push(() => fs.rmSync(copy, { recursive: true, force: true }));
     fs.cpSync(bundle, copy, { recursive: true });

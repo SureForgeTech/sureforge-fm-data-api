@@ -40,10 +40,12 @@ export function readDataApiConfig(environment: Readonly<Record<string, string | 
   const username = environment.FMWEB_DATA_USERNAME ?? '';
   const password = environment.FMWEB_DATA_PASSWORD ?? '';
   if (!endpoint || !database || !username || !password) return undefined;
+  // Request paths are appended to this root. Reject even empty query/fragment delimiters.
+  if (endpoint !== endpoint.trim() || /[?#]/.test(endpoint)) return undefined;
   try {
     const url = new URL(endpoint);
     if (url.protocol !== 'https:' && url.protocol !== 'http:') return undefined;
-    if (url.username || url.password || url.search || url.hash) return undefined;
+    if (url.username || url.password) return undefined;
     if (url.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
       && environment.FMWEB_ALLOW_INSECURE_DATA_API !== '1') {
       if (!reportedInsecureEndpoint) {

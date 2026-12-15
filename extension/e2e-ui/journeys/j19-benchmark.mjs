@@ -146,7 +146,7 @@ export async function run(ctx) {
     'the publishing folder carries the URL to publish',
     'the deployment guide and the environment contract are written beside the generated app, and the guide names the form\u2019s public path',
     async () => {
-      const bundle = await preparePortalRelease(s, BENCHMARK_STARTER);
+      const bundle = await preparePortalRelease(s, BENCHMARK_STARTER, { intake: INTAKE, layout: LAYOUT, fields: BENCHMARK_FIELDS });
       const deploy = path.join(s.ws, ...DEPLOY_FOLDER.split('/'));
       for (const file of DEPLOY_FILES) {
         assert(fs.readFileSync(path.join(deploy, file)).equals(fs.readFileSync(path.join(bundle, file))),

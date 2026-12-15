@@ -80,6 +80,13 @@ describe('GET /api/health', () => {
     }
   );
 
+  it.each(['https://private.example.invalid?', 'https://private.example.invalid#', 'https://private.example.invalid '])(
+    'rejects unusable endpoint roots (%#)', async (endpoint) => {
+      vi.stubEnv('FMWEB_DATA_API_URL', endpoint);
+      await expectHealth('unknown', 503);
+    }
+  );
+
   it('answers a gated preview without a deployment account', async () => {
     vi.stubEnv('FMWEB_PREVIEW_SESSION', 'synthetic');
     vi.stubEnv('FMWEB_DATA_PASSWORD', undefined);

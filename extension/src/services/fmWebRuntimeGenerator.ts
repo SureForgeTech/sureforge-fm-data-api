@@ -304,6 +304,7 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
     'dfa5399fe51ea672db6333d981bb1949995362d3427f1bf3b6dcbcf62375181e'
   ],
   'lib/filemaker-data-api.ts': [
+    '3a302ea83fb07f52c9de2fbc3ba6cdf7cd9e7d8a5cc128e85bb08c9bcdc4e095',
     '993a1b675ca23286698bc2a717218b1098274ad13775b3b05c45fbded5942201',
     '4cd9f54d5eec22db1a4456074c0d49175e7c3f3cb97e2b523f76b413d52e2448',
     '09860aaf823c52aa0c77becc33567c1e916d54d40b47d74b59d317850b5286ec',
@@ -635,6 +636,7 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
     'd8ac7688c3af1359319c9bc2067222149ff8beb5fca05146d6fb30734a9d700b'
   ],
   'lib/intake-rate-limit.ts': [
+    '5cc49eda79d69bf29a7cd289939fd0f9c6bde0d464030fd615210cb816fc636e',
     '9bb37c157bef2eff5e0727c7b6a9f8ef3b72af3afdfa32dc966190f516918fe4',
     'a15d21b1766da20ce95a7a0d18d9b681c36aa5dfd0f9b402e315ec839618a8c7',
     'b0ffaadcc8c1efd36b2bdaec1b1825ff40bcc62e5ecacd85a1ac857075864cad'

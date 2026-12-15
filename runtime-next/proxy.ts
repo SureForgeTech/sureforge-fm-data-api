@@ -14,8 +14,9 @@ async function isPublicRecordRead(request: NextRequest): Promise<boolean> {
   const match = /^\/(api\/)?portal\/([^/]+)(?:\/record\/([^/]+))?\/?$/.exec(request.nextUrl.pathname);
   if (!match) return false;
   const [, api, formSegment, recordSegment] = match;
-  // JSON handlers read on GET/HEAD. Next can render the dynamic HTML pages on other methods.
-  if (api && request.method !== 'GET' && request.method !== 'HEAD') return false;
+  // OPTIONS never reads records. JSON handlers read only on GET/HEAD, while Next
+  // can render the dynamic HTML pages on other methods.
+  if (request.method === 'OPTIONS' || (api && request.method !== 'GET' && request.method !== 'HEAD')) return false;
 
   let id: string;
   let kind: 'list' | 'detail' = 'list';
