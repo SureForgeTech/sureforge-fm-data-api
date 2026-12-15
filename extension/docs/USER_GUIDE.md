@@ -213,7 +213,7 @@ This section takes you from a fresh install to a web form that people can fill i
 ### Know the limits first
 
 - **FileMaker Cloud with Claris ID sign-in is not supported.** The published form signs in to the Data API with an account name and password.
-- **What has been tested.** An automated test runs the whole path from install to a submission showing up in the staff area against a stand-in FileMaker server, weekly and before each release. On 2026-12-05, a generated portal passed 26 of 26 HTTP checks against a real FileMaker Server. A contact saved in FileMaker appeared in the public list and the signed-in staff area. The portal ran on the maintainer's own computer. Try your own form with test data before sharing it. [Results](./COMPATIBILITY.md#real-server-run-on-2026-12-05)
+- **What has been tested.** For 1.13.0, desktop tests used a stand-in for the FileMaker Data API. The final VSIX passed the path from install to a saved submission appearing in the staff area. Earlier portal templates ran against a real FileMaker Server. Try your own form and staff access with test data on the target host before sharing it. [Test results and coverage](./COMPATIBILITY.md#release-1130-validation)
 
 ### Step 1: Install the extension
 
