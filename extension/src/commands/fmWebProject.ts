@@ -238,6 +238,7 @@ export function registerFmWebProjectCommands(
           return;
         }
         let environment: FmWebEnvironmentProfile | undefined;
+        let profileOrigin: string | undefined;
         if (['publish', 'promote', 'rollback'].includes(action.action)) {
           const environments = await fmWebProjectService.publishingEnvironments();
           const choose = async (title: string, choices: FmWebEnvironmentProfile[]) =>
@@ -269,14 +270,21 @@ export function registerFmWebProjectCommands(
             const database = environment.database ?? profile.database;
             if (!database?.trim()) throw new Error('The destination needs a FileMaker database.');
             environment = { ...environment, database };
+            if (URL.canParse(profile.serverUrl)) {
+              const { origin } = new URL(profile.serverUrl);
+              if (origin !== 'null') profileOrigin = origin;
+            }
           }
           if (action.action !== 'publish') {
-            const approve = (forms: PublishingForm[]) =>
-              approvePublishingMappings(forms, environment);
+            const approve = (forms: PublishingForm[], runtimeDiffers: boolean) =>
+              approvePublishingMappings(forms, environment, profileOrigin, runtimeDiffers);
+            const template = await fmWebRuntimeGenerator.previewTemplateFiles();
             const result = await changePortalRelease(
               fmWebProjectService.getWorkspaceRoot()!,
               environment,
-              from ? { kind: 'promote', from: from.id, approve } : { kind: 'rollback', approve }
+              from
+                ? { kind: 'promote', from: from.id, template, approve }
+                : { kind: 'rollback', template, approve }
             );
             void vscode.window.showInformationMessage(
               `Release ${result.version} is active in ${result.directory}. Copy the bundle and restart the host to apply it.`
@@ -331,8 +339,8 @@ export function registerFmWebProjectCommands(
             kind: 'prepare',
             template: await fmWebRuntimeGenerator.previewTemplateFiles(),
             formIds: generated.formIds,
-            async approve(forms) {
-              await approvePublishingMappings(forms, environment);
+            async approve(forms, runtimeDiffers) {
+              await approvePublishingMappings(forms, environment, profileOrigin, runtimeDiffers);
               return {
                 'DEPLOY.md': deployGuide(starter.id, forms),
                 '.env.example': deployEnvExample()
@@ -872,7 +880,9 @@ export function registerFmWebProjectCommands(
 
 async function approvePublishingMappings(
   forms: PublishingForm[],
-  environment: FmWebEnvironmentProfile | undefined
+  environment: FmWebEnvironmentProfile | undefined,
+  profileOrigin: string | undefined,
+  runtimeDiffers: boolean
 ) {
   const exact = (name: string) => displayText(name, Infinity);
   const detail = forms
@@ -917,14 +927,25 @@ async function approvePublishingMappings(
       'Too many portal mappings to review in one dialog. Reduce the number of saved forms or fields and retry.'
     );
   const target = environment
-    ? `${exact(environment.name)} (database ${exact(environment.database!)})`
+    ? `${exact(environment.name)} (profile ${exact(environment.profileId)}, database ${exact(environment.database!)})`
     : 'the default bundle (the database is set on the host)';
   const approve = 'Approve FileMaker mappings';
   const choice = await vscode.window.showWarningMessage(
     `Approve the exact FileMaker mappings for all ${forms.length} bundled ${forms.length === 1 ? 'form' : 'forms'} in ${target}?`,
     {
       modal: true,
-      detail: `Each public form can write to its listed layout when deployed with a FileMaker account. Public record pages let any visitor with the link see the fields and records shown below.\n\n${detail}`
+      detail: [
+        profileOrigin ? `Selected profile server: ${exact(profileOrigin)}` : undefined,
+        'Verify the actual FileMaker server and database in the host environment before deploying.',
+        'Each public form can write to its listed layout. Public record pages let any visitor with the link see the fields and records shown below.',
+        'If staff access is enabled on the host, signed-in staff can read and export all mapped records the host FileMaker account can see, including records outside the page filters. Staff with edit access can update those records.',
+        runtimeDiffers
+          ? 'This bundle contains edited or older runtime files. Review their code before deploying because it can use different FileMaker mappings and access rules.'
+          : undefined,
+        detail
+      ]
+        .filter(Boolean)
+        .join('\n\n')
     },
     approve
   );

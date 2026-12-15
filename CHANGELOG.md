@@ -64,7 +64,7 @@ PR title prefix matches the highest-tier label added:
 
 - Changing a form input type clears a date or guest-count rule that only applied to the previous input type.
 
-- Publishing, promotion and rollback show the FileMaker mappings and who can see each record page before activating the bundle. Hosted forms replace built-in sample instructions and keep custom copy.
+- Publishing, promotion and rollback show the FileMaker destination, record-page access, staff permissions and whether the runtime differs from the installed template. Hosted forms replace built-in sample instructions and keep custom copy.
 
 - Generated ADK portal guidance directs deployment to the active release bundle and includes a version check after promotion or rollback.
 

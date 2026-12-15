@@ -35,15 +35,16 @@ type Entry = { version: string; digest: string };
 type Destination = Pick<FmWebEnvironmentProfile, 'id' | 'profileId' | 'database' | 'publicUrl'>;
 type Contract = Record<'DEPLOY.md' | '.env.example', string>;
 export type PublishingForm = { definition: IntakeDefinition; layoutName: string };
+type ApproveRelease<T> = (forms: PublishingForm[], runtimeDiffers: boolean) => Promise<T>;
 type Operation =
   | {
       kind: 'prepare';
       template: Files;
       formIds: string[];
-      approve: (forms: PublishingForm[]) => Promise<Contract>;
+      approve: ApproveRelease<Contract>;
     }
-  | { kind: 'promote'; from: string; approve: (forms: PublishingForm[]) => Promise<void> }
-  | { kind: 'rollback'; approve: (forms: PublishingForm[]) => Promise<void> };
+  | { kind: 'promote'; from: string; template: Files; approve: ApproveRelease<void> }
+  | { kind: 'rollback'; template: Files; approve: ApproveRelease<void> };
 
 function invalid(): never {
   throw new Error(
@@ -237,6 +238,15 @@ async function assertCompleteRuntime(root: string, runtime: string, template: Fi
   }
 }
 
+function runtimeDiffers(files: Files, template: Files): boolean {
+  const prefix = 'runtime-next/';
+  const runtime = [...files].filter(([name]) => name.startsWith(prefix));
+  return (
+    runtime.length !== template.size ||
+    runtime.some(([name, bytes]) => !template.get(name.slice(prefix.length))?.equals(bytes))
+  );
+}
+
 async function prepareFiles(root: string, op: Extract<Operation, { kind: 'prepare' }>) {
   const files: Files = new Map();
   const generated = path.join(root, '.fmweb', 'generated');
@@ -280,7 +290,7 @@ async function prepareFiles(root: string, op: Extract<Operation, { kind: 'prepar
     if (!files.has(layout)) files.set(layout, await read(root, path.join(generated, layout)));
     files.set(name, bytes);
   }
-  const contract = await op.approve(publishingForms(files));
+  const contract = await op.approve(publishingForms(files), runtimeDiffers(files, op.template));
   files.set('DEPLOY.md', Buffer.from(contract['DEPLOY.md']));
   files.set('.env.example', Buffer.from(contract['.env.example']));
   return files;
@@ -521,7 +531,8 @@ export async function changePortalRelease(
 
     // Review the selected archive while holding the release lock. The destination has
     // its own FileMaker account and database even when the archive was approved elsewhere.
-    if (op.kind !== 'prepare') await op.approve(publishingForms(files));
+    if (op.kind !== 'prepare')
+      await op.approve(publishingForms(files), runtimeDiffers(files, op.template));
     const { version } = metadata(files.get(META)!);
     const entry = { version, digest: digest(files) };
     const retained = [entry, ...active.retained.filter((old) => old.version !== version)].slice(

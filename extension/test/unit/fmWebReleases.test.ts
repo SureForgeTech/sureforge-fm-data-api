@@ -46,8 +46,13 @@ const prepare = {
 };
 
 const approveExisting = async () => undefined;
-const promoteFromTest = { kind: 'promote' as const, from: 'test', approve: approveExisting };
-const rollback = { kind: 'rollback' as const, approve: approveExisting };
+const promoteFromTest = {
+  kind: 'promote' as const,
+  from: 'test',
+  template,
+  approve: approveExisting
+};
+const rollback = { kind: 'rollback' as const, template, approve: approveExisting };
 
 describe('versioned portal bundles', () => {
   let root: string;
@@ -93,17 +98,33 @@ describe('versioned portal bundles', () => {
       throw new Error('Operator declined');
     });
     await expect(
-      changePortalRelease(root, live, { kind: 'promote', from: 'test', approve })
+      changePortalRelease(root, live, { kind: 'promote', from: 'test', template, approve })
     ).rejects.toThrow('Operator declined');
-    expect(approve).toHaveBeenCalledWith([{ definition, layoutName: layout.fmLayoutName }]);
+    expect(approve).toHaveBeenCalledWith([{ definition, layoutName: layout.fmLayoutName }], false);
     expect(await readFile(activeFile)).toEqual(old);
 
     await changePortalRelease(root, live, promoteFromTest);
     const current = await readFile(activeFile);
-    await expect(changePortalRelease(root, live, { kind: 'rollback', approve })).rejects.toThrow(
-      'Operator declined'
-    );
+    await expect(
+      changePortalRelease(root, live, { kind: 'rollback', template, approve })
+    ).rejects.toThrow('Operator declined');
     expect(await readFile(activeFile)).toEqual(current);
+  });
+
+  it('discloses edited runtime bytes both before preparation and when promoting the archive', async () => {
+    const target = 'runtime-next/app/api/health/route.ts';
+    await writeFile(path.join(generated, target), '// Operator edit');
+    const approve = vi.fn(async () => contract);
+    await changePortalRelease(root, test, { ...prepare, approve });
+    expect(approve).toHaveBeenCalledWith(expect.any(Array), true);
+    await writeFile(path.join(generated, target), template.get('app/api/health/route.ts')!);
+    const approveArchive = vi.fn(async () => undefined);
+    const promoted = await changePortalRelease(root, live, {
+      ...promoteFromTest,
+      approve: approveArchive
+    });
+    expect(approveArchive).toHaveBeenCalledWith(expect.any(Array), true);
+    expect(await readFile(path.join(promoted.directory, target), 'utf8')).toBe('// Operator edit');
   });
 
   it('promotes the exact archived bytes, keeps destination settings external and restores previous bytes', async () => {
@@ -303,10 +324,13 @@ describe('versioned portal bundles', () => {
       formIds: [definition.id, mappedForm.id],
       approve
     });
-    expect(approve).toHaveBeenCalledWith([
-      { definition, layoutName: ' Registrations ' },
-      { definition: mappedForm, layoutName: 'Contacts' }
-    ]);
+    expect(approve).toHaveBeenCalledWith(
+      [
+        { definition, layoutName: ' Registrations ' },
+        { definition: mappedForm, layoutName: 'Contacts' }
+      ],
+      false
+    );
     expect(
       JSON.parse(await readFile(path.join(deploy, contactLayoutFile), 'utf8')).fmLayoutName
     ).toBe('Contacts');
