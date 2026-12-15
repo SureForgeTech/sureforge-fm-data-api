@@ -2,6 +2,8 @@
 import { assert, markAsserted } from './session.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { ACTIVE_BUNDLE_FOLDER, DEPLOY_FILES, PUBLISH_ACTION, PUBLISH_READY } from './journeyFacts.mjs';
 
 /**
  * Start from no app. One workspace serves every journey of a run, so an app an earlier journey
@@ -19,6 +21,38 @@ export async function startFromNoApp(s) {
     fs.rmSync(path.join(root, folder), { recursive: true, force: true });
     fs.rmSync(path.join(root, 'generated', folder), { recursive: true, force: true });
   }
+}
+
+/** Prepare the default release and wait for the command to finish activating it. */
+export async function preparePortalRelease(s, starter) {
+  await s.dismissToasts();
+  await s.cmd('FileMaker: Build a Portal');
+  await s.pick(starter);
+  await s.pick(PUBLISH_ACTION);
+
+  const bundle = path.join(fs.realpathSync(s.ws), ACTIVE_BUNDLE_FOLDER);
+  const deadline = Date.now() + 90000;
+  let toasts;
+  do {
+    toasts = await s.toasts();
+    if (toasts.some((toast) => toast.includes(`${PUBLISH_READY} ${bundle} (version `))) {
+      for (const file of DEPLOY_FILES) {
+        assert(fs.existsSync(path.join(bundle, file)), `${file} is missing from ${ACTIVE_BUNDLE_FOLDER}`);
+      }
+      return bundle;
+    }
+    const refusal = toasts.find((toast) => toast.includes('Publishing was not prepared'));
+    if (refusal) throw new Error(refusal);
+    if (await s.modalVisible()) {
+      const buttons = await s.modalButtons();
+      const answer = buttons.find((button) => ['Overwrite', 'Regenerate from template'].includes(button));
+      if (!answer) throw new Error(`Unexpected publishing confirmation: ${buttons.join(' | ')}`);
+      s.choice(`publish confirmation: ${answer}`);
+      await s.modal(answer);
+    }
+    await delay(200);
+  } while (Date.now() < deadline);
+  throw new Error(`The active publishing bundle was not reported ready. Notifications: ${toasts.join(' || ') || '(none)'}`);
 }
 
 /** Create a direct-auth profile through the wizard (test, then save). Returns when the wizard says "saved". */

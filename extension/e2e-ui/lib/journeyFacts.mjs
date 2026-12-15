@@ -125,11 +125,10 @@ export const BENCHMARK_SUBMISSION = {
   'field-4': 'Coming both days'
 };
 export const PUBLISH_ACTION = 'Prepare for publishing';
-/** The deployment contract lives beside the generated app, where regeneration cannot delete it. */
+/** The default active bundle and its compatibility copies of the deployment contract. */
 export const DEPLOY_FOLDER = '.fmweb/deploy';
-// The deployment folder carries the contract; the app itself is the generated one.
-// The generated folder is one unit: the app reads its forms and layouts from beside it.
-export const GENERATED_ROOT_FOLDER = '.fmweb/generated';
+export const ACTIVE_BUNDLE_FOLDER = `${DEPLOY_FOLDER}/default`;
+export const PUBLISH_READY = 'Publishing folder is ready in';
 // The guide names the production build; the package's own "build" is the type check.
 export const APP_BUILD_COMMAND = ['next', 'build'];
 export const APP_START_COMMAND = ['next', 'start', '--hostname', '127.0.0.1'];

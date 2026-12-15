@@ -18,19 +18,17 @@ import path from 'node:path';
 import {
   APP_BUILD_COMMAND,
   APP_START_COMMAND,
-  GENERATED_ROOT_FOLDER,
+  ACTIVE_BUNDLE_FOLDER,
   BENCHMARK_FIELDS,
   BENCHMARK_FIELDS_SOURCE,
   BENCHMARK_STARTER,
   BENCHMARK_SUBMISSION,
-  DEPLOY_FILES,
-  DEPLOY_FOLDER,
-  PUBLISH_ACTION,
   PUBLISH_URL_PATH
 } from '../lib/journeyFacts.mjs';
-import { createProfile, startFromNoApp } from '../lib/flows.mjs';
+import { createProfile, preparePortalRelease, startFromNoApp } from '../lib/flows.mjs';
+import { withoutPreviewBrowser } from '../lib/privatePreview.mjs';
 import { Measurement } from '../lib/report.mjs';
-import { assert, clearCurrentMeasurement, setCurrentMeasurement } from '../lib/session.mjs';
+import { assert, clearCurrentMeasurement, safeEnv, setCurrentMeasurement } from '../lib/session.mjs';
 
 const J = 'J25 end-to-end';
 const PROFILE = 'End-to-end Host';
@@ -55,6 +53,7 @@ export async function run(ctx) {
   const measurement = new Measurement('install to published portal');
   setCurrentMeasurement(measurement);
   const cleanups = [];
+  const submission = { ...BENCHMARK_SUBMISSION, 'field-4': `Portal QA ${randomUUID()}` };
 
   await s.step(J, 'the packaged extension is what runs', 'the journey works from the VSIX in a clean profile, not from a source checkout', async () => {
     assert(fs.existsSync(vsix), 'the journey must run against a packaged VSIX');
@@ -87,76 +86,57 @@ export async function run(ctx) {
     await editor.locator('[data-page-add]').click();
     s.choice('edit: a second page');
     const rows = await editor.locator('.app-field').all();
-    const rule = rows[1].locator('.showwhen');
-    const options = await rule.locator('option').all();
-    const target = (await Promise.all(options.map((option) => option.getAttribute('value')))).find((value) => value);
-    assert(target, 'the editor offered no field to rule by');
-    await rule.selectOption(target);
-    await rows[1].locator('.showwhen-value').fill('Ada');
+    await rows[1].locator('.showwhen').selectOption('field-1');
+    await rows[1].locator('.showwhen-value').fill(submission['field-1']);
     s.choice('edit: a conditional field');
-    await editor.locator('[data-action="preview"]').click();
-    await s.waitModal(30000);
-    await s.modal('Run');
-    return await s.waitToast(/preview is ready in your browser/i, { timeout: 900000 });
+    return await withoutPreviewBrowser(s, async () => {
+      await editor.locator('[data-action="preview"]').click();
+      await s.waitModal(30000);
+      await s.modal('Run');
+      const ready = await s.waitToast(/preview is ready in your browser/i, { timeout: 900000 });
+      assert((await editor.locator('.app-page').count()) === 2, 'the previewed editor does not show two pages');
+      return ready;
+    });
   });
 
-  let host = '';
-  await s.step(J, 'Prepare for publishing writes the deployment contract', 'the guide and the environment contract sit beside the generated app, and both are copied out', async () => {
-    await s.cmd('FileMaker: Build a Portal');
-    await s.pick(BENCHMARK_STARTER);
-    await s.pick(PUBLISH_ACTION);
-    s.choice(`publish: ${PUBLISH_ACTION}`);
-    // Re-exporting over files that differ asks once, and regenerating the runtime may ask
-    // first: answer whichever question is on screen until the folder is written.
-    for (let round = 0; round < 4; round += 1) {
-      const asked = await s.waitModal(20000).catch(() => undefined);
-      if (!asked) break;
-      const buttons = await s.modalButtons();
-      // The product asks one of three things on this path: replace conflicting exports,
-      // regenerate the runtime, or run the shipped template. Answer whichever is on screen.
-      const answer = buttons.find((button) => /overwrite/i.test(button))
-        ?? buttons.find((button) => /regenerate from template/i.test(button))
-        ?? buttons.find((button) => /^run$/i.test(button.trim()));
-      if (!answer) break;
-      await s.modal(answer);
-    }
-    const deploy = path.join(s.ws, DEPLOY_FOLDER);
-    for (const file of DEPLOY_FILES) assert(fs.existsSync(path.join(deploy, file)), `${file} was not written to ${DEPLOY_FOLDER}`);
-    // The folder holds the contract; the app is the generated one. The operator copies both to
-    // the host - this journey copies them out of the workspace before closing VS Code.
-    // The generated folder is one unit: the app reads its forms and layouts from beside it.
-    host = fs.mkdtempSync(path.join(os.tmpdir(), 'fmweb-host-'));
-    fs.cpSync(path.join(s.ws, GENERATED_ROOT_FOLDER), path.join(host, 'generated'), { recursive: true });
-    for (const file of DEPLOY_FILES) fs.copyFileSync(path.join(deploy, file), path.join(host, file));
-    assert(fs.existsSync(path.join(host, 'generated', 'intakes')), 'the saved forms did not travel with the app');
-    // The form the submission below posts to is the one that travels: if the copied app is not
-    // the mapped one, the journey's own body cannot match it and the failure belongs here.
-    const carried = JSON.parse(fs.readFileSync(path.join(host, 'generated', 'intakes', `${INTAKE}.intake.json`), 'utf8'));
-    assert(carried.fields.map((field) => field.id).join(',') === Object.keys(BENCHMARK_SUBMISSION).join(','),
+  let host;
+  await s.step(J, 'Prepare for publishing writes the deployment contract', 'the active deployment bundle is copied out with its guide and environment contract', async () => {
+    const bundle = await preparePortalRelease(s, BENCHMARK_STARTER);
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'fmweb-host-'));
+    cleanups.push(() => fs.rmSync(copy, { recursive: true, force: true }));
+    fs.cpSync(bundle, copy, { recursive: true });
+    assert(fs.existsSync(path.join(copy, 'runtime-next', 'package.json')), 'the runtime did not travel with the app');
+    const carried = JSON.parse(fs.readFileSync(path.join(copy, 'intakes', `${INTAKE}.intake.json`), 'utf8'));
+    assert(carried.fields.map((field) => field.id).join(',') === Object.keys(submission).join(','),
       `the app that travelled does not carry the inputs this journey posts (fields: ${carried.fields.map((field) => field.id).join(', ')})`);
     // And it maps them to the hosted fields, not merely to four inputs: the ids the product
     // generates are always field-1..field-n, so only the names can prove the mapping.
     assert(carried.fields.map((field) => String(field.fmFieldName)).join(',') === BENCHMARK_FIELDS.join(','),
       `the app that travelled is not the mapped form (it maps: ${carried.fields.map((field) => field.fmFieldName).join(', ')})`);
-    cleanups.push(() => fs.rmSync(host, { recursive: true, force: true }));
+    assert(carried.pages?.length === 2, 'the copied form does not have both pages');
+    assert(carried.fields[1].showWhen?.fieldId === 'field-1' &&
+      carried.fields[1].showWhen?.equals === submission['field-1'], 'the copied form lost the conditional field');
+    assert(fs.existsSync(path.join(copy, 'intake-layouts', `${carried.layoutId}.layout.json`)), 'the mapped layout did not travel with the app');
+    host = copy;
     s.choice('host: the app and the contract copied out');
-    return `deployment contract in ${DEPLOY_FOLDER}, app copied to a host folder`;
+    return `copied ${ACTIVE_BUNDLE_FOLDER} to a host folder`;
   });
 
-  await s.step(J, 'VS Code closes and the published app runs on its own host', 'the production app builds and starts outside the workspace with the contract\'s environment', async () => {
+  const running = await s.step(J, 'VS Code closes and the published app runs on its own host', 'the production app builds and starts outside the workspace with the contract\'s environment', async () => {
     await s.dispose({ keepLogsTo: path.join(ctx.artifacts, 'vscode-logs') });
     s.choice('VS Code: closed');
+    assert(host, 'no validated active bundle was copied');
     // The environment is the contract's own names - the values are this run's mock server and a
     // journey staff secret; nothing here reaches the outside world.
-    const env = {
-      ...process.env,
+    const env = safeEnv({
+      HOME: host,
       FMWEB_DATA_API_URL: `${mock.baseUrl}/fmi/data/vLatest`,
       FMWEB_DATA_DATABASE: DATABASE,
       FMWEB_DATA_USERNAME: 'tester',
       FMWEB_DATA_PASSWORD: 'testpass1',
       FMWEB_STAFF_SECRET: STAFF_SECRET
-    };
-    const app = path.join(host, 'generated', 'runtime-next');
+    });
+    const app = path.join(host, 'runtime-next');
     await exec(app, 'npm', ['install', '--no-audit', '--no-fund'], env);
     // The guide names the production build; the package's own "build" is the type check.
     await exec(app, 'npx', APP_BUILD_COMMAND, env);
@@ -179,10 +159,11 @@ export async function run(ctx) {
   });
 
   await s.step(J, 'the published portal takes a submission', 'the form accepts it, the mock holds the record, and the staff area lists it', async () => {
+    assert(running, 'the copied bundle did not start');
     const response = await fetch(`${ORIGIN}/api/intake/${INTAKE}`, {
       method: 'POST', redirect: 'manual',
       headers: { 'Content-Type': 'application/json', origin: ORIGIN },
-      body: JSON.stringify({ submissionId: randomUUID(), values: BENCHMARK_SUBMISSION })
+      body: JSON.stringify({ submissionId: randomUUID(), values: submission })
     });
     const outcome = await response.json();
     assert(response.ok && outcome.status === 'accepted' && outcome.receipt,
@@ -192,9 +173,10 @@ export async function run(ctx) {
     // The mock is the record's home: it must be there, not merely "the app said accepted".
     const data = mock.data(DATABASE);
     // == is FileMaker's exact match: the whole value, not a word of it.
-    const found = await data.find(LAYOUT, [{ 'FirstName': `==${BENCHMARK_SUBMISSION['field-1']}` }]);
+    const found = await data.find(LAYOUT, [{ Notes: `==${submission['field-4']}` }]);
     const rows = found?.response?.data ?? [];
-    assert(rows.length > 0, 'the mock holds no record of the submission');
+    assert(rows.some((row) => BENCHMARK_FIELDS.every((field, index) =>
+      row.fieldData?.[field] === submission[`field-${index + 1}`])), 'the mock holds no record with all submitted values');
     s.choice('record: confirmed in the mock FileMaker server');
 
     // And the staff area of the published app lists it - with the journey's own staff secret.
@@ -212,7 +194,7 @@ export async function run(ctx) {
     });
     const body = await listed.json();
     const records = Array.isArray(body.records) ? body.records : [];
-    assert(records.some((record) => record.values?.[BENCHMARK_FIELDS[0]] === BENCHMARK_SUBMISSION['field-1']),
+    assert(records.some((record) => record.values?.Notes === submission['field-4']),
       'the staff area does not list the submission');
     s.choice('staff area: the submission is visible');
     return `receipt ${outcome.receipt}; the record is in the mock and in the staff area`;
