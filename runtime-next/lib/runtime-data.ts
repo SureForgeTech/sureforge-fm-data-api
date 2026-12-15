@@ -371,6 +371,8 @@ export function resolvePortalRows(
     const exact = contextKey ? portalData[contextKey] : undefined;
     if (exact && Array.isArray(exact)) {
       mapped[portal.id] = exact;
+      // The array names this portal, so an unnamed portal must not fall back to it.
+      assigned.add(exact);
       continue;
     }
 
