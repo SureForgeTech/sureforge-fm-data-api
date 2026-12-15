@@ -23,7 +23,7 @@ If a command is missing from the Command Palette, look under **Advanced Tools** 
 
 1. **Install.** In VS Code, open the Extensions view, search for **FileMaker Data API Tools** (publisher SureForgeTech) and select **Install**.
 2. **Open a folder.** Open a folder in VS Code and trust it when VS Code asks. Saved work goes in this folder.
-3. **Connect.** Run **FileMaker: Start Here**, then choose **Connect and Test → Add Connection Profile**. Enter your server address, database and account. The wizard tests the connection and stores the password in VS Code’s secure storage.
+3. **Connect.** Run **FileMaker: Start Here**, then choose **Connect and Test → Add Connection Profile**. Enter your server address, database and account. The wizard tests the connection. By default, it saves the password through VS Code’s secure storage. The optional workspace fallback is off by default.
 4. **Look at your data.** Run **FileMaker: Open Query Builder**, pick a layout, type what you are looking for and run the find.
 5. **Make a web form.** Under **Build a Web App** in **Start Here**, choose **Create FM Web App**. Pick a starter, choose **Try sample fields**, then choose **Save and preview sample** to try it in your browser. You can also run **FileMaker: Create FM Web App** directly.
 
