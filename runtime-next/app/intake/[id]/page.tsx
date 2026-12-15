@@ -17,6 +17,13 @@ const starterStyles = new Map([
   ['service-inquiry', 'cool'], ['appointment-request', 'cool']
 ]);
 
+const sampleFieldHelp = new Set([
+  'Use invented information in this sample.',
+  'Shown publicly. Use invented information in this sample.',
+  'Shown publicly.',
+  'Optional. Never shown on the public pages.'
+]);
+
 type IntakePageProps = { params: Promise<{ id: string }> };
 
 export async function generateMetadata({ params }: IntakePageProps): Promise<Metadata> {
@@ -39,6 +46,11 @@ export default async function IntakePage({ params }: IntakePageProps): Promise<R
   const starter = mode === 'filemaker' ? starterById(id) : undefined;
   if (starter) {
     const sample = starter.example().definition;
+    const neutralHelp = (helpText: string) => sampleFieldHelp.has(helpText) ? '' : helpText;
+    definition.fields = definition.fields.map((field) => ({ ...field, helpText: neutralHelp(field.helpText) }));
+    layout.objects = layout.objects.map((object) => object.type === 'field' && object.helpText
+      ? { ...object, helpText: neutralHelp(object.helpText) }
+      : object);
     if (definition.description === sample.description) definition.description = starter.copy.description;
     if (definition.submitLabel === sample.submitLabel) definition.submitLabel = starter.copy.submitLabel;
     if (definition.successMessage === starter.copy.successMessage
