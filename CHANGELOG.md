@@ -30,6 +30,8 @@ PR title prefix matches the highest-tier label added:
 
 ### [FIX]
 
+- Generated portal forms now have five starter styles, clearer mobile controls, and a receipt that takes keyboard focus after submission. The layout preview labels Find All explicitly and separates Delete from Create.
+
 - A portal release that has already been promoted is no longer reported as a failure when its staging folder cannot be removed afterwards; the release is reported and the leftover folder stays in `.fmweb/`.
 
 - A settings file that holds something other than text for `filemaker.schema.hashAlgorithm` or `filemaker.typegen.outputDir` no longer breaks the extension: the first stopped it from activating at all, the second broke the type generator. Both now fall back to their default.

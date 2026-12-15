@@ -111,6 +111,28 @@ describe('LayoutContainer object rendering', () => {
     expect(screen.getByText(/Use the server's date format/)).toBeTruthy();
   });
 
+  it('gives each checkbox its own name and leaves the field label on the group', () => {
+    const layout = layoutWith([field('Options', ids[0], {
+      label: 'Your interests', accessibleLabel: 'Your interests', displayType: 'checkbox', options: ['Training', 'Events'],
+      intake: { kind: 'select', maxLength: 100 }
+    })]);
+    render(<LayoutContainer layout={layout} mode="runtime" runtimeData={{ editing: true, creating: true }} />);
+    expect(screen.getByRole('group', { name: 'Your interests' })).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: 'Training' })).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: 'Events' })).toBeTruthy();
+  });
+
+  it('shows one format hint for an ISO date and preserves other help text', () => {
+    const layout = layoutWith([
+      field('Start', ids[0], { format: 'date', dateFormat: 'iso', helpText: 'Use a date in YYYY-MM-DD format.' }),
+      field('End', ids[1], { format: 'date', dateFormat: 'iso', helpText: 'Choose a weekday.' })
+    ]);
+    render(<LayoutContainer layout={layout} mode="runtime" runtimeData={{ editing: true }} />);
+    const noteFor = (name: string) => document.getElementById(screen.getByLabelText(name).getAttribute('aria-describedby')!)?.textContent;
+    expect(noteFor('Start')).toBe('Choose a date, or type it as YYYY-MM-DD.');
+    expect(noteFor('End')).toContain('Choose a weekday.');
+  });
+
   it.each([
     [undefined, 'https://example.test/photo.png'],
     ['https://example.test', 'https://evil.test/photo.png'],

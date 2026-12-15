@@ -1,3 +1,4 @@
+import { intakeStarters } from '@fmweb/shared';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -25,6 +26,41 @@ describe('registration page mode is chosen server-side', () => {
     const page = await IntakePage({ params: Promise.resolve({ id: 'event-registration' }) });
     expect(formProps(page)).toMatchObject({ mode: expected, published: false });
     expect(JSON.stringify(page)).not.toContain('server-private-token-canary');
+  });
+  it('gives the ten functional starters five styles and defaults a custom form to light', async () => {
+    const styles = new Map<string, number>();
+    for (const starter of intakeStarters) {
+      const example = starter.example();
+      vi.mocked(previewIntakes.load).mockResolvedValueOnce(example);
+      const page = await IntakePage({ params: Promise.resolve({ id: example.definition.id }) });
+      const style = renderToStaticMarkup(page).match(/data-portal-style="([^"]+)"/)?.[1];
+      expect(style).toBeDefined();
+      styles.set(style!, (styles.get(style!) ?? 0) + 1);
+    }
+    expect([...styles.values()]).toEqual([2, 2, 2, 2, 2]);
+    const example = eventRegistrationExample();
+    vi.mocked(previewIntakes.load).mockResolvedValueOnce({
+      ...example, definition: { ...example.definition, id: 'custom-form', branding: { organizationName: 'Sample organization', accentColor: '#ffee55' } }
+    });
+    const custom = await IntakePage({ params: Promise.resolve({ id: 'custom-form' }) });
+    expect(renderToStaticMarkup(custom)).toMatch(/data-portal-style="light" style="--portal-accent:#ffee55"/);
+  });
+
+  it.each([
+    ['sample', 'public', '/portal/event-registration'],
+    ['sample', 'staff', undefined],
+    ['sample', undefined, undefined],
+    ['filemaker', 'public', undefined]
+  ] as const)('only supplies receipt navigation for a public list in sample mode (%s, %s)', async (mode, access, href) => {
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', 'local-preview');
+    vi.stubEnv('FMWEB_REGISTRATION_MODE', mode);
+    const example = eventRegistrationExample();
+    vi.mocked(previewIntakes.load).mockResolvedValueOnce({
+      ...example, definition: { ...example.definition, views: access
+        ? { list: { fields: ['name'], pageSize: 20, filter: [], access } } : undefined }
+    });
+    const page = await IntakePage({ params: Promise.resolve({ id: example.definition.id }) });
+    expect(formProps(page).sampleListHref).toBe(href);
   });
   it('does not render a missing saved form', async () => {
     vi.mocked(previewIntakes.load).mockResolvedValueOnce(undefined);
@@ -68,6 +104,7 @@ describe('registration page mode is chosen server-side', () => {
     });
     const page = await IntakePage({ params });
     expect(formProps(page)).toMatchObject({ published: true, mode: 'filemaker' });
+    expect(formProps(page).sampleListHref).toBeUndefined();
     const link = '<a href="/portal/event-registration">Browse and search records</a>';
     const html = renderToStaticMarkup(page);
     if (access === 'public') expect(html).toContain(link);

@@ -207,7 +207,7 @@ export function RuntimeLayoutClient({
         {debug ? <p>Bridge: {runtime.bridgeConfigured ? 'connected' : 'not connected'}</p> : null}
         <div className="runtime-toolbar">
           <button type="button" onClick={() => void runtime.findAll()} disabled={busy}>
-            Find
+            Find All
           </button>
           <button
             type="button"
@@ -236,7 +236,9 @@ export function RuntimeLayoutClient({
           </> : <>
             <button type="button" onClick={() => beginEdit(false)} disabled={busy || !runtime.currentRecord || runtime.currentRecord.modId === undefined}>Edit</button>
             <button type="button" onClick={() => beginEdit(true)} disabled={busy}>Create</button>
-            <button type="button" onClick={() => void deleteRecord()} disabled={busy || !runtime.currentRecord}>Delete</button>
+            <div className="runtime-toolbar-destructive">
+              <button type="button" onClick={() => void deleteRecord()} disabled={busy || !runtime.currentRecord}>Delete</button>
+            </div>
           </>}
         </div>
         <p>{edit?.creating ? 'New record' : runtime.currentRecord

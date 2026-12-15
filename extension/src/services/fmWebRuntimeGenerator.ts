@@ -103,6 +103,16 @@ const MANAGED_MARKER = /^(?:\/\/|\/\*) fmweb-managed: runtime template v(\d+)/;
  */
 export const MANAGED_TEMPLATE_FILES: Record<string, string[]> = {
   'app/api/health/route.ts': [],
+  'app/portal/[id]/record/[recordId]/page.tsx': [
+    'cd3ba949e4a55d271d109260b7c21b461ef3bd4aab555accf3cce8a29b9ac571',
+    '175e0b39f0e739fe8eaadded76a926f41ff2a3297f8ded7b6826594304e2e0f7',
+    '8934fcd1bac2ffd4002274f8cf82db3e14bd179118d8c641bf2948ad5279f41a'
+  ],
+  'app/portal/[id]/page.tsx': [
+    '56aac1580a811ee362830179bee6db57b57ffdf89b38769ac95dffef7cc2e493',
+    '7f9bd4f35e5a4d66368649e24f780dc64d997dcd91ce32bbfaab70d2298d462c',
+    'f9ae9d6132b8eef6465fea70a17e63ee161eb4fdcbc9ec9db8d36f3395280c3d'
+  ],
   'lib/file-upload.ts': ['f87f17a108b8f08c8e3182b15c468daa890ea43ca6832a5b1f49ff615e334752'],
   'lib/intake-registry.ts': ['96f09d2453081ddf04c75ea59ea974780b74b81d8eeb5e4a4b71b5234cef6475'],
   'app/page.tsx': ['25d7453646fc8ea2cf35bdab4af3730a2aed7886928f69b404e409d165e5493c'],
@@ -423,7 +433,8 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
     '9fad6fc4de8f354cb72c6408ce9c8b980f2d38646a9a9db80dd3bf0238af4dcc',
     'da859d5fd037f59b8d75493934695c62a07454f46570d9ddbc1803af7b799324',
     '3e887d844622853210ddb51025524d3da4c150b31bf91636cb8e621edb8a361e',
-    '804cf7b068d2a21e6ebbc94c60c9e60615cefc21365ff5dacee17f44e8fc1f65'
+    '804cf7b068d2a21e6ebbc94c60c9e60615cefc21365ff5dacee17f44e8fc1f65',
+    'c00a55ae8ca39bff0f5dd6489c338f5b729ca0c0d4dc9fda27ab877c4ffa1779'
   ],
   'app/layouts/[id]/page.tsx': [
     'ac9a77157182f379fe19a1f4361d1f63ac0f7e1bb7fe2ea4c32ce323433c1c1a',
@@ -503,7 +514,8 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
     'b66e717038c2c2bdb7c3b282e0e58623d727b29ca0d6dfe9a7ca30c3776d2b5c',
     '49d358ebf8dfa6f3f98345092e9b337105e27c5be97d8d803106d8a111eddf5a',
     '80937743fb208dfb2407b75d9224361c5e5af799208ad51c028997b59f9577ef',
-    '2dfabeeba9379a9ab5e0f8529b87f04e8f6ea8b207a98e2c94395938b3c5b7f3'
+    '2dfabeeba9379a9ab5e0f8529b87f04e8f6ea8b207a98e2c94395938b3c5b7f3',
+    '56291984691fb3fa62067fd7211eb2bf72d8e0fddcd2efff488834a784a073e9'
   ],
   'lib/runtime-behavior.ts': [
     'b035ff6b259a4a09d5c4b61dc0851c915fc4d4ba81c6cf681800ccc56a033a60',
@@ -557,12 +569,17 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
     'c0fc493c82c50c71accebf11bb4fe6d2842f472fdd6e3b3405918ceed40d9ba7',
     'a954c0b346f9dae23f7d8f915e9dd72811d491d44c5d6b5055460a4d5d232b49',
     '893e125a074598447fe6ae1387b44d906e6e02d5728e943590dcc9a977c616dc',
-    'b3d5c67268b5385e6ebc40f71972a71833c020c78bcbfe0284d327b25e1f774c'
+    'b3d5c67268b5385e6ebc40f71972a71833c020c78bcbfe0284d327b25e1f774c',
+    '671e85dbb969439e9128827265db411454c0540d7f1b4c7807cbed983b3eff19'
   ],
   'app/intake/[id]/intake-form.tsx': [
-    'f9b7bebfba01577585f16b4feadceb03a33a99b865c58d0e9ea4629be276feb2'
+    'f9b7bebfba01577585f16b4feadceb03a33a99b865c58d0e9ea4629be276feb2',
+    '8d2c6bb49efb019b5a4c27e37e3288d9955c06067418157f8acdd0373f884486'
   ],
-  'app/intake/[id]/page.tsx': ['e39d6dca67c9288eaf07d128e644d42a7e5951b6dc46476cd046d4abfebb4a4c'],
+  'app/intake/[id]/page.tsx': [
+    'e39d6dca67c9288eaf07d128e644d42a7e5951b6dc46476cd046d4abfebb4a4c',
+    '0c271dbb6e154bd3bb68e083f59a18b09a20bcbd07f7ef3bf73cee58492340b8'
+  ],
   'app/page.tsx': ['944531e5e7875d1ab4d36c0173b7fa1c79ffcd60d7b5414ec16203de1636de0e'],
   'app/staff/[id]/page.tsx': ['376c083320e1e0fa80c3395e0f5b5daec8607405e00130c5e14a4bb00c5bb30d'],
   'lib/file-upload.ts': ['d8ac7688c3af1359319c9bc2067222149ff8beb5fca05146d6fb30734a9d700b'],
@@ -601,7 +618,8 @@ export const SHIPPED_SHARED_HASHES: Record<string, string[]> = {
     '9d1998bddce48ddcb138c3d606a30091db89e8c30d5688ed641bbf91de1fded2',
     'd261d2c2e95c8414dfa402f90a3169ee4623c0e5dc0281cef7c393229427f230',
     'b22bc542cad58058be38eea520684a5e52c5d457b196cfb426123f4bd274cccf',
-    'f95fe0fdf2e60fb0afb59e2a742f59e4afe3f97c6398cc881f3b4ffc33c64f2b'
+    'f95fe0fdf2e60fb0afb59e2a742f59e4afe3f97c6398cc881f3b4ffc33c64f2b',
+    '5ae59b0d1b54b896a644bc055d11604ea3967bce49c00640a170b13ed2a9e9b0'
   ],
   'src/field-standards.ts': [
     'dbd9dcbac9791a895962a977c37a3f3602729f0903c8ccbda05f40fc873421cf',

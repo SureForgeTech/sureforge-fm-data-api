@@ -82,6 +82,15 @@ describe('FM Web record editor', () => {
     }
   });
 
+  it('offers Find All with the existing empty-query list command and separates Delete from Create', async () => {
+    await mount();
+    const create = Array.from(host.querySelectorAll('.runtime-toolbar button')).find((button) => button.textContent === 'Create');
+    expect(create?.closest('.runtime-toolbar-destructive')).toBeNull();
+    expect(host.querySelector('.runtime-toolbar-destructive button')?.textContent).toBe('Delete');
+    await click('Find All');
+    expect(calls).toEqual(Array(2).fill({ route: 'find', body: { layout: ' Source ', query: [{}], limit: 100 } }));
+  });
+
   it('loads records, keeps viewing read-only, saves only changed fields with the loaded modId, and cancels drafts', async () => {
     await mount();
     expect(calls[0].route).toBe('find');
@@ -172,7 +181,7 @@ describe('FM Web record editor', () => {
     await act(async () => resolveFind!()); resolveFind = undefined;
     expect(host.textContent).toContain('No records');
     expect(host.textContent).not.toContain('Bridge:');
-    fail = 'Access denied'; await click('Find');
+    fail = 'Access denied'; await click('Find All');
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('Access denied');
     expect(host.textContent).not.toContain('Runtime data is idle.');
     await mount(true); expect(host.textContent).toContain('Bridge:');

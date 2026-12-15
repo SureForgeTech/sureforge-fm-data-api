@@ -9,6 +9,14 @@ import { IntakeForm } from './intake-form';
 
 export const dynamic = 'force-dynamic';
 
+const starterStyles = new Map([
+  ['feedback-request', 'light'], ['suggestion-box', 'light'],
+  ['contact-form', 'gray'], ['support-ticket', 'gray'],
+  ['event-registration', 'warm'], ['rsvp', 'warm'],
+  ['application', 'slate'], ['membership-signup', 'slate'],
+  ['service-inquiry', 'cool'], ['appointment-request', 'cool']
+]);
+
 type IntakePageProps = { params: Promise<{ id: string }> };
 
 export async function generateMetadata({ params }: IntakePageProps): Promise<Metadata> {
@@ -27,10 +35,14 @@ export default async function IntakePage({ params }: IntakePageProps): Promise<R
   const layout = { ...example.layout };
   delete layout.fmLayoutName;
   const published = deployMode();
-  return <main style={{ maxWidth: 688, margin: '0 auto', padding: 24, boxSizing: 'border-box', width: '100%' }}>
+  const mode = published || process.env.FMWEB_REGISTRATION_MODE === 'filemaker' ? 'filemaker' : 'sample';
+  const listHref = example.definition.views?.list?.access === 'public' ? `/portal/${id}` : undefined;
+  return <main className="portal-shell" data-portal-style={starterStyles.get(definition.id) ?? "light"} style={{ '--portal-accent': definition.branding?.accentColor } as React.CSSProperties}>
     <style>{standardFieldsCss()}</style>
-    <IntakeForm definition={definition} layout={layout} published={published}
-      mode={published || process.env.FMWEB_REGISTRATION_MODE === 'filemaker' ? 'filemaker' : 'sample'} />
-    {example.definition.views?.list?.access === 'public' ? <p><Link href={`/portal/${id}`}>Browse and search records</Link></p> : null}
+    <IntakeForm definition={definition} layout={layout} published={published} mode={mode}
+      sampleListHref={mode === 'sample' ? listHref : undefined} />
+    {mode === 'filemaker' && listHref ? <nav className="portal-shell-nav" aria-label="Records">
+      <Link href={listHref}>Browse and search records</Link>
+    </nav> : null}
   </main>;
 }

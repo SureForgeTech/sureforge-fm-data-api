@@ -185,7 +185,7 @@ export function useRuntimeDataController(
         });
         setFoundSet(result.data ?? []);
         setCurrentIndex(0);
-        setStatusMessage(result.data?.length ? `Showing ${result.data.length} record(s).` : 'No records on this layout. Choose Create to add a record, or Find to try again.');
+        setStatusMessage(result.data?.length ? `Showing ${result.data.length} record(s).` : 'No records on this layout. Choose Create to add a record, or Find All to try again.');
       } catch (error) {
         setErrorMessage(formatError(error));
       }

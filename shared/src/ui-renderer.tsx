@@ -81,20 +81,23 @@ export function LayoutContainer({
     layout.objects.filter((object) => ['field', 'portal', 'button'].includes(object.type))
       .sort((a, b) => a.y - b.y || a.x - b.x)
       .forEach((object) => {
-        positions.set(object.id, { ...object, x: FIELD_LAYOUT.pageMargin, y: flowY,
-          width: Math.min(object.width, Math.max(1, containerWidth - FIELD_LAYOUT.pageMargin * 2)) });
-        flowY += object.height + (object.type === 'field' && object.labelPosition === 'top' ? FIELD_LAYOUT.labelSpace : 0) + runtimeFieldNoteSpace(positions.get(object.id) ?? object, runtimeData?.editing, runtimeData?.fieldErrors) + FIELD_LAYOUT.rowGap;
+        const placed = { ...object, x: FIELD_LAYOUT.pageMargin, y: flowY,
+          width: Math.min(object.width, Math.max(1, containerWidth - FIELD_LAYOUT.pageMargin * 2)) };
+        positions.set(object.id, placed);
+        flowY += placed.height + fieldLabelSpace(placed) +
+          runtimeFieldNoteSpace(placed, runtimeData?.editing, runtimeData?.fieldErrors) + FIELD_LAYOUT.rowGap;
       });
   }
   const noteRows = mode === 'runtime' && !narrow ? layout.objects.reduce((rows, object) => {
-    rows.set(object.y, Math.max(rows.get(object.y) ?? 0, runtimeFieldNoteSpace(object, runtimeData?.editing, runtimeData?.fieldErrors)));
+    const extraLabelSpace = Math.max(0, fieldLabelSpace(object) - FIELD_LAYOUT.labelSpace);
+    rows.set(object.y, Math.max(rows.get(object.y) ?? 0, extraLabelSpace + runtimeFieldNoteSpace(object, runtimeData?.editing, runtimeData?.fieldErrors)));
     return rows;
   }, new Map<number, number>()) : new Map<number, number>();
   const visibleObjects = renderedObjects.map((object) => positions.get(object.id) ?? (noteRows.size
     ? { ...object, y: object.y + [...noteRows].reduce((shift, [row, space]) => shift + (row < object.y ? space : 0), 0) }
     : object));
   const contentHeight = Math.max(containerHeight, ...visibleObjects.map((object) => object.y + object.height +
-    (object.type === 'field' && object.labelPosition === 'top' ? FIELD_LAYOUT.labelSpace : 0) + runtimeFieldNoteSpace(object, runtimeData?.editing, runtimeData?.fieldErrors) + FIELD_LAYOUT.pageMargin));
+    fieldLabelSpace(object) + runtimeFieldNoteSpace(object, runtimeData?.editing, runtimeData?.fieldErrors) + FIELD_LAYOUT.pageMargin));
 
   return (
     <div
@@ -125,11 +128,22 @@ export function LayoutContainer({
   );
 }
 
+function fieldLabelSpace(object: LayoutObject): number {
+  if (object.type !== 'field' || object.labelPosition !== 'top') return 0;
+  if (!object.intake) return FIELD_LAYOUT.labelSpace;
+  const label = object.label || object.fmFieldName;
+  const lineLength = Math.max(1, Math.floor((object.width - (object.required ? 12 : 0)) / 8));
+  return Math.max(FIELD_LAYOUT.labelSpace, Math.ceil(label.length / lineLength) * 20);
+}
+
 function runtimeFieldNote(object: LayoutObject, editing = false): string | undefined {
   if (object.type !== 'field') return undefined;
-  return [fieldKindNote(runtimeFieldKind(object)), editing && object.format === 'date'
-    ? object.dateFormat === 'iso' ? 'Choose a date, or type it as YYYY-MM-DD.'
-      : "Use the server's date format, keeping the same order and separators." : undefined, object.helpText].filter(Boolean).join(' ') || undefined;
+  const date = editing && object.format === 'date';
+  const iso = date && object.dateFormat === 'iso';
+  const dateNote = iso ? 'Choose a date, or type it as YYYY-MM-DD.'
+    : date ? "Use the server's date format, keeping the same order and separators." : undefined;
+  const helpText = iso && object.helpText === 'Use a date in YYYY-MM-DD format.' ? undefined : object.helpText;
+  return [fieldKindNote(runtimeFieldKind(object)), dateNote, helpText].filter(Boolean).join(' ') || undefined;
 }
 
 function runtimeFieldError(object: LayoutObject, errors?: Record<string, string>): string | undefined {
@@ -228,7 +242,8 @@ function runtimeControlLayout(layout: LayoutDefinition, values?: Record<string, 
   const objects = layout.objects.filter((object) => object.type !== 'field' || values === undefined || creating
     || hasFieldValue(values, object.fmFieldName)).map((object) => {
     if (object.type !== 'field') return object;
-    const height = Math.max(object.height, standardControlFor(controlMetadata(object, fieldValueOf(values, object.fmFieldName).value)).height);
+    const height = Math.max(object.height, object.intake ? 44 : 0,
+      standardControlFor(controlMetadata(object, fieldValueOf(values, object.fmFieldName).value)).height);
     extraRows.set(object.y, Math.max(extraRows.get(object.y) ?? 0, height - object.height));
     return { ...object, height };
   });
@@ -299,11 +314,14 @@ function FieldControl(props: {
     alignItems: 'center'
   };
 
+  const Label = object.displayType === 'radio' || object.displayType === 'checkbox' ? 'span' : 'label';
+  const labelHeight = props.mode === 'runtime' ? fieldLabelSpace(object) : FIELD_LAYOUT.labelSpace;
   const labelNode = showLabel ? (
-    <label
-      htmlFor={object.displayType === 'radio' ? undefined : inputId}
+    <Label
+      className={Label === 'span' ? 'fm-choice-label' : undefined}
+      htmlFor={Label === 'label' ? inputId : undefined}
       style={{
-        height: horizontalLabel ? undefined : FIELD_LAYOUT.labelSpace,
+        height: horizontalLabel ? undefined : labelHeight,
         flexShrink: 0,
         overflowWrap: 'anywhere',
         fontSize: 12,
@@ -322,7 +340,7 @@ function FieldControl(props: {
           *
         </span>
       ) : null}
-    </label>
+    </Label>
   ) : null;
 
   const fieldControl = renderFieldDisplayControl({
@@ -350,7 +368,7 @@ function FieldControl(props: {
       style={{
         ...style,
         // Preserve legacy control geometry; intake presentation reserves space for its extra messages.
-        height: object.height + (object.labelPosition === 'top' ? FIELD_LAYOUT.labelSpace : 0) +
+        height: object.height + (object.labelPosition === 'top' ? labelHeight : 0) +
           (props.mode === 'runtime' && (object.accessibleLabel !== undefined || object.helpText !== undefined || error)
             ? runtimeFieldNoteSpace(object, props.runtimeData?.editing, props.runtimeData?.fieldErrors) : 0),
         display: 'flex',
