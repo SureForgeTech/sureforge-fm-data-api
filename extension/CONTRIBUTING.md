@@ -86,6 +86,7 @@ Run before submitting:
 
 ```bash
 npm run lint            # zero warnings enforced
+npm run format:check    # Prettier; the required build enforces it
 npm run build           # builds shared/dist first; typecheck, tests and the package check need it
 npm run typecheck       # tsc --noEmit for source and tests
 npm test                # vitest
