@@ -13,6 +13,8 @@ import {
 import { assert } from '../lib/session.mjs';
 
 const J = 'J08 schema+typegen';
+// VS Code's built-in TypeScript extension cancels background requests in Electron's private temp.
+const tsCancellationFile = /^vscode-typescript\d+\/[0-9a-f]+\/tscancellation-[0-9a-f]+\.tmp\d+$/i;
 const walk = (dir) =>
   fs.existsSync(dir)
     ? fs
@@ -124,7 +126,8 @@ export async function run(ctx) {
           !before.has(f) &&
           !f.includes(`${path.sep}user-data${path.sep}`) &&
           !f.includes(`${path.sep}home${path.sep}`) &&
-          !f.includes('helper-io')
+          !f.includes('helper-io') &&
+          !tsCancellationFile.test(path.relative(s.electronTemp, f).split(path.sep).join('/'))
       );
       const typesDir = path.join(s.ws, 'filemaker-types') + path.sep;
       const cache = after.filter((f) =>
