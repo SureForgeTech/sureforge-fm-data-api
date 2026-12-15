@@ -451,11 +451,17 @@ export function migrateIntakeSource(definition: IntakeDefinition, input: unknown
 }
 
 /**
- * The form as a staff edit checks it. Staff change a saved record's answers but never re-upload
- * its file, so a required file field is not required again; every other rule is the form's own.
+ * Staff edit existing records. They can keep saved files and record historical dates.
+ * Date values still have to be valid calendar dates.
  */
 export function staffEditDefinition(definition: IntakeDefinition): IntakeDefinition {
-  return { ...definition, related: undefined, pages: undefined, fields: definition.fields.map((field) => ({ ...field, pageId: undefined, ...(field.kind === 'file' ? { required: false } : {}) })) };
+  const fields = definition.fields.map((field) => ({
+    ...field,
+    pageId: undefined,
+    ...(field.kind === 'file' ? { required: false } : {}),
+    validation: field.validation === 'today-or-later' ? undefined : field.validation
+  }));
+  return { ...definition, related: undefined, pages: undefined, fields };
 }
 
 /**

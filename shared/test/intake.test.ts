@@ -49,6 +49,20 @@ describe('versioned intake contracts', () => {
     }
   });
 
+  it('lets staff edit historical records while protecting new submissions and date validity', () => {
+    const original = form().fields[0];
+    const definition = form({ schemaVersion: INTAKE_SCHEMA_VERSION, fields: [
+      original,
+      { ...original, id: 'date', label: 'Appointment', fmFieldName: 'Date', kind: 'date', validation: 'today-or-later' }
+    ] });
+    const now = new Date('2027-01-03T12:00:00Z');
+    const updated = { name: 'Updated name', date: '2027-01-01' };
+    expect(validateIntakeSubmission(definition, updated, now)).toMatchObject({ valid: false, errors: [{ fieldId: 'date' }] });
+    const staff = staffEditDefinition(definition);
+    expect(validateIntakeSubmission(staff, updated, now)).toMatchObject({ valid: true });
+    expect(validateIntakeSubmission(staff, { ...updated, date: '2027-02-30' }, now)).toMatchObject({ valid: false, errors: [{ fieldId: 'date' }] });
+  });
+
   it('preserves the behavior of older forms when opening them', () => {
     const original = { ...form().fields[0], id: 'date', kind: 'date', validation: 'today-or-later' };
     for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7]) {

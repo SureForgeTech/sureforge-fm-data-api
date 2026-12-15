@@ -38,6 +38,8 @@ PR title prefix matches the highest-tier label added:
 
 - Publishing updates untouched runtime files from earlier templates. Hosted forms replace the starter’s sample receipt with a submission confirmation and retain custom receipt messages.
 
+- Staff can keep historical dates when editing existing records. New appointment submissions still require today or a later date.
+
 - Generated ADK portal guidance directs deployment to the active release bundle and includes a version check after promotion or rollback.
 
 - A portal release that has already been promoted is no longer reported as a failure when its staging folder cannot be removed afterwards; the release is reported and the leftover folder stays in `.fmweb/`.

@@ -128,6 +128,7 @@ try {
   await save('public-form', 'public');
   await save('staff-form', 'staff', 'We will contact you tomorrow.');
   await save('event-registration', 'staff');
+  await save('feedback-request', 'staff', 'Sample feedback accepted. No FileMaker record was created.');
   upstream.listen(0, '127.0.0.1');
   await once(upstream, 'listening');
   const account = {
@@ -147,9 +148,11 @@ try {
     // First health request occurs after the edit, so a lazy route snapshot cannot pass.
     await health(probe, 200, '1');
 
-    const starterPage = await (await probe('/intake/event-registration')).text();
-    assert.match(starterPage, /Thank you\. Your submission has been received\./);
-    assert.doesNotMatch(starterPage, /No FileMaker record was created/);
+    for (const id of ['event-registration', 'feedback-request']) {
+      const starterPage = await (await probe('/intake/' + id)).text();
+      assert.match(starterPage, /Thank you\. Your submission has been received\./);
+      assert.doesNotMatch(starterPage, /No FileMaker record was created/);
+    }
     const customPage = await (await probe('/intake/staff-form')).text();
     assert.match(customPage, /We will contact you tomorrow\./);
 

@@ -36,7 +36,9 @@ export default async function IntakePage({ params }: IntakePageProps): Promise<R
   delete layout.fmLayoutName;
   const published = deployMode();
   const mode = published || process.env.FMWEB_REGISTRATION_MODE === 'filemaker' ? 'filemaker' : 'sample';
-  if (published && definition.successMessage === starterById(id)?.copy.successMessage) {
+  const starter = published ? starterById(id) : undefined;
+  if (starter && (definition.successMessage === starter.copy.successMessage
+    || definition.successMessage === starter.example().definition.successMessage)) {
     definition.successMessage = 'Thank you. Your submission has been received.';
   }
   const listHref = example.definition.views?.list?.access === 'public' ? `/portal/${id}` : undefined;
