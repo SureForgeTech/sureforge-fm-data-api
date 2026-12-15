@@ -876,8 +876,29 @@ async function approvePublishingMappings(
 ) {
   const exact = (name: string) => displayText(name, Infinity);
   const detail = forms
-    .map(({ definition, layoutName }) =>
-      [
+    .map(({ definition, layoutName }) => {
+      const list = definition.views?.list;
+      const views = [
+        { label: 'Record list', view: list },
+        { label: 'Record detail', view: definition.views?.detail ?? list }
+      ];
+      const fieldNames = new Map(definition.fields.map((field) => [field.id, field.fmFieldName]));
+      const fieldName = (id: string) => exact(fieldNames.get(id) ?? id);
+      const viewLines = views.flatMap(({ label, view }) =>
+        view
+          ? [
+              `  ${label} (${view.access === 'public' ? 'public' : 'signed-in staff only'})`,
+              `    Shows ${view.fields.map(fieldName).join(', ')}`,
+              ...(view.filter.length
+                ? view.filter.map(
+                    (rule) =>
+                      `    Only records where ${fieldName(rule.fieldId)} equals ${exact(rule.equals)}`
+                  )
+                : ['    No record filter'])
+            ]
+          : []
+      );
+      return [
         `/intake/${definition.id} → layout ${exact(layoutName)}`,
         ...definition.fields.map((field) => `  ${exact(field.id)} → ${exact(field.fmFieldName)}`),
         ...(definition.related ?? []).flatMap((group) => [
@@ -886,9 +907,10 @@ async function approvePublishingMappings(
         ]),
         ...(definition.postSubmitScript
           ? [`  After submit, run ${exact(definition.postSubmitScript.name)}`]
-          : [])
-      ].join('\n')
-    )
+          : []),
+        ...(viewLines.length ? viewLines : ['  Record pages disabled'])
+      ].join('\n');
+    })
     .join('\n\n');
   if (detail.length > 12000)
     throw new Error(
@@ -902,7 +924,7 @@ async function approvePublishingMappings(
     `Approve the exact FileMaker mappings for all ${forms.length} bundled ${forms.length === 1 ? 'form' : 'forms'} in ${target}?`,
     {
       modal: true,
-      detail: `Each public form can write to its listed layout when deployed with a FileMaker account.\n\n${detail}`
+      detail: `Each public form can write to its listed layout when deployed with a FileMaker account. Public record pages let any visitor with the link see the fields and records shown below.\n\n${detail}`
     },
     approve
   );
