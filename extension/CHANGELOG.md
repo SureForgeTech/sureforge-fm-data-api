@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.13.0
+
+_Release notes prepared 2026-12-14._
+
+In 1.13.0, FM Web has ten starters, a review when switching a saved sample to FileMaker fields, and versioned bundles for deploying portals. Existing hosted portals need to be prepared and redeployed to use runtime template 29. See "Upgrading from 1.12.1 to 1.13.0" in [UPGRADE.md](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/UPGRADE.md#upgrading-from-1121-to-1130).
+
 ### Easier to use
 
 - Switching a saved sample to FileMaker fields now shows which inputs, choices, conditions and steps will change. Record pages, confirmation emails, scripts and related rows start turned off in the new draft. You can cancel before opening it.

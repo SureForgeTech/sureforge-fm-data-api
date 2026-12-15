@@ -47,7 +47,6 @@ import {
   isExpectedPreviewDirectory,
   normalizedHash,
   toPosixRelative,
-  withoutMonorepoTooling,
   writeManagedFile
 } from '../../src/services/fmWebRuntimeGenerator';
 
@@ -1118,7 +1117,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     );
   });
 
-  it('registers every marked file and reserves its generated v29 hash until release', async () => {
+  it('registers every marked file and records its generated hash for future upgrades', async () => {
     const gen = generator();
     await gen.generateRuntimeAppTemplate();
     const root = path.resolve(extensionDir, '..', 'runtime-next');
@@ -1141,7 +1140,6 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     };
     walk(root);
     expect(marked.length).toBeGreaterThan(0);
-    const unreleased = RUNTIME_TEMPLATE_VERSION === 29;
     for (const file of marked) {
       expect(
         MANAGED_TEMPLATE_FILES[file],
@@ -1151,11 +1149,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
         await readFile(path.join(gen.getGeneratedRuntimeRoot(), file))
       );
       const hashes = SHIPPED_MARKED_HASHES[file] ?? [];
-      if (unreleased) {
-        expect(hashes, file).not.toContain(current);
-      } else {
-        expect(hashes, `${file}: record the shipped hash`).toContain(current);
-      }
+      expect(hashes, `${file}: record the shipped hash ${current}`).toContain(current);
     }
   });
 
@@ -1210,26 +1204,18 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     ).toContain(current);
   });
 
-  it('records current shared source hashes when shipped, retaining released identities during development', async () => {
-    for (const [file, hashes] of Object.entries(SHIPPED_SHARED_HASHES)) {
-      let content = await readFile(path.resolve(extensionDir, '..', 'shared', file));
-      if (file === 'package.json') {
-        const pkg = JSON.parse(content.toString());
-        // The same manifest the generator writes: the repository's own lint tooling removed.
-        content = Buffer.from(
-          `${JSON.stringify({ ...withoutMonorepoTooling(pkg), main: 'src/index.ts', types: 'src/index.ts', scripts: {} }, null, 2)}\n`
-        );
-      }
-      // The current template is unreleased: these changed sources must not enter the shipped history.
-      if (
-        RUNTIME_TEMPLATE_VERSION === 29 &&
-        ['src/intake.ts', 'src/intake-starters.ts', 'src/index.ts', 'src/ui-renderer.tsx'].includes(
-          file
-        )
-      ) {
-        expect(hashes.length, file).toBeGreaterThan(0);
-        expect(hashes, file).not.toContain(normalizedHash(content));
-      } else expect(hashes, file).toContain(normalizedHash(content));
+  it('records the generated identity of every shared file for future upgrades', async () => {
+    const gen = generator();
+    const { created } = await gen.generateRuntimeAppTemplate();
+    const sharedFiles = created.filter((file) => file.startsWith('shared/'));
+    expect(sharedFiles).toContain('shared/package.json');
+    expect(sharedFiles).toContain('shared/src/index.ts');
+    for (const file of sharedFiles) {
+      const current = normalizedHash(
+        await readFile(path.join(gen.getGeneratedRuntimeRoot(), file))
+      );
+      const hashes = SHIPPED_SHARED_HASHES[file.slice('shared/'.length)] ?? [];
+      expect(hashes, `${file}: record the shipped hash ${current}`).toContain(current);
     }
   });
 

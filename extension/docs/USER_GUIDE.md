@@ -1,6 +1,6 @@
 # FileMaker Data API Tools: User Guide
 
-This is the manual for FileMaker developers who use the extension to work with a FileMaker database from VS Code. It covers version 1.12.1. To see what changed, read [What's new](#whats-new); older changes are listed there too, version by version. The screenshots were taken with version 1.10.0 and made-up data. You can open this guide from VS Code with **FileMaker: Open User Guide**.
+This is the manual for FileMaker developers who use the extension to work with a FileMaker database from VS Code. It covers the 1.13.0 release candidate. Marketplace currently serves 1.12.1. To see what changed, read [What's new](#whats-new); older changes are listed there too, version by version. The screenshots were taken with version 1.10.0 and made-up data. You can open this guide from VS Code with **FileMaker: Open User Guide**.
 
 You can also read the [User Guide on the website](https://sureforgetech.github.io/sureforge-fm-data-api/guide/), the [upgrade notes](https://sureforgetech.github.io/sureforge-fm-data-api/upgrade/) and the [changelog by version](https://sureforgetech.github.io/sureforge-fm-data-api/changelog/). The website follows the guide in this repository and is rebuilt when changes reach the main branch. The [privacy policy](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/PRIVACY.md) says what the extension stores and never sends.
 
@@ -13,7 +13,7 @@ Command names below are the titles you see in the Command Palette (`Cmd+Shift+P`
 1. [First run in 10 minutes](#first-run-in-10-minutes)
 2. [Build a web form and publish it](#build-a-web-form-and-publish-it)
 3. [Before you start](#before-you-start)
-4. [What's new](#whats-new), starting with [New in 1.12.1](#new-in-1121)
+4. [What's new](#whats-new), starting with [New in 1.13.0](#new-in-1130)
 5. [Install](#install)
 6. [Connect to a server](#connect-to-a-server)
 7. [The FileMaker sidebar](#the-filemaker-sidebar)
@@ -67,6 +67,8 @@ The table lists every extension command. In VS Code each title starts with **Fil
 The everyday commands (the home's four journeys, the README's common commands and the walkthrough's steps) are in the palette by default. The rest appear when you turn on **filemaker.advanced.powerUserMode**. Every command stays in the FileMaker home, where you can find it by name. Commands that talk to the server also need access to it and the right FileMaker privileges. Feature settings, workspace trust, offline mode and enterprise policy still apply, as the sections below describe.
 
 The **FileMaker home** leads to the everyday commands: **Build a Web App**, **Connect and Test**, **Browse Data** and **Help**, with the rest under **Advanced Tools**. A **Find a command** box narrows the list to the commands whose name or description mentions what you type.
+
+The command table describes Marketplace 1.12.1. In 1.13.0, **Build a Portal** also prepares versioned bundles and offers promotion and rollback. [Prepare for publishing](#step-9-prepare-for-publishing)
 
 | Title | What it does | When it is available |
 | --- | --- | --- |
@@ -269,7 +271,7 @@ For a choice field, use **Choice style** to pick **Drop-down**, **Radio buttons*
 
 To collect related rows, find the portal under **Related rows**, select **Include this portal**, choose its fields and set **Minimum rows** and **Maximum rows**. Visitors can add rows, such as phone numbers, that are saved with the parent record. Staff can view these rows but cannot edit them. The FileMaker account needs permission to create records in each related table as well as the parent table; see [Related rows on a form](FM_WEB.md#related-rows-on-a-form).
 
-Choose **Save app** to keep your form and layout in the workspace. To select other fields, use **Choose FileMaker fields** or **Try sample fields**. The next release adds a [review before opening a draft with FileMaker fields](FM_WEB.md#review-a-switch-to-filemaker-fields) when you switch a saved sample. Your saved app changes when you save the draft.
+Choose **Save app** to keep your form and layout in the workspace. To select other fields, use **Choose FileMaker fields** or **Try sample fields**. In 1.13.0, switching a saved sample opens a [review before opening a draft with FileMaker fields](FM_WEB.md#review-a-switch-to-filemaker-fields). Your saved app changes when you save the draft.
 
 ### Step 7: Preview with made-up data
 
@@ -310,24 +312,24 @@ Good to know:
 
 In **Marketplace 1.12.1**, the wizard writes `DEPLOY.md` and the blank `.env.example` to `.fmweb/deploy/`. The app and its data folders are in `.fmweb/generated/`.
 
-**Pending the next release**, Prepare assigns a version and makes the bundle active locally. If you configured named environments, choose the destination. The active bundle is `.fmweb/deploy/<environment-id>/`, or `.fmweb/deploy/default/` without named environments. For `default`, the wizard also copies the guide and blank environment example to `.fmweb/deploy/`. Use **Promote a prepared release** to activate the same bundle in another named environment or **Roll back a release** to restore the destination’s previous activation. [Sample project manifest and release folders](FM_WEB.md#local-portal-releases)
+**In 1.13.0**, Prepare assigns a version and makes the bundle active locally. If you configured named environments, choose the destination. The active bundle is `.fmweb/deploy/<environment-id>/`, or `.fmweb/deploy/default/` without named environments. For `default`, the wizard also copies the guide and blank environment example to `.fmweb/deploy/`. Use **Promote a prepared release** to activate the same bundle in another named environment or **Roll back a release** to restore the destination’s previous activation. [Sample project manifest and release folders](FM_WEB.md#local-portal-releases)
 
-Review the exact FileMaker layout and field mappings for every bundled form and choose **Approve FileMaker mappings**. For a saved sample, open the form and use **Choose FileMaker fields**, then save and retry.
+In 1.13.0, review the exact FileMaker layout and field mappings for every bundled form and choose **Approve FileMaker mappings**. For a saved sample, open the form and use **Choose FileMaker fields**, then save and retry.
 
-If the runtime contains edits you want to publish, choose **Keep edits for publishing**. Prepare includes edits at shipped template paths. If the runtime contains additional files or an unverified lockfile, Prepare lists the paths and leaves the active bundle in place. Move those files out of the generated runtime before retrying. Keep your npm lockfile in the host copy of the app for reproducible installs.
+In 1.13.0, if the runtime contains edits you want to publish, choose **Keep edits for publishing**. Prepare includes edits at shipped template paths. If the runtime contains additional files or an unverified lockfile, Prepare lists the paths and leaves the active bundle in place. Move those files out of the generated runtime before retrying. Keep your npm lockfile in the host copy of the app for reproducible installs.
 
 A message then says which FileMaker layout the form writes to. Fix what it asks for before you go on:
 
 - If it says to choose a FileMaker layout, go back to step 5 and choose **Use FileMaker fields**.
 - If it says the form still has the sample wording, change the title and the thank-you message. Otherwise visitors read that no record was created.
 
-In the form editor, **Advanced tools → Export app** saves your changes and generates a local scaffold. The next release labels it **Save and export app**. **Export app scaffold** in **Build a Portal** generates from saved forms and layouts. Both use `.fmweb/generated/`. Use **Prepare for publishing** for the deployment guide.
+In the 1.13.0 form editor, **Advanced tools → Save and export app** saves your changes and generates a local scaffold. Marketplace 1.12.1 labels this action **Export app**. **Export app scaffold** in **Build a Portal** generates from saved forms and layouts. Both use `.fmweb/generated/`. Use **Prepare for publishing** for the deployment guide.
 
 ### Step 10: Run it on your host
 
 1. **Copy the portal files to your host.**
    - With **Marketplace 1.12.1**, keep `runtime-next`, `intakes` and `intake-layouts` together as they are under `.fmweb/generated/`. Follow `.fmweb/deploy/DEPLOY.md`.
-   - **Pending the next release**, copy the whole active bundle from the folder the wizard reports after prepare, promotion or rollback. Keep `portal.meta.json`, `deployment.json`, the guide and the blank environment example alongside the app and data folders. [Choose a web host](WEB_PORTAL_PATH.md#choose-a-web-host)
+   - **In 1.13.0**, copy the whole active bundle from the folder the wizard reports after prepare, promotion or rollback. Keep `portal.meta.json`, `deployment.json`, the guide and the blank environment example alongside the app and data folders. [Choose a web host](WEB_PORTAL_PATH.md#choose-a-web-host)
    - After building and starting the 1.13.0 bundle, check that `/api/health` returns HTTP 200 and the version embedded when the bundle was built. HTTP 503 means the host’s FileMaker settings are missing or invalid. This check does not contact FileMaker.
 2. **Set the environment variables** on the host. Put the values in the host's environment only: never in a file, the repository, or anything the browser can read.
 
@@ -359,7 +361,7 @@ In the form editor, **Advanced tools → Export app** saves your changes and gen
 
    If the generated app has no lockfile, follow `DEPLOY.md` to create and keep one so later installs get the same versions.
 
-4. **Put HTTPS in front of it.** The app listens only on `127.0.0.1:3000`. Point your HTTPS web server (a reverse proxy such as nginx) at that address. Never serve it over plain HTTP. Pass the original `Host` header for form submissions and set `X-Forwarded-Proto` to the original scheme so the app recognizes HTTPS and sends the Strict-Transport-Security header. Follow the proxy configuration in `DEPLOY.md` for the next release.
+4. **Put HTTPS in front of it.** The app listens only on `127.0.0.1:3000`. Point your HTTPS web server (a reverse proxy such as nginx) at that address. Never serve it over plain HTTP. Pass the original `Host` header for form submissions and set `X-Forwarded-Proto` to the original scheme so the app recognizes HTTPS and sends the Strict-Transport-Security header. Follow the proxy configuration in the 1.13.0 bundle’s `DEPLOY.md`.
 5. **Run one copy of the app.** Staff sign-ins are kept in the app’s memory. A restart signs everyone out.
 6. **Check the deployed version.** For a versioned bundle, request `GET /api/health` at the portal’s public origin and compare its version with the copied `portal.meta.json`.
 
@@ -415,6 +417,14 @@ Several settings (everything under `filemaker.ai.*` except `hiddenFields`) are r
 ## What's new
 
 Each version's changes are listed below, newest first. The [upgrade notes](../UPGRADE.md) say what to do when you move from one version to the next.
+
+### New in 1.13.0
+
+- **Ten starters and five styles.** Preview forms with sample data and see examples of conditional questions, multiple steps and public record pages.
+- **Review a saved sample before switching it to FileMaker fields.** See what changes before you open the draft. Review the exact mappings again for every bundled form when you prepare to publish.
+- **Versioned portal bundles.** Prepare a bundle, promote it between named environments or restore the previous activation. Redeploy the active bundle and compare its version with `GET /api/health`.
+
+Read [Upgrading from 1.12.1 to 1.13.0](../UPGRADE.md#upgrading-from-1121-to-1130) before regenerating and redeploying an existing portal with template 29.
 
 ### New in 1.12.1
 
