@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixes
+
+- **Each related section shows its own rows.** When FileMaker does not name the portal's context, a record view used to repeat the first related section's rows in every section. Each section now gets its own rows.
+
 ## 1.13.0
 
 _Release notes prepared 2026-12-14._

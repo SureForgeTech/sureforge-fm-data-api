@@ -354,12 +354,16 @@ function normalizeString(value: string | undefined): string | undefined {
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
-function resolvePortalRows(
+export function resolvePortalRows(
   layout: LayoutDefinition,
   currentRecord: RuntimeRecord | undefined
 ): RuntimeLayoutData['portalRowsByObjectId'] {
   const mapped: NonNullable<RuntimeLayoutData['portalRowsByObjectId']> = {};
   const portalData = currentRecord?.portalData ?? {};
+  // A fallback array names no portal, so it is given to one portal only: the first portal
+  // without a context key must not show the rows that belong to the next one.
+  const fallbackRows = Object.values(portalData).filter((rows) => Array.isArray(rows));
+  const assigned = new Set<(typeof fallbackRows)[number]>();
 
   const portals = layout.objects.filter((item): item is Extract<LayoutObject, { type: 'portal' }> => item.type === 'portal');
   for (const portal of portals) {
@@ -370,8 +374,9 @@ function resolvePortalRows(
       continue;
     }
 
-    const fallback = Object.values(portalData).find((rows) => Array.isArray(rows));
+    const fallback = fallbackRows.find((rows) => !assigned.has(rows));
     if (fallback) {
+      assigned.add(fallback);
       mapped[portal.id] = fallback;
     }
   }

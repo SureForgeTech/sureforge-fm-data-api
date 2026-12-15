@@ -28,7 +28,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [FIX]
 
-- None.
+- Portal record views now give each related section its own rows when FileMaker does not name the portal's context, instead of repeating the first section's rows in every section.
 
 ### [INTERNAL]
 
