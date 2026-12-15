@@ -13,8 +13,15 @@ import {
 import { assert } from '../lib/session.mjs';
 
 const J = 'J08 schema+typegen';
-// VS Code's built-in TypeScript extension cancels background requests in Electron's private temp.
-const tsCancellationFile = /^vscode-typescript\d+\/[0-9a-f]+\/tscancellation-[0-9a-f]+\.tmp\d+$/i;
+// VS Code's built-in TypeScript extension cancels background requests in Electron's private temp,
+// under a numbered server folder with a cache subfolder or a suffixed per-session folder. Only
+// these exact marker shapes are ignored, and only when the path is relative to that temp root.
+const tsCancellationFiles = [
+  /^vscode-typescript\d+\/[0-9a-f]+\/tscancellation-[0-9a-f]+\.tmp\d+$/i,
+  /^vscode-typescript-[a-z0-9]+\/tscancellation-[0-9a-f]+\.tmp\d+$/i
+];
+export const isTsCancellationFile = (relative) =>
+  tsCancellationFiles.some((pattern) => pattern.test(relative));
 const walk = (dir) =>
   fs.existsSync(dir)
     ? fs
@@ -127,7 +134,7 @@ export async function run(ctx) {
           !f.includes(`${path.sep}user-data${path.sep}`) &&
           !f.includes(`${path.sep}home${path.sep}`) &&
           !f.includes('helper-io') &&
-          !tsCancellationFile.test(path.relative(s.electronTemp, f).split(path.sep).join('/'))
+          !isTsCancellationFile(path.relative(s.electronTemp, f).split(path.sep).join('/'))
       );
       const typesDir = path.join(s.ws, 'filemaker-types') + path.sep;
       const cache = after.filter((f) =>
