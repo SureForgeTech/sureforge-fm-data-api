@@ -3,6 +3,7 @@
 // $FM_E2E_HELPER_DIR/responses/<id>.json. It never ships (extension/.vscodeignore excludes e2e-ui).
 const vscode = require('vscode');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 const dir = process.env.FM_E2E_HELPER_DIR;
@@ -12,6 +13,7 @@ async function handle(req) {
     case 'ping':
       return {
         ok: true,
+        tempDir: os.tmpdir(),
         trusted: vscode.workspace.isTrusted,
         folders: (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath)
       };

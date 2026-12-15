@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto';
 import { Measurement } from '../lib/report.mjs';
 import { assert, clearCurrentMeasurement, setCurrentMeasurement } from '../lib/session.mjs';
 import { startFromNoApp, waitAppSaved } from '../lib/flows.mjs';
-import { previewFolders, redeemPrivatePreview, withoutPreviewBrowser } from '../lib/privatePreview.mjs';
+import { startPrivatePreview } from '../lib/privatePreview.mjs';
 
 const J = 'J20 multi-step form';
 const STARTER = 'Event Registration';
@@ -54,18 +54,16 @@ export async function run(ctx) {
     'the preview opens, its page carries the page marker, and one submission with every field is accepted',
     async () => {
       const editor = await s.webview('[data-action="preview"]');
-      const before = previewFolders();
-      const ready = await withoutPreviewBrowser(s, async () => {
+      let started;
+      const preview = await startPrivatePreview(s, async () => {
         await editor.locator('[data-action="preview"]').click();
         s.choice('action: Save and preview sample');
         await s.waitModal(30000);
         await s.modal('Run');
-        const started = Date.now();
-        const notification = await s.waitToast(/preview is ready in your browser/i, { timeout: 900000 });
-        previewMs = Date.now() - started;
-        return notification;
+        started = Date.now();
       });
-      const { cookie, origin } = await redeemPrivatePreview(before);
+      previewMs = Date.now() - started;
+      const { cookie, origin } = await preview.redeem();
 
       // The rendered page carries its page marker: the form is the two-page one that was saved.
       const page = await fetch(`${origin}/intake/${INTAKE}`, { headers: { cookie } });
@@ -87,7 +85,7 @@ export async function run(ctx) {
       assert(outcome.status === 'accepted', `the submission was not accepted: ${JSON.stringify(outcome)}`);
       assert(outcome.receipt, 'the receipt was empty');
       s.choice('submission: every field of both pages');
-      return `${ready}; receipt ${outcome.receipt} for one record carrying every field`;
+      return `${preview.ready}; receipt ${outcome.receipt} for one record carrying every field`;
     }
   );
 

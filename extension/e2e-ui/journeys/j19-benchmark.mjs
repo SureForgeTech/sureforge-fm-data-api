@@ -24,7 +24,7 @@ import {
 import { Measurement } from '../lib/report.mjs';
 import { assert, clearCurrentMeasurement, setCurrentMeasurement } from '../lib/session.mjs';
 import { preparePortalRelease, startFromNoApp } from '../lib/flows.mjs';
-import { previewFolders, redeemPrivatePreview, withoutPreviewBrowser } from '../lib/privatePreview.mjs';
+import { startPrivatePreview } from '../lib/privatePreview.mjs';
 
 const J = 'J19 one-hour benchmark';
 const PROFILE = 'Benchmark Host';
@@ -35,7 +35,7 @@ export async function run(ctx) {
   const { s, mock, report } = ctx;
   const measurement = new Measurement('one-hour benchmark');
   setCurrentMeasurement(measurement);
-  let before;
+  let preview;
 
   await s.step(
     J,
@@ -98,7 +98,7 @@ export async function run(ctx) {
   );
 
   let previewMs = 0;
-  await s.step(
+  const previewStarted = await s.step(
     J,
     'the mapping is saved and the preview runs with real saves approved',
     'the confirmation names the approved connection and layout before it enables FileMaker saves',
@@ -106,8 +106,8 @@ export async function run(ctx) {
       // The editor saves the mapping when its action runs; the real-saves action is the one that
       // also starts the preview the staff review needs.
       const editor = await s.webview('#app-form');
-      before = previewFolders();
-      const ready = await withoutPreviewBrowser(s, async () => {
+      let started;
+      preview = await startPrivatePreview(s, async () => {
         await editor.locator(`[data-action="${REAL_SAVES_ACTION}"]`).click();
         s.choice('action: Save to FileMaker');
         await s.waitModal(30000);
@@ -118,16 +118,14 @@ export async function run(ctx) {
         );
         s.choice(`saves: ${REAL_SAVES_LABEL}`);
         await s.modal(REAL_SAVES_LABEL);
-        const started = Date.now();
-        const notification = await s.waitToast(/preview is ready in your browser/i, { timeout: 900000 });
-        previewMs = Date.now() - started;
-        return notification;
+        started = Date.now();
       });
+      previewMs = Date.now() - started;
       assert(
         fs.existsSync(path.join(s.ws, '.fmweb', 'intakes', `${INTAKE}.intake.json`)),
         'the mapping was not saved'
       );
-      return `${ready} (the preview took ${Math.round(previewMs / 1000)}s to become ready)`;
+      return `${preview.ready} (the preview took ${Math.round(previewMs / 1000)}s to become ready)`;
     }
   );
 
@@ -137,8 +135,8 @@ export async function run(ctx) {
     'the preview wrote its private folder and launch link',
     'the private link opens one session and cannot be reused',
     async () => {
-      assert(before, 'the preview did not start');
-      opened = await redeemPrivatePreview(before);
+      assert(previewStarted, 'the preview did not start');
+      opened = await preview.redeem();
       return `${opened.origin} opened`;
     }
   );

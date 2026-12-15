@@ -11,6 +11,7 @@
 // took and every choice it asked for.
 import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -26,7 +27,7 @@ import {
   PUBLISH_URL_PATH
 } from '../lib/journeyFacts.mjs';
 import { createProfile, preparePortalRelease, startFromNoApp } from '../lib/flows.mjs';
-import { withoutPreviewBrowser } from '../lib/privatePreview.mjs';
+import { startPrivatePreview } from '../lib/privatePreview.mjs';
 import { Measurement } from '../lib/report.mjs';
 import { assert, clearCurrentMeasurement, safeEnv, setCurrentMeasurement } from '../lib/session.mjs';
 
@@ -53,6 +54,12 @@ export async function run(ctx) {
   const measurement = new Measurement('install to published portal');
   setCurrentMeasurement(measurement);
   const cleanups = [];
+  const cleanupHost = async () => {
+    while (cleanups.length) {
+      try { await cleanups.pop()(); } catch { /* best effort */ }
+    }
+  };
+  (ctx.cleanups ??= []).push(cleanupHost);
   const submission = { ...BENCHMARK_SUBMISSION, 'field-4': `Portal QA ${randomUUID()}` };
 
   await s.step(J, 'the packaged extension is what runs', 'the journey works from the VSIX in a clean profile, not from a source checkout', async () => {
@@ -89,14 +96,13 @@ export async function run(ctx) {
     await rows[1].locator('.showwhen').selectOption('field-1');
     await rows[1].locator('.showwhen-value').fill(submission['field-1']);
     s.choice('edit: a conditional field');
-    return await withoutPreviewBrowser(s, async () => {
+    const { ready } = await startPrivatePreview(s, async () => {
       await editor.locator('[data-action="preview"]').click();
       await s.waitModal(30000);
       await s.modal('Run');
-      const ready = await s.waitToast(/preview is ready in your browser/i, { timeout: 900000 });
-      assert((await editor.locator('.app-page').count()) === 2, 'the previewed editor does not show two pages');
-      return ready;
     });
+    assert((await editor.locator('.app-page').count()) === 2, 'the previewed editor does not show two pages');
+    return ready;
   });
 
   let host;
@@ -140,15 +146,35 @@ export async function run(ctx) {
     await exec(app, 'npm', ['install', '--no-audit', '--no-fund'], env);
     // The guide names the production build; the package's own "build" is the type check.
     await exec(app, 'npx', APP_BUILD_COMMAND, env);
-    const server = spawn('npx', [...APP_START_COMMAND, '--port', String(PORT)],
-      { cwd: app, env, stdio: ['ignore', 'pipe', 'pipe'] });
-    cleanups.push(() => new Promise((resolve) => { server.kill('SIGTERM'); setTimeout(() => { server.kill('SIGKILL'); resolve(); }, 2000); }));
+    // Launch Next directly so closing this child also releases the listening socket.
+    const [next, ...startArgs] = APP_START_COMMAND;
+    const server = spawn(process.execPath, [
+      path.join(app, 'node_modules', next, 'dist', 'bin', 'next'), ...startArgs, '--port', String(PORT)
+    ], { cwd: app, env, stdio: ['ignore', 'pipe', 'ignore'] });
+    let startupOutput = '';
+    let ready = false;
+    server.stdout.on('data', (chunk) => {
+      startupOutput = (startupOutput + chunk).slice(-1024);
+      ready ||= /Ready in/.test(startupOutput);
+    });
+    const closed = once(server, 'close').catch(() => {});
+    cleanups.push(async () => {
+      server.kill('SIGTERM');
+      const timer = setTimeout(() => server.kill('SIGKILL'), 2000);
+      try {
+        await closed;
+      } finally {
+        clearTimeout(timer);
+      }
+    });
     const up = await (async () => {
       for (let attempt = 0; attempt < 90; attempt += 1) {
-        try {
+        if (!server.pid || server.exitCode !== null || server.signalCode !== null) return false;
+        if (ready) {
           const response = await fetch(`${ORIGIN}${PUBLISH_URL_PATH}`);
-          if (response.ok) return true;
-        } catch { /* not listening yet */ }
+          await response.body?.cancel();
+          return response.ok;
+        }
         await new Promise((resolve) => setTimeout(resolve, 2000));
       }
       return false;
@@ -204,8 +230,5 @@ export async function run(ctx) {
   measurement.note('Every choice this journey made is listed in the run record; the user guide describes the same path for a person.');
   report.measure(measurement.end());
   clearCurrentMeasurement();
-  // A cleanup finishes as anything (the folder one returns nothing), so never chain onto its value.
-  for (const cleanup of cleanups) {
-    try { await cleanup(); } catch { /* the journey is over */ }
-  }
+  await cleanupHost();
 }

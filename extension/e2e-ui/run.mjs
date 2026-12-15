@@ -13,7 +13,6 @@
 // fails that is not listed (a regression or a new finding), when a journey crashes, or with E2E_STRICT=1.
 // Missing prerequisites skip locally, but fail when E2E_STRICT=1.
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -43,18 +42,6 @@ if (!fs.existsSync(vsix))
   skip(
     `no VSIX at ${vsix}. Build it first: npm run build -w shared && npm run package:check (from the repo root / extension/)`
   );
-
-// Leftovers of a run that was killed hard (SIGKILL cannot be caught): remove old temp roots of ours.
-for (const name of fs.readdirSync(os.tmpdir())) {
-  if (!/^fm-(e2e|mock-tls)-/.test(name) || name === 'fm-e2e-vscode-cache') continue;
-  const dir = path.join(os.tmpdir(), name);
-  try {
-    if (Date.now() - fs.statSync(dir).mtimeMs > 6 * 3600 * 1000)
-      fs.rmSync(dir, { recursive: true, force: true });
-  } catch {
-    /* not ours or already gone */
-  }
-}
 
 const stamp = new Date().toISOString().replace(/[:.]/g, '-');
 const artifacts = process.env.E2E_ARTIFACTS ?? path.join(repoRoot, 'artifacts', 'e2e-ui', stamp);
