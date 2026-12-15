@@ -675,7 +675,7 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
     '6ba96125535063bb552a959e64dd462f359684104c5e42b7fb2812763550b18c',
     '0c271dbb6e154bd3bb68e083f59a18b09a20bcbd07f7ef3bf73cee58492340b8',
     'e39d6dca67c9288eaf07d128e644d42a7e5951b6dc46476cd046d4abfebb4a4c',
-    'cc8a779c878eaf5fd6c49040c5ea19e098d15cf370c345b3f02cb654bf1c81f6'
+    '649cb91ad0bc620cb6067f6cab25da8b02dc82ab4bd440a1eb0c44f312963afb'
   ],
   'app/page.tsx': [
     '446f65b6b25ed3bdd0c8a3eed067a956abbddea15d5421b0b226faacf2bee99c',
@@ -817,7 +817,7 @@ export const SHIPPED_SHARED_HASHES: Record<string, string[]> = {
     '11c9fe3deea502f25feee28a13078a609c4745fab585839cdfa6dff4cadf15fb',
     '6b5b9e034b8dac5ef6413369275908ef1003b1042b9bd259cf80313393e5b8b1',
     '676539c40ee5a7a7a23813922c0ec03b887ff8e153215e03024fc57d82983aeb',
-    'b4fbeeeabb19de9aa97222157d25bd07d6ce272bb4c661c4adf76b1456a3d9f7'
+    '6c20610d36cf907596229b68712b342ee18545a62077c42958373856e4a781c4'
   ],
   'src/field-sync/attachment-progress.ts': [
     '79fd2f669c53af56bde95b8df3a1c480b0095e354ea6f56a3d519045df81c983'
