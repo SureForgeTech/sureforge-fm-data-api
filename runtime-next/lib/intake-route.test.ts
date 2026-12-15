@@ -205,7 +205,7 @@ describe('a file in the local FileMaker preview', () => {
     vi.spyOn(previewIntakes, 'load').mockResolvedValue({ definition: withFile as never, layout: app.layout });
     // The local FileMaker preview: the record goes over the private bridge, which answers accepted.
     vi.stubEnv('FMWEB_REGISTRATION_MODE', 'filemaker');vi.stubEnv('FMWEB_BRIDGE_URL', 'http://127.0.0.1:43210/fm');vi.stubEnv('FMWEB_BRIDGE_TOKEN', 'private-server-token');
-    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(Response.json({ status: 'accepted', receipt: 'fm-7' })));
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>(async () => Response.json({ status: 'accepted', receipt: 'fm-7' })));
     const { stageUpload } = await import('./file-upload');
     const staged = stageUpload(withFile as never, 'cv', { name: 'cv.pdf', type: 'application/pdf', bytes: Buffer.from('x') });
     expect(staged.status).toBe('ok');
@@ -217,11 +217,11 @@ describe('a file in the local FileMaker preview', () => {
     const replay = await POST(request(body), context('files-preview'));
     expect(replay.status).toBe(201);
     expect(await replay.json()).toEqual(receipt);
-    expect(fetch).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledTimes(2);
     // The consumed token remains unavailable to a new submission.
     const fresh = await POST(request({ ...body, submissionId: randomUUID() }), context('files-preview'));
     expect(fresh.status).toBe(422);
-    expect(fetch).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledTimes(2);
     const changed = await POST(request({ ...body, values: { ...body.values, name: 'Someone else' } }), context('files-preview'));
     expect(changed.status).toBe(409);
     expect(await changed.json()).toEqual({ status: 'conflict' });
@@ -772,6 +772,17 @@ describe('private real FileMaker intake endpoint', () => {
     expect(JSON.stringify(await (await POST(request({ ...body, profileId: 'another-profile' }), context())).json())).not.toContain('private-server-token');
     expect(fetchFn).toHaveBeenCalledOnce();
   });
+  it('checks bridge permission again before returning a warm receipt', async () => {
+    const fetchFn = realMode();
+    const body = { submissionId: randomUUID(), values };
+    expect((await POST(request(body), context())).status).toBe(201);
+    fetchFn.mockResolvedValueOnce(Response.json({ status: 'rejected' }));
+    const replay = await POST(request(body), context());
+    expect(replay.status).toBe(422);
+    expect(await replay.json()).toEqual({ status: 'rejected' });
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(String(fetchFn.mock.calls[1]![1]?.body))).toEqual({ intakeId: 'event-registration', ...body, replayOnly: true });
+  });
   it('does not reuse a cached synthetic service after real mode is enabled', async () => {
     const body = { submissionId: randomUUID(), values };
     const first = await POST(request(body), context());expect(await first.json()).toMatchObject({ receipt: expect.stringMatching(/^sample-/) });
@@ -893,9 +904,10 @@ it('answers a repeat sent while the local FileMaker preview is still saving with
   const staged = stageUpload(definition, 'cv', { name: 'cv.pdf', type: 'application/pdf', bytes: Buffer.from('x') });
   if (staged.status !== 'ok') throw new Error('Test upload was refused.');
   let finish!: () => void;
-  const call = vi.fn(() => new Promise<Response>((resolve) => {
-    finish = () => resolve(Response.json({ status: 'accepted', receipt: 'fm-pending' }));
-  }));
+  const call = vi.fn(async () => Response.json({ status: 'accepted', receipt: 'fm-pending' }))
+    .mockImplementationOnce(() => new Promise<Response>((resolve) => {
+      finish = () => resolve(Response.json({ status: 'accepted', receipt: 'fm-pending' }));
+    }));
   vi.stubGlobal('fetch', call);
   const body = { submissionId: randomUUID(), values: { ...values, cv: staged.token } };
   const first = POST(request(body), context(definition.id));
@@ -916,5 +928,5 @@ it('answers a repeat sent while the local FileMaker preview is still saving with
   const after = await POST(request(body), context(definition.id));
   expect(after.status).toBe(201);
   expect(await after.json()).toEqual(receipt);
-  expect(call).toHaveBeenCalledOnce();
+  expect(call).toHaveBeenCalledTimes(2);
 });

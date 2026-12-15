@@ -30,7 +30,7 @@ export class IntakeSubmissionService {
   private readonly attempts = new Map<string, Attempt>();
 
   constructor(private readonly definition: IntakeDefinition,
-    private readonly adapter: IntakeAdapter | ((submissionId: string, input: unknown) => Promise<IntakeOutcome>),
+    private readonly adapter: IntakeAdapter | ((submissionId: string, input: unknown, replayOnly?: true) => Promise<IntakeOutcome>),
     private readonly capacity = 1000) {}
 
   async submit(submissionId: string, input: unknown, admit?: () => IntakeAdmissionRefusal | undefined): Promise<IntakeOutcome> {
@@ -42,7 +42,15 @@ export class IntakeSubmissionService {
     const checked = validateIntakeSubmission(this.definition, input, prior || typeof this.adapter === 'function' ? null : undefined);
     if (!checked.valid) return { status: 'invalid', errors: checked.errors };
     const fingerprint = createHash('sha256').update(stableRecordStringify(checked.portalData ? { fieldData: checked.fieldData, portalData: checked.portalData } : checked.fieldData)).digest('hex');
-    if (prior) return prior.fingerprint === fingerprint ? { ...prior.outcome } : { status: 'conflict' };
+    if (prior) {
+      if (prior.fingerprint !== fingerprint) return { status: 'conflict' };
+      if (prior.outcome.status === 'accepted' && typeof this.adapter === 'function') {
+        // Only the bridge can recheck current permission. A replay must never create a record.
+        try { return await this.adapter(submissionId, input, true); }
+        catch { return { status: 'uncertain' }; }
+      }
+      return { ...prior.outcome };
+    }
     const full = this.attempts.size >= this.capacity;
     const oldest = full ? this.oldestAccepted() : undefined;
     if (full && oldest === undefined) return { status: 'capacity' };

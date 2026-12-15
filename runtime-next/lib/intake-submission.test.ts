@@ -215,7 +215,7 @@ it('fingerprints normalized parent and related checkbox answers together', async
 });
 
 it.each(['pending', 'uncertain', 'rejected', 'capacity', 'conflict'] as const)('lets the durable bridge resolve its %s outcome on retry', async (status) => {
-  const bridge = vi.fn<(...args: [string, unknown]) => Promise<IntakeOutcome>>()
+  const bridge = vi.fn<(...args: [string, unknown, true?]) => Promise<IntakeOutcome>>()
     .mockResolvedValueOnce({ status }).mockResolvedValue({ status: 'accepted', receipt: 'fm-1' });
   const service = new IntakeSubmissionService(eventRegistrationExample().definition, bridge);
   const id = randomUUID();
@@ -223,8 +223,8 @@ it.each(['pending', 'uncertain', 'rejected', 'capacity', 'conflict'] as const)('
   expect(await service.submit(id, values, admit)).toEqual({ status });
   expect(await service.submit(id, values, admit)).toEqual({ status: 'accepted', receipt: 'fm-1' });
   expect(await service.submit(id, values, admit)).toEqual({ status: 'accepted', receipt: 'fm-1' });
-  expect(bridge).toHaveBeenCalledTimes(2);
-  expect(bridge).toHaveBeenLastCalledWith(id, values);
+  expect(bridge).toHaveBeenCalledTimes(3);
+  expect(bridge).toHaveBeenLastCalledWith(id, values, true);
   expect(admit).toHaveBeenCalledTimes(2);
 });
 
