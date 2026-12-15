@@ -171,7 +171,12 @@ describe('offline work-order office simulation', () => {
       reason: 'conflict',
       conflict: { kind: 'conflict', base: 'Inspect', local: 'Needs parts', office: 'Inspected' }
     });
-    const conflicted = { ...south.device, session: receive(south.device, second.reply).state };
+    const received = receive(south.device, second.reply);
+    expect(received.outcome).toStrictEqual({
+      kind: 'edit',
+      edit: { kind: 'kept', reason: 'rejected-reply' }
+    });
+    const conflicted = { ...south.device, session: received.state };
     expect(conflicted.session.pending).toStrictEqual(editIdentity('south', south.edit));
 
     const interrupted = pullNote(conflicted, second.office, false);
