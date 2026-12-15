@@ -63,6 +63,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Check formatting
+        run: npm run format:check
+
       - name: Workflow regression tests
         run: node --test .github/tests/ci.test.mjs
 

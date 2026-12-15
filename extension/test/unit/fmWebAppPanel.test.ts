@@ -80,6 +80,12 @@ describe('FM Web app form editor', () => {
   it('saves changed labels, rules, choices, order and branding without opening JSON, then requests preview', async () => {
     const { webview, save, run } = fixture();
     const { document } = browser(webview.html);
+    expect(document.querySelector('[data-action="export"]')?.textContent).toBe(
+      'Save and export app'
+    );
+    expect(document.querySelector('[data-action="layout"]')?.textContent).toBe(
+      'Save and open source layout'
+    );
     (document.getElementById('title') as DomElement).value = 'New workshop';
     (document.getElementById('organization') as DomElement).value = 'Example team';
     (document.querySelector('.field-label') as DomElement).value = 'Attendee name';

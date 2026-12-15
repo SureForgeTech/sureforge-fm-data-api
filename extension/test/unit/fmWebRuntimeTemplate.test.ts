@@ -450,6 +450,8 @@ describe('FM Web runtime template', () => {
     // The last shipped manifest, before loopback binding was added. It carried Next.js 16.4.2.
     const previous = JSON.parse(await readFile(file, 'utf8'));
     previous.dependencies.next = '16.4.2';
+    previous.devDependencies['@types/node'] = '^22.0.0';
+    previous.devDependencies.jsdom = '^31.0.1';
     previous.scripts.dev = 'next dev';
     delete previous.scripts.start;
     await writeFile(file, `${JSON.stringify(previous, null, 2)}\n`);
