@@ -99,9 +99,10 @@ try {
     platform: 'node',
     format: 'cjs'
   });
-  const { eventRegistrationExample, feedbackRequestExample } = (await import(pathToFileURL(fixture))).default;
+  const { eventRegistrationExample, feedbackRequestExample, suggestionBoxExample } = (await import(pathToFileURL(fixture))).default;
   const example = eventRegistrationExample();
   const feedback = feedbackRequestExample();
+  const suggestions = suggestionBoxExample();
   const layoutDir = path.join(root, 'intake-layouts');
   const formDir = path.join(root, 'intakes');
   await mkdir(layoutDir);
@@ -115,6 +116,7 @@ try {
   };
   const registrationLayout = await saveMapping(example.layout, 'e4426c4a-22a7-4863-b5cf-1b2e6bca93af');
   const feedbackLayout = await saveMapping(feedback.layout, 'b4ccd005-941a-4e50-8c2d-99e4905b12d6');
+  const suggestionLayout = await saveMapping(suggestions.layout, '60e34835-676f-4c3f-ae7f-68b1706b7d43');
   const save = (id, access, updates = {}) =>
     writeFile(
       path.join(formDir, id + '.intake.json'),
@@ -123,7 +125,7 @@ try {
         layoutId: registrationLayout,
         ...updates,
         id,
-        views: { list: { fields: ['name'], access } }
+        views: updates.views ?? { list: { fields: ['name'], access } }
       })
     );
   await save('public-form', 'public');
@@ -137,6 +139,7 @@ try {
   });
   await save('event-registration', 'staff');
   await save('feedback-request', 'staff', { ...feedback.definition, layoutId: feedbackLayout });
+  await save('suggestion-box', 'public', { ...suggestions.definition, layoutId: suggestionLayout });
   upstream.listen(0, '127.0.0.1');
   await once(upstream, 'listening');
   const account = {
@@ -161,6 +164,9 @@ try {
       assert.match(starterPage, /Thank you\. Your submission has been received\./);
       assert.doesNotMatch(starterPage, /No FileMaker record was created|This private preview does not contact a FileMaker server|with sample data|Use invented information in this sample/);
     }
+    const suggestionPage = await (await probe('/intake/suggestion-box')).text();
+    assert.match(suggestionPage, /Shown publicly\./);
+    assert.doesNotMatch(suggestionPage, /Use invented information in this sample/);
     const customPage = await (await probe('/intake/staff-form')).text();
     assert.match(customPage, /We will contact you tomorrow\./);
     assert.match(customPage, /A custom form description\./);

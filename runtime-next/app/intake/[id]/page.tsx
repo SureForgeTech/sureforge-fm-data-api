@@ -46,10 +46,20 @@ export default async function IntakePage({ params }: IntakePageProps): Promise<R
   const starter = mode === 'filemaker' ? starterById(id) : undefined;
   if (starter) {
     const sample = starter.example().definition;
-    const neutralHelp = (helpText: string) => sampleFieldHelp.has(helpText) ? '' : helpText;
-    definition.fields = definition.fields.map((field) => ({ ...field, helpText: neutralHelp(field.helpText) }));
-    layout.objects = layout.objects.map((object) => object.type === 'field' && object.helpText
-      ? { ...object, helpText: neutralHelp(object.helpText) }
+    const views = example.definition.views;
+    const publicFields = new Set([
+      ...(views?.list?.access === 'public' ? views.list.fields : []),
+      ...(views?.detail?.access === 'public' ? views.detail.fields : [])
+    ]);
+    const revisedHelp = new Map<string, string>();
+    definition.fields = definition.fields.map((field) => {
+      if (!sampleFieldHelp.has(field.helpText)) return field;
+      const helpText = publicFields.has(field.id) ? 'Shown publicly.' : '';
+      revisedHelp.set(field.fmFieldName, helpText);
+      return { ...field, helpText };
+    });
+    layout.objects = layout.objects.map((object) => object.type === 'field' && revisedHelp.has(object.fmFieldName)
+      ? { ...object, helpText: revisedHelp.get(object.fmFieldName) }
       : object);
     if (definition.description === sample.description) definition.description = starter.copy.description;
     if (definition.submitLabel === sample.submitLabel) definition.submitLabel = starter.copy.submitLabel;

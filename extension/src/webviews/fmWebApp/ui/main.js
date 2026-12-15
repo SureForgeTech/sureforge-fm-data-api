@@ -128,6 +128,7 @@
           label: row.querySelector('.field-label').value,
           kind,
           masked: kind === 'text' ? original.masked : undefined,
+          validation: kind === original.kind ? original.validation : undefined,
           helpText: row.querySelector('.help').value,
           required: row.querySelector('.required').checked,
           maxLength: Number(row.querySelector('.max-length').value),

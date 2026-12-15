@@ -27,6 +27,8 @@ In 1.13.0, FM Web has ten starters, a review when switching a saved sample to Fi
 
 - Staff can keep historical dates when editing existing records. New appointment submissions still require today or a later date.
 
+- Changing a form input type clears a date or guest-count rule that only applied to the previous input type.
+
 - Promotion and rollback show the archived FileMaker mappings for approval before activating the bundle. Hosted forms replace built-in sample instructions and keep custom copy.
 
 - **Prepare for publishing** asks you to approve the exact layout and field mappings for every bundled form. Use **Choose FileMaker fields** to map saved samples before publishing. Sample previews still work.

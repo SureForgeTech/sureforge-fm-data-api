@@ -26,9 +26,13 @@ test -n "$RELEASE_SHA" && git merge-base --is-ancestor "$RELEASE_SHA" origin/mai
 git checkout --detach "$RELEASE_SHA" || exit 1
 git log -1 --oneline                     # confirm: this is the release commit
 node -e "if (require('./extension/package.json').version !== '1.13.0') process.exit(1)" || exit 1
-npm ci
-npm run build
-npm run package:check
+test -z "$(git status --porcelain --untracked-files=no)" || exit 1
+(
+  set -euo pipefail
+  npm ci
+  npm run build
+  npm run package:check
+) || exit 1
 ```
 
 `package:check` first checks that `extension/THIRD_PARTY_NOTICES.txt` is current and then runs `vsce package`. The file is written to `artifacts/filemaker-data-api-tools-1.13.0.vsix` (the file count and size can change; CI enforces a 3 MiB budget; check it below too).
@@ -36,19 +40,27 @@ npm run package:check
 Verify it:
 
 ```bash
-ls -l artifacts/*.vsix
-test "$(wc -c < artifacts/filemaker-data-api-tools-1.13.0.vsix)" -le 3145728  # at most 3 MiB
-(cd artifacts && shasum -a 256 filemaker-data-api-tools-1.13.0.vsix > SHA256SUMS.txt && cat SHA256SUMS.txt)   # on Linux: sha256sum
-(cd artifacts && shasum -a 256 -c SHA256SUMS.txt)                                                              # must print: ...vsix: OK
-unzip -p artifacts/filemaker-data-api-tools-1.13.0.vsix extension/package.json | grep '"version"'   # "version": "1.13.0"
-test "$(unzip -Z1 artifacts/filemaker-data-api-tools-1.13.0.vsix | awk '/\.map$/ { n++ } END { print n+0 }')" -eq 0
+(
+  set -euo pipefail
+  VSIX="artifacts/filemaker-data-api-tools-1.13.0.vsix"
+  EXPECTED_BUILD="$(git rev-parse --short=9 "$RELEASE_SHA")"
+  ls -l "$VSIX"
+  test "$(wc -c < "$VSIX")" -le 3145728
+  unzip -p "$VSIX" extension/package.json |
+    node -e "if (JSON.parse(require('node:fs').readFileSync(0, 'utf8')).version !== '1.13.0') process.exit(1)"
+  unzip -p "$VSIX" extension/dist/extension.js |
+    LC_ALL=C grep -aF "commit:\"$EXPECTED_BUILD\",date:" >/dev/null
+  test "$(unzip -Z1 "$VSIX" | awk '/\.map$/ { n++ } END { print n+0 }')" -eq 0
+  (cd artifacts && shasum -a 256 filemaker-data-api-tools-1.13.0.vsix > SHA256SUMS.txt)
+  (cd artifacts && shasum -a 256 -c SHA256SUMS.txt)
+) || exit 1
 ```
 
 Also make the source-map archive (the same command the CI job runs; it is the only way to read a stack trace from the minified bundle, so keep it):
 
 ```bash
 mkdir -p artifacts/maps
-(cd extension/dist && tar -czf ../../artifacts/maps/sourcemaps-v1.13.0.tgz ./*.map)
+(cd extension/dist && COPYFILE_DISABLE=1 tar -czf ../../artifacts/maps/sourcemaps-v1.13.0.tgz ./*.map)
 ```
 
 Do not rebuild between steps 1 and 3: the file you upload to the Marketplace and attach to the GitHub release must be the same bytes (compare the sha256).
