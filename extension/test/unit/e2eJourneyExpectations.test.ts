@@ -357,6 +357,7 @@ describe('the one-hour benchmark journey', () => {
     path.join(EXTENSION, 'src/services/fmWebPreviewProcess.ts'),
     'utf8'
   );
+  const publishingFlow = fs.readFileSync(path.join(EXTENSION, 'e2e-ui/lib/flows.mjs'), 'utf8');
 
   it('picks rows the product actually offers', () => {
     // The starter is a shared row; the other three are pickers and a button in the product's own
@@ -388,16 +389,18 @@ describe('the one-hour benchmark journey', () => {
   });
 
   it('names the folder the journey copies and the commands it runs', () => {
-    // The end-to-end journey copies the generated folder as a unit - the app reads its forms and
+    // The end-to-end journey copies the active bundle as a unit - the app reads its forms and
     // layouts from beside it - and runs the production commands the guide names. Each fact here
     // is held against the product, so a move of either side fails this case before the weekly
     // desktop run finds it.
-    expect(journeyFacts.GENERATED_ROOT_FOLDER).toBe('.fmweb/generated');
-    const generator = fs.readFileSync(
-      path.join(EXTENSION, 'src/services/fmWebRuntimeGenerator.ts'),
+    expect(journeyFacts.ACTIVE_BUNDLE_FOLDER).toBe('.fmweb/deploy/default');
+    const releases = fs.readFileSync(
+      path.join(EXTENSION, 'src/services/fmWebReleases.ts'),
       'utf8'
     );
-    expect(generator).toContain(`'runtime-next'`);
+    expect(releases).toContain("'.fmweb', 'deploy', environmentId(id)");
+    expect(releases).toContain("destination?.id ?? 'default'");
+    expect(releases).toContain("'runtime-next/'");
     // The decisive fact: the app reads its forms from its PARENT, so the folder travels whole.
     const registry = fs.readFileSync(
       path.join(EXTENSION, '../runtime-next/lib/intake-registry.ts'),
@@ -415,8 +418,9 @@ describe('the one-hour benchmark journey', () => {
   });
 
   it('publishes the folder and the URL the journey reads', () => {
-    // The contract lives beside the generated app (`.fmweb/deploy`), where regeneration cannot
-    // delete it, and the guide names the form's public path - the URL the benchmark publishes.
+    expect(publishingFlow).toContain('PUBLISH_ACTION');
+    expect(publishingFlow).toContain('PUBLISH_READY');
+    expect(projectSource).toContain(journeyFacts.PUBLISH_READY);
     expect(DEPLOY_FOLDER.split('/')).toEqual(['.fmweb', 'deploy']);
     expect(projectSource).toContain("'.fmweb', 'deploy'");
     for (const file of DEPLOY_FILES) {
@@ -493,7 +497,6 @@ describe('the one-hour benchmark journey', () => {
       'BENCHMARK_SUBMISSION',
       'DEPLOY_FILES',
       'DEPLOY_FOLDER',
-      'PUBLISH_ACTION',
       'PUBLISH_URL_PATH',
       'REAL_SAVES_ACTION',
       'REAL_SAVES_LABEL',
