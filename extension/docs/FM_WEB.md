@@ -21,20 +21,20 @@ Every starter is a complete form with invented data. It previews with **Try samp
 
 Choose **Open draft** to continue. Record pages, related rows, confirmation email and the after-submit script start turned off. Configure them again only after checking the new source and audience. Cancel leaves the saved app unchanged. The earlier warning about discarding unsaved edits still applies. This review covers saved built-in samples, including switches made with a prompt.
 
-The Suggestion Box shows every submission on its public pages as soon as it is sent; nothing holds one back for approval. Publish it only where that is what you want, or set its record pages to signed-in staff in the form editor.
+The Suggestion Box's public pages carry no filter, so once it is published they show **every record on the layout the form is mapped to** - not only the ones visitors submitted, up to the walk ceiling of 10,000 records - and nothing holds a submission back for approval. Map it to a layout that holds nothing else, or set its record pages to signed-in staff in the form editor.
 
-| Starter | What it collects | What it shows off |
-| --- | --- | --- |
-| Event Registration | Name, email, a session choice, a note | The basic form |
-| Feedback or Request Form | Name, email, a topic, a message | A drop-down choice |
-| Service Inquiry | Name, email, the service needed, a message | A drop-down choice |
-| Appointment Request | Name, email, a date, a time of day, a reason | A date field |
-| Application | Name, email, a role, a statement | Long answers |
-| Contact Form | Name, email, a message | The shortest form there is |
-| Support Ticket | Name, email, a category, an order number, a priority, details | Radio buttons, and a question that appears only when an answer calls for it |
-| Membership Sign-up | Name, email, phone, a plan, interests, a start date | A form in two steps, and checkboxes for several answers |
-| Suggestion Box | An idea, an area, details, an optional name and email | A public list and detail page. The name and email are never shown on them |
-| RSVP | Name, email, whether you are coming, guests, dietary needs | A number field, and questions asked only of people who are coming |
+| Starter                  | What it collects                                              | What it shows off                                                           |
+| ------------------------ | ------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Event Registration       | Name, email, a session choice, a note                         | The basic form                                                              |
+| Feedback or Request Form | Name, email, a topic, a message                               | A drop-down choice                                                          |
+| Service Inquiry          | Name, email, the service needed, a message                    | A drop-down choice                                                          |
+| Appointment Request      | Name, email, a date, a time of day, a reason                  | A date field                                                                |
+| Application              | Name, email, a role, a statement                              | Long answers                                                                |
+| Contact Form             | Name, email, a message                                        | The shortest form there is                                                  |
+| Support Ticket           | Name, email, a category, an order number, a priority, details | Radio buttons, and a question that appears only when an answer calls for it |
+| Membership Sign-up       | Name, email, phone, a plan, interests, a start date           | A form in two steps, and checkboxes for several answers                     |
+| Suggestion Box           | An idea, an area, details, an optional name and email         | A public list and detail page. The name and email are never shown on them   |
+| RSVP                     | Name, email, whether you are coming, guests, dietary needs    | A number field, and questions asked only of people who are coming           |
 
 Saves preserve the authored source layout and refuse to replace a form changed by another editor. Reopen the app editor to load those changes. Cancelling field selection creates no app definition. The advanced **Save and export app** action generates an editable app folder and reveals it in VS Code; **Save and open source layout** opens Layout Mode. Export builds the app. To publish it, use **Build a Portal → Prepare for publishing** and follow `DEPLOY.md`.
 
@@ -67,6 +67,52 @@ Flows:
 - **Live data:** the Next.js app calls the extension's localhost bridge (`/fm/*`) for record and script operations. It keeps the found set and current record in session state and carries the record context between web layouts.
 
 Design constraints: webviews never reach FileMaker directly; FileMaker credentials stay in the extension host; the bridge binds to loopback only. The browser calls a route on the private preview server, which adds the bridge token server-side.
+
+## Portal health
+
+`GET /api/health` checks whether the runtime can answer a request. It returns HTTP 200 with `{"ok":true,"version":"1.2.3"}` when the portal release version is `1.2.3`. The response carries `Cache-Control: no-store`. Private previews require the usual preview session.
+
+The server reads the `version` field from `.fmweb/generated/portal.meta.json`, beside the `runtime-next` directory. The endpoint accepts a release identifier of up to 128 characters, starting with a letter or digit and containing only ASCII letters, digits, dots, underscores, plus signs or hyphens, and echoes it. The release tooling assigns a positive whole number, so a hand-edited dotted identifier is accepted here; wherever the release tooling reads it - the generated file on Prepare, the managed copies on Promote and Roll back - it is refused. Missing or invalid metadata yields `"version":"unknown"`. This check runs without contacting FileMaker and returns only `ok` and `version`.
+
+## Local portal releases
+
+For separate deployment targets, add named environments to the existing `.fmweb/project.json`. Use the exact saved connection profile ID. A database override preserves spaces and case. Omitting the database selects that profile’s database. The optional public URL is an HTTPS origin. Keep credentials in the host environment.
+
+```json
+{
+  "schemaVersion": 1,
+  "name": "Registration portal",
+  "environments": [
+    { "id": "test", "name": "Test", "profileId": "fm-test", "database": "Registration Test" },
+    {
+      "id": "staging",
+      "name": "Staging",
+      "profileId": "fm-stage",
+      "database": "Registration QA",
+      "publicUrl": "https://staging.example.com"
+    },
+    {
+      "id": "live",
+      "name": "Live",
+      "profileId": "fm-live",
+      "database": "Registration",
+      "publicUrl": "https://portal.example.com"
+    }
+  ]
+}
+```
+
+Choose **Build a Portal → Prepare for publishing**, then the destination. Prepare assigns an increasing project-wide version and writes the build time and original environment ID to `.fmweb/generated/portal.meta.json`. Each destination retains up to five immutable versions under `.fmweb/releases/<id>/<version>/`. The active copy is in `.fmweb/deploy/<id>/` with its deployment guide and blank `.env.example`. Prepare copies the current generated contents of each approved template path, including edits. Its `deployment.json` records the destination profile ID, database and public origin outside the archived artifact. A project with no named environments keeps its guide and blank environment example in `.fmweb/deploy/` and uses `default` for local release history.
+
+Choose **Promote a prepared release** to copy the source environment’s active version to another destination. **Roll back a release** restores the destination’s previous activation, including the saved form and layout files. Both operations work locally, including when the source forms have changed since preparation.
+
+Copy the whole active folder to the host as a unit: `portal.meta.json`, `deployment.json`, `DEPLOY.md`, `.env.example`, the `runtime-next` app (including `runtime-next/shared`), `intakes` and `intake-layouts`. Configure the host’s FileMaker URL and credentials for the destination profile and set `FMWEB_DATA_DATABASE` to the exact destination database. From the copied `runtime-next` directory, follow `DEPLOY.md` to install, build and restart the Node process. After each manual restart, request `GET /api/health` at the destination’s public origin and compare its version with the active folder’s `portal.meta.json`.
+
+### Recover an interrupted release
+
+If the wizard reports another release in progress, let it finish before retrying. On the same machine, retrying recovers a lock left by an exited extension host before it began replacing files, unless another process has since been given that process id - then the lock looks alive and only moving it out of `.fmweb/` clears it. If the wizard says the release needs inspection, close every VS Code window using this workspace, including on other machines, and make a backup of the entire `.fmweb` folder.
+
+For an interruption during replacement, the `transaction` file in `.fmweb/.portal-release-lock/` names the staging folder under `.fmweb/`. Restore the last consistent `deploy/`, `releases/` and `generated/portal.meta.json` together from a pre-operation backup. Keep the staging folder for recovery if you need its `previous/` active bundle or saved files. Once the release folders are consistent and all writers have stopped, move the lock directory out of `.fmweb/`, reopen the workspace and retry. If the interruption happened after a new `releases/<id>/<version>` folder was written but before `generated/portal.meta.json` was replaced, that unreferenced folder must be removed as well, or a later prepare that would reach that version is refused as a version that already exists. The same steps apply to an older empty lock directory.
 
 ## Project paths
 
@@ -149,6 +195,8 @@ Run **FileMaker: Build a Portal** in a trusted workspace and pick the starter th
 - **Preview saved portal** opens a private preview for the selected form. The confirmation explains the dependency download and browser launch. The preview uses a validated snapshot of up to 50 forms and their layouts. Submit made-up details and restart the preview after edits. To test real submissions, choose **Save to FileMaker** in the form editor.
 - **Export app scaffold** builds the app and copies validated forms and layouts into `.fmweb/generated/intakes/` and `.fmweb/generated/intake-layouts/`. It asks before overwriting changed copies. Skipping a copy keeps its previous content. Cancelling the data export preserves the existing exported files. When you remove a saved form, generation removes its old exported copy if it is a valid export.
 - **Prepare for publishing** builds the app, checks that the portal data export completed and writes `DEPLOY.md` and `.env.example`. Follow the deployment guide to publish the portal.
+- **Promote a prepared release** copies one environment's active version to another destination.
+- **Roll back a release** restores a destination's previous activation, including the saved form and layout files.
 - **Open the saved definition file** opens the form JSON for inspection or repair, even when it is invalid. Preserve the stable input IDs and the exact FileMaker field names, including spaces and case.
 - **Open source layout** opens Layout Mode. If the layout JSON needs repair or migration, this action opens the file. Keep the same layout ID when you migrate it.
 

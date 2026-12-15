@@ -4,8 +4,8 @@
 
 ### Easier to use
 
-- Switching a saved sample to FileMaker fields now shows which inputs, choices, conditions and steps will change. Record pages, confirmation emails and scripts start turned off in the new draft. You can cancel before opening it.
-
+- Switching a saved sample to FileMaker fields now shows which inputs, choices, conditions and steps will change. Record pages, confirmation emails, scripts and related rows start turned off in the new draft. You can cancel before opening it.
+- Build a Portal can prepare a local version for a named environment, promote the same bundle to another environment, and roll back to its previous forms and layouts. Generated portals now answer `GET /api/health` with their release version, or `unknown` when release metadata is unavailable.
 - **Ten starters instead of five.** **Create FM Web App** and **Build a Portal** now also offer **Contact Form**, **Support Ticket**, **Membership Sign-up**, **Suggestion Box** and **RSVP**. Each previews with invented data before you have a server. The new ones show what a form can do beyond plain fields: radio buttons and checkboxes, a question that appears only when an earlier answer calls for it, a form in two steps, and a public list and detail page of what was sent. Your saved apps are not changed.
 - **Switching a form in steps to your own FileMaker fields no longer blocks the save.** The new fields start on the first step and a step left empty is removed, so the form opens ready to save. Before, the save was refused until you moved a field or removed the empty step by hand.
 
@@ -22,6 +22,10 @@
 - **About now reports enterprise mode the way the extension enforces it.** If a project turns enterprise mode on for itself in `.vscode/filemaker.config.json`, About used to report it as off. It now follows the enforced value, and the diagnostics report says plainly that its settings block shows configured values.
 
 - **About can no longer show enterprise mode as on when nothing enforces it.** A hand-edited settings file holding `"filemaker.enterprise.mode": "true"` as text rather than true/false used to make About say enterprise mode was on while the extension read it as off; the effective-settings report put the same truthy value where a boolean belongs. Both now compare the setting exactly the way the extension enforces it.
+
+- **A published portal can no longer be read in a loop.** Public record reads are now limited to one budget of 120 a minute per server process, counted at the proxy for the record pages and the JSON routes, and a read over the budget is answered with 429 and a `Retry-After` header. Before, nothing limited them, so a loop over more than sixteen published forms asked FileMaker for every record on each request. Set `FMWEB_LIST_MAX_PER_MINUTE` to change the budget; the private preview is not limited.
+
+- **A finished portal release no longer reports a failure.** If the staging folder cannot be removed after a release has already been promoted, the wizard now reports the release that happened instead of an error; the leftover folder stays in `.fmweb/` and can be deleted.
 
 ## 1.12.1
 

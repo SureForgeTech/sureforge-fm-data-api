@@ -86,7 +86,10 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
     catch (existingError) { if ((existingError as NodeJS.ErrnoException).code !== 'ENOENT') throw existingError; }
   }
   if (saved && options.changeSource && saved.definition.layoutId !== saved.layout.id) {
-    throw new Error('The saved form and source layout IDs differ. Repair the source before switching fields.');
+    throw new Error(
+      'The saved form and source layout IDs differ. In Build a Portal, select this starter and choose Open source layout. ' +
+      `Set the layout JSON's "id" to "${saved.definition.layoutId}" (the ID in the filename), save the file, and try switching fields again.`
+    );
   }
   if (!saved || options.changeSource) {
     const source = options.source ? { value: options.source } : await vscode.window.showQuickPick([

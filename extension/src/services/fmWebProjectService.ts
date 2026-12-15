@@ -28,6 +28,7 @@ import {
 } from '../types/fmWeb';
 import { distinctFileName } from '../utils/safeText';
 import { writeFileAtomic } from './aiContextWriter';
+import { environmentId, publicOrigin, readPublishingManifest } from './fmWebReleases';
 import { assertSafeOutputFolder } from './generatedFileWriter';
 import { resolveConfinedFile } from '../utils/pathConfinement';
 import { designerLayoutMetadata, type DesignerLayoutMetadata } from '../fmweb/fieldMetadata';
@@ -137,6 +138,40 @@ export class FmWebProjectService {
       createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : new Date().toISOString(),
       updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString()
     };
+  }
+
+  /** Publishing fails closed on malformed manifests so a named project cannot
+   * accidentally prepare its default destination. */
+  public async publishingEnvironments(): Promise<FmWebEnvironmentProfile[]> {
+    const raw = await readPublishingManifest(this.requireWorkspaceRoot());
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+      throw new Error('Invalid project manifest.');
+    if (!('environments' in raw)) return [];
+    if (!Array.isArray(raw.environments)) throw new Error('Invalid project environments.');
+    const seen = new Set<string>();
+    return raw.environments.map((item) => {
+      const id = environmentId(item?.id);
+      if (seen.has(id) || id === 'default')
+        throw new Error('Duplicate or reserved environment ID.');
+      seen.add(id);
+      if (
+        typeof item.name !== 'string' ||
+        !item.name.trim() ||
+        typeof item.profileId !== 'string' ||
+        !item.profileId.trim() ||
+        (item.database !== undefined &&
+          (typeof item.database !== 'string' || !item.database.trim()))
+      ) {
+        throw new Error('Each environment needs a name and connection profile.');
+      }
+      return {
+        id,
+        name: item.name,
+        profileId: item.profileId,
+        database: item.database,
+        publicUrl: publicOrigin(item.publicUrl)
+      };
+    });
   }
 
   public async setActiveProfile(profileId: string): Promise<void> {
@@ -513,7 +548,8 @@ function parseEnvironmentProfiles(value: unknown): FmWebEnvironmentProfile[] {
     parsed.push({
       id,
       name,
-      profileId,
+      profileId: record.profileId as string,
+      ...(typeof record.publicUrl === 'string' ? { publicUrl: record.publicUrl } : {}),
       database:
         typeof record.database === 'string'
           ? record.database.trim()

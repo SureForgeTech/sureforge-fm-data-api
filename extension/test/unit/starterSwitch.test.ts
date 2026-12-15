@@ -31,6 +31,23 @@ it.each([true, false])(
   }
 );
 
+it('retains a condition whose controller already uses its proposed ID', () => {
+  const { definition } = supportTicketExample();
+  const fields = definition.fields.map((field, index) => ({
+    ...field,
+    id: `field-${index}`,
+    showWhen: field.showWhen ? { ...field.showWhen, fieldId: 'field-2' } : undefined
+  }));
+  const proposed = intakeDefinitionSchema.parse({ ...definition, fields });
+  const review = prepareStarterSwitch(definition, proposed, true);
+
+  expect(intakeDefinitionSchema.parse(review.definition).fields[3]?.showWhen).toEqual({
+    fieldId: 'field-2',
+    equals: 'An order'
+  });
+  expect(review.detail).not.toContain('Removed conditions');
+});
+
 it('identifies removed untitled steps by their original position', () => {
   const { definition } = supportTicketExample();
   const previous = {

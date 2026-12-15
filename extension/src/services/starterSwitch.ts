@@ -1,7 +1,7 @@
 import type { IntakeDefinition } from '@fmweb/shared';
 
-/** Only for a saved built-in sample moving to a FileMaker layout. The ordinary field
- * picker assigns new positional IDs, even for exact matches on the same layout. */
+/** Review a saved sample moving to FileMaker fields. Rebuild the saved sample's
+ * conditions from exact field matches because the picker assigns new positional IDs. */
 export function prepareStarterSwitch(
   previous: IntakeDefinition,
   proposed: IntakeDefinition,
@@ -41,15 +41,16 @@ export function prepareStarterSwitch(
     'Removed choices',
     omitted.filter((field) => field.kind === 'select').map((field) => field.fmFieldName)
   );
-  list(
-    'Removed conditions',
-    previous.fields
-      .filter(
-        (field) =>
-          field.showWhen && (!matches.has(field.id) || !matches.has(field.showWhen.fieldId))
-      )
-      .map((field) => field.fmFieldName)
-  );
+  const conditions = new Map<string, NonNullable<IntakeDefinition['fields'][number]['showWhen']>>();
+  const removedConditions: string[] = [];
+  for (const field of previous.fields) {
+    if (!field.showWhen) continue;
+    const next = matches.get(field.id);
+    const controller = matches.get(field.showWhen.fieldId);
+    if (next && controller) conditions.set(next.id, { ...field.showWhen, fieldId: controller.id });
+    else removedConditions.push(field.fmFieldName);
+  }
+  list('Removed conditions', removedConditions);
   list(
     'Changed required setting',
     previous.fields
@@ -76,12 +77,8 @@ export function prepareStarterSwitch(
   if (previous.related?.length) lines.push('Related rows turned off.');
 
   const fields = proposed.fields.map((field) => {
-    if (!field.showWhen) return field;
-    const controller = matches.get(field.showWhen.fieldId);
-    return {
-      ...field,
-      showWhen: controller ? { ...field.showWhen, fieldId: controller.id } : undefined
-    };
+    const showWhen = conditions.get(field.id);
+    return showWhen || field.showWhen ? { ...field, showWhen } : field;
   });
   // Never transfer publication or follow-up permissions from a synthetic layout.
   return {
