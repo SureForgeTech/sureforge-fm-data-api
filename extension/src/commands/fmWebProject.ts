@@ -890,7 +890,7 @@ async function approvePublishingMappings(
       const list = definition.views?.list;
       const views = [
         { label: 'Record list', view: list },
-        { label: 'Record detail', view: definition.views?.detail ?? list }
+        { label: 'Record detail', view: definition.views?.detail }
       ];
       const fieldNames = new Map(definition.fields.map((field) => [field.id, field.fmFieldName]));
       const fieldName = (id: string) => exact(fieldNames.get(id) ?? id);
