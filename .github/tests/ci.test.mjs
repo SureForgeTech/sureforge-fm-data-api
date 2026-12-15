@@ -79,6 +79,20 @@ test('the required build-test job enforces formatting after installing dependenc
   assert.equal(steps[formatting]['continue-on-error'], undefined);
 });
 
+test('the local checklist in the CI guide runs every npm script the required job runs', () => {
+  const guide = readRepo('docs/CI.md');
+  const lines = [...guide.matchAll(/```bash\n([\s\S]*?)```/g)].flatMap((block) =>
+    block[1].split('\n').map((line) => line.trim())
+  );
+  const scripts = ci.jobs['build-test'].steps
+    .map((step) => step.run)
+    .filter((run) => typeof run === 'string' && run.startsWith('npm run '));
+  assert.ok(scripts.length > 0, 'the required job runs no npm script');
+  for (const script of scripts) {
+    assert.ok(lines.includes(script), `docs/CI.md must tell contributors to run \`${script}\``);
+  }
+});
+
 test('strict E2E fails instead of skipping when its VSIX prerequisite is absent', (t) => {
   const temp = mkdtempSync(join(tmpdir(), 'fm-e2e-prerequisite-'));
   t.after(() => rmSync(temp, { recursive: true, force: true }));
