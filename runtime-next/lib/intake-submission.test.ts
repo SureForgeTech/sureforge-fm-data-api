@@ -30,6 +30,50 @@ it.each([
   }
 });
 
+it('replays a hosted receipt after UTC midnight while rejecting a new past-date attempt', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    vi.setSystemTime(new Date('2026-12-31T23:59:59Z'));
+    const createRecord = vi.fn(createSyntheticIntakeAdapter().createRecord);
+    const service = new IntakeSubmissionService(appointmentRequestExample().definition, { createRecord });
+    const id = randomUUID();
+    const input = { name: 'Sample', email: 'sample@example.test', date: '2026-12-31', time: 'Morning' };
+    const first = await service.submit(id, input);
+    expect(first).toMatchObject({ status: 'accepted', receipt: expect.any(String) });
+
+    vi.setSystemTime(new Date('2027-01-01T00:00:00Z'));
+    const admit = vi.fn(() => undefined);
+    expect(await service.submit(id, input, admit)).toEqual(first);
+    expect(await service.submit(id, { ...input, date: '2026-12-30' }, admit)).toEqual({ status: 'conflict' });
+    expect(await service.submit(id, { ...input, date: '2026-12-32' }, admit)).toMatchObject({
+      status: 'invalid', errors: [{ fieldId: 'date', code: 'value' }]
+    });
+    expect(await service.submit(randomUUID(), input, admit)).toMatchObject({
+      status: 'invalid', errors: [{ fieldId: 'date', code: 'value', message: 'Choose today or a later date (UTC).' }]
+    });
+    expect(admit).not.toHaveBeenCalled();
+    expect(createRecord).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('forwards a past-date replay to the durable bridge after a runtime restart', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    vi.setSystemTime(new Date('2027-01-01T00:00:00Z'));
+    const receipt = { status: 'accepted', receipt: 'fm-42' } as const;
+    const bridge = vi.fn(async () => receipt);
+    const service = new IntakeSubmissionService(appointmentRequestExample().definition, bridge);
+    const id = randomUUID();
+    const input = { name: 'Sample', email: 'sample@example.test', date: '2026-12-31', time: 'Morning' };
+    expect(await service.submit(id, input)).toEqual(receipt);
+    expect(bridge).toHaveBeenCalledExactlyOnceWith(id, input);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 describe('synthetic registration and submission outcomes', () => {
   it('uses an existing layout with exact mappings and no script actions or credentials', () => {
     const { definition, layout } = eventRegistrationExample();

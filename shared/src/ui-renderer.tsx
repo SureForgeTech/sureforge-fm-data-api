@@ -88,7 +88,7 @@ export function LayoutContainer({
           runtimeFieldNoteSpace(placed, runtimeData?.editing, runtimeData?.fieldErrors) + FIELD_LAYOUT.rowGap;
       });
   }
-  const noteRows = mode === 'runtime' && !narrow ? layout.objects.reduce((rows, object) => {
+  const noteRows = mode === 'runtime' && !narrow ? renderedObjects.reduce((rows, object) => {
     const extraLabelSpace = Math.max(0, fieldLabelSpace(object) - FIELD_LAYOUT.labelSpace);
     rows.set(object.y, Math.max(rows.get(object.y) ?? 0, extraLabelSpace + runtimeFieldNoteSpace(object, runtimeData?.editing, runtimeData?.fieldErrors)));
     return rows;

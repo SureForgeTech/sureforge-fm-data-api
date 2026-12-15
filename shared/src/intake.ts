@@ -467,8 +467,9 @@ export function staffEditDefinition(definition: IntakeDefinition): IntakeDefinit
 /**
  * The same validation runs in the browser and at the trusted server adapter.
  * Pass an instant as `now` to evaluate date rules against a specific UTC calendar day.
+ * Pass null when comparing a submission to an existing attempt, or when the bridge owns admission.
  */
-export function validateIntakeSubmission(definition: IntakeDefinition, input: unknown, now?: Date): IntakeValidationResult {
+export function validateIntakeSubmission(definition: IntakeDefinition, input: unknown, now: Date | null = new Date()): IntakeValidationResult {
   const form = intakeDefinitionSchema.parse(definition);
   if (!input || typeof input !== 'object' || Array.isArray(input)
     || ![Object.prototype, null].includes(Object.getPrototypeOf(input)) || Object.getOwnPropertySymbols(input).length) {
@@ -483,7 +484,7 @@ export function validateIntakeSubmission(definition: IntakeDefinition, input: un
   const hidden = hiddenFieldIds(form, input as Record<string, unknown>);
   const checked = checkFields(descriptors, form.fields, hidden, now);
   errors.push(...checked.errors);
-  const related = checkRelated(form.related ?? [], descriptors);
+  const related = checkRelated(form.related ?? [], descriptors, now);
   errors.push(...related.errors);
   return errors.length ? { valid: false, errors: errors.slice(0, 50) } : { valid: true, fieldData: checked.fieldData, ...related.data };
 }
@@ -518,7 +519,7 @@ function plainRow(value: unknown): value is Record<string, unknown> {
     && [Object.prototype, null].includes(Object.getPrototypeOf(value)) && !Object.getOwnPropertySymbols(value).length;
 }
 
-function checkRelated(groups: IntakeRelatedGroup[], descriptors: PropertyDescriptorMap): { errors: IntakeValidationError[]; data: { portalData?: IntakePortalData } } {
+function checkRelated(groups: IntakeRelatedGroup[], descriptors: PropertyDescriptorMap, now: Date | null = new Date()): { errors: IntakeValidationError[]; data: { portalData?: IntakePortalData } } {
   const errors: IntakeValidationError[] = [];
   const portalData: IntakePortalData = Object.create(null) as IntakePortalData;
   for (const group of groups) {
@@ -552,7 +553,7 @@ function checkRelated(groups: IntakeRelatedGroup[], descriptors: PropertyDescrip
       if (count > group.maxRows) {
         errors.push({ fieldId: group.id, code: 'length', message: `Enter between ${group.minRows} and ${group.maxRows} rows.` }); break;
       }
-      const checked = checkFields(entries, group.fields, new Set());
+      const checked = checkFields(entries, group.fields, new Set(), now);
       errors.push(...checked.errors.slice(0, errorLimit - errors.length).map((error) => ({ ...error, fieldId: `${group.id}.${index}.${error.fieldId}` })));
       kept.push(checked.fieldData);
     }
@@ -582,7 +583,7 @@ function checkFields(
   descriptors: PropertyDescriptorMap,
   fields: IntakeField[],
   hidden: Set<string>,
-  now = new Date()
+  now: Date | null = new Date()
 ): { errors: IntakeValidationError[]; fieldData: Record<string, string | number> } {
   const errors: IntakeValidationError[] = [];
   const fieldData: Record<string, string | number> = Object.create(null) as Record<string, string | number>;
@@ -618,7 +619,7 @@ function checkFields(
         if (text !== '' && field.validation === 'nonnegative-integer'
           && (typeof stored !== 'number' || !Number.isSafeInteger(stored) || stored < 0)) {
           error('value', 'Enter a whole number of zero or more within the allowed limit.');
-        } else if (text !== '' && field.validation === 'today-or-later' && text < now.toISOString().slice(0, 10)) {
+        } else if (text !== '' && field.validation === 'today-or-later' && now && text < now.toISOString().slice(0, 10)) {
           error('value', 'Choose today or a later date (UTC).');
         } else {
           fieldData[field.fmFieldName] = stored;

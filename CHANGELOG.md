@@ -54,11 +54,15 @@ PR title prefix matches the highest-tier label added:
 
 - Generated portal forms now have five starter styles, clearer mobile controls, and a receipt that takes keyboard focus after submission. The layout preview labels Find All explicitly and separates Delete from Create.
 
+- Long field labels keep their spacing when a portal resizes. A busy portal asks visitors to retry record-page requests when its form registry is temporarily full.
+
 - The RSVP sample accepts whole guest counts from 0 to 99 or a blank answer. The Appointment Request sample accepts dates from today onward using the UTC calendar. Both forms show their limits beside the fields.
 
 - Portal health reports the version embedded in the running build and returns HTTP 503 when FileMaker settings are missing or invalid. Only enabled public record views use the shared read limit.
 
 - Publishing updates untouched runtime files from earlier templates. Hosted forms replace the starter’s sample receipt with a submission confirmation and retain custom receipt messages.
+
+- Accepted appointment submissions can still return their original receipt on retry after the UTC date changes.
 
 - Staff can keep historical dates when editing existing records. New appointment submissions still require today or a later date.
 

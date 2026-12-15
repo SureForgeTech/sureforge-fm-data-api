@@ -37,11 +37,19 @@ export class PreviewIntakeRegistry {
   constructor(private readonly generatedRoot = path.resolve(process.cwd(), '..')) {}
 
   load(id: string): Promise<PreviewIntake | undefined> {
+    return this.lookup(id) ?? Promise.resolve(undefined);
+  }
+
+  async loadForAdmission(id: string): Promise<PreviewIntake | 'capacity' | undefined> {
+    return this.lookup(id) ?? 'capacity';
+  }
+
+  private lookup(id: string): Promise<PreviewIntake | undefined> | undefined {
     if (!/^[a-z][a-z0-9_-]{0,63}$/.test(id)) return Promise.resolve(undefined);
     const prior = this.loaded.get(id);
     if (prior) return prior;
     // Refuse excess targets without evicting duplicate-protection state for previous forms.
-    if (this.loaded.size >= 50) return Promise.resolve(undefined);
+    if (this.loaded.size >= 50) return undefined;
     const result = this.read(id);
     this.loaded.set(id, result);
     // Bound in-flight reads, but a typo or invalid definition must not occupy a saved-form slot.

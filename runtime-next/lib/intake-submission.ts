@@ -37,10 +37,11 @@ export class IntakeSubmissionService {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(submissionId)) {
       return { status: 'invalid', errors: [{ code: 'shape', message: 'A submission identifier is required.' }] };
     }
-    const checked = validateIntakeSubmission(this.definition, input);
+    const prior = this.attempts.get(submissionId);
+    // A bridge cache miss can still have a durable receipt. The bridge owns the cutoff.
+    const checked = validateIntakeSubmission(this.definition, input, prior || typeof this.adapter === 'function' ? null : undefined);
     if (!checked.valid) return { status: 'invalid', errors: checked.errors };
     const fingerprint = createHash('sha256').update(stableRecordStringify(checked.portalData ? { fieldData: checked.fieldData, portalData: checked.portalData } : checked.fieldData)).digest('hex');
-    const prior = this.attempts.get(submissionId);
     if (prior) return prior.fingerprint === fingerprint ? { ...prior.outcome } : { status: 'conflict' };
     const full = this.attempts.size >= this.capacity;
     const oldest = full ? this.oldestAccepted() : undefined;
