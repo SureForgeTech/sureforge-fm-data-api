@@ -181,6 +181,21 @@ describe('FileMaker registration service durable write boundary', () => {
     }
   });
 
+  it('never creates a record when asked only to replay a receipt', async () => {
+    const { service, request, target, createRecord, assertAllowed } = fixture();
+    const replay = { ...request, replayOnly: true };
+    expect(await service.submit(replay)).toEqual({ status: 'uncertain' });
+    expect(createRecord).not.toHaveBeenCalled();
+    expect(await readdir(target.ledgerRoot)).toEqual([]);
+
+    const accepted = { status: 'accepted', receipt: 'fm-42' };
+    expect(await service.submit(request)).toEqual(accepted);
+    expect(await service.submit(replay)).toEqual(accepted);
+    assertAllowed.mockRejectedValueOnce(new Error('Write permission revoked'));
+    expect(await service.submit(replay)).toEqual({ status: 'rejected' });
+    expect(createRecord).toHaveBeenCalledOnce();
+  });
+
   it('rejects malformed requests, unknown inputs and caller-supplied targets before any write or ledger claim', async () => {
     const { service, request, target, createRecord } = fixture();
     for (const input of [

@@ -114,6 +114,9 @@ export const MANAGED_TEMPLATE_FILES: Record<string, string[]> = {
     'f9ae9d6132b8eef6465fea70a17e63ee161eb4fdcbc9ec9db8d36f3395280c3d'
   ],
   'lib/file-upload.ts': ['f87f17a108b8f08c8e3182b15c468daa890ea43ca6832a5b1f49ff615e334752'],
+  'lib/filemaker-intake-adapter.ts': [
+    '26d259d3f7b7dc7ffbbe2fbc20b89667f316e381f642810b9e72c8b0fa3c5d3b'
+  ],
   'lib/intake-registry.ts': ['96f09d2453081ddf04c75ea59ea974780b74b81d8eeb5e4a4b71b5234cef6475'],
   'app/page.tsx': ['25d7453646fc8ea2cf35bdab4af3730a2aed7886928f69b404e409d165e5493c'],
   'lib/portal-source.ts': ['6b5d7555cd75a47556a970f83b677b5526bfe02c4d939018fa15712a47b9d60e'],
@@ -666,6 +669,7 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
     'a15d21b1766da20ce95a7a0d18d9b681c36aa5dfd0f9b402e315ec839618a8c7',
     'b0ffaadcc8c1efd36b2bdaec1b1825ff40bcc62e5ecacd85a1ac857075864cad'
   ],
+  'lib/filemaker-intake-adapter.ts': [],
   'lib/intake-registry.ts': [
     'a39a85cacbe33b9c2d0eb8abfbe0b0994d5aca6767c015a3d7593f2cfe0dbe6f',
     '46d057fe955f0485114d21bcbbe3996fa464b25bd6d2251f55c09de792cbc101',
