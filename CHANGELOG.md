@@ -30,6 +30,24 @@ PR title prefix matches the highest-tier label added:
 
 ### [FIX]
 
+- Generated portal forms now have five starter styles, clearer mobile controls, and a receipt that takes keyboard focus after submission. The layout preview labels Find All explicitly and separates Delete from Create.
+
+- Long field labels keep their spacing when a portal resizes. A busy portal asks visitors to retry record-page requests when its form registry is temporarily full.
+
+- The RSVP sample accepts whole guest counts from 0 to 99 or a blank answer. The Appointment Request sample accepts dates from today onward using the UTC calendar. Both forms show their limits beside the fields.
+
+- Portal health reports the version embedded in the running build and returns HTTP 503 when FileMaker settings are missing or invalid. Only enabled public record views use the shared read limit.
+
+- Publishing updates untouched runtime files from earlier templates. Hosted forms replace the starter’s sample receipt with a submission confirmation and retain custom receipt messages.
+
+- Accepted appointment submissions can still return their original receipt on retry after the UTC date changes.
+
+- Staff can keep historical dates when editing existing records. New appointment submissions still require today or a later date.
+
+- Changing a form input type clears a date or guest-count rule that only applied to the previous input type.
+
+- Publishing, promotion and rollback show the FileMaker destination, record-page access, staff permissions and whether the runtime differs from the installed template. A record page rule for a blank field matches only records where FileMaker explicitly returns a blank value. Hosted forms replace built-in sample instructions and keep custom copy.
+
 - Generated ADK portal guidance directs deployment to the active release bundle and includes a version check after promotion or rollback.
 
 - A portal release that has already been promoted is no longer reported as a failure when its staging folder cannot be removed afterwards; the release is reported and the leftover folder stays in `.fmweb/`.
@@ -50,6 +68,8 @@ PR title prefix matches the highest-tier label added:
 - Documentation and comments now match what the code does: the preview runs every request and every WebSocket upgrade (live reload included) through the launch-link cookie and Host gate before Next.js sees it, rather than leaving live reload outside the check; and the staff sign-in hold-off comment no longer claims a successful sign-in resets the counter or that the counter is per credential, neither of which the code does.
 
 ### [SECURITY]
+
+- [SECURITY] Prepare for publishing requires approval of the exact FileMaker mappings for every bundled form and blocks saved samples. Publishing stops and names runtime additions or unverified lockfiles that would be left out.
 
 - A published portal's public record reads are now limited to one budget of 120 a minute per server process (`FMWEB_LIST_MAX_PER_MINUTE` to change it), counted at the proxy for the record pages and the JSON routes. Before, nothing limited them: an unauthenticated loop over more than sixteen published forms drove a full FileMaker list walk per request. Over the budget the portal answers 429 with a `Retry-After` header, and the private preview is not limited.
 

@@ -1,10 +1,11 @@
+// fmweb-managed: runtime template v27. Keep this file identical to the shipped template.
 import type { IntakeOutcome } from './intake-submission';
 
 const MAX_REPLY_BYTES = 32768;
 
 /** Server-only handoff. The extension binds the approved profile/layout and owns durable duplicate protection. */
 export async function submitFileMakerRegistration(intakeId: string, submissionId: string, values: unknown,
-  fetchFn: typeof fetch = fetch, environment: Readonly<Record<string, string | undefined>> = process.env): Promise<IntakeOutcome> {
+  fetchFn: typeof fetch = fetch, environment: Readonly<Record<string, string | undefined>> = process.env, replayOnly?: true): Promise<IntakeOutcome> {
   let endpoint: URL;
   try {
     endpoint = new URL(environment.FMWEB_BRIDGE_URL ?? '');
@@ -19,7 +20,7 @@ export async function submitFileMakerRegistration(intakeId: string, submissionId
   try {
     const response = await fetchFn(endpoint.toString(), { method: 'POST', cache: 'no-store', redirect: 'error',
       headers: { 'Content-Type': 'application/json', 'Origin': 'http://127.0.0.1:3000', 'X-FM-Bridge-Token': token },
-      body: JSON.stringify({ intakeId, submissionId, values }), signal: AbortSignal.timeout(15000) });
+      body: JSON.stringify({ intakeId, submissionId, values, replayOnly }), signal: AbortSignal.timeout(15000) });
     // These bridge refusals precede dispatch. Never expose its body or retry an uncertain write.
     if ([400, 401, 403, 404, 413, 415, 429].includes(response.status)) return { status: 'rejected' };
     if (response.status !== 200) return { status: 'uncertain' };

@@ -7,7 +7,6 @@
 // deliberate choices the user had to make, so one run says what the path costs today.
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 
 import {
@@ -17,7 +16,6 @@ import {
   BENCHMARK_SUBMISSION,
   DEPLOY_FILES,
   DEPLOY_FOLDER,
-  PUBLISH_ACTION,
   PUBLISH_URL_PATH,
   REAL_SAVES_ACTION,
   REAL_SAVES_LABEL,
@@ -25,28 +23,19 @@ import {
 } from '../lib/journeyFacts.mjs';
 import { Measurement } from '../lib/report.mjs';
 import { assert, clearCurrentMeasurement, setCurrentMeasurement } from '../lib/session.mjs';
-import { startFromNoApp } from '../lib/flows.mjs';
+import { preparePortalRelease, startFromNoApp } from '../lib/flows.mjs';
+import { startPrivatePreview } from '../lib/privatePreview.mjs';
 
 const J = 'J19 one-hour benchmark';
 const PROFILE = 'Benchmark Host';
 const LAYOUT = 'Customers';
 const INTAKE = PUBLISH_URL_PATH.split('/').pop();
 
-/** The preview folders on this machine, so the one this run starts can be told apart. */
-function previewFolders() {
-  return new Set(
-    fs
-      .readdirSync(os.tmpdir(), { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && entry.name.startsWith('fmweb-preview-'))
-      .map((entry) => entry.name)
-  );
-}
-
 export async function run(ctx) {
   const { s, mock, report } = ctx;
   const measurement = new Measurement('one-hour benchmark');
   setCurrentMeasurement(measurement);
-  const before = previewFolders();
+  let preview;
 
   await s.step(
     J,
@@ -109,7 +98,7 @@ export async function run(ctx) {
   );
 
   let previewMs = 0;
-  await s.step(
+  const previewStarted = await s.step(
     J,
     'the mapping is saved and the preview runs with real saves approved',
     'the confirmation names the approved connection and layout before it enables FileMaker saves',
@@ -117,24 +106,38 @@ export async function run(ctx) {
       // The editor saves the mapping when its action runs; the real-saves action is the one that
       // also starts the preview the staff review needs.
       const editor = await s.webview('#app-form');
-      await editor.locator(`[data-action="${REAL_SAVES_ACTION}"]`).click();
-      s.choice('action: Save to FileMaker');
-      await s.waitModal(30000);
-      const buttons = await s.modalButtons();
-      assert(
-        buttons.some((button) => button.trim() === REAL_SAVES_LABEL),
-        `the confirmation does not offer "${REAL_SAVES_LABEL}": ${buttons.join(' | ')}`
-      );
-      s.choice(`saves: ${REAL_SAVES_LABEL}`);
-      await s.modal(REAL_SAVES_LABEL);
-      const started = Date.now();
-      const ready = await s.waitToast(/preview is ready in your browser/i, { timeout: 900000 });
+      let started;
+      preview = await startPrivatePreview(s, async () => {
+        await editor.locator(`[data-action="${REAL_SAVES_ACTION}"]`).click();
+        s.choice('action: Save to FileMaker');
+        await s.waitModal(30000);
+        const buttons = await s.modalButtons();
+        assert(
+          buttons.some((button) => button.trim() === REAL_SAVES_LABEL),
+          `the confirmation does not offer "${REAL_SAVES_LABEL}": ${buttons.join(' | ')}`
+        );
+        s.choice(`saves: ${REAL_SAVES_LABEL}`);
+        await s.modal(REAL_SAVES_LABEL);
+        started = Date.now();
+      });
       previewMs = Date.now() - started;
       assert(
         fs.existsSync(path.join(s.ws, '.fmweb', 'intakes', `${INTAKE}.intake.json`)),
         'the mapping was not saved'
       );
-      return `${ready} (the preview took ${Math.round(previewMs / 1000)}s to become ready)`;
+      return `${preview.ready} (the preview took ${Math.round(previewMs / 1000)}s to become ready)`;
+    }
+  );
+
+  let opened;
+  await s.step(
+    J,
+    'the preview wrote its private folder and launch link',
+    'the private link opens one session and cannot be reused',
+    async () => {
+      assert(previewStarted, 'the preview did not start');
+      opened = await preview.redeem();
+      return `${opened.origin} opened`;
     }
   );
 
@@ -143,61 +146,26 @@ export async function run(ctx) {
     'the publishing folder carries the URL to publish',
     'the deployment guide and the environment contract are written beside the generated app, and the guide names the form\u2019s public path',
     async () => {
-      await s.cmd('FileMaker: Build a Portal');
-      await s.pick(BENCHMARK_STARTER);
-      await s.pick(PUBLISH_ACTION);
+      const bundle = await preparePortalRelease(s, BENCHMARK_STARTER, { intake: INTAKE, layout: LAYOUT, fields: BENCHMARK_FIELDS });
       const deploy = path.join(s.ws, ...DEPLOY_FOLDER.split('/'));
       for (const file of DEPLOY_FILES) {
-        assert(fs.existsSync(path.join(deploy, file)), `${file} was not written to ${DEPLOY_FOLDER}`);
+        assert(fs.readFileSync(path.join(deploy, file)).equals(fs.readFileSync(path.join(bundle, file))),
+          `${file} in ${DEPLOY_FOLDER} differs from the active bundle`);
       }
-      const guide = fs.readFileSync(path.join(deploy, 'DEPLOY.md'), 'utf8');
+      const guide = fs.readFileSync(path.join(bundle, 'DEPLOY.md'), 'utf8');
       assert(guide.includes(PUBLISH_URL_PATH), `the guide does not name the publish URL ${PUBLISH_URL_PATH}`);
       // The contract names the variables and never their values.
-      const contract = fs.readFileSync(path.join(deploy, '.env.example'), 'utf8');
+      const contract = fs.readFileSync(path.join(bundle, '.env.example'), 'utf8');
       for (const line of contract.split('\n')) {
         if (line.trim() === '' || line.startsWith('#')) continue;
-        assert(/^FMWEB_[A-Z_]+=$/.test(line), `the contract carries a value: ${line}`);
+        assert(/^FMWEB_[A-Z_]+=$/.test(line), 'the deployment contract contains a nonempty or invalid setting');
       }
       return `publish ${PUBLISH_URL_PATH}, contract in ${DEPLOY_FOLDER}`;
     }
   );
 
-  // The launch code is single use, and the browser the preview opened may have redeemed it first.
-  // This is a step of its own: a preview that wrote no folder names THIS step in the report, it
-  // does not crash the journey out of every step that follows it.
-  const opened = {};
-  await s.step(
-    J,
-    'the preview wrote its private folder and launch link',
-    'the private folder carries the one-time launch link, and the link opens a session',
-    async () => {
-      const folder = [...previewFolders()].find((name) => !before.has(name));
-      assert(folder, 'the preview wrote no private folder');
-      opened.privateFiles = path.join(os.tmpdir(), folder);
-      const linkFile = path.join(opened.privateFiles, 'launch-url');
-      assert(fs.existsSync(linkFile), 'the preview wrote no private launch link');
-      opened.link = fs.readFileSync(linkFile, 'utf8').trim();
-      const response = await fetch(opened.link, { redirect: 'manual' });
-      opened.cookie = response.headers
-        .getSetCookie()
-        .map((value) => value.split(';')[0])
-        .join('; ');
-      opened.origin = new URL(opened.link).origin;
-      return `${opened.origin} opened`;
-    }
-  );
-  const { privateFiles, cookie, origin } = opened;
-
-  if (!cookie) {
-    measurement.note(
-      'The private link came back without a session cookie, so the form was not submitted here: the browser the preview opened may have redeemed the one-time link first.'
-    );
-    s.notTestable(
-      J,
-      'the form is submitted and arrives in the staff review',
-      'the one-time link was already redeemed, so the session cookie was not issued'
-    );
-  } else {
+  if (opened) {
+    const { privateFiles, cookie, origin } = opened;
     await s.step(
       J,
       'the form is submitted and arrives in the staff review',
@@ -248,8 +216,6 @@ export async function run(ctx) {
         return `receipt ${outcome.receipt}; the staff list carries ${BENCHMARK_SUBMISSION['field-1']} (${records.length} rows)`;
       }
     );
-    // The link is redeemed once; the file has no reason to keep it afterwards.
-    fs.rmSync(path.join(privateFiles, 'launch-url'), { force: true });
   }
 
   if (previewMs > 0) {

@@ -90,13 +90,21 @@ function migrateLegacyIntake(input: unknown): unknown {
   }
   return input;
 }
-/** Older contracts cannot carry related groups. Existing fields and pages migrate unchanged. */
+/** Older contracts cannot carry related groups or input validation rules. */
 function migrateIntake(input: unknown): unknown {
   if (input && typeof input === 'object' && !Array.isArray(input)) {
     const document = input as Record<string, unknown>;
     if (typeof document.schemaVersion === 'number' && document.schemaVersion >= 1 && document.schemaVersion <= 7) {
       const plain = { ...document };
       delete plain.related;
+      if (Array.isArray(plain.fields)) {
+        plain.fields = plain.fields.map((field: unknown) => {
+          if (!field || typeof field !== 'object' || Array.isArray(field)) return field;
+          const legacyField = { ...field } as Record<string, unknown>;
+          delete legacyField.validation;
+          return legacyField;
+        });
+      }
       return document.schemaVersion === 7 ? { ...plain, schemaVersion: INTAKE_SCHEMA_VERSION } : migrateLegacyIntake(plain);
     }
   }
@@ -129,7 +137,13 @@ const intakeFieldBase = z.strictObject({
   maxBytes: z.number().int().min(1).max(10 * 1024 * 1024).optional(),
   accept: z.array(z.string().min(1).max(32)).max(20).optional()
 });
-const intakeFieldSchema = intakeFieldBase.superRefine((field, context) => {
+const intakeFieldSchema = intakeFieldBase.extend({
+  validation: z.enum(['nonnegative-integer', 'today-or-later']).optional()
+}).superRefine((field, context) => {
+  if ((field.validation === 'nonnegative-integer' && field.kind !== 'number')
+    || (field.validation === 'today-or-later' && field.kind !== 'date')) {
+    context.addIssue({ code: 'custom', path: ['validation'], message: 'The validation rule must match the input type.' });
+  }
   if (field.masked && field.kind !== 'text') {
     context.addIssue({ code: 'custom', path: ['masked'], message: 'Only text fields can be masked.' });
   }
@@ -437,15 +451,25 @@ export function migrateIntakeSource(definition: IntakeDefinition, input: unknown
 }
 
 /**
- * The form as a staff edit checks it. Staff change a saved record's answers but never re-upload
- * its file, so a required file field is not required again; every other rule is the form's own.
+ * Staff edit existing records. They can keep saved files and record historical dates.
+ * Date values still have to be valid calendar dates.
  */
 export function staffEditDefinition(definition: IntakeDefinition): IntakeDefinition {
-  return { ...definition, related: undefined, pages: undefined, fields: definition.fields.map((field) => ({ ...field, pageId: undefined, ...(field.kind === 'file' ? { required: false } : {}) })) };
+  const fields = definition.fields.map((field) => ({
+    ...field,
+    pageId: undefined,
+    ...(field.kind === 'file' ? { required: false } : {}),
+    validation: field.validation === 'today-or-later' ? undefined : field.validation
+  }));
+  return { ...definition, related: undefined, pages: undefined, fields };
 }
 
-/** The same pure validation runs before browser submission and again at the trusted server adapter. */
-export function validateIntakeSubmission(definition: IntakeDefinition, input: unknown): IntakeValidationResult {
+/**
+ * The same validation runs in the browser and at the trusted server adapter.
+ * Pass an instant as `now` to evaluate date rules against a specific UTC calendar day.
+ * Pass null when comparing a submission to an existing attempt, or when the bridge owns admission.
+ */
+export function validateIntakeSubmission(definition: IntakeDefinition, input: unknown, now: Date | null = new Date()): IntakeValidationResult {
   const form = intakeDefinitionSchema.parse(definition);
   if (!input || typeof input !== 'object' || Array.isArray(input)
     || ![Object.prototype, null].includes(Object.getPrototypeOf(input)) || Object.getOwnPropertySymbols(input).length) {
@@ -458,9 +482,9 @@ export function validateIntakeSubmission(definition: IntakeDefinition, input: un
     errors.push({ code: 'unknown', message: 'The submission contains an input this form does not accept.' });
   }
   const hidden = hiddenFieldIds(form, input as Record<string, unknown>);
-  const checked = checkFields(descriptors, form.fields, hidden);
+  const checked = checkFields(descriptors, form.fields, hidden, now);
   errors.push(...checked.errors);
-  const related = checkRelated(form.related ?? [], descriptors);
+  const related = checkRelated(form.related ?? [], descriptors, now);
   errors.push(...related.errors);
   return errors.length ? { valid: false, errors: errors.slice(0, 50) } : { valid: true, fieldData: checked.fieldData, ...related.data };
 }
@@ -468,9 +492,10 @@ export function validateIntakeSubmission(definition: IntakeDefinition, input: un
 /**
  * The same check for one page: the answers to other pages are not checked here - so the form can
  * move forward one page at a time while keeping every answer it has - but they are counted when
- * deciding what the rules hide, exactly as the final submission counts them.
+ * deciding what the rules hide, exactly as the final submission counts them. Date rules use the
+ * UTC calendar day of `now`, just as they do on final submission.
  */
-export function validateIntakePage(definition: IntakeDefinition, input: unknown, pageId: string): IntakeValidationResult {
+export function validateIntakePage(definition: IntakeDefinition, input: unknown, pageId: string, now?: Date): IntakeValidationResult {
   const form = intakeDefinitionSchema.parse(definition);
   if (!input || typeof input !== 'object' || Array.isArray(input)
     || ![Object.prototype, null].includes(Object.getPrototypeOf(input)) || Object.getOwnPropertySymbols(input).length) {
@@ -483,7 +508,7 @@ export function validateIntakePage(definition: IntakeDefinition, input: unknown,
   // Every answer counts when the rules decide what is hidden; only what the page actually shows
   // is checked. A hidden field's leftover value must not hold the page - the submission leaves it
   // out too.
-  const checked = checkFields(descriptors, page.fields.filter((field) => !hidden.has(field.id)), hidden);
+  const checked = checkFields(descriptors, page.fields.filter((field) => !hidden.has(field.id)), hidden, now);
   const related = checkRelated((form.related ?? []).filter((group) => !form.pages || group.pageId === pageId), descriptors);
   const errors = [...checked.errors, ...related.errors];
   return errors.length ? { valid: false, errors: errors.slice(0, 50) } : { valid: true, fieldData: checked.fieldData, ...related.data };
@@ -494,7 +519,7 @@ function plainRow(value: unknown): value is Record<string, unknown> {
     && [Object.prototype, null].includes(Object.getPrototypeOf(value)) && !Object.getOwnPropertySymbols(value).length;
 }
 
-function checkRelated(groups: IntakeRelatedGroup[], descriptors: PropertyDescriptorMap): { errors: IntakeValidationError[]; data: { portalData?: IntakePortalData } } {
+function checkRelated(groups: IntakeRelatedGroup[], descriptors: PropertyDescriptorMap, now: Date | null = new Date()): { errors: IntakeValidationError[]; data: { portalData?: IntakePortalData } } {
   const errors: IntakeValidationError[] = [];
   const portalData: IntakePortalData = Object.create(null) as IntakePortalData;
   for (const group of groups) {
@@ -528,7 +553,7 @@ function checkRelated(groups: IntakeRelatedGroup[], descriptors: PropertyDescrip
       if (count > group.maxRows) {
         errors.push({ fieldId: group.id, code: 'length', message: `Enter between ${group.minRows} and ${group.maxRows} rows.` }); break;
       }
-      const checked = checkFields(entries, group.fields, new Set());
+      const checked = checkFields(entries, group.fields, new Set(), now);
       errors.push(...checked.errors.slice(0, errorLimit - errors.length).map((error) => ({ ...error, fieldId: `${group.id}.${index}.${error.fieldId}` })));
       kept.push(checked.fieldData);
     }
@@ -557,7 +582,8 @@ export function intakeRelatedRecords(definition: IntakeDefinition, portalData: R
 function checkFields(
   descriptors: PropertyDescriptorMap,
   fields: IntakeField[],
-  hidden: Set<string>
+  hidden: Set<string>,
+  now: Date | null = new Date()
 ): { errors: IntakeValidationError[]; fieldData: Record<string, string | number> } {
   const errors: IntakeValidationError[] = [];
   const fieldData: Record<string, string | number> = Object.create(null) as Record<string, string | number>;
@@ -586,7 +612,19 @@ function checkFields(
       else if (!checkbox && text !== '' && field.kind === 'select' && !field.options!.includes(text)) error('value', 'Choose one of the listed options.');
       // A file is not data: its value is a staging token and the container gets the bytes
       // separately, so it never rides the record.
-      else if (field.kind !== 'file') fieldData[field.fmFieldName] = field.kind === 'number' ? numericText(text) : text;
+      else if (field.kind !== 'file') {
+        const stored = field.kind === 'number' ? numericText(text) : text;
+        // numericText keeps decimals that would lose precision as strings. Validated ISO
+        // date strings sort chronologically, so comparing them to the UTC day needs no conversion.
+        if (text !== '' && field.validation === 'nonnegative-integer'
+          && (typeof stored !== 'number' || !Number.isSafeInteger(stored) || stored < 0)) {
+          error('value', 'Enter a whole number of zero or more within the allowed limit.');
+        } else if (text !== '' && field.validation === 'today-or-later' && now && text < now.toISOString().slice(0, 10)) {
+          error('value', 'Choose today or a later date (UTC).');
+        } else {
+          fieldData[field.fmFieldName] = stored;
+        }
+      }
     }
   }
   return { errors, fieldData };

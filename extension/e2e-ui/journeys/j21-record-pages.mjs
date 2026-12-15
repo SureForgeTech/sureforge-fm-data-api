@@ -5,10 +5,8 @@
 // opens one of them. The enforcement tests (runtime-next/lib/portal-mock.test.ts) run the same
 // rules against the repository's mock FileMaker server over real HTTP.
 import { randomUUID } from 'node:crypto';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 
+import { startPrivatePreview } from '../lib/privatePreview.mjs';
 import { Measurement } from '../lib/report.mjs';
 import { assert, clearCurrentMeasurement, setCurrentMeasurement } from '../lib/session.mjs';
 import { startFromNoApp, waitAppSaved } from '../lib/flows.mjs';
@@ -16,19 +14,11 @@ import { startFromNoApp, waitAppSaved } from '../lib/flows.mjs';
 const J = 'J21 record pages';
 const STARTER = 'Event Registration';
 const INTAKE = 'event-registration';
-const ORIGIN = 'http://127.0.0.1:3000';
-
-function previewFolders() {
-  return new Set(fs.readdirSync(os.tmpdir(), { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && entry.name.startsWith('fmweb-preview-'))
-    .map((entry) => entry.name));
-}
 
 export async function run(ctx) {
   const { s, report } = ctx;
   const measurement = new Measurement('record pages');
   setCurrentMeasurement(measurement);
-  const before = previewFolders();
 
   await s.step(J, 'the editor turns on the record pages', 'the list and detail fields are chosen with a rule, and the app saves',
     async () => {
@@ -55,36 +45,29 @@ export async function run(ctx) {
   await s.step(J, 'the preview serves the list and a detail page', 'the list shows the allowed field and the detail opens one record',
     async () => {
       const editor = await s.webview('[data-action="preview"]');
-      await editor.locator('[data-action="preview"]').click();
-      s.choice('action: Save and preview sample');
-      await s.waitModal(30000);
-      await s.modal('Run');
-      const ready = await s.waitToast(/preview is ready in your browser/i, { timeout: 900000 });
-
-      const folder = [...previewFolders()].find((name) => !before.has(name));
-      assert(folder, 'the preview wrote no private folder');
-      const linkFile = path.join(os.tmpdir(), folder, 'launch-url');
-      const link = fs.readFileSync(linkFile, 'utf8').trim();
-      const opened = await fetch(link, { redirect: 'manual' });
-      const cookie = opened.headers.getSetCookie().map((value) => value.split(';')[0]).join('; ');
-      assert(cookie, 'the private link came back without a session cookie');
+      const preview = await startPrivatePreview(s, async () => {
+        await editor.locator('[data-action="preview"]').click();
+        s.choice('action: Save and preview sample');
+        await s.waitModal(30000);
+        await s.modal('Run');
+      });
+      const { cookie, origin } = await preview.redeem();
 
       // The form accepts one submission; the preview's list then shows exactly it.
-      await fetch(`${ORIGIN}/api/intake/${INTAKE}`, {
+      await fetch(`${origin}/api/intake/${INTAKE}`, {
         method: 'POST', redirect: 'manual',
-        headers: { 'Content-Type': 'application/json', origin: ORIGIN, cookie },
+        headers: { 'Content-Type': 'application/json', origin, cookie },
         body: JSON.stringify({ submissionId: randomUUID(), values: { name: 'Ada Lovelace', email: 'ada@example.com', session: 'Morning' } })
       });
-      const list = await fetch(`${ORIGIN}/api/portal/${INTAKE}?fields=Email`, { headers: { cookie } });
+      const list = await fetch(`${origin}/api/portal/${INTAKE}?fields=Email`, { headers: { cookie } });
       const body = await list.json();
       assert(list.ok, `the list refused: ${list.status}`);
       assert(body.records.length === 1, `the list shows ${body.records.length} records; the preview accepted one`);
       // The tampered query named another field: the reply is the allowlist alone.
       assert(Object.keys(body.records[0].values).join() === 'name', `the list carries ${Object.keys(body.records[0].values).join()}`);
-      const detail = await fetch(`${ORIGIN}/api/portal/${INTAKE}/record/${body.records[0].recordId}`, { headers: { cookie } });
+      const detail = await fetch(`${origin}/api/portal/${INTAKE}/record/${body.records[0].recordId}`, { headers: { cookie } });
       assert(detail.ok, `the detail refused: ${detail.status}`);
-      fs.rmSync(linkFile, { force: true });
-      return `${ready}; one record listed and opened, only the allowed field in the reply`;
+      return `${preview.ready}; one record listed and opened, only the allowed field in the reply`;
     });
 
   measurement.note('The enforcement against a real FileMaker-shaped server is covered by the mock-server tests, not driven here.');

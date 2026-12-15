@@ -2,6 +2,7 @@ import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PHASE_PRODUCTION_SERVER } from 'next/constants';
 import { NextRequest } from 'next/server';
 import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server';
 import { config, proxy } from '../proxy';
@@ -67,8 +68,9 @@ describe('A8 private preview', () => {
   });
 
   it('configures protective headers before routing and disables the framework header', async () => {
-    expect(nextConfig.poweredByHeader).toBe(false);
-    expect(await nextConfig.headers()).toEqual([{ source: '/:path*', headers: [
+    const settings = await nextConfig(PHASE_PRODUCTION_SERVER);
+    expect(settings.poweredByHeader).toBe(false);
+    expect(await settings.headers()).toEqual([{ source: '/:path*', headers: [
       { key: 'X-Content-Type-Options', value: 'nosniff' },
       { key: 'Referrer-Policy', value: 'no-referrer' },
       { key: 'X-Frame-Options', value: 'DENY' },

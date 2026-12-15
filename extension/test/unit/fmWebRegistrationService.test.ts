@@ -5,6 +5,7 @@ import { tmpdir } from 'os';
 import path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  appointmentRequestExample,
   eventRegistrationExample,
   stableRecordStringify,
   validateIntakeSubmission
@@ -136,6 +137,63 @@ describe('FileMaker registration service durable write boundary', () => {
       { signal: expect.any(AbortSignal) },
       { dateFormats: 0 }
     );
+  });
+
+  it('replays a durable receipt after UTC midnight subject to the current write policy', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-31T23:59:59Z'));
+      const { target, createRecord, assertAllowed } = fixture();
+      const appointment = appointmentRequestExample();
+      const registration = { ...target, ...appointment };
+      const request = {
+        intakeId: appointment.definition.id,
+        submissionId: randomUUID(),
+        values: {
+          name: 'Sample',
+          email: 'sample@example.test',
+          date: '2026-12-31',
+          time: 'Morning'
+        }
+      };
+      const receipt = { status: 'accepted', receipt: 'fm-42' };
+      expect(await new FmWebRegistrationService(registration).submit(request)).toEqual(receipt);
+
+      vi.setSystemTime(new Date('2027-01-01T00:00:00Z'));
+      const restarted = new FmWebRegistrationService(registration);
+      expect(await restarted.submit(request)).toEqual(receipt);
+      expect(
+        await restarted.submit({ ...request, values: { ...request.values, date: '2026-12-30' } })
+      ).toEqual({ status: 'conflict' });
+      expect(
+        await restarted.submit({ ...request, values: { ...request.values, date: 20261231 } })
+      ).toMatchObject({ status: 'invalid', errors: [{ fieldId: 'date', code: 'type' }] });
+      expect(await restarted.submit({ ...request, submissionId: randomUUID() })).toMatchObject({
+        status: 'invalid',
+        errors: [{ fieldId: 'date', code: 'value', message: 'Choose today or a later date (UTC).' }]
+      });
+      assertAllowed.mockRejectedValueOnce(new Error('Write permission revoked'));
+      expect(await restarted.submit(request)).toEqual({ status: 'rejected' });
+      expect(createRecord).toHaveBeenCalledOnce();
+      expect(await readdir(target.ledgerRoot)).toEqual([`${request.submissionId}.json`]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('never creates a record when asked only to replay a receipt', async () => {
+    const { service, request, target, createRecord, assertAllowed } = fixture();
+    const replay = { ...request, replayOnly: true };
+    expect(await service.submit(replay)).toEqual({ status: 'uncertain' });
+    expect(createRecord).not.toHaveBeenCalled();
+    expect(await readdir(target.ledgerRoot)).toEqual([]);
+
+    const accepted = { status: 'accepted', receipt: 'fm-42' };
+    expect(await service.submit(request)).toEqual(accepted);
+    expect(await service.submit(replay)).toEqual(accepted);
+    assertAllowed.mockRejectedValueOnce(new Error('Write permission revoked'));
+    expect(await service.submit(replay)).toEqual({ status: 'rejected' });
+    expect(createRecord).toHaveBeenCalledOnce();
   });
 
   it('rejects malformed requests, unknown inputs and caller-supplied targets before any write or ledger claim', async () => {

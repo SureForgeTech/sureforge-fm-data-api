@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { hostname, tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { eventRegistrationExample } from '@fmweb/shared';
+import { contactFormExample, eventRegistrationExample } from '@fmweb/shared';
 import { changePortalRelease, environmentId, publicOrigin } from '../../src/services/fmWebReleases';
 
 const fsReal = vi.hoisted(() => ({ rm: undefined as unknown }));
@@ -20,7 +20,13 @@ const live = {
   database: ' Live DB ',
   publicUrl: 'https://portal.example'
 };
-const { definition, layout } = eventRegistrationExample();
+const example = eventRegistrationExample();
+const layout = {
+  ...example.layout,
+  id: 'dacaaabb-1111-4111-8111-111111111111',
+  fmLayoutName: ' Registrations '
+};
+const definition = { ...example.definition, layoutId: layout.id };
 const formName = 'intakes/' + definition.id + '.intake.json';
 const layoutName = 'intake-layouts/' + layout.id + '.layout.json';
 const template = new Map(
@@ -28,12 +34,25 @@ const template = new Map(
     (name) => [name, Buffer.from(name)] as const
   )
 );
+const contract = {
+  'DEPLOY.md': '# Publishing this portal\n',
+  '.env.example': 'FMWEB_DATA_PASSWORD=\n'
+};
 const prepare = {
   kind: 'prepare' as const,
   formIds: [definition.id],
   template,
-  contract: { 'DEPLOY.md': '# Publishing this portal\n', '.env.example': 'FMWEB_DATA_PASSWORD=\n' }
+  approve: async () => contract
 };
+
+const approveExisting = async () => undefined;
+const promoteFromTest = {
+  kind: 'promote' as const,
+  from: 'test',
+  template,
+  approve: approveExisting
+};
+const rollback = { kind: 'rollback' as const, template, approve: approveExisting };
 
 describe('versioned portal bundles', () => {
   let root: string;
@@ -50,7 +69,7 @@ describe('versioned portal bundles', () => {
       [formName, JSON.stringify(definition)],
       [layoutName, JSON.stringify(layout)],
       ['runtime-next/.env.local', 'private'],
-      ['runtime-next/shared/.npmrc', 'private'],
+      ['runtime-next/shared/.env.local', 'private'],
       ['runtime-next/node_modules/local/index.js', 'private'],
       ['runtime-next/.next/cache/local', 'private'],
       ['intakes/unselected.intake.json', '{}']
@@ -64,15 +83,99 @@ describe('versioned portal bundles', () => {
     await rm(root, { recursive: true, force: true });
   });
 
+  it('requires approval of the exact archived mappings before replacing an active release', async () => {
+    const previous = await changePortalRelease(root, live, prepare);
+    const activeFile = path.join(previous.directory, 'deployment.json');
+    const old = await readFile(activeFile);
+    await changePortalRelease(root, test, prepare);
+
+    // Review the source archive, even when the workspace form was edited afterwards.
+    await writeFile(
+      path.join(generated, layoutName),
+      JSON.stringify({ ...layout, fmLayoutName: 'Other' })
+    );
+    const approve = vi.fn(async () => {
+      throw new Error('Operator declined');
+    });
+    await expect(
+      changePortalRelease(root, live, { kind: 'promote', from: 'test', template, approve })
+    ).rejects.toThrow('Operator declined');
+    expect(approve).toHaveBeenCalledWith([{ definition, layoutName: layout.fmLayoutName }], false);
+    expect(await readFile(activeFile)).toEqual(old);
+
+    await changePortalRelease(root, live, promoteFromTest);
+    const current = await readFile(activeFile);
+    await expect(
+      changePortalRelease(root, live, { kind: 'rollback', template, approve })
+    ).rejects.toThrow('Operator declined');
+    expect(await readFile(activeFile)).toEqual(current);
+  });
+
+  it('discloses edited runtime bytes both before preparation and when promoting the archive', async () => {
+    const target = 'runtime-next/app/api/health/route.ts';
+    await writeFile(path.join(generated, target), '// Operator edit');
+    const approve = vi.fn(async () => contract);
+    await changePortalRelease(root, test, { ...prepare, approve });
+    expect(approve).toHaveBeenCalledWith(expect.any(Array), true);
+    await writeFile(path.join(generated, target), template.get('app/api/health/route.ts')!);
+    const approveArchive = vi.fn(async () => undefined);
+    const promoted = await changePortalRelease(root, live, {
+      ...promoteFromTest,
+      approve: approveArchive
+    });
+    expect(approveArchive).toHaveBeenCalledWith(expect.any(Array), true);
+    expect(await readFile(path.join(promoted.directory, target), 'utf8')).toBe('// Operator edit');
+  });
+
+  it('refuses to activate older public blank filters and accepts the current filter runtime', async () => {
+    const filterPath = 'lib/portal-views.ts';
+    const older = new Map(template).set(filterPath, Buffer.from('// older runtime'));
+    const current = new Map(template).set(filterPath, Buffer.from('// current runtime'));
+    const existing = await changePortalRelease(root, live, prepare);
+    const deployment = path.join(existing.directory, 'deployment.json');
+    const before = await readFile(deployment);
+    await writeFile(
+      path.join(generated, formName),
+      JSON.stringify({
+        ...definition,
+        views: {
+          detail: {
+            fields: ['name'],
+            access: 'public',
+            filter: [{ fieldId: 'session', equals: '' }]
+          }
+        }
+      })
+    );
+    await mkdir(path.join(generated, 'runtime-next/lib'), { recursive: true });
+    const filterFile = path.join(generated, 'runtime-next', filterPath);
+    await writeFile(filterFile, older.get(filterPath)!);
+    // An already prepared archive from a release that shipped the older runtime.
+    await changePortalRelease(root, test, { ...prepare, template: older });
+    const approve = vi.fn(async () => undefined);
+    const promotion = { ...promoteFromTest, template: current, approve };
+    await expect(changePortalRelease(root, live, promotion)).rejects.toThrow(
+      /current portal filter runtime/
+    );
+    expect(approve).not.toHaveBeenCalled();
+    expect(await readFile(deployment)).toEqual(before);
+    await writeFile(filterFile, current.get(filterPath)!);
+    await changePortalRelease(root, test, { ...prepare, template: current });
+    await expect(changePortalRelease(root, live, promotion)).resolves.toMatchObject({
+      version: '3'
+    });
+    expect(approve).toHaveBeenCalledOnce();
+  });
+
   it('promotes the exact archived bytes, keeps destination settings external and restores previous bytes', async () => {
     await changePortalRelease(root, test, prepare);
-    await changePortalRelease(root, live, { kind: 'promote', from: 'test' });
+    await changePortalRelease(root, live, promoteFromTest);
     const oldForm = await readFile(path.join(deploy, formName));
     const oldLayout = await readFile(path.join(deploy, layoutName));
     await writeFile(path.join(generated, formName), JSON.stringify(definition, null, 2));
     await writeFile(path.join(generated, layoutName), JSON.stringify(layout, null, 4));
     await changePortalRelease(root, test, prepare);
-    const next = await changePortalRelease(root, live, { kind: 'promote', from: 'test' });
+    const next = await changePortalRelease(root, live, promoteFromTest);
     expect(next.version).toBe('2');
     expect(await readFile(path.join(next.directory, formName))).not.toEqual(oldForm);
     expect(await readFile(path.join(next.directory, layoutName))).not.toEqual(oldLayout);
@@ -89,7 +192,7 @@ describe('versioned portal bundles', () => {
     });
     expect(await readdir(path.join(releases, '2'))).not.toContain('deployment.json');
     await rm(generated, { recursive: true });
-    await changePortalRelease(root, live, { kind: 'rollback' });
+    await changePortalRelease(root, live, rollback);
     expect(await readFile(path.join(next.directory, formName))).toEqual(oldForm);
     expect(await readFile(path.join(next.directory, layoutName))).toEqual(oldLayout);
     expect(await readdir(path.join(next.directory, 'intakes'))).toEqual([
@@ -109,16 +212,14 @@ describe('versioned portal bundles', () => {
   it('rolls back re-promotions in activation order, including a previously seen version', async () => {
     for (let i = 0; i < 2; i++) {
       await changePortalRelease(root, test, prepare);
-      await changePortalRelease(root, live, { kind: 'promote', from: 'test' });
+      await changePortalRelease(root, live, promoteFromTest);
     }
-    await changePortalRelease(root, test, { kind: 'rollback' });
+    await changePortalRelease(root, test, rollback);
     for (let i = 0; i < 2; i++) {
-      expect(
-        (await changePortalRelease(root, live, { kind: 'promote', from: 'test' })).version
-      ).toBe('1');
+      expect((await changePortalRelease(root, live, promoteFromTest)).version).toBe('1');
     }
-    expect((await changePortalRelease(root, live, { kind: 'rollback' })).version).toBe('2');
-    expect((await changePortalRelease(root, live, { kind: 'rollback' })).version).toBe('1');
+    expect((await changePortalRelease(root, live, rollback)).version).toBe('2');
+    expect((await changePortalRelease(root, live, rollback)).version).toBe('1');
   });
 
   it('bounds history and rolls back by activation order after repeated prepares', async () => {
@@ -126,9 +227,9 @@ describe('versioned portal bundles', () => {
       expect((await changePortalRelease(root, test, prepare)).version).toBe(String(i));
     expect((await readdir(releases)).sort()).toEqual(['2', '3', '4', '5', '6']);
     for (const version of ['5', '4', '3', '2']) {
-      expect((await changePortalRelease(root, test, { kind: 'rollback' })).version).toBe(version);
+      expect((await changePortalRelease(root, test, rollback)).version).toBe(version);
     }
-    await expect(changePortalRelease(root, test, { kind: 'rollback' })).rejects.toThrow(/previous/);
+    await expect(changePortalRelease(root, test, rollback)).rejects.toThrow(/previous/);
     expect((await changePortalRelease(root, test, prepare)).version).toBe('7');
   });
 
@@ -162,13 +263,13 @@ describe('versioned portal bundles', () => {
 
   it('refreshes older default guides and publishes customized generated files', async () => {
     const first = await changePortalRelease(root, undefined, prepare);
-    const contract = path.join(root, '.fmweb/deploy/.env.example');
+    const guidePath = path.join(root, '.fmweb/deploy/.env.example');
     const name = 'runtime-next/shared/src/index.ts';
-    await writeFile(contract, 'local changes');
+    await writeFile(guidePath, 'local changes');
     await writeFile(path.join(generated, name), 'customized runtime');
     const second = await changePortalRelease(root, undefined, prepare);
     expect(second.version).toBe('2');
-    expect(await readFile(contract, 'utf8')).toBe(prepare.contract['.env.example']);
+    expect(await readFile(guidePath, 'utf8')).toBe(contract['.env.example']);
     expect(await readFile(path.join(second.directory, name), 'utf8')).toBe('customized runtime');
     expect(await readFile(path.join(root, '.fmweb/releases/default', first.version, name))).toEqual(
       template.get('shared/src/index.ts')
@@ -204,12 +305,113 @@ describe('versioned portal bundles', () => {
       await writeFile(file, bytes);
     }
     await changePortalRelease(root, test, { ...prepare, template: shipped });
-    const promoted = await changePortalRelease(root, live, { kind: 'promote', from: 'test' });
+    const promoted = await changePortalRelease(root, live, promoteFromTest);
     for (const name of names) {
       expect(await readFile(path.join(promoted.directory, 'runtime-next', name))).toEqual(
         shipped.get(name)
       );
     }
+  });
+
+  it('rejects a secondary saved Contact sample before approving or replacing an active release', async () => {
+    await changePortalRelease(root, test, prepare);
+    const before = await readFile(path.join(deploy, 'deployment.json'));
+    const sample = contactFormExample();
+    expect(sample.layout.fmLayoutName).toBe('Contacts');
+    await writeFile(
+      path.join(generated, 'intakes/contact-form.intake.json'),
+      JSON.stringify({ ...sample.definition, title: 'Edited copy' })
+    );
+    await writeFile(
+      path.join(generated, `intake-layouts/${sample.layout.id}.layout.json`),
+      JSON.stringify(sample.layout)
+    );
+    const approve = vi.fn(async () => contract);
+    await expect(
+      changePortalRelease(root, test, {
+        ...prepare,
+        formIds: [definition.id, sample.definition.id],
+        approve
+      })
+    ).rejects.toThrow(/contact-form.*Choose FileMaker fields/);
+    expect(approve).not.toHaveBeenCalled();
+    expect(await readFile(path.join(deploy, 'deployment.json'))).toEqual(before);
+    expect(await readdir(releases)).toEqual(['1']);
+  });
+
+  it('activates only the bytes reviewed for every mapped form, with exact FileMaker names', async () => {
+    const contact = contactFormExample();
+    const mappedLayout = { ...contact.layout, id: randomUUID() };
+    const mappedForm = { ...contact.definition, layoutId: mappedLayout.id };
+    const contactLayoutFile = `intake-layouts/${mappedLayout.id}.layout.json`;
+    await writeFile(path.join(generated, contactLayoutFile), JSON.stringify(mappedLayout));
+    await writeFile(
+      path.join(generated, 'intakes/contact-form.intake.json'),
+      JSON.stringify(mappedForm)
+    );
+    const approve = vi.fn(async () => {
+      await writeFile(
+        path.join(generated, contactLayoutFile),
+        JSON.stringify({
+          ...mappedLayout,
+          fmLayoutName: 'Unreviewed'
+        })
+      );
+      return contract;
+    });
+    await changePortalRelease(root, test, {
+      ...prepare,
+      formIds: [definition.id, mappedForm.id],
+      approve
+    });
+    expect(approve).toHaveBeenCalledWith(
+      [
+        { definition, layoutName: ' Registrations ' },
+        { definition: mappedForm, layoutName: 'Contacts' }
+      ],
+      false
+    );
+    expect(
+      JSON.parse(await readFile(path.join(deploy, contactLayoutFile), 'utf8')).fmLayoutName
+    ).toBe('Contacts');
+  });
+
+  it('names added runtime paths and an unverified lockfile and preserves default activation', async () => {
+    const active = await changePortalRelease(root, undefined, prepare);
+    const previous = await readFile(path.join(active.directory, 'deployment.json'));
+    await writeFile(path.join(generated, 'runtime-next/app/added.ts'), '// additional route');
+    await writeFile(
+      path.join(generated, 'runtime-next/package-lock.json'),
+      JSON.stringify({
+        name: 'synthetic-portal',
+        lockfileVersion: 3,
+        requires: true,
+        packages: { '': { name: 'synthetic-portal' } }
+      })
+    );
+    await expect(changePortalRelease(root, undefined, prepare)).rejects.toThrow(
+      /omit runtime paths "app\/added.ts", "package-lock.json"/
+    );
+    expect(await readFile(path.join(active.directory, 'deployment.json'))).toEqual(previous);
+    expect(await readdir(path.join(root, '.fmweb/releases/default'))).toEqual(['1']);
+  });
+
+  it('refuses a locally changed shipped lockfile or an edited manifest paired with it', async () => {
+    const name = 'package-lock.json';
+    const lock = Buffer.from('{"lockfileVersion":3,"packages":{}}');
+    const shipped = new Map(template).set(name, lock);
+    const op = { ...prepare, template: shipped };
+    const lockPath = path.join(generated, 'runtime-next', name);
+    await writeFile(lockPath, lock);
+    await changePortalRelease(root, test, op);
+    const metaPath = path.join(deploy, 'portal.meta.json');
+    const previous = await readFile(metaPath);
+    await writeFile(lockPath, '{}');
+    await expect(changePortalRelease(root, test, op)).rejects.toThrow(/verify "package-lock.json"/);
+    await writeFile(lockPath, lock);
+    await writeFile(path.join(generated, 'runtime-next/package.json'), '{}');
+    await expect(changePortalRelease(root, test, op)).rejects.toThrow(/edited "package.json"/);
+    expect(await readFile(metaPath)).toEqual(previous);
   });
 
   it('stops before activating if the template contains an unapproved path', async () => {
@@ -274,7 +476,7 @@ describe('versioned portal bundles', () => {
         history: [{ version: '../other', digest: '0'.repeat(64) }]
       })
     );
-    await expect(changePortalRelease(root, test, { kind: 'rollback' })).rejects.toThrow();
+    await expect(changePortalRelease(root, test, rollback)).rejects.toThrow();
     expect(await readFile(path.join(deploy, 'portal.meta.json'))).toEqual(previous);
   });
 
@@ -288,9 +490,7 @@ describe('versioned portal bundles', () => {
       const outside = path.join(root, 'outside');
       await mkdir(outside);
       await symlink(outside, path.join(root, '.fmweb/releases/live'));
-      await expect(
-        changePortalRelease(root, live, { kind: 'promote', from: 'test' })
-      ).rejects.toThrow();
+      await expect(changePortalRelease(root, live, promoteFromTest)).rejects.toThrow();
       expect(await readdir(outside)).toEqual([]);
       expect(await readdir(releases)).toEqual(['1']);
     }
@@ -298,9 +498,9 @@ describe('versioned portal bundles', () => {
 
   it('refuses a roll-back whose archived bytes no longer match the recorded digest', async () => {
     await changePortalRelease(root, test, prepare);
-    await changePortalRelease(root, live, { kind: 'promote', from: 'test' });
+    await changePortalRelease(root, live, promoteFromTest);
     await changePortalRelease(root, test, prepare);
-    const active = await changePortalRelease(root, live, { kind: 'promote', from: 'test' });
+    const active = await changePortalRelease(root, live, promoteFromTest);
     const before = await readFile(path.join(active.directory, 'portal.meta.json'));
 
     // Live now serves version 2 with version 1 archived behind it. Every retained archive is
@@ -310,7 +510,7 @@ describe('versioned portal bundles', () => {
       path.join(root, '.fmweb/releases/live/1/runtime-next/package.json'),
       Buffer.from('tampered')
     );
-    await expect(changePortalRelease(root, live, { kind: 'rollback' })).rejects.toThrow(
+    await expect(changePortalRelease(root, live, rollback)).rejects.toThrow(
       /Invalid portal release data/
     );
     // The active bundle still serves what it served before the refused roll-back.
@@ -318,15 +518,15 @@ describe('versioned portal bundles', () => {
   });
   it('refuses a roll-back whose archived target is gone', async () => {
     await changePortalRelease(root, test, prepare);
-    await changePortalRelease(root, live, { kind: 'promote', from: 'test' });
+    await changePortalRelease(root, live, promoteFromTest);
     await changePortalRelease(root, test, prepare);
-    const active = await changePortalRelease(root, live, { kind: 'promote', from: 'test' });
+    const active = await changePortalRelease(root, live, promoteFromTest);
     const before = await readFile(path.join(active.directory, 'portal.meta.json'));
 
     // The roll-back target is the archived version 1. Without it the operation must fail where
     // the archive is read, not be treated as having no previous active release.
     await rm(path.join(root, '.fmweb/releases/live/1'), { recursive: true, force: true });
-    await expect(changePortalRelease(root, live, { kind: 'rollback' })).rejects.toThrow(/ENOENT/);
+    await expect(changePortalRelease(root, live, rollback)).rejects.toThrow(/ENOENT/);
     expect(await readFile(path.join(active.directory, 'portal.meta.json'))).toEqual(before);
   });
   it('reports a completed release even when the staging folder cannot be removed', async () => {

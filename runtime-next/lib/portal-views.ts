@@ -70,7 +70,10 @@ function isoRuleDate(value: string): string {
 }
 
 function matches(view: ReturnType<typeof portalView>, record: PortalSourceRecord): boolean {
-  return view.filter.every((rule) => String(record.values[rule.fmFieldName] ?? '') === rule.equals);
+  return view.filter.every((rule) => {
+    const value = record.values[rule.fmFieldName];
+    return Object.hasOwn(record.values, rule.fmFieldName) && value != null && String(value) === rule.equals;
+  });
 }
 
 function searched(view: ReturnType<typeof portalView>, record: PortalSourceRecord, phrase: string): boolean {

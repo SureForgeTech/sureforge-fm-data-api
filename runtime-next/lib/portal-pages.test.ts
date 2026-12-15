@@ -107,18 +107,17 @@ describe('the record pages', () => {
       expect(region.tabIndex).toBe(0);
       expect(getComputedStyle(region).overflowX).toBe('auto');
       expect(getComputedStyle(region.querySelector('table')!).width).toBe('100%');
-      expect(getComputedStyle(region.querySelector('th')!).textAlign).toBe('left');
+      expect(getComputedStyle(region.querySelector('th')!).textAlign).toBe('start');
       const cell = getComputedStyle(region.querySelector('td')!);
-      expect(cell.padding).toBe('10px 12px');
-      expect(cell.borderBottomStyle).toBe('solid');
+      expect(cell.padding).toBe('10px 14px');
+      expect(cell.borderBlockEnd).toContain('solid');
       expect(Array.from(region.querySelectorAll('td a'), (link) => link.getAttribute('aria-label'))).toEqual(['Open Ada', 'Open Grace']);
       expect(container.querySelector('dl dt')?.textContent).toBe('Name');
       expect(container.querySelector('dl dd')?.textContent).toBe('Ada');
       expect(getComputedStyle(container.querySelector('dl > div')!).display).toBe('grid');
       const focusRule = Array.from(style.sheet!.cssRules)
-        .find((rule): rule is CSSStyleRule => 'selectorText' in rule && String(rule.selectorText).includes('.portal-records a:focus-visible'));
-      expect(focusRule?.style.outlineWidth).toBe('2px');
-      expect(focusRule?.style.outlineStyle).toBe('solid');
+        .find((rule): rule is CSSStyleRule => 'selectorText' in rule && String(rule.selectorText).includes('.portal-shell :focus-visible'));
+      expect(focusRule?.style.getPropertyValue('outline')).toContain('2px solid');
     } finally {
       style.remove();
       container.remove();

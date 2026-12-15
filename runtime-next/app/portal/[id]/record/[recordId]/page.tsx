@@ -1,3 +1,4 @@
+// fmweb-managed: runtime template v27. Keep this file identical to the shipped template.
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { cookies } from 'next/headers';
@@ -30,28 +31,26 @@ export default async function PortalRecord({ params }: PortalRecordProps): Promi
   if (!example?.definition.views?.detail) notFound();
   const view = portalView(example.definition, 'detail');
   if (view.access === 'staff' && !(await staffOpen())) {
-    return <main style={{ maxWidth: 688, margin: '0 auto', padding: 24 }}>
-      <h1>Staff sign-in is required</h1>
-      <p>These records are for signed-in staff. Sign in at the staff area, then open this page again.</p>
+    return <main className="portal-shell">
+      <header className="portal-header">
+        <h1>Staff sign-in is required</h1>
+        <p className="portal-description">These records are for signed-in staff. Sign in at the staff area, then open this page again.</p>
+      </header>
     </main>;
   }
   const source = portalSourceFor(example.definition, example.layout.fmLayoutName ?? '', 'detail');
   const outcome = source ? await portalDetail(example.definition, source, recordId) : { status: 'uncertain' as const };
-  const found = outcome.status === 'ok' ? outcome : undefined;
-  if (!found) {
-    if (outcome.status === 'uncertain') {
-      return <main className="portal-records" style={{ maxWidth: 688, margin: '0 auto', padding: 24 }}>
-        <p><Link href={`/portal/${id}`}>← {example.definition.title}</Link></p>
-        <p role="alert">The record could not be read. Try again shortly.</p>
-      </main>;
-    }
-    notFound();
-  }
-  return <main className="portal-records" style={{ maxWidth: 688, margin: '0 auto', padding: 24 }}>
-    <p><Link href={`/portal/${id}`}>← {example.definition.title}</Link></p>
-    <h1>{view.fields[0] ? found.record.values[view.fields[0].id] : example.definition.title}</h1>
-    <dl className="portal-record-details">{view.fields.map((field) => <div key={field.id}>
-      <dt>{field.label}</dt><dd>{found.record.values[field.id]}</dd>
-    </div>)}</dl>
+  if (outcome.status === 'not-found') notFound();
+  const record = outcome.status === 'ok' ? outcome.record : undefined;
+  const title = (view.fields[0] && record?.values[view.fields[0].id]) || example.definition.title;
+  return <main className="portal-shell" style={{ '--portal-accent': example.definition.branding?.accentColor } as React.CSSProperties}>
+    <header className="portal-header">
+      <Link href={`/portal/${id}`}>← {example.definition.title}</Link>
+      <h1>{title}</h1>
+    </header>
+    {record ? <dl className="portal-panel portal-record-details">{view.fields.map((field) => <div key={field.id}>
+        <dt>{field.label}</dt><dd>{record.values[field.id]}</dd>
+      </div>)}</dl>
+      : <p className="portal-error" role="alert">The record could not be read. Try again shortly.</p>}
   </main>;
 }

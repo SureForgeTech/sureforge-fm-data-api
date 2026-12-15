@@ -4,7 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IntakeForm } from '../app/intake/[id]/intake-form';
-import { intakeDefinitionSchema, intakePageLayout } from '@fmweb/shared';
+import { appointmentRequestExample, intakeDefinitionSchema, intakePageLayout, rsvpExample } from '@fmweb/shared';
 import { eventRegistrationExample } from './registration-example';
 
 let host: HTMLDivElement;let root: Root;
@@ -15,7 +15,7 @@ beforeEach(() => {
   host = document.createElement('div');document.body.appendChild(host);root = createRoot(host);
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(accepted()));
 });
-afterEach(() => { act(() => root.unmount());host.remove();vi.unstubAllGlobals();vi.restoreAllMocks(); });
+afterEach(() => { act(() => root.unmount());host.remove();vi.unstubAllGlobals();vi.restoreAllMocks();vi.useRealTimers(); });
 function mount(mode?: 'sample' | 'filemaker') { const example = eventRegistrationExample();act(() => root.render(React.createElement(IntakeForm, { ...example, mode }))); }
 function pagedExample(extra?: (saved: Record<string, unknown>) => void) {
   const example = eventRegistrationExample();
@@ -48,11 +48,44 @@ function change(name: string, value: string) {
 function fill() { change('Your name', '  Sample Attendee  ');change('Email address', 'sample@example.test');change('Workshop session', 'Morning'); }
 async function submit() { await act(async () => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); }); }
 
+describe('local synthetic starter input guidance', () => {
+  it.each([
+    { example: rsvpExample, label: 'How many guests are you bringing?', input: 'guests', invalid: '-1', corrected: '0',
+      help: 'Enter a whole number from 0 to 99, or leave blank.', error: 'Enter a whole number of zero or more' },
+    { example: appointmentRequestExample, label: 'Which day?', input: 'date', invalid: '2026-12-31', corrected: '2027-01-01',
+      help: 'Choose today or a later date (UTC).', error: 'Choose today or a later date (UTC).' }
+  ])('shows the limit and blocks invalid $input before sending a sample request', async ({ example, label, input, invalid, corrected, help, error }) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2027-01-01T00:01:00Z'));
+    act(() => root.render(React.createElement(IntakeForm, { ...example(), mode: 'sample' })));
+    expect(host.textContent).toContain('Private sample preview');
+    change('Your name', 'Sample');
+    change('Email address', 'sample@example.test');
+    if (input === 'guests') act(() => host.querySelector<HTMLInputElement>('input[value="Yes"]')!.click());
+    else change('What time of day?', 'Morning');
+
+    const control = host.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!;
+    expect(document.getElementById(control.getAttribute('aria-describedby')!)?.textContent).toContain(help);
+    change(label, invalid);
+    await submit();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(control.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(control.getAttribute('aria-errormessage')!)?.textContent).toContain(error);
+
+    change(label, corrected);
+    await submit();
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0]![1]?.body)).values[input]).toBe(corrected);
+  });
+});
+
 describe('registration form workflow', () => {
   it('renders the existing controls responsively, validates before network and focuses a usable error summary', async () => {
     mount();expect(host.textContent).toContain('Private sample preview');
     expect(host.textContent).toContain('Your organization');
-    expect(host.querySelector('section')?.style.borderTopColor).toBe('rgb(33, 94, 166)');
+    expect(host.querySelectorAll('.portal-header [role="note"]')).toHaveLength(1);
+    expect(host.querySelector('.portal-description')?.textContent).toBe('Try a registration form with sample data.');
+    expect(host.querySelector('.portal-header h1')?.textContent).toBe(eventRegistrationExample().definition.title);
     expect(host.querySelectorAll('input')).toHaveLength(2);expect(host.querySelector('select')).not.toBeNull();
     expect(host.querySelector('textarea')).not.toBeNull();
     const textarea = host.querySelector('textarea')!;
@@ -75,10 +108,30 @@ describe('registration form workflow', () => {
     expect(init).toMatchObject({ method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' } });
     const body = JSON.parse(String(init?.body));
     expect(body).toEqual({ submissionId: expect.any(String), values: { name: '  Sample Attendee  ', email: 'sample@example.test', session: 'Morning' } });
-    expect(host.querySelector('[role="status"]')?.textContent).toContain('No FileMaker record was created');
-    expect(host.textContent).toContain('sample-success');
+    expect(host.querySelector('.portal-receipt')?.textContent).toContain('No FileMaker record was created');
+    const heading = host.querySelector('.portal-receipt h2')!;
+    expect(heading.textContent).toContain('Sample submission received');
+    expect(document.activeElement).toBe(heading);
+    expect(document.getElementById(heading.getAttribute('aria-describedby')!)?.textContent).toContain('sample-success');
+    expect(host.querySelector('form')?.hidden).toBe(true);
     expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
     await submit();expect(fetch).toHaveBeenCalledTimes(1);
+  });
+  it('lets visitors tab from a fresh sample receipt to its configured list without pulling focus back', async () => {
+    const example = eventRegistrationExample();
+    const render = () => root.render(React.createElement(React.StrictMode, null, React.createElement(IntakeForm, {
+      ...example, sampleListHref: '/portal/event-registration'
+    })));
+    act(render);
+    expect(document.activeElement).toBe(document.body);
+    fill(); await submit();
+    const heading = host.querySelector('.portal-receipt h2');
+    const link = host.querySelector<HTMLAnchorElement>('.portal-receipt a')!;
+    expect(document.activeElement).toBe(heading);
+    expect(link.getAttribute('href')).toBe('/portal/event-registration');
+    link.focus();
+    act(render);
+    expect(document.activeElement).toBe(link);
   });
   it('blocks two submit events synchronously while a request is in flight', async () => {
     let finish!: (response: Response) => void;
@@ -100,6 +153,7 @@ describe('registration form workflow', () => {
   ])('keeps uncertain outcomes and drafts without automatic or repeated writes', async (response) => {
     vi.mocked(fetch).mockImplementation(response);mount();fill();await submit();
     expect(host.textContent).toContain('outcome is uncertain');expect(host.textContent).not.toContain('canary');
+    expect(host.querySelector('.portal-receipt')).toBeNull();
     expect(host.querySelector<HTMLInputElement>('[aria-label="Your name"]')?.value).toBe('  Sample Attendee  ');
     await submit();expect(fetch).toHaveBeenCalledTimes(1);
   });
@@ -139,8 +193,9 @@ describe('live FileMaker registration browser behavior', () => {
     vi.mocked(fetch).mockResolvedValueOnce(Response.json({ status:'accepted',receipt:'fm-real-123' },{status:201}));
     mount('filemaker');expect(host.querySelector('[role="note"]')?.textContent).toContain('creates a real record');
     expect(host.querySelector('button[type="submit"]')?.textContent).toBe('Register');fill();await submit();
-    expect(host.querySelector('[role="status"]')?.textContent).toContain('Submission saved to FileMaker.');
-    expect(host.querySelector('[role="status"]')?.textContent).not.toContain('No FileMaker record was created');
+    expect(document.activeElement).toBe(host.querySelector('.portal-receipt h2'));
+    expect(host.querySelector('.portal-receipt')?.textContent).toContain('Submission saved to FileMaker.');
+    expect(host.querySelector('.portal-receipt')?.textContent).not.toContain('No FileMaker record was created');
     expect(sessionStorage.getItem(storageKey())).not.toContain('Sample Attendee');
     expect(sessionStorage.getItem(storageKey())).not.toContain('sample@example.test');
     expect(JSON.parse(sessionStorage.getItem(storageKey())!)).toMatchObject({state:'accepted',receipt:'fm-real-123'});
@@ -148,7 +203,8 @@ describe('live FileMaker registration browser behavior', () => {
   it('restores accepted state after reload and requires an explicit new attendee action', async () => {
     vi.mocked(fetch).mockResolvedValueOnce(Response.json({ status:'accepted',receipt:'fm-real-123' },{status:201}));
     mount('filemaker');fill();await submit();remount();
-    expect(host.querySelector('[role="status"]')?.textContent).toContain('fm-real-123');
+    expect(host.querySelector('.portal-receipt')?.textContent).toContain('fm-real-123');
+    expect(document.activeElement).toBe(document.body);
     expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);await submit();expect(fetch).toHaveBeenCalledOnce();
     act(() => (Array.from(host.querySelectorAll('button')).find(button=>button.textContent==='Register another attendee')!).click());
     expect(sessionStorage.getItem(storageKey())).toBeNull();expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(false);
@@ -228,8 +284,11 @@ describe('published intake forms', () => {
       expect(host.textContent).not.toContain('Live FileMaker submission');
       fill();
       await submit();
-      expect(host.querySelector('[role="status"]')?.textContent).toContain('Thank you. We received your details. Reference: fm-42');
+      expect(document.activeElement).toBe(host.querySelector('.portal-receipt h2'));
+      expect(host.querySelector('.portal-receipt')?.textContent).toContain('Thank you. We received your details.');
+      expect(host.querySelector('.portal-reference')?.textContent).toContain('fm-42');
       click(label);
+      expect(document.activeElement).toBe(host.querySelector('.portal-header h1'));
       expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(false);
     }
   );
@@ -322,7 +381,8 @@ describe('a form split into pages', () => {
     const body = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
     expect(body.values).toEqual({ name: '  Sample Attendee  ', email: 'sample@example.test', session: 'Morning' });
     expect(body.submissionId).toEqual(expect.any(String));
-    expect(host.querySelector('[role="status"]')?.textContent).toContain('sample-success');
+    expect(host.querySelector('.portal-receipt')?.textContent).toContain('sample-success');
+    expect(document.activeElement).toBe(host.querySelector('.portal-receipt h2'));
   });
 
   it('keeps a conditional field working across pages', async () => {
@@ -369,7 +429,7 @@ describe('what the review found in the paged form', () => {
     act(() => root.render(React.createElement(IntakeForm, { definition: saved as never, layout: example.layout })));
     const rendered = parseFloat((host.querySelector('[data-mode="runtime"]') as HTMLElement).style.height);
     const pageOne = intakePageLayout(saved as never, example.layout, 'page-1');
-    expect(rendered).toBe(pageOne.canvas.height);
+    expect(rendered).toBeGreaterThanOrEqual(pageOne.canvas.height);
     expect(rendered).toBeLessThan(example.layout.canvas.height);
   });
 

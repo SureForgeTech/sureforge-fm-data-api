@@ -17,6 +17,7 @@ import path from 'path';
 import type { FmWebProjectService } from './fmWebProjectService';
 import { assertSafeOutputFolder, writeGeneratedFiles } from './generatedFileWriter';
 import { resolveConfinedFile } from '../utils/pathConfinement';
+import { assertPublishableIntake } from './fmWebReleases';
 import { renameReplacing } from '../utils/renameReplacing';
 
 export interface PortalPreviewFiles {
@@ -427,7 +428,7 @@ export class FmWebIntakeService {
   }
 
   public async previewFiles(
-    purpose: 'preview' | 'export' = 'preview'
+    purpose: 'preview' | 'export' | 'publish' = 'preview'
   ): Promise<PortalPreviewFiles> {
     const directory = path.join(this.project.getProjectRoot(), 'intakes');
     await this.confined(path.join(directory, 'check.intake.json'));
@@ -452,6 +453,7 @@ export class FmWebIntakeService {
           `Cannot ${purpose} portal definition ${JSON.stringify(name)}. Check its schema, sample environment and exact mappings to an existing source layout.`
         );
       }
+      if (purpose === 'publish') assertPublishableIntake(saved.definition, saved.layout);
       intakes.set(name, Buffer.from(JSON.stringify(saved.definition)));
       layouts.set(`${saved.layout.id}.layout.json`, Buffer.from(JSON.stringify(saved.layout)));
     }

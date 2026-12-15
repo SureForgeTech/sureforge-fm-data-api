@@ -6,35 +6,20 @@
 // valid, answers kept on the way back - is covered by the runtime's DOM tests; here the preview's
 // own rendered page carries the page marker and the submission carries every field.
 import { randomUUID } from 'node:crypto';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 
 import { Measurement } from '../lib/report.mjs';
 import { assert, clearCurrentMeasurement, setCurrentMeasurement } from '../lib/session.mjs';
 import { startFromNoApp, waitAppSaved } from '../lib/flows.mjs';
+import { startPrivatePreview } from '../lib/privatePreview.mjs';
 
 const J = 'J20 multi-step form';
 const STARTER = 'Event Registration';
 const INTAKE = 'event-registration';
 const VALUES = { name: 'Ada Lovelace', email: 'ada@example.com', session: 'Morning' };
-const ORIGIN = 'http://127.0.0.1:3000';
-
-/** The preview folders on this machine, so the one this run starts can be told apart. */
-function previewFolders() {
-  return new Set(
-    fs
-      .readdirSync(os.tmpdir(), { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && entry.name.startsWith('fmweb-preview-'))
-      .map((entry) => entry.name)
-  );
-}
-
 export async function run(ctx) {
   const { s, report } = ctx;
   const measurement = new Measurement('multi-step form');
   setCurrentMeasurement(measurement);
-  const before = previewFolders();
 
   await s.step(
     J,
@@ -69,28 +54,19 @@ export async function run(ctx) {
     'the preview opens, its page carries the page marker, and one submission with every field is accepted',
     async () => {
       const editor = await s.webview('[data-action="preview"]');
-      await editor.locator('[data-action="preview"]').click();
-      s.choice('action: Save and preview sample');
-      await s.waitModal(30000);
-      await s.modal('Run');
-      const started = Date.now();
-      const ready = await s.waitToast(/preview is ready in your browser/i, { timeout: 900000 });
+      let started;
+      const preview = await startPrivatePreview(s, async () => {
+        await editor.locator('[data-action="preview"]').click();
+        s.choice('action: Save and preview sample');
+        await s.waitModal(30000);
+        await s.modal('Run');
+        started = Date.now();
+      });
       previewMs = Date.now() - started;
-
-      const folder = [...previewFolders()].find((name) => !before.has(name));
-      assert(folder, 'the preview wrote no private folder');
-      const linkFile = path.join(os.tmpdir(), folder, 'launch-url');
-      assert(fs.existsSync(linkFile), 'the preview wrote no private launch link');
-      const link = fs.readFileSync(linkFile, 'utf8').trim();
-      const opened = await fetch(link, { redirect: 'manual' });
-      const cookie = opened.headers
-        .getSetCookie()
-        .map((value) => value.split(';')[0])
-        .join('; ');
-      assert(cookie, 'the private link came back without a session cookie');
+      const { cookie, origin } = await preview.redeem();
 
       // The rendered page carries its page marker: the form is the two-page one that was saved.
-      const page = await fetch(`${ORIGIN}/intake/${INTAKE}`, { headers: { cookie } });
+      const page = await fetch(`${origin}/intake/${INTAKE}`, { headers: { cookie } });
       // React writes an empty comment between adjacent text pieces in server HTML
       // ("Page <!-- -->1<!-- --> of <!-- -->2"), so drop those before reading the text.
       const html = (await page.text()).replace(/<!-- -->/g, '');
@@ -98,10 +74,10 @@ export async function run(ctx) {
       // Only the first page is rendered at a time - the page marker is what the page carries.
       assert(/Page 1 of 2/.test(html), 'the preview page does not say Page 1 of 2');
 
-      const response = await fetch(`${ORIGIN}/api/intake/${INTAKE}`, {
+      const response = await fetch(`${origin}/api/intake/${INTAKE}`, {
         method: 'POST',
         redirect: 'manual',
-        headers: { 'Content-Type': 'application/json', origin: ORIGIN, cookie },
+        headers: { 'Content-Type': 'application/json', origin, cookie },
         body: JSON.stringify({ submissionId: randomUUID(), values: VALUES })
       });
       const outcome = await response.json();
@@ -109,8 +85,7 @@ export async function run(ctx) {
       assert(outcome.status === 'accepted', `the submission was not accepted: ${JSON.stringify(outcome)}`);
       assert(outcome.receipt, 'the receipt was empty');
       s.choice('submission: every field of both pages');
-      fs.rmSync(linkFile, { force: true });
-      return `${ready}; receipt ${outcome.receipt} for one record carrying every field`;
+      return `${preview.ready}; receipt ${outcome.receipt} for one record carrying every field`;
     }
   );
 

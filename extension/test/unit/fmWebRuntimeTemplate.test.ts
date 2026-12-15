@@ -1,4 +1,4 @@
-import { createHash } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { execFileSync } from 'child_process';
 import { createRequire } from 'module';
 import type * as FsPromises from 'fs/promises';
@@ -29,6 +29,7 @@ vi.mock('fs/promises', async (importOriginal) => {
   return { ...actual, readFile: vi.fn(actual.readFile) };
 });
 
+import { eventRegistrationExample } from '@fmweb/shared';
 import { standardFieldSize } from '@fmweb/shared/dist/field-standards';
 import { createBlankLayout } from '../../src/fmweb/layoutSchema';
 import { FmBridgeServer } from '../../src/services/fmBridgeServer';
@@ -652,7 +653,7 @@ describe('FM Web runtime template', () => {
   const bridgeClientPath = () => path.join(dir, 'runtime-next', 'lib', 'bridge-client.ts');
 
   it('generates the managed files with the current template version marker', async () => {
-    expect(RUNTIME_TEMPLATE_VERSION).toBe(28);
+    expect(RUNTIME_TEMPLATE_VERSION).toBe(29);
     const summary = await generator().generateRuntimeAppTemplate();
     expect(summary.created).toContain('lib/bridge-client.ts');
     expect(summary.created).toContain('app/api/health/route.ts');
@@ -1117,7 +1118,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     );
   });
 
-  it('registers every marked file and reserves its generated v28 hash until release', async () => {
+  it('registers every marked file and reserves its generated v29 hash until release', async () => {
     const gen = generator();
     await gen.generateRuntimeAppTemplate();
     const root = path.resolve(extensionDir, '..', 'runtime-next');
@@ -1140,7 +1141,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     };
     walk(root);
     expect(marked.length).toBeGreaterThan(0);
-    const unreleased = RUNTIME_TEMPLATE_VERSION === 28;
+    const unreleased = RUNTIME_TEMPLATE_VERSION === 29;
     for (const file of marked) {
       expect(
         MANAGED_TEMPLATE_FILES[file],
@@ -1219,10 +1220,10 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
           `${JSON.stringify({ ...withoutMonorepoTooling(pkg), main: 'src/index.ts', types: 'src/index.ts', scripts: {} }, null, 2)}\n`
         );
       }
-      // Template 28 is unreleased: these changed sources must not enter the shipped history.
+      // The current template is unreleased: these changed sources must not enter the shipped history.
       if (
-        RUNTIME_TEMPLATE_VERSION === 28 &&
-        ['src/intake.ts', 'src/index.ts', 'src/ui-renderer.tsx', 'src/layout-schema.ts'].includes(
+        RUNTIME_TEMPLATE_VERSION === 29 &&
+        ['src/intake.ts', 'src/intake-starters.ts', 'src/index.ts', 'src/ui-renderer.tsx'].includes(
           file
         )
       ) {
@@ -1480,11 +1481,27 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     expect(
       await readFile(path.join(gen.getGeneratedRuntimeRoot(), 'shared/src/intake.ts'), 'utf8')
     ).toContain('validateIntakeSubmission');
+    const { definition, layout } = eventRegistrationExample();
+    const layoutId = randomUUID();
+    const generated = path.join(dir, '.fmweb/generated');
+    await mkdir(path.join(generated, 'intakes'));
+    await mkdir(path.join(generated, 'intake-layouts'));
+    await writeFile(
+      path.join(generated, 'intakes', `${definition.id}.intake.json`),
+      JSON.stringify({ ...definition, layoutId })
+    );
+    await writeFile(
+      path.join(generated, 'intake-layouts', `${layoutId}.layout.json`),
+      JSON.stringify({ ...layout, id: layoutId })
+    );
     const release = await changePortalRelease(dir, undefined, {
       kind: 'prepare',
       template: files,
-      formIds: [],
-      contract: { 'DEPLOY.md': 'Deployment guide', '.env.example': 'FMWEB_DATA_DATABASE=\n' }
+      formIds: [definition.id],
+      approve: async () => ({
+        'DEPLOY.md': 'Deployment guide',
+        '.env.example': 'FMWEB_DATA_DATABASE=\n'
+      })
     });
     const manifest = JSON.parse(await readFile(path.join(kit, 'manifest.json'), 'utf8'));
     for (const name of Object.keys(manifest.files)) {

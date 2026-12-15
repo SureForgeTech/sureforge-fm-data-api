@@ -1,9 +1,78 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
+import { appointmentRequestExample, rsvpExample } from '@fmweb/shared';
 import { createSyntheticIntakeAdapter, IntakeSubmissionService, type IntakeOutcome } from './intake-submission';
 import { eventRegistrationExample } from './registration-example';
 
 const values = { name: 'Sample Attendee', email: 'sample@example.test', session: 'Morning', notes: 'Synthetic details only' };
+
+it.each([
+  { example: rsvpExample, invalid: { attending: 'Yes', guests: '-1' },
+    corrected: { attending: 'Yes', guests: '0' }, stored: { Guests: 0 }, fieldId: 'guests' },
+  { example: appointmentRequestExample, invalid: { date: '2026-12-31', time: 'Morning' },
+    corrected: { date: '2027-01-01', time: 'Morning' }, stored: { 'Preferred Date': '2027-01-01' }, fieldId: 'date' }
+])('checks $fieldId on the server before writing to a local synthetic adapter', async ({ example, invalid, corrected, stored, fieldId }) => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2027-01-01T00:01:00Z'));
+  try {
+    const adapter = createSyntheticIntakeAdapter();
+    const service = new IntakeSubmissionService(example().definition, adapter);
+    const contact = { name: 'Sample', email: 'sample@example.test' };
+    const id = randomUUID();
+    expect(await service.submit(id, { ...contact, ...invalid })).toMatchObject({
+      status: 'invalid', errors: [{ fieldId, code: 'value' }]
+    });
+    expect(adapter.records.size).toBe(0);
+    expect(await service.submit(id, { ...contact, ...corrected })).toMatchObject({ status: 'accepted' });
+    expect([...adapter.records.values()]).toMatchObject([{ fieldData: stored }]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('replays a hosted receipt after UTC midnight while rejecting a new past-date attempt', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    vi.setSystemTime(new Date('2026-12-31T23:59:59Z'));
+    const createRecord = vi.fn(createSyntheticIntakeAdapter().createRecord);
+    const service = new IntakeSubmissionService(appointmentRequestExample().definition, { createRecord });
+    const id = randomUUID();
+    const input = { name: 'Sample', email: 'sample@example.test', date: '2026-12-31', time: 'Morning' };
+    const first = await service.submit(id, input);
+    expect(first).toMatchObject({ status: 'accepted', receipt: expect.any(String) });
+
+    vi.setSystemTime(new Date('2027-01-01T00:00:00Z'));
+    const admit = vi.fn(() => undefined);
+    expect(await service.submit(id, input, admit)).toEqual(first);
+    expect(await service.submit(id, { ...input, date: '2026-12-30' }, admit)).toEqual({ status: 'conflict' });
+    expect(await service.submit(id, { ...input, date: '2026-12-32' }, admit)).toMatchObject({
+      status: 'invalid', errors: [{ fieldId: 'date', code: 'value' }]
+    });
+    expect(await service.submit(randomUUID(), input, admit)).toMatchObject({
+      status: 'invalid', errors: [{ fieldId: 'date', code: 'value', message: 'Choose today or a later date (UTC).' }]
+    });
+    expect(admit).not.toHaveBeenCalled();
+    expect(createRecord).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('forwards a past-date replay to the durable bridge after a runtime restart', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    vi.setSystemTime(new Date('2027-01-01T00:00:00Z'));
+    const receipt = { status: 'accepted', receipt: 'fm-42' } as const;
+    const bridge = vi.fn(async () => receipt);
+    const service = new IntakeSubmissionService(appointmentRequestExample().definition, bridge);
+    const id = randomUUID();
+    const input = { name: 'Sample', email: 'sample@example.test', date: '2026-12-31', time: 'Morning' };
+    expect(await service.submit(id, input)).toEqual(receipt);
+    expect(bridge).toHaveBeenCalledExactlyOnceWith(id, input);
+  } finally {
+    vi.useRealTimers();
+  }
+});
 
 describe('synthetic registration and submission outcomes', () => {
   it('uses an existing layout with exact mappings and no script actions or credentials', () => {
@@ -146,7 +215,7 @@ it('fingerprints normalized parent and related checkbox answers together', async
 });
 
 it.each(['pending', 'uncertain', 'rejected', 'capacity', 'conflict'] as const)('lets the durable bridge resolve its %s outcome on retry', async (status) => {
-  const bridge = vi.fn<(...args: [string, unknown]) => Promise<IntakeOutcome>>()
+  const bridge = vi.fn<(...args: [string, unknown, true?]) => Promise<IntakeOutcome>>()
     .mockResolvedValueOnce({ status }).mockResolvedValue({ status: 'accepted', receipt: 'fm-1' });
   const service = new IntakeSubmissionService(eventRegistrationExample().definition, bridge);
   const id = randomUUID();
@@ -154,8 +223,8 @@ it.each(['pending', 'uncertain', 'rejected', 'capacity', 'conflict'] as const)('
   expect(await service.submit(id, values, admit)).toEqual({ status });
   expect(await service.submit(id, values, admit)).toEqual({ status: 'accepted', receipt: 'fm-1' });
   expect(await service.submit(id, values, admit)).toEqual({ status: 'accepted', receipt: 'fm-1' });
-  expect(bridge).toHaveBeenCalledTimes(2);
-  expect(bridge).toHaveBeenLastCalledWith(id, values);
+  expect(bridge).toHaveBeenCalledTimes(3);
+  expect(bridge).toHaveBeenLastCalledWith(id, values, true);
   expect(admit).toHaveBeenCalledTimes(2);
 });
 

@@ -68,13 +68,19 @@ export class FmWebRegistrationService {
       return { status: 'invalid', errors: [] };
     const payload = input as Record<string, unknown>;
     if (
-      Object.keys(payload).some((key) => !['intakeId', 'submissionId', 'values'].includes(key)) ||
+      Object.keys(payload).some(
+        (key) => !['intakeId', 'submissionId', 'values', 'replayOnly'].includes(key)
+      ) ||
+      (payload.replayOnly !== undefined && payload.replayOnly !== true) ||
       payload.intakeId !== this.target.definition.id ||
       typeof payload.submissionId !== 'string' ||
       !UUID.test(payload.submissionId)
     )
       return { status: 'invalid', errors: [] };
-    const checked = validateIntakeSubmission(this.target.definition, payload.values);
+    const admission = validateIntakeSubmission(this.target.definition, payload.values);
+    const checked = admission.valid
+      ? admission
+      : validateIntakeSubmission(this.target.definition, payload.values, null);
     if (!checked.valid) return { status: 'invalid', errors: checked.errors };
     try {
       await this.target.assertAllowed();
@@ -97,6 +103,8 @@ export class FmWebRegistrationService {
     const previous = await this.readAttempt(file);
     if (previous === null) return { status: 'uncertain' };
     if (previous) return this.prior(id, fingerprint, previous);
+    if (payload.replayOnly) return { status: 'uncertain' };
+    if (!admission.valid) return { status: 'invalid', errors: admission.errors };
     if ((await readdir(root)).filter((name) => name.endsWith('.json')).length >= 10000)
       return { status: 'capacity' };
     const pending: Attempt = { fingerprint, status: 'pending' };

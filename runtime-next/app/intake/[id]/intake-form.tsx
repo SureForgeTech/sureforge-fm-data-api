@@ -4,8 +4,8 @@
 import * as React from 'react';
 import { LayoutContainer, intakeRelatedRowLayout, hiddenFieldIds, intakePageLayout, intakePages, type IntakeDefinition, type IntakeValidationError, type LayoutDefinition, validateIntakePage, validateIntakeSubmission } from '@fmweb/shared';
 
-export function IntakeForm({ definition, layout, mode = 'sample', published = false }: {
-  definition: IntakeDefinition; layout: LayoutDefinition; mode?: 'sample' | 'filemaker'; published?: boolean;
+export function IntakeForm({ definition, layout, mode = 'sample', published = false, sampleListHref }: {
+  definition: IntakeDefinition; layout: LayoutDefinition; mode?: 'sample' | 'filemaker'; published?: boolean; sampleListHref?: string;
 }): React.JSX.Element {
   const [values, setValues] = React.useState<Record<string, string>>({});
   const initialRows = (): Record<string, Array<Record<string, string>>> => Object.fromEntries((definition.related ?? []).map((group) => [group.id, Array.from({ length: Math.max(group.minRows, 1) }, () => ({}))]));
@@ -33,7 +33,12 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
   const paged = pages.length > 1;
   const pendingFocus = React.useRef<string | undefined>(undefined);
   const heading = React.useRef<HTMLHeadingElement>(null);
-  const pageChanged = React.useRef(false);
+  const previousPage = React.useRef(pageIndex);
+  const formHeading = React.useRef<HTMLHeadingElement>(null);
+  const receiptHeading = React.useRef<HTMLHeadingElement>(null);
+  const receiptFocus = React.useRef(false);
+  const restartFocus = React.useRef(false);
+  const receiptDescription = React.useId();
   const [errors, setErrors] = React.useState<IntakeValidationError[]>([]);
   const [status, setStatus] = React.useState<'checking' | 'editing' | 'submitting' | 'accepted' | 'uncertain'>(mode === 'filemaker' ? 'checking' : 'editing');
   const [receipt, setReceipt] = React.useState('');
@@ -87,6 +92,7 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
   function startAnother(): void {
     try {
       clearAttempt();submissionId.current = undefined;busy.current = false;
+      restartFocus.current = true;
       setValues({});setRelatedValues(initialRows());setErrors([]);setReceipt('');setStatus('editing');
     } catch { setErrors([{ code: 'shape', message: 'Enable session storage before starting another submission.' }]); }
   }
@@ -94,13 +100,23 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
   // Keyboard continuity: arriving on a page puts the reader at its heading, or at the field an
   // error named. The form does not grab focus on first paint.
   React.useEffect(() => {
+    const moved = previousPage.current !== pageIndex;
+    previousPage.current = pageIndex;
     if (pendingFocus.current !== undefined) {
       const target = pendingFocus.current;pendingFocus.current = undefined;focusField(target);return;
     }
-    if (!paged) return;
-    if (!pageChanged.current) { pageChanged.current = true; return; }
-    heading.current?.focus();
+    if (moved) heading.current?.focus();
   }, [pageIndex]);
+  React.useEffect(() => {
+    if (status === 'accepted' && receiptFocus.current) {
+      receiptFocus.current = false;
+      receiptHeading.current?.focus();
+    }
+    if (status === 'editing' && restartFocus.current) {
+      restartFocus.current = false;
+      formHeading.current?.focus();
+    }
+  }, [status]);
   React.useEffect(() => {
     const host = canvasHost.current;
     const measure = (): void => setWidth(Math.max(1, Math.min(layout.canvas.width,
@@ -192,7 +208,9 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
         const shown = published ? undefined : body.email as { subject?: unknown; text?: unknown } | undefined;
         const failed = { ...(body.emailFailed === true && !shown ? { emailFailed: true as const } : {}),
           ...(body.filesFailed === true ? { filesFailed: true as const } : {}) };
-        storeAttempt('accepted', body.receipt, failed);setReceipt(body.receipt); setStatus('accepted');
+        storeAttempt('accepted', body.receipt, failed);
+        receiptFocus.current = true;
+        setReceipt(body.receipt); setStatus('accepted');
         setShownEmail(shown && typeof shown.subject === 'string' && typeof shown.text === 'string'
           ? { subject: shown.subject, text: shown.text } : undefined);
         setEmailNote(savedNote(failed.emailFailed === true, failed.filesFailed === true));
@@ -238,11 +256,22 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
     else focusField(fieldId);
   }
 
-  return <section aria-label={definition.title} style={{ borderTop: `6px solid ${definition.branding?.accentColor ?? '#215EA6'}`, paddingTop: 16 }}>
-    {definition.branding?.organizationName ? <p>{definition.branding.organizationName}</p> : null}
-    <h1>{definition.title}</h1><p>{definition.description}</p>
-    {!published ? <p role="note">{mode === 'filemaker' ? 'Live FileMaker submission. Submitting this form creates a real record in the approved FileMaker connection.' : 'Private sample preview. Use invented details. Duplicate protection lasts only while this preview process runs.'}</p> : null}
-    {errors.length ? <div ref={summary} role="alert" tabIndex={-1}>
+  const sample = !published && mode === 'sample';
+  // The built-in starters share this closing sentence. The preview notice carries it once.
+  const description = sample
+    ? definition.description.replace(/ This private preview does not contact a FileMaker server\.$/, '')
+    : definition.description;
+  const sampleList = sample && sampleListHref ? <nav className="portal-shell-nav" aria-label="Sample records">
+    <a href={sampleListHref}>Browse sample records</a>
+  </nav> : null;
+  return <section aria-label={definition.title}>
+    <header className="portal-header">
+      {definition.branding?.organizationName ? <p className="portal-organization">{definition.branding.organizationName}</p> : null}
+      <h1 ref={formHeading} tabIndex={-1}>{definition.title}</h1>
+      <p className="portal-description">{description}</p>
+      {!published && status !== 'accepted' ? <p className="portal-preview-note" role="note">{mode === 'filemaker' ? 'Live FileMaker submission. Submitting this form creates a real record in the approved FileMaker connection.' : 'Private sample preview. Use invented details. This preview does not contact FileMaker. Duplicate protection lasts until it restarts.'}</p> : null}
+    </header>
+    {errors.length ? <div className="portal-error" ref={summary} role="alert" tabIndex={-1}>
       <h2>Check your submission</h2><ul>{errors.map((error, index) => <li key={index}>
         {error.fieldId ? <button type="button" onClick={() => focusError(error.fieldId!)}>
           {definition.fields.find((field) => field.id === error.fieldId)?.label ?? (() => {
@@ -253,11 +282,14 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
         </button> : error.message}
       </li>)}</ul>
     </div> : null}
-    {paged || page.title ? <h2 tabIndex={-1} ref={heading}>{page.title || `Page ${pageIndex + 1}`}</h2> : null}
-    {paged ? <p aria-live="polite">Page {pageIndex + 1} of {pages.length}{page.description ? ` — ${page.description}` : ''}</p> : null}
-    <form noValidate onSubmit={submit} aria-busy={status === 'submitting'}>
-      <fieldset disabled={locked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-        <legend style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden' }}>Submission details</legend>
+    {status !== 'accepted' && (paged || page.title) ? <div className="portal-step">
+      {paged ? <p aria-live="polite">Page {pageIndex + 1} of {pages.length}</p> : null}
+      <h2 tabIndex={-1} ref={heading}>{page.title || `Page ${pageIndex + 1}`}</h2>
+      {page.description ? <p>{page.description}</p> : null}
+    </div> : null}
+    <form className="portal-panel" hidden={status === 'accepted'} noValidate onSubmit={submit} aria-busy={status === 'submitting'}>
+      <fieldset disabled={locked} className="portal-fields">
+        <legend className="portal-sr-only">Submission details</legend>
         <div ref={canvasHost} style={{ width: '100%' }}>
           {/* Hidden fields leave their place on the canvas empty: the layout is positioned, and
               a rule is a visibility rule, not a reflow. */}
@@ -275,7 +307,7 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
           }} />
         </div>
       </fieldset>
-      {fileFields.map((field) => <p key={field.id}>
+      {fileFields.map((field) => <p className="portal-file" key={field.id}>
         <label>{field.label}{field.required ? ' *' : ''}
           <input type="file" onChange={(event) => void upload(field, event.target.files?.[0])} />
         </label>
@@ -283,14 +315,14 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
       </p>)}
       {(definition.related ?? []).filter((group) => !definition.pages || group.pageId === page.id).map((group) => {
         const rows = relatedValues[group.id] ?? [];
-        return <fieldset key={group.id} id={`related-${group.id}`} disabled={locked}>
+        return <fieldset className="portal-related" key={group.id} id={`related-${group.id}`} disabled={locked}>
           <legend>{group.label}</legend>
           {group.helpText ? <p>{group.helpText}</p> : null}
           {errors.filter((error) => error.fieldId === group.id).map((error, index) => <p key={index} role="alert">{error.message}</p>)}
           {rows.map((row, rowIndex) => {
             const rowHasValues = group.fields.some((field) => field.kind === 'select' ? Boolean(row[field.id]) : Boolean(row[field.id]?.trim()));
             const rowLayout = relatedRowLayout(group, rowIndex, rowHasValues);
-            return <div key={rowIndex} id={`related-${group.id}.${rowIndex}`}>
+            return <div className="portal-related-row" key={rowIndex} id={`related-${group.id}.${rowIndex}`}>
               <p>{group.label} {rowIndex + 1}</p>
               <div style={{ overflow: 'visible', width: '100%' }}>
                 <LayoutContainer layout={rowLayout} mode="runtime" runtimeData={{ creating: true, editing: !locked,
@@ -313,24 +345,33 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
           <button type="button" aria-label={`Add another ${group.label} row`} disabled={rows.length >= group.maxRows} onClick={() => { relatedFocus.current = `${group.id}.${rows.length}.${group.fields[0]!.id}`;setRelatedValues((current) => ({ ...current, [group.id]: [...current[group.id], {}] })); }}>Add another</button>
         </fieldset>;
       })}
-      <div className="form-actions">
+      <div className="portal-actions">
         {paged && pageIndex > 0 ? <button type="button" disabled={locked} onClick={() => { setErrors([]);setPageIndex((current) => Math.max(0, current - 1)); }}>Back</button> : null}
         <button type="submit" disabled={locked}>{status === 'submitting' ? 'Submitting…'
           : paged && pageIndex < pages.length - 1 ? 'Next'
             : mode === 'filemaker' && definition.submitLabel === 'Register with sample data' ? 'Register' : definition.submitLabel}</button>
       </div>
     </form>
-    <div role="status" aria-live="polite">
-      {status === 'accepted' ? <p>{!published && mode === 'filemaker' ? 'Submission saved to FileMaker.' : definition.successMessage} Reference: {receipt}</p> : null}
-    {status === 'accepted' && emailNote ? <p role="note">{emailNote}</p> : null}
-    {status === 'accepted' && shownEmail ? <section aria-label="The confirmation email">
-      <h2>The confirmation email (not sent)</h2>
-      <p><strong>Subject:</strong> {shownEmail.subject}</p>
-      <pre style={{ whiteSpace: 'pre-wrap' }}>{shownEmail.text}</pre>
-    </section> : null}
-      {mode === 'filemaker' && status === 'accepted' ? <button type="button" onClick={startAnother}>
+    {status === 'accepted' ? <section className="portal-panel portal-receipt">
+      <h2 ref={receiptHeading} tabIndex={-1} aria-describedby={receiptDescription}>
+        {sample ? 'Sample submission received' : 'Submission received'}
+      </h2>
+      <div id={receiptDescription}>
+        <p>{!published && mode === 'filemaker' ? 'Submission saved to FileMaker.' : definition.successMessage}</p>
+        <p className="portal-reference"><strong>Reference:</strong> {receipt}</p>
+      </div>
+      {emailNote ? <p className="portal-preview-note" role="note">{emailNote}</p> : null}
+      {shownEmail ? <section className="portal-email-preview" aria-label="The confirmation email">
+        <h3>The confirmation email (not sent)</h3>
+        <p><strong>Subject:</strong> {shownEmail.subject}</p>
+        <pre>{shownEmail.text}</pre>
+      </section> : null}
+      {mode === 'filemaker' ? <button type="button" onClick={startAnother}>
         {definition.id === 'event-registration' ? 'Register another attendee' : 'Submit another'}
       </button> : null}
+      {sampleList}
+    </section> : sampleList}
+    <div className="portal-outcome" role="status" aria-live="polite">
       {status === 'uncertain' ? <p>{published
         ? 'We could not confirm whether your submission was saved. Contact the organisation before submitting again.'
         : mode === 'filemaker'

@@ -312,7 +312,9 @@ In **Marketplace 1.12.1**, the wizard writes `DEPLOY.md` and the blank `.env.exa
 
 **Pending the next release**, Prepare assigns a version and makes the bundle active locally. If you configured named environments, choose the destination. The active bundle is `.fmweb/deploy/<environment-id>/`, or `.fmweb/deploy/default/` without named environments. For `default`, the wizard also copies the guide and blank environment example to `.fmweb/deploy/`. Use **Promote a prepared release** to activate the same bundle in another named environment or **Roll back a release** to restore the destination’s previous activation. [Sample project manifest and release folders](FM_WEB.md#local-portal-releases)
 
-**Pending the next release**, if the wizard offers **Keep edits for publishing**, use it to include local edits at shipped template paths in the prepared bundle. Additional workspace files stay in the workspace. Complete the portal data export to finish preparing the release.
+Review the exact FileMaker layout and field mappings for every bundled form and choose **Approve FileMaker mappings**. For a saved sample, open the form and use **Choose FileMaker fields**, then save and retry.
+
+If the runtime contains edits you want to publish, choose **Keep edits for publishing**. Prepare includes edits at shipped template paths. If the runtime contains additional files or an unverified lockfile, Prepare lists the paths and leaves the active bundle in place. Move those files out of the generated runtime before retrying. Keep your npm lockfile in the host copy of the app for reproducible installs.
 
 A message then says which FileMaker layout the form writes to. Fix what it asks for before you go on:
 
@@ -326,25 +328,27 @@ In the form editor, **Advanced tools → Export app** saves your changes and gen
 1. **Copy the portal files to your host.**
    - With **Marketplace 1.12.1**, keep `runtime-next`, `intakes` and `intake-layouts` together as they are under `.fmweb/generated/`. Follow `.fmweb/deploy/DEPLOY.md`.
    - **Pending the next release**, copy the whole active bundle from the folder the wizard reports after prepare, promotion or rollback. Keep `portal.meta.json`, `deployment.json`, the guide and the blank environment example alongside the app and data folders. [Choose a web host](WEB_PORTAL_PATH.md#choose-a-web-host)
+   - After building and starting the 1.13.0 bundle, check that `/api/health` returns HTTP 200 and the version embedded when the bundle was built. HTTP 503 means the host’s FileMaker settings are missing or invalid. This check does not contact FileMaker.
 2. **Set the environment variables** on the host. Put the values in the host's environment only: never in a file, the repository, or anything the browser can read.
 
-   | Name | What to put in it | When you need it |
-   | --- | --- | --- |
-   | `FMWEB_DATA_API_URL` | The Data API address, for example `https://fm.example.com/fmi/data/vLatest` | Always |
-   | `FMWEB_DATA_DATABASE` | The database that holds the form's layout | Always |
-   | `FMWEB_DATA_USERNAME` | A FileMaker account used only by this form | Always |
-   | `FMWEB_DATA_PASSWORD` | That account's password | Always |
-   | `FMWEB_ALLOW_INSECURE_DATA_API` | Set to `1` if a private network requires plain HTTP to FileMaker. Loopback addresses already allow HTTP. | Optional |
-   | `FMWEB_INTAKE_MAX_PER_MINUTE` | A positive whole number of new submissions allowed per minute per form. The default is 60. | Optional |
-   | `FMWEB_LIST_MAX_PER_MINUTE` | A positive whole number of public record reads allowed per minute per server process, counted at the proxy for the record pages and the JSON routes. The default is 120. | Pending the next release |
-   | `FMWEB_STAFF_SECRET` | The staff sign-in password. Make it long and random. | For the staff area |
-   | `FMWEB_STAFF_ACCOUNTS` | Named staff accounts with a role each, for example `alice=<secret>:edit,bob=<secret>:view`. A `view` account can read but not change anything. To remove someone, take them out and restart the app. | For more than one staff account |
-   | `FMWEB_MAIL_SMTP_URL` | Your own mail server, `smtp://host:587` or `smtps://host:465` | For the confirmation email |
-   | `FMWEB_MAIL_USER` and `FMWEB_MAIL_PASSWORD` | The mail server account | If your mail server needs one |
-   | `FMWEB_MAIL_FROM` | The address the confirmation comes from | For the confirmation email |
-   | `FMWEB_MAIL_CA` | The certificate of your mail server's private certificate authority, as PEM text. It replaces the list Node.js trusts, so include every authority the chain needs. | Only for a mail server with a private certificate |
+   | Name                                        | What to put in it                                                                                                                                                                                                                       | When you need it                                  |
+   | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+   | `FMWEB_DATA_API_URL`                        | The Data API address, for example `https://fm.example.com/fmi/data/vLatest`                                                                                                                                                             | Always                                            |
+   | `FMWEB_DATA_DATABASE`                       | The database that holds the form's layout                                                                                                                                                                                               | Always                                            |
+   | `FMWEB_DATA_USERNAME`                       | A FileMaker account used only by this form                                                                                                                                                                                              | Always                                            |
+   | `FMWEB_DATA_PASSWORD`                       | That account's password                                                                                                                                                                                                                 | Always                                            |
+   | `FMWEB_ALLOW_INSECURE_DATA_API`             | Set to `1` if a private network requires plain HTTP to FileMaker. Loopback addresses already allow HTTP.                                                                                                                                | Optional                                          |
+   | `FMWEB_INTAKE_MAX_PER_MINUTE`               | A positive whole number of new submissions allowed per minute per form. The default is 60.                                                                                                                                              | Optional                                          |
+   | `FMWEB_LIST_MAX_PER_MINUTE`                 | A positive whole number of public record reads allowed per minute per server process, shared by public list and detail pages and their JSON routes. Staff-only views and rejected view URLs do not use this budget. The default is 120. | Optional in 1.13.0 or later                       |
+   | `FMWEB_STAFF_SECRET`                        | The staff sign-in password. Make it long and random.                                                                                                                                                                                    | For the staff area                                |
+   | `FMWEB_STAFF_ACCOUNTS`                      | Named staff accounts with a role each, for example `alice=<secret>:edit,bob=<secret>:view`. A `view` account can read but not change anything. To remove someone, take them out and restart the app.                                    | For more than one staff account                   |
+   | `FMWEB_MAIL_SMTP_URL`                       | Your own mail server, `smtp://host:587` or `smtps://host:465`                                                                                                                                                                           | For the confirmation email                        |
+   | `FMWEB_MAIL_USER` and `FMWEB_MAIL_PASSWORD` | The mail server account                                                                                                                                                                                                                 | If your mail server needs one                     |
+   | `FMWEB_MAIL_FROM`                           | The address the confirmation comes from                                                                                                                                                                                                 | For the confirmation email                        |
+   | `FMWEB_MAIL_CA`                             | The certificate of your mail server's private certificate authority, as PEM text. It replaces the list Node.js trusts, so include every authority the chain needs.                                                                      | Only for a mail server with a private certificate |
 
    Use a dedicated FileMaker account and set its permissions for the features the form uses. [Privilege set checklist in step 2](WEB_PORTAL_PATH.md#the-path-to-a-filemaker-web-portal)
+
 3. **Build and start the app.** In the `runtime-next` folder on the host, run:
 
    ```sh
@@ -354,6 +358,7 @@ In the form editor, **Advanced tools → Export app** saves your changes and gen
    ```
 
    If the generated app has no lockfile, follow `DEPLOY.md` to create and keep one so later installs get the same versions.
+
 4. **Put HTTPS in front of it.** The app listens only on `127.0.0.1:3000`. Point your HTTPS web server (a reverse proxy such as nginx) at that address. Never serve it over plain HTTP. Pass the original `Host` header for form submissions and set `X-Forwarded-Proto` to the original scheme so the app recognizes HTTPS and sends the Strict-Transport-Security header. Follow the proxy configuration in `DEPLOY.md` for the next release.
 5. **Run one copy of the app.** Staff sign-ins are kept in the app’s memory. A restart signs everyone out.
 6. **Check the deployed version.** For a versioned bundle, request `GET /api/health` at the portal’s public origin and compare its version with the copied `portal.meta.json`.

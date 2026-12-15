@@ -111,6 +111,28 @@ describe('LayoutContainer object rendering', () => {
     expect(screen.getByText(/Use the server's date format/)).toBeTruthy();
   });
 
+  it('gives each checkbox its own name and leaves the field label on the group', () => {
+    const layout = layoutWith([field('Options', ids[0], {
+      label: 'Your interests', accessibleLabel: 'Your interests', displayType: 'checkbox', options: ['Training', 'Events'],
+      intake: { kind: 'select', maxLength: 100 }
+    })]);
+    render(<LayoutContainer layout={layout} mode="runtime" runtimeData={{ editing: true, creating: true }} />);
+    expect(screen.getByRole('group', { name: 'Your interests' })).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: 'Training' })).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: 'Events' })).toBeTruthy();
+  });
+
+  it('shows one format hint for an ISO date and preserves other help text', () => {
+    const layout = layoutWith([
+      field('Start', ids[0], { format: 'date', dateFormat: 'iso', helpText: 'Use a date in YYYY-MM-DD format.' }),
+      field('End', ids[1], { format: 'date', dateFormat: 'iso', helpText: 'Choose a weekday.' })
+    ]);
+    render(<LayoutContainer layout={layout} mode="runtime" runtimeData={{ editing: true }} />);
+    const noteFor = (name: string) => document.getElementById(screen.getByLabelText(name).getAttribute('aria-describedby')!)?.textContent;
+    expect(noteFor('Start')).toBe('Choose a date, or type it as YYYY-MM-DD.');
+    expect(noteFor('End')).toContain('Choose a weekday.');
+  });
+
   it.each([
     [undefined, 'https://example.test/photo.png'],
     ['https://example.test', 'https://evil.test/photo.png'],
@@ -273,6 +295,24 @@ describe('portal and responsive rendering helpers', () => {
     rerender(<LayoutContainer layout={layout} mode="runtime" />);
     expect(screen.getByText('Drop fields to create columns')).toBeTruthy();
     expect(screen.queryByText('No columns configured')).toBeNull();
+  });
+
+  it('reserves wrapped label height using the anchored field width', () => {
+    const first = field('First', ids[0], {
+      width: 560, height: 44, intake: { kind: 'text', maxLength: 100 }, label: 'A long label '.repeat(6),
+      anchors: { top: true, right: true, bottom: false, left: true }
+    });
+    const second = field('Second', ids[1], { y: 98, width: 560, height: 44, intake: { kind: 'text', maxLength: 100 } });
+    const layout = layoutWith([first, second]);
+    layout.canvas.width = 1000;
+    const { container } = render(<LayoutContainer layout={layout} mode="runtime" runtimeData={{
+      viewport: { width: 700, height: layout.canvas.height }
+    }} />);
+    const firstControl = container.querySelector<HTMLElement>(`[data-fm-field-id="${first.id}"]`)!;
+    const secondControl = container.querySelector<HTMLElement>(`[data-fm-field-id="${second.id}"]`)!;
+    expect(parseFloat(secondControl.style.top)).toBeGreaterThanOrEqual(
+      parseFloat(firstControl.style.top) + parseFloat(firstControl.style.height)
+    );
   });
 
   it('applies all anchor modes with rounded geometry and minimum dimensions', () => {

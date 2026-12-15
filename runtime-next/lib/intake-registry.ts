@@ -1,9 +1,10 @@
 // fmweb-managed: runtime template v27. Keep this file identical to the shipped template.
-import { intakeDefinitionSchema, intakeLayout, migrateIntakeSource, starterById, type IntakeDefinition, type LayoutDefinition } from '@fmweb/shared';
+import { intakeDefinitionSchema, intakeLayout, isCatalogueIntakeLayout, migrateIntakeSource, starterById, type IntakeDefinition, type LayoutDefinition } from '@fmweb/shared';
 import { constants } from 'node:fs';
 import { lstat, open, realpath } from 'node:fs/promises';
 import path from 'node:path';
-import { deployConfigIncomplete, deployMode } from './preview-security';
+import { dataApiConfig } from './filemaker-data-api';
+import { deployConfigIncomplete } from './preview-security';
 
 export interface PreviewIntake { definition: IntakeDefinition; layout: LayoutDefinition }
 const MAX_BYTES = 1048576;
@@ -36,11 +37,19 @@ export class PreviewIntakeRegistry {
   constructor(private readonly generatedRoot = path.resolve(process.cwd(), '..')) {}
 
   load(id: string): Promise<PreviewIntake | undefined> {
+    return this.lookup(id) ?? Promise.resolve(undefined);
+  }
+
+  async loadForAdmission(id: string): Promise<PreviewIntake | 'capacity' | undefined> {
+    return this.lookup(id) ?? 'capacity';
+  }
+
+  private lookup(id: string): Promise<PreviewIntake | undefined> | undefined {
     if (!/^[a-z][a-z0-9_-]{0,63}$/.test(id)) return Promise.resolve(undefined);
     const prior = this.loaded.get(id);
     if (prior) return prior;
     // Refuse excess targets without evicting duplicate-protection state for previous forms.
-    if (this.loaded.size >= 50) return Promise.resolve(undefined);
+    if (this.loaded.size >= 50) return undefined;
     const result = this.read(id);
     this.loaded.set(id, result);
     // Bound in-flight reads, but a typo or invalid definition must not occupy a saved-form slot.
@@ -65,15 +74,23 @@ export class PreviewIntakeRegistry {
       }
       if (definition.id !== id || definition.environmentId !== 'sample') return undefined;
       const source = migrateIntakeSource(definition, await readJson(root, 'intake-layouts', `${definition.layoutId}.layout.json`));
+      // A configured host must never use a saved catalogue layout for FileMaker access.
+      if (dataApiConfig() && (!source.fmLayoutName?.trim() || isCatalogueIntakeLayout(source.id))) return undefined;
       return { definition, layout: intakeLayout(definition, source) };
     } catch { return undefined; }
   }
 
   /** The synthetic starter for an identifier the catalogue knows, or nothing. */
   private starter(id: string): PreviewIntake | undefined {
-    if (deployMode() || deployConfigIncomplete()) return undefined;
+    if (dataApiConfig() || deployConfigIncomplete()) return undefined;
     const starter = starterById(id);
     return starter ? starter.example() : undefined;
   }
 }
-export const previewIntakes = new PreviewIntakeRegistry();
+// In the supported single-process production server, Proxy and the handlers must
+// classify the same saved form even though Next bundles them separately.
+const registryKey = Symbol.for('fmweb.intakeRegistry');
+const server = globalThis as typeof globalThis & { [registryKey]?: PreviewIntakeRegistry };
+export const previewIntakes = process.env.NODE_ENV === 'production'
+  ? (server[registryKey] ??= new PreviewIntakeRegistry())
+  : new PreviewIntakeRegistry();

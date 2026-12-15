@@ -1,5 +1,5 @@
 // Drives a real VS Code (downloaded by @vscode/test-electron) through Playwright's Electron support.
-// Everything lives under one temp root (user data, extensions, HOME, workspace) so the user's own
+// Everything lives under one temp root (user data, extensions, HOME, workspace, Electron temp) so the user's own
 // VS Code profile, extensions and keychain are never touched. `--use-mock-keychain` keeps Chromium's
 // os_crypt from reading or writing the real macOS Keychain.
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -106,7 +106,9 @@ export class Session {
   constructor({ report, vscode, name = 'session' }) {
     this.report = report;
     this.vscode = vscode;
-    this.root = fs.mkdtempSync(path.join(os.tmpdir(), `fm-e2e-${name}-`));
+    // Keep the private Electron temp directory and its Unix socket names short on macOS.
+    const tempBase = process.platform === 'darwin' ? fs.realpathSync('/tmp') : os.tmpdir();
+    this.root = fs.mkdtempSync(path.join(tempBase, `fm-e2e-${name}-`));
     this.ud = path.join(this.root, 'user-data');
     this.ex = path.join(this.root, 'extensions');
     this.home = path.join(this.root, 'home');
@@ -248,6 +250,7 @@ export class Session {
     if (trusted) flags.push('--disable-workspace-trust');
     if (helper) flags.push(`--extensionDevelopmentPath=${helperDir}`);
     if (!this.welcome) flags.push('--skip-welcome');
+    this.electronTemp = fs.mkdtempSync(path.join(this.root, 'electron-tmp-'));
     this.app = await this.vscode.deps._electron.launch({
       executablePath: this.vscode.exe,
       args: [...flags, ...args, ...(folder ? [folder] : [])],
@@ -256,7 +259,10 @@ export class Session {
         HOME: this.home,
         FM_E2E_HELPER_DIR: this.helperIO,
         ELECTRON_ENABLE_LOGGING: '',
-        ...env
+        ...env,
+        TMPDIR: this.electronTemp,
+        TEMP: this.electronTemp,
+        TMP: this.electronTemp
       },
       timeout: 90000
     });
@@ -273,7 +279,10 @@ export class Session {
     this.consoleErrors = [];
     this.page.on('pageerror', (e) => this.consoleErrors.push(String(e)));
     await this.dismissStartupOverlays();
-    if (helper) await this.waitHelper();
+    if (helper) {
+      const { tempDir } = await this.waitHelper();
+      assert(tempDir === this.electronTemp, 'the extension host did not inherit the isolated temp directory');
+    }
     await sleep(1000);
     if (!this.keepRestoredEditors) await this.closeAllEditors().catch(() => {}); // VS Code restores webview tabs that nothing serves any more
   }

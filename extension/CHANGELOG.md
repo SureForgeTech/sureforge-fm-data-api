@@ -11,6 +11,27 @@
 
 ### Fixes
 
+- **Generated portals are easier to use on phones, tablets, and desktops.** The ten starters use five styles and keep the organization accent. Form receipts take keyboard focus, and a sample can link to its public list. The layout preview gives Find All its full name and moves Delete away from Create.
+
+- Long field labels keep their spacing when a portal resizes. A busy portal asks visitors to retry record-page requests when its form registry is temporarily full.
+
+- The RSVP sample accepts whole guest counts from 0 to 99 or a blank answer. The Appointment Request sample accepts dates from today onward using the UTC calendar. Both forms show their limits beside the fields.
+
+- Portal health reports the version embedded in the running build and returns HTTP 503 when FileMaker settings are missing or invalid. Only enabled public record views use the shared read limit.
+
+- Publishing updates untouched runtime files from earlier templates. Hosted forms replace the starter’s sample receipt with a submission confirmation and retain custom receipt messages.
+
+- Accepted appointment submissions can still return their original receipt on retry after the UTC date changes.
+
+- Staff can keep historical dates when editing existing records. New appointment submissions still require today or a later date.
+
+- Changing a form input type clears a date or guest-count rule that only applied to the previous input type.
+
+- Publishing, promotion and rollback show the FileMaker destination, record-page access, staff permissions and whether the runtime differs from the installed template. A record page rule for a blank field matches only records where FileMaker explicitly returns a blank value. Hosted forms replace built-in sample instructions and keep custom copy.
+
+- **Prepare for publishing** asks you to approve the exact layout and field mappings for every bundled form. Use **Choose FileMaker fields** to map saved samples before publishing. Sample previews still work.
+- **Keep edits for publishing** stops and lists additional runtime files or local lockfiles that the bundle cannot carry. The previous publishing bundle stays active. Keep a verified lockfile with the host copy for repeatable builds.
+
 - **Generated portal guidance points to the active bundle.** It explains which folder to copy, and how to verify the running version after promotion or rollback.
 
 - **A hand-edited settings file can no longer stop the extension from starting.** `filemaker.schema.hashAlgorithm` set to anything that is not text (a number, `true`, `null`, an object or a list) used to fail while the extension was activating, so the extension did not load at all; it now falls back to `sha256`. `filemaker.typegen.outputDir` had the same fault and now falls back to `filemaker-types`.

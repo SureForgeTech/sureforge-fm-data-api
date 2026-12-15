@@ -94,15 +94,28 @@ describe('the starter catalogue the first-run wizard offers', () => {
     expect(validateIntakeSubmission(sample.definition, { name: 'Sample', email: 'sample@example.test', topic: 'General question' }).valid).toBe(false);
     expect(feedbackRequestExample()).toEqual(sample);
   });
-  it('builds an appointment request that asks for a real date', () => {
+  it('builds an appointment request that asks for a real date on or after the UTC calendar day', () => {
     const sample = appointmentRequestExample();
     expect(sample.definition.fields.map((field) => field.fmFieldName)).toEqual([' Full Name ', 'Email Address', 'Preferred Date', 'Preferred Time', 'Reason']);
     expect(sample.definition.fields.find((field) => field.id === 'date')?.kind).toBe('date');
     expect(sample.layout.fmLayoutName).toBe(' Appointments ');
-    const values = { name: 'Sample', email: 'sample@example.test', date: '2026-11-24', time: 'Morning', reason: 'Invented' };
-    expect(validateIntakeSubmission(sample.definition, values).valid).toBe(true);
-    expect(validateIntakeSubmission(sample.definition, { ...values, date: '2026-11-31' }).valid).toBe(false);
-    expect(validateIntakeSubmission(sample.definition, { ...values, date: 'next Tuesday' }).valid).toBe(false);
+    const values = { name: 'Sample', email: 'sample@example.test', time: 'Morning', reason: 'Invented' };
+    const beforeMidnight = new Date('2026-12-31T23:59:59.999Z');
+    const midnight = new Date('2027-01-01T00:00:00.000Z');
+    const yesterday = { ...values, date: '2026-12-31' };
+    expect(validateIntakeSubmission(sample.definition, yesterday, beforeMidnight).valid).toBe(true);
+    expect(validateIntakeSubmission(sample.definition, yesterday, midnight)).toMatchObject({
+      valid: false, errors: [{ fieldId: 'date', code: 'value', message: 'Choose today or a later date (UTC).' }]
+    });
+    for (const date of ['2027-01-01', '2027-01-02']) {
+      expect(validateIntakeSubmission(sample.definition, { ...values, date }, midnight).valid).toBe(true);
+    }
+    for (const date of ['2027-02-29', 'next Tuesday', '2027-1-01']) {
+      expect(validateIntakeSubmission(sample.definition, { ...values, date }, midnight).valid).toBe(false);
+    }
+    expect(validateIntakePage(sample.definition, yesterday, intakePages(sample.definition)[0].id, midnight).valid).toBe(false);
+    const saved = { ...sample.definition, fields: sample.definition.fields.map((field) => ({ ...field, validation: undefined })) };
+    expect(validateIntakeSubmission(saved, yesterday, midnight).valid).toBe(true);
     expect(appointmentRequestExample()).toEqual(sample);
   });
   it('builds a service inquiry and an application with their own fields', () => {
@@ -185,5 +198,23 @@ describe('the starter catalogue the first-run wizard offers', () => {
     expect(checked.valid).toBe(true);
     expect(validateIntakeSubmission(definition, { ...base, attending: 'Yes', guests: 'two' }).valid).toBe(false);
     expect(validateIntakeSubmission(definition, { ...base, attending: 'Maybe' }).valid).toBe(false);
+  });
+
+  it('accepts only whole, non-negative RSVP counts within the starter’s two-digit limit', () => {
+    const { definition } = rsvpExample();
+    const reply = { name: 'Sample', email: 'sample@example.test', attending: 'Yes' };
+    for (const [guests, stored] of [['', ''], ['0', 0], ['7', 7], ['99', 99]]) {
+      expect(validateIntakeSubmission(definition, { ...reply, guests })).toMatchObject({
+        valid: true, fieldData: { Guests: stored }
+      });
+    }
+    for (const guests of ['-1', '.5']) {
+      expect(validateIntakeSubmission(definition, { ...reply, guests })).toMatchObject({
+        valid: false, errors: [{ fieldId: 'guests', code: 'value' }]
+      });
+    }
+    expect(validateIntakeSubmission(definition, { ...reply, guests: '100' })).toMatchObject({
+      valid: false, errors: [{ fieldId: 'guests', code: 'length' }]
+    });
   });
 });

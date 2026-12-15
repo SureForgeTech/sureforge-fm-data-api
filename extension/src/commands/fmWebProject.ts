@@ -22,7 +22,7 @@ import * as vscode from 'vscode';
 import type { FMClient } from '../services/fmClient';
 import type { FmBridgeServer } from '../services/fmBridgeServer';
 import { FmWebIntakeService } from '../services/fmWebIntakeService';
-import { changePortalRelease } from '../services/fmWebReleases';
+import { changePortalRelease, type PublishingForm } from '../services/fmWebReleases';
 import type { FmWebEnvironmentProfile } from '../types/fmWeb';
 import type { FmWebProjectService } from '../services/fmWebProjectService';
 import type { FmWebRuntimeGenerator } from '../services/fmWebRuntimeGenerator';
@@ -35,8 +35,7 @@ import { LayoutModePanel } from '../webviews/layoutMode';
 import { createFmWebApp } from './createFmWebApp';
 import { ensureTrustedWorkspace, resolveProfileFromArg, showCommandError } from './common';
 
-type RecordPage = { path: string; access: 'public' | 'staff' };
-type PublishingExport = { formIds: string[]; recordPages: RecordPage[]; hasRelated: boolean };
+type PublishingExport = { formIds: string[] };
 
 interface RegisterFmWebProjectCommandDeps {
   context: vscode.ExtensionContext;
@@ -239,6 +238,7 @@ export function registerFmWebProjectCommands(
           return;
         }
         let environment: FmWebEnvironmentProfile | undefined;
+        let profileOrigin: string | undefined;
         if (['publish', 'promote', 'rollback'].includes(action.action)) {
           const environments = await fmWebProjectService.publishingEnvironments();
           const choose = async (title: string, choices: FmWebEnvironmentProfile[]) =>
@@ -270,12 +270,21 @@ export function registerFmWebProjectCommands(
             const database = environment.database ?? profile.database;
             if (!database?.trim()) throw new Error('The destination needs a FileMaker database.');
             environment = { ...environment, database };
+            if (URL.canParse(profile.serverUrl)) {
+              const { origin } = new URL(profile.serverUrl);
+              if (origin !== 'null') profileOrigin = origin;
+            }
           }
           if (action.action !== 'publish') {
+            const approve = (forms: PublishingForm[], runtimeDiffers: boolean) =>
+              approvePublishingMappings(forms, environment, profileOrigin, runtimeDiffers);
+            const template = await fmWebRuntimeGenerator.previewTemplateFiles();
             const result = await changePortalRelease(
               fmWebProjectService.getWorkspaceRoot()!,
               environment,
-              from ? { kind: 'promote', from: from.id } : { kind: 'rollback' }
+              from
+                ? { kind: 'promote', from: from.id, template, approve }
+                : { kind: 'rollback', template, approve }
             );
             void vscode.window.showInformationMessage(
               `Release ${result.version} is active in ${result.directory}. Copy the bundle and restart the host to apply it.`
@@ -283,9 +292,8 @@ export function registerFmWebProjectCommands(
             return;
           }
         }
-        let saved;
         try {
-          saved = await intakes.load(starter.id);
+          await intakes.load(starter.id);
         } catch (error) {
           // A missing source layout on an existing form keeps its own error.
           if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
@@ -326,43 +334,26 @@ export function registerFmWebProjectCommands(
             );
             return;
           }
-          const source = await intakes.layoutForEdit(starter.id);
-          const layout = source.valid
-            ? layoutDefinitionSchema.parse(JSON.parse(await readFile(source.filePath, 'utf8')))
-            : undefined;
           const root = fmWebProjectService.getWorkspaceRoot()!;
           const release = await changePortalRelease(root, environment, {
             kind: 'prepare',
             template: await fmWebRuntimeGenerator.previewTemplateFiles(),
             formIds: generated.formIds,
-            contract: {
-              'DEPLOY.md': deployGuide(
-                starter.id,
-                generated,
-                layout?.fmLayoutName,
-                generated.hasRelated
-              ),
-              '.env.example': deployEnvExample()
+            async approve(forms, runtimeDiffers) {
+              await approvePublishingMappings(forms, environment, profileOrigin, runtimeDiffers);
+              return {
+                'DEPLOY.md': deployGuide(starter.id, forms),
+                '.env.example': deployEnvExample()
+              };
             }
           });
-          const ready = Boolean(layout?.fmLayoutName);
-          const sampleWording = /no filemaker record was created|invented|sample/i.test(
-            `${saved.definition.successMessage} ${saved.definition.title}`
+          void vscode.window.showInformationMessage(
+            `Publishing folder is ready in ${release.directory} (version ${release.version}). DEPLOY.md lists the FileMaker layouts and the settings the host must supply.` +
+              (environment
+                ? ''
+                : ` A copy of the guide is in ${path.join('.fmweb', 'deploy', 'DEPLOY.md')}.`) +
+              " Secrets belong in the host's environment, never in files or the browser bundle."
           );
-          const message =
-            `Publishing folder is ready in ${release.directory} (version ${release.version}). DEPLOY.md names the one supported runtime and the environment the host must set.` +
-            (environment
-              ? ''
-              : ` A copy of the guide is in ${path.join('.fmweb', 'deploy', 'DEPLOY.md')}.`) +
-            (ready
-              ? ` The form writes to the FileMaker layout ${displayText(layout!.fmLayoutName!, Infinity)}.`
-              : ' Choose a FileMaker layout for the form before publishing: the deployment writes to it by name.') +
-            (sampleWording
-              ? ' The form still carries the sample wording: edit its title and success message before publishing, or visitors will read that no record was created.'
-              : '') +
-            " Secrets belong in the host's environment, never in files or the browser bundle.";
-          if (ready) void vscode.window.showInformationMessage(message);
-          else void vscode.window.showWarningMessage(message);
         } else if (action.action === 'preview') {
           // The preview opens the app the user picked. Without it the browser lands on the
           // template's home page, whose links only reach the two starters it knows.
@@ -371,6 +362,7 @@ export function registerFmWebProjectCommands(
           });
         }
       } catch (error) {
+        if (error instanceof GenerationCancelledError) return;
         await showCommandError(error, {
           fallbackMessage:
             'Could not build the portal. Create the starter first, or choose Open the saved definition file or Open source layout to fix a saved portal.',
@@ -498,7 +490,9 @@ export function registerFmWebProjectCommands(
         }
 
         try {
-          const portalFiles = await intakes.previewFiles('export');
+          const portalFiles = await intakes.previewFiles(
+            options?.forPublishing ? 'publish' : 'export'
+          );
           const files = await fmWebRuntimeGenerator.inspectPreviewFiles({ forRegeneration: true });
           if (files.length) {
             const listing = files.map((file) => displayText(file, Infinity)).join('\n');
@@ -539,28 +533,15 @@ export function registerFmWebProjectCommands(
             );
           }
           if (options?.forPublishing) {
-            const formIds: string[] = [];
-            const recordPages: RecordPage[] = [];
-            let hasRelated = false;
-            for (const raw of portalFiles.intakes.values()) {
-              const { id, views, related } = intakeDefinitionSchema.parse(
-                JSON.parse(raw.toString('utf8'))
-              );
-              formIds.push(id);
-              hasRelated ||= Boolean(related?.length);
-              if (views?.list)
-                recordPages.push({ path: `/portal/${id}`, access: views.list.access });
-              if (views?.detail && views.detail.access !== views.list?.access) {
-                recordPages.push({
-                  path: `/portal/${id}/record/<record-id>`,
-                  access: views.detail.access
-                });
-              }
-            }
-            return { formIds, recordPages, hasRelated };
+            return {
+              formIds: [...portalFiles.intakes.values()].map(
+                (raw) => intakeDefinitionSchema.parse(JSON.parse(raw.toString('utf8'))).id
+              )
+            } satisfies PublishingExport;
           }
           return true;
         } catch (error) {
+          if (options?.forPublishing) throw error;
           await showCommandError(error, {
             fallbackMessage: 'Failed to generate FM Web Next.js runtime template.',
             logger,
@@ -897,18 +878,100 @@ export function registerFmWebProjectCommands(
   ];
 }
 
+async function approvePublishingMappings(
+  forms: PublishingForm[],
+  environment: FmWebEnvironmentProfile | undefined,
+  profileOrigin: string | undefined,
+  runtimeDiffers: boolean
+) {
+  const exact = (name: string) => displayText(name, Infinity);
+  const detail = forms
+    .map(({ definition, layoutName }) => {
+      const list = definition.views?.list;
+      const views = [
+        { label: 'Record list', view: list },
+        { label: 'Record detail', view: definition.views?.detail }
+      ];
+      const fieldNames = new Map(definition.fields.map((field) => [field.id, field.fmFieldName]));
+      const fieldName = (id: string) => exact(fieldNames.get(id) ?? id);
+      const viewLines = views.flatMap(({ label, view }) =>
+        view
+          ? [
+              `  ${label} (${view.access === 'public' ? 'public' : 'signed-in staff only'})`,
+              `    Shows ${view.fields.map(fieldName).join(', ')}`,
+              ...(view.filter.length
+                ? view.filter.map(
+                    (rule) =>
+                      `    Only records where ${fieldName(rule.fieldId)} equals ${exact(rule.equals)}`
+                  )
+                : ['    No record filter'])
+            ]
+          : []
+      );
+      return [
+        `/intake/${definition.id} → layout ${exact(layoutName)}`,
+        ...definition.fields.map((field) => `  ${exact(field.id)} → ${exact(field.fmFieldName)}`),
+        ...(definition.related ?? []).flatMap((group) => [
+          `  Related portal ${exact(group.portal)}`,
+          ...group.fields.map((field) => `    ${exact(field.id)} → ${exact(field.fmFieldName)}`)
+        ]),
+        ...(definition.postSubmitScript
+          ? [`  After submit, run ${exact(definition.postSubmitScript.name)}`]
+          : []),
+        ...(viewLines.length ? viewLines : ['  Record pages disabled'])
+      ].join('\n');
+    })
+    .join('\n\n');
+  if (detail.length > 12000)
+    throw new Error(
+      'Too many portal mappings to review in one dialog. Reduce the number of saved forms or fields and retry.'
+    );
+  const target = environment
+    ? `${exact(environment.name)} (profile ${exact(environment.profileId)}, database ${exact(environment.database!)})`
+    : 'the default bundle (the database is set on the host)';
+  const approve = 'Approve FileMaker mappings';
+  const choice = await vscode.window.showWarningMessage(
+    `Approve the exact FileMaker mappings for all ${forms.length} bundled ${forms.length === 1 ? 'form' : 'forms'} in ${target}?`,
+    {
+      modal: true,
+      detail: [
+        profileOrigin ? `Selected profile server: ${exact(profileOrigin)}` : undefined,
+        'Verify the actual FileMaker server and database in the host environment before deploying.',
+        'Each public form can write to its listed layout. Public record pages let any visitor with the link see the fields and records shown below.',
+        'If staff access is enabled on the host, signed-in staff can read and export all mapped records the host FileMaker account can see, including records outside the page filters. Staff with edit access can update those records.',
+        runtimeDiffers
+          ? 'This bundle contains edited or older runtime files. Review their code before deploying because it can use different FileMaker mappings and access rules.'
+          : undefined,
+        detail
+      ]
+        .filter(Boolean)
+        .join('\n\n')
+    },
+    approve
+  );
+  if (choice !== approve) throw new GenerationCancelledError();
+}
+
 /** The deployment guide written into the generated app: one supported runtime, no secrets in files. */
-function deployGuide(
-  formId: string,
-  { formIds: publicFormIds, recordPages }: PublishingExport,
-  fmLayoutName: string | undefined,
-  hasRelated = false
-): string {
-  const publicForms = publicFormIds.map((id) => `  - \`/intake/${id}\``).join('\n');
-  const recordPageLines = recordPages
+function deployGuide(formId: string, forms: PublishingForm[]): string {
+  const layoutsByFormId = new Map(
+    forms.map(({ definition, layoutName }) => [definition.id, layoutName])
+  );
+  const publicFormIds = [...layoutsByFormId.keys()];
+  const publicForms = publicFormIds.map((id) => {
+    const name = displayText(layoutsByFormId.get(id), Infinity);
+    return `  - \`/intake/${id}\` → layout ${name}`;
+  });
+  const hasRelated = forms.some(({ definition }) => definition.related?.length);
+  const recordPageLine = (route: string, access: 'public' | 'staff') =>
+    `- Record pages at \`${route}\`: ${access === 'public' ? 'open to anyone with the link' : 'signed-in staff only'}\n`;
+  const recordPageLines = forms
     .map(
-      (page) =>
-        `- Record pages at \`${page.path}\`: ${page.access === 'public' ? 'open to anyone with the link' : 'signed-in staff only'}\n`
+      ({ definition: { id, views } }) =>
+        (views?.list ? recordPageLine(`/portal/${id}`, views.list.access) : '') +
+        (views?.detail && views.detail.access !== views.list?.access
+          ? recordPageLine(`/portal/${id}/record/<record-id>`, views.detail.access)
+          : '')
     )
     .join('');
   return `# Publishing this portal
@@ -925,8 +988,9 @@ npx next build
 npm start
 \`\`\`
 
-If the generated app has no lockfile, run \`npm install --package-lock-only\` once and keep
-the lockfile for reproducible deploys. The start script pins the server to \`127.0.0.1:3000\`:
+When the bundle includes an npm lockfile, use \`npm ci\` for the install step.
+If the bundle has no lockfile, run \`npm install --package-lock-only\` in the host copy and keep
+the resulting lockfile there for reproducible deploys with \`npm ci\`. The start script pins the server to \`127.0.0.1:3000\`:
 point your HTTPS proxy there - the app sends credentials and session cookies and must not be
 served over plain HTTP. The proxy must forward the ORIGINAL Host header (nginx:
 \`proxy_set_header Host $http_host;\`): the app checks that posts come from the page it serves,
@@ -957,7 +1021,7 @@ browser bundle can read.
 | \`FMWEB_DATA_PASSWORD\` | Its password |
 | \`FMWEB_ALLOW_INSECURE_DATA_API\` | Use HTTPS for the Data API. Plain HTTP is refused except on localhost, 127.0.0.1 or ::1, or when this setting is explicitly set to \`1\`. |
 | \`FMWEB_INTAKE_MAX_PER_MINUTE\` | A positive whole number of new submissions allowed per minute per form. The default is 60. |
-| \`FMWEB_LIST_MAX_PER_MINUTE\` | A positive whole number of public record reads allowed per minute per server process, counted at the proxy for the record pages and the JSON routes. The default is 120. |
+| \`FMWEB_LIST_MAX_PER_MINUTE\` | A positive whole number of public record reads allowed per minute per server process, shared by public list and detail pages and their JSON routes. Staff-only views and rejected view URLs do not use this budget. The default is 120. |
 | \`FMWEB_STAFF_SECRET\` | The staff sign-in password for \`/staff/${formId}\` |
 | \`FMWEB_STAFF_ACCOUNTS\` | Named staff accounts with roles: \`alice=<secret>:edit,bob=<secret>:view\`. An account is revoked by taking it out and restarting; its sessions die with it. A name or a secret may not be given twice. |
 | \`FMWEB_MAIL_SMTP_URL\` | The operator's own mail relay (\`smtp://host:587\` or \`smtps://host:465\`) for the confirmation email. Without it the preview shows the message instead of sending it. |
@@ -992,16 +1056,10 @@ dedicated account before sharing the portal.
 
 The app sends dates as ISO 8601 (\`dateformats: 2\`), matching the YYYY-MM-DD its forms validate.
 
-${
-  fmLayoutName
-    ? `The form writes to the FileMaker layout \`${fmLayoutName}\`, with its own mapped fields.`
-    : 'The form has no FileMaker layout yet. Choose one before publishing: the deployment writes to it by name.'
-}
-
 ## What the deployment serves
 
 - Anyone with a link to one of these public forms can submit. Each form writes only its mapped fields.
-${publicForms}
+${publicForms.join('\n')}
 ${recordPageLines}- Delete any saved form you do not want public before publishing, then run Prepare for publishing again.
 - The built-in submission limit applies per server process. Set a per-IP limit at your reverse proxy or web application firewall.
 - If your public form sends confirmation emails, add a bot check at the proxy or host, such as Cloudflare Turnstile. Anyone can type any email address.
@@ -1010,9 +1068,10 @@ ${recordPageLines}- Delete any saved form you do not want public before publishi
   access can edit mapped fields. Every edit carries the record version so a newer change is preserved.
   The sign-in cookie is a random server-side token that dies with its expiry - the password never travels in a cookie - and a leaked cookie can be revoked at sign-out. A restart of the host clears every session, and repeated sign-in guesses are held off across the deployment for a window. The sessions live in the server's memory: run the app as the one process these instructions describe (two replicas behind the proxy would each hold their own sessions). Choose a long, random \`FMWEB_STAFF_SECRET\` anyway: it is the password a guesser attacks.
 - Copy the active bundle as ONE unit, including \`portal.meta.json\`, \`runtime-next\`, \`intakes\`
-  and \`intake-layouts\`. Install and build in the host copy of \`runtime-next\`.
-  Restart the host process after promotion or rollback. Request \`/api/health\` at the public
-  origin and compare the returned version with the copied \`portal.meta.json\`.
+  and \`intake-layouts\`. Build each release in its own folder and start that build.
+  Request \`/api/health\` at the public origin and check for HTTP 200 and the copied version.
+  The version is embedded during the build. HTTP 503 means the host account settings are
+  missing or invalid. This check does not contact FileMaker.
 - The post-submission script the app names (if any) runs once per accepted submission, on the
   record just created, through the account above. It is the ONE approved script - no request
   can name a different one - and a failure is a note on a saved record, never a lost answer.

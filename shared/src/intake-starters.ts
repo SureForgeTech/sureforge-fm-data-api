@@ -96,7 +96,7 @@ export function serviceInquiryExample() {
 /** Entirely synthetic: no saved profile, server address or customer data is used. */
 export function appointmentRequestExample() {
   const definition = intakeDefinitionSchema.parse({
-    schemaVersion: 1, id: 'appointment-request', environmentId: 'sample',
+    schemaVersion: INTAKE_SCHEMA_VERSION, id: 'appointment-request', environmentId: 'sample',
     layoutId: 'a4444444-4444-4444-8444-444444444444',
     title: 'Appointment request',
     branding: { organizationName: 'Your organization', accentColor: '#215EA6' },
@@ -106,7 +106,7 @@ export function appointmentRequestExample() {
     fields: [
       { id: 'name', fmFieldName: ' Full Name ', label: 'Your name', kind: 'text', required: true, maxLength: 120 },
       { id: 'email', fmFieldName: 'Email Address', label: 'Email address', kind: 'email', required: true, maxLength: 254 },
-      { id: 'date', fmFieldName: 'Preferred Date', label: 'Which day?', kind: 'date', required: true, maxLength: 10, helpText: 'Use a date in YYYY-MM-DD format.' },
+      { id: 'date', fmFieldName: 'Preferred Date', label: 'Which day?', kind: 'date', required: true, maxLength: 10, validation: 'today-or-later', helpText: 'Choose today or a later date (UTC).' },
       { id: 'time', fmFieldName: 'Preferred Time', label: 'What time of day?', kind: 'select', required: true, options: ['Morning', 'Afternoon', 'Evening'], maxLength: 20 },
       { id: 'reason', fmFieldName: 'Reason', label: 'What is it about?', kind: 'textarea', required: false, maxLength: 1000 }
     ]
@@ -201,7 +201,7 @@ export function membershipSignupExample() {
       { id: 'phone', fmFieldName: 'Phone', label: 'Phone number', kind: 'text', maxLength: 40, pageId: 'about' },
       { id: 'plan', fmFieldName: 'Plan', label: 'Which membership?', kind: 'select', display: 'radio', required: true, options: ['Individual', 'Family', 'Student'], maxLength: 20, pageId: 'membership' },
       { id: 'interests', fmFieldName: 'Interests', label: 'What are you interested in?', kind: 'select', display: 'checkbox', options: ['Events', 'Newsletter', 'Volunteering'], helpText: 'Choose as many as you like.', maxLength: 200, pageId: 'membership' },
-      { id: 'start', fmFieldName: 'Start Date', label: 'When would you like to start?', kind: 'date', required: true, maxLength: 10, helpText: 'Use a date in YYYY-MM-DD format.', pageId: 'membership' }
+      { id: 'start', fmFieldName: 'Start Date', label: 'When would you like to start?', kind: 'date', required: true, maxLength: 10, validation: 'today-or-later', helpText: 'Choose today or a later date (UTC).', pageId: 'membership' }
     ]
   });
   const layout = starterLayout(definition, 'Membership', 'Members');
@@ -251,7 +251,7 @@ export function rsvpExample() {
       { id: 'name', fmFieldName: 'Full Name', label: 'Your name', kind: 'text', required: true, maxLength: 120 },
       { id: 'email', fmFieldName: 'Email Address', label: 'Email address', kind: 'email', required: true, maxLength: 254 },
       { id: 'attending', fmFieldName: 'Attending', label: 'Will you be there?', kind: 'select', display: 'radio', required: true, options: ['Yes', 'No'], maxLength: 10 },
-      { id: 'guests', fmFieldName: 'Guests', label: 'How many guests are you bringing?', kind: 'number', maxLength: 2, helpText: 'Leave empty if you are coming alone.', showWhen: { fieldId: 'attending', equals: 'Yes' } },
+      { id: 'guests', fmFieldName: 'Guests', label: 'How many guests are you bringing?', kind: 'number', maxLength: 2, validation: 'nonnegative-integer', helpText: 'Enter a whole number from 0 to 99, or leave blank.', showWhen: { fieldId: 'attending', equals: 'Yes' } },
       { id: 'dietary', fmFieldName: 'Dietary Needs', label: 'Any dietary needs?', kind: 'textarea', maxLength: 500, showWhen: { fieldId: 'attending', equals: 'Yes' } }
     ]
   });
@@ -296,4 +296,12 @@ export const intakeStarters: readonly IntakeStarter[] = [
 /** The starter with this identifier, or undefined when the identifier names no starter. */
 export function starterById(id: string): IntakeStarter | undefined {
   return intakeStarters.find((starter) => starter.id === id);
+}
+
+// Both saved samples and mapped forms use the sample environment for private previews.
+let catalogueLayoutIds: Set<string> | undefined;
+
+export function isCatalogueIntakeLayout(layoutId: string): boolean {
+  catalogueLayoutIds ??= new Set(intakeStarters.map((starter) => starter.example().layout.id.toLowerCase()));
+  return catalogueLayoutIds.has(layoutId.toLowerCase());
 }

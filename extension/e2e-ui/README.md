@@ -67,10 +67,12 @@ directory), so no `ANTHROPIC_*`, `AWS_*` or `CLAUDE_CODE_USE_*` variable reaches
 the macOS Keychain**: the CLI may still find credentials there. That is why this is opt-in and why the non-interactive
 prompt step reports NOT-TESTABLE when the CLI says it is not logged in. Do not use your own login for this.
 
-A VS Code window opens on your desktop while the tests run and takes focus; leave the machine alone. Everything the tests
-create lives under one temp folder (user data, extensions, `HOME`, workspace), removed at the end; VS Code is started with
-`--use-mock-keychain`, so the macOS Keychain and your own VS Code profile and extensions are never touched. Nothing is
-signed in: the first-run "Welcome to VS Code / Sign in to GitHub Copilot" overlay is dismissed with "Continue without Signing In".
+A VS Code window opens on your desktop while the tests run and takes focus. The disposable profile,
+extensions, `HOME`, and workspace live under a run-owned folder that is removed at the end. Each
+Electron launch and its extension host use a private temp subdirectory. The harness captures the
+preview launch in that Electron process and verifies it against the private file named in the ready
+notification before redeeming it. VS Code starts with `--use-mock-keychain` to protect the macOS
+Keychain and uses a separate profile and extensions directory. Nothing is signed in: the first-run "Welcome to VS Code / Sign in to GitHub Copilot" overlay is dismissed with "Continue without Signing In".
 On Linux the same throwaway profile is started with `--password-store=basic`: a headless runner has no OS keyring, and VS Code's
 keyring dialog would otherwise block the first secret write and every step after it. Only the invented test credentials in that
 ephemeral user-data directory use the plain text backend; nothing outside it is affected.
@@ -105,8 +107,6 @@ Computer-use screen control cannot type into VS Code, so nothing here uses it.
   where a unit test holds them against the manifest.
 - `journeys/j17-first-sample-receipt.mjs` drives the first-run path to a first sample receipt and
   records the measurement: the elapsed time, the choices the user had to make, and the preview's own
-  start as a separate figure. It reads the private launch link the preview writes into its own folder
-  (`launch-url`), which is also how a run whose browser could not be opened reaches the preview. When
-  the browser the preview opened redeemed the one-time link first, the journey records that instead
-  of submitting the form.
+  start as a separate figure. It submits the sample form using the cookie issued by the one-time
+  launch and checks that replaying the launch yields no cookie.
 - `journeys/j16-marketplace-screenshots.mjs` is not a test: it takes the screenshots in `docs/marketplace/` (Marketplace page and User Guide) from the real VS Code against the mock, with made-up data. It does nothing unless `E2E_MARKETPLACE=1`; run it alone with `E2E_MARKETPLACE=1 E2E_ONLY=j16 E2E_SHOTS_DIR=<folder> npm run test:e2e-ui`, look at every image, and copy the ones you want into `docs/marketplace/`. The chat screenshot uses the harness's stand-in language model (see j10c).

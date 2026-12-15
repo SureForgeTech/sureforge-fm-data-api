@@ -1,22 +1,32 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
-// Synthetic identifiers only: no real portal, record or host from any deployment.
-vi.mock('./intake-registry', async () => {
-  const { eventRegistrationExample } = await import('./registration-example');
-  const app = eventRegistrationExample();
-  const definition = {
-    ...app.definition,
-    views: { list: { fields: ['name'] }, detail: { fields: ['name'] } }
-  };
-  return { previewIntakes: { load: async () => ({ definition, layout: app.layout }) } };
-});
-vi.mock('./portal-source', () => ({ portalSourceFor: vi.fn(() => ({})) }));
-vi.mock('./portal-views', () => ({
-  portalView: () => ({ access: 'public' }),
-  portalList: async () => ({ records: [], total: 0 }),
-  portalDetail: async () => ({ status: 'ok', record: { recordId: 'r1', values: {} } })
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { eventRegistrationExample } from './registration-example';
+
+vi.mock('./portal-source', () => ({
+  portalSourceFor: vi.fn(() => ({
+    all: async () => [],
+    get: async (recordId: string) => ({ recordId, values: {} })
+  }))
 }));
+
+const example = eventRegistrationExample();
+const mappedLayout = {
+  ...example.layout,
+  id: 'e4426c4a-22a7-4863-b5cf-1b2e6bca93af',
+  fmLayoutName: 'Synthetic Registrations'
+};
+let root: string;
+
+async function saveForm(id: string, views: object): Promise<void> {
+  await writeFile(path.join(root, 'intakes', `${id}.intake.json`),
+    JSON.stringify({ ...example.definition, id, layoutId: mappedLayout.id, views }));
+}
+
+const publicViews = { list: { fields: ['name'] }, detail: { fields: ['name'] } };
 
 const SESSION = 's'.repeat(64);
 
@@ -37,13 +47,36 @@ const detailContext = (formId = 'event-registration') => ({
   params: Promise.resolve({ id: formId, recordId: 'r1' })
 });
 
-beforeEach(() => {
+it('returns a retryable response when record admission is temporarily unavailable', async () => {
+  deployment();
+  const { previewIntakes } = await import('./intake-registry');
+  const { proxy } = await import('../proxy');
+  vi.spyOn(previewIntakes, 'loadForAdmission').mockResolvedValue('capacity');
+  for (const route of ['/portal/event-registration', '/api/portal/event-registration']) {
+    const response = await proxy(request(route));
+    expect(response.status).toBe(503);
+    expect(response.headers.get('Retry-After')).toBe('1');
+  }
+});
+
+beforeEach(async () => {
   // A fresh module registry per test: the budget is process state, exactly as it is in one host.
   vi.resetModules();
+  root = await mkdtemp(path.join(tmpdir(), 'fmweb-record-budget-'));
+  const runtime = path.join(root, 'runtime-next');
+  await mkdir(runtime);
+  await mkdir(path.join(root, 'intakes'));
+  await mkdir(path.join(root, 'intake-layouts'));
+  vi.spyOn(process, 'cwd').mockReturnValue(runtime);
+  await writeFile(path.join(root, 'intake-layouts', `${mappedLayout.id}.layout.json`),
+    JSON.stringify(mappedLayout));
+  await saveForm('event-registration', publicViews);
+  await saveForm('other-form', publicViews);
 });
-afterEach(() => {
+afterEach(async () => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
+  await rm(root, { recursive: true, force: true });
 });
 
 describe('the record-read budget', () => {
@@ -82,8 +115,53 @@ describe('the record-read budget', () => {
     expect((await proxy(request('/portal/event-registration'))).status).toBe(200);
     expect((await proxy(request('/api/portal/other-form'))).status).toBe(200);
     // A per-form budget would admit these; one budget for the process does not.
-    expect((await proxy(request('/portal/third-form'))).status).toBe(429);
-    expect((await proxy(request('/api/portal/fourth-form/record/r1'))).status).toBe(429);
+    expect((await proxy(request('/portal/other-form'))).status).toBe(429);
+    expect((await proxy(request('/api/portal/event-registration/record/r1'))).status).toBe(429);
+  });
+
+  it('keeps staff denials and rejected views outside the anonymous budget', async () => {
+    deployment();
+    vi.stubEnv('FMWEB_LIST_MAX_PER_MINUTE', '1');
+    const staff = { fields: ['name'], access: 'staff' };
+    await saveForm('staff-only', { list: staff, detail: staff });
+    await saveForm('list-only', { list: publicViews.list });
+    await saveForm('invalid', { list: { fields: ['not-a-field'] } });
+    const { proxy } = await import('../proxy');
+    const { GET: list } = await import('../app/api/portal/[id]/route');
+    const { GET: detail } = await import('../app/api/portal/[id]/record/[recordId]/route');
+    const { portalSourceFor } = await import('./portal-source');
+    const rejected = [
+      '/portal/staff-only', '/portal/staff-only/record/r1',
+      '/api/portal/staff-only', '/api/portal/staff-only/record/r1',
+      '/portal/unknown', '/api/portal/suggestion-box', '/portal/invalid',
+      '/portal/list-only/record/r1', '/api/portal/list-only/record/r1',
+      '/api/portal/event-registration/record/%2F', '/portal/event-registration/record/%zz'
+    ];
+    for (const url of rejected) {
+      expect((await proxy(request(url))).headers.get('x-middleware-next'), url).toBe('1');
+    }
+    const first = await proxy(request('/api/portal/%65vent-registration/record/r%31'));
+    expect(first.status).toBe(200);
+    expect((await proxy(request('/portal/event-registration'))).status).toBe(429);
+
+    for (const url of rejected) {
+      expect((await proxy(request(url))).headers.get('x-middleware-next'), url).toBe('1');
+    }
+    expect((await list(request('/api/portal/staff-only'), listContext('staff-only'))).status).toBe(401);
+    expect((await detail(request('/api/portal/staff-only/record/r1'), detailContext('staff-only'))).status).toBe(401);
+    expect(portalSourceFor).not.toHaveBeenCalled();
+  });
+
+  it('uses each explicit view policy independently of the other view and query parameters', async () => {
+    deployment();
+    vi.stubEnv('FMWEB_LIST_MAX_PER_MINUTE', '1');
+    await saveForm('mixed', { list: { fields: ['name'], access: 'staff' }, detail: publicViews.detail });
+    const { proxy } = await import('../proxy');
+
+    expect((await proxy(request('/portal/mixed?access=public'))).status).toBe(200);
+    expect((await proxy(request('/portal/mixed/record/r1?access=staff'))).status).toBe(200);
+    expect((await proxy(request('/api/portal/mixed/record/r2'))).status).toBe(429);
+    expect((await proxy(request('/api/portal/mixed'))).status).toBe(200);
   });
 
   it('is counted only at the proxy: the route handlers do not count', async () => {

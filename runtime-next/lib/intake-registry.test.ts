@@ -3,16 +3,17 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eventRegistrationExample } from './registration-example';
+import { contactFormExample } from '@fmweb/shared';
 import { PreviewIntakeRegistry } from './intake-registry';
 let root: string;
 const example = eventRegistrationExample();
 const id = example.definition.id;
-async function files() {
+async function files(source = example) {
   await mkdir(path.join(root, 'intakes'));await mkdir(path.join(root, 'intake-layouts'));
   const form = path.join(root, 'intakes', `${id}.intake.json`);
-  const layout = path.join(root, 'intake-layouts', `${example.layout.id}.layout.json`);
-  await writeFile(form, JSON.stringify({ ...example.definition, title: 'Saved custom event' }));
-  await writeFile(layout, JSON.stringify(example.layout));return { form, layout };
+  const layout = path.join(root, 'intake-layouts', `${source.layout.id}.layout.json`);
+  await writeFile(form, JSON.stringify({ ...source.definition, title: 'Saved custom event' }));
+  await writeFile(layout, JSON.stringify(source.layout));return { form, layout };
 }
 beforeEach(async () => { root = await mkdtemp(path.join(tmpdir(), 'fmweb-registry-')); });
 afterEach(async () => { vi.unstubAllEnvs(); await rm(root, { recursive: true, force: true }); });
@@ -25,9 +26,27 @@ describe('private portal definition registry', () => {
     vi.stubEnv('FMWEB_DATA_PASSWORD', 'test-value');
     const registry = new PreviewIntakeRegistry(root);
     expect(await registry.load(id)).toBeUndefined();
-    await files();
+    const layout = { ...example.layout, id: 'dacaaabb-1111-4111-8111-111111111111', fmLayoutName: ' Registrations ' };
+    await files({ definition: { ...example.definition, layoutId: layout.id }, layout });
     expect(await registry.load('feedback-request')).toBeUndefined();
     expect((await registry.load(id))?.definition.title).toBe('Saved custom event');
+    expect((await registry.load(id))?.layout.fmLayoutName).toBe(' Registrations ');
+  });
+  it('blocks a saved Contact sample on a configured host and keeps its synthetic preview', async () => {
+    const contact = contactFormExample();
+    await mkdir(path.join(root, 'intakes'));
+    await mkdir(path.join(root, 'intake-layouts'));
+    await writeFile(path.join(root, 'intakes/contact-form.intake.json'), JSON.stringify({
+      ...contact.definition, title: 'Edited copy'
+    }));
+    await writeFile(path.join(root, `intake-layouts/${contact.layout.id}.layout.json`), JSON.stringify(contact.layout));
+    const preview = await new PreviewIntakeRegistry(root).load('contact-form');
+    expect(preview?.layout.fmLayoutName).toBe('Contacts');
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Mock DB');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'test-value');
+    expect(await new PreviewIntakeRegistry(root).load('contact-form')).toBeUndefined();
   });
   it('loads built-in starter only when there is no saved intake folder', async () => {
     const registry = new PreviewIntakeRegistry(root);

@@ -727,3 +727,21 @@ it.each(['text', 'email'] as const)(
     expect(save.mock.calls[0]![0].fields[0]?.masked).toBe(kind === 'text' ? true : undefined);
   }
 );
+
+it.each([
+  ['date', 'today-or-later', 'date'],
+  ['date', 'today-or-later', 'text'],
+  ['number', 'nonnegative-integer', 'number'],
+  ['number', 'nonnegative-integer', 'text']
+] as const)('saves a %s field with rule %s as %s', async (kind, validation, selected) => {
+  const app = eventRegistrationExample();
+  app.definition.fields[0] = { ...app.definition.fields[0]!, kind, validation };
+  const { webview, save } = fixture(undefined, app);
+  const { document } = browser(webview.html);
+  (document.querySelector('.kind') as DomElement).value = selected;
+  (document.querySelector('#save') as DomElement).click();
+  await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+  expect(save.mock.calls[0]![0].fields[0]?.validation).toBe(
+    selected === kind ? validation : undefined
+  );
+});
