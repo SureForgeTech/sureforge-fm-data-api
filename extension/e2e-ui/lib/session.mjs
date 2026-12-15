@@ -106,7 +106,9 @@ export class Session {
   constructor({ report, vscode, name = 'session' }) {
     this.report = report;
     this.vscode = vscode;
-    this.root = fs.mkdtempSync(path.join(os.tmpdir(), `fm-e2e-${name}-`));
+    // Keep the private Electron temp directory and its Unix socket names short on macOS.
+    const tempBase = process.platform === 'darwin' ? fs.realpathSync('/tmp') : os.tmpdir();
+    this.root = fs.mkdtempSync(path.join(tempBase, `fm-e2e-${name}-`));
     this.ud = path.join(this.root, 'user-data');
     this.ex = path.join(this.root, 'extensions');
     this.home = path.join(this.root, 'home');

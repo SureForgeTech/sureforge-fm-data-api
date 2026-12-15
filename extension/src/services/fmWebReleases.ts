@@ -247,6 +247,25 @@ function runtimeDiffers(files: Files, template: Files): boolean {
   );
 }
 
+function reviewableForms(files: Files, template: Files): PublishingForm[] {
+  const forms = publishingForms(files);
+  const publicBlankFilter = forms.some(({ definition }) =>
+    [definition.views?.list, definition.views?.detail].some(
+      (view) => view?.access === 'public' && view.filter.some((rule) => rule.equals === '')
+    )
+  );
+  const shippedFilter = template.get('lib/portal-views.ts');
+  if (
+    publicBlankFilter &&
+    (!shippedFilter || !files.get('runtime-next/lib/portal-views.ts')?.equals(shippedFilter))
+  ) {
+    throw new Error(
+      'A public record filter for a blank field needs the current portal filter runtime. Regenerate and prepare the portal before deploying this bundle.'
+    );
+  }
+  return forms;
+}
+
 async function prepareFiles(root: string, op: Extract<Operation, { kind: 'prepare' }>) {
   const files: Files = new Map();
   const generated = path.join(root, '.fmweb', 'generated');
@@ -290,7 +309,10 @@ async function prepareFiles(root: string, op: Extract<Operation, { kind: 'prepar
     if (!files.has(layout)) files.set(layout, await read(root, path.join(generated, layout)));
     files.set(name, bytes);
   }
-  const contract = await op.approve(publishingForms(files), runtimeDiffers(files, op.template));
+  const contract = await op.approve(
+    reviewableForms(files, op.template),
+    runtimeDiffers(files, op.template)
+  );
   files.set('DEPLOY.md', Buffer.from(contract['DEPLOY.md']));
   files.set('.env.example', Buffer.from(contract['.env.example']));
   return files;
@@ -532,7 +554,7 @@ export async function changePortalRelease(
     // Review the selected archive while holding the release lock. The destination has
     // its own FileMaker account and database even when the archive was approved elsewhere.
     if (op.kind !== 'prepare')
-      await op.approve(publishingForms(files), runtimeDiffers(files, op.template));
+      await op.approve(reviewableForms(files, op.template), runtimeDiffers(files, op.template));
     const { version } = metadata(files.get(META)!);
     const entry = { version, digest: digest(files) };
     const retained = [entry, ...active.retained.filter((old) => old.version !== version)].slice(
