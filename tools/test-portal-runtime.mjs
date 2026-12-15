@@ -114,18 +114,20 @@ try {
     path.join(layoutDir, mappedLayout.id + '.layout.json'),
     JSON.stringify(mappedLayout)
   );
-  const save = (id, access) =>
+  const save = (id, access, successMessage = example.definition.successMessage) =>
     writeFile(
       path.join(formDir, id + '.intake.json'),
       JSON.stringify({
         ...example.definition,
         id,
         layoutId: mappedLayout.id,
+        successMessage,
         views: { list: { fields: ['name'], access } }
       })
     );
   await save('public-form', 'public');
-  await save('staff-form', 'staff');
+  await save('staff-form', 'staff', 'We will contact you tomorrow.');
+  await save('event-registration', 'staff');
   upstream.listen(0, '127.0.0.1');
   await once(upstream, 'listening');
   const account = {
@@ -144,6 +146,12 @@ try {
     await writeFile(metadata, '{"version":"2"}');
     // First health request occurs after the edit, so a lazy route snapshot cannot pass.
     await health(probe, 200, '1');
+
+    const starterPage = await (await probe('/intake/event-registration')).text();
+    assert.match(starterPage, /Thank you\. Your submission has been received\./);
+    assert.doesNotMatch(starterPage, /No FileMaker record was created/);
+    const customPage = await (await probe('/intake/staff-form')).text();
+    assert.match(customPage, /We will contact you tomorrow\./);
 
     assert.equal((await probe('/api/portal/staff-form')).status, 401);
     assert.equal((await probe('/api/portal/unknown')).status, 404);
@@ -176,7 +184,7 @@ try {
   await withPortal(account, (probe) => health(probe, 200, '1'));
   execFileSync(process.execPath, [next, 'build'], { cwd, env, stdio: 'inherit' });
   await withPortal(account, (probe) => health(probe, 200, '2'));
-  console.log('Production portal health and record-read checks passed.');
+  console.log('Production portal health, receipt copy, and record-read checks passed.');
 } finally {
   upstream.close();
   await rm(root, { recursive: true, force: true });

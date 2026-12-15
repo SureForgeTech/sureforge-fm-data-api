@@ -1,5 +1,5 @@
 // fmweb-managed: runtime template v27. Keep this file identical to the shipped template.
-import { standardFieldsCss } from '@fmweb/shared';
+import { standardFieldsCss, starterById } from '@fmweb/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -36,6 +36,9 @@ export default async function IntakePage({ params }: IntakePageProps): Promise<R
   delete layout.fmLayoutName;
   const published = deployMode();
   const mode = published || process.env.FMWEB_REGISTRATION_MODE === 'filemaker' ? 'filemaker' : 'sample';
+  if (published && definition.successMessage === starterById(id)?.copy.successMessage) {
+    definition.successMessage = 'Thank you. Your submission has been received.';
+  }
   const listHref = example.definition.views?.list?.access === 'public' ? `/portal/${id}` : undefined;
   return <main className="portal-shell" data-portal-style={starterStyles.get(definition.id) ?? "light"} style={{ '--portal-accent': definition.branding?.accentColor } as React.CSSProperties}>
     <style>{standardFieldsCss()}</style>
