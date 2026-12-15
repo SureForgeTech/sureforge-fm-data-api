@@ -8,6 +8,8 @@ Version 1.13.0 is a local release candidate. The public Marketplace package endp
 
 ## Before you start
 
+- Land [the portal hardening PR #782](https://github.com/SureForgeTech/sureforge-fm-data-api/pull/782) on `main` first. Retarget [the release PR #783](https://github.com/SureForgeTech/sureforge-fm-data-api/pull/783) to `main`, verify its reviewed source and required checks against that base, and merge it directly to `main`.
+
 - The release pull request (`[minor] Release 1.13.0`) must be **merged** before these steps. Review scope with `git log v1.12.1..origin/main --oneline`. The release commit for 1.13.0 is the commit that landed that pull request on `main` (the commands below read it from the merged pull request). Later merges to `main` do not matter, because the steps below pin that commit; a build from any later commit would be a different VSIX.
 - You are signed in to `gh` (`gh auth status`) as an admin of `SureForgeTech/sureforge-fm-data-api`, and you can sign in at <https://marketplace.visualstudio.com/manage> as an owner of the publisher.
 - Node.js 22 or newer and `git`.
@@ -68,8 +70,9 @@ VERIFY
 Also make the source-map archive (the same command the CI job runs; it is the only way to read a stack trace from the minified bundle, so keep it):
 
 ```bash
-mkdir -p artifacts/maps
-(cd extension/dist && COPYFILE_DISABLE=1 tar -czf ../../artifacts/maps/sourcemaps-v1.13.0.tgz ./*.map)
+mkdir -p artifacts/maps || exit 1
+(cd extension/dist && COPYFILE_DISABLE=1 tar -czf ../../artifacts/maps/sourcemaps-v1.13.0.tgz ./*.map) || exit 1
+tar -tzf artifacts/maps/sourcemaps-v1.13.0.tgz >/dev/null || exit 1
 ```
 
 Do not rebuild between steps 1 and 3: the file you upload to the Marketplace and attach to the GitHub release must be the same bytes (compare the sha256).
@@ -117,8 +120,8 @@ Checked 2026-10-19 (<https://cli.github.com/manual/gh_release_create>): without 
    test -n "$RELEASE_SHA" && test "$REMOTE_SHA" = "$RELEASE_SHA" || exit 1
    (cd artifacts && shasum -a 256 -c SHA256SUMS.txt) || exit 1
    bash tools/release-notes.sh v1.13.0 > artifacts/RELEASE_NOTES_v1.13.0.md || exit 1
-   wc -l < artifacts/RELEASE_NOTES_v1.13.0.md                                   # more than 5 lines, never 0
-   grep -c 'Upgrading from 1.12.1 to 1.13.0' artifacts/RELEASE_NOTES_v1.13.0.md   # must print 1
+   test "$(wc -l < artifacts/RELEASE_NOTES_v1.13.0.md)" -gt 5 || exit 1
+   test "$(grep -c 'Upgrading from 1.12.1 to 1.13.0' artifacts/RELEASE_NOTES_v1.13.0.md)" -eq 1 || exit 1
    gh release create v1.13.0 \
      --repo SureForgeTech/sureforge-fm-data-api \
      --verify-tag \
