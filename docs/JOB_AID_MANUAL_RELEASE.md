@@ -24,12 +24,13 @@ test ! -e release-1.13.0 && test ! -L release-1.13.0 || exit 1
 git clone https://github.com/SureForgeTech/sureforge-fm-data-api.git release-1.13.0 || exit 1
 cd release-1.13.0 || exit 1
 git fetch origin || exit 1
-# Use the full SHA from the final independent review of PR #783.
+# Use the full SHA from the final independent review of PR #783 or its landing commit.
 REVIEWED_HEAD='<reviewed full SHA>'
 RELEASE_SHA="$(gh pr view 783 --repo SureForgeTech/sureforge-fm-data-api --json state,mergeCommit --jq 'select(.state == "MERGED").mergeCommit.oid')" || exit 1
 test -n "$RELEASE_SHA" && git merge-base --is-ancestor "$RELEASE_SHA" origin/main || exit 1
 git fetch origin refs/pull/783/head || exit 1
-test "$(git rev-parse FETCH_HEAD)" = "$REVIEWED_HEAD" || exit 1
+PR_HEAD="$(git rev-parse FETCH_HEAD)" || exit 1
+test "$REVIEWED_HEAD" = "$PR_HEAD" || test "$REVIEWED_HEAD" = "$RELEASE_SHA" || exit 1
 REVIEWED_TREE="$(git rev-parse "$REVIEWED_HEAD^{tree}")" || exit 1
 RELEASE_TREE="$(git rev-parse "$RELEASE_SHA^{tree}")" || exit 1
 test "$RELEASE_TREE" = "$REVIEWED_TREE" || exit 1
