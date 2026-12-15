@@ -2,17 +2,17 @@
 
 What to do, and what will look different, when you move from one version to the next. Each section lists only changes you can notice. For everything else, see the [Changelog](./CHANGELOG.md).
 
-## Pending the next release
+## Upgrading from 1.12.1 to 1.13.0
 
-Marketplace 1.12.1 has five starters. The next release adds **Contact Form**, **Support Ticket**, **Membership Sign-up**, **Suggestion Box** and **RSVP**, bringing the total to ten. Pick the same starter to reopen its saved app. [Starter reference](docs/FM_WEB.md#the-ten-starters)
+Marketplace 1.12.1 has five starters. Version 1.13.0 is prepared locally and is not live on the Marketplace. In 1.13.0, the new starters are **Contact Form**, **Support Ticket**, **Membership Sign-up**, **Suggestion Box** and **RSVP**, bringing the total to ten. Pick the same starter to reopen its saved app. [Starter reference](docs/FM_WEB.md#the-ten-starters)
 
 The form editor’s **Export app** and **Open source layout** buttons become **Save and export app** and **Save and open source layout**. Both save the form before running the action in either version.
 
 When you switch a saved starter sample to FileMaker fields, choose the fields and read **Switch this starter to FileMaker fields?**. Choose **Open draft** to review the result. Record pages, confirmation email, the after-submit script and related rows start turned off. Review mappings, conditions, steps and sample wording before saving. Cancel the review to keep the saved app as it was. [Review a switch to FileMaker fields](docs/FM_WEB.md#review-a-switch-to-filemaker-fields)
 
-To adopt local releases for an existing portal, run **Build a Portal → Prepare for publishing** with the new extension and complete the app generation and portal data export. Without named environments, the deployable bundle is `.fmweb/deploy/default/`. The guide and blank environment example are also copied to `.fmweb/deploy/` for compatibility. With named environments, choose a destination and use `.fmweb/deploy/<environment-id>/`. The first prepare establishes a versioned activation. Rollback needs a previous activation in that destination, so keep the deployment you used before upgrading.
+To adopt local releases for an existing portal, run **Build a Portal → Prepare for publishing** with 1.13.0 to generate runtime template 29. Complete app generation and export, then choose **Approve FileMaker mappings** after checking the exact mapping of every bundled form. Saved samples must be mapped and saved before they can be published. Without named environments, the deployable bundle is `.fmweb/deploy/default/`. The guide and blank environment example are also copied to `.fmweb/deploy/` for compatibility. With named environments, choose a destination and use `.fmweb/deploy/<environment-id>/`. The first prepare establishes a versioned activation. Rollback needs a previous activation in that destination, so keep the deployment you used before upgrading.
 
-Copy the reported active bundle as a unit, set the host’s environment, then build and restart the app. Compare `GET /api/health` with the version in the copied `portal.meta.json` and verify a submission separately. Promotion and rollback also require copying the new active folder and rebuilding and restarting the host. Installing a different extension version leaves the hosted app running its deployed files. [Local portal releases](docs/FM_WEB.md#local-portal-releases)
+Copy the reported active bundle as a unit, set the host’s environment, then build and restart the app. Compare `GET /api/health` with the version in the copied `portal.meta.json` and verify a submission separately. Promotion and rollback also require copying the new active folder and rebuilding and restarting the host. Installing a different extension version leaves the hosted app running its deployed files. To return a host to the pre-upgrade version, redeploy the copy you kept before the first prepare. [Local portal releases](docs/FM_WEB.md#local-portal-releases)
 
 ## Upgrading from 1.12.0 to 1.12.1
 

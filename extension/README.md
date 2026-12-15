@@ -10,7 +10,7 @@ It talks to FileMaker Server through the **FileMaker Data API**, the web connect
 
 If a command is missing from the Command Palette, look under **Advanced Tools** in **FileMaker: Start Here**, or turn on `filemaker.advanced.powerUserMode` in Settings.
 
-- **Build a web form** from your FileMaker fields or one of the five starters in Marketplace 1.12.1. Choose from **Event Registration**, **Feedback or Request Form**, **Service Inquiry**, **Appointment Request** and **Application**.
+- **Build a web form** from your FileMaker fields or start with one of ten ready-to-preview forms in 1.13.0.
 - **Preview it privately** in your browser, with sample data or saving real records to FileMaker.
 - **Publish it as a small web app** that keeps working when VS Code is closed, with a signed-in area where your staff review the submissions.
 - **Find, view and edit records** with a visual query builder and record editor.
@@ -29,15 +29,34 @@ If a command is missing from the Command Palette, look under **Advanced Tools** 
 
 No server yet? **Try sample fields** in step 5 works without a connection. For a guided tour, run **FileMaker: Open Getting Started Walkthrough**.
 
-## Marketplace 1.12.1
+## In 1.13.0
 
-Version 1.12.1 leaves the account name empty when starting connection setup from a Claris ADK project. Enter a separate FileMaker account with the `fmrest` privilege and only the access the portal needs. [Upgrade notes for 1.12.1](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/UPGRADE.md#upgrading-from-1120-to-1121)
+These instructions describe the 1.13.0 package. At preparation on 2026-12-14, Marketplace served 1.12.1, which offers the original five starters. Version 1.13.0 was pending publication. [Upgrading from 1.12.1 to 1.13.0](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/UPGRADE.md#upgrading-from-1121-to-1130)
 
-## Pending the next release
+**Ten starters across five visual styles.** Choose **Try sample fields** to preview any starter with invented data. The styles follow the starter and carry your organization’s accent color.
 
-The source brings the total to ten with **Contact Form**, **Support Ticket**, **Membership Sign-up**, **Suggestion Box** and **RSVP**. When a saved sample switches to FileMaker fields, a review shows the changes before you open the draft. Record pages, related rows, confirmation email and the after-submit script start turned off in that draft.
+| Style | Starters                                 |
+| ----- | ---------------------------------------- |
+| Light | Feedback or Request Form, Suggestion Box |
+| Gray  | Contact Form, Support Ticket             |
+| Warm  | Event Registration, RSVP                 |
+| Slate | Application, Membership Sign-up          |
+| Cool  | Service Inquiry, Appointment Request     |
 
-**Build a Portal** also adds local versioned bundles. Prepare a release, promote the same bundle between named environments, or restore the previous activation. Copy the entire active bundle from `.fmweb/deploy/<environment-id>/` to your host and build and restart it. Projects without named environments use `.fmweb/deploy/default/`. Check `GET /api/health` and compare its version with the bundle’s `portal.meta.json`. [Portal release reference](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/FM_WEB.md#local-portal-releases)
+**Map a sample to FileMaker.** Choose **Choose FileMaker fields** and review the inputs, choices, conditions and steps that will change before you choose **Open draft**. In the draft, record pages, related rows, confirmation email and the after-submit script start turned off. Review and save the draft before preparing to publish.
+
+### Publish a generated portal
+
+1. Run **FileMaker: Build a Portal**, select your starter and choose **Prepare for publishing**. Review the exact FileMaker layout and field mappings for every bundled form and choose **Approve FileMaker mappings**. Saved samples must be mapped to FileMaker fields first.
+2. Copy the entire active bundle from the folder the wizard reports. Use `.fmweb/deploy/default/` for a project without named environments or `.fmweb/deploy/<environment-id>/` for a named destination. Keep `runtime-next` (including `shared`), `intakes`, `intake-layouts`, `portal.meta.json`, `deployment.json`, `DEPLOY.md` and `.env.example` together.
+3. Follow the copied `DEPLOY.md` on a Node.js 20.9 or later host. Set the destination FileMaker URL, database and limited account in the host environment. In the host copy of `runtime-next`, use `npm ci` with a lockfile. If the app has no lockfile, create one there with `npm install --package-lock-only` and keep it for subsequent deploys. Run `npx next build` and `npm start`. Use an HTTPS reverse proxy that forwards the original host and scheme to the app at `127.0.0.1:3000`.
+4. After startup, request `GET /api/health` at the portal’s public URL. Check for HTTP 200 and compare the running version with the copied `portal.meta.json`. Verify a submission separately. After **Promote a prepared release** or **Roll back a release**, copy the newly active bundle, rebuild, restart and repeat the checks.
+
+[Hosting and FileMaker permissions](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/WEB_PORTAL_PATH.md) · [Local portal releases](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/FM_WEB.md#local-portal-releases)
+
+## New in 1.12.1
+
+Starting connection setup from a Claris ADK project leaves the account name empty. Use a separate FileMaker account with the `fmrest` privilege and only the access the portal needs. [Upgrade notes for 1.12.1](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/UPGRADE.md#upgrading-from-1120-to-1121)
 
 ## New in 1.12.0
 
@@ -63,7 +82,7 @@ Version 1.11.0 turns a form into a complete small web app, called an FM Web port
 
 **Save or preview it.** **Save app** writes the form and layout to your workspace. **Save and preview sample** opens the form in your browser with invented data. Choose **Save to FileMaker** and confirm the connection, database and layout to save real records instead. The preview shows a confirmation email rather than sending it, and does not upload files.
 
-**Export or publish it.** In the form editor, **Advanced tools → Export app** saves the form and generates a local scaffold. The next release labels this action **Save and export app**. **Export app scaffold** in **FileMaker: Build a Portal** generates from saved forms and layouts. For deployment, choose **Prepare for publishing**. In Marketplace 1.12.1, read `.fmweb/deploy/DEPLOY.md` and take the generated `runtime-next`, `intakes` and `intake-layouts` folders together from `.fmweb/generated/`. Run the app on a Node.js 20.9 or later host behind HTTPS and set the credentials in the host’s environment. Once running, the portal works with VS Code closed.
+**Export a scaffold.** In 1.13.0, choose **Advanced tools → Save and export app** to save and generate locally. **Export app scaffold** in **FileMaker: Build a Portal** generates from saved forms and layouts. To deploy, follow [Publish a generated portal](#publish-a-generated-portal).
 
 **Review submissions.** Your staff sign in to the portal's staff area to:
 

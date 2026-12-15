@@ -2,7 +2,7 @@
 
 Reference for the FM Web workflow (Layout Mode, generated Next.js runtime and the local bridge). To build, test and publish a portal, follow [The path to a FileMaker web portal](./WEB_PORTAL_PATH.md).
 
-This reference follows the current source. The five additional starters, the saved-sample switch review, local release bundles and `/api/health` are pending the next release. [Marketplace 1.12.1 upgrade notes](../UPGRADE.md#upgrading-from-1120-to-1121)
+This reference covers 1.13.0. Marketplace served 1.12.1 when these notes were prepared on 2026-12-14. [Marketplace 1.12.1 upgrade notes](../UPGRADE.md#upgrading-from-1120-to-1121)
 
 ## Create FM Web App
 
@@ -19,7 +19,7 @@ This reference follows the current source. The five additional starters, the sav
 
 ### The ten starters
 
-Each starter previews with **Try sample fields** before you have a server. The last five rows are pending the next release.
+Each starter previews with **Try sample fields** before you have a server. The last five rows are new in 1.13.0.
 
 The Suggestion Box's public pages carry no filter, so once it is published they show **every record on the layout the form is mapped to** - not only the ones visitors submitted, up to the walk ceiling of 10,000 records - and nothing holds a submission back for approval. Map it to a layout that holds nothing else, or set its record pages to signed-in staff in the form editor.
 
@@ -38,7 +38,7 @@ The Suggestion Box's public pages carry no filter, so once it is published they 
 
 ### Review a switch to FileMaker fields
 
-Pending the next release. Open a saved sample, choose **Choose FileMaker fields** or **Draft form from a prompt**, and select the fields. **Switch this starter to FileMaker fields?** shows retained, new and removed inputs, removed choices and conditions, changed required rules and removed steps when applicable. Matching exact layout and field names keep their settings when both mappings are ordinary fields or both are containers. New inputs go on the first step. Empty steps and conditions whose controlling field was removed are dropped.
+In 1.13.0, open a saved sample, choose **Choose FileMaker fields** or **Draft form from a prompt**, and select the fields. **Switch this starter to FileMaker fields?** shows retained, new and removed inputs, removed choices and conditions, changed required rules and removed steps when applicable. Matching exact layout and field names keep their settings when both mappings are ordinary fields or both are containers. New inputs go on the first step. Empty steps and conditions whose controlling field was removed are dropped.
 
 Choose **Open draft** to inspect the proposed form. Cancel the review to return without opening a draft. The saved form changes only when you save the draft. Record list and detail pages, related rows, confirmation email and the after-submit script start turned off in the draft. Review newly unconditional questions, replace sample wording and check the new source and audience before re-enabling features. The earlier warning about discarding unsaved edits still applies.
 
@@ -82,7 +82,7 @@ The production build embeds the `version` from `portal.meta.json`, beside `runti
 
 ## Local portal releases
 
-Pending the next release. For separate deployment targets, add named environments to the existing `.fmweb/project.json`. Use the exact saved connection profile ID. Use unique environment IDs and reserve `default` for projects without named environments. A database override preserves spaces and case. Omitting the database selects that profile’s database. The optional public URL is an HTTPS origin. Keep credentials in the host environment.
+In 1.13.0, add named environments for separate deployment targets to the existing `.fmweb/project.json`. Use the exact saved connection profile ID. Use unique environment IDs and reserve `default` for projects without named environments. A database override preserves spaces and case. Omitting the database selects that profile’s database. The optional public URL is an HTTPS origin. Keep credentials in the host environment.
 
 ```json
 {
@@ -201,8 +201,8 @@ Run **FileMaker: Build a Portal** in a trusted workspace and pick the starter th
 - **Preview saved portal** opens a private preview for the selected form. The confirmation explains the dependency download and browser launch. The preview uses a validated snapshot of up to 50 forms and their layouts. Submit made-up details and restart the preview after edits. To test real submissions, choose **Save to FileMaker** in the form editor.
 - **Export app scaffold** builds the app and copies validated forms and layouts into `.fmweb/generated/intakes/` and `.fmweb/generated/intake-layouts/`. It asks before overwriting changed copies. Skipping a copy keeps its previous content. Cancelling the data export preserves the existing exported files. When you remove a saved form, generation removes its old exported copy if it is a valid export.
 - **Prepare for publishing** builds the app, checks that the portal data export completed and writes `DEPLOY.md` and `.env.example`. Follow the deployment guide to publish the portal.
-- **Promote a prepared release** (pending the next release) copies one environment's active version to another destination.
-- **Roll back a release** (pending the next release) restores a destination's previous activation, including the saved form and layout files.
+- **Promote a prepared release** (in 1.13.0) copies one environment's active version to another destination.
+- **Roll back a release** (in 1.13.0) restores a destination's previous activation, including the saved form and layout files.
 - **Open the saved definition file** opens the form JSON for inspection or repair, even when it is invalid. Preserve the stable input IDs and the exact FileMaker field names, including spaces and case.
 - **Open source layout** opens Layout Mode. If the layout JSON needs repair or migration, this action opens the file. Keep the same layout ID when you migrate it.
 

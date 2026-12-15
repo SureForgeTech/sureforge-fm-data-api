@@ -40,13 +40,13 @@ Copy this into the release pull request. Items marked **non-code** are the ones 
 
 ### 1. Decide the scope
 
-- [ ] Read the merged pull requests since the last release: `git log vPREVIOUS..origin/main --oneline` (for 1.12.1 use `git log v1.12.0..origin/main --oneline`).
+- [ ] Read the merged pull requests since the last release: `git log vPREVIOUS..origin/main --oneline` (for 1.13.0 use `git log v1.12.1..origin/main --oneline`).
 - [ ] Pick the version from the highest-tier change (see Versioning). Do not release only to meet a date.
 - [ ] Check open pull requests and issues for anything that must ship, or must not.
 
 ### 2. Prepare the release pull request
 
-Branch from green `main`: `git switch -c release/vX.Y.Z origin/main`. For this release use `release/v1.12.1`, version `1.12.1`, date `2026-12-07` and title `[patch] Release 1.12.1`. This release stops ADK projects from filling in a Full Access account and updates the ADK notes from Claris's help and a first test with the kit. The upgrade heading is **Upgrading from 1.12.0 to 1.12.1**. The release commit is not known until that pull request merges; the job aid finds it then. Local preparation alone does not establish that CI is green.
+Branch from green `main`: `git switch -c release/vX.Y.Z origin/main`. For 1.13.0, the local preparation branch is `codex/prepare-1.13.0` and the notes were prepared on 2026-12-14. Use `[minor] Release 1.13.0` as the release change title. It adds five portal starters, mapping review and versioned portal bundles. The upgrade heading is **Upgrading from 1.12.1 to 1.13.0**. The manual job aid pins the release commit after the change lands on `origin/main`. Local checks do not establish that CI is green.
 
 - [ ] **Version.** `npm version X.Y.Z --no-git-tag-version -w extension`. This changes `extension/package.json` and the `extension` entry in the root `package-lock.json`. Confirm both.
 - [ ] **Changelog.** In [extension/CHANGELOG.md](../extension/CHANGELOG.md), rename `## Unreleased` to `## X.Y.Z` (exactly that heading: `tools/release-notes.sh` matches it as written, so do not add a date to the heading) and put the release date on the first line under it, for example `_Release notes prepared 2026-11-13._`. Add a fresh empty `## Unreleased` above it. This file becomes both the GitHub release notes and the Marketplace Changelog tab.
@@ -74,7 +74,7 @@ Branch from green `main`: `git switch -c release/vX.Y.Z origin/main`. For this r
 Do this against the release branch (the content that will be tagged), not after the merge. Merging puts the version bump on `main`; the tag follows quickly, and a problem found afterwards costs a patch release.
 
 - [ ] `build-test` and all required checks are green on the release pull request. GitHub CI runs the first-run smoke journey and Windows jobs that local unit tests cannot show: watch for lazy client wrappers returning Promises and Windows path separators. Merge only after CI is green.
-- [ ] For this release, check `artifacts/filemaker-data-api-tools-1.12.1.vsix` and `sourcemaps-v1.12.1.tgz`. If HTTPS `git push` fails with a bot login, push over SSH.
+- [ ] For this release, check `artifacts/filemaker-data-api-tools-1.13.0.vsix` and `sourcemaps-v1.13.0.tgz`. If HTTPS `git push` fails with a bot login, push over SSH.
 - [ ] On a clean machine or profile, from the release branch, `npm ci && npm run build && npm run package:check` (the package check fails on a clean checkout until the build has run) and install `artifacts/filemaker-data-api-tools-X.Y.Z.vsix`.
 - [ ] Run the [smoke test](../extension/docs/QA/SMOKE_TEST.md). The mock server (`npm run mock:server -w extension`) passes check 5, because it answers the `productInfo` and `databases` calls Test Connection makes; a real FileMaker Server is still needed for check 14 (certificates) and to confirm real-server behavior. Note which you used.
 - [ ] After `npm ci`, run `npm run real:check -w extension` from the repository root against a real test server. Record the date, FileMaker Server version and result (N of M checks passed). If `productInfo` omits the version, ask the server administrator for it. [Script setup](../extension/docs/COMPATIBILITY.md#help-us-test-on-your-server)
@@ -84,6 +84,8 @@ Do this against the release branch (the content that will be tagged), not after 
 
 - [ ] Merge the release pull request once the verification above passed and `build-test` is green. Do not add code after verifying; if you must, verify again.
 - [ ] Make sure the release commit is on `origin/main` and `extension/package.json` has the new version there: `git fetch origin && git show origin/main:extension/package.json | grep '"version"'`.
+      For 1.13.0 or any release using manual upload, follow [Manual publish](#manual-publish-fallback) before creating or pushing a tag. The steps below apply to automated Entra publishing.
+
 - [ ] Before tagging: confirm the `OVSX_PAT` secret exists: `gh secret list --env marketplace --repo SureForgeTech/sureforge-fm-data-api` (plain `gh secret list` without `--env` only shows repository-level secrets and would print an empty list even when the token is there). Once the Entra setup is done, a tag run stops at **publish-ovsx** and cuts no GitHub release without it ([#265](https://github.com/SureForgeTech/sureforge-fm-data-api/issues/265)).
 - [ ] Create and push the tag from `main` (as a repository admin):
   ```bash
@@ -92,7 +94,7 @@ Do this against the release branch (the content that will be tagged), not after 
   git push origin vX.Y.Z
   ```
   The tag must point at the commit whose `package.json` says `X.Y.Z`; the publish job refuses anything else.
-- [ ] Watch the run. When **publish** waits, open the run, choose **Review deployments**, tick **marketplace** and approve. (If the Entra setup is not done, publish by hand instead; see below.) **publish-ovsx** waits for the same approval a second time — approve it too once the token is stored.
+- [ ] Watch the run. When **publish** waits, open the run, choose **Review deployments**, tick **marketplace** and approve. **publish-ovsx** waits for the same approval a second time — approve it too once the token is stored.
       Complete both approvals and the downstream artifact downloads within 14 days of the **package** job uploading `extension-vsix`; that workflow artifact expires after 14 days.
 - [ ] **publish-ovsx** runs after **publish** (it only starts once the marketplace deployment is approved and the Azure check passed) and must be green before **release** runs; if it fails, the run stops there and no GitHub release is cut. Read its error before retrying, and use "Re-run failed jobs" so `vsce publish` is not re-run.
       This retry requires the `extension-vsix` artifact to remain available. If it has expired, stop retrying downstream jobs: they cannot recreate it. Regenerate and validate the package through the release process, and check which stores already accepted the version before retrying publication.
@@ -125,7 +127,7 @@ Do this against the release branch (the content that will be tagged), not after 
 Use this when Entra publishing is not set up (today) or the publish job failed. The step-by-step, copy-paste version, with the checks and the safest order for the GitHub release, is **[JOB_AID_MANUAL_RELEASE.md](./JOB_AID_MANUAL_RELEASE.md)**. In short:
 
 1. Build the VSIX from the merged release commit (`npm ci && npm run build && npm run package:check`), and verify its version, file list (no source maps) and sha256. Make `sourcemaps-vX.Y.Z.tgz` from `extension/dist/*.map`.
-2. Upload the `.vsix` at <https://marketplace.visualstudio.com/manage> and wait for verification.
+2. Upload the `.vsix` at <https://marketplace.visualstudio.com/manage> and wait for verification. [Download the exact published version and verify that its bytes match the reviewed VSIX](./JOB_AID_MANUAL_RELEASE.md#2-upload-the-vsix-to-the-marketplace-by-hand) before creating or pushing a tag. Stop if the download fails or the bytes differ.
 3. Create the tag at the recorded release commit (`git tag -a vX.Y.Z -m vX.Y.Z <sha> && git push origin vX.Y.Z`, as an admin), then create the GitHub release on it with `gh release create vX.Y.Z --verify-tag ...` and the same files. The tag starts the tag run in CI; **reject** its `marketplace` deployment (the publish job would only fail at the Azure check) instead of approving it.
 4. Continue with step 5 of the checklist. Say in the pull request that the release was published by hand, and why.
 

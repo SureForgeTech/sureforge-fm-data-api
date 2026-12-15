@@ -2,7 +2,7 @@
 
 In **FileMaker: Start Here**, choose **Build a Web App → Create FM Web App**. You can also run **FileMaker: Create FM Web App** or use the new-file button above Connections. If no folder is open yet, the wizard offers to open one and picks up where it left off afterwards.
 
-Choose a starter: **Event Registration**, **Feedback or Request Form**, **Service Inquiry**, **Appointment Request**, **Application**, **Contact Form**, **Support Ticket**, **Membership Sign-up**, **Suggestion Box** or **RSVP**. Marketplace 1.12.1 offers the first five. The starter names the saved app, so choosing the same starter again reopens it instead of starting over.
+In 1.13.0, choose a starter: **Event Registration**, **Feedback or Request Form**, **Service Inquiry**, **Appointment Request**, **Application**, **Contact Form**, **Support Ticket**, **Membership Sign-up**, **Suggestion Box** or **RSVP**. Marketplace 1.12.1 offers the first five. The starter names the saved app, so choosing the same starter again reopens it instead of starting over.
 
 Choose **Try sample fields** to start with invented data and no connection, or **Use FileMaker fields** from a saved connection and layout. Select the fields, then edit the title, branding, labels, required rules and choices in the form editor. Use Move up and Move down to arrange fields.
 
@@ -12,6 +12,6 @@ Choose **Save app** to keep your edits in the workspace, **Save and preview samp
 
 A repeated submission identifier reuses its original receipt after success. An uncertain write is never retried automatically, even after restarting the preview; check FileMaker before starting a new submission.
 
-Use **Choose FileMaker fields** to replace sample fields. In the next release, review the changes and choose **Open draft**. Record pages, related rows, confirmation email and the after-submit script start turned off. Review the draft before saving.
+Use **Choose FileMaker fields** to replace sample fields. In 1.13.0, review the changes and choose **Open draft**. Record pages, related rows, confirmation email and the after-submit script start turned off. Review the draft before saving.
 
-Use **Advanced tools → Export app** to save and generate a local scaffold. The next release labels it **Save and export app**. For deployment, choose **Build a Portal → Prepare for publishing** and follow `DEPLOY.md`.
+In 1.13.0, use **Advanced tools → Save and export app** to save and generate a local scaffold. Marketplace 1.12.1 labels this action **Export app**. For deployment, choose **Build a Portal → Prepare for publishing** and follow `DEPLOY.md`.
