@@ -84,6 +84,8 @@ Do this against the release branch (the content that will be tagged), not after 
 
 - [ ] Merge the release pull request once the verification above passed and `build-test` is green. Do not add code after verifying; if you must, verify again.
 - [ ] Make sure the release commit is on `origin/main` and `extension/package.json` has the new version there: `git fetch origin && git show origin/main:extension/package.json | grep '"version"'`.
+      For 1.13.0 or any release using manual upload, follow [Manual publish](#manual-publish-fallback) before creating or pushing a tag. The steps below apply to automated Entra publishing.
+
 - [ ] Before tagging: confirm the `OVSX_PAT` secret exists: `gh secret list --env marketplace --repo SureForgeTech/sureforge-fm-data-api` (plain `gh secret list` without `--env` only shows repository-level secrets and would print an empty list even when the token is there). Once the Entra setup is done, a tag run stops at **publish-ovsx** and cuts no GitHub release without it ([#265](https://github.com/SureForgeTech/sureforge-fm-data-api/issues/265)).
 - [ ] Create and push the tag from `main` (as a repository admin):
   ```bash
@@ -92,7 +94,7 @@ Do this against the release branch (the content that will be tagged), not after 
   git push origin vX.Y.Z
   ```
   The tag must point at the commit whose `package.json` says `X.Y.Z`; the publish job refuses anything else.
-- [ ] Watch the run. When **publish** waits, open the run, choose **Review deployments**, tick **marketplace** and approve. (If the Entra setup is not done, publish by hand instead; see below.) **publish-ovsx** waits for the same approval a second time — approve it too once the token is stored.
+- [ ] Watch the run. When **publish** waits, open the run, choose **Review deployments**, tick **marketplace** and approve. **publish-ovsx** waits for the same approval a second time — approve it too once the token is stored.
       Complete both approvals and the downstream artifact downloads within 14 days of the **package** job uploading `extension-vsix`; that workflow artifact expires after 14 days.
 - [ ] **publish-ovsx** runs after **publish** (it only starts once the marketplace deployment is approved and the Azure check passed) and must be green before **release** runs; if it fails, the run stops there and no GitHub release is cut. Read its error before retrying, and use "Re-run failed jobs" so `vsce publish` is not re-run.
       This retry requires the `extension-vsix` artifact to remain available. If it has expired, stop retrying downstream jobs: they cannot recreate it. Regenerate and validate the package through the release process, and check which stores already accepted the version before retrying publication.
@@ -125,7 +127,7 @@ Do this against the release branch (the content that will be tagged), not after 
 Use this when Entra publishing is not set up (today) or the publish job failed. The step-by-step, copy-paste version, with the checks and the safest order for the GitHub release, is **[JOB_AID_MANUAL_RELEASE.md](./JOB_AID_MANUAL_RELEASE.md)**. In short:
 
 1. Build the VSIX from the merged release commit (`npm ci && npm run build && npm run package:check`), and verify its version, file list (no source maps) and sha256. Make `sourcemaps-vX.Y.Z.tgz` from `extension/dist/*.map`.
-2. Upload the `.vsix` at <https://marketplace.visualstudio.com/manage> and wait for verification.
+2. Upload the `.vsix` at <https://marketplace.visualstudio.com/manage> and wait for verification. [Download the exact published version and verify that its bytes match the reviewed VSIX](./JOB_AID_MANUAL_RELEASE.md#2-upload-the-vsix-to-the-marketplace-by-hand) before creating or pushing a tag. Stop if the download fails or the bytes differ.
 3. Create the tag at the recorded release commit (`git tag -a vX.Y.Z -m vX.Y.Z <sha> && git push origin vX.Y.Z`, as an admin), then create the GitHub release on it with `gh release create vX.Y.Z --verify-tag ...` and the same files. The tag starts the tag run in CI; **reject** its `marketplace` deployment (the publish job would only fail at the Azure check) instead of approving it.
 4. Continue with step 5 of the checklist. Say in the pull request that the release was published by hand, and why.
 
