@@ -140,9 +140,9 @@ The **FileMaker home** leads to the everyday commands: **Build a Web App**, **Co
 | List Active Plugins | Lists loaded plugins and opens a selected plugin's details as JSON. | Shown in power-user mode; needs a loaded plugin. |
 | Toggle Offline Mode | Toggles your offline setting and reports the effective mode. | Shown in power-user mode; workspace or policy settings can keep offline mode on. |
 | Refresh Offline Metadata Cache | Reads layouts and metadata into the offline cache. | Shown in power-user mode; needs a profile and workspace trust. |
-| Create FM Web App | Creates or reopens a web form from a starter (Event Registration, Feedback or Request Form, Service Inquiry, Appointment Request, Application, Contact Form, Support Ticket, Membership Sign-up, Suggestion Box or RSVP). You choose the fields and edit the form without JSON: pages, fields shown only when another answer matches, file uploads, record pages, a confirmation email and a script to run after each submission. Then preview it with made-up data, or save real records after you confirm. | Always shown; needs a trusted workspace folder. Real submissions need a saved connection and record-creation permission; sample fields do not. |
-| Build a Portal | Offers **Read the web portal guide** or a starter. After you pick a starter, you can create or resume the app, edit its saved file, preview it, export it, prepare it for publishing, promote a prepared release to another destination, roll a destination back to its previous release, or open its layout in Layout Mode. | Always shown; needs an open trusted workspace. No saved profile is needed for the sample. |
-| Prepare for publishing (in the Build a Portal picker) | Saves a versioned portal bundle with a deployment guide and host settings list. | Run Build a Portal, pick the starter, then choose Prepare for publishing. Needs a trusted workspace and an existing app. |
+| Create FM Web App | Creates or reopens a web form from a [starter](#step-4-create-the-app-and-pick-a-starter). You choose the fields and edit the form without JSON: pages, fields shown only when another answer matches, file uploads, record pages, a confirmation email and a script to run after each submission. Then preview it with made-up data, or save real records after you confirm. | Always shown; needs a trusted workspace folder. Real submissions need a saved connection and record-creation permission; sample fields do not. |
+| Build a Portal | Offers **Read the web portal guide** or a starter. After you pick a starter, you can create or resume the app, edit its saved file, preview it, export it, prepare it for publishing, or open its layout in Layout Mode. Promotion and rollback are pending the next release. | Always shown; needs an open trusted workspace. No saved profile is needed for the sample. |
+| Prepare for publishing (in the Build a Portal picker) | Generates the portal and writes a deployment guide and host settings list. The next release packages them in a versioned bundle. | Run Build a Portal, pick the starter, then choose Prepare for publishing. Needs a trusted workspace and an existing app. |
 | Initialize FM Web Project | Creates the .fmweb project structure and configuration. | Shown in power-user mode with a profile; needs a trusted workspace folder. |
 | Sync FM Web Project Metadata | Saves layouts, scripts and fields for the selected project profile. | Shown in power-user mode with an initialized FM Web project; needs a profile and trust. |
 | Select Active Profile | Selects the active profile and, in a trusted folder, saves it to the FM Web project (creating the project if needed). | Shown in power-user mode with a profile. |
@@ -237,8 +237,8 @@ If the test stops at the certificate, see [First connection to a server with Fil
 
 ### Step 4: Create the app and pick a starter
 
-1. Run **FileMaker: Build a Portal**. You can also open the form editor directly with **FileMaker: Create FM Web App** or the new-file button above Connections.
-2. Pick a starter: **Event Registration**, **Feedback or Request Form**, **Service Inquiry**, **Appointment Request**, **Application**, **Contact Form**, **Support Ticket**, **Membership Sign-up**, **Suggestion Box** or **RSVP**. In **Build a Portal**, choose **Create or resume the app**.
+1. In **FileMaker: Start Here**, choose **Build a Web App → Build a Portal**. For the editor alone, choose **Create FM Web App** there or use the new-file button above Connections. Both commands are also available from the Command Palette.
+2. Pick a starter: **Event Registration**, **Feedback or Request Form**, **Service Inquiry**, **Appointment Request**, **Application**, **Contact Form**, **Support Ticket**, **Membership Sign-up**, **Suggestion Box** or **RSVP**. Marketplace 1.12.1 offers the first five. In **Build a Portal**, choose **Create or resume the app**.
 
 The starter also names your app. Pick the same starter later to reopen it.
 
@@ -248,7 +248,7 @@ The starter also names your app. Pick the same starter later to reopen it.
 - **Use FileMaker fields** lets you choose a saved connection, a layout and the fields to use. Only fields the form can write to are offered. A container field becomes a file upload. Only stored container fields are offered; calculated and global containers are not.
 - **Draft form from a prompt** lets you describe the form in your own words. It needs a saved connection and a layout, because it suggests fields from that layout. You then review the fields it suggests.
 
-If no folder is open or no connection is saved yet, the wizard offers to set one up, then carries on where you were.
+If no folder is open, **Create FM Web App** offers to open one and resumes after VS Code reloads. **Build a Portal** starts in an open trusted workspace. If you choose FileMaker fields without a saved connection, the form wizard offers connection setup.
 
 FileMaker radio buttons, checkbox sets and drop-down calendars keep their control styles on the web form. Date fields open the browser's date picker; fields set to conceal typed values become masked inputs. Value-list dividers are left out of the choices.
 
@@ -269,7 +269,7 @@ For a choice field, use **Choice style** to pick **Drop-down**, **Radio buttons*
 
 To collect related rows, find the portal under **Related rows**, select **Include this portal**, choose its fields and set **Minimum rows** and **Maximum rows**. Visitors can add rows, such as phone numbers, that are saved with the parent record. Staff can view these rows but cannot edit them. The FileMaker account needs permission to create records in each related table as well as the parent table; see [Related rows on a form](FM_WEB.md#related-rows-on-a-form).
 
-Choose **Save app** to keep your changes. To start again with other fields, choose **Choose FileMaker fields** or **Try sample fields**. Your saved app does not change until you save.
+Choose **Save app** to keep your form and layout in the workspace. To select other fields, use **Choose FileMaker fields** or **Try sample fields**. The next release adds a [review before opening a draft with FileMaker fields](FM_WEB.md#review-a-switch-to-filemaker-fields) when you switch a saved sample. Your saved app changes when you save the draft.
 
 ### Step 7: Preview with made-up data
 
@@ -308,25 +308,24 @@ Good to know:
 2. Pick the same starter.
 3. Choose **Prepare for publishing**.
 
-For named environments, choose the destination. Its ready-to-copy bundle is in `.fmweb/deploy/<environment-id>/`. The same picker offers **Promote a prepared release** to activate its version elsewhere and **Roll back a release** to restore a previous activation. See the [sample project manifest and release folder reference](FM_WEB.md#local-portal-releases).
+In **Marketplace 1.12.1**, the wizard writes `DEPLOY.md` and the blank `.env.example` to `.fmweb/deploy/`. The app and its data folders are in `.fmweb/generated/`.
 
-If the runtime contains edits you want to publish, choose **Keep edits for publishing**. Prepare includes edits at shipped template paths. Additional workspace files stay in your workspace.
+**Pending the next release**, Prepare assigns a version and makes the bundle active locally. If you configured named environments, choose the destination. The active bundle is `.fmweb/deploy/<environment-id>/`, or `.fmweb/deploy/default/` without named environments. For `default`, the wizard also copies the guide and blank environment example to `.fmweb/deploy/`. Use **Promote a prepared release** to activate the same bundle in another named environment or **Roll back a release** to restore the destination’s previous activation. [Sample project manifest and release folders](FM_WEB.md#local-portal-releases)
 
-For a project without named environments, the extension writes the app into `.fmweb/generated/runtime-next` and writes two files to `.fmweb/deploy`:
-
-- `DEPLOY.md`, the deployment guide for this form;
-- `.env.example`, the list of settings your host must set. It holds names only, never values.
+**Pending the next release**, if the wizard offers **Keep edits for publishing**, use it to include local edits at shipped template paths in the prepared bundle. Additional workspace files stay in the workspace. Complete the portal data export to finish preparing the release.
 
 A message then says which FileMaker layout the form writes to. Fix what it asks for before you go on:
 
 - If it says to choose a FileMaker layout, go back to step 5 and choose **Use FileMaker fields**.
 - If it says the form still has the sample wording, change the title and the thank-you message. Otherwise visitors read that no record was created.
 
-**Save and export app** in the form editor (or **Export app scaffold** in Build a Portal) only builds the app. It does not write the deployment guide.
+In the form editor, **Advanced tools → Export app** saves your changes and generates a local scaffold. The next release labels it **Save and export app**. **Export app scaffold** in **Build a Portal** generates from saved forms and layouts. Both use `.fmweb/generated/`. Use **Prepare for publishing** for the deployment guide.
 
 ### Step 10: Run it on your host
 
-1. **Copy the whole active bundle from `.fmweb/deploy/<environment-id>/` to your host.** Use `default` for a project without named environments. After building and restarting the host process, open `/api/health` and compare its version with the copied `portal.meta.json`. The app needs the saved forms and layouts in the folders beside `runtime-next` (`intakes` and `intake-layouts`). Keep `DEPLOY.md` and `.env.example` with it for reference. [Choose a web host](WEB_PORTAL_PATH.md#choose-a-web-host)
+1. **Copy the portal files to your host.**
+   - With **Marketplace 1.12.1**, keep `runtime-next`, `intakes` and `intake-layouts` together as they are under `.fmweb/generated/`. Follow `.fmweb/deploy/DEPLOY.md`.
+   - **Pending the next release**, copy the whole active bundle from the folder the wizard reports after prepare, promotion or rollback. Keep `portal.meta.json`, `deployment.json`, the guide and the blank environment example alongside the app and data folders. [Choose a web host](WEB_PORTAL_PATH.md#choose-a-web-host)
 2. **Set the environment variables** on the host. Put the values in the host's environment only: never in a file, the repository, or anything the browser can read.
 
    | Name | What to put in it | When you need it |
@@ -337,7 +336,7 @@ A message then says which FileMaker layout the form writes to. Fix what it asks 
    | `FMWEB_DATA_PASSWORD` | That account's password | Always |
    | `FMWEB_ALLOW_INSECURE_DATA_API` | Set to `1` if a private network requires plain HTTP to FileMaker. Loopback addresses already allow HTTP. | Optional |
    | `FMWEB_INTAKE_MAX_PER_MINUTE` | A positive whole number of new submissions allowed per minute per form. The default is 60. | Optional |
-   | `FMWEB_LIST_MAX_PER_MINUTE` | A positive whole number of public record reads allowed per minute per server process, counted at the proxy for the record pages and the JSON routes. The default is 120. | Optional |
+   | `FMWEB_LIST_MAX_PER_MINUTE` | A positive whole number of public record reads allowed per minute per server process, counted at the proxy for the record pages and the JSON routes. The default is 120. | Pending the next release |
    | `FMWEB_STAFF_SECRET` | The staff sign-in password. Make it long and random. | For the staff area |
    | `FMWEB_STAFF_ACCOUNTS` | Named staff accounts with a role each, for example `alice=<secret>:edit,bob=<secret>:view`. A `view` account can read but not change anything. To remove someone, take them out and restart the app. | For more than one staff account |
    | `FMWEB_MAIL_SMTP_URL` | Your own mail server, `smtp://host:587` or `smtps://host:465` | For the confirmation email |
@@ -355,8 +354,9 @@ A message then says which FileMaker layout the form writes to. Fix what it asks 
    ```
 
    If the generated app has no lockfile, follow `DEPLOY.md` to create and keep one so later installs get the same versions.
-4. **Put HTTPS in front of it.** The app listens only on `127.0.0.1:3000`. Point your HTTPS web server (a reverse proxy such as nginx) at that address. Never serve it over plain HTTP. The proxy must pass on the original `Host` header (in nginx: `proxy_set_header Host $http_host;`). If it does not, every answer sent from the public form fails. `DEPLOY.md` says how to use another port.
-5. **Run one copy of the app.** Staff sign-ins are kept in the app's memory: two copies behind one proxy would each have their own, and a restart signs everyone out.
+4. **Put HTTPS in front of it.** The app listens only on `127.0.0.1:3000`. Point your HTTPS web server (a reverse proxy such as nginx) at that address. Never serve it over plain HTTP. Pass the original `Host` header for form submissions and set `X-Forwarded-Proto` to the original scheme so the app recognizes HTTPS and sends the Strict-Transport-Security header. Follow the proxy configuration in `DEPLOY.md` for the next release.
+5. **Run one copy of the app.** Staff sign-ins are kept in the app’s memory. A restart signs everyone out.
+6. **Check the deployed version.** For a versioned bundle, request `GET /api/health` at the portal’s public origin and compare its version with the copied `portal.meta.json`.
 
 ### Step 11: Check that an answer arrives
 
