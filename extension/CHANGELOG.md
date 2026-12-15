@@ -13,6 +13,8 @@
 
 - **Generated portals are easier to use on phones, tablets, and desktops.** The ten starters use five styles and keep the organization accent. Form receipts take keyboard focus, and a sample can link to its public list. The layout preview gives Find All its full name and moves Delete away from Create.
 
+- Long field labels keep their spacing when a portal resizes. A busy portal asks visitors to retry record-page requests when its form registry is temporarily full.
+
 - The RSVP sample accepts whole guest counts from 0 to 99 or a blank answer. The Appointment Request sample accepts dates from today onward using the UTC calendar. Both forms show their limits beside the fields.
 
 - Portal health reports the version embedded in the running build and returns HTTP 503 when FileMaker settings are missing or invalid. Only enabled public record views use the shared read limit.

@@ -299,10 +299,10 @@ describe('portal and responsive rendering helpers', () => {
 
   it('reserves wrapped label height using the anchored field width', () => {
     const first = field('First', ids[0], {
-      width: 560, height: 44, intake: true, label: 'A long label '.repeat(6),
+      width: 560, height: 44, intake: { kind: 'text', maxLength: 100 }, label: 'A long label '.repeat(6),
       anchors: { top: true, right: true, bottom: false, left: true }
     });
-    const second = field('Second', ids[1], { y: 98, width: 560, height: 44, intake: true });
+    const second = field('Second', ids[1], { y: 98, width: 560, height: 44, intake: { kind: 'text', maxLength: 100 } });
     const layout = layoutWith([first, second]);
     layout.canvas.width = 1000;
     const { container } = render(<LayoutContainer layout={layout} mode="runtime" runtimeData={{
