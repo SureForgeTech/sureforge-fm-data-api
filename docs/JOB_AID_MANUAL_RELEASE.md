@@ -27,12 +27,11 @@ git checkout --detach "$RELEASE_SHA" || exit 1
 git log -1 --oneline                     # confirm: this is the release commit
 node -e "if (require('./extension/package.json').version !== '1.13.0') process.exit(1)" || exit 1
 test -z "$(git status --porcelain --untracked-files=no)" || exit 1
-(
-  set -euo pipefail
-  npm ci
-  npm run build
-  npm run package:check
-) || exit 1
+bash -euo pipefail <<'BUILD' || exit 1
+npm ci
+npm run build
+npm run package:check
+BUILD
 ```
 
 `package:check` first checks that `extension/THIRD_PARTY_NOTICES.txt` is current and then runs `vsce package`. The file is written to `artifacts/filemaker-data-api-tools-1.13.0.vsix` (the file count and size can change; CI enforces a 3 MiB budget; check it below too).
@@ -40,20 +39,19 @@ test -z "$(git status --porcelain --untracked-files=no)" || exit 1
 Verify it:
 
 ```bash
-(
-  set -euo pipefail
-  VSIX="artifacts/filemaker-data-api-tools-1.13.0.vsix"
-  EXPECTED_BUILD="$(git rev-parse --short=9 "$RELEASE_SHA")"
-  ls -l "$VSIX"
-  test "$(wc -c < "$VSIX")" -le 3145728
-  unzip -p "$VSIX" extension/package.json |
-    node -e "if (JSON.parse(require('node:fs').readFileSync(0, 'utf8')).version !== '1.13.0') process.exit(1)"
-  unzip -p "$VSIX" extension/dist/extension.js |
-    LC_ALL=C grep -aF "commit:\"$EXPECTED_BUILD\",date:" >/dev/null
-  test "$(unzip -Z1 "$VSIX" | awk '/\.map$/ { n++ } END { print n+0 }')" -eq 0
-  (cd artifacts && shasum -a 256 filemaker-data-api-tools-1.13.0.vsix > SHA256SUMS.txt)
-  (cd artifacts && shasum -a 256 -c SHA256SUMS.txt)
-) || exit 1
+RELEASE_SHA="$RELEASE_SHA" bash -euo pipefail <<'VERIFY' || exit 1
+VSIX="artifacts/filemaker-data-api-tools-1.13.0.vsix"
+EXPECTED_BUILD="$(git rev-parse --short=9 "$RELEASE_SHA")"
+ls -l "$VSIX"
+test "$(wc -c < "$VSIX")" -le 3145728
+unzip -p "$VSIX" extension/package.json |
+  node -e "if (JSON.parse(require('node:fs').readFileSync(0, 'utf8')).version !== '1.13.0') process.exit(1)"
+unzip -p "$VSIX" extension/dist/extension.js |
+  LC_ALL=C grep -aF "commit:\"$EXPECTED_BUILD\",date:" >/dev/null
+test "$(unzip -Z1 "$VSIX" | awk '/\.map$/ { n++ } END { print n+0 }')" -eq 0
+(cd artifacts && shasum -a 256 filemaker-data-api-tools-1.13.0.vsix > SHA256SUMS.txt)
+(cd artifacts && shasum -a 256 -c SHA256SUMS.txt)
+VERIFY
 ```
 
 Also make the source-map archive (the same command the CI job runs; it is the only way to read a stack trace from the minified bundle, so keep it):
