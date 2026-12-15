@@ -394,10 +394,7 @@ describe('the one-hour benchmark journey', () => {
     // is held against the product, so a move of either side fails this case before the weekly
     // desktop run finds it.
     expect(journeyFacts.ACTIVE_BUNDLE_FOLDER).toBe('.fmweb/deploy/default');
-    const releases = fs.readFileSync(
-      path.join(EXTENSION, 'src/services/fmWebReleases.ts'),
-      'utf8'
-    );
+    const releases = fs.readFileSync(path.join(EXTENSION, 'src/services/fmWebReleases.ts'), 'utf8');
     expect(releases).toContain("'.fmweb', 'deploy', environmentId(id)");
     expect(releases).toContain("destination?.id ?? 'default'");
     expect(releases).toContain("'runtime-next/'");
