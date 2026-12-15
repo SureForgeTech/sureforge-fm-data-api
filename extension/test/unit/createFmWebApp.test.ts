@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm } from 'fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'fs/promises';
 import path from 'path';
 import { tmpdir } from 'os';
 import * as vscode from 'vscode';
@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   eventRegistrationExample,
   intakeDefinitionSchema,
+  intakeStarters,
   membershipSignupExample,
   type feedbackRequestExample
 } from '@fmweb/shared';
@@ -332,6 +333,7 @@ describe('Create FM Web App production controller', () => {
     const old = await service.createApp(sample.definition, sample.layout);
     const bytes = await readFile(old.layoutPath, 'utf8');
     pickFileMaker();
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Open draft' as never);
     await createFmWebApp(deps as never, { source: 'filemaker', changeSource: true });
     expect((await service.load('event-registration')).revision).toBe(old.revision);
     const definition = open.mock.calls[0]![1] as typeof sample.definition;
@@ -351,6 +353,7 @@ describe('Create FM Web App production controller', () => {
     const service = new FmWebIntakeService(project);
     await service.createApp(sample.definition, sample.layout);
     pickFileMaker();
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Open draft' as never);
     await createFmWebApp(deps as never, {
       source: 'filemaker',
       changeSource: true,
@@ -363,6 +366,145 @@ describe('Create FM Web App production controller', () => {
     expect(intakeDefinitionSchema.safeParse(definition).success).toBe(true);
     await actions().save(definition);
     expect((await service.load('membership-signup')).definition.pages).toHaveLength(1);
+  });
+  it('blocks switching a mismatched source and tells the user how to repair it', async () => {
+    const { deps, project, fmClient } = fixture();
+    const sample = eventRegistrationExample();
+    const service = new FmWebIntakeService(project);
+    const saved = await service.createApp(sample.definition, sample.layout);
+    const mismatchedSource = JSON.stringify({
+      ...sample.layout,
+      id: membershipSignupExample().layout.id
+    });
+    await writeFile(saved.layoutPath, mismatchedSource);
+    const originalDefinition = await readFile(saved.definitionPath, 'utf8');
+    await expect(
+      createFmWebApp(deps as never, { source: 'filemaker', changeSource: true })
+    ).rejects.toThrow(
+      `choose Open source layout. Set the layout JSON's "id" to "${sample.layout.id}"`
+    );
+    expect(vscode.window.showQuickPick).not.toHaveBeenCalled();
+    expect(fmClient.listLayouts).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
+    expect(await readFile(saved.layoutPath, 'utf8')).toBe(mismatchedSource);
+    expect(await readFile(saved.definitionPath, 'utf8')).toBe(originalDefinition);
+  });
+  it('does not treat a saved FileMaker form with the sample layout name as a sample', async () => {
+    const { deps } = fixture();
+    pickFileMaker();
+    await createFmWebApp(deps as never);
+    const definition = open.mock.calls[0]![1] as ReturnType<
+      typeof eventRegistrationExample
+    >['definition'];
+    const postSubmitScript = { name: ' After registration ' };
+    await actions().save({ ...definition, postSubmitScript });
+    open.mockClear();
+
+    await createFmWebApp(deps as never, { source: 'filemaker', changeSource: true });
+
+    expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
+    expect(open.mock.calls[0]![1]).toMatchObject({ postSubmitScript });
+  });
+  it('treats an identically named container as a new upload and saves it', async () => {
+    const { deps, project, fmClient } = fixture();
+    const sample = eventRegistrationExample();
+    const service = new FmWebIntakeService(project);
+    await service.createApp(sample.definition, sample.layout);
+    fmClient.getLayoutMetadata.mockResolvedValueOnce({
+      fieldMetaData: [
+        { name: ' Full Name ', type: 'normal', result: 'text' },
+        { name: 'Session', type: 'normal', result: 'container' }
+      ]
+    });
+    pickFileMaker();
+    const warning = vi
+      .mocked(vscode.window.showWarningMessage)
+      .mockResolvedValueOnce('Open draft' as never);
+    await createFmWebApp(deps as never, { source: 'filemaker', changeSource: true });
+    expect((warning.mock.calls[0]![1] as vscode.MessageOptions).detail).toContain(
+      'New fields — "Session"'
+    );
+    const definition = open.mock.calls[0]![1] as typeof sample.definition;
+    await actions().save(definition);
+    expect((await service.load('event-registration')).definition.fields[1]?.kind).toBe('file');
+  });
+  it.each(intakeStarters)(
+    'reviews $id and leaves the saved sample untouched on dismissal',
+    async (starter) => {
+      const { deps, project } = fixture();
+      const sample = starter.example();
+      const service = new FmWebIntakeService(project);
+      const saved = await service.createApp(sample.definition, sample.layout);
+      const files = [
+        saved.layoutPath,
+        path.join(root, '.fmweb/intakes', starter.id + '.intake.json')
+      ];
+      const bytes = () => Promise.all(files.map((file) => readFile(file)));
+      const before = await bytes();
+      pickFileMaker();
+      vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(undefined);
+      await createFmWebApp(deps as never, {
+        source: 'filemaker',
+        changeSource: true,
+        starter: starter.id
+      });
+      const warning = vi.mocked(vscode.window.showWarningMessage);
+      expect(warning).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({ modal: true }),
+        'Open draft'
+      );
+      const { detail } = warning.mock.calls[0]![1] as vscode.MessageOptions;
+      expect(detail).toContain('Removed inputs');
+      expect(detail).toContain('New fields');
+      if (starter.id === 'event-registration') {
+        expect(detail).toContain('Retained fields — " Full Name "');
+        expect(detail).toContain('Removed choices — "Session"');
+      }
+      if (starter.id === 'membership-signup')
+        expect(detail).toContain('Removed steps — "Step 2 — Your membership"');
+      if (starter.id === 'support-ticket')
+        expect(detail).toContain('Removed conditions — "Order Number"');
+      expect(open).not.toHaveBeenCalled();
+      expect(project.setActiveProfile).not.toHaveBeenCalled();
+      expect(project.syncMetadata).not.toHaveBeenCalled();
+      expect(await bytes()).toEqual(before);
+    }
+  );
+  it('turns sample sharing and follow-ups off in a prompt-selected draft and after saving', async () => {
+    const { deps, project } = fixture();
+    const sample = intakeStarters.find((item) => item.id === 'suggestion-box')!.example();
+    const service = new FmWebIntakeService(project);
+    sample.definition.confirmation = { addressFieldId: 'email', subject: 'Thanks', body: 'Thanks' };
+    sample.definition.postSubmitScript = { name: 'After suggestion' };
+    await service.createApp(sample.definition, sample.layout);
+    pickFileMaker();
+    vi.mocked(vscode.window.showInputBox).mockResolvedValueOnce(
+      'Draft a form titled "Ideas". Require email.'
+    );
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Open draft' as never);
+    await createFmWebApp(deps as never, {
+      source: 'draft',
+      changeSource: true,
+      starter: 'suggestion-box'
+    });
+    const definition = open.mock.calls[0]![1] as typeof sample.definition;
+    const review = vi.mocked(vscode.window.showWarningMessage).mock
+      .calls[0]![1] as vscode.MessageOptions;
+    expect(review.detail).toContain('New title — "Ideas"');
+    expect(review.detail).toContain('Record list turned off.');
+    expect(review.detail).toContain('Record detail page turned off.');
+    expect(review.detail).toContain('Confirmation email turned off.');
+    expect(review.detail).toContain('After-submit script turned off.');
+    expect(definition.views).toBeUndefined();
+    expect(definition.confirmation).toBeUndefined();
+    expect(definition.postSubmitScript).toBeUndefined();
+    expect((await service.load('suggestion-box')).definition.views?.list?.access).toBe('public');
+    await actions().save(definition);
+    const saved = (await service.load('suggestion-box')).definition;
+    expect(saved.views).toBeUndefined();
+    expect(saved.confirmation).toBeUndefined();
+    expect(saved.postSubmitScript).toBeUndefined();
   });
   it('cancels a source change without modifying the saved sample', async () => {
     const { deps, project } = fixture();

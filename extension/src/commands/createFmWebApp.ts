@@ -1,3 +1,4 @@
+import { prepareStarterSwitch } from '../services/starterSwitch';
 import * as vscode from 'vscode';
 import { eventRegistrationExample, intakeStarters, starterById, type IntakeDefinition, type IntakeStarter, type LayoutDefinition } from '@fmweb/shared';
 import { designerLayoutMetadata, designerPortalMetadata } from '../fmweb/fieldMetadata';
@@ -84,6 +85,12 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
     try { await intakes.definitionPathForEdit(appId);throw new Error('The saved app has a missing source layout. Open Build a Portal to repair it.', { cause: error }); }
     catch (existingError) { if ((existingError as NodeJS.ErrnoException).code !== 'ENOENT') throw existingError; }
   }
+  if (saved && options.changeSource && saved.definition.layoutId !== saved.layout.id) {
+    throw new Error(
+      'The saved form and source layout IDs differ. In Build a Portal, select this starter and choose Open source layout. ' +
+      `Set the layout JSON's "id" to "${saved.definition.layoutId}" (the ID in the filename), save the file, and try switching fields again.`
+    );
+  }
   if (!saved || options.changeSource) {
     const source = options.source ? { value: options.source } : await vscode.window.showQuickPick([
       { label: 'Try sample fields', description: 'Start immediately without a FileMaker connection', value: 'sample' },
@@ -152,7 +159,8 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
     const related = previous.layout.fmLayoutName === model!.layout.fmLayoutName ? previous.definition.related : undefined;
     let fields = model!.definition.fields.map((field) => {
       const existing = previous.layout.fmLayoutName === model!.layout.fmLayoutName
-        ? previous.definition.fields.find((item) => item.fmFieldName === field.fmFieldName) : undefined;
+        ? previous.definition.fields.find((item) => item.fmFieldName === field.fmFieldName &&
+          (item.kind === 'file') === (field.kind === 'file')) : undefined;
       return existing ? { ...existing, id: field.id, fmFieldName: field.fmFieldName } : field;
     });
     // The saved form's steps stay, but a new field names no step yet: it starts on the first one,
@@ -174,6 +182,21 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
     }
   }
   assertAvailable();
+  // Both generated and synthetic forms use the sample environment. Only the
+  // catalogue layout ID identifies a saved sample, even if the layout names match.
+  if (saved && options.changeSource && profile && saved.layout.id === starterById(appId)?.example().layout.id) {
+    const review = prepareStarterSwitch(saved.definition, model!.definition,
+      saved.layout.fmLayoutName === model!.layout.fmLayoutName);
+    const proceed = 'Open draft';
+    const choice = await vscode.window.showWarningMessage(
+      'Switch this starter to FileMaker fields?',
+      { modal: true, detail: review.detail + '\n\nReview the draft before saving. Your saved app stays unchanged until you save.' },
+      proceed
+    );
+    if (choice !== proceed) return;
+    assertAvailable();
+    model!.definition = review.definition;
+  }
   let preparedProfile = false;
   const selectedModel = model!;
   FmWebAppPanel.open(context, selectedModel.definition, selectedModel.layout, {
