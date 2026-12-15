@@ -31,7 +31,7 @@ No server yet? **Try sample fields** in step 5 works without a connection. For a
 
 ## In 1.13.0
 
-These instructions describe the 1.13.0 package. At preparation on 2026-12-14, Marketplace served 1.12.1, which offers the original five starters. Version 1.13.0 was pending publication. [Upgrading from 1.12.1 to 1.13.0](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/UPGRADE.md#upgrading-from-1121-to-1130)
+These instructions describe the published 1.13.0 package. [Upgrading from 1.12.1 to 1.13.0](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/UPGRADE.md#upgrading-from-1121-to-1130)
 
 **Ten starters across five visual styles.** Choose **Try sample fields** to preview any starter with invented data. The styles follow the starter and carry your organization’s accent color.
 
@@ -171,9 +171,9 @@ Details: [Using AI with FileMaker](https://github.com/SureForgeTech/sureforge-fm
 
 ## What's tested
 
-- The automated tests run against a built-in stand-in for the FileMaker Data API (a mock server built from Claris's documentation).
-- On 2026-12-06, the extension client passed 28 of 28 checks on a real FileMaker Server. On 2026-12-05, a generated portal running on the maintainer’s computer passed 26 of 26 HTTP checks on the same server, including saving records. [Test results and coverage](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md)
-- An automated test covers portal setup through a submission appearing in the staff area.
+- **1.13.0 release checks.** Desktop VS Code runs on macOS and Linux passed against a mock FileMaker Data API. The final VSIX also passed a packaged UI smoke test that installed the extension, built and ran a portal, and verified a saved submission in the staff area.
+- **Browser checks.** All ten starters were submitted with synthetic data. The ten layout previews passed view, create, edit and delete with readback. All 20 views were checked at phone, tablet and desktop widths.
+- **Live-server coverage.** Earlier checks used one self-hosted FileMaker Server with portal templates 26 and 27. The 1.13.0 portal runtime (template 29) still needs live FileMaker Server and cloud-hosted validation. [Test results and coverage](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md#release-1130-validation)
 
 ## Help us test on your server
 

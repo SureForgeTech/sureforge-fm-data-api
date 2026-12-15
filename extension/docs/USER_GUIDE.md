@@ -1,6 +1,6 @@
 # FileMaker Data API Tools: User Guide
 
-This is the manual for FileMaker developers who use the extension to work with a FileMaker database from VS Code. It covers the 1.13.0 release candidate. Marketplace currently serves 1.12.1. To see what changed, read [What's new](#whats-new); older changes are listed there too, version by version. The screenshots were taken with version 1.10.0 and made-up data. You can open this guide from VS Code with **FileMaker: Open User Guide**.
+This is the manual for FileMaker developers who use the extension to work with a FileMaker database from VS Code. It covers the 1.13.0 release. To see what changed, read [What's new](#whats-new); older changes are listed there too, version by version. The screenshots were taken with version 1.10.0 and made-up data. You can open this guide from VS Code with **FileMaker: Open User Guide**.
 
 You can also read the [User Guide on the website](https://sureforgetech.github.io/sureforge-fm-data-api/guide/), the [upgrade notes](https://sureforgetech.github.io/sureforge-fm-data-api/upgrade/) and the [changelog by version](https://sureforgetech.github.io/sureforge-fm-data-api/changelog/). The website follows the guide in this repository and is rebuilt when changes reach the main branch. The [privacy policy](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/PRIVACY.md) says what the extension stores and never sends.
 
@@ -68,7 +68,7 @@ The everyday commands (the home's four journeys, the README's common commands an
 
 The **FileMaker home** leads to the everyday commands: **Build a Web App**, **Connect and Test**, **Browse Data** and **Help**, with the rest under **Advanced Tools**. A **Find a command** box narrows the list to the commands whose name or description mentions what you type.
 
-The command table describes Marketplace 1.12.1. In 1.13.0, **Build a Portal** also prepares versioned bundles and offers promotion and rollback. [Prepare for publishing](#step-9-prepare-for-publishing)
+**Build a Portal** prepares versioned bundles and offers promotion and rollback. [Prepare for publishing](#step-9-prepare-for-publishing)
 
 | Title | What it does | When it is available |
 | --- | --- | --- |
@@ -143,8 +143,8 @@ The command table describes Marketplace 1.12.1. In 1.13.0, **Build a Portal** al
 | Toggle Offline Mode | Toggles your offline setting and reports the effective mode. | Shown in power-user mode; workspace or policy settings can keep offline mode on. |
 | Refresh Offline Metadata Cache | Reads layouts and metadata into the offline cache. | Shown in power-user mode; needs a profile and workspace trust. |
 | Create FM Web App | Creates or reopens a web form from a [starter](#step-4-create-the-app-and-pick-a-starter). You choose the fields and edit the form without JSON: pages, fields shown only when another answer matches, file uploads, record pages, a confirmation email and a script to run after each submission. Then preview it with made-up data, or save real records after you confirm. | Always shown; needs a trusted workspace folder. Real submissions need a saved connection and record-creation permission; sample fields do not. |
-| Build a Portal | Offers **Read the web portal guide** or a starter. After you pick a starter, you can create or resume the app, edit its saved file, preview it, export it, prepare it for publishing, or open its layout in Layout Mode. Promotion and rollback are pending the next release. | Always shown; needs an open trusted workspace. No saved profile is needed for the sample. |
-| Prepare for publishing (in the Build a Portal picker) | Generates the portal and writes a deployment guide and host settings list. The next release packages them in a versioned bundle. | Run Build a Portal, pick the starter, then choose Prepare for publishing. Needs a trusted workspace and an existing app. |
+| Build a Portal | Offers **Read the web portal guide** or a starter. After you pick a starter, you can create or resume the app, edit its saved file, preview it, export it, prepare it for publishing, or open its layout in Layout Mode. You can also promote or roll back a versioned bundle. | Always shown; needs an open trusted workspace. No saved profile is needed for the sample. |
+| Prepare for publishing (in the Build a Portal picker) | Generates the portal with a deployment guide and host settings list in a versioned bundle. | Run Build a Portal, pick the starter, then choose Prepare for publishing. Needs a trusted workspace and an existing app. |
 | Initialize FM Web Project | Creates the .fmweb project structure and configuration. | Shown in power-user mode with a profile; needs a trusted workspace folder. |
 | Sync FM Web Project Metadata | Saves layouts, scripts and fields for the selected project profile. | Shown in power-user mode with an initialized FM Web project; needs a profile and trust. |
 | Select Active Profile | Selects the active profile and, in a trusted folder, saves it to the FM Web project (creating the project if needed). | Shown in power-user mode with a profile. |
@@ -213,7 +213,7 @@ This section takes you from a fresh install to a web form that people can fill i
 ### Know the limits first
 
 - **FileMaker Cloud with Claris ID sign-in is not supported.** The published form signs in to the Data API with an account name and password.
-- **What has been tested.** An automated test runs the whole path from install to a submission showing up in the staff area against a stand-in FileMaker server, weekly and before each release. On 2026-12-05, a generated portal passed 26 of 26 HTTP checks against a real FileMaker Server. A contact saved in FileMaker appeared in the public list and the signed-in staff area. The portal ran on the maintainer's own computer. Try your own form with test data before sharing it. [Results](./COMPATIBILITY.md#real-server-run-on-2026-12-05)
+- **What has been tested.** For 1.13.0, desktop tests used a stand-in for the FileMaker Data API. The final VSIX passed the path from install to a saved submission appearing in the staff area. Earlier portal templates ran against a real FileMaker Server. Try your own form and staff access with test data on the target host before sharing it. [Test results and coverage](./COMPATIBILITY.md#release-1130-validation)
 
 ### Step 1: Install the extension
 
