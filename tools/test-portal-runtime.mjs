@@ -101,13 +101,18 @@ try {
   });
   const { eventRegistrationExample } = (await import(pathToFileURL(fixture))).default;
   const example = eventRegistrationExample();
+  const mappedLayout = {
+    ...example.layout,
+    id: 'e4426c4a-22a7-4863-b5cf-1b2e6bca93af',
+    fmLayoutName: 'Synthetic Registrations'
+  };
   const layoutDir = path.join(root, 'intake-layouts');
   const formDir = path.join(root, 'intakes');
   await mkdir(layoutDir);
   await mkdir(formDir);
   await writeFile(
-    path.join(layoutDir, example.layout.id + '.layout.json'),
-    JSON.stringify(example.layout)
+    path.join(layoutDir, mappedLayout.id + '.layout.json'),
+    JSON.stringify(mappedLayout)
   );
   const save = (id, access) =>
     writeFile(
@@ -115,6 +120,7 @@ try {
       JSON.stringify({
         ...example.definition,
         id,
+        layoutId: mappedLayout.id,
         views: { list: { fields: ['name'], access } }
       })
     );

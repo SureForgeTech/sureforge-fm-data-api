@@ -14,11 +14,16 @@ vi.mock('./portal-source', () => ({
 }));
 
 const example = eventRegistrationExample();
+const mappedLayout = {
+  ...example.layout,
+  id: 'e4426c4a-22a7-4863-b5cf-1b2e6bca93af',
+  fmLayoutName: 'Synthetic Registrations'
+};
 let root: string;
 
 async function saveForm(id: string, views: object): Promise<void> {
   await writeFile(path.join(root, 'intakes', `${id}.intake.json`),
-    JSON.stringify({ ...example.definition, id, views }));
+    JSON.stringify({ ...example.definition, id, layoutId: mappedLayout.id, views }));
 }
 
 const publicViews = { list: { fields: ['name'] }, detail: { fields: ['name'] } };
@@ -51,8 +56,8 @@ beforeEach(async () => {
   await mkdir(path.join(root, 'intakes'));
   await mkdir(path.join(root, 'intake-layouts'));
   vi.spyOn(process, 'cwd').mockReturnValue(runtime);
-  await writeFile(path.join(root, 'intake-layouts', `${example.layout.id}.layout.json`),
-    JSON.stringify(example.layout));
+  await writeFile(path.join(root, 'intake-layouts', `${mappedLayout.id}.layout.json`),
+    JSON.stringify(mappedLayout));
   await saveForm('event-registration', publicViews);
   await saveForm('other-form', publicViews);
 });
