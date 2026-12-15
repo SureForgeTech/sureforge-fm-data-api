@@ -39,7 +39,7 @@ Your connections, saved queries, settings and existing forms carry over. Three c
 
 The app in `.fmweb/generated/runtime-next` moves to **template version 27**. New or updated files include `lib/intake-submission.ts`, `app/api/intake/[id]/route.ts`, the form at `app/intake/[id]/intake-form.tsx`, `lib/filemaker-deploy.ts`, `lib/filemaker-staff-adapter.ts`, `lib/portal-source.ts` and `lib/protective-headers.mjs`, along with the upload, record and staff pages and handlers.
 
-When you generate again (**Prepare for publishing**, **Export app scaffold**, **Export app** or **FileMaker: Generate FM Web Next.js App**), the extension lists every app file that differs from the new version and asks to delete it before writing the new copy. If you cancel, nothing is generated and Prepare for publishing stops. If you edited a listed file, copy your edits somewhere safe before confirming, then copy them back into the new files. A listed folder is deleted with everything in it, including files the list does not name, so copy the whole folder if you added files to it. Regeneration keeps lockfiles and environment files. Complete the portal data export when asked; Prepare for publishing stops if you skip it. Forms deleted from the project are removed from the export.
+When you generate again (**Prepare for publishing**, **Export app scaffold**, **Save and export app** or **FileMaker: Generate FM Web Next.js App**), the extension lists every app file that differs from the new version and asks to delete it before writing the new copy. If you cancel, nothing is generated and Prepare for publishing stops. If you edited a listed file, copy your edits somewhere safe before confirming, then copy them back into the new files. A listed folder is deleted with everything in it, including files the list does not name, so copy the whole folder if you added files to it. Regeneration keeps lockfiles and environment files. Complete the portal data export when asked; Prepare for publishing stops if you skip it. Forms deleted from the project are removed from the export.
 
 ### Anything you need to do
 
@@ -73,7 +73,7 @@ Your connections, saved queries and settings carry over. No command or setting w
 
 ### Portal files the extension generated earlier
 
-The app the extension generates (in `.fmweb/generated/runtime-next`) moves to a new version of its built-in files (template version 23). Portal files the extension generated earlier are replaced the next time you generate. You generate when you choose **Prepare for publishing**, **Export app** or **Export app scaffold**, or run **FileMaker: Generate FM Web Next.js App**. It first lists every app file that differs from the new version and asks to delete them; if you cancel, nothing is generated.
+The app the extension generates (in `.fmweb/generated/runtime-next`) moves to a new version of its built-in files (template version 23). Portal files the extension generated earlier are replaced the next time you generate. You generate when you choose **Prepare for publishing**, **Save and export app** or **Export app scaffold**, or run **FileMaker: Generate FM Web Next.js App**. It first lists every app file that differs from the new version and asks to delete them; if you cancel, nothing is generated.
 
 If you edited a listed file, copy your edits somewhere safe before you confirm, then copy them back into the new file. The private preview is not affected: it always runs a clean copy of the new files.
 

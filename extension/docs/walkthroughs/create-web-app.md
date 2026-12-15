@@ -12,4 +12,4 @@ Choose **Save and preview sample** for an invented-data sample, or **Save to Fil
 
 A repeated submission identifier reuses its original receipt after success. An uncertain write is never retried automatically, even after restarting the preview; check FileMaker before starting a new submission.
 
-Use **Choose FileMaker fields** in the editor to replace sample fields or select fields again. Your saved app stays unchanged until you save the replacement. **Export app** creates an editable app folder. To publish it, choose **Build a Portal → Prepare for publishing** and follow `DEPLOY.md`.
+Use **Choose FileMaker fields** in the editor to replace sample fields or select fields again. Your saved app stays unchanged until you save the replacement. **Save and export app** creates an editable app folder. To publish it, choose **Build a Portal → Prepare for publishing** and follow `DEPLOY.md`.
