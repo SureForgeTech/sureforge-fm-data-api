@@ -187,7 +187,8 @@ export async function run(ctx) {
       await batchUpdate(file, 'Execute', 'Customers');
       await confirmBatchUpdate(s, 1);
       await s.waitModal(15000);
-      assert(/rows have modId/.test(await s.modalText()), await s.modalText());
+      const confirmation = await s.modalText();
+      assert(/\b1 row has modId\b/.test(confirmation), confirmation);
       await s.modal('Check for newer changes (recommended)');
       await waitBatchCompletion(s, /Batch update finished: 1 updated, 0 failed\./);
       const after = await data.record('Customers', id);
