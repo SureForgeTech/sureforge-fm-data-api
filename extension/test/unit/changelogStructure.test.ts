@@ -49,7 +49,8 @@ it('agrees on the package version, release instructions and current user guide',
   expect(jobAid).toContain(
     "grep -c 'Upgrading from 1.12.1 to 1.13.0' artifacts/RELEASE_NOTES_v1.13.0.md"
   );
-  expect(jobAid).toContain("--grep='^\\[minor\\] Release 1\\.13\\.0");
+  expect(jobAid).toContain('gh pr view 783 --repo SureForgeTech/sureforge-fm-data-api');
+  expect(jobAid).toContain('test "$RELEASE_TREE" = "$REVIEWED_TREE" || exit 1');
   expect(readRoot('CHANGELOG.md')).toContain('## 1.13.0 (2026-12-14)');
   expect(readExtension('CHANGELOG.md')).toContain(
     '## 1.13.0\n\n_Release notes prepared 2026-12-14._'

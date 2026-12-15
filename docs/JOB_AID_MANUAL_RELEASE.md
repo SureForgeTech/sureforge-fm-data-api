@@ -8,12 +8,14 @@ Version 1.13.0 is a local release candidate. The public Marketplace package endp
 
 ## Before you start
 
-- The release pull request (`[minor] Release 1.13.0`) must be **merged** before these steps. Review scope with `git log v1.12.1..origin/main --oneline`. The release commit for 1.13.0 is the commit that landed that pull request on `main` (the commands below find it; write it down in the release pull request once merged). Later merges to `main` do not matter, because the steps below pin that commit; a build from any later commit would be a different VSIX.
+- The release pull request (`[minor] Release 1.13.0`) must be **merged** before these steps. Review scope with `git log v1.12.1..origin/main --oneline`. The release commit for 1.13.0 is the commit that landed that pull request on `main` (the commands below read it from the merged pull request). Later merges to `main` do not matter, because the steps below pin that commit; a build from any later commit would be a different VSIX.
 - You are signed in to `gh` (`gh auth status`) as an admin of `SureForgeTech/sureforge-fm-data-api`, and you can sign in at <https://marketplace.visualstudio.com/manage> as an owner of the publisher.
 - Node.js 22 or newer and `git`.
 - **The release date.** The notes say `_Release notes prepared 2026-12-14._`: that is the day the release was prepared, not necessarily the day you publish. The Marketplace and GitHub show the real publish date. If you publish on a later day, leave the text as it is (changing it after the merge would mean another change on `main` and a different VSIX); if you want the date to match, merge a one-line change to that date in `extension/CHANGELOG.md` and `CHANGELOG.md` first and use that merge commit.
 
 ## 1. Build the VSIX from the merged commit
+
+If the merged source tree differs from the reviewed source, stop before building or uploading. Get an independent review of the actual landing source before resuming.
 
 Run the build in a new clone. The template packager reads files from disk, so keep local and ignored files from other checkouts out of the build.
 
@@ -22,10 +24,15 @@ test ! -e release-1.13.0 && test ! -L release-1.13.0 || exit 1
 git clone https://github.com/SureForgeTech/sureforge-fm-data-api.git release-1.13.0 || exit 1
 cd release-1.13.0 || exit 1
 git fetch origin || exit 1
-# RELEASE_SHA is the commit that landed the release PR ("[minor] Release 1.13.0"). Confirm it matches the
-# "merged commit" link on the merged PR page on GitHub, and use this same value everywhere below.
-RELEASE_SHA="$(git log origin/main --format=%H -1 --extended-regexp --grep='^\[minor\] Release 1\.13\.0( \(#[0-9]+\))?$')"
+# Use the full SHA from the final independent review of PR #783.
+REVIEWED_HEAD='<reviewed full SHA>'
+RELEASE_SHA="$(gh pr view 783 --repo SureForgeTech/sureforge-fm-data-api --json state,mergeCommit --jq 'select(.state == "MERGED").mergeCommit.oid')" || exit 1
 test -n "$RELEASE_SHA" && git merge-base --is-ancestor "$RELEASE_SHA" origin/main || exit 1
+git fetch origin refs/pull/783/head || exit 1
+test "$(git rev-parse FETCH_HEAD)" = "$REVIEWED_HEAD" || exit 1
+REVIEWED_TREE="$(git rev-parse "$REVIEWED_HEAD^{tree}")" || exit 1
+RELEASE_TREE="$(git rev-parse "$RELEASE_SHA^{tree}")" || exit 1
+test "$RELEASE_TREE" = "$REVIEWED_TREE" || exit 1
 git checkout --detach "$RELEASE_SHA" || exit 1
 git log -1 --oneline                     # confirm: this is the release commit
 node -e "if (require('./extension/package.json').version !== '1.13.0') process.exit(1)" || exit 1
