@@ -158,7 +158,8 @@ export const MANAGED_TEMPLATE_FILES: Record<string, string[]> = {
     '9045c17af4565e76b46df29dbbed9c4a15d7747c5c2dc28ebf268fbf3543c9a5',
     'f7a732254c8e9214fec1bb1871e10e46ad50e394e44097409be7ce89c53f31ce',
     '88151dafb5ffe032e8c1105614361126df43671cee33cc4ab45fca43767e23ff',
-    'e3da20bf97629451c967d454a1fc83b7fd2ab16b2d426799855a2c2596c660f6'
+    'e3da20bf97629451c967d454a1fc83b7fd2ab16b2d426799855a2c2596c660f6',
+    '1899fff482d0b6f61e4b647a1a6774fcdf8bc8924f8d3e9eefa4520e0d2a8086'
   ],
   'vitest.config.ts': [
     // The raw template file, which is what an app generated before the shared alias was rewritten
@@ -632,7 +633,8 @@ export const SHIPPED_SHARED_HASHES: Record<string, string[]> = {
   'package.json': [
     '304d3c7084ac8c0d59f83461fbdf4cb97feb64f9a19062ed8345e520b637247c',
     'bb0fcb4d253b13d7116c659da2be09774b674c10a8b82823d08e5acf88c64c82',
-    'dfc8712f1dc893048abc19198115d700c816667d739d6811a77b8e899b24b33f'
+    'dfc8712f1dc893048abc19198115d700c816667d739d6811a77b8e899b24b33f',
+    '84cf88bc7a97efeeb21c9089ade4cea7fe91c974a0d4cebc64a90f80d4c1364f'
   ],
   'src/intake.ts': [
     'ba3cd6806344732c37b75c7129174937508fe62a176b7758d211cdd081fbdc9f',
