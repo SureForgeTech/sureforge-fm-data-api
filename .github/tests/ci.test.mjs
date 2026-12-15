@@ -20,7 +20,10 @@ const ci = parse(read('workflows/ci.yml'));
 const lintScriptProblem = (script) => {
   if (typeof script !== 'string' || script.trim() === '') return 'the lint script is empty';
   if (/[;&|\n`$<>]/.test(script)) return 'the lint script contains a shell operator';
-  const tokens = script.trim().split(/\s+/).map((token) => token.replace(/^["']|["']$/g, ''));
+  const tokens = script
+    .trim()
+    .split(/\s+/)
+    .map((token) => token.replace(/^["']|["']$/g, ''));
   if (tokens[0] === 'npx') tokens.shift();
   if (tokens.shift() !== 'eslint') return 'the lint script never runs eslint';
   const targets = tokens.filter((token) => token !== '--max-warnings=0');
@@ -52,14 +55,19 @@ test('both CI test jobs run workspace tests after shared is built', () => {
     const steps = ci.jobs[name].steps;
     const build = steps.findIndex((step) => step.name === 'Build');
     assert.ok(build >= 0);
-    assert.ok(steps.findIndex((step) => step.run === 'npm test -w designer-ui -w runtime-next') > build);
+    assert.ok(
+      steps.findIndex((step) => step.run === 'npm test -w designer-ui -w runtime-next') > build
+    );
   }
 });
 
 test('the required build-test context gates Windows and Ubuntu checks', () => {
   assert.equal(ci.jobs['build-test'].needs, 'cross-platform');
   assert.equal(ci.jobs['build-test'].if, 'always()');
-  assert.deepEqual(ci.jobs['cross-platform'].strategy.matrix.os, ['windows-latest', 'ubuntu-latest']);
+  assert.deepEqual(ci.jobs['cross-platform'].strategy.matrix.os, [
+    'windows-latest',
+    'ubuntu-latest'
+  ]);
   const guard = ci.jobs['build-test'].steps[0];
   assert.equal(guard.env.PLATFORM_RESULT, '${{ needs.cross-platform.result }}');
   for (const result of ['success', 'failure', 'cancelled', 'skipped']) {
@@ -77,6 +85,27 @@ test('the required build-test job enforces formatting after installing dependenc
   assert.ok(install >= 0 && formatting > install);
   assert.equal(steps[formatting].if, undefined);
   assert.equal(steps[formatting]['continue-on-error'], undefined);
+});
+
+test('the local checklist in the CI guide runs every npm script the required job runs', () => {
+  // The fenced block that follows the sentence introducing the local checklist.
+  const [, afterAnchor] = readRepo('docs/CI.md').split('To run the checks locally');
+  assert.ok(
+    afterAnchor,
+    'docs/CI.md must introduce the local checklist with "To run the checks locally"'
+  );
+  const lines = (afterAnchor.split('```')[1] ?? '').split('\n').map((line) => line.trim());
+  // One command per line, so a step written as a multi-line script with a preamble is covered too.
+  const scripts = ci.jobs['build-test'].steps.flatMap((step) =>
+    (typeof step.run === 'string' ? step.run : '')
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => /^npm (run|test) /.test(line))
+  );
+  assert.ok(scripts.length > 0, 'the required job runs no npm script');
+  for (const script of scripts) {
+    assert.ok(lines.includes(script), `docs/CI.md must tell contributors to run \`${script}\``);
+  }
 });
 
 test('strict E2E fails instead of skipping when its VSIX prerequisite is absent', (t) => {
@@ -186,7 +215,7 @@ test('no job above the release package is limited to other events', () => {
       assert.doesNotMatch(
         cond,
         /^github\.event_name == '(pull_request|schedule|workflow_dispatch|push)'$/,
-        `${parent} is limited to one event, which skips package on a tag`,
+        `${parent} is limited to one event, which skips package on a tag`
       );
       visit(parent);
     }
@@ -217,7 +246,10 @@ test('a pull request that changes the journeys runs the full real-desktop suite'
   assert.doesNotMatch(diff.run, /\$\{\{/);
   assert.match(diff.run, /set -euo pipefail/);
   assert.match(diff.run, /"\$GITHUB_EVENT_NAME" != 'pull_request'/);
-  assert.match(diff.run, /git diff --name-only "\$BASE_SHA\.\.\.\$HEAD_SHA" -- extension\/e2e-ui\//);
+  assert.match(
+    diff.run,
+    /git diff --name-only "\$BASE_SHA\.\.\.\$HEAD_SHA" -- extension\/e2e-ui\//
+  );
   assert.match(diff.run, /journeys=true/);
   assert.match(diff.run, /journeys=false/);
 
@@ -237,24 +269,43 @@ test('the root lint and coverage gates reach every workspace', () => {
   // what the scripts do: a script that only pretends to lint ("echo eslint
   // skipped", "eslint --version") would pass a keyword check and leave the
   // workspace unchecked.
-  assert.ok(Array.isArray(root.workspaces) && root.workspaces.length > 0, 'the root manifest must list its workspaces');
+  assert.ok(
+    Array.isArray(root.workspaces) && root.workspaces.length > 0,
+    'the root manifest must list its workspaces'
+  );
   for (const workspace of root.workspaces) {
     const manifest = JSON.parse(read(`../${workspace}/package.json`));
     const scripts = manifest.scripts ?? {};
     assert.ok(scripts.lint, `${workspace} needs a lint script for the root lint gate`);
     assertRealLintScript(workspace, manifest);
     if (scripts.test) {
-      assert.ok(scripts['test:coverage'], `${workspace} needs a test:coverage script for the root coverage gate`);
-      assert.match(scripts['test:coverage'], /coverage/, `${workspace} needs a test:coverage script that measures coverage, not a script that only says so`);
+      assert.ok(
+        scripts['test:coverage'],
+        `${workspace} needs a test:coverage script for the root coverage gate`
+      );
+      assert.match(
+        scripts['test:coverage'],
+        /coverage/,
+        `${workspace} needs a test:coverage script that measures coverage, not a script that only says so`
+      );
     } else {
-      assert.ok(!scripts['test:coverage'], `${workspace} has no test script, so a test:coverage script would report coverage of nothing`);
+      assert.ok(
+        !scripts['test:coverage'],
+        `${workspace} has no test script, so a test:coverage script would report coverage of nothing`
+      );
     }
   }
 
   for (const job of ['build-test', 'cross-platform']) {
     const steps = ci.jobs[job].steps;
-    assert.ok(steps.some((step) => step.run === 'npm run lint'), `${job} must run the root lint gate`);
-    assert.ok(steps.some((step) => step.run === 'npm run test:coverage'), `${job} must run the root coverage gate`);
+    assert.ok(
+      steps.some((step) => step.run === 'npm run lint'),
+      `${job} must run the root lint gate`
+    );
+    assert.ok(
+      steps.some((step) => step.run === 'npm run test:coverage'),
+      `${job} must run the root coverage gate`
+    );
   }
 });
 
@@ -306,20 +357,29 @@ test('only PR runs cancel predecessors; branch pushes do not duplicate PR runs',
   assert.deepEqual(ci.on.push.tags, ['v*']);
   assert.ok('pull_request' in ci.on);
   assert.equal(ci.concurrency['cancel-in-progress'], "${{ github.event_name == 'pull_request' }}");
-  assert.equal(ci.concurrency.group, '${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}');
+  assert.equal(
+    ci.concurrency.group,
+    '${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}'
+  );
 });
 
 test('CI checks the mock contract and enforces a 3 MiB VSIX budget', () => {
   const steps = ci.jobs['build-test'].steps;
   assert.ok(steps.some((step) => step.run === 'npm run mock:check -w extension'));
-  assert.equal(steps.find((step) => step.name === 'Enforce VSIX size budget').env.VSIX_BUDGET_BYTES, '3145728');
+  assert.equal(
+    steps.find((step) => step.name === 'Enforce VSIX size budget').env.VSIX_BUDGET_BYTES,
+    '3145728'
+  );
 });
 
 test('required CI uses hosted runners without depending on repository runner variables', () => {
   assert.equal(ci.jobs['build-test']['runs-on'], 'ubuntu-latest');
   assert.equal(ci.jobs['cross-platform'].name, 'cross-platform (${{ matrix.os }})');
   assert.equal(ci.jobs['cross-platform']['runs-on'], '${{ matrix.os }}');
-  assert.deepEqual(ci.jobs['cross-platform'].strategy.matrix.os, ['windows-latest', 'ubuntu-latest']);
+  assert.deepEqual(ci.jobs['cross-platform'].strategy.matrix.os, [
+    'windows-latest',
+    'ubuntu-latest'
+  ]);
 });
 
 test('both workflows use the trusted composite GitHub CLI action', () => {
@@ -331,7 +391,9 @@ test('both workflows use the trusted composite GitHub CLI action', () => {
     assert.equal(checkout.with['persist-credentials'], false);
     assert.ok(steps.indexOf(checkout) < action);
   }
-  const checkout = dependency.jobs['dependabot-dev-deps'].steps.find((step) => step.uses?.startsWith('actions/checkout@'));
+  const checkout = dependency.jobs['dependabot-dev-deps'].steps.find((step) =>
+    step.uses?.startsWith('actions/checkout@')
+  );
   assert.equal(checkout.with.ref, '${{ github.event.pull_request.base.sha }}');
   const composite = parse(read('actions/ensure-gh/action.yml'));
   assert.equal(composite.runs.using, 'composite');
@@ -361,8 +423,14 @@ test('the secret rotation reminder tests the parser, installs nothing and files 
   assert.equal(checkout.with['persist-credentials'], false);
   assert.equal(setupNode.with['node-version'], 22);
   const ciSteps = ci.jobs['build-test'].steps;
-  assert.equal(checkout.uses, ciSteps.find((step) => step.uses?.startsWith('actions/checkout@')).uses);
-  assert.equal(setupNode.uses, ciSteps.find((step) => step.uses?.startsWith('actions/setup-node@')).uses);
+  assert.equal(
+    checkout.uses,
+    ciSteps.find((step) => step.uses?.startsWith('actions/checkout@')).uses
+  );
+  assert.equal(
+    setupNode.uses,
+    ciSteps.find((step) => step.uses?.startsWith('actions/setup-node@')).uses
+  );
 
   assert.ok(job.steps.some((step) => step.run === 'node --test scripts/*.test.mjs'));
   const file = job.steps.find((step) => step.run === 'node scripts/secret-rotation-remind.mjs');
@@ -370,7 +438,11 @@ test('the secret rotation reminder tests the parser, installs nothing and files 
   assert.equal(file.env.GH_TOKEN, '${{ github.token }}');
   assert.equal(file.env.GH_REPO, '${{ github.repository }}');
   for (const step of job.steps) {
-    assert.doesNotMatch(step.run ?? '', /npm (ci|install|run)/, 'the job must not install or run dependencies');
+    assert.doesNotMatch(
+      step.run ?? '',
+      /npm (ci|install|run)/,
+      'the job must not install or run dependencies'
+    );
   }
   assert.equal(rotation.on.workflow_dispatch.inputs['dry-run'].default, true);
 });
@@ -417,8 +489,16 @@ test('Open VS X publishing fails closed: environment-gated, read-only, token onl
   const ovsx = ci.jobs['publish-ovsx'];
   assert.ok(ovsx, 'the tag pipeline has a publish-ovsx job');
   assert.equal(ovsx.needs, 'publish', 'publish-ovsx runs only after the Marketplace publish');
-  assert.equal(ovsx.environment, 'marketplace', 'the job runs in the environment that can hold OVSX_PAT behind a required reviewer');
-  assert.deepEqual(ovsx.permissions, { contents: 'read' }, 'publish-ovsx gets no write scope and no OIDC token scope');
+  assert.equal(
+    ovsx.environment,
+    'marketplace',
+    'the job runs in the environment that can hold OVSX_PAT behind a required reviewer'
+  );
+  assert.deepEqual(
+    ovsx.permissions,
+    { contents: 'read' },
+    'publish-ovsx gets no write scope and no OIDC token scope'
+  );
   assert.equal(ovsx.env, undefined, 'the token must not be hoisted to job-level env');
 
   // No GitHub release is cut unless both marketplaces accepted the build.
@@ -428,7 +508,11 @@ test('Open VS X publishing fails closed: environment-gated, read-only, token onl
   // contain it — not the literal expression (which would work inline) and not the shell
   // variable on a command line, where the token would land in a process list.
   const refs = JSON.stringify(ovsx).match(/\$\{\{\s*secrets\.OVSX_PAT\s*\}\}/g) ?? [];
-  assert.equal(refs.length, 2, 'OVSX_PAT is read by exactly the require step and the publish step only');
+  assert.equal(
+    refs.length,
+    2,
+    'OVSX_PAT is read by exactly the require step and the publish step only'
+  );
   for (const step of ovsx.steps) {
     assert.ok(
       !/secrets\.OVSX_PAT/.test(String(step.run ?? '')),
@@ -443,14 +527,33 @@ test('Open VS X publishing fails closed: environment-gated, read-only, token onl
   assert.ok(requireIndex < publishIndex, 'the token is checked before anything publishes');
 
   const requireStep = ovsx.steps[requireIndex];
-  assert.equal(requireStep.env.OVSX_PAT, '${{ secrets.OVSX_PAT }}', 'the require step reads the token only from its env block');
-  assert.match(requireStep.run, /exit 1/, 'a missing token stops the job before anything publishes');
+  assert.equal(
+    requireStep.env.OVSX_PAT,
+    '${{ secrets.OVSX_PAT }}',
+    'the require step reads the token only from its env block'
+  );
+  assert.match(
+    requireStep.run,
+    /exit 1/,
+    'a missing token stops the job before anything publishes'
+  );
 
   const publishStep = ovsx.steps[publishIndex];
-  assert.equal(publishStep.env.OVSX_PAT, '${{ secrets.OVSX_PAT }}', 'the token is passed only as env');
-  assert.ok(!/OVSX_PAT/.test(publishStep.run), 'the publish script never mentions the token, on the command line or anywhere else');
+  assert.equal(
+    publishStep.env.OVSX_PAT,
+    '${{ secrets.OVSX_PAT }}',
+    'the token is passed only as env'
+  );
+  assert.ok(
+    !/OVSX_PAT/.test(publishStep.run),
+    'the publish script never mentions the token, on the command line or anywhere else'
+  );
   assert.equal(publishStep['continue-on-error'], false, 'a failed Open VS X publish fails the run');
-  assert.match(publishStep.run, /--skip-duplicate/, 'a re-run converges after an ambiguous failure');
+  assert.match(
+    publishStep.run,
+    /--skip-duplicate/,
+    'a re-run converges after an ambiguous failure'
+  );
 });
 
 // The coverage floors are what keeps coverage from slipping, and vitest.config.ts says
