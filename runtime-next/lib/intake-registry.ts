@@ -76,4 +76,10 @@ export class PreviewIntakeRegistry {
     return starter ? starter.example() : undefined;
   }
 }
-export const previewIntakes = new PreviewIntakeRegistry();
+// In the supported single-process production server, Proxy and the handlers must
+// classify the same saved form even though Next bundles them separately.
+const registryKey = Symbol.for('fmweb.intakeRegistry');
+const server = globalThis as typeof globalThis & { [registryKey]?: PreviewIntakeRegistry };
+export const previewIntakes = process.env.NODE_ENV === 'production'
+  ? (server[registryKey] ??= new PreviewIntakeRegistry())
+  : new PreviewIntakeRegistry();

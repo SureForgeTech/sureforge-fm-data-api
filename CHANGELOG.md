@@ -34,6 +34,8 @@ PR title prefix matches the highest-tier label added:
 
 - The RSVP sample accepts whole guest counts from 0 to 99 or a blank answer. The Appointment Request sample accepts dates from today onward using the UTC calendar. Both forms show their limits beside the fields.
 
+- Portal health reports the version embedded in the running build and returns HTTP 503 when FileMaker settings are missing or invalid. Only enabled public record views use the shared read limit.
+
 - A portal release that has already been promoted is no longer reported as a failure when its staging folder cannot be removed afterwards; the release is reported and the leftover folder stays in `.fmweb/`.
 
 - A settings file that holds something other than text for `filemaker.schema.hashAlgorithm` or `filemaker.typegen.outputDir` no longer breaks the extension: the first stopped it from activating at all, the second broke the type generator. Both now fall back to their default.

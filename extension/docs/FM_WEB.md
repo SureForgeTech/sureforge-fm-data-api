@@ -70,9 +70,9 @@ Design constraints: webviews never reach FileMaker directly; FileMaker credentia
 
 ## Portal health
 
-`GET /api/health` checks whether the runtime can answer a request. It returns HTTP 200 with `{"ok":true,"version":"1.2.3"}` when the portal release version is `1.2.3`. The response carries `Cache-Control: no-store`. Private previews require the usual preview session.
+`GET /api/health` returns HTTP 200 with `{"ok":true,"version":"1.2.3"}` when the portal's FileMaker account settings are complete and the endpoint URL passes local validation. Missing or invalid settings return HTTP 503 with `{"ok":false,"version":"1.2.3"}`. The check never contacts FileMaker, so use a separate check for connectivity, authentication, and permissions. Every health response carries `Cache-Control: no-store`. Private previews require the usual preview session and can answer without deployment settings.
 
-The server reads the `version` field from `.fmweb/generated/portal.meta.json`, beside the `runtime-next` directory. The endpoint accepts a release identifier of up to 128 characters, starting with a letter or digit and containing only ASCII letters, digits, dots, underscores, plus signs or hyphens, and echoes it. The release tooling assigns a positive whole number, so a hand-edited dotted identifier is accepted here; wherever the release tooling reads it - the generated file on Prepare, the managed copies on Promote and Roll back - it is refused. Missing or invalid metadata yields `"version":"unknown"`. This check runs without contacting FileMaker and returns only `ok` and `version`.
+The production build embeds the `version` from `portal.meta.json`, beside `runtime-next`. The endpoint accepts up to 128 ASCII letters, digits, dots, underscores, plus signs or hyphens, starting with a letter or digit. The release tooling assigns a positive whole number. Missing or invalid metadata at build time yields `"version":"unknown"`. Editing or replacing the metadata on the host leaves the health version unchanged, even after restarting the same build. Build each release in its own folder and start that build. The version identifies the compiled runtime and does not verify the saved forms or layouts beside it.
 
 ## Local portal releases
 
@@ -106,7 +106,7 @@ Choose **Build a Portal → Prepare for publishing**, then the destination. Prep
 
 Choose **Promote a prepared release** to copy the source environment’s active version to another destination. **Roll back a release** restores the destination’s previous activation, including the saved form and layout files. Both operations work locally, including when the source forms have changed since preparation.
 
-Copy the whole active folder to the host as a unit: `portal.meta.json`, `deployment.json`, `DEPLOY.md`, `.env.example`, the `runtime-next` app (including `runtime-next/shared`), `intakes` and `intake-layouts`. Configure the host’s FileMaker URL and credentials for the destination profile and set `FMWEB_DATA_DATABASE` to the exact destination database. From the copied `runtime-next` directory, follow `DEPLOY.md` to install, build and restart the Node process. After each manual restart, request `GET /api/health` at the destination’s public origin and compare its version with the active folder’s `portal.meta.json`.
+Copy the whole active folder to the host as a unit: `portal.meta.json`, `deployment.json`, `DEPLOY.md`, `.env.example`, the `runtime-next` app (including `runtime-next/shared`), `intakes` and `intake-layouts`. Configure the host’s FileMaker URL and credentials for the destination profile and set `FMWEB_DATA_DATABASE` to the exact destination database. From the copied `runtime-next` directory, follow `DEPLOY.md` to install, build and restart the Node process. After starting the new build, request `GET /api/health` at the destination’s public origin. Check for HTTP 200 and compare the version with the active folder’s `portal.meta.json`. To verify build and restart behavior locally with synthetic forms and a loopback stub, run `npm run build -w shared` followed by `node tools/test-portal-runtime.mjs` from the repository root.
 
 ### Recover an interrupted release
 

@@ -957,7 +957,7 @@ browser bundle can read.
 | \`FMWEB_DATA_PASSWORD\` | Its password |
 | \`FMWEB_ALLOW_INSECURE_DATA_API\` | Use HTTPS for the Data API. Plain HTTP is refused except on localhost, 127.0.0.1 or ::1, or when this setting is explicitly set to \`1\`. |
 | \`FMWEB_INTAKE_MAX_PER_MINUTE\` | A positive whole number of new submissions allowed per minute per form. The default is 60. |
-| \`FMWEB_LIST_MAX_PER_MINUTE\` | A positive whole number of public record reads allowed per minute per server process, counted at the proxy for the record pages and the JSON routes. The default is 120. |
+| \`FMWEB_LIST_MAX_PER_MINUTE\` | A positive whole number of public record reads allowed per minute per server process, shared by public list and detail pages and their JSON routes. Staff-only views and rejected view URLs do not use this budget. The default is 120. |
 | \`FMWEB_STAFF_SECRET\` | The staff sign-in password for \`/staff/${formId}\` |
 | \`FMWEB_STAFF_ACCOUNTS\` | Named staff accounts with roles: \`alice=<secret>:edit,bob=<secret>:view\`. An account is revoked by taking it out and restarting; its sessions die with it. A name or a secret may not be given twice. |
 | \`FMWEB_MAIL_SMTP_URL\` | The operator's own mail relay (\`smtp://host:587\` or \`smtps://host:465\`) for the confirmation email. Without it the preview shows the message instead of sending it. |
@@ -1010,9 +1010,10 @@ ${recordPageLines}- Delete any saved form you do not want public before publishi
   access can edit mapped fields. Every edit carries the record version so a newer change is preserved.
   The sign-in cookie is a random server-side token that dies with its expiry - the password never travels in a cookie - and a leaked cookie can be revoked at sign-out. A restart of the host clears every session, and repeated sign-in guesses are held off across the deployment for a window. The sessions live in the server's memory: run the app as the one process these instructions describe (two replicas behind the proxy would each hold their own sessions). Choose a long, random \`FMWEB_STAFF_SECRET\` anyway: it is the password a guesser attacks.
 - Copy the active bundle as ONE unit, including \`portal.meta.json\`, \`runtime-next\`, \`intakes\`
-  and \`intake-layouts\`. Install and build in the host copy of \`runtime-next\`.
-  Restart the host process after promotion or rollback. Request \`/api/health\` at the public
-  origin and compare the returned version with the copied \`portal.meta.json\`.
+  and \`intake-layouts\`. Build each release in its own folder and start that build.
+  Request \`/api/health\` at the public origin and check for HTTP 200 and the copied version.
+  The version is embedded during the build. HTTP 503 means the host account settings are
+  missing or invalid. This check does not contact FileMaker.
 - The post-submission script the app names (if any) runs once per accepted submission, on the
   record just created, through the account above. It is the ONE approved script - no request
   can name a different one - and a failure is a note on a saved record, never a lost answer.

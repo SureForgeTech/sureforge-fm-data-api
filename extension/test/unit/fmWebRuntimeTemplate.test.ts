@@ -652,7 +652,7 @@ describe('FM Web runtime template', () => {
   const bridgeClientPath = () => path.join(dir, 'runtime-next', 'lib', 'bridge-client.ts');
 
   it('generates the managed files with the current template version marker', async () => {
-    expect(RUNTIME_TEMPLATE_VERSION).toBe(28);
+    expect(RUNTIME_TEMPLATE_VERSION).toBe(29);
     const summary = await generator().generateRuntimeAppTemplate();
     expect(summary.created).toContain('lib/bridge-client.ts');
     expect(summary.created).toContain('app/api/health/route.ts');
@@ -1117,7 +1117,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     );
   });
 
-  it('registers every marked file and reserves its generated v28 hash until release', async () => {
+  it('registers every marked file and reserves its generated v29 hash until release', async () => {
     const gen = generator();
     await gen.generateRuntimeAppTemplate();
     const root = path.resolve(extensionDir, '..', 'runtime-next');
@@ -1140,7 +1140,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     };
     walk(root);
     expect(marked.length).toBeGreaterThan(0);
-    const unreleased = RUNTIME_TEMPLATE_VERSION === 28;
+    const unreleased = RUNTIME_TEMPLATE_VERSION === 29;
     for (const file of marked) {
       expect(
         MANAGED_TEMPLATE_FILES[file],
@@ -1219,9 +1219,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
           `${JSON.stringify({ ...withoutMonorepoTooling(pkg), main: 'src/index.ts', types: 'src/index.ts', scripts: {} }, null, 2)}\n`
         );
       }
-      // Template 28 is unreleased: these changed sources must not enter the shipped history.
+      // The current template is unreleased: these changed sources must not enter the shipped history.
       if (
-        RUNTIME_TEMPLATE_VERSION === 28 &&
+        RUNTIME_TEMPLATE_VERSION === 29 &&
         [
           'src/intake.ts',
           'src/intake-starters.ts',

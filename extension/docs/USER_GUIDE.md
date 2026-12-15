@@ -326,7 +326,7 @@ A message then says which FileMaker layout the form writes to. Fix what it asks 
 
 ### Step 10: Run it on your host
 
-1. **Copy the whole active bundle from `.fmweb/deploy/<environment-id>/` to your host.** Use `default` for a project without named environments. After building and restarting the host process, open `/api/health` and compare its version with the copied `portal.meta.json`. The app needs the saved forms and layouts in the folders beside `runtime-next` (`intakes` and `intake-layouts`). Keep `DEPLOY.md` and `.env.example` with it for reference. [Choose a web host](WEB_PORTAL_PATH.md#choose-a-web-host)
+1. **Copy the whole active bundle from `.fmweb/deploy/<environment-id>/` to your host.** Use `default` for a project without named environments. After building and restarting the host process, check that `/api/health` returns HTTP 200 and the version embedded when you built the copied bundle. HTTP 503 means the host’s FileMaker settings are missing or invalid. The check does not contact FileMaker. The app needs the saved forms and layouts in the folders beside `runtime-next` (`intakes` and `intake-layouts`). Keep `DEPLOY.md` and `.env.example` with it for reference. [Choose a web host](WEB_PORTAL_PATH.md#choose-a-web-host)
 2. **Set the environment variables** on the host. Put the values in the host's environment only: never in a file, the repository, or anything the browser can read.
 
    | Name | What to put in it | When you need it |
@@ -337,7 +337,7 @@ A message then says which FileMaker layout the form writes to. Fix what it asks 
    | `FMWEB_DATA_PASSWORD` | That account's password | Always |
    | `FMWEB_ALLOW_INSECURE_DATA_API` | Set to `1` if a private network requires plain HTTP to FileMaker. Loopback addresses already allow HTTP. | Optional |
    | `FMWEB_INTAKE_MAX_PER_MINUTE` | A positive whole number of new submissions allowed per minute per form. The default is 60. | Optional |
-   | `FMWEB_LIST_MAX_PER_MINUTE` | A positive whole number of public record reads allowed per minute per server process, counted at the proxy for the record pages and the JSON routes. The default is 120. | Optional |
+   | `FMWEB_LIST_MAX_PER_MINUTE` | A positive whole number of public record reads allowed per minute per server process, shared by public list and detail pages and their JSON routes. Staff-only views and rejected view URLs do not use this budget. The default is 120. | Optional |
    | `FMWEB_STAFF_SECRET` | The staff sign-in password. Make it long and random. | For the staff area |
    | `FMWEB_STAFF_ACCOUNTS` | Named staff accounts with a role each, for example `alice=<secret>:edit,bob=<secret>:view`. A `view` account can read but not change anything. To remove someone, take them out and restart the app. | For more than one staff account |
    | `FMWEB_MAIL_SMTP_URL` | Your own mail server, `smtp://host:587` or `smtps://host:465` | For the confirmation email |

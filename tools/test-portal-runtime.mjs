@@ -1,0 +1,176 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { build } from 'esbuild';
+
+// Run after npm ci and the shared build. Use the real production build and a loopback stub.
+const repo = fileURLToPath(new URL('..', import.meta.url));
+const root = await mkdtemp(path.join(repo, '.portal-runtime-test-'));
+const cwd = path.join(root, 'runtime-next');
+const next = path.join(repo, 'node_modules/next/dist/bin/next');
+const env = Object.fromEntries(
+  Object.entries(process.env).filter(([key]) => !key.startsWith('FMWEB_'))
+);
+Object.assign(env, { NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1' });
+const metadata = path.join(root, 'portal.meta.json');
+let upstreamCalls = 0;
+const upstream = createServer((request, response) => {
+  upstreamCalls += 1;
+  response.setHeader('Content-Type', 'application/json');
+  response.end(
+    JSON.stringify({
+      messages: [{ code: '0' }],
+      response: request.method === 'POST' ? { token: 'synthetic' } : { data: [] }
+    })
+  );
+});
+
+async function withPortal(account, run) {
+  const server = spawn(process.execPath, [next, 'start', '-H', '127.0.0.1', '-p', '0'], {
+    cwd,
+    env: { ...env, ...account },
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  const closed = once(server, 'close');
+  let output = '';
+  server.stdout.on('data', (bytes) => {
+    output += bytes;
+  });
+  server.stderr.on('data', (bytes) => {
+    output += bytes;
+  });
+  let origin;
+  try {
+    for (let tries = 0; tries < 200 && server.exitCode === null; tries += 1) {
+      origin = /http:\/\/127\.0\.0\.1:[1-9][0-9]*/.exec(output)?.[0];
+      if (origin && output.includes('Ready')) break;
+      await delay(50);
+    }
+    assert.ok(origin && output.includes('Ready'), output);
+    await run((url, options) =>
+      fetch(origin + url, { ...options, signal: AbortSignal.timeout(5000) })
+    );
+  } catch (error) {
+    if (output) console.error(output);
+    throw error;
+  } finally {
+    server.kill();
+    await closed;
+  }
+}
+
+async function health(fetchPortal, status, version) {
+  const before = upstreamCalls;
+  const response = await fetchPortal('/api/health');
+  assert.equal(response.status, status);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await response.json(), { ok: status === 200, version });
+  assert.equal(upstreamCalls, before);
+}
+
+try {
+  for (const file of [
+    'app',
+    'lib',
+    'next.config.ts',
+    'next-env.d.ts',
+    'package.json',
+    'proxy.ts',
+    'tsconfig.json'
+  ]) {
+    await cp(path.join(repo, 'runtime-next', file), path.join(cwd, file), {
+      recursive: true,
+      filter: (src) => !src.endsWith('.test.ts')
+    });
+  }
+  await writeFile(metadata, JSON.stringify({ version: '1', environmentId: 'synthetic' }));
+  execFileSync(process.execPath, [next, 'build'], { cwd, env, stdio: 'inherit' });
+
+  const fixture = path.join(root, 'fixture.cjs');
+  await build({
+    entryPoints: [path.join(repo, 'runtime-next/lib/registration-example.ts')],
+    outfile: fixture,
+    bundle: true,
+    platform: 'node',
+    format: 'cjs'
+  });
+  const { eventRegistrationExample } = (await import(pathToFileURL(fixture))).default;
+  const example = eventRegistrationExample();
+  const layoutDir = path.join(root, 'intake-layouts');
+  const formDir = path.join(root, 'intakes');
+  await mkdir(layoutDir);
+  await mkdir(formDir);
+  await writeFile(
+    path.join(layoutDir, example.layout.id + '.layout.json'),
+    JSON.stringify(example.layout)
+  );
+  const save = (id, access) =>
+    writeFile(
+      path.join(formDir, id + '.intake.json'),
+      JSON.stringify({
+        ...example.definition,
+        id,
+        views: { list: { fields: ['name'], access } }
+      })
+    );
+  await save('public-form', 'public');
+  await save('staff-form', 'staff');
+  upstream.listen(0, '127.0.0.1');
+  await once(upstream, 'listening');
+  const account = {
+    FMWEB_DATA_API_URL: 'http://127.0.0.1:' + upstream.address().port,
+    FMWEB_DATA_DATABASE: 'Synthetic',
+    FMWEB_DATA_USERNAME: 'synthetic',
+    FMWEB_DATA_PASSWORD: 'synthetic',
+    FMWEB_LIST_MAX_PER_MINUTE: '2'
+  };
+
+  // An incomplete previous configuration still exposes the running version at the public probe.
+  await withPortal({ FMWEB_DATA_API_URL: account.FMWEB_DATA_API_URL }, (probe) =>
+    health(probe, 503, '1')
+  );
+  await withPortal(account, async (probe) => {
+    await writeFile(metadata, '{"version":"2"}');
+    // First health request occurs after the edit, so a lazy route snapshot cannot pass.
+    await health(probe, 200, '1');
+
+    assert.equal((await probe('/api/portal/staff-form')).status, 401);
+    assert.equal((await probe('/api/portal/unknown')).status, 404);
+    assert.equal((await probe('/api/portal/public-form/record/r1')).status, 404);
+    assert.equal((await probe('/api/portal/public-form', { method: 'OPTIONS' })).status, 204);
+    assert.equal(upstreamCalls, 0);
+
+    // The staff API and HTML page must continue using the same snapshot as the proxy.
+    await save('staff-form', 'public');
+    assert.equal((await probe('/api/portal/staff-form')).status, 401);
+    assert.match(await (await probe('/portal/staff-form')).text(), /Staff sign-in is required/);
+    assert.equal(upstreamCalls, 0);
+
+    assert.match(await (await probe('/portal/public-form')).text(), /No records yet/);
+    const records = await probe('/api/portal/public-form');
+    assert.equal(records.status, 200);
+    assert.deepEqual((await records.json()).records, []);
+    assert.ok(upstreamCalls > 0);
+    const flight = await probe('/portal/public-form?_rsc=synthetic', { headers: { RSC: '1' } });
+    assert.equal(flight.status, 429);
+    // A dynamic App Router page can still render on POST.
+    assert.equal((await probe('/portal/public-form', { method: 'POST' })).status, 429);
+    const limited = await probe('/api/portal/public-form', { method: 'HEAD' });
+    assert.equal(limited.status, 429);
+    assert.match(limited.headers.get('retry-after'), /^[1-9][0-9]*$/);
+    assert.equal((await probe('/api/portal/staff-form')).status, 401);
+    await health(probe, 200, '1');
+  });
+  await withPortal(account, (probe) => health(probe, 200, '1'));
+  execFileSync(process.execPath, [next, 'build'], { cwd, env, stdio: 'inherit' });
+  await withPortal(account, (probe) => health(probe, 200, '2'));
+  console.log('Production portal health and record-read checks passed.');
+} finally {
+  upstream.close();
+  await rm(root, { recursive: true, force: true });
+}

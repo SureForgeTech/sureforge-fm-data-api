@@ -1,16 +1,36 @@
 // fmweb-managed: runtime template v27. Preview session security; keep this file identical to the shipped template.
 import { NextRequest, NextResponse } from 'next/server';
 import { INSECURE_DATA_API } from './lib/filemaker-data-api';
+import { previewIntakes } from './lib/intake-registry';
+import { validRecordId } from './lib/portal-views';
 import { recordReadRetryAfter } from './lib/intake-rate-limit';
 import { consumeLaunchCode, deployConfigError, deployMode, PORTAL_UNAVAILABLE, portalResponseHeaders, previewHostAllowed, previewSessionAllowed, SESSION_COOKIE } from './lib/preview-security';
 
 /**
- * The public record reads: the list and single-record pages, and the JSON routes behind them.
- * A production build gives the proxy and the route handlers separate module state, so counting
- * here is what makes the budget one per server process - the routes deliberately do not count.
+ * Charge only a saved public view that the corresponding page or API can open.
+ * Keep counting at the proxy so the pages and API routes use one process budget.
  */
-const recordReadPath = (pathname: string): boolean =>
-  /^\/(?:api\/)?portal\/[^/]+(?:\/record\/[^/]+)?\/?$/.test(pathname);
+async function isPublicRecordRead(request: NextRequest): Promise<boolean> {
+  const match = /^\/(api\/)?portal\/([^/]+)(?:\/record\/([^/]+))?\/?$/.exec(request.nextUrl.pathname);
+  if (!match) return false;
+  const [, api, formSegment, recordSegment] = match;
+  // JSON handlers read on GET/HEAD. Next can render the dynamic HTML pages on other methods.
+  if (api && request.method !== 'GET' && request.method !== 'HEAD') return false;
+
+  let id: string;
+  let kind: 'list' | 'detail' = 'list';
+  try {
+    id = decodeURIComponent(formSegment!);
+    if (recordSegment !== undefined) {
+      if (!validRecordId(decodeURIComponent(recordSegment))) return false;
+      kind = 'detail';
+    }
+  } catch {
+    return false;
+  }
+  const form = await previewIntakes.load(id);
+  return form?.definition.views?.[kind]?.access === 'public';
+}
 
 export const config = {
   // Next buffers request bodies before routing through the proxy. The upload handler checks
@@ -50,9 +70,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     }
   } else if (!previewSessionAllowed(request)) {
     response = new NextResponse('Open this preview using the private launch link from VS Code.', { status: 401 });
-  } else if (deployMode() && recordReadPath(pathname)) {
-    // Every public record read - the pages and the JSON routes - is counted here, before the
-    // page or the handler can ask FileMaker for anything.
+  } else if (deployMode() && await isPublicRecordRead(request)) {
     const retryAfter = recordReadRetryAfter();
     if (retryAfter > 0) {
       const error = 'Too many record requests. Try again shortly.';
