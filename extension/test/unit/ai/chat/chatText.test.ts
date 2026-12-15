@@ -88,6 +88,24 @@ describe('renderers with hostile data', () => {
     }
   });
 
+  it('counts a portal with one row as a single row', () => {
+    const text = renderRecords({
+      foundCount: 1,
+      records: [
+        {
+          recordId: 'r1',
+          fields: { Name: 'A' },
+          portals: { Orders: [{ Total: '10' }] }
+        }
+      ],
+      portals: undefined,
+      quota: { used: 1, limit: 500 }
+    });
+
+    expect(text).toContain('1 row (not shown)');
+    expect(text).not.toContain('1 rows');
+  });
+
   it('error text and the meaning of an error code never leave their fence', () => {
     const explained = renderExplain({ code: 802, known: true, meaning: HOSTILE.join('\n') });
     const failed = renderError(HOSTILE.join(' '));

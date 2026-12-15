@@ -38,6 +38,34 @@ it.each(['1708', '306'])(
     expect(vscode.env.clipboard.writeText).toHaveBeenCalledWith(JSON.stringify(failures, null, 2));
   }
 );
+it('says how many rows failed in the copy-failures action, in the singular', async () => {
+  const runner = new JobRunner(new InMemoryMemento() as never);
+  runner.startJob('Update', async () => ({
+    successCount: 2,
+    failureCount: 1,
+    failures: [{ recordId: '2', code: '301', reason: 'FileMaker 301: Record in use' }]
+  }));
+  await new Promise((resolve) => setImmediate(resolve));
+  registerJobsCommands({ jobRunner: runner });
+
+  const actionMenus: Array<Array<{ label: string; description?: string }>> = [];
+  vi.mocked(vscode.window.showQuickPick).mockImplementation((async (items: unknown[]) => {
+    const list = items as Array<{ label: string; description?: string }>;
+    // The second menu is the action menu for the selected job.
+    if (list.some((item) => item.label === 'View details')) {
+      actionMenus.push(list);
+      return undefined;
+    }
+    return list[0];
+  }) as never);
+
+  await command('showJobs')();
+
+  expect(actionMenus[0]?.find((item) => item.label === 'Copy failures')?.description).toBe(
+    '1 failed row'
+  );
+});
+
 it('offers Cancel Job in the jobs menu and cancels by tree item id', async () => {
   const runner = new JobRunner(new InMemoryMemento() as never);
   let finish!: () => void;

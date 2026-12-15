@@ -297,6 +297,15 @@ describe('effective values come from the enforcing readers', () => {
       ignored: false
     });
   });
+
+  it('a non-boolean enterprise.mode does not read as on, matching RoleGuard', async () => {
+    // A hand-edited settings file can hold "filemaker.enterprise.mode": "true". RoleGuard
+    // compares with === true and reads that as off, so this report has to agree with it rather
+    // than display a governance line that nothing enforces.
+    const world = setup({ layers: { 'enterprise.mode': { user: 'true' } } });
+    expect(find(await collectExplanations(world), 'enterprise.mode').effective).toBe(false);
+    expect(world.roleGuard.isEnterpriseModeEnabled()).toBe(false);
+  });
 });
 
 describe('workspace settings files', () => {

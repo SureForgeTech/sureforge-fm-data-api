@@ -365,7 +365,21 @@ describe('saved query commands', () => {
       schemaVersion: 1,
       queries: [query]
     });
-    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith('Exported 1 saved queries.');
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith('Exported 1 saved query.');
+  });
+
+  it('says how many saved queries were exported, in the singular and the plural', async () => {
+    const { store } = setup();
+    const uri = vscode.Uri.file(join('/tmp', 'all.json'));
+    vi.mocked(vscode.window.showSaveDialog).mockResolvedValue(uri);
+
+    store.exportSavedQueries.mockResolvedValue({ schemaVersion: 1, queries: [query] });
+    await command('exportSavedQueries')();
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith('Exported 1 saved query.');
+
+    store.exportSavedQueries.mockResolvedValue({ schemaVersion: 1, queries: [query, query] });
+    await command('exportSavedQueries')();
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith('Exported 2 saved queries.');
   });
 
   it('imports the selected bytes and reports every count', async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appointmentRequestExample, applicationExample, eventRegistrationExample, feedbackRequestExample, intakeDefinitionSchema, intakeLayout, intakeStarters, migrateIntakeSource, serviceInquiryExample, starterById, validateIntakeSubmission } from '../src';
+import { appointmentRequestExample, applicationExample, contactFormExample, eventRegistrationExample, feedbackRequestExample, hiddenFieldIds, intakeDefinitionSchema, intakeLayout, intakePages, intakeStarters, INTAKE_SCHEMA_VERSION, membershipSignupExample, migrateIntakeSource, rsvpExample, serviceInquiryExample, starterById, suggestionBoxExample, supportTicketExample, validateIntakePage, validateIntakeSubmission } from '../src';
 describe('reusable portal starter and branding', () => {
   it('migrates legacy sources with a stable reference and exact names', () => {
     const { definition, layout } = eventRegistrationExample();
@@ -50,8 +50,8 @@ describe('reusable portal starter and branding', () => {
 
 describe('the starter catalogue the first-run wizard offers', () => {
   it('offers the web activities a FileMaker solution is asked for most', () => {
-    expect(intakeStarters.map((starter) => starter.id)).toEqual(['event-registration', 'feedback-request', 'service-inquiry', 'appointment-request', 'application']);
-    expect(intakeStarters.map((starter) => starter.label)).toEqual(['Event Registration', 'Feedback or Request Form', 'Service Inquiry', 'Appointment Request', 'Application']);
+    expect(intakeStarters.map((starter) => starter.id)).toEqual(['event-registration', 'feedback-request', 'service-inquiry', 'appointment-request', 'application', 'contact-form', 'support-ticket', 'membership-signup', 'suggestion-box', 'rsvp']);
+    expect(intakeStarters.map((starter) => starter.label)).toEqual(['Event Registration', 'Feedback or Request Form', 'Service Inquiry', 'Appointment Request', 'Application', 'Contact Form', 'Support Ticket', 'Membership Sign-up', 'Suggestion Box', 'RSVP']);
     expect(intakeStarters.every((starter) => starter.description.length > 0)).toBe(true);
   });
   it('resolves a starter by identifier and refuses an unknown one', () => {
@@ -64,8 +64,8 @@ describe('the starter catalogue the first-run wizard offers', () => {
     expect(starterById('')).toBeUndefined();
   });
   it('gives every starter its own copy for a form built from its fields', () => {
-    expect(intakeStarters.map((starter) => starter.copy.title)).toEqual(['Event registration', 'Feedback or request form', 'Service inquiry', 'Appointment request', 'Application']);
-    expect(intakeStarters.map((starter) => starter.copy.submitLabel)).toEqual(['Register', 'Send', 'Send inquiry', 'Request appointment', 'Submit application']);
+    expect(intakeStarters.map((starter) => starter.copy.title)).toEqual(['Event registration', 'Feedback or request form', 'Service inquiry', 'Appointment request', 'Application', 'Contact us', 'Support ticket', 'Membership sign-up', 'Suggestion box', 'RSVP']);
+    expect(intakeStarters.map((starter) => starter.copy.submitLabel)).toEqual(['Register', 'Send', 'Send inquiry', 'Request appointment', 'Submit application', 'Send message', 'Open ticket', 'Join', 'Send suggestion', 'Send reply']);
     expect(intakeStarters.every((starter) => starter.copy.description.length > 0 && starter.copy.successMessage.length > 0)).toBe(true);
     expect(new Set(intakeStarters.map((starter) => starter.copy.title)).size).toBe(intakeStarters.length);
   });
@@ -116,5 +116,74 @@ describe('the starter catalogue the first-run wizard offers', () => {
     expect(validateIntakeSubmission(application.definition, { name: 'Sample', email: 'sample@example.test', role: 'Support', about: 'Invented' }).valid).toBe(true);
     expect(serviceInquiryExample()).toEqual(inquiry);
     expect(applicationExample()).toEqual(application);
+  });
+  it('gives every starter its own layout, FileMaker layout name and label, and builds the same thing twice', () => {
+    const examples = intakeStarters.map((starter) => starter.example());
+    expect(new Set(examples.map((example) => example.definition.layoutId)).size).toBe(intakeStarters.length);
+    expect(new Set(intakeStarters.map((starter) => starter.label)).size).toBe(intakeStarters.length);
+    for (const [index, starter] of intakeStarters.entries()) {
+      expect(starter.example()).toEqual(examples[index]);
+      // A starter round-trips through the schema it will be saved and reopened with.
+      expect(intakeDefinitionSchema.parse(JSON.parse(JSON.stringify(examples[index]!.definition)))).toEqual(examples[index]!.definition);
+      expect(examples[index]!.definition.schemaVersion).toBe(INTAKE_SCHEMA_VERSION);
+    }
+  });
+  it('builds the shortest form: a contact form of three fields', () => {
+    const sample = contactFormExample();
+    expect(sample.definition.fields.map((field) => field.fmFieldName)).toEqual(['Full Name', 'Email Address', 'Message']);
+    expect(sample.layout.fmLayoutName).toBe('Contacts');
+    expect(validateIntakeSubmission(sample.definition, { name: 'Sample', email: 'sample@example.test', message: 'Invented' }).valid).toBe(true);
+    expect(validateIntakeSubmission(sample.definition, { name: 'Sample', email: 'not an address', message: 'Invented' }).valid).toBe(false);
+  });
+  it('builds a support ticket that asks for the order number only when the problem is about an order', () => {
+    const { definition } = supportTicketExample();
+    const base = { name: 'Sample', email: 'sample@example.test', priority: 'Normal', details: 'Invented' };
+    expect(definition.fields.filter((field) => field.display === 'radio').map((field) => field.id)).toEqual(['category', 'priority']);
+    expect(hiddenFieldIds(definition, { ...base, category: 'My account' })).toEqual(new Set(['order']));
+    expect(hiddenFieldIds(definition, { ...base, category: 'An order' })).toEqual(new Set());
+    expect(validateIntakeSubmission(definition, { ...base, category: 'My account' }).valid).toBe(true);
+    expect(validateIntakeSubmission(definition, { ...base, category: 'An order' }).valid).toBe(false);
+    expect(validateIntakeSubmission(definition, { ...base, category: 'An order', order: 'A-1001' }).valid).toBe(true);
+    expect(validateIntakeSubmission(definition, { ...base, category: 'Billing' }).valid).toBe(false);
+  });
+  it('builds a membership sign-up in two steps, with checkboxes for several answers', () => {
+    const { definition, layout } = membershipSignupExample();
+    expect(intakePages(definition).map((page) => [page.title, page.fields.map((field) => field.id)])).toEqual([
+      ['About you', ['name', 'email', 'phone']], ['Your membership', ['plan', 'interests', 'start']]]);
+    expect(layout.objects).toHaveLength(6);
+    const first = { name: 'Sample', email: 'sample@example.test' };
+    // The first step moves on without the second step's answers, and holds until its own are given.
+    expect(validateIntakePage(definition, first, 'about').valid).toBe(true);
+    expect(validateIntakePage(definition, { name: 'Sample' }, 'about').valid).toBe(false);
+    expect(validateIntakePage(definition, first, 'membership').valid).toBe(false);
+    const whole = { ...first, plan: 'Family', interests: 'Events\rVolunteering', start: '2027-01-04' };
+    const checked = validateIntakeSubmission(definition, whole);
+    expect(checked.valid).toBe(true);
+    if (checked.valid) expect(checked.fieldData.Interests).toBe('Events\rVolunteering');
+    expect(validateIntakeSubmission(definition, { ...whole, interests: 'Events\rSailing' }).valid).toBe(false);
+    expect(validateIntakeSubmission(definition, { ...first, plan: 'Family', start: '2027-01-04' }).valid).toBe(true);
+  });
+  it('builds a suggestion box whose public pages never show who sent the idea', () => {
+    const { definition } = suggestionBoxExample();
+    expect(definition.views?.list).toMatchObject({ fields: ['idea', 'area'], access: 'public', filter: [] });
+    expect(definition.views?.detail).toMatchObject({ fields: ['idea', 'area', 'details'], access: 'public', filter: [] });
+    for (const view of [definition.views!.list!, definition.views!.detail!]) {
+      expect(view.fields).not.toContain('name');
+      expect(view.fields).not.toContain('email');
+    }
+    expect(validateIntakeSubmission(definition, { idea: 'Invented', area: 'Website' }).valid).toBe(true);
+    expect(validateIntakeSubmission(definition, { area: 'Website' }).valid).toBe(false);
+  });
+  it('builds an RSVP that asks about guests only when the visitor is coming', () => {
+    const { definition } = rsvpExample();
+    const base = { name: 'Sample', email: 'sample@example.test' };
+    expect(hiddenFieldIds(definition, { ...base, attending: 'No' })).toEqual(new Set(['guests', 'dietary']));
+    expect(hiddenFieldIds(definition, { ...base, attending: 'Yes' })).toEqual(new Set());
+    expect(validateIntakeSubmission(definition, { ...base, attending: 'No' }).valid).toBe(true);
+    expect(validateIntakeSubmission(definition, { ...base, attending: 'Yes' }).valid).toBe(true);
+    const checked = validateIntakeSubmission(definition, { ...base, attending: 'Yes', guests: '2', dietary: 'Invented' });
+    expect(checked.valid).toBe(true);
+    expect(validateIntakeSubmission(definition, { ...base, attending: 'Yes', guests: 'two' }).valid).toBe(false);
+    expect(validateIntakeSubmission(definition, { ...base, attending: 'Maybe' }).valid).toBe(false);
   });
 });

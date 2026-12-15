@@ -189,8 +189,8 @@ in the user's browser. Proxy exchanges the launch code once, within two minutes
 of server start, for an HttpOnly, SameSite=Strict, Path=/ session cookie and
 redirects to `/` without the code. An exclusively created file in the private
 temporary directory makes redemption single-use across workers and recompiles.
-Pages and assets without the cookie receive 401 (Next.js development endpoints,
-such as live reload, are outside the cookie check); the bridge-proxy route also
+Pages and assets without the cookie receive 401 (every request, and every WebSocket upgrade
+including live reload, passes the Host and session gate before Next.js sees it); the bridge-proxy route also
 checks the cookie independently and returns 401 without it. Wrong Host values
 are refused: only `127.0.0.1:3000` and `localhost:3000` are accepted. This prevents
 DNS rebinding. Preview responses use no-store and launch responses suppress the
@@ -355,7 +355,7 @@ calculation, a summary field or a script result. A dedicated FileMaker account
 with a read-only privilege set is the only control that does not depend on the
 model or on the user. See also the [AI section of DATA_HANDLING.md](./DATA_HANDLING.md#ai-tools).
 
-## What the extension does *not* protect against
+## What the extension does _not_ protect against
 
 - **Malicious local processes** on the same machine that can read
   the extension host's memory. This is outside the OS-level threat

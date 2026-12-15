@@ -1,5 +1,5 @@
 import { createBlankLayout, layoutDefinitionSchema } from './layout-schema';
-import { intakeDefinitionSchema, intakeLayout } from './intake';
+import { INTAKE_SCHEMA_VERSION, intakeDefinitionSchema, intakeLayout } from './intake';
 
 /** A starter a user can pick in the first-run wizard: an identifier, a label and a synthetic example. */
 export interface IntakeStarter {
@@ -136,6 +136,129 @@ export function applicationExample() {
   return { definition, layout: intakeLayout(definition, layout) };
 }
 
+const SAMPLE_BRANDING = { organizationName: 'Your organization', accentColor: '#215EA6' };
+
+/** Entirely synthetic: no saved profile, server address or customer data is used. The shortest form there is. */
+export function contactFormExample() {
+  const definition = intakeDefinitionSchema.parse({
+    schemaVersion: INTAKE_SCHEMA_VERSION, id: 'contact-form', environmentId: 'sample',
+    layoutId: 'a6666666-6666-4666-8666-666666666666',
+    title: 'Contact us',
+    branding: SAMPLE_BRANDING,
+    description: 'Try a contact form with sample data. This private preview does not contact a FileMaker server.',
+    submitLabel: 'Send with sample data',
+    successMessage: 'Sample message accepted. No FileMaker record was created.',
+    fields: [
+      { id: 'name', fmFieldName: 'Full Name', label: 'Your name', kind: 'text', required: true, maxLength: 120 },
+      { id: 'email', fmFieldName: 'Email Address', label: 'Email address', kind: 'email', required: true, maxLength: 254 },
+      { id: 'message', fmFieldName: 'Message', label: 'How can we help?', kind: 'textarea', required: true, helpText: 'Use invented information in this sample.', maxLength: 2000 }
+    ]
+  });
+  const layout = starterLayout(definition, 'Contact', 'Contacts');
+  return { definition, layout: intakeLayout(definition, layout) };
+}
+
+/** Entirely synthetic. Shows radio buttons and a question that appears only when an answer calls for it. */
+export function supportTicketExample() {
+  const definition = intakeDefinitionSchema.parse({
+    schemaVersion: INTAKE_SCHEMA_VERSION, id: 'support-ticket', environmentId: 'sample',
+    layoutId: 'a7777777-7777-4777-8777-777777777777',
+    title: 'Support ticket',
+    branding: SAMPLE_BRANDING,
+    description: 'Try a support ticket form with sample data. This private preview does not contact a FileMaker server.',
+    submitLabel: 'Open ticket with sample data',
+    successMessage: 'Sample ticket accepted. No FileMaker record was created.',
+    fields: [
+      { id: 'name', fmFieldName: 'Full Name', label: 'Your name', kind: 'text', required: true, maxLength: 120 },
+      { id: 'email', fmFieldName: 'Email Address', label: 'Email address', kind: 'email', required: true, maxLength: 254 },
+      { id: 'category', fmFieldName: 'Category', label: 'What is the problem about?', kind: 'select', display: 'radio', required: true, options: ['An order', 'My account', 'Something else'], maxLength: 40 },
+      { id: 'order', fmFieldName: 'Order Number', label: 'Order number', kind: 'text', required: true, maxLength: 40, helpText: 'Asked only when the problem is about an order.', showWhen: { fieldId: 'category', equals: 'An order' } },
+      { id: 'priority', fmFieldName: 'Priority', label: 'How urgent is it?', kind: 'select', display: 'radio', required: true, options: ['Low', 'Normal', 'Urgent'], maxLength: 20 },
+      { id: 'details', fmFieldName: 'Details', label: 'What happened?', kind: 'textarea', required: true, helpText: 'Use invented information in this sample.', maxLength: 2000 }
+    ]
+  });
+  const layout = starterLayout(definition, 'Ticket', 'Tickets');
+  return { definition, layout: intakeLayout(definition, layout) };
+}
+
+/** Entirely synthetic. Shows a form in steps, with checkboxes for several answers. */
+export function membershipSignupExample() {
+  const definition = intakeDefinitionSchema.parse({
+    schemaVersion: INTAKE_SCHEMA_VERSION, id: 'membership-signup', environmentId: 'sample',
+    layoutId: 'a8888888-8888-4888-8888-888888888888',
+    title: 'Membership sign-up',
+    branding: SAMPLE_BRANDING,
+    description: 'Try a sign-up form in two steps with sample data. This private preview does not contact a FileMaker server.',
+    submitLabel: 'Join with sample data',
+    successMessage: 'Sample membership accepted. No FileMaker record was created.',
+    pages: [
+      { id: 'about', title: 'About you' },
+      { id: 'membership', title: 'Your membership' }
+    ],
+    fields: [
+      { id: 'name', fmFieldName: 'Full Name', label: 'Your name', kind: 'text', required: true, maxLength: 120, pageId: 'about' },
+      { id: 'email', fmFieldName: 'Email Address', label: 'Email address', kind: 'email', required: true, maxLength: 254, pageId: 'about' },
+      { id: 'phone', fmFieldName: 'Phone', label: 'Phone number', kind: 'text', maxLength: 40, pageId: 'about' },
+      { id: 'plan', fmFieldName: 'Plan', label: 'Which membership?', kind: 'select', display: 'radio', required: true, options: ['Individual', 'Family', 'Student'], maxLength: 20, pageId: 'membership' },
+      { id: 'interests', fmFieldName: 'Interests', label: 'What are you interested in?', kind: 'select', display: 'checkbox', options: ['Events', 'Newsletter', 'Volunteering'], helpText: 'Choose as many as you like.', maxLength: 200, pageId: 'membership' },
+      { id: 'start', fmFieldName: 'Start Date', label: 'When would you like to start?', kind: 'date', required: true, maxLength: 10, helpText: 'Use a date in YYYY-MM-DD format.', pageId: 'membership' }
+    ]
+  });
+  const layout = starterLayout(definition, 'Membership', 'Members');
+  return { definition, layout: intakeLayout(definition, layout) };
+}
+
+/**
+ * Entirely synthetic. Shows record pages: a public list and a detail page over the fields the
+ * developer allows. The name and email are collected but never shown on either page.
+ */
+export function suggestionBoxExample() {
+  const definition = intakeDefinitionSchema.parse({
+    schemaVersion: INTAKE_SCHEMA_VERSION, id: 'suggestion-box', environmentId: 'sample',
+    layoutId: 'a9999999-9999-4999-8999-999999999999',
+    title: 'Suggestion box',
+    branding: SAMPLE_BRANDING,
+    description: 'Try a suggestion form with a public list of what was sent, using sample data. This private preview does not contact a FileMaker server.',
+    submitLabel: 'Suggest with sample data',
+    successMessage: 'Sample suggestion accepted. No FileMaker record was created.',
+    fields: [
+      { id: 'idea', fmFieldName: 'Idea', label: 'Your idea in one line', kind: 'text', required: true, helpText: 'Shown publicly.', maxLength: 160 },
+      { id: 'area', fmFieldName: 'Area', label: 'What is it about?', kind: 'select', required: true, helpText: 'Shown publicly.', options: ['Products', 'Service', 'Website', 'Something else'], maxLength: 40 },
+      { id: 'details', fmFieldName: 'Details', label: 'Tell us more', kind: 'textarea', helpText: 'Shown publicly. Use invented information in this sample.', maxLength: 2000 },
+      { id: 'name', fmFieldName: 'Full Name', label: 'Your name', kind: 'text', helpText: 'Optional. Never shown on the public pages.', maxLength: 120 },
+      { id: 'email', fmFieldName: 'Email Address', label: 'Email address', kind: 'email', helpText: 'Optional. Never shown on the public pages.', maxLength: 254 }
+    ],
+    views: {
+      list: { fields: ['idea', 'area'], access: 'public', pageSize: 20 },
+      detail: { fields: ['idea', 'area', 'details'], access: 'public' }
+    }
+  });
+  const layout = starterLayout(definition, 'Suggestion', 'Suggestions');
+  return { definition, layout: intakeLayout(definition, layout) };
+}
+
+/** Entirely synthetic. Shows a number field and questions asked only of people who are coming. */
+export function rsvpExample() {
+  const definition = intakeDefinitionSchema.parse({
+    schemaVersion: INTAKE_SCHEMA_VERSION, id: 'rsvp', environmentId: 'sample',
+    layoutId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    title: 'RSVP',
+    branding: SAMPLE_BRANDING,
+    description: 'Try an invitation reply with sample data. This private preview does not contact a FileMaker server.',
+    submitLabel: 'Reply with sample data',
+    successMessage: 'Sample reply accepted. No FileMaker record was created.',
+    fields: [
+      { id: 'name', fmFieldName: 'Full Name', label: 'Your name', kind: 'text', required: true, maxLength: 120 },
+      { id: 'email', fmFieldName: 'Email Address', label: 'Email address', kind: 'email', required: true, maxLength: 254 },
+      { id: 'attending', fmFieldName: 'Attending', label: 'Will you be there?', kind: 'select', display: 'radio', required: true, options: ['Yes', 'No'], maxLength: 10 },
+      { id: 'guests', fmFieldName: 'Guests', label: 'How many guests are you bringing?', kind: 'number', maxLength: 2, helpText: 'Leave empty if you are coming alone.', showWhen: { fieldId: 'attending', equals: 'Yes' } },
+      { id: 'dietary', fmFieldName: 'Dietary Needs', label: 'Any dietary needs?', kind: 'textarea', maxLength: 500, showWhen: { fieldId: 'attending', equals: 'Yes' } }
+    ]
+  });
+  const layout = starterLayout(definition, 'RSVP', 'Replies');
+  return { definition, layout: intakeLayout(definition, layout) };
+}
+
 /** The starters the first-run wizard offers, in the order it offers them. */
 export const intakeStarters: readonly IntakeStarter[] = [
   { id: 'event-registration', label: 'Event Registration', description: 'Collect names, email and session choices for an event',
@@ -152,7 +275,22 @@ export const intakeStarters: readonly IntakeStarter[] = [
     example: appointmentRequestExample },
   { id: 'application', label: 'Application', description: 'Collect an application, with contact details and a short statement',
     copy: { title: 'Application', description: 'Tell us why you are applying.', submitLabel: 'Submit application', successMessage: 'Sample application accepted. No FileMaker record was created.' },
-    example: applicationExample }
+    example: applicationExample },
+  { id: 'contact-form', label: 'Contact Form', description: 'The shortest form: a name, an email address and a message',
+    copy: { title: 'Contact us', description: 'Send us a message.', submitLabel: 'Send message', successMessage: 'Sample message accepted. No FileMaker record was created.' },
+    example: contactFormExample },
+  { id: 'support-ticket', label: 'Support Ticket', description: 'Collect a problem report, with a follow-up question that appears only when it applies',
+    copy: { title: 'Support ticket', description: 'Tell us what went wrong.', submitLabel: 'Open ticket', successMessage: 'Sample ticket accepted. No FileMaker record was created.' },
+    example: supportTicketExample },
+  { id: 'membership-signup', label: 'Membership Sign-up', description: 'A form in two steps, with checkboxes for several answers',
+    copy: { title: 'Membership sign-up', description: 'Join us.', submitLabel: 'Join', successMessage: 'Sample membership accepted. No FileMaker record was created.' },
+    example: membershipSignupExample },
+  { id: 'suggestion-box', label: 'Suggestion Box', description: 'Collect ideas and show them on a public list and detail page',
+    copy: { title: 'Suggestion box', description: 'Share an idea.', submitLabel: 'Send suggestion', successMessage: 'Sample suggestion accepted. No FileMaker record was created.' },
+    example: suggestionBoxExample },
+  { id: 'rsvp', label: 'RSVP', description: 'Collect replies to an invitation, with guest questions only for people who are coming',
+    copy: { title: 'RSVP', description: 'Let us know if you can come.', submitLabel: 'Send reply', successMessage: 'Sample reply accepted. No FileMaker record was created.' },
+    example: rsvpExample }
 ];
 
 /** The starter with this identifier, or undefined when the identifier names no starter. */

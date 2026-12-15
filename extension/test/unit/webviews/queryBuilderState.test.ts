@@ -110,6 +110,21 @@ beforeEach(() => {
 });
 
 describe.skipIf(!JSDOM)('Query Builder panel state', () => {
+  it('says how many fields the layout has, in the singular', () => {
+    const view = open();
+    const page = loadPage(view.html, view.source, 'https://panel.invalid/', {});
+    page.send({
+      type: 'init',
+      payload: { profiles: [devProfile, prodProfile], activeProfileId: 'p1' }
+    });
+    // The profile and layout are left off, so the page takes the names as the ones in force.
+    page.send({ type: 'fieldNamesLoaded', payload: { fieldNames: ['Name'] } });
+
+    const hint = page.document.getElementById('fieldNamesHint')!.textContent ?? '';
+    expect(hint).toContain('1 field on this layout');
+    expect(hint).not.toContain('1 fields');
+  });
+
   it('stores the chosen profile, layout and editor tab', () => {
     const view = open();
     const states: Snapshot[] = [];

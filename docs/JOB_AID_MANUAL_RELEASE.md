@@ -96,6 +96,7 @@ Checked 2026-10-19 (<https://cli.github.com/manual/gh_release_create>): without 
    ```
 
    Read the release on GitHub: notes, and the three files attached.
+
 4. Pushing the tag in step 2 started a `CI` run for `v1.12.1`. It runs `build-test` and `package` and then waits at `publish`. **The Reject button does not exist at first.** It appears only after the `build-test` and `package` jobs finish, a few minutes after the tag push (the run page then shows `publish` as waiting). Wait for it; do not approve in the meantime. Then **open the run, choose Review deployments, tick `marketplace`, and click Reject** (checked 2026-10-19 against <https://docs.github.com/en/actions/managing-workflow-runs-and-deployments/managing-deployments/reviewing-deployments>: the buttons are "Approve and deploy" and "Reject"; rejecting makes the run fail). The run ends red; that is expected. Do not approve it: the publish job cannot publish (the Azure variables are unset) and the `release` job would try to create a release that already exists.
 5. The tag run also builds the VSIX in CI (artifact `extension-vsix`). Its bytes differ from yours (build time stamps), so compare the version and file list, not the hash.
 

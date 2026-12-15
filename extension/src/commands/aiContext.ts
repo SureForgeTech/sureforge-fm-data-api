@@ -183,13 +183,13 @@ async function writeAiContext(deps: RegisterAiContextCommandsDeps): Promise<void
   }
 
   logger.info(
-    `Wrote AI context for "${profile.name}": ${rendered.includedLayouts} layouts, ${rendered.includedScripts} scripts, ${rendered.replacedNames} names replaced.`
+    `Wrote AI context for "${profile.name}": ${rendered.includedLayouts} layout${rendered.includedLayouts === 1 ? '' : 's'}, ${rendered.includedScripts} script${rendered.includedScripts === 1 ? '' : 's'}, ${rendered.replacedNames} name${rendered.replacedNames === 1 ? '' : 's'} replaced.`
   );
 
   const summary =
-    `AI context written (${rendered.includedLayouts} layouts, ${rendered.includedScripts} scripts` +
-    `${rendered.omittedLayouts > 0 ? `, ${rendered.omittedLayouts} layouts left out for size` : ''}` +
-    `${rendered.replacedNames > 0 ? `, ${rendered.replacedNames} names replaced` : ''}` +
+    `AI context written (${rendered.includedLayouts} layout${rendered.includedLayouts === 1 ? '' : 's'}, ${rendered.includedScripts} script${rendered.includedScripts === 1 ? '' : 's'}` +
+    `${rendered.omittedLayouts > 0 ? `, ${rendered.omittedLayouts} layout${rendered.omittedLayouts === 1 ? '' : 's'} left out for size` : ''}` +
+    `${rendered.replacedNames > 0 ? `, ${rendered.replacedNames} name${rendered.replacedNames === 1 ? '' : 's'} replaced` : ''}` +
     `${gathered.hiddenOmitted > 0 ? `, ${gathered.hiddenOmitted} field${gathered.hiddenOmitted === 1 ? '' : 's'} left out by filemaker.ai.hiddenFields` : ''}): ${outcome.path}`;
   const actions = ['Open File'];
   if (!outcome.insideWorkspace && workspaceRoots.length > 0) {

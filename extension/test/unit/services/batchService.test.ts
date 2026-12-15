@@ -704,6 +704,25 @@ it('reports processed rows separately from successes and keeps FileMaker failure
   expect(reportProgress).toHaveBeenLastCalledWith(100, 'Processed 3/3: 2 succeeded, 1 failed');
 });
 
+it('logs how many rows carry a modId, in the singular', async () => {
+  const client = createFmClient({
+    editRecord: vi.fn(async (_p, _l, id) => ({ recordId: id, response: {}, messages: [] }))
+  });
+  const log = vi.fn();
+  const result = await new BatchService(client).batchUpdate(
+    profile(),
+    ' Contacts ',
+    [{ recordId: '1', fieldData: { ' Name ': 'x' }, modId: '7' }],
+    { dryRun: false, concurrency: 1 },
+    { reportProgress: vi.fn(), log, isCancellationRequested: () => false }
+  );
+  expect(result.attempted).toBe(1);
+  expect(log).toHaveBeenCalledWith(
+    'info',
+    '1 row has modId; 1 row will be checked for newer changes. 0 rows have no modId.'
+  );
+});
+
 it('waits for already-sent batch rows after cancellation and retains their failures', async () => {
   let cancelled = false;
   const finish: Array<() => void> = [];

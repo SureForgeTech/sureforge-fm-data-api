@@ -19,6 +19,15 @@ function everyObjectSchema(
 }
 
 describe('tool input schemas', () => {
+  it('says how many characters and items are required when the minimum is one', () => {
+    expect(() => validateInput({ type: 'string', minLength: 1 }, '')).toThrow(
+      'input must have at least 1 character.'
+    );
+    expect(() =>
+      validateInput({ type: 'array', minItems: 1, items: { type: 'string' } }, [])
+    ).toThrow('input must have at least 1 item.');
+  });
+
   it('forbid additional properties on every object that has named properties', () => {
     for (const tool of AI_TOOL_DEFINITIONS) {
       everyObjectSchema(tool.inputSchema, tool.name, (schema, path) => {

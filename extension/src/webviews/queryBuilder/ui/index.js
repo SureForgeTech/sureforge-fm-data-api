@@ -590,7 +590,7 @@ function applyFieldNames(payload) {
     fieldNamesHint.textContent = `Couldn't load this layout's fields (${payload.error}). You can still type field names.`;
     fieldNamesHint.classList.add('error');
   } else if (state.fieldNames.length > 0) {
-    fieldNamesHint.textContent = `${state.fieldNames.length} fields on this layout. Start typing a field name to pick one.`;
+    fieldNamesHint.textContent = `${state.fieldNames.length} field${state.fieldNames.length === 1 ? '' : 's'} on this layout. Start typing a field name to pick one.`;
   } else {
     fieldNamesHint.textContent = '';
   }

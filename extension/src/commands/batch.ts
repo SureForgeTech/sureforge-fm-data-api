@@ -171,7 +171,7 @@ export function registerBatchCommands(deps: RegisterBatchCommandsDeps): vscode.D
             if (result.cancelled) return result;
             if (result.unknownColumnValues) {
               void vscode.window.showWarningMessage(
-                `${result.unknownColumnValues} values were not exported because their columns were unknown. See the export job for column names.`
+                `${result.unknownColumnValues} value${result.unknownColumnValues === 1 ? '' : 's'} ${result.unknownColumnValues === 1 ? 'was' : 'were'} not exported because ${result.unknownColumnValues === 1 ? 'its column was' : 'their columns were'} unknown. See the export job for column names.`
               );
             }
             jobContext.log(
@@ -328,7 +328,7 @@ export function registerBatchCommands(deps: RegisterBatchCommandsDeps): vscode.D
               if (choice !== 'Continue') return;
             } else {
               const choice = await vscode.window.showWarningMessage(
-                `Check for newer changes before updating? ${rowsWithModId} rows have modId; ${entries.length - rowsWithModId} rows have no modId and cannot be checked.`,
+                `Check for newer changes before updating? ${rowsWithModId} ${rowsWithModId === 1 ? 'row has' : 'rows have'} modId; ${entries.length - rowsWithModId} ${entries.length - rowsWithModId === 1 ? 'row has' : 'rows have'} no modId and cannot be checked.`,
                 { modal: true },
                 'Check for newer changes (recommended)',
                 'Overwrite even if changed'
@@ -368,7 +368,7 @@ export function registerBatchCommands(deps: RegisterBatchCommandsDeps): vscode.D
 
               jobContext.log(
                 'info',
-                `Batch update completed. Attempted=${result.attempted}, success=${result.successCount}, failures=${result.failureCount}${result.skippedReadOnlyRows ? `. ${result.skippedReadOnlyRows} rows had no editable values and were skipped` : ''}${result.skippedChanged ? `. ${result.skippedChanged} rows were skipped because the records changed after the export` : ''}${result.stoppedReason ? `. Stopped early (${result.notAttempted ?? 0} not attempted): ${result.stoppedReason}` : ''}`
+                `Batch update completed. Attempted=${result.attempted}, success=${result.successCount}, failures=${result.failureCount}${result.skippedReadOnlyRows ? `. ${result.skippedReadOnlyRows} row${result.skippedReadOnlyRows === 1 ? '' : 's'} had no editable values and ${result.skippedReadOnlyRows === 1 ? 'was' : 'were'} skipped` : ''}${result.skippedChanged ? `. ${result.skippedChanged} row${result.skippedChanged === 1 ? '' : 's'} ${result.skippedChanged === 1 ? 'was' : 'were'} skipped because the records changed after the export` : ''}${result.stoppedReason ? `. Stopped early (${result.notAttempted ?? 0} not attempted): ${result.stoppedReason}` : ''}`
               );
 
               if (dryRunSelection.value) {

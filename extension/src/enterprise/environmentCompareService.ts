@@ -229,7 +229,7 @@ export class EnvironmentCompareService {
     lines.push(`Generated: ${compareResult.generatedAt}`);
     lines.push('');
     lines.push(
-      `Summary: ${compareResult.summary.profileCount} profiles, ${compareResult.summary.totalLayouts} layouts, ${compareResult.summary.differentLayouts} differing layouts.`
+      `Summary: ${compareResult.summary.profileCount} profile${compareResult.summary.profileCount === 1 ? '' : 's'}, ${compareResult.summary.totalLayouts} layout${compareResult.summary.totalLayouts === 1 ? '' : 's'}, ${compareResult.summary.differentLayouts} differing layout${compareResult.summary.differentLayouts === 1 ? '' : 's'}.`
     );
     lines.push('');
     lines.push('| Layout | Present Profiles | Missing Profiles | Hash Variants |');

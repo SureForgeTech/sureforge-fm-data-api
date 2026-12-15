@@ -190,7 +190,9 @@ export function registerSavedQueriesCommands(
           uri,
           Buffer.from(JSON.stringify(payload, null, 2), 'utf8')
         );
-        vscode.window.showInformationMessage(`Exported ${payload.queries.length} saved queries.`);
+        vscode.window.showInformationMessage(
+          `Exported ${payload.queries.length} saved ${payload.queries.length === 1 ? 'query' : 'queries'}.`
+        );
       } catch (error) {
         await showCommandError(error, {
           fallbackMessage: 'Failed to export saved queries.',

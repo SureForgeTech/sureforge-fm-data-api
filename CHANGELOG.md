@@ -24,19 +24,31 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
-- None.
+- Build a Portal can prepare a local version for a named environment, promote the same bundle to another environment, and roll back to its previous forms and layouts. Generated portals now answer `GET /api/health` with their release version, or `unknown` when release metadata is unavailable.
+- Five more portal starters bring the set to ten: Contact Form, Support Ticket (radio buttons and a conditional question), Membership Sign-up (two steps and checkboxes), Suggestion Box (public list and detail pages) and RSVP (a number field and conditional questions). Each is synthetic and previews without a FileMaker server; saved apps are unchanged. Changing a saved multi-step form to FileMaker fields now puts the new fields on the first step and drops a step they leave empty, so the form saves as opened.
 
 ### [FIX]
 
+- A portal release that has already been promoted is no longer reported as a failure when its staging folder cannot be removed afterwards; the release is reported and the leftover folder stays in `.fmweb/`.
+
 - A settings file that holds something other than text for `filemaker.schema.hashAlgorithm` or `filemaker.typegen.outputDir` no longer breaks the extension: the first stopped it from activating at all, the second broke the type generator. Both now fall back to their default.
+
+- A repository that turns `filemaker.enterprise.mode` off in its own settings can no longer make the extension look as though enterprise mode is off for someone who has it switched on: the Command Palette keeps the environment-set commands and About reports the enforced value. The setting's rule is that a workspace may only make it stricter.
+- Six places that count things for the user now use the singular when there is exactly one: the Layout Inspector's portal tooltip, the jobs menu's "Copy failures" entry, the saved-query export message, and the Query Builder, Schema Diff and Record Editor webviews. They read "1 fields", "1 failed rows" and "Exported 1 saved queries." before.
+
+- Fourteen more places that count things for the user now use the singular when there is exactly one: the FM Web metadata sync summary, the AI context summary and its log line, the batch export warnings, progress and job log, the batch-update modId confirmation and job log, the server self-test facts, the AI chat portal lines, the environment comparison report, the AI record confirmation, the offline status-bar cache warning and the AI tool input-validation errors. They read "1 layouts", "1 values were not exported", "1 rows were skipped" and "more than 1 hours old" before.
+- About now reports enterprise mode exactly as the extension enforces it, including when a repository enables it in `.vscode/filemaker.config.json`; the diagnostics report labels its settings block as configured values so it cannot contradict the version details above it.
+
+- About no longer shows enterprise mode as on when nothing enforces it: a hand-edited settings file holding `"filemaker.enterprise.mode": "true"` as text used to make About say "on" while the extension read the same value as off, and the effective-settings report put that same truthy value where a boolean belongs. Both now compare the setting exactly the way the extension enforces it.
 
 ### [INTERNAL]
 
-- None.
+- The generated portal deployment guide now also tells the operator to forward the scheme (`proxy_set_header X-Forwarded-Proto $scheme;`): the app sends HSTS only when it sees the request as HTTPS, which it learns from that header, so a proxy that forwarded only `Host` left a portal served over HTTPS without it.
+- Documentation and comments now match what the code does: the preview runs every request and every WebSocket upgrade (live reload included) through the launch-link cookie and Host gate before Next.js sees it, rather than leaving live reload outside the check; and the staff sign-in hold-off comment no longer claims a successful sign-in resets the counter or that the counter is per credential, neither of which the code does.
 
 ### [SECURITY]
 
-- None.
+- A published portal's public record reads are now limited to one budget of 120 a minute per server process (`FMWEB_LIST_MAX_PER_MINUTE` to change it), counted at the proxy for the record pages and the JSON routes. Before, nothing limited them: an unauthenticated loop over more than sixteen published forms drove a full FileMaker list walk per request. Over the budget the portal answers 429 with a `Retry-After` header, and the private preview is not limited.
 
 ## 1.12.1 (2026-12-07)
 

@@ -6,6 +6,7 @@ import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import path from 'path';
 import { eventRegistrationExample } from '@fmweb/shared';
+import type { FmWebEnvironmentProfile } from '../../src/types/fmWeb';
 import { registerFmWebProjectCommands } from '../../src/commands/fmWebProject';
 const layoutEdit = vi.hoisted(() => vi.fn());
 const editable = vi.hoisted(() => vi.fn());
@@ -21,6 +22,8 @@ vi.mock('../../src/services/fmWebIntakeService', () => ({
     load = load;
     definitionPathForEdit = editable;
     layoutForEdit = layoutEdit;
+    previewFiles = async () => ({ intakes: new Map() });
+    exportSnapshot = async () => [];
   }
 }));
 const exportedForms = {
@@ -39,6 +42,27 @@ function pick(action: string, starterId = 'event-registration') {
     .mockResolvedValueOnce({ action } as never);
 }
 let workspaceRoot = '/workspace';
+const template = new Map(
+  ['package.json', 'shared/package.json', 'shared/src/index.ts', 'app/api/health/route.ts'].map(
+    (name) => [name, Buffer.from(name)] as const
+  )
+);
+const getProfile = vi.fn();
+let environments: FmWebEnvironmentProfile[] = [];
+function seedGenerated() {
+  const generated = path.join(workspaceRoot, '.fmweb', 'generated');
+  const put = (name: string, bytes: string | Buffer) => {
+    const file = path.join(generated, name);
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, bytes);
+  };
+  for (const [name, bytes] of template) put('runtime-next/' + name, bytes);
+  const { definition, layout } = eventRegistrationExample();
+  for (const id of exportedForms.formIds) {
+    put('intakes/' + id + '.intake.json', JSON.stringify({ ...definition, id }));
+  }
+  put('intake-layouts/' + layout.id + '.layout.json', JSON.stringify(layout));
+}
 /** Plant a link; a machine without link privileges skips the case rather than erroring. */
 async function link(target: string, at: string): Promise<boolean> {
   try {
@@ -49,14 +73,17 @@ async function link(target: string, at: string): Promise<boolean> {
     throw error;
   }
 }
-function handler() {
+function handler(runtime = { previewTemplateFiles: async () => template }) {
   registerFmWebProjectCommands({
     context: {} as never,
-    profileStore: {} as never,
+    profileStore: { getProfile } as never,
     fmClient: {} as never,
     schemaService: {} as never,
-    fmWebProjectService: { getWorkspaceRoot: () => workspaceRoot } as never,
-    fmWebRuntimeGenerator: {} as never,
+    fmWebProjectService: {
+      getWorkspaceRoot: () => workspaceRoot,
+      publishingEnvironments: async () => environments
+    } as never,
+    fmWebRuntimeGenerator: runtime as never,
     fmBridgeServer: {} as never,
     roleGuard: {} as never,
     logger: { error: vi.fn() } as never,
@@ -69,6 +96,8 @@ function handler() {
 }
 beforeEach(async () => {
   vi.clearAllMocks();
+  environments = [];
+  getProfile.mockResolvedValue({ database: 'Profile DB' });
   (vscode.workspace as { isTrusted: boolean }).isTrusted = true;
   workspaceRoot = await mkdtemp(path.join(tmpdir(), 'fmweb-publish-test-'));
   const saved = {
@@ -88,6 +117,99 @@ afterEach(async () => {
   await rm(workspaceRoot, { recursive: true, force: true });
 });
 describe('Build a Portal guided entry', () => {
+  it('prepares, promotes and rolls back using the selected connection without regenerating on activation', async () => {
+    seedGenerated();
+    environments = [
+      { id: 'test', name: 'Test', profileId: 'test-connection' },
+      {
+        id: 'live',
+        name: 'Live',
+        profileId: 'live-connection',
+        database: ' Live DB ',
+        publicUrl: 'https://portal.example'
+      }
+    ];
+    const run = handler();
+    const choose = (index: number) =>
+      vi
+        .mocked(vscode.window.showQuickPick)
+        .mockResolvedValueOnce({ environment: environments[index] } as never);
+    const { definition, layout } = eventRegistrationExample();
+    load.mockResolvedValue({ definition });
+    vi.mocked(filesystem.readFile).mockResolvedValue(JSON.stringify(layout) as never);
+    vi.mocked(vscode.commands.executeCommand).mockResolvedValue(exportedForms);
+    for (const index of [1, 0]) {
+      pick('publish');
+      choose(index);
+      await run();
+    }
+    load.mockRejectedValue(new Error('The source form has since been deleted'));
+    pick('promote');
+    choose(0);
+    choose(1);
+    await run();
+    const live = path.join(workspaceRoot, '.fmweb/deploy/live');
+    expect(readFileSync(path.join(live, '.env.example'), 'utf8')).toContain(
+      'FMWEB_DATA_DATABASE=\n'
+    );
+    expect(JSON.parse(readFileSync(path.join(live, 'portal.meta.json'), 'utf8'))).toMatchObject({
+      version: '2',
+      environmentId: 'test'
+    });
+    expect(JSON.parse(readFileSync(path.join(live, 'deployment.json'), 'utf8'))).toMatchObject({
+      environmentId: 'live',
+      profileId: 'live-connection',
+      database: ' Live DB ',
+      publicUrl: 'https://portal.example'
+    });
+    pick('rollback');
+    choose(1);
+    await run();
+    expect(JSON.parse(readFileSync(path.join(live, 'portal.meta.json'), 'utf8')).version).toBe('1');
+    expect(vscode.commands.executeCommand).toHaveBeenCalledTimes(2);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('offers to keep edited runtime files when generating for publishing', async () => {
+    const runtime = {
+      previewTemplateFiles: async () => template,
+      inspectPreviewFiles: async () => ['app/page.tsx'],
+      removePreviewFiles: vi.fn(),
+      generateRuntimeAppTemplate: vi.fn(async () => ({
+        created: [],
+        updated: [],
+        skipped: ['app/page.tsx'],
+        needsManualUpdate: []
+      }))
+    };
+    handler(runtime);
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(
+      'Keep edits for publishing' as never
+    );
+    const generate = vi
+      .mocked(vscode.commands.registerCommand)
+      .mock.calls.filter(([id]) => id === 'filemakerDataApiTools.generateFmWebNextApp')
+      .pop()![1];
+    expect(await generate({ forPublishing: true })).toMatchObject({ formIds: [] });
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+      expect.stringContaining('app/page.tsx'),
+      { modal: true },
+      'Regenerate from template',
+      'Keep edits for publishing'
+    );
+    expect(runtime.removePreviewFiles).not.toHaveBeenCalled();
+    expect(runtime.generateRuntimeAppTemplate).toHaveBeenCalledOnce();
+  });
+
+  it('cancels the environment picker before regeneration', async () => {
+    environments = [{ id: 'live', name: 'Live', profileId: 'live-profile' }];
+    pick('publish');
+    vi.mocked(vscode.window.showQuickPick).mockResolvedValueOnce(undefined);
+    await handler()();
+    expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
+    expect(existsSync(path.join(workspaceRoot, '.fmweb'))).toBe(false);
+  });
+
   it('can open the web portal guide from the first picker without creating an app', async () => {
     vi.mocked(vscode.window.showQuickPick).mockImplementationOnce((async (
       items: vscode.QuickPickItem[]
@@ -147,6 +269,7 @@ describe('Build a Portal guided entry', () => {
   });
 
   it('adds the related-table create privilege when another exported form has related rows', async () => {
+    seedGenerated();
     pick('publish');
     vi.mocked(vscode.commands.executeCommand).mockResolvedValue({
       ...exportedForms,
@@ -158,15 +281,14 @@ describe('Build a Portal guided entry', () => {
       JSON.stringify(eventRegistrationExample().layout) as never
     );
     await handler()();
-    const guide = vi
-      .mocked(filesystem.writeFile)
-      .mock.calls.find(([file]) => String(file).endsWith('DEPLOY.md'))?.[1];
+    const guide = readFileSync(path.join(workspaceRoot, '.fmweb', 'deploy', 'DEPLOY.md'), 'utf8');
     expect(String(guide)).toContain(
       'The account also needs to create records in each related table.'
     );
   });
 
   it('prepares the publishing folder with the deployment guide and environment contract', async () => {
+    seedGenerated();
     pick('publish');
     vi.mocked(vscode.commands.executeCommand).mockResolvedValue(exportedForms);
     vi.mocked(load).mockResolvedValue({
@@ -185,14 +307,18 @@ describe('Build a Portal guided entry', () => {
       'filemakerDataApiTools.generateFmWebNextApp',
       { forPublishing: true }
     );
-    const written = new Map(
-      vi
-        .mocked(filesystem.writeFile)
-        .mock.calls.map(([file, content]) => [String(file), String(content)])
+    const deployRoot = path.join(workspaceRoot, '.fmweb', 'deploy');
+    const defaultBundle = await filesystem.realpath(path.join(deployRoot, 'default'));
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
+      expect.stringContaining(`Publishing folder is ready in ${defaultBundle} (version 1)`)
     );
-    const deployRoot = path.join(await filesystem.realpath(workspaceRoot), '.fmweb', 'deploy');
-    const guide = written.get(path.join(deployRoot, 'DEPLOY.md'));
-    const envExample = written.get(path.join(deployRoot, '.env.example'));
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
+      expect.stringContaining(
+        `A copy of the guide is in ${path.join('.fmweb', 'deploy', 'DEPLOY.md')}.`
+      )
+    );
+    const guide = readFileSync(path.join(deployRoot, 'DEPLOY.md'), 'utf8');
+    const envExample = readFileSync(path.join(deployRoot, '.env.example'), 'utf8');
     // The folder the contract is written into must exist - the writes happen for real here, so
     // without the step creating the folder nothing lands and this fails.
     expect(existsSync(path.join(deployRoot, 'DEPLOY.md'))).toBe(true);
@@ -205,6 +331,9 @@ describe('Build a Portal guided entry', () => {
     // any non-default-port portal, which the same-origin check then refuses.
     expect(guide).toContain('ORIGINAL Host header');
     expect(guide).toContain('proxy_set_header Host $http_host;');
+    // The scheme too: HSTS is only sent when the app sees the request as HTTPS, which it
+    // learns from this header, so a proxy that forwards only Host leaves HTTPS without it.
+    expect(guide).toContain('proxy_set_header X-Forwarded-Proto $scheme;');
     // The staff session's properties and their tradeoffs are the operator's business too.
     expect(guide).toContain('the password never travels in a cookie');
     expect(guide).toContain('random server-side token');
@@ -240,12 +369,16 @@ describe('Build a Portal guided entry', () => {
     expect(guide).toContain('Delete any saved form you do not want public before publishing');
     expect(guide).toContain('per server process. Set a per-IP limit');
     expect(guide).toContain('FMWEB_INTAKE_MAX_PER_MINUTE');
+    // The record reads share one deployment-wide budget, and the guide says so.
+    expect(guide).toContain('FMWEB_LIST_MAX_PER_MINUTE');
+    expect(guide).toContain('per server process');
     expect(guide).toContain('Plain HTTP is refused');
     expect(guide).toContain('FMWEB_ALLOW_INSECURE_DATA_API');
     expect(envExample).toContain('FMWEB_DATA_API_URL');
     expect(envExample).toContain('FMWEB_STAFF_SECRET');
     expect(envExample).toContain('\nFMWEB_ALLOW_INSECURE_DATA_API=\n');
     expect(envExample).toContain('\nFMWEB_INTAKE_MAX_PER_MINUTE=\n');
+    expect(envExample).toContain('\nFMWEB_LIST_MAX_PER_MINUTE=\n');
     // The secrets themselves are named, never written.
     // Every line of the contract file names a variable and nothing more: no value may be
     // written beside an equals sign.
@@ -285,6 +418,7 @@ describe('Build a Portal guided entry', () => {
   });
 
   it('refuses a publishing folder that is a planted link', async () => {
+    seedGenerated();
     const outside = await mkdtemp(path.join(tmpdir(), 'fmweb-outside-'));
     mkdirSync(path.join(workspaceRoot, '.fmweb'), { recursive: true });
     if (!(await link(outside, path.join(workspaceRoot, '.fmweb', 'deploy')))) {
@@ -310,6 +444,7 @@ describe('Build a Portal guided entry', () => {
   });
 
   it('refuses a contract file that is a planted link', async () => {
+    seedGenerated();
     const victim = path.join(workspaceRoot, 'victim.txt');
     writeFileSync(victim, 'do not touch');
     mkdirSync(path.join(workspaceRoot, '.fmweb', 'deploy'), { recursive: true });
@@ -358,6 +493,7 @@ describe('Build a Portal guided entry', () => {
   );
 
   it('says a form without a FileMaker layout is not ready to publish', async () => {
+    seedGenerated();
     pick('publish');
     vi.mocked(vscode.commands.executeCommand).mockResolvedValue(exportedForms);
     vi.mocked(load).mockResolvedValue({
@@ -397,7 +533,12 @@ describe('Build a Portal guided entry', () => {
         expect.objectContaining({ label: 'Feedback or Request Form' }),
         expect.objectContaining({ label: 'Service Inquiry' }),
         expect.objectContaining({ label: 'Appointment Request' }),
-        expect.objectContaining({ label: 'Application' })
+        expect.objectContaining({ label: 'Application' }),
+        expect.objectContaining({ label: 'Contact Form' }),
+        expect.objectContaining({ label: 'Support Ticket' }),
+        expect.objectContaining({ label: 'Membership Sign-up' }),
+        expect.objectContaining({ label: 'Suggestion Box' }),
+        expect.objectContaining({ label: 'RSVP' })
       ]),
       expect.objectContaining({ title: 'Build a Portal · Starter' })
     );

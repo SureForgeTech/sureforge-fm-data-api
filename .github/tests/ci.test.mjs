@@ -452,3 +452,73 @@ test('Open VS X publishing fails closed: environment-gated, read-only, token onl
   assert.equal(publishStep['continue-on-error'], false, 'a failed Open VS X publish fails the run');
   assert.match(publishStep.run, /--skip-duplicate/, 'a re-run converges after an ambiguous failure');
 });
+
+// The coverage floors are what keeps coverage from slipping, and vitest.config.ts says
+// "never lower them to make a PR pass" - but nothing failed when a pull request did exactly
+// that. Pin them here so lowering one is a two-file change that review cannot miss. Raising
+// a floor stays a one-file change to the config plus this pin, which is the deliberate path
+// the config comment describes.
+const coverageFloors = {
+  'extension/vitest.config.ts': {
+    lines: 82,
+    statements: 81.5,
+    functions: 80.5,
+    branches: 76.5
+  },
+  'shared/vitest.config.ts': { lines: 96, statements: 95, functions: 96, branches: 87 },
+  'designer-ui/vitest.config.ts': {
+    lines: 67,
+    statements: 67.9,
+    functions: 70.5,
+    branches: 59.1
+  },
+  'runtime-next/vitest.config.ts': {
+    lines: 72.7,
+    statements: 72.7,
+    functions: 81.9,
+    branches: 64.3
+  }
+};
+
+// The block is located by brace matching, not by a non-greedy regex: a per-file glob
+// threshold nested inside `thresholds` (vitest supports them) would otherwise truncate the
+// match and hide a lowered global floor behind the nested `}`. Anything this parser cannot
+// read fails loudly instead of passing silently.
+const readThresholdsBlock = (source, file) => {
+  const occurrences = source.split('thresholds:').length - 1;
+  assert.equal(occurrences, 1, `${file} has exactly one coverage.thresholds block`);
+  const open = source.indexOf('{', source.indexOf('thresholds:'));
+  assert.ok(open >= 0, `${file} coverage.thresholds block is opened`);
+  let depth = 0;
+  for (let index = open; index < source.length; index += 1) {
+    if (source[index] === '{') depth += 1;
+    else if (source[index] === '}') {
+      depth -= 1;
+      if (depth === 0) {
+        const block = source.slice(open + 1, index);
+        assert.ok(
+          !block.includes('{'),
+          `${file} coverage.thresholds holds a nested object; pin its global floors here too`
+        );
+        return block;
+      }
+    }
+  }
+  assert.fail(`${file} coverage.thresholds block is never closed`);
+};
+
+test('no vitest config lowers a coverage floor below its pinned value', () => {
+  for (const [file, pinned] of Object.entries(coverageFloors)) {
+    const block = readThresholdsBlock(readRepo(file), file);
+    for (const [name, floor] of Object.entries(pinned)) {
+      const match = block.match(new RegExp(`${name}:\\s*([\\d.]+)`));
+      assert.ok(match, `${file} still sets coverage.thresholds.${name}`);
+      const actual = Number(match[1]);
+      assert.ok(
+        actual >= floor,
+        `${file} coverage.thresholds.${name} was lowered from ` +
+          `${floor} to ${actual}; coverage floors only go up`
+      );
+    }
+  }
+});

@@ -79,7 +79,7 @@ export function registerJobsCommands({ jobRunner }: RegisterJobsCommandsDeps): v
               ? [
                   {
                     label: 'Copy failures',
-                    description: `${failures.length} failed rows`,
+                    description: `${failures.length} failed row${failures.length === 1 ? '' : 's'}`,
                     id: 'copy'
                   }
                 ]

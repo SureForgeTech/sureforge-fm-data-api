@@ -17,7 +17,10 @@ import { redactString } from '../utils/redact';
  *
  * Closes #176.
  */
-export async function buildDiagnosticReport(context: vscode.ExtensionContext): Promise<string> {
+export async function buildDiagnosticReport(
+  context: vscode.ExtensionContext,
+  getEnterpriseFileSettings: () => { enterpriseMode?: boolean } = () => ({})
+): Promise<string> {
   const lines: string[] = [];
   const push = (text: string) => lines.push(text);
 
@@ -51,7 +54,7 @@ export async function buildDiagnosticReport(context: vscode.ExtensionContext): P
   push('## Version details');
   push('');
   try {
-    push(aboutFactsMarkdown(context).markdown);
+    push(aboutFactsMarkdown(context, getEnterpriseFileSettings()).markdown);
   } catch {
     push('_Version details are unavailable._');
   }
@@ -82,7 +85,9 @@ export async function buildDiagnosticReport(context: vscode.ExtensionContext): P
   push('');
 
   // Settings -------------------------------------------------------------
-  push('## Settings (filemaker.*)');
+  // A dump of what is configured, not what is in force: a repository can hold a stricter value
+  // than the user's own, and the enforced value is in the Version details block above.
+  push('## Settings (filemaker.*), as configured');
   push('');
   push('```jsonc');
   const config = vscode.workspace.getConfiguration('filemaker');
@@ -135,11 +140,12 @@ export async function buildDiagnosticReport(context: vscode.ExtensionContext): P
  * Opens a new untitled markdown document with the diagnostic report.
  */
 export function registerShowDiagnosticsCommand(
-  context: vscode.ExtensionContext
+  context: vscode.ExtensionContext,
+  getEnterpriseFileSettings: () => { enterpriseMode?: boolean } = () => ({})
 ): vscode.Disposable {
   return vscode.commands.registerCommand('filemakerDataApiTools.showDiagnostics', async () => {
     try {
-      const report = await buildDiagnosticReport(context);
+      const report = await buildDiagnosticReport(context, getEnterpriseFileSettings);
       const doc = await vscode.workspace.openTextDocument({
         content: report,
         language: 'markdown'

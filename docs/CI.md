@@ -4,13 +4,13 @@ What the project's automated checks are, the limits they enforce, and how depend
 
 ## Workflows
 
-| Workflow | When | What it does |
-| --- | --- | --- |
-| `ci.yml` | pull requests, pushes to `main`, tags `v*` | `build-test`, `cross-platform` and `e2e-ui-smoke` (the short first-run smoke) always, and `e2e-ui` (the full real-desktop suite) weekly, on demand, for `v*` tags, and for pull requests that change `extension/e2e-ui/`. For `v*` tags also `package`, `publish` (environment `marketplace`), `publish-ovsx` (Open VS X, needs the `OVSX_PAT` secret) and `release`. |
-| `api-docs.yml` | push to `main` | Builds the documentation website and the TypeDoc API reference and deploys both to GitHub Pages: <https://sureforgetech.github.io/sureforge-fm-data-api/api/>. |
-| `dependency-auto-merge.yml` | Dependabot pull requests | Enables auto-merge for safe dev-dependency updates (see below). |
-| `entra-identity-id.yml` | manual | One-off helper for the Entra publishing setup ([job aid](./JOB_AID_ENTRA_PUBLISHING.md)). Delete it when the setup is done. |
-| `secret-rotation-reminder.yml` | monthly, or manual | Reads the rotation calendar in [SECRETS.md](./SECRETS.md) and files a reminder issue about 30 days before a tracked credential is due. A manual run has a `dry-run` input that prints what it would file. |
+| Workflow                       | When                                       | What it does                                                                                                                                                                                                                                                                                                                                                          |
+| ------------------------------ | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ci.yml`                       | pull requests, pushes to `main`, tags `v*` | `build-test`, `cross-platform` and `e2e-ui-smoke` (the short first-run smoke) always, and `e2e-ui` (the full real-desktop suite) weekly, on demand, for `v*` tags, and for pull requests that change `extension/e2e-ui/`. For `v*` tags also `package`, `publish` (environment `marketplace`), `publish-ovsx` (Open VS X, needs the `OVSX_PAT` secret) and `release`. |
+| `api-docs.yml`                 | push to `main`                             | Builds the documentation website and the TypeDoc API reference and deploys both to GitHub Pages: <https://sureforgetech.github.io/sureforge-fm-data-api/api/>.                                                                                                                                                                                                        |
+| `dependency-auto-merge.yml`    | Dependabot pull requests                   | Enables auto-merge for safe dev-dependency updates (see below).                                                                                                                                                                                                                                                                                                       |
+| `entra-identity-id.yml`        | manual                                     | One-off helper for the Entra publishing setup ([job aid](./JOB_AID_ENTRA_PUBLISHING.md)). Delete it when the setup is done.                                                                                                                                                                                                                                           |
+| `secret-rotation-reminder.yml` | monthly, or manual                         | Reads the rotation calendar in [SECRETS.md](./SECRETS.md) and files a reminder issue about 30 days before a tracked credential is due. A manual run has a `dry-run` input that prints what it would file.                                                                                                                                                             |
 
 Fork pull requests run `build-test` and `e2e-ui-smoke` on `ubuntu-latest`, and `cross-platform` on hosted Windows and Ubuntu runners. These jobs select hosted runners directly so fork CI does not depend on a repository runner variable. Jobs that still reference `LINUX_RUNNER_LABELS`, including the tag release jobs, use the repository's JSON array of runner labels.
 
@@ -94,13 +94,13 @@ Both jobs upload the run report, screenshots and VS Code logs from `artifacts/e2
 
 Dependabot checks npm weekly (Monday 09:00 UTC) and GitHub Actions weekly. Root npm updates are grouped (`dev-dependencies`, `production-dependencies`, `security-patches`). Some packages (`axios`, `next`, `react`, `react-dom`, `zod`) have a 30-day cooldown. `@types/vscode` is ignored on purpose: it must stay compatible with the minimum `engines.vscode`, because `vsce package` fails when it is newer. Major updates to `nock` are ignored because version 15 changes interceptors and breaks the real-socket TLS and MCP tests; major updates to `@types/node` are ignored to keep types aligned with Node 22. The reasons are in `.github/dependabot.yml` next to each rule. The separate `/tools/publish` npm entry groups publish-tool updates with a seven-day cooldown. GitHub Actions minor and patch updates are grouped with a seven-day cooldown; major updates are ignored.
 
-| Update | Handling |
-| --- | --- |
-| Direct development dependency, patch or minor | `dependency-auto-merge.yml` enables auto-merge. GitHub merges once the pull request satisfies the required checks and review rules. |
-| Production dependency | Human review. |
-| Any major version not ignored above | Human review. |
-| Security update | Human review, reviewed daily. |
-| Anything that changes the lockfile structure, build tooling or packaging output in a non-obvious way | Human review. |
+| Update                                                                                               | Handling                                                                                                                            |
+| ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Direct development dependency, patch or minor                                                        | `dependency-auto-merge.yml` enables auto-merge. GitHub merges once the pull request satisfies the required checks and review rules. |
+| Production dependency                                                                                | Human review.                                                                                                                       |
+| Any major version not ignored above                                                                  | Human review.                                                                                                                       |
+| Security update                                                                                      | Human review, reviewed daily.                                                                                                       |
+| Anything that changes the lockfile structure, build tooling or packaging output in a non-obvious way | Human review.                                                                                                                       |
 
 The auto-merge workflow runs for pull requests whose author is `dependabot[bot]`, that target `main` and are not drafts. It does not bypass branch protection.
 

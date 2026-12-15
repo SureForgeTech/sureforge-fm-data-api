@@ -3,7 +3,12 @@ import path from 'path';
 import { tmpdir } from 'os';
 import * as vscode from 'vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { eventRegistrationExample, type feedbackRequestExample } from '@fmweb/shared';
+import {
+  eventRegistrationExample,
+  intakeDefinitionSchema,
+  membershipSignupExample,
+  type feedbackRequestExample
+} from '@fmweb/shared';
 import { createFmWebApp, PENDING_FIRST_RUN_KEY } from '../../src/commands/createFmWebApp';
 import { FmWebAppPanel, type AppEditorActions } from '../../src/webviews/fmWebApp';
 import { FmWebIntakeService } from '../../src/services/fmWebIntakeService';
@@ -339,6 +344,25 @@ describe('Create FM Web App production controller', () => {
     expect(await readFile(old.layoutPath, 'utf8')).toBe(bytes);
     await actions().save({ ...definition, title: 'Next edit' });
     expect((await service.load('event-registration')).definition.title).toBe('Next edit');
+  });
+  it('changes a sample app in steps to FileMaker fields and opens a form that saves as it is', async () => {
+    const { deps, project } = fixture();
+    const sample = membershipSignupExample();
+    const service = new FmWebIntakeService(project);
+    await service.createApp(sample.definition, sample.layout);
+    pickFileMaker();
+    await createFmWebApp(deps as never, {
+      source: 'filemaker',
+      changeSource: true,
+      starter: 'membership-signup'
+    });
+    const definition = open.mock.calls[0]![1] as typeof sample.definition;
+    // The new fields name no step, so they start on the first one and the empty second step goes.
+    expect(definition.pages?.map((page) => page.id)).toEqual(['about']);
+    expect(definition.fields.map((field) => field.pageId)).toEqual(['about', 'about']);
+    expect(intakeDefinitionSchema.safeParse(definition).success).toBe(true);
+    await actions().save(definition);
+    expect((await service.load('membership-signup')).definition.pages).toHaveLength(1);
   });
   it('cancels a source change without modifying the saved sample', async () => {
     const { deps, project } = fixture();

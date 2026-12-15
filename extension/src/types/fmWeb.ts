@@ -8,6 +8,7 @@ export interface FmWebEnvironmentProfile {
   name: string;
   profileId: string;
   database?: string;
+  publicUrl?: string;
 }
 
 export interface FmWebFeatureFlags {

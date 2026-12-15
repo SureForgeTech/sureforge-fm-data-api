@@ -66,7 +66,7 @@ describe('FmWebProjectService', () => {
       name: 'Project',
       schemaVersion: 1,
       environments: [
-        { id: 'env', name: 'Dev', profileId: 'p1', database: ' Exact DB ' },
+        { id: 'env', name: 'Dev', profileId: ' p1 ', database: ' Exact DB ' },
         { id: 'e2', name: 'No DB', profileId: 'p2', database: undefined }
       ],
       featureFlags: {
@@ -78,6 +78,39 @@ describe('FmWebProjectService', () => {
     });
     await writeFile(service.getProjectConfigPath(), '{bad');
     expect(await service.readProjectConfig()).toBeUndefined();
+  });
+
+  it('reads exact publishing profiles and databases and refuses malformed named environments', async () => {
+    const service = new FmWebProjectService(
+      createProfileStoreStub(),
+      createFmClientStub(),
+      createSchemaServiceStub(),
+      logger
+    );
+    await service.initializeProject();
+    const file = service.getProjectConfigPath();
+    const env = {
+      id: 'staging',
+      name: 'Staging',
+      profileId: ' profile ',
+      database: ' DB ',
+      publicUrl: 'https://portal.example'
+    };
+    await writeFile(file, JSON.stringify({ name: 'Portal', environments: [env] }));
+    expect(await service.publishingEnvironments()).toEqual([env]);
+    await service.initializeProject();
+    expect(await service.publishingEnvironments()).toEqual([env]);
+    for (const environments of [
+      [env, env],
+      [{ ...env, id: '../live' }],
+      [{ ...env, publicUrl: 'https://portal.example?token=test' }],
+      'live'
+    ]) {
+      await writeFile(file, JSON.stringify({ name: 'Portal', environments }));
+      await expect(service.publishingEnvironments()).rejects.toThrow();
+    }
+    await writeFile(file, '{bad');
+    await expect(service.publishingEnvironments()).rejects.toThrow();
   });
 
   it('falls back to schema fields and keeps sync usable when scripts are unavailable', async () => {

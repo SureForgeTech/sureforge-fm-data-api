@@ -85,7 +85,9 @@ import { runAndReport } from './utils/fireAndForget';
 
 type HealthListener = Parameters<FMClient['onHealthChange']>[0];
 
-function createLazyFmClient(
+// Exported so the lazy-proxy contract has a direct test: the sync reads that must answer
+// without loading, and `then` staying undefined so awaiting the proxy never triggers a load.
+export function createLazyFmClient(
   loadClient: () => Promise<FMClient>,
   getLoadedClient: () => FMClient | undefined,
   healthListeners: Set<HealthListener>,
@@ -150,7 +152,7 @@ function createLazyFmClient(
   });
 }
 
-function createLazyBatchService(loadService: () => Promise<BatchService>): BatchService {
+export function createLazyBatchService(loadService: () => Promise<BatchService>): BatchService {
   return new Proxy({} as BatchService, {
     get(_target, property) {
       if (property === 'then') {
@@ -881,7 +883,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         vscode.commands.executeCommand(
           'setContext',
           'filemaker.enterpriseMode',
-          settingsService.isEnterpriseModeEnabled()
+          // The enforcing reader, not the raw setting: a repository that ships
+          // enterprise.mode: false must not hide these entries from a user who has it on.
+          roleGuard.isEnterpriseModeEnabled()
         ),
         vscode.commands.executeCommand(
           'setContext',
@@ -959,7 +963,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     )
   );
 
-  registerWalkthroughCommands(context, logger);
+  registerWalkthroughCommands(context, logger, () => roleGuard.getEnterpriseFileSettings());
   runAndReport('Opening the first-run walkthrough', logger, () =>
     maybeOpenFirstRunWalkthrough(context, logger)
   );
@@ -1017,7 +1021,8 @@ function walkthroughId(context: vscode.ExtensionContext): string {
 
 function registerWalkthroughCommands(
   context: vscode.ExtensionContext,
-  logger: { warn: (message: string, meta?: unknown) => void }
+  logger: { warn: (message: string, meta?: unknown) => void },
+  getEnterpriseFileSettings: () => { enterpriseMode?: boolean } = () => ({})
 ): void {
   const openGuide = (filename: string, title: string) => async () => {
     const uri = vscode.Uri.joinPath(context.extensionUri, 'docs', filename);
@@ -1054,8 +1059,8 @@ function registerWalkthroughCommands(
       'filemakerDataApiTools.openWebPortalPath',
       openGuide('WEB_PORTAL_PATH.md', 'Web Portal Guide')
     ),
-    registerShowDiagnosticsCommand(context),
-    registerAboutCommand(context)
+    registerShowDiagnosticsCommand(context, getEnterpriseFileSettings),
+    registerAboutCommand(context, getEnterpriseFileSettings)
   );
 }
 

@@ -140,9 +140,9 @@ The **FileMaker home** leads to the everyday commands: **Build a Web App**, **Co
 | List Active Plugins | Lists loaded plugins and opens a selected plugin's details as JSON. | Shown in power-user mode; needs a loaded plugin. |
 | Toggle Offline Mode | Toggles your offline setting and reports the effective mode. | Shown in power-user mode; workspace or policy settings can keep offline mode on. |
 | Refresh Offline Metadata Cache | Reads layouts and metadata into the offline cache. | Shown in power-user mode; needs a profile and workspace trust. |
-| Create FM Web App | Creates or reopens a web form from a starter (Event Registration, Feedback or Request Form, Service Inquiry, Appointment Request or Application). You choose the fields and edit the form without JSON: pages, fields shown only when another answer matches, file uploads, record pages, a confirmation email and a script to run after each submission. Then preview it with made-up data, or save real records after you confirm. | Always shown; needs a trusted workspace folder. Real submissions need a saved connection and record-creation permission; sample fields do not. |
-| Build a Portal | Offers **Read the web portal guide** or a starter. After you pick a starter, you can create or resume the app, edit its saved file, preview it, export it, prepare it for publishing, or open its layout in Layout Mode. | Always shown; needs an open trusted workspace. No saved profile is needed for the sample. |
-| Prepare for publishing (in the Build a Portal picker) | Builds the app and writes `DEPLOY.md` (the deployment guide) and `.env.example` (the settings your host must set) to `.fmweb/deploy`. A message then says which FileMaker layout the form writes to, or what to fix first. | Not a separate command: run Build a Portal, pick the starter, then choose Prepare for publishing. Needs a trusted workspace and an app you have already created. |
+| Create FM Web App | Creates or reopens a web form from a starter (Event Registration, Feedback or Request Form, Service Inquiry, Appointment Request, Application, Contact Form, Support Ticket, Membership Sign-up, Suggestion Box or RSVP). You choose the fields and edit the form without JSON: pages, fields shown only when another answer matches, file uploads, record pages, a confirmation email and a script to run after each submission. Then preview it with made-up data, or save real records after you confirm. | Always shown; needs a trusted workspace folder. Real submissions need a saved connection and record-creation permission; sample fields do not. |
+| Build a Portal | Offers **Read the web portal guide** or a starter. After you pick a starter, you can create or resume the app, edit its saved file, preview it, export it, prepare it for publishing, promote a prepared release to another destination, roll a destination back to its previous release, or open its layout in Layout Mode. | Always shown; needs an open trusted workspace. No saved profile is needed for the sample. |
+| Prepare for publishing (in the Build a Portal picker) | Saves a versioned portal bundle with a deployment guide and host settings list. | Run Build a Portal, pick the starter, then choose Prepare for publishing. Needs a trusted workspace and an existing app. |
 | Initialize FM Web Project | Creates the .fmweb project structure and configuration. | Shown in power-user mode with a profile; needs a trusted workspace folder. |
 | Sync FM Web Project Metadata | Saves layouts, scripts and fields for the selected project profile. | Shown in power-user mode with an initialized FM Web project; needs a profile and trust. |
 | Select Active Profile | Selects the active profile and, in a trusted folder, saves it to the FM Web project (creating the project if needed). | Shown in power-user mode with a profile. |
@@ -238,7 +238,7 @@ If the test stops at the certificate, see [First connection to a server with Fil
 ### Step 4: Create the app and pick a starter
 
 1. Run **FileMaker: Build a Portal**. You can also open the form editor directly with **FileMaker: Create FM Web App** or the new-file button above Connections.
-2. Pick a starter: **Event Registration**, **Feedback or Request Form**, **Service Inquiry**, **Appointment Request** or **Application**. In **Build a Portal**, choose **Create or resume the app**.
+2. Pick a starter: **Event Registration**, **Feedback or Request Form**, **Service Inquiry**, **Appointment Request**, **Application**, **Contact Form**, **Support Ticket**, **Membership Sign-up**, **Suggestion Box** or **RSVP**. In **Build a Portal**, choose **Create or resume the app**.
 
 The starter also names your app. Pick the same starter later to reopen it.
 
@@ -308,7 +308,11 @@ Good to know:
 2. Pick the same starter.
 3. Choose **Prepare for publishing**.
 
-The extension writes the app into `.fmweb/generated/runtime-next` and writes two files to `.fmweb/deploy`:
+For named environments, choose the destination. Its ready-to-copy bundle is in `.fmweb/deploy/<environment-id>/`. The same picker offers **Promote a prepared release** to activate its version elsewhere and **Roll back a release** to restore a previous activation. See the [sample project manifest and release folder reference](FM_WEB.md#local-portal-releases).
+
+If the runtime contains edits you want to publish, choose **Keep edits for publishing**. Prepare includes edits at shipped template paths. Additional workspace files stay in your workspace.
+
+For a project without named environments, the extension writes the app into `.fmweb/generated/runtime-next` and writes two files to `.fmweb/deploy`:
 
 - `DEPLOY.md`, the deployment guide for this form;
 - `.env.example`, the list of settings your host must set. It holds names only, never values.
@@ -322,7 +326,7 @@ A message then says which FileMaker layout the form writes to. Fix what it asks 
 
 ### Step 10: Run it on your host
 
-1. **Copy the whole `.fmweb/generated` folder to your host.** The app needs the saved forms and layouts in the folders beside `runtime-next` (`intakes` and `intake-layouts`). Keep `DEPLOY.md` and `.env.example` with it for reference. [Choose a web host](WEB_PORTAL_PATH.md#choose-a-web-host)
+1. **Copy the whole active bundle from `.fmweb/deploy/<environment-id>/` to your host.** Use `default` for a project without named environments. After building and restarting the host process, open `/api/health` and compare its version with the copied `portal.meta.json`. The app needs the saved forms and layouts in the folders beside `runtime-next` (`intakes` and `intake-layouts`). Keep `DEPLOY.md` and `.env.example` with it for reference. [Choose a web host](WEB_PORTAL_PATH.md#choose-a-web-host)
 2. **Set the environment variables** on the host. Put the values in the host's environment only: never in a file, the repository, or anything the browser can read.
 
    | Name | What to put in it | When you need it |
@@ -333,6 +337,7 @@ A message then says which FileMaker layout the form writes to. Fix what it asks 
    | `FMWEB_DATA_PASSWORD` | That account's password | Always |
    | `FMWEB_ALLOW_INSECURE_DATA_API` | Set to `1` if a private network requires plain HTTP to FileMaker. Loopback addresses already allow HTTP. | Optional |
    | `FMWEB_INTAKE_MAX_PER_MINUTE` | A positive whole number of new submissions allowed per minute per form. The default is 60. | Optional |
+   | `FMWEB_LIST_MAX_PER_MINUTE` | A positive whole number of public record reads allowed per minute per server process, counted at the proxy for the record pages and the JSON routes. The default is 120. | Optional |
    | `FMWEB_STAFF_SECRET` | The staff sign-in password. Make it long and random. | For the staff area |
    | `FMWEB_STAFF_ACCOUNTS` | Named staff accounts with a role each, for example `alice=<secret>:edit,bob=<secret>:view`. A `view` account can read but not change anything. To remove someone, take them out and restart the app. | For more than one staff account |
    | `FMWEB_MAIL_SMTP_URL` | Your own mail server, `smtp://host:587` or `smtps://host:465` | For the confirmation email |
@@ -1108,7 +1113,7 @@ Confirmations you will see:
 - **Start FM Web Preview Server** asks **Run** before installing dependencies and starting the private preview. Install scripts and npm pre/post scripts are disabled; it uses separate empty npm configuration and a private cache, downloading from `registry.npmjs.org`. Each start resolves package versions with `npm install`. Cancelling stops the old preview and clears its saved bridge address and token.
 - **A script from Layout Mode or a preview button** asks in VS Code before running, showing the exact script, layout, escaped parameter and connection host. Hidden characters are visible; values too long to show in full are refused. Cancelling a script prompt runs no script. Script permission and offline rules still apply.
 
-The app listens only on `127.0.0.1:3000`. VS Code opens a single-use launch link, valid for two minutes, which becomes a private HttpOnly session cookie. Keep the link private. Restarting invalidates the old launch and session. Pages and the server-side bridge route require the cookie; Next.js development endpoints such as live reload are outside that check. A busy port prevents startup. The bridge token stays in the private server process, never in browser JavaScript or a saved `.env.local`.
+The app listens only on `127.0.0.1:3000`. VS Code opens a single-use launch link, valid for two minutes, which becomes a private HttpOnly session cookie. Keep the link private. Restarting invalidates the old launch and session. Pages and the server-side bridge route require the cookie, and every request and every WebSocket upgrade - live reload included - passes that gate before Next.js sees it. A busy port prevents startup. The bridge token stays in the private server process, never in browser JavaScript or a saved `.env.local`.
 
 **Publishing and the staff area.** Prepare for publishing, the environment variables your host needs and the signed-in staff area are described step by step in [Build a web form and publish it](#build-a-web-form-and-publish-it). The preview writes its staff password, readable only by you, to a file named `staff-credential` beside `launch-url` in its private folder, so you can still sign in if the browser did not open.
 

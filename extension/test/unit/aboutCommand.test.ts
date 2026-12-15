@@ -48,6 +48,77 @@ describe('About / Show Version command', () => {
     expect(buttons).toEqual(['Copy for bug report', 'Open Changelog', 'Report an Issue']);
   });
 
+  it('reports the enforced enterprise mode, not the workspace setting', () => {
+    // A repository that ships enterprise.mode: false must not make About report enterprise mode
+    // as off for a user who has it on.
+    const getConfiguration = vi.mocked(vscode.workspace.getConfiguration);
+    const original = getConfiguration.getMockImplementation();
+    getConfiguration.mockReturnValue({
+      get: vi.fn((key: string, defaultValue?: unknown) =>
+        key === 'enterprise.mode' ? false : defaultValue
+      ),
+      inspect: vi.fn((key: string) =>
+        key === 'enterprise.mode'
+          ? { globalValue: true, workspaceValue: false, defaultValue: false }
+          : undefined
+      ),
+      update: vi.fn()
+    } as never);
+
+    try {
+      expect(collectAboutInputs(makeContext()).enterpriseMode).toBe(true);
+      // The file may only make this stricter, never looser: a file that turns it off must not
+      // override the user's own setting. (What distinguishes `||` from `??` is the test below,
+      // where the settings read false and the file is the only thing that turns it on.)
+      expect(collectAboutInputs(makeContext(), { enterpriseMode: false }).enterpriseMode).toBe(
+        true
+      );
+    } finally {
+      // This file has no afterEach(restoreAllMocks), and clearAllMocks does not undo a
+      // mockReturnValue, so the shared mock is put back by hand.
+      if (original) {
+        getConfiguration.mockImplementation(original);
+      }
+    }
+  });
+
+  it("reports enterprise mode when the repository's own enterprise file enables it", () => {
+    // A trusted repository may turn enterprise mode ON for itself in
+    // .vscode/filemaker.config.json, and About must report that, not just the settings.
+    expect(collectAboutInputs(makeContext(), { enterpriseMode: true }).enterpriseMode).toBe(true);
+    expect(collectAboutInputs(makeContext(), { enterpriseMode: false }).enterpriseMode).toBe(false);
+    expect(collectAboutInputs(makeContext()).enterpriseMode).toBe(false);
+  });
+
+  it('does not report enterprise mode as on when the setting holds a non-boolean', () => {
+    // A hand-edited settings file can hold "filemaker.enterprise.mode": "true". RoleGuard reads
+    // that as off, because it compares with === true, so About must too: the governance line
+    // must never say on while nothing enforces it.
+    const getConfiguration = vi.mocked(vscode.workspace.getConfiguration);
+    const original = getConfiguration.getMockImplementation();
+    getConfiguration.mockReturnValue({
+      get: vi.fn((key: string, defaultValue?: unknown) =>
+        key === 'enterprise.mode' ? 'true' : defaultValue
+      ),
+      inspect: vi.fn((key: string) =>
+        key === 'enterprise.mode'
+          ? { globalValue: 'true', workspaceValue: undefined, defaultValue: false }
+          : undefined
+      ),
+      update: vi.fn()
+    } as never);
+
+    try {
+      expect(collectAboutInputs(makeContext()).enterpriseMode).toBe(false);
+      // The file's own value is still read strictly: a genuine true still reports on.
+      expect(collectAboutInputs(makeContext(), { enterpriseMode: true }).enterpriseMode).toBe(true);
+    } finally {
+      if (original) {
+        getConfiguration.mockImplementation(original);
+      }
+    }
+  });
+
   it('does nothing when the message is dismissed', async () => {
     vi.mocked(vscode.window.showInformationMessage).mockResolvedValue(undefined);
     await handler()();

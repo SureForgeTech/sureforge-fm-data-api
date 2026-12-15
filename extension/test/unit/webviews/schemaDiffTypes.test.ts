@@ -47,5 +47,8 @@ describe.skipIf(!JSDOM)('schema diff field types', () => {
     document.getElementById('treeMode')!.click();
     expect(document.getElementById('tree')?.textContent).toContain('number');
     expect(document.getElementById('tree')?.textContent).toContain('Kind: normal');
+    // One field, so the tree count must say "1 field", not "1 fields".
+    expect(document.getElementById('tree')?.textContent).toContain('1 field');
+    expect(document.getElementById('tree')?.textContent).not.toContain('1 fields');
   });
 });
