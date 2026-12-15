@@ -127,6 +127,46 @@ describe('versioned portal bundles', () => {
     expect(await readFile(path.join(promoted.directory, target), 'utf8')).toBe('// Operator edit');
   });
 
+  it('refuses to activate older public blank filters and accepts the current filter runtime', async () => {
+    const filterPath = 'lib/portal-views.ts';
+    const older = new Map(template).set(filterPath, Buffer.from('// older runtime'));
+    const current = new Map(template).set(filterPath, Buffer.from('// current runtime'));
+    const existing = await changePortalRelease(root, live, prepare);
+    const deployment = path.join(existing.directory, 'deployment.json');
+    const before = await readFile(deployment);
+    await writeFile(
+      path.join(generated, formName),
+      JSON.stringify({
+        ...definition,
+        views: {
+          detail: {
+            fields: ['name'],
+            access: 'public',
+            filter: [{ fieldId: 'session', equals: '' }]
+          }
+        }
+      })
+    );
+    await mkdir(path.join(generated, 'runtime-next/lib'), { recursive: true });
+    const filterFile = path.join(generated, 'runtime-next', filterPath);
+    await writeFile(filterFile, older.get(filterPath)!);
+    // An already prepared archive from a release that shipped the older runtime.
+    await changePortalRelease(root, test, { ...prepare, template: older });
+    const approve = vi.fn(async () => undefined);
+    const promotion = { ...promoteFromTest, template: current, approve };
+    await expect(changePortalRelease(root, live, promotion)).rejects.toThrow(
+      /current portal filter runtime/
+    );
+    expect(approve).not.toHaveBeenCalled();
+    expect(await readFile(deployment)).toEqual(before);
+    await writeFile(filterFile, current.get(filterPath)!);
+    await changePortalRelease(root, test, { ...prepare, template: current });
+    await expect(changePortalRelease(root, live, promotion)).resolves.toMatchObject({
+      version: '3'
+    });
+    expect(approve).toHaveBeenCalledOnce();
+  });
+
   it('promotes the exact archived bytes, keeps destination settings external and restores previous bytes', async () => {
     await changePortalRelease(root, test, prepare);
     await changePortalRelease(root, live, promoteFromTest);
