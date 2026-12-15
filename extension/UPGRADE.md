@@ -4,7 +4,7 @@ What to do, and what will look different, when you move from one version to the 
 
 ## Upgrading from 1.12.1 to 1.13.0
 
-Marketplace 1.12.1 has five starters. Version 1.13.0 is prepared locally and is not live on the Marketplace. In 1.13.0, the new starters are **Contact Form**, **Support Ticket**, **Membership Sign-up**, **Suggestion Box** and **RSVP**, bringing the total to ten. Pick the same starter to reopen its saved app. [Starter reference](docs/FM_WEB.md#the-ten-starters)
+Version 1.13.0 adds **Contact Form**, **Support Ticket**, **Membership Sign-up**, **Suggestion Box** and **RSVP**, bringing the total to ten. Pick the same starter to reopen its saved app. [Starter reference](docs/FM_WEB.md#the-ten-starters)
 
 The form editor’s **Export app** and **Open source layout** buttons become **Save and export app** and **Save and open source layout**. Both save the form before running the action in either version.
 

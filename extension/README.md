@@ -31,7 +31,7 @@ No server yet? **Try sample fields** in step 5 works without a connection. For a
 
 ## In 1.13.0
 
-These instructions describe the 1.13.0 package. At preparation on 2026-12-14, Marketplace served 1.12.1, which offers the original five starters. Version 1.13.0 was pending publication. [Upgrading from 1.12.1 to 1.13.0](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/UPGRADE.md#upgrading-from-1121-to-1130)
+These instructions describe the published 1.13.0 package. [Upgrading from 1.12.1 to 1.13.0](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/UPGRADE.md#upgrading-from-1121-to-1130)
 
 **Ten starters across five visual styles.** Choose **Try sample fields** to preview any starter with invented data. The styles follow the starter and carry your organization’s accent color.
 

@@ -1,6 +1,6 @@
 # FileMaker Data API Tools: User Guide
 
-This is the manual for FileMaker developers who use the extension to work with a FileMaker database from VS Code. It covers the 1.13.0 release candidate. Marketplace currently serves 1.12.1. To see what changed, read [What's new](#whats-new); older changes are listed there too, version by version. The screenshots were taken with version 1.10.0 and made-up data. You can open this guide from VS Code with **FileMaker: Open User Guide**.
+This is the manual for FileMaker developers who use the extension to work with a FileMaker database from VS Code. It covers the 1.13.0 release. To see what changed, read [What's new](#whats-new); older changes are listed there too, version by version. The screenshots were taken with version 1.10.0 and made-up data. You can open this guide from VS Code with **FileMaker: Open User Guide**.
 
 You can also read the [User Guide on the website](https://sureforgetech.github.io/sureforge-fm-data-api/guide/), the [upgrade notes](https://sureforgetech.github.io/sureforge-fm-data-api/upgrade/) and the [changelog by version](https://sureforgetech.github.io/sureforge-fm-data-api/changelog/). The website follows the guide in this repository and is rebuilt when changes reach the main branch. The [privacy policy](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/PRIVACY.md) says what the extension stores and never sends.
 
@@ -68,7 +68,7 @@ The everyday commands (the home's four journeys, the README's common commands an
 
 The **FileMaker home** leads to the everyday commands: **Build a Web App**, **Connect and Test**, **Browse Data** and **Help**, with the rest under **Advanced Tools**. A **Find a command** box narrows the list to the commands whose name or description mentions what you type.
 
-The command table describes Marketplace 1.12.1. In 1.13.0, **Build a Portal** also prepares versioned bundles and offers promotion and rollback. [Prepare for publishing](#step-9-prepare-for-publishing)
+**Build a Portal** prepares versioned bundles and offers promotion and rollback. [Prepare for publishing](#step-9-prepare-for-publishing)
 
 | Title | What it does | When it is available |
 | --- | --- | --- |

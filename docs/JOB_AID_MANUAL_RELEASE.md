@@ -4,7 +4,7 @@
 
 Written for version `1.13.0` (release branch `codex/prepare-1.13.0`, date 2026-12-14) (the steps are the same for any version: replace the number). "Checked" below means checked against the named page on 2026-10-19; anything not on an official page is marked **unverified**.
 
-Version 1.13.0 is a local release candidate. The public Marketplace package endpoint served 1.12.1 and returned 404 for 1.13.0 on 2026-12-14. The steps below apply when publication is authorized and the release change is on `origin/main`.
+Version 1.13.0 was published manually on 2026-12-15 from commit `00d7bb2482c8c6520527b56d948f01252ff417e2`. The public Marketplace package matched the GitHub VSIX byte for byte with SHA-256 `8451eea8a7b95224a62132895803259857940417f515a164fcac42646c250c42`. [GitHub release](https://github.com/SureForgeTech/sureforge-fm-data-api/releases/tag/v1.13.0)
 
 ## Before you start
 
