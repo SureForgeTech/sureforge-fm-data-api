@@ -41,6 +41,22 @@ describe('versioned intake contracts', () => {
     }
     expect(form({ fields: [original, { ...original, id: 'other', fmFieldName: 'Name' }] }).fields).toHaveLength(2);
   });
+
+  it('allows only supported rules on matching parent fields', () => {
+    const original = form().fields[0];
+    for (const [kind, validation] of [['text', 'nonnegative-integer'], ['number', 'today-or-later'], ['date', 'unknown']]) {
+      expect(() => form({ schemaVersion: INTAKE_SCHEMA_VERSION, fields: [{ ...original, kind, validation }] })).toThrow();
+    }
+  });
+
+  it('preserves the behavior of older forms when opening them', () => {
+    const original = { ...form().fields[0], id: 'date', kind: 'date', validation: 'today-or-later' };
+    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7]) {
+      const saved = form({ schemaVersion, fields: [original] });
+      expect(saved.fields[0].validation).toBeUndefined();
+      expect(validateIntakeSubmission(saved, { date: '2000-01-01' }, new Date('2027-01-01T00:00:00Z')).valid).toBe(true);
+    }
+  });
 });
 
 describe('shared submission validation', () => {
@@ -99,6 +115,19 @@ describe('shared submission validation', () => {
     expect(validateIntakeSubmission(field('number'), { value: '12.5' })).toMatchObject({ valid: true, fieldData: { ' Exact::Field ': 12.5 } });
     for (const value of ['12345678901234.567', '0.12345678901234567890', '-9007199254740990.5']) {
       expect(validateIntakeSubmission(field('number'), { value })).toMatchObject({ valid: true, fieldData: { ' Exact::Field ': value } });
+    }
+  });
+
+  it('rejects unsafe or rounded whole-number inputs when the rule is enabled', () => {
+    const number = field('number').fields[0];
+    const definition = form({ schemaVersion: INTAKE_SCHEMA_VERSION, fields: [{ ...number, validation: 'nonnegative-integer' }] });
+    expect(validateIntakeSubmission(definition, { value: '9007199254740991' })).toMatchObject({
+      valid: true, fieldData: { ' Exact::Field ': Number.MAX_SAFE_INTEGER }
+    });
+    for (const value of ['9007199254740992', '9007199254740990.5', '1.00000000000000001', '-0.00000000000000001']) {
+      expect(validateIntakeSubmission(definition, { value })).toMatchObject({
+        valid: false, errors: [{ fieldId: 'value', code: 'value' }]
+      });
     }
   });
 });

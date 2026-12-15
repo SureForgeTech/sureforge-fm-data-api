@@ -1,9 +1,34 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
+import { appointmentRequestExample, rsvpExample } from '@fmweb/shared';
 import { createSyntheticIntakeAdapter, IntakeSubmissionService, type IntakeOutcome } from './intake-submission';
 import { eventRegistrationExample } from './registration-example';
 
 const values = { name: 'Sample Attendee', email: 'sample@example.test', session: 'Morning', notes: 'Synthetic details only' };
+
+it.each([
+  { example: rsvpExample, invalid: { attending: 'Yes', guests: '-1' },
+    corrected: { attending: 'Yes', guests: '0' }, stored: { Guests: 0 }, fieldId: 'guests' },
+  { example: appointmentRequestExample, invalid: { date: '2026-12-31', time: 'Morning' },
+    corrected: { date: '2027-01-01', time: 'Morning' }, stored: { 'Preferred Date': '2027-01-01' }, fieldId: 'date' }
+])('checks $fieldId on the server before writing to a local synthetic adapter', async ({ example, invalid, corrected, stored, fieldId }) => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2027-01-01T00:01:00Z'));
+  try {
+    const adapter = createSyntheticIntakeAdapter();
+    const service = new IntakeSubmissionService(example().definition, adapter);
+    const contact = { name: 'Sample', email: 'sample@example.test' };
+    const id = randomUUID();
+    expect(await service.submit(id, { ...contact, ...invalid })).toMatchObject({
+      status: 'invalid', errors: [{ fieldId, code: 'value' }]
+    });
+    expect(adapter.records.size).toBe(0);
+    expect(await service.submit(id, { ...contact, ...corrected })).toMatchObject({ status: 'accepted' });
+    expect([...adapter.records.values()]).toMatchObject([{ fieldData: stored }]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
 
 describe('synthetic registration and submission outcomes', () => {
   it('uses an existing layout with exact mappings and no script actions or credentials', () => {

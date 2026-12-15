@@ -4,7 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IntakeForm } from '../app/intake/[id]/intake-form';
-import { intakeDefinitionSchema, intakePageLayout } from '@fmweb/shared';
+import { appointmentRequestExample, intakeDefinitionSchema, intakePageLayout, rsvpExample } from '@fmweb/shared';
 import { eventRegistrationExample } from './registration-example';
 
 let host: HTMLDivElement;let root: Root;
@@ -15,7 +15,7 @@ beforeEach(() => {
   host = document.createElement('div');document.body.appendChild(host);root = createRoot(host);
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(accepted()));
 });
-afterEach(() => { act(() => root.unmount());host.remove();vi.unstubAllGlobals();vi.restoreAllMocks(); });
+afterEach(() => { act(() => root.unmount());host.remove();vi.unstubAllGlobals();vi.restoreAllMocks();vi.useRealTimers(); });
 function mount(mode?: 'sample' | 'filemaker') { const example = eventRegistrationExample();act(() => root.render(React.createElement(IntakeForm, { ...example, mode }))); }
 function pagedExample(extra?: (saved: Record<string, unknown>) => void) {
   const example = eventRegistrationExample();
@@ -47,6 +47,37 @@ function change(name: string, value: string) {
 }
 function fill() { change('Your name', '  Sample Attendee  ');change('Email address', 'sample@example.test');change('Workshop session', 'Morning'); }
 async function submit() { await act(async () => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); }); }
+
+describe('local synthetic starter input guidance', () => {
+  it.each([
+    { example: rsvpExample, label: 'How many guests are you bringing?', input: 'guests', invalid: '-1', corrected: '0',
+      help: 'Enter a whole number from 0 to 99, or leave blank.', error: 'Enter a whole number of zero or more' },
+    { example: appointmentRequestExample, label: 'Which day?', input: 'date', invalid: '2026-12-31', corrected: '2027-01-01',
+      help: 'Choose today or a later date (UTC).', error: 'Choose today or a later date (UTC).' }
+  ])('shows the limit and blocks invalid $input before sending a sample request', async ({ example, label, input, invalid, corrected, help, error }) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2027-01-01T00:01:00Z'));
+    act(() => root.render(React.createElement(IntakeForm, { ...example(), mode: 'sample' })));
+    expect(host.textContent).toContain('Private sample preview');
+    change('Your name', 'Sample');
+    change('Email address', 'sample@example.test');
+    if (input === 'guests') act(() => host.querySelector<HTMLInputElement>('input[value="Yes"]')!.click());
+    else change('What time of day?', 'Morning');
+
+    const control = host.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!;
+    expect(document.getElementById(control.getAttribute('aria-describedby')!)?.textContent).toContain(help);
+    change(label, invalid);
+    await submit();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(control.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(control.getAttribute('aria-errormessage')!)?.textContent).toContain(error);
+
+    change(label, corrected);
+    await submit();
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0]![1]?.body)).values[input]).toBe(corrected);
+  });
+});
 
 describe('registration form workflow', () => {
   it('renders the existing controls responsively, validates before network and focuses a usable error summary', async () => {
