@@ -2,7 +2,7 @@
 
 Reference for the FM Web workflow (Layout Mode, generated Next.js runtime and the local bridge). To build, test and publish a portal, follow [The path to a FileMaker web portal](./WEB_PORTAL_PATH.md).
 
-This reference covers the 1.13.0 release candidate, which is not live on the Marketplace. The current Marketplace version is 1.12.1. [Marketplace 1.12.1 upgrade notes](../UPGRADE.md#upgrading-from-1120-to-1121)
+This reference covers 1.13.0. Marketplace served 1.12.1 when these notes were prepared on 2026-12-14. [Marketplace 1.12.1 upgrade notes](../UPGRADE.md#upgrading-from-1120-to-1121)
 
 ## Create FM Web App
 

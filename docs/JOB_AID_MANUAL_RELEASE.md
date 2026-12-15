@@ -15,10 +15,13 @@ Version 1.13.0 is a local release candidate. The public Marketplace package endp
 
 ## 1. Build the VSIX from the merged commit
 
+Run the build in a new clone. The template packager reads files from disk, so keep local and ignored files from other checkouts out of the build.
+
 ```bash
-git clone https://github.com/SureForgeTech/sureforge-fm-data-api.git release-1.13.0   # or use a clean checkout
-cd release-1.13.0
-git fetch origin
+test ! -e release-1.13.0 && test ! -L release-1.13.0 || exit 1
+git clone https://github.com/SureForgeTech/sureforge-fm-data-api.git release-1.13.0 || exit 1
+cd release-1.13.0 || exit 1
+git fetch origin || exit 1
 # RELEASE_SHA is the commit that landed the release PR ("[minor] Release 1.13.0"). Confirm it matches the
 # "merged commit" link on the merged PR page on GitHub, and use this same value everywhere below.
 RELEASE_SHA="$(git log origin/main --format=%H -1 --extended-regexp --grep='^\[minor\] Release 1\.13\.0( \(#[0-9]+\))?$')"
@@ -26,7 +29,7 @@ test -n "$RELEASE_SHA" && git merge-base --is-ancestor "$RELEASE_SHA" origin/mai
 git checkout --detach "$RELEASE_SHA" || exit 1
 git log -1 --oneline                     # confirm: this is the release commit
 node -e "if (require('./extension/package.json').version !== '1.13.0') process.exit(1)" || exit 1
-test -z "$(git status --porcelain --untracked-files=no)" || exit 1
+test -z "$(git status --porcelain --untracked-files=all --ignored)" || exit 1
 bash -euo pipefail <<'BUILD' || exit 1
 npm ci
 npm run build
