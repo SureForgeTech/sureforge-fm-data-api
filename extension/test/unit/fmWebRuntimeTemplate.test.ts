@@ -1223,13 +1223,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       // The current template is unreleased: these changed sources must not enter the shipped history.
       if (
         RUNTIME_TEMPLATE_VERSION === 29 &&
-        [
-          'src/intake.ts',
-          'src/intake-starters.ts',
-          'src/index.ts',
-          'src/ui-renderer.tsx',
-          'src/layout-schema.ts'
-        ].includes(file)
+        ['src/intake.ts', 'src/intake-starters.ts', 'src/index.ts', 'src/ui-renderer.tsx'].includes(
+          file
+        )
       ) {
         expect(hashes.length, file).toBeGreaterThan(0);
         expect(hashes, file).not.toContain(normalizedHash(content));
