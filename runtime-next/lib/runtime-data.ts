@@ -354,7 +354,7 @@ function normalizeString(value: string | undefined): string | undefined {
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
-function resolvePortalRows(
+export function resolvePortalRows(
   layout: LayoutDefinition,
   currentRecord: RuntimeRecord | undefined
 ): RuntimeLayoutData['portalRowsByObjectId'] {
@@ -362,6 +362,18 @@ function resolvePortalRows(
   const portalData = currentRecord?.portalData ?? {};
 
   const portals = layout.objects.filter((item): item is Extract<LayoutObject, { type: 'portal' }> => item.type === 'portal');
+  // An array that names a portal's context belongs to that portal. An unnamed portal may fall
+  // back only to the arrays that name none, and each of those to one portal only - whatever
+  // order the objects are in, two related sections never show the same rows.
+  const named = new Set<unknown[]>();
+  for (const portal of portals) {
+    const rows = portal.relatedContext ? portalData[portal.relatedContext] : undefined;
+    if (Array.isArray(rows)) named.add(rows);
+  }
+  const fallbackRows = Object.values(portalData).filter(
+    (rows) => Array.isArray(rows) && !named.has(rows)
+  );
+  let nextFallback = 0;
   for (const portal of portals) {
     const contextKey = portal.relatedContext;
     const exact = contextKey ? portalData[contextKey] : undefined;
@@ -370,8 +382,9 @@ function resolvePortalRows(
       continue;
     }
 
-    const fallback = Object.values(portalData).find((rows) => Array.isArray(rows));
+    const fallback = fallbackRows[nextFallback];
     if (fallback) {
+      nextFallback += 1;
       mapped[portal.id] = fallback;
     }
   }
