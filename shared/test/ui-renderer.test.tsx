@@ -297,6 +297,24 @@ describe('portal and responsive rendering helpers', () => {
     expect(screen.queryByText('No columns configured')).toBeNull();
   });
 
+  it('reserves wrapped label height using the anchored field width', () => {
+    const first = field('First', ids[0], {
+      width: 560, height: 44, intake: true, label: 'A long label '.repeat(6),
+      anchors: { top: true, right: true, bottom: false, left: true }
+    });
+    const second = field('Second', ids[1], { y: 98, width: 560, height: 44, intake: true });
+    const layout = layoutWith([first, second]);
+    layout.canvas.width = 1000;
+    const { container } = render(<LayoutContainer layout={layout} mode="runtime" runtimeData={{
+      viewport: { width: 700, height: layout.canvas.height }
+    }} />);
+    const firstControl = container.querySelector<HTMLElement>(`[data-fm-field-id="${first.id}"]`)!;
+    const secondControl = container.querySelector<HTMLElement>(`[data-fm-field-id="${second.id}"]`)!;
+    expect(parseFloat(secondControl.style.top)).toBeGreaterThanOrEqual(
+      parseFloat(firstControl.style.top) + parseFloat(firstControl.style.height)
+    );
+  });
+
   it('applies all anchor modes with rounded geometry and minimum dimensions', () => {
     const layout = createBlankLayout('Anchors');
     const rectangle: Extract<LayoutObject, { type: 'rectangle' }> = {

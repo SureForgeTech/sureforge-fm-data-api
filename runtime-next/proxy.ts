@@ -10,7 +10,7 @@ import { consumeLaunchCode, deployConfigError, deployMode, PORTAL_UNAVAILABLE, p
  * Charge only a saved public view that the corresponding page or API can open.
  * Keep counting at the proxy so the pages and API routes use one process budget.
  */
-async function isPublicRecordRead(request: NextRequest): Promise<boolean> {
+async function classifyRecordRead(request: NextRequest): Promise<boolean | 'capacity'> {
   const match = /^\/(api\/)?portal\/([^/]+)(?:\/record\/([^/]+))?\/?$/.exec(request.nextUrl.pathname);
   if (!match) return false;
   const [, api, formSegment, recordSegment] = match;
@@ -29,7 +29,8 @@ async function isPublicRecordRead(request: NextRequest): Promise<boolean> {
   } catch {
     return false;
   }
-  const form = await previewIntakes.load(id);
+  const form = await previewIntakes.loadForAdmission(id);
+  if (form === 'capacity') return form;
   return form?.definition.views?.[kind]?.access === 'public';
 }
 
@@ -71,18 +72,19 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     }
   } else if (!previewSessionAllowed(request)) {
     response = new NextResponse('Open this preview using the private launch link from VS Code.', { status: 401 });
-  } else if (deployMode() && await isPublicRecordRead(request)) {
-    const retryAfter = recordReadRetryAfter();
+  } else {
+    const admission = deployMode() && await classifyRecordRead(request);
+    const retryAfter = admission === 'capacity' ? 1 : admission ? recordReadRetryAfter() : 0;
     if (retryAfter > 0) {
-      const error = 'Too many record requests. Try again shortly.';
+      const status = admission === 'capacity' ? 503 : 429;
+      const error = status === 503 ? 'Record pages are temporarily busy. Try again shortly.' : 'Too many record requests. Try again shortly.';
+      const headers = { 'Retry-After': String(retryAfter) };
       response = pathname.startsWith('/api/')
-        ? NextResponse.json({ error }, { status: 429, headers: { 'Retry-After': String(retryAfter) } })
-        : new NextResponse(error, { status: 429, headers: { 'Retry-After': String(retryAfter) } });
+        ? NextResponse.json({ error }, { status, headers })
+        : new NextResponse(error, { status, headers });
     } else {
       response = NextResponse.next();
     }
-  } else {
-    response = NextResponse.next();
   }
   response.headers.set('Cache-Control', 'no-store');
   for (const [name, value] of Object.entries(portalResponseHeaders(request))) response.headers.set(name, value);

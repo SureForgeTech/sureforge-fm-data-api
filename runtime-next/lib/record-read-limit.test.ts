@@ -47,6 +47,18 @@ const detailContext = (formId = 'event-registration') => ({
   params: Promise.resolve({ id: formId, recordId: 'r1' })
 });
 
+it('returns a retryable response when record admission is temporarily unavailable', async () => {
+  deployment();
+  const { previewIntakes } = await import('./intake-registry');
+  const { proxy } = await import('../proxy');
+  vi.spyOn(previewIntakes, 'loadForAdmission').mockResolvedValue('capacity');
+  for (const route of ['/portal/event-registration', '/api/portal/event-registration']) {
+    const response = await proxy(request(route));
+    expect(response.status).toBe(503);
+    expect(response.headers.get('Retry-After')).toBe('1');
+  }
+});
+
 beforeEach(async () => {
   // A fresh module registry per test: the budget is process state, exactly as it is in one host.
   vi.resetModules();
