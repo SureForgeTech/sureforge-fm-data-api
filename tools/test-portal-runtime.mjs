@@ -93,42 +93,47 @@ try {
 
   const fixture = path.join(root, 'fixture.cjs');
   await build({
-    entryPoints: [path.join(repo, 'runtime-next/lib/registration-example.ts')],
+    entryPoints: [path.join(repo, 'shared/src/intake-starters.ts')],
     outfile: fixture,
     bundle: true,
     platform: 'node',
     format: 'cjs'
   });
-  const { eventRegistrationExample } = (await import(pathToFileURL(fixture))).default;
+  const { eventRegistrationExample, feedbackRequestExample } = (await import(pathToFileURL(fixture))).default;
   const example = eventRegistrationExample();
-  const mappedLayout = {
-    ...example.layout,
-    id: 'e4426c4a-22a7-4863-b5cf-1b2e6bca93af',
-    fmLayoutName: 'Synthetic Registrations'
-  };
+  const feedback = feedbackRequestExample();
   const layoutDir = path.join(root, 'intake-layouts');
   const formDir = path.join(root, 'intakes');
   await mkdir(layoutDir);
   await mkdir(formDir);
-  await writeFile(
-    path.join(layoutDir, mappedLayout.id + '.layout.json'),
-    JSON.stringify(mappedLayout)
-  );
-  const save = (id, access, successMessage = example.definition.successMessage) =>
+  const saveMapping = async (source, id) => {
+    await writeFile(
+      path.join(layoutDir, id + '.layout.json'),
+      JSON.stringify({ ...source, id, fmLayoutName: 'Synthetic Registrations' })
+    );
+    return id;
+  };
+  const registrationLayout = await saveMapping(example.layout, 'e4426c4a-22a7-4863-b5cf-1b2e6bca93af');
+  const feedbackLayout = await saveMapping(feedback.layout, 'b4ccd005-941a-4e50-8c2d-99e4905b12d6');
+  const save = (id, access, updates = {}) =>
     writeFile(
       path.join(formDir, id + '.intake.json'),
       JSON.stringify({
         ...example.definition,
+        layoutId: registrationLayout,
+        ...updates,
         id,
-        layoutId: mappedLayout.id,
-        successMessage,
         views: { list: { fields: ['name'], access } }
       })
     );
   await save('public-form', 'public');
-  await save('staff-form', 'staff', 'We will contact you tomorrow.');
+  await save('staff-form', 'staff', {
+    description: 'A custom form description.',
+    submitLabel: 'Send request',
+    successMessage: 'We will contact you tomorrow.'
+  });
   await save('event-registration', 'staff');
-  await save('feedback-request', 'staff', 'Sample feedback accepted. No FileMaker record was created.');
+  await save('feedback-request', 'staff', { ...feedback.definition, layoutId: feedbackLayout });
   upstream.listen(0, '127.0.0.1');
   await once(upstream, 'listening');
   const account = {
@@ -151,10 +156,12 @@ try {
     for (const id of ['event-registration', 'feedback-request']) {
       const starterPage = await (await probe('/intake/' + id)).text();
       assert.match(starterPage, /Thank you\. Your submission has been received\./);
-      assert.doesNotMatch(starterPage, /No FileMaker record was created|This private preview does not contact a FileMaker server|Register with sample data/);
+      assert.doesNotMatch(starterPage, /No FileMaker record was created|This private preview does not contact a FileMaker server|with sample data/);
     }
     const customPage = await (await probe('/intake/staff-form')).text();
     assert.match(customPage, /We will contact you tomorrow\./);
+    assert.match(customPage, /A custom form description\./);
+    assert.match(customPage, /Send request/);
 
     assert.equal((await probe('/api/portal/staff-form')).status, 401);
     assert.equal((await probe('/api/portal/unknown')).status, 404);
