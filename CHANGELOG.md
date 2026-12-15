@@ -24,9 +24,12 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
+- Build a Portal can prepare a local version for a named environment, promote the same bundle to another environment, and roll back to its previous forms and layouts. Generated portals now answer `GET /api/health` with their release version, or `unknown` when release metadata is unavailable.
 - Five more portal starters bring the set to ten: Contact Form, Support Ticket (radio buttons and a conditional question), Membership Sign-up (two steps and checkboxes), Suggestion Box (public list and detail pages) and RSVP (a number field and conditional questions). Each is synthetic and previews without a FileMaker server; saved apps are unchanged. Changing a saved multi-step form to FileMaker fields now puts the new fields on the first step and drops a step they leave empty, so the form saves as opened.
 
 ### [FIX]
+
+- A portal release that has already been promoted is no longer reported as a failure when its staging folder cannot be removed afterwards; the release is reported and the leftover folder stays in `.fmweb/`.
 
 - A settings file that holds something other than text for `filemaker.schema.hashAlgorithm` or `filemaker.typegen.outputDir` no longer breaks the extension: the first stopped it from activating at all, the second broke the type generator. Both now fall back to their default.
 
@@ -45,7 +48,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [SECURITY]
 
-- None.
+- A published portal's public record reads are now limited to one budget of 120 a minute per server process (`FMWEB_LIST_MAX_PER_MINUTE` to change it), counted at the proxy for the record pages and the JSON routes. Before, nothing limited them: an unauthenticated loop over more than sixteen published forms drove a full FileMaker list walk per request. Over the budget the portal answers 429 with a `Retry-After` header, and the private preview is not limited.
 
 ## 1.12.1 (2026-12-07)
 

@@ -1,0 +1,524 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { constants } from 'node:fs';
+import {
+  lstat,
+  mkdir,
+  mkdtemp,
+  open,
+  readdir,
+  realpath,
+  rename,
+  rm,
+  rmdir,
+  writeFile
+} from 'node:fs/promises';
+import { hostname } from 'node:os';
+import path from 'node:path';
+import { intakeDefinitionSchema, layoutDefinitionSchema } from '@fmweb/shared';
+import type { FmWebEnvironmentProfile } from '../types/fmWeb';
+import { assertSafeOutputFolder } from './generatedFileWriter';
+
+const LIMIT = 5;
+const META = 'portal.meta.json';
+const ACTIVE = 'deployment.json';
+const MAX_DEPLOYMENT_BYTES = 16_384;
+type Files = Map<string, Buffer>;
+type Entry = { version: string; digest: string };
+type Destination = Pick<FmWebEnvironmentProfile, 'id' | 'profileId' | 'database' | 'publicUrl'>;
+type Operation =
+  | {
+      kind: 'prepare';
+      template: Files;
+      formIds: string[];
+      contract: Record<'DEPLOY.md' | '.env.example', string>;
+    }
+  | { kind: 'promote'; from: string }
+  | { kind: 'rollback' };
+
+function invalid(): never {
+  throw new Error(
+    'Invalid portal release data or unrecognized files. The destination must contain only its managed release.'
+  );
+}
+
+export function environmentId(value: unknown): string {
+  if (
+    typeof value !== 'string' ||
+    !/^[a-z][a-z0-9_-]{0,47}$/.test(value) ||
+    /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/.test(value)
+  ) {
+    throw new Error('Use a portable lowercase environment ID.');
+  }
+  return value;
+}
+
+export function publicOrigin(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string' || !/^https:\/\/[^/?#@\\\s]+\/?$/.test(value)) {
+    throw new Error('The public URL must be an HTTPS origin.');
+  }
+  return new URL(value).origin;
+}
+
+function versionNumber(value: unknown): number {
+  if (
+    typeof value !== 'string' ||
+    !/^[1-9]\d{0,15}$/.test(value) ||
+    !Number.isSafeInteger(Number(value))
+  )
+    invalid();
+  return Number(value);
+}
+
+function metadata(bytes: Buffer) {
+  const value = JSON.parse(bytes.toString());
+  versionNumber(value?.version);
+  environmentId(value.environmentId);
+  if (
+    typeof value.builtAt !== 'string' ||
+    new Date(value.builtAt).toISOString() !== value.builtAt ||
+    Object.keys(value).length !== 3
+  )
+    invalid();
+  return value as { version: string; builtAt: string; environmentId: string };
+}
+
+const json = (value: unknown) => Buffer.from(JSON.stringify(value, null, 2) + '\n');
+
+async function exists(file: string) {
+  return lstat(file).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT') throw error;
+    return undefined;
+  });
+}
+
+async function read(root: string, file: string, limit = 2 * 1024 * 1024): Promise<Buffer> {
+  await assertSafeOutputFolder(path.dirname(file), root);
+  if (!(await lstat(file)).isFile()) invalid();
+  const handle = await open(
+    file,
+    constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)
+  );
+  try {
+    const info = await handle.stat();
+    if (!info.isFile() || info.nlink !== 1 || info.size > limit) invalid();
+    const bytes = Buffer.alloc(info.size);
+    let offset = 0;
+    while (offset < bytes.length) {
+      const { bytesRead } = await handle.read(bytes, offset, bytes.length - offset, offset);
+      if (!bytesRead) invalid();
+      offset += bytesRead;
+    }
+    return bytes;
+  } finally {
+    await handle.close();
+  }
+}
+
+export async function readPublishingManifest(root: string): Promise<unknown> {
+  const file = path.join(root, '.fmweb', 'project.json');
+  await assertSafeOutputFolder(path.dirname(file), root);
+  if (!(await exists(file))) return {};
+  return JSON.parse((await read(root, file)).toString());
+}
+
+const runtimeRootFiles = new Set([
+  'package.json',
+  'package-lock.json',
+  'npm-shrinkwrap.json',
+  'yarn.lock',
+  'pnpm-lock.yaml',
+  'tsconfig.json',
+  'next-env.d.ts',
+  'next.config.ts',
+  'proxy.ts',
+  'preview-server.mjs',
+  'vitest.config.ts',
+  'shared/package.json'
+]);
+
+function allowed(name: string) {
+  if ([META, 'DEPLOY.md', '.env.example'].includes(name)) return true;
+  if (/^intakes\/[a-z][a-z0-9_-]{0,63}\.intake\.json$/.test(name)) return true;
+  if (/^intake-layouts\/[a-fA-F0-9-]{36}\.layout\.json$/.test(name)) return true;
+  if (!name.startsWith('runtime-next/')) return false;
+
+  const relative = name.slice('runtime-next/'.length);
+  if (runtimeRootFiles.has(relative)) return true;
+  if (!/^(?:app|lib|public|shared\/src)\//.test(relative)) return false;
+  if (!/\.(?:ts|tsx|mts|mjs|js|jsx|css|json|svg|png|ico|woff2?)$/.test(relative)) return false;
+  return relative
+    .split('/')
+    .every(
+      (part) =>
+        /^[a-zA-Z0-9_[\]()-][a-zA-Z0-9_.[\]()-]*$/.test(part) &&
+        !part.endsWith('.') &&
+        !/^(?:node_modules|coverage|dist)$/i.test(part) &&
+        !/^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(part)
+    );
+}
+
+async function prepareFiles(root: string, op: Extract<Operation, { kind: 'prepare' }>) {
+  const files: Files = new Map();
+  const generated = path.join(root, '.fmweb', 'generated');
+  // The shipped file list selects names. The generated app supplies the operator's bytes.
+  for (const relative of op.template.keys()) {
+    const name = 'runtime-next/' + relative;
+    if (!allowed(name)) throw new Error('Unsupported publishing template file: ' + relative);
+    files.set(name, await read(root, path.join(generated, name)));
+  }
+  for (const required of [
+    'package.json',
+    'shared/package.json',
+    'shared/src/index.ts',
+    'app/api/health/route.ts'
+  ]) {
+    if (!files.has('runtime-next/' + required)) invalid();
+  }
+  for (const id of op.formIds) {
+    const name = 'intakes/' + id + '.intake.json';
+    if (!allowed(name)) invalid();
+    const bytes = await read(root, path.join(generated, name));
+    const form = intakeDefinitionSchema.parse(JSON.parse(bytes.toString()));
+    if (form.id !== id) invalid();
+    const layout = 'intake-layouts/' + form.layoutId + '.layout.json';
+    if (!allowed(layout)) invalid();
+    const layoutBytes = await read(root, path.join(generated, layout));
+    if (layoutDefinitionSchema.parse(JSON.parse(layoutBytes.toString())).id !== form.layoutId)
+      invalid();
+    files.set(name, bytes);
+    files.set(layout, layoutBytes);
+  }
+  files.set('DEPLOY.md', Buffer.from(op.contract['DEPLOY.md']));
+  files.set('.env.example', Buffer.from(op.contract['.env.example']));
+  return files;
+}
+
+function digest(files: Files) {
+  const hash = createHash('sha256');
+  for (const name of [...files.keys()].sort()) {
+    hash.update(name + '\0').update(createHash('sha256').update(files.get(name)!).digest());
+  }
+  return hash.digest('hex');
+}
+
+async function readTree(root: string, directory: string, active = false) {
+  const files: Files = new Map();
+  async function visit(dir: string, prefix: string) {
+    await assertSafeOutputFolder(dir, root);
+    const entries = await readdir(dir, { withFileTypes: true });
+    if (!entries.length || entries.length > 512 || prefix.length > 256) invalid();
+    for (const entry of entries) {
+      const name = prefix + entry.name;
+      const file = path.join(dir, entry.name);
+      if (active && name === ACTIVE) continue;
+      if (entry.isDirectory()) {
+        await visit(file, name + '/');
+      } else {
+        if (!entry.isFile() || !allowed(name) || files.size >= 512) invalid();
+        files.set(name, await read(root, file));
+      }
+    }
+  }
+  await visit(directory, '');
+  return files;
+}
+
+function parseEntries(items: unknown, unique: boolean): Entry[] {
+  if (!Array.isArray(items) || !items.length || items.length > LIMIT) invalid();
+  const versions = new Set<string>();
+  for (const entry of items) {
+    versionNumber(entry?.version);
+    if (
+      (unique && versions.has(entry.version)) ||
+      Object.keys(entry).length !== 2 ||
+      typeof entry.digest !== 'string' ||
+      !/^[a-f0-9]{64}$/.test(entry.digest)
+    )
+      invalid();
+    versions.add(entry.version);
+  }
+  return items;
+}
+
+async function current(root: string, id: string) {
+  const dir = path.join(root, '.fmweb', 'deploy', environmentId(id));
+  await assertSafeOutputFolder(dir, root);
+  if (!(await exists(dir))) return { dir, history: [] as Entry[], retained: [] as Entry[] };
+  const state = JSON.parse(
+    (await read(root, path.join(dir, ACTIVE), MAX_DEPLOYMENT_BYTES)).toString()
+  );
+  if (
+    state.environmentId !== id ||
+    Object.keys(state).some(
+      (key) =>
+        !['environmentId', 'profileId', 'database', 'publicUrl', 'history', 'retained'].includes(
+          key
+        )
+    )
+  )
+    invalid();
+  publicOrigin(state.publicUrl);
+  if (
+    id !== 'default' &&
+    (typeof state.profileId !== 'string' ||
+      !state.profileId.trim() ||
+      typeof state.database !== 'string' ||
+      !state.database.trim())
+  )
+    invalid();
+  const history = parseEntries(state.history, false);
+  const retained = parseEntries(state.retained, true);
+  if (
+    history.some(
+      (entry) =>
+        !retained.some((item) => item.version === entry.version && item.digest === entry.digest)
+    )
+  )
+    invalid();
+  const active = await readTree(root, dir, true);
+  if (
+    metadata(active.get(META) ?? invalid()).version !== history[0]!.version ||
+    digest(active) !== history[0]!.digest
+  )
+    invalid();
+  return { dir, history, retained };
+}
+
+async function archive(root: string, id: string, entry: Entry) {
+  versionNumber(entry.version);
+  const dir = path.join(root, '.fmweb', 'releases', environmentId(id), entry.version);
+  const files = await readTree(root, dir);
+  const meta = metadata(files.get(META) ?? invalid());
+  if (meta.version !== entry.version || digest(files) !== entry.digest) invalid();
+  return files;
+}
+
+/** A removed or restored generated folder must never reuse an earlier artifact's
+ * version, even when the next prepare targets a different environment. */
+async function checkNextVersion(stores: string, version: string) {
+  for (const env of await readdir(stores, { withFileTypes: true })) {
+    if (!env.isDirectory()) continue;
+    const versions = await readdir(path.join(stores, env.name), { withFileTypes: true });
+    if (
+      versions.some(
+        (entry) =>
+          entry.isDirectory() &&
+          /^[1-9]\d*$/.test(entry.name) &&
+          Number(entry.name) >= Number(version)
+      )
+    ) {
+      throw new Error(
+        'This release version or a later one already exists. Restore the latest generated portal.meta.json.'
+      );
+    }
+  }
+}
+
+async function writeTree(dir: string, files: Files) {
+  await mkdir(dir);
+  for (const [name, bytes] of files) {
+    const file = path.join(dir, name);
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, bytes, { flag: 'wx' });
+  }
+}
+
+const lockHost = createHash('sha256').update(hostname()).digest('hex').slice(0, 16);
+const recoveryMessage =
+  'An interrupted portal release needs inspection. See “Recover an interrupted release” in the FM Web guide.';
+
+async function acquireLock(root: string, lock: string): Promise<string> {
+  try {
+    await mkdir(lock);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    await assertSafeOutputFolder(lock, root);
+    const names = await readdir(lock);
+    const owner = names.find((name) =>
+      /^owner-[a-f0-9]{16}-[1-9]\d{0,9}-[a-f0-9-]{36}$/.test(name)
+    );
+    if (!owner) throw new Error(recoveryMessage, { cause: error });
+    const [, host, pid] = owner.split('-');
+    if (host !== lockHost) throw new Error(recoveryMessage, { cause: error });
+    try {
+      process.kill(Number(pid), 0);
+    } catch (probe) {
+      if ((probe as NodeJS.ErrnoException).code !== 'ESRCH' || names.length !== 1)
+        throw new Error(recoveryMessage, { cause: probe });
+      // Only one contender can remove this unique dead owner's marker. Never remove
+      // a replacement lock or discard a transaction interrupted between renames.
+      await rm(path.join(lock, owner));
+      await rmdir(lock);
+      return acquireLock(root, lock);
+    }
+    throw new Error('Another portal release is in progress. Retry after it finishes.', {
+      cause: error
+    });
+  }
+  const owner = path.join(lock, `owner-${lockHost}-${process.pid}-${randomUUID()}`);
+  try {
+    await writeFile(owner, '', { flag: 'wx' });
+    return owner;
+  } catch (error) {
+    await rmdir(lock);
+    throw error;
+  }
+}
+
+/** Serialize local writers. Stage all replacements on the same filesystem and reverse
+ * completed renames on failure. Only verified managed contents enter the discard set. */
+export async function changePortalRelease(
+  workspace: string,
+  destination: Destination | undefined,
+  op: Operation
+) {
+  const root = await realpath(workspace);
+  const base = path.join(root, '.fmweb');
+  const id = environmentId(destination?.id ?? 'default');
+  const settings = destination && {
+    profileId: destination.profileId,
+    database: destination.database,
+    publicUrl: publicOrigin(destination.publicUrl)
+  };
+  await assertSafeOutputFolder(base, root);
+  await mkdir(base, { recursive: true });
+  const lock = path.join(base, '.portal-release-lock');
+  const owner = await acquireLock(root, lock);
+  const transaction = path.join(lock, 'transaction');
+  let changing = false;
+  let stage: string | undefined;
+  const undo: Array<() => Promise<void>> = [];
+  async function move(from: string, to: string) {
+    if (!changing) {
+      await writeFile(transaction, path.basename(stage!), { flag: 'wx' });
+      changing = true;
+    }
+    await rename(from, to);
+    undo.push(() => rename(to, from));
+  }
+  try {
+    stage = await mkdtemp(path.join(base, '.portal-release-'));
+    const active = await current(root, id);
+    const store = path.join(base, 'releases', id);
+    await assertSafeOutputFolder(store, root);
+    await mkdir(store, { recursive: true });
+    await mkdir(path.dirname(active.dir), { recursive: true });
+    for (const entry of active.retained) await archive(root, id, entry);
+    const generatedMeta = path.join(base, 'generated', META);
+    let files: Files;
+    if (op.kind === 'prepare') {
+      files = await prepareFiles(root, op);
+      const previous = (await exists(generatedMeta))
+        ? metadata(await read(root, generatedMeta, 16384))
+        : undefined;
+      const version = String(Number(previous?.version ?? 0) + 1);
+      versionNumber(version);
+      await checkNextVersion(path.dirname(store), version);
+      files.set(META, json({ version, builtAt: new Date().toISOString(), environmentId: id }));
+    } else if (op.kind === 'promote') {
+      if (op.from === id) invalid();
+      const source = await current(root, op.from);
+      if (!source.history[0]) throw new Error('Prepare a release in the source environment first.');
+      files = await archive(root, op.from, source.history[0]);
+    } else {
+      if (!active.history[1])
+        throw new Error('There is no previous active release to roll back to.');
+      files = await archive(root, id, active.history[1]);
+    }
+
+    const { version } = metadata(files.get(META)!);
+    const entry = { version, digest: digest(files) };
+    const retained = [entry, ...active.retained.filter((old) => old.version !== version)].slice(
+      0,
+      LIMIT
+    );
+    let history = active.history;
+    if (op.kind === 'rollback') history = history.slice(1);
+    else if (history[0]?.version !== version) {
+      history = [
+        entry,
+        ...history.filter((old) => retained.some((keep) => keep.version === old.version))
+      ].slice(0, LIMIT);
+    }
+    const deployment = json({ environmentId: id, ...settings, history, retained });
+    if (deployment.byteLength > MAX_DEPLOYMENT_BYTES)
+      throw new Error(`deployment.json exceeds ${MAX_DEPLOYMENT_BYTES} bytes.`);
+    const target = path.join(store, version);
+    if (await exists(target)) {
+      if (
+        op.kind === 'prepare' ||
+        !active.retained.some((old) => old.version === version && old.digest === entry.digest)
+      )
+        throw new Error('This release version already exists.');
+      await archive(root, id, entry);
+    } else {
+      await writeTree(path.join(stage, 'archive'), files);
+      await move(path.join(stage, 'archive'), target);
+    }
+
+    const next = path.join(stage, 'active');
+    await writeTree(next, files);
+    await writeFile(path.join(next, ACTIVE), deployment);
+    const replacements: Files = new Map();
+    if (op.kind === 'prepare') {
+      replacements.set(generatedMeta, files.get(META)!);
+    }
+    if (!destination) {
+      for (const name of ['DEPLOY.md', '.env.example']) {
+        replacements.set(path.join(base, 'deploy', name), files.get(name)!);
+      }
+    }
+    if (replacements.size) {
+      let index = 0;
+      for (const [targetFile, content] of replacements) {
+        const pending = path.join(stage, 'file-' + index);
+        await writeFile(pending, content);
+        if (await exists(targetFile)) {
+          // Both legacy guide paths are managed outputs, including older or edited copies.
+          await read(root, targetFile);
+          await move(targetFile, pending + '-previous');
+        }
+        await move(pending, targetFile);
+        index++;
+      }
+    }
+    for (const old of active.retained.filter(
+      (item) => !retained.some((keep) => keep.version === item.version)
+    )) {
+      await move(path.join(store, old.version), path.join(stage, 'expired-' + old.version));
+    }
+    if (active.history.length) await move(active.dir, path.join(stage, 'previous'));
+    await move(next, active.dir);
+    return { version, directory: active.dir };
+  } catch (error) {
+    try {
+      for (const restore of undo.reverse()) await restore();
+    } catch {
+      // Keep the backup for manual recovery if a concurrent filesystem change prevents restoration.
+      const backup = stage;
+      stage = undefined;
+      throw new Error('Could not restore the previous release. Backup retained in ' + backup);
+    }
+    throw error;
+  } finally {
+    // Cleanup never changes the operation's outcome: a release that happened must be reported,
+    // and a release that failed must report why. Whatever cannot be removed stays where it is: a
+    // leftover transaction file, owner marker or lock directory is reported by the next
+    // operation, and a leftover staging folder is inert and can be deleted.
+    const discard = async (run: () => Promise<unknown>): Promise<void> => {
+      try {
+        await run();
+      } catch {
+        // left in place; see above
+      }
+    };
+    if (stage || !changing) {
+      if (changing) await discard(() => rm(transaction));
+      const staging = stage;
+      if (staging) await discard(() => rm(staging, { recursive: true, force: true }));
+      await discard(() => rm(owner));
+      await discard(() => rmdir(lock));
+    }
+  }
+}

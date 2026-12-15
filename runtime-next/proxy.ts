@@ -1,7 +1,16 @@
 // fmweb-managed: runtime template v27. Preview session security; keep this file identical to the shipped template.
 import { NextRequest, NextResponse } from 'next/server';
 import { INSECURE_DATA_API } from './lib/filemaker-data-api';
-import { consumeLaunchCode, deployConfigError, PORTAL_UNAVAILABLE, portalResponseHeaders, previewHostAllowed, previewSessionAllowed, SESSION_COOKIE } from './lib/preview-security';
+import { recordReadRetryAfter } from './lib/intake-rate-limit';
+import { consumeLaunchCode, deployConfigError, deployMode, PORTAL_UNAVAILABLE, portalResponseHeaders, previewHostAllowed, previewSessionAllowed, SESSION_COOKIE } from './lib/preview-security';
+
+/**
+ * The public record reads: the list and single-record pages, and the JSON routes behind them.
+ * A production build gives the proxy and the route handlers separate module state, so counting
+ * here is what makes the budget one per server process - the routes deliberately do not count.
+ */
+const recordReadPath = (pathname: string): boolean =>
+  /^\/(?:api\/)?portal\/[^/]+(?:\/record\/[^/]+)?\/?$/.test(pathname);
 
 export const config = {
   // Next buffers request bodies before routing through the proxy. The upload handler checks
@@ -18,7 +27,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   let response: NextResponse;
   const pathname = request.nextUrl.pathname;
   const configError = deployConfigError();
-  if (configError === INSECURE_DATA_API) {
+  if (request.method === 'GET' && pathname === '/api/health' && !process.env.FMWEB_PREVIEW_SESSION) {
+    response = NextResponse.next();
+  } else if (configError === INSECURE_DATA_API) {
     if (pathname.startsWith('/api/')) {
       const error = /^\/api\/staff\/[^/]+\/?$/.test(pathname) ? configError : PORTAL_UNAVAILABLE;
       response = NextResponse.json({ error }, { status: 503 });
@@ -39,6 +50,18 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     }
   } else if (!previewSessionAllowed(request)) {
     response = new NextResponse('Open this preview using the private launch link from VS Code.', { status: 401 });
+  } else if (deployMode() && recordReadPath(pathname)) {
+    // Every public record read - the pages and the JSON routes - is counted here, before the
+    // page or the handler can ask FileMaker for anything.
+    const retryAfter = recordReadRetryAfter();
+    if (retryAfter > 0) {
+      const error = 'Too many record requests. Try again shortly.';
+      response = pathname.startsWith('/api/')
+        ? NextResponse.json({ error }, { status: 429, headers: { 'Retry-After': String(retryAfter) } })
+        : new NextResponse(error, { status: 429, headers: { 'Retry-After': String(retryAfter) } });
+    } else {
+      response = NextResponse.next();
+    }
   } else {
     response = NextResponse.next();
   }
