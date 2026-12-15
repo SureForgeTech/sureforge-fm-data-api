@@ -129,7 +129,7 @@ describe('FM Web preview', () => {
     }
   );
 
-  it('passes Prepare for publishing every form ID and the record routes in the exported snapshot', async () => {
+  it('passes Prepare for publishing every form ID in the exported snapshot', async () => {
     const { regenerate } = start();
     const definition = eventRegistrationExample().definition;
     const fields = [definition.fields[0]!.id];
@@ -161,14 +161,7 @@ describe('FM Web preview', () => {
       layouts: new Map()
     });
     await expect(regenerate({ forPublishing: true })).resolves.toEqual({
-      formIds: ['event-registration', 'feedback-request', 'application', 'service-inquiry'],
-      hasRelated: true,
-      recordPages: [
-        { path: '/portal/event-registration', access: 'public' },
-        { path: '/portal/event-registration/record/<record-id>', access: 'staff' },
-        { path: '/portal/feedback-request', access: 'staff' },
-        { path: '/portal/application/record/<record-id>', access: 'public' }
-      ]
+      formIds: ['event-registration', 'feedback-request', 'application', 'service-inquiry']
     });
   });
 

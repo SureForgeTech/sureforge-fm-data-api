@@ -17,6 +17,9 @@
 
 - Portal health reports the version embedded in the running build and returns HTTP 503 when FileMaker settings are missing or invalid. Only enabled public record views use the shared read limit.
 
+- **Prepare for publishing** asks you to approve the exact layout and field mappings for every bundled form. Use **Choose FileMaker fields** to map saved samples before publishing. Sample previews still work.
+- **Keep edits for publishing** stops and lists additional runtime files or local lockfiles that the bundle cannot carry. The previous publishing bundle stays active. Keep a verified lockfile with the host copy for repeatable builds.
+
 - **A hand-edited settings file can no longer stop the extension from starting.** `filemaker.schema.hashAlgorithm` set to anything that is not text (a number, `true`, `null`, an object or a list) used to fail while the extension was activating, so the extension did not load at all; it now falls back to `sha256`. `filemaker.typegen.outputDir` had the same fault and now falls back to `filemaker-types`.
 
 - **A project can no longer make enterprise mode look switched off.** If you have FileMaker enterprise mode switched on and open a project that turns it off in its own settings, the environment-set commands used to disappear from the Command Palette and About reported enterprise mode as off. Both now follow the enforced value, because a project may only make this setting stricter, never looser.

@@ -1,9 +1,10 @@
 // fmweb-managed: runtime template v27. Keep this file identical to the shipped template.
-import { intakeDefinitionSchema, intakeLayout, migrateIntakeSource, starterById, type IntakeDefinition, type LayoutDefinition } from '@fmweb/shared';
+import { intakeDefinitionSchema, intakeLayout, isCatalogueIntakeLayout, migrateIntakeSource, starterById, type IntakeDefinition, type LayoutDefinition } from '@fmweb/shared';
 import { constants } from 'node:fs';
 import { lstat, open, realpath } from 'node:fs/promises';
 import path from 'node:path';
-import { deployConfigIncomplete, deployMode } from './preview-security';
+import { dataApiConfig } from './filemaker-data-api';
+import { deployConfigIncomplete } from './preview-security';
 
 export interface PreviewIntake { definition: IntakeDefinition; layout: LayoutDefinition }
 const MAX_BYTES = 1048576;
@@ -65,13 +66,15 @@ export class PreviewIntakeRegistry {
       }
       if (definition.id !== id || definition.environmentId !== 'sample') return undefined;
       const source = migrateIntakeSource(definition, await readJson(root, 'intake-layouts', `${definition.layoutId}.layout.json`));
+      // A configured host must never use a saved catalogue layout for FileMaker access.
+      if (dataApiConfig() && (!source.fmLayoutName?.trim() || isCatalogueIntakeLayout(source.id))) return undefined;
       return { definition, layout: intakeLayout(definition, source) };
     } catch { return undefined; }
   }
 
   /** The synthetic starter for an identifier the catalogue knows, or nothing. */
   private starter(id: string): PreviewIntake | undefined {
-    if (deployMode() || deployConfigIncomplete()) return undefined;
+    if (dataApiConfig() || deployConfigIncomplete()) return undefined;
     const starter = starterById(id);
     return starter ? starter.example() : undefined;
   }

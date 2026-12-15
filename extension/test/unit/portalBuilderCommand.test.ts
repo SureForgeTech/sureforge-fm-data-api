@@ -27,14 +27,9 @@ vi.mock('../../src/services/fmWebIntakeService', () => ({
   }
 }));
 const exportedForms = {
-  formIds: ['event-registration', 'feedback-request', 'application', 'service-inquiry'],
-  recordPages: [
-    { path: '/portal/event-registration', access: 'public' },
-    { path: '/portal/event-registration/record/<record-id>', access: 'staff' },
-    { path: '/portal/feedback-request', access: 'staff' },
-    { path: '/portal/application/record/<record-id>', access: 'public' }
-  ]
+  formIds: ['event-registration', 'feedback-request', 'application', 'service-inquiry']
 };
+const approve = 'Approve FileMaker mappings';
 /** The command asks for the starter first and the action second. */
 function pick(action: string, starterId = 'event-registration') {
   vi.mocked(vscode.window.showQuickPick)
@@ -49,7 +44,7 @@ const template = new Map(
 );
 const getProfile = vi.fn();
 let environments: FmWebEnvironmentProfile[] = [];
-function seedGenerated() {
+function seedGenerated(withRelated = false) {
   const generated = path.join(workspaceRoot, '.fmweb', 'generated');
   const put = (name: string, bytes: string | Buffer) => {
     const file = path.join(generated, name);
@@ -58,10 +53,42 @@ function seedGenerated() {
   };
   for (const [name, bytes] of template) put('runtime-next/' + name, bytes);
   const { definition, layout } = eventRegistrationExample();
-  for (const id of exportedForms.formIds) {
-    put('intakes/' + id + '.intake.json', JSON.stringify({ ...definition, id }));
+  const mappedLayout = {
+    ...layout,
+    id: 'dacaaabb-1111-4111-8111-111111111111',
+    fmLayoutName: ' Registrations '
+  };
+  const fields = [definition.fields[0]!.id];
+  const views = [
+    { list: { fields, access: 'public' }, detail: { fields, access: 'staff' } },
+    { list: { fields, access: 'staff' } },
+    { detail: { fields, access: 'public' } },
+    undefined
+  ];
+  for (const [index, id] of exportedForms.formIds.entries()) {
+    const related =
+      withRelated && id === 'service-inquiry'
+        ? [
+            {
+              id: 'children',
+              portal: 'Children',
+              label: 'Children',
+              fields: [{ id: 'name', fmFieldName: 'Children::Name', label: 'Name', kind: 'text' }]
+            }
+          ]
+        : undefined;
+    put(
+      'intakes/' + id + '.intake.json',
+      JSON.stringify({
+        ...definition,
+        id,
+        layoutId: mappedLayout.id,
+        views: views[index],
+        related
+      })
+    );
   }
-  put('intake-layouts/' + layout.id + '.layout.json', JSON.stringify(layout));
+  put('intake-layouts/' + mappedLayout.id + '.layout.json', JSON.stringify(mappedLayout));
 }
 /** Plant a link; a machine without link privileges skips the case rather than erroring. */
 async function link(target: string, at: string): Promise<boolean> {
@@ -96,6 +123,9 @@ function handler(runtime = { previewTemplateFiles: async () => template }) {
 }
 beforeEach(async () => {
   vi.clearAllMocks();
+  vi.mocked(vscode.window.showWarningMessage).mockImplementation(async (_message, ...items) =>
+    items.includes(approve as never) ? (approve as never) : undefined
+  );
   environments = [];
   getProfile.mockResolvedValue({ database: 'Profile DB' });
   (vscode.workspace as { isTrusted: boolean }).isTrusted = true;
@@ -269,12 +299,9 @@ describe('Build a Portal guided entry', () => {
   });
 
   it('adds the related-table create privilege when another exported form has related rows', async () => {
-    seedGenerated();
+    seedGenerated(true);
     pick('publish');
-    vi.mocked(vscode.commands.executeCommand).mockResolvedValue({
-      ...exportedForms,
-      hasRelated: true
-    });
+    vi.mocked(vscode.commands.executeCommand).mockResolvedValue(exportedForms);
     const definition = eventRegistrationExample().definition;
     load.mockResolvedValue({ definition });
     vi.mocked(filesystem.readFile).mockResolvedValue(
@@ -386,9 +413,29 @@ describe('Build a Portal guided entry', () => {
       if (line.trim() === '' || line.startsWith('#')) continue;
       expect(line, line).toMatch(/^FMWEB_[A-Z_]+=$/);
     }
-    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
-      expect.stringContaining('The form writes to the FileMaker layout')
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+      expect.stringContaining('all 4 bundled forms'),
+      expect.objectContaining({
+        modal: true,
+        detail: expect.stringContaining('/intake/feedback-request → layout " Registrations "')
+      }),
+      approve
     );
+  });
+
+  it('preserves the previous default bundle when exact mapping approval is dismissed', async () => {
+    seedGenerated();
+    vi.mocked(vscode.commands.executeCommand).mockResolvedValue(exportedForms);
+    const run = handler();
+    pick('publish');
+    await run();
+    const activation = path.join(workspaceRoot, '.fmweb/deploy/default/deployment.json');
+    const previous = readFileSync(activation);
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(undefined);
+    pick('publish');
+    await run();
+    expect(readFileSync(activation)).toEqual(previous);
+    expect(readdirSync(path.join(workspaceRoot, '.fmweb/releases/default'))).toEqual(['1']);
   });
 
   it('refuses before creating anything when the folder above is a planted link', async () => {
@@ -492,20 +539,28 @@ describe('Build a Portal guided entry', () => {
     }
   );
 
-  it('says a form without a FileMaker layout is not ready to publish', async () => {
+  it('blocks a form without a FileMaker layout before showing the approval', async () => {
     seedGenerated();
+    const layout = {
+      ...eventRegistrationExample().layout,
+      id: 'dacaaabb-1111-4111-8111-111111111111',
+      fmLayoutName: undefined
+    };
+    writeFileSync(
+      path.join(workspaceRoot, `.fmweb/generated/intake-layouts/${layout.id}.layout.json`),
+      JSON.stringify(layout)
+    );
     pick('publish');
     vi.mocked(vscode.commands.executeCommand).mockResolvedValue(exportedForms);
-    vi.mocked(load).mockResolvedValue({
-      definition: eventRegistrationExample().definition
-    } as never);
-    const layout = { ...eventRegistrationExample().layout, fmLayoutName: undefined };
-    vi.mocked(filesystem.readFile).mockResolvedValue(JSON.stringify(layout) as never);
     await handler()();
 
-    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
-      expect.stringContaining('Choose a FileMaker layout')
+    expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(
+      expect.stringContaining('Choose FileMaker fields'),
+      expect.anything(),
+      expect.anything()
     );
+    expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
+    expect(existsSync(path.join(workspaceRoot, '.fmweb/deploy/default'))).toBe(false);
   });
 
   it('offers a sample journey without a saved profile and stops cleanly on cancel', async () => {

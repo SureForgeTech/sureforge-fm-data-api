@@ -14,7 +14,15 @@ import {
 } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import path from 'node:path';
-import { intakeDefinitionSchema, layoutDefinitionSchema } from '@fmweb/shared';
+import {
+  intakeDefinitionSchema,
+  intakeLayout,
+  isCatalogueIntakeLayout,
+  migrateIntakeSource,
+  type IntakeDefinition,
+  type LayoutDefinition
+} from '@fmweb/shared';
+import { displayText } from '../ai/aiText';
 import type { FmWebEnvironmentProfile } from '../types/fmWeb';
 import { assertSafeOutputFolder } from './generatedFileWriter';
 
@@ -25,12 +33,14 @@ const MAX_DEPLOYMENT_BYTES = 16_384;
 type Files = Map<string, Buffer>;
 type Entry = { version: string; digest: string };
 type Destination = Pick<FmWebEnvironmentProfile, 'id' | 'profileId' | 'database' | 'publicUrl'>;
+type Contract = Record<'DEPLOY.md' | '.env.example', string>;
+export type PublishingForm = { definition: IntakeDefinition; layoutName: string };
 type Operation =
   | {
       kind: 'prepare';
       template: Files;
       formIds: string[];
-      contract: Record<'DEPLOY.md' | '.env.example', string>;
+      approve: (forms: PublishingForm[]) => Promise<Contract>;
     }
   | { kind: 'promote'; from: string }
   | { kind: 'rollback' };
@@ -158,14 +168,99 @@ function allowed(name: string) {
     );
 }
 
+export function assertPublishableIntake(definition: IntakeDefinition, layout: LayoutDefinition) {
+  if (!layout.fmLayoutName?.trim() || isCatalogueIntakeLayout(layout.id)) {
+    throw new Error(
+      `Cannot publish ${displayText(definition.id)}. Open the form, use Choose FileMaker fields to select its layout and fields, then save it and run Prepare for publishing again. Remove saved samples you want to keep out of the bundle.`
+    );
+  }
+  return layout.fmLayoutName;
+}
+
+function publishingForms(files: Files): PublishingForm[] {
+  const forms: PublishingForm[] = [];
+  for (const [name, bytes] of files) {
+    if (!name.startsWith('intakes/')) continue;
+    const definition = intakeDefinitionSchema.parse(JSON.parse(bytes.toString()));
+    if (name !== `intakes/${definition.id}.intake.json` || definition.environmentId !== 'sample')
+      invalid();
+    const source = files.get(`intake-layouts/${definition.layoutId}.layout.json`) ?? invalid();
+    const layout = migrateIntakeSource(definition, JSON.parse(source.toString()));
+    const layoutName = assertPublishableIntake(definition, layout);
+    intakeLayout(definition, layout);
+    forms.push({ definition, layoutName });
+  }
+  if (!forms.length)
+    throw new Error('Save a form with FileMaker fields before preparing a release.');
+  return forms;
+}
+
+const lockfiles =
+  /^(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?)$/i;
+
+async function assertCompleteRuntime(root: string, runtime: string, template: Files) {
+  const omitted: string[] = [];
+  const shippedDirectories = new Set<string>();
+  for (const name of template.keys()) {
+    if (!allowed('runtime-next/' + name))
+      throw new Error('Unsupported publishing template file: ' + displayText(name));
+    for (let dir = path.posix.dirname(name); dir !== '.'; dir = path.posix.dirname(dir)) {
+      shippedDirectories.add(dir);
+    }
+  }
+  async function visit(dir: string, prefix = '') {
+    await assertSafeOutputFolder(dir, root);
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      const name = prefix + entry.name;
+      // Host settings, dependency/build output and Git metadata are intentionally outside the bundle.
+      if (
+        entry.name.toLowerCase().startsWith('.env') ||
+        ['node_modules', '.next', '.gitignore', 'tsconfig.tsbuildinfo'].includes(name)
+      )
+        continue;
+      if (entry.isDirectory() && shippedDirectories.has(name))
+        await visit(path.join(dir, entry.name), name + '/');
+      else if (!template.has(name)) omitted.push(name + (entry.isDirectory() ? '/' : ''));
+    }
+  }
+  await visit(runtime);
+  if (omitted.length) {
+    const names = omitted
+      .sort()
+      .slice(0, 20)
+      .map((name) => displayText(name))
+      .join(', ');
+    const more = omitted.length > 20 ? ` (and ${omitted.length - 20} more)` : '';
+    throw new Error(
+      `Publishing would omit runtime paths ${names}${more}. Move them out of the generated runtime and retry. Create and keep the deployment lockfile in the host copy of the app.`
+    );
+  }
+}
+
 async function prepareFiles(root: string, op: Extract<Operation, { kind: 'prepare' }>) {
   const files: Files = new Map();
   const generated = path.join(root, '.fmweb', 'generated');
+  const runtime = path.join(generated, 'runtime-next');
+  await assertCompleteRuntime(root, runtime, op.template);
   // The shipped file list selects names. The generated app supplies the operator's bytes.
-  for (const relative of op.template.keys()) {
+  for (const [relative, shipped] of op.template) {
     const name = 'runtime-next/' + relative;
-    if (!allowed(name)) throw new Error('Unsupported publishing template file: ' + relative);
-    files.set(name, await read(root, path.join(generated, name)));
+    const bytes = await read(root, path.join(generated, name));
+    if (lockfiles.test(path.posix.basename(relative)) && !bytes.equals(shipped))
+      throw new Error(
+        `Publishing cannot verify ${displayText(relative)}. Restore the shipped lockfile and retry.`
+      );
+    files.set(name, bytes);
+  }
+  if ([...op.template.keys()].some((name) => lockfiles.test(path.posix.basename(name)))) {
+    for (const manifest of ['package.json', 'shared/package.json']) {
+      const shipped = op.template.get(manifest);
+      if (!shipped || !files.get('runtime-next/' + manifest)?.equals(shipped)) {
+        throw new Error(
+          `Publishing cannot verify the shipped lockfile with an edited ${displayText(manifest)}. Restore the shipped manifest and retry.`
+        );
+      }
+    }
   }
   for (const required of [
     'package.json',
@@ -180,17 +275,14 @@ async function prepareFiles(root: string, op: Extract<Operation, { kind: 'prepar
     if (!allowed(name)) invalid();
     const bytes = await read(root, path.join(generated, name));
     const form = intakeDefinitionSchema.parse(JSON.parse(bytes.toString()));
-    if (form.id !== id) invalid();
     const layout = 'intake-layouts/' + form.layoutId + '.layout.json';
     if (!allowed(layout)) invalid();
-    const layoutBytes = await read(root, path.join(generated, layout));
-    if (layoutDefinitionSchema.parse(JSON.parse(layoutBytes.toString())).id !== form.layoutId)
-      invalid();
+    if (!files.has(layout)) files.set(layout, await read(root, path.join(generated, layout)));
     files.set(name, bytes);
-    files.set(layout, layoutBytes);
   }
-  files.set('DEPLOY.md', Buffer.from(op.contract['DEPLOY.md']));
-  files.set('.env.example', Buffer.from(op.contract['.env.example']));
+  const contract = await op.approve(publishingForms(files));
+  files.set('DEPLOY.md', Buffer.from(contract['DEPLOY.md']));
+  files.set('.env.example', Buffer.from(contract['.env.example']));
   return files;
 }
 
@@ -427,6 +519,8 @@ export async function changePortalRelease(
       files = await archive(root, id, active.history[1]);
     }
 
+    // Validate the selected older artifact too. Legacy mapped bundles remain usable.
+    if (op.kind !== 'prepare') publishingForms(files);
     const { version } = metadata(files.get(META)!);
     const entry = { version, digest: digest(files) };
     const retained = [entry, ...active.retained.filter((old) => old.version !== version)].slice(

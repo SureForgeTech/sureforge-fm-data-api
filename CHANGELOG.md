@@ -55,6 +55,8 @@ PR title prefix matches the highest-tier label added:
 
 ### [SECURITY]
 
+- [SECURITY] Prepare for publishing requires approval of the exact FileMaker mappings for every bundled form and blocks saved samples. Publishing stops and names runtime additions or unverified lockfiles that would be left out.
+
 - A published portal's public record reads are now limited to one budget of 120 a minute per server process (`FMWEB_LIST_MAX_PER_MINUTE` to change it), counted at the proxy for the record pages and the JSON routes. Before, nothing limited them: an unauthenticated loop over more than sixteen published forms drove a full FileMaker list walk per request. Over the budget the portal answers 429 with a `Retry-After` header, and the private preview is not limited.
 
 ## 1.12.1 (2026-12-07)

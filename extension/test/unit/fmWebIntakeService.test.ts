@@ -1,8 +1,10 @@
 import { lstat, mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'fs/promises';
 import path from 'path';
 import { tmpdir } from 'os';
+import { starterById } from '@fmweb/shared';
 import * as vscode from 'vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { registrationAppFromFields } from '../../src/services/fmWebAppModel';
 import { FmWebIntakeService } from '../../src/services/fmWebIntakeService';
 
 let root: string;
@@ -43,6 +45,36 @@ describe('saved portal starters', () => {
     } finally {
       root = parent;
     }
+  });
+
+  it('allows the saved Contact example in preview and export but refuses it for publishing', async () => {
+    const { service } = fixture();
+    await service.ensureStarter(starterById('contact-form')!);
+    for (const purpose of ['preview', 'export'] as const) {
+      expect((await service.previewFiles(purpose)).intakes.has('contact-form.intake.json')).toBe(
+        true
+      );
+    }
+    await expect(service.previewFiles('publish')).rejects.toThrow(
+      /contact-form.*Choose FileMaker fields/
+    );
+  });
+
+  it('publishes a starter switched to mock FileMaker mappings with exact layout and field names', async () => {
+    const { service } = fixture();
+    const saved = await service.ensureStarter(starterById('contact-form')!);
+    const app = registrationAppFromFields(' Contacts ', [{ name: ' Full Name ', type: 'text' }], {
+      id: saved.definition.id
+    });
+    await service.saveApp(app.definition, saved.revision, app.layout);
+
+    const snapshot = await service.previewFiles('publish');
+    expect(
+      JSON.parse(snapshot.intakes.get('contact-form.intake.json')!.toString()).fields[0]
+    ).toMatchObject({ fmFieldName: ' Full Name ' });
+    expect(
+      JSON.parse(snapshot.layouts.get(`${app.layout.id}.layout.json`)!.toString()).fmLayoutName
+    ).toBe(' Contacts ');
   });
 
   it('resolves source repair independently of mapping, environment and presentation validity', async () => {

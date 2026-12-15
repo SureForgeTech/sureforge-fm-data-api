@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { hostname, tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { eventRegistrationExample } from '@fmweb/shared';
+import { contactFormExample, eventRegistrationExample } from '@fmweb/shared';
 import { changePortalRelease, environmentId, publicOrigin } from '../../src/services/fmWebReleases';
 
 const fsReal = vi.hoisted(() => ({ rm: undefined as unknown }));
@@ -20,7 +20,13 @@ const live = {
   database: ' Live DB ',
   publicUrl: 'https://portal.example'
 };
-const { definition, layout } = eventRegistrationExample();
+const example = eventRegistrationExample();
+const layout = {
+  ...example.layout,
+  id: 'dacaaabb-1111-4111-8111-111111111111',
+  fmLayoutName: ' Registrations '
+};
+const definition = { ...example.definition, layoutId: layout.id };
 const formName = 'intakes/' + definition.id + '.intake.json';
 const layoutName = 'intake-layouts/' + layout.id + '.layout.json';
 const template = new Map(
@@ -28,11 +34,15 @@ const template = new Map(
     (name) => [name, Buffer.from(name)] as const
   )
 );
+const contract = {
+  'DEPLOY.md': '# Publishing this portal\n',
+  '.env.example': 'FMWEB_DATA_PASSWORD=\n'
+};
 const prepare = {
   kind: 'prepare' as const,
   formIds: [definition.id],
   template,
-  contract: { 'DEPLOY.md': '# Publishing this portal\n', '.env.example': 'FMWEB_DATA_PASSWORD=\n' }
+  approve: async () => contract
 };
 
 describe('versioned portal bundles', () => {
@@ -50,7 +60,7 @@ describe('versioned portal bundles', () => {
       [formName, JSON.stringify(definition)],
       [layoutName, JSON.stringify(layout)],
       ['runtime-next/.env.local', 'private'],
-      ['runtime-next/shared/.npmrc', 'private'],
+      ['runtime-next/shared/.env.local', 'private'],
       ['runtime-next/node_modules/local/index.js', 'private'],
       ['runtime-next/.next/cache/local', 'private'],
       ['intakes/unselected.intake.json', '{}']
@@ -162,13 +172,13 @@ describe('versioned portal bundles', () => {
 
   it('refreshes older default guides and publishes customized generated files', async () => {
     const first = await changePortalRelease(root, undefined, prepare);
-    const contract = path.join(root, '.fmweb/deploy/.env.example');
+    const guidePath = path.join(root, '.fmweb/deploy/.env.example');
     const name = 'runtime-next/shared/src/index.ts';
-    await writeFile(contract, 'local changes');
+    await writeFile(guidePath, 'local changes');
     await writeFile(path.join(generated, name), 'customized runtime');
     const second = await changePortalRelease(root, undefined, prepare);
     expect(second.version).toBe('2');
-    expect(await readFile(contract, 'utf8')).toBe(prepare.contract['.env.example']);
+    expect(await readFile(guidePath, 'utf8')).toBe(contract['.env.example']);
     expect(await readFile(path.join(second.directory, name), 'utf8')).toBe('customized runtime');
     expect(await readFile(path.join(root, '.fmweb/releases/default', first.version, name))).toEqual(
       template.get('shared/src/index.ts')
@@ -210,6 +220,104 @@ describe('versioned portal bundles', () => {
         shipped.get(name)
       );
     }
+  });
+
+  it('rejects a secondary saved Contact sample before approving or replacing an active release', async () => {
+    await changePortalRelease(root, test, prepare);
+    const before = await readFile(path.join(deploy, 'deployment.json'));
+    const sample = contactFormExample();
+    expect(sample.layout.fmLayoutName).toBe('Contacts');
+    await writeFile(
+      path.join(generated, 'intakes/contact-form.intake.json'),
+      JSON.stringify({ ...sample.definition, title: 'Edited copy' })
+    );
+    await writeFile(
+      path.join(generated, `intake-layouts/${sample.layout.id}.layout.json`),
+      JSON.stringify(sample.layout)
+    );
+    const approve = vi.fn(async () => contract);
+    await expect(
+      changePortalRelease(root, test, {
+        ...prepare,
+        formIds: [definition.id, sample.definition.id],
+        approve
+      })
+    ).rejects.toThrow(/contact-form.*Choose FileMaker fields/);
+    expect(approve).not.toHaveBeenCalled();
+    expect(await readFile(path.join(deploy, 'deployment.json'))).toEqual(before);
+    expect(await readdir(releases)).toEqual(['1']);
+  });
+
+  it('activates only the bytes reviewed for every mapped form, with exact FileMaker names', async () => {
+    const contact = contactFormExample();
+    const mappedLayout = { ...contact.layout, id: randomUUID() };
+    const mappedForm = { ...contact.definition, layoutId: mappedLayout.id };
+    const contactLayoutFile = `intake-layouts/${mappedLayout.id}.layout.json`;
+    await writeFile(path.join(generated, contactLayoutFile), JSON.stringify(mappedLayout));
+    await writeFile(
+      path.join(generated, 'intakes/contact-form.intake.json'),
+      JSON.stringify(mappedForm)
+    );
+    const approve = vi.fn(async () => {
+      await writeFile(
+        path.join(generated, contactLayoutFile),
+        JSON.stringify({
+          ...mappedLayout,
+          fmLayoutName: 'Unreviewed'
+        })
+      );
+      return contract;
+    });
+    await changePortalRelease(root, test, {
+      ...prepare,
+      formIds: [definition.id, mappedForm.id],
+      approve
+    });
+    expect(approve).toHaveBeenCalledWith([
+      { definition, layoutName: ' Registrations ' },
+      { definition: mappedForm, layoutName: 'Contacts' }
+    ]);
+    expect(
+      JSON.parse(await readFile(path.join(deploy, contactLayoutFile), 'utf8')).fmLayoutName
+    ).toBe('Contacts');
+  });
+
+  it('names added runtime paths and an unverified lockfile and preserves default activation', async () => {
+    const active = await changePortalRelease(root, undefined, prepare);
+    const previous = await readFile(path.join(active.directory, 'deployment.json'));
+    await writeFile(path.join(generated, 'runtime-next/app/added.ts'), '// additional route');
+    await writeFile(
+      path.join(generated, 'runtime-next/package-lock.json'),
+      JSON.stringify({
+        name: 'synthetic-portal',
+        lockfileVersion: 3,
+        requires: true,
+        packages: { '': { name: 'synthetic-portal' } }
+      })
+    );
+    await expect(changePortalRelease(root, undefined, prepare)).rejects.toThrow(
+      /omit runtime paths "app\/added.ts", "package-lock.json"/
+    );
+    expect(await readFile(path.join(active.directory, 'deployment.json'))).toEqual(previous);
+    expect(await readdir(path.join(root, '.fmweb/releases/default'))).toEqual(['1']);
+  });
+
+  it('refuses a locally changed shipped lockfile or an edited manifest paired with it', async () => {
+    const name = 'package-lock.json';
+    const lock = Buffer.from('{"lockfileVersion":3,"packages":{}}');
+    const shipped = new Map(template).set(name, lock);
+    const op = { ...prepare, template: shipped };
+    const lockPath = path.join(generated, 'runtime-next', name);
+    await writeFile(lockPath, lock);
+    await changePortalRelease(root, test, op);
+    const metaPath = path.join(deploy, 'portal.meta.json');
+    const previous = await readFile(metaPath);
+    await writeFile(lockPath, '{}');
+    await expect(changePortalRelease(root, test, op)).rejects.toThrow(/verify "package-lock.json"/);
+    await writeFile(lockPath, lock);
+    await writeFile(path.join(generated, 'runtime-next/package.json'), '{}');
+    await expect(changePortalRelease(root, test, op)).rejects.toThrow(/edited "package.json"/);
+    expect(await readFile(metaPath)).toEqual(previous);
   });
 
   it('stops before activating if the template contains an unapproved path', async () => {

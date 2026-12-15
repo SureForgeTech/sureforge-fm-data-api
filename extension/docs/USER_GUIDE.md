@@ -310,7 +310,9 @@ Good to know:
 
 For named environments, choose the destination. Its ready-to-copy bundle is in `.fmweb/deploy/<environment-id>/`. The same picker offers **Promote a prepared release** to activate its version elsewhere and **Roll back a release** to restore a previous activation. See the [sample project manifest and release folder reference](FM_WEB.md#local-portal-releases).
 
-If the runtime contains edits you want to publish, choose **Keep edits for publishing**. Prepare includes edits at shipped template paths. Additional workspace files stay in your workspace.
+Review the exact FileMaker layout and field mappings for every bundled form and choose **Approve FileMaker mappings**. For a saved sample, open the form and use **Choose FileMaker fields**, then save and retry.
+
+If the runtime contains edits you want to publish, choose **Keep edits for publishing**. Prepare includes edits at shipped template paths. If the runtime contains additional files or an unverified lockfile, Prepare lists the paths and leaves the active bundle in place. Move those files out of the generated runtime before retrying. Keep your npm lockfile in the host copy of the app for reproducible installs.
 
 For a project without named environments, the extension writes the app into `.fmweb/generated/runtime-next` and writes two files to `.fmweb/deploy`:
 

@@ -1,4 +1,4 @@
-import { createHash } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { execFileSync } from 'child_process';
 import { createRequire } from 'module';
 import type * as FsPromises from 'fs/promises';
@@ -29,6 +29,7 @@ vi.mock('fs/promises', async (importOriginal) => {
   return { ...actual, readFile: vi.fn(actual.readFile) };
 });
 
+import { eventRegistrationExample } from '@fmweb/shared';
 import { standardFieldSize } from '@fmweb/shared/dist/field-standards';
 import { createBlankLayout } from '../../src/fmweb/layoutSchema';
 import { FmBridgeServer } from '../../src/services/fmBridgeServer';
@@ -1484,11 +1485,27 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     expect(
       await readFile(path.join(gen.getGeneratedRuntimeRoot(), 'shared/src/intake.ts'), 'utf8')
     ).toContain('validateIntakeSubmission');
+    const { definition, layout } = eventRegistrationExample();
+    const layoutId = randomUUID();
+    const generated = path.join(dir, '.fmweb/generated');
+    await mkdir(path.join(generated, 'intakes'));
+    await mkdir(path.join(generated, 'intake-layouts'));
+    await writeFile(
+      path.join(generated, 'intakes', `${definition.id}.intake.json`),
+      JSON.stringify({ ...definition, layoutId })
+    );
+    await writeFile(
+      path.join(generated, 'intake-layouts', `${layoutId}.layout.json`),
+      JSON.stringify({ ...layout, id: layoutId })
+    );
     const release = await changePortalRelease(dir, undefined, {
       kind: 'prepare',
       template: files,
-      formIds: [],
-      contract: { 'DEPLOY.md': 'Deployment guide', '.env.example': 'FMWEB_DATA_DATABASE=\n' }
+      formIds: [definition.id],
+      approve: async () => ({
+        'DEPLOY.md': 'Deployment guide',
+        '.env.example': 'FMWEB_DATA_DATABASE=\n'
+      })
     });
     const manifest = JSON.parse(await readFile(path.join(kit, 'manifest.json'), 'utf8'));
     for (const name of Object.keys(manifest.files)) {

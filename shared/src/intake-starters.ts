@@ -297,3 +297,11 @@ export const intakeStarters: readonly IntakeStarter[] = [
 export function starterById(id: string): IntakeStarter | undefined {
   return intakeStarters.find((starter) => starter.id === id);
 }
+
+// Both saved samples and mapped forms use the sample environment for private previews.
+let catalogueLayoutIds: Set<string> | undefined;
+
+export function isCatalogueIntakeLayout(layoutId: string): boolean {
+  catalogueLayoutIds ??= new Set(intakeStarters.map((starter) => starter.example().layout.id.toLowerCase()));
+  return catalogueLayoutIds.has(layoutId.toLowerCase());
+}
