@@ -10,24 +10,34 @@ It talks to FileMaker Server through the **FileMaker Data API**, the web connect
 
 If a command is missing from the Command Palette, look under **Advanced Tools** in **FileMaker: Start Here**, or turn on `filemaker.advanced.powerUserMode` in Settings.
 
-- **Build a web form** from one of ten starters (registration, feedback, inquiry, appointment, application, contact, support ticket, membership sign-up, suggestion box or RSVP) or from your own FileMaker fields, without writing code.
+- **Build a web form** from your FileMaker fields or one of the five starters in Marketplace 1.12.1. Choose from **Event Registration**, **Feedback or Request Form**, **Service Inquiry**, **Appointment Request** and **Application**.
 - **Preview it privately** in your browser, with sample data or saving real records to FileMaker.
 - **Publish it as a small web app** that keeps working when VS Code is closed, with a signed-in area where your staff review the submissions.
 - **Find, view and edit records** with a visual query builder and record editor.
 - **Run scripts, export and update in bulk, track schema changes** and generate TypeScript code for your own apps.
 - **Let AI tools read your database**, if you switch them on. They are off by default.
 
-![Connect to a FileMaker server and run a find request in under 10 seconds.](docs/marketplace/connection-wizard.gif)
+![The connection wizard and a find request in Query Builder](docs/marketplace/connection-wizard.gif)
 
 ## Get started in 5 steps
 
 1. **Install.** In VS Code, open the Extensions view, search for **FileMaker Data API Tools** (publisher SureForgeTech) and select **Install**.
 2. **Open a folder.** Open a folder in VS Code and trust it when VS Code asks. Saved work goes in this folder.
-3. **Connect.** Run **FileMaker: Add Connection Profile** from the Command Palette. Enter your server address, database and account. The wizard tests the connection step by step and keeps the password in your computer's keychain.
+3. **Connect.** Run **FileMaker: Start Here**, then choose **Connect and Test → Add Connection Profile**. Enter your server address, database and account. The wizard tests the connection and stores the password in VS Code’s secure storage.
 4. **Look at your data.** Run **FileMaker: Open Query Builder**, pick a layout, type what you are looking for and run the find.
-5. **Make a web form.** Run **FileMaker: Create FM Web App**, choose a starter, choose **Try sample fields**, then choose **Save and preview sample** to try it in your browser.
+5. **Make a web form.** Under **Build a Web App** in **Start Here**, choose **Create FM Web App**. Pick a starter, choose **Try sample fields**, then choose **Save and preview sample** to try it in your browser. You can also run **FileMaker: Create FM Web App** directly.
 
 No server yet? **Try sample fields** in step 5 works without a connection. For a guided tour, run **FileMaker: Open Getting Started Walkthrough**.
+
+## Marketplace 1.12.1
+
+Version 1.12.1 leaves the account name empty when starting connection setup from a Claris ADK project. Enter a separate FileMaker account with the `fmrest` privilege and only the access the portal needs. [Upgrade notes for 1.12.1](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/UPGRADE.md#upgrading-from-1120-to-1121)
+
+## Pending the next release
+
+The source brings the total to ten with **Contact Form**, **Support Ticket**, **Membership Sign-up**, **Suggestion Box** and **RSVP**. When a saved sample switches to FileMaker fields, a review shows the changes before you open the draft. Record pages, related rows, confirmation email and the after-submit script start turned off in that draft.
+
+**Build a Portal** also adds local versioned bundles. Prepare a release, promote the same bundle between named environments, or restore the previous activation. Copy the entire active bundle from `.fmweb/deploy/<environment-id>/` to your host and build and restart it. Projects without named environments use `.fmweb/deploy/default/`. Check `GET /api/health` and compare its version with the bundle’s `portal.meta.json`. [Portal release reference](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/FM_WEB.md#local-portal-releases)
 
 ## New in 1.12.0
 
@@ -51,9 +61,9 @@ Version 1.11.0 turns a form into a complete small web app, called an FM Web port
 - send a **confirmation email** to the address the visitor typed, with your own subject and message;
 - run **one approved FileMaker script** after each submission, on the record just created.
 
-**Preview it.** **Save and preview sample** opens the form in your browser with invented data. Choose **Save to FileMaker** and confirm the connection, database and layout to save real records instead. The preview shows a confirmation email rather than sending it, and does not upload files.
+**Save or preview it.** **Save app** writes the form and layout to your workspace. **Save and preview sample** opens the form in your browser with invented data. Choose **Save to FileMaker** and confirm the connection, database and layout to save real records instead. The preview shows a confirmation email rather than sending it, and does not upload files.
 
-**Publish it.** Run **FileMaker: Build a Portal** and choose **Prepare for publishing**. You get the web app plus a short guide (`DEPLOY.md`) that lists what you need: a Node.js 20.9 or later host behind HTTPS (Node.js is the program that runs the app), the build and start commands, and the settings your host must provide, such as the FileMaker account the app uses. Set them in your host's environment, not in a file. Once it runs on your host, it does not need VS Code.
+**Export or publish it.** In the form editor, **Advanced tools → Export app** saves the form and generates a local scaffold. The next release labels this action **Save and export app**. **Export app scaffold** in **FileMaker: Build a Portal** generates from saved forms and layouts. For deployment, choose **Prepare for publishing**. In Marketplace 1.12.1, read `.fmweb/deploy/DEPLOY.md` and take the generated `runtime-next`, `intakes` and `intake-layouts` folders together from `.fmweb/generated/`. Run the app on a Node.js 20.9 or later host behind HTTPS and set the credentials in the host’s environment. Once running, the portal works with VS Code closed.
 
 **Review submissions.** Your staff sign in to the portal's staff area to:
 
@@ -144,7 +154,7 @@ Details: [Using AI with FileMaker](https://github.com/SureForgeTech/sureforge-fm
 
 - The automated tests run against a built-in stand-in for the FileMaker Data API (a mock server built from Claris's documentation).
 - On 2026-12-06, the extension client passed 28 of 28 checks on a real FileMaker Server. On 2026-12-05, a generated portal running on the maintainer’s computer passed 26 of 26 HTTP checks on the same server, including saving records. [Test results and coverage](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md)
-- **The one-hour goal:** an automated test walks from installing the extension to a working published form, with a submission showing in the staff area, in about 90 seconds of machine time (89 seconds in the run that passed on 5 December 2026). Nobody has timed a real person doing it yet.
+- An automated test covers portal setup through a submission appearing in the staff area.
 
 ## Help us test on your server
 
