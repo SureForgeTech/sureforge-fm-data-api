@@ -100,7 +100,7 @@ test('the local checklist in the CI guide runs every npm script the required job
     (typeof step.run === 'string' ? step.run : '')
       .split('\n')
       .map((line) => line.trim())
-      .filter((line) => line.startsWith('npm run '))
+      .filter((line) => /^npm (run|test) /.test(line))
   );
   assert.ok(scripts.length > 0, 'the required job runs no npm script');
   for (const script of scripts) {
