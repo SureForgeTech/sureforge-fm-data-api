@@ -24,7 +24,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
-- None.
+- Portal authors can choose which saved forms a release includes and prepare a release directly from the saved form editor.
 
 ### [FIX]
 

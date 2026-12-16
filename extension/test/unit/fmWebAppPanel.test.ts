@@ -2,7 +2,11 @@ import { readFileSync } from 'fs';
 import path from 'path';
 import * as vscode from 'vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { eventRegistrationExample, type IntakeDefinition } from '@fmweb/shared';
+import {
+  eventRegistrationExample,
+  intakeDefinitionSchema,
+  type IntakeDefinition
+} from '@fmweb/shared';
 import { FmWebAppPanel, renderAppEditor } from '../../src/webviews/fmWebApp';
 import { JSDOM, type DomElement } from '../helpers/jsdomPage';
 
@@ -17,7 +21,11 @@ const client = readFileSync(
   path.resolve(__dirname, '../../src/webviews/fmWebApp/ui/main.js'),
   'utf8'
 );
-function fixture(saved?: IntakeDefinition, app = eventRegistrationExample()) {
+function fixture(
+  saved?: IntakeDefinition,
+  app = eventRegistrationExample(),
+  initiallyUnsaved = false
+) {
   const save = vi
     .fn<(definition: IntakeDefinition) => Promise<void>>()
     .mockResolvedValue(undefined);
@@ -46,6 +54,7 @@ function fixture(saved?: IntakeDefinition, app = eventRegistrationExample()) {
   };
   vi.mocked(vscode.window.createWebviewPanel).mockReturnValue(panel as never);
   FmWebAppPanel.open(context, saved ?? app.definition, app.layout, {
+    initiallyUnsaved,
     save,
     run,
     assertAvailable,
@@ -499,6 +508,22 @@ describe('record pages in the form editor', () => {
     await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
     expect((save.mock.calls[0]![0] as unknown as Record<string, unknown>).views).toBeUndefined();
   });
+
+  it('preserves a blank-value rule on a detail-only page when saving another edit', async () => {
+    const app = eventRegistrationExample();
+    const detail = {
+      fields: ['name'],
+      filter: [{ fieldId: 'notes', equals: '' }],
+      access: 'public' as const
+    };
+    const { webview, save } = fixture({ ...app.definition, views: { detail } }, app);
+    const { document } = browser(webview.html);
+    expect((document.querySelector('.list-filter-field') as DomElement).value).toBe('notes');
+    (document.getElementById('title') as DomElement).value = 'Updated registration';
+    (document.getElementById('save') as DomElement).click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(save.mock.calls[0]![0].views).toEqual({ detail });
+  });
 });
 
 describe('the confirmation settings in the form editor', () => {
@@ -744,4 +769,249 @@ it.each([
   expect(save.mock.calls[0]![0].fields[0]?.validation).toBe(
     selected === kind ? validation : undefined
   );
+});
+
+describe('settings that apply to the selected input type', () => {
+  const typedApp = () => {
+    const { definition } = eventRegistrationExample();
+    const [name, , session] = definition.fields;
+    return intakeDefinitionSchema.parse({
+      ...definition,
+      fields: [
+        {
+          ...name!,
+          id: 'notes',
+          fmFieldName: 'Notes',
+          label: 'Notes',
+          kind: 'textarea',
+          maxLength: 500
+        },
+        {
+          ...name!,
+          id: 'cv',
+          fmFieldName: 'CV',
+          label: 'CV',
+          kind: 'file',
+          maxBytes: 1048576,
+          accept: ['.pdf']
+        },
+        { ...session!, id: 'session', label: 'Session', kind: 'select', display: 'radio' }
+      ]
+    });
+  };
+  const hidden = (row: DomElement, selector: string) =>
+    Boolean(row.querySelector(selector)?.closest('[data-kinds]')?.hidden);
+
+  it('shows only the settings that apply, and a hidden setting cannot take focus', () => {
+    const { webview } = fixture(typedApp());
+    const { document, window } = browser(webview.html);
+    const rows = document.querySelectorAll('.app-field');
+    const [longText, file, choice] = [rows[0]!, rows[1]!, rows[2]!];
+
+    // A Long text input shows neither the file bounds nor the choice settings.
+    for (const selector of ['.max-bytes', '.accept', '.choice-display', '.choices']) {
+      expect(hidden(longText, selector)).toBe(true);
+      const control = longText.querySelector(selector) as DomElement;
+      expect(control.disabled).toBe(true);
+      control.focus();
+      expect(document.activeElement).not.toBe(control);
+    }
+    // A file input shows only the file bounds; a choice input only the choice settings.
+    expect(hidden(file, '.max-bytes')).toBe(false);
+    expect(hidden(file, '.accept')).toBe(false);
+    expect(hidden(file, '.choice-display')).toBe(true);
+    expect(hidden(file, '.choices')).toBe(true);
+    expect(hidden(choice, '.choice-display')).toBe(false);
+    expect(hidden(choice, '.choices')).toBe(false);
+    expect(hidden(choice, '.max-bytes')).toBe(true);
+    expect(hidden(choice, '.accept')).toBe(true);
+    // Label, page, requiredness, the condition and the character limit stay for every type.
+    for (const row of [longText, file, choice]) {
+      for (const selector of ['.field-label', '.pageof', '.required', '.showwhen', '.max-length']) {
+        expect(row.querySelector(selector)?.closest('[data-kinds]')).toBeNull();
+        expect((row.querySelector(selector) as DomElement).disabled).toBe(false);
+      }
+    }
+
+    // Switching the type reveals only the right options.
+    const kind = longText.querySelector('.kind') as DomElement;
+    kind.value = 'select';
+    kind.dispatchEvent(new window.Event('change', { bubbles: true }));
+    expect(hidden(longText, '.choices')).toBe(false);
+    expect(hidden(longText, '.choice-display')).toBe(false);
+    expect(hidden(longText, '.max-bytes')).toBe(true);
+    expect((longText.querySelector('.max-bytes') as DomElement).disabled).toBe(true);
+    kind.value = 'file';
+    kind.dispatchEvent(new window.Event('change', { bubbles: true }));
+    expect(hidden(longText, '.max-bytes')).toBe(false);
+    expect((longText.querySelector('.max-bytes') as DomElement).disabled).toBe(false);
+    expect(hidden(longText, '.choices')).toBe(true);
+    expect((longText.querySelector('.choices') as DomElement).disabled).toBe(true);
+  });
+
+  it('saves the same values when nothing was edited', async () => {
+    const app = typedApp();
+    const { webview, save } = fixture(app);
+    const { document } = browser(webview.html);
+    (document.querySelector('#save') as DomElement).click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(save.mock.calls[0]![0].fields).toEqual(app.fields);
+  });
+
+  it('does not bring back settings that no longer apply after a type change', async () => {
+    const first = fixture(typedApp());
+    const a = browser(first.webview.html);
+    const rows = a.document.querySelectorAll('.app-field');
+    // The file input becomes Text and the choice input becomes Long text.
+    (rows[1]!.querySelector('.kind') as DomElement).value = 'text';
+    (rows[1]!.querySelector('.kind') as DomElement).dispatchEvent(
+      new a.window.Event('change', { bubbles: true })
+    );
+    (rows[2]!.querySelector('.kind') as DomElement).value = 'textarea';
+    (rows[2]!.querySelector('.kind') as DomElement).dispatchEvent(
+      new a.window.Event('change', { bubbles: true })
+    );
+    (a.document.querySelector('#save') as DomElement).click();
+    await vi.waitFor(() => expect(first.save).toHaveBeenCalledOnce());
+    const saved = first.save.mock.calls[0]![0];
+    expect(saved.fields[1]).toMatchObject({ id: 'cv', kind: 'text' });
+    expect(saved.fields[1]!.maxBytes).toBeUndefined();
+    expect(saved.fields[1]!.accept).toBeUndefined();
+    expect(saved.fields[1]!.options).toBeUndefined();
+    expect(saved.fields[1]!.display).toBeUndefined();
+    expect(saved.fields[2]).toMatchObject({ id: 'session', kind: 'textarea' });
+    expect(saved.fields[2]!.options).toBeUndefined();
+    expect(saved.fields[2]!.display).toBeUndefined();
+    // The Long text field keeps the character limit that still applies to it.
+    expect(saved.fields[0]).toMatchObject({ id: 'notes', kind: 'textarea', maxLength: 500 });
+
+    // Reopening the saved form shows no stale file or choice values.
+    first.panel.dispose();
+    (a.window as unknown as { close(): void }).close();
+    const second = fixture(saved);
+    const b = browser(second.webview.html);
+    const reopened = b.document.querySelectorAll('.app-field');
+    expect(hidden(reopened[1]!, '.max-bytes')).toBe(true);
+    expect(hidden(reopened[1]!, '.accept')).toBe(true);
+    expect((reopened[1]!.querySelector('.accept') as DomElement).value).toBe('');
+    expect(hidden(reopened[2]!, '.choices')).toBe(true);
+    expect((reopened[2]!.querySelector('.choices') as DomElement).value).toBe('');
+    expect((reopened[0]!.querySelector('.max-length') as DomElement).value).toBe('500');
+  });
+});
+
+describe('Prepare for publishing from the saved editor', () => {
+  const mappedApp = () => {
+    const app = eventRegistrationExample();
+    return {
+      ...app,
+      layout: {
+        ...app.layout,
+        id: 'dacaaabb-1111-4111-8111-111111111111',
+        fmLayoutName: ' Registrations '
+      }
+    };
+  };
+
+  it('prepares the saved form without rewriting the source definition', async () => {
+    const { webview, save } = fixture(undefined, mappedApp());
+    const { document } = browser(webview.html);
+    expect(document.querySelector('[data-action="publish"]')?.textContent).toBe(
+      'Prepare for publishing'
+    );
+    (document.querySelector('[data-action="publish"]') as DomElement).click();
+    await vi.waitFor(() => expect(vscode.commands.executeCommand).toHaveBeenCalled());
+    expect(save).not.toHaveBeenCalled();
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+      'filemakerDataApiTools.buildPortal',
+      { starterId: 'event-registration', action: 'publish' }
+    );
+  });
+
+  it('requires a save before preparing an unsaved replacement mapping', () => {
+    const { webview, save } = fixture(undefined, mappedApp(), true);
+    const { document, sent } = browser(webview.html);
+    (document.querySelector('[data-action="publish"]') as DomElement).click();
+    expect(document.body.textContent).toContain('Save your changes before preparing');
+    expect(sent).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('keeps Save disabled until the publishing command returns', async () => {
+    const { webview } = fixture(undefined, mappedApp());
+    let complete: () => void = () => {};
+    vi.mocked(vscode.commands.executeCommand).mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          complete = resolve;
+        })
+    );
+    const { document } = browser(webview.html);
+    const saveButton = document.getElementById('save') as DomElement;
+    (document.querySelector('[data-action="publish"]') as DomElement).click();
+    expect(saveButton.disabled).toBe(true);
+    await vi.waitFor(() => expect(vscode.commands.executeCommand).toHaveBeenCalled());
+    complete();
+    await vi.waitFor(() => expect(saveButton.disabled).toBe(false));
+  });
+
+  it('asks the user to save edits before preparing the form', () => {
+    const { webview, save } = fixture(undefined, mappedApp());
+    const { document, window, sent } = browser(webview.html);
+    const title = document.getElementById('title') as DomElement;
+    title.value = 'Unsaved form title';
+    title.dispatchEvent(new window.Event('input', { bubbles: true }));
+    const button = document.querySelector('[data-action="publish"]') as DomElement;
+    button.click();
+    button.click();
+    expect(document.body.textContent).toContain('Save your changes before preparing');
+    expect(sent).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('still asks the user to save after cancelling a field source change', async () => {
+    const { webview, save } = fixture(undefined, mappedApp());
+    const { document, window } = browser(webview.html);
+    const title = document.getElementById('title') as DomElement;
+    title.dispatchEvent(new window.Event('input', { bubbles: true }));
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(undefined as never);
+    (document.querySelector('[data-action="source"]') as DomElement).click();
+    await vi.waitFor(() => expect(vscode.window.showWarningMessage).toHaveBeenCalled());
+    window.dispatchEvent(
+      new window.MessageEvent('message', {
+        data: { type: 'unchanged', message: 'Your edits remain in this tab.' }
+      })
+    );
+    (document.querySelector('[data-action="publish"]') as DomElement).click();
+    expect(document.body.textContent).toContain('Save your changes before preparing');
+    expect(save).not.toHaveBeenCalled();
+    expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
+  });
+
+  it('offers a mapping path for a form that still uses sample fields', async () => {
+    const { webview, save } = fixture();
+    const { document } = browser(webview.html);
+    (document.querySelector('[data-action="publish"]') as DomElement).click();
+    await vi.waitFor(() => expect(vscode.window.showWarningMessage).toHaveBeenCalled());
+    expect(save).not.toHaveBeenCalled();
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+      expect.stringContaining('Choose FileMaker fields')
+    );
+    expect(vscode.commands.executeCommand).not.toHaveBeenCalledWith(
+      'filemakerDataApiTools.buildPortal',
+      expect.anything()
+    );
+  });
+
+  it('keeps the sample preview action independent', async () => {
+    const { webview, run, save } = fixture(undefined, mappedApp());
+    const { document } = browser(webview.html);
+    (document.querySelector('[data-action="preview"]') as DomElement).click();
+    await vi.waitFor(() => expect(run).toHaveBeenCalledWith('preview'));
+    expect(save).toHaveBeenCalledOnce();
+    expect(vscode.commands.executeCommand).not.toHaveBeenCalledWith(
+      'filemakerDataApiTools.buildPortal',
+      expect.anything()
+    );
+  });
 });

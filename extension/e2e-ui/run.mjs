@@ -24,6 +24,9 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const extDir = path.resolve(here, '..');
 const repoRoot = path.resolve(extDir, '..');
 const strict = process.env.E2E_STRICT === '1';
+// Tool setup counts too: obtaining VS Code, starting the mock and installing the VSIX all happen
+// before the first journey's own measurement starts.
+const harnessStartedAt = Date.now();
 
 function skip(reason) {
   console.log(`E2E UI tests ${strict ? 'cannot run in strict mode' : 'skipped'}: ${reason}`);
@@ -133,8 +136,8 @@ try {
       if (!s.app && !mod.ownsLaunch) await s.launch();
       else if (s.app && !s.helperOn && !mod.ownsLaunch) await s.restart();
       s.trustThrow = false;
-      // The measurement of this journey: how long it took and which decisions the user made on
-      // the way. The commands they ran and the options they picked are the deliberate choices.
+      // The measurement of this journey: how long it took and which events the script recorded on
+      // the way. The commands it ran and the options it picked are those events.
       setCurrentMeasurement(new Measurement(`journey ${file}`));
       await mod.run(ctx);
     } catch (e) {
@@ -158,6 +161,14 @@ try {
     report.write();
   }
 } finally {
+  // The whole run, reported apart from every in-journey measurement: setup plus all journeys.
+  report.measure(
+    new Measurement('full harness wall time: tool setup and every journey in this run', {
+      startedAt: harnessStartedAt
+    })
+      .note('Includes obtaining VS Code, starting the mock FileMaker server, installing the VSIX and every journey; the in-journey measurements are reported separately.')
+      .end()
+  );
   report.write();
   await cleanup();
 }

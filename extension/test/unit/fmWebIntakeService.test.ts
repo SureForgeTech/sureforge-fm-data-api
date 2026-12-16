@@ -77,6 +77,34 @@ describe('saved portal starters', () => {
     ).toBe(' Contacts ');
   });
 
+  it('publishes selected saved forms without validating or rewriting an unselected draft', async () => {
+    const { service } = fixture();
+    const saved = await service.ensureStarter(starterById('contact-form')!);
+    const draft = await service.ensureEventStarter();
+    const app = registrationAppFromFields('Contacts', [{ name: 'Full Name', type: 'text' }], {
+      id: saved.definition.id
+    });
+    await service.saveApp(app.definition, saved.revision, app.layout);
+    await service.exportSnapshot(await service.previewFiles('export'));
+    const generatedDraftPath = path.join(
+      root,
+      '.fmweb',
+      'generated',
+      'intakes',
+      'event-registration.intake.json'
+    );
+    const before = await readFile(generatedDraftPath, 'utf8');
+    await writeFile(draft.definitionPath, '{invalid JSON');
+
+    const selected = await service.previewFiles('publish', ['contact-form']);
+    expect([...selected.intakes.keys()]).toEqual(['contact-form.intake.json']);
+    expect(await service.exportSnapshot(selected, { selectedOnly: true })).toEqual([]);
+    expect(await readFile(generatedDraftPath, 'utf8')).toBe(before);
+    await expect(service.previewFiles('publish', ['event-registration'])).rejects.toThrow(
+      'Cannot publish'
+    );
+  });
+
   it('resolves source repair independently of mapping, environment and presentation validity', async () => {
     const { service } = fixture();
     const saved = await service.ensureEventStarter();

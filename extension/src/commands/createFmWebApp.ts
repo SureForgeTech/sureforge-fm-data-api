@@ -200,6 +200,7 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
   let preparedProfile = false;
   const selectedModel = model!;
   FmWebAppPanel.open(context, selectedModel.definition, selectedModel.layout, {
+    initiallyUnsaved: !saved || options.changeSource === true,
     assertAvailable,
     save: async (definition) => {
       assertAvailable();

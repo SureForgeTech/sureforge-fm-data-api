@@ -26,6 +26,8 @@ export async function startFromNoApp(s) {
 /** Prepare the default release and wait for the command to finish activating it. */
 export async function preparePortalRelease(s, starter, { intake, layout, fields }) {
   const approveMapping = 'Approve FileMaker mappings';
+  const approveUnfiltered = 'Publish unfiltered record pages';
+  let formsConfirmed = false;
   let mappingApproved = false;
   await s.dismissToasts();
   await s.cmd('FileMaker: Build a Portal');
@@ -38,6 +40,7 @@ export async function preparePortalRelease(s, starter, { intake, layout, fields 
   do {
     toasts = await s.toasts();
     if (toasts.some((toast) => toast.includes(`${PUBLISH_READY} ${bundle} (version `))) {
+      assert(formsConfirmed, 'the publishing bundle was activated without confirming the default form selection');
       assert(mappingApproved, 'the publishing bundle was activated without reviewing its mapping');
       for (const file of DEPLOY_FILES) {
         assert(fs.existsSync(path.join(bundle, file)), `${file} is missing from ${ACTIVE_BUNDLE_FOLDER}`);
@@ -46,10 +49,22 @@ export async function preparePortalRelease(s, starter, { intake, layout, fields 
     }
     const refusal = toasts.find((toast) => toast.includes('Publishing was not prepared'));
     if (refusal) throw new Error(refusal);
+    if (!formsConfirmed && await s.pickerOpen() && await s.quickInputTitle() === 'Forms to include in this release') {
+      s.choice('publish forms: confirm the default starter');
+      await s.pressKey('Enter');
+      formsConfirmed = true;
+    }
     if (await s.modalVisible()) {
       const buttons = await s.modalButtons();
-      const answer = buttons.find((button) => ['Overwrite', 'Regenerate from template', approveMapping].includes(button));
+      const answer = buttons.find((button) =>
+        ['Overwrite', 'Regenerate from template', approveUnfiltered, approveMapping].includes(button)
+      );
       if (!answer) throw new Error(`Unexpected publishing confirmation: ${buttons.join(' | ')}`);
+      if (answer === approveUnfiltered) {
+        const warning = await s.modalText();
+        assert(warning.includes(`/intake/${intake} → layout ${JSON.stringify(layout)}`),
+          'the public-page warning omitted the expected synthetic form');
+      }
       if (answer === approveMapping) {
         const review = await s.modalText();
         assert(review.includes(`/intake/${intake} → layout ${JSON.stringify(layout)}`), 'the publishing review omitted the expected layout');

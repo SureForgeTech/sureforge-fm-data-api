@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import {
   intakeDefinitionSchema,
+  isCatalogueIntakeLayout,
   standardFieldsCss,
   type IntakeDefinition,
   type IntakeField,
@@ -12,6 +13,7 @@ import { buildWebviewCsp, createNonce } from '../common/csp';
 import { editableAppFields, editableRelatedGroups } from '../../services/fmWebAppModel';
 
 export interface AppEditorActions {
+  initiallyUnsaved?: boolean;
   save(definition: IntakeDefinition): Promise<void>;
   run(action: 'preview' | 'export' | 'layout' | 'filemaker'): Promise<void>;
   assertAvailable(): void;
@@ -22,8 +24,11 @@ export class FmWebAppPanel {
   private static current: FmWebAppPanel | undefined;
   private busy = false;
   private disposed = false;
+  private needsSave: boolean;
   private readonly fields: IntakeField[];
   private readonly related: IntakeRelatedGroup[];
+  /** Whether the saved app names a FileMaker layout of its own, rather than sample fields. */
+  private readonly mapped: boolean;
 
   static revealIfOpen(): boolean {
     if (!this.current) return false;
@@ -61,7 +66,8 @@ export class FmWebAppPanel {
       editor.fields,
       layout.fmLayoutName,
       draft,
-      editor.related
+      editor.related,
+      editor.needsSave
     );
   }
 
@@ -71,8 +77,10 @@ export class FmWebAppPanel {
     layout: LayoutDefinition,
     private readonly actions: AppEditorActions
   ) {
+    this.needsSave = actions.initiallyUnsaved ?? false;
     this.fields = editableAppFields(original, layout);
     this.related = editableRelatedGroups(original, layout);
+    this.mapped = Boolean(layout.fmLayoutName?.trim()) && !isCatalogueIntakeLayout(layout.id);
     panel.onDidDispose(() => {
       this.disposed = true;
       FmWebAppPanel.current = undefined;
@@ -91,9 +99,17 @@ export class FmWebAppPanel {
         throw new Error('Invalid app editor request.');
       const request = message as Record<string, unknown>;
       if (
-        !['save', 'preview', 'export', 'layout', 'source', 'draft', 'sample', 'filemaker'].includes(
-          String(request.action)
-        ) ||
+        ![
+          'save',
+          'preview',
+          'export',
+          'layout',
+          'source',
+          'draft',
+          'sample',
+          'filemaker',
+          'publish'
+        ].includes(String(request.action)) ||
         Object.keys(request).some((key) => !['action', 'definition'].includes(key))
       )
         throw new Error('Unsupported app editor action.');
@@ -124,8 +140,28 @@ export class FmWebAppPanel {
           );
         } else
           await this.panel.webview.postMessage({
-            type: 'saved',
+            type: 'unchanged',
             message: 'Field source unchanged. Your edits remain in this tab.'
+          });
+        return;
+      }
+      if (request.action === 'publish') {
+        if (this.needsSave)
+          throw new Error('Save your changes before preparing this form for publishing.');
+        if (this.mapped) {
+          await vscode.commands.executeCommand('filemakerDataApiTools.buildPortal', {
+            starterId: this.original.id,
+            action: 'publish'
+          });
+        } else {
+          void vscode.window.showWarningMessage(
+            'This form still uses sample fields. Choose FileMaker fields to map it to a FileMaker layout, save the form, then run Prepare for publishing.'
+          );
+        }
+        if (!this.disposed)
+          await this.panel.webview.postMessage({
+            type: 'unchanged',
+            message: 'Follow the publishing status in VS Code.'
           });
         return;
       }
@@ -187,6 +223,7 @@ export class FmWebAppPanel {
       if (!definition.title.trim() || definition.fields.some((field) => !field.label.trim()))
         throw new Error('Give the event and every included field a visible label.');
       await this.actions.save(definition);
+      this.needsSave = false;
       if (request.action !== 'save')
         await this.actions.run(request.action as 'preview' | 'export' | 'layout' | 'filemaker');
       if (!this.disposed)
@@ -216,7 +253,8 @@ export function renderAppEditor(
   fields: IntakeField[],
   sourceName = 'Sample fields',
   draft?: { unmatched: string[] },
-  related: IntakeRelatedGroup[] = definition.related ?? []
+  related: IntakeRelatedGroup[] = definition.related ?? [],
+  initiallyUnsaved = false
 ): string {
   const nonce = createNonce();
   const script = webview.asWebviewUri(
@@ -224,6 +262,11 @@ export function renderAppEditor(
   );
   const selected = new Set(definition.fields.map((field) => field.id));
   const pages = definition.pages ?? [{ id: 'page-1', title: '', description: '' }];
+  const recordRule = (definition.views?.list ?? definition.views?.detail)?.filter[0];
+  // Settings that apply to one input type are grouped in data-kinds containers. They start hidden
+  // unless the saved field has that type; the page script keeps them in step with Input type.
+  const forKinds = (kinds: string, kind: string) =>
+    ` data-kinds="${kinds}"${kinds.split(' ').includes(kind) ? '' : ' hidden'}`;
   const input = (id: string, label: string, value: string, max: number): string =>
     `<label for="${id}">${label}</label><input id="${id}" value="${escapeHtml(value)}" maxlength="${max}" required />`;
   return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
@@ -257,9 +300,9 @@ ${input('success-message', 'Success message', definition.successMessage, 1000)}
 <div class="field-grid">
 <div class="wide"><label for="list-fields">List page fields</label>
 <div id="list-fields">${definition.fields.map((field) => `<label><input type="checkbox" class="list-field" data-field-id="${escapeHtml(field.id)}" ${definition.views?.list?.fields.includes(field.id) ? 'checked' : ''}/> ${escapeHtml(field.label)}</label>`).join(' ')}</div></div>
-<div><label for="list-filter-field">List rule: show records where</label>
-<select id="list-filter-field" class="list-filter-field"><option value="">(every record)</option>${definition.fields.map((field) => `<option value="${escapeHtml(field.id)}"${definition.views?.list?.filter[0]?.fieldId === field.id ? ' selected' : ''}>${escapeHtml(field.label)}</option>`).join('')}</select></div>
-<div><label for="list-filter-value">equals</label><input id="list-filter-value" class="list-filter-value" maxlength="200" value="${escapeHtml(definition.views?.list?.filter[0]?.equals ?? '')}" placeholder="this value" /></div>
+<div><label for="list-filter-field">Record rule: show records where</label>
+<select id="list-filter-field" class="list-filter-field"><option value="">(every record)</option>${definition.fields.map((field) => `<option value="${escapeHtml(field.id)}"${recordRule?.fieldId === field.id ? ' selected' : ''}>${escapeHtml(field.label)}</option>`).join('')}</select></div>
+<div><label for="list-filter-value">equals</label><input id="list-filter-value" class="list-filter-value" maxlength="200" value="${escapeHtml(recordRule?.equals ?? '')}" placeholder="leave blank to match an empty value" /></div>
 <div><label for="list-access">Who can open the list</label>
 <select id="list-access" class="list-access"><option value="public"${definition.views?.list?.access !== 'staff' ? ' selected' : ''}>Anyone with the link</option><option value="staff"${definition.views?.list?.access === 'staff' ? ' selected' : ''}>Signed-in staff only</option></select></div>
 <div><label for="list-page-size">Records per page</label><input id="list-page-size" class="list-page-size" type="number" min="1" max="100" value="${definition.views?.list?.pageSize ?? 20}" /></div>
@@ -312,12 +355,12 @@ ${group.fields.map((field, fieldIndex) => `<label><input type="checkbox" class="
 <div class="field-grid"><div><label for="label-${index}">Label</label><input id="label-${index}" class="field-label" maxlength="200" required value="${escapeHtml(field.label)}"/></div>
 <div><label for="pageof-${index}">Page</label><select id="pageof-${index}" class="pageof">${pages.map((page, pageIndex) => `<option value="${escapeHtml(page.id)}"${(field.pageId ?? pages[0]!.id) === page.id ? ' selected' : ''}>${escapeHtml(page.title || `Page ${pageIndex + 1}`)}</option>`).join('')}</select></div>
 <div><label for="kind-${index}">Input type</label><select id="kind-${index}" class="kind">${['text', 'email', 'number', 'date', 'textarea', 'select', 'file'].map((kind) => `<option value="${kind}" ${field.kind === kind ? 'selected' : ''}>${{ text: 'Text', email: 'Email', number: 'Number', date: 'Date', textarea: 'Long text', select: 'Choice', file: 'File upload' }[kind]}</option>`).join('')}</select></div>
-<div><label for="maxbytes-${index}">Largest file (bytes)</label><input id="maxbytes-${index}" class="max-bytes" type="number" min="1" max="10485760" value="${field.maxBytes ?? 2097152}" /></div>
-<div><label for="accept-${index}">Allowed file types (comma separated)</label><input id="accept-${index}" class="accept" value="${escapeHtml((field.accept ?? []).join(', '))}" placeholder=".pdf, image/*" /></div>
+<div${forKinds('file', field.kind)}><label for="maxbytes-${index}">Largest file (bytes)</label><input id="maxbytes-${index}" class="max-bytes" type="number" min="1" max="10485760" value="${field.maxBytes ?? 2097152}" /></div>
+<div${forKinds('file', field.kind)}><label for="accept-${index}">Allowed file types (comma separated)</label><input id="accept-${index}" class="accept" value="${escapeHtml((field.accept ?? []).join(', '))}" placeholder=".pdf, image/*" /></div>
 <div class="wide"><label for="help-${index}">Help text</label><input id="help-${index}" class="help" maxlength="1000" value="${escapeHtml(field.helpText)}"/></div>
 <div><label for="required-${index}"><input id="required-${index}" type="checkbox" class="required" ${field.required ? 'checked' : ''}/> Required</label></div>
 <div><label for="length-${index}">Maximum characters</label><input id="length-${index}" class="max-length" type="number" min="1" max="10000" value="${field.maxLength}"/></div>
-<div><label for="display-${index}">Choice style</label><select id="display-${index}" class="choice-display">${[
+<div${forKinds('select', field.kind)}><label for="display-${index}">Choice style</label><select id="display-${index}" class="choice-display">${[
         ['dropdown', 'Drop-down'],
         ['radio', 'Radio buttons'],
         ['checkbox', 'Checkboxes']
@@ -327,7 +370,7 @@ ${group.fields.map((field, fieldIndex) => `<label><input type="checkbox" class="
             `<option value="${value}"${(field.display ?? 'dropdown') === value ? ' selected' : ''}>${label}</option>`
         )
         .join('')}</select></div>
-<div class="wide"><label for="choices-${index}">Choices (one per line; used for Choice)</label><textarea id="choices-${index}" class="choices">${escapeHtml((field.options ?? []).join('\n'))}</textarea></div>
+<div class="wide"${forKinds('select', field.kind)}><label for="choices-${index}">Choices (one per line; used for Choice)</label><textarea id="choices-${index}" class="choices">${escapeHtml((field.options ?? []).join('\n'))}</textarea></div>
 <div class="wide"><label for="showwhen-${index}">Show this field only when</label> <select id="showwhen-${index}" class="showwhen"><option value=""${field.showWhen ? '' : ' selected'}>the form is complete as-is</option>${definition.fields
         .filter(
           (other) =>
@@ -343,8 +386,8 @@ ${group.fields.map((field, fieldIndex) => `<label><input type="checkbox" class="
 <div class="actions"><button type="button" data-move="up" aria-label="Move ${escapeHtml(field.label)} up">Move up</button><button type="button" data-move="down" aria-label="Move ${escapeHtml(field.label)} down">Move down</button></div></fieldset>`
     )
     .join('')}</div>
-<div class="actions"><button type="button" data-action="filemaker">Save to FileMaker</button><button type="button" data-action="preview">Save and preview sample</button><button type="submit" id="save" class="secondary">Save app</button></div><details><summary>Advanced tools</summary><div class="actions"><button type="button" data-action="export">Save and export app</button><button type="button" data-action="layout">Save and open source layout</button></div></details>
+<div class="actions"><button type="button" data-action="filemaker">Save to FileMaker</button><button type="button" data-action="preview">Save and preview sample</button><button type="button" data-action="publish">Prepare for publishing</button><button type="submit" id="save" class="secondary">Save app</button></div><details><summary>Advanced tools</summary><div class="actions"><button type="button" data-action="export">Save and export app</button><button type="button" data-action="layout">Save and open source layout</button></div></details>
 <p id="status" role="status" tabindex="-1">Save and preview to apply these form settings.</p></form>
-<script nonce="${nonce}" id="app-model" type="application/json">${JSON.stringify({ definition, fields, related }).replace(/</g, '\\u003c')}</script>
+<script nonce="${nonce}" id="app-model" type="application/json">${JSON.stringify({ definition, fields, related, initiallyUnsaved }).replace(/</g, '\\u003c')}</script>
 <script nonce="${nonce}" src="${script}"></script></body></html>`;
 }

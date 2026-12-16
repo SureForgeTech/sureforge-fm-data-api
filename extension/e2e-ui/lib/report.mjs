@@ -20,9 +20,10 @@ export function scrub(text) {
 }
 
 /**
- * One measured milestone: how long it took, and which choices the user had to make to reach it.
- * A journey starts one at the beginning of the path it measures, records a choice for every
- * decision the user faces, and ends it when the milestone is reached.
+ * One measured milestone: how long it took, and which events the script recorded on the way. A
+ * journey starts one at the beginning of the path it measures, records an event for every command,
+ * pick and marked step, and ends it when the milestone is reached. In a scripted run those events
+ * are bookkeeping, not a count of human decisions.
  */
 export class Measurement {
   constructor(name, { startedAt = Date.now() } = {}) {
@@ -32,7 +33,7 @@ export class Measurement {
     this.notes = [];
   }
 
-  /** A decision the user had to make: the label they picked. */
+  /** An event the script recorded on the way: a command, a pick, or a step the journey marks. */
   choice(label) {
     this.choices.push(String(label));
     return this;
@@ -65,14 +66,14 @@ export class Report {
   }
 
   /**
-   * Record a measured milestone. The elapsed time and the deliberate choices are written to
+   * Record a measured milestone. The elapsed time and the recorded events are written to
    * measurements.json and to a section of report.md, so a run says how long a path took and what
-   * the user had to decide on the way.
+   * the script logged on the way.
    */
   measure(measurement) {
     this.measurements.push(measurement);
     console.log(
-      `[MEASURE] ${measurement.name}: ${Math.round(measurement.elapsedMs / 1000)}s, ${measurement.choices.length} choices`
+      `[MEASURE] ${measurement.name}: ${Math.round(measurement.elapsedMs / 1000)}s, ${measurement.choices.length} recorded events`
     );
   }
   nextShot(journey, label) {
@@ -123,7 +124,15 @@ export class Report {
         `| ${esc(r.journey)} | ${esc(r.step)} | ${esc(scrub(r.expect))} | ${r.result} | ${r.shot ? path.relative(this.dir, r.shot) : ''} | ${esc(scrub(r.detail))} |`
       );
     if (this.measurements.length) {
-      lines.push('', '## Measurements', '', '| Measurement | Elapsed | Choices | Notes |', '|---|---|---|---|');
+      lines.push(
+        '',
+        '## Measurements',
+        '',
+        'Recorded events are what the script logged on the way (commands, picks and bookkeeping); they are not a count of human decisions.',
+        '',
+        '| Measurement | Elapsed | Recorded events | Notes |',
+        '|---|---|---|---|'
+      );
       for (const m of this.measurements)
         lines.push(
           `| ${esc(m.name)} | ${Math.round((m.elapsedMs ?? 0) / 1000)} s | ${(m.choices ?? []).map((c) => esc(c)).join('; ')} | ${(m.notes ?? []).map((n) => esc(scrub(n))).join('; ')} |`

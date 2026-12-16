@@ -129,8 +129,8 @@ export const PUBLISH_ACTION = 'Prepare for publishing';
 export const DEPLOY_FOLDER = '.fmweb/deploy';
 export const ACTIVE_BUNDLE_FOLDER = `${DEPLOY_FOLDER}/default`;
 export const PUBLISH_READY = 'Publishing folder is ready in';
-// The guide names the production build; the package's own "build" is the type check.
-export const APP_BUILD_COMMAND = ['next', 'build'];
+// Newly generated bundles expose the production build as an npm script.
+export const APP_BUILD_COMMAND = ['run', 'build'];
 export const APP_START_COMMAND = ['next', 'start', '--hostname', '127.0.0.1'];
 export const DEPLOY_FILES = ['DEPLOY.md', '.env.example'];
 /** The publish URL of the benchmark: the path the deployment serves the form on. */

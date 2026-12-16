@@ -2,7 +2,8 @@ import {
   intakeDefinitionSchema,
   intakeStarters,
   layoutDefinitionSchema,
-  stableRecordStringify
+  stableRecordStringify,
+  starterById
 } from '@fmweb/shared';
 import { FmWebRegistrationService } from '../services/fmWebRegistrationService';
 import { FmWebStaffService } from '../services/fmWebStaffService';
@@ -22,7 +23,11 @@ import * as vscode from 'vscode';
 import type { FMClient } from '../services/fmClient';
 import type { FmBridgeServer } from '../services/fmBridgeServer';
 import { FmWebIntakeService } from '../services/fmWebIntakeService';
-import { changePortalRelease, type PublishingForm } from '../services/fmWebReleases';
+import {
+  changePortalRelease,
+  describeReleaseForms,
+  type PublishingForm
+} from '../services/fmWebReleases';
 import type { FmWebEnvironmentProfile } from '../types/fmWeb';
 import type { FmWebProjectService } from '../services/fmWebProjectService';
 import type { FmWebRuntimeGenerator } from '../services/fmWebRuntimeGenerator';
@@ -117,89 +122,99 @@ export function registerFmWebProjectCommands(
         }
       }
     ),
-    vscode.commands.registerCommand('filemakerDataApiTools.buildPortal', async () => {
+    vscode.commands.registerCommand('filemakerDataApiTools.buildPortal', async (arg?: unknown) => {
       if (!(await ensureTrustedWorkspace('Building a portal'))) {
         return;
       }
       try {
+        // The saved form editor already shows one form and asks for one step, so it passes both
+        // and neither is asked again. Anything else falls back to the two pickers.
+        const preset = buildPortalPreset(arg);
         // The starter names the app, so it comes first, the way the wizard asks for it.
-        const picked = await vscode.window.showQuickPick(
-          [
-            ...intakeStarters.map((item) => ({
-              label: item.label,
-              description: item.description,
-              starter: item
-            })),
-            {
-              label: 'Read the web portal guide',
-              description: 'Plan, build, test and publish a portal',
-              starter: undefined
+        const picked = preset
+          ? {
+              label: starterById(preset.starterId)?.label ?? preset.starterId,
+              starter: { id: preset.starterId }
             }
-          ],
-          {
-            title: 'Build a Portal · Starter',
-            placeHolder: 'What kind of form are you making?',
-            ignoreFocusOut: true
-          }
-        );
+          : await vscode.window.showQuickPick(
+              [
+                ...intakeStarters.map((item) => ({
+                  label: item.label,
+                  description: item.description,
+                  starter: item
+                })),
+                {
+                  label: 'Read the web portal guide',
+                  description: 'Plan, build, test and publish a portal',
+                  starter: undefined
+                }
+              ],
+              {
+                title: 'Build a Portal · Starter',
+                placeHolder: 'What kind of form are you making?',
+                ignoreFocusOut: true
+              }
+            );
         if (!picked) return;
         if (!picked.starter) {
           await vscode.commands.executeCommand('filemakerDataApiTools.openWebPortalPath');
           return;
         }
         const starter = picked.starter;
-        const action = await vscode.window.showQuickPick(
-          [
-            {
-              label: 'Create or resume the app',
-              action: 'create',
-              description: 'Open the form editor with sample or FileMaker fields'
-            },
-            {
-              label: 'Edit form and exact field mappings',
-              action: 'edit',
-              description: 'Open the form editor to change fields, labels and branding'
-            },
-            {
-              label: 'Preview saved portal',
-              action: 'preview',
-              description: 'Validate definitions, then start the private sample preview'
-            },
-            {
-              label: 'Export app scaffold',
-              action: 'export',
-              description:
-                'Generate the runtime with saved forms and layouts; lists changed files before replacing them'
-            },
-            {
-              label: 'Prepare for publishing',
-              action: 'publish',
-              description:
-                'Deployment folder, environment contract and pre-flight for one Node runtime'
-            },
-            {
-              label: 'Promote a prepared release',
-              action: 'promote',
-              description: 'Activate the same local bundle in another named environment'
-            },
-            {
-              label: 'Roll back a release',
-              action: 'rollback',
-              description: 'Restore the previously active local bundle'
-            },
-            {
-              label: 'Open source layout',
-              action: 'layout',
-              description: 'Continue in the existing Layout Mode designer'
-            },
-            {
-              label: 'Open the saved definition file',
-              action: 'definition',
-              description: 'Advanced: inspect or repair the form JSON'
-            }
-          ],
-          { title: 'Build a Portal', placeHolder: 'Create → edit → preview → publish' }
-        );
+        const action = preset
+          ? { action: 'publish' }
+          : await vscode.window.showQuickPick(
+              [
+                {
+                  label: 'Create or resume the app',
+                  action: 'create',
+                  description: 'Open the form editor with sample or FileMaker fields'
+                },
+                {
+                  label: 'Edit form and exact field mappings',
+                  action: 'edit',
+                  description: 'Open the form editor to change fields, labels and branding'
+                },
+                {
+                  label: 'Preview saved portal',
+                  action: 'preview',
+                  description: 'Validate definitions, then start the private sample preview'
+                },
+                {
+                  label: 'Export app scaffold',
+                  action: 'export',
+                  description:
+                    'Generate the runtime with saved forms and layouts; lists changed files before replacing them'
+                },
+                {
+                  label: 'Prepare for publishing',
+                  action: 'publish',
+                  description:
+                    'Deployment folder, environment contract and pre-flight for one Node runtime'
+                },
+                {
+                  label: 'Promote a prepared release',
+                  action: 'promote',
+                  description: 'Activate the same local bundle in another named environment'
+                },
+                {
+                  label: 'Roll back a release',
+                  action: 'rollback',
+                  description: 'Restore the previously active local bundle'
+                },
+                {
+                  label: 'Open source layout',
+                  action: 'layout',
+                  description: 'Continue in the existing Layout Mode designer'
+                },
+                {
+                  label: 'Open the saved definition file',
+                  action: 'definition',
+                  description: 'Advanced: inspect or repair the form JSON'
+                }
+              ],
+              { title: 'Build a Portal', placeHolder: 'Create → edit → preview → publish' }
+            );
         if (!action) return;
         if (action.action === 'create' || action.action === 'edit') {
           await vscode.commands.executeCommand('filemakerDataApiTools.createFmWebApp', {
@@ -292,34 +307,39 @@ export function registerFmWebProjectCommands(
             return;
           }
         }
-        try {
-          await intakes.load(starter.id);
-        } catch (error) {
-          // A missing source layout on an existing form keeps its own error.
-          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+        if (action.action !== 'publish') {
           try {
-            await intakes.definitionPathForEdit(starter.id);
-            throw error;
-          } catch (definitionError) {
-            if (
-              (definitionError as NodeJS.ErrnoException).code !== 'ENOENT' ||
-              definitionError === error
-            )
-              throw definitionError;
+            await intakes.load(starter.id);
+          } catch (error) {
+            // A missing source layout on an existing form keeps its own error.
+            if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+            try {
+              await intakes.definitionPathForEdit(starter.id);
+              throw error;
+            } catch (definitionError) {
+              if (
+                (definitionError as NodeJS.ErrnoException).code !== 'ENOENT' ||
+                definitionError === error
+              )
+                throw definitionError;
+            }
+            void vscode.window.showWarningMessage(
+              `The ${picked.label} portal has not been created yet. Run Build a Portal again, pick ${picked.label}, and choose Create or resume the app first.`
+            );
+            return;
           }
-          void vscode.window.showWarningMessage(
-            `The ${picked.label} portal has not been created yet. Run Build a Portal again, pick ${picked.label}, and choose Create or resume the app first.`
-          );
-          return;
         }
         if (action.action === 'export' || action.action === 'publish') {
           if (action.action === 'export') {
             await vscode.commands.executeCommand('filemakerDataApiTools.generateFmWebNextApp');
             return;
           }
+          const root = fmWebProjectService.getWorkspaceRoot()!;
+          const formIds = await chooseReleaseForms(root, starter.id);
+          if (!formIds) return;
           const generated = await vscode.commands.executeCommand<
             PublishingExport | 'portal-data-incomplete' | false | undefined
-          >('filemakerDataApiTools.generateFmWebNextApp', { forPublishing: true });
+          >('filemakerDataApiTools.generateFmWebNextApp', { forPublishing: true, formIds });
           if (generated === 'portal-data-incomplete') {
             void vscode.window.showWarningMessage(
               'Publishing was not prepared: the portal data export was not completed. Run Prepare for publishing again and confirm the portal data export.'
@@ -334,11 +354,19 @@ export function registerFmWebProjectCommands(
             );
             return;
           }
-          const root = fmWebProjectService.getWorkspaceRoot()!;
+          if (
+            generated.formIds.length !== formIds.length ||
+            formIds.some((id) => !generated.formIds.includes(id))
+          ) {
+            void vscode.window.showWarningMessage(
+              'Publishing was not prepared: the saved form selection changed during export. Select forms again.'
+            );
+            return;
+          }
           const release = await changePortalRelease(root, environment, {
             kind: 'prepare',
             template: await fmWebRuntimeGenerator.previewTemplateFiles(),
-            formIds: generated.formIds,
+            formIds,
             async approve(forms, runtimeDiffers) {
               await approvePublishingMappings(forms, environment, profileOrigin, runtimeDiffers);
               return {
@@ -484,15 +512,15 @@ export function registerFmWebProjectCommands(
 
     vscode.commands.registerCommand(
       'filemakerDataApiTools.generateFmWebNextApp',
-      async (options?: { forPublishing?: boolean }) => {
+      async (options?: { forPublishing?: boolean; formIds?: string[] }) => {
         if (!(await ensureTrustedWorkspace('Generating the FM Web app'))) {
           return;
         }
 
         try {
-          const portalFiles = await intakes.previewFiles(
-            options?.forPublishing ? 'publish' : 'export'
-          );
+          const portalFiles = options?.forPublishing
+            ? await intakes.previewFiles('publish', options.formIds)
+            : await intakes.previewFiles('export');
           const files = await fmWebRuntimeGenerator.inspectPreviewFiles({ forRegeneration: true });
           if (files.length) {
             const listing = files.map((file) => displayText(file, Infinity)).join('\n');
@@ -518,7 +546,9 @@ export function registerFmWebProjectCommands(
           );
           warnAboutEditedManagedFiles(summary.needsManualUpdate);
           try {
-            const skippedPortalFiles = await intakes.exportSnapshot(portalFiles);
+            const skippedPortalFiles = await intakes.exportSnapshot(portalFiles, {
+              selectedOnly: options?.forPublishing === true && options.formIds !== undefined
+            });
             if (skippedPortalFiles.length) {
               if (options?.forPublishing) return 'portal-data-incomplete';
               void vscode.window.showWarningMessage(
@@ -878,6 +908,72 @@ export function registerFmWebProjectCommands(
   ];
 }
 
+/** The saved editor's way in: the form it already shows, and the step it asks for. */
+function buildPortalPreset(arg: unknown): { starterId: string } | undefined {
+  if (!arg || typeof arg !== 'object' || Array.isArray(arg)) return undefined;
+  const { starterId, action } = arg as Record<string, unknown>;
+  if (action !== 'publish' || typeof starterId !== 'string') return undefined;
+  if (!/^[a-z][a-z0-9_-]{0,63}$/.test(starterId)) return undefined;
+  return { starterId };
+}
+
+/**
+ * Choose saved forms before generating the export. Only confirmed ids reach the
+ * release, and a form that is not mapped to a
+ * FileMaker layout can be seen here but not bundled. Returns undefined when the operator cancels
+ * or selects nothing, so the release that is active stays as it is.
+ */
+async function chooseReleaseForms(root: string, starterId: string): Promise<string[] | undefined> {
+  const described = await describeReleaseForms(root);
+  if (!described.length) {
+    void vscode.window.showWarningMessage(
+      'Publishing was not prepared: no saved form was found. Choose Create or resume the app and save a form first.'
+    );
+    return undefined;
+  }
+  if (!described.some((form) => form.layoutName)) {
+    // The export names the saved form that needs FileMaker fields.
+    return described.map((form) => form.id);
+  }
+  const items = described.map((form) => ({
+    label: form.title,
+    description: form.layoutName
+      ? `layout ${displayText(form.layoutName, Infinity)}`
+      : form.fieldCount === undefined
+        ? 'could not be read from the generated app'
+        : 'not mapped to a FileMaker layout',
+    detail:
+      form.fieldCount === undefined
+        ? `/intake/${form.id}`
+        : `/intake/${form.id} · ${form.fieldCount} ${form.fieldCount === 1 ? 'field' : 'fields'} included`,
+    picked: Boolean(form.layoutName) && form.id === starterId,
+    formId: form.id,
+    mapped: Boolean(form.layoutName)
+  }));
+  const chosen = await vscode.window.showQuickPick(items, {
+    canPickMany: true,
+    title: 'Forms to include in this release',
+    placeHolder: 'Select the saved forms this release bundles; the others stay on disk',
+    ignoreFocusOut: true
+  });
+  if (!chosen) return undefined;
+  const selected = chosen.map((item) => item.formId);
+  const unmapped = items.filter((item) => selected.includes(item.formId) && !item.mapped);
+  if (unmapped.length) {
+    void vscode.window.showWarningMessage(
+      `Publishing was not prepared: ${unmapped.map((item) => displayText(item.label, Infinity)).join(', ')} ${unmapped.length === 1 ? 'is' : 'are'} not mapped to a FileMaker layout. Open the form, use Choose FileMaker fields, save it, or leave it out of the selection. The active release is unchanged.`
+    );
+    return undefined;
+  }
+  if (!selected.length) {
+    void vscode.window.showWarningMessage(
+      'Publishing was not prepared: no form was selected. The active release is unchanged.'
+    );
+    return undefined;
+  }
+  return selected;
+}
+
 async function approvePublishingMappings(
   forms: PublishingForm[],
   environment: FmWebEnvironmentProfile | undefined,
@@ -885,6 +981,41 @@ async function approvePublishingMappings(
   runtimeDiffers: boolean
 ) {
   const exact = (name: string) => displayText(name, Infinity);
+  // A public record page without a filter shows every record the host account can see on its
+  // layout, including records saved before the form existed. That is its own decision, taken
+  // before the mapping approval below. A deliberate blank-value filter is a filter.
+  const unfiltered = forms.flatMap(({ definition, layoutName }) => {
+    const parts = [
+      definition.views?.list?.access === 'public' && definition.views.list.filter.length === 0
+        ? 'list'
+        : undefined,
+      definition.views?.detail?.access === 'public' && definition.views.detail.filter.length === 0
+        ? 'detail'
+        : undefined
+    ].filter((part): part is string => part !== undefined);
+    return parts.length
+      ? [
+          `/intake/${definition.id} → layout ${exact(layoutName)}: record ${parts.join(' and ')} without a record filter`
+        ]
+      : [];
+  });
+  if (unfiltered.length) {
+    const proceed = 'Publish unfiltered record pages';
+    const decision = await vscode.window.showWarningMessage(
+      'Public record pages without a record filter',
+      {
+        modal: true,
+        detail: [
+          'These public record pages show every record the host FileMaker account can see on their layout, including records saved before the form existed.',
+          unfiltered.join('\n'),
+          'Cancel to return and add a record filter in the form editor. A filter on a blank value counts as a filter.'
+        ].join('\n\n')
+      },
+      'Cancel and return',
+      proceed
+    );
+    if (decision !== proceed) throw new GenerationCancelledError();
+  }
   const detail = forms
     .map(({ definition, layoutName }) => {
       const list = definition.views?.list;
@@ -953,7 +1084,10 @@ async function approvePublishingMappings(
 }
 
 /** The deployment guide written into the generated app: one supported runtime, no secrets in files. */
-function deployGuide(formId: string, forms: PublishingForm[]): string {
+function deployGuide(starterId: string, forms: PublishingForm[]): string {
+  const formId =
+    forms.find(({ definition }) => definition.id === starterId)?.definition.id ??
+    forms[0]!.definition.id;
   const layoutsByFormId = new Map(
     forms.map(({ definition, layoutName }) => [definition.id, layoutName])
   );
@@ -980,13 +1114,24 @@ The one supported server runtime is a Node.js host (Node 20.9 or later) running 
 production server behind HTTPS. The deployed app works with VS Code closed: it writes and
 reads FileMaker through its own server-side account.
 
+## Step one: Copy the active bundle to a separate folder
+
+Copy the active bundle as ONE unit - \`portal.meta.json\`, \`runtime-next\`, \`intakes\` and
+\`intake-layouts\` - into a folder of its own on the host, and do every step below in that copy.
+Never install, build or start inside the active bundle: \`node_modules\` and \`.next\` left there
+make the next Prepare for publishing refuse the release.
+
 ## Build and start
 
 \`\`\`sh
+cd runtime-next
 npm install
 npx next build
 npm start
 \`\`\`
+
+Newly generated apps also support \`npm run build\` for the production build. The command above
+also works with older bundles that keep a build script for type-checking.
 
 When the bundle includes an npm lockfile, use \`npm ci\` for the install step.
 If the bundle has no lockfile, run \`npm install --package-lock-only\` in the host copy and keep
@@ -1060,7 +1205,7 @@ The app sends dates as ISO 8601 (\`dateformats: 2\`), matching the YYYY-MM-DD it
 
 - Anyone with a link to one of these public forms can submit. Each form writes only its mapped fields.
 ${publicForms.join('\n')}
-${recordPageLines}- Delete any saved form you do not want public before publishing, then run Prepare for publishing again.
+${recordPageLines}- To exclude a form from a release, leave it unselected in Prepare for publishing.
 - The built-in submission limit applies per server process. Set a per-IP limit at your reverse proxy or web application firewall.
 - If your public form sends confirmation emails, add a bot check at the proxy or host, such as Cloudflare Turnstile. Anyone can type any email address.
 - Open \`/staff/${formId}\` and sign in with \`FMWEB_STAFF_SECRET\` or a named account. Staff can list

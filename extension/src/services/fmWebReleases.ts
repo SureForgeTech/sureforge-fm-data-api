@@ -169,10 +169,78 @@ function allowed(name: string) {
     );
 }
 
+/**
+ * What each saved form in the generated app would contribute to a release: its title, the exact
+ * mapped layout the release would use, and its included field count. A form that is not mapped
+ * to a FileMaker layout, or that cannot be read, comes back without a layout name.
+ */
+export async function describeReleaseForms(
+  root: string,
+  formIds?: readonly string[]
+): Promise<Array<{ id: string; title: string; layoutName?: string; fieldCount?: number }>> {
+  const project = path.join(root, '.fmweb');
+  const fromGenerated = formIds !== undefined;
+  const source = fromGenerated ? path.join(project, 'generated') : project;
+  const intakes = path.join(source, 'intakes');
+  if (!formIds) {
+    await assertSafeOutputFolder(intakes, root);
+    const entries = await readdir(intakes).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    });
+    formIds = entries
+      .filter((name) => /^[a-z][a-z0-9_-]{0,63}\.intake\.json$/.test(name))
+      .sort()
+      .map((name) => name.slice(0, -'.intake.json'.length));
+  } else if (formIds.length > 50) {
+    throw new Error('Cannot publish more than 50 portal definitions at a time.');
+  }
+  const describe = async (id: string) => {
+    try {
+      if (!/^[a-z][a-z0-9_-]{0,63}$/.test(id)) return { id, title: id };
+      const definition = intakeDefinitionSchema.parse(
+        JSON.parse((await read(root, path.join(intakes, `${id}.intake.json`))).toString())
+      );
+      const layout = migrateIntakeSource(
+        definition,
+        JSON.parse(
+          (
+            await read(
+              root,
+              path.join(
+                source,
+                fromGenerated ? 'intake-layouts' : 'layouts',
+                `${definition.layoutId}.layout.json`
+              )
+            )
+          ).toString()
+        )
+      );
+      const fieldCount = definition.fields.length;
+      try {
+        return {
+          id,
+          title: definition.title,
+          layoutName: assertPublishableIntake(definition, layout),
+          fieldCount
+        };
+      } catch {
+        return { id, title: definition.title, fieldCount };
+      }
+    } catch {
+      return { id, title: id };
+    }
+  };
+  // Discovery can show more forms than a release can include. Limit reads in flight.
+  const forms = [];
+  for (const id of new Set(formIds)) forms.push(await describe(id));
+  return forms;
+}
+
 export function assertPublishableIntake(definition: IntakeDefinition, layout: LayoutDefinition) {
   if (!layout.fmLayoutName?.trim() || isCatalogueIntakeLayout(layout.id)) {
     throw new Error(
-      `Cannot publish ${displayText(definition.id)}. Open the form, use Choose FileMaker fields to select its layout and fields, then save it and run Prepare for publishing again. Remove saved samples you want to keep out of the bundle.`
+      `Cannot publish ${displayText(definition.id)}. Open the form, use Choose FileMaker fields to select its layout and fields, then save it and run Prepare for publishing again. Leave unselected samples out of the bundle.`
     );
   }
   return layout.fmLayoutName;
@@ -400,6 +468,33 @@ async function current(root: string, id: string) {
     )
   )
     invalid();
+  // An install or a build run inside the active folder leaves output the bundle never carries.
+  // Name it before the walk: the operator moves exactly that and builds in a host copy. Nothing
+  // is removed or ignored, and every other integrity check below stays as strict as it was.
+  const runtime = path.join(dir, 'runtime-next');
+  await assertSafeOutputFolder(runtime, root);
+  const buildOutput = (
+    await Promise.all(
+      ['.next', 'node_modules'].map((name) =>
+        lstat(path.join(runtime, name)).then(
+          (info) => {
+            if (!info.isDirectory() || info.isSymbolicLink()) invalid();
+            return 'runtime-next/' + name;
+          },
+          (error: NodeJS.ErrnoException) => {
+            if (error.code === 'ENOENT') return undefined;
+            throw error;
+          }
+        )
+      )
+    )
+  ).filter((name): name is string => name !== undefined);
+  if (buildOutput.length) {
+    throw new Error(
+      `The active release contains build output: ${buildOutput.map((name) => displayText(name)).join(', ')}. ` +
+        'Move that build output out of the active folder. If install or build also changed files in the bundle, restore an intact copy of that release before retrying. Build in a separate host copy.'
+    );
+  }
   const active = await readTree(root, dir, true);
   if (
     metadata(active.get(META) ?? invalid()).version !== history[0]!.version ||

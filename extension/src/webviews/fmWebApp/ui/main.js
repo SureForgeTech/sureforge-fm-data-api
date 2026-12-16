@@ -5,12 +5,24 @@
   const status = document.getElementById('status');
   const pagesHost = document.getElementById('pages');
   let busy = false;
+  let dirty = model.initiallyUnsaved === true;
   let nextPageNumber = pagesHost.querySelectorAll('.app-page').length + 1;
+  // Settings that apply to one input type live in [data-kinds] containers. A container for other
+  // types is hidden and its controls are disabled, so a setting that does not apply cannot take
+  // focus; its value stays for as long as the type is not switched away and back.
+  function applyKindVisibility(row) {
+    const kind = row.querySelector('.kind').value;
+    row.querySelectorAll('[data-kinds]').forEach((group) => {
+      group.hidden = !group.dataset.kinds.split(' ').includes(kind);
+    });
+  }
   function updateFields() {
     document.querySelectorAll('.app-field').forEach((row) => {
       const included = row.querySelector('.include').checked;
+      applyKindVisibility(row);
       row.querySelectorAll('input:not(.include), select, textarea').forEach((control) => {
-        control.disabled = !included;
+        const group = control.closest('[data-kinds]');
+        control.disabled = !included || Boolean(group && group.hidden);
       });
     });
     document.querySelectorAll('.app-related').forEach((row) => {
@@ -104,12 +116,21 @@
   form.addEventListener('change', updateFields);
   function markDirty() {
     if (!busy) {
+      dirty = true;
       status.className = '';
       status.textContent = 'Unsaved changes';
     }
   }
   form.addEventListener('input', markDirty);
   form.addEventListener('change', markDirty);
+  function startRequest(message) {
+    busy = true;
+    form.querySelectorAll('input, select, textarea, button').forEach((control) => {
+      control.disabled = true;
+    });
+    status.className = '';
+    status.textContent = message;
+  }
   function send(action) {
     if (busy) return;
     const rows = Array.from(document.querySelectorAll('.app-field'));
@@ -196,12 +217,7 @@
       status.focus();
       return;
     }
-    busy = true;
-    form.querySelectorAll('input, select, textarea, button').forEach((control) => {
-      control.disabled = true;
-    });
-    status.className = '';
-    status.textContent = 'Saving app…';
+    startRequest('Saving app…');
     const definition = {
       ...model.definition,
       title: document.getElementById('title').value,
@@ -225,7 +241,7 @@
     );
     const ruleField = document.querySelector('.list-filter-field').value;
     const ruleValue = document.querySelector('.list-filter-value').value;
-    const rule = ruleField && ruleValue ? [{ fieldId: ruleField, equals: ruleValue }] : [];
+    const rule = ruleField ? [{ fieldId: ruleField, equals: ruleValue }] : [];
     if (listFields.length || detailFields.length) {
       definition.views = {
         ...(listFields.length
@@ -310,6 +326,17 @@
       movePage(button.closest('.app-page'), button.dataset.pageMove);
       return;
     }
+    if (button.dataset.action === 'publish') {
+      if (dirty) {
+        status.textContent = 'Save your changes before preparing this form for publishing.';
+        status.className = 'error';
+        status.focus();
+        return;
+      }
+      startRequest('Preparing the saved app…');
+      vscode.postMessage({ action: 'publish' });
+      return;
+    }
     if (button.dataset.action) send(button.dataset.action);
     if (button.dataset.move) {
       const row = button.closest('.app-field');
@@ -336,8 +363,9 @@
     }
   });
   window.addEventListener('message', (event) => {
-    if (!event.data || !['saved', 'error'].includes(event.data.type)) return;
+    if (!event.data || !['saved', 'error', 'unchanged'].includes(event.data.type)) return;
     busy = false;
+    if (event.data.type === 'saved') dirty = false;
     form.querySelectorAll('input, select, textarea, button').forEach((control) => {
       control.disabled = false;
     });
