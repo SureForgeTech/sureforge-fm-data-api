@@ -255,6 +255,8 @@ export class FmWebStaffService {
     }
     const patch: Record<string, string | number> = { ...checked.fieldData };
     for (const name of lockedUnchanged) delete patch[name];
+    // Nothing left to write (every sent field was an unchanged locked value): a no-op.
+    if (Object.keys(patch).length === 0) return { status: 'ok' };
     try {
       await this.target.assertAllowed();
       await this.target.assertEditAllowed();

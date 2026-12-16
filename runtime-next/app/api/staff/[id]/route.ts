@@ -157,6 +157,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
           if (!field.readOnly) continue;
           if (String(patch[field.fmFieldName] ?? '') === String(stored.record.values[field.fmFieldName] ?? '')) delete patch[field.fmFieldName];
         }
+        // Nothing left to write (every sent field was an unchanged locked value): a no-op.
+        if (Object.keys(patch).length === 0) return reply({ status: 'ok' }, 200);
         result = await deployStaffEdit(deployment, layout!, payload.recordId, payload.modId, patch) as StaffHandoffResult;
       } else {
         result = await staffEditRecord(id, payload.recordId, payload.modId, payload.values);

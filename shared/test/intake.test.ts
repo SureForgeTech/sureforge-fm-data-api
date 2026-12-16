@@ -792,4 +792,35 @@ describe('read-only rules for staff edits', () => {
       { [protectedField!.fmFieldName]: 'new', [controller!.fmFieldName]: 'Open' }
     )).toEqual([]);
   });
+
+  it('compares a numeric controller by its text', () => {
+    const { definition } = eventRegistrationExample();
+    const [protectedField, controller] = definition.fields;
+    const numeric = intakeDefinitionSchema.parse({
+      ...definition,
+      fields: definition.fields.map((field, index) =>
+        index === 0
+          ? { ...field, readOnly: { fieldId: controller!.id, equals: '5' } }
+          : index === 1
+            ? { ...field, kind: 'number' }
+            : field
+      )
+    });
+    // Validated field data holds the number as a number; the rule holds text.
+    expect(lockedStaffFields(numeric, { [controller!.fmFieldName]: '7' },
+      { [controller!.fmFieldName]: 5, [protectedField!.fmFieldName]: 'new' }
+    ).map((item) => item.id)).toEqual([protectedField!.id]);
+  });
+
+  it('never locks a file field, which a staff edit cannot change', () => {
+    const { definition } = eventRegistrationExample();
+    const file = intakeDefinitionSchema.parse({
+      ...definition,
+      fields: definition.fields.map((field, index) =>
+        index === 0 ? { ...field, kind: 'file', readOnly: 'always' as const } : field
+      )
+    });
+    const stored = { [file.fields[0]!.fmFieldName]: 'report.pdf' };
+    expect(lockedStaffFields(file, stored, {})).toEqual([]);
+  });
 });

@@ -102,6 +102,8 @@ function migrateIntake(input: unknown): unknown {
           if (!field || typeof field !== 'object' || Array.isArray(field)) return field;
           const legacyField = { ...field } as Record<string, unknown>;
           delete legacyField.validation;
+          // A read-only rule is newer than every version this branch migrates.
+          delete legacyField.readOnly;
           return legacyField;
         });
       }
@@ -465,12 +467,16 @@ export function lockedStaffFields(
   proposed: Readonly<Record<string, unknown>>
 ): IntakeField[] {
   const byId = new Map(definition.fields.map((field) => [field.id, field]));
+  // Validated field data holds a number field as a number, while the rule holds text.
+  const text = (value: unknown): unknown =>
+    value === undefined || value === null || typeof value === 'string' ? value : String(value);
   return definition.fields.filter((field) => {
     const rule = field.readOnly;
-    if (!rule) return false;
+    // A file is not data in a staff edit: it cannot change through this path.
+    if (!rule || field.kind === 'file') return false;
     const controller = rule === 'always' ? undefined : byId.get(rule.fieldId);
     const locked = (values: Readonly<Record<string, unknown>>) =>
-      fieldReadOnly(field, controller, controller ? values[controller.fmFieldName] : undefined);
+      fieldReadOnly(field, controller, controller ? text(values[controller.fmFieldName]) : undefined);
     const changed =
       String(proposed[field.fmFieldName] ?? '') !== String(stored[field.fmFieldName] ?? '');
     return changed && (locked(stored) || locked(proposed));
