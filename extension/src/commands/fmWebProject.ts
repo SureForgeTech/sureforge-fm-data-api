@@ -518,10 +518,9 @@ export function registerFmWebProjectCommands(
         }
 
         try {
-          const portalFiles = await intakes.previewFiles(
-            options?.forPublishing ? 'publish' : 'export',
-            options?.forPublishing ? options.formIds : undefined
-          );
+          const portalFiles = options?.forPublishing
+            ? await intakes.previewFiles('publish', options.formIds)
+            : await intakes.previewFiles('export');
           const files = await fmWebRuntimeGenerator.inspectPreviewFiles({ forRegeneration: true });
           if (files.length) {
             const listing = files.map((file) => displayText(file, Infinity)).join('\n');
