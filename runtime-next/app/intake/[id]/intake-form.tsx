@@ -2,7 +2,7 @@
 
 // fmweb-managed: runtime template v27. Keep this file identical to the shipped template.
 import * as React from 'react';
-import { LayoutContainer, intakeRelatedRowLayout, hiddenFieldIds, intakePageLayout, intakePages, type IntakeDefinition, type IntakeValidationError, type LayoutDefinition, validateIntakePage, validateIntakeSubmission } from '@fmweb/shared';
+import { LayoutContainer, intakeRelatedRowLayout, hiddenFieldIds, intakePageLayout, intakePath, reachableInputIds, type IntakeDefinition, type IntakeValidationError, type LayoutDefinition, validateIntakePage, validateIntakeSubmission } from '@fmweb/shared';
 
 export function IntakeForm({ definition, layout, mode = 'sample', published = false, sampleListHref }: {
   definition: IntakeDefinition; layout: LayoutDefinition; mode?: 'sample' | 'filemaker'; published?: boolean; sampleListHref?: string;
@@ -27,10 +27,20 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
   React.useEffect(() => {
     if (relatedFocus.current) { const target = relatedFocus.current;relatedFocus.current = undefined;focusField(target); }
   }, [relatedValues]);
-  const [pageIndex, setPageIndex] = React.useState(0);
-  const pages = React.useMemo(() => intakePages(definition), [definition]);
-  const page = pages[Math.min(pageIndex, pages.length - 1)]!;
-  const paged = pages.length > 1;
+  // The current page is named, not numbered. The walk below re-routes as answers arrive, and a
+  // named page keeps its place across the re-route instead of sliding to whatever index it had.
+  const [currentId, setCurrentId] = React.useState<string | undefined>(undefined);
+  // THE path calculation, shared with the server's final validation: these pages in this order,
+  // Back steps to the page before the current one in the walk (the walk only changes where the
+  // visitor stands - on the jumping page - so the page behind them is always one they visited),
+  // and Next steps forward one.
+  const path = React.useMemo(() => intakePath(definition, values), [definition, values]);
+  const pageIndex = Math.max(0, path.findIndex((candidate) => candidate.id === currentId));
+  const page = path[pageIndex]!;
+  const paged = path.length > 1;
+  // What these answers reach: fields and related groups on the walked pages. The same set the
+  // server derives from the same walk, so the browser and the write never disagree.
+  const reached = React.useMemo(() => reachableInputIds(definition, values), [definition, values]);
   const pendingFocus = React.useRef<string | undefined>(undefined);
   const heading = React.useRef<HTMLHeadingElement>(null);
   const previousPage = React.useRef(pageIndex);
@@ -145,6 +155,32 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
     setValues((current) => ({ ...current, [field.id]: outcome.token! }));
   };
 
+  // When an answer re-routes the walk, the pages it no longer reaches give up their values,
+  // their related rows and their staged uploads - discarded here, so none of them can ride
+  // along into the write. A page that becomes reachable again starts with its starter rows,
+  // exactly as a first visit does.
+  React.useEffect(() => {
+    setValues((current) => {
+      const kept = Object.fromEntries(Object.entries(current).filter(([id]) => reached.has(id)));
+      return Object.keys(kept).length === Object.keys(current).length ? current : kept;
+    });
+    setRelatedValues((current) => {
+      const kept = Object.fromEntries(Object.entries(current).filter(([id]) => reached.has(id)));
+      for (const group of definition.related ?? []) {
+        if (reached.has(group.id) && !kept[group.id]) {
+          kept[group.id] = Array.from({ length: Math.max(group.minRows, 1) }, () => ({}));
+        }
+      }
+      const same = Object.keys(kept).length === Object.keys(current).length
+        && Object.keys(current).every((id) => kept[id] === current[id]);
+      return same ? current : kept;
+    });
+    setUploads((current) => {
+      const kept = Object.fromEntries(Object.entries(current).filter(([id]) => reached.has(id)));
+      return Object.keys(kept).length === Object.keys(current).length ? current : kept;
+    });
+  }, [reached, definition.related]);
+
   const hiddenNow = hiddenFieldIds(definition, values);
   const fileFields = page.fields.filter((field) => field.kind === 'file' && !hiddenNow.has(field.id));
   const pageLayout = intakePageLayout(definition, layout, page.id);
@@ -168,16 +204,21 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
     event.preventDefault();
     if (busy.current || status !== 'editing') return;
     // A multi-page form moves forward one page at a time; the submission is the last page's step.
-    if (paged && pageIndex < pages.length - 1) {
+    if (paged && pageIndex < path.length - 1) {
       const pageErrors = validateCurrentPage();
       setErrors(pageErrors);
-      if (!pageErrors.length) setPageIndex((current) => current + 1);
+      if (!pageErrors.length) setCurrentId(path[pageIndex + 1]!.id);
       return;
     }
     busy.current = true;
-    // A hidden field is not part of the submission: the rule chose to leave it out.
+    // A hidden field is not part of the submission: the rule chose to leave it out. A page the
+    // walk skipped is not part of it either - only what these answers reach is sent, so a
+    // skipped page's answers, related rows and staged file tokens never leave the browser.
     const hidden = hiddenFieldIds(definition, values);
-    const submitted = { ...Object.fromEntries(Object.entries(values).filter(([id]) => !hidden.has(id))), ...relatedValues };
+    const submitted = {
+      ...Object.fromEntries(Object.entries(values).filter(([id]) => !hidden.has(id) && reached.has(id))),
+      ...Object.fromEntries(Object.entries(relatedValues).filter(([id]) => reached.has(id)))
+    };
     const checked = validateIntakeSubmission(definition, submitted);
     if (!checked.valid) { busy.current = false; setErrors(checked.errors); return; }
     setErrors([]); setStatus('submitting');
@@ -251,8 +292,8 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
   function focusError(fieldId: string): void {
     const field = definition.fields.find((item) => item.id === fieldId);
     const group = definition.related?.find((item) => item.id === fieldId.split('.')[0]);
-    const onPage = pages.findIndex((candidate) => candidate.fields.some((item) => item.id === field?.id) || (group && (!definition.pages || group.pageId === candidate.id)));
-    if (onPage >= 0 && onPage !== pageIndex) { pendingFocus.current = fieldId;setPageIndex(onPage); }
+    const onPage = path.findIndex((candidate) => candidate.fields.some((item) => item.id === field?.id) || (group && (!definition.pages || group.pageId === candidate.id)));
+    if (onPage >= 0 && onPage !== pageIndex) { pendingFocus.current = fieldId;setCurrentId(path[onPage]!.id); }
     else focusField(fieldId);
   }
 
@@ -283,7 +324,7 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
       </li>)}</ul>
     </div> : null}
     {status !== 'accepted' && (paged || page.title) ? <div className="portal-step">
-      {paged ? <p aria-live="polite">Page {pageIndex + 1} of {pages.length}</p> : null}
+      {paged ? <p aria-live="polite">Page {pageIndex + 1} of {path.length}</p> : null}
       <h2 tabIndex={-1} ref={heading}>{page.title || `Page ${pageIndex + 1}`}</h2>
       {page.description ? <p>{page.description}</p> : null}
     </div> : null}
@@ -346,9 +387,9 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
         </fieldset>;
       })}
       <div className="portal-actions">
-        {paged && pageIndex > 0 ? <button type="button" disabled={locked} onClick={() => { setErrors([]);setPageIndex((current) => Math.max(0, current - 1)); }}>Back</button> : null}
+        {paged && pageIndex > 0 ? <button type="button" disabled={locked} onClick={() => { setErrors([]); setCurrentId(path[pageIndex - 1]!.id); }}>Back</button> : null}
         <button type="submit" disabled={locked}>{status === 'submitting' ? 'Submitting…'
-          : paged && pageIndex < pages.length - 1 ? 'Next'
+          : paged && pageIndex < path.length - 1 ? 'Next'
             : mode === 'filemaker' && definition.submitLabel === 'Register with sample data' ? 'Register' : definition.submitLabel}</button>
       </div>
     </form>

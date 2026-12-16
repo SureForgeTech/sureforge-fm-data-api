@@ -486,3 +486,53 @@ it('replays durable receipts made before the additive related-row schema migrati
   expect(await service.submit(request)).toEqual({ status: 'accepted', receipt: 'fm-42' });
   expect(createRecord).not.toHaveBeenCalled();
 });
+
+it('replays durable receipts made before the additive page-jump schema migration', async () => {
+  const { target, request, createRecord } = fixture();
+  // A form with related rows but no jump: the previous release saved it at version 8, and
+  // its durable receipts must keep replaying after version 9, which adds only the jump.
+  target.definition.related = [
+    {
+      id: 'phones',
+      portal: 'Phone Numbers',
+      label: 'Phones',
+      helpText: '',
+      minRows: 0,
+      maxRows: 5,
+      fields: [
+        {
+          id: 'number',
+          fmFieldName: 'Phone Numbers::Number',
+          label: 'Number',
+          kind: 'text',
+          required: true,
+          helpText: '',
+          maxLength: 20
+        }
+      ]
+    }
+  ];
+  const service = new FmWebRegistrationService(target);
+  const checked = validateIntakeSubmission(target.definition, request.values);
+  if (!checked.valid) throw new Error('Fixture must be valid.');
+  const targetHash = createHash('sha256')
+    .update(
+      stableRecordStringify({
+        profile: target.profile,
+        definition: { ...target.definition, schemaVersion: 8 },
+        layout: target.layout
+      })
+    )
+    .digest('hex');
+  const fingerprint = createHash('sha256')
+    .update(targetHash)
+    .update(stableRecordStringify(checked.fieldData))
+    .digest('hex');
+  await mkdir(target.ledgerRoot);
+  await writeFile(
+    path.join(target.ledgerRoot, `${request.submissionId}.json`),
+    JSON.stringify({ fingerprint, status: 'accepted', receipt: 'fm-42' })
+  );
+  expect(await service.submit(request)).toEqual({ status: 'accepted', receipt: 'fm-42' });
+  expect(createRecord).not.toHaveBeenCalled();
+});
