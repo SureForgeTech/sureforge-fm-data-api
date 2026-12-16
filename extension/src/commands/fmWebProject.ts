@@ -1130,6 +1130,9 @@ npx next build
 npm start
 \`\`\`
 
+Newly generated apps also support \`npm run build\` for the production build. The command above
+also works with older bundles that keep a build script for type-checking.
+
 When the bundle includes an npm lockfile, use \`npm ci\` for the install step.
 If the bundle has no lockfile, run \`npm install --package-lock-only\` in the host copy and keep
 the resulting lockfile there for reproducible deploys with \`npm ci\`. The start script pins the server to \`127.0.0.1:3000\`:

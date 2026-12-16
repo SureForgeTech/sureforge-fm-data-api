@@ -412,6 +412,7 @@ describe('the one-hour benchmark journey', () => {
     expect(appPackage).toContain('"build": "tsc');
     expect(appPackage).toContain('next start');
     expect(journeyFacts.APP_BUILD_COMMAND).toEqual(['run', 'build']);
+    expect(projectSource).toContain('cd runtime-next\nnpm install\nnpx next build\nnpm start');
     expect(projectSource).toContain('npm run build');
   });
 
