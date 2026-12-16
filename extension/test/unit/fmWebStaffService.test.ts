@@ -76,7 +76,7 @@ it('refuses a change to a read-only field and leaves an unchanged locked value o
   app.definition.fields[0] = { ...name!, readOnly: { fieldId: session!.id, equals: 'Morning' } };
   const { service, editRecord, getRecord } = harness({}, app);
   const edit = (values: Record<string, unknown>) => ({
-    route: 'staffEditRecord',
+    route: 'staffEditRecord' as const,
     payload: { recordId: '11', modId: '3', values }
   });
   const base = { name: 'Ada', email: 'a@b.test', session: 'Morning', notes: '' };
