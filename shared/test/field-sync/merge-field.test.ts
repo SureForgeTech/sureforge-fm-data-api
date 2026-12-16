@@ -20,7 +20,11 @@ describe('mergeField', () => {
   });
 
   it('reports a conflict and keeps every original value when the edits differ (A/B/C)', () => {
-    expect(mergeField(A, B, C)).toStrictEqual({ kind: 'conflict', base: A, local: B, office: C });
+    const values = Object.freeze({ base: A, local: B, office: C });
+    expect(mergeField(values.base, values.local, values.office)).toStrictEqual({
+      kind: 'conflict',
+      ...values
+    });
   });
 
   it('leaves a field alone when neither side edited it', () => {

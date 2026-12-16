@@ -24,6 +24,13 @@ describe('planChunk', () => {
     expect(planChunk(100, 40, 25)).toStrictEqual({ kind: 'send', start: 40, endExclusive: 65 });
   });
 
+  it('retries the same span until confirmation and then sends only the remaining bytes', () => {
+    const first = { kind: 'send', start: 4, endExclusive: 8 };
+    expect(planChunk(10, 4, 4)).toStrictEqual(first);
+    expect(planChunk(10, 4, 4)).toStrictEqual(first);
+    expect(planChunk(10, 8, 4)).toStrictEqual({ kind: 'send', start: 8, endExclusive: 10 });
+  });
+
   it('is complete for an empty file', () => {
     expect(planChunk(0, 0, 1)).toStrictEqual({ kind: 'complete' });
     expect(planChunk(0, 0, 1024)).toStrictEqual({ kind: 'complete' });

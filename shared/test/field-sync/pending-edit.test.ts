@@ -2,18 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { shouldClearPending, type PendingEdit } from '../../src/field-sync/pending-edit';
 
 // Synthetic identifiers only: no real device, operation or payload from any deployment.
-const pending: PendingEdit = {
+const pending: PendingEdit = Object.freeze({
   deviceId: 'device-1',
   operationId: 'op-2',
   payloadDigest: 'sha256:aaaa'
-};
+});
 
-const accepted = {
+const accepted = Object.freeze({
   deviceId: 'device-1',
   operationId: 'op-2',
   payloadDigest: 'sha256:aaaa',
   outcome: 'accepted' as const
-};
+});
 
 describe('shouldClearPending', () => {
   it('clears the pending edit for an accepted reply that matches it exactly', () => {
@@ -25,9 +25,12 @@ describe('shouldClearPending', () => {
     expect(shouldClearPending(pending, null)).toBe(false);
   });
 
-  it('preserves the edit when the reply rejects it', () => {
-    expect(shouldClearPending(pending, { ...accepted, outcome: 'rejected' })).toBe(false);
-  });
+  it.each(['rejected', 'conflict', 'deleted', 'denied'] as const)(
+    'preserves the edit for a %s reply',
+    (outcome) => {
+      expect(shouldClearPending(pending, Object.freeze({ ...accepted, outcome }))).toBe(false);
+    }
+  );
 
   it('preserves the edit when the reply names another device', () => {
     expect(shouldClearPending(pending, { ...accepted, deviceId: 'device-2' })).toBe(false);
