@@ -337,7 +337,10 @@ export class FmWebIntakeService {
     return this.load(definition.id);
   }
 
-  public async exportSnapshot(snapshot: PortalPreviewFiles): Promise<string[]> {
+  public async exportSnapshot(
+    snapshot: PortalPreviewFiles,
+    { selectedOnly = false }: { selectedOnly?: boolean } = {}
+  ): Promise<string[]> {
     const files: Array<{ path: string; content: string }> = [];
     for (const [folder, entries] of [
       ['intakes', snapshot.intakes],
@@ -368,6 +371,7 @@ export class FmWebIntakeService {
       await realpath(this.project.getWorkspaceRoot()!),
       { confirmExisting: true }
     );
+    if (selectedOnly) return skipped;
     const projectRoot = this.project.getProjectRoot();
     const exported = path.dirname(
       await this.confined(path.join(projectRoot, 'generated', 'intakes', 'check.intake.json'))
@@ -428,7 +432,8 @@ export class FmWebIntakeService {
   }
 
   public async previewFiles(
-    purpose: 'preview' | 'export' | 'publish' = 'preview'
+    purpose: 'preview' | 'export' | 'publish' = 'preview',
+    selectedIds?: readonly string[]
   ): Promise<PortalPreviewFiles> {
     const directory = path.join(this.project.getProjectRoot(), 'intakes');
     await this.confined(path.join(directory, 'check.intake.json'));
@@ -439,6 +444,14 @@ export class FmWebIntakeService {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT')
         return { intakes: new Map(), layouts: new Map() };
       throw error;
+    }
+    if (selectedIds) {
+      const selected = new Set(selectedIds.map((id) => `${id}.intake.json`));
+      if ([...selected].some((name) => !INTAKE_FILENAME.test(name) || !entries.includes(name)))
+        throw new Error(
+          'A selected saved form is missing or has an invalid name. Select forms again.'
+        );
+      entries = entries.filter((name) => selected.has(name));
     }
     if (entries.length > 50)
       throw new Error(`Cannot ${purpose} more than 50 portal definitions at a time.`);

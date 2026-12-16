@@ -332,9 +332,12 @@ export function registerFmWebProjectCommands(
             await vscode.commands.executeCommand('filemakerDataApiTools.generateFmWebNextApp');
             return;
           }
+          const root = fmWebProjectService.getWorkspaceRoot()!;
+          const formIds = await chooseReleaseForms(root, starter.id);
+          if (!formIds) return;
           const generated = await vscode.commands.executeCommand<
             PublishingExport | 'portal-data-incomplete' | false | undefined
-          >('filemakerDataApiTools.generateFmWebNextApp', { forPublishing: true });
+          >('filemakerDataApiTools.generateFmWebNextApp', { forPublishing: true, formIds });
           if (generated === 'portal-data-incomplete') {
             void vscode.window.showWarningMessage(
               'Publishing was not prepared: the portal data export was not completed. Run Prepare for publishing again and confirm the portal data export.'
@@ -349,9 +352,6 @@ export function registerFmWebProjectCommands(
             );
             return;
           }
-          const root = fmWebProjectService.getWorkspaceRoot()!;
-          const formIds = await chooseReleaseForms(root, generated.formIds, starter.id);
-          if (!formIds) return;
           const release = await changePortalRelease(root, environment, {
             kind: 'prepare',
             template: await fmWebRuntimeGenerator.previewTemplateFiles(),
@@ -501,14 +501,15 @@ export function registerFmWebProjectCommands(
 
     vscode.commands.registerCommand(
       'filemakerDataApiTools.generateFmWebNextApp',
-      async (options?: { forPublishing?: boolean }) => {
+      async (options?: { forPublishing?: boolean; formIds?: string[] }) => {
         if (!(await ensureTrustedWorkspace('Generating the FM Web app'))) {
           return;
         }
 
         try {
           const portalFiles = await intakes.previewFiles(
-            options?.forPublishing ? 'publish' : 'export'
+            options?.forPublishing ? 'publish' : 'export',
+            options?.forPublishing ? options.formIds : undefined
           );
           const files = await fmWebRuntimeGenerator.inspectPreviewFiles({ forRegeneration: true });
           if (files.length) {
@@ -535,7 +536,9 @@ export function registerFmWebProjectCommands(
           );
           warnAboutEditedManagedFiles(summary.needsManualUpdate);
           try {
-            const skippedPortalFiles = await intakes.exportSnapshot(portalFiles);
+            const skippedPortalFiles = await intakes.exportSnapshot(portalFiles, {
+              selectedOnly: options?.forPublishing === true && options.formIds !== undefined
+            });
             if (skippedPortalFiles.length) {
               if (options?.forPublishing) return 'portal-data-incomplete';
               void vscode.window.showWarningMessage(
@@ -905,17 +908,13 @@ function buildPortalPreset(arg: unknown): { starterId: string } | undefined {
 }
 
 /**
- * The forms this release carries, chosen explicitly. The export stage may have regenerated every
- * saved form; only the confirmed ids reach the release, and a form that is not mapped to a
+ * Choose saved forms before generating the export. Only confirmed ids reach the
+ * release, and a form that is not mapped to a
  * FileMaker layout can be seen here but not bundled. Returns undefined when the operator cancels
  * or selects nothing, so the release that is active stays as it is.
  */
-async function chooseReleaseForms(
-  root: string,
-  candidateIds: string[],
-  starterId: string
-): Promise<string[] | undefined> {
-  const described = await describeReleaseForms(root, candidateIds);
+async function chooseReleaseForms(root: string, starterId: string): Promise<string[] | undefined> {
+  const described = await describeReleaseForms(root);
   if (!described.length) {
     void vscode.window.showWarningMessage(
       'Publishing was not prepared: no saved form was exported, so there is nothing to bundle.'
@@ -923,8 +922,7 @@ async function chooseReleaseForms(
     return undefined;
   }
   if (!described.some((form) => form.layoutName)) {
-    // Nothing here can be bundled, so there is nothing to choose: the release itself names the
-    // form that needs FileMaker fields, exactly as it did before forms could be selected.
+    // The export names the saved form that needs FileMaker fields.
     return described.map((form) => form.id);
   }
   const items = described.map((form) => ({
@@ -1076,7 +1074,10 @@ async function approvePublishingMappings(
 }
 
 /** The deployment guide written into the generated app: one supported runtime, no secrets in files. */
-function deployGuide(formId: string, forms: PublishingForm[]): string {
+function deployGuide(starterId: string, forms: PublishingForm[]): string {
+  const formId =
+    forms.find(({ definition }) => definition.id === starterId)?.definition.id ??
+    forms[0]!.definition.id;
   const layoutsByFormId = new Map(
     forms.map(({ definition, layoutName }) => [definition.id, layoutName])
   );
@@ -1114,7 +1115,7 @@ make the next Prepare for publishing refuse the release.
 
 \`\`\`sh
 npm install
-npx next build
+npm run build
 npm start
 \`\`\`
 
@@ -1190,7 +1191,7 @@ The app sends dates as ISO 8601 (\`dateformats: 2\`), matching the YYYY-MM-DD it
 
 - Anyone with a link to one of these public forms can submit. Each form writes only its mapped fields.
 ${publicForms.join('\n')}
-${recordPageLines}- Delete any saved form you do not want public before publishing, then run Prepare for publishing again.
+${recordPageLines}- To exclude a form from a release, leave it unselected in Prepare for publishing.
 - The built-in submission limit applies per server process. Set a per-IP limit at your reverse proxy or web application firewall.
 - If your public form sends confirmation emails, add a bot check at the proxy or host, such as Cloudflare Turnstile. Anyone can type any email address.
 - Open \`/staff/${formId}\` and sign in with \`FMWEB_STAFF_SECRET\` or a named account. Staff can list

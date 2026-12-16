@@ -141,6 +141,19 @@ export class FmWebAppPanel {
           });
         return;
       }
+      if (request.action === 'publish') {
+        if (this.mapped) {
+          await vscode.commands.executeCommand('filemakerDataApiTools.buildPortal', {
+            starterId: this.original.id,
+            action: 'publish'
+          });
+        } else {
+          void vscode.window.showWarningMessage(
+            'This form still uses sample fields. Choose FileMaker fields to map it to a FileMaker layout, save the form, then run Prepare for publishing.'
+          );
+        }
+        return;
+      }
       const checked = intakeDefinitionSchema.safeParse(request.definition);
       // The friendly prefix stays, but the schema's own message must not be swallowed: a
       // visibility rule conflict says so instead of pointing at labels and character limits.
@@ -199,20 +212,7 @@ export class FmWebAppPanel {
       if (!definition.title.trim() || definition.fields.some((field) => !field.label.trim()))
         throw new Error('Give the event and every included field a visible label.');
       await this.actions.save(definition);
-      if (request.action === 'publish') {
-        // The editor's own way into the existing Prepare sequence: the saved form is already
-        // known, so Build a Portal asks for neither the starter nor the step again.
-        if (this.mapped) {
-          await vscode.commands.executeCommand('filemakerDataApiTools.buildPortal', {
-            starterId: definition.id,
-            action: 'publish'
-          });
-        } else {
-          void vscode.window.showWarningMessage(
-            'This form still uses sample fields. Choose FileMaker fields to map it to a FileMaker layout, save the form, then run Prepare for publishing.'
-          );
-        }
-      } else if (request.action !== 'save')
+      if (request.action !== 'save')
         await this.actions.run(request.action as 'preview' | 'export' | 'layout' | 'filemaker');
       if (!this.disposed)
         await this.panel.webview.postMessage({

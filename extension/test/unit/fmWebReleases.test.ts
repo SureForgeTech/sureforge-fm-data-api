@@ -538,6 +538,20 @@ describe('versioned portal bundles', () => {
     }
   );
 
+  it.skipIf(process.platform === 'win32')(
+    'refuses a linked runtime folder before inspecting it for build output',
+    async () => {
+      await changePortalRelease(root, test, prepare);
+      const runtime = path.join(deploy, 'runtime-next');
+      const outside = path.join(root, 'host-copy');
+      await mkdir(path.join(outside, '.next'), { recursive: true });
+      await rm(runtime, { recursive: true });
+      await symlink(outside, runtime);
+      await expect(changePortalRelease(root, test, prepare)).rejects.toThrow(/symlink|symbolic/i);
+      expect((await readdir(outside)).sort()).toEqual(['.next']);
+    }
+  );
+
   it('still refuses an unrelated file in the active release', async () => {
     await changePortalRelease(root, test, prepare);
     const extra = path.join(deploy, 'runtime-next', 'app', 'extra.ts');

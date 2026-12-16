@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as filesystem from 'fs/promises';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'fs';
 import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import path from 'path';
@@ -52,6 +52,15 @@ function seedGenerated(withRelated = false) {
     const file = path.join(generated, name);
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, bytes);
+    if (name.startsWith('intakes/') || name.startsWith('intake-layouts/')) {
+      const authored = path.join(
+        workspaceRoot,
+        '.fmweb',
+        name.replace(/^intake-layouts\//, 'layouts/')
+      );
+      mkdirSync(path.dirname(authored), { recursive: true });
+      writeFileSync(authored, bytes);
+    }
   };
   for (const [name, bytes] of template) put('runtime-next/' + name, bytes);
   const { definition, layout } = eventRegistrationExample();
@@ -362,15 +371,14 @@ describe('Build a Portal guided entry', () => {
     vi.mocked(filesystem.readFile).mockResolvedValue(JSON.stringify(layout) as never);
     await handler()();
 
-    // The picker offers the step beside the export, and the app is generated first. The form
-    // selection that follows is a later call.
+    // The picker offers the step beside the export. Select forms before generation.
     expect(vscode.window.showQuickPick).toHaveBeenCalledWith(
       expect.arrayContaining([expect.objectContaining({ action: 'publish' })]),
       expect.anything()
     );
     expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
       'filemakerDataApiTools.generateFmWebNextApp',
-      { forPublishing: true }
+      { forPublishing: true, formIds: expect.any(Array) }
     );
     const deployRoot = path.join(workspaceRoot, '.fmweb', 'deploy');
     const defaultBundle = await filesystem.realpath(path.join(deployRoot, 'default'));
@@ -390,14 +398,14 @@ describe('Build a Portal guided entry', () => {
     expect(existsSync(path.join(deployRoot, '.env.example'))).toBe(true);
     expect(guide).toContain('Node.js host');
     expect(guide).not.toContain('The account also needs to create records in each related table.');
-    expect(guide).toContain('npx next build');
+    expect(guide).toContain('npm run build');
     expect(guide).toContain('npm install');
     // Copying the active bundle is step one: installing or building inside the active folder
     // leaves output the next Prepare for publishing refuses.
     const copyStep = guide.indexOf('Copy the active bundle to a separate folder');
     expect(copyStep).toBeGreaterThan(-1);
     expect(copyStep).toBeLessThan(guide.indexOf('npm install'));
-    expect(copyStep).toBeLessThan(guide.indexOf('npx next build'));
+    expect(copyStep).toBeLessThan(guide.indexOf('npm run build'));
     expect(copyStep).toBeLessThan(guide.indexOf('npm start'));
     // The proxy must forward the public Host, port included: $host strips the port and breaks
     // any non-default-port portal, which the same-origin check then refuses.
@@ -438,7 +446,7 @@ describe('Build a Portal guided entry', () => {
     expect(guide).toContain('records that the portal account can read on the form');
     expect(guide).toContain('Real-server testing so far used a full-access account');
     expect(guide).toContain('## Keep it running');
-    expect(guide).toContain('Delete any saved form you do not want public before publishing');
+    expect(guide).toContain('To exclude a form from a release, leave it unselected');
     expect(guide).toContain('per server process. Set a per-IP limit');
     expect(guide).toContain('FMWEB_INTAKE_MAX_PER_MINUTE');
     // The record reads share one deployment-wide budget, and the guide says so.
@@ -723,6 +731,7 @@ describe('Build a Portal guided entry', () => {
   it.each([false, undefined, 'portal-data-incomplete'])(
     'writes no publishing folder when the app was not regenerated (%s)',
     async (generated) => {
+      seedGenerated();
       pick('publish');
       vi.mocked(vscode.commands.executeCommand).mockResolvedValue(generated);
       vi.mocked(load).mockResolvedValue({
@@ -731,7 +740,7 @@ describe('Build a Portal guided entry', () => {
       await handler()();
       expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
         'filemakerDataApiTools.generateFmWebNextApp',
-        { forPublishing: true }
+        { forPublishing: true, formIds: expect.any(Array) }
       );
       expect(
         vi
@@ -940,6 +949,11 @@ describe('choosing the forms a release carries', () => {
     const form = JSON.parse(readFileSync(draft, 'utf8'));
     form.layoutId = sample.id;
     writeFileSync(draft, JSON.stringify(form));
+    const saved = path.join(workspaceRoot, '.fmweb');
+    writeFileSync(path.join(saved, 'layouts', sample.id + '.layout.json'), JSON.stringify(sample));
+    writeFileSync(path.join(saved, 'intakes/feedback-request.intake.json'), JSON.stringify(form));
+    // Keep the old generated copy to prove the new release uses the saved selection.
+    rmSync(path.join(saved, 'intakes/service-inquiry.intake.json'), { force: true });
     vi.mocked(vscode.commands.executeCommand).mockResolvedValue({
       formIds: ['event-registration', 'feedback-request', 'application']
     });
@@ -1004,6 +1018,18 @@ describe('choosing the forms a release carries', () => {
     const guide = readFileSync(path.join(workspaceRoot, '.fmweb/deploy/DEPLOY.md'), 'utf8');
     expect(guide).toContain('/intake/event-registration');
     expect(guide).not.toContain('/intake/application');
+  });
+
+  it('links to an included staff page when the starter is not selected', async () => {
+    seedWithDraft();
+    pick('publish');
+    vi.mocked(vscode.window.showQuickPick).mockResolvedValueOnce([
+      { formId: 'application' }
+    ] as never);
+    await handler()();
+    const guide = readFileSync(path.join(workspaceRoot, '.fmweb/deploy/DEPLOY.md'), 'utf8');
+    expect(guide).toContain('/staff/application');
+    expect(guide).not.toContain('/staff/event-registration');
   });
 
   it('keeps the prior active release when the selection is cancelled or empty', async () => {

@@ -892,27 +892,41 @@ describe('Prepare for publishing from the saved editor', () => {
     };
   };
 
-  it('dispatches the existing Build a Portal handler with the saved form and saves edits first', async () => {
+  it('prepares the saved form without rewriting the source definition', async () => {
     const { webview, save } = fixture(undefined, mappedApp());
     const { document } = browser(webview.html);
     expect(document.querySelector('[data-action="publish"]')?.textContent).toBe(
       'Prepare for publishing'
     );
-    (document.getElementById('title') as DomElement).value = 'Workshop';
     (document.querySelector('[data-action="publish"]') as DomElement).click();
-    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
-    expect(save.mock.calls[0]![0].title).toBe('Workshop');
+    await vi.waitFor(() => expect(vscode.commands.executeCommand).toHaveBeenCalled());
+    expect(save).not.toHaveBeenCalled();
     expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
       'filemakerDataApiTools.buildPortal',
       { starterId: 'event-registration', action: 'publish' }
     );
   });
 
+  it('asks the user to save edits before preparing the form', () => {
+    const { webview, save } = fixture(undefined, mappedApp());
+    const { document, window, sent } = browser(webview.html);
+    const title = document.getElementById('title') as DomElement;
+    title.value = 'Unsaved form title';
+    title.dispatchEvent(new window.Event('input', { bubbles: true }));
+    const button = document.querySelector('[data-action="publish"]') as DomElement;
+    button.click();
+    button.click();
+    expect(document.body.textContent).toContain('Save your changes before preparing');
+    expect(sent).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+  });
+
   it('offers a mapping path for a form that still uses sample fields', async () => {
     const { webview, save } = fixture();
     const { document } = browser(webview.html);
     (document.querySelector('[data-action="publish"]') as DomElement).click();
-    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(vscode.window.showWarningMessage).toHaveBeenCalled());
+    expect(save).not.toHaveBeenCalled();
     expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
       expect.stringContaining('Choose FileMaker fields')
     );

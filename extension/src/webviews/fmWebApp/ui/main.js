@@ -5,6 +5,7 @@
   const status = document.getElementById('status');
   const pagesHost = document.getElementById('pages');
   let busy = false;
+  let dirty = false;
   let nextPageNumber = pagesHost.querySelectorAll('.app-page').length + 1;
   // Settings that apply to one input type live in [data-kinds] containers. A container for other
   // types is hidden and its controls are disabled, so a setting that does not apply cannot take
@@ -115,6 +116,7 @@
   form.addEventListener('change', updateFields);
   function markDirty() {
     if (!busy) {
+      dirty = true;
       status.className = '';
       status.textContent = 'Unsaved changes';
     }
@@ -321,6 +323,16 @@
       movePage(button.closest('.app-page'), button.dataset.pageMove);
       return;
     }
+    if (button.dataset.action === 'publish') {
+      if (dirty) {
+        status.textContent = 'Save your changes before preparing this form for publishing.';
+        status.className = 'error';
+        status.focus();
+        return;
+      }
+      vscode.postMessage({ action: 'publish' });
+      return;
+    }
     if (button.dataset.action) send(button.dataset.action);
     if (button.dataset.move) {
       const row = button.closest('.app-field');
@@ -349,6 +361,7 @@
   window.addEventListener('message', (event) => {
     if (!event.data || !['saved', 'error'].includes(event.data.type)) return;
     busy = false;
+    if (event.data.type === 'saved') dirty = false;
     form.querySelectorAll('input, select, textarea, button').forEach((control) => {
       control.disabled = false;
     });

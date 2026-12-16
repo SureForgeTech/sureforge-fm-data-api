@@ -176,17 +176,31 @@ function allowed(name: string) {
  */
 export async function describeReleaseForms(
   root: string,
-  formIds: readonly string[]
+  formIds?: readonly string[]
 ): Promise<Array<{ id: string; title: string; layoutName?: string; fieldCount?: number }>> {
-  const generated = path.join(root, '.fmweb', 'generated');
+  const project = path.join(root, '.fmweb');
+  const fromGenerated = formIds !== undefined;
+  const source = fromGenerated ? path.join(project, 'generated') : project;
+  const intakes = path.join(source, 'intakes');
+  if (!formIds) {
+    await assertSafeOutputFolder(intakes, root);
+    const entries = await readdir(intakes).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    });
+    formIds = entries
+      .filter((name) => /^[a-z][a-z0-9_-]{0,63}\.intake\.json$/.test(name))
+      .sort()
+      .map((name) => name.slice(0, -'.intake.json'.length));
+    if (formIds.length > 50)
+      throw new Error('Cannot publish more than 50 portal definitions at a time.');
+  }
   return Promise.all(
     [...new Set(formIds)].map(async (id) => {
       try {
         if (!/^[a-z][a-z0-9_-]{0,63}$/.test(id)) return { id, title: id };
         const definition = intakeDefinitionSchema.parse(
-          JSON.parse(
-            (await read(root, path.join(generated, 'intakes', `${id}.intake.json`))).toString()
-          )
+          JSON.parse((await read(root, path.join(intakes, `${id}.intake.json`))).toString())
         );
         const layout = migrateIntakeSource(
           definition,
@@ -194,7 +208,11 @@ export async function describeReleaseForms(
             (
               await read(
                 root,
-                path.join(generated, 'intake-layouts', `${definition.layoutId}.layout.json`)
+                path.join(
+                  source,
+                  fromGenerated ? 'intake-layouts' : 'layouts',
+                  `${definition.layoutId}.layout.json`
+                )
               )
             ).toString()
           )
@@ -220,7 +238,7 @@ export async function describeReleaseForms(
 export function assertPublishableIntake(definition: IntakeDefinition, layout: LayoutDefinition) {
   if (!layout.fmLayoutName?.trim() || isCatalogueIntakeLayout(layout.id)) {
     throw new Error(
-      `Cannot publish ${displayText(definition.id)}. Open the form, use Choose FileMaker fields to select its layout and fields, then save it and run Prepare for publishing again. Remove saved samples you want to keep out of the bundle.`
+      `Cannot publish ${displayText(definition.id)}. Open the form, use Choose FileMaker fields to select its layout and fields, then save it and run Prepare for publishing again. Leave unselected samples out of the bundle.`
     );
   }
   return layout.fmLayoutName;
@@ -451,12 +469,20 @@ async function current(root: string, id: string) {
   // An install or a build run inside the active folder leaves output the bundle never carries.
   // Name it before the walk: the operator moves exactly that and builds in a host copy. Nothing
   // is removed or ignored, and every other integrity check below stays as strict as it was.
+  const runtime = path.join(dir, 'runtime-next');
+  await assertSafeOutputFolder(runtime, root);
   const buildOutput = (
     await Promise.all(
       ['.next', 'node_modules'].map((name) =>
-        lstat(path.join(dir, 'runtime-next', name)).then(
-          () => 'runtime-next/' + name,
-          () => undefined
+        lstat(path.join(runtime, name)).then(
+          (info) => {
+            if (!info.isDirectory() || info.isSymbolicLink()) invalid();
+            return 'runtime-next/' + name;
+          },
+          (error: NodeJS.ErrnoException) => {
+            if (error.code === 'ENOENT') return undefined;
+            throw error;
+          }
         )
       )
     )

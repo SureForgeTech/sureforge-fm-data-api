@@ -145,8 +145,7 @@ export async function run(ctx) {
     });
     const app = path.join(host, 'runtime-next');
     await exec(app, 'npm', ['install', '--no-audit', '--no-fund'], env);
-    // The guide names the production build; the package's own "build" is the type check.
-    await exec(app, 'npx', APP_BUILD_COMMAND, env);
+    await exec(app, 'npm', APP_BUILD_COMMAND, env);
     // Launch Next directly so closing this child also releases the listening socket.
     const [next, ...startArgs] = APP_START_COMMAND;
     const server = spawn(process.execPath, [
