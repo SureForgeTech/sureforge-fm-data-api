@@ -614,7 +614,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-linkify-it 6.1.0
+linkify-it 6.1.2
 License: MIT
 Source: https://github.com/markdown-it/linkify-it.git
 ==============================================================================
@@ -643,7 +643,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-markdown-it 15.0.3
+markdown-it 15.1.0
 License: MIT
 Source: markdown-it/markdown-it
 ==============================================================================
