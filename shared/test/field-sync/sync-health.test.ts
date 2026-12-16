@@ -48,6 +48,12 @@ describe('classifySync', () => {
     expect(classifySync(NOW, Number.MAX_SAFE_INTEGER + 1, NOW, null)).toBe('invalid');
   });
 
+  it('rejects a negative clock and accepts time zero', () => {
+    expect(classifySync(-1, INTERVAL, null, null)).toBe('invalid');
+    expect(classifySync(0, INTERVAL, null, null)).toBe('never');
+    expect(classifySync(0, INTERVAL, 0, null)).toBe('current');
+  });
+
   it('is invalid for a nonpositive interval', () => {
     expect(classifySync(NOW, 0, NOW, null)).toBe('invalid');
     expect(classifySync(NOW, -1, NOW, null)).toBe('invalid');
