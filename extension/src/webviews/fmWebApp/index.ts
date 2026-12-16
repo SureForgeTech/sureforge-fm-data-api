@@ -136,7 +136,7 @@ export class FmWebAppPanel {
           );
         } else
           await this.panel.webview.postMessage({
-            type: 'saved',
+            type: 'unchanged',
             message: 'Field source unchanged. Your edits remain in this tab.'
           });
         return;

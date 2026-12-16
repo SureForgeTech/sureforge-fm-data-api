@@ -441,8 +441,11 @@ export class FmWebIntakeService {
     try {
       entries = (await readdir(directory)).filter((name) => name.endsWith('.intake.json'));
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT')
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        if (selectedIds?.length)
+          throw new Error('The saved forms folder is missing. Select forms again.');
         return { intakes: new Map(), layouts: new Map() };
+      }
       throw error;
     }
     if (selectedIds) {

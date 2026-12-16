@@ -307,25 +307,27 @@ export function registerFmWebProjectCommands(
             return;
           }
         }
-        try {
-          await intakes.load(starter.id);
-        } catch (error) {
-          // A missing source layout on an existing form keeps its own error.
-          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+        if (action.action !== 'publish') {
           try {
-            await intakes.definitionPathForEdit(starter.id);
-            throw error;
-          } catch (definitionError) {
-            if (
-              (definitionError as NodeJS.ErrnoException).code !== 'ENOENT' ||
-              definitionError === error
-            )
-              throw definitionError;
+            await intakes.load(starter.id);
+          } catch (error) {
+            // A missing source layout on an existing form keeps its own error.
+            if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+            try {
+              await intakes.definitionPathForEdit(starter.id);
+              throw error;
+            } catch (definitionError) {
+              if (
+                (definitionError as NodeJS.ErrnoException).code !== 'ENOENT' ||
+                definitionError === error
+              )
+                throw definitionError;
+            }
+            void vscode.window.showWarningMessage(
+              `The ${picked.label} portal has not been created yet. Run Build a Portal again, pick ${picked.label}, and choose Create or resume the app first.`
+            );
+            return;
           }
-          void vscode.window.showWarningMessage(
-            `The ${picked.label} portal has not been created yet. Run Build a Portal again, pick ${picked.label}, and choose Create or resume the app first.`
-          );
-          return;
         }
         if (action.action === 'export' || action.action === 'publish') {
           if (action.action === 'export') {
@@ -349,6 +351,15 @@ export function registerFmWebProjectCommands(
             // guide beside it would read as "ready" for an app that was never updated.
             void vscode.window.showWarningMessage(
               'Publishing was not prepared: the app was not regenerated, so it may still be an older version. Run Prepare for publishing again and confirm the regenerate step.'
+            );
+            return;
+          }
+          if (
+            generated.formIds.length !== formIds.length ||
+            formIds.some((id) => !generated.formIds.includes(id))
+          ) {
+            void vscode.window.showWarningMessage(
+              'Publishing was not prepared: the saved form selection changed during export. Select forms again.'
             );
             return;
           }
@@ -917,7 +928,7 @@ async function chooseReleaseForms(root: string, starterId: string): Promise<stri
   const described = await describeReleaseForms(root);
   if (!described.length) {
     void vscode.window.showWarningMessage(
-      'Publishing was not prepared: no saved form was exported, so there is nothing to bundle.'
+      'Publishing was not prepared: no saved form was found. Choose Create or resume the app and save a form first.'
     );
     return undefined;
   }
@@ -1114,6 +1125,7 @@ make the next Prepare for publishing refuse the release.
 ## Build and start
 
 \`\`\`sh
+cd runtime-next
 npm install
 npm run build
 npm start

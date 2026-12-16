@@ -359,7 +359,7 @@
     }
   });
   window.addEventListener('message', (event) => {
-    if (!event.data || !['saved', 'error'].includes(event.data.type)) return;
+    if (!event.data || !['saved', 'error', 'unchanged'].includes(event.data.type)) return;
     busy = false;
     if (event.data.type === 'saved') dirty = false;
     form.querySelectorAll('input, select, textarea, button').forEach((control) => {

@@ -29,6 +29,14 @@ vi.mock('../../src/services/fmWebIntakeService', () => ({
 const exportedForms = {
   formIds: ['event-registration', 'feedback-request', 'application', 'service-inquiry']
 };
+function mockSelectedExport() {
+  vi.mocked(vscode.commands.executeCommand).mockImplementation(
+    async (_name, options) =>
+      ({
+        formIds: (options as { formIds?: string[] } | undefined)?.formIds ?? exportedForms.formIds
+      }) as never
+  );
+}
 const approve = 'Approve FileMaker mappings';
 const proceedUnfiltered = 'Publish unfiltered record pages';
 const unfilteredMessage = 'Public record pages without a record filter';
@@ -194,7 +202,7 @@ describe('Build a Portal guided entry', () => {
     const { definition, layout } = eventRegistrationExample();
     load.mockResolvedValue({ definition });
     vi.mocked(filesystem.readFile).mockResolvedValue(JSON.stringify(layout) as never);
-    vi.mocked(vscode.commands.executeCommand).mockResolvedValue(exportedForms);
+    mockSelectedExport();
     for (const index of [1, 0]) {
       pick('publish');
       choose(index);
@@ -224,7 +232,7 @@ describe('Build a Portal guided entry', () => {
     await run();
     expect(JSON.parse(readFileSync(path.join(live, 'portal.meta.json'), 'utf8')).version).toBe('1');
     expect(vscode.commands.executeCommand).toHaveBeenCalledTimes(2);
-    expect(load).toHaveBeenCalledTimes(2);
+    expect(load).not.toHaveBeenCalled();
     const approvals = vi
       .mocked(vscode.window.showWarningMessage)
       .mock.calls.filter(([message]) => message.startsWith('Approve the exact FileMaker mappings'));
@@ -347,7 +355,7 @@ describe('Build a Portal guided entry', () => {
   it('adds the related-table create privilege when another exported form has related rows', async () => {
     seedGenerated(true);
     pick('publish');
-    vi.mocked(vscode.commands.executeCommand).mockResolvedValue(exportedForms);
+    mockSelectedExport();
     const definition = eventRegistrationExample().definition;
     load.mockResolvedValue({ definition });
     vi.mocked(filesystem.readFile).mockResolvedValue(
@@ -363,7 +371,7 @@ describe('Build a Portal guided entry', () => {
   it('prepares the publishing folder with the deployment guide and environment contract', async () => {
     seedGenerated();
     pick('publish');
-    vi.mocked(vscode.commands.executeCommand).mockResolvedValue(exportedForms);
+    mockSelectedExport();
     vi.mocked(load).mockResolvedValue({
       definition: eventRegistrationExample().definition
     } as never);
@@ -398,7 +406,7 @@ describe('Build a Portal guided entry', () => {
     expect(existsSync(path.join(deployRoot, '.env.example'))).toBe(true);
     expect(guide).toContain('Node.js host');
     expect(guide).not.toContain('The account also needs to create records in each related table.');
-    expect(guide).toContain('npm run build');
+    expect(guide).toContain('cd runtime-next\nnpm install\nnpm run build');
     expect(guide).toContain('npm install');
     // Copying the active bundle is step one: installing or building inside the active folder
     // leaves output the next Prepare for publishing refuses.
@@ -478,7 +486,7 @@ describe('Build a Portal guided entry', () => {
 
   it('preserves the previous default bundle when exact mapping approval is dismissed', async () => {
     seedGenerated();
-    vi.mocked(vscode.commands.executeCommand).mockResolvedValue(exportedForms);
+    mockSelectedExport();
     const run = handler();
     pick('publish');
     await run();
@@ -493,7 +501,7 @@ describe('Build a Portal guided entry', () => {
 
   it('requires a separate decision for a public record page without a filter, then the mapping approval', async () => {
     seedGenerated();
-    vi.mocked(vscode.commands.executeCommand).mockResolvedValue(exportedForms);
+    mockSelectedExport();
     const run = handler();
     pick('publish');
     await run();
@@ -532,7 +540,7 @@ describe('Build a Portal guided entry', () => {
       list: { fields: ['name'], access: 'public' },
       detail: { fields: ['email'], access: 'public' }
     });
-    vi.mocked(vscode.commands.executeCommand).mockResolvedValue(exportedForms);
+    mockSelectedExport();
     const run = handler();
     pick('publish');
     await run();
@@ -563,7 +571,7 @@ describe('Build a Portal guided entry', () => {
     const form = JSON.parse(readFileSync(application, 'utf8'));
     form.views.detail.filter = [{ fieldId: form.fields[0].id, equals: '' }];
     writeFileSync(application, JSON.stringify(form));
-    vi.mocked(vscode.commands.executeCommand).mockResolvedValue(exportedForms);
+    mockSelectedExport();
     const run = handler({
       previewTemplateFiles: async () =>
         new Map([...template, ['lib/portal-views.ts', filterRuntime]])
@@ -579,7 +587,7 @@ describe('Build a Portal guided entry', () => {
 
   it('keeps the active bundle and its history when the unfiltered-pages decision is declined', async () => {
     seedGenerated();
-    vi.mocked(vscode.commands.executeCommand).mockResolvedValue(exportedForms);
+    mockSelectedExport();
     const run = handler();
     pick('publish');
     await run();
@@ -615,7 +623,7 @@ describe('Build a Portal guided entry', () => {
         publicUrl: 'https://portal.example'
       }
     ];
-    vi.mocked(vscode.commands.executeCommand).mockResolvedValue(exportedForms);
+    mockSelectedExport();
     const run = handler();
     const choose = (index: number) =>
       vi
@@ -665,7 +673,7 @@ describe('Build a Portal guided entry', () => {
     // The picker answers are queued only once the case will run: a machine without link
     // privileges must not leave answers queued for the cases that follow.
     pick('publish');
-    vi.mocked(vscode.commands.executeCommand).mockResolvedValue(exportedForms);
+    mockSelectedExport();
     vi.mocked(load).mockResolvedValue({
       definition: eventRegistrationExample().definition
     } as never);
@@ -691,7 +699,7 @@ describe('Build a Portal guided entry', () => {
     // The picker answers are queued only once the case will run: a machine without link
     // privileges must not leave answers queued for the cases that follow.
     pick('publish');
-    vi.mocked(vscode.commands.executeCommand).mockResolvedValue(exportedForms);
+    mockSelectedExport();
     vi.mocked(load).mockResolvedValue({
       definition: eventRegistrationExample().definition
     } as never);
@@ -715,7 +723,7 @@ describe('Build a Portal guided entry', () => {
     // The picker answers are queued only once the case will run: a machine without link
     // privileges must not leave answers queued for the cases that follow.
     pick('publish');
-    vi.mocked(vscode.commands.executeCommand).mockResolvedValue(exportedForms);
+    mockSelectedExport();
     vi.mocked(load).mockResolvedValue({
       definition: eventRegistrationExample().definition
     } as never);
@@ -768,7 +776,7 @@ describe('Build a Portal guided entry', () => {
       JSON.stringify(layout)
     );
     pick('publish');
-    vi.mocked(vscode.commands.executeCommand).mockResolvedValue(exportedForms);
+    mockSelectedExport();
     await handler()();
 
     expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(
@@ -870,7 +878,7 @@ describe('Build a Portal guided entry', () => {
         );
     }
   );
-  it.each(['preview', 'export', 'publish'])(
+  it.each(['preview', 'export'])(
     'says to create the portal first when %s runs before it exists',
     async (action) => {
       load.mockRejectedValue(
@@ -954,9 +962,7 @@ describe('choosing the forms a release carries', () => {
     writeFileSync(path.join(saved, 'intakes/feedback-request.intake.json'), JSON.stringify(form));
     // Keep the old generated copy to prove the new release uses the saved selection.
     rmSync(path.join(saved, 'intakes/service-inquiry.intake.json'), { force: true });
-    vi.mocked(vscode.commands.executeCommand).mockResolvedValue({
-      formIds: ['event-registration', 'feedback-request', 'application']
-    });
+    mockSelectedExport();
   }
   const multiSelect = () =>
     vi
@@ -1020,6 +1026,19 @@ describe('choosing the forms a release carries', () => {
     expect(guide).not.toContain('/intake/application');
   });
 
+  it('does not activate existing generated files when the selected forms were not exported', async () => {
+    seedWithDraft();
+    pick('publish');
+    vi.mocked(vscode.commands.executeCommand).mockResolvedValue({ formIds: [] });
+    await handler()();
+    expect(existsSync(path.join(workspaceRoot, '.fmweb/deploy/default/deployment.json'))).toBe(
+      false
+    );
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+      expect.stringContaining('form selection changed during export')
+    );
+  });
+
   it('links to an included staff page when the starter is not selected', async () => {
     seedWithDraft();
     pick('publish');
@@ -1078,7 +1097,7 @@ describe('choosing the forms a release carries', () => {
 
   it('keeps the archived form set through promotion and rollback', async () => {
     seedGenerated();
-    vi.mocked(vscode.commands.executeCommand).mockResolvedValue(exportedForms);
+    mockSelectedExport();
     environments = [
       { id: 'test', name: 'Test', profileId: 'test-connection' },
       {
@@ -1129,7 +1148,7 @@ describe('choosing the forms a release carries', () => {
 describe('Prepare for publishing from the saved editor', () => {
   it('enters Prepare with the saved form and step, without the starter and action pickers', async () => {
     seedGenerated();
-    vi.mocked(vscode.commands.executeCommand).mockResolvedValue(exportedForms);
+    mockSelectedExport();
     await handler()({ starterId: 'event-registration', action: 'publish' });
     // Only the form selection is asked; the starter and the step are already known.
     expect(vscode.window.showQuickPick).toHaveBeenCalledTimes(1);
@@ -1144,7 +1163,7 @@ describe('Prepare for publishing from the saved editor', () => {
 
   it('keeps the active bundle unchanged when the mapping approval is declined on that path', async () => {
     seedGenerated();
-    vi.mocked(vscode.commands.executeCommand).mockResolvedValue(exportedForms);
+    mockSelectedExport();
     vi.mocked(vscode.window.showWarningMessage).mockImplementation(async () => undefined);
     await handler()({ starterId: 'event-registration', action: 'publish' });
     expect(existsSync(path.join(workspaceRoot, '.fmweb/deploy/default'))).toBe(false);
@@ -1152,7 +1171,7 @@ describe('Prepare for publishing from the saved editor', () => {
 
   it('asks for the starter and the step again when the argument is not that path', async () => {
     seedGenerated();
-    vi.mocked(vscode.commands.executeCommand).mockResolvedValue(exportedForms);
+    mockSelectedExport();
     await handler()({ starterId: '../outside', action: 'publish' });
     expect(vscode.window.showQuickPick).toHaveBeenCalledTimes(1);
     expect(vi.mocked(vscode.window.showQuickPick).mock.calls[0]![0]).toEqual(

@@ -921,6 +921,25 @@ describe('Prepare for publishing from the saved editor', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it('still asks the user to save after cancelling a field source change', async () => {
+    const { webview, save } = fixture(undefined, mappedApp());
+    const { document, window } = browser(webview.html);
+    const title = document.getElementById('title') as DomElement;
+    title.dispatchEvent(new window.Event('input', { bubbles: true }));
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(undefined as never);
+    (document.querySelector('[data-action="source"]') as DomElement).click();
+    await vi.waitFor(() => expect(vscode.window.showWarningMessage).toHaveBeenCalled());
+    window.dispatchEvent(
+      new window.MessageEvent('message', {
+        data: { type: 'unchanged', message: 'Your edits remain in this tab.' }
+      })
+    );
+    (document.querySelector('[data-action="publish"]') as DomElement).click();
+    expect(document.body.textContent).toContain('Save your changes before preparing');
+    expect(save).not.toHaveBeenCalled();
+    expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
+  });
+
   it('offers a mapping path for a form that still uses sample fields', async () => {
     const { webview, save } = fixture();
     const { document } = browser(webview.html);
