@@ -96,4 +96,21 @@ describe('resolveParent', () => {
     resolveParent(mappings, reference);
     expect(JSON.stringify(mappings)).toBe(before);
   });
+
+  it('resolves the same targets in either order', () => {
+    const other = { ...reference, sourceId: 'device-b' };
+    const mappings = Object.freeze([
+      Object.freeze(entry()),
+      Object.freeze(entry({ sourceId: other.sourceId, officeId: 'office-950' })),
+      Object.freeze(entry({ sourceId: other.sourceId, officeId: 'office-951' }))
+    ]);
+    const reversed = [...mappings].reverse();
+    for (const ordered of [mappings, reversed]) {
+      expect(resolveParent(ordered, reference)).toStrictEqual({
+        kind: 'resolved',
+        officeId: 'office-900'
+      });
+      expect(resolveParent(ordered, other)).toStrictEqual({ kind: 'ambiguous' });
+    }
+  });
 });

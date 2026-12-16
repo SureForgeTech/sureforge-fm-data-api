@@ -88,4 +88,16 @@ describe('advanceCheckpoint', () => {
     // The same attempt delivered again now starts behind the cursor.
     expect(advanceCheckpoint('c2', attempt())).toStrictEqual({ kind: 'hold', cursor: 'c2' });
   });
+
+  it('compares and returns opaque cursors without trimming them', () => {
+    const page = Object.freeze(attempt({ from: ' cursor one ', next: ' cursor two ' }));
+    expect(advanceCheckpoint('cursor one', page)).toStrictEqual({
+      kind: 'hold',
+      cursor: 'cursor one'
+    });
+    expect(advanceCheckpoint(' cursor one ', page)).toStrictEqual({
+      kind: 'advance',
+      cursor: ' cursor two '
+    });
+  });
 });

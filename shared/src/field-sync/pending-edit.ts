@@ -10,7 +10,7 @@ export interface EditReply {
   deviceId: string;
   operationId: string;
   payloadDigest: string;
-  outcome: 'accepted' | 'rejected';
+  outcome: 'accepted' | 'rejected' | 'conflict' | 'deleted' | 'denied';
 }
 
 /**

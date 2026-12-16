@@ -78,4 +78,19 @@ describe('compareSnapshot', () => {
     });
     expect(compareSnapshot([], [], true)).toStrictEqual({ added: [], absent: [], uncertain: [] });
   });
+
+  it('keeps case significant and accepts frozen inputs', () => {
+    const local = Object.freeze(['a', 'b', 'c']);
+    const incoming = Object.freeze(['A', 'b', 'd']);
+    expect(compareSnapshot(local, incoming, false)).toStrictEqual({
+      added: ['A', 'd'],
+      absent: [],
+      uncertain: ['a', 'c']
+    });
+    expect(compareSnapshot(local, incoming, true)).toStrictEqual({
+      added: ['A', 'd'],
+      absent: ['a', 'c'],
+      uncertain: []
+    });
+  });
 });
