@@ -192,47 +192,49 @@ export async function describeReleaseForms(
       .filter((name) => /^[a-z][a-z0-9_-]{0,63}\.intake\.json$/.test(name))
       .sort()
       .map((name) => name.slice(0, -'.intake.json'.length));
-    if (formIds.length > 50)
-      throw new Error('Cannot publish more than 50 portal definitions at a time.');
+  } else if (formIds.length > 50) {
+    throw new Error('Cannot publish more than 50 portal definitions at a time.');
   }
-  return Promise.all(
-    [...new Set(formIds)].map(async (id) => {
-      try {
-        if (!/^[a-z][a-z0-9_-]{0,63}$/.test(id)) return { id, title: id };
-        const definition = intakeDefinitionSchema.parse(
-          JSON.parse((await read(root, path.join(intakes, `${id}.intake.json`))).toString())
-        );
-        const layout = migrateIntakeSource(
-          definition,
-          JSON.parse(
-            (
-              await read(
-                root,
-                path.join(
-                  source,
-                  fromGenerated ? 'intake-layouts' : 'layouts',
-                  `${definition.layoutId}.layout.json`
-                )
+  const describe = async (id: string) => {
+    try {
+      if (!/^[a-z][a-z0-9_-]{0,63}$/.test(id)) return { id, title: id };
+      const definition = intakeDefinitionSchema.parse(
+        JSON.parse((await read(root, path.join(intakes, `${id}.intake.json`))).toString())
+      );
+      const layout = migrateIntakeSource(
+        definition,
+        JSON.parse(
+          (
+            await read(
+              root,
+              path.join(
+                source,
+                fromGenerated ? 'intake-layouts' : 'layouts',
+                `${definition.layoutId}.layout.json`
               )
-            ).toString()
-          )
-        );
-        const fieldCount = definition.fields.length;
-        try {
-          return {
-            id,
-            title: definition.title,
-            layoutName: assertPublishableIntake(definition, layout),
-            fieldCount
-          };
-        } catch {
-          return { id, title: definition.title, fieldCount };
-        }
+            )
+          ).toString()
+        )
+      );
+      const fieldCount = definition.fields.length;
+      try {
+        return {
+          id,
+          title: definition.title,
+          layoutName: assertPublishableIntake(definition, layout),
+          fieldCount
+        };
       } catch {
-        return { id, title: id };
+        return { id, title: definition.title, fieldCount };
       }
-    })
-  );
+    } catch {
+      return { id, title: id };
+    }
+  };
+  // Discovery can show more forms than a release can include. Limit reads in flight.
+  const forms = [];
+  for (const id of new Set(formIds)) forms.push(await describe(id));
+  return forms;
 }
 
 export function assertPublishableIntake(definition: IntakeDefinition, layout: LayoutDefinition) {

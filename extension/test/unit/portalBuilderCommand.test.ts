@@ -492,9 +492,17 @@ describe('Build a Portal guided entry', () => {
     await run();
     const activation = path.join(workspaceRoot, '.fmweb/deploy/default/deployment.json');
     const previous = readFileSync(activation);
-    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(undefined);
+    vi.mocked(vscode.window.showWarningMessage)
+      .mockResolvedValueOnce(proceedUnfiltered as never)
+      .mockResolvedValueOnce(undefined);
+    vi.mocked(vscode.window.showWarningMessage).mockClear();
     pick('publish');
     await run();
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+      expect.stringContaining('Approve the exact FileMaker mappings'),
+      expect.anything(),
+      approve
+    );
     expect(readFileSync(activation)).toEqual(previous);
     expect(readdirSync(path.join(workspaceRoot, '.fmweb/releases/default'))).toEqual(['1']);
   });
@@ -973,6 +981,25 @@ describe('choosing the forms a release carries', () => {
       .mocked(vscode.window.showWarningMessage)
       .mock.calls.filter(([message]) => message.startsWith('Approve the exact FileMaker mappings'));
 
+  it('opens selection when the saved library is larger than a release', async () => {
+    seedWithDraft();
+    const root = path.join(workspaceRoot, '.fmweb', 'intakes');
+    const draft = JSON.parse(readFileSync(path.join(root, 'feedback-request.intake.json'), 'utf8'));
+    for (let index = 0; index < 50; index++) {
+      const id = `saved-draft-${index}`;
+      writeFileSync(path.join(root, `${id}.intake.json`), JSON.stringify({ ...draft, id }));
+    }
+    pick('publish');
+    vi.mocked(vscode.window.showQuickPick).mockResolvedValueOnce([
+      { formId: 'event-registration' }
+    ] as never);
+    await handler()();
+    expect(multiSelect()?.[0]).toHaveLength(53);
+    expect(readdirSync(path.join(workspaceRoot, '.fmweb/deploy/default/intakes'))).toEqual([
+      'event-registration.intake.json'
+    ]);
+  });
+
   it('bundles only the confirmed form and leaves the draft and the other form on disk', async () => {
     seedWithDraft();
     const run = handler();
@@ -1164,8 +1191,15 @@ describe('Prepare for publishing from the saved editor', () => {
   it('keeps the active bundle unchanged when the mapping approval is declined on that path', async () => {
     seedGenerated();
     mockSelectedExport();
-    vi.mocked(vscode.window.showWarningMessage).mockImplementation(async () => undefined);
+    vi.mocked(vscode.window.showWarningMessage)
+      .mockResolvedValueOnce(proceedUnfiltered as never)
+      .mockResolvedValueOnce(undefined);
     await handler()({ starterId: 'event-registration', action: 'publish' });
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+      expect.stringContaining('Approve the exact FileMaker mappings'),
+      expect.anything(),
+      approve
+    );
     expect(existsSync(path.join(workspaceRoot, '.fmweb/deploy/default'))).toBe(false);
   });
 
