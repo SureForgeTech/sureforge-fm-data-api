@@ -13,6 +13,7 @@ import { buildWebviewCsp, createNonce } from '../common/csp';
 import { editableAppFields, editableRelatedGroups } from '../../services/fmWebAppModel';
 
 export interface AppEditorActions {
+  initiallyUnsaved?: boolean;
   save(definition: IntakeDefinition): Promise<void>;
   run(action: 'preview' | 'export' | 'layout' | 'filemaker'): Promise<void>;
   assertAvailable(): void;
@@ -23,6 +24,7 @@ export class FmWebAppPanel {
   private static current: FmWebAppPanel | undefined;
   private busy = false;
   private disposed = false;
+  private needsSave: boolean;
   private readonly fields: IntakeField[];
   private readonly related: IntakeRelatedGroup[];
   /** Whether the saved app names a FileMaker layout of its own, rather than sample fields. */
@@ -64,7 +66,8 @@ export class FmWebAppPanel {
       editor.fields,
       layout.fmLayoutName,
       draft,
-      editor.related
+      editor.related,
+      editor.needsSave
     );
   }
 
@@ -74,6 +77,7 @@ export class FmWebAppPanel {
     layout: LayoutDefinition,
     private readonly actions: AppEditorActions
   ) {
+    this.needsSave = actions.initiallyUnsaved ?? false;
     this.fields = editableAppFields(original, layout);
     this.related = editableRelatedGroups(original, layout);
     this.mapped = Boolean(layout.fmLayoutName?.trim()) && !isCatalogueIntakeLayout(layout.id);
@@ -142,6 +146,8 @@ export class FmWebAppPanel {
         return;
       }
       if (request.action === 'publish') {
+        if (this.needsSave)
+          throw new Error('Save your changes before preparing this form for publishing.');
         if (this.mapped) {
           await vscode.commands.executeCommand('filemakerDataApiTools.buildPortal', {
             starterId: this.original.id,
@@ -152,6 +158,11 @@ export class FmWebAppPanel {
             'This form still uses sample fields. Choose FileMaker fields to map it to a FileMaker layout, save the form, then run Prepare for publishing.'
           );
         }
+        if (!this.disposed)
+          await this.panel.webview.postMessage({
+            type: 'unchanged',
+            message: 'Follow the publishing status in VS Code.'
+          });
         return;
       }
       const checked = intakeDefinitionSchema.safeParse(request.definition);
@@ -212,6 +223,7 @@ export class FmWebAppPanel {
       if (!definition.title.trim() || definition.fields.some((field) => !field.label.trim()))
         throw new Error('Give the event and every included field a visible label.');
       await this.actions.save(definition);
+      this.needsSave = false;
       if (request.action !== 'save')
         await this.actions.run(request.action as 'preview' | 'export' | 'layout' | 'filemaker');
       if (!this.disposed)
@@ -241,7 +253,8 @@ export function renderAppEditor(
   fields: IntakeField[],
   sourceName = 'Sample fields',
   draft?: { unmatched: string[] },
-  related: IntakeRelatedGroup[] = definition.related ?? []
+  related: IntakeRelatedGroup[] = definition.related ?? [],
+  initiallyUnsaved = false
 ): string {
   const nonce = createNonce();
   const script = webview.asWebviewUri(
@@ -374,6 +387,6 @@ ${group.fields.map((field, fieldIndex) => `<label><input type="checkbox" class="
     .join('')}</div>
 <div class="actions"><button type="button" data-action="filemaker">Save to FileMaker</button><button type="button" data-action="preview">Save and preview sample</button><button type="button" data-action="publish">Prepare for publishing</button><button type="submit" id="save" class="secondary">Save app</button></div><details><summary>Advanced tools</summary><div class="actions"><button type="button" data-action="export">Save and export app</button><button type="button" data-action="layout">Save and open source layout</button></div></details>
 <p id="status" role="status" tabindex="-1">Save and preview to apply these form settings.</p></form>
-<script nonce="${nonce}" id="app-model" type="application/json">${JSON.stringify({ definition, fields, related }).replace(/</g, '\\u003c')}</script>
+<script nonce="${nonce}" id="app-model" type="application/json">${JSON.stringify({ definition, fields, related, initiallyUnsaved }).replace(/</g, '\\u003c')}</script>
 <script nonce="${nonce}" src="${script}"></script></body></html>`;
 }

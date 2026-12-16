@@ -490,7 +490,7 @@ async function current(root: string, id: string) {
   if (buildOutput.length) {
     throw new Error(
       `The active release contains build output: ${buildOutput.map((name) => displayText(name)).join(', ')}. ` +
-        'Move only that build output out of the active folder, then build in a host copy of the bundle and try again.'
+        'Move that build output out of the active folder. If install or build also changed files in the bundle, restore an intact copy of that release before retrying. Build in a separate host copy.'
     );
   }
   const active = await readTree(root, dir, true);

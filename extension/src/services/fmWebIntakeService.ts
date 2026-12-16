@@ -443,7 +443,9 @@ export class FmWebIntakeService {
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
         if (selectedIds?.length)
-          throw new Error('The saved forms folder is missing. Select forms again.');
+          throw new Error('The saved forms folder is missing. Select forms again.', {
+            cause: error
+          });
         return { intakes: new Map(), layouts: new Map() };
       }
       throw error;

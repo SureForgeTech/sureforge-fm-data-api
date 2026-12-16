@@ -21,7 +21,11 @@ const client = readFileSync(
   path.resolve(__dirname, '../../src/webviews/fmWebApp/ui/main.js'),
   'utf8'
 );
-function fixture(saved?: IntakeDefinition, app = eventRegistrationExample()) {
+function fixture(
+  saved?: IntakeDefinition,
+  app = eventRegistrationExample(),
+  initiallyUnsaved = false
+) {
   const save = vi
     .fn<(definition: IntakeDefinition) => Promise<void>>()
     .mockResolvedValue(undefined);
@@ -50,6 +54,7 @@ function fixture(saved?: IntakeDefinition, app = eventRegistrationExample()) {
   };
   vi.mocked(vscode.window.createWebviewPanel).mockReturnValue(panel as never);
   FmWebAppPanel.open(context, saved ?? app.definition, app.layout, {
+    initiallyUnsaved,
     save,
     run,
     assertAvailable,
@@ -905,6 +910,33 @@ describe('Prepare for publishing from the saved editor', () => {
       'filemakerDataApiTools.buildPortal',
       { starterId: 'event-registration', action: 'publish' }
     );
+  });
+
+  it('requires a save before preparing an unsaved replacement mapping', () => {
+    const { webview, save } = fixture(undefined, mappedApp(), true);
+    const { document, sent } = browser(webview.html);
+    (document.querySelector('[data-action="publish"]') as DomElement).click();
+    expect(document.body.textContent).toContain('Save your changes before preparing');
+    expect(sent).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('keeps Save disabled until the publishing command returns', async () => {
+    const { webview } = fixture(undefined, mappedApp());
+    let complete: () => void = () => {};
+    vi.mocked(vscode.commands.executeCommand).mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          complete = resolve;
+        })
+    );
+    const { document } = browser(webview.html);
+    const saveButton = document.getElementById('save') as DomElement;
+    (document.querySelector('[data-action="publish"]') as DomElement).click();
+    expect(saveButton.disabled).toBe(true);
+    await vi.waitFor(() => expect(vscode.commands.executeCommand).toHaveBeenCalled());
+    complete();
+    await vi.waitFor(() => expect(saveButton.disabled).toBe(false));
   });
 
   it('asks the user to save edits before preparing the form', () => {
