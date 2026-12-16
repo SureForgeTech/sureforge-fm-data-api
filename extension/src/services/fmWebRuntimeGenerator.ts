@@ -916,13 +916,15 @@ export const SHIPPED_SHARED_HASHES: Record<string, string[]> = {
     'c318f56d054a5bffa64148039a9beee01a97d8594e8897fd936c44fcc7dc8a09'
   ],
   'src/field-sync/pending-edit.ts': [
-    'e1f75bb8b141b5c6a220cc575b877e61dada12ca6ca7fcc892151e73d479ab4b'
+    'e1f75bb8b141b5c6a220cc575b877e61dada12ca6ca7fcc892151e73d479ab4b',
+    'fc5dd851ba991cb7dab1063ab350d5b1bb073acd0d8b9a04c0641f03857a14d6'
   ],
   'src/field-sync/snapshot-diff.ts': [
     'ecd0ff7bc1348f470f453ab3e80819c13f98933ff6493886b1df20430f4617d3'
   ],
   'src/field-sync/sync-health.ts': [
-    'f29e0e3e65a980e966d444ec3d8e1f516eb713a1320e9f4f5f191f9c956c22a8'
+    'f29e0e3e65a980e966d444ec3d8e1f516eb713a1320e9f4f5f191f9c956c22a8',
+    '275888a0ce3b098073110339ef033b76a24b94cdd84729b6b2692d7c02dc9519'
   ],
   'src/field-sync/sync-session.ts': [
     'eac45eeaca1e87233d060781d3868450e41191d2ce869b38f688bc1fb727db11'
