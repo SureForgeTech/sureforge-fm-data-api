@@ -40,6 +40,10 @@ updates:
       # tests no longer depend on it.
       - dependency-name: "nock"
         update-types: ["version-update:semver-major"]
+      # The installed TypeScript ESLint packages do not support TypeScript 7.
+      # Allow the other development updates to proceed while that major is incompatible.
+      - dependency-name: "typescript"
+        versions: ["7.x"]
       # The extension supports Node 22 (engines and CI); @types/node must not run ahead of it.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
