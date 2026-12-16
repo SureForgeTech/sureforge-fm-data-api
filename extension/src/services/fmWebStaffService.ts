@@ -3,6 +3,7 @@ import {
   intakeLayout,
   staffEditDefinition,
   validateIntakeSubmission,
+  validateStaffCell,
   type IntakeDefinition,
   type LayoutDefinition
 } from '@fmweb/shared';
@@ -25,7 +26,8 @@ interface StaffTarget {
 export type StaffRequest =
   | { route: 'staffList'; payload: unknown }
   | { route: 'staffGetRecord'; payload: unknown }
-  | { route: 'staffEditRecord'; payload: unknown };
+  | { route: 'staffEditRecord'; payload: unknown }
+  | { route: 'staffEditCell'; payload: unknown };
 
 const MAX_LIST = 200;
 /** The export carries every submission up to this ceiling, and says so when it reaches it. */
@@ -63,6 +65,7 @@ export class FmWebStaffService {
   public async handle(request: StaffRequest): Promise<Record<string, unknown>> {
     if (request.route === 'staffList') return this.list(request.payload);
     if (request.route === 'staffGetRecord') return this.get(request.payload);
+    if (request.route === 'staffEditCell') return this.editCell(request.payload);
     return this.edit(request.payload);
   }
 
@@ -241,6 +244,75 @@ export class FmWebStaffService {
       // the write was not made, so this is a conflict to show, not an uncertain outcome.
       if (String(code) === '306') return { status: 'conflict' };
       // Validation refusals leave the record unchanged; anything else cannot be undone here.
+      if (['201', '500', '502', '504', '506', '509'].includes(String(code))) {
+        return {
+          status: 'invalid',
+          errors: [{ message: 'FileMaker refused the value; check the field rules.' }]
+        };
+      }
+      return { status: 'uncertain' };
+    }
+  }
+
+  /**
+   * One grid cell: the field the cell names and its value, checked against the published grid
+   * columns and that field's own rules - the same check the deployed route runs - then written
+   * alone with the record's version. Nothing else on the row travels, so a summary value, a
+   * display field or a neighbouring cell can never ride along, and a version that went stale is
+   * refused rather than overwritten, exactly like the whole-record edit above.
+   */
+  private async editCell(payload: unknown): Promise<Record<string, unknown>> {
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload))
+      return { status: 'invalid', errors: [] };
+    const value = payload as Record<string, unknown>;
+    const recordId = readRecordId(value);
+    const modId =
+      typeof value.modId === 'string' && /^\d{1,80}$/.test(value.modId) ? value.modId : undefined;
+    const fieldId = typeof value.fieldId === 'string' ? value.fieldId : undefined;
+    if (!recordId || !modId || fieldId === undefined || typeof value.value !== 'string') {
+      return {
+        status: 'invalid',
+        errors: [{ message: 'A record id, its version and one cell are required.' }]
+      };
+    }
+    if (
+      Object.keys(value).some(
+        (key) => !['intakeId', 'recordId', 'modId', 'fieldId', 'value'].includes(key)
+      )
+    ) {
+      return { status: 'invalid', errors: [] };
+    }
+    if (!this.boundForm(value)) return { status: 'invalid', errors: [] };
+    const checked = validateStaffCell(this.target.definition, fieldId, value.value);
+    if (!checked.editable)
+      return {
+        status: 'invalid',
+        errors: [{ message: 'This cell is not editable through the grid.' }]
+      };
+    if (!checked.valid) return { status: 'invalid', errors: checked.errors };
+    try {
+      await this.target.assertAllowed();
+      await this.target.assertEditAllowed();
+    } catch {
+      return { status: 'rejected' };
+    }
+    try {
+      const result = await this.target.editRecord(
+        this.target.profile,
+        this.target.layout.fmLayoutName!,
+        recordId,
+        checked.fieldData,
+        undefined,
+        { modId, dateFormats: 0 }
+      );
+      return {
+        status: 'ok',
+        ...(typeof result?.modId === 'string' ? { modId: result.modId } : {})
+      };
+    } catch (error) {
+      const code = (error as { code?: unknown }).code;
+      // 306 is FileMaker's refusal to overwrite a record that changed since the version read.
+      if (String(code) === '306') return { status: 'conflict' };
       if (['201', '500', '502', '504', '506', '509'].includes(String(code))) {
         return {
           status: 'invalid',

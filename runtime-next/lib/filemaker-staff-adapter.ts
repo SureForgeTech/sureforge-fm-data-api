@@ -35,7 +35,7 @@ export type StaffHandoffResult =
  * the browser sees neither the bridge token nor any field the form does not map.
  */
 async function handoff(
-  route: 'staffList' | 'staffGetRecord' | 'staffEditRecord',
+  route: 'staffList' | 'staffGetRecord' | 'staffEditRecord' | 'staffEditCell',
   payload: Record<string, unknown>,
   fetchFn: typeof fetch = fetch,
   environment: Readonly<Record<string, string | undefined>> = process.env
@@ -156,6 +156,12 @@ export function staffGetRecord(intakeId: string, recordId: string, fetchFn?: typ
 export function staffEditRecord(intakeId: string, recordId: string, modId: string, values: unknown,
   fetchFn?: typeof fetch, environment?: Readonly<Record<string, string | undefined>>): Promise<StaffHandoffResult> {
   return handoff('staffEditRecord', { intakeId, recordId, modId, values }, fetchFn, environment);
+}
+
+/** One grid cell: the field the cell names and its value, with the record's id and version. */
+export function staffEditCell(intakeId: string, recordId: string, modId: string, fieldId: string, value: string,
+  fetchFn?: typeof fetch, environment?: Readonly<Record<string, string | undefined>>): Promise<StaffHandoffResult> {
+  return handoff('staffEditCell', { intakeId, recordId, modId, fieldId, value }, fetchFn, environment);
 }
 
 /** The header row of a staff CSV: the form's own labels over its mapped fields. */

@@ -25,6 +25,7 @@ PR title prefix matches the highest-tier label added:
 ### [FEATURE]
 
 - Portal authors can choose which saved forms a release includes and prepare a release directly from the saved form editor.
+- A published form can opt into a staff grid beside the staff list: the author selects the columns, staff sort and filter the records the read returned, and edit one text or number cell at a time with the record's version. A stale version keeps the typing and says how to reload; forms without a grid keep the list they have.
 
 ### [FIX]
 

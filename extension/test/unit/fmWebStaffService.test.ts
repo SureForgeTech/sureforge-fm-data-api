@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { eventRegistrationExample } from '@fmweb/shared';
-import { FmWebStaffService } from '../../src/services/fmWebStaffService';
+import { contactsStaffGridExample, eventRegistrationExample } from '@fmweb/shared';
+import { FmWebStaffService, type StaffRequest } from '../../src/services/fmWebStaffService';
 
 type Target = ConstructorParameters<typeof FmWebStaffService>[0];
 
@@ -930,4 +930,101 @@ it('gets only mapped related fields and row ids, and refuses related-row edits',
     })
   ).toMatchObject({ status: 'invalid' });
   expect(editRecord).toHaveBeenCalledOnce();
+});
+
+describe('one cell of the opted-in staff grid in the preview', () => {
+  const contacts = contactsStaffGridExample();
+  const cell = (patch: Record<string, unknown> = {}): StaffRequest => ({
+    route: 'staffEditCell',
+    payload: {
+      intakeId: 'contacts',
+      recordId: '12',
+      modId: '104',
+      fieldId: 'score',
+      value: '42',
+      ...patch
+    }
+  });
+
+  it('writes exactly the selected field with the record’s version', async () => {
+    const { service, editRecord, assertEditAllowed } = harness({}, contacts);
+    const result = await service.handle(cell());
+
+    expect(result).toEqual({ status: 'ok', modId: '4' });
+    // One field, keyed as FileMaker expects, with the version the cell was read at: nothing
+    // else on the row travels, so a summary value or a neighbouring cell cannot ride along.
+    expect(editRecord).toHaveBeenCalledWith(
+      expect.anything(),
+      'Contacts',
+      '12',
+      { Amount: 42 },
+      undefined,
+      { modId: '104', dateFormats: 0 }
+    );
+    expect(assertEditAllowed).toHaveBeenCalled();
+  });
+
+  it('refuses a cell the author did not select and a field the form does not map', async () => {
+    const { service, editRecord } = harness({}, contacts);
+    // Status is a published input outside the columns; the other names no input at all.
+    for (const fieldId of ['status', 'display-name', 'no-such-field']) {
+      const result = await service.handle(cell({ fieldId, value: 'anything' }));
+      expect(result.status, fieldId).toBe('invalid');
+    }
+    expect(editRecord).not.toHaveBeenCalled();
+  });
+
+  it('refuses a value the field’s own rules refuse', async () => {
+    const { service, editRecord } = harness({}, contacts);
+    const result = await service.handle(cell({ value: '2.5' }));
+    expect(result).toMatchObject({
+      status: 'invalid',
+      errors: [expect.objectContaining({ code: 'value' })]
+    });
+    expect(editRecord).not.toHaveBeenCalled();
+  });
+
+  it('refuses a payload that carries more than the one cell', async () => {
+    const { service, editRecord } = harness({}, contacts);
+    const result = await service.handle(cell({ values: { name: 'Ada' } }));
+    expect(result).toEqual({ status: 'invalid', errors: [] });
+    expect(editRecord).not.toHaveBeenCalled();
+  });
+
+  it('refuses every cell on a form that never opted in', async () => {
+    const { service, editRecord } = harness();
+    const result = await service.handle({
+      route: 'staffEditCell',
+      payload: { recordId: '11', modId: '3', fieldId: 'name', value: 'Grace' }
+    });
+    expect(result.status).toBe('invalid');
+    expect(editRecord).not.toHaveBeenCalled();
+  });
+
+  it('refuses the cell when the write policy says no, and dispatches nothing', async () => {
+    const { service, editRecord } = harness(
+      {
+        assertEditAllowed: vi.fn(async () => {
+          throw new Error(
+            'Offline mode is enabled; the preview app cannot change data or run scripts.'
+          );
+        })
+      },
+      contacts
+    );
+    expect(await service.handle(cell())).toEqual({ status: 'rejected' });
+    expect(editRecord).not.toHaveBeenCalled();
+  });
+
+  it('reports a record that changed under the cell as a conflict', async () => {
+    const { service } = harness(
+      {
+        editRecord: vi.fn(async () => {
+          throw Object.assign(new Error('306'), { code: '306' });
+        })
+      },
+      contacts
+    );
+    expect(await service.handle(cell())).toEqual({ status: 'conflict' });
+  });
 });

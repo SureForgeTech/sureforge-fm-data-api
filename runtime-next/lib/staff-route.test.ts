@@ -5,7 +5,8 @@ import { previewIntakes } from './intake-registry';
 import * as portalSource from './portal-source';
 import { eventRegistrationExample } from './registration-example';
 import { clearStaffSignInFailures, issueStaffSession, staffSessionCookie, staffSignInScope, staffSignInWait } from './staff-session';
-import { staffEditRecord, staffGetRecord, staffList } from './filemaker-staff-adapter';
+import { staffEditCell, staffEditRecord, staffGetRecord, staffList } from './filemaker-staff-adapter';
+import { contactsStaffGridExample } from '@fmweb/shared';
 import type * as Deploy from './filemaker-deploy';
 import { deployStaffEdit, deployStaffGet, deployStaffList } from './filemaker-deploy';
 import { POST, GET } from '../app/api/staff/[id]/route';
@@ -20,7 +21,8 @@ vi.mock('./filemaker-staff-adapter', async (importOriginal) => ({
   ...(await importOriginal<typeof staffAdapter>()),
   staffList: vi.fn(),
   staffGetRecord: vi.fn(),
-  staffEditRecord: vi.fn()
+  staffEditRecord: vi.fn(),
+  staffEditCell: vi.fn()
 }));
 
 const session = 's'.repeat(64);
@@ -45,6 +47,7 @@ beforeEach(() => {
   vi.mocked(staffList).mockResolvedValue({ status: 'ok', records: [{ recordId: '1', modId: '2', values: { Name: 'Ada' } }] });
   vi.mocked(staffGetRecord).mockResolvedValue({ status: 'ok', record: { recordId: '1', modId: '2', values: { Name: 'Ada' } } });
   vi.mocked(staffEditRecord).mockResolvedValue({ status: 'ok', modId: '3' });
+  vi.mocked(staffEditCell).mockResolvedValue({ status: 'ok', modId: '3' });
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); clearStaffSignInFailures(); });
 
@@ -485,4 +488,132 @@ it('hands checkbox display to staff and normalizes their edit before the FileMak
   } }, { cookie: staffCookie() }), context());
   expect(response.status).toBe(200);
   expect(deployStaffEdit).toHaveBeenCalledWith(expect.anything(), ' Registrations ', '1', '3', expect.objectContaining({ Session: 'Morning\rAfternoon' }));
+});
+
+describe('the opted-in staff grid of one published layout', () => {
+  const gridCookie = (): { cookie: string } => ({ cookie: `fmweb_preview=${session}; ${staffCookie()}` });
+  const cell = (patch: Record<string, unknown> = {}): Record<string, unknown> =>
+    ({ action: 'editCell', recordId: '12', modId: '104', fieldId: 'score', value: '42', ...patch });
+  const restorePreview = (): void => {
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+  };
+
+  beforeEach(() => {
+    vi.spyOn(previewIntakes, 'load').mockImplementation(async (id) =>
+      id === 'contacts' ? contactsStaffGridExample()
+        : id === 'event-registration' ? eventRegistrationExample() : undefined);
+    vi.mocked(deployStaffEdit).mockClear();
+    vi.mocked(staffEditCell).mockClear();
+    vi.mocked(staffEditRecord).mockClear();
+  });
+
+  it('hands the author’s columns and the account’s write flag at sign-in', async () => {
+    const signedIn = await POST(request({ action: 'signIn', password: secret }), context('contacts'));
+    expect(signedIn.status).toBe(200);
+    expect(await signedIn.json()).toMatchObject({
+      status: 'ok',
+      grid: { columns: ['FirstName', 'Amount', 'Display Name'] },
+      canEdit: true
+    });
+
+    // A form that never opted in says nothing about a grid: the staff area stays the list.
+    const plain = await (await POST(request({ action: 'signIn', password: secret }), context())).json() as Record<string, unknown>;
+    expect(plain).not.toHaveProperty('grid');
+    expect(plain).toHaveProperty('canEdit', true);
+  });
+
+  it('tells a view-only account that the grid is read-only', async () => {
+    vi.stubEnv('FMWEB_STAFF_SECRET', '');
+    vi.stubEnv('FMWEB_STAFF_ACCOUNTS', `staff=${secret}:edit,bob=${viewerSecret}:view`);
+    const viewer = await POST(request({ action: 'signIn', password: viewerSecret }), context('contacts'));
+    expect(await viewer.json()).toMatchObject({ canEdit: false, grid: { columns: ['FirstName', 'Amount', 'Display Name'] } });
+    restorePreview();
+  });
+
+  it('writes exactly the one selected cell, with the record’s version', async () => {
+    const response = await POST(request(cell(), gridCookie()), context('contacts'));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ status: 'ok', modId: '3' });
+    // The cell travels by field id and value: no summary of the row goes with it, and the
+    // whole-record handoff is not the path a cell takes.
+    expect(vi.mocked(staffEditCell)).toHaveBeenCalledWith('contacts', '12', '104', 'score', '42');
+    expect(vi.mocked(staffEditRecord)).not.toHaveBeenCalled();
+  });
+
+  it('refuses a cell outside the author’s columns and a field the form does not map', async () => {
+    // Status is a published input the author did not select; Display Name is a column with no
+    // input behind it; the third names nothing at all.
+    for (const fieldId of ['status', 'display-name', 'no-such-field']) {
+      const refused = await POST(request(cell({ fieldId }), gridCookie()), context('contacts'));
+      expect(refused.status, fieldId).toBe(403);
+      expect(await refused.json()).toMatchObject({ error: expect.stringContaining('not editable through the grid') });
+    }
+    expect(vi.mocked(staffEditCell)).not.toHaveBeenCalled();
+    expect(vi.mocked(staffEditRecord)).not.toHaveBeenCalled();
+  });
+
+  it('refuses a value the field’s own rules refuse, without writing', async () => {
+    const cases: Array<[Record<string, unknown>, string]> = [
+      [cell({ value: '2.5' }), 'value'],
+      [cell({ value: 'abc' }), 'value'],
+      [cell({ fieldId: 'name', value: '   ' }), 'required'],
+      [cell({ fieldId: 'name', value: 'x'.repeat(121) }), 'length']
+    ];
+    for (const [payload, code] of cases) {
+      const refused = await POST(request(payload, gridCookie()), context('contacts'));
+      expect(refused.status, code).toBe(422);
+      expect(await refused.json()).toMatchObject({ status: 'invalid', errors: [expect.objectContaining({ code })] });
+    }
+    expect(vi.mocked(staffEditCell)).not.toHaveBeenCalled();
+  });
+
+  it('refuses a payload that carries more than the one cell', async () => {
+    const extra = await POST(request(cell({ values: { name: 'Ada' } }), gridCookie()), context('contacts'));
+    expect(extra.status).toBe(400);
+    expect(vi.mocked(staffEditCell)).not.toHaveBeenCalled();
+  });
+
+  it('keeps a view-only account away from the cell', async () => {
+    vi.stubEnv('FMWEB_STAFF_SECRET', '');
+    vi.stubEnv('FMWEB_STAFF_ACCOUNTS', `staff=${secret}:edit,bob=${viewerSecret}:view`);
+    const refused = await POST(request(cell(), { cookie: `fmweb_preview=${session}; ${viewerCookie()}` }), context('contacts'));
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({ error: expect.stringContaining('read the records but not change') });
+    expect(vi.mocked(staffEditCell)).not.toHaveBeenCalled();
+    restorePreview();
+  });
+
+  it('passes a stale version through as the conflict the screen keeps its draft for', async () => {
+    vi.mocked(staffEditCell).mockResolvedValueOnce({ status: 'conflict' });
+    const conflict = await POST(request(cell(), gridCookie()), context('contacts'));
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toEqual({ status: 'conflict' });
+  });
+
+  it('writes the selected cell through the deployment adapter when the host configures its own account', async () => {
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+    vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+    const forget = vi.spyOn(portalSource, 'forgetPortalRecords');
+    vi.mocked(deployStaffEdit).mockResolvedValue({ status: 'ok', modId: '9' });
+
+    const response = await POST(request(cell(), { cookie: staffCookie() }), context('contacts'));
+    expect(response.status).toBe(200);
+    // One field reaches the Data API: the cell's own field and checked value, nothing else.
+    expect(vi.mocked(deployStaffEdit)).toHaveBeenCalledWith(
+      expect.anything(), 'Contacts', '12', '104', { Amount: 42 }
+    );
+    expect(staffEditCell).not.toHaveBeenCalled();
+    expect(forget).toHaveBeenLastCalledWith('contacts');
+
+    vi.mocked(deployStaffEdit).mockResolvedValueOnce({ status: 'conflict' });
+    const conflict = await POST(request(cell(), { cookie: staffCookie() }), context('contacts'));
+    expect(conflict.status).toBe(409);
+    restorePreview();
+  });
 });

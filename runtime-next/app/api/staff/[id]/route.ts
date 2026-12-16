@@ -16,13 +16,14 @@ import {
   staffSignInScope,
   staffSignInWait
 } from '../../../../lib/staff-session';
-import { staffEditDefinition, validateIntakeSubmission } from '@fmweb/shared';
+import { staffEditDefinition, validateIntakeSubmission, validateStaffCell } from '@fmweb/shared';
 import { dataApiConfig } from '../../../../lib/filemaker-data-api';
 import { deployStaffEdit, deployStaffGet, deployStaffList } from '../../../../lib/filemaker-deploy';
 import { forgetPortalRecords } from '../../../../lib/portal-source';
 import {
   staffCsvHeader,
   staffCsvRow,
+  staffEditCell,
   staffEditRecord,
   staffGetRecord,
   staffList,
@@ -100,7 +101,15 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       }));
       // The cookie carries a random token the server holds: sign-out revokes it, a rotation of
       // the account's secret retires it, and the account's role travels with the session.
-      return reply({ status: 'ok', fields, ...(example.definition.related?.length ? { related: example.definition.related.map((group) => ({ id: group.id, label: group.label, fields: group.fields.map((field) => ({ id: field.id, label: field.label })) })) } : {}) }, 200, { 'Set-Cookie': staffSessionCookie(issueStaffSession(signedIn), deployMode()) });
+      // The grid travels with the form: the author's selected columns and whether this account
+      // may write them, so the browser renders cells read-only that the server also refuses.
+      const grid = example.definition.staffGrid;
+      return reply({
+        status: 'ok', fields,
+        ...(grid ? { grid: { columns: grid.columns } } : {}),
+        canEdit: signedIn.role === 'edit',
+        ...(example.definition.related?.length ? { related: example.definition.related.map((group) => ({ id: group.id, label: group.label, fields: group.fields.map((field) => ({ id: field.id, label: field.label })) })) } : {})
+      }, 200, { 'Set-Cookie': staffSessionCookie(issueStaffSession(signedIn), deployMode()) });
     }
 
     if (payload.action === 'signOut') {
@@ -123,10 +132,11 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       result = deployment
         ? await deployStaffGet(deployment, layout!, fields, payload.recordId, undefined, example.definition) as StaffHandoffResult
         : await staffGetRecord(id, payload.recordId);
-    } else if (payload.action === 'edit' && identity.role !== 'edit') {
+    } else if ((payload.action === 'edit' || payload.action === 'editCell') && identity.role !== 'edit') {
       // A view-only account reads the records and changes nothing: in a deployment every
-      // write goes through here and this is where it is refused. (The private preview has the
-      // developer's own bridge as a second surface - the developer's, not a staff member's.)
+      // write goes through here and this is where it is refused, whole record or one cell.
+      // (The private preview has the developer's own bridge as a second surface - the
+      // developer's, not a staff member's.)
       return reply({ error: 'This account can read the records but not change them.' }, 403);
     } else if (payload.action === 'edit' && Object.keys(payload).length === 4
       && typeof payload.recordId === 'string' && typeof payload.modId === 'string'
@@ -139,6 +149,24 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         result = await deployStaffEdit(deployment, layout!, payload.recordId, payload.modId, checked.fieldData) as StaffHandoffResult;
       } else {
         result = await staffEditRecord(id, payload.recordId, payload.modId, payload.values);
+      }
+      if (result.status === 'ok') forgetPortalRecords(id);
+    } else if (payload.action === 'editCell' && Object.keys(payload).length === 5
+      && typeof payload.recordId === 'string' && typeof payload.modId === 'string'
+      && typeof payload.fieldId === 'string' && typeof payload.value === 'string') {
+      // One cell, one field: the author's selected columns are the allowlist, the field's own
+      // rules decide the value, and only that field travels - never the summary values of the
+      // row, never a display-clipped neighbour. The record's version goes with it, so a record
+      // that changed underneath is refused instead of overwritten, exactly like the edit above.
+      const cell = validateStaffCell(example.definition, payload.fieldId, payload.value);
+      if (!cell.editable) return reply({ error: 'This cell is not editable through the grid.' }, 403);
+      if (!cell.valid) return reply({ status: 'invalid', errors: cell.errors }, 422);
+      if (deployment) {
+        result = await deployStaffEdit(deployment, layout!, payload.recordId, payload.modId, cell.fieldData) as StaffHandoffResult;
+      } else {
+        // The preview's bridge is the extension: it owns the write there and checks the cell
+        // against the same published config, so the field travels by name and nothing else.
+        result = await staffEditCell(id, payload.recordId, payload.modId, payload.fieldId, payload.value);
       }
       if (result.status === 'ok') forgetPortalRecords(id);
     } else {

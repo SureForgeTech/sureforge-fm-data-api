@@ -598,3 +598,19 @@ body:has(.portal-shell[data-portal-style="cool"]) {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* The staff grid needs width to be worth reading. On a narrow screen the list takes over: the
+   same records, one row at a time, with the way into each record. */
+.fmweb-staff-grid-narrow {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .fmweb-staff-grid {
+    display: none;
+  }
+
+  .fmweb-staff-grid-narrow {
+    display: block;
+  }
+}
