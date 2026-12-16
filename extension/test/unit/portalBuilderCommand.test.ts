@@ -1004,7 +1004,7 @@ describe('choosing the forms a release carries', () => {
     }>;
     expect(items.find((item) => item.formId === 'event-registration')).toMatchObject({
       description: 'layout " Registrations "',
-      detail: `${eventRegistrationExample().definition.fields.length} fields included`,
+      detail: `/intake/event-registration · ${eventRegistrationExample().definition.fields.length} fields included`,
       picked: true
     });
     expect(items.find((item) => item.formId === 'application')).toMatchObject({

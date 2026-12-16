@@ -241,7 +241,7 @@
     );
     const ruleField = document.querySelector('.list-filter-field').value;
     const ruleValue = document.querySelector('.list-filter-value').value;
-    const rule = ruleField && ruleValue ? [{ fieldId: ruleField, equals: ruleValue }] : [];
+    const rule = ruleField ? [{ fieldId: ruleField, equals: ruleValue }] : [];
     if (listFields.length || detailFields.length) {
       definition.views = {
         ...(listFields.length

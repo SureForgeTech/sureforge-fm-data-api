@@ -262,6 +262,7 @@ export function renderAppEditor(
   );
   const selected = new Set(definition.fields.map((field) => field.id));
   const pages = definition.pages ?? [{ id: 'page-1', title: '', description: '' }];
+  const recordRule = (definition.views?.list ?? definition.views?.detail)?.filter[0];
   // Settings that apply to one input type are grouped in data-kinds containers. They start hidden
   // unless the saved field has that type; the page script keeps them in step with Input type.
   const forKinds = (kinds: string, kind: string) =>
@@ -299,9 +300,9 @@ ${input('success-message', 'Success message', definition.successMessage, 1000)}
 <div class="field-grid">
 <div class="wide"><label for="list-fields">List page fields</label>
 <div id="list-fields">${definition.fields.map((field) => `<label><input type="checkbox" class="list-field" data-field-id="${escapeHtml(field.id)}" ${definition.views?.list?.fields.includes(field.id) ? 'checked' : ''}/> ${escapeHtml(field.label)}</label>`).join(' ')}</div></div>
-<div><label for="list-filter-field">List rule: show records where</label>
-<select id="list-filter-field" class="list-filter-field"><option value="">(every record)</option>${definition.fields.map((field) => `<option value="${escapeHtml(field.id)}"${definition.views?.list?.filter[0]?.fieldId === field.id ? ' selected' : ''}>${escapeHtml(field.label)}</option>`).join('')}</select></div>
-<div><label for="list-filter-value">equals</label><input id="list-filter-value" class="list-filter-value" maxlength="200" value="${escapeHtml(definition.views?.list?.filter[0]?.equals ?? '')}" placeholder="this value" /></div>
+<div><label for="list-filter-field">Record rule: show records where</label>
+<select id="list-filter-field" class="list-filter-field"><option value="">(every record)</option>${definition.fields.map((field) => `<option value="${escapeHtml(field.id)}"${recordRule?.fieldId === field.id ? ' selected' : ''}>${escapeHtml(field.label)}</option>`).join('')}</select></div>
+<div><label for="list-filter-value">equals</label><input id="list-filter-value" class="list-filter-value" maxlength="200" value="${escapeHtml(recordRule?.equals ?? '')}" placeholder="leave blank to match an empty value" /></div>
 <div><label for="list-access">Who can open the list</label>
 <select id="list-access" class="list-access"><option value="public"${definition.views?.list?.access !== 'staff' ? ' selected' : ''}>Anyone with the link</option><option value="staff"${definition.views?.list?.access === 'staff' ? ' selected' : ''}>Signed-in staff only</option></select></div>
 <div><label for="list-page-size">Records per page</label><input id="list-page-size" class="list-page-size" type="number" min="1" max="100" value="${definition.views?.list?.pageSize ?? 20}" /></div>

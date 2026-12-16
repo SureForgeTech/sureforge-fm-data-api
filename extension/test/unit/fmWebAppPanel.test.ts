@@ -508,6 +508,22 @@ describe('record pages in the form editor', () => {
     await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
     expect((save.mock.calls[0]![0] as unknown as Record<string, unknown>).views).toBeUndefined();
   });
+
+  it('preserves a blank-value rule on a detail-only page when saving another edit', async () => {
+    const app = eventRegistrationExample();
+    const detail = {
+      fields: ['name'],
+      filter: [{ fieldId: 'notes', equals: '' }],
+      access: 'public' as const
+    };
+    const { webview, save } = fixture({ ...app.definition, views: { detail } }, app);
+    const { document } = browser(webview.html);
+    expect((document.querySelector('.list-filter-field') as DomElement).value).toBe('notes');
+    (document.getElementById('title') as DomElement).value = 'Updated registration';
+    (document.getElementById('save') as DomElement).click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(save.mock.calls[0]![0].views).toEqual({ detail });
+  });
 });
 
 describe('the confirmation settings in the form editor', () => {
