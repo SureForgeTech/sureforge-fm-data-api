@@ -1,5 +1,4 @@
-// Journey 25: the end-to-end path - a Marketplace install to a published portal that works with
-// VS Code closed.
+// Journey 25: author and verify a local production portal that works with VS Code closed.
 //
 // This is the journey the roadmap's Phase 1 exit criteria ask for. The harness has already
 // installed the packaged VSIX into a clean profile (not a source checkout) and started the mock
@@ -52,7 +51,7 @@ function exec(cwd, command, args, env) {
 export async function run(ctx) {
   const { s, mock, report, vsix } = ctx;
   const started = Date.now();
-  const measurement = new Measurement('install to published portal');
+  const measurement = new Measurement('authoring to verified local portal');
   setCurrentMeasurement(measurement);
   const cleanups = [];
   const cleanupHost = async () => {

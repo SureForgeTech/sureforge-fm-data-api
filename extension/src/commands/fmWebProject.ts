@@ -945,8 +945,8 @@ async function chooseReleaseForms(root: string, starterId: string): Promise<stri
         : 'not mapped to a FileMaker layout',
     detail:
       form.fieldCount === undefined
-        ? undefined
-        : `${form.fieldCount} ${form.fieldCount === 1 ? 'field' : 'fields'} included`,
+        ? `/intake/${form.id}`
+        : `/intake/${form.id} · ${form.fieldCount} ${form.fieldCount === 1 ? 'field' : 'fields'} included`,
     picked: Boolean(form.layoutName) && form.id === starterId,
     formId: form.id,
     mapped: Boolean(form.layoutName)
@@ -1127,7 +1127,7 @@ make the next Prepare for publishing refuse the release.
 \`\`\`sh
 cd runtime-next
 npm install
-npm run build
+npx next build
 npm start
 \`\`\`
 
