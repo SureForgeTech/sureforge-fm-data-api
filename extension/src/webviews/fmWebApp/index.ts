@@ -382,7 +382,16 @@ ${group.fields.map((field, fieldIndex) => `<label><input type="checkbox" class="
         )
         .join(
           ''
-        )}</select> <input id="showwhen-value-${index}" class="showwhen-value" maxlength="200" value="${escapeHtml(field.showWhen?.equals ?? '')}" placeholder="this value" /></div></div>
+        )}</select> <input id="showwhen-value-${index}" class="showwhen-value" maxlength="200" value="${escapeHtml(field.showWhen?.equals ?? '')}" placeholder="this value" /></div>
+<div class="wide"><label for="readonly-${index}">Make this field read-only in the staff editor</label> <select id="readonly-${index}" class="readonly"><option value=""${field.readOnly ? '' : ' selected'}>never</option><option value="always"${field.readOnly === 'always' ? ' selected' : ''}>always</option>${definition.fields
+        .filter((other) => other.id !== field.id)
+        .map(
+          (other) =>
+            `<option value="${escapeHtml(other.id)}"${field.readOnly !== 'always' && field.readOnly?.fieldId === other.id ? ' selected' : ''}>${escapeHtml(other.label)} equals…</option>`
+        )
+        .join(
+          ''
+        )}</select> <input id="readonly-value-${index}" class="readonly-value" maxlength="200" value="${escapeHtml(field.readOnly && field.readOnly !== 'always' ? field.readOnly.equals : '')}" placeholder="this value" /></div></div>
 <div class="actions"><button type="button" data-move="up" aria-label="Move ${escapeHtml(field.label)} up">Move up</button><button type="button" data-move="down" aria-label="Move ${escapeHtml(field.label)} down">Move down</button></div></fieldset>`
     )
     .join('')}</div>

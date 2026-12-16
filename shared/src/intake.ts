@@ -138,7 +138,18 @@ const intakeFieldBase = z.strictObject({
   accept: z.array(z.string().min(1).max(32)).max(20).optional()
 });
 const intakeFieldSchema = intakeFieldBase.extend({
-  validation: z.enum(['nonnegative-integer', 'today-or-later']).optional()
+  validation: z.enum(['nonnegative-integer', 'today-or-later']).optional(),
+  /**
+   * Lock this field in the staff editor: always, or while another field of the form equals a
+   * value. The server refuses a change while the stored or the proposed state is locked. This is
+   * an editor rule; it does not change what the FileMaker account is allowed to do.
+   */
+  readOnly: z
+    .union([
+      z.literal('always'),
+      z.strictObject({ fieldId: inputId, equals: z.string().max(200).default('') })
+    ])
+    .optional()
 }).superRefine((field, context) => {
   if ((field.validation === 'nonnegative-integer' && field.kind !== 'number')
     || (field.validation === 'today-or-later' && field.kind !== 'date')) {
@@ -365,6 +376,15 @@ export const intakeDefinitionSchema = z.preprocess(migrateIntake, z.strictObject
       context.addIssue({ code: 'custom', path: ['fields', index, 'showWhen', 'fieldId'], message: 'A visibility rule must name a field that is always shown.' });
     }
   });
+  // A read-only rule names another field of this form: it can never lock a field by itself.
+  definition.fields.forEach((field, index) => {
+    const rule = field.readOnly;
+    if (!rule || rule === 'always') return;
+    const target = definition.fields.find((candidate) => candidate.id === rule.fieldId);
+    if (!target || target.id === field.id) {
+      context.addIssue({ code: 'custom', path: ['fields', index, 'readOnly', 'fieldId'], message: 'A read-only rule must name another field of this form.' });
+    }
+  });
 }));
 
 export type IntakeDefinition = z.infer<typeof intakeDefinitionSchema>;
@@ -418,6 +438,43 @@ export function hiddenFieldIds(definition: IntakeDefinition, values: Record<stri
 export function intakeValueMatches(field: Pick<IntakeField, 'kind' | 'display'> | undefined, value: unknown, equals: string): boolean {
   return field?.kind === 'select' && field.display === 'checkbox' && typeof value === 'string'
     ? value.split(/\r\n|\r|\n/).includes(equals) : value === equals;
+}
+
+/**
+ * Whether a staff field is locked by its own read-only rule in one state of a record. The
+ * renderer marks the field and the server decides; both call this.
+ */
+export function fieldReadOnly(
+  field: Pick<IntakeField, 'readOnly'>,
+  controller: Pick<IntakeField, 'kind' | 'display'> | undefined,
+  controllerValue: unknown
+): boolean {
+  const rule = field.readOnly;
+  if (!rule) return false;
+  if (rule === 'always') return true;
+  return intakeValueMatches(controller, controllerValue, rule.equals);
+}
+
+/**
+ * The staff-edit fields that are locked in the stored or the proposed state and would change.
+ * A caller refuses those changes; an unchanged locked value is left out of the patch.
+ */
+export function lockedStaffFields(
+  definition: IntakeDefinition,
+  stored: Readonly<Record<string, unknown>>,
+  proposed: Readonly<Record<string, unknown>>
+): IntakeField[] {
+  const byId = new Map(definition.fields.map((field) => [field.id, field]));
+  return definition.fields.filter((field) => {
+    const rule = field.readOnly;
+    if (!rule) return false;
+    const controller = rule === 'always' ? undefined : byId.get(rule.fieldId);
+    const locked = (values: Readonly<Record<string, unknown>>) =>
+      fieldReadOnly(field, controller, controller ? values[controller.fmFieldName] : undefined);
+    const changed =
+      String(proposed[field.fmFieldName] ?? '') !== String(stored[field.fmFieldName] ?? '');
+    return changed && (locked(stored) || locked(proposed));
+  });
 }
 
 /** Migrate an authored source while keeping its referenced identity and legacy access hints. */

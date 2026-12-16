@@ -12,6 +12,8 @@ export interface StaffField {
   kind: 'text' | 'email' | 'number' | 'date' | 'textarea' | 'select' | 'file';
   display?: 'dropdown' | 'radio' | 'checkbox';
   showWhen?: { fieldId: string; equals: string };
+  /** Locked in the staff editor: always, or while another field equals a value. */
+  readOnly?: 'always' | { fieldId: string; equals: string };
   required: boolean;
   maxLength: number;
   options: string[];
@@ -300,37 +302,46 @@ function DetailForm({ fields, values, busy, onChange, onBack, onSave }: {
     const controller = fields.find((candidate) => candidate.id === rule.fieldId);
     return intakeValueMatches(controller, controller ? values[controller.fmFieldName] : undefined, rule.equals);
   });
+  // The same rule the server enforces: locked in this state means not editable. A disabled
+  // control keeps its value here because the values come from state, not from the form.
+  const locked = (field: StaffField): boolean => {
+    const rule = field.readOnly;
+    if (!rule) return false;
+    if (rule === 'always') return true;
+    const controller = fields.find((candidate) => candidate.id === rule.fieldId);
+    return intakeValueMatches(controller, controller ? values[controller.fmFieldName] : undefined, rule.equals);
+  };
   return <form onSubmit={(event) => { event.preventDefault(); onSave(values); }}>
     <button type="button" onClick={onBack}>Back to the list</button>
     {visibleFields.map((field) => field.kind === 'select' && (field.display === 'radio' || field.display === 'checkbox')
       ? <fieldset key={field.id} role={field.display === 'radio' ? 'radiogroup' : undefined} aria-labelledby={`choice-${field.id}-label`}>
-        <legend id={`choice-${field.id}-label`}>{field.label}{field.required ? ' (required)' : ''}</legend>
+        <legend id={`choice-${field.id}-label`}>{field.label}{field.required ? ' (required)' : ''}{locked(field) ? ' (read-only)' : ''}</legend>
         {Array.from(new Set([...field.options, ...(field.display === 'checkbox' ? (values[field.fmFieldName] ?? '').split(/\r\n|\r|\n/).filter(Boolean)
           : [values[field.fmFieldName] ?? '', ...(field.required ? [] : [''])].filter((item) => item !== '' || !field.required))])).map((option) => {
           const value = values[field.fmFieldName] ?? '';
           const selected = value.split(/\r\n|\r|\n/).filter(Boolean);
           return <label key={option}><input type={field.display === 'checkbox' ? 'checkbox' : 'radio'}
-            name={`choice-${field.id}`} value={option} checked={field.display === 'checkbox' ? selected.includes(option) : value === option}
+            name={`choice-${field.id}`} value={option} disabled={locked(field)} checked={field.display === 'checkbox' ? selected.includes(option) : value === option}
             onChange={(event) => onChange(field.fmFieldName, field.display === 'checkbox'
               ? checkboxSelection(value, event.target.checked ? [...selected, option] : selected.filter((item) => item !== option)).replace(/\r\n|\n/g, '\r')
               : option)} />{option === '' ? '(empty)' : option}</label>;
         })}
       </fieldset>
       : <p key={field.id}>
-      <label>{field.label}{field.required ? ' *' : ''}
+      <label>{field.label}{field.required ? ' *' : ''}{locked(field) ? ' (read-only)' : ''}
         {field.kind === 'file'
           ? <input readOnly value={values[field.fmFieldName] ?? ''} />
           : field.kind === 'textarea'
-          ? <textarea value={values[field.fmFieldName] ?? ''} maxLength={field.maxLength}
+          ? <textarea value={values[field.fmFieldName] ?? ''} maxLength={field.maxLength} disabled={locked(field)}
             onChange={(event) => onChange(field.fmFieldName, event.target.value)} />
           : field.kind === 'select'
-            ? <select value={values[field.fmFieldName] ?? ''} onChange={(event) => onChange(field.fmFieldName, event.target.value)}>
+            ? <select value={values[field.fmFieldName] ?? ''} disabled={locked(field)} onChange={(event) => onChange(field.fmFieldName, event.target.value)}>
               <option value="">—</option>
               {field.options.map((option) => <option key={option} value={option}>{option}</option>)}
             </select>
             : <input
               type={field.kind === 'email' ? 'email' : field.kind === 'number' ? 'number' : field.kind === 'date' ? 'date' : 'text'}
-              value={values[field.fmFieldName] ?? ''} maxLength={field.maxLength}
+              value={values[field.fmFieldName] ?? ''} maxLength={field.maxLength} disabled={locked(field)}
               onChange={(event) => onChange(field.fmFieldName, event.target.value)} />}
       </label>
     </p>)}

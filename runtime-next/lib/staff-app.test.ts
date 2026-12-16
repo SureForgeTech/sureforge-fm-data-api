@@ -95,6 +95,34 @@ describe('the staff review screens', () => {
     expect(host.textContent).toContain('Saved.');
   });
 
+  it('marks a locked field read-only and unlocks it when the controlling answer changes', async () => {
+    const lockedFields: StaffField[] = fields.map((field) =>
+      field.id === 'name' ? { ...field, readOnly: { fieldId: 'session', equals: 'Morning' } } : field
+    );
+    const opened = { ...record, values: { ...record.values, Session: 'Morning' } };
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok', fields: lockedFields }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: [opened] }))
+      .mockResolvedValueOnce(json({ status: 'ok', record: opened }));
+    mount();
+    const password = host.querySelector<HTMLInputElement>('input[type="password"]')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(password, 'pw');
+    password.dispatchEvent(new Event('input', { bubbles: true }));
+    await submitForm();
+    await click('Open');
+
+    const labelled = (text: string) => [...host.querySelectorAll('label')].find((label) => label.textContent?.includes(text))!;
+    expect(labelled('Your name').textContent).toContain('(read-only)');
+    expect(labelled('Your name').querySelector('input')!.disabled).toBe(true);
+
+    // The controller answers something else: the lock lifts.
+    const session = labelled('Workshop session').querySelector('select')!;
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(session, 'Afternoon');
+    await act(async () => { session.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(labelled('Your name').querySelector('input')!.disabled).toBe(false);
+    expect(labelled('Your name').textContent).not.toContain('(read-only)');
+  });
+
   it('says when someone else changed the record, and never silently overwrites', async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce(json({ status: 'ok', fields }))

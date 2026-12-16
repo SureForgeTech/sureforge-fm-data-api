@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createBlankLayout, layoutDefinitionSchema } from '../src/layout-schema';
-import { intakeRelatedRecords, intakeRelatedRowLayout, hiddenFieldIds, INTAKE_SCHEMA_VERSION, staffEditDefinition, intakeDefinitionSchema, intakeLayout, intakePageLayout, intakePages, validateIntakePage, validateIntakeSubmission, type IntakeDefinition } from '../src/intake';
+import { fieldReadOnly, lockedStaffFields, intakeRelatedRecords, intakeRelatedRowLayout, hiddenFieldIds, INTAKE_SCHEMA_VERSION, staffEditDefinition, intakeDefinitionSchema, intakeLayout, intakePageLayout, intakePages, validateIntakePage, validateIntakeSubmission, type IntakeDefinition } from '../src/intake';
 import { eventRegistrationExample } from '../src/intake-starters';
 
 function form(overrides: Record<string, unknown> = {}): IntakeDefinition {
@@ -742,4 +742,54 @@ it('allows masked text fields on parent and related forms and rejects masking ot
   const related = { id: 'children', portal: 'Children', label: 'Children', fields: [{ id: 'secret', fmFieldName: 'Children::Secret', label: 'Secret', kind: 'text', masked: true }] };
   expect(form({ schemaVersion: INTAKE_SCHEMA_VERSION, related: [related] }).related![0].fields[0]).toMatchObject({ masked: true });
   expect(() => form({ schemaVersion: INTAKE_SCHEMA_VERSION, related: [{ ...related, fields: [{ ...related.fields[0], kind: 'textarea' }] }] })).toThrow();
+});
+
+describe('read-only rules for staff edits', () => {
+  const ruled = (rule: unknown, index = 0) => {
+    const { definition } = eventRegistrationExample();
+    return intakeDefinitionSchema.parse({
+      ...definition,
+      fields: definition.fields.map((field, i) => (i === index ? { ...field, readOnly: rule } : field))
+    });
+  };
+
+  it('locks always, or while the named field equals the value', () => {
+    const always = ruled('always');
+    const equal = ruled({ fieldId: always.fields[0]!.id, equals: 'Closed' }, 1);
+    expect(fieldReadOnly(always.fields[0]!, undefined, undefined)).toBe(true);
+    expect(fieldReadOnly(equal.fields[1]!, equal.fields[0], 'Closed')).toBe(true);
+    expect(fieldReadOnly(equal.fields[1]!, equal.fields[0], 'Open')).toBe(false);
+  });
+
+  it('rejects a rule that names no field of this form or names itself', () => {
+    expect(() => ruled({ fieldId: 'missing' })).toThrow(/read-only rule/);
+    const { definition } = eventRegistrationExample();
+    expect(() => ruled({ fieldId: definition.fields[0]!.id })).toThrow(/read-only rule/);
+  });
+
+  it('counts a change as locked in either the stored or the proposed state', () => {
+    const locked = ruled('always');
+    const [field0] = locked.fields;
+    const name = field0!.fmFieldName;
+    expect(lockedStaffFields(locked, { [name]: 'kept' }, { [name]: 'kept' })).toEqual([]);
+    expect(lockedStaffFields(locked, { [name]: 'kept' }, { [name]: 'changed' }).map((item) => item.id)).toEqual([field0!.id]);
+
+    const byValue = ruled({ fieldId: locked.fields[1]!.id, equals: 'Closed' });
+    const [protectedField, controller] = byValue.fields;
+    // Locked by the proposed state: the controller is being set to the locking value now.
+    expect(lockedStaffFields(byValue,
+      { [controller!.fmFieldName]: 'Open' },
+      { [protectedField!.fmFieldName]: 'new', [controller!.fmFieldName]: 'Closed' }
+    ).map((item) => item.id)).toEqual([protectedField!.id]);
+    // Locked by the stored state: the controller is moved away while the protected value changes.
+    expect(lockedStaffFields(byValue,
+      { [protectedField!.fmFieldName]: 'old', [controller!.fmFieldName]: 'Closed' },
+      { [protectedField!.fmFieldName]: 'new', [controller!.fmFieldName]: 'Open' }
+    ).map((item) => item.id)).toEqual([protectedField!.id]);
+    // Unlocked in both states: the edit is allowed.
+    expect(lockedStaffFields(byValue,
+      { [protectedField!.fmFieldName]: 'old', [controller!.fmFieldName]: 'Open' },
+      { [protectedField!.fmFieldName]: 'new', [controller!.fmFieldName]: 'Open' }
+    )).toEqual([]);
+  });
 });
