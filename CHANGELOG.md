@@ -32,7 +32,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [INTERNAL]
 
-- None.
+- Keep TypeScript 7 out of automated dependency updates until the lint tooling supports it.
 
 ### [SECURITY]
 
