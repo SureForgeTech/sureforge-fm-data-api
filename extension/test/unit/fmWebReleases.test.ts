@@ -4,7 +4,12 @@ import { hostname, tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { contactFormExample, eventRegistrationExample } from '@fmweb/shared';
-import { changePortalRelease, environmentId, publicOrigin } from '../../src/services/fmWebReleases';
+import {
+  changePortalRelease,
+  describeReleaseForms,
+  environmentId,
+  publicOrigin
+} from '../../src/services/fmWebReleases';
 
 const fsReal = vi.hoisted(() => ({ rm: undefined as unknown }));
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -464,6 +469,31 @@ describe('versioned portal bundles', () => {
     expect(await readdir(path.join(root, '.fmweb/deploy'))).toEqual(['test']);
   });
 
+  it('describes the saved forms a release selection offers', async () => {
+    const described = await describeReleaseForms(root, [
+      definition.id,
+      'missing-form',
+      '../escape'
+    ]);
+    expect(described[0]).toMatchObject({
+      id: definition.id,
+      title: definition.title,
+      layoutName: layout.fmLayoutName,
+      fieldCount: definition.fields.length
+    });
+    // A form that is not there, and an id that is not a form id, come back without a layout.
+    expect(described[1]).toEqual({ id: 'missing-form', title: 'missing-form' });
+    expect(described[2]).toEqual({ id: '../escape', title: '../escape' });
+    // A saved sample that still names no FileMaker layout is shown but cannot be bundled.
+    await writeFile(
+      path.join(generated, layoutName),
+      JSON.stringify({ ...layout, fmLayoutName: undefined })
+    );
+    const unmapped = await describeReleaseForms(root, [definition.id]);
+    expect(unmapped[0]).toMatchObject({ id: definition.id, title: definition.title });
+    expect(unmapped[0]?.layoutName).toBeUndefined();
+  });
+
   it('rejects malformed version and history metadata before replacing the active bundle', async () => {
     await changePortalRelease(root, test, prepare);
     const previous = await readFile(path.join(deploy, 'portal.meta.json'));
@@ -479,6 +509,55 @@ describe('versioned portal bundles', () => {
     await expect(changePortalRelease(root, test, rollback)).rejects.toThrow();
     expect(await readFile(path.join(deploy, 'portal.meta.json'))).toEqual(previous);
   });
+
+  it.each(['.next', 'node_modules'])(
+    'names %s built inside the active release, keeps it intact, and works again once it is moved away',
+    async (name) => {
+      await changePortalRelease(root, test, prepare);
+      const active = path.join(deploy, 'runtime-next');
+      const deployment = await readFile(path.join(deploy, 'deployment.json'));
+      const files = (await readdir(active)).sort();
+      const output = path.join(active, name);
+      await mkdir(path.join(output, 'nested'), { recursive: true });
+      await writeFile(path.join(output, name === '.next' ? 'BUILD_ID' : 'marker'), 'x');
+
+      // The refusal names the folder and says what to do; nothing is removed or ignored.
+      await expect(changePortalRelease(root, test, prepare)).rejects.toThrow(
+        new RegExp(`runtime-next/${name.replace('.', '\\.')}`)
+      );
+      expect(await readFile(path.join(deploy, 'deployment.json'))).toEqual(deployment);
+      expect((await readdir(active)).sort()).toEqual([...files, name].sort());
+      expect(
+        await readFile(path.join(output, name === '.next' ? 'BUILD_ID' : 'marker'), 'utf8')
+      ).toBe('x');
+      expect((await readdir(releases)).sort()).toEqual(['1']);
+
+      // Moving only that build output away is the whole recovery.
+      await rm(output, { recursive: true, force: true });
+      expect((await changePortalRelease(root, test, prepare)).version).toBe('2');
+    }
+  );
+
+  it('still refuses an unrelated file in the active release', async () => {
+    await changePortalRelease(root, test, prepare);
+    const extra = path.join(deploy, 'runtime-next', 'app', 'extra.ts');
+    await writeFile(extra, '// unrelated');
+    await expect(changePortalRelease(root, test, prepare)).rejects.toThrow(
+      /Invalid portal release data/
+    );
+  });
+
+  it.skipIf(process.platform === 'win32')(
+    'still refuses a planted link in the active release',
+    async () => {
+      await changePortalRelease(root, test, prepare);
+      await symlink(
+        path.join(root, 'outside.ts'),
+        path.join(deploy, 'runtime-next', 'app', 'link.ts')
+      );
+      await expect(changePortalRelease(root, test, prepare)).rejects.toThrow();
+    }
+  );
 
   it.skipIf(process.platform === 'win32')(
     'refuses a linked source or archive ancestor',

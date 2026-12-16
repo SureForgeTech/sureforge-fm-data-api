@@ -40,6 +40,35 @@ describe('the measured milestones of a run', () => {
     expect(md).toContain('starter: Event Registration');
   });
 
+  it('separates tool setup from an in-journey measurement and does not call events human decisions', () => {
+    const r = report();
+    const inner = new Measurement('install to published portal', { startedAt: Date.now() - 2000 });
+    inner.choice('command: FileMaker: Create FM Web App');
+    inner.note('A scripted local portal run with a mock FileMaker server.');
+    r.measure(inner.end());
+    const harness = new Measurement(
+      'full harness wall time: tool setup and every journey in this run',
+      {
+        startedAt: Date.now() - 9000
+      }
+    );
+    r.measure(harness.end());
+    r.write();
+
+    const measurements = JSON.parse(readFileSync(join(r.dir, 'measurements.json'), 'utf8'));
+    expect(measurements.map((m: { name: string }) => m.name)).toEqual([
+      'install to published portal',
+      'full harness wall time: tool setup and every journey in this run'
+    ]);
+    expect(measurements[1].elapsedMs).toBeGreaterThan(measurements[0].elapsedMs);
+    // The stored field keeps its name; the report does not present the count as human decisions.
+    expect(measurements[0].choices).toEqual(['command: FileMaker: Create FM Web App']);
+    const md = readFileSync(join(r.dir, 'report.md'), 'utf8');
+    expect(md).toContain('| Measurement | Elapsed | Recorded events | Notes |');
+    expect(md).toContain('not a count of human decisions');
+    expect(md).not.toContain('| Choices |');
+  });
+
   it('writes an empty measurement list, and no measurements section, when a run measured nothing', () => {
     const r = report();
     r.write();

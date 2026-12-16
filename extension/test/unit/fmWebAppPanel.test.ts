@@ -2,7 +2,11 @@ import { readFileSync } from 'fs';
 import path from 'path';
 import * as vscode from 'vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { eventRegistrationExample, type IntakeDefinition } from '@fmweb/shared';
+import {
+  eventRegistrationExample,
+  intakeDefinitionSchema,
+  type IntakeDefinition
+} from '@fmweb/shared';
 import { FmWebAppPanel, renderAppEditor } from '../../src/webviews/fmWebApp';
 import { JSDOM, type DomElement } from '../helpers/jsdomPage';
 
@@ -744,4 +748,189 @@ it.each([
   expect(save.mock.calls[0]![0].fields[0]?.validation).toBe(
     selected === kind ? validation : undefined
   );
+});
+
+describe('settings that apply to the selected input type', () => {
+  const typedApp = () => {
+    const { definition } = eventRegistrationExample();
+    const [name, , session] = definition.fields;
+    return intakeDefinitionSchema.parse({
+      ...definition,
+      fields: [
+        {
+          ...name!,
+          id: 'notes',
+          fmFieldName: 'Notes',
+          label: 'Notes',
+          kind: 'textarea',
+          maxLength: 500
+        },
+        {
+          ...name!,
+          id: 'cv',
+          fmFieldName: 'CV',
+          label: 'CV',
+          kind: 'file',
+          maxBytes: 1048576,
+          accept: ['.pdf']
+        },
+        { ...session!, id: 'session', label: 'Session', kind: 'select', display: 'radio' }
+      ]
+    });
+  };
+  const hidden = (row: DomElement, selector: string) =>
+    Boolean(row.querySelector(selector)?.closest('[data-kinds]')?.hidden);
+
+  it('shows only the settings that apply, and a hidden setting cannot take focus', () => {
+    const { webview } = fixture(typedApp());
+    const { document, window } = browser(webview.html);
+    const rows = document.querySelectorAll('.app-field');
+    const [longText, file, choice] = [rows[0]!, rows[1]!, rows[2]!];
+
+    // A Long text input shows neither the file bounds nor the choice settings.
+    for (const selector of ['.max-bytes', '.accept', '.choice-display', '.choices']) {
+      expect(hidden(longText, selector)).toBe(true);
+      const control = longText.querySelector(selector) as DomElement;
+      expect(control.disabled).toBe(true);
+      control.focus();
+      expect(document.activeElement).not.toBe(control);
+    }
+    // A file input shows only the file bounds; a choice input only the choice settings.
+    expect(hidden(file, '.max-bytes')).toBe(false);
+    expect(hidden(file, '.accept')).toBe(false);
+    expect(hidden(file, '.choice-display')).toBe(true);
+    expect(hidden(file, '.choices')).toBe(true);
+    expect(hidden(choice, '.choice-display')).toBe(false);
+    expect(hidden(choice, '.choices')).toBe(false);
+    expect(hidden(choice, '.max-bytes')).toBe(true);
+    expect(hidden(choice, '.accept')).toBe(true);
+    // Label, page, requiredness, the condition and the character limit stay for every type.
+    for (const row of [longText, file, choice]) {
+      for (const selector of ['.field-label', '.pageof', '.required', '.showwhen', '.max-length']) {
+        expect(row.querySelector(selector)?.closest('[data-kinds]')).toBeNull();
+        expect((row.querySelector(selector) as DomElement).disabled).toBe(false);
+      }
+    }
+
+    // Switching the type reveals only the right options.
+    const kind = longText.querySelector('.kind') as DomElement;
+    kind.value = 'select';
+    kind.dispatchEvent(new window.Event('change', { bubbles: true }));
+    expect(hidden(longText, '.choices')).toBe(false);
+    expect(hidden(longText, '.choice-display')).toBe(false);
+    expect(hidden(longText, '.max-bytes')).toBe(true);
+    expect((longText.querySelector('.max-bytes') as DomElement).disabled).toBe(true);
+    kind.value = 'file';
+    kind.dispatchEvent(new window.Event('change', { bubbles: true }));
+    expect(hidden(longText, '.max-bytes')).toBe(false);
+    expect((longText.querySelector('.max-bytes') as DomElement).disabled).toBe(false);
+    expect(hidden(longText, '.choices')).toBe(true);
+    expect((longText.querySelector('.choices') as DomElement).disabled).toBe(true);
+  });
+
+  it('saves the same values when nothing was edited', async () => {
+    const app = typedApp();
+    const { webview, save } = fixture(app);
+    const { document } = browser(webview.html);
+    (document.querySelector('#save') as DomElement).click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(save.mock.calls[0]![0].fields).toEqual(app.fields);
+  });
+
+  it('does not bring back settings that no longer apply after a type change', async () => {
+    const first = fixture(typedApp());
+    const a = browser(first.webview.html);
+    const rows = a.document.querySelectorAll('.app-field');
+    // The file input becomes Text and the choice input becomes Long text.
+    (rows[1]!.querySelector('.kind') as DomElement).value = 'text';
+    (rows[1]!.querySelector('.kind') as DomElement).dispatchEvent(
+      new a.window.Event('change', { bubbles: true })
+    );
+    (rows[2]!.querySelector('.kind') as DomElement).value = 'textarea';
+    (rows[2]!.querySelector('.kind') as DomElement).dispatchEvent(
+      new a.window.Event('change', { bubbles: true })
+    );
+    (a.document.querySelector('#save') as DomElement).click();
+    await vi.waitFor(() => expect(first.save).toHaveBeenCalledOnce());
+    const saved = first.save.mock.calls[0]![0];
+    expect(saved.fields[1]).toMatchObject({ id: 'cv', kind: 'text' });
+    expect(saved.fields[1]!.maxBytes).toBeUndefined();
+    expect(saved.fields[1]!.accept).toBeUndefined();
+    expect(saved.fields[1]!.options).toBeUndefined();
+    expect(saved.fields[1]!.display).toBeUndefined();
+    expect(saved.fields[2]).toMatchObject({ id: 'session', kind: 'textarea' });
+    expect(saved.fields[2]!.options).toBeUndefined();
+    expect(saved.fields[2]!.display).toBeUndefined();
+    // The Long text field keeps the character limit that still applies to it.
+    expect(saved.fields[0]).toMatchObject({ id: 'notes', kind: 'textarea', maxLength: 500 });
+
+    // Reopening the saved form shows no stale file or choice values.
+    first.panel.dispose();
+    (a.window as unknown as { close(): void }).close();
+    const second = fixture(saved);
+    const b = browser(second.webview.html);
+    const reopened = b.document.querySelectorAll('.app-field');
+    expect(hidden(reopened[1]!, '.max-bytes')).toBe(true);
+    expect(hidden(reopened[1]!, '.accept')).toBe(true);
+    expect((reopened[1]!.querySelector('.accept') as DomElement).value).toBe('');
+    expect(hidden(reopened[2]!, '.choices')).toBe(true);
+    expect((reopened[2]!.querySelector('.choices') as DomElement).value).toBe('');
+    expect((reopened[0]!.querySelector('.max-length') as DomElement).value).toBe('500');
+  });
+});
+
+describe('Prepare for publishing from the saved editor', () => {
+  const mappedApp = () => {
+    const app = eventRegistrationExample();
+    return {
+      ...app,
+      layout: {
+        ...app.layout,
+        id: 'dacaaabb-1111-4111-8111-111111111111',
+        fmLayoutName: ' Registrations '
+      }
+    };
+  };
+
+  it('dispatches the existing Build a Portal handler with the saved form and saves edits first', async () => {
+    const { webview, save } = fixture(undefined, mappedApp());
+    const { document } = browser(webview.html);
+    expect(document.querySelector('[data-action="publish"]')?.textContent).toBe(
+      'Prepare for publishing'
+    );
+    (document.getElementById('title') as DomElement).value = 'Workshop';
+    (document.querySelector('[data-action="publish"]') as DomElement).click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(save.mock.calls[0]![0].title).toBe('Workshop');
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+      'filemakerDataApiTools.buildPortal',
+      { starterId: 'event-registration', action: 'publish' }
+    );
+  });
+
+  it('offers a mapping path for a form that still uses sample fields', async () => {
+    const { webview, save } = fixture();
+    const { document } = browser(webview.html);
+    (document.querySelector('[data-action="publish"]') as DomElement).click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+      expect.stringContaining('Choose FileMaker fields')
+    );
+    expect(vscode.commands.executeCommand).not.toHaveBeenCalledWith(
+      'filemakerDataApiTools.buildPortal',
+      expect.anything()
+    );
+  });
+
+  it('keeps the sample preview action independent', async () => {
+    const { webview, run, save } = fixture(undefined, mappedApp());
+    const { document } = browser(webview.html);
+    (document.querySelector('[data-action="preview"]') as DomElement).click();
+    await vi.waitFor(() => expect(run).toHaveBeenCalledWith('preview'));
+    expect(save).toHaveBeenCalledOnce();
+    expect(vscode.commands.executeCommand).not.toHaveBeenCalledWith(
+      'filemakerDataApiTools.buildPortal',
+      expect.anything()
+    );
+  });
 });

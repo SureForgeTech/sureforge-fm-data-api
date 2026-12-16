@@ -169,6 +169,54 @@ function allowed(name: string) {
     );
 }
 
+/**
+ * What each saved form in the generated app would contribute to a release: its title, the exact
+ * mapped layout the release would use, and its included field count. A form that is not mapped
+ * to a FileMaker layout, or that cannot be read, comes back without a layout name.
+ */
+export async function describeReleaseForms(
+  root: string,
+  formIds: readonly string[]
+): Promise<Array<{ id: string; title: string; layoutName?: string; fieldCount?: number }>> {
+  const generated = path.join(root, '.fmweb', 'generated');
+  return Promise.all(
+    [...new Set(formIds)].map(async (id) => {
+      try {
+        if (!/^[a-z][a-z0-9_-]{0,63}$/.test(id)) return { id, title: id };
+        const definition = intakeDefinitionSchema.parse(
+          JSON.parse(
+            (await read(root, path.join(generated, 'intakes', `${id}.intake.json`))).toString()
+          )
+        );
+        const layout = migrateIntakeSource(
+          definition,
+          JSON.parse(
+            (
+              await read(
+                root,
+                path.join(generated, 'intake-layouts', `${definition.layoutId}.layout.json`)
+              )
+            ).toString()
+          )
+        );
+        const fieldCount = definition.fields.length;
+        try {
+          return {
+            id,
+            title: definition.title,
+            layoutName: assertPublishableIntake(definition, layout),
+            fieldCount
+          };
+        } catch {
+          return { id, title: definition.title, fieldCount };
+        }
+      } catch {
+        return { id, title: id };
+      }
+    })
+  );
+}
+
 export function assertPublishableIntake(definition: IntakeDefinition, layout: LayoutDefinition) {
   if (!layout.fmLayoutName?.trim() || isCatalogueIntakeLayout(layout.id)) {
     throw new Error(
@@ -400,6 +448,25 @@ async function current(root: string, id: string) {
     )
   )
     invalid();
+  // An install or a build run inside the active folder leaves output the bundle never carries.
+  // Name it before the walk: the operator moves exactly that and builds in a host copy. Nothing
+  // is removed or ignored, and every other integrity check below stays as strict as it was.
+  const buildOutput = (
+    await Promise.all(
+      ['.next', 'node_modules'].map((name) =>
+        lstat(path.join(dir, 'runtime-next', name)).then(
+          () => 'runtime-next/' + name,
+          () => undefined
+        )
+      )
+    )
+  ).filter((name): name is string => name !== undefined);
+  if (buildOutput.length) {
+    throw new Error(
+      `The active release contains build output: ${buildOutput.map((name) => displayText(name)).join(', ')}. ` +
+        'Move only that build output out of the active folder, then build in a host copy of the bundle and try again.'
+    );
+  }
   const active = await readTree(root, dir, true);
   if (
     metadata(active.get(META) ?? invalid()).version !== history[0]!.version ||

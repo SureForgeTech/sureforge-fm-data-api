@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Choose the saved forms to include in a portal release, or start preparing the release from the form editor.
+- Generated portals build with `npm run build`. Publishing gives clearer recovery instructions for builds inside the active release folder. Unfiltered public record pages require a separate confirmation.
+
 ### Fixes
 
 - **Each related section shows its own rows.** When FileMaker does not name the portal's context, a record view used to repeat the first related section's rows in every section. Each section now gets its own rows. This ships runtime template 30, so an existing portal refreshes the file on its next Prepare for publishing.

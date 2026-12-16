@@ -11,6 +11,8 @@ export interface DomElement {
   className: string;
   checked: boolean;
   disabled: boolean;
+  hidden: boolean;
+  closest(selector: string): DomElement | null;
   classList: { contains(token: string): boolean };
   dispatchEvent(event: unknown): boolean;
   click(): void;

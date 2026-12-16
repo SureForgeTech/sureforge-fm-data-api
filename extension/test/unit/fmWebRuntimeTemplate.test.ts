@@ -447,16 +447,69 @@ describe('FM Web runtime template', () => {
       );
     };
     await assertScripts();
-    // The last shipped manifest, before loopback binding was added. It carried Next.js 16.4.2.
+    // The last shipped manifest, before loopback binding was added. It carried Next.js 16.4.2
+    // and the TypeScript-only build: a manifest this extension shipped, not today's.
     const previous = JSON.parse(await readFile(file, 'utf8'));
+    previous.scripts.build = 'tsc -p tsconfig.json --noEmit';
     previous.dependencies.next = '16.4.2';
     previous.devDependencies['@types/node'] = '^22.0.0';
     previous.devDependencies.jsdom = '^31.0.1';
     previous.scripts.dev = 'next dev';
     delete previous.scripts.start;
     await writeFile(file, `${JSON.stringify(previous, null, 2)}\n`);
+    expect(normalizedHash(await readFile(file))).toBe(
+      'f7a732254c8e9214fec1bb1871e10e46ad50e394e44097409be7ce89c53f31ce'
+    );
     expect((await gen.generateRuntimeAppTemplate()).updated).toContain('package.json');
     await assertScripts();
+  });
+
+  it('generates the production build script and keeps the type check separate', async () => {
+    const gen = generator();
+    await gen.generateRuntimeAppTemplate();
+    const root = gen.getGeneratedRuntimeRoot();
+    const pkg = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
+    expect(pkg.scripts.build).toBe('next build');
+    expect(pkg.scripts.typecheck).toBe('tsc -p tsconfig.json --noEmit');
+    // The loopback bind of both servers is the generated default.
+    expect(pkg.scripts.dev).toBe('next dev --hostname 127.0.0.1 --port 3000');
+    expect(pkg.scripts.start).toBe('next start --hostname 127.0.0.1 --port 3000');
+    // The monorepo manifest keeps its TypeScript-only build.
+    const source = JSON.parse(
+      await readFile(path.join(extensionDir, '../runtime-next/package.json'), 'utf8')
+    );
+    expect(source.scripts.build).toBe('tsc -p tsconfig.json --noEmit');
+    // Neither the shared package nor any other manifest gets the rewrite.
+    expect(
+      JSON.parse(await readFile(path.join(root, 'shared/package.json'), 'utf8')).scripts
+    ).toEqual({});
+  });
+
+  it('refreshes an untouched 1.13.0 generated manifest and preserves an edited one', async () => {
+    const gen = generator();
+    await gen.generateRuntimeAppTemplate();
+    const file = path.join(gen.getGeneratedRuntimeRoot(), 'package.json');
+    const shipped = JSON.parse(await readFile(file, 'utf8'));
+    // Byte-for-byte what the released 1.13.0 extension generated: the same manifest with the
+    // TypeScript-only build.
+    const released = {
+      ...shipped,
+      scripts: { ...shipped.scripts, build: 'tsc -p tsconfig.json --noEmit' }
+    };
+    await writeFile(file, `${JSON.stringify(released, null, 2)}\n`);
+    expect(normalizedHash(await readFile(file))).toBe(
+      '1899fff482d0b6f61e4b647a1a6774fcdf8bc8924f8d3e9eefa4520e0d2a8086'
+    );
+    expect((await gen.generateRuntimeAppTemplate()).updated).toContain('package.json');
+    expect(JSON.parse(await readFile(file, 'utf8')).scripts.build).toBe('next build');
+    // An edited manifest is left alone and reported.
+    await writeFile(
+      file,
+      `${JSON.stringify({ ...released, scripts: { ...released.scripts, build: 'my own build' } }, null, 2)}\n`
+    );
+    const edited = await readFile(file, 'utf8');
+    expect((await gen.generateRuntimeAppTemplate()).needsManualUpdate).toContain('package.json');
+    expect(await readFile(file, 'utf8')).toBe(edited);
   });
 
   it('generated web layouts retain standard geometry and ship the shared view presentation', async () => {

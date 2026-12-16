@@ -7,8 +7,9 @@
 // second page and a conditional field), preview it, run Prepare for publishing, copy the
 // deployment out of the workspace the way an operator would, CLOSE VS Code, build and start the
 // production app with the environment contract pointed at the mock, submit the form, and confirm
-// the record both in the mock and in the staff area. The measurement records how long the path
-// took and every choice it asked for.
+// the record both in the mock and in the staff area. The measurement records how long that path
+// took and every event the script logged on the way. It is a scripted local run against a mock
+// FileMaker server, not a first-time human deployment, and it starts after tool setup.
 import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -180,7 +181,7 @@ export async function run(ctx) {
       return false;
     })();
     assert(up, 'the published app did not answer');
-    measurement.note(`Building and starting the published app took part of the ${Math.round((Date.now() - started) / 1000)}s this journey measured.`);
+    measurement.note(`Building and starting the published app took part of the ${Math.round((Date.now() - started) / 1000)}s this journey measured. The app is deployed to the loopback host ${ORIGIN}.`);
     return `the app answers at ${ORIGIN} with VS Code closed`;
   });
 
@@ -226,8 +227,10 @@ export async function run(ctx) {
     return `receipt ${outcome.receipt}; the record is in the mock and in the staff area`;
   });
 
-  measurement.note(`The whole path - install to a published portal working with VS Code closed - took ${Math.round((Date.now() - started) / 1000)}s in this run.`);
-  measurement.note('Every choice this journey made is listed in the run record; the user guide describes the same path for a person.');
+  measurement.note('This measurement is a scripted local portal run with a mock FileMaker server, not a first-time human deployment. Its timer starts after the harness installed the VSIX, launched VS Code and started the mock; the full harness wall time is reported separately.');
+  measurement.note(`The in-journey time - authoring, building, starting and verifying the portal working with VS Code closed - was ${Math.round((Date.now() - started) / 1000)}s in this run.`);
+  measurement.note('The form was submitted over HTTP to the loopback deployment, and the saved record and the staff readback were verified with HTTP checks against that app and the local mock.');
+  measurement.note('The recorded events are what this script logged (commands, picks and bookkeeping), not a count of human decisions; the user guide describes the same path for a person.');
   report.measure(measurement.end());
   clearCurrentMeasurement();
   await cleanupHost();

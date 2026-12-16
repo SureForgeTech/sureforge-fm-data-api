@@ -6,11 +6,22 @@
   const pagesHost = document.getElementById('pages');
   let busy = false;
   let nextPageNumber = pagesHost.querySelectorAll('.app-page').length + 1;
+  // Settings that apply to one input type live in [data-kinds] containers. A container for other
+  // types is hidden and its controls are disabled, so a setting that does not apply cannot take
+  // focus; its value stays for as long as the type is not switched away and back.
+  function applyKindVisibility(row) {
+    const kind = row.querySelector('.kind').value;
+    row.querySelectorAll('[data-kinds]').forEach((group) => {
+      group.hidden = !group.dataset.kinds.split(' ').includes(kind);
+    });
+  }
   function updateFields() {
     document.querySelectorAll('.app-field').forEach((row) => {
       const included = row.querySelector('.include').checked;
+      applyKindVisibility(row);
       row.querySelectorAll('input:not(.include), select, textarea').forEach((control) => {
-        control.disabled = !included;
+        const group = control.closest('[data-kinds]');
+        control.disabled = !included || Boolean(group && group.hidden);
       });
     });
     document.querySelectorAll('.app-related').forEach((row) => {

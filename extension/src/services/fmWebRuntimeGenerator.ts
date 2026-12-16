@@ -172,7 +172,8 @@ export const MANAGED_TEMPLATE_FILES: Record<string, string[]> = {
     'f7a732254c8e9214fec1bb1871e10e46ad50e394e44097409be7ce89c53f31ce',
     '88151dafb5ffe032e8c1105614361126df43671cee33cc4ab45fca43767e23ff',
     'e3da20bf97629451c967d454a1fc83b7fd2ab16b2d426799855a2c2596c660f6',
-    '1899fff482d0b6f61e4b647a1a6774fcdf8bc8924f8d3e9eefa4520e0d2a8086'
+    '1899fff482d0b6f61e4b647a1a6774fcdf8bc8924f8d3e9eefa4520e0d2a8086',
+    'edacdedba7981a35a11ce9635929063cb26e52f76339df42795bed8827a643e7'
   ],
   'vitest.config.ts': [
     // The raw template file, which is what an app generated before the shared alias was rewritten
@@ -894,8 +895,12 @@ export const SHIPPED_SHARED_HASHES: Record<string, string[]> = {
 function generatedRuntimeContent(name: string, content: Buffer): Buffer {
   if (name === 'package.json') {
     const pkg = JSON.parse(content.toString());
+    // The generated app's `build` is the production Next build; `typecheck` stays the separate
+    // TypeScript-only check and both servers keep their loopback bind. The monorepo manifest
+    // itself is not touched, and no other manifest (the shared package included) passes here.
+    const scripts = { ...withoutMonorepoTooling(pkg).scripts, build: 'next build' };
     content = Buffer.from(
-      `${JSON.stringify({ ...withoutMonorepoTooling(pkg), dependencies: { ...pkg.dependencies, '@fmweb/shared': 'file:./shared' } }, null, 2)}\n`
+      `${JSON.stringify({ ...withoutMonorepoTooling(pkg), scripts, dependencies: { ...pkg.dependencies, '@fmweb/shared': 'file:./shared' } }, null, 2)}\n`
     );
   } else if (name === 'vitest.config.ts') {
     content = Buffer.from(
