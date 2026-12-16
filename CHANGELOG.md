@@ -28,7 +28,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [FIX]
 
-- Portal record views now give each related section its own rows when FileMaker does not name the portal's context, instead of repeating the first section's rows in every section. Runtime template 30 refreshes the changed file in existing portals on their next Prepare for publishing.
+- Portal record views now give each related section its own rows when FileMaker does not name the portal's context, instead of repeating the first section's rows in every section. A section that names a portal FileMaker does not return now stays empty instead of taking another section's rows. Runtime template 31 refreshes the changed files in existing portals on their next Prepare for publishing. Runtime template 30 refreshes the changed file in existing portals on their next Prepare for publishing.
 
 ### [INTERNAL]
 

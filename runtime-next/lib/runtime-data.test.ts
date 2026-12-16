@@ -67,6 +67,34 @@ describe('portal rows on a record', () => {
     expect(rows![second!]).toEqual([{ n: 3 }]);
   });
 
+  it('leaves a named portal with no matching rows empty instead of taking another portal rows', () => {
+    const parsed = layout(['Missing', '']);
+    const [named, unnamed] = parsed.objects.map((object) => object.id);
+    const rows = resolvePortalRows(parsed, record({ Other: [{ n: 1 }] }));
+    expect(rows![named!]).toBeUndefined();
+    expect(rows![unnamed!]).toEqual([{ n: 1 }]);
+  });
+
+  it('does the same when the unnamed portal comes first', () => {
+    const parsed = layout(['', 'Missing']);
+    const [unnamed, named] = parsed.objects.map((object) => object.id);
+    const rows = resolvePortalRows(parsed, record({ Other: [{ n: 1 }] }));
+    expect(rows![unnamed!]).toEqual([{ n: 1 }]);
+    expect(rows![named!]).toBeUndefined();
+  });
+
+  it('treats a named context whose value is not rows as unusable', () => {
+    const parsed = layout(['Missing', '']);
+    const [named, unnamed] = parsed.objects.map((object) => object.id);
+    const rows = resolvePortalRows(parsed, {
+      recordId: 'r1',
+      fieldData: {},
+      portalData: { Missing: 'not rows', Other: [{ n: 1 }] }
+    } as never);
+    expect(rows![named!]).toBeUndefined();
+    expect(rows![unnamed!]).toEqual([{ n: 1 }]);
+  });
+
   it('still falls back to the only array for a single portal', () => {
     const parsed = layout(['']);
     const rows = resolvePortalRows(parsed, record({ Whatever: [{ n: 1 }] }));
