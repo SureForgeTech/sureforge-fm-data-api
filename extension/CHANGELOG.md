@@ -7,7 +7,7 @@
 
 ### Fixes
 
-- **Each related section shows its own rows.** When FileMaker does not name the portal's context, a record view used to repeat the first related section's rows in every section. Each section now gets its own rows. This ships runtime template 30, so an existing portal refreshes the file on its next Prepare for publishing. A section that names a portal FileMaker does not return now stays empty instead of taking another section's rows. This ships runtime template 31.
+- **Each related section shows its own rows.** When FileMaker does not name the portal's context, a record view used to repeat the first related section's rows in every section. Each section now gets its own rows. A section that names a portal FileMaker does not return now stays empty instead of taking another section's rows. Runtime template 31 refreshes the changed files in an existing portal on its next Prepare for publishing.
 
 ## 1.13.0
 
