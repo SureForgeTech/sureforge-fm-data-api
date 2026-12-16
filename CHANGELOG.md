@@ -36,7 +36,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [SECURITY]
 
-- None.
+- Update the Markdown renderer to address excessive processing on some inputs.
 
 ## 1.13.0 (2026-12-14)
 

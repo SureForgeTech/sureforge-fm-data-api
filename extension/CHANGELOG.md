@@ -7,6 +7,7 @@
 
 ### Fixes
 
+- Update the Markdown renderer to address excessive processing on some inputs.
 - **Each related section shows its own rows.** When FileMaker does not name the portal's context, a record view used to repeat the first related section's rows in every section. Each section now gets its own rows. A section that names a portal FileMaker does not return now stays empty instead of taking another section's rows. Runtime template 31 refreshes the changed files in an existing portal on its next Prepare for publishing.
 
 ## 1.13.0
