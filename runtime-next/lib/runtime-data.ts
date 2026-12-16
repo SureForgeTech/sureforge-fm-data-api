@@ -376,9 +376,11 @@ export function resolvePortalRows(
   let nextFallback = 0;
   for (const portal of portals) {
     const contextKey = portal.relatedContext;
-    const exact = contextKey ? portalData[contextKey] : undefined;
-    if (exact && Array.isArray(exact)) {
-      mapped[portal.id] = exact;
+    if (contextKey) {
+      // A portal that names its context shows that context's rows or nothing: it must never
+      // take an array that names no portal, which is the unnamed portals' fallback.
+      const exact = portalData[contextKey];
+      if (exact && Array.isArray(exact)) mapped[portal.id] = exact;
       continue;
     }
 
