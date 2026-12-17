@@ -24,11 +24,17 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
+- Published portal bundles include a verified npm lockfile and a Node 22 container recipe for a repeatable deployment behind HTTPS.
 - Portal authors can choose which saved forms a release includes and prepare a release directly from the saved form editor.
+- A published form can opt into a staff grid beside the staff list: the author selects the columns, staff sort and filter the records the read returned, and edit one text or number cell at a time with the record's version. A stale version keeps the typing and says how to reload; forms without a grid keep the list they have.
+- Public forms can jump ahead when a choice answer matches: a page sends the visitor to a later page instead of the next one, and any other answer walks on in order. A page the answers skip keeps its answers, related rows and uploads out of the saved record and every follow-up. Runtime template 33 refreshes the changed files in existing portals on their next Prepare for publishing.
 
 ### [FIX]
 
+- Hosted forms preserve submission receipts across a restart. If FileMaker may have saved a record before its response was lost, retrying the same submission will not create another record. Runtime template 34 refreshes existing portals on their next Prepare for publishing.
+
 - Portal record views now give each related section its own rows when FileMaker does not name the portal's context, instead of repeating the first section's rows in every section. A section that names a portal FileMaker does not return now stays empty instead of taking another section's rows. Runtime template 31 refreshes the changed files in existing portals on their next Prepare for publishing.
+- A staff field can be marked read-only in the form editor, always or while another field equals a value. The server refuses a change while the record's stored or proposed state is locked, and an unchanged read-only value is left out of the write. Runtime template 32 refreshes the changed files in existing portals on their next Prepare for publishing.
 
 ### [INTERNAL]
 

@@ -406,14 +406,20 @@ describe('Build a Portal guided entry', () => {
     expect(existsSync(path.join(deployRoot, '.env.example'))).toBe(true);
     expect(guide).toContain('Node.js host');
     expect(guide).not.toContain('The account also needs to create records in each related table.');
-    expect(guide).toContain('cd runtime-next\nnpm install\nnpx next build');
-    expect(guide).toContain('npm install');
+    expect(guide).toContain(
+      'cd runtime-next\nnpm ci --ignore-scripts --include=optional\nnpm run build'
+    );
+    expect(guide).toContain('npm ci');
+    expect(guide).toContain('Docker Engine 28.0.0 or later');
+    expect(guide).toContain('direct routing disabled');
+    expect(guide).toContain('-p 127.0.0.1:3000:3000');
+    expect(guide).toContain('-v fmweb-intake-state:/portal/.fmweb-intake-state');
     // Copying the active bundle is step one: installing or building inside the active folder
     // leaves output the next Prepare for publishing refuses.
     const copyStep = guide.indexOf('Copy the active bundle to a separate folder');
     expect(copyStep).toBeGreaterThan(-1);
-    expect(copyStep).toBeLessThan(guide.indexOf('npm install'));
-    expect(copyStep).toBeLessThan(guide.indexOf('npx next build'));
+    expect(copyStep).toBeLessThan(guide.indexOf('npm ci'));
+    expect(copyStep).toBeLessThan(guide.indexOf('npm run build'));
     expect(copyStep).toBeLessThan(guide.indexOf('npm start'));
     // The proxy must forward the public Host, port included: $host strips the port and breaks
     // any non-default-port portal, which the same-origin check then refuses.

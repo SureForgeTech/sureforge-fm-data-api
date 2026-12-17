@@ -1111,7 +1111,7 @@ function deployGuide(starterId: string, forms: PublishingForm[]): string {
   return `# Publishing this portal
 
 The one supported server runtime is a Node.js host (Node 20.9 or later) running this app's
-production server behind HTTPS. The deployed app works with VS Code closed: it writes and
+production server behind HTTPS. Use Node 22 for the packaged container recipe. The deployed app works with VS Code closed: it writes and
 reads FileMaker through its own server-side account.
 
 ## Step one: Copy the active bundle to a separate folder
@@ -1125,17 +1125,14 @@ make the next Prepare for publishing refuse the release.
 
 \`\`\`sh
 cd runtime-next
-npm install
-npx next build
+npm ci --ignore-scripts --include=optional
+npm run build
 npm start
 \`\`\`
 
-Newly generated apps also support \`npm run build\` for the production build. The command above
-also works with older bundles that keep a build script for type-checking.
-
-When the bundle includes an npm lockfile, use \`npm ci\` for the install step.
-If the bundle has no lockfile, run \`npm install --package-lock-only\` in the host copy and keep
-the resulting lockfile there for reproducible deploys with \`npm ci\`. The start script pins the server to \`127.0.0.1:3000\`:
+If you restore an older release without a lockfile, use its own deployment instructions.
+The lockfile comes from the extension and travels with each release. Keep any dependency
+changes and their lockfile in the separate host copy. The start script binds to \`127.0.0.1:3000\`:
 point your HTTPS proxy there - the app sends credentials and session cookies and must not be
 served over plain HTTP. The proxy must forward the ORIGINAL Host header (nginx:
 \`proxy_set_header Host $http_host;\`): the app checks that posts come from the page it serves,
@@ -1146,6 +1143,29 @@ sent it, port included; $host strips the port and breaks any non-default port), 
 \`proxy_set_header X-Forwarded-Proto $scheme;\`): the app sends the Strict-Transport-Security
 header only when it sees the request as HTTPS, which it learns from that header, so a proxy
 that does not forward it leaves a portal served over HTTPS without HSTS.
+
+## Container on a host with an HTTPS proxy
+
+Use Docker Engine 28.0.0 or later with a NAT-mode bridge and direct routing disabled. Older
+engines can expose loopback-published ports to nearby hosts. See [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/).
+Run in the root of the copied release, beside \`portal.meta.json\`.
+
+\`\`\`sh
+docker build -f runtime-next/Dockerfile -t fmweb:RELEASE .
+docker run -d --name fmweb --restart unless-stopped -p 127.0.0.1:3000:3000 \\
+  -v fmweb-intake-state:/portal/.fmweb-intake-state \\
+  -e FMWEB_DATA_API_URL -e FMWEB_DATA_DATABASE -e FMWEB_DATA_USERNAME \\
+  -e FMWEB_DATA_PASSWORD -e FMWEB_STAFF_ACCOUNTS fmweb:RELEASE
+\`\`\`
+
+Replace RELEASE with this bundle's version. Supply the listed environment variables through
+the host's secret configuration before launching the container, and pass through any enabled
+optional settings. Keep this container on a bridge with trusted workloads only. The command
+publishes the portal port on host loopback. Route your HTTPS proxy to that mapping with the original Host and scheme as described above.
+Keep one instance and a separate named intake-state volume for each portal. Keep that private
+volume when you replace a container, so saved submission receipts can survive a release change.
+For rollback, start the previous retained image with the same volume and host settings. Check \`/api/health\` over HTTPS against the restored release version.
+FileMaker data lives outside the container and the release folder.
 
 ## Keep it running
 
@@ -1162,6 +1182,7 @@ browser bundle can read.
 | --- | --- |
 | \`FMWEB_DATA_API_URL\` | The Data API root, e.g. \`https://fm.example.com/fmi/data/vLatest\` |
 | \`FMWEB_DATA_DATABASE\` | The database that holds the form's layout |
+| \`FMWEB_INTAKE_STATE_DIR\` | Absolute private writable state directory on persistent local storage. Keep the same path on upgrades and rollback. Defaults to \`.fmweb-intake-state\` beside \`runtime-next\`. |
 | \`FMWEB_DATA_USERNAME\` | A dedicated, least-privilege account for this portal |
 | \`FMWEB_DATA_PASSWORD\` | Its password |
 | \`FMWEB_ALLOW_INSECURE_DATA_API\` | Use HTTPS for the Data API. Plain HTTP is refused except on localhost, 127.0.0.1 or ::1, or when this setting is explicitly set to \`1\`. |
@@ -1244,6 +1265,8 @@ FMWEB_DATA_API_URL=
 FMWEB_DATA_DATABASE=
 FMWEB_DATA_USERNAME=
 FMWEB_DATA_PASSWORD=
+# Optional. Set the same absolute private directory across releases and restarts.
+FMWEB_INTAKE_STATE_DIR=
 # Optional. Use 1 only for a private network that requires plain HTTP.
 FMWEB_ALLOW_INSECURE_DATA_API=
 # Optional. New submissions per minute per form. Default: 60.

@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { NextRequest } from 'next/server';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { previewIntakes } from './intake-registry';
 import { eventRegistrationExample } from './registration-example';
 import { POST } from '../app/api/intake/[id]/route';
@@ -11,6 +14,18 @@ import * as portalSource from './portal-source';
 import * as mail from './mail';
 import { stageUpload } from './file-upload';
 import { intakeDefinitionSchema } from '@fmweb/shared';
+
+const previousState = process.env.FMWEB_INTAKE_STATE_DIR;
+let testState: string;
+beforeAll(async () => {
+  testState = await mkdtemp(path.join(tmpdir(), 'fmweb-intake-route-'));
+  process.env.FMWEB_INTAKE_STATE_DIR = testState;
+});
+afterAll(async () => {
+  if (previousState === undefined) delete process.env.FMWEB_INTAKE_STATE_DIR;
+  else process.env.FMWEB_INTAKE_STATE_DIR = previousState;
+  await rm(testState, { recursive: true, force: true });
+});
 
 const session = 's'.repeat(64);
 const values = { name: 'Sample Attendee', email: 'sample@example.test', session: 'Morning' };
@@ -399,33 +414,13 @@ describe('the approved post-submission script', () => {
     vi.stubEnv('FMWEB_INTAKE_MAX_PER_MINUTE', '1100');
     ran.mockResolvedValueOnce(false);
     const submissionId = randomUUID();
-    const first = await POST(request({ submissionId, values }), context('script-forgotten'));
+    const first = await POST(request({ submissionId, values }), context('script-durable'));
     expect(await first.json()).toMatchObject({ status: 'accepted', receipt: 'fm-1', scriptFailed: true });
-    // 999 newer submissions fill both memories to their bound of 1,000.
-    for (let index = 0; index < 999; index += 1) {
-      expect((await POST(request({ submissionId: randomUUID(), values }), context('script-forgotten'))).status).toBe(201);
-    }
-    // The next one pushes the first out of the duplicate protection, and is held in its script
-    // run - so the follow-up memory, which only moves on once a follow-up finishes, still has the
-    // first submission's note.
-    ran.mockClear();
-    let release!: (value: boolean) => void;
-    ran.mockImplementationOnce(() => new Promise<boolean>((resolve) => { release = resolve; }));
-    const held = POST(request({ submissionId: randomUUID(), values }), context('script-forgotten'));
-    await vi.waitFor(() => expect(ran).toHaveBeenCalledTimes(1));
-    ran.mockResolvedValueOnce(true);
-    const again = await POST(request({ submissionId, values }), context('script-forgotten'));
-    const body = await again.json() as Record<string, unknown>;
-    expect(body).toMatchObject({ status: 'accepted', receipt: 'fm-1002' });
-    expect(body.scriptFailed).toBeUndefined();
-    expect(ran).toHaveBeenCalledTimes(2);
-    expect(ran.mock.calls[1]![3]).toBe('fm-1002');
-    release(true);
-    expect((await held).status).toBe(201);
-    vi.unstubAllEnvs();
-    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
-    vi.stubEnv('FMWEB_REGISTRATION_MODE', 'sample');
-  }, 60000);
+    const retry = await POST(request({ submissionId, values }), context('script-durable'));
+    expect(await retry.json()).toMatchObject({ status: 'accepted', receipt: 'fm-1', scriptFailed: true });
+    expect(ran).toHaveBeenCalledOnce();
+    expect(receipt).toBe(1);
+  });
 
   it('takes its name from the saved app alone', async () => {
     // The acceptance: no request can name a script - the envelope refuses every key it does not
@@ -843,7 +838,7 @@ it('refuses missing, expired or consumed optional upload tokens before any recor
   if (expired.status !== 'ok' || consumed.status !== 'ok') throw new Error('Test upload was refused.');
   const { takeStaged } = await import('./file-upload');
   expect(takeStaged(consumed.token, 'cv', id)).toBeDefined();
-  const createRecord = vi.fn().mockResolvedValue({ status: 'accepted', receipt: 'fm-optional' });
+  const createRecord = vi.fn().mockResolvedValue({ status: 'accepted', receipt: 'fm-44' });
   vi.mocked(createDeployIntakeAdapter).mockReturnValueOnce({ createRecord });
   for (const cv of ['missing-token', expired.token, consumed.token]) {
     const response = await POST(request({ submissionId: randomUUID(), values: { ...values, cv } }), context(id));
@@ -929,4 +924,90 @@ it('answers a repeat sent while the local FileMaker preview is still saving with
   expect(after.status).toBe(201);
   expect(await after.json()).toEqual(receipt);
   expect(call).toHaveBeenCalledTimes(2);
+});
+
+describe('a form whose answers skip a page', () => {
+  // The synthetic journey from #803: Registration type -> Employer details -> Review, where
+  // the individual choice jumps straight to Review. Employer details carries a required
+  // answer, a required upload and a related group with a minimum of one row.
+  function branched(id: string, extra: Record<string, unknown> = {}) {
+    const app = eventRegistrationExample();
+    const definition = intakeDefinitionSchema.parse({ ...app.definition, id, ...extra,
+      fields: [
+        { id: 'session', fmFieldName: 'Session', label: 'Registration type', kind: 'select', required: true, options: ['Individual', 'Business'], pageId: 'page-1' },
+        { id: 'name', fmFieldName: ' Full Name ', label: 'Employer name', kind: 'text', required: true, pageId: 'page-2' },
+        { id: 'email', fmFieldName: 'Email Address', label: 'Contact email', kind: 'email', required: true, pageId: 'page-2' },
+        { id: 'notes', fmFieldName: 'Notes', label: 'Review note', kind: 'textarea', pageId: 'page-3' },
+        { id: 'cv', fmFieldName: 'CV', label: 'CV', kind: 'file', required: true, pageId: 'page-2' }
+      ],
+      pages: [
+        { id: 'page-1', title: 'Registration type', branch: { fieldId: 'session', equals: 'Individual', targetPageId: 'page-3' } },
+        { id: 'page-2', title: 'Employer details' },
+        { id: 'page-3', title: 'Review' }
+      ],
+      related: [{ id: 'phones', portal: 'Phone Numbers', label: 'Phone Numbers', minRows: 1, maxRows: 2, pageId: 'page-2',
+        fields: [{ id: 'number', fmFieldName: 'Phone Numbers::Number', label: 'Number', kind: 'text', required: true }] }] });
+    return { definition, layout: app.layout };
+  }
+
+  it('writes nothing from a skipped page in the hosted path, and demands no upload for it', async () => {
+    const { definition, layout } = branched('branching-write');
+    vi.spyOn(previewIntakes, 'load').mockResolvedValueOnce({ definition, layout });
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+    vi.mocked(createDeployIntakeAdapter).mockClear();
+    try {
+      // The employer answers are offered for a page the individual choice skips, and the
+      // required file on that page was never staged: neither may block the write nor ride
+      // into the record.
+      const body = { submissionId: randomUUID(), values: { session: 'Individual', name: 'crafted', email: 'crafted@example.test' } };
+      const response = await POST(request(body), context('branching-write'));
+      expect(response.status).toBe(201);
+      const writes = vi.mocked(createDeployIntakeAdapter).mock.results.at(-1)?.value as { createRecord: ReturnType<typeof vi.fn> };
+      const written = writes.createRecord.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+      expect(written).toEqual({ Session: 'Individual' });
+    } finally {
+      vi.unstubAllEnvs();
+      vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+      vi.stubEnv('FMWEB_REGISTRATION_MODE', 'sample');
+    }
+  });
+
+  it('keeps skipped values out of the preview record and out of the confirmation follow-up', async () => {
+    const { definition, layout } = branched('branching-preview', {
+      confirmation: { addressFieldId: 'notes', subject: 'Thanks', body: 'Employer: [{name}] Contact: [{email}]' } });
+    vi.spyOn(previewIntakes, 'load').mockResolvedValueOnce({ definition, layout });
+    const remembered = vi.spyOn(portalSource, 'rememberPreviewSubmission');
+    // A crafted request offers employer answers for the skipped page alongside the walk's own
+    // answers and the confirmation address on the reached page.
+    const response = await POST(request({ submissionId: randomUUID(),
+      values: { session: 'Individual', name: 'crafted-employer', email: 'crafted@example.test', notes: 'reviewer@example.test' } }),
+      context('branching-preview'));
+    expect(response.status).toBe(201);
+    const body = await response.json() as { status: string; email?: { subject: string; text: string } };
+    expect(body.status).toBe('accepted');
+    // The preview record holds only what the walk reached.
+    expect(remembered).toHaveBeenCalledOnce();
+    expect(remembered.mock.calls[0]![2]).toEqual({ Session: 'Individual', Notes: 'reviewer@example.test' });
+    // The follow-up substitutes the skipped answers with nothing: they never appear in it.
+    expect(body.email?.text).toBe('Employer: [] Contact: []');
+    expect(JSON.stringify(body)).not.toContain('crafted');
+  });
+
+  it('does not demand a skipped page’s related rows, and demands them once the walk reaches it', async () => {
+    const { definition, layout } = branched('branching-related');
+    vi.spyOn(previewIntakes, 'load').mockResolvedValue({ definition, layout });
+    const skipped = await POST(request({ submissionId: randomUUID(), values: { session: 'Individual' } }), context('branching-related'));
+    expect(skipped.status).toBe(201);
+    const reached = await POST(request({ submissionId: randomUUID(),
+      values: { session: 'Business', name: 'Acme', email: 'hr@acme.test' } }), context('branching-related'));
+    expect(reached.status).toBe(422);
+    const refused = await reached.json() as { status: string; errors: Array<{ fieldId: string; code: string }> };
+    expect(refused.status).toBe('invalid');
+    // The reached page demands its own required upload and its related rows, exactly as before.
+    expect(refused.errors.map((error) => [error.fieldId, error.code])).toEqual([['cv', 'required'], ['phones', 'length']]);
+  });
 });

@@ -74,6 +74,12 @@ Flows:
 
 Design constraints: webviews never reach FileMaker directly; FileMaker credentials stay in the extension host; the bridge binds to loopback only. The browser calls a route on the private preview server, which adds the bridge token server-side.
 
+## Hosted submission receipts
+
+A deployed portal writes a private claim before sending the create request to FileMaker. If FileMaker saved the record but its reply was lost, retrying with the same submission ID returns an uncertain result, including after a restart. Confirm the record in FileMaker before asking the visitor to submit again. A completed receipt can be replayed without re-creating the record or repeating its email, script or attachments. A replay after a restart does not confirm the outcome of those follow-ups.
+
+The default state folder is `.fmweb-intake-state` beside `runtime-next`. For deployment across releases or in a container, set `FMWEB_INTAKE_STATE_DIR` to the same absolute private writable directory on persistent local storage. Its parent must already exist. Keep it outside the release bundle and web root, and preserve it on upgrades and rollback. Claims contain a fingerprint and, when available, the receipt. There is no automatic expiry. Monitor storage and retain claims while their submission IDs may still be retried. This applies to submissions made after the update and to retries using their original IDs. Continue running one portal process.
+
 ## Portal health
 
 For version 1.13.0 and later. `GET /api/health` returns HTTP 200 with `{"ok":true,"version":"1.2.3"}` when the portal's FileMaker account settings are complete and the endpoint URL passes local validation. Missing or invalid settings return HTTP 503 with `{"ok":false,"version":"1.2.3"}`. The check never contacts FileMaker, so use a separate check for connectivity, authentication, and permissions. Every health response carries `Cache-Control: no-store`. Private previews require the usual preview session and can answer without deployment settings.

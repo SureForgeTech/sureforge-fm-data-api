@@ -136,6 +136,8 @@ export async function readPublishingManifest(root: string): Promise<unknown> {
 const runtimeRootFiles = new Set([
   'package.json',
   'package-lock.json',
+  'Dockerfile',
+  'Dockerfile.dockerignore',
   'npm-shrinkwrap.json',
   'yarn.lock',
   'pnpm-lock.yaml',
@@ -301,7 +303,7 @@ async function assertCompleteRuntime(root: string, runtime: string, template: Fi
       .join(', ');
     const more = omitted.length > 20 ? ` (and ${omitted.length - 20} more)` : '';
     throw new Error(
-      `Publishing would omit runtime paths ${names}${more}. Move them out of the generated runtime and retry. Create and keep the deployment lockfile in the host copy of the app.`
+      `Publishing would omit runtime paths ${names}${more}. Move them out of the generated runtime and retry. Use the shipped lockfile for the managed bundle. Keep host-owned dependency changes in a separate copy.`
     );
   }
 }

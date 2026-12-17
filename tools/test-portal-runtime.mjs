@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { randomUUID } from 'node:crypto';
 import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import path from 'node:path';
@@ -19,8 +20,28 @@ const env = Object.fromEntries(
 Object.assign(env, { NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1' });
 const metadata = path.join(root, 'portal.meta.json');
 let upstreamCalls = 0;
+const createdRecords = [];
+let loseCreateResponse = false;
+let submissionScripts = 0;
 const upstream = createServer((request, response) => {
   upstreamCalls += 1;
+  if (request.method === 'POST' && request.url.endsWith('/records')) {
+    let body = '';
+    request.setEncoding('utf8');
+    request.on('data', (chunk) => { body += chunk; });
+    request.on('end', () => {
+      createdRecords.push(JSON.parse(body).fieldData);
+      if (loseCreateResponse) {
+        loseCreateResponse = false;
+        response.destroy();
+      } else {
+        response.setHeader('Content-Type', 'application/json');
+        response.end(JSON.stringify({ messages: [{ code: '0' }], response: { recordId: String(createdRecords.length) } }));
+      }
+    });
+    return;
+  }
+  if (request.url.includes('/scripts/')) submissionScripts += 1;
   response.setHeader('Content-Type', 'application/json');
   response.end(
     JSON.stringify({
@@ -53,7 +74,7 @@ async function withPortal(account, run) {
     }
     assert.ok(origin && output.includes('Ready'), output);
     await run((url, options) =>
-      fetch(origin + url, { ...options, signal: AbortSignal.timeout(5000) })
+      fetch(origin + url, { ...options, signal: AbortSignal.timeout(5000) }), origin
     );
   } catch (error) {
     if (output) console.error(output);
@@ -137,7 +158,7 @@ try {
       ? { ...field, helpText: 'Include your preferred contact time.' }
       : field)
   });
-  await save('event-registration', 'staff');
+  await save('event-registration', 'staff', { postSubmitScript: { name: 'Synthetic follow-up' } });
   await save('feedback-request', 'staff', { ...feedback.definition, layoutId: feedbackLayout });
   await save('suggestion-box', 'public', { ...suggestions.definition, layoutId: suggestionLayout });
   upstream.listen(0, '127.0.0.1');
@@ -147,7 +168,8 @@ try {
     FMWEB_DATA_DATABASE: 'Synthetic',
     FMWEB_DATA_USERNAME: 'synthetic',
     FMWEB_DATA_PASSWORD: 'synthetic',
-    FMWEB_LIST_MAX_PER_MINUTE: '2'
+    FMWEB_LIST_MAX_PER_MINUTE: '2',
+    FMWEB_INTAKE_STATE_DIR: path.join(root, 'intake-state')
   };
 
   // An incomplete previous configuration still exposes the running version at the public probe.
@@ -204,7 +226,40 @@ try {
   await withPortal(account, (probe) => health(probe, 200, '1'));
   execFileSync(process.execPath, [next, 'build'], { cwd, env, stdio: 'inherit' });
   await withPortal(account, (probe) => health(probe, 200, '2'));
-  console.log('Production portal health, receipt copy, and record-read checks passed.');
+  const lost = randomUUID();
+  const accepted = randomUUID();
+  const submit = (probe, origin, submissionId, name = 'Synthetic attendee') =>
+    probe('/api/intake/event-registration', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: origin },
+      body: JSON.stringify({ submissionId, values: { name, email: 'sample@example.test', session: 'Morning' } })
+    });
+
+  loseCreateResponse = true;
+  await withPortal(account, async (probe, origin) => {
+    const result = await submit(probe, origin, lost);
+    assert.equal(result.status, 409);
+    assert.deepEqual(await result.json(), { status: 'uncertain' });
+    assert.equal(createdRecords.length, 1, 'FileMaker committed before losing the reply');
+    const saved = await submit(probe, origin, accepted);
+    assert.equal(saved.status, 201);
+    assert.equal((await saved.json()).receipt, 'fm-2');
+    assert.equal(submissionScripts, 1);
+  });
+  await withPortal(account, async (probe, origin) => {
+    const retry = await submit(probe, origin, lost);
+    assert.equal(retry.status, 409);
+    assert.deepEqual(await retry.json(), { status: 'uncertain' });
+    const replay = await submit(probe, origin, accepted.toUpperCase());
+    assert.equal(replay.status, 201);
+    assert.deepEqual(await replay.json(), { status: 'accepted', receipt: 'fm-2' });
+    const conflict = await submit(probe, origin, accepted, 'Changed answer');
+    assert.equal(conflict.status, 409);
+    assert.deepEqual(await conflict.json(), { status: 'conflict' });
+    assert.equal(createdRecords.length, 2, 'a restart must not send another create for either submission');
+    assert.equal(submissionScripts, 1, 'a restarted replay must not run the script again');
+  });
+  console.log('Production portal health, record reads, and lost-response restart checks passed.');
 } finally {
   upstream.close();
   await rm(root, { recursive: true, force: true });

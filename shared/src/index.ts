@@ -26,3 +26,4 @@ export * from './record-edit';
 
 export * from './intake';
 export { applicationExample, appointmentRequestExample, contactFormExample, eventRegistrationExample, feedbackRequestExample, intakeStarters, isCatalogueIntakeLayout, membershipSignupExample, rsvpExample, serviceInquiryExample, starterById, suggestionBoxExample, supportTicketExample, type IntakeStarter } from './intake-starters';
+export { contactsStaffGridExample, contactsStaffGridRecords, type ContactsStaffGridRecord } from './contacts-example';

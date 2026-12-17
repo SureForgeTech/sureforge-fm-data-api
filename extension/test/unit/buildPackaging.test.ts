@@ -185,6 +185,9 @@ describe('VSIX contents', () => {
   // requiring a file, so it must not be derived from the validator it checks.
   const templateFiles = [
     'runtime-next/package.json',
+    'runtime-next/package-lock.json',
+    'runtime-next/Dockerfile',
+    'runtime-next/Dockerfile.dockerignore',
     'runtime-next/preview-server.mjs',
     'runtime-next/app/intake/[id]/page.tsx',
     'runtime-next/app/api/intake/[id]/route.ts',

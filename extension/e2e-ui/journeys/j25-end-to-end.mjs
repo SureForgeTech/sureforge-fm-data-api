@@ -129,7 +129,7 @@ export async function run(ctx) {
   });
 
   const running = await s.step(J, 'VS Code closes and the published app runs on its own host', 'the production app builds and starts outside the workspace with the contract\'s environment', async () => {
-    await s.dispose({ keepLogsTo: path.join(ctx.artifacts, 'vscode-logs') });
+    await s.close();
     s.choice('VS Code: closed');
     assert(host, 'no validated active bundle was copied');
     // The environment is the contract's own names - the values are this run's mock server and a
@@ -143,7 +143,7 @@ export async function run(ctx) {
       FMWEB_STAFF_SECRET: STAFF_SECRET
     });
     const app = path.join(host, 'runtime-next');
-    await exec(app, 'npm', ['install', '--no-audit', '--no-fund'], env);
+    await exec(app, 'npm', ['ci', '--ignore-scripts', '--include=optional', '--no-audit', '--no-fund'], env);
     await exec(app, 'npm', APP_BUILD_COMMAND, env);
     // Launch Next directly so closing this child also releases the listening socket.
     const [next, ...startArgs] = APP_START_COMMAND;

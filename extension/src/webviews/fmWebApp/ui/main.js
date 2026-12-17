@@ -35,8 +35,101 @@
   function pageList() {
     return Array.from(pagesHost.querySelectorAll('.app-page')).map((block) => ({
       id: block.dataset.pageId,
-      title: block.querySelector('.page-title').value
+      title: block.querySelector('.page-title').value,
+      branch: readBranch(block)
     }));
+  }
+  // The jump saved on a page, read back from its controls. An empty input means no jump.
+  function readBranch(block) {
+    const fieldId = block.querySelector('.branch-field').value;
+    if (!fieldId) return undefined;
+    return {
+      fieldId,
+      equals: block.querySelector('.branch-choice').value,
+      targetPageId: block.querySelector('.branch-target').value
+    };
+  }
+  // Replace a select's options with the given entries, keeping the current selection. A
+  // selection the latest edit broke stays visible as unavailable, so saving reports the
+  // broken rule instead of quietly dropping it. The DOM is only touched when the option set
+  // actually changed, so a change elsewhere never steals focus from the control in use.
+  function syncOptions(select, entries) {
+    const current = Array.from(select.options).map((option) => [option.value, option.textContent]);
+    const selected = select.value;
+    if (selected && !entries.some(([value]) => value === selected)) {
+      const previous = current.find(([value]) => value === selected);
+      entries = [
+        ...entries,
+        [
+          selected,
+          `${previous ? previous[1].replace(/ \(unavailable now\)$/, '') : selected} (unavailable now)`
+        ]
+      ];
+    }
+    const same =
+      current.length === entries.length &&
+      current.every(
+        ([value, text], index) => value === entries[index][0] && text === entries[index][1]
+      );
+    if (same) return;
+    select.innerHTML = '';
+    entries.forEach(([value, text]) => {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = text;
+      select.appendChild(option);
+    });
+    select.value = selected;
+  }
+  // The jump controls offer what exists NOW: this page's single-choice inputs, the chosen
+  // input's current choices, and the pages after this one. A last page has nowhere to jump.
+  function syncBranchSelects() {
+    const blocks = Array.from(pagesHost.querySelectorAll('.app-page'));
+    blocks.forEach((block, index) => {
+      const pageId = block.dataset.pageId;
+      const fieldSelect = block.querySelector('.branch-field');
+      const choiceSelect = block.querySelector('.branch-choice');
+      const targetSelect = block.querySelector('.branch-target');
+      const rows = Array.from(document.querySelectorAll('.app-field'));
+      const fields =
+        index < blocks.length - 1
+          ? rows
+              .filter(
+                (row) =>
+                  row.querySelector('.include').checked &&
+                  row.querySelector('.pageof').value === pageId &&
+                  row.querySelector('.kind').value === 'select' &&
+                  row.querySelector('.choice-display').value !== 'checkbox' &&
+                  !row.querySelector('.showwhen').value
+              )
+              .map((row) => [
+                model.fields[Number(row.dataset.field)].id,
+                row.querySelector('.field-label').value
+              ])
+          : [];
+      syncOptions(fieldSelect, [['', '(always continue to the next page)'], ...fields]);
+      const chosen = fieldSelect.value;
+      const row = chosen
+        ? rows.find((candidate) => model.fields[Number(candidate.dataset.field)]?.id === chosen)
+        : undefined;
+      const choices =
+        row && row.querySelector('.kind').value === 'select'
+          ? row
+              .querySelector('.choices')
+              .value.split(/\r?\n/)
+              .filter((value) => value !== '')
+              .map((value) => [value, value])
+          : [];
+      syncOptions(choiceSelect, [['', '(choose the value)'], ...choices]);
+      const later = blocks
+        .slice(index + 1)
+        .map((target, offset) => [
+          target.dataset.pageId,
+          target.querySelector('.page-title').value || `Page ${index + offset + 2}`
+        ]);
+      syncOptions(targetSelect, [['', '(choose the later page)'], ...later]);
+      block.querySelector('.branch-when').hidden = !chosen;
+    });
   }
   // The field rows offer exactly the pages that exist; a page change keeps each field's place.
   function syncPageSelects() {
@@ -64,6 +157,7 @@
     pagesHost.querySelectorAll('[data-page-remove]').forEach((remove) => {
       remove.hidden = pagesHost.querySelectorAll('.app-page').length < 2;
     });
+    syncBranchSelects();
   }
   function addPage() {
     const id = `page-${nextPageNumber}`;
@@ -74,7 +168,11 @@
     block.innerHTML =
       '<div class="field-title"><label></label><input class="page-title" maxlength="120" placeholder="optional" /></div>' +
       '<div class="actions"><button type="button" data-page-move="up">Move up</button><button type="button" data-page-move="down">Move down</button>' +
-      '<button type="button" data-page-remove>Remove page (fields move to the page before)</button></div>';
+      '<button type="button" data-page-remove>Remove page (fields move to the page before)</button></div>' +
+      '<div class="branch" data-branch-row><label>Jump when this page\'s input matches' +
+      '<select class="branch-field"><option value="">(always continue to the next page)</option></select></label>' +
+      '<div class="branch-when" hidden><label>…equals<select class="branch-choice"><option value="">(choose the value)</option></select></label>' +
+      '<label>…go to<select class="branch-target"><option value="">(choose the later page)</option></select></label></div></div>';
     pagesHost.appendChild(block);
     syncPageSelects();
     // Every page needs a field of its own, so a new page starts with the form's last
@@ -83,6 +181,8 @@
       (row) => row.querySelector('.include').checked
     );
     if (rows.length) rows[rows.length - 1].querySelector('.pageof').value = id;
+    // The field moved after the resync above: offer it on the new page's jump controls now.
+    syncBranchSelects();
     markDirty();
   }
   function removePage(block) {
@@ -114,6 +214,17 @@
   updateFields();
   syncPageSelects();
   form.addEventListener('change', updateFields);
+  // Choosing a different jump input starts its value over: the old value belonged to the
+  // previous input. Every change re-offers the jump's inputs, choices and later pages, so a
+  // page, field or type edit shows up at once - and a selection such an edit broke stays
+  // visible as unavailable until the save names it.
+  form.addEventListener('change', (event) => {
+    const control = event.target;
+    if (control && control.classList && control.classList.contains('branch-field')) {
+      control.closest('.app-page').querySelector('.branch-choice').value = '';
+    }
+    syncBranchSelects();
+  });
   function markDirty() {
     if (!busy) {
       dirty = true;
@@ -144,6 +255,7 @@
         const original = model.fields[Number(row.dataset.field)];
         const kind = row.querySelector('.kind').value;
         const showWhen = row.querySelector('.showwhen').value;
+        const readOnly = row.querySelector('.readonly').value;
         return {
           ...original,
           label: row.querySelector('.field-label').value,
@@ -179,6 +291,15 @@
           showWhen: showWhen
             ? { fieldId: showWhen, equals: row.querySelector('.showwhen-value').value }
             : undefined,
+          readOnly:
+            readOnly === 'always'
+              ? 'always'
+              : readOnly.startsWith('field:')
+                ? {
+                    fieldId: readOnly.slice('field:'.length),
+                    equals: row.querySelector('.readonly-value').value
+                  }
+                : undefined,
           pageId: emitPages ? row.querySelector('.pageof').value : undefined
         };
       });
@@ -210,6 +331,18 @@
       status.focus();
       return;
     }
+    // A jump that lost its input, its value or its later page is refused here with what to
+    // fix, instead of being saved broken or quietly dropped.
+    const partial = pages.find(
+      (page) => page.branch && (!page.branch.equals || !page.branch.targetPageId)
+    );
+    if (partial) {
+      status.textContent =
+        'Each jump needs a value from its input and a later page. Choose both, or continue to the next page instead.';
+      status.className = 'error';
+      status.focus();
+      return;
+    }
     if (!form.reportValidity()) return;
     if (!fields.length || fields.length > 100) {
       status.textContent = 'Choose between 1 and 100 fields.';
@@ -217,9 +350,14 @@
       status.focus();
       return;
     }
+    const gridColumns = document
+      .getElementById('staff-grid-columns')
+      .value.split(/\r?\n/)
+      .filter((line) => line !== '');
     startRequest('Saving app…');
     const definition = {
       ...model.definition,
+      staffGrid: gridColumns.length ? { columns: gridColumns } : undefined,
       title: document.getElementById('title').value,
       description: document.getElementById('description').value,
       submitLabel: document.getElementById('submit-label').value,
@@ -291,7 +429,8 @@
         return {
           id: page.id,
           title: page.title,
-          description: previous ? previous.description : ''
+          description: previous ? previous.description : '',
+          ...(page.branch ? { branch: page.branch } : {})
         };
       });
     } else {

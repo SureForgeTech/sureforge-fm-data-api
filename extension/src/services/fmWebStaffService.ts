@@ -2,7 +2,9 @@ import {
   intakeRelatedRecords,
   intakeLayout,
   staffEditDefinition,
+  lockedStaffFields,
   validateIntakeSubmission,
+  validateStaffCell,
   type IntakeDefinition,
   type LayoutDefinition
 } from '@fmweb/shared';
@@ -25,7 +27,8 @@ interface StaffTarget {
 export type StaffRequest =
   | { route: 'staffList'; payload: unknown }
   | { route: 'staffGetRecord'; payload: unknown }
-  | { route: 'staffEditRecord'; payload: unknown };
+  | { route: 'staffEditRecord'; payload: unknown }
+  | { route: 'staffEditCell'; payload: unknown };
 
 const MAX_LIST = 200;
 /** The export carries every submission up to this ceiling, and says so when it reaches it. */
@@ -63,6 +66,7 @@ export class FmWebStaffService {
   public async handle(request: StaffRequest): Promise<Record<string, unknown>> {
     if (request.route === 'staffList') return this.list(request.payload);
     if (request.route === 'staffGetRecord') return this.get(request.payload);
+    if (request.route === 'staffEditCell') return this.editCell(request.payload);
     return this.edit(request.payload);
   }
 
@@ -125,7 +129,7 @@ export class FmWebStaffService {
       // The list is a summary: values stay short enough that 200 of them fit the reply bound,
       // and the record view fetches the full values for one record at a time.
       const records = rows
-        .map((record) => this.shape(record, full ? 10000 : 1024))
+        .map((record) => this.shape(record, full ? 10000 : 1024, !full))
         .filter((record) => record !== undefined);
       // A capped list says it is capped: an export must not silently drop rows, and the count
       // the server reports is what says how much lies beyond the cap.
@@ -200,13 +204,67 @@ export class FmWebStaffService {
       return { status: 'invalid', errors: [] };
     }
     if (!this.boundForm(value)) return { status: 'invalid', errors: [] };
+    // Like the hosted route's role check, an edit the write policy disallows is refused up front,
+    // even when every value it sends turns out to be unchanged.
+    try {
+      await this.target.assertEditAllowed();
+    } catch {
+      return { status: 'rejected' };
+    }
+    // A read-only rule is decided against the stored record and the proposed values, both read
+    // here: the client's copy of either is not trusted, and the version rides the write below.
+    let stored: Record<string, string> = {};
+    let storedModId: string | undefined;
+    try {
+      await this.target.assertAllowed();
+      const record = await this.target.getRecord(
+        this.target.profile,
+        this.target.layout.fmLayoutName!,
+        recordId,
+        undefined,
+        { dateFormats: 0 }
+      );
+      const shaped = this.shape(record);
+      if (!shaped?.modId && this.target.definition.fields.some((field) => field.readOnly)) {
+        return { status: 'uncertain' };
+      }
+      stored = shaped?.values ?? {};
+      storedModId = shaped?.modId;
+    } catch {
+      return { status: 'uncertain' };
+    }
+    // The version comes from the same read, as on the hosted route: a stale edit is a conflict
+    // even when nothing would be written.
+    if (storedModId !== undefined && storedModId !== modId) return { status: 'conflict' };
     // The same validation the public form runs: only the form's own inputs, its own rules. Staff
     // never re-upload a file, so a required file field is not required again here.
     const checked = validateIntakeSubmission(
       staffEditDefinition(this.target.definition),
-      value.values
+      value.values,
+      new Date(),
+      stored
     );
     if (!checked.valid) return { status: 'invalid', errors: checked.errors };
+    const locked = lockedStaffFields(this.target.definition, stored, checked.fieldData);
+    if (locked.length) {
+      return {
+        status: 'invalid',
+        errors: locked.map((field) => ({
+          fieldId: field.id,
+          message: `${field.label} is read-only while another answer is set as it is. Reload the record to see its current values.`
+        }))
+      };
+    }
+    // An unchanged locked value is left out of the patch: the write never carries it. The
+    // decision uses the values as stored (ISO dates), before the conversion below.
+    const lockedUnchanged = this.target.definition.fields
+      .filter(
+        (field) =>
+          field.readOnly &&
+          String(checked.fieldData[field.fmFieldName] ?? '') ===
+            String(stored[field.fmFieldName] ?? '')
+      )
+      .map((field) => field.fmFieldName);
     // Match registration: the form uses ISO dates, while direct and proxy writes use US order.
     for (const field of this.target.definition.fields) {
       const date = checked.fieldData[field.fmFieldName];
@@ -216,6 +274,10 @@ export class FmWebStaffService {
           : null;
       if (iso) checked.fieldData[field.fmFieldName] = `${iso[2]}/${iso[3]}/${iso[1]}`;
     }
+    const patch: Record<string, string | number> = { ...checked.fieldData };
+    for (const name of lockedUnchanged) delete patch[name];
+    // Nothing left to write (every sent field was an unchanged locked value): a no-op.
+    if (Object.keys(patch).length === 0) return { status: 'ok' };
     try {
       await this.target.assertAllowed();
       await this.target.assertEditAllowed();
@@ -227,7 +289,7 @@ export class FmWebStaffService {
         this.target.profile,
         this.target.layout.fmLayoutName!,
         recordId,
-        checked.fieldData,
+        patch,
         undefined,
         { modId, dateFormats: 0 }
       );
@@ -251,6 +313,90 @@ export class FmWebStaffService {
     }
   }
 
+  /**
+   * One grid cell: the field the cell names and its value, checked against the published grid
+   * columns and that field's own rules - the same check the deployed route runs - then written
+   * alone with the record's version. Nothing else on the row travels, so a summary value, a
+   * display field or a neighbouring cell can never ride along, and a version that went stale is
+   * refused rather than overwritten, exactly like the whole-record edit above.
+   */
+  private async editCell(payload: unknown): Promise<Record<string, unknown>> {
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload))
+      return { status: 'invalid', errors: [] };
+    const value = payload as Record<string, unknown>;
+    const recordId = readRecordId(value);
+    const modId =
+      typeof value.modId === 'string' && /^\d{1,80}$/.test(value.modId) ? value.modId : undefined;
+    const fieldId = typeof value.fieldId === 'string' ? value.fieldId : undefined;
+    if (!recordId || !modId || fieldId === undefined || typeof value.value !== 'string') {
+      return {
+        status: 'invalid',
+        errors: [{ message: 'A record id, its version and one cell are required.' }]
+      };
+    }
+    if (
+      Object.keys(value).some(
+        (key) => !['intakeId', 'recordId', 'modId', 'fieldId', 'value'].includes(key)
+      )
+    ) {
+      return { status: 'invalid', errors: [] };
+    }
+    if (!this.boundForm(value)) return { status: 'invalid', errors: [] };
+    const checked = validateStaffCell(this.target.definition, fieldId, value.value);
+    if (!checked.editable)
+      return {
+        status: 'invalid',
+        errors: [{ message: 'This cell is not editable through the grid.' }]
+      };
+    if (!checked.valid) return { status: 'invalid', errors: checked.errors };
+    try {
+      await this.target.assertAllowed();
+      await this.target.assertEditAllowed();
+    } catch {
+      return { status: 'rejected' };
+    }
+    try {
+      if (this.target.definition.fields.some((field) => field.readOnly)) {
+        const record = await this.target.getRecord(
+          this.target.profile,
+          this.target.layout.fmLayoutName!,
+          recordId,
+          undefined,
+          { dateFormats: 0 }
+        );
+        const stored = this.shape(record);
+        if (!stored?.modId) return { status: 'uncertain' };
+        if (stored.modId !== modId) return { status: 'conflict' };
+        if (lockedStaffFields(this.target.definition, stored.values, checked.fieldData).length) {
+          return { status: 'invalid', errors: [{ fieldId, message: 'This cell is read-only.' }] };
+        }
+      }
+      const result = await this.target.editRecord(
+        this.target.profile,
+        this.target.layout.fmLayoutName!,
+        recordId,
+        checked.fieldData,
+        undefined,
+        { modId, dateFormats: 0 }
+      );
+      return {
+        status: 'ok',
+        ...(typeof result?.modId === 'string' ? { modId: result.modId } : {})
+      };
+    } catch (error) {
+      const code = (error as { code?: unknown }).code;
+      // 306 is FileMaker's refusal to overwrite a record that changed since the version read.
+      if (String(code) === '306') return { status: 'conflict' };
+      if (['201', '500', '502', '504', '506', '509'].includes(String(code))) {
+        return {
+          status: 'invalid',
+          errors: [{ message: 'FileMaker refused the value; check the field rules.' }]
+        };
+      }
+      return { status: 'uncertain' };
+    }
+  }
+
   /** The request names this form, or names no form at all: anything else is refused. */
   private boundForm(payload: unknown): boolean {
     const named = boundFormId(payload);
@@ -260,7 +406,8 @@ export class FmWebStaffService {
   /** One record as the staff screens render it: the form's mapped fields only, as text. */
   private shape(
     record: { recordId?: string; modId?: string; fieldData?: Record<string, unknown> },
-    maxChars = 10000
+    maxChars = 10000,
+    includeGridColumns = false
   ): { recordId: string; modId?: string; values: Record<string, string> } | undefined {
     if (!record || typeof record.recordId !== 'string' || !/^\d{1,80}$/.test(record.recordId))
       return undefined;
@@ -273,6 +420,14 @@ export class FmWebStaffService {
       if (typeof item === 'string')
         values[name] = (field.kind === 'date' ? isoDate(item) : item).slice(0, maxChars);
       else if (typeof item === 'number' && Number.isFinite(item)) values[name] = String(item);
+    }
+    if (includeGridColumns) {
+      for (const name of this.target.definition.staffGrid?.columns ?? []) {
+        if (Object.hasOwn(values, name)) continue;
+        const item = record.fieldData?.[name];
+        if (typeof item === 'string') values[name] = item.slice(0, maxChars);
+        else if (typeof item === 'number' && Number.isFinite(item)) values[name] = String(item);
+      }
     }
     return {
       recordId: record.recordId,

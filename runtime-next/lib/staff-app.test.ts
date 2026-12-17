@@ -4,6 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StaffApp, type StaffField } from '../app/staff/[id]/staff-app';
+import { contactsStaffGridExample, contactsStaffGridRecords } from '@fmweb/shared';
 import { eventRegistrationExample } from './registration-example';
 
 let host: HTMLDivElement;
@@ -93,6 +94,34 @@ describe('the staff review screens', () => {
     // The values travel keyed by the form's input ids, exactly as the public form sends them.
     expect(Object.keys(edit.values).sort()).toEqual(example.definition.fields.map((field) => field.id).sort());
     expect(host.textContent).toContain('Saved.');
+  });
+
+  it('marks a locked field read-only until a changed controlling answer is saved', async () => {
+    const lockedFields: StaffField[] = fields.map((field) =>
+      field.id === 'name' ? { ...field, readOnly: { fieldId: 'session', equals: 'Morning' } } : field
+    );
+    const opened = { ...record, values: { ...record.values, Session: 'Morning' } };
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok', fields: lockedFields }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: [opened] }))
+      .mockResolvedValueOnce(json({ status: 'ok', record: opened }));
+    mount();
+    const password = host.querySelector<HTMLInputElement>('input[type="password"]')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(password, 'pw');
+    password.dispatchEvent(new Event('input', { bubbles: true }));
+    await submitForm();
+    await click('Open');
+
+    const labelled = (text: string) => [...host.querySelectorAll('label')].find((label) => label.textContent?.includes(text))!;
+    expect(labelled('Your name').textContent).toContain('(read-only)');
+    expect(labelled('Your name').querySelector('input')!.disabled).toBe(true);
+
+    // The controller answers something else: the lock lifts.
+    const session = labelled('Workshop session').querySelector('select')!;
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(session, 'Afternoon');
+    await act(async () => { session.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(labelled('Your name').querySelector('input')!.disabled).toBe(true);
+    expect(labelled('Your name').textContent).toContain('(read-only)');
   });
 
   it('says when someone else changed the record, and never silently overwrites', async () => {
@@ -345,6 +374,8 @@ describe('a read that fails says so', () => {
     await submitForm();
     await click('Open');
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('The record could not be read');
+    expect([...host.querySelectorAll('button')].some((button) => button.textContent === 'Save')).toBe(false);
+    expect(vi.mocked(fetch)).toHaveBeenCalledTimes(3);
   });
 
   it('does not move a card when the record cannot be read first', async () => {
@@ -460,4 +491,270 @@ it.each(['\r', '\n', '\r\n'])('shows staff conditional questions for any exact c
   await click('Save');
   // Hiding an existing answer does not erase it from the staff edit.
   expect(JSON.parse(String(vi.mocked(fetch).mock.calls.at(-1)![1]!.body)).values.note).toBe('Stored note');
+});
+
+describe('the opted-in staff grid', () => {
+  const contacts = contactsStaffGridExample();
+  const rows = contactsStaffGridRecords();
+  const gridFields: StaffField[] = contacts.definition.fields.map((field) => ({
+    id: field.id, fmFieldName: field.fmFieldName, label: field.label, kind: field.kind,
+    required: field.required, maxLength: field.maxLength, options: field.options ?? []
+  }));
+  const gridSignIn = (canEdit = true): unknown =>
+    ({ status: 'ok', fields: gridFields, grid: { columns: contacts.definition.staffGrid!.columns }, canEdit });
+
+  /** Sign in as staff and land on the list, the view every session starts in. */
+  async function signInToGrid(): Promise<void> {
+    mount();
+    const password = host.querySelector<HTMLInputElement>('input[type="password"]')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(password, 'pw');
+    password.dispatchEvent(new Event('input', { bubbles: true }));
+    await submitForm();
+  }
+
+  const cellInput = (label: string): HTMLInputElement =>
+    host.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+
+  const type = (input: HTMLInputElement, value: string): void => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+
+  const press = (input: HTMLElement, key: string): void => {
+    input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  };
+
+  const gridRows = (): Element[] => [...host.querySelectorAll('.fmweb-staff-grid tbody tr')];
+
+  /** What one cell shows: an editable cell keeps its value in the input, a read-only one in text. */
+  const cellText = (row: Element, index: number): string => {
+    const cell = row.children[index] as HTMLElement;
+    const input = cell.querySelector('input');
+    return input ? (input as HTMLInputElement).value : cell.textContent;
+  };
+
+  const clickHeader = async (label: string): Promise<void> => {
+    const button = [...host.querySelectorAll<HTMLElement>('.fmweb-staff-grid thead button')]
+      .find((node) => node.textContent?.trim().startsWith(label));
+    expect(button, `no ${label} header`).toBeTruthy();
+    await act(async () => { button!.click(); });
+  };
+
+  it('keeps the staff list as the default and opens the grid beside it', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json(gridSignIn()))
+      .mockResolvedValueOnce(json({ status: 'ok', records: rows }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: rows }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: rows }));
+    await signInToGrid();
+
+    expect(host.querySelector('.fmweb-staff-grid')).toBeNull();
+    expect(host.textContent).toContain('Contact 01');
+
+    await click('Grid');
+    expect(host.querySelector('.fmweb-staff-grid')).not.toBeNull();
+    // Record plus the three columns the author selected - and nothing else.
+    expect(host.querySelectorAll('.fmweb-staff-grid thead th')).toHaveLength(4);
+    expect(host.querySelector('.fmweb-staff-grid thead')?.textContent).not.toContain('Status');
+    // The list stays the narrow-screen fallback, rendered under the grid.
+    expect(host.querySelector('.fmweb-staff-grid-narrow')?.textContent).toContain('too narrow for the grid');
+    expect(host.querySelector('.fmweb-staff-grid-narrow table')).not.toBeNull();
+
+    await click('List');
+    expect(host.querySelector('.fmweb-staff-grid')).toBeNull();
+    expect(host.textContent).toContain('Contact 01');
+  });
+
+  it('offers no grid when the form never opted in', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok', fields }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: [record] }));
+    mount();
+    await submitForm();
+
+    expect([...host.querySelectorAll('button')].some((button) => button.textContent === 'Grid')).toBe(false);
+  });
+
+  it('edits one cell, sending only that field with the record’s version', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json(gridSignIn()))
+      .mockResolvedValueOnce(json({ status: 'ok', records: rows }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: rows }))
+      .mockResolvedValueOnce(json({ status: 'ok', modId: '105' }));
+    await signInToGrid();
+    await click('Grid');
+
+    const score = cellInput('Score — row 1');
+    expect(score.value).toBe('0');
+    await act(async () => { type(score, '42'); press(score, 'Enter'); });
+
+    const payload = JSON.parse(String(vi.mocked(fetch).mock.calls.at(-1)![1]!.body)) as Record<string, unknown>;
+    // One field, one record, one version: no values bag, no neighbouring cells.
+    expect(payload).toEqual({ action: 'editCell', recordId: '1', modId: '100', fieldId: 'score', value: '42' });
+    expect(payload).not.toHaveProperty('values');
+    expect(host.textContent).toContain('Saved.');
+    expect(cellInput('Score — row 1').value).toBe('42');
+  });
+
+  it('keeps a cell at the list limit read-only', async () => {
+    const clipped = [{ ...rows[0]!, values: { ...rows[0]!.values, FirstName: 'x'.repeat(1024) } }];
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json(gridSignIn()))
+      .mockResolvedValueOnce(json({ status: 'ok', records: clipped }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: clipped }));
+    await signInToGrid();
+    await click('Grid');
+    expect(gridRows()[0]?.children[1]?.querySelector('input')).toBeNull();
+    expect(gridRows()[0]?.children[1]?.getAttribute('title')).toContain('full value');
+  });
+
+  it('cancels a draft on Escape without writing anything', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json(gridSignIn()))
+      .mockResolvedValueOnce(json({ status: 'ok', records: rows }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: rows }));
+    await signInToGrid();
+    await click('Grid');
+
+    const score = cellInput('Score — row 1');
+    await act(async () => { type(score, '7'); press(score, 'Escape'); });
+
+    expect(cellInput('Score — row 1').value).toBe('0');
+    // Sign-in and two reads; the Escape wrote nothing.
+    expect(vi.mocked(fetch)).toHaveBeenCalledTimes(3);
+    expect(JSON.parse(String(vi.mocked(fetch).mock.calls.at(-1)![1]!.body))).toEqual({ action: 'list' });
+  });
+
+  it('keeps the draft and says how to reload when the version is stale', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json(gridSignIn()))
+      .mockResolvedValueOnce(json({ status: 'ok', records: rows }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: rows }))
+      .mockResolvedValueOnce(json({ status: 'conflict' }, 409));
+    await signInToGrid();
+    await click('Grid');
+
+    await act(async () => { type(cellInput('Score — row 1'), '42'); press(cellInput('Score — row 1'), 'Enter'); });
+
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Reload');
+    // The typing is still there: only the version behind it went stale.
+    expect(cellInput('Score — row 1').value).toBe('42');
+    expect(host.textContent).not.toContain('Saved.');
+  });
+
+  it('reloads under the draft so the next save carries the new version', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json(gridSignIn()))
+      .mockResolvedValueOnce(json({ status: 'ok', records: rows }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: rows }))
+      .mockResolvedValueOnce(json({ status: 'conflict' }, 409))
+      .mockResolvedValueOnce(json({ status: 'ok', records: rows.map((row) => row.recordId === '1' ? { ...row, modId: '106', values: { ...row.values, Score: '5' } } : row) }))
+      .mockResolvedValueOnce(json({ status: 'ok', modId: '107' }));
+    await signInToGrid();
+    await click('Grid');
+
+    await act(async () => { type(cellInput('Score — row 1'), '42'); press(cellInput('Score — row 1'), 'Enter'); });
+    await click('Reload');
+
+    // The draft survived the reload; underneath it the record now carries the other version.
+    expect(cellInput('Score — row 1').value).toBe('42');
+    await act(async () => { press(cellInput('Score — row 1'), 'Enter'); });
+    const payload = JSON.parse(String(vi.mocked(fetch).mock.calls.at(-1)![1]!.body)) as Record<string, unknown>;
+    expect(payload).toMatchObject({ action: 'editCell', recordId: '1', modId: '106', value: '42' });
+    expect(host.textContent).toContain('Saved.');
+  });
+
+  it('sorts a number column by value and keeps equal rows in the read order', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json(gridSignIn()))
+      .mockResolvedValueOnce(json({ status: 'ok', records: rows }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: rows }));
+    await signInToGrid();
+    await click('Grid');
+
+    await clickHeader('Score');
+    // Ascending: the lowest score first, ties in the order the read handed them over.
+    expect(gridRows().slice(0, 3).map((row) => row.children[0]!.textContent)).toEqual(['1', '12', '23']);
+    expect(host.querySelector('th[aria-sort="ascending"]')).not.toBeNull();
+
+    await clickHeader('Score');
+    // Descending: 10 leads, not 9 - the column is a number, not a text of digits - and its
+    // three tied rows are still in the read's order.
+    expect(gridRows().slice(0, 3).map((row) => cellText(row, 2))).toEqual(['10', '10', '10']);
+    expect(gridRows().slice(0, 3).map((row) => row.children[0]!.textContent)).toEqual(['4', '15', '26']);
+    expect(host.querySelector('th[aria-sort="descending"]')).not.toBeNull();
+  });
+
+  it('filters the whole read, so a row past the first page is found', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json(gridSignIn()))
+      .mockResolvedValueOnce(json({ status: 'ok', records: rows }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: rows }));
+    await signInToGrid();
+    await click('Grid');
+
+    expect(gridRows()).toHaveLength(25);
+    expect(host.textContent).toContain('Page 1 of 2');
+    expect(gridRows().some((row) => row.textContent?.includes('Zoe Faro'))).toBe(false);
+
+    await click('Next');
+    expect(host.textContent).toContain('Page 2 of 2');
+    expect(gridRows()).toHaveLength(5);
+    expect(host.textContent).toContain('Zoe Faro');
+
+    await click('Previous');
+    const filter = [...host.querySelectorAll('label')]
+      .find((label) => label.textContent?.includes('Filter rows'))!.querySelector('input')!;
+    await act(async () => { type(filter, 'zoe'); });
+
+    // The filter ran over all thirty rows before the page was cut, so she is on page 1 now.
+    expect(gridRows()).toHaveLength(1);
+    expect(host.textContent).toContain('Zoe Faro');
+    expect(host.textContent).toContain('1 record');
+    expect(host.textContent).toContain('Page 1 of 1');
+  });
+
+  it('says what the read does not hold before anything can read as every record', async () => {
+    // A fresh Response per read: a body can only be consumed once.
+    const capped = () => json({ status: 'ok', records: rows.slice(0, 25), truncated: true, foundCount: 120 });
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json(gridSignIn()))
+      .mockResolvedValueOnce(capped())
+      .mockResolvedValueOnce(capped());
+    await signInToGrid();
+    await click('Grid');
+
+    const text = host.textContent ?? '';
+    expect(text).toContain('holds the newest 25 of 120 records');
+    expect(text).toContain('25 records');
+    // The gap is stated above the grid, before the rows it does hold.
+    expect(text.indexOf('holds the newest')).toBeLessThan(text.indexOf('Contact 01'));
+  });
+
+  it('shows a calculated column as text and keeps a view-only account out of every cell', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json(gridSignIn()))
+      .mockResolvedValueOnce(json({ status: 'ok', records: rows }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: rows }));
+    await signInToGrid();
+    await click('Grid');
+
+    // Display Name is a column with no input behind it: the calculation shows and stays text.
+    expect(host.querySelector('input[aria-label^="Display Name"]')).toBeNull();
+    expect(host.querySelector('td[data-readonly]')?.textContent).toBe('CONTACT 01');
+    expect(host.querySelectorAll('.fmweb-staff-grid input')).toHaveLength(50);
+  });
+
+  it('shows a view-only account a grid it can read and not change', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json(gridSignIn(false)))
+      .mockResolvedValueOnce(json({ status: 'ok', records: rows }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: rows }));
+    await signInToGrid();
+    await click('Grid');
+
+    expect(host.querySelectorAll('.fmweb-staff-grid input')).toHaveLength(0);
+    expect(host.textContent).toContain('read the grid but not change it');
+    expect(host.textContent).toContain('Zoe Faro');
+  });
 });
