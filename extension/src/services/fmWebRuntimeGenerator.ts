@@ -103,7 +103,10 @@ const MANAGED_MARKER = /^(?:\/\/|\/\*) fmweb-managed: runtime template v(\d+)/;
  */
 export const MANAGED_TEMPLATE_FILES: Record<string, string[]> = {
   // Keep older hashes so only untouched deployment files can refresh on upgrades.
-  'package-lock.json': ['68aa133efdb2cfae96d81c2f4c2c395cef73b47247caf73b6c1d14c00e09de32'],
+  'package-lock.json': [
+    '68aa133efdb2cfae96d81c2f4c2c395cef73b47247caf73b6c1d14c00e09de32',
+    '7f2fc09e85264c8ad360dbe37eb0ae33bd0376b6aafbb72da9aa9d4f3f7d1006'
+  ],
   Dockerfile: [
     '77e30226b54466a0f31c33a18f0b0c798d9fd54730882243941d87d5a20a73e4',
     '23c4b8119c86cd928529157b83785454ca5e245b938af904750c097afd7c721d'
