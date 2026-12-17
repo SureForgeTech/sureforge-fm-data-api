@@ -50,7 +50,6 @@ const text = (value: string | undefined): string => value ?? '';
 function compareValues(left: string, right: string, numeric: boolean): number {
   const l = text(left);
   const r = text(right);
-  if (l.trim() === '' || r.trim() === '') return l.trim() === r.trim() ? 0 : l.trim() === '' ? 1 : -1;
   if (numeric) {
     const ln = Number(l);
     const rn = Number(r);
@@ -76,7 +75,12 @@ export function staffGridPage(rows: readonly StaffGridRow[], options: StaffGridP
     .map((row, index) => ({ row, index }))
     .sort((left, right) => {
       if (!sort) return left.index - right.index;
-      const compared = compareValues(left.row.values[sort.column], right.row.values[sort.column], numeric.has(sort.column));
+      const leftValue = text(left.row.values[sort.column]);
+      const rightValue = text(right.row.values[sort.column]);
+      const leftBlank = leftValue.trim() === '';
+      const rightBlank = rightValue.trim() === '';
+      if (leftBlank !== rightBlank) return leftBlank ? 1 : -1;
+      const compared = compareValues(leftValue, rightValue, numeric.has(sort.column));
       if (compared !== 0) return sort.direction === 'desc' ? -compared : compared;
       // Ties keep the read's own order, whichever way the column was sorted.
       return left.index - right.index;

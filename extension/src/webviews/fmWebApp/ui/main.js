@@ -217,9 +217,14 @@
       status.focus();
       return;
     }
+    const gridColumns = document
+      .getElementById('staff-grid-columns')
+      .value.split(/\r?\n/)
+      .filter((line) => line !== '');
     startRequest('Saving app…');
     const definition = {
       ...model.definition,
+      staffGrid: gridColumns.length ? { columns: gridColumns } : undefined,
       title: document.getElementById('title').value,
       description: document.getElementById('description').value,
       submitLabel: document.getElementById('submit-label').value,

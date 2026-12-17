@@ -125,8 +125,11 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     let result: StaffHandoffResult;
     if (deployment && !layout) return reply({ error: 'This form has no FileMaker layout to review.' }, 503);
     if (payload.action === 'list' && Object.keys(payload).length === 1) {
+      const gridColumns = (example.definition.staffGrid?.columns ?? [])
+        .filter((name) => !fields.some((field) => field.fmFieldName === name))
+        .map((fmFieldName) => ({ fmFieldName }));
       result = deployment
-        ? await deployStaffList(deployment, layout!, fields) as StaffHandoffResult
+        ? await deployStaffList(deployment, layout!, [...fields, ...gridColumns]) as StaffHandoffResult
         : await staffList(id);
     } else if (payload.action === 'get' && Object.keys(payload).length === 2 && typeof payload.recordId === 'string') {
       result = deployment

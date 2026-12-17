@@ -447,12 +447,15 @@ function StaffGrid({ view, columns, fields, canEdit, fallback, onControls, onSav
         <tbody>{paged.rows.map((record) => <tr key={record.recordId}>
           <td>{record.recordId}</td>
           {columns.map((column) => {
-            const field = editable(column);
+            const stored = record.values[column] ?? '';
+            // The list response is capped at 1,024 characters per cell. Editing a list value
+            // at the cap could erase text that only the record-detail request can read.
+            const atListLimit = stored.length >= 1024;
+            const field = atListLimit ? undefined : editable(column);
             if (!field) return <td key={column} data-readonly="true"
-              title={canEdit ? 'Read only: this column is not an editable field of the form.' : 'A view-only account changes nothing.'}>
+              title={atListLimit ? 'Open this record from the list to edit the full value.' : canEdit ? 'Read only: this column is not an editable field of the form.' : 'A view-only account changes nothing.'}>
               {record.values[column] ?? ''}</td>;
             const key = `${record.recordId}|${field.id}`;
-            const stored = record.values[column] ?? '';
             const draft = drafts[key];
             const changed = draft !== undefined && draft !== stored;
             return <td key={column} style={{ padding: 0 }}>

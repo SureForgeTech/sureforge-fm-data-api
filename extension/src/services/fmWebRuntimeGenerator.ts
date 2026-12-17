@@ -310,7 +310,8 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
     'ec08137cc9be4ee42c55602409a1db561c7e9c3e4079d3d25ffa2f9e31d46529',
     'a18f77bf740c6dd58f1f2c9c2663c3fe3592e14a11dfbb135cc23f51dbe38907',
     '991fd044ce3f0575c3e1c15f26c0d6cd76fdbdb000d0a820786b654d29f6e415',
-    '97b9f2107345f088ecfeaf200349a42e7c64987ec5791c4e45896f20ffa13b74'
+    '97b9f2107345f088ecfeaf200349a42e7c64987ec5791c4e45896f20ffa13b74',
+    '8e8749a24e7fc04fe43fa71ae14e31bcdcc879b81292c101adad60e466177385'
   ],
   'lib/filemaker-staff-adapter.ts': [
     '285e5fd424756f743d230008fafdd8a46aba718b378ef32cb70fb134b6332cb6',
@@ -417,7 +418,8 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
     '55c483c6525d64cdc6ea901deef9a47f5ede62fee4284448911c7b4d08b91f70',
     'c7050a5e290308c3c8f6e92760ab9e6588a9ef6d2da07acddbb55d09cc010054',
     '1c740b4fa14888b0c0e27ba37c1e72ef07700c1ca737120328dda44ddaf08394',
-    '7f292c6b0895af989f7c7260b11aa8365dcfb441351e130ee3118bca72b8ecfe'
+    '7f292c6b0895af989f7c7260b11aa8365dcfb441351e130ee3118bca72b8ecfe',
+    'f6fe2c952733d4a0d1e4d0061ffd874046861b57a9eaa13f4b1001f8eeb2751f'
   ],
   'app/api/staff/[id]/route.ts': [
     'c59bed56d36ff4a3bc48f1d59e1b513ddea44aa5ac0f13b23348e66bcdcd9480',
@@ -447,7 +449,8 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
     'd4f699bb672c7a6461f3e45dc6c89df4b304fba011dce9e051849e91dcacf2bf',
     '58adb3e230ac9a4e37a3893ee9acf5d523ca4e7cbaebc1bb3cff2409a50b96ea',
     '85b10ff722589488f1d6b8fe5a01796bcee5a1bdd89a13ee0b9d0500874fbd4d',
-    'ce2d2a3285da68eb11170231fd693a4763c55a46f2ee63f6fc16c0bb30d4b879'
+    'ce2d2a3285da68eb11170231fd693a4763c55a46f2ee63f6fc16c0bb30d4b879',
+    'a2b32c3d594de34fb23ee55f36c17b977c445c000d0119f2981e74baf7937e4b'
   ],
   'app/api/bridge/[route]/route.ts': [
     'b4998650388e8a4496924ed8d30ba456e8a28ea9ba40728a83f495a027d4c1d7',

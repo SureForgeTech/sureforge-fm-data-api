@@ -566,6 +566,18 @@ describe('the opted-in staff grid', () => {
     expect(cellInput('Score — row 1').value).toBe('42');
   });
 
+  it('keeps a cell at the list limit read-only', async () => {
+    const clipped = [{ ...rows[0]!, values: { ...rows[0]!.values, FirstName: 'x'.repeat(1024) } }];
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json(gridSignIn()))
+      .mockResolvedValueOnce(json({ status: 'ok', records: clipped }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: clipped }));
+    await signInToGrid();
+    await click('Grid');
+    expect(gridRows()[0]?.children[1]?.querySelector('input')).toBeNull();
+    expect(gridRows()[0]?.children[1]?.getAttribute('title')).toContain('full value');
+  });
+
   it('cancels a draft on Escape without writing anything', async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce(json(gridSignIn()))

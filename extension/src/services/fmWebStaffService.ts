@@ -128,7 +128,7 @@ export class FmWebStaffService {
       // The list is a summary: values stay short enough that 200 of them fit the reply bound,
       // and the record view fetches the full values for one record at a time.
       const records = rows
-        .map((record) => this.shape(record, full ? 10000 : 1024))
+        .map((record) => this.shape(record, full ? 10000 : 1024, !full))
         .filter((record) => record !== undefined);
       // A capped list says it is capped: an export must not silently drop rows, and the count
       // the server reports is what says how much lies beyond the cap.
@@ -332,7 +332,8 @@ export class FmWebStaffService {
   /** One record as the staff screens render it: the form's mapped fields only, as text. */
   private shape(
     record: { recordId?: string; modId?: string; fieldData?: Record<string, unknown> },
-    maxChars = 10000
+    maxChars = 10000,
+    includeGridColumns = false
   ): { recordId: string; modId?: string; values: Record<string, string> } | undefined {
     if (!record || typeof record.recordId !== 'string' || !/^\d{1,80}$/.test(record.recordId))
       return undefined;
@@ -345,6 +346,14 @@ export class FmWebStaffService {
       if (typeof item === 'string')
         values[name] = (field.kind === 'date' ? isoDate(item) : item).slice(0, maxChars);
       else if (typeof item === 'number' && Number.isFinite(item)) values[name] = String(item);
+    }
+    if (includeGridColumns) {
+      for (const name of this.target.definition.staffGrid?.columns ?? []) {
+        if (Object.hasOwn(values, name)) continue;
+        const item = record.fieldData?.[name];
+        if (typeof item === 'string') values[name] = item.slice(0, maxChars);
+        else if (typeof item === 'number' && Number.isFinite(item)) values[name] = String(item);
+      }
     }
     return {
       recordId: record.recordId,

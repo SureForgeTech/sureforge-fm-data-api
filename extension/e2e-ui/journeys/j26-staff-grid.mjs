@@ -1,10 +1,7 @@
 // Journey 26: the opted-in staff grid of a generated app.
 //
-// The journey proves in real VS Code what the unit tests pin: the sign-in of the generated app
-// tells the browser whether this account may write and which columns the author selected, and a
-// form that never selected columns has no grid - every cell write is refused at the route before
-// anything reaches FileMaker. The grid's own behaviour (sorting, filtering, one cell at a time,
-// a stale version keeping the draft) is covered by the runtime tests against the mock server.
+// Verify that the editor's selected columns reach the generated app and that an unmapped
+// calculation is visible but cannot be written through the grid.
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -27,6 +24,7 @@ const J = 'J26 staff grid';
 const PROFILE = 'Grid Host';
 const LAYOUT = 'Customers';
 const INTAKE = 'event-registration';
+const COLUMNS = ['FirstName', 'FullName'];
 
 export async function run(ctx) {
   const { s, report } = ctx;
@@ -62,7 +60,10 @@ export async function run(ctx) {
       await s.openFileMakerSidebar();
       await s.page.waitForTimeout(800);
       const rows = await s.treeRows();
-      assert(rows.some((row) => row.includes(PROFILE)), `the sidebar lists no ${PROFILE}: ${rows.join(' | ')}`);
+      assert(
+        rows.some((row) => row.includes(PROFILE)),
+        `the sidebar lists no ${PROFILE}: ${rows.join(' | ')}`
+      );
       return `${PROFILE} signed in to ${ctx.mock.baseUrl} and saved`;
     }
   );
@@ -83,8 +84,12 @@ export async function run(ctx) {
       await s.pickMany([]);
       s.choice(`fields mapped: ${BENCHMARK_FIELDS.join(', ')}`);
       const editor = await s.webview('#app-form');
+      await editor.locator('#staff-grid-columns').fill(COLUMNS.join('\n'));
       const rows = await editor.locator('#fields .app-field').count();
-      assert(rows === BENCHMARK_FIELDS.length, `the editor shows ${rows} fields; the mapping listed ${BENCHMARK_FIELDS.length}`);
+      assert(
+        rows === BENCHMARK_FIELDS.length,
+        `the editor shows ${rows} fields; the mapping listed ${BENCHMARK_FIELDS.length}`
+      );
       return `the form maps ${BENCHMARK_FIELDS.join(', ')} of ${LAYOUT}`;
     }
   );
@@ -119,8 +124,8 @@ export async function run(ctx) {
 
   await s.step(
     J,
-    'a form with no grid has no grid',
-    'the sign-in says this account may write and names no columns, and a cell write is refused',
+    'the saved grid shows the chosen columns',
+    'the sign-in names the selected columns and the calculated field is read-only',
     async () => {
       assert(preview, 'the preview did not start');
       const { privateFiles, cookie, origin } = await preview.redeem();
@@ -135,22 +140,47 @@ export async function run(ctx) {
         body: JSON.stringify({ action: 'signIn', password: staffSecret })
       });
       assert(signedIn.ok, `the staff sign-in was refused: ${signedIn.status}`);
-      const staffCookie = [cookie, signedIn.headers.getSetCookie().map((value) => value.split(';')[0]).join('; ')]
+      const staffCookie = [
+        cookie,
+        signedIn.headers
+          .getSetCookie()
+          .map((value) => value.split(';')[0])
+          .join('; ')
+      ]
         .filter(Boolean)
         .join('; ');
       const body = await signedIn.json();
-      // The account's own write flag travels with the fields; this form selected no columns,
-      // so the reply names no grid and the screen never offers one.
-      assert(body.canEdit === true, `the sign-in does not say the account may write: ${JSON.stringify(body).slice(0, 300)}`);
-      assert(body.grid === undefined, `a form that never opted in answered with a grid: ${JSON.stringify(body.grid)}`);
+      assert(
+        body.canEdit === true,
+        `the sign-in does not say the account may write: ${JSON.stringify(body).slice(0, 300)}`
+      );
+      assert(
+        JSON.stringify(body.grid?.columns) === JSON.stringify(COLUMNS),
+        'the generated app lost the selected columns'
+      );
+      const listed = await fetch(`${origin}/api/staff/${INTAKE}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', origin, cookie: staffCookie },
+        body: JSON.stringify({ action: 'list' })
+      });
+      assert(listed.ok, `staff list failed: ${listed.status}`);
+      const { records } = await listed.json();
+      assert(
+        records.some((record) => record.values.FullName),
+        'the calculated name was missing from the grid'
+      );
 
-      // Deny by default: a cell write for a form with no grid is refused at the route, before
-      // any request could reach FileMaker.
       const refused = await fetch(`${origin}/api/staff/${INTAKE}`, {
         method: 'POST',
         redirect: 'manual',
         headers: { 'Content-Type': 'application/json', origin, cookie: staffCookie },
-        body: JSON.stringify({ action: 'editCell', recordId: '1', modId: '1', fieldId: 'name', value: 'anything' })
+        body: JSON.stringify({
+          action: 'editCell',
+          recordId: '1',
+          modId: '1',
+          fieldId: 'FullName',
+          value: 'anything'
+        })
       });
       assert(refused.status === 403, `the cell write was not refused: ${refused.status}`);
       const refusal = await refused.json();
@@ -158,14 +188,18 @@ export async function run(ctx) {
         String(refusal.error).includes('not editable through the grid'),
         `the refusal does not name the grid: ${JSON.stringify(refusal)}`
       );
-      s.choice('grid: absent for a form that never opted in');
-      return 'sign-in carries canEdit, no grid, and the cell write is refused';
+      return 'selected columns and calculated name are present, and writing the calculation is refused';
     }
   );
 
-  s.notTestable(J, 'a cell is edited in the browser',
-    'the preview browser is the owner\'s own; the grid\'s sorting, filtering and one-cell edits are covered by the runtime tests against the mock FileMaker server');
-  measurement.note('The role gate and the cell allowlist are enforced on the server and covered by the route tests.');
+  s.notTestable(
+    J,
+    'a cell is edited in the browser',
+    "the preview browser is the owner's own; the grid's sorting, filtering and one-cell edits are covered by the runtime tests against the mock FileMaker server"
+  );
+  measurement.note(
+    'The role gate and the cell allowlist are enforced on the server and covered by the route tests.'
+  );
   report.measure(measurement.end());
   clearCurrentMeasurement();
 }
