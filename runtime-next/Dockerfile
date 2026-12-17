@@ -12,9 +12,9 @@ COPY --chown=node:node runtime-next/next.config.ts runtime-next/next-env.d.ts ru
 COPY --chown=node:node runtime-next/app/ ./app/
 COPY --chown=node:node runtime-next/lib/ ./lib/
 COPY --chown=node:node runtime-next/shared/src/ ./shared/src/
-COPY portal.meta.json /portal/
-COPY intakes/ /portal/intakes/
-COPY intake-layouts/ /portal/intake-layouts/
+COPY --chown=node:node portal.meta.json /portal/
+COPY --chown=node:node intakes/ /portal/intakes/
+COPY --chown=node:node intake-layouts/ /portal/intake-layouts/
 RUN npm run build && npm prune --omit=dev --ignore-scripts --no-audit --no-fund
 ENV NODE_ENV=production
 EXPOSE 3000
