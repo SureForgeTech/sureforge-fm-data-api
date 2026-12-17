@@ -453,6 +453,7 @@ describe('FM Web runtime template', () => {
     previous.scripts.build = 'tsc -p tsconfig.json --noEmit';
     previous.dependencies.next = '16.4.2';
     previous.devDependencies['@types/node'] = '^22.0.0';
+    previous.devDependencies['@types/react'] = '^19.3.0';
     previous.devDependencies.jsdom = '^31.0.1';
     previous.scripts.dev = 'next dev';
     delete previous.scripts.start;
@@ -494,7 +495,9 @@ describe('FM Web runtime template', () => {
     // TypeScript-only build.
     const released = {
       ...shipped,
-      scripts: { ...shipped.scripts, build: 'tsc -p tsconfig.json --noEmit' }
+      scripts: { ...shipped.scripts, build: 'tsc -p tsconfig.json --noEmit' },
+      // 1.13.0 shipped @types/react ^19.3.0; keep the historical fixture on that manifest.
+      devDependencies: { ...shipped.devDependencies, '@types/react': '^19.3.0' }
     };
     await writeFile(file, `${JSON.stringify(released, null, 2)}\n`);
     expect(normalizedHash(await readFile(file))).toBe(
