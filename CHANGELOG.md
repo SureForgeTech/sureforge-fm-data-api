@@ -26,6 +26,7 @@ PR title prefix matches the highest-tier label added:
 
 - Published portal bundles include a verified npm lockfile and a Node 22 container recipe for a repeatable deployment behind HTTPS.
 - Portal authors can choose which saved forms a release includes and prepare a release directly from the saved form editor.
+- A published form can opt into a staff grid beside the staff list: the author selects the columns, staff sort and filter the records the read returned, and edit one text or number cell at a time with the record's version. A stale version keeps the typing and says how to reload; forms without a grid keep the list they have.
 - Public forms can jump ahead when a choice answer matches: a page sends the visitor to a later page instead of the next one, and any other answer walks on in order. A page the answers skip keeps its answers, related rows and uploads out of the saved record and every follow-up. Runtime template 33 refreshes the changed files in existing portals on their next Prepare for publishing.
 
 ### [FIX]
