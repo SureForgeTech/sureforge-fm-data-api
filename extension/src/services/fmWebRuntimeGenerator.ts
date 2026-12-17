@@ -314,7 +314,10 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
     '0c00597c1188a2d9175805b2caa848d3d0c342759107c6d9094745b1754d1cb2',
     'e7bc54c5d84c1323c50c9a47eb81090449ee52fbf9e325b1eab73798a8bb2225'
   ],
-  'lib/staff-grid.ts': ['970627db3f6b450d2fd9c5aee71909abaf1c646dd0a69c4442c30bd58a0f8b86'],
+  'lib/staff-grid.ts': [
+    '970627db3f6b450d2fd9c5aee71909abaf1c646dd0a69c4442c30bd58a0f8b86',
+    '417a7e597e5f83077b09bac9511cdb783a2a93e9c3fddc4fb83486c7ec3c18ae'
+  ],
   'lib/staff-session.ts': [
     '2f0a1651fbec30d769d6860d5fbfb239d2af7dab1503eb64a59335bc2e229c11',
     'ddfb231dfce81b0b3390eeadb288c0e320dbeb7fd9dc7bd16e8bdbd0f6ced1b8',
