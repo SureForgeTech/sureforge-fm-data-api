@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { NextRequest } from 'next/server';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { previewIntakes } from './intake-registry';
 import { eventRegistrationExample } from './registration-example';
 import { POST } from '../app/api/intake/[id]/route';
@@ -11,6 +14,18 @@ import * as portalSource from './portal-source';
 import * as mail from './mail';
 import { stageUpload } from './file-upload';
 import { intakeDefinitionSchema } from '@fmweb/shared';
+
+const previousState = process.env.FMWEB_INTAKE_STATE_DIR;
+let testState: string;
+beforeAll(async () => {
+  testState = await mkdtemp(path.join(tmpdir(), 'fmweb-intake-route-'));
+  process.env.FMWEB_INTAKE_STATE_DIR = testState;
+});
+afterAll(async () => {
+  if (previousState === undefined) delete process.env.FMWEB_INTAKE_STATE_DIR;
+  else process.env.FMWEB_INTAKE_STATE_DIR = previousState;
+  await rm(testState, { recursive: true, force: true });
+});
 
 const session = 's'.repeat(64);
 const values = { name: 'Sample Attendee', email: 'sample@example.test', session: 'Morning' };
@@ -399,33 +414,13 @@ describe('the approved post-submission script', () => {
     vi.stubEnv('FMWEB_INTAKE_MAX_PER_MINUTE', '1100');
     ran.mockResolvedValueOnce(false);
     const submissionId = randomUUID();
-    const first = await POST(request({ submissionId, values }), context('script-forgotten'));
+    const first = await POST(request({ submissionId, values }), context('script-durable'));
     expect(await first.json()).toMatchObject({ status: 'accepted', receipt: 'fm-1', scriptFailed: true });
-    // 999 newer submissions fill both memories to their bound of 1,000.
-    for (let index = 0; index < 999; index += 1) {
-      expect((await POST(request({ submissionId: randomUUID(), values }), context('script-forgotten'))).status).toBe(201);
-    }
-    // The next one pushes the first out of the duplicate protection, and is held in its script
-    // run - so the follow-up memory, which only moves on once a follow-up finishes, still has the
-    // first submission's note.
-    ran.mockClear();
-    let release!: (value: boolean) => void;
-    ran.mockImplementationOnce(() => new Promise<boolean>((resolve) => { release = resolve; }));
-    const held = POST(request({ submissionId: randomUUID(), values }), context('script-forgotten'));
-    await vi.waitFor(() => expect(ran).toHaveBeenCalledTimes(1));
-    ran.mockResolvedValueOnce(true);
-    const again = await POST(request({ submissionId, values }), context('script-forgotten'));
-    const body = await again.json() as Record<string, unknown>;
-    expect(body).toMatchObject({ status: 'accepted', receipt: 'fm-1002' });
-    expect(body.scriptFailed).toBeUndefined();
-    expect(ran).toHaveBeenCalledTimes(2);
-    expect(ran.mock.calls[1]![3]).toBe('fm-1002');
-    release(true);
-    expect((await held).status).toBe(201);
-    vi.unstubAllEnvs();
-    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
-    vi.stubEnv('FMWEB_REGISTRATION_MODE', 'sample');
-  }, 60000);
+    const retry = await POST(request({ submissionId, values }), context('script-durable'));
+    expect(await retry.json()).toMatchObject({ status: 'accepted', receipt: 'fm-1', scriptFailed: true });
+    expect(ran).toHaveBeenCalledOnce();
+    expect(receipt).toBe(1);
+  });
 
   it('takes its name from the saved app alone', async () => {
     // The acceptance: no request can name a script - the envelope refuses every key it does not
@@ -843,7 +838,7 @@ it('refuses missing, expired or consumed optional upload tokens before any recor
   if (expired.status !== 'ok' || consumed.status !== 'ok') throw new Error('Test upload was refused.');
   const { takeStaged } = await import('./file-upload');
   expect(takeStaged(consumed.token, 'cv', id)).toBeDefined();
-  const createRecord = vi.fn().mockResolvedValue({ status: 'accepted', receipt: 'fm-optional' });
+  const createRecord = vi.fn().mockResolvedValue({ status: 'accepted', receipt: 'fm-44' });
   vi.mocked(createDeployIntakeAdapter).mockReturnValueOnce({ createRecord });
   for (const cv of ['missing-token', expired.token, consumed.token]) {
     const response = await POST(request({ submissionId: randomUUID(), values: { ...values, cv } }), context(id));

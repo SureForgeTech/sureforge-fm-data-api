@@ -2,12 +2,14 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { stableRecordStringify, validateIntakeSubmission, type IntakePortalData, type IntakeDefinition, type IntakeValidationError } from '@fmweb/shared';
 
+import type { HostedIntakeLedger } from './hosted-intake-ledger';
+
 export type IntakeAdapterResult = { status: 'accepted'; receipt: string } | { status: 'rejected' | 'uncertain' | 'unavailable' };
 export interface IntakeAdapter {
   createRecord(fieldData: Readonly<Record<string, string | number>>, portalData?: IntakePortalData): Promise<IntakeAdapterResult>;
 }
 export type IntakeOutcome =
-  | { status: 'accepted'; receipt: string }
+  | { status: 'accepted'; receipt: string; replayed?: true }
   | IntakeAdmissionRefusal
   | { status: 'pending' | 'uncertain' | 'rejected' | 'unavailable' | 'capacity' | 'conflict' };
 type IntakeAdmissionRefusal =
@@ -31,7 +33,8 @@ export class IntakeSubmissionService {
 
   constructor(private readonly definition: IntakeDefinition,
     private readonly adapter: IntakeAdapter | ((submissionId: string, input: unknown, replayOnly?: true) => Promise<IntakeOutcome>),
-    private readonly capacity = 1000) {}
+    private readonly capacity = 1000,
+    private readonly hostedLedger?: HostedIntakeLedger) {}
 
   async submit(submissionId: string, input: unknown, admit?: () => IntakeAdmissionRefusal | undefined): Promise<IntakeOutcome> {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(submissionId)) {
@@ -39,9 +42,16 @@ export class IntakeSubmissionService {
     }
     const prior = this.attempts.get(submissionId);
     // A bridge cache miss can still have a durable receipt. The bridge owns the cutoff.
-    const checked = validateIntakeSubmission(this.definition, input, prior || typeof this.adapter === 'function' ? null : undefined);
+    const checked = validateIntakeSubmission(this.definition, input, prior || this.hostedLedger || typeof this.adapter === 'function' ? null : undefined);
     if (!checked.valid) return { status: 'invalid', errors: checked.errors };
     const fingerprint = createHash('sha256').update(stableRecordStringify(checked.portalData ? { fieldData: checked.fieldData, portalData: checked.portalData } : checked.fieldData)).digest('hex');
+    if (this.hostedLedger && typeof this.adapter !== 'function') {
+      const adapter = this.adapter;
+      return this.hostedLedger.submit(submissionId, fingerprint, () => {
+        const current = validateIntakeSubmission(this.definition, input);
+        return current.valid ? admit?.() : { status: 'invalid', errors: current.errors };
+      }, () => adapter.createRecord(checked.fieldData, checked.portalData));
+    }
     if (prior) {
       if (prior.fingerprint !== fingerprint) return { status: 'conflict' };
       if (prior.outcome.status === 'accepted' && typeof this.adapter === 'function') {
