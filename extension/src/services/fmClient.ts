@@ -112,6 +112,7 @@ export class FMClient {
   private readonly sessionLimitBackoff = new Map<string, { until: number; attempts: number }>();
   private readonly timeoutMs: number;
   private readonly logger: Pick<Logger, 'debug' | 'info' | 'warn' | 'error'>;
+  private readonly explicitSignInOnly: boolean;
   private readonly getSessionMaxAgeMs: () => number;
   private readonly getSessionRefreshLeadMs: () => number;
   private readonly now: () => number;
@@ -145,6 +146,7 @@ export class FMClient {
       return sessionOptions ?? {};
     };
 
+    this.explicitSignInOnly = resolveOptions().explicitSignInOnly === true;
     this.getSessionMaxAgeMs = () => resolveOptions().maxAgeMs ?? DEFAULT_SESSION_MAX_AGE_MS;
     this.getSessionRefreshLeadMs = () =>
       resolveOptions().refreshLeadMs ?? DEFAULT_SESSION_REFRESH_LEAD_MS;
@@ -222,6 +224,9 @@ export class FMClient {
     profile: ConnectionProfile,
     control?: ClientRequestControl
   ): Promise<string> {
+    if (this.explicitSignInOnly) {
+      throw new FMClientError('Sign in again with a fresh Claris ID token.', { kind: 'auth' });
+    }
     const binding = credentialBinding(profile);
     this.secretStore.assertProfileBinding(profileSecretId(profile), binding);
     return this.withHistory(

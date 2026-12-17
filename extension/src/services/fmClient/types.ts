@@ -96,6 +96,8 @@ export interface SessionHealth {
 }
 
 export interface FMClientSessionOptions {
+  /** The caller supplies a session. Do not fall back to stored account credentials. */
+  explicitSignInOnly?: boolean;
   /** Treat the session token as expired after this many ms since issuance. Default 14m. */
   maxAgeMs?: number;
   /** Refresh proactively when remaining lifetime drops below this many ms. Default 30s. */
