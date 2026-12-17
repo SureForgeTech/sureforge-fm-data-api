@@ -809,6 +809,21 @@ describe('read-only rules for staff edits', () => {
     )).toEqual([]);
   });
 
+  it('lets other fields be edited when an existing required locked value is blank', () => {
+    const definition = ruled('always');
+    const [locked, editable] = definition.fields;
+    const stored = { [locked!.fmFieldName]: '' };
+    expect(lockedStaffFields(definition, { [locked!.fmFieldName]: 'preserved' }, {})).toEqual([]);
+    const edit = staffEditDefinition({
+      ...definition,
+      fields: [{ ...locked!, required: true }, { ...editable!, required: false }]
+    });
+    expect(validateIntakeSubmission(edit, { [locked!.id]: '', [editable!.id]: 'new@example.com' }, null, stored)).toMatchObject({
+      valid: true,
+      fieldData: { [editable!.fmFieldName]: 'new@example.com' }
+    });
+  });
+
   it('compares a numeric controller by its text', () => {
     const { definition } = eventRegistrationExample();
     const [protectedField, controller] = definition.fields;

@@ -3,7 +3,7 @@
 // fmweb-managed: runtime template v27. Preview session security; keep this file identical to the shipped template.
 import type { IntakeRelatedRecords } from '@fmweb/shared';
 import { useState } from 'react';
-import { checkboxSelection, intakeValueMatches } from '@fmweb/shared';
+import { checkboxSelection, fieldReadOnly, intakeValueMatches } from '@fmweb/shared';
 
 export interface StaffField {
   id: string;
@@ -223,6 +223,7 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
                 <DetailForm
                   fields={fields}
                   values={view.values}
+                  storedValues={view.record.values}
                   busy={view.busy}
                   onChange={(name, value) => setView({ ...view, values: { ...view.values, [name]: value } })}
                   onBack={() => void loadList()}
@@ -288,9 +289,10 @@ function SignInForm({ busy, error, onSignIn }: { busy?: boolean; error?: string;
   </form>;
 }
 
-function DetailForm({ fields, values, busy, onChange, onBack, onSave }: {
+function DetailForm({ fields, values, storedValues, busy, onChange, onBack, onSave }: {
   fields: StaffField[];
   values: Record<string, string>;
+  storedValues: Record<string, string>;
   busy?: boolean;
   onChange: (name: string, value: string) => void;
   onBack: () => void;
@@ -306,10 +308,9 @@ function DetailForm({ fields, values, busy, onChange, onBack, onSave }: {
   // control keeps its value here because the values come from state, not from the form.
   const locked = (field: StaffField): boolean => {
     const rule = field.readOnly;
-    if (!rule) return false;
-    if (rule === 'always') return true;
-    const controller = fields.find((candidate) => candidate.id === rule.fieldId);
-    return intakeValueMatches(controller, controller ? values[controller.fmFieldName] : undefined, rule.equals);
+    const controller = rule && rule !== 'always' ? fields.find((candidate) => candidate.id === rule.fieldId) : undefined;
+    return [storedValues, values].some((state) =>
+      fieldReadOnly(field, controller, controller ? state[controller.fmFieldName] : undefined));
   };
   return <form onSubmit={(event) => { event.preventDefault(); onSave(values); }}>
     <button type="button" onClick={onBack}>Back to the list</button>
