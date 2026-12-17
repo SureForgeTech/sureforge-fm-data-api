@@ -30,6 +30,8 @@ PR title prefix matches the highest-tier label added:
 
 ### [FIX]
 
+- Hosted forms preserve submission receipts across a restart. If FileMaker may have saved a record before its response was lost, retrying the same submission will not create another record. Runtime template 34 refreshes existing portals on their next Prepare for publishing.
+
 - Portal record views now give each related section its own rows when FileMaker does not name the portal's context, instead of repeating the first section's rows in every section. A section that names a portal FileMaker does not return now stays empty instead of taking another section's rows. Runtime template 31 refreshes the changed files in existing portals on their next Prepare for publishing.
 - A staff field can be marked read-only in the form editor, always or while another field equals a value. The server refuses a change while the record's stored or proposed state is locked, and an unchanged read-only value is left out of the write. Runtime template 32 refreshes the changed files in existing portals on their next Prepare for publishing.
 

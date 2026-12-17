@@ -1,4 +1,6 @@
 // fmweb-managed: runtime template v27. Public form submission; keep this file identical to the shipped template.
+import path from 'node:path';
+import { HostedIntakeLedger } from '../../../../lib/hosted-intake-ledger';
 import type { NextRequest } from 'next/server';
 import { hiddenFieldIds, reachableInputIds, validateIntakeSubmission } from '@fmweb/shared';
 import { previewIntakes } from '../../../../lib/intake-registry';
@@ -99,16 +101,15 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       return undefined;
     };
     if (deployment) {
-      // A deployed portal writes through its own server-side account: the same validation and
-      // duplicate protection as the sample preview, with a real create behind it.
-      // The deployment adapter is a different write seam from the sample one, so it keeps its
-      // own entry in the cache rather than sharing the sample's.
-      let service = services.get(`deploy:${id}`);
+      const state = process.env.FMWEB_INTAKE_STATE_DIR || path.resolve(process.cwd(), '..', '.fmweb-intake-state');
+      const serviceKey = JSON.stringify([state, deployment.endpoint, deployment.database, id]);
+      let service = services.get(serviceKey);
       if (!service) {
         const layout = example.layout.fmLayoutName;
         if (!layout) return reply({ error: 'This form has no FileMaker layout to write to.' }, 503);
-        service = new IntakeSubmissionService(example.definition, createDeployIntakeAdapter(deployment, layout));
-        services.set(`deploy:${id}`, service);
+        const ledger = new HostedIntakeLedger(state, [deployment.endpoint, deployment.database, id]);
+        service = new IntakeSubmissionService(example.definition, createDeployIntakeAdapter(deployment, layout), undefined, ledger);
+        services.set(serviceKey, service);
       }
       outcome = await service.submit(submission.submissionId, values, admit);
     } else if (process.env.FMWEB_REGISTRATION_MODE === 'filemaker') {
@@ -147,11 +148,15 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     // rewrite. The receipt is part of the key: a submission id the duplicate protection has
     // forgotten makes a NEW record, and that record is followed up on its own, never handed the
     // old record's note.
-    const key = `${id}:${String(submission.submissionId)}:${outcome.receipt}`;
+    const key = `${id}:${submission.submissionId.toLowerCase()}:${outcome.receipt}`;
+    const receipt = { status: outcome.status, receipt: outcome.receipt };
     const already = mailed.get(key);
-    if (already) return reply({ ...outcome, ...already }, statuses[outcome.status]);
+    if (already) return reply({ ...receipt, ...already }, statuses[outcome.status]);
     const pending = followingUp.get(key);
-    if (pending) return reply({ ...outcome, ...await pending }, statuses[outcome.status]);
+    if (pending) return reply({ ...receipt, ...await pending }, statuses[outcome.status]);
+    // After a restart the record receipt still stands. Replaying it cannot send mail,
+    // attach files or run a script a second time.
+    if (outcome.replayed) return reply(receipt, statuses.accepted);
     const followup = (async (): Promise<Followup> => {
       // The record stands first; the staged files follow it into their container fields. A file
       // that cannot be attached leaves the record standing and says so - the visitor's answer is
