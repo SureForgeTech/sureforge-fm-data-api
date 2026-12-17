@@ -201,13 +201,6 @@ export class FmWebStaffService {
       return { status: 'invalid', errors: [] };
     }
     if (!this.boundForm(value)) return { status: 'invalid', errors: [] };
-    // The same validation the public form runs: only the form's own inputs, its own rules. Staff
-    // never re-upload a file, so a required file field is not required again here.
-    const checked = validateIntakeSubmission(
-      staffEditDefinition(this.target.definition),
-      value.values
-    );
-    if (!checked.valid) return { status: 'invalid', errors: checked.errors };
     // Like the hosted route's role check, an edit the write policy disallows is refused up front,
     // even when every value it sends turns out to be unchanged.
     try {
@@ -237,6 +230,15 @@ export class FmWebStaffService {
     // The version comes from the same read, as on the hosted route: a stale edit is a conflict
     // even when nothing would be written.
     if (storedModId !== undefined && storedModId !== modId) return { status: 'conflict' };
+    // The same validation the public form runs: only the form's own inputs, its own rules. Staff
+    // never re-upload a file, so a required file field is not required again here.
+    const checked = validateIntakeSubmission(
+      staffEditDefinition(this.target.definition),
+      value.values,
+      new Date(),
+      stored
+    );
+    if (!checked.valid) return { status: 'invalid', errors: checked.errors };
     const locked = lockedStaffFields(this.target.definition, stored, checked.fieldData);
     if (locked.length) {
       return {

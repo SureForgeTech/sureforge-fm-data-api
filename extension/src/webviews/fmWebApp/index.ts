@@ -387,7 +387,7 @@ ${group.fields.map((field, fieldIndex) => `<label><input type="checkbox" class="
         .filter((other) => other.id !== field.id)
         .map(
           (other) =>
-            `<option value="${escapeHtml(other.id)}"${field.readOnly !== 'always' && field.readOnly?.fieldId === other.id ? ' selected' : ''}>${escapeHtml(other.label)} equals…</option>`
+            `<option value="field:${escapeHtml(other.id)}"${field.readOnly !== 'always' && field.readOnly?.fieldId === other.id ? ' selected' : ''}>${escapeHtml(other.label)} equals…</option>`
         )
         .join(
           ''

@@ -223,6 +223,7 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
                 <DetailForm
                   fields={fields}
                   values={view.values}
+                  storedValues={view.record.values}
                   busy={view.busy}
                   onChange={(name, value) => setView({ ...view, values: { ...view.values, [name]: value } })}
                   onBack={() => void loadList()}
@@ -288,9 +289,10 @@ function SignInForm({ busy, error, onSignIn }: { busy?: boolean; error?: string;
   </form>;
 }
 
-function DetailForm({ fields, values, busy, onChange, onBack, onSave }: {
+function DetailForm({ fields, values, storedValues, busy, onChange, onBack, onSave }: {
   fields: StaffField[];
   values: Record<string, string>;
+  storedValues: Record<string, string>;
   busy?: boolean;
   onChange: (name: string, value: string) => void;
   onBack: () => void;
@@ -309,7 +311,8 @@ function DetailForm({ fields, values, busy, onChange, onBack, onSave }: {
     if (!rule) return false;
     if (rule === 'always') return true;
     const controller = fields.find((candidate) => candidate.id === rule.fieldId);
-    return intakeValueMatches(controller, controller ? values[controller.fmFieldName] : undefined, rule.equals);
+    return controller !== undefined && [storedValues, values].some((state) =>
+      intakeValueMatches(controller, state[controller.fmFieldName], rule.equals));
   };
   return <form onSubmit={(event) => { event.preventDefault(); onSave(values); }}>
     <button type="button" onClick={onBack}>Back to the list</button>

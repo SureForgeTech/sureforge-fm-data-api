@@ -183,8 +183,11 @@
           readOnly:
             readOnly === 'always'
               ? 'always'
-              : readOnly
-                ? { fieldId: readOnly, equals: row.querySelector('.readonly-value').value }
+              : readOnly.startsWith('field:')
+                ? {
+                    fieldId: readOnly.slice('field:'.length),
+                    equals: row.querySelector('.readonly-value').value
+                  }
                 : undefined,
           pageId: emitPages ? row.querySelector('.pageof').value : undefined
         };
