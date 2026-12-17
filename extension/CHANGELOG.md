@@ -4,7 +4,7 @@
 
 - Choose the saved forms to include in a portal release, or start preparing the release from the form editor.
 - Generated portals build with `npm run build`. Publishing gives clearer recovery instructions for builds inside the active release folder. Unfiltered public record pages require a separate confirmation.
-- A form's pages can jump ahead: pick a single-choice input of the page and the answer that sends the visitor to a later page instead of the next one. Any other answer continues in order, and a page the answers skip never writes its answers, related rows or uploads. The form editor configures the jump and refuses to save one whose input, choice or target page was moved or deleted. Runtime template 32 refreshes the changed files in an existing portal on its next Prepare for publishing.
+- A form's pages can jump ahead: pick a single-choice input of the page and the answer that sends the visitor to a later page instead of the next one. Any other answer continues in order, and a page the answers skip never writes its answers, related rows or uploads. The form editor configures the jump and refuses to save one whose input, choice or target page was moved or deleted. Runtime template 33 refreshes the changed files in an existing portal on its next Prepare for publishing.
 
 ### Fixes
 
