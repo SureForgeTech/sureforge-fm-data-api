@@ -1510,6 +1510,25 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     const files = await gen.previewTemplateFiles();
     expect(files.has('app/intake/[id]/page.tsx')).toBe(true);
     expect(files.has('shared/src/intake.ts')).toBe(true);
+    expect(files.has('Dockerfile')).toBe(true);
+    expect(files.has('Dockerfile.dockerignore')).toBe(true);
+    const lock = JSON.parse(files.get('package-lock.json')!.toString());
+    for (const [entry, name] of [
+      ['', 'package.json'],
+      ['shared', 'shared/package.json']
+    ] as const) {
+      const manifest = JSON.parse(files.get(name)!.toString());
+      expect(lock.packages[entry]).toMatchObject({
+        name: manifest.name,
+        version: manifest.version,
+        dependencies: manifest.dependencies,
+        devDependencies: manifest.devDependencies
+      });
+    }
+    expect(lock.packages['node_modules/@fmweb/shared']).toEqual({
+      resolved: 'shared',
+      link: true
+    });
     expect(
       [...files.keys()].some((file) =>
         /(?:^|\/)(?:node_modules|\.env[^/]*|\.npmrc)(?:\/|$)/.test(file)

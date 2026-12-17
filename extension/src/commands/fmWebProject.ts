@@ -1111,7 +1111,7 @@ function deployGuide(starterId: string, forms: PublishingForm[]): string {
   return `# Publishing this portal
 
 The one supported server runtime is a Node.js host (Node 20.9 or later) running this app's
-production server behind HTTPS. The deployed app works with VS Code closed: it writes and
+production server behind HTTPS. Use Node 22 for the packaged container recipe. The deployed app works with VS Code closed: it writes and
 reads FileMaker through its own server-side account.
 
 ## Step one: Copy the active bundle to a separate folder
@@ -1125,17 +1125,14 @@ make the next Prepare for publishing refuse the release.
 
 \`\`\`sh
 cd runtime-next
-npm install
-npx next build
+npm ci --ignore-scripts --include=optional
+npm run build
 npm start
 \`\`\`
 
-Newly generated apps also support \`npm run build\` for the production build. The command above
-also works with older bundles that keep a build script for type-checking.
-
-When the bundle includes an npm lockfile, use \`npm ci\` for the install step.
-If the bundle has no lockfile, run \`npm install --package-lock-only\` in the host copy and keep
-the resulting lockfile there for reproducible deploys with \`npm ci\`. The start script pins the server to \`127.0.0.1:3000\`:
+If you restore an older release without a lockfile, use its own deployment instructions.
+The lockfile comes from the extension and travels with each release. Keep any dependency
+changes and their lockfile in the separate host copy. The start script binds to \`127.0.0.1:3000\`:
 point your HTTPS proxy there - the app sends credentials and session cookies and must not be
 served over plain HTTP. The proxy must forward the ORIGINAL Host header (nginx:
 \`proxy_set_header Host $http_host;\`): the app checks that posts come from the page it serves,
@@ -1146,6 +1143,25 @@ sent it, port included; $host strips the port and breaks any non-default port), 
 \`proxy_set_header X-Forwarded-Proto $scheme;\`): the app sends the Strict-Transport-Security
 header only when it sees the request as HTTPS, which it learns from that header, so a proxy
 that does not forward it leaves a portal served over HTTPS without HSTS.
+
+## Container on a host with an HTTPS proxy
+
+Run in the root of the copied release, beside \`portal.meta.json\`.
+
+\`\`\`sh
+docker build -f runtime-next/Dockerfile -t fmweb:RELEASE .
+docker run -d --name fmweb --restart unless-stopped -p 127.0.0.1:3000:3000 \\
+  -e FMWEB_DATA_API_URL -e FMWEB_DATA_DATABASE -e FMWEB_DATA_USERNAME \\
+  -e FMWEB_DATA_PASSWORD -e FMWEB_STAFF_ACCOUNTS fmweb:RELEASE
+\`\`\`
+
+Replace RELEASE with this bundle's version. Supply the listed environment variables through
+the host's secret configuration before launching the container, and pass through any enabled
+optional settings. The container listener is reachable only through the host's loopback mapping.
+Route your HTTPS proxy to that mapping with the original Host and scheme as described above.
+Keep one instance. For rollback, replace the running container with the previous retained image
+using the same host settings. Check \`/api/health\` over HTTPS against the restored release version.
+FileMaker data lives outside the container and the release folder.
 
 ## Keep it running
 

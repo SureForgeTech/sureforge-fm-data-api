@@ -143,7 +143,7 @@ export async function run(ctx) {
       FMWEB_STAFF_SECRET: STAFF_SECRET
     });
     const app = path.join(host, 'runtime-next');
-    await exec(app, 'npm', ['install', '--no-audit', '--no-fund'], env);
+    await exec(app, 'npm', ['ci', '--ignore-scripts', '--include=optional', '--no-audit', '--no-fund'], env);
     await exec(app, 'npm', APP_BUILD_COMMAND, env);
     // Launch Next directly so closing this child also releases the listening socket.
     const [next, ...startArgs] = APP_START_COMMAND;
