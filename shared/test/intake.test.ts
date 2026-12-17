@@ -830,6 +830,21 @@ describe('page jumps: one answer chooses a later page', () => {
       .toMatchObject({ valid: true, fieldData: { 'Registration Type': 'Business', Employer: 'Acme', Note: 'Confirmed' } });
   });
 
+  it('ignores skipped answers when applying display rules on a reached page', () => {
+    const definition = branched({ fields: [...baseFields.slice(0, 2), {
+      ...baseFields[2], showWhen: { fieldId: 'employer', equals: 'Example' }
+    }] });
+    expect(validateIntakeSubmission(definition, { 'reg-type': 'Individual', employer: 'Example' }).valid).toBe(true);
+    expect(validateIntakeSubmission(definition, { 'reg-type': 'Business', employer: 'Example' }).valid).toBe(false);
+  });
+
+  it('returns a validation error if the jump input has no choices', () => {
+    const result = intakeDefinitionSchema.safeParse(raw({
+      fields: [{ ...baseFields[0], options: undefined }, ...baseFields.slice(1)]
+    }));
+    expect(result.success).toBe(false);
+  });
+
   it('keeps a skipped page’s related rows out of the write and enforces them on a reached page', () => {
     const definition = branched({ related: [{ id: 'contacts', portal: 'Contacts', label: 'Contacts', minRows: 1, maxRows: 2, pageId: 'page-2',
       fields: [{ id: 'contact', fmFieldName: 'Contacts::Name', label: 'Name', kind: 'text', required: true }] }] });

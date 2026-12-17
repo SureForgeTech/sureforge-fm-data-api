@@ -139,16 +139,21 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
   }, [layout.canvas.width]);
 
   const [uploads, setUploads] = React.useState<Record<string, string | undefined>>({});
+  const pendingUploads = React.useRef(new Map<string, symbol>());
   const upload = async (field: { id: string; label: string; required?: boolean }, file: File | undefined): Promise<void> => {
     if (!file) return;
+    const attempt = Symbol();
+    pendingUploads.current.set(field.id, attempt);
     const body = new FormData();
     body.append('field', field.id);
     body.append('file', file);
     const response = await fetch(`/api/intake/${definition.id}/upload?field=${encodeURIComponent(field.id)}`, { method: 'POST', body, cache: 'no-store' })
       .catch(() => undefined);
-    const outcome = response?.ok ? await response.json().catch(() => undefined) as { token?: string } | undefined : undefined;
-    if (!outcome?.token) {
-      setErrors([{ code: 'value', message: `“${field.label}” could not be accepted. ${(await response?.json().catch(() => undefined) as { error?: string } | undefined)?.error ?? 'Try a different file.'}` }]);
+    const outcome = await response?.json().catch(() => undefined) as { token?: string; error?: string } | undefined;
+    if (pendingUploads.current.get(field.id) !== attempt) return;
+    pendingUploads.current.delete(field.id);
+    if (!response?.ok || !outcome?.token) {
+      setErrors([{ code: 'value', message: `“${field.label}” could not be accepted. ${outcome?.error ?? 'Try a different file.'}` }]);
       return;
     }
     setUploads((current) => ({ ...current, [field.id]: file.name }));
@@ -159,7 +164,10 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
   // their related rows and their staged uploads - discarded here, so none of them can ride
   // along into the write. A page that becomes reachable again starts with its starter rows,
   // exactly as a first visit does.
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
+    for (const id of pendingUploads.current.keys()) {
+      if (!reached.has(id)) pendingUploads.current.delete(id);
+    }
     setValues((current) => {
       const kept = Object.fromEntries(Object.entries(current).filter(([id]) => reached.has(id)));
       return Object.keys(kept).length === Object.keys(current).length ? current : kept;

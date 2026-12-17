@@ -58,7 +58,13 @@
     const selected = select.value;
     if (selected && !entries.some(([value]) => value === selected)) {
       const previous = current.find(([value]) => value === selected);
-      entries = [...entries, [selected, `${previous ? previous[1] : selected} (unavailable now)`]];
+      entries = [
+        ...entries,
+        [
+          selected,
+          `${previous ? previous[1].replace(/ \(unavailable now\)$/, '') : selected} (unavailable now)`
+        ]
+      ];
     }
     const same =
       current.length === entries.length &&
@@ -93,7 +99,8 @@
                   row.querySelector('.include').checked &&
                   row.querySelector('.pageof').value === pageId &&
                   row.querySelector('.kind').value === 'select' &&
-                  row.querySelector('.choice-display').value !== 'checkbox'
+                  row.querySelector('.choice-display').value !== 'checkbox' &&
+                  !row.querySelector('.showwhen').value
               )
               .map((row) => [
                 model.fields[Number(row.dataset.field)].id,

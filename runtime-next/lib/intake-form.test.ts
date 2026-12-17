@@ -818,6 +818,26 @@ describe('a form whose answers jump to a later page', () => {
     expect(body.values).toEqual({ session: 'Individual' });
   });
 
+  it('ignores an upload that finishes after its page is skipped and reopened', async () => {
+    mountBranched(true);
+    change('Registration type', 'Business');
+    await submit();
+    let finishUpload!: (response: Response) => void;
+    vi.mocked(fetch).mockReturnValueOnce(new Promise<Response>((resolve) => { finishUpload = resolve; }));
+    const file = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(file, 'files', { value: [new File(['example'], 'cv.pdf', { type: 'application/pdf' })] });
+    await act(async () => { file.dispatchEvent(new Event('change', { bubbles: true })); });
+    click('Back');
+    change('Registration type', 'Individual');
+    await submit();
+    click('Back');
+    change('Registration type', 'Business');
+    await submit();
+    await act(async () => { finishUpload(Response.json({ token: 'discarded-upload' }, { status: 201 })); });
+    expect(host.textContent).toContain('Employer details');
+    expect(host.textContent).not.toContain('is ready to submit');
+  });
+
   it('restores a returned page’s starter row and forgets its staged upload', async () => {
     mountBranched(true);
     change('Registration type', 'Business');

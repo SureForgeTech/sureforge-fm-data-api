@@ -368,7 +368,7 @@ export const intakeDefinitionSchema = z.preprocess(migrateIntake, z.strictObject
       || controller.pageId !== page.id || controller.showWhen) {
       context.addIssue({ code: 'custom', path: ['pages', index, 'branch', 'fieldId'],
         message: `The jump on “${name}” must name a single-choice input of the same page that is always shown.` });
-    } else if (!controller.options!.includes(jump.equals)) {
+    } else if (!controller.options?.includes(jump.equals)) {
       context.addIssue({ code: 'custom', path: ['pages', index, 'branch', 'equals'],
         message: `The jump on “${name}” must use one of that input’s listed choices.` });
     }
@@ -486,10 +486,12 @@ export function intakePath(definition: IntakeDefinition, values: Record<string, 
 export function hiddenFieldIds(definition: IntakeDefinition, values: Record<string, unknown>): Set<string> {
   const form = intakeDefinitionSchema.parse(definition);
   const hidden = new Set<string>();
+  const reached = form.pages?.some((page) => page.branch) ? reachableInputIds(form, values) : undefined;
   for (const field of form.fields) {
     const rule = field.showWhen;
-    if (rule && !intakeValueMatches(form.fields.find((candidate) => candidate.id === rule.fieldId),
-      values[rule.fieldId], rule.equals)) hidden.add(field.id);
+    if (rule && ((reached && !reached.has(rule.fieldId))
+      || !intakeValueMatches(form.fields.find((candidate) => candidate.id === rule.fieldId),
+        values[rule.fieldId], rule.equals))) hidden.add(field.id);
   }
   return hidden;
 }
