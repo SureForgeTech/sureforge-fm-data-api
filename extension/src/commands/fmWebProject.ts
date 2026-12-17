@@ -1182,6 +1182,7 @@ browser bundle can read.
 | --- | --- |
 | \`FMWEB_DATA_API_URL\` | The Data API root, e.g. \`https://fm.example.com/fmi/data/vLatest\` |
 | \`FMWEB_DATA_DATABASE\` | The database that holds the form's layout |
+| \`FMWEB_INTAKE_STATE_DIR\` | Absolute private writable state directory on persistent local storage. Keep the same path on upgrades and rollback. Defaults to \`.fmweb-intake-state\` beside \`runtime-next\`. |
 | \`FMWEB_DATA_USERNAME\` | A dedicated, least-privilege account for this portal |
 | \`FMWEB_DATA_PASSWORD\` | Its password |
 | \`FMWEB_ALLOW_INSECURE_DATA_API\` | Use HTTPS for the Data API. Plain HTTP is refused except on localhost, 127.0.0.1 or ::1, or when this setting is explicitly set to \`1\`. |
@@ -1264,6 +1265,8 @@ FMWEB_DATA_API_URL=
 FMWEB_DATA_DATABASE=
 FMWEB_DATA_USERNAME=
 FMWEB_DATA_PASSWORD=
+# Optional. Set the same absolute private directory across releases and restarts.
+FMWEB_INTAKE_STATE_DIR=
 # Optional. Use 1 only for a private network that requires plain HTTP.
 FMWEB_ALLOW_INSECURE_DATA_API=
 # Optional. New submissions per minute per form. Default: 60.

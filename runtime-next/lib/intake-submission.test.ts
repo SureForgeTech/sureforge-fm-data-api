@@ -1,10 +1,38 @@
 import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { HostedIntakeLedger } from './hosted-intake-ledger';
 import { describe, expect, it, vi } from 'vitest';
 import { appointmentRequestExample, rsvpExample } from '@fmweb/shared';
 import { createSyntheticIntakeAdapter, IntakeSubmissionService, type IntakeOutcome } from './intake-submission';
 import { eventRegistrationExample } from './registration-example';
 
 const values = { name: 'Sample Attendee', email: 'sample@example.test', session: 'Morning', notes: 'Synthetic details only' };
+
+it('keeps an uncertain hosted submission claimed after a cold start and refuses unavailable state', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'fmweb-hosted-ledger-'));
+  try {
+    const root = path.join(directory, 'claims');
+    const id = randomUUID();
+    const write = vi.fn(async () => ({ status: 'uncertain' as const }));
+    const service = (state: string) => new IntakeSubmissionService(
+      eventRegistrationExample().definition, { createRecord: write }, undefined,
+      new HostedIntakeLedger(state, ['example.test', 'Events', 'registration'])
+    );
+    expect(await service(root).submit(id, values)).toEqual({ status: 'uncertain' });
+    expect(await service(root).submit(id.toUpperCase(), values)).toEqual({ status: 'uncertain' });
+    expect(await service(root).submit(id, { ...values, name: 'Different' })).toEqual({ status: 'conflict' });
+
+    const invalid = path.join(directory, 'regular-file');
+    await writeFile(invalid, 'cannot use a file as a ledger directory');
+    expect(await service(invalid).submit(randomUUID(), values)).toEqual({ status: 'uncertain' });
+    expect(write).toHaveBeenCalledOnce();
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 
 it.each([
   { example: rsvpExample, invalid: { attending: 'Yes', guests: '-1' },
