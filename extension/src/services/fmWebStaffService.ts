@@ -222,6 +222,9 @@ export class FmWebStaffService {
         { dateFormats: 0 }
       );
       const shaped = this.shape(record);
+      if (!shaped?.modId && this.target.definition.fields.some((field) => field.readOnly)) {
+        return { status: 'uncertain' };
+      }
       stored = shaped?.values ?? {};
       storedModId = shaped?.modId;
     } catch {
