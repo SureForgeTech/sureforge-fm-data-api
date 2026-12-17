@@ -775,10 +775,11 @@ describe('read-only rules for staff edits', () => {
   it('shows the saved rule and saves a changed one', async () => {
     const app = eventRegistrationExample();
     const [name, , session] = app.definition.fields;
-    app.definition.fields[0] = { ...name!, readOnly: { fieldId: session!.id, equals: 'Morning' } };
+    app.definition.fields[2] = { ...session!, id: 'always' };
+    app.definition.fields[0] = { ...name!, readOnly: { fieldId: 'always', equals: 'Morning' } };
     const { webview, save } = fixture(undefined, app);
     const { document } = browser(webview.html);
-    expect((document.querySelector('.readonly') as DomElement).value).toBe(session!.id);
+    expect((document.querySelector('.readonly') as DomElement).value).toBe('field:always');
     expect((document.querySelector('.readonly-value') as DomElement).value).toBe('Morning');
 
     (document.querySelector('.readonly') as DomElement).value = 'always';
