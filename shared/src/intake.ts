@@ -304,6 +304,16 @@ export const intakeDefinitionSchema = z.preprocess(migrateIntake, z.strictObject
     detail: portalViewSchema.optional()
   }).optional(),
   /**
+   * The staff grid: an opt-in spreadsheet beside the staff list, for this form alone. The author
+   * picks the columns by their exact FileMaker field names, in display order. A column may name a
+   * field the form does not map - a FileMaker calculation shows in it and can only ever show.
+   * Omitted, the staff area is the list it has always been.
+   */
+  staffGrid: z.strictObject({
+    columns: z.array(z.string().min(1).max(1024)).min(1).max(20)
+      .refine((columns) => new Set(columns).size === columns.length, { message: 'Each column may be chosen once.' })
+  }).optional(),
+  /**
    * The confirmation email to the visitor: which field carries their address, and what the
    * message says. {fieldId} in either line is replaced with the submitted value. Omitted, no
    * email is sent.
@@ -635,6 +645,48 @@ export function staffEditDefinition(definition: IntakeDefinition): IntakeDefinit
     validation: field.validation === 'today-or-later' ? undefined : field.validation
   }));
   return { ...definition, related: undefined, pages: undefined, fields };
+}
+
+/** The outcome of one grid cell's write: whether the cell may be written at all, and how. */
+export interface StaffCellValidation {
+  /**
+   * The cell is a column the author selected AND the form maps it to an editable input (text or
+   * number). Anything else - a field outside the grid, a calculation the form never maps, a
+   * selection, a file - is refused here, before any value travels.
+   */
+  editable: boolean;
+  /** The value satisfies that field's own rules. Meaningful only when `editable`. */
+  valid: boolean;
+  errors: IntakeValidationError[];
+  /** Exactly one entry: the FileMaker field this cell names, and its checked value. */
+  fieldData: Record<string, string | number>;
+}
+
+/**
+ * The staff grid's one-cell write, checked against the published config and the field's own
+ * rules: the same `required`, length and value checks the whole-form edit applies, run for the
+ * one input the cell names. Exactly one field comes back, so the caller writes the selected cell
+ * and nothing else on the row - never a display value, never a neighbouring cell, never the
+ * whole record the list summary carries.
+ */
+export function validateStaffCell(
+  definition: IntakeDefinition,
+  fieldId: unknown,
+  value: unknown,
+  now: Date | null = new Date()
+): StaffCellValidation {
+  const form = intakeDefinitionSchema.parse(definition);
+  const refused: StaffCellValidation = { editable: false, valid: false, errors: [], fieldData: {} };
+  const field = typeof fieldId === 'string' ? form.fields.find((candidate) => candidate.id === fieldId) : undefined;
+  const columns = form.staffGrid?.columns;
+  if (!field || !columns || !columns.includes(field.fmFieldName)) return refused;
+  // The first slice edits one text or number field at a time: every other kind stays protected.
+  if (field.kind !== 'text' && field.kind !== 'number') return refused;
+  // The same descriptors `Object.getOwnPropertyDescriptors` would produce for a whole form:
+  // one entry, carrying exactly the value the cell holds.
+  const checked = checkFields({ [field.id]: { value } } as PropertyDescriptorMap, [field], new Set(), now);
+  if (checked.errors.length) return { editable: true, valid: false, errors: checked.errors, fieldData: {} };
+  return { editable: true, valid: true, errors: [], fieldData: checked.fieldData };
 }
 
 /**

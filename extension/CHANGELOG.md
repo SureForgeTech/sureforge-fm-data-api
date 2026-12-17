@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Choose the saved forms to include in a portal release, or start preparing the release from the form editor.
+- **The staff area can show a grid beside the list.** A form whose columns the author selected gets a sortable, filterable grid in the staff review: staff edit one text or number cell at a time, the record's version travels with it, and a version that went stale keeps the typing and says how to reload. A cell outside the selected columns, a calculated column and a view-only account are refused before anything is written.
 - Generated portals build with `npm run build`. Publishing gives clearer recovery instructions for builds inside the active release folder. Unfiltered public record pages require a separate confirmation.
 - A form's pages can jump ahead: pick a single-choice input of the page and the answer that sends the visitor to a later page instead of the next one. Any other answer continues in order, and a page the answers skip never writes its answers, related rows or uploads. The form editor configures the jump and refuses to save one whose input, choice or target page was moved or deleted. Runtime template 33 refreshes the changed files in an existing portal on its next Prepare for publishing.
 

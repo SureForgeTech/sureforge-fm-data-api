@@ -129,7 +129,7 @@ export async function run(ctx) {
   });
 
   const running = await s.step(J, 'VS Code closes and the published app runs on its own host', 'the production app builds and starts outside the workspace with the contract\'s environment', async () => {
-    await s.dispose({ keepLogsTo: path.join(ctx.artifacts, 'vscode-logs') });
+    await s.close();
     s.choice('VS Code: closed');
     assert(host, 'no validated active bundle was copied');
     // The environment is the contract's own names - the values are this run's mock server and a

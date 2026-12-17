@@ -429,6 +429,9 @@ ${group.fields.map((field, fieldIndex) => `<label><input type="checkbox" class="
 <div class="actions"><button type="button" data-move="up" aria-label="Move ${escapeHtml(field.label)} up">Move up</button><button type="button" data-move="down" aria-label="Move ${escapeHtml(field.label)} down">Move down</button></div></fieldset>`
     )
     .join('')}</div>
+<fieldset><legend>Staff grid</legend><label for="staff-grid-columns">FileMaker columns, one exact field name per line</label>
+<textarea id="staff-grid-columns" rows="4">${escapeHtml((definition.staffGrid?.columns ?? []).join('\n'))}</textarea>
+<p>Leave blank to keep the staff list only. Unmapped columns are read-only.</p></fieldset>
 <div class="actions"><button type="button" data-action="filemaker">Save to FileMaker</button><button type="button" data-action="preview">Save and preview sample</button><button type="button" data-action="publish">Prepare for publishing</button><button type="submit" id="save" class="secondary">Save app</button></div><details><summary>Advanced tools</summary><div class="actions"><button type="button" data-action="export">Save and export app</button><button type="button" data-action="layout">Save and open source layout</button></div></details>
 <p id="status" role="status" tabindex="-1">Save and preview to apply these form settings.</p></form>
 <script nonce="${nonce}" id="app-model" type="application/json">${JSON.stringify({ definition, fields, related, initiallyUnsaved }).replace(/</g, '\\u003c')}</script>
