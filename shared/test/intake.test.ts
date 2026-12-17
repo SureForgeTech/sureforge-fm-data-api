@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createBlankLayout, layoutDefinitionSchema } from '../src/layout-schema';
-import { intakeRelatedRecords, intakeRelatedRowLayout, hiddenFieldIds, INTAKE_SCHEMA_VERSION, intakePath, reachableInputIds, staffEditDefinition, intakeDefinitionSchema, intakeLayout, intakePageLayout, intakePages, validateIntakePage, validateIntakeSubmission, type IntakeDefinition } from '../src/intake';
+import { intakeRelatedRecords, intakeRelatedRowLayout, hiddenFieldIds, INTAKE_SCHEMA_VERSION, intakePath, reachableInputIds, staffEditDefinition, intakeDefinitionSchema, intakeLayout, intakePageLayout, intakePages, validateIntakePage, validateIntakeSubmission, type IntakeDefinition, fieldReadOnly, lockedStaffFields } from '../src/intake';
 import { eventRegistrationExample } from '../src/intake-starters';
 
 function form(overrides: Record<string, unknown> = {}): IntakeDefinition {
@@ -312,6 +312,22 @@ describe('pages: a form is one page until it is given more', () => {
     expect(parsed.fields[1]!.showWhen).toEqual({ fieldId: 'name', equals: 'Ada' });
     const v1 = intakeDefinitionSchema.parse({ ...withRule, schemaVersion: 1 }) as unknown as { fields: Array<{ showWhen?: unknown }> };
     expect(v1.fields[1]!.showWhen).toBeUndefined();
+  });
+
+  it('drops a read-only rule from every legacy version and keeps it in version 8', () => {
+    const saved = { id: 'registration', layoutId: '11111111-1111-4111-8111-111111111111',
+      environmentId: 'development', title: 'Event registration',
+      fields: [
+        { id: 'name', fmFieldName: ' Name ', label: 'Your name', kind: 'text', required: true, readOnly: 'always' },
+        { id: 'note', fmFieldName: ' Note ', label: 'Note', kind: 'text' }
+      ] };
+    for (const version of [1, 2, 3, 4, 5, 6, 7]) {
+      const opened = intakeDefinitionSchema.parse({ ...saved, schemaVersion: version });
+      expect(opened.schemaVersion).toBe(INTAKE_SCHEMA_VERSION);
+      expect(opened.fields[0]!.readOnly).toBeUndefined();
+    }
+    const current = intakeDefinitionSchema.parse({ ...saved, schemaVersion: INTAKE_SCHEMA_VERSION });
+    expect(current.fields[0]!.readOnly).toBe('always');
   });
 
   it('refuses pages that do not form a partition of the fields', () => {
@@ -883,5 +899,141 @@ describe('page jumps: one answer chooses a later page', () => {
     const staff = staffEditDefinition(branched());
     expect(validateIntakeSubmission(staff, { 'reg-type': 'Individual', employer: 'Acme', note: 'kept' }))
       .toMatchObject({ valid: true, fieldData: expect.objectContaining({ Employer: 'Acme' }) });
+  });
+});
+
+describe('read-only rules for staff edits', () => {
+  const ruled = (rule: unknown, index = 0) => {
+    const { definition } = eventRegistrationExample();
+    return intakeDefinitionSchema.parse({
+      ...definition,
+      fields: definition.fields.map((field, i) => (i === index ? { ...field, readOnly: rule } : field))
+    });
+  };
+
+  it('locks always, or while the named field equals the value', () => {
+    const always = ruled('always');
+    const equal = ruled({ fieldId: always.fields[0]!.id, equals: 'Closed' }, 1);
+    expect(fieldReadOnly(always.fields[0]!, undefined, undefined)).toBe(true);
+    expect(fieldReadOnly(equal.fields[1]!, equal.fields[0], 'Closed')).toBe(true);
+    expect(fieldReadOnly(equal.fields[1]!, equal.fields[0], 'Open')).toBe(false);
+  });
+
+  it('rejects a rule that names no field of this form or names itself', () => {
+    expect(() => ruled({ fieldId: 'missing' })).toThrow(/read-only rule/);
+    const { definition } = eventRegistrationExample();
+    expect(() => ruled({ fieldId: definition.fields[0]!.id })).toThrow(/read-only rule/);
+  });
+
+  it('counts a change as locked in either the stored or the proposed state', () => {
+    const locked = ruled('always');
+    const [field0] = locked.fields;
+    const name = field0!.fmFieldName;
+    expect(lockedStaffFields(locked, { [name]: 'kept' }, { [name]: 'kept' })).toEqual([]);
+    expect(lockedStaffFields(locked, { [name]: 'kept' }, { [name]: 'changed' }).map((item) => item.id)).toEqual([field0!.id]);
+
+    const byValue = ruled({ fieldId: locked.fields[1]!.id, equals: 'Closed' });
+    const [protectedField, controller] = byValue.fields;
+    // Locked by the proposed state: the controller is being set to the locking value now.
+    expect(lockedStaffFields(byValue,
+      { [controller!.fmFieldName]: 'Open' },
+      { [protectedField!.fmFieldName]: 'new', [controller!.fmFieldName]: 'Closed' }
+    ).map((item) => item.id)).toEqual([protectedField!.id]);
+    // Locked by the stored state: the controller is moved away while the protected value changes.
+    expect(lockedStaffFields(byValue,
+      { [protectedField!.fmFieldName]: 'old', [controller!.fmFieldName]: 'Closed' },
+      { [protectedField!.fmFieldName]: 'new', [controller!.fmFieldName]: 'Open' }
+    ).map((item) => item.id)).toEqual([protectedField!.id]);
+    // Unlocked in both states: the edit is allowed.
+    expect(lockedStaffFields(byValue,
+      { [protectedField!.fmFieldName]: 'old', [controller!.fmFieldName]: 'Open' },
+      { [protectedField!.fmFieldName]: 'new', [controller!.fmFieldName]: 'Open' }
+    )).toEqual([]);
+  });
+
+  it('lets other fields be edited when an existing required locked value is blank', () => {
+    const definition = ruled('always');
+    const [locked, editable] = definition.fields;
+    const stored = { [locked!.fmFieldName]: '' };
+    expect(lockedStaffFields(definition, { [locked!.fmFieldName]: 'preserved' }, {})).toEqual([]);
+    const edit = staffEditDefinition({
+      ...definition,
+      fields: [{ ...locked!, required: true }, { ...editable!, required: false }]
+    });
+    expect(validateIntakeSubmission(edit, { [locked!.id]: '', [editable!.id]: 'new@example.com' }, null, stored)).toMatchObject({
+      valid: true,
+      fieldData: { [editable!.fmFieldName]: 'new@example.com' }
+    });
+  });
+
+  it('compares a numeric controller by its text', () => {
+    const { definition } = eventRegistrationExample();
+    const [protectedField, controller] = definition.fields;
+    const numeric = intakeDefinitionSchema.parse({
+      ...definition,
+      fields: definition.fields.map((field, index) =>
+        index === 0
+          ? { ...field, readOnly: { fieldId: controller!.id, equals: '5' } }
+          : index === 1
+            ? { ...field, kind: 'number' }
+            : field
+      )
+    });
+    // Validated field data holds the number as a number; the rule holds text.
+    expect(lockedStaffFields(numeric, { [controller!.fmFieldName]: '7' },
+      { [controller!.fmFieldName]: 5, [protectedField!.fmFieldName]: 'new' }
+    ).map((item) => item.id)).toEqual([protectedField!.id]);
+  });
+
+  it('compares a numeric controller by the number FileMaker stores, not its spelling', () => {
+    const { definition } = eventRegistrationExample();
+    const [protectedField, controller] = definition.fields;
+    const withEquals = (equals: string) => intakeDefinitionSchema.parse({
+      ...definition,
+      fields: definition.fields.map((field, index) =>
+        index === 0
+          ? { ...field, readOnly: { fieldId: controller!.id, equals } }
+          : index === 1
+            ? { ...field, kind: 'number' }
+            : field
+      )
+    });
+    const protectedName = protectedField!.fmFieldName;
+    const count = controller!.fmFieldName;
+    // A decimal JSON cannot hold exactly is kept as raw text by validation, but FileMaker rounds
+    // it to the same double as the canonical rule value.
+    const rounded = withEquals('0.12345678901234566');
+    expect(lockedStaffFields(rounded, { [count]: '7' },
+      { [count]: '0.12345678901234567', [protectedName]: 'new' }
+    ).map((item) => item.id)).toEqual([protectedField!.id]);
+    // A tiny nonzero decimal underflows to 0 as a double; an empty answer is still not zero.
+    const zero = withEquals('0');
+    expect(lockedStaffFields(zero, { [count]: '7' },
+      { [count]: `0.${'0'.repeat(329)}1`, [protectedName]: 'new' }
+    ).map((item) => item.id)).toEqual([protectedField!.id]);
+    expect(lockedStaffFields(zero, { [count]: '7' },
+      { [count]: '', [protectedName]: 'new' }
+    )).toEqual([]);
+    // Equivalent spellings of the same stored number are not a change to the controller.
+    expect(lockedStaffFields(withEquals('5.0'), { [count]: '5', [protectedName]: 'old' },
+      { [count]: '5.0', [protectedName]: 'old' }
+    )).toEqual([]);
+    // And the rule's own spelling matches the stored number, so changing the controller while
+    // the stored state is locked is still refused.
+    expect(lockedStaffFields(withEquals('5.0'), { [count]: '5' },
+      { [count]: '6', [protectedName]: 'new' }
+    ).map((item) => item.id)).toEqual([protectedField!.id]);
+  });
+
+  it('never locks a file field, which a staff edit cannot change', () => {
+    const { definition } = eventRegistrationExample();
+    const file = intakeDefinitionSchema.parse({
+      ...definition,
+      fields: definition.fields.map((field, index) =>
+        index === 0 ? { ...field, kind: 'file', readOnly: 'always' as const } : field
+      )
+    });
+    const stored = { [file.fields[0]!.fmFieldName]: 'report.pdf' };
+    expect(lockedStaffFields(file, stored, {})).toEqual([]);
   });
 });

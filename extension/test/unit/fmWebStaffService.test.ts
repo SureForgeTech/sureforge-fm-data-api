@@ -70,6 +70,81 @@ function harness(
   };
 }
 
+it('refuses a change to a read-only field and leaves an unchanged locked value out of the write', async () => {
+  const app = eventRegistrationExample();
+  const [name, , session] = app.definition.fields;
+  app.definition.fields[0] = { ...name!, readOnly: { fieldId: session!.id, equals: 'Morning' } };
+  const { service, editRecord, getRecord } = harness({}, app);
+  const edit = (values: Record<string, unknown>) => ({
+    route: 'staffEditRecord' as const,
+    payload: { recordId: '11', modId: '3', values }
+  });
+  const base = { name: 'Ada', email: 'a@b.test', session: 'Morning', notes: '' };
+  // The stored record says Session = Morning: the field is locked, so the change is refused.
+  expect(await service.handle(edit({ ...base, name: 'Grace' }))).toMatchObject({
+    status: 'invalid'
+  });
+  expect(editRecord).not.toHaveBeenCalled();
+  // Unlocked in the stored state: the same kind of request proceeds.
+  getRecord.mockResolvedValueOnce({
+    recordId: '11',
+    modId: '3',
+    fieldData: { ...base, ' Full Name ': 'Ada', Session: 'Afternoon' }
+  } as never);
+  expect(
+    await service.handle(edit({ ...base, session: 'Afternoon', name: 'Grace' }))
+  ).toMatchObject({ status: 'ok' });
+  // An always-locked field that keeps its value is not written at all.
+  const always = eventRegistrationExample();
+  always.definition.fields[0] = { ...always.definition.fields[0]!, readOnly: 'always' };
+  const second = harness({}, always);
+  expect(await second.service.handle(edit(base))).toMatchObject({ status: 'ok' });
+  expect(Object.keys(second.editRecord.mock.calls[0]![3] as object)).not.toContain(' Full Name ');
+});
+
+it('answers an all-unchanged locked edit as a no-op after checking version and write policy', async () => {
+  const always = eventRegistrationExample();
+  always.definition.fields = always.definition.fields.map((field) => ({
+    ...field,
+    readOnly: 'always' as const
+  }));
+  const values = { name: 'Ada', email: 'a@b.test', session: 'Morning', notes: '' };
+  const { service, editRecord } = harness({}, always);
+  expect(
+    await service.handle({
+      route: 'staffEditRecord' as const,
+      payload: { recordId: '11', modId: '3', values }
+    })
+  ).toEqual({ status: 'ok' });
+  expect(editRecord).not.toHaveBeenCalled();
+
+  // A stale version is a conflict even when nothing would be written, like the hosted route.
+  expect(
+    await service.handle({
+      route: 'staffEditRecord' as const,
+      payload: { recordId: '11', modId: '2', values }
+    })
+  ).toEqual({ status: 'conflict' });
+  expect(editRecord).not.toHaveBeenCalled();
+
+  // The write policy still gates an edit that turns out to change nothing.
+  const offline = harness(
+    {
+      assertEditAllowed: vi.fn(async () => {
+        throw new Error('Offline mode is enabled.');
+      })
+    },
+    always
+  );
+  expect(
+    await offline.service.handle({
+      route: 'staffEditRecord' as const,
+      payload: { recordId: '11', modId: '3', values }
+    })
+  ).toEqual({ status: 'rejected' });
+  expect(offline.editRecord).not.toHaveBeenCalled();
+});
+
 function datedApp() {
   const app = eventRegistrationExample();
   app.definition.fields.push({

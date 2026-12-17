@@ -772,6 +772,24 @@ it.each([
   );
 });
 
+describe('read-only rules for staff edits', () => {
+  it('shows the saved rule and saves a changed one', async () => {
+    const app = eventRegistrationExample();
+    const [name, , session] = app.definition.fields;
+    app.definition.fields[2] = { ...session!, id: 'always' };
+    app.definition.fields[0] = { ...name!, readOnly: { fieldId: 'always', equals: 'Morning' } };
+    const { webview, save } = fixture(undefined, app);
+    const { document } = browser(webview.html);
+    expect((document.querySelector('.readonly') as DomElement).value).toBe('field:always');
+    expect((document.querySelector('.readonly-value') as DomElement).value).toBe('Morning');
+
+    (document.querySelector('.readonly') as DomElement).value = 'always';
+    (document.querySelector('#save') as DomElement).click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(save.mock.calls[0]![0].fields[0]?.readOnly).toBe('always');
+  });
+});
+
 describe('settings that apply to the selected input type', () => {
   const typedApp = () => {
     const { definition } = eventRegistrationExample();

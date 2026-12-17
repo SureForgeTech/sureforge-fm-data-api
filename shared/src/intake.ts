@@ -114,6 +114,7 @@ function migrateIntake(input: unknown): unknown {
             if (!field || typeof field !== 'object' || Array.isArray(field)) return field;
             const legacyField = { ...field } as Record<string, unknown>;
             delete legacyField.validation;
+            delete legacyField.readOnly;
             return legacyField;
           });
         }
@@ -151,7 +152,18 @@ const intakeFieldBase = z.strictObject({
   accept: z.array(z.string().min(1).max(32)).max(20).optional()
 });
 const intakeFieldSchema = intakeFieldBase.extend({
-  validation: z.enum(['nonnegative-integer', 'today-or-later']).optional()
+  validation: z.enum(['nonnegative-integer', 'today-or-later']).optional(),
+  /**
+   * Lock this field in the staff editor: always, or while another field of the form equals a
+   * value. The server refuses a change while the stored or the proposed state is locked. This is
+   * an editor rule; it does not change what the FileMaker account is allowed to do.
+   */
+  readOnly: z
+    .union([
+      z.literal('always'),
+      z.strictObject({ fieldId: inputId, equals: z.string().max(200).default('') })
+    ])
+    .optional()
 }).superRefine((field, context) => {
   if ((field.validation === 'nonnegative-integer' && field.kind !== 'number')
     || (field.validation === 'today-or-later' && field.kind !== 'date')) {
@@ -419,6 +431,15 @@ export const intakeDefinitionSchema = z.preprocess(migrateIntake, z.strictObject
       context.addIssue({ code: 'custom', path: ['fields', index, 'showWhen', 'fieldId'], message: 'A visibility rule must name a field that is always shown.' });
     }
   });
+  // A read-only rule names another field of this form: it can never lock a field by itself.
+  definition.fields.forEach((field, index) => {
+    const rule = field.readOnly;
+    if (!rule || rule === 'always') return;
+    const target = definition.fields.find((candidate) => candidate.id === rule.fieldId);
+    if (!target || target.id === field.id) {
+      context.addIssue({ code: 'custom', path: ['fields', index, 'readOnly', 'fieldId'], message: 'A read-only rule must name another field of this form.' });
+    }
+  });
 }));
 
 export type IntakeDefinition = z.infer<typeof intakeDefinitionSchema>;
@@ -496,6 +517,18 @@ export function hiddenFieldIds(definition: IntakeDefinition, values: Record<stri
   return hidden;
 }
 
+/**
+ * A number field is stored as a double, so its readback is the canonical decimal text of that
+ * double. Validated field data can still hold raw text when JSON cannot keep the exact decimal
+ * value, so both sides compare by that stored text. An empty answer is not zero.
+ */
+function canonicalNumberText(value: unknown): unknown {
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : value;
+  if (typeof value !== 'string' || value.trim() === '') return value;
+  const number = Number(value);
+  return Number.isFinite(number) ? String(number) : value;
+}
+
 /** Checkbox answers hold exact choices on separate lines; every other answer matches as a whole. */
 export function intakeValueMatches(field: Pick<IntakeField, 'kind' | 'display'> | undefined, value: unknown, equals: string): boolean {
   return field?.kind === 'select' && field.display === 'checkbox' && typeof value === 'string'
@@ -518,6 +551,46 @@ export function reachableInputIds(definition: IntakeDefinition, values: Record<s
     ...form.fields.filter((field) => field.pageId !== undefined && reached.has(field.pageId)).map((field) => field.id),
     ...(form.related ?? []).filter((group) => group.pageId !== undefined && reached.has(group.pageId)).map((group) => group.id)
   ]);
+}
+
+/**
+ * Whether a staff field is locked by its own read-only rule in one state of a record. The
+ * renderer marks the field and the server decides; both call this.
+ */
+export function fieldReadOnly(
+  field: Pick<IntakeField, 'readOnly'>,
+  controller: Pick<IntakeField, 'kind' | 'display'> | undefined,
+  controllerValue: unknown
+): boolean {
+  const rule = field.readOnly;
+  if (!rule) return false;
+  if (rule === 'always') return true;
+  if (controller?.kind === 'number') return canonicalNumberText(controllerValue) === canonicalNumberText(rule.equals);
+  return intakeValueMatches(controller, controllerValue, rule.equals);
+}
+
+/**
+ * The staff-edit fields that are locked in the stored or the proposed state and would change.
+ * A caller refuses those changes; an unchanged locked value is left out of the patch.
+ */
+export function lockedStaffFields(
+  definition: IntakeDefinition,
+  stored: Readonly<Record<string, unknown>>,
+  proposed: Readonly<Record<string, unknown>>
+): IntakeField[] {
+  const byId = new Map(definition.fields.map((field) => [field.id, field]));
+  const next = { ...stored, ...proposed };
+  return definition.fields.filter((field) => {
+    const rule = field.readOnly;
+    // A file is not data in a staff edit: it cannot change through this path.
+    if (!rule || field.kind === 'file' || !Object.hasOwn(proposed, field.fmFieldName)) return false;
+    const controller = rule === 'always' ? undefined : byId.get(rule.fieldId);
+    const locked = (values: Readonly<Record<string, unknown>>) =>
+      fieldReadOnly(field, controller, controller ? values[controller.fmFieldName] : undefined);
+    const changed =
+      String(proposed[field.fmFieldName] ?? '') !== String(stored[field.fmFieldName] ?? '');
+    return changed && (locked(stored) || locked(next));
+  });
 }
 
 /** Migrate an authored source while keeping its referenced identity and legacy access hints. */
@@ -569,7 +642,10 @@ export function staffEditDefinition(definition: IntakeDefinition): IntakeDefinit
  * Pass an instant as `now` to evaluate date rules against a specific UTC calendar day.
  * Pass null when comparing a submission to an existing attempt, or when the bridge owns admission.
  */
-export function validateIntakeSubmission(definition: IntakeDefinition, input: unknown, now: Date | null = new Date()): IntakeValidationResult {
+export function validateIntakeSubmission(
+  definition: IntakeDefinition, input: unknown, now: Date | null = new Date(),
+  storedStaffValues?: Readonly<Record<string, unknown>>
+): IntakeValidationResult {
   const form = intakeDefinitionSchema.parse(definition);
   if (!input || typeof input !== 'object' || Array.isArray(input)
     || ![Object.prototype, null].includes(Object.getPrototypeOf(input)) || Object.getOwnPropertySymbols(input).length) {
@@ -590,7 +666,17 @@ export function validateIntakeSubmission(definition: IntakeDefinition, input: un
   // answers hide fields: a crafted request cannot write them, and cannot fail on them either.
   const reached = reachableInputIds(form, input as Record<string, unknown>);
   const reachedDescriptors = Object.fromEntries(Object.entries(descriptors).filter(([id]) => reached.has(id)));
-  const checked = checkFields(reachedDescriptors, form.fields.filter((field) => reached.has(field.id)), hidden, now);
+  const reachedFields = form.fields.filter((field) => reached.has(field.id));
+  const fields = storedStaffValues ? reachedFields.filter((field) => {
+    if (!field.readOnly || field.kind === 'file') return true;
+    const descriptor = Object.getOwnPropertyDescriptor(descriptors, field.id)?.value as PropertyDescriptor | undefined;
+    const stored = String(storedStaffValues[field.fmFieldName] ?? '');
+    if (descriptor) return !('value' in descriptor && descriptor.value === stored);
+    const rule = field.readOnly;
+    const controller = rule === 'always' ? undefined : form.fields.find((candidate) => candidate.id === rule.fieldId);
+    return !fieldReadOnly(field, controller, controller ? storedStaffValues[controller.fmFieldName] : undefined);
+  }) : reachedFields;
+  const checked = checkFields(reachedDescriptors, fields, hidden, now);
   errors.push(...checked.errors);
   const related = checkRelated((form.related ?? []).filter((group) => reached.has(group.id)), reachedDescriptors, now);
   errors.push(...related.errors);
