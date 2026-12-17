@@ -1,7 +1,10 @@
 // The upload endpoint, driven through the real route: what it refuses and what it holds.
 import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { NextRequest } from 'next/server';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { intakeDefinitionSchema } from '@fmweb/shared';
 import { previewIntakes } from './intake-registry';
 import { eventRegistrationExample } from './registration-example';
@@ -9,6 +12,18 @@ import { POST } from '../app/api/intake/[id]/upload/route';
 import { stageUpload, stagedFile, takeStaged, UPLOAD_BODY_CAP } from './file-upload';
 import * as deployment from './filemaker-deploy';
 import { POST as submit } from '../app/api/intake/[id]/route';
+
+const previousState = process.env.FMWEB_INTAKE_STATE_DIR;
+let testState: string;
+beforeAll(async () => {
+  testState = await mkdtemp(path.join(tmpdir(), 'fmweb-intake-route-'));
+  process.env.FMWEB_INTAKE_STATE_DIR = testState;
+});
+afterAll(async () => {
+  if (previousState === undefined) delete process.env.FMWEB_INTAKE_STATE_DIR;
+  else process.env.FMWEB_INTAKE_STATE_DIR = previousState;
+  await rm(testState, { recursive: true, force: true });
+});
 
 const session = 's'.repeat(64);
 const context = (id = 'event-registration') => ({ params: Promise.resolve({ id }) });
