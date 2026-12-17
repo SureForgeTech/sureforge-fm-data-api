@@ -102,6 +102,13 @@ const MANAGED_MARKER = /^(?:\/\/|\/\*) fmweb-managed: runtime template v(\d+)/;
  * here. The hash of the raw template file in use is appended at runtime, so it does not.
  */
 export const MANAGED_TEMPLATE_FILES: Record<string, string[]> = {
+  // Keep older hashes so only untouched deployment files can refresh on upgrades.
+  'package-lock.json': ['68aa133efdb2cfae96d81c2f4c2c395cef73b47247caf73b6c1d14c00e09de32'],
+  Dockerfile: [
+    '77e30226b54466a0f31c33a18f0b0c798d9fd54730882243941d87d5a20a73e4',
+    '23c4b8119c86cd928529157b83785454ca5e245b938af904750c097afd7c721d'
+  ],
+  'Dockerfile.dockerignore': ['f6135d69728e43a0427d2ebf343ec25e2780ed3bff42a4150408b7dd9a3c9994'],
   'app/api/health/route.ts': [],
   'app/portal/[id]/record/[recordId]/page.tsx': [
     'cd3ba949e4a55d271d109260b7c21b461ef3bd4aab555accf3cce8a29b9ac571',

@@ -39,8 +39,9 @@ export async function buildFmWebTemplate(repositoryRoot, outputRoot) {
     for (const name of ['package.json', 'preview-server.mjs', 'proxy.ts', 'next.config.ts', 'next-env.d.ts', 'tsconfig.json', 'vitest.config.ts']) {
       await copy(path.join('runtime-next', name));
     }
-    const lockfile = await lstat(path.join(repositoryRoot, 'runtime-next', 'package-lock.json')).catch((error) => { if (error.code !== 'ENOENT') throw error; });
-    if (lockfile) await copy(path.join('runtime-next', 'package-lock.json'));
+    await copy(path.join('runtime-next', 'package-lock.json'));
+    await copy(path.join('runtime-next', 'Dockerfile'));
+    await copy(path.join('runtime-next', 'Dockerfile.dockerignore'));
     await sourceTree(path.join('runtime-next', 'app'));
     await sourceTree(path.join('runtime-next', 'lib'));
     for (const file of ['runtime-next/lib/protective-headers.mjs', 'runtime-next/lib/protective-headers.d.mts']) {

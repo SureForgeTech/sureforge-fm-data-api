@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Published portal bundles include a verified npm lockfile and a Node 22 container recipe for a repeatable deployment behind HTTPS.
 - Choose the saved forms to include in a portal release, or start preparing the release from the form editor.
 - **The staff area can show a grid beside the list.** A form whose columns the author selected gets a sortable, filterable grid in the staff review: staff edit one text or number cell at a time, the record's version travels with it, and a version that went stale keeps the typing and says how to reload. A cell outside the selected columns, a calculated column and a view-only account are refused before anything is written.
 - Generated portals build with `npm run build`. Publishing gives clearer recovery instructions for builds inside the active release folder. Unfiltered public record pages require a separate confirmation.
