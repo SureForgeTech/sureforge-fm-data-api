@@ -134,8 +134,6 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       if (deployment) {
         // The deployment writes with its own account: the form's validation runs here, where
         // there is no extension to run it. In the preview the extension validates the same way.
-        const checked = validateIntakeSubmission(staffEditDefinition(example.definition), payload.values);
-        if (!checked.valid) return reply({ status: 'invalid', errors: checked.errors }, 422);
         // A read-only rule is decided against what the record holds and what the edit proposes,
         // both read here: neither the stored values nor the version are taken from the client.
         const stored = await deployStaffGet(deployment, layout!, fields, payload.recordId, undefined, example.definition);
@@ -147,6 +145,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         if (stored.record.modId !== undefined && stored.record.modId !== payload.modId) {
           return reply({ status: 'conflict' }, 409);
         }
+        const checked = validateIntakeSubmission(staffEditDefinition(example.definition), payload.values, new Date(), stored.record.values);
+        if (!checked.valid) return reply({ status: 'invalid', errors: checked.errors }, 422);
         const locked = lockedStaffFields(example.definition, stored.record.values, checked.fieldData);
         if (locked.length) {
           return reply({ status: 'invalid', errors: locked.map((field) => ({ fieldId: field.id, message: `${field.label} is read-only while another answer is set as it is. Reload the record to see its current values.` })) }, 422);

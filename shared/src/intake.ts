@@ -480,16 +480,17 @@ export function lockedStaffFields(
   proposed: Readonly<Record<string, unknown>>
 ): IntakeField[] {
   const byId = new Map(definition.fields.map((field) => [field.id, field]));
+  const next = { ...stored, ...proposed };
   return definition.fields.filter((field) => {
     const rule = field.readOnly;
     // A file is not data in a staff edit: it cannot change through this path.
-    if (!rule || field.kind === 'file') return false;
+    if (!rule || field.kind === 'file' || !Object.hasOwn(proposed, field.fmFieldName)) return false;
     const controller = rule === 'always' ? undefined : byId.get(rule.fieldId);
     const locked = (values: Readonly<Record<string, unknown>>) =>
       fieldReadOnly(field, controller, controller ? values[controller.fmFieldName] : undefined);
     const changed =
       String(proposed[field.fmFieldName] ?? '') !== String(stored[field.fmFieldName] ?? '');
-    return changed && (locked(stored) || locked(proposed));
+    return changed && (locked(stored) || locked(next));
   });
 }
 
@@ -542,7 +543,10 @@ export function staffEditDefinition(definition: IntakeDefinition): IntakeDefinit
  * Pass an instant as `now` to evaluate date rules against a specific UTC calendar day.
  * Pass null when comparing a submission to an existing attempt, or when the bridge owns admission.
  */
-export function validateIntakeSubmission(definition: IntakeDefinition, input: unknown, now: Date | null = new Date()): IntakeValidationResult {
+export function validateIntakeSubmission(
+  definition: IntakeDefinition, input: unknown, now: Date | null = new Date(),
+  storedStaffValues?: Readonly<Record<string, unknown>>
+): IntakeValidationResult {
   const form = intakeDefinitionSchema.parse(definition);
   if (!input || typeof input !== 'object' || Array.isArray(input)
     || ![Object.prototype, null].includes(Object.getPrototypeOf(input)) || Object.getOwnPropertySymbols(input).length) {
@@ -555,7 +559,16 @@ export function validateIntakeSubmission(definition: IntakeDefinition, input: un
     errors.push({ code: 'unknown', message: 'The submission contains an input this form does not accept.' });
   }
   const hidden = hiddenFieldIds(form, input as Record<string, unknown>);
-  const checked = checkFields(descriptors, form.fields, hidden, now);
+  const fields = storedStaffValues ? form.fields.filter((field) => {
+    if (!field.readOnly || field.kind === 'file') return true;
+    const descriptor = Object.getOwnPropertyDescriptor(descriptors, field.id)?.value as PropertyDescriptor | undefined;
+    const stored = String(storedStaffValues[field.fmFieldName] ?? '');
+    if (descriptor) return !('value' in descriptor && descriptor.value === stored);
+    const rule = field.readOnly;
+    const controller = rule === 'always' ? undefined : form.fields.find((candidate) => candidate.id === rule.fieldId);
+    return !fieldReadOnly(field, controller, controller ? storedStaffValues[controller.fmFieldName] : undefined);
+  }) : form.fields;
+  const checked = checkFields(descriptors, fields, hidden, now);
   errors.push(...checked.errors);
   const related = checkRelated(form.related ?? [], descriptors, now);
   errors.push(...related.errors);

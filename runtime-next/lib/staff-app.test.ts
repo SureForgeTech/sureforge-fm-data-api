@@ -95,7 +95,7 @@ describe('the staff review screens', () => {
     expect(host.textContent).toContain('Saved.');
   });
 
-  it('marks a locked field read-only and unlocks it when the controlling answer changes', async () => {
+  it('marks a locked field read-only until a changed controlling answer is saved', async () => {
     const lockedFields: StaffField[] = fields.map((field) =>
       field.id === 'name' ? { ...field, readOnly: { fieldId: 'session', equals: 'Morning' } } : field
     );
@@ -119,8 +119,8 @@ describe('the staff review screens', () => {
     const session = labelled('Workshop session').querySelector('select')!;
     Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(session, 'Afternoon');
     await act(async () => { session.dispatchEvent(new Event('change', { bubbles: true })); });
-    expect(labelled('Your name').querySelector('input')!.disabled).toBe(false);
-    expect(labelled('Your name').textContent).not.toContain('(read-only)');
+    expect(labelled('Your name').querySelector('input')!.disabled).toBe(true);
+    expect(labelled('Your name').textContent).toContain('(read-only)');
   });
 
   it('says when someone else changed the record, and never silently overwrites', async () => {
