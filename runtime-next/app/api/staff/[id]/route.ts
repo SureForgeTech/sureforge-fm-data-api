@@ -142,6 +142,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
             ? reply({ status: 'invalid', errors: [{ message: 'This record no longer exists. Return to the list to see the remaining records.' }] }, 422)
             : reply({ status: stored.status }, 409);
         }
+        if (!stored.record.modId && fields.some((field) => field.readOnly)) return reply({ status: 'uncertain' }, 409);
         if (stored.record.modId !== undefined && stored.record.modId !== payload.modId) {
           return reply({ status: 'conflict' }, 409);
         }
