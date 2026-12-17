@@ -2,6 +2,7 @@ import {
   intakeRelatedRecords,
   intakeLayout,
   staffEditDefinition,
+  lockedStaffFields,
   validateIntakeSubmission,
   validateStaffCell,
   type IntakeDefinition,
@@ -203,13 +204,67 @@ export class FmWebStaffService {
       return { status: 'invalid', errors: [] };
     }
     if (!this.boundForm(value)) return { status: 'invalid', errors: [] };
+    // Like the hosted route's role check, an edit the write policy disallows is refused up front,
+    // even when every value it sends turns out to be unchanged.
+    try {
+      await this.target.assertEditAllowed();
+    } catch {
+      return { status: 'rejected' };
+    }
+    // A read-only rule is decided against the stored record and the proposed values, both read
+    // here: the client's copy of either is not trusted, and the version rides the write below.
+    let stored: Record<string, string> = {};
+    let storedModId: string | undefined;
+    try {
+      await this.target.assertAllowed();
+      const record = await this.target.getRecord(
+        this.target.profile,
+        this.target.layout.fmLayoutName!,
+        recordId,
+        undefined,
+        { dateFormats: 0 }
+      );
+      const shaped = this.shape(record);
+      if (!shaped?.modId && this.target.definition.fields.some((field) => field.readOnly)) {
+        return { status: 'uncertain' };
+      }
+      stored = shaped?.values ?? {};
+      storedModId = shaped?.modId;
+    } catch {
+      return { status: 'uncertain' };
+    }
+    // The version comes from the same read, as on the hosted route: a stale edit is a conflict
+    // even when nothing would be written.
+    if (storedModId !== undefined && storedModId !== modId) return { status: 'conflict' };
     // The same validation the public form runs: only the form's own inputs, its own rules. Staff
     // never re-upload a file, so a required file field is not required again here.
     const checked = validateIntakeSubmission(
       staffEditDefinition(this.target.definition),
-      value.values
+      value.values,
+      new Date(),
+      stored
     );
     if (!checked.valid) return { status: 'invalid', errors: checked.errors };
+    const locked = lockedStaffFields(this.target.definition, stored, checked.fieldData);
+    if (locked.length) {
+      return {
+        status: 'invalid',
+        errors: locked.map((field) => ({
+          fieldId: field.id,
+          message: `${field.label} is read-only while another answer is set as it is. Reload the record to see its current values.`
+        }))
+      };
+    }
+    // An unchanged locked value is left out of the patch: the write never carries it. The
+    // decision uses the values as stored (ISO dates), before the conversion below.
+    const lockedUnchanged = this.target.definition.fields
+      .filter(
+        (field) =>
+          field.readOnly &&
+          String(checked.fieldData[field.fmFieldName] ?? '') ===
+            String(stored[field.fmFieldName] ?? '')
+      )
+      .map((field) => field.fmFieldName);
     // Match registration: the form uses ISO dates, while direct and proxy writes use US order.
     for (const field of this.target.definition.fields) {
       const date = checked.fieldData[field.fmFieldName];
@@ -219,6 +274,10 @@ export class FmWebStaffService {
           : null;
       if (iso) checked.fieldData[field.fmFieldName] = `${iso[2]}/${iso[3]}/${iso[1]}`;
     }
+    const patch: Record<string, string | number> = { ...checked.fieldData };
+    for (const name of lockedUnchanged) delete patch[name];
+    // Nothing left to write (every sent field was an unchanged locked value): a no-op.
+    if (Object.keys(patch).length === 0) return { status: 'ok' };
     try {
       await this.target.assertAllowed();
       await this.target.assertEditAllowed();
@@ -230,7 +289,7 @@ export class FmWebStaffService {
         this.target.profile,
         this.target.layout.fmLayoutName!,
         recordId,
-        checked.fieldData,
+        patch,
         undefined,
         { modId, dateFormats: 0 }
       );
@@ -297,6 +356,21 @@ export class FmWebStaffService {
       return { status: 'rejected' };
     }
     try {
+      if (this.target.definition.fields.some((field) => field.readOnly)) {
+        const record = await this.target.getRecord(
+          this.target.profile,
+          this.target.layout.fmLayoutName!,
+          recordId,
+          undefined,
+          { dateFormats: 0 }
+        );
+        const stored = this.shape(record);
+        if (!stored?.modId) return { status: 'uncertain' };
+        if (stored.modId !== modId) return { status: 'conflict' };
+        if (lockedStaffFields(this.target.definition, stored.values, checked.fieldData).length) {
+          return { status: 'invalid', errors: [{ fieldId, message: 'This cell is read-only.' }] };
+        }
+      }
       const result = await this.target.editRecord(
         this.target.profile,
         this.target.layout.fmLayoutName!,

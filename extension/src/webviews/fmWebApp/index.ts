@@ -186,6 +186,12 @@ export class FmWebAppPanel {
           )
         )
           throw new Error('Choose up to 10 fields from one portal');
+        // A jump broken by a moved or deleted page or input says exactly which part broke and
+        // what to fix, without the generic label-and-limit prefix over it.
+        const jumps = checked.error.issues.filter(
+          (issue) => issue.path[0] === 'pages' && issue.path[2] === 'branch'
+        );
+        if (jumps.length) throw new Error(jumps.map((issue) => issue.message).join(' '));
         throw new Error(
           `Check the form title, labels and character limits. Single-choice fields need 1–100 unique choices, each at most 200 characters. ${checked.error.issues.map((issue) => issue.message).join(' ')}`
         );
@@ -261,7 +267,9 @@ export function renderAppEditor(
     vscode.Uri.joinPath(context.extensionUri, 'dist', 'webviews', 'fmWebApp', 'ui', 'main.js')
   );
   const selected = new Set(definition.fields.map((field) => field.id));
-  const pages = definition.pages ?? [{ id: 'page-1', title: '', description: '' }];
+  const pages = definition.pages ?? [
+    { id: 'page-1', title: '', description: '', branch: undefined }
+  ];
   const recordRule = (definition.views?.list ?? definition.views?.detail)?.filter[0];
   // Settings that apply to one input type are grouped in data-kinds containers. They start hidden
   // unless the saved field has that type; the page script keeps them in step with Input type.
@@ -285,14 +293,40 @@ ${input('title', 'Form title', definition.title, 160)}
 ${input('submit-label', 'Submit button text', definition.submitLabel, 80)}
 ${input('success-message', 'Success message', definition.successMessage, 1000)}
 </fieldset><fieldset><legend>Pages</legend>
-<p>One page shows the whole form. Add pages to turn it into steps: each field names the page it is on, and the form shows one page at a time. A new page starts with the form's last field. Removing a page moves its fields to the page before (or to the one after, for the first page).</p>
+<p>One page shows the whole form. Add pages to turn it into steps: each field names the page it is on, and the form shows one page at a time. A new page starts with the form's last field. Removing a page moves its fields to the page before (or to the one after, for the first page). A page can also jump ahead: choose one of its single-choice inputs and the value that sends the visitor to a later page instead of the next one - any other value walks on in order.</p>
 <div id="pages">${pages
-    .map(
-      (page, index) => `<div class="app-page" data-page-id="${escapeHtml(page.id)}">
+    .map((page, index) => {
+      // The jump controls offer this page's single-choice inputs and the pages after it;
+      // the saved rule is selected back into them so reopening a form shows its jump.
+      const singleChoice = definition.fields.filter(
+        (field) =>
+          field.pageId === page.id && field.kind === 'select' && field.display !== 'checkbox'
+      );
+      const controller = page.branch
+        ? definition.fields.find((field) => field.id === page.branch!.fieldId)
+        : undefined;
+      const later = pages.slice(index + 1);
+      return `<div class="app-page" data-page-id="${escapeHtml(page.id)}">
 <div class="field-title"><label for="page-title-${index}">Page ${index + 1} title</label><input id="page-title-${index}" class="page-title" maxlength="120" value="${escapeHtml(page.title ?? '')}" placeholder="optional" /></div>
 <div class="actions"><button type="button" data-page-move="up" aria-label="Move page ${index + 1} up">Move up</button><button type="button" data-page-move="down" aria-label="Move page ${index + 1} down">Move down</button><button type="button" data-page-remove aria-label="Remove page ${index + 1}"${pages.length > 1 ? '' : ' hidden'}>Remove page (fields move to the page before)</button></div>
-</div>`
-    )
+<div class="branch" data-branch-row>
+<label>Jump when this page's input matches
+<select class="branch-field">
+<option value="">(always continue to the next page)</option>${singleChoice.map((field) => `<option value="${escapeHtml(field.id)}"${page.branch?.fieldId === field.id ? ' selected' : ''}>${escapeHtml(field.label)}</option>`).join('')}
+</select></label>
+<div class="branch-when"${page.branch ? '' : ' hidden'}>
+<label>…equals
+<select class="branch-choice">
+<option value="">(choose the value)</option>${(controller?.options ?? []).map((option) => `<option value="${escapeHtml(option)}"${page.branch?.equals === option ? ' selected' : ''}>${escapeHtml(option)}</option>`).join('')}
+</select></label>
+<label>…go to
+<select class="branch-target">
+<option value="">(choose the later page)</option>${later.map((target, offset) => `<option value="${escapeHtml(target.id)}"${page.branch?.targetPageId === target.id ? ' selected' : ''}>${escapeHtml(target.title || `Page ${index + offset + 2}`)}</option>`).join('')}
+</select></label>
+</div>
+</div>
+</div>`;
+    })
     .join('')}</div>
 <div class="actions"><button type="button" data-page-add>Add page</button></div>
 </fieldset><fieldset><legend>Record pages</legend>
@@ -382,7 +416,16 @@ ${group.fields.map((field, fieldIndex) => `<label><input type="checkbox" class="
         )
         .join(
           ''
-        )}</select> <input id="showwhen-value-${index}" class="showwhen-value" maxlength="200" value="${escapeHtml(field.showWhen?.equals ?? '')}" placeholder="this value" /></div></div>
+        )}</select> <input id="showwhen-value-${index}" class="showwhen-value" maxlength="200" value="${escapeHtml(field.showWhen?.equals ?? '')}" placeholder="this value" /></div>
+<div class="wide"><label for="readonly-${index}">Make this field read-only in the staff editor</label> <select id="readonly-${index}" class="readonly"><option value=""${field.readOnly ? '' : ' selected'}>never</option><option value="always"${field.readOnly === 'always' ? ' selected' : ''}>always</option>${definition.fields
+        .filter((other) => other.id !== field.id)
+        .map(
+          (other) =>
+            `<option value="field:${escapeHtml(other.id)}"${field.readOnly !== 'always' && field.readOnly?.fieldId === other.id ? ' selected' : ''}>${escapeHtml(other.label)} equals…</option>`
+        )
+        .join(
+          ''
+        )}</select> <input id="readonly-value-${index}" class="readonly-value" maxlength="200" value="${escapeHtml(field.readOnly && field.readOnly !== 'always' ? field.readOnly.equals : '')}" placeholder="this value" /></div></div>
 <div class="actions"><button type="button" data-move="up" aria-label="Move ${escapeHtml(field.label)} up">Move up</button><button type="button" data-move="down" aria-label="Move ${escapeHtml(field.label)} down">Move down</button></div></fieldset>`
     )
     .join('')}</div>

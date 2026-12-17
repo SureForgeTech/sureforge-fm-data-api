@@ -3,7 +3,7 @@
 // fmweb-managed: runtime template v27. Preview session security; keep this file identical to the shipped template.
 import type { IntakeRelatedRecords } from '@fmweb/shared';
 import { useState } from 'react';
-import { checkboxSelection, intakeValueMatches } from '@fmweb/shared';
+import { checkboxSelection, fieldReadOnly, intakeValueMatches } from '@fmweb/shared';
 import { staffGridIncomplete, staffGridPage, STAFF_GRID_PAGE_SIZE, type StaffGridSort } from '../../../lib/staff-grid';
 
 export interface StaffField {
@@ -13,6 +13,8 @@ export interface StaffField {
   kind: 'text' | 'email' | 'number' | 'date' | 'textarea' | 'select' | 'file';
   display?: 'dropdown' | 'radio' | 'checkbox';
   showWhen?: { fieldId: string; equals: string };
+  /** Locked in the staff editor: always, or while another field equals a value. */
+  readOnly?: 'always' | { fieldId: string; equals: string };
   required: boolean;
   maxLength: number;
   options: string[];
@@ -304,6 +306,7 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
                 <DetailForm
                   fields={fields}
                   values={view.values}
+                  storedValues={view.record.values}
                   busy={view.busy}
                   onChange={(name, value) => setView({ ...view, values: { ...view.values, [name]: value } })}
                   onBack={() => void loadList()}
@@ -451,7 +454,11 @@ function StaffGrid({ view, columns, fields, canEdit, fallback, onControls, onSav
             // The list response is capped at 1,024 characters per cell. Editing a list value
             // at the cap could erase text that only the record-detail request can read.
             const atListLimit = stored.length >= 1024;
-            const field = atListLimit ? undefined : editable(column);
+            const candidate = editable(column);
+            const rule = candidate?.readOnly;
+            const controller = rule && rule !== 'always' ? fields.find((item) => item.id === rule.fieldId) : undefined;
+            const locked = candidate && fieldReadOnly(candidate, controller, controller ? record.values[controller.fmFieldName] : undefined);
+            const field = atListLimit || locked ? undefined : candidate;
             if (!field) return <td key={column} data-readonly="true"
               title={atListLimit ? 'Open this record from the list to edit the full value.' : canEdit ? 'Read only: this column is not an editable field of the form.' : 'A view-only account changes nothing.'}>
               {record.values[column] ?? ''}</td>;
@@ -498,9 +505,10 @@ function SignInForm({ busy, error, onSignIn }: { busy?: boolean; error?: string;
   </form>;
 }
 
-function DetailForm({ fields, values, busy, onChange, onBack, onSave }: {
+function DetailForm({ fields, values, storedValues, busy, onChange, onBack, onSave }: {
   fields: StaffField[];
   values: Record<string, string>;
+  storedValues: Record<string, string>;
   busy?: boolean;
   onChange: (name: string, value: string) => void;
   onBack: () => void;
@@ -512,37 +520,45 @@ function DetailForm({ fields, values, busy, onChange, onBack, onSave }: {
     const controller = fields.find((candidate) => candidate.id === rule.fieldId);
     return intakeValueMatches(controller, controller ? values[controller.fmFieldName] : undefined, rule.equals);
   });
+  // The same rule the server enforces: locked in this state means not editable. A disabled
+  // control keeps its value here because the values come from state, not from the form.
+  const locked = (field: StaffField): boolean => {
+    const rule = field.readOnly;
+    const controller = rule && rule !== 'always' ? fields.find((candidate) => candidate.id === rule.fieldId) : undefined;
+    return [storedValues, values].some((state) =>
+      fieldReadOnly(field, controller, controller ? state[controller.fmFieldName] : undefined));
+  };
   return <form onSubmit={(event) => { event.preventDefault(); onSave(values); }}>
     <button type="button" onClick={onBack}>Back to the list</button>
     {visibleFields.map((field) => field.kind === 'select' && (field.display === 'radio' || field.display === 'checkbox')
       ? <fieldset key={field.id} role={field.display === 'radio' ? 'radiogroup' : undefined} aria-labelledby={`choice-${field.id}-label`}>
-        <legend id={`choice-${field.id}-label`}>{field.label}{field.required ? ' (required)' : ''}</legend>
+        <legend id={`choice-${field.id}-label`}>{field.label}{field.required ? ' (required)' : ''}{locked(field) ? ' (read-only)' : ''}</legend>
         {Array.from(new Set([...field.options, ...(field.display === 'checkbox' ? (values[field.fmFieldName] ?? '').split(/\r\n|\r|\n/).filter(Boolean)
           : [values[field.fmFieldName] ?? '', ...(field.required ? [] : [''])].filter((item) => item !== '' || !field.required))])).map((option) => {
           const value = values[field.fmFieldName] ?? '';
           const selected = value.split(/\r\n|\r|\n/).filter(Boolean);
           return <label key={option}><input type={field.display === 'checkbox' ? 'checkbox' : 'radio'}
-            name={`choice-${field.id}`} value={option} checked={field.display === 'checkbox' ? selected.includes(option) : value === option}
+            name={`choice-${field.id}`} value={option} disabled={locked(field)} checked={field.display === 'checkbox' ? selected.includes(option) : value === option}
             onChange={(event) => onChange(field.fmFieldName, field.display === 'checkbox'
               ? checkboxSelection(value, event.target.checked ? [...selected, option] : selected.filter((item) => item !== option)).replace(/\r\n|\n/g, '\r')
               : option)} />{option === '' ? '(empty)' : option}</label>;
         })}
       </fieldset>
       : <p key={field.id}>
-      <label>{field.label}{field.required ? ' *' : ''}
+      <label>{field.label}{field.required ? ' *' : ''}{locked(field) ? ' (read-only)' : ''}
         {field.kind === 'file'
           ? <input readOnly value={values[field.fmFieldName] ?? ''} />
           : field.kind === 'textarea'
-          ? <textarea value={values[field.fmFieldName] ?? ''} maxLength={field.maxLength}
+          ? <textarea value={values[field.fmFieldName] ?? ''} maxLength={field.maxLength} disabled={locked(field)}
             onChange={(event) => onChange(field.fmFieldName, event.target.value)} />
           : field.kind === 'select'
-            ? <select value={values[field.fmFieldName] ?? ''} onChange={(event) => onChange(field.fmFieldName, event.target.value)}>
+            ? <select value={values[field.fmFieldName] ?? ''} disabled={locked(field)} onChange={(event) => onChange(field.fmFieldName, event.target.value)}>
               <option value="">—</option>
               {field.options.map((option) => <option key={option} value={option}>{option}</option>)}
             </select>
             : <input
               type={field.kind === 'email' ? 'email' : field.kind === 'number' ? 'number' : field.kind === 'date' ? 'date' : 'text'}
-              value={values[field.fmFieldName] ?? ''} maxLength={field.maxLength}
+              value={values[field.fmFieldName] ?? ''} maxLength={field.maxLength} disabled={locked(field)}
               onChange={(event) => onChange(field.fmFieldName, event.target.value)} />}
       </label>
     </p>)}

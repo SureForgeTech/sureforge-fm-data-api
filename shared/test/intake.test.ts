@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createBlankLayout, layoutDefinitionSchema } from '../src/layout-schema';
-import { intakeRelatedRecords, intakeRelatedRowLayout, hiddenFieldIds, INTAKE_SCHEMA_VERSION, staffEditDefinition, intakeDefinitionSchema, intakeLayout, intakePageLayout, intakePages, validateIntakePage, validateIntakeSubmission, type IntakeDefinition } from '../src/intake';
+import { intakeRelatedRecords, intakeRelatedRowLayout, hiddenFieldIds, INTAKE_SCHEMA_VERSION, intakePath, reachableInputIds, staffEditDefinition, intakeDefinitionSchema, intakeLayout, intakePageLayout, intakePages, validateIntakePage, validateIntakeSubmission, type IntakeDefinition, fieldReadOnly, lockedStaffFields } from '../src/intake';
 import { eventRegistrationExample } from '../src/intake-starters';
 
 function form(overrides: Record<string, unknown> = {}): IntakeDefinition {
@@ -314,6 +314,22 @@ describe('pages: a form is one page until it is given more', () => {
     expect(v1.fields[1]!.showWhen).toBeUndefined();
   });
 
+  it('drops a read-only rule from every legacy version and keeps it in version 8', () => {
+    const saved = { id: 'registration', layoutId: '11111111-1111-4111-8111-111111111111',
+      environmentId: 'development', title: 'Event registration',
+      fields: [
+        { id: 'name', fmFieldName: ' Name ', label: 'Your name', kind: 'text', required: true, readOnly: 'always' },
+        { id: 'note', fmFieldName: ' Note ', label: 'Note', kind: 'text' }
+      ] };
+    for (const version of [1, 2, 3, 4, 5, 6, 7]) {
+      const opened = intakeDefinitionSchema.parse({ ...saved, schemaVersion: version });
+      expect(opened.schemaVersion).toBe(INTAKE_SCHEMA_VERSION);
+      expect(opened.fields[0]!.readOnly).toBeUndefined();
+    }
+    const current = intakeDefinitionSchema.parse({ ...saved, schemaVersion: INTAKE_SCHEMA_VERSION });
+    expect(current.fields[0]!.readOnly).toBe('always');
+  });
+
   it('refuses pages that do not form a partition of the fields', () => {
     const fields = twoPage().fields;
     for (const overrides of [
@@ -508,7 +524,7 @@ describe('related intake rows', () => {
   const relatedForm = (extra: Record<string, unknown> = {}) => form({ schemaVersion: INTAKE_SCHEMA_VERSION, related: [group], ...extra });
   it.each(['radio', 'checkbox'] as const)('migrates schema 7 while preserving the %s display and exact choices', (display) => {
     const definition = relatedForm({ schemaVersion: 7, fields: [{ id: 'choice', fmFieldName: ' Choice ', label: 'Choice', kind: 'select', display, options: [' One ', 'Two'] }] });
-    expect(definition.schemaVersion).toBe(8);
+    expect(definition.schemaVersion).toBe(INTAKE_SCHEMA_VERSION);
     expect(definition.related).toBeUndefined();
     expect(definition.fields[0]).toMatchObject({ fmFieldName: ' Choice ', display, options: [' One ', 'Two'] });
     expect(intakeLayout(definition, source(definition)).objects[0]).toMatchObject({ displayType: display });
@@ -742,4 +758,282 @@ it('allows masked text fields on parent and related forms and rejects masking ot
   const related = { id: 'children', portal: 'Children', label: 'Children', fields: [{ id: 'secret', fmFieldName: 'Children::Secret', label: 'Secret', kind: 'text', masked: true }] };
   expect(form({ schemaVersion: INTAKE_SCHEMA_VERSION, related: [related] }).related![0].fields[0]).toMatchObject({ masked: true });
   expect(() => form({ schemaVersion: INTAKE_SCHEMA_VERSION, related: [{ ...related, fields: [{ ...related.fields[0], kind: 'textarea' }] }] })).toThrow();
+});
+
+describe('page jumps: one answer chooses a later page', () => {
+  // The synthetic acceptance journey: Registration type -> Employer details -> Review, where
+  // the individual choice jumps straight to Review. The note on Review stays conditional so
+  // the reached-page visibility rules are exercised against the walk too.
+  const baseFields: Array<Record<string, unknown>> = [
+    { id: 'reg-type', fmFieldName: 'Registration Type', label: 'Registration type', kind: 'select', required: true, options: ['Individual', 'Business'], pageId: 'page-1' },
+    { id: 'employer', fmFieldName: 'Employer', label: 'Employer name', kind: 'text', required: true, pageId: 'page-2' },
+    { id: 'note', fmFieldName: 'Note', label: 'Note', kind: 'text', required: true, pageId: 'page-3',
+      showWhen: { fieldId: 'reg-type', equals: 'Business' } }
+  ];
+  const basePages: Array<Record<string, unknown>> = [
+    { id: 'page-1', title: 'Registration type', branch: { fieldId: 'reg-type', equals: 'Individual', targetPageId: 'page-3' } },
+    { id: 'page-2', title: 'Employer details' },
+    { id: 'page-3', title: 'Review' }
+  ];
+  const raw = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
+    schemaVersion: INTAKE_SCHEMA_VERSION, id: 'registration', layoutId: '11111111-1111-4111-8111-111111111111',
+    environmentId: 'development', title: 'Registration', fields: baseFields, pages: basePages, ...overrides
+  });
+  const branched = (overrides: Record<string, unknown> = {}): IntakeDefinition => intakeDefinitionSchema.parse(raw(overrides));
+  const ids = (values: Record<string, unknown>, definition: IntakeDefinition = branched()): string[] =>
+    intakePath(definition, values).map((page) => page.id);
+
+  it('validates the controlling input, its choice and its target together', () => {
+    const spare = { id: 'spare', fmFieldName: 'Spare', label: 'Spare', kind: 'text', pageId: 'page-1' };
+    const rest = baseFields.slice(1);
+    // The input must exist, be a single choice, sit on the jumping page and never be hidden.
+    expect(() => branched({ fields: [spare, { ...baseFields[0], pageId: 'page-2' }, ...rest] }))
+      .toThrow(/The jump on “Registration type” must name a single-choice input of the same page/);
+    expect(() => branched({ fields: [{ ...baseFields[0], display: 'checkbox' }, ...rest] }))
+      .toThrow(/must name a single-choice input of the same page/);
+    expect(() => branched({ fields: [{ ...baseFields[0], showWhen: { fieldId: 'employer', equals: 'x' } }, ...rest] }))
+      .toThrow(/that is always shown/);
+    expect(() => branched({ fields: [spare, ...rest] }))
+      .toThrow(/must name a single-choice input of the same page/);
+    // The choice must be one that input actually offers.
+    expect(() => branched({ pages: [{ ...basePages[0], branch: { fieldId: 'reg-type', equals: 'Solo', targetPageId: 'page-3' } }, ...basePages.slice(1)] }))
+      .toThrow(/must use one of that input’s listed choices/);
+    // The target must exist and must be later: only forward jumps are valid.
+    expect(() => branched({ pages: [{ ...basePages[0], branch: { fieldId: 'reg-type', equals: 'Individual', targetPageId: 'page-9' } }, ...basePages.slice(1)] }))
+      .toThrow(/The jump on “Registration type” must target a later page/);
+    expect(() => branched({ pages: [{ ...basePages[0], branch: { fieldId: 'reg-type', equals: 'Individual', targetPageId: 'page-1' } }, ...basePages.slice(1)] }))
+      .toThrow(/must target a later page/);
+    expect(() => intakeDefinitionSchema.parse(raw({ pages: [
+      basePages[0],
+      { id: 'page-2', title: 'Employer details', branch: { fieldId: 'employer-type', equals: 'A', targetPageId: 'page-1' } },
+      basePages[2]
+    ], fields: [baseFields[0], baseFields[1],
+      { id: 'employer-type', fmFieldName: 'Employer Type', label: 'Employer type', kind: 'select', options: ['A', 'B'], pageId: 'page-2' },
+      baseFields[2]] }))).toThrow(/The jump on “Employer details” must target a later page/);
+  });
+
+  it('walks to the page the answer picks, and on in order for every other answer', () => {
+    expect(ids({ 'reg-type': 'Individual' })).toEqual(['page-1', 'page-3']);
+    expect(ids({ 'reg-type': 'Business' })).toEqual(['page-1', 'page-2', 'page-3']);
+    // No answer, or one that matches nothing, keeps the linear walk.
+    expect(ids({})).toEqual(['page-1', 'page-2', 'page-3']);
+    expect(ids({ 'reg-type': 'Something else' })).toEqual(['page-1', 'page-2', 'page-3']);
+    // A form without a jump walks its pages in order, exactly as before.
+    const linear = intakeDefinitionSchema.parse(raw({ pages: basePages.map((page) => ({ id: page.id, title: page.title })) }));
+    expect(ids({}, linear)).toEqual(['page-1', 'page-2', 'page-3']);
+    // A form without pages walks its single page.
+    expect(intakePath(form(), {}).map((page) => page.id)).toEqual(['page-1']);
+  });
+
+  it('drops what a skipped page would carry and still demands what the walk reaches', () => {
+    const definition = branched();
+    // The individual choice skips Employer details: its required answer is not demanded...
+    expect(validateIntakeSubmission(definition, { 'reg-type': 'Individual' })).toMatchObject({ valid: true });
+    // ...an offered value for it never reaches the record...
+    const offered = validateIntakeSubmission(definition, { 'reg-type': 'Individual', employer: 'crafted' });
+    expect(offered).toMatchObject({ valid: true });
+    expect(offered.valid && offered.fieldData).not.toHaveProperty('Employer');
+    // ...and a field the rules hide on a reached page keeps its old behavior: not required,
+    // and an offered value is still written.
+    expect(validateIntakeSubmission(definition, { 'reg-type': 'Individual', note: 'kept' }))
+      .toMatchObject({ valid: true, fieldData: expect.objectContaining({ Note: 'kept' }) });
+    // The business walk reaches Employer details, so a missing answer still blocks the write...
+    const blocked = validateIntakeSubmission(definition, { 'reg-type': 'Business' });
+    expect(blocked).toMatchObject({ valid: false });
+    expect(blocked.valid === false && blocked.errors.map((error) => error.fieldId)).toEqual(['employer', 'note']);
+    // ...and a complete one is written.
+    expect(validateIntakeSubmission(definition, { 'reg-type': 'Business', employer: 'Acme', note: 'Confirmed' }))
+      .toMatchObject({ valid: true, fieldData: { 'Registration Type': 'Business', Employer: 'Acme', Note: 'Confirmed' } });
+  });
+
+  it('ignores skipped answers when applying display rules on a reached page', () => {
+    const definition = branched({ fields: [...baseFields.slice(0, 2), {
+      ...baseFields[2], showWhen: { fieldId: 'employer', equals: 'Example' }
+    }] });
+    expect(validateIntakeSubmission(definition, { 'reg-type': 'Individual', employer: 'Example' }).valid).toBe(true);
+    expect(validateIntakeSubmission(definition, { 'reg-type': 'Business', employer: 'Example' }).valid).toBe(false);
+  });
+
+  it('returns a validation error if the jump input has no choices', () => {
+    const result = intakeDefinitionSchema.safeParse(raw({
+      fields: [{ ...baseFields[0], options: undefined }, ...baseFields.slice(1)]
+    }));
+    expect(result.success).toBe(false);
+  });
+
+  it('keeps a skipped page’s related rows out of the write and enforces them on a reached page', () => {
+    const definition = branched({ related: [{ id: 'contacts', portal: 'Contacts', label: 'Contacts', minRows: 1, maxRows: 2, pageId: 'page-2',
+      fields: [{ id: 'contact', fmFieldName: 'Contacts::Name', label: 'Name', kind: 'text', required: true }] }] });
+    // Skipped: the minimum never applies, and offered rows are dropped whole.
+    expect(validateIntakeSubmission(definition, { 'reg-type': 'Individual' })).toMatchObject({ valid: true });
+    const crafted = validateIntakeSubmission(definition, { 'reg-type': 'Individual', contacts: [{ contact: 'crafted' }] });
+    expect(crafted).toMatchObject({ valid: true });
+    expect(crafted.valid && crafted.portalData).toBeUndefined();
+    // Reached: the minimum applies and rows are written as before.
+    const complete = { 'reg-type': 'Business', employer: 'Acme', note: 'Confirmed' };
+    const missing = validateIntakeSubmission(definition, complete);
+    expect(missing).toMatchObject({ valid: false });
+    expect(missing.valid === false && missing.errors.map((error) => error.fieldId)).toEqual(['contacts']);
+    expect(validateIntakeSubmission(definition, { ...complete, contacts: [{ contact: 'Ada' }] }))
+      .toMatchObject({ valid: true, portalData: { Contacts: [{ 'Contacts::Name': 'Ada' }] } });
+  });
+
+  it('drops a jump that arrives on a version that never carried one and keeps the pages', () => {
+    for (const schemaVersion of [7, 8]) {
+      const opened = intakeDefinitionSchema.parse(raw({ schemaVersion }));
+      expect(opened.schemaVersion).toBe(INTAKE_SCHEMA_VERSION);
+      expect(opened.pages?.map((page) => page.title)).toEqual(['Registration type', 'Employer details', 'Review']);
+      expect(opened.pages?.some((page) => page.branch)).toBe(false);
+    }
+    // An unchanged current-version form round-trips with its jump intact.
+    const saved = branched();
+    expect(intakeDefinitionSchema.parse(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
+  });
+
+  it('names the inputs the walk reaches, and leaves the staff edit linear', () => {
+    expect([...reachableInputIds(branched(), { 'reg-type': 'Individual' })].sort()).toEqual(['note', 'reg-type']);
+    expect([...reachableInputIds(branched(), { 'reg-type': 'Business' })].sort()).toEqual(['employer', 'note', 'reg-type']);
+    // A form without pages reaches every input, as it always did.
+    expect([...reachableInputIds(form(), {})]).toEqual(['name']);
+    // The staff edit keeps every stored value, including one from a page the public walk skipped.
+    const staff = staffEditDefinition(branched());
+    expect(validateIntakeSubmission(staff, { 'reg-type': 'Individual', employer: 'Acme', note: 'kept' }))
+      .toMatchObject({ valid: true, fieldData: expect.objectContaining({ Employer: 'Acme' }) });
+  });
+});
+
+describe('read-only rules for staff edits', () => {
+  const ruled = (rule: unknown, index = 0) => {
+    const { definition } = eventRegistrationExample();
+    return intakeDefinitionSchema.parse({
+      ...definition,
+      fields: definition.fields.map((field, i) => (i === index ? { ...field, readOnly: rule } : field))
+    });
+  };
+
+  it('locks always, or while the named field equals the value', () => {
+    const always = ruled('always');
+    const equal = ruled({ fieldId: always.fields[0]!.id, equals: 'Closed' }, 1);
+    expect(fieldReadOnly(always.fields[0]!, undefined, undefined)).toBe(true);
+    expect(fieldReadOnly(equal.fields[1]!, equal.fields[0], 'Closed')).toBe(true);
+    expect(fieldReadOnly(equal.fields[1]!, equal.fields[0], 'Open')).toBe(false);
+  });
+
+  it('rejects a rule that names no field of this form or names itself', () => {
+    expect(() => ruled({ fieldId: 'missing' })).toThrow(/read-only rule/);
+    const { definition } = eventRegistrationExample();
+    expect(() => ruled({ fieldId: definition.fields[0]!.id })).toThrow(/read-only rule/);
+  });
+
+  it('counts a change as locked in either the stored or the proposed state', () => {
+    const locked = ruled('always');
+    const [field0] = locked.fields;
+    const name = field0!.fmFieldName;
+    expect(lockedStaffFields(locked, { [name]: 'kept' }, { [name]: 'kept' })).toEqual([]);
+    expect(lockedStaffFields(locked, { [name]: 'kept' }, { [name]: 'changed' }).map((item) => item.id)).toEqual([field0!.id]);
+
+    const byValue = ruled({ fieldId: locked.fields[1]!.id, equals: 'Closed' });
+    const [protectedField, controller] = byValue.fields;
+    // Locked by the proposed state: the controller is being set to the locking value now.
+    expect(lockedStaffFields(byValue,
+      { [controller!.fmFieldName]: 'Open' },
+      { [protectedField!.fmFieldName]: 'new', [controller!.fmFieldName]: 'Closed' }
+    ).map((item) => item.id)).toEqual([protectedField!.id]);
+    // Locked by the stored state: the controller is moved away while the protected value changes.
+    expect(lockedStaffFields(byValue,
+      { [protectedField!.fmFieldName]: 'old', [controller!.fmFieldName]: 'Closed' },
+      { [protectedField!.fmFieldName]: 'new', [controller!.fmFieldName]: 'Open' }
+    ).map((item) => item.id)).toEqual([protectedField!.id]);
+    // Unlocked in both states: the edit is allowed.
+    expect(lockedStaffFields(byValue,
+      { [protectedField!.fmFieldName]: 'old', [controller!.fmFieldName]: 'Open' },
+      { [protectedField!.fmFieldName]: 'new', [controller!.fmFieldName]: 'Open' }
+    )).toEqual([]);
+  });
+
+  it('lets other fields be edited when an existing required locked value is blank', () => {
+    const definition = ruled('always');
+    const [locked, editable] = definition.fields;
+    const stored = { [locked!.fmFieldName]: '' };
+    expect(lockedStaffFields(definition, { [locked!.fmFieldName]: 'preserved' }, {})).toEqual([]);
+    const edit = staffEditDefinition({
+      ...definition,
+      fields: [{ ...locked!, required: true }, { ...editable!, required: false }]
+    });
+    expect(validateIntakeSubmission(edit, { [locked!.id]: '', [editable!.id]: 'new@example.com' }, null, stored)).toMatchObject({
+      valid: true,
+      fieldData: { [editable!.fmFieldName]: 'new@example.com' }
+    });
+  });
+
+  it('compares a numeric controller by its text', () => {
+    const { definition } = eventRegistrationExample();
+    const [protectedField, controller] = definition.fields;
+    const numeric = intakeDefinitionSchema.parse({
+      ...definition,
+      fields: definition.fields.map((field, index) =>
+        index === 0
+          ? { ...field, readOnly: { fieldId: controller!.id, equals: '5' } }
+          : index === 1
+            ? { ...field, kind: 'number' }
+            : field
+      )
+    });
+    // Validated field data holds the number as a number; the rule holds text.
+    expect(lockedStaffFields(numeric, { [controller!.fmFieldName]: '7' },
+      { [controller!.fmFieldName]: 5, [protectedField!.fmFieldName]: 'new' }
+    ).map((item) => item.id)).toEqual([protectedField!.id]);
+  });
+
+  it('compares a numeric controller by the number FileMaker stores, not its spelling', () => {
+    const { definition } = eventRegistrationExample();
+    const [protectedField, controller] = definition.fields;
+    const withEquals = (equals: string) => intakeDefinitionSchema.parse({
+      ...definition,
+      fields: definition.fields.map((field, index) =>
+        index === 0
+          ? { ...field, readOnly: { fieldId: controller!.id, equals } }
+          : index === 1
+            ? { ...field, kind: 'number' }
+            : field
+      )
+    });
+    const protectedName = protectedField!.fmFieldName;
+    const count = controller!.fmFieldName;
+    // A decimal JSON cannot hold exactly is kept as raw text by validation, but FileMaker rounds
+    // it to the same double as the canonical rule value.
+    const rounded = withEquals('0.12345678901234566');
+    expect(lockedStaffFields(rounded, { [count]: '7' },
+      { [count]: '0.12345678901234567', [protectedName]: 'new' }
+    ).map((item) => item.id)).toEqual([protectedField!.id]);
+    // A tiny nonzero decimal underflows to 0 as a double; an empty answer is still not zero.
+    const zero = withEquals('0');
+    expect(lockedStaffFields(zero, { [count]: '7' },
+      { [count]: `0.${'0'.repeat(329)}1`, [protectedName]: 'new' }
+    ).map((item) => item.id)).toEqual([protectedField!.id]);
+    expect(lockedStaffFields(zero, { [count]: '7' },
+      { [count]: '', [protectedName]: 'new' }
+    )).toEqual([]);
+    // Equivalent spellings of the same stored number are not a change to the controller.
+    expect(lockedStaffFields(withEquals('5.0'), { [count]: '5', [protectedName]: 'old' },
+      { [count]: '5.0', [protectedName]: 'old' }
+    )).toEqual([]);
+    // And the rule's own spelling matches the stored number, so changing the controller while
+    // the stored state is locked is still refused.
+    expect(lockedStaffFields(withEquals('5.0'), { [count]: '5' },
+      { [count]: '6', [protectedName]: 'new' }
+    ).map((item) => item.id)).toEqual([protectedField!.id]);
+  });
+
+  it('never locks a file field, which a staff edit cannot change', () => {
+    const { definition } = eventRegistrationExample();
+    const file = intakeDefinitionSchema.parse({
+      ...definition,
+      fields: definition.fields.map((field, index) =>
+        index === 0 ? { ...field, kind: 'file', readOnly: 'always' as const } : field
+      )
+    });
+    const stored = { [file.fields[0]!.fmFieldName]: 'report.pdf' };
+    expect(lockedStaffFields(file, stored, {})).toEqual([]);
+  });
 });

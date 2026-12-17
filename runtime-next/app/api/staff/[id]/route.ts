@@ -16,7 +16,7 @@ import {
   staffSignInScope,
   staffSignInWait
 } from '../../../../lib/staff-session';
-import { staffEditDefinition, validateIntakeSubmission, validateStaffCell } from '@fmweb/shared';
+import { lockedStaffFields, staffEditDefinition, validateIntakeSubmission, validateStaffCell } from '@fmweb/shared';
 import { dataApiConfig } from '../../../../lib/filemaker-data-api';
 import { deployStaffEdit, deployStaffGet, deployStaffList } from '../../../../lib/filemaker-deploy';
 import { forgetPortalRecords } from '../../../../lib/portal-source';
@@ -96,8 +96,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         recordStaffSignInFailure(scope);
         return reply({ error: 'That staff password is not accepted.' }, 401);
       }
-      const fields = example.definition.fields.map(({ id, fmFieldName, label, kind, required, maxLength, options, display, showWhen }) => ({
-        id, fmFieldName, label, kind, required, maxLength, display, showWhen, options: options ?? []
+      const fields = example.definition.fields.map(({ id, fmFieldName, label, kind, required, maxLength, options, display, showWhen, readOnly }) => ({
+        id, fmFieldName, label, kind, required, maxLength, display, showWhen, readOnly, options: options ?? []
       }));
       // The cookie carries a random token the server holds: sign-out revokes it, a rotation of
       // the account's secret retires it, and the account's role travels with the session.
@@ -147,9 +147,33 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       if (deployment) {
         // The deployment writes with its own account: the form's validation runs here, where
         // there is no extension to run it. In the preview the extension validates the same way.
-        const checked = validateIntakeSubmission(staffEditDefinition(example.definition), payload.values);
+        // A read-only rule is decided against what the record holds and what the edit proposes,
+        // both read here: neither the stored values nor the version are taken from the client.
+        const stored = await deployStaffGet(deployment, layout!, fields, payload.recordId, undefined, example.definition);
+        if (stored.status !== 'ok') {
+          return stored.status === 'invalid'
+            ? reply({ status: 'invalid', errors: [{ message: 'This record no longer exists. Return to the list to see the remaining records.' }] }, 422)
+            : reply({ status: stored.status }, 409);
+        }
+        if (!stored.record.modId && fields.some((field) => field.readOnly)) return reply({ status: 'uncertain' }, 409);
+        if (stored.record.modId !== undefined && stored.record.modId !== payload.modId) {
+          return reply({ status: 'conflict' }, 409);
+        }
+        const checked = validateIntakeSubmission(staffEditDefinition(example.definition), payload.values, new Date(), stored.record.values);
         if (!checked.valid) return reply({ status: 'invalid', errors: checked.errors }, 422);
-        result = await deployStaffEdit(deployment, layout!, payload.recordId, payload.modId, checked.fieldData) as StaffHandoffResult;
+        const locked = lockedStaffFields(example.definition, stored.record.values, checked.fieldData);
+        if (locked.length) {
+          return reply({ status: 'invalid', errors: locked.map((field) => ({ fieldId: field.id, message: `${field.label} is read-only while another answer is set as it is. Reload the record to see its current values.` })) }, 422);
+        }
+        // An unchanged locked value is left out of the patch: the write never carries it.
+        const patch: Record<string, string | number> = { ...checked.fieldData };
+        for (const field of example.definition.fields) {
+          if (!field.readOnly) continue;
+          if (String(patch[field.fmFieldName] ?? '') === String(stored.record.values[field.fmFieldName] ?? '')) delete patch[field.fmFieldName];
+        }
+        // Nothing left to write (every sent field was an unchanged locked value): a no-op.
+        if (Object.keys(patch).length === 0) return reply({ status: 'ok' }, 200);
+        result = await deployStaffEdit(deployment, layout!, payload.recordId, payload.modId, patch) as StaffHandoffResult;
       } else {
         result = await staffEditRecord(id, payload.recordId, payload.modId, payload.values);
       }
@@ -165,6 +189,14 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       if (!cell.editable) return reply({ error: 'This cell is not editable through the grid.' }, 403);
       if (!cell.valid) return reply({ status: 'invalid', errors: cell.errors }, 422);
       if (deployment) {
+        if (fields.some((field) => field.readOnly)) {
+          const stored = await deployStaffGet(deployment, layout!, fields, payload.recordId, undefined, example.definition);
+          if (stored.status !== 'ok' || !stored.record.modId) return reply({ status: 'uncertain' }, 409);
+          if (stored.record.modId !== payload.modId) return reply({ status: 'conflict' }, 409);
+          if (lockedStaffFields(example.definition, stored.record.values, cell.fieldData).length) {
+            return reply({ status: 'invalid', errors: [{ fieldId: payload.fieldId, message: 'This cell is read-only.' }] }, 422);
+          }
+        }
         result = await deployStaffEdit(deployment, layout!, payload.recordId, payload.modId, cell.fieldData) as StaffHandoffResult;
       } else {
         // The preview's bridge is the extension: it owns the write there and checks the cell

@@ -337,6 +337,151 @@ describe('the staff review endpoint', () => {
     vi.stubEnv('FMWEB_STAFF_SECRET', secret);
   });
 
+  it('refuses a change to a read-only staff field while either state is locked', async () => {
+    const app = eventRegistrationExample();
+    const [name, , sessionField] = app.definition.fields;
+    app.definition.fields = app.definition.fields.map((field) =>
+      field.id === name!.id
+        ? { ...field, readOnly: { fieldId: sessionField!.id, equals: 'Morning' } }
+        : field
+    );
+    vi.spyOn(previewIntakes, 'load').mockResolvedValue(app as never);
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+    vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+    const cookie = { cookie: staffCookie() };
+    const values = { name: 'Grace', email: 'g@b.test', session: 'Morning', notes: '' };
+    vi.mocked(deployStaffEdit).mockClear().mockResolvedValue({ status: 'ok', modId: '9' });
+    // Locked in the stored state, and the protected value changes: refused before any write.
+    vi.mocked(deployStaffGet).mockResolvedValue({
+      status: 'ok',
+      record: { recordId: '1', modId: '2', values: { ' Full Name ': 'Ada', Session: 'Morning' } }
+    });
+    const refused = await POST(request({ action: 'edit', recordId: '1', modId: '2', values }, cookie), context());
+    expect(refused.status).toBe(422);
+    expect((await refused.json()).errors[0].message).toMatch(/read-only/);
+    expect(deployStaffEdit).not.toHaveBeenCalled();
+    // The version comes from the same read: a stale modId is a conflict, not a write.
+    vi.mocked(deployStaffGet).mockResolvedValue({
+      status: 'ok',
+      record: { recordId: '1', modId: '3', values: { ' Full Name ': 'Ada', Session: 'Afternoon' } }
+    });
+    expect((await POST(request({ action: 'edit', recordId: '1', modId: '2', values }, cookie), context())).status).toBe(409);
+    expect(deployStaffEdit).not.toHaveBeenCalled();
+    // Unlocked in both states: the edit goes through.
+    vi.mocked(deployStaffGet).mockResolvedValue({
+      status: 'ok',
+      record: { recordId: '1', modId: '2', values: { ' Full Name ': 'Ada', Session: 'Afternoon' } }
+    });
+    expect((await POST(request({ action: 'edit', recordId: '1', modId: '2', values: { ...values, session: 'Afternoon' } }, cookie), context())).status).toBe(200);
+    expect(deployStaffEdit).toHaveBeenCalledOnce();
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+  });
+
+  it('leaves an unchanged read-only value out of the staff patch', async () => {
+    const app = eventRegistrationExample();
+    app.definition.fields = app.definition.fields.map((field, index) =>
+      index === 0 ? { ...field, readOnly: 'always' as const } : field
+    );
+    vi.spyOn(previewIntakes, 'load').mockResolvedValue(app as never);
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+    vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+    const lockedName = app.definition.fields[0]!.fmFieldName;
+    vi.mocked(deployStaffGet).mockResolvedValue({
+      status: 'ok',
+      record: { recordId: '1', modId: '2', values: { [lockedName]: 'Ada', 'Email Address': 'a@b.test' } }
+    });
+    vi.mocked(deployStaffEdit).mockClear().mockResolvedValue({ status: 'ok', modId: '9' });
+    const edited = await POST(
+      request({ action: 'edit', recordId: '1', modId: '2', values: { name: 'Ada', email: 'g@b.test', session: 'Morning', notes: '' } },
+        { cookie: staffCookie() }),
+      context()
+    );
+    expect(edited.status).toBe(200);
+    const patch = vi.mocked(deployStaffEdit).mock.calls[0]![4] as Record<string, unknown>;
+    expect(Object.keys(patch)).not.toContain(lockedName);
+    expect(patch['Email Address']).toBe('g@b.test');
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+  });
+
+  it('refuses a numeric controller change that locks in the stored number', async () => {
+    const app = eventRegistrationExample();
+    const [name, email] = app.definition.fields;
+    app.definition.fields = app.definition.fields.map((field) =>
+      field.id === name!.id
+        ? { ...field, readOnly: { fieldId: email!.id, equals: '0.12345678901234566' } }
+        : field.id === email!.id
+          ? { ...field, kind: 'number' as const }
+          : field
+    );
+    vi.spyOn(previewIntakes, 'load').mockResolvedValue(app as never);
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+    vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+    vi.mocked(deployStaffGet).mockResolvedValue({
+      status: 'ok',
+      record: { recordId: '1', modId: '2', values: { ' Full Name ': 'Ada', 'Email Address': '7' } }
+    });
+    vi.mocked(deployStaffEdit).mockClear().mockResolvedValue({ status: 'ok', modId: '9' });
+    // FileMaker rounds the sent decimal to the rule's value: the same edit locks the name.
+    const locked = await POST(
+      request({ action: 'edit', recordId: '1', modId: '2',
+        values: { name: 'Grace', email: '0.12345678901234567', session: 'Morning', notes: '' } },
+        { cookie: staffCookie() }),
+      context()
+    );
+    expect(locked.status).toBe(422);
+    expect((await locked.json()).errors[0].message).toMatch(/read-only/);
+    expect(deployStaffEdit).not.toHaveBeenCalled();
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+  });
+
+  it('answers an all-unchanged locked edit as a no-op and still checks its version', async () => {
+    const app = eventRegistrationExample();
+    app.definition.fields = app.definition.fields.map((field) => ({ ...field, readOnly: 'always' as const }));
+    vi.spyOn(previewIntakes, 'load').mockResolvedValue(app as never);
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+    vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+    vi.mocked(deployStaffGet).mockResolvedValue({
+      status: 'ok',
+      record: { recordId: '1', modId: '2', values: {
+        ' Full Name ': 'Ada', 'Email Address': 'a@b.test', Session: 'Morning', Notes: ''
+      } }
+    });
+    vi.mocked(deployStaffEdit).mockClear().mockResolvedValue({ status: 'ok', modId: '9' });
+    const values = { name: 'Ada', email: 'a@b.test', session: 'Morning', notes: '' };
+    const noop = await POST(request({ action: 'edit', recordId: '1', modId: '2', values }, { cookie: staffCookie() }), context());
+    expect(noop.status).toBe(200);
+    expect(await noop.json()).toEqual({ status: 'ok' });
+    expect(deployStaffEdit).not.toHaveBeenCalled();
+    const stale = await POST(request({ action: 'edit', recordId: '1', modId: '1', values }, { cookie: staffCookie() }), context());
+    expect(stale.status).toBe(409);
+    expect(deployStaffEdit).not.toHaveBeenCalled();
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+  });
+
   it('refuses a cross-origin post even with both cookies', async () => {
     const response = await POST(request({ action: 'list' }, {
       cookie: `fmweb_preview=${session}; ${staffCookie()}`,
