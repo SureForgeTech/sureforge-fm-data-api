@@ -144,6 +144,7 @@
         const original = model.fields[Number(row.dataset.field)];
         const kind = row.querySelector('.kind').value;
         const showWhen = row.querySelector('.showwhen').value;
+        const readOnly = row.querySelector('.readonly').value;
         return {
           ...original,
           label: row.querySelector('.field-label').value,
@@ -179,6 +180,12 @@
           showWhen: showWhen
             ? { fieldId: showWhen, equals: row.querySelector('.showwhen-value').value }
             : undefined,
+          readOnly:
+            readOnly === 'always'
+              ? 'always'
+              : readOnly
+                ? { fieldId: readOnly, equals: row.querySelector('.readonly-value').value }
+                : undefined,
           pageId: emitPages ? row.querySelector('.pageof').value : undefined
         };
       });

@@ -29,6 +29,7 @@ PR title prefix matches the highest-tier label added:
 ### [FIX]
 
 - Portal record views now give each related section its own rows when FileMaker does not name the portal's context, instead of repeating the first section's rows in every section. A section that names a portal FileMaker does not return now stays empty instead of taking another section's rows. Runtime template 31 refreshes the changed files in existing portals on their next Prepare for publishing.
+- A staff field can be marked read-only in the form editor, always or while another field equals a value. The server refuses a change while the record's stored or proposed state is locked, and an unchanged read-only value is left out of the write. Runtime template 32 refreshes the changed files in existing portals on their next Prepare for publishing.
 
 ### [INTERNAL]
 
