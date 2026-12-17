@@ -450,7 +450,6 @@ function canonicalNumberText(value: unknown): unknown {
 
 /** Checkbox answers hold exact choices on separate lines; every other answer matches as a whole. */
 export function intakeValueMatches(field: Pick<IntakeField, 'kind' | 'display'> | undefined, value: unknown, equals: string): boolean {
-  if (field?.kind === 'number') return canonicalNumberText(value) === canonicalNumberText(equals);
   return field?.kind === 'select' && field.display === 'checkbox' && typeof value === 'string'
     ? value.split(/\r\n|\r|\n/).includes(equals) : value === equals;
 }
@@ -467,6 +466,7 @@ export function fieldReadOnly(
   const rule = field.readOnly;
   if (!rule) return false;
   if (rule === 'always') return true;
+  if (controller?.kind === 'number') return canonicalNumberText(controllerValue) === canonicalNumberText(rule.equals);
   return intakeValueMatches(controller, controllerValue, rule.equals);
 }
 
