@@ -43,7 +43,7 @@ type View =
   | { kind: 'list'; records: StaffRecordView[]; truncated?: boolean; foundCount?: number; error?: string; busy?: boolean; notice?: string }
   | { kind: 'board'; records: StaffRecordView[]; by: string; truncated?: boolean; foundCount?: number; error?: string; busy?: boolean; notice?: string }
   | { kind: 'grid'; records: StaffRecordView[]; sort: StaffGridSort | null; filter: string; page: number; truncated?: boolean; foundCount?: number; error?: string; busy?: boolean; notice?: string }
-  | { kind: 'detail'; record: StaffRecordView; records: StaffRecordView[]; values: Record<string, string>; error?: string; busy?: boolean; notice?: string };
+  | { kind: 'detail'; record: StaffRecordView; records: StaffRecordView[]; values: Record<string, string>; error?: string; busy?: boolean; notice?: string; readFailed?: boolean };
 
 async function staffCall(intakeId: string, payload: Record<string, unknown>): Promise<Response> {
   return fetch(`/api/staff/${encodeURIComponent(intakeId)}`, {
@@ -95,7 +95,7 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
     if (!fresh) {
       // The list is a summary: opening the form on it would save the summary over the record.
       setView({ kind: 'detail', record, records: from, values: { ...record.values },
-        error: 'The record could not be read; try again before changing it.', busy: false });
+        error: 'The record could not be read; try again before changing it.', busy: false, readFailed: true });
       return;
     }
     setView({
@@ -303,7 +303,8 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
             : <div style={{ display: 'flex', gap: 24, alignItems: 'flex-start', flexWrap: 'wrap' }}>
               <div style={{ flex: '1 1 320px', minWidth: 0 }}>{listTable((record) => void openRecord(record, view.records), 'Open beside')}</div>
               <div style={{ flex: '1 1 320px', minWidth: 0 }}>
-                <DetailForm
+                {view.readFailed ? <button type="button" onClick={() => void openRecord(view.record, view.records)}>Retry opening this record</button>
+                : <DetailForm
                   fields={fields}
                   values={view.values}
                   storedValues={view.record.values}
@@ -311,7 +312,7 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
                   onChange={(name, value) => setView({ ...view, values: { ...view.values, [name]: value } })}
                   onBack={() => void loadList()}
                   onSave={(values) => void save(view.record, values)}
-                />
+                />}
                 {related.length ? <p>Staff can view related rows but cannot edit them yet.</p> : null}
                 {related.map((group) => <section key={group.id} aria-label={group.label}>
                   <h3>{group.label}</h3>

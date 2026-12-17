@@ -374,6 +374,8 @@ describe('a read that fails says so', () => {
     await submitForm();
     await click('Open');
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('The record could not be read');
+    expect([...host.querySelectorAll('button')].some((button) => button.textContent === 'Save')).toBe(false);
+    expect(vi.mocked(fetch)).toHaveBeenCalledTimes(3);
   });
 
   it('does not move a card when the record cannot be read first', async () => {

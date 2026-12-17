@@ -468,7 +468,8 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
     'fd0526a0331e956307ccfbe342e1d1f9477b4ec850084c588461cadd7a970680',
     '9753f1fda99d3ecd29a20c26ec35bf56d8754671ce74fd6eb2a2a7899a078925',
     '4212d341ba109fac2fae6099db86582b5ba965b637cbd069dc1821004be1b17a',
-    '243c26bacab6d759f5bb8ffc8d63f143bf411616af9d28b81ddfd747a2546f74'
+    '243c26bacab6d759f5bb8ffc8d63f143bf411616af9d28b81ddfd747a2546f74',
+    'e562186c38b8d2659fe68bbf05980a3d10123c2d577e6699707425957d7b97e2'
   ],
   'app/api/staff/[id]/route.ts': [
     'c59bed56d36ff4a3bc48f1d59e1b513ddea44aa5ac0f13b23348e66bcdcd9480',
