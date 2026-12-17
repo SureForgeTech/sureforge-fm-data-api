@@ -1146,6 +1146,8 @@ that does not forward it leaves a portal served over HTTPS without HSTS.
 
 ## Container on a host with an HTTPS proxy
 
+Use Docker Engine 28.0.0 or later with a NAT-mode bridge and direct routing disabled. Older
+engines can expose loopback-published ports to nearby hosts. See [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/).
 Run in the root of the copied release, beside \`portal.meta.json\`.
 
 \`\`\`sh
@@ -1157,8 +1159,8 @@ docker run -d --name fmweb --restart unless-stopped -p 127.0.0.1:3000:3000 \\
 
 Replace RELEASE with this bundle's version. Supply the listed environment variables through
 the host's secret configuration before launching the container, and pass through any enabled
-optional settings. The container listener is reachable only through the host's loopback mapping.
-Route your HTTPS proxy to that mapping with the original Host and scheme as described above.
+optional settings. Keep this container on a bridge with trusted workloads only. The command
+publishes the portal port on host loopback. Route your HTTPS proxy to that mapping with the original Host and scheme as described above.
 Keep one instance. For rollback, replace the running container with the previous retained image
 using the same host settings. Check \`/api/health\` over HTTPS against the restored release version.
 FileMaker data lives outside the container and the release folder.
