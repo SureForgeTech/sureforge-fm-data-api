@@ -10,7 +10,7 @@ async function fixture(t) {
   const root = await mkdtemp(path.join(tmpdir(), 'fmweb-package-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   for (const name of ['runtime-next/app', 'runtime-next/lib', 'shared/src']) await mkdir(path.join(root, name), { recursive: true });
-  for (const name of ['package.json', 'preview-server.mjs', 'proxy.ts', 'next.config.ts', 'next-env.d.ts', 'tsconfig.json', 'vitest.config.ts']) {
+  for (const name of ['package.json', 'package-lock.json', 'Dockerfile', 'Dockerfile.dockerignore', 'preview-server.mjs', 'proxy.ts', 'next.config.ts', 'next-env.d.ts', 'tsconfig.json', 'vitest.config.ts']) {
     await writeFile(path.join(root, 'runtime-next', name), name.endsWith('.json') ? '{}' : 'export {};\n');
   }
   await writeFile(path.join(root, 'runtime-next/app/page.tsx'), 'export const page = "sample";\n');
@@ -31,9 +31,10 @@ test('the packaged FM Web template contains source and matching hashes, with loc
     await mkdir(path.join(root, 'runtime-next/lib', name));
     await writeFile(path.join(root, 'runtime-next/lib', name, 'private.ts'), 'synthetic-private-canary');
   }
-  await writeFile(path.join(root, 'runtime-next/package-lock.json'), '{}');
   const files = await buildFmWebTemplate(root, output);
   assert.ok(files.includes('runtime-next/package-lock.json'));
+  assert.ok(files.includes('runtime-next/Dockerfile'));
+  assert.ok(files.includes('runtime-next/Dockerfile.dockerignore'));
   assert.ok(files.includes('runtime-next/app/page.tsx'));assert.ok(files.includes('shared/src/index.ts'));
   assert.deepEqual((await readdir(path.join(output, 'runtime-next/lib'))).sort(), ['protective-headers.d.mts', 'protective-headers.mjs', 'public.ts']);
   const manifest = JSON.parse(await readFile(path.join(output, 'manifest.json'), 'utf8'));
