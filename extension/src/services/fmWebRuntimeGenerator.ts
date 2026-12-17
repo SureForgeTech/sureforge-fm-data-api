@@ -103,7 +103,10 @@ const MANAGED_MARKER = /^(?:\/\/|\/\*) fmweb-managed: runtime template v(\d+)/;
  */
 export const MANAGED_TEMPLATE_FILES: Record<string, string[]> = {
   // Keep older hashes so only untouched deployment files can refresh on upgrades.
-  'package-lock.json': ['68aa133efdb2cfae96d81c2f4c2c395cef73b47247caf73b6c1d14c00e09de32'],
+  'package-lock.json': [
+    '68aa133efdb2cfae96d81c2f4c2c395cef73b47247caf73b6c1d14c00e09de32',
+    '7f2fc09e85264c8ad360dbe37eb0ae33bd0376b6aafbb72da9aa9d4f3f7d1006'
+  ],
   Dockerfile: [
     '77e30226b54466a0f31c33a18f0b0c798d9fd54730882243941d87d5a20a73e4',
     '23c4b8119c86cd928529157b83785454ca5e245b938af904750c097afd7c721d'
@@ -182,7 +185,8 @@ export const MANAGED_TEMPLATE_FILES: Record<string, string[]> = {
     '88151dafb5ffe032e8c1105614361126df43671cee33cc4ab45fca43767e23ff',
     'e3da20bf97629451c967d454a1fc83b7fd2ab16b2d426799855a2c2596c660f6',
     '1899fff482d0b6f61e4b647a1a6774fcdf8bc8924f8d3e9eefa4520e0d2a8086',
-    'edacdedba7981a35a11ce9635929063cb26e52f76339df42795bed8827a643e7'
+    'edacdedba7981a35a11ce9635929063cb26e52f76339df42795bed8827a643e7',
+    '6e1e04a3d59eac2a0a97052370e49695f057798eeaed5360147dd4094ec44d2c'
   ],
   'vitest.config.ts': [
     // The raw template file, which is what an app generated before the shared alias was rewritten
@@ -1073,7 +1077,8 @@ export const SHIPPED_SHARED_HASHES: Record<string, string[]> = {
     'bb0fcb4d253b13d7116c659da2be09774b674c10a8b82823d08e5acf88c64c82',
     'dfc8712f1dc893048abc19198115d700c816667d739d6811a77b8e899b24b33f',
     '84cf88bc7a97efeeb21c9089ade4cea7fe91c974a0d4cebc64a90f80d4c1364f',
-    '0918f65b85e7c2c0550d782bd43297ddde4661dff2e07ff4c3b4d4017a882ac0'
+    '0918f65b85e7c2c0550d782bd43297ddde4661dff2e07ff4c3b4d4017a882ac0',
+    'ae68a45b0e34416ceeaf29907f6206b9ebeb42c9cdf4c787be59ef91a082345c'
   ],
   'src/intake.ts': [
     '5bf727f391a7b15d25d46294795072bd1b26da60ac5f8aa5034300d872be4f1f',
