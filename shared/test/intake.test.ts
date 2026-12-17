@@ -314,6 +314,22 @@ describe('pages: a form is one page until it is given more', () => {
     expect(v1.fields[1]!.showWhen).toBeUndefined();
   });
 
+  it('drops a read-only rule from every legacy version and keeps it in version 8', () => {
+    const saved = { id: 'registration', layoutId: '11111111-1111-4111-8111-111111111111',
+      environmentId: 'development', title: 'Event registration',
+      fields: [
+        { id: 'name', fmFieldName: ' Name ', label: 'Your name', kind: 'text', required: true, readOnly: 'always' },
+        { id: 'note', fmFieldName: ' Note ', label: 'Note', kind: 'text' }
+      ] };
+    for (const version of [1, 2, 3, 4, 5, 6, 7]) {
+      const opened = intakeDefinitionSchema.parse({ ...saved, schemaVersion: version });
+      expect(opened.schemaVersion).toBe(INTAKE_SCHEMA_VERSION);
+      expect(opened.fields[0]!.readOnly).toBeUndefined();
+    }
+    const current = intakeDefinitionSchema.parse({ ...saved, schemaVersion: INTAKE_SCHEMA_VERSION });
+    expect(current.fields[0]!.readOnly).toBe('always');
+  });
+
   it('refuses pages that do not form a partition of the fields', () => {
     const fields = twoPage().fields;
     for (const overrides of [
@@ -809,6 +825,46 @@ describe('read-only rules for staff edits', () => {
     // Validated field data holds the number as a number; the rule holds text.
     expect(lockedStaffFields(numeric, { [controller!.fmFieldName]: '7' },
       { [controller!.fmFieldName]: 5, [protectedField!.fmFieldName]: 'new' }
+    ).map((item) => item.id)).toEqual([protectedField!.id]);
+  });
+
+  it('compares a numeric controller by the number FileMaker stores, not its spelling', () => {
+    const { definition } = eventRegistrationExample();
+    const [protectedField, controller] = definition.fields;
+    const withEquals = (equals: string) => intakeDefinitionSchema.parse({
+      ...definition,
+      fields: definition.fields.map((field, index) =>
+        index === 0
+          ? { ...field, readOnly: { fieldId: controller!.id, equals } }
+          : index === 1
+            ? { ...field, kind: 'number' }
+            : field
+      )
+    });
+    const protectedName = protectedField!.fmFieldName;
+    const count = controller!.fmFieldName;
+    // A decimal JSON cannot hold exactly is kept as raw text by validation, but FileMaker rounds
+    // it to the same double as the canonical rule value.
+    const rounded = withEquals('0.12345678901234566');
+    expect(lockedStaffFields(rounded, { [count]: '7' },
+      { [count]: '0.12345678901234567', [protectedName]: 'new' }
+    ).map((item) => item.id)).toEqual([protectedField!.id]);
+    // A tiny nonzero decimal underflows to 0 as a double; an empty answer is still not zero.
+    const zero = withEquals('0');
+    expect(lockedStaffFields(zero, { [count]: '7' },
+      { [count]: `0.${'0'.repeat(329)}1`, [protectedName]: 'new' }
+    ).map((item) => item.id)).toEqual([protectedField!.id]);
+    expect(lockedStaffFields(zero, { [count]: '7' },
+      { [count]: '', [protectedName]: 'new' }
+    )).toEqual([]);
+    // Equivalent spellings of the same stored number are not a change to the controller.
+    expect(lockedStaffFields(withEquals('5.0'), { [count]: '5', [protectedName]: 'old' },
+      { [count]: '5.0', [protectedName]: 'old' }
+    )).toEqual([]);
+    // And the rule's own spelling matches the stored number, so changing the controller while
+    // the stored state is locked is still refused.
+    expect(lockedStaffFields(withEquals('5.0'), { [count]: '5' },
+      { [count]: '6', [protectedName]: 'new' }
     ).map((item) => item.id)).toEqual([protectedField!.id]);
   });
 

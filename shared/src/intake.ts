@@ -436,8 +436,21 @@ export function hiddenFieldIds(definition: IntakeDefinition, values: Record<stri
   return hidden;
 }
 
+/**
+ * A number field is stored as a double, so its readback is the canonical decimal text of that
+ * double. Validated field data can still hold raw text when JSON cannot keep the exact decimal
+ * value, so both sides compare by that stored text. An empty answer is not zero.
+ */
+function canonicalNumberText(value: unknown): unknown {
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : value;
+  if (typeof value !== 'string' || value.trim() === '') return value;
+  const number = Number(value);
+  return Number.isFinite(number) ? String(number) : value;
+}
+
 /** Checkbox answers hold exact choices on separate lines; every other answer matches as a whole. */
 export function intakeValueMatches(field: Pick<IntakeField, 'kind' | 'display'> | undefined, value: unknown, equals: string): boolean {
+  if (field?.kind === 'number') return canonicalNumberText(value) === canonicalNumberText(equals);
   return field?.kind === 'select' && field.display === 'checkbox' && typeof value === 'string'
     ? value.split(/\r\n|\r|\n/).includes(equals) : value === equals;
 }
@@ -467,16 +480,13 @@ export function lockedStaffFields(
   proposed: Readonly<Record<string, unknown>>
 ): IntakeField[] {
   const byId = new Map(definition.fields.map((field) => [field.id, field]));
-  // Validated field data holds a number field as a number, while the rule holds text.
-  const text = (value: unknown): unknown =>
-    value === undefined || value === null || typeof value === 'string' ? value : String(value);
   return definition.fields.filter((field) => {
     const rule = field.readOnly;
     // A file is not data in a staff edit: it cannot change through this path.
     if (!rule || field.kind === 'file') return false;
     const controller = rule === 'always' ? undefined : byId.get(rule.fieldId);
     const locked = (values: Readonly<Record<string, unknown>>) =>
-      fieldReadOnly(field, controller, controller ? text(values[controller.fmFieldName]) : undefined);
+      fieldReadOnly(field, controller, controller ? values[controller.fmFieldName] : undefined);
     const changed =
       String(proposed[field.fmFieldName] ?? '') !== String(stored[field.fmFieldName] ?? '');
     return changed && (locked(stored) || locked(proposed));

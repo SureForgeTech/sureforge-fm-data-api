@@ -208,9 +208,17 @@ export class FmWebStaffService {
       value.values
     );
     if (!checked.valid) return { status: 'invalid', errors: checked.errors };
+    // Like the hosted route's role check, an edit the write policy disallows is refused up front,
+    // even when every value it sends turns out to be unchanged.
+    try {
+      await this.target.assertEditAllowed();
+    } catch {
+      return { status: 'rejected' };
+    }
     // A read-only rule is decided against the stored record and the proposed values, both read
     // here: the client's copy of either is not trusted, and the version rides the write below.
     let stored: Record<string, string> = {};
+    let storedModId: string | undefined;
     try {
       await this.target.assertAllowed();
       const record = await this.target.getRecord(
@@ -220,10 +228,15 @@ export class FmWebStaffService {
         undefined,
         { dateFormats: 0 }
       );
-      stored = this.shape(record)?.values ?? {};
+      const shaped = this.shape(record);
+      stored = shaped?.values ?? {};
+      storedModId = shaped?.modId;
     } catch {
       return { status: 'uncertain' };
     }
+    // The version comes from the same read, as on the hosted route: a stale edit is a conflict
+    // even when nothing would be written.
+    if (storedModId !== undefined && storedModId !== modId) return { status: 'conflict' };
     const locked = lockedStaffFields(this.target.definition, stored, checked.fieldData);
     if (locked.length) {
       return {
