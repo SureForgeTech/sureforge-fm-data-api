@@ -4,7 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IntakeForm } from '../app/intake/[id]/intake-form';
-import { appointmentRequestExample, intakeDefinitionSchema, intakePageLayout, rsvpExample } from '@fmweb/shared';
+import { appointmentRequestExample, intakeDefinitionSchema, intakeLayout, intakePageLayout, INTAKE_SCHEMA_VERSION, rsvpExample } from '@fmweb/shared';
 import { eventRegistrationExample } from './registration-example';
 
 let host: HTMLDivElement;let root: Root;
@@ -668,4 +668,199 @@ it('lets visitors clear optional radio answers on parent and related forms', asy
   }
   await submit();
   expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]!.body)).values).toEqual({ choice: '', children: [{ choice: '' }] });
+});
+
+describe('a form whose answers jump to a later page', () => {
+  // The synthetic journey from #803: Registration type -> Employer details -> Review, where
+  // the individual choice jumps straight to Review.
+  function branchedExample(extras = false) {
+    const example = eventRegistrationExample();
+    const saved = JSON.parse(JSON.stringify(example.definition)) as Record<string, unknown>;
+    saved.schemaVersion = INTAKE_SCHEMA_VERSION;
+    saved.fields = (saved.fields as Array<Record<string, unknown>>).map((field) => {
+      if (field.id === 'session') return { ...field, label: 'Registration type', options: ['Individual', 'Business'], pageId: 'page-1' };
+      if (field.id === 'name') return { ...field, label: 'Employer name', pageId: 'page-2' };
+      if (field.id === 'email') return { ...field, label: 'Contact email', pageId: 'page-2' };
+      return { ...field, label: 'Review note', pageId: 'page-3' };
+    });
+    if (extras) {
+      (saved.fields as Array<Record<string, unknown>>).push(
+        { id: 'cv', fmFieldName: 'CV', label: 'CV file', kind: 'file', required: true, maxLength: 200, pageId: 'page-2' });
+      saved.related = [{ id: 'phones', portal: 'Phone Numbers', label: 'Phone Numbers', minRows: 1, maxRows: 2, pageId: 'page-2',
+        fields: [{ id: 'number', fmFieldName: 'Phone Numbers::Number', label: 'Number', kind: 'text', required: true, helpText: '', maxLength: 20 }] }];
+    }
+    saved.pages = [
+      { id: 'page-1', title: 'Registration type', branch: { fieldId: 'session', equals: 'Individual', targetPageId: 'page-3' } },
+      { id: 'page-2', title: 'Employer details' },
+      { id: 'page-3', title: 'Review' }
+    ];
+    const definition = intakeDefinitionSchema.parse(saved);
+    const source = extras
+      ? { ...example.layout, objects: [...example.layout.objects, { ...example.layout.objects[0], id: crypto.randomUUID(),
+        name: 'CV', fmFieldName: 'CV', kind: 'container' as const, label: 'CV file' }] }
+      : example.layout;
+    return { definition, layout: intakeLayout(definition, source) };
+  }
+  function mountBranched(extras = false) {
+    const example = branchedExample(extras);
+    act(() => root.render(React.createElement(IntakeForm, { ...example, mode: 'sample' })));
+  }
+
+  it('reaches Review on both choices and steps Back over the page the jump skipped', async () => {
+    mountBranched();
+    expect(host.textContent).toContain('Page 1 of 3');
+    // The individual choice jumps straight to Review.
+    change('Registration type', 'Individual');
+    await submit();
+    expect(host.textContent).toContain('Review');
+    expect(host.textContent).toContain('Page 2 of 2');
+    expect(host.querySelector('[aria-label="Employer name"]')).toBeNull();
+    // Back skips the page the jump never visited and returns to Registration type.
+    click('Back');
+    expect(host.textContent).toContain('Page 1 of 2');
+    expect(host.querySelector('[aria-label="Registration type"]')).not.toBeNull();
+    // The business choice walks every page in order.
+    change('Registration type', 'Business');
+    await submit();
+    expect(host.textContent).toContain('Employer details');
+    expect(host.textContent).toContain('Page 2 of 3');
+    change('Employer name', 'Acme');
+    change('Contact email', 'hr@acme.test');
+    await submit();
+    expect(host.textContent).toContain('Review');
+    expect(host.textContent).toContain('Page 3 of 3');
+    click('Back');
+    expect(host.textContent).toContain('Employer details');
+    click('Back');
+    expect(host.textContent).toContain('Registration type');
+  });
+
+  it('still blocks a visited page that is missing a required answer', async () => {
+    mountBranched();
+    change('Registration type', 'Business');
+    await submit();
+    expect(host.textContent).toContain('Employer details');
+    // Employer details is reached, so its required answers gate the page exactly as before.
+    await submit();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(host.textContent).toContain('Employer details');
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('This field is required.');
+  });
+
+  it('drops the answers of a page the changed choice abandons from the write', async () => {
+    mountBranched();
+    change('Registration type', 'Business');
+    await submit();
+    change('Employer name', 'Acme');
+    change('Contact email', 'hr@acme.test');
+    await submit();
+    expect(host.textContent).toContain('Review');
+    click('Back');
+    click('Back');
+    change('Registration type', 'Individual');
+    await submit();
+    expect(host.textContent).toContain('Review');
+    // The final write carries nothing from the abandoned page - its required answers included.
+    await submit();
+    expect(fetch).toHaveBeenCalledOnce();
+    const body = JSON.parse(String(vi.mocked(fetch).mock.calls[0]![1]!.body)) as { values: Record<string, unknown> };
+    expect(body.values).toEqual({ session: 'Individual' });
+    expect(host.querySelector('.portal-receipt')).not.toBeNull();
+  });
+
+  it('starts an abandoned page empty again when the choice brings it back', async () => {
+    mountBranched();
+    change('Registration type', 'Business');
+    await submit();
+    change('Employer name', 'Acme');
+    change('Contact email', 'hr@acme.test');
+    await submit();
+    click('Back');
+    click('Back');
+    change('Registration type', 'Individual');
+    await submit();
+    click('Back');
+    change('Registration type', 'Business');
+    await submit();
+    // The discarded answers did not come back: the page starts exactly as a first visit does.
+    expect(host.textContent).toContain('Employer details');
+    expect((host.querySelector('[aria-label="Employer name"]') as HTMLInputElement).value).toBe('');
+    expect((host.querySelector('[aria-label="Contact email"]') as HTMLInputElement).value).toBe('');
+  });
+
+  it('drops a skipped page’s related rows and staged upload from the write', async () => {
+    mountBranched(true);
+    // Visit Employer details under the business choice and fill everything it asks for,
+    // including an uploaded file and a related row.
+    change('Registration type', 'Business');
+    await submit();
+    change('Employer name', 'Acme');
+    change('Contact email', 'hr@acme.test');
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ token: 'staged-token-1' }, { status: 201 }));
+    const file = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(file, 'files', { value: [new File(['example'], 'cv.pdf', { type: 'application/pdf' })] });
+    await act(async () => { file.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(host.textContent).toContain('is ready to submit');
+    change('Phone Numbers 1: Number', '555-0100');
+    await submit();
+    expect(host.textContent).toContain('Review');
+    // Abandon the page: its required answer, its related row and its staged upload all go.
+    click('Back');
+    click('Back');
+    change('Registration type', 'Individual');
+    await submit();
+    expect(host.textContent).toContain('Review');
+    await submit();
+    // One call was the upload itself; the submission is the only one that posts the form.
+    const submissions = vi.mocked(fetch).mock.calls.filter(([url]) => !String(url).includes('/upload'));
+    expect(submissions).toHaveLength(1);
+    const body = JSON.parse(String(submissions[0]![1]!.body)) as { values: Record<string, unknown> };
+    expect(body.values).toEqual({ session: 'Individual' });
+  });
+
+  it('ignores an upload that finishes after its page is skipped and reopened', async () => {
+    mountBranched(true);
+    change('Registration type', 'Business');
+    await submit();
+    let finishUpload!: (response: Response) => void;
+    vi.mocked(fetch).mockReturnValueOnce(new Promise<Response>((resolve) => { finishUpload = resolve; }));
+    const file = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(file, 'files', { value: [new File(['example'], 'cv.pdf', { type: 'application/pdf' })] });
+    await act(async () => { file.dispatchEvent(new Event('change', { bubbles: true })); });
+    click('Back');
+    change('Registration type', 'Individual');
+    await submit();
+    click('Back');
+    change('Registration type', 'Business');
+    await submit();
+    await act(async () => { finishUpload(Response.json({ token: 'discarded-upload' }, { status: 201 })); });
+    expect(host.textContent).toContain('Employer details');
+    expect(host.textContent).not.toContain('is ready to submit');
+  });
+
+  it('restores a returned page’s starter row and forgets its staged upload', async () => {
+    mountBranched(true);
+    change('Registration type', 'Business');
+    await submit();
+    change('Employer name', 'Acme');
+    change('Contact email', 'hr@acme.test');
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ token: 'staged-token-2' }, { status: 201 }));
+    const file = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(file, 'files', { value: [new File(['example'], 'cv.pdf', { type: 'application/pdf' })] });
+    await act(async () => { file.dispatchEvent(new Event('change', { bubbles: true })); });
+    change('Phone Numbers 1: Number', '555-0100');
+    await submit();
+    expect(host.textContent).toContain('Review');
+    click('Back');
+    click('Back');
+    change('Registration type', 'Individual');
+    await submit();
+    click('Back');
+    change('Registration type', 'Business');
+    await submit();
+    // The row is back as a first-visit starter row, and the staged upload is gone.
+    expect(host.querySelector('[aria-label="Phone Numbers 1: Number"]')).not.toBeNull();
+    expect((host.querySelector('[aria-label="Phone Numbers 1: Number"]') as HTMLInputElement).value).toBe('');
+    expect(host.textContent).not.toContain('is ready to submit');
+  });
 });

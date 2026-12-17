@@ -1,6 +1,6 @@
 // fmweb-managed: runtime template v27. Public form submission; keep this file identical to the shipped template.
 import type { NextRequest } from 'next/server';
-import { hiddenFieldIds, validateIntakeSubmission } from '@fmweb/shared';
+import { hiddenFieldIds, reachableInputIds, validateIntakeSubmission } from '@fmweb/shared';
 import { previewIntakes } from '../../../../lib/intake-registry';
 import { createSyntheticIntakeAdapter, IntakeSubmissionService, type IntakeOutcome } from '../../../../lib/intake-submission';
 import { submitFileMakerRegistration } from '../../../../lib/filemaker-intake-adapter';
@@ -61,12 +61,23 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const submission = input as { submissionId?: unknown; values?: unknown };
     if (typeof submission.submissionId !== 'string') return reply({ error: 'Invalid submission.' }, 400);
     // The browser omits what the answers hide; a crafted request must not be able to write it.
-    // The staff edit keeps its values through its own route.
+    // The staff edit keeps its values through its own route. A page the answers skip is dropped
+    // the same way, from the same walk the browser navigates: nothing on it reaches the record,
+    // the staged-file admission or any follow-up, while the server still validates every page
+    // the walk reaches exactly as before.
     const hidden = hiddenFieldIds(example.definition, submission.values as Record<string, unknown>);
-    const values = Object.fromEntries(Object.entries(submission.values as Record<string, unknown>).filter(([id]) => !hidden.has(id)));
+    const reached = reachableInputIds(example.definition, submission.values as Record<string, unknown>);
+    // A skipped page's own inputs are dropped here. An input this form does NOT know is kept
+    // and flows into validation, which refuses the whole submission: a tampered mapping is
+    // rejected outright, never silently accepted or written.
+    const known = new Set([...example.definition.fields.map((field) => field.id),
+      ...(example.definition.related ?? []).map((group) => group.id)]);
+    const values = Object.fromEntries(Object.entries(submission.values as Record<string, unknown>)
+      .filter(([id]) => !hidden.has(id) && (!known.has(id) || reached.has(id))));
     let outcome: IntakeOutcome;
     const deployment = dataApiConfig();
     const submittedFiles = example.definition.fields.filter((field) => field.kind === 'file' && !hidden.has(field.id)
+      && reached.has(field.id)
       && (field.required || (typeof values[field.id] === 'string' && values[field.id] !== '')));
     const reserved = new Map<string, NonNullable<ReturnType<typeof reserveStaged>>>();
     const admit = () => {

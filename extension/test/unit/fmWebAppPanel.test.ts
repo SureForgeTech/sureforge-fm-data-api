@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   eventRegistrationExample,
   intakeDefinitionSchema,
+  INTAKE_SCHEMA_VERSION,
   type IntakeDefinition
 } from '@fmweb/shared';
 import { FmWebAppPanel, renderAppEditor } from '../../src/webviews/fmWebApp';
@@ -1031,5 +1032,134 @@ describe('Prepare for publishing from the saved editor', () => {
       'filemakerDataApiTools.buildPortal',
       expect.anything()
     );
+  });
+});
+
+describe('a jump between pages in the form editor', () => {
+  // Registration type -> Employer details -> Review, where the session choice on the first
+  // page jumps to Review. The starter's session select is the single-choice input.
+  const pages3 = (withJump: boolean): IntakeDefinition => {
+    const app = eventRegistrationExample();
+    const saved = JSON.parse(JSON.stringify(app.definition)) as Record<string, unknown>;
+    saved.schemaVersion = INTAKE_SCHEMA_VERSION;
+    saved.fields = (saved.fields as Array<Record<string, unknown>>).map((field) => ({
+      ...field,
+      pageId: field.id === 'session' ? 'page-1' : field.id === 'notes' ? 'page-3' : 'page-2'
+    }));
+    saved.pages = [
+      {
+        id: 'page-1',
+        title: 'Registration type',
+        ...(withJump
+          ? { branch: { fieldId: 'session', equals: 'Morning', targetPageId: 'page-3' } }
+          : {})
+      },
+      { id: 'page-2', title: 'Employer details' },
+      { id: 'page-3', title: 'Review' }
+    ];
+    return saved as unknown as IntakeDefinition;
+  };
+
+  it('reopens a saved jump in the page controls and saves it back unchanged', async () => {
+    const { webview, save } = fixture(pages3(true));
+    const { document } = browser(webview.html);
+    const first = document.querySelectorAll('.app-page')[0]!;
+    expect((first.querySelector('.branch-field') as DomElement).value).toBe('session');
+    expect((first.querySelector('.branch-when') as DomElement).hidden).toBe(false);
+    expect(
+      Array.from(first.querySelector('.branch-choice')!.querySelectorAll('option')).map(
+        (option) => option.value
+      )
+    ).toEqual(['', 'Morning', 'Afternoon']);
+    expect(
+      Array.from(first.querySelector('.branch-target')!.querySelectorAll('option')).map(
+        (option) => option.value
+      )
+    ).toEqual(['', 'page-2', 'page-3']);
+    (document.getElementById('save') as DomElement).click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    const definition = save.mock.calls[0]![0];
+    expect(definition.pages?.[0]?.branch).toEqual({
+      fieldId: 'session',
+      equals: 'Morning',
+      targetPageId: 'page-3'
+    });
+    expect(definition.pages?.[1]?.branch).toBeUndefined();
+    expect(definition.pages?.[2]?.branch).toBeUndefined();
+  });
+
+  it('configures a jump from the page controls and saves it with the form', async () => {
+    const { webview, save } = fixture(pages3(false));
+    const { document, window } = browser(webview.html);
+    const first = document.querySelectorAll('.app-page')[0]!;
+    const fieldSelect = first.querySelector('.branch-field') as DomElement;
+    fieldSelect.value = 'session';
+    fieldSelect.dispatchEvent(new window.Event('change', { bubbles: true }));
+    // The value and target controls appear with the input chosen; the value starts unset so
+    // the creator picks the matching answer deliberately.
+    expect(first.querySelector('.branch-when')!.hidden).toBe(false);
+    expect((first.querySelector('.branch-choice') as DomElement).value).toBe('');
+    (first.querySelector('.branch-choice') as DomElement).value = 'Afternoon';
+    (first.querySelector('.branch-target') as DomElement).value = 'page-3';
+    (document.getElementById('save') as DomElement).click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(save.mock.calls[0]![0].pages?.[0]?.branch).toEqual({
+      fieldId: 'session',
+      equals: 'Afternoon',
+      targetPageId: 'page-3'
+    });
+  });
+
+  it('refuses the save with an actionable message when the jump’s target page is removed', async () => {
+    const { webview, save } = fixture(pages3(true));
+    const { document } = browser(webview.html);
+    const blocks = document.querySelectorAll('.app-page');
+    (blocks[2]!.querySelector('[data-page-remove]') as DomElement).click();
+    (document.getElementById('save') as DomElement).click();
+    await vi.waitFor(() =>
+      expect(document.getElementById('status')?.textContent).toContain(
+        'The jump on “Registration type” must target a later page of this form.'
+      )
+    );
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('refuses the save when the controlling input moves off the jumping page', async () => {
+    const { webview, save } = fixture(pages3(true));
+    const { document, window } = browser(webview.html);
+    const sessionRow = document.querySelectorAll('.app-field')[2]!;
+    const pageof = sessionRow.querySelector('.pageof') as DomElement;
+    pageof.value = 'page-2';
+    pageof.dispatchEvent(new window.Event('change', { bubbles: true }));
+    // The jump still names the input, now visible as unavailable rather than silently dropped.
+    const first = document.querySelectorAll('.app-page')[0]!;
+    expect((first.querySelector('.branch-field') as DomElement).value).toBe('session');
+    expect(
+      (first.querySelector('.branch-field') as DomElement).querySelector('option[value="session"]')
+        ?.textContent
+    ).toContain('unavailable now');
+    (document.getElementById('save') as DomElement).click();
+    await vi.waitFor(() =>
+      expect(document.getElementById('status')?.textContent).toContain(
+        'The jump on “Registration type” must name a single-choice input of the same page'
+      )
+    );
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('refuses a half-configured jump with what to choose', async () => {
+    const { webview, save } = fixture(pages3(false));
+    const { document, window } = browser(webview.html);
+    const first = document.querySelectorAll('.app-page')[0]!;
+    const fieldSelect = first.querySelector('.branch-field') as DomElement;
+    fieldSelect.value = 'session';
+    fieldSelect.dispatchEvent(new window.Event('change', { bubbles: true }));
+    (document.getElementById('save') as DomElement).click();
+    await vi.waitFor(() =>
+      expect(document.getElementById('status')?.textContent).toContain(
+        'Each jump needs a value from its input and a later page'
+      )
+    );
+    expect(save).not.toHaveBeenCalled();
   });
 });

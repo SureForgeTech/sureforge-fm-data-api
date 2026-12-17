@@ -25,6 +25,7 @@ PR title prefix matches the highest-tier label added:
 ### [FEATURE]
 
 - Portal authors can choose which saved forms a release includes and prepare a release directly from the saved form editor.
+- Public forms can jump ahead when a choice answer matches: a page sends the visitor to a later page instead of the next one, and any other answer walks on in order. A page the answers skip keeps its answers, related rows and uploads out of the saved record and every follow-up. Runtime template 33 refreshes the changed files in existing portals on their next Prepare for publishing.
 
 ### [FIX]
 
