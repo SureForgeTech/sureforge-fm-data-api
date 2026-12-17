@@ -1153,6 +1153,7 @@ Run in the root of the copied release, beside \`portal.meta.json\`.
 \`\`\`sh
 docker build -f runtime-next/Dockerfile -t fmweb:RELEASE .
 docker run -d --name fmweb --restart unless-stopped -p 127.0.0.1:3000:3000 \\
+  -v fmweb-intake-state:/portal/.fmweb-intake-state \\
   -e FMWEB_DATA_API_URL -e FMWEB_DATA_DATABASE -e FMWEB_DATA_USERNAME \\
   -e FMWEB_DATA_PASSWORD -e FMWEB_STAFF_ACCOUNTS fmweb:RELEASE
 \`\`\`
@@ -1161,8 +1162,9 @@ Replace RELEASE with this bundle's version. Supply the listed environment variab
 the host's secret configuration before launching the container, and pass through any enabled
 optional settings. Keep this container on a bridge with trusted workloads only. The command
 publishes the portal port on host loopback. Route your HTTPS proxy to that mapping with the original Host and scheme as described above.
-Keep one instance. For rollback, replace the running container with the previous retained image
-using the same host settings. Check \`/api/health\` over HTTPS against the restored release version.
+Keep one instance and a separate named intake-state volume for each portal. Keep that private
+volume when you replace a container, so saved submission receipts can survive a release change.
+For rollback, start the previous retained image with the same volume and host settings. Check \`/api/health\` over HTTPS against the restored release version.
 FileMaker data lives outside the container and the release folder.
 
 ## Keep it running

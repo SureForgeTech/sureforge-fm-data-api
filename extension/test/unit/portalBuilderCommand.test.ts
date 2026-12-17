@@ -413,6 +413,7 @@ describe('Build a Portal guided entry', () => {
     expect(guide).toContain('Docker Engine 28.0.0 or later');
     expect(guide).toContain('direct routing disabled');
     expect(guide).toContain('-p 127.0.0.1:3000:3000');
+    expect(guide).toContain('-v fmweb-intake-state:/portal/.fmweb-intake-state');
     // Copying the active bundle is step one: installing or building inside the active folder
     // leaves output the next Prepare for publishing refuses.
     const copyStep = guide.indexOf('Copy the active bundle to a separate folder');

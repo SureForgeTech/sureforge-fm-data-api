@@ -2,7 +2,8 @@
 FROM node:22.24.0-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
 ENV NEXT_TELEMETRY_DISABLED=1
 WORKDIR /portal/runtime-next
-RUN chown node:node /portal/runtime-next
+RUN chown node:node /portal/runtime-next \
+    && install -d -m 0700 -o node -g node /portal/.fmweb-intake-state
 COPY --chown=node:node runtime-next/package.json runtime-next/package-lock.json ./
 COPY --chown=node:node runtime-next/shared/package.json ./shared/
 USER node
