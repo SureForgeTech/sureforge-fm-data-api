@@ -25,7 +25,8 @@ export function contactsStaffGridExample(): { definition: ReturnType<typeof inta
       { id: 'score', fmFieldName: 'Amount', label: 'Score', kind: 'number', maxLength: 12, validation: 'nonnegative-integer' },
       { id: 'status', fmFieldName: 'Status', label: 'Status', kind: 'text', maxLength: 40 }
     ],
-    staffGrid: { columns: ['FirstName', 'Amount', 'Display Name'] }
+    staffGrid: { columns: ['FirstName', 'Amount', 'Display Name'] },
+    staffDashboard: { sumFieldId: 'score', groupFieldId: 'status', filterFieldId: 'status' }
   });
   const blank = createBlankLayout('Contacts');
   const source = layoutDefinitionSchema.parse({

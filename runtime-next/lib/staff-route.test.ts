@@ -5,24 +5,26 @@ import { previewIntakes } from './intake-registry';
 import * as portalSource from './portal-source';
 import { eventRegistrationExample } from './registration-example';
 import { clearStaffSignInFailures, issueStaffSession, staffSessionCookie, staffSignInScope, staffSignInWait } from './staff-session';
-import { staffEditCell, staffEditRecord, staffGetRecord, staffList } from './filemaker-staff-adapter';
-import { contactsStaffGridExample } from '@fmweb/shared';
+import { staffDashboard, staffEditCell, staffEditRecord, staffGetRecord, staffList } from './filemaker-staff-adapter';
+import { contactsStaffGridExample, contactsStaffGridRecords } from '@fmweb/shared';
 import type * as Deploy from './filemaker-deploy';
-import { deployStaffEdit, deployStaffGet, deployStaffList } from './filemaker-deploy';
+import { deployStaffDashboard, deployStaffEdit, deployStaffGet, deployStaffList } from './filemaker-deploy';
 import { POST, GET } from '../app/api/staff/[id]/route';
 
 vi.mock('./filemaker-deploy', async (importOriginal) => ({
   ...(await importOriginal<typeof Deploy>()),
   deployStaffList: vi.fn(),
   deployStaffGet: vi.fn(),
-  deployStaffEdit: vi.fn()
+  deployStaffEdit: vi.fn(),
+  deployStaffDashboard: vi.fn()
 }));
 vi.mock('./filemaker-staff-adapter', async (importOriginal) => ({
   ...(await importOriginal<typeof staffAdapter>()),
   staffList: vi.fn(),
   staffGetRecord: vi.fn(),
   staffEditRecord: vi.fn(),
-  staffEditCell: vi.fn()
+  staffEditCell: vi.fn(),
+  staffDashboard: vi.fn()
 }));
 
 const session = 's'.repeat(64);
@@ -760,5 +762,124 @@ describe('the opted-in staff grid of one published layout', () => {
     const conflict = await POST(request(cell(), { cookie: staffCookie() }), context('contacts'));
     expect(conflict.status).toBe(409);
     restorePreview();
+  });
+});
+
+describe('the opted-in staff dashboard of one published layout', () => {
+  const dashCookie = (): { cookie: string } => ({ cookie: `fmweb_preview=${session}; ${staffCookie()}` });
+  const deployEnv = (): void => {
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+  };
+  const summaryFor = (filter?: string) => {
+    const rows = contactsStaffGridRecords().filter((row) => !filter || row.values.Status === filter);
+    const groups = ['Lead', 'Active', 'Closed'].filter((status) => rows.some((row) => row.values.Status === status)).map((status) => ({
+      key: status,
+      label: status,
+      count: rows.filter((row) => row.values.Status === status).length,
+      total: rows.filter((row) => row.values.Status === status).reduce((sum, row) => sum + Number(row.values.Amount), 0)
+    })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+    return {
+      matched: rows.length,
+      total: rows.reduce((sum, row) => sum + Number(row.values.Amount), 0),
+      missingAmounts: 0,
+      invalidAmounts: 0,
+      groups
+    };
+  };
+
+  beforeEach(() => {
+    vi.spyOn(previewIntakes, 'load').mockImplementation(async (id) =>
+      id === 'contacts' ? contactsStaffGridExample()
+        : id === 'event-registration' ? eventRegistrationExample() : undefined);
+    vi.mocked(deployStaffDashboard).mockReset().mockResolvedValue({
+      status: 'ok', complete: true, rows: contactsStaffGridRecords(), foundCount: 30
+    });
+    vi.mocked(staffDashboard).mockReset().mockImplementation(async (_id, filter) => ({
+      status: 'ok', summary: summaryFor(filter)
+    }));
+  });
+
+  it('hands the dashboard config at sign-in only to forms that opted in', async () => {
+    const signedIn = await POST(request({ action: 'signIn', password: secret }), context('contacts'));
+    expect(await signedIn.json()).toMatchObject({
+      status: 'ok',
+      dashboard: {
+        sumFieldId: 'score',
+        groupFieldId: 'status',
+        filterFieldId: 'status',
+        sumLabel: 'Score',
+        groupLabel: 'Status',
+        filterLabel: 'Status',
+        filterMaxLength: 40
+      }
+    });
+    const plain = await (await POST(request({ action: 'signIn', password: secret }), context())).json() as Record<string, unknown>;
+    expect(plain).not.toHaveProperty('dashboard');
+    const refused = await POST(request({ action: 'dashboard' }, dashCookie()), context());
+    expect(refused.status).toBe(404);
+    expect(deployStaffDashboard).not.toHaveBeenCalled();
+    expect(staffDashboard).not.toHaveBeenCalled();
+  });
+
+  it('refuses a signed-out caller before reading anything', async () => {
+    const response = await POST(request({ action: 'dashboard' }), context('contacts'));
+    expect(response.status).toBe(401);
+    expect(deployStaffDashboard).not.toHaveBeenCalled();
+    expect(staffDashboard).not.toHaveBeenCalled();
+  });
+
+  it('aggregates the complete read on the server and returns only aggregates', async () => {
+    deployEnv();
+    const response = await POST(request({ action: 'dashboard' }, dashCookie()), context('contacts'));
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body).toEqual({ status: 'ok', summary: summaryFor() });
+    expect(body).not.toHaveProperty('records');
+    expect(vi.mocked(deployStaffDashboard)).toHaveBeenCalledWith(
+      expect.anything(), 'Contacts', [{ fmFieldName: 'Amount' }, { fmFieldName: 'Status' }]
+    );
+    expect(staffDashboard).not.toHaveBeenCalled();
+  });
+
+  it('applies the exact-match filter to all three figures and validates filter bounds', async () => {
+    deployEnv();
+    vi.mocked(deployStaffDashboard).mockImplementation(async (_config, _layout, _fields) => ({
+      status: 'ok', complete: true, rows: contactsStaffGridRecords(), foundCount: 30
+    }));
+    // The deployed reader returns all rows; the route filters before summarizing.
+    const filtered = await POST(request({ action: 'dashboard', filter: 'Lead' }, dashCookie()), context('contacts'));
+    expect(await filtered.json()).toEqual({ status: 'ok', summary: summaryFor('Lead') });
+
+    for (const filter of ['x'.repeat(41), 'a\0b']) {
+      const bad = await POST(request({ action: 'dashboard', filter }, dashCookie()), context('contacts'));
+      expect(bad.status).toBe(422);
+    }
+    const wrongType = await POST(request({ action: 'dashboard', filter: 42 }, dashCookie()), context('contacts'));
+    expect(wrongType.status).toBe(400);
+    expect(deployStaffDashboard).toHaveBeenCalledTimes(1);
+  });
+
+  it('says unavailable rather than guessing when the read is incomplete or fails', async () => {
+    deployEnv();
+    vi.mocked(deployStaffDashboard).mockResolvedValueOnce({ status: 'ok', complete: false, rows: [], foundCount: 12000 });
+    const incomplete = await POST(request({ action: 'dashboard' }, dashCookie()), context('contacts'));
+    expect(incomplete.status).toBe(200);
+    expect(await incomplete.json()).toMatchObject({ status: 'unavailable' });
+
+    vi.mocked(deployStaffDashboard).mockResolvedValueOnce({ status: 'uncertain' });
+    const failed = await POST(request({ action: 'dashboard' }, dashCookie()), context('contacts'));
+    expect(failed.status).toBe(200);
+    expect(await failed.json()).toMatchObject({ status: 'unavailable' });
+  });
+
+  it('hands the preview bridge the dashboard request and its filter', async () => {
+    const response = await POST(request({ action: 'dashboard', filter: 'Closed' }, dashCookie()), context('contacts'));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ status: 'ok', summary: summaryFor('Closed') });
+    expect(vi.mocked(staffDashboard)).toHaveBeenCalledWith('contacts', 'Closed');
+    expect(deployStaffDashboard).not.toHaveBeenCalled();
   });
 });

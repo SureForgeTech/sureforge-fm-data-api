@@ -432,6 +432,29 @@ ${group.fields.map((field, fieldIndex) => `<label><input type="checkbox" class="
 <fieldset><legend>Staff grid</legend><label for="staff-grid-columns">FileMaker columns, one exact field name per line</label>
 <textarea id="staff-grid-columns" rows="4">${escapeHtml((definition.staffGrid?.columns ?? []).join('\n'))}</textarea>
 <p>Leave blank to keep the staff list only. Unmapped columns are read-only.</p></fieldset>
+<fieldset><legend>Staff dashboard</legend>
+<div class="wide"><label for="dashboard-sum">Number field to sum</label> <select id="dashboard-sum"><option value="">no dashboard</option>${definition.fields
+    .filter((field) => field.kind === 'number')
+    .map(
+      (field) =>
+        `<option value="${escapeHtml(field.id)}"${definition.staffDashboard?.sumFieldId === field.id ? ' selected' : ''}>${escapeHtml(field.label)}</option>`
+    )
+    .join('')}</select></div>
+<div class="wide"><label for="dashboard-group">Group records by</label> <select id="dashboard-group"><option value="">—</option>${definition.fields
+    .filter((field) => field.kind !== 'file')
+    .map(
+      (field) =>
+        `<option value="${escapeHtml(field.id)}"${definition.staffDashboard?.groupFieldId === field.id ? ' selected' : ''}>${escapeHtml(field.label)}</option>`
+    )
+    .join('')}</select></div>
+<div class="wide"><label for="dashboard-filter">Exact-match filter field (optional)</label> <select id="dashboard-filter"><option value="">no filter</option>${definition.fields
+    .filter((field) => field.kind !== 'file')
+    .map(
+      (field) =>
+        `<option value="${escapeHtml(field.id)}"${definition.staffDashboard?.filterFieldId === field.id ? ' selected' : ''}>${escapeHtml(field.label)}</option>`
+    )
+    .join('')}</select></div>
+<p>Aggregated on the server over the complete staff read. Blank amounts count as missing; blank groups stay separate from a literal “Unspecified” label.</p></fieldset>
 <div class="actions"><button type="button" data-action="filemaker">Save to FileMaker</button><button type="button" data-action="preview">Save and preview sample</button><button type="button" data-action="publish">Prepare for publishing</button><button type="submit" id="save" class="secondary">Save app</button></div><details><summary>Advanced tools</summary><div class="actions"><button type="button" data-action="export">Save and export app</button><button type="button" data-action="layout">Save and open source layout</button></div></details>
 <p id="status" role="status" tabindex="-1">Save and preview to apply these form settings.</p></form>
 <script nonce="${nonce}" id="app-model" type="application/json">${JSON.stringify({ definition, fields, related, initiallyUnsaved }).replace(/</g, '\\u003c')}</script>

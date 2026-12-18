@@ -24,7 +24,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
-- None.
+- A published form can opt into a staff dashboard: the author picks one mapped Number field to sum, one field to group by and an optional exact-match filter field. The server aggregates the complete authorized read (up to 10,000 records) and returns only the count, sum and group bars with a matching table, saying unavailable rather than showing partial totals when a read cannot prove completeness. Runtime template 37 refreshes the changed files in existing portals on their next Prepare for publishing.
 
 ### [FIX]
 

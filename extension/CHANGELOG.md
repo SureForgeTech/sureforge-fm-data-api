@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Hosted forms report a follow-up script timeout while keeping the saved receipt. A script may still be running on FileMaker Server after the portal times out. Runtime template 36 refreshes the changed files on the next Prepare for publishing.
+- **The staff area can show a dashboard.** Pick a Number field to sum, a field to group by and an optional exact-match filter field in the form editor. Staff get the authorized count, sum and a bar chart with a matching table, aggregated on the server over the complete read; blank amounts count as missing, non-numeric amounts are flagged, and blank groups stay separate from a literal “Unspecified” label. An incomplete read says unavailable instead of showing partial totals. Runtime template 37 refreshes changed files in existing portals on their next Prepare for publishing.
 
 ## 1.14.0
 

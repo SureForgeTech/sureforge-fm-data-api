@@ -354,10 +354,26 @@
       .getElementById('staff-grid-columns')
       .value.split(/\r?\n/)
       .filter((line) => line !== '');
+    const dashboardSum = document.getElementById('dashboard-sum').value;
+    const dashboardGroup = document.getElementById('dashboard-group').value;
+    const dashboardFilter = document.getElementById('dashboard-filter').value;
+    if (dashboardSum && !dashboardGroup) {
+      status.textContent = 'Choose a field to group the staff dashboard by.';
+      status.className = 'error';
+      status.focus();
+      return;
+    }
     startRequest('Saving app…');
     const definition = {
       ...model.definition,
       staffGrid: gridColumns.length ? { columns: gridColumns } : undefined,
+      staffDashboard: dashboardSum
+        ? {
+            sumFieldId: dashboardSum,
+            groupFieldId: dashboardGroup,
+            ...(dashboardFilter ? { filterFieldId: dashboardFilter } : {})
+          }
+        : undefined,
       title: document.getElementById('title').value,
       description: document.getElementById('description').value,
       submitLabel: document.getElementById('submit-label').value,

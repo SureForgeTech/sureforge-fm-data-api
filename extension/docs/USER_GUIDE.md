@@ -294,7 +294,22 @@ In the staff area you can:
 
 - see the **List** of answers and **Open** one record to edit it;
 - open the **Status board**, choose a field under **Group by**, and move a card from one column to another;
+- open **Dashboard** when the form editor's **Staff dashboard** settings name a Number field to sum and a field to group by: staff see the authorized record count, the sum and a bar chart with a matching table, optionally filtered by an exact match on one field. Figures are aggregated on the server over the complete read (up to 10,000 records); if a read cannot prove it is complete, the dashboard says so instead of showing partial totals. Blank amounts count as missing, non-numeric amounts are flagged, and blank groups stay separate from a literal “Unspecified” label;
 - choose **Export CSV** to download the list (up to 10,000 rows).
+
+How the opt-in staff dashboard keeps figures complete without sending records to the browser:
+
+```mermaid
+flowchart LR
+  Author["Form editor: Staff dashboard settings"] --> Config["Published form config<br/>sum Number field, group by, optional filter"]
+  Staff["Signed-in staff"] --> Route["POST /api/staff/form-id<br/>action: dashboard"]
+  Config --> Route
+  Route --> Read["Complete bounded read<br/>up to 10,000 records"]
+  Read -->|incomplete or failed| Unavailable["Unavailable<br/>no partial totals"]
+  Read -->|complete| Filter["Exact-match filter<br/>applied before aggregation"]
+  Filter --> Summary["Server aggregates only<br/>count, sum, groups"]
+  Summary --> UI["Bar chart + matching table<br/>no record rows in browser"]
+```
 
 The staff area shows and edits only the fields the form uses. Each save checks that nobody else changed the record since you opened it. If someone did, the save is refused instead of overwriting their change.
 
