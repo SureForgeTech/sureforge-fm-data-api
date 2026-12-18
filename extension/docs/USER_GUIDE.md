@@ -295,6 +295,7 @@ In the staff area you can:
 - see the **List** of answers and **Open** one record to edit it;
 - open the **Status board**, choose a field under **Group by**, and move a card from one column to another;
 - open **Dashboard** when the form editor's **Staff dashboard** settings name a Number field to sum and a field to group by: staff see the authorized record count, the sum and a bar chart with a matching table, optionally filtered by an exact match on one field. Figures are aggregated on the server over the complete read (up to 10,000 records); if a read cannot prove it is complete, the dashboard says so instead of showing partial totals. Blank amounts count as missing, non-numeric amounts are flagged, and blank groups stay separate from a literal “Unspecified” label;
+- open **Timeline** when the form editor's **Staff timeline** settings name a label field and two Date fields (start and end): staff switch between week and month scales, move to the previous or next range, and see clipped bars with a chronological list carrying the full dates. Calendar days are computed without time-zone shifts; spans starting before the visible range clip at its left edge, and missing, invalid or reversed ranges are counted as skipped rather than drawn. Editing stays in the record detail;
 - choose **Export CSV** to download the list (up to 10,000 rows).
 
 If the publisher groups views into **staff workspaces** (`.fmweb/workspaces.json`), open `/workspaces` to see the workspaces your account belongs to and jump to their staff views. A form named in a workspace opens only for accounts granted to it; a form in no workspace keeps its usual access. Grants are checked on the server on every request — across sign-in, list, record detail, edits, the dashboard, CSV export and staff-only portal pages — and never turn a view-only account into an editor.
@@ -315,6 +316,21 @@ sequenceDiagram
   else No grant or invalid manifest
     Resolver-->>Page: Deny (403, 404 or 503)
   end
+```
+
+How the read-only staff timeline keeps calendar days exact and never shows a partial range as complete:
+
+```mermaid
+flowchart LR
+  Staff["Signed-in staff<br/>Timeline tab"] --> Gate["Staff session +<br/>workspace grant check"]
+  Gate -->|denied| Deny["401 / 403 / 503"]
+  Gate -->|allowed| Read["Complete bounded read<br/>up to 10,000 records"]
+  Read -->|incomplete or failed| Unavailable["Unavailable<br/>no partial timeline"]
+  Read -->|complete| Days["Integer YYYY-MM-DD<br/>day arithmetic (no UTC shift)"]
+  Days --> Valid{"Valid start and<br/>end, end ≥ start?"}
+  Valid -->|no| Skip["Counted as skipped"]
+  Valid -->|yes| Clip["Order by start, end, record ID<br/>clip to week or month"]
+  Clip --> UI["Scrollable bars +<br/>chronological list with full dates"]
 ```
 
 How the opt-in staff dashboard keeps figures complete without sending records to the browser:
