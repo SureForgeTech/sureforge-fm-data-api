@@ -6,7 +6,12 @@ What to do, and what will look different, when you move from one version to the 
 
 Install the extension, then run **Prepare for publishing** to refresh an existing portal. Select the saved forms you want to deploy, review their FileMaker mappings, and copy the entire bundle. Keep the previous deployment available for rollback.
 
-Use the supplied npm lockfile and follow the new bundle's `DEPLOY.md` for a Node.js host or the supplied Dockerfile. Set `FMWEB_INTAKE_STATE_DIR` to a private, writable directory on persistent local storage. Use the same path for later deployments and rollbacks so the app retains its submission receipts. Deploy, check the version at `/api/health`, and submit a test form.
+Use the supplied npm lockfile and follow the new bundle's `DEPLOY.md` for a Node.js host or the supplied Dockerfile. Preserve each portal's receipt state across deployments and rollbacks.
+
+- **Node.js host.** Set `FMWEB_INTAKE_STATE_DIR` to a private, writable directory on persistent local storage.
+- **Docker.** Keep the named volume in `DEPLOY.md`, mounted at `/portal/.fmweb-intake-state`. To move an existing receipt directory from a Node.js host, stop the old app, preserve the directory contents on the Docker host, and replace the named volume mount with a bind mount from that directory to `/portal/.fmweb-intake-state`. Give the container's `node` user access to the private directory and files. If you set `FMWEB_INTAKE_STATE_DIR` in the container, it must match the mount destination. Reuse the same mount and settings on later releases and rollbacks.
+
+After deploying, check the version at `/api/health` and submit a test form.
 
 Before rolling back to a runtime without persistent receipts, pause public submissions and reconcile any pending or uncertain attempts against FileMaker. Keep the receipt directory for the next upgrade. The older runtime loses receipt history on restart. Reopen the form when prior submissions have been accounted for.
 
