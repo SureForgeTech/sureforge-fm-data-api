@@ -809,15 +809,13 @@ describe('workspaces.json active-bundle integrity', () => {
         })
       };
       const environment = { id: 'default', profileId: 'default-profile', database: ' Events ' };
-      await writeFile(
-        path.join(root, '.fmweb/workspaces.json'),
-        JSON.stringify({
-          version: 1,
-          workspaces: [
-            { id: 'dispatch', title: 'Dispatch', accounts: ['alice'], views: [definition.id] }
-          ]
-        })
-      );
+      const manifestJson = JSON.stringify({
+        version: 1,
+        workspaces: [
+          { id: 'dispatch', title: 'Dispatch', accounts: ['alice'], views: [definition.id] }
+        ]
+      });
+      await writeFile(path.join(root, '.fmweb/workspaces.json'), manifestJson);
       const first = await changePortalRelease(root, environment, prepare);
       // An intact bundle carrying workspaces.json passes the active-digest check on the next Prepare.
       await changePortalRelease(root, environment, prepare);
@@ -828,6 +826,15 @@ describe('workspaces.json active-bundle integrity', () => {
         path.join(first.directory, 'workspaces.json'),
         '{"version":1,"workspaces":[]}\n'
       );
+      await expect(changePortalRelease(root, environment, prepare)).rejects.toThrow(
+        /Invalid portal release data[\s\S]*workspaces\.json/
+      );
+
+      // Restore the archived bytes so the next intact Prepare succeeds before the removal case.
+      await writeFile(path.join(first.directory, 'workspaces.json'), manifestJson);
+      // Removing a file from the active bundle must also name it, never crash on undefined.equals.
+      const second = await changePortalRelease(root, environment, prepare);
+      await rm(path.join(second.directory, 'workspaces.json'));
       await expect(changePortalRelease(root, environment, prepare)).rejects.toThrow(
         /Invalid portal release data[\s\S]*workspaces\.json/
       );

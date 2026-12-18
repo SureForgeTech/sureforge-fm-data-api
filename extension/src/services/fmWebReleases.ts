@@ -541,8 +541,13 @@ async function current(root: string, id: string) {
     const archived = await archive(root, id, history[0]!);
     const changed = [...new Set([...active.keys(), ...archived.keys()])]
       .filter((name) => {
+        const activeBytes = active.get(name);
         const archivedBytes = archived.get(name);
-        return archivedBytes === undefined || !active.get(name)!.equals(archivedBytes);
+        return (
+          activeBytes === undefined ||
+          archivedBytes === undefined ||
+          !activeBytes.equals(archivedBytes)
+        );
       })
       .sort();
     invalid(
