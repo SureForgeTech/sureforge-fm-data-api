@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Hosted forms report a follow-up script timeout while keeping the saved receipt. A script may still be running on FileMaker Server after the portal times out. Runtime template 36 refreshes the changed files on the next Prepare for publishing.
+
 ## 1.14.0
 
 _Release notes prepared 2026-12-17._

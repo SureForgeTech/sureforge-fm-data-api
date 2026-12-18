@@ -335,18 +335,32 @@ export async function dataApiUploadContainer(config: DataApiConfig, layout: stri
   return payload?.messages?.[0]?.code === '0';
 }
 
+export type DataApiScriptOutcome = 'completed' | 'failed' | 'timed_out';
+
+function isTimeoutError(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'TimeoutError';
+}
+
 /**
  * Run the approved script on the record the write just created. The name comes from the saved
  * definition - never from a request - and the call is made with the deployment's own account.
  */
 export async function dataApiRunScript(config: DataApiConfig, layout: string, scriptName: string, param: string,
-  fetchFn: Fetch = fetch, timeoutMs = 60000): Promise<boolean> {
-  const response = await sendWithRetry(config, 'POST',
-    `/databases/${encodeURIComponent(config.database)}/layouts/${encodeURIComponent(layout)}/scripts/${encodeURIComponent(scriptName)}`,
-    { script: { param } }, fetchFn, timeoutMs).catch(() => undefined);
-  if (!response?.ok) return false;
-  const payload = await response.json().catch(() => undefined) as { messages?: Array<{ code?: string }> } | undefined;
-  return payload?.messages?.[0]?.code === '0';
+  fetchFn: Fetch = fetch, timeoutMs = 60000): Promise<DataApiScriptOutcome> {
+  try {
+    const path = `/databases/${encodeURIComponent(config.database)}/layouts/${encodeURIComponent(layout)}/script/${encodeURIComponent(scriptName)}?script.param=${encodeURIComponent(param)}`;
+    const response = await sendWithRetry(config, 'GET', path, undefined, fetchFn, timeoutMs);
+    if (!response.ok) return 'failed';
+    const payload = await response.json() as {
+      messages?: Array<{ code?: string }>;
+      response?: { scriptError?: unknown };
+    } | undefined;
+    const scriptError = payload?.response?.scriptError;
+    const scriptSucceeded = scriptError === undefined || scriptError === '0' || scriptError === 0;
+    return payload?.messages?.[0]?.code === '0' && scriptSucceeded ? 'completed' : 'failed';
+  } catch (error) {
+    return isTimeoutError(error) ? 'timed_out' : 'failed';
+  }
 }
 
 export async function dataApiEditRecord(config: DataApiConfig, layout: string, recordId: string,

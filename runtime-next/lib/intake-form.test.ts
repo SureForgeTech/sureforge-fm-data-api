@@ -218,6 +218,22 @@ describe('live FileMaker registration browser behavior', () => {
     expect(host.textContent).toContain('fm-real-123');
     expect(host.textContent).toContain('An uploaded file could not be attached to the record.');
   });
+  it('keeps the follow-up timeout warning with a saved receipt across reload', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({
+      status: 'accepted', receipt: 'fm-real-123', scriptOutcome: 'timed_out'
+    }, { status: 201 }));
+    mount('filemaker');
+    fill();
+    await submit();
+    expect(host.textContent).toContain('fm-real-123');
+    expect(host.textContent).toContain('may still be running on FileMaker Server');
+    expect(host.textContent).toContain('Do not resubmit');
+    remount();
+    expect(host.textContent).toContain('fm-real-123');
+    expect(host.textContent).toContain('may still be running on FileMaker Server');
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
   it('preserves a pending safety marker before dispatch and locks uncertain attempts across reload', async () => {
     vi.mocked(fetch).mockImplementationOnce(async () => {
       expect(JSON.parse(sessionStorage.getItem(storageKey())!)).toMatchObject({state:'pending',id:expect.any(String)});

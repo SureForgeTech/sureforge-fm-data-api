@@ -14,12 +14,12 @@ import { reserveStaged, stagedFile, takeStaged } from '../../../../lib/file-uplo
 import { IntakeRateLimiter } from '../../../../lib/intake-rate-limit';
 import { BoundedRemember } from '../../../../lib/bounded-store';
 import { deployIntakeFiles } from '../../../../lib/filemaker-deploy';
-import { dataApiRunScript } from '../../../../lib/filemaker-data-api';
+import { dataApiRunScript, type DataApiScriptOutcome } from '../../../../lib/filemaker-data-api';
 import { sendConfirmation } from '../../../../lib/confirmation';
 // A retried submission replays its receipt, its record and its mail outcome; it must not
 // mail twice. The key names the form too - one form's submission is never another's. Bounded
 // like every other store in this process.
-type Followup = { email?: { subject: string; text: string }; emailFailed?: true; filesFailed?: true; scriptFailed?: true };
+type Followup = { email?: { subject: string; text: string }; emailFailed?: true; filesFailed?: true; scriptFailed?: true; scriptOutcome?: DataApiScriptOutcome };
 const mailed = new BoundedRemember<string, Followup>(1000);
 const followingUp = new Map<string, Promise<Followup>>();
 
@@ -181,15 +181,16 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         filesFailed = true;
       }
       // The one approved script runs after the record stands, on the host, through the same
-      // account - and its failure is a note on the success, never a failed submission and never a
+      // account - and its outcome is a note on the success, never a failed submission and never a
       // second write. The name comes from the saved definition: no request can name a script.
-      let scriptFailed = false;
+      let scriptOutcome: DataApiScriptOutcome | undefined;
       const approved = example.definition.postSubmitScript;
       if (approved && deployConfig && fmLayout) {
-        const ran = await dataApiRunScript(deployConfig, fmLayout, approved.name, outcome.receipt).catch(() => false);
-        scriptFailed = !ran;
+        scriptOutcome = await dataApiRunScript(deployConfig, fmLayout, approved.name, outcome.receipt)
+          .catch((): DataApiScriptOutcome => 'failed');
         forgetPortalRecords(id);
       }
+      const scriptFailed = scriptOutcome !== undefined && scriptOutcome !== 'completed';
       // The record is saved; the confirmation is a note on that success. A failure here never
       // fails the submission and never writes again - the same submission id already guards it.
       // A file is not data: its token never rides the record or the confirmation.
@@ -197,11 +198,12 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         [field.fmFieldName, String((values as Record<string, unknown>)[field.id] ?? '')])) as Record<string, string>;
       const confirmation = await sendConfirmation(example.definition, answers);
       // The note the first attempt earned is what a replay returns: the mail outcome AND whether
-      // its files or its script failed - a partial success is part of the answer, not only of it.
+      // its files or its script failed or timed out - a partial success is part of the answer, not only of it.
       const noted = { ...(confirmation.sent ? {}
         : 'shown' in confirmation ? { email: confirmation.shown, emailFailed: true as const }
           : { emailFailed: true as const }),
         ...(filesFailed ? { filesFailed: true as const } : {}),
+        ...(scriptOutcome ? { scriptOutcome } : {}),
         ...(scriptFailed ? { scriptFailed: true as const } : {}) };
       return noted;
     })();
