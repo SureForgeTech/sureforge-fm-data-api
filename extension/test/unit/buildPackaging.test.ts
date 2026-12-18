@@ -382,3 +382,26 @@ describe('browser script linting', () => {
     expect(pkg.scripts.lint).toContain('src/webviews/*/ui/*.js');
   }, 30_000);
 });
+
+it('allows every bundle-root Dockerfile COPY source through Dockerfile.dockerignore', () => {
+  const runtimeDir = path.resolve(extensionDir, '../runtime-next');
+  const dockerfile = readFileSync(path.join(runtimeDir, 'Dockerfile'), 'utf8');
+  const dockerignore = readFileSync(path.join(runtimeDir, 'Dockerfile.dockerignore'), 'utf8');
+  const allowed = new Set(
+    dockerignore
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.startsWith('!'))
+  );
+  const rootCopies = dockerfile
+    .split(/\r?\n/)
+    .map((line) => /^COPY\s+(?:--\S+\s+)*(\S+)\s+\S+/.exec(line.trim())?.[1])
+    .filter((source): source is string => Boolean(source) && !source.startsWith('runtime-next/'));
+  expect(rootCopies.length).toBeGreaterThan(0);
+  for (const source of rootCopies) {
+    const entry = source.endsWith('/') ? source : source.split('/')[0]!;
+    expect(allowed, `${source} must be un-ignored in Dockerfile.dockerignore`).toContain(
+      `!${entry}`
+    );
+  }
+});

@@ -112,7 +112,10 @@ export const MANAGED_TEMPLATE_FILES: Record<string, string[]> = {
     '23c4b8119c86cd928529157b83785454ca5e245b938af904750c097afd7c721d',
     '6caad90610dc33ba2f707fe67b3eee1b83c9c2f869c58d4e280b5ceada97ae4b'
   ],
-  'Dockerfile.dockerignore': ['f6135d69728e43a0427d2ebf343ec25e2780ed3bff42a4150408b7dd9a3c9994'],
+  'Dockerfile.dockerignore': [
+    'f6135d69728e43a0427d2ebf343ec25e2780ed3bff42a4150408b7dd9a3c9994',
+    'f904d75dce6763c747ce82207ac7ac825555a4048cbfcc019a5e858f22776c2b'
+  ],
   'app/api/health/route.ts': [],
   'app/portal/[id]/record/[recordId]/page.tsx': [
     'cd3ba949e4a55d271d109260b7c21b461ef3bd4aab555accf3cce8a29b9ac571',
