@@ -1,6 +1,6 @@
 // fmweb-managed: runtime template v27. Preview session security; keep this file identical to the shipped template.
 // Server only: never import this module from a client component.
-import { intakeRelatedRecords, type IntakeDefinition, type IntakeRelatedRecords } from '@fmweb/shared';
+import { intakeRelatedRecords, type IntakeDefinition, type IntakeRelatedRecords, type StaffDashboardRow } from '@fmweb/shared';
 import type { IntakeAdapter, IntakeAdapterResult } from './intake-submission';
 import { dataApiCreateRecord, dataApiEditRecord, dataApiGetRecord, dataApiListRecords, dataApiUploadContainer, type DataApiConfig } from './filemaker-data-api';
 import { validRecordId } from './portal-views';
@@ -112,6 +112,53 @@ export async function deployStaffList(
       ...(truncated ? { truncated: true } : {}),
       ...(found !== undefined ? { foundCount: found } : {})
     };
+  } catch {
+    return { status: 'uncertain' };
+  }
+}
+
+/**
+ * The staff dashboard's bounded read: pages through the complete layout up to EXPORT_CEILING,
+ * shaping only the dashboard's own fields. `complete` is true only when every record the server
+ * reports (or every record before an empty page) is in hand and nothing hit the ceiling.
+ */
+export async function deployStaffDashboard(
+  config: DataApiConfig,
+  layout: string,
+  fields: ReadonlyArray<DeployField>,
+  fetchFn?: typeof fetch
+): Promise<
+  | { status: 'ok'; rows: StaffDashboardRow[]; complete: boolean; foundCount?: number }
+  | { status: 'rejected' | 'uncertain' }
+> {
+  try {
+    const names = [...new Set(fields.map((field) => field.fmFieldName))];
+    const first = await dataApiListRecords(config, layout, 200, undefined, fetchFn);
+    const found = first.foundCount;
+    let raw = first.records;
+    let endedOnEmpty = raw.length === 0;
+    while (!endedOnEmpty && raw.length < EXPORT_CEILING) {
+      const more = (await dataApiListRecords(config, layout, 200, raw.length + 1, fetchFn)).records;
+      if (more.length === 0) {
+        endedOnEmpty = true;
+        break;
+      }
+      raw = raw.concat(more);
+    }
+    const capped = raw.slice(0, EXPORT_CEILING);
+    // A count that understates does not end the walk early, but it still bounds completeness:
+    // fewer rows than reported means the ceiling cut the set off.
+    const complete = found !== undefined ? capped.length >= found : endedOnEmpty;
+    const rows: StaffDashboardRow[] = capped.map((record) => {
+      const values: Record<string, string> = {};
+      for (const name of names) {
+        const item = record.fieldData[name];
+        if (typeof item === 'string') values[name] = item;
+        else if (typeof item === 'number' && Number.isFinite(item)) values[name] = String(item);
+      }
+      return { recordId: record.recordId, values };
+    });
+    return { status: 'ok', rows, complete, ...(found !== undefined ? { foundCount: found } : {}) };
   } catch {
     return { status: 'uncertain' };
   }

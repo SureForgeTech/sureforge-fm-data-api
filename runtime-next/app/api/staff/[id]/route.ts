@@ -16,13 +16,14 @@ import {
   staffSignInScope,
   staffSignInWait
 } from '../../../../lib/staff-session';
-import { lockedStaffFields, staffEditDefinition, validateIntakeSubmission, validateStaffCell } from '@fmweb/shared';
+import { lockedStaffFields, parseStaffDashboardFilter, staffEditDefinition, summarizeStaffDashboard, validateIntakeSubmission, validateStaffCell } from '@fmweb/shared';
 import { dataApiConfig } from '../../../../lib/filemaker-data-api';
-import { deployStaffEdit, deployStaffGet, deployStaffList } from '../../../../lib/filemaker-deploy';
+import { deployStaffDashboard, deployStaffEdit, deployStaffGet, deployStaffList } from '../../../../lib/filemaker-deploy';
 import { forgetPortalRecords } from '../../../../lib/portal-source';
 import {
   staffCsvHeader,
   staffCsvRow,
+  staffDashboard,
   staffEditCell,
   staffEditRecord,
   staffGetRecord,
@@ -104,9 +105,24 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       // The grid travels with the form: the author's selected columns and whether this account
       // may write them, so the browser renders cells read-only that the server also refuses.
       const grid = example.definition.staffGrid;
+      const dashboardConfig = example.definition.staffDashboard;
+      const sumField = dashboardConfig && example.definition.fields.find((field) => field.id === dashboardConfig.sumFieldId);
+      const groupField = dashboardConfig && example.definition.fields.find((field) => field.id === dashboardConfig.groupFieldId);
+      const filterField = dashboardConfig?.filterFieldId
+        ? example.definition.fields.find((field) => field.id === dashboardConfig.filterFieldId)
+        : undefined;
+      const dashboard = dashboardConfig && sumField && groupField ? {
+        sumFieldId: sumField.id,
+        groupFieldId: groupField.id,
+        ...(filterField ? { filterFieldId: filterField.id } : {}),
+        sumLabel: sumField.label,
+        groupLabel: groupField.label,
+        ...(filterField ? { filterLabel: filterField.label, filterMaxLength: filterField.maxLength } : {})
+      } : undefined;
       return reply({
         status: 'ok', fields,
         ...(grid ? { grid: { columns: grid.columns } } : {}),
+        ...(dashboard ? { dashboard } : {}),
         canEdit: signedIn.role === 'edit',
         ...(example.definition.related?.length ? { related: example.definition.related.map((group) => ({ id: group.id, label: group.label, fields: group.fields.map((field) => ({ id: field.id, label: field.label })) })) } : {})
       }, 200, { 'Set-Cookie': staffSessionCookie(issueStaffSession(signedIn), deployMode()) });
@@ -135,6 +151,44 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       result = deployment
         ? await deployStaffGet(deployment, layout!, fields, payload.recordId, undefined, example.definition) as StaffHandoffResult
         : await staffGetRecord(id, payload.recordId);
+    } else if (payload.action === 'dashboard'
+      && Object.keys(payload).every((key) => key === 'action' || key === 'filter')
+      && (payload.filter === undefined || typeof payload.filter === 'string')) {
+      // Only aggregates leave the server: the complete authorized read stays here.
+      const dashboard = example.definition.staffDashboard;
+      const sum = dashboard && fields.find((field) => field.id === dashboard.sumFieldId);
+      const group = dashboard && fields.find((field) => field.id === dashboard.groupFieldId);
+      const filterField = dashboard?.filterFieldId ? fields.find((field) => field.id === dashboard.filterFieldId) : undefined;
+      if (!dashboard || !sum || sum.kind !== 'number' || !group || group.kind === 'file'
+        || (dashboard.filterFieldId !== undefined && (!filterField || filterField.kind === 'file'))) {
+        return reply({ error: 'This form has no staff dashboard.' }, 404);
+      }
+      const parsedFilter = parseStaffDashboardFilter(payload.filter, filterField?.maxLength);
+      if (!parsedFilter.ok) {
+        return reply({ status: 'invalid', errors: [{ ...(filterField ? { fieldId: filterField.id } : {}), message: parsedFilter.message }] }, 422);
+      }
+      if (deployment) {
+        const requested = [...new Set([sum, group, ...(filterField ? [filterField] : [])].map((field) => field.fmFieldName))]
+          .map((fmFieldName) => ({ fmFieldName }));
+        const read = await deployStaffDashboard(deployment, layout!, requested);
+        if (read.status !== 'ok') return reply({ status: 'unavailable' }, 200);
+        if (!read.complete) {
+          return reply({ status: 'unavailable', ...(read.foundCount !== undefined ? { foundCount: read.foundCount } : {}) }, 200);
+        }
+        return reply({
+          status: 'ok',
+          summary: summarizeStaffDashboard(read.rows, {
+            sumField: sum.fmFieldName,
+            groupField: group.fmFieldName,
+            ...(parsedFilter.equals !== undefined && filterField
+              ? { filter: { field: filterField.fmFieldName, equals: parsedFilter.equals } }
+              : {})
+          })
+        }, 200);
+      }
+      const handoff = await staffDashboard(id, parsedFilter.equals);
+      if (handoff.status === 'uncertain' || handoff.status === 'too-large') return reply({ status: 'unavailable' }, 200);
+      result = handoff;
     } else if ((payload.action === 'edit' || payload.action === 'editCell') && identity.role !== 'edit') {
       // A view-only account reads the records and changes nothing: in a deployment every
       // write goes through here and this is where it is refused, whole record or one cell.

@@ -1,7 +1,7 @@
 'use client';
 
 // fmweb-managed: runtime template v27. Preview session security; keep this file identical to the shipped template.
-import type { IntakeRelatedRecords } from '@fmweb/shared';
+import type { IntakeRelatedRecords, StaffDashboardSummary } from '@fmweb/shared';
 import { useState } from 'react';
 import { checkboxSelection, fieldReadOnly, intakeValueMatches } from '@fmweb/shared';
 import { staffGridIncomplete, staffGridPage, STAFF_GRID_PAGE_SIZE, type StaffGridSort } from '../../../lib/staff-grid';
@@ -38,11 +38,22 @@ interface GridControls {
 
 const FRESH_GRID: GridControls = { sort: null, filter: '', page: 1 };
 
+interface StaffDashboardConfig {
+  sumFieldId: string;
+  groupFieldId: string;
+  filterFieldId?: string;
+  sumLabel: string;
+  groupLabel: string;
+  filterLabel?: string;
+  filterMaxLength?: number;
+}
+
 type View =
   | { kind: 'signIn'; error?: string; busy?: boolean }
   | { kind: 'list'; records: StaffRecordView[]; truncated?: boolean; foundCount?: number; error?: string; busy?: boolean; notice?: string }
   | { kind: 'board'; records: StaffRecordView[]; by: string; truncated?: boolean; foundCount?: number; error?: string; busy?: boolean; notice?: string }
   | { kind: 'grid'; records: StaffRecordView[]; sort: StaffGridSort | null; filter: string; page: number; truncated?: boolean; foundCount?: number; error?: string; busy?: boolean; notice?: string }
+  | { kind: 'dashboard'; filter: string; summary?: StaffDashboardSummary; unavailable?: boolean; foundCount?: number; error?: string; busy?: boolean; notice?: string }
   | { kind: 'detail'; record: StaffRecordView; records: StaffRecordView[]; values: Record<string, string>; error?: string; busy?: boolean; notice?: string; readFailed?: boolean };
 
 async function staffCall(intakeId: string, payload: Record<string, unknown>): Promise<Response> {
@@ -58,6 +69,7 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
   // The grid is opt-in: it appears for a form whose published config selected columns, and only
   // for an account the server said may write.
   const [grid, setGrid] = useState<{ columns: string[] } | undefined>();
+  const [dashboard, setDashboard] = useState<StaffDashboardConfig | undefined>();
   const [canEdit, setCanEdit] = useState(false);
   const [view, setView] = useState<View>({ kind: 'signIn', busy: false });
   const list = (view.kind === 'list' || view.kind === 'board' || view.kind === 'detail' || view.kind === 'grid') ? view.records : [];
@@ -72,7 +84,7 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
     setView(shaped({ busy: true }));
     const response = await staffCall(intakeId, { action: 'list' }).catch(() => undefined);
     if (!response || response.status === 401) {
-      setFields([]); setGrid(undefined); setCanEdit(false);
+      setFields([]); setGrid(undefined); setDashboard(undefined); setCanEdit(false);
       setView({ kind: 'signIn', error: 'Staff sign-in is required.' });
       return;
     }
@@ -84,6 +96,34 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
       return;
     }
     setView(shaped({ records: body.records, truncated: body.truncated === true, foundCount: body.foundCount, busy: false }));
+  };
+
+  const loadDashboard = async (filter = ''): Promise<void> => {
+    setView({ kind: 'dashboard', filter, busy: true });
+    const response = await staffCall(intakeId, {
+      action: 'dashboard', ...(filter !== '' ? { filter } : {})
+    }).catch(() => undefined);
+    if (!response || response.status === 401) {
+      setFields([]); setGrid(undefined); setDashboard(undefined); setCanEdit(false);
+      setView({ kind: 'signIn', error: 'Staff sign-in is required.' });
+      return;
+    }
+    const body = await response.json().catch(() => undefined) as {
+      status?: string;
+      summary?: StaffDashboardSummary;
+      unavailable?: boolean;
+      foundCount?: number;
+      errors?: Array<{ message: string }>;
+    } | undefined;
+    if (response.ok && body?.status === 'ok' && body.summary) {
+      setView({ kind: 'dashboard', filter, summary: body.summary });
+    } else if (response.ok && (body?.status === 'unavailable' || body?.unavailable === true)) {
+      setView({ kind: 'dashboard', filter, unavailable: true, ...(body.foundCount !== undefined ? { foundCount: body.foundCount } : {}) });
+    } else if (response.status === 422 && body?.errors?.length) {
+      setView({ kind: 'dashboard', filter, error: body.errors.map((item) => item.message).join(' ') });
+    } else {
+      setView({ kind: 'dashboard', filter, error: 'The dashboard is not available right now.' });
+    }
   };
 
   const openRecord = async (record: StaffRecordView, from: StaffRecordView[] = list): Promise<void> => {
@@ -121,7 +161,7 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
       return;
     }
     const body = await response.json().catch(() => undefined) as
-      { fields?: StaffField[]; related?: StaffRelatedGroup[]; grid?: { columns?: unknown }; canEdit?: unknown } | undefined;
+      { fields?: StaffField[]; related?: StaffRelatedGroup[]; grid?: { columns?: unknown }; dashboard?: Partial<StaffDashboardConfig>; canEdit?: unknown } | undefined;
     if (!Array.isArray(body?.fields)) {
       setView({ kind: 'signIn', error: 'The staff form could not be loaded. Try signing in again.' });
       return;
@@ -131,6 +171,18 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
     const rawColumns: unknown = body.grid?.columns;
     const columns = Array.isArray(rawColumns) ? rawColumns.filter((column): column is string => typeof column === 'string') : [];
     setGrid(columns.length ? { columns } : undefined);
+    const rawDashboard = body.dashboard;
+    setDashboard(rawDashboard && typeof rawDashboard.sumLabel === 'string' && typeof rawDashboard.groupLabel === 'string'
+      ? {
+          sumFieldId: String(rawDashboard.sumFieldId ?? ''),
+          groupFieldId: String(rawDashboard.groupFieldId ?? ''),
+          ...(typeof rawDashboard.filterFieldId === 'string' ? { filterFieldId: rawDashboard.filterFieldId } : {}),
+          sumLabel: rawDashboard.sumLabel,
+          groupLabel: rawDashboard.groupLabel,
+          ...(typeof rawDashboard.filterLabel === 'string' ? { filterLabel: rawDashboard.filterLabel } : {}),
+          ...(typeof rawDashboard.filterMaxLength === 'number' ? { filterMaxLength: rawDashboard.filterMaxLength } : {})
+        }
+      : undefined);
     setCanEdit(body.canEdit === true);
     await loadList();
   };
@@ -138,7 +190,7 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
   const signOut = async (): Promise<void> => {
     const done = await staffCall(intakeId, { action: 'signOut' }).then((response) => response?.ok === true).catch(() => false);
     setFields([]);
-    setGrid(undefined); setCanEdit(false);
+    setGrid(undefined); setDashboard(undefined); setCanEdit(false);
     // On a shared machine, a sign-out that never reached the server leaves the session alive:
     // say so instead of pretending.
     setView(done ? { kind: 'signIn' } : {
@@ -268,14 +320,17 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
       : <>
         <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 12, flexWrap: 'wrap' }}>
           <a href={`/api/staff/${encodeURIComponent(intakeId)}`} download>Export CSV</a>
-          {view.kind !== 'board' && view.kind !== 'grid' ? <button type="button" onClick={() => void loadList('board', fields[0]?.fmFieldName ?? '')}>Status board</button> : null}
+          {view.kind !== 'board' && view.kind !== 'grid' && view.kind !== 'dashboard' ? <button type="button" onClick={() => void loadList('board', fields[0]?.fmFieldName ?? '')}>Status board</button> : null}
           {view.kind === 'list' && grid ? <button type="button" onClick={() => void loadList('grid')}>Grid</button> : null}
-          {view.kind === 'board' || view.kind === 'grid' ? <button type="button" onClick={() => void loadList()}>List</button> : null}
+          {view.kind !== 'dashboard' && dashboard ? <button type="button" onClick={() => void loadDashboard()}>Dashboard</button> : null}
+          {view.kind === 'board' || view.kind === 'grid' || view.kind === 'dashboard' ? <button type="button" onClick={() => void loadList()}>List</button> : null}
           <button type="button" onClick={() => void signOut()}>Sign out</button>
         </div>
         {view.error ? <p role="alert">{view.error}</p> : undefined}
         {view.notice ? <p role="status">{view.notice}</p> : undefined}
-        {view.kind === 'board'
+        {view.kind === 'dashboard'
+          ? dashboard ? <DashboardView config={dashboard} view={view} onApply={(filter) => void loadDashboard(filter)} /> : null
+          : view.kind === 'board'
           ? <BoardView
             records={view.records}
             by={view.by}
@@ -324,6 +379,70 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
               </div>
             </div>}
       </>}
+  </section>;
+}
+
+/**
+ * The staff dashboard: server-computed count, sum and group bars with a table carrying the same
+ * figures. No record rows reach the browser, and no chart dependency is needed.
+ */
+function DashboardView({ config, view, onApply }: {
+  config: StaffDashboardConfig;
+  view: Extract<View, { kind: 'dashboard' }>;
+  onApply: (filter: string) => void;
+}): React.JSX.Element {
+  const [draft, setDraft] = useState(view.filter);
+  const summary = view.summary;
+  const maxCount = Math.max(1, ...(summary?.groups.map((group) => group.count) ?? [1]));
+  return <section className="fmweb-staff-dashboard" aria-label="Staff dashboard" style={{ maxWidth: 760 }}>
+    {config.filterFieldId && config.filterLabel ? <form
+      style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 16, flexWrap: 'wrap' }}
+      onSubmit={(event) => { event.preventDefault(); onApply(draft); }}
+    >
+      <label htmlFor="dashboard-filter">{config.filterLabel} equals</label>
+      <input
+        id="dashboard-filter"
+        name="dashboard-filter"
+        value={draft}
+        maxLength={config.filterMaxLength}
+        onChange={(event) => setDraft(event.target.value)}
+      />
+      <button type="submit" disabled={view.busy}>Apply filter</button>
+      {view.filter !== '' ? <button type="button" disabled={view.busy} onClick={() => { setDraft(''); onApply(''); }}>Clear</button> : null}
+    </form> : null}
+    {view.busy ? <p role="status">Loading dashboard…</p> : null}
+    {view.unavailable ? <p role="alert">
+      This dashboard is unavailable because the complete record set could not be read
+      {view.foundCount !== undefined ? ` (${view.foundCount} records)` : ''}. Refine the published layout or use Export CSV to review every record.
+    </p> : null}
+    {summary ? <>
+      <p style={{ fontSize: 16 }}>
+        <strong>{summary.matched}</strong> {summary.matched === 1 ? 'record' : 'records'} · Total {config.sumLabel}: <strong>{summary.total}</strong>
+      </p>
+      {summary.missingAmounts > 0 ? <p role="status">
+        {summary.missingAmounts} {summary.missingAmounts === 1 ? 'record has' : 'records have'} a blank {config.sumLabel} (counted as missing, not zero).
+      </p> : null}
+      {summary.invalidAmounts > 0 ? <p role="alert">
+        {summary.invalidAmounts} {summary.invalidAmounts === 1 ? 'record has' : 'records have'} a value in {config.sumLabel} that is not a finite number; {summary.invalidAmounts === 1 ? 'it is' : 'they are'} left out of the sum.
+      </p> : null}
+      {summary.groups.length === 0 ? <p>No records match this filter.</p> : <>
+        <div aria-hidden="true" style={{ display: 'grid', gap: 6, margin: '12px 0 20px' }}>
+          {summary.groups.map((group) => <div key={group.key ?? '\0blank'} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <span style={{ flex: '0 0 160px', overflowWrap: 'anywhere' }}>{group.label}</span>
+            <div style={{ flex: 1, background: 'rgba(33, 94, 166, 0.12)', borderRadius: 4 }}>
+              <div data-bar="" style={{ width: `${(group.count / maxCount) * 100}%`, minWidth: 2, height: 18, background: '#215EA6', borderRadius: 4 }} />
+            </div>
+            <span style={{ flex: '0 0 48px', textAlign: 'right' }}>{group.count}</span>
+          </div>)}
+        </div>
+        <table>
+          <thead><tr><th>{config.groupLabel}</th><th>Records</th><th>Total {config.sumLabel}</th></tr></thead>
+          <tbody>{summary.groups.map((group) => <tr key={group.key ?? '\0blank'}>
+            <td>{group.label}</td><td>{group.count}</td><td>{group.total}</td>
+          </tr>)}</tbody>
+        </table>
+      </>}
+    </> : null}
   </section>;
 }
 

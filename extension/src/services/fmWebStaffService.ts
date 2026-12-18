@@ -3,10 +3,13 @@ import {
   intakeLayout,
   staffEditDefinition,
   lockedStaffFields,
+  parseStaffDashboardFilter,
+  summarizeStaffDashboard,
   validateIntakeSubmission,
   validateStaffCell,
   type IntakeDefinition,
-  type LayoutDefinition
+  type LayoutDefinition,
+  type StaffDashboardRow
 } from '@fmweb/shared';
 import type { ConnectionProfile } from '../types/fm';
 import type { FMClient } from './fmClient';
@@ -28,7 +31,8 @@ export type StaffRequest =
   | { route: 'staffList'; payload: unknown }
   | { route: 'staffGetRecord'; payload: unknown }
   | { route: 'staffEditRecord'; payload: unknown }
-  | { route: 'staffEditCell'; payload: unknown };
+  | { route: 'staffEditCell'; payload: unknown }
+  | { route: 'staffDashboard'; payload: unknown };
 
 const MAX_LIST = 200;
 /** The export carries every submission up to this ceiling, and says so when it reaches it. */
@@ -67,6 +71,7 @@ export class FmWebStaffService {
     if (request.route === 'staffList') return this.list(request.payload);
     if (request.route === 'staffGetRecord') return this.get(request.payload);
     if (request.route === 'staffEditCell') return this.editCell(request.payload);
+    if (request.route === 'staffDashboard') return this.dashboard(request.payload);
     return this.edit(request.payload);
   }
 
@@ -320,6 +325,115 @@ export class FmWebStaffService {
    * display field or a neighbouring cell can never ride along, and a version that went stale is
    * refused rather than overwritten, exactly like the whole-record edit above.
    */
+  /** The staff dashboard's complete bounded read, aggregated here so only figures cross the bridge. */
+  private async dashboard(payload: unknown): Promise<Record<string, unknown>> {
+    if (
+      !payload ||
+      typeof payload !== 'object' ||
+      Array.isArray(payload) ||
+      !this.boundForm(payload)
+    ) {
+      return { status: 'invalid', errors: [] };
+    }
+    const value = payload as Record<string, unknown>;
+    if (
+      Object.keys(value).some((key) => !['intakeId', 'filter'].includes(key)) ||
+      (value.filter !== undefined && typeof value.filter !== 'string')
+    ) {
+      return { status: 'invalid', errors: [] };
+    }
+    const config = this.target.definition.staffDashboard;
+    const sum =
+      config && this.target.definition.fields.find((field) => field.id === config.sumFieldId);
+    const group =
+      config && this.target.definition.fields.find((field) => field.id === config.groupFieldId);
+    const filterField = config?.filterFieldId
+      ? this.target.definition.fields.find((field) => field.id === config.filterFieldId)
+      : undefined;
+    if (
+      !config ||
+      !sum ||
+      sum.kind !== 'number' ||
+      !group ||
+      group.kind === 'file' ||
+      (config.filterFieldId !== undefined && (!filterField || filterField.kind === 'file'))
+    ) {
+      return { status: 'invalid', errors: [{ message: 'This form has no staff dashboard.' }] };
+    }
+    const parsedFilter = parseStaffDashboardFilter(value.filter, filterField?.maxLength);
+    if (!parsedFilter.ok) {
+      return {
+        status: 'invalid',
+        errors: [
+          { ...(filterField ? { fieldId: filterField.id } : {}), message: parsedFilter.message }
+        ]
+      };
+    }
+    const names = [
+      ...new Set(
+        [sum, group, ...(filterField ? [filterField] : [])].map((field) => field.fmFieldName)
+      )
+    ];
+    try {
+      await this.target.assertAllowed();
+    } catch {
+      return { status: 'rejected' };
+    }
+    try {
+      const first = await this.target.listRecords(
+        this.target.profile,
+        this.target.layout.fmLayoutName!,
+        { limit: 200, dateFormats: 0 }
+      );
+      const found = foundCountOf(first);
+      let raw = first.data ?? [];
+      let endedOnEmpty = raw.length === 0;
+      while (!endedOnEmpty && raw.length < EXPORT_CEILING) {
+        const page = await this.target.listRecords(
+          this.target.profile,
+          this.target.layout.fmLayoutName!,
+          { limit: 200, offset: raw.length + 1, dateFormats: 0 }
+        );
+        const more = page.data ?? [];
+        if (more.length === 0) {
+          endedOnEmpty = true;
+          break;
+        }
+        raw = raw.concat(more);
+      }
+      const capped = raw.slice(0, EXPORT_CEILING);
+      const complete = typeof found === 'number' ? capped.length >= found : endedOnEmpty;
+      if (!complete) {
+        return {
+          status: 'ok',
+          unavailable: true,
+          ...(typeof found === 'number' ? { foundCount: found } : {})
+        };
+      }
+      const rows: StaffDashboardRow[] = capped.map((record) => {
+        const values: Record<string, string> = {};
+        for (const name of names) {
+          const item = record.fieldData?.[name];
+          if (typeof item === 'string') values[name] = item;
+          else if (typeof item === 'number' && Number.isFinite(item)) values[name] = String(item);
+        }
+        return { recordId: String(record.recordId ?? ''), values };
+      });
+      return {
+        status: 'ok',
+        summary: summarizeStaffDashboard(rows, {
+          sumField: sum.fmFieldName,
+          groupField: group.fmFieldName,
+          ...(parsedFilter.equals !== undefined && filterField
+            ? { filter: { field: filterField.fmFieldName, equals: parsedFilter.equals } }
+            : {})
+        })
+      };
+    } catch {
+      return { status: 'uncertain' };
+    }
+  }
+
   private async editCell(payload: unknown): Promise<Record<string, unknown>> {
     if (!payload || typeof payload !== 'object' || Array.isArray(payload))
       return { status: 'invalid', errors: [] };

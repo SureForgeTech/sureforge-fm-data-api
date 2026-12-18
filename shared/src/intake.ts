@@ -107,6 +107,8 @@ function migrateIntake(input: unknown): unknown {
           return clean;
         });
       }
+      // A staff dashboard is newer than every contract through version 8.
+      if (document.schemaVersion <= 8) delete plain.staffDashboard;
       if (document.schemaVersion <= 7) {
         delete plain.related;
         if (Array.isArray(plain.fields)) {
@@ -314,6 +316,17 @@ export const intakeDefinitionSchema = z.preprocess(migrateIntake, z.strictObject
       .refine((columns) => new Set(columns).size === columns.length, { message: 'Each column may be chosen once.' })
   }).optional(),
   /**
+   * An opt-in staff dashboard over this form's layout: one mapped Number field to sum and one
+   * mapped field to group by, plus an optional exact-match filter on a mapped field. The server
+   * aggregates the complete authorized read and returns only the totals and groups. Omitted, no
+   * dashboard is offered.
+   */
+  staffDashboard: z.strictObject({
+    sumFieldId: inputId,
+    groupFieldId: inputId,
+    filterFieldId: inputId.optional()
+  }).optional(),
+  /**
    * The confirmation email to the visitor: which field carries their address, and what the
    * message says. {fieldId} in either line is replaced with the submitted value. Omitted, no
    * email is sent.
@@ -450,6 +463,24 @@ export const intakeDefinitionSchema = z.preprocess(migrateIntake, z.strictObject
       context.addIssue({ code: 'custom', path: ['fields', index, 'readOnly', 'fieldId'], message: 'A read-only rule must name another field of this form.' });
     }
   });
+  // A staff dashboard sums a mapped Number field and groups and filters by mapped non-file fields.
+  if (definition.staffDashboard) {
+    const dashboard = definition.staffDashboard;
+    const sum = definition.fields.find((field) => field.id === dashboard.sumFieldId);
+    if (!sum || sum.kind !== 'number') {
+      context.addIssue({ code: 'custom', path: ['staffDashboard', 'sumFieldId'], message: 'A staff dashboard must sum a Number field of this form.' });
+    }
+    const group = definition.fields.find((field) => field.id === dashboard.groupFieldId);
+    if (!group || group.kind === 'file') {
+      context.addIssue({ code: 'custom', path: ['staffDashboard', 'groupFieldId'], message: 'A staff dashboard must group by a non-file field of this form.' });
+    }
+    if (dashboard.filterFieldId !== undefined) {
+      const filter = definition.fields.find((field) => field.id === dashboard.filterFieldId);
+      if (!filter || filter.kind === 'file') {
+        context.addIssue({ code: 'custom', path: ['staffDashboard', 'filterFieldId'], message: 'A staff dashboard filter must name a non-file field of this form.' });
+      }
+    }
+  }
 }));
 
 export type IntakeDefinition = z.infer<typeof intakeDefinitionSchema>;

@@ -758,3 +758,94 @@ describe('the opted-in staff grid', () => {
     expect(host.textContent).toContain('Zoe Faro');
   });
 });
+
+describe('the opted-in staff dashboard', () => {
+  const contacts = contactsStaffGridExample();
+  const rows = contactsStaffGridRecords();
+  const dashFields: StaffField[] = contacts.definition.fields.map((field) => ({
+    id: field.id, fmFieldName: field.fmFieldName, label: field.label, kind: field.kind,
+    required: field.required, maxLength: field.maxLength, options: field.options ?? []
+  }));
+  const dashConfig = {
+    sumFieldId: 'score', groupFieldId: 'status', filterFieldId: 'status',
+    sumLabel: 'Score', groupLabel: 'Status', filterLabel: 'Status', filterMaxLength: 40
+  };
+  const summary = {
+    matched: 30,
+    total: 150,
+    missingAmounts: 2,
+    invalidAmounts: 1,
+    groups: [
+      { key: 'Active', label: 'Active', count: 12, total: 80 },
+      { key: null, label: 'Unspecified (blank)', count: 10, total: 40 },
+      { key: 'Unspecified', label: 'Unspecified', count: 8, total: 30 }
+    ]
+  };
+
+  async function signInToDashboard(): Promise<void> {
+    mount();
+    const password = host.querySelector<HTMLInputElement>('input[type="password"]')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(password, 'pw');
+    password.dispatchEvent(new Event('input', { bubbles: true }));
+    await submitForm();
+  }
+
+  it('opens the dashboard with a bar chart and a table carrying the same figures', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok', fields: dashFields, dashboard: dashConfig, canEdit: true }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: rows }))
+      .mockResolvedValueOnce(json({ status: 'ok', summary }))
+      .mockResolvedValueOnce(json({ status: 'ok', summary: { ...summary, matched: 12, total: 80, groups: [summary.groups[0]] } }));
+    await signInToDashboard();
+
+    expect(host.querySelector('.fmweb-staff-dashboard')).toBeNull();
+    await click('Dashboard');
+
+    const panel = host.querySelector('.fmweb-staff-dashboard')!;
+    expect(panel).not.toBeNull();
+    expect(panel.textContent).toContain('30');
+    expect(panel.textContent).toContain('150');
+    expect(panel.textContent).toMatch(/2 .*blank|2 .*missing/i);
+    expect(panel.textContent).toMatch(/1 .*not a finite number|1 .*invalid/i);
+    const rowsShown = [...panel.querySelectorAll('table tbody tr')];
+    expect(rowsShown).toHaveLength(3);
+    expect(rowsShown[1]!.textContent).toContain('Unspecified (blank)');
+    expect(rowsShown[1]!.textContent).toContain('40');
+    expect(rowsShown[2]!.textContent).toContain('Unspecified');
+    expect(rowsShown[2]!.textContent).toContain('30');
+    const bars = [...panel.querySelectorAll<HTMLElement>('[data-bar]')];
+    // Bar length follows the group's record count (12, 10 and 8 out of the largest group, 12).
+    expect(bars.map((bar) => bar.style.width)).toEqual(['100%', '83.3333%', '66.6667%']);
+
+    const filter = panel.querySelector<HTMLInputElement>('input[name="dashboard-filter"]')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(filter, 'Active');
+    filter.dispatchEvent(new Event('input', { bubbles: true }));
+    await act(async () => {
+      panel.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    const call = vi.mocked(fetch).mock.calls.at(-1)!;
+    expect(JSON.parse(String((call[1] as RequestInit).body))).toEqual({ action: 'dashboard', filter: 'Active' });
+    expect(host.querySelector('.fmweb-staff-dashboard')!.textContent).toContain('12');
+  });
+
+  it('offers no dashboard button when the form never opted in', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok', fields }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: [record] }));
+    mount();
+    await submitForm();
+    expect([...host.querySelectorAll('button')].some((button) => button.textContent === 'Dashboard')).toBe(false);
+  });
+
+  it('says unavailable instead of showing partial figures when the read is incomplete', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok', fields: dashFields, dashboard: dashConfig, canEdit: true }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: rows }))
+      .mockResolvedValueOnce(json({ status: 'unavailable', foundCount: 12000 }));
+    await signInToDashboard();
+    await click('Dashboard');
+    const panel = host.querySelector('.fmweb-staff-dashboard')!;
+    expect(panel.textContent).toMatch(/unavailable|complete/i);
+    expect(panel.querySelector('table')).toBeNull();
+  });
+});
