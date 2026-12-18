@@ -14,12 +14,12 @@ It works with FileMaker Server through the Data API. FileMaker Cloud sign-in wit
 
 ## Install and use
 
-**Version 1.13.0** includes ten form starters, a review before switching a saved sample to FileMaker fields, and local portal releases with preparation, promotion, rollback and a runtime health endpoint. [Release notes](https://github.com/SureForgeTech/sureforge-fm-data-api/releases/tag/v1.13.0) · [Upgrade notes](extension/UPGRADE.md#upgrading-from-1121-to-1130)
+**Version 1.14.0.** Published bundles ship with a verified npm lockfile and a Node 22 Dockerfile. Forms can branch by answer, staff can edit selected fields in a grid, and submission receipts survive restarts. [Release notes](extension/CHANGELOG.md#1140) · [Upgrade notes](extension/UPGRADE.md#upgrading-from-1130-to-1140)
 
 - **Install** from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=SureForgeTech.filemaker-data-api-tools), or search for **FileMaker Data API Tools** (publisher SureForgeTech) in VS Code's Extensions view.
 - **Start** with **FileMaker: Start Here** in VS Code. Use **Connect and Test → Add Connection Profile** for your server, or **Build a Web App → Create FM Web App → Try sample fields** for a form without a connection.
 - **Learn** from the [User Guide](extension/docs/USER_GUIDE.md) ([website version](https://sureforgetech.github.io/sureforge-fm-data-api/guide/)). The Marketplace page is [extension/README.md](extension/README.md).
-- **What's tested.** For 1.13.0, desktop runs on macOS and Linux passed against synthetic FileMaker data. The packaged smoke test covered setup through a saved submission in the staff area. Earlier live FileMaker Server runs cover templates 26 and 27. Template 29 still needs live-server and cloud-hosted validation. [Test results and coverage](extension/docs/COMPATIBILITY.md#release-1130-validation)
+- **What's tested.** We tested an event registration portal over HTTPS against FileMaker Server, including submission, staff readback, redeploy and rollback. [Test results and coverage](extension/docs/COMPATIBILITY.md#release-1140-validation)
 
 ## Help us test on your server
 

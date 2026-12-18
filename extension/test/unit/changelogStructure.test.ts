@@ -43,7 +43,11 @@ it('agrees on the package version, release instructions and current user guide',
   const lock = JSON.parse(readRoot('package-lock.json')) as {
     packages: Record<string, { version: string }>;
   };
-  expect(manifest.version).toBe('1.13.0');
+  const changelog = readExtension('CHANGELOG.md');
+  const [current, previous] = [...changelog.matchAll(/^## (\d+\.\d+\.\d+)$/gm)].map(
+    (match) => match[1]
+  );
+  expect(current).toBe(manifest.version);
   expect(lock.packages.extension?.version).toBe(manifest.version);
   const jobAid = readRoot('docs/JOB_AID_MANUAL_RELEASE.md');
   expect(jobAid).toContain(
@@ -51,12 +55,10 @@ it('agrees on the package version, release instructions and current user guide',
   );
   expect(jobAid).toContain('gh pr view 783 --repo SureForgeTech/sureforge-fm-data-api');
   expect(jobAid).toContain('test "$RELEASE_TREE" = "$REVIEWED_TREE" || exit 1');
-  expect(readRoot('CHANGELOG.md')).toContain('## 1.13.0 (2026-12-14)');
-  expect(readExtension('CHANGELOG.md')).toContain(
-    '## 1.13.0\n\n_Release notes prepared 2026-12-14._'
-  );
-  expect(readExtension('UPGRADE.md')).toContain('## Upgrading from 1.12.1 to 1.13.0');
-  expect(readExtension('docs/USER_GUIDE.md')).toContain('### New in 1.13.0');
+  expect(readRoot('CHANGELOG.md')).toContain(`## ${current} (`);
+  expect(changelog).toContain(`## ${current}\n\n_Release notes prepared `);
+  expect(readExtension('UPGRADE.md')).toContain(`## Upgrading from ${previous} to ${current}`);
+  expect(readExtension('docs/USER_GUIDE.md')).toContain(`### New in ${current}`);
 });
 
 it('records offline cache ignores and transfer limits once with accurate snapshot behavior', () => {

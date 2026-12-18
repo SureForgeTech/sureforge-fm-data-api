@@ -2,10 +2,20 @@
 
 ## Unreleased
 
+- Hosted forms report a follow-up script timeout while keeping the saved receipt. A script may still be running on FileMaker Server after the portal times out. Runtime template 36 refreshes the changed files on the next Prepare for publishing.
+- **The staff area can show a dashboard.** Pick a Number field to sum, a field to group by and an optional exact-match filter field in the form editor. Staff get the authorized count, sum and a bar chart with a matching table, aggregated on the server over the complete read; blank amounts count as missing, non-numeric amounts are flagged, and blank groups stay separate from a literal “Unspecified” label. An incomplete read says unavailable instead of showing partial totals. Runtime template 37 refreshes changed files in existing portals on their next Prepare for publishing.
+
+## 1.14.0
+
+_Release notes prepared 2026-12-17._
+
+[Upgrading from 1.13.0 to 1.14.0](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/UPGRADE.md#upgrading-from-1130-to-1140)
+
+We tested an event registration portal over HTTPS against FileMaker Server, including submission, staff readback, redeploy and rollback. [Test results and coverage](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md#release-1140-validation)
+
 - Published portal bundles include a verified npm lockfile and a Node 22 container recipe for a repeatable deployment behind HTTPS.
 - Choose the saved forms to include in a portal release, or start preparing the release from the form editor.
 - **The staff area can show a grid beside the list.** A form whose columns the author selected gets a sortable, filterable grid in the staff review: staff edit one text or number cell at a time, the record's version travels with it, and a version that went stale keeps the typing and says how to reload. A cell outside the selected columns, a calculated column and a view-only account are refused before anything is written.
-- **The staff area can show a dashboard.** Pick a Number field to sum, a field to group by and an optional exact-match filter field in the form editor. Staff get the authorized count, sum and a bar chart with a matching table, aggregated on the server over the complete read; blank amounts count as missing, non-numeric amounts are flagged, and blank groups stay separate from a literal “Unspecified” label. An incomplete read says unavailable instead of showing partial totals. Runtime template 36 refreshes changed files in existing portals on their next Prepare for publishing.
 - Generated portals build with `npm run build`. Publishing gives clearer recovery instructions for builds inside the active release folder. Unfiltered public record pages require a separate confirmation.
 - A form's pages can jump ahead: pick a single-choice input of the page and the answer that sends the visitor to a later page instead of the next one. Any other answer continues in order, and a page the answers skip never writes its answers, related rows or uploads. The form editor configures the jump and refuses to save one whose input, choice or target page was moved or deleted. Runtime template 33 refreshes the changed files in an existing portal on its next Prepare for publishing.
 

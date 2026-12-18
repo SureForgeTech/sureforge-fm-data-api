@@ -73,7 +73,7 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
       if (typeof value.id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.id)) throw new Error('Invalid safety state.');
       submissionId.current = value.id;busy.current = true;
       if (value.state === 'accepted' && typeof value.receipt === 'string' && /^[a-z0-9-]{1,80}$/i.test(value.receipt)) {
-        setReceipt(value.receipt);setStatus('accepted');setEmailNote(savedNote(value.emailFailed === true, value.filesFailed === true));
+        setReceipt(value.receipt);setStatus('accepted');setEmailNote(savedNote(value.emailFailed === true, value.filesFailed === true, readScriptOutcome(value)));
       } else setStatus('uncertain');
     } catch {
       setErrors([{ code: 'shape', message: 'Submission safety state could not be restored. Enable session storage and ask the app operator to check any earlier submission.' }]);
@@ -81,14 +81,27 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
     }
   }, [mode, attemptKey]);
 
-  // The note beside a saved record: kept as two flags with the accepted attempt, so a reload
+  function readScriptOutcome(value: Record<string, unknown>): 'completed' | 'failed' | 'timed_out' | undefined {
+    if (value.scriptOutcome === 'completed' || value.scriptOutcome === 'failed' || value.scriptOutcome === 'timed_out') {
+      return value.scriptOutcome;
+    }
+    return value.scriptFailed === true ? 'failed' : undefined;
+  }
+
+  // The note beside a saved record: kept as flags and outcome with the accepted attempt, so a reload
   // still says what did not happen. Fixed text only; no answer or token is stored.
-  function savedNote(emailFailed: boolean, filesFailed: boolean): string | undefined {
+  function savedNote(emailFailed: boolean, filesFailed: boolean, scriptOutcome?: 'completed' | 'failed' | 'timed_out'): string | undefined {
     const notes = [emailFailed ? 'The confirmation email could not be sent.' : '',
-      filesFailed ? 'An uploaded file could not be attached to the record.' : ''].filter(Boolean);
+      filesFailed ? 'An uploaded file could not be attached to the record.' : '',
+      scriptOutcome === 'timed_out'
+        ? 'The portal stopped waiting for the follow-up script, which may still be running on FileMaker Server. ' +
+          'Do not resubmit. Ask the app operator to verify that it completed.'
+        : scriptOutcome === 'failed'
+          ? 'The follow-up server-side script did not complete. Do not resubmit; ask the app operator to check the record.'
+          : ''].filter(Boolean);
     return notes.length ? `Your submission is saved. ${notes.join(' ')}` : undefined;
   }
-  function storeAttempt(state: 'pending' | 'accepted', receipt?: string, failed: { emailFailed?: true; filesFailed?: true } = {}): void {
+  function storeAttempt(state: 'pending' | 'accepted', receipt?: string, failed: { emailFailed?: true; filesFailed?: true; scriptFailed?: true; scriptOutcome?: 'failed' | 'timed_out' } = {}): void {
     if (mode !== 'filemaker') return;
     const stored = JSON.stringify({ state, id: submissionId.current, ...(receipt ? { receipt } : {}), ...failed });
     sessionStorage.setItem(attemptKey, stored);
@@ -253,16 +266,19 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
       const body = result && typeof result === 'object' ? result as Record<string, unknown> : {};
       if (response.status === 201 && body.status === 'accepted' && typeof body.receipt === 'string' && /^[a-z0-9-]{1,80}$/i.test(body.receipt)) {
         // The record is saved whatever the email did: the note says which happened. A file that
-        // could not be attached is said too: the record stands without it.
+        // could not be attached or a follow-up script that failed or timed out is said too: the record stands.
         const shown = published ? undefined : body.email as { subject?: unknown; text?: unknown } | undefined;
+        const scriptOutcome = readScriptOutcome(body);
         const failed = { ...(body.emailFailed === true && !shown ? { emailFailed: true as const } : {}),
-          ...(body.filesFailed === true ? { filesFailed: true as const } : {}) };
+          ...(body.filesFailed === true ? { filesFailed: true as const } : {}),
+          ...(scriptOutcome === 'failed' || scriptOutcome === 'timed_out'
+            ? { scriptFailed: true as const, scriptOutcome } : {}) };
         storeAttempt('accepted', body.receipt, failed);
         receiptFocus.current = true;
         setReceipt(body.receipt); setStatus('accepted');
         setShownEmail(shown && typeof shown.subject === 'string' && typeof shown.text === 'string'
           ? { subject: shown.subject, text: shown.text } : undefined);
-        setEmailNote(savedNote(failed.emailFailed === true, failed.filesFailed === true));
+        setEmailNote(savedNote(failed.emailFailed === true, failed.filesFailed === true, scriptOutcome));
       } else if (response.status === 429) {
         clearAttempt();
         setErrors([{ code: 'value', message: 'This form is receiving too many submissions. Wait a moment and try again.' }]);
