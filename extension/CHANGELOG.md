@@ -6,6 +6,8 @@
 
 _Release notes prepared 2026-12-17._
 
+[Upgrading from 1.13.0 to 1.14.0](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/UPGRADE.md#upgrading-from-1130-to-1140)
+
 We tested an event registration portal over HTTPS against FileMaker Server, including submission, staff readback, redeploy and rollback. [Test results and coverage](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md#release-1140-validation)
 
 - Published portal bundles include a verified npm lockfile and a Node 22 container recipe for a repeatable deployment behind HTTPS.

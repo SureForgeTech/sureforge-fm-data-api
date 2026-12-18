@@ -8,6 +8,8 @@ Install the extension, then run **Prepare for publishing** to refresh an existin
 
 Use the supplied npm lockfile and follow the new bundle's `DEPLOY.md` for a Node.js host or the supplied Dockerfile. Set `FMWEB_INTAKE_STATE_DIR` to a private, writable directory on persistent local storage. Use the same path for later deployments and rollbacks so the app retains its submission receipts. Deploy, check the version at `/api/health`, and submit a test form.
 
+Before rolling back to a runtime without persistent receipts, pause public submissions and reconcile any pending or uncertain attempts against FileMaker. Keep the receipt directory for the next upgrade. The older runtime loses receipt history on restart. Reopen the form when prior submissions have been accounted for.
+
 Form branching, the staff grid and staff read-only rules are configured per form. [Publishing and FileMaker permissions](docs/WEB_PORTAL_PATH.md) · [Release notes](CHANGELOG.md)
 
 ## Upgrading from 1.12.1 to 1.13.0

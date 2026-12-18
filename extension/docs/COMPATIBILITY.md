@@ -4,9 +4,9 @@ This extension talks to FileMaker through the FileMaker Data API. A server is co
 
 ## Release 1.14.0 validation
 
-We tested an event registration portal over HTTPS against FileMaker Server, including submission, staff readback, redeploy and rollback. A separate staging host also verified HTTPS, staff readback and rollback. [Portal deployment test](https://github.com/SureForgeTech/sureforge-fm-data-api/issues/749)
+We tested an event registration portal over HTTPS against FileMaker Server, including submission, staff readback, redeploy and rollback. A staging host on a separate network repeated HTTPS staff readback and rollback over a private connection. [Portal deployment test](https://github.com/SureForgeTech/sureforge-fm-data-api/issues/749)
 
-The desktop run passed 423 assertions with zero failures. [Desktop CI](https://github.com/SureForgeTech/sureforge-fm-data-api/actions/runs/49957016886/job/153982902291)
+The desktop run for the locked portal bundle passed 423 assertions with zero failures before the 1.14.0 version bump. [Desktop CI](https://github.com/SureForgeTech/sureforge-fm-data-api/actions/runs/49957016886/job/153982902291)
 
 ## Release 1.13.0 validation
 
