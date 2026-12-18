@@ -231,7 +231,8 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
   'lib/staff-workspaces.ts': ['1c763b1cc4dfab149b499e77964a30d4f72da12fb0ab2823a8a23040c97be26b'],
   'app/workspaces/page.tsx': ['cc63fef267275e83a5cd86f5a3674b772923cc446b37b70c5e1aa2f50434b142'],
   'app/workspaces/[id]/page.tsx': [
-    '8e5df13134b2a50d364d38b2015ffe2e7b202e4793ebd6d4d19ded04028d806a'
+    '8e5df13134b2a50d364d38b2015ffe2e7b202e4793ebd6d4d19ded04028d806a',
+    'a8bb179f3fcdd1902d477e066cb09359cae85847972a2416f853b3b41334e67b'
   ],
   'lib/protective-headers.d.mts': [
     '85f5d6ba9ac7e2ff1e01596d4dac2b8713ec360c02790123e2b06c6818f83772',
