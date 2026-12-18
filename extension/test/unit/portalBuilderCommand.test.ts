@@ -1060,6 +1060,7 @@ describe('choosing the forms a release carries', () => {
     const guide = readFileSync(path.join(workspaceRoot, '.fmweb/deploy/DEPLOY.md'), 'utf8');
     expect(guide).toContain('/intake/event-registration');
     expect(guide).not.toContain('/intake/application');
+    expect(guide).toContain('Never edit files inside `.fmweb/deploy/` directly');
   });
 
   it('does not activate existing generated files when the selected forms were not exported', async () => {
