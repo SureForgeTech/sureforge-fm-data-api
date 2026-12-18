@@ -1,7 +1,9 @@
 // fmweb-managed: runtime template v27. Keep this file identical to the shipped template.
 import type { Metadata } from 'next';
+import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { previewIntakes } from '../../../lib/intake-registry';
+import { staffViewAccess } from '../../../lib/staff-workspaces';
 import { StaffApp } from './staff-app';
 
 export const dynamic = 'force-dynamic';
@@ -17,6 +19,15 @@ export default async function StaffPage({ params }: StaffPageProps): Promise<Rea
   const { id } = await params;
   const example = await previewIntakes.load(id);
   if (!example) notFound();
+  // An already signed-in account without a current grant for a restricted view gets no page;
+  // sign-in itself enforces the same grant for a visitor who has not signed in yet.
+  const jar = await cookies();
+  if (jar.toString()) {
+    const access = await staffViewAccess({
+      headers: { get: (name: string) => name.toLowerCase() === 'cookie' ? jar.toString() : null }
+    }, id);
+    if (access.status === 'forbidden' || access.status === 'invalid') notFound();
+  }
   return <main style={{ maxWidth: 880, margin: '0 auto', padding: 24, boxSizing: 'border-box', width: '100%' }}>
     <StaffApp intakeId={example.definition.id} title={example.definition.title} />
   </main>;

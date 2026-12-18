@@ -1190,10 +1190,33 @@ browser bundle can read.
 | \`FMWEB_LIST_MAX_PER_MINUTE\` | A positive whole number of public record reads allowed per minute per server process, shared by public list and detail pages and their JSON routes. Staff-only views and rejected view URLs do not use this budget. The default is 120. |
 | \`FMWEB_STAFF_SECRET\` | The staff sign-in password for \`/staff/${formId}\` |
 | \`FMWEB_STAFF_ACCOUNTS\` | Named staff accounts with roles: \`alice=<secret>:edit,bob=<secret>:view\`. An account is revoked by taking it out and restarting; its sessions die with it. A name or a secret may not be given twice. |
+| \`FMWEB_WORKSPACES_FILE\` | Optional path to the workspace manifest. Defaults to \`workspaces.json\` beside \`portal.meta.json\`. |
 | \`FMWEB_MAIL_SMTP_URL\` | The operator's own mail relay (\`smtp://host:587\` or \`smtps://host:465\`) for the confirmation email. Without it the preview shows the message instead of sending it. |
 | \`FMWEB_MAIL_USER\` / \`FMWEB_MAIL_PASSWORD\` | The relay account, when the relay needs one. |
 | \`FMWEB_MAIL_FROM\` | The address the confirmation is sent from. |
 | \`FMWEB_MAIL_CA\` | The PEM text of the relay's certificate authority, for a relay on a private one. It replaces the list Node trusts (that is how Node's own option works), so include any other authority the chain needs. |
+
+## Staff workspaces
+
+A workspace groups existing staff views for named staff accounts at \`/workspaces/<id>\`. To set one up:
+
+1. Save \`.fmweb/workspaces.json\` in the project and run **Prepare for publishing**, selecting every form the manifest names. The bundle carries the manifest as \`workspaces.json\` beside \`portal.meta.json\`.
+2. List each workspace's exact account names from \`FMWEB_STAFF_ACCOUNTS\` and the form ids it may open. A form named in any workspace is restricted to those workspaces' accounts; a form in no workspace keeps its current access. When a form appears in two workspaces, a grant in either workspace opens it. Set optional \`restrictedViews\` to restrict only a subset of the listed forms.
+3. Activate the new release and restart the app. Signed-in staff open \`/workspaces\` to see their workspaces. A grant never turns a \`view\` account into an editor.
+
+Example (\`Dispatch\` and \`Office\` share \`shared-map\`, while \`dispatch-jobs\` is private to Dispatch):
+
+\`\`\`json
+{
+  "version": 1,
+  "workspaces": [
+    { "id": "dispatch", "title": "Dispatch", "accounts": ["alice"], "views": ["dispatch-jobs", "shared-map"] },
+    { "id": "office", "title": "Office", "accounts": ["bob"], "views": ["shared-map"] }
+  ]
+}
+\`\`\`
+
+To revoke a grant, remove the account from \`accounts\` in \`.fmweb/workspaces.json\`, run **Prepare for publishing**, and activate the release. On a running host you can also update \`workspaces.json\` in the active bundle (or the file named by \`FMWEB_WORKSPACES_FILE\`) and restart the process; in Docker the file is copied to \`/portal/workspaces.json\`, or you can bind-mount it read-only (\`-v "$PWD/workspaces.json:/portal/workspaces.json:ro"\`) and restart the container. Every request re-reads the active manifest on the server, so existing sessions lose the revoked view on their next request. Never put passwords or secrets in \`workspaces.json\`. An invalid manifest refuses staff access rather than leaving a private view open.
 
 ## FileMaker Server certificate
 
@@ -1276,6 +1299,8 @@ FMWEB_LIST_MAX_PER_MINUTE=
 # The staff sign-in password for /staff/<form>.
 FMWEB_STAFF_SECRET=
 FMWEB_STAFF_ACCOUNTS=
+# Optional. Path to workspaces.json (defaults to ../workspaces.json beside portal.meta.json).
+FMWEB_WORKSPACES_FILE=
 FMWEB_MAIL_SMTP_URL=
 FMWEB_MAIL_USER=
 FMWEB_MAIL_PASSWORD=

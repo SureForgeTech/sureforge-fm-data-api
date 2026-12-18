@@ -15,10 +15,12 @@ import {
 import { hostname } from 'node:os';
 import path from 'node:path';
 import {
+  EMPTY_STAFF_WORKSPACES,
   intakeDefinitionSchema,
   intakeLayout,
   isCatalogueIntakeLayout,
   migrateIntakeSource,
+  parseStaffWorkspaceManifest,
   type IntakeDefinition,
   type LayoutDefinition
 } from '@fmweb/shared';
@@ -151,7 +153,7 @@ const runtimeRootFiles = new Set([
 ]);
 
 function allowed(name: string) {
-  if ([META, 'DEPLOY.md', '.env.example'].includes(name)) return true;
+  if ([META, 'DEPLOY.md', '.env.example', 'workspaces.json'].includes(name)) return true;
   if (/^intakes\/[a-z][a-z0-9_-]{0,63}\.intake\.json$/.test(name)) return true;
   if (/^intake-layouts\/[a-fA-F0-9-]{36}\.layout\.json$/.test(name)) return true;
   if (!name.startsWith('runtime-next/')) return false;
@@ -379,6 +381,36 @@ async function prepareFiles(root: string, op: Extract<Operation, { kind: 'prepar
     if (!files.has(layout)) files.set(layout, await read(root, path.join(generated, layout)));
     files.set(name, bytes);
   }
+  // The publisher-owned workspace manifest: authored at .fmweb/workspaces.json, validated against
+  // the exact forms in this release, and shipped at the bundle root beside portal.meta.json.
+  const workspaceSource = path.join(root, '.fmweb', 'workspaces.json');
+  let workspaceBytes: Buffer;
+  const workspaceInfo = await lstat(workspaceSource).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return undefined;
+    throw error;
+  });
+  if (workspaceInfo) {
+    workspaceBytes = await read(root, workspaceSource, 65536);
+    const parsed = parseStaffWorkspaceManifest(workspaceBytes.toString('utf8'));
+    if (!parsed.ok) {
+      throw new Error(
+        'Cannot publish .fmweb/workspaces.json: check version 1, unique workspace ids, named accounts and restrictedViews.'
+      );
+    }
+    const included = new Set(op.formIds);
+    for (const workspace of parsed.manifest.workspaces) {
+      for (const viewId of workspace.views) {
+        if (!included.has(viewId)) {
+          throw new Error(
+            `Cannot publish .fmweb/workspaces.json: view ${displayText(viewId)} is not in this release.`
+          );
+        }
+      }
+    }
+  } else {
+    workspaceBytes = Buffer.from(`${JSON.stringify(EMPTY_STAFF_WORKSPACES, null, 2)}\n`);
+  }
+  files.set('workspaces.json', workspaceBytes);
   const contract = await op.approve(
     reviewableForms(files, op.template),
     runtimeDiffers(files, op.template)

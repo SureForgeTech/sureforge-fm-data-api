@@ -2,7 +2,7 @@ import type { NextRequest } from 'next/server';
 import { previewIntakes } from '../../../../../../lib/intake-registry';
 import { portalDetail, portalView } from '../../../../../../lib/portal-views';
 import { deployConfigIncomplete, PORTAL_UNAVAILABLE, previewHostAllowed, previewSessionAllowed } from '../../../../../../lib/preview-security';
-import { staffSignedIn } from '../../../../../../lib/staff-session';
+import { staffViewAccess } from '../../../../../../lib/staff-workspaces';
 import { portalSourceFor } from '../../../../../../lib/portal-source';
 
 export const runtime = 'nodejs';
@@ -25,8 +25,11 @@ export async function GET(request: NextRequest,
   if (!example) return reply({ error: 'Unknown or invalid form.' }, 404);
   if (!example.definition.views?.detail) return reply({ error: 'No such record.' }, 404);
   const view = portalView(example.definition, 'detail');
-  if (view.access === 'staff' && !staffSignedIn(request)) {
-    return reply({ error: 'Staff sign-in is required.' }, 401);
+  if (view.access === 'staff') {
+    const access = await staffViewAccess(request, id);
+    if (access.status === 'unauthenticated') return reply({ error: 'Staff sign-in is required.' }, 401);
+    if (access.status === 'forbidden') return reply({ error: 'This account does not have access to this view.' }, 403);
+    if (access.status === 'invalid') return reply({ error: PORTAL_UNAVAILABLE }, 503);
   }
   const source = portalSourceFor(example.definition, example.layout.fmLayoutName ?? '', 'detail');
   if (!source) return reply({ error: PORTAL_UNAVAILABLE }, 503);

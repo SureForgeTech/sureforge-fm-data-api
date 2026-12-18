@@ -88,10 +88,10 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
       setView({ kind: 'signIn', error: 'Staff sign-in is required.' });
       return;
     }
-    const body = await response.json().catch(() => undefined) as { records?: StaffRecordView[]; truncated?: boolean; foundCount?: number } | undefined;
+    const body = await response.json().catch(() => undefined) as { records?: StaffRecordView[]; truncated?: boolean; foundCount?: number; error?: string } | undefined;
     if (!response.ok || !body || !Array.isArray(body.records)) {
       const tooLarge = (body as { status?: string } | undefined)?.status === 'too-large';
-      const error = tooLarge ? 'The submissions are too large to list at once.' : 'The submissions are not available right now.';
+      const error = tooLarge ? 'The submissions are too large to list at once.' : response.status === 403 && body?.error ? body.error : 'The submissions are not available right now.';
       setView(shaped({ error }));
       return;
     }
@@ -154,6 +154,11 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
     }
     if (response?.status === 429) {
       setView({ kind: 'signIn', error: 'Too many sign-in attempts. Try again shortly.', busy: false });
+      return;
+    }
+    if (response?.status === 403) {
+      const body = await response.json().catch(() => undefined) as { error?: string } | undefined;
+      setView({ kind: 'signIn', error: body?.error ?? 'This account does not have access to this staff view.', busy: false });
       return;
     }
     if (!response || !response.ok) {

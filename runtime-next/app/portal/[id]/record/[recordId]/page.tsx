@@ -6,14 +6,15 @@ import { notFound } from 'next/navigation';
 import { previewIntakes } from '../../../../../lib/intake-registry';
 import { portalSourceFor } from '../../../../../lib/portal-source';
 import { portalDetail, portalView } from '../../../../../lib/portal-views';
-import { staffSignedIn } from '../../../../../lib/staff-session';
+import { staffViewAccess } from '../../../../../lib/staff-workspaces';
 
 export const dynamic = 'force-dynamic';
 
-/** The cookie the staff area set, read server-side: the browser never holds anything else. */
-async function staffOpen(): Promise<boolean> {
+/** The cookie the staff area set, read server-side and checked against the current workspace grant. */
+async function staffOpen(id: string): Promise<'ok' | 'unauthenticated' | 'denied'> {
   const jar = await cookies();
-  return staffSignedIn({ headers: { get: (name: string) => name.toLowerCase() === 'cookie' ? jar.toString() : null } });
+  const access = await staffViewAccess({ headers: { get: (name: string) => name.toLowerCase() === 'cookie' ? jar.toString() : null } }, id);
+  return access.status === 'ok' ? 'ok' : access.status === 'unauthenticated' ? 'unauthenticated' : 'denied';
 }
 
 type PortalRecordProps = {
@@ -30,13 +31,17 @@ export default async function PortalRecord({ params }: PortalRecordProps): Promi
   const example = await previewIntakes.load(id);
   if (!example?.definition.views?.detail) notFound();
   const view = portalView(example.definition, 'detail');
-  if (view.access === 'staff' && !(await staffOpen())) {
-    return <main className="portal-shell">
-      <header className="portal-header">
-        <h1>Staff sign-in is required</h1>
-        <p className="portal-description">These records are for signed-in staff. Sign in at the staff area, then open this page again.</p>
-      </header>
-    </main>;
+  if (view.access === 'staff') {
+    const open = await staffOpen(id);
+    if (open === 'denied') notFound();
+    if (open === 'unauthenticated') {
+      return <main className="portal-shell">
+        <header className="portal-header">
+          <h1>Staff sign-in is required</h1>
+          <p className="portal-description">These records are for signed-in staff. Sign in at the staff area, then open this page again.</p>
+        </header>
+      </main>;
+    }
   }
   const source = portalSourceFor(example.definition, example.layout.fmLayoutName ?? '', 'detail');
   const outcome = source ? await portalDetail(example.definition, source, recordId) : { status: 'uncertain' as const };

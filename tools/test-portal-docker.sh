@@ -44,6 +44,7 @@ writeFileSync(sharedManifest, JSON.stringify({
 NODE
 mkdir "$portal/intakes" "$portal/intake-layouts"
 printf '%s\n' '{"version":"1","environmentId":"synthetic"}' > "$portal/portal.meta.json"
+printf '%s\n' '{"version":1,"workspaces":[]}' > "$portal/workspaces.json"
 
 docker build -f "$portal/runtime-next/Dockerfile" -t "$image" "$portal"
 container="$(docker run -d --network none \
@@ -53,8 +54,10 @@ container="$(docker run -d --network none \
 
 if ! docker exec "$container" node --input-type=module -e '
   import assert from "node:assert/strict";
+  import { readFileSync } from "node:fs";
   import { setTimeout } from "node:timers/promises";
   assert.notEqual(process.getuid(), 0, "the portal must run as a non-root user");
+  assert.deepEqual(JSON.parse(readFileSync("/portal/workspaces.json", "utf8")), { version: 1, workspaces: [] });
   for (let attempt = 0; attempt < 30; attempt += 1) {
     const response = await fetch("http://127.0.0.1:3000/api/health", {
       signal: AbortSignal.timeout(1000)

@@ -10,11 +10,15 @@ vi.mock('next/navigation', () => ({ notFound: () => { throw new Error('not-found
 const state = globalThis as unknown as {
   __example?: { definition: unknown; layout: unknown };
   __source?: unknown;
-  __staff?: boolean;
+  __staff?: boolean | { name: string; role: 'edit' | 'view' };
 };
 vi.mock('./intake-registry', () => ({ previewIntakes: { load: async () => state.__example } }));
 vi.mock('./portal-source', () => ({ portalSourceFor: () => state.__source }));
-vi.mock('./staff-session', () => ({ staffSignedIn: () => state.__staff === true }));
+vi.mock('./staff-session', () => ({
+  staffSignedIn: () => Boolean(state.__staff),
+  staffIdentityFor: () => (state.__staff ? (typeof state.__staff === 'object' ? state.__staff : { name: 'staff', role: 'edit' }) : undefined),
+  staffAccounts: () => []
+}));
 
 import PortalRecords, { generateMetadata as listMetadata } from '../app/portal/[id]/page';
 import PortalRecord, { generateMetadata as recordMetadata } from '../app/portal/[id]/record/[recordId]/page';
@@ -153,5 +157,24 @@ describe('the record pages', () => {
       params: Promise.resolve({ id: 'directory' }), searchParams: Promise.resolve({})
     }));
     expect(refused).toContain('Staff sign-in is required');
+    // A signed-in account without a workspace grant for a restricted view gets not-found.
+    const { mkdtemp, writeFile } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const path = await import('node:path');
+    const file = path.join(await mkdtemp(path.join(tmpdir(), 'fmweb-ws-page-')), 'workspaces.json');
+    await writeFile(file, JSON.stringify({
+      version: 1,
+      workspaces: [{ id: 'dispatch', title: 'Dispatch', accounts: ['alice'], views: ['directory'] }]
+    }));
+    vi.stubEnv('FMWEB_WORKSPACES_FILE', file);
+    state.__staff = { name: 'bob', role: 'edit' };
+    await expect(PortalRecords({
+      params: Promise.resolve({ id: 'directory' }), searchParams: Promise.resolve({})
+    })).rejects.toThrow('not-found');
+    state.__staff = { name: 'alice', role: 'edit' };
+    expect(renderToStaticMarkup(await PortalRecords({
+      params: Promise.resolve({ id: 'directory' }), searchParams: Promise.resolve({})
+    }))).toContain('Ada');
+    vi.unstubAllEnvs();
   });
 });

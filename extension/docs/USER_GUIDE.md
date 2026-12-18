@@ -297,6 +297,26 @@ In the staff area you can:
 - open **Dashboard** when the form editor's **Staff dashboard** settings name a Number field to sum and a field to group by: staff see the authorized record count, the sum and a bar chart with a matching table, optionally filtered by an exact match on one field. Figures are aggregated on the server over the complete read (up to 10,000 records); if a read cannot prove it is complete, the dashboard says so instead of showing partial totals. Blank amounts count as missing, non-numeric amounts are flagged, and blank groups stay separate from a literal “Unspecified” label;
 - choose **Export CSV** to download the list (up to 10,000 rows).
 
+If the publisher groups views into **staff workspaces** (`.fmweb/workspaces.json`), open `/workspaces` to see the workspaces your account belongs to and jump to their staff views. A form named in a workspace opens only for accounts granted to it; a form in no workspace keeps its usual access. Grants are checked on the server on every request — across sign-in, list, record detail, edits, the dashboard, CSV export and staff-only portal pages — and never turn a view-only account into an editor.
+
+```mermaid
+sequenceDiagram
+  actor Staff as Signed-in staff
+  participant Page as Staff or portal surface
+  participant Resolver as staffViewAccess
+  participant File as workspaces.json
+  Staff->>Page: Open view, edit, dashboard or CSV
+  Page->>Resolver: Session identity and form id
+  Resolver->>File: Read active manifest (every request)
+  alt View not in any workspace
+    Resolver-->>Page: Allow (existing behavior)
+  else Current workspace grant
+    Resolver-->>Page: Allow with original role (view or edit)
+  else No grant or invalid manifest
+    Resolver-->>Page: Deny (403, 404 or 503)
+  end
+```
+
 How the opt-in staff dashboard keeps figures complete without sending records to the browser:
 
 ```mermaid

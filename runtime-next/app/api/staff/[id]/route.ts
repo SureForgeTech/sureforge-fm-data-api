@@ -16,7 +16,8 @@ import {
   staffSignInScope,
   staffSignInWait
 } from '../../../../lib/staff-session';
-import { lockedStaffFields, parseStaffDashboardFilter, staffEditDefinition, summarizeStaffDashboard, validateIntakeSubmission, validateStaffCell } from '@fmweb/shared';
+import { canAccessStaffView, lockedStaffFields, parseStaffDashboardFilter, staffEditDefinition, summarizeStaffDashboard, validateIntakeSubmission, validateStaffCell } from '@fmweb/shared';
+import { loadStaffWorkspaces, staffViewAccess } from '../../../../lib/staff-workspaces';
 import { dataApiConfig } from '../../../../lib/filemaker-data-api';
 import { deployStaffDashboard, deployStaffEdit, deployStaffGet, deployStaffList } from '../../../../lib/filemaker-deploy';
 import { forgetPortalRecords } from '../../../../lib/portal-source';
@@ -97,6 +98,13 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         recordStaffSignInFailure(scope);
         return reply({ error: 'That staff password is not accepted.' }, 401);
       }
+      // A workspace restriction also gates sign-in, so an ungranted account never receives the
+      // restricted view's field list or editor settings.
+      const workspaces = await loadStaffWorkspaces();
+      if (workspaces.status === 'invalid') return reply({ error: 'Staff review is temporarily unavailable.' }, 503);
+      if (!canAccessStaffView(workspaces.manifest, signedIn.name, id)) {
+        return reply({ error: 'This account does not have access to this staff view.' }, 403);
+      }
       const fields = example.definition.fields.map(({ id, fmFieldName, label, kind, required, maxLength, options, display, showWhen, readOnly }) => ({
         id, fmFieldName, label, kind, required, maxLength, display, showWhen, readOnly, options: options ?? []
       }));
@@ -135,6 +143,11 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
 
     const identity = staffIdentityFor(request, accounts);
     if (!identity) return reply({ error: 'Staff sign-in is required.' }, 401);
+    // Every staff action (list, detail, edit, cell, dashboard) checks the current workspace grant
+    // on each request; a grant never widens the account's role, checked below as before.
+    const access = await staffViewAccess(request, id, accounts);
+    if (access.status === 'invalid') return reply({ error: 'Staff review is temporarily unavailable.' }, 503);
+    if (access.status !== 'ok') return reply({ error: 'This account does not have access to this staff view.' }, 403);
     const deployment = dataApiConfig();
     const layout = example.layout.fmLayoutName;
     const fields = example.definition.fields;
@@ -278,7 +291,10 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   if (!example) return reply({ error: 'Unknown or invalid form.' }, 404);
   const accounts = staffAccounts();
   if (!accounts.length) return reply({ error: 'Staff review is not enabled for this preview.' }, 503);
-  if (!staffIdentityFor(request, accounts)) return reply({ error: 'Staff sign-in is required.' }, 401);
+  const access = await staffViewAccess(request, id, accounts);
+  if (access.status === 'unauthenticated') return reply({ error: 'Staff sign-in is required.' }, 401);
+  if (access.status === 'invalid') return reply({ error: 'Staff review is temporarily unavailable.' }, 503);
+  if (access.status === 'forbidden') return reply({ error: 'This account does not have access to this staff view.' }, 403);
   // The export carries whole values: the file must not silently cut what someone wrote.
   const deployment = dataApiConfig();
   const layout = example.layout.fmLayoutName;
