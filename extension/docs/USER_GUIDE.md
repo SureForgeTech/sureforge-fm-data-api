@@ -1471,7 +1471,6 @@ Open Settings (`Cmd+,` / `Ctrl+,`) and search for `filemaker`; make sure the **U
 | `filemaker.ai.hiddenFields` | `[]` | Workspace can only make this stricter | Field names AI tools never see, in tool results and in the file written by Write AI Context. A workspace can add names, not remove yours. |
 | `filemaker.ai.connection` | `""` | User settings only | Profile id AI tools use. Set it with Set AI Access for Connection. |
 | `filemaker.features.ai.enabled` | `true` | Workspace can only make this stricter; ignored until you trust the folder | A workspace or enterprise switch that can turn AI tools off. It cannot turn them on. |
-
 | `filemaker.ai.externalServer.enabled` | `false` | User settings only | Permission for MCP clients (Claude Code, Cursor) to use the AI tools through a local server. It never starts the server; you start it in a window with Start/Stop AI Server for External Tools. |
 
 Old names: `filemakerDataApiTools.logLevel`, `.requestTimeoutMs`, `.defaultApiBasePath` and `.defaultApiVersionPath` still work but are replaced by `filemaker.logging.level`, `filemaker.requestTimeoutMs`, `filemaker.defaultApiBasePath` and `filemaker.defaultApiVersionPath`. A more specific value wins whichever name it uses. The extension offers a one-click migration.
