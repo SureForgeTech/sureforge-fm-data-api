@@ -2,7 +2,7 @@
 
 Reference for the FM Web workflow (Layout Mode, generated Next.js runtime and the local bridge). To build, test and publish a portal, follow [The path to a FileMaker web portal](./WEB_PORTAL_PATH.md).
 
-This reference covers 1.13.0. [Upgrade notes](../UPGRADE.md#upgrading-from-1121-to-1130)
+This reference covers 1.14.0. [Upgrade notes](../UPGRADE.md#upgrading-from-1130-to-1140)
 
 ## Create FM Web App
 
@@ -79,6 +79,10 @@ Design constraints: webviews never reach FileMaker directly; FileMaker credentia
 A deployed portal writes a private claim before sending the create request to FileMaker. If FileMaker saved the record but its reply was lost, retrying with the same submission ID returns an uncertain result, including after a restart. Confirm the record in FileMaker before asking the visitor to submit again. A completed receipt can be replayed without re-creating the record or repeating its email, script or attachments. A replay after a restart does not confirm the outcome of those follow-ups.
 
 The default state folder is `.fmweb-intake-state` beside `runtime-next`. For deployment across releases or in a container, set `FMWEB_INTAKE_STATE_DIR` to the same absolute private writable directory on persistent local storage. Its parent must already exist. Keep it outside the release bundle and web root, and preserve it on upgrades and rollback. Claims contain a fingerprint and, when available, the receipt. There is no automatic expiry. Monitor storage and retain claims while their submission IDs may still be retried. This applies to submissions made after the update and to retries using their original IDs. Continue running one portal process.
+
+## Choose what to publish
+
+Use **Prepare for publishing** in **Build a Portal** or in the saved form editor. If the workspace has multiple saved forms, select the forms to include. Give every selected form a FileMaker mapping, then approve the exact mappings. The bundle includes an npm lockfile and a Dockerfile. Build a separate copy on the host and keep the previous release for rollback. [Choose a web host](WEB_PORTAL_PATH.md#choose-a-web-host)
 
 ## Portal health
 

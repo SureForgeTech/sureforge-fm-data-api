@@ -1,6 +1,6 @@
 # FileMaker Data API Tools: User Guide
 
-This is the manual for FileMaker developers who use the extension to work with a FileMaker database from VS Code. It covers the 1.13.0 release. To see what changed, read [What's new](#whats-new); older changes are listed there too, version by version. The screenshots were taken with version 1.10.0 and made-up data. You can open this guide from VS Code with **FileMaker: Open User Guide**.
+This is the manual for FileMaker developers who use the extension to work with a FileMaker database from VS Code. It covers the 1.14.0 release. To see what changed, read [What's new](#whats-new); older changes are listed there too, version by version. The screenshots were taken with version 1.10.0 and made-up data. You can open this guide from VS Code with **FileMaker: Open User Guide**.
 
 You can also read the [User Guide on the website](https://sureforgetech.github.io/sureforge-fm-data-api/guide/), the [upgrade notes](https://sureforgetech.github.io/sureforge-fm-data-api/upgrade/) and the [changelog by version](https://sureforgetech.github.io/sureforge-fm-data-api/changelog/). The website follows the guide in this repository and is rebuilt when changes reach the main branch. The [privacy policy](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/PRIVACY.md) says what the extension stores and never sends.
 
@@ -13,7 +13,7 @@ Command names below are the titles you see in the Command Palette (`Cmd+Shift+P`
 1. [First run in 10 minutes](#first-run-in-10-minutes)
 2. [Build a web form and publish it](#build-a-web-form-and-publish-it)
 3. [Before you start](#before-you-start)
-4. [What's new](#whats-new), starting with [New in 1.13.0](#new-in-1130)
+4. [What's new](#whats-new), starting with [New in 1.14.0](#new-in-1140)
 5. [Install](#install)
 6. [Connect to a server](#connect-to-a-server)
 7. [The FileMaker sidebar](#the-filemaker-sidebar)
@@ -213,7 +213,7 @@ This section takes you from a fresh install to a web form that people can fill i
 ### Know the limits first
 
 - **FileMaker Cloud with Claris ID sign-in is not supported.** The published form signs in to the Data API with an account name and password.
-- **What has been tested.** For 1.13.0, desktop tests used a stand-in for the FileMaker Data API. The final VSIX passed the path from install to a saved submission appearing in the staff area. Earlier portal templates ran against a real FileMaker Server. Try your own form and staff access with test data on the target host before sharing it. [Test results and coverage](./COMPATIBILITY.md#release-1130-validation)
+- **What has been tested.** We tested an event registration portal over HTTPS against FileMaker Server, including submission, staff readback, redeploy and rollback. Try your own form and staff access with test data on the target host before sharing it. [Test results and coverage](./COMPATIBILITY.md#release-1140-validation)
 
 ### Step 1: Install the extension
 
@@ -312,11 +312,11 @@ Good to know:
 
 In **Marketplace 1.12.1**, the wizard writes `DEPLOY.md` and the blank `.env.example` to `.fmweb/deploy/`. The app and its data folders are in `.fmweb/generated/`.
 
-**In 1.13.0**, Prepare assigns a version and makes the bundle active locally. If you configured named environments, choose the destination. The active bundle is `.fmweb/deploy/<environment-id>/`, or `.fmweb/deploy/default/` without named environments. For `default`, the wizard also copies the guide and blank environment example to `.fmweb/deploy/`. Use **Promote a prepared release** to activate the same bundle in another named environment or **Roll back a release** to restore the destination’s previous activation. [Sample project manifest and release folders](FM_WEB.md#local-portal-releases)
+Prepare assigns a version and makes the bundle active locally. If you configured named environments, choose the destination. The active bundle is `.fmweb/deploy/<environment-id>/`, or `.fmweb/deploy/default/` without named environments. For `default`, the wizard also copies the guide and blank environment example to `.fmweb/deploy/`. Use **Promote a prepared release** to activate the same bundle in another named environment or **Roll back a release** to restore the destination’s previous activation. [Sample project manifest and release folders](FM_WEB.md#local-portal-releases)
 
-In 1.13.0, review the exact FileMaker layout and field mappings for every bundled form and choose **Approve FileMaker mappings**. For a saved sample, open the form and use **Choose FileMaker fields**, then save and retry.
+Select the saved forms to include, then review the exact FileMaker layout and field mappings for every bundled form and choose **Approve FileMaker mappings**. For a saved sample, open the form and use **Choose FileMaker fields**, then save and retry.
 
-In 1.13.0, if the runtime contains edits you want to publish, choose **Keep edits for publishing**. Prepare includes edits at shipped template paths. If the runtime contains additional files or an unverified lockfile, Prepare lists the paths and leaves the active bundle in place. Move those files out of the generated runtime before retrying. Keep your npm lockfile in the host copy of the app for reproducible installs.
+If the runtime contains edits you want to publish, choose **Keep edits for publishing**. Prepare includes edits at shipped template paths. If the runtime contains additional files or an unverified lockfile, Prepare lists the paths and leaves the active bundle in place. Move those files out of the generated runtime before retrying. The prepared bundle includes a verified lockfile.
 
 A message then says which FileMaker layout the form writes to. Fix what it asks for before you go on:
 
@@ -329,8 +329,8 @@ In the 1.13.0 form editor, **Advanced tools → Save and export app** saves your
 
 1. **Copy the portal files to your host.**
    - With **Marketplace 1.12.1**, keep `runtime-next`, `intakes` and `intake-layouts` together as they are under `.fmweb/generated/`. Follow `.fmweb/deploy/DEPLOY.md`.
-   - **In 1.13.0**, copy the whole active bundle from the folder the wizard reports after prepare, promotion or rollback. Keep `portal.meta.json`, `deployment.json`, the guide and the blank environment example alongside the app and data folders. [Choose a web host](WEB_PORTAL_PATH.md#choose-a-web-host)
-   - After building and starting the 1.13.0 bundle, check that `/api/health` returns HTTP 200 and the version embedded when the bundle was built. HTTP 503 means the host’s FileMaker settings are missing or invalid. This check does not contact FileMaker.
+   - Copy the whole active bundle from the folder the wizard reports after prepare, promotion or rollback. Keep `portal.meta.json`, `deployment.json`, the guide and the blank environment example alongside the app and data folders. [Choose a web host](WEB_PORTAL_PATH.md#choose-a-web-host)
+   - After building and starting the bundle, check that `/api/health` returns HTTP 200 and the version embedded when the bundle was built. HTTP 503 means the host’s FileMaker settings are missing or invalid. This check does not contact FileMaker.
 2. **Set the environment variables** on the host. Put the values in the host's environment only: never in a file, the repository, or anything the browser can read.
 
    | Name                                        | What to put in it                                                                                                                                                                                                                       | When you need it                                  |
@@ -354,15 +354,15 @@ In the 1.13.0 form editor, **Advanced tools → Save and export app** saves your
 3. **Build and start the app.** In the `runtime-next` folder on the host, run:
 
    ```sh
-   npm install
-   npx next build
+   npm ci --ignore-scripts --include=optional
+   npm run build
    npm start
    ```
 
-   If the generated app has no lockfile, follow `DEPLOY.md` to create and keep one so later installs get the same versions.
+   Use the lockfile in the prepared bundle. Follow `DEPLOY.md` if you deploy with the supplied Dockerfile or maintain a bundle from an older extension.
 
-4. **Put HTTPS in front of it.** The app listens only on `127.0.0.1:3000`. Point your HTTPS web server (a reverse proxy such as nginx) at that address. Never serve it over plain HTTP. Pass the original `Host` header for form submissions and set `X-Forwarded-Proto` to the original scheme so the app recognizes HTTPS and sends the Strict-Transport-Security header. Follow the proxy configuration in the 1.13.0 bundle’s `DEPLOY.md`.
-5. **Run one copy of the app.** Staff sign-ins are kept in the app’s memory. A restart signs everyone out.
+4. **Put HTTPS in front of it.** The app listens only on `127.0.0.1:3000`. Point your HTTPS web server (a reverse proxy such as nginx) at that address. Never serve it over plain HTTP. Pass the original `Host` header for form submissions and set `X-Forwarded-Proto` to the original scheme so the app recognizes HTTPS and sends the Strict-Transport-Security header. Follow the proxy configuration in the bundle’s `DEPLOY.md`.
+5. **Run one copy of the app.** Staff sign-ins are kept in the app’s memory. A restart signs everyone out. Keep `FMWEB_INTAKE_STATE_DIR` on private persistent storage across deployments and rollbacks to retain submission receipts.
 6. **Check the deployed version.** For a versioned bundle, request `GET /api/health` at the portal’s public origin and compare its version with the copied `portal.meta.json`.
 
 ### Step 11: Check that an answer arrives
@@ -417,6 +417,10 @@ Several settings (everything under `filemaker.ai.*` except `hiddenFields`) are r
 ## What's new
 
 Each version's changes are listed below, newest first. The [upgrade notes](../UPGRADE.md) say what to do when you move from one version to the next.
+
+### New in 1.14.0
+
+Published bundles ship with a verified npm lockfile and a Node 22 Dockerfile. Forms can branch by answer, staff can edit selected fields in a grid, and submission receipts survive restarts. You can choose which saved forms to publish and set staff fields to read-only based on the record. [Upgrade notes](../UPGRADE.md#upgrading-from-1130-to-1140)
 
 ### New in 1.13.0
 
@@ -1467,10 +1471,10 @@ Open Settings (`Cmd+,` / `Ctrl+,`) and search for `filemaker`; make sure the **U
 | `filemaker.ai.hiddenFields` | `[]` | Workspace can only make this stricter | Field names AI tools never see, in tool results and in the file written by Write AI Context. A workspace can add names, not remove yours. |
 | `filemaker.ai.connection` | `""` | User settings only | Profile id AI tools use. Set it with Set AI Access for Connection. |
 | `filemaker.features.ai.enabled` | `true` | Workspace can only make this stricter; ignored until you trust the folder | A workspace or enterprise switch that can turn AI tools off. It cannot turn them on. |
+
 | `filemaker.ai.externalServer.enabled` | `false` | User settings only | Permission for MCP clients (Claude Code, Cursor) to use the AI tools through a local server. It never starts the server; you start it in a window with Start/Stop AI Server for External Tools. |
 
 Old names: `filemakerDataApiTools.logLevel`, `.requestTimeoutMs`, `.defaultApiBasePath` and `.defaultApiVersionPath` still work but are replaced by `filemaker.logging.level`, `filemaker.requestTimeoutMs`, `filemaker.defaultApiBasePath` and `filemaker.defaultApiVersionPath`. A more specific value wins whichever name it uses. The extension offers a one-click migration.
-
 
 ---
 

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.14.0
+
+_Release notes prepared 2026-12-17._
+
+We tested an event registration portal over HTTPS against FileMaker Server, including submission, staff readback, redeploy and rollback. [Test results and coverage](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md#release-1140-validation)
+
 - Published portal bundles include a verified npm lockfile and a Node 22 container recipe for a repeatable deployment behind HTTPS.
 - Choose the saved forms to include in a portal release, or start preparing the release from the form editor.
 - **The staff area can show a grid beside the list.** A form whose columns the author selected gets a sortable, filterable grid in the staff review: staff edit one text or number cell at a time, the record's version travels with it, and a version that went stale keeps the typing and says how to reload. A cell outside the selected columns, a calculated column and a view-only account are refused before anything is written.

@@ -2,6 +2,14 @@
 
 What to do, and what will look different, when you move from one version to the next. Each section lists only changes you can notice. For everything else, see the [Changelog](./CHANGELOG.md).
 
+## Upgrading from 1.13.0 to 1.14.0
+
+Install the extension, then run **Prepare for publishing** to refresh an existing portal. Select the saved forms you want to deploy, review their FileMaker mappings, and copy the entire bundle. Keep the previous deployment available for rollback.
+
+Use the supplied npm lockfile and follow the new bundle's `DEPLOY.md` for a Node.js host or the supplied Dockerfile. Set `FMWEB_INTAKE_STATE_DIR` to a private, writable directory on persistent local storage. Use the same path for later deployments and rollbacks so the app retains its submission receipts. Deploy, check the version at `/api/health`, and submit a test form.
+
+Form branching, the staff grid and staff read-only rules are configured per form. [Publishing and FileMaker permissions](docs/WEB_PORTAL_PATH.md) · [Release notes](CHANGELOG.md)
+
 ## Upgrading from 1.12.1 to 1.13.0
 
 Version 1.13.0 adds **Contact Form**, **Support Ticket**, **Membership Sign-up**, **Suggestion Box** and **RSVP**, bringing the total to ten. Pick the same starter to reopen its saved app. [Starter reference](docs/FM_WEB.md#the-ten-starters)
