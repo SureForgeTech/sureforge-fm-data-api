@@ -50,7 +50,9 @@ function fixture() {
     project,
     generator: { getGeneratedRuntimeRoot: () => path.join(root, '.fmweb/generated/runtime-next') },
     profileStore: { listProfiles: vi.fn(async () => [profile]) },
-    fmClient
+    fmClient,
+    snapshotStore: { captureSnapshot: vi.fn(async () => ({})) },
+    logger: { warn: vi.fn() }
   };
   return { deps, project, fmClient, context };
 }
@@ -88,7 +90,7 @@ function pickFileMaker() {
 }
 describe('Create FM Web App production controller', () => {
   it('preselects prompt matches from the chosen layout and opens a draft without saving or starting preview', async () => {
-    const { deps, project } = fixture();
+    const { deps, project, fmClient } = fixture();
     vi.mocked(vscode.window.showInputBox).mockResolvedValue(
       'Require attendee name and email, add optional session'
     );
@@ -122,6 +124,12 @@ describe('Create FM Web App production controller', () => {
     expect(project.syncMetadata).not.toHaveBeenCalled();
     expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
     await actions().save(definition);
+    expect(deps.snapshotStore.captureSnapshot).toHaveBeenCalledWith({
+      profileId: 'profile',
+      layout: ' Registrations ',
+      source: 'auto',
+      metadata: await fmClient.getLayoutMetadata()
+    });
     await actions().run('preview');
     expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
       'filemakerDataApiTools.startFmWebPreviewServer',

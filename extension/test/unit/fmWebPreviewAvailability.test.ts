@@ -158,6 +158,7 @@ describe('preview commands are hidden when the installation has no runtime templ
         profileStore: {} as never,
         fmClient: {} as never,
         schemaService: {} as never,
+        snapshotStore: {} as never,
         fmWebProjectService: {} as never,
         // Inspection now resolves the template before generation can run.
         fmWebRuntimeGenerator: { generateRuntimeAppTemplate, inspectPreviewFiles } as never,

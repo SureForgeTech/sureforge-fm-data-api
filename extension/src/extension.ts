@@ -742,6 +742,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     profileStore,
     fmClient,
     schemaService,
+    snapshotStore,
     fmWebProjectService,
     fmWebRuntimeGenerator,
     fmBridgeServer,

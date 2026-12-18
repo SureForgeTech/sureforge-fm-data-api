@@ -351,6 +351,8 @@ Prepare assigns a version and makes the bundle active locally. If you configured
 
 Select the saved forms to include, then review the exact FileMaker layout and field mappings for every bundled form and choose **Approve FileMaker mappings**. For a saved sample, open the form and use **Choose FileMaker fields**, then save and retry.
 
+Before the mapping review, Build a Portal runs a read-only schema dry run against the selected environment's connection. Saving a FileMaker-mapped form records a baseline schema snapshot automatically. If a mapped field was renamed or removed, changed to an incompatible type, or lost writability on the server, Prepare names every affected portal and exact field and stops before changing the active release; open the affected form, choose **Choose FileMaker fields**, save, and retry. If the server or account does not share field details, only offline or cached metadata is available, or an older form has no saved snapshot yet, Prepare says the check is **unverified** and asks before continuing rather than reporting a pass.
+
 If the runtime contains edits you want to publish, choose **Keep edits for publishing**. Prepare includes edits at shipped template paths. If the runtime contains additional files or an unverified lockfile, Prepare lists the paths and leaves the active bundle in place. Move those files out of the generated runtime before retrying. The prepared bundle includes a verified lockfile.
 
 A message then says which FileMaker layout the form writes to. Fix what it asks for before you go on:
