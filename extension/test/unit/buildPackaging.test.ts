@@ -396,7 +396,10 @@ it('allows every bundle-root Dockerfile COPY source through Dockerfile.dockerign
   const rootCopies = dockerfile
     .split(/\r?\n/)
     .map((line) => /^COPY\s+(?:--\S+\s+)*(\S+)\s+\S+/.exec(line.trim())?.[1])
-    .filter((source): source is string => Boolean(source) && !source.startsWith('runtime-next/'));
+    .filter(
+      (source): source is string =>
+        typeof source === 'string' && source.length > 0 && !source.startsWith('runtime-next/')
+    );
   expect(rootCopies.length).toBeGreaterThan(0);
   for (const source of rootCopies) {
     const entry = source.endsWith('/') ? source : source.split('/')[0]!;
