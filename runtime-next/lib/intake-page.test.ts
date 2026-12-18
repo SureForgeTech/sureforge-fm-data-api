@@ -11,8 +11,10 @@ import { previewIntakes } from './intake-registry';
 import { eventRegistrationExample } from './registration-example';
 
 vi.mock('next/navigation', () => ({ notFound: () => { throw new Error('not found'); } }));
+const staffCookieJar = { value: '' };
+vi.mock('next/headers', () => ({ cookies: async () => ({ toString: () => staffCookieJar.value }) }));
 beforeEach(() => { vi.spyOn(previewIntakes, 'load').mockResolvedValue(eventRegistrationExample()); });
-afterEach(() => { vi.restoreAllMocks();vi.unstubAllEnvs(); });
+afterEach(() => { staffCookieJar.value = ''; vi.restoreAllMocks();vi.unstubAllEnvs(); });
 
 function formProps(page: React.ReactElement<{ children: React.ReactNode }>): React.ComponentProps<typeof IntakeForm> {
   const form = React.Children.toArray(page.props.children)
@@ -88,6 +90,23 @@ describe('registration page mode is chosen server-side', () => {
     const serialized = JSON.stringify(page);
     expect(serialized).toContain('event-registration');
     expect(serialized).not.toMatch(/"fields"| Full Name /);
+  });
+
+  it('turns an already signed-in account without a workspace grant away from a restricted staff page', async () => {
+    const { mkdtemp, writeFile } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const path = await import('node:path');
+    const { issueStaffSession, staffSessionCookie } = await import('./staff-session');
+    const secret = 'a'.repeat(64);
+    vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+    const file = path.join(await mkdtemp(path.join(tmpdir(), 'fmweb-ws-intake-page-')), 'workspaces.json');
+    await writeFile(file, JSON.stringify({
+      version: 1,
+      workspaces: [{ id: 'dispatch', title: 'Dispatch', accounts: ['alice'], views: ['event-registration'] }]
+    }));
+    vi.stubEnv('FMWEB_WORKSPACES_FILE', file);
+    staffCookieJar.value = staffSessionCookie(issueStaffSession({ name: 'staff', secret, role: 'edit' })).split(';')[0]!;
+    await expect(StaffPage({ params: Promise.resolve({ id: 'event-registration' }) })).rejects.toThrow('not found');
   });
 
   it.each(['public', 'staff', undefined] as const)('links to the list from a published form only when access is public (%s)', async (access) => {

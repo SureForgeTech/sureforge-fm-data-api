@@ -700,3 +700,79 @@ describe('versioned portal bundles', () => {
     expect(() => publicOrigin(url)).toThrow();
   });
 });
+
+describe('workspaces.json in portal releases', () => {
+  let root: string;
+  let generated: string;
+  const template = new Map(
+    ['package.json', 'shared/package.json', 'shared/src/index.ts', 'app/api/health/route.ts'].map(
+      (name) => [name, Buffer.from(name)] as const
+    )
+  );
+  const prepare = {
+    kind: 'prepare' as const,
+    formIds: [definition.id],
+    template,
+    approve: async () => ({
+      'DEPLOY.md': '# Publishing\n',
+      '.env.example': 'FMWEB_DATA_PASSWORD=\n'
+    })
+  };
+
+  beforeEach(async () => {
+    root = await mkdtemp(path.join(tmpdir(), 'fmweb-releases-ws-'));
+    generated = path.join(root, '.fmweb/generated');
+    for (const [name, bytes] of [
+      ...[...template].map(([key, value]) => ['runtime-next/' + key, value] as const),
+      [formName, JSON.stringify(definition)],
+      [layoutName, JSON.stringify(layout)]
+    ] as const) {
+      const file = path.join(generated, name);
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, bytes);
+    }
+  });
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it('ships an empty workspace manifest by default and copies a valid project manifest', async () => {
+    const plain = await changePortalRelease(root, test, prepare);
+    expect(
+      JSON.parse(await readFile(path.join(plain.directory, 'workspaces.json'), 'utf8'))
+    ).toEqual({
+      version: 1,
+      workspaces: []
+    });
+
+    const manifest = {
+      version: 1,
+      workspaces: [
+        { id: 'dispatch', title: 'Dispatch', accounts: ['alice'], views: [definition.id] }
+      ]
+    };
+    const source = path.join(root, '.fmweb/workspaces.json');
+    await writeFile(source, `${JSON.stringify(manifest, null, 2)}\n`);
+    const prepared = await changePortalRelease(root, test, prepare);
+    expect(
+      JSON.parse(await readFile(path.join(prepared.directory, 'workspaces.json'), 'utf8'))
+    ).toEqual(manifest);
+  });
+
+  it('refuses a manifest naming a form outside the release or invalid restriction config', async () => {
+    const source = path.join(root, '.fmweb/workspaces.json');
+    await writeFile(
+      source,
+      JSON.stringify({
+        version: 1,
+        workspaces: [
+          { id: 'dispatch', title: 'Dispatch', accounts: ['alice'], views: ['unselected-form'] }
+        ]
+      })
+    );
+    await expect(changePortalRelease(root, test, prepare)).rejects.toThrow(/unselected-form/);
+
+    await writeFile(source, '{"version":1,"workspaces":[],"restrictedViews":["orphan"]}');
+    await expect(changePortalRelease(root, test, prepare)).rejects.toThrow(/workspaces\.json/);
+  });
+});

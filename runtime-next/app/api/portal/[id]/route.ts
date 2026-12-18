@@ -3,7 +3,7 @@ import { previewIntakes } from '../../../../lib/intake-registry';
 import { portalSourceFor } from '../../../../lib/portal-source';
 import { portalList, portalView } from '../../../../lib/portal-views';
 import { deployConfigIncomplete, PORTAL_UNAVAILABLE, previewHostAllowed, previewSessionAllowed } from '../../../../lib/preview-security';
-import { staffSignedIn } from '../../../../lib/staff-session';
+import { staffViewAccess } from '../../../../lib/staff-workspaces';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -26,8 +26,11 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   // The page answers 404 for a form without record pages; the API answers the same.
   if (!example.definition.views?.list) return reply({ error: 'Unknown or invalid form.' }, 404);
   const view = portalView(example.definition, 'list');
-  if (view.access === 'staff' && !staffSignedIn(request)) {
-    return reply({ error: 'Staff sign-in is required.' }, 401);
+  if (view.access === 'staff') {
+    const access = await staffViewAccess(request, id);
+    if (access.status === 'unauthenticated') return reply({ error: 'Staff sign-in is required.' }, 401);
+    if (access.status === 'forbidden') return reply({ error: 'This account does not have access to this view.' }, 403);
+    if (access.status === 'invalid') return reply({ error: PORTAL_UNAVAILABLE }, 503);
   }
   const source = portalSourceFor(example.definition, example.layout.fmLayoutName ?? '', 'list');
   if (!source) return reply({ error: PORTAL_UNAVAILABLE }, 503);

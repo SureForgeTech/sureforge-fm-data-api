@@ -400,6 +400,9 @@ describe('Build a Portal guided entry', () => {
     );
     const guide = readFileSync(path.join(deployRoot, 'DEPLOY.md'), 'utf8');
     const envExample = readFileSync(path.join(deployRoot, '.env.example'), 'utf8');
+    expect(guide).toContain('## Staff workspaces');
+    expect(guide).toContain('.fmweb/workspaces.json');
+    expect(envExample).toContain('FMWEB_WORKSPACES_FILE=');
     // The folder the contract is written into must exist - the writes happen for real here, so
     // without the step creating the folder nothing lands and this fails.
     expect(existsSync(path.join(deployRoot, 'DEPLOY.md'))).toBe(true);

@@ -883,3 +883,126 @@ describe('the opted-in staff dashboard of one published layout', () => {
     expect(deployStaffDashboard).not.toHaveBeenCalled();
   });
 });
+
+describe('staff workspaces', () => {
+  const aliceSecret = 'a'.repeat(64);
+  const bobSecret = 'b'.repeat(64);
+  const carolSecret = 'c'.repeat(64);
+  const cookieFor = (name: string, secret: string, role: 'edit' | 'view'): { cookie: string } => ({
+    cookie: `fmweb_preview=${session}; ${staffSessionCookie(issueStaffSession({ name, secret, role })).split(';')[0]!}`
+  });
+  const namedApp = (id: string, title: string) => {
+    const app = eventRegistrationExample();
+    app.definition = { ...app.definition, id, title };
+    return app;
+  };
+  const writeManifest = async (accounts: string[] = ['alice', 'carol']): Promise<string> => {
+    const { mkdtemp, writeFile } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const path = await import('node:path');
+    const dir = await mkdtemp(path.join(tmpdir(), 'fmweb-ws-route-'));
+    const file = path.join(dir, 'workspaces.json');
+    await writeFile(file, JSON.stringify({
+      version: 1,
+      workspaces: [
+        { id: 'dispatch', title: 'Dispatch', accounts: ['alice', 'carol'], views: ['dispatch-jobs', 'shared-map'] },
+        { id: 'office', title: 'Office', accounts: ['bob'], views: ['office-invoices', 'shared-map'] }
+      ]
+    }));
+    if (accounts.length === 1 && accounts[0] === 'revoke-alice') {
+      await writeFile(file, JSON.stringify({
+        version: 1,
+        workspaces: [
+          { id: 'dispatch', title: 'Dispatch', accounts: ['carol'], views: ['dispatch-jobs', 'shared-map'] },
+          { id: 'office', title: 'Office', accounts: ['bob'], views: ['office-invoices', 'shared-map'] }
+        ]
+      }));
+    }
+    vi.stubEnv('FMWEB_WORKSPACES_FILE', file);
+    return file;
+  };
+
+  beforeEach(() => {
+    vi.stubEnv('FMWEB_STAFF_SECRET', '');
+    vi.stubEnv('FMWEB_STAFF_ACCOUNTS', `alice=${aliceSecret}:edit,bob=${bobSecret}:edit,carol=${carolSecret}:view`);
+    vi.spyOn(previewIntakes, 'load').mockImplementation(async (id) => {
+      if (id === 'dispatch-jobs') return namedApp('dispatch-jobs', 'Dispatch jobs');
+      if (id === 'office-invoices') return namedApp('office-invoices', 'Office invoices');
+      if (id === 'shared-map') return namedApp('shared-map', 'Shared map');
+      if (id === 'event-registration') return eventRegistrationExample();
+      return undefined;
+    });
+    vi.mocked(deployStaffList).mockClear().mockResolvedValue({ status: 'ok', records: [] });
+    vi.mocked(deployStaffGet).mockClear().mockResolvedValue({ status: 'ok', record: { recordId: '1', modId: '2', values: { ' Full Name ': 'Ada', Session: 'Morning' } } });
+    vi.mocked(deployStaffEdit).mockClear().mockResolvedValue({ status: 'ok', modId: '3' });
+    vi.mocked(deployStaffDashboard).mockClear().mockResolvedValue({ status: 'ok', complete: true, rows: [] });
+  });
+
+  it('denies a user without the grant across sign-in, list, detail, write, cell, dashboard and CSV', async () => {
+    await writeManifest();
+    const bob = cookieFor('bob', bobSecret, 'edit');
+    const editValues = { name: 'Grace', email: 'g@b.test', session: 'Morning', notes: '' };
+
+    const signIn = await POST(request({ action: 'signIn', password: bobSecret }, bob), context('dispatch-jobs'));
+    expect(signIn.status).toBe(403);
+    expect(JSON.stringify(await signIn.json())).not.toContain('fields');
+
+    expect((await POST(request({ action: 'list' }, bob), context('dispatch-jobs'))).status).toBe(403);
+    expect((await POST(request({ action: 'get', recordId: '1' }, bob), context('dispatch-jobs'))).status).toBe(403);
+    expect((await POST(request({ action: 'edit', recordId: '1', modId: '2', values: editValues }, bob), context('dispatch-jobs'))).status).toBe(403);
+    expect((await POST(request({ action: 'editCell', recordId: '1', modId: '2', fieldId: 'name', value: 'Grace' }, bob), context('dispatch-jobs'))).status).toBe(403);
+    expect((await POST(request({ action: 'dashboard' }, bob), context('dispatch-jobs'))).status).toBe(403);
+    expect((await GET(request({}, bob), context('dispatch-jobs'))).status).toBe(403);
+    expect(deployStaffList).not.toHaveBeenCalled();
+    expect(deployStaffGet).not.toHaveBeenCalled();
+    expect(deployStaffEdit).not.toHaveBeenCalled();
+    expect(deployStaffDashboard).not.toHaveBeenCalled();
+    expect(staffList).not.toHaveBeenCalled();
+
+    // Bob's own private view and a shared view both open for Bob.
+    expect((await POST(request({ action: 'list' }, bob), context('office-invoices'))).status).toBe(200);
+    expect((await POST(request({ action: 'list' }, bob), context('shared-map'))).status).toBe(200);
+    // Alice opens Dispatch and the shared view, and an unrestricted view keeps its old behavior.
+    const alice = cookieFor('alice', aliceSecret, 'edit');
+    expect((await POST(request({ action: 'list' }, alice), context('dispatch-jobs'))).status).toBe(200);
+    expect((await POST(request({ action: 'list' }, alice), context('shared-map'))).status).toBe(200);
+    expect((await POST(request({ action: 'list' }, bob), context('event-registration'))).status).toBe(200);
+  });
+
+  it('never turns a view-only account into an editor through a workspace grant', async () => {
+    await writeManifest();
+    const carol = cookieFor('carol', carolSecret, 'view');
+    expect((await POST(request({ action: 'list' }, carol), context('dispatch-jobs'))).status).toBe(200);
+    const edited = await POST(request({
+      action: 'edit', recordId: '1', modId: '2',
+      values: { name: 'Grace', email: 'g@b.test', session: 'Morning', notes: '' }
+    }, carol), context('dispatch-jobs'));
+    expect(edited.status).toBe(403);
+    expect(deployStaffEdit).not.toHaveBeenCalled();
+  });
+
+  it('applies a removed grant to an existing session on its next request', async () => {
+    await writeManifest();
+    const alice = cookieFor('alice', aliceSecret, 'edit');
+    expect((await POST(request({ action: 'list' }, alice), context('dispatch-jobs'))).status).toBe(200);
+    expect((await GET(request({}, alice), context('dispatch-jobs'))).status).toBe(200);
+
+    await writeManifest(['revoke-alice']);
+    expect((await POST(request({ action: 'list' }, alice), context('dispatch-jobs'))).status).toBe(403);
+    expect((await POST(request({ action: 'get', recordId: '1' }, alice), context('dispatch-jobs'))).status).toBe(403);
+    expect((await GET(request({}, alice), context('dispatch-jobs'))).status).toBe(403);
+  });
+
+  it('fails closed when the workspace manifest is invalid', async () => {
+    const { mkdtemp, writeFile } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const path = await import('node:path');
+    const file = path.join(await mkdtemp(path.join(tmpdir(), 'fmweb-ws-bad-')), 'workspaces.json');
+    await writeFile(file, '{"version":1,"workspaces":[],"restrictedViews":["orphan"]}');
+    vi.stubEnv('FMWEB_WORKSPACES_FILE', file);
+    const bob = cookieFor('bob', bobSecret, 'edit');
+    expect((await POST(request({ action: 'list' }, bob), context('event-registration'))).status).toBe(503);
+    expect((await GET(request({}, bob), context('event-registration'))).status).toBe(503);
+    expect(deployStaffList).not.toHaveBeenCalled();
+  });
+});

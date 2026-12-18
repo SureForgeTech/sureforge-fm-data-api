@@ -34,14 +34,15 @@ To reopen this guide in VS Code, run **FileMaker: Open the Web Portal Guide** or
 
 ## What a portal does today
 
-| Feature            | What to expect                                                                                                       |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| Sign-in            | Only staff sign in. There are no visitor accounts.                                                                   |
-| Record changes     | Visitors can submit new records. Staff with edit access can edit in the staff area. The portal has no Delete action. |
-| FileMaker layouts  | Each form uses one layout.                                                                                           |
-| Record rule        | The field value must exactly match the text you set, including case and spaces.                                      |
-| Record list search | The portal looks for text in the records it read. It does not run a FileMaker find.                                  |
-| Record list size   | The portal reads up to 10,000 records before applying its record rule and search.                                    |
+| Feature            | What to expect                                                                                                                                                                                                       |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sign-in            | Only staff sign in. There are no visitor accounts.                                                                                                                                                                   |
+| Staff workspaces   | Optional `workspaces.json` groups staff views for named accounts. Grants are checked on each request across staff and staff-only portal pages, edits, dashboards and CSV export, and never change an account's role. |
+| Record changes     | Visitors can submit new records. Staff with edit access can edit in the staff area. The portal has no Delete action.                                                                                                 |
+| FileMaker layouts  | Each form uses one layout.                                                                                                                                                                                           |
+| Record rule        | The field value must exactly match the text you set, including case and spaces.                                                                                                                                      |
+| Record list search | The portal looks for text in the records it read. It does not run a FileMaker find.                                                                                                                                  |
+| Record list size   | The portal reads up to 10,000 records before applying its record rule and search.                                                                                                                                    |
 
 ## Choose a web host
 
