@@ -776,3 +776,63 @@ describe('workspaces.json in portal releases', () => {
     await expect(changePortalRelease(root, test, prepare)).rejects.toThrow(/workspaces\.json/);
   });
 });
+
+describe('workspaces.json active-bundle integrity', () => {
+  it('re-prepares an intact workspaces release and names workspaces.json when the active copy was edited', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'fmweb-ws-integrity-'));
+    try {
+      const generated = path.join(root, '.fmweb/generated');
+      const template = new Map(
+        [
+          'package.json',
+          'shared/package.json',
+          'shared/src/index.ts',
+          'app/api/health/route.ts'
+        ].map((name) => [name, Buffer.from(name)] as const)
+      );
+      for (const [name, bytes] of [
+        ...[...template].map(([key, value]) => ['runtime-next/' + key, value] as const),
+        [formName, JSON.stringify(definition)],
+        [layoutName, JSON.stringify(layout)]
+      ] as const) {
+        const file = path.join(generated, name);
+        await mkdir(path.dirname(file), { recursive: true });
+        await writeFile(file, bytes);
+      }
+      const prepare = {
+        kind: 'prepare' as const,
+        formIds: [definition.id],
+        template,
+        approve: async () => ({
+          'DEPLOY.md': '# Publishing\n',
+          '.env.example': 'FMWEB_DATA_PASSWORD=\n'
+        })
+      };
+      const environment = { id: 'default', profileId: 'default-profile', database: ' Events ' };
+      await writeFile(
+        path.join(root, '.fmweb/workspaces.json'),
+        JSON.stringify({
+          version: 1,
+          workspaces: [
+            { id: 'dispatch', title: 'Dispatch', accounts: ['alice'], views: [definition.id] }
+          ]
+        })
+      );
+      const first = await changePortalRelease(root, environment, prepare);
+      // An intact bundle carrying workspaces.json passes the active-digest check on the next Prepare.
+      await changePortalRelease(root, environment, prepare);
+
+      // Editing workspaces.json inside .fmweb/deploy breaks the archived digest; the error must
+      // name the edited file so the operator knows what to restore instead of hitting a dead end.
+      await writeFile(
+        path.join(first.directory, 'workspaces.json'),
+        '{"version":1,"workspaces":[]}\n'
+      );
+      await expect(changePortalRelease(root, environment, prepare)).rejects.toThrow(
+        /Invalid portal release data[\s\S]*workspaces\.json/
+      );
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+});

@@ -74,7 +74,18 @@ async function handoff(
     if (result.status === 'conflict') return { status: 'conflict' };
     if (result.status === 'rejected') return { status: 'rejected' };
     if (result.status === 'uncertain') return { status: 'uncertain' };
-    if (result.status === 'ok') return { status: 'ok', ...pick(result) } as StaffHandoffResult;
+    if (result.status === 'ok') {
+      if (result.summary !== undefined) {
+        // A summary that fails its bounds is not an empty ok: say the read is uncertain so the
+        // dashboard reports unavailable rather than answering ok with no figures.
+        const summary =
+          result.summary && typeof result.summary === 'object' && !Array.isArray(result.summary)
+            ? sanitizeSummary(result.summary as Record<string, unknown>)
+            : undefined;
+        return summary ? { status: 'ok', summary } : { status: 'uncertain' };
+      }
+      return { status: 'ok', ...pick(result) } as StaffHandoffResult;
+    }
   } catch (error) {
     // A reply past the transport bound is its own outcome: the user must be told the export is
     // too large, not left guessing whether the submissions exist.

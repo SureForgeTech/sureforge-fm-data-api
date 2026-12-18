@@ -48,9 +48,11 @@ type Operation =
   | { kind: 'promote'; from: string; template: Files; approve: ApproveRelease<void> }
   | { kind: 'rollback'; template: Files; approve: ApproveRelease<void> };
 
-function invalid(): never {
+function invalid(detail?: string): never {
   throw new Error(
-    'Invalid portal release data or unrecognized files. The destination must contain only its managed release.'
+    detail
+      ? `Invalid portal release data: ${detail}`
+      : 'Invalid portal release data or unrecognized files. The destination must contain only its managed release.'
   );
 }
 
@@ -533,8 +535,22 @@ async function current(root: string, id: string) {
   if (
     metadata(active.get(META) ?? invalid()).version !== history[0]!.version ||
     digest(active) !== history[0]!.digest
-  )
-    invalid();
+  ) {
+    // Name the edited file (for example a workspaces.json edited in place) so the operator knows
+    // what to restore instead of hitting a generic integrity refusal on every later release.
+    const archived = await archive(root, id, history[0]!);
+    const changed = [...new Set([...active.keys(), ...archived.keys()])]
+      .filter((name) => {
+        const archivedBytes = archived.get(name);
+        return archivedBytes === undefined || !active.get(name)!.equals(archivedBytes);
+      })
+      .sort();
+    invalid(
+      changed.length
+        ? `the active bundle differs from its archived release in ${changed.map((name) => displayText(name)).join(', ')}. Restore the archived file(s) or prepare a new release; never edit files inside .fmweb/deploy/ directly.`
+        : undefined
+    );
+  }
   return { dir, history, retained };
 }
 
