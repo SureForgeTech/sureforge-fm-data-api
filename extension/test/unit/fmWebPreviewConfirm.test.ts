@@ -93,6 +93,7 @@ function start(extraFields: Array<Record<string, unknown>> = []) {
       })
     } as never,
     schemaService: {} as never,
+    snapshotStore: {} as never,
     fmWebProjectService: {
       getWorkspaceRoot: () => '/workspace',
       readProjectConfig: async () => ({ activeProfileId: 'p1' })

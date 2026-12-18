@@ -34,7 +34,9 @@ import type { FmWebRuntimeGenerator } from '../services/fmWebRuntimeGenerator';
 import { GenerationCancelledError, GenerationSkippedError } from '../services/generatedFileWriter';
 import type { Logger } from '../services/logger';
 import type { ProfileStore } from '../services/profileStore';
+import { checkPortalAgainstSchema, type PortalSchemaCheck } from '../services/fmWebSchemaCheck';
 import type { SchemaService } from '../services/schemaService';
+import type { SchemaSnapshotStore } from '../services/schemaSnapshotStore';
 import type { RoleGuard } from '../enterprise/roleGuard';
 import { LayoutModePanel } from '../webviews/layoutMode';
 import { createFmWebApp } from './createFmWebApp';
@@ -47,6 +49,7 @@ interface RegisterFmWebProjectCommandDeps {
   profileStore: ProfileStore;
   fmClient: FMClient;
   schemaService: SchemaService;
+  snapshotStore: SchemaSnapshotStore;
   fmWebProjectService: FmWebProjectService;
   fmWebRuntimeGenerator: FmWebRuntimeGenerator;
   fmBridgeServer: FmBridgeServer;
@@ -63,6 +66,7 @@ export function registerFmWebProjectCommands(
     profileStore,
     fmClient,
     schemaService,
+    snapshotStore,
     fmWebProjectService,
     fmWebRuntimeGenerator,
     fmBridgeServer,
@@ -94,7 +98,9 @@ export function registerFmWebProjectCommands(
               project: fmWebProjectService,
               generator: fmWebRuntimeGenerator,
               profileStore,
-              fmClient
+              fmClient,
+              snapshotStore,
+              logger
             },
             arg && typeof arg === 'object'
               ? {
@@ -368,6 +374,12 @@ export function registerFmWebProjectCommands(
             template: await fmWebRuntimeGenerator.previewTemplateFiles(),
             formIds,
             async approve(forms, runtimeDiffers) {
+              await verifyPublishingSchema(forms, environment, {
+                fmWebProjectService,
+                profileStore,
+                schemaService,
+                snapshotStore
+              });
               await approvePublishingMappings(forms, environment, profileOrigin, runtimeDiffers);
               return {
                 'DEPLOY.md': deployGuide(starter.id, forms),
@@ -974,6 +986,125 @@ async function chooseReleaseForms(root: string, starterId: string): Promise<stri
   return selected;
 }
 
+/**
+ * The publish dry run: compare every selected portal's saved mapping and saved schema snapshot
+ * with fresh metadata from the target environment's connection before anything is written. An
+ * observed break blocks publishing; missing or stale evidence is reported as unverified, never a pass.
+ */
+async function verifyPublishingSchema(
+  forms: PublishingForm[],
+  environment: FmWebEnvironmentProfile | undefined,
+  deps: {
+    fmWebProjectService: FmWebProjectService;
+    profileStore: ProfileStore;
+    schemaService: SchemaService;
+    snapshotStore: SchemaSnapshotStore;
+  }
+): Promise<void> {
+  const { fmWebProjectService, profileStore, schemaService, snapshotStore } = deps;
+  const project = await fmWebProjectService.readProjectConfig();
+  const profileId =
+    environment?.profileId ?? project?.activeProfileId ?? profileStore.getActiveProfileId();
+  const storedProfile = profileId ? await profileStore.getProfile(profileId) : undefined;
+  const profile = storedProfile ? structuredClone(storedProfile) : undefined;
+  const offlineMode = schemaService.isOfflineModeEnabled();
+  const currents = new Map<string, Awaited<ReturnType<SchemaService['getLayoutSchema']>>>();
+  const snapshots = new Map<
+    string,
+    Awaited<ReturnType<SchemaSnapshotStore['getLatestSnapshot']>>
+  >();
+
+  if (profile) {
+    for (const { layoutName } of forms) {
+      if (currents.has(layoutName)) continue;
+      // Bypass the TTL cache: a dry run must judge the server's current layout, not a cached one.
+      schemaService.invalidateLayout(profile, layoutName);
+      currents.set(layoutName, await schemaService.getLayoutSchema(profile, layoutName));
+      snapshots.set(layoutName, await snapshotStore.getLatestSnapshot(profile.id, layoutName));
+    }
+  }
+
+  const checks: PortalSchemaCheck[] = forms.map(({ definition, layoutName }) =>
+    profile
+      ? checkPortalAgainstSchema({
+          definition,
+          layoutName,
+          savedSnapshot: snapshots.get(layoutName),
+          current: currents.get(layoutName)!,
+          offlineMode
+        })
+      : {
+          formId: definition.id,
+          title: definition.title,
+          layoutName,
+          status: 'unverified',
+          evidence: 'metadata-unavailable',
+          issues: []
+        }
+  );
+
+  const exact = (name: string) => displayText(name, Infinity);
+  const blocked = checks.filter((check) => check.status === 'blocked');
+  if (blocked.length) {
+    const detail = blocked
+      .map((check) =>
+        [
+          `${exact(check.title)} (${exact(check.formId)}) → layout ${exact(check.layoutName)}`,
+          ...check.issues.map(
+            (issue) => `  - ${exact(issue.fieldLabel)} (${exact(issue.fieldName)}): ${issue.detail}`
+          )
+        ].join('\n')
+      )
+      .join('\n\n')
+      .slice(0, 12000);
+    const first = blocked[0]!;
+    const canRemap = Boolean(starterById(first.formId));
+    const remap = 'Open First Affected Form';
+    const choice = await vscode.window.showWarningMessage(
+      `Publishing was not prepared: FileMaker layout changes break ${blocked.length} of ${checks.length} selected portals. The active release is unchanged.`,
+      { modal: true, detail },
+      ...(canRemap ? [remap] : []),
+      'Cancel'
+    );
+    if (choice === remap && canRemap) {
+      await vscode.commands.executeCommand('filemakerDataApiTools.createFmWebApp', {
+        starter: first.formId,
+        source: 'filemaker',
+        changeSource: true
+      });
+    }
+    throw new GenerationCancelledError();
+  }
+
+  const unverified = checks.filter((check) => check.status === 'unverified');
+  if (unverified.length) {
+    const reason = (check: PortalSchemaCheck): string => {
+      if (check.evidence === 'missing-snapshot')
+        return 'no saved schema snapshot exists for this layout yet; remap and save the form to record a baseline';
+      if (check.evidence === 'stale-cache')
+        return 'only cached or offline field metadata is available; current server permissions and writability are unverified';
+      if (!profile)
+        return 'no saved connection profile is selected for this release, so live field metadata could not be read';
+      const current = currents.get(check.layoutName);
+      return (
+        current?.message ??
+        'the server or account did not share field details; live permissions and writability are unverified'
+      );
+    };
+    const detail = unverified
+      .map((check) => `${exact(check.title)} (${exact(check.formId)}): ${reason(check)}`)
+      .join('\n');
+    const publishAnyway = 'Publish Without Full Verification';
+    const choice = await vscode.window.showWarningMessage(
+      `Schema check is unverified for ${unverified.length} of ${checks.length} selected portals: no breaking layout change was observed, but compatibility could not be fully verified.`,
+      { modal: true, detail },
+      'Cancel',
+      publishAnyway
+    );
+    if (choice !== publishAnyway) throw new GenerationCancelledError();
+  }
+}
+
 async function approvePublishingMappings(
   forms: PublishingForm[],
   environment: FmWebEnvironmentProfile | undefined,
@@ -1120,6 +1251,10 @@ Copy the active bundle as ONE unit - \`portal.meta.json\`, \`runtime-next\`, \`i
 \`intake-layouts\` - into a folder of its own on the host, and do every step below in that copy.
 Never install, build or start inside the active bundle: \`node_modules\` and \`.next\` left there
 make the next Prepare for publishing refuse the release.
+
+## Schema check before publishing
+
+Prepare for publishing runs a read-only schema dry run against the selected environment's saved connection before writing a bundle. Saving a FileMaker-mapped form records a baseline schema snapshot. Observed renames, removals, incompatible type changes and lost writability block Prepare and name every affected portal and field; remap and save the affected form to record a fresh baseline and clear the blocker. Missing snapshots, cached-only metadata or unavailable field details are reported as unverified, never as a pass.
 
 ## Build and start
 

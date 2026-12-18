@@ -122,20 +122,52 @@ async function link(target: string, at: string): Promise<boolean> {
     throw error;
   }
 }
+const mockGetLayoutSchema = vi.fn();
+const mockGetLatestSnapshot = vi.fn();
+const defaultLiveFields = (withRelated = false) => [
+  { name: ' Full Name ', type: 'text', result: 'text' },
+  { name: 'Email Address', type: 'text', result: 'text' },
+  { name: 'Session', type: 'text', result: 'text' },
+  { name: 'Notes', type: 'text', result: 'text' },
+  ...(withRelated ? [{ name: 'Children::Name', type: 'text', result: 'text' }] : [])
+];
+function passingSchema() {
+  const fields = defaultLiveFields(true);
+  const metadata = {
+    fieldMetaData: fields,
+    portalMetaData: { Children: [{ name: 'Children::Name', type: 'text', result: 'text' }] }
+  };
+  mockGetLayoutSchema.mockResolvedValue({ supported: true, fromCache: false, metadata, fields });
+  mockGetLatestSnapshot.mockResolvedValue({
+    id: 'snap-1',
+    profileId: 'profile-1',
+    layout: ' Registrations ',
+    capturedAt: '2026-12-18T00:00:00.000Z',
+    source: 'auto',
+    metadata,
+    schemaVersion: 1
+  });
+}
 function handler(runtime = { previewTemplateFiles: async () => template }) {
   registerFmWebProjectCommands({
     context: {} as never,
-    profileStore: { getProfile } as never,
+    profileStore: { getProfile, getActiveProfileId: () => 'profile-1' } as never,
     fmClient: {} as never,
-    schemaService: {} as never,
+    schemaService: {
+      invalidateLayout: vi.fn(),
+      isOfflineModeEnabled: () => false,
+      getLayoutSchema: mockGetLayoutSchema
+    } as never,
+    snapshotStore: { getLatestSnapshot: mockGetLatestSnapshot } as never,
     fmWebProjectService: {
       getWorkspaceRoot: () => workspaceRoot,
-      publishingEnvironments: async () => environments
+      publishingEnvironments: async () => environments,
+      readProjectConfig: async () => ({ activeProfileId: 'profile-1' })
     } as never,
     fmWebRuntimeGenerator: runtime as never,
     fmBridgeServer: {} as never,
     roleGuard: {} as never,
-    logger: { error: vi.fn() } as never,
+    logger: { error: vi.fn(), warn: vi.fn() } as never,
     refreshExplorer: vi.fn()
   });
   return vi
@@ -145,6 +177,7 @@ function handler(runtime = { previewTemplateFiles: async () => template }) {
 }
 beforeEach(async () => {
   vi.clearAllMocks();
+  passingSchema();
   // The form multi-select answers with every mapped form unless a test answers it itself.
   vi.mocked(vscode.window.showQuickPick).mockImplementation(async (items, options) =>
     (options as { canPickMany?: boolean } | undefined)?.canPickMany
@@ -1061,6 +1094,7 @@ describe('choosing the forms a release carries', () => {
     expect(guide).toContain('/intake/event-registration');
     expect(guide).not.toContain('/intake/application');
     expect(guide).toContain('Never edit files inside `.fmweb/deploy/` directly');
+    expect(guide).toContain('read-only schema dry run');
   });
 
   it('does not activate existing generated files when the selected forms were not exported', async () => {
@@ -1222,5 +1256,129 @@ describe('Prepare for publishing from the saved editor', () => {
       expect.arrayContaining([expect.objectContaining({ label: 'Read the web portal guide' })])
     );
     expect(existsSync(path.join(workspaceRoot, '.fmweb/deploy/default'))).toBe(false);
+  });
+});
+
+describe('pre-publish layout schema dry run', () => {
+  it('blocks publishing when two selected portals have observed layout breaks, names every portal and field, and links to remapping', async () => {
+    seedGenerated();
+    pick('publish');
+    mockSelectedExport();
+    vi.mocked(load).mockResolvedValue({
+      definition: eventRegistrationExample().definition
+    } as never);
+    const layout = { ...eventRegistrationExample().layout, fmLayoutName: ' Registrations ' };
+    vi.mocked(filesystem.readFile).mockResolvedValue(JSON.stringify(layout) as never);
+
+    // Notes was removed on the server, and Session became a calculation (lost writability).
+    const brokenFields = [
+      { name: ' Full Name ', type: 'text', result: 'text' },
+      { name: 'Email Address', type: 'text', result: 'text' },
+      { name: 'Session', type: 'calculation', result: 'text' }
+    ];
+    mockGetLayoutSchema.mockResolvedValue({
+      supported: true,
+      fromCache: false,
+      metadata: { fieldMetaData: brokenFields },
+      fields: brokenFields
+    });
+    const remap = 'Open First Affected Form';
+    vi.mocked(vscode.window.showWarningMessage).mockImplementation(async (message) => {
+      if (String(message).includes('layout changes break')) return remap as never;
+      return undefined;
+    });
+
+    await handler()();
+
+    expect(String(vi.mocked(vscode.window.showWarningMessage).mock.calls[0]![0])).toContain(
+      'layout changes break'
+    );
+    const options = vi.mocked(vscode.window.showWarningMessage).mock.calls[0]![1] as {
+      detail: string;
+    };
+    // Every selected portal sharing the broken layout is named with its exact broken fields.
+    for (const formId of [
+      'event-registration',
+      'feedback-request',
+      'application',
+      'service-inquiry'
+    ]) {
+      expect(options.detail).toContain(formId);
+    }
+    expect(options.detail).toContain('Notes');
+    expect(options.detail).toContain('Session');
+    expect(options.detail).toMatch(/renamed or removed/i);
+    expect(options.detail).toMatch(/read-only/i);
+    // Nothing was regenerated or published, and the remap link opens the affected form.
+    expect(vi.mocked(vscode.commands.executeCommand)).toHaveBeenCalledWith(
+      'filemakerDataApiTools.createFmWebApp',
+      { starter: 'application', source: 'filemaker', changeSource: true }
+    );
+    expect(existsSync(path.join(workspaceRoot, '.fmweb/deploy/default/deployment.json'))).toBe(
+      false
+    );
+  });
+
+  it('distinguishes unverified server metadata from a verified check and never publishes it silently', async () => {
+    seedGenerated();
+    pick('publish');
+    mockSelectedExport();
+    vi.mocked(load).mockResolvedValue({
+      definition: eventRegistrationExample().definition
+    } as never);
+    const layout = { ...eventRegistrationExample().layout, fmLayoutName: ' Registrations ' };
+    vi.mocked(filesystem.readFile).mockResolvedValue(JSON.stringify(layout) as never);
+    mockGetLayoutSchema.mockResolvedValue({
+      supported: false,
+      fromCache: false,
+      fields: [],
+      unavailableReason: 'server',
+      message: 'This account cannot read field details.'
+    });
+
+    // Operator cancels the unverified warning: nothing is published.
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValue(undefined as never);
+    await handler()();
+    const warning = String(vi.mocked(vscode.window.showWarningMessage).mock.calls[0]![0]);
+    expect(warning).toMatch(/unverified/i);
+    expect(warning).not.toMatch(/schema check passed/i);
+    expect(existsSync(path.join(workspaceRoot, '.fmweb/deploy/default/deployment.json'))).toBe(
+      false
+    );
+
+    // Operator explicitly chooses to publish despite unverified evidence.
+    const publishAnyway = 'Publish Without Full Verification';
+    vi.mocked(vscode.window.showWarningMessage).mockImplementation(async (message) => {
+      if (String(message).includes('unverified')) return publishAnyway as never;
+      if (String(message).includes('without a record filter')) return proceedUnfiltered as never;
+      if (String(message).includes('Approve the exact FileMaker mappings')) return approve as never;
+      return undefined;
+    });
+    pick('publish');
+    await handler()();
+    expect(existsSync(path.join(workspaceRoot, '.fmweb/deploy/default/deployment.json'))).toBe(
+      true
+    );
+  });
+
+  it('publishes without an unverified warning when fresh metadata and the saved snapshot match', async () => {
+    seedGenerated();
+    pick('publish');
+    mockSelectedExport();
+    vi.mocked(load).mockResolvedValue({
+      definition: eventRegistrationExample().definition
+    } as never);
+    const layout = { ...eventRegistrationExample().layout, fmLayoutName: ' Registrations ' };
+    vi.mocked(filesystem.readFile).mockResolvedValue(JSON.stringify(layout) as never);
+
+    await handler()();
+
+    expect(existsSync(path.join(workspaceRoot, '.fmweb/deploy/default/deployment.json'))).toBe(
+      true
+    );
+    for (const call of vi.mocked(vscode.window.showWarningMessage).mock.calls) {
+      expect(String(call[0])).not.toMatch(/unverified/i);
+      expect(String(call[0])).not.toContain('layout changes break');
+    }
   });
 });

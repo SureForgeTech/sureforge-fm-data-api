@@ -484,6 +484,7 @@ describe('registerCoreCommands', () => {
     return {
       ...deps,
       schemaService: {} as never,
+      snapshotStore: {} as never,
       settingsService: { isRecordEditEnabled: vi.fn().mockReturnValue(true) } as never,
       fmWebProjectService: { setActiveProfile: vi.fn() } as never,
       fmWebRuntimeGenerator: {} as never,
