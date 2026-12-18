@@ -48,7 +48,7 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs();vi.unstubAllGlobals()
 
 vi.mock('./filemaker-data-api', async (importOriginal) => ({
   ...(await importOriginal<typeof DataApi>()),
-  dataApiRunScript: vi.fn(async () => true)
+  dataApiRunScript: vi.fn(async () => 'completed' as const)
 }));
 vi.mock('./filemaker-deploy', async (importOriginal) => ({
   ...(await importOriginal<typeof Deploy>()),
@@ -342,24 +342,25 @@ describe('the approved post-submission script', () => {
     const forget = vi.spyOn(portalSource, 'forgetPortalRecords');
     const ran = vi.mocked(dataApiRunScript).mockImplementationOnce(async () => {
       expect(forget).toHaveBeenCalledExactlyOnceWith('script-form');
-      return true;
+      return 'completed';
     });
     const ok = await POST(request({ submissionId: randomUUID(), values }), context('script-form'));
     expect(ok.status).toBe(201);
+    expect(await ok.json()).toMatchObject({ status: 'accepted', scriptOutcome: 'completed' });
     expect(ran).toHaveBeenCalledTimes(1);
     expect(ran.mock.calls[0]![2]).toBe('After submission');
     expect(forget.mock.calls).toEqual([['script-form'], ['script-form']]);
     // A failing script leaves the record standing and says so - never a lost answer.
-    vi.mocked(dataApiRunScript).mockResolvedValueOnce(false);
+    vi.mocked(dataApiRunScript).mockResolvedValueOnce('failed');
     const noted = await POST(request({ submissionId: randomUUID(), values }), context('script-form'));
     expect(noted.status).toBe(201);
-    expect(await noted.json()).toMatchObject({ status: 'accepted', scriptFailed: true });
+    expect(await noted.json()).toMatchObject({ status: 'accepted', scriptFailed: true, scriptOutcome: 'failed' });
     vi.unstubAllEnvs();
     vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
     vi.stubEnv('FMWEB_REGISTRATION_MODE', 'sample');
   });
 
-  it('runs once per accepted submission - a replay never runs it again', async () => {
+  it('retains a script timeout on replay without running it again', async () => {
     // The fail-before case: the script call sat in front of the replay guard, so a POST repeated
     // with the same submission id re-ran the script on the record that was not rewritten - and
     // the replay's reply dropped the note the first attempt had earned.
@@ -374,17 +375,17 @@ describe('the approved post-submission script', () => {
     vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
     vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
     const { dataApiRunScript } = await import('./filemaker-data-api');
-    const ran = vi.mocked(dataApiRunScript).mockResolvedValueOnce(false);
+    const ran = vi.mocked(dataApiRunScript).mockResolvedValueOnce('timed_out');
     const submissionId = randomUUID();
     const first = await POST(request({ submissionId, values }), context('script-replay'));
     expect(first.status).toBe(201);
     // The script failed on the first attempt; the record stands and the reply says so.
-    expect(await first.json()).toMatchObject({ status: 'accepted', scriptFailed: true });
+    expect(await first.json()).toMatchObject({ status: 'accepted', scriptFailed: true, scriptOutcome: 'timed_out' });
     const replay = await POST(request({ submissionId, values }), context('script-replay'));
     expect(replay.status).toBe(201);
     expect(ran).toHaveBeenCalledTimes(1);
     // And the replay answers with the note the first attempt earned, not a bare success.
-    expect(await replay.json()).toMatchObject({ status: 'accepted', scriptFailed: true });
+    expect(await replay.json()).toMatchObject({ status: 'accepted', scriptFailed: true, scriptOutcome: 'timed_out' });
     vi.unstubAllEnvs();
     vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
     vi.stubEnv('FMWEB_REGISTRATION_MODE', 'sample');
@@ -412,7 +413,7 @@ describe('the approved post-submission script', () => {
     const ran = vi.mocked(dataApiRunScript);
     ran.mockClear();
     vi.stubEnv('FMWEB_INTAKE_MAX_PER_MINUTE', '1100');
-    ran.mockResolvedValueOnce(false);
+    ran.mockResolvedValueOnce('failed');
     const submissionId = randomUUID();
     const first = await POST(request({ submissionId, values }), context('script-durable'));
     expect(await first.json()).toMatchObject({ status: 'accepted', receipt: 'fm-1', scriptFailed: true });

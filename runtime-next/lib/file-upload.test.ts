@@ -162,14 +162,20 @@ describe('the approved script call', () => {
       return new Response(JSON.stringify(payload), { status: 200 });
     }) as unknown as typeof fetch;
     const config = { endpoint: 'https://fm.example.invalid/fmi/data/vLatest', database: 'App', username: 'u', password: 'p' };
-    expect(await dataApiRunScript(config, 'Applications', 'After submission', 'fm-1001', fetchFn)).toBe(true);
+    expect(await dataApiRunScript(config, 'Applications', 'After submission', 'fm-1001', fetchFn)).toBe('completed');
     const call = seen.find((entry) => entry.url.includes('/scripts/After%20submission'));
     expect(call).toBeTruthy();
     expect(call!.body).toContain('fm-1001');
     // A refusal is a refusal - the caller turns it into a note, never a lost record.
     resetDataApiSessions();
     const refused = (async () => new Response(JSON.stringify({ messages: [{ code: '9', message: 'no' }] }), { status: 200 })) as unknown as typeof fetch;
-    expect(await dataApiRunScript(config, 'Applications', 'After submission', 'fm-1002', refused)).toBe(false);
+    expect(await dataApiRunScript(config, 'Applications', 'After submission', 'fm-1002', refused)).toBe('failed');
+    resetDataApiSessions();
+    const timedOut: typeof fetch = async (url, init) => {
+      if (String(url).endsWith('/sessions')) return fetchFn(url, init);
+      throw new DOMException('private timeout detail', 'TimeoutError');
+    };
+    expect(await dataApiRunScript(config, 'Applications', 'After submission', 'fm-1003', timedOut)).toBe('timed_out');
   });
 });
 

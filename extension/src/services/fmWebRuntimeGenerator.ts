@@ -86,7 +86,7 @@ export function withoutMonorepoTooling(pkg: PackageManifest): PackageManifest {
 }
 
 /** Version stamped on managed files in the generated app. */
-export const RUNTIME_TEMPLATE_VERSION = 35;
+export const RUNTIME_TEMPLATE_VERSION = 36;
 const MANAGED_MARKER = /^(?:\/\/|\/\*) fmweb-managed: runtime template v(\d+)/;
 
 /**
