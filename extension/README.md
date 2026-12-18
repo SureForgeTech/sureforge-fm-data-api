@@ -10,7 +10,7 @@ It talks to FileMaker Server through the **FileMaker Data API**, the web connect
 
 If a command is missing from the Command Palette, look under **Advanced Tools** in **FileMaker: Start Here**, or turn on `filemaker.advanced.powerUserMode` in Settings.
 
-- **Build a web form** from your FileMaker fields or start with one of ten ready-to-preview forms in 1.13.0.
+- **Build a web form** from your FileMaker fields or start with one of ten ready-to-preview forms.
 - **Preview it privately** in your browser, with sample data or saving real records to FileMaker.
 - **Publish it as a small web app** that keeps working when VS Code is closed, with a signed-in area where your staff review the submissions.
 - **Find, view and edit records** with a visual query builder and record editor.
@@ -29,9 +29,9 @@ If a command is missing from the Command Palette, look under **Advanced Tools** 
 
 No server yet? **Try sample fields** in step 5 works without a connection. For a guided tour, run **FileMaker: Open Getting Started Walkthrough**.
 
-## In 1.13.0
+## In 1.14.0
 
-These instructions describe the published 1.13.0 package. [Upgrading from 1.12.1 to 1.13.0](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/UPGRADE.md#upgrading-from-1121-to-1130)
+Published bundles ship with a verified npm lockfile and a Node 22 Dockerfile. Forms can branch by answer, staff can edit selected fields in a grid, and submission receipts survive restarts. [Upgrading from 1.13.0 to 1.14.0](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/UPGRADE.md#upgrading-from-1130-to-1140)
 
 **Ten starters across five visual styles.** Choose **Try sample fields** to preview any starter with invented data. The styles follow the starter and carry your organization’s accent color.
 
@@ -49,7 +49,7 @@ These instructions describe the published 1.13.0 package. [Upgrading from 1.12.1
 
 1. Run **FileMaker: Build a Portal**, select your starter and choose **Prepare for publishing**. Review the exact FileMaker layout and field mappings for every bundled form and choose **Approve FileMaker mappings**. Saved samples must be mapped to FileMaker fields first.
 2. Copy the entire active bundle from the folder the wizard reports. Use `.fmweb/deploy/default/` for a project without named environments or `.fmweb/deploy/<environment-id>/` for a named destination. Keep `runtime-next` (including `shared`), `intakes`, `intake-layouts`, `portal.meta.json`, `deployment.json`, `DEPLOY.md` and `.env.example` together.
-3. Follow the copied `DEPLOY.md` on a Node.js 20.9 or later host. Set the destination FileMaker URL, database and limited account in the host environment. In the host copy of `runtime-next`, use `npm ci` with a lockfile. If the app has no lockfile, create one there with `npm install --package-lock-only` and keep it for subsequent deploys. Run `npx next build` and `npm start`. Use an HTTPS reverse proxy that forwards the original host and scheme to the app at `127.0.0.1:3000`.
+3. Follow the copied `DEPLOY.md`. Use the supplied Dockerfile or build on a Node.js host with the supplied npm lockfile. Set the FileMaker connection on the host, keep the private receipt directory across deploys and put an HTTPS reverse proxy in front of the app.
 4. After startup, request `GET /api/health` at the portal’s public URL. Check for HTTP 200 and compare the running version with the copied `portal.meta.json`. Verify a submission separately. After **Promote a prepared release** or **Roll back a release**, copy the newly active bundle, rebuild, restart and repeat the checks.
 
 [Hosting and FileMaker permissions](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/WEB_PORTAL_PATH.md) · [Local portal releases](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/FM_WEB.md#local-portal-releases)
@@ -171,9 +171,7 @@ Details: [Using AI with FileMaker](https://github.com/SureForgeTech/sureforge-fm
 
 ## What's tested
 
-- **1.13.0 release checks.** Desktop VS Code runs on macOS and Linux passed against a mock FileMaker Data API. The final VSIX also passed a packaged UI smoke test that installed the extension, built and ran a portal, and verified a saved submission in the staff area.
-- **Browser checks.** All ten starters were submitted with synthetic data. The ten layout previews passed view, create, edit and delete with readback. All 20 views were checked at phone, tablet and desktop widths.
-- **Live-server coverage.** Earlier checks used one self-hosted FileMaker Server with portal templates 26 and 27. The 1.13.0 portal runtime (template 29) still needs live FileMaker Server and cloud-hosted validation. [Test results and coverage](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md#release-1130-validation)
+We tested an event registration portal over HTTPS against FileMaker Server, including submission, staff readback, redeploy and rollback. The desktop suite also covers setup through a saved submission. [Test results and coverage](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md#release-1140-validation)
 
 ## Help us test on your server
 

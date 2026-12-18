@@ -2,6 +2,21 @@
 
 What to do, and what will look different, when you move from one version to the next. Each section lists only changes you can notice. For everything else, see the [Changelog](./CHANGELOG.md).
 
+## Upgrading from 1.13.0 to 1.14.0
+
+Install the extension, then run **Prepare for publishing** to refresh an existing portal. Select the saved forms you want to deploy, review their FileMaker mappings, and copy the entire bundle. Keep the previous deployment available for rollback.
+
+Use the supplied npm lockfile and follow the new bundle's `DEPLOY.md` for a Node.js host or the supplied Dockerfile. Preserve each portal's receipt state across deployments and rollbacks.
+
+- **Node.js host.** Set `FMWEB_INTAKE_STATE_DIR` to a private, writable directory on persistent local storage.
+- **Docker.** Keep the named volume in `DEPLOY.md`, mounted at `/portal/.fmweb-intake-state`. To move an existing receipt directory from a Node.js host, stop the old app, preserve the directory contents on the Docker host, and replace the named volume mount with a bind mount from that directory to `/portal/.fmweb-intake-state`. Give the container's `node` user access to the private directory and files. If you set `FMWEB_INTAKE_STATE_DIR` in the container, it must match the mount destination. Reuse the same mount and settings on later releases and rollbacks.
+
+After deploying, check the version at `/api/health` and submit a test form.
+
+Before rolling back to a runtime without persistent receipts, pause public submissions and reconcile any pending or uncertain attempts against FileMaker. Keep the receipt directory for the next upgrade. The older runtime loses receipt history on restart. Reopen the form when prior submissions have been accounted for.
+
+Form branching, the staff grid and staff read-only rules are configured per form. [Publishing and FileMaker permissions](docs/WEB_PORTAL_PATH.md) · [Release notes](CHANGELOG.md)
+
 ## Upgrading from 1.12.1 to 1.13.0
 
 Version 1.13.0 adds **Contact Form**, **Support Ticket**, **Membership Sign-up**, **Suggestion Box** and **RSVP**, bringing the total to ten. Pick the same starter to reopen its saved app. [Starter reference](docs/FM_WEB.md#the-ten-starters)

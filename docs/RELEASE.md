@@ -40,13 +40,13 @@ Copy this into the release pull request. Items marked **non-code** are the ones 
 
 ### 1. Decide the scope
 
-- [ ] Read the merged pull requests since the last release: `git log vPREVIOUS..origin/main --oneline` (for 1.13.0 use `git log v1.12.1..origin/main --oneline`).
+- [ ] Read the merged pull requests since the last release: `git log vPREVIOUS..origin/main --oneline`.
 - [ ] Pick the version from the highest-tier change (see Versioning). Do not release only to meet a date.
 - [ ] Check open pull requests and issues for anything that must ship, or must not.
 
 ### 2. Prepare the release pull request
 
-Branch from green `main`: `git switch -c release/vX.Y.Z origin/main`. For 1.13.0, the local preparation branch is `codex/prepare-1.13.0` and the notes were prepared on 2026-12-14. Use `[minor] Release 1.13.0` as the release change title. It adds five portal starters, mapping review and versioned portal bundles. The upgrade heading is **Upgrading from 1.12.1 to 1.13.0**. The manual job aid pins the release commit after the change lands on `origin/main`. Local checks do not establish that CI is green.
+Branch from green `main`. For 1.14.0, use `codex/release-1.14.0` and title the pull request `[minor] Release 1.14.0`. The release adds locked builds, durable receipts, form branching and the staff grid. The [manual job aid](./JOB_AID_MANUAL_RELEASE.md) uses 1.13.0 as an example. Substitute the new version, release pull request and exact reviewed head when applying it.
 
 - [ ] **Version.** `npm version X.Y.Z --no-git-tag-version -w extension`. This changes `extension/package.json` and the `extension` entry in the root `package-lock.json`. Confirm both.
 - [ ] **Changelog.** In [extension/CHANGELOG.md](../extension/CHANGELOG.md), rename `## Unreleased` to `## X.Y.Z` (exactly that heading: `tools/release-notes.sh` matches it as written, so do not add a date to the heading) and put the release date on the first line under it, for example `_Release notes prepared 2026-11-13._`. Add a fresh empty `## Unreleased` above it. This file becomes both the GitHub release notes and the Marketplace Changelog tab.
@@ -74,7 +74,7 @@ Branch from green `main`: `git switch -c release/vX.Y.Z origin/main`. For 1.13.0
 Do this against the release branch (the content that will be tagged), not after the merge. Merging puts the version bump on `main`; the tag follows quickly, and a problem found afterwards costs a patch release.
 
 - [ ] `build-test` and all required checks are green on the release pull request. GitHub CI runs the first-run smoke journey and Windows jobs that local unit tests cannot show: watch for lazy client wrappers returning Promises and Windows path separators. Merge only after CI is green.
-- [ ] For this release, check `artifacts/filemaker-data-api-tools-1.13.0.vsix` and `sourcemaps-v1.13.0.tgz`. If HTTPS `git push` fails with a bot login, push over SSH.
+- [ ] Check `artifacts/filemaker-data-api-tools-X.Y.Z.vsix` and `sourcemaps-vX.Y.Z.tgz`.
 - [ ] On a clean machine or profile, from the release branch, `npm ci && npm run build && npm run package:check` (the package check fails on a clean checkout until the build has run) and install `artifacts/filemaker-data-api-tools-X.Y.Z.vsix`.
 - [ ] Run the [smoke test](../extension/docs/QA/SMOKE_TEST.md). The mock server (`npm run mock:server -w extension`) passes check 5, because it answers the `productInfo` and `databases` calls Test Connection makes; a real FileMaker Server is still needed for check 14 (certificates) and to confirm real-server behavior. Note which you used.
 - [ ] After `npm ci`, run `npm run real:check -w extension` from the repository root against a real test server. Record the date, FileMaker Server version and result (N of M checks passed). If `productInfo` omits the version, ask the server administrator for it. [Script setup](../extension/docs/COMPATIBILITY.md#help-us-test-on-your-server)
@@ -84,7 +84,7 @@ Do this against the release branch (the content that will be tagged), not after 
 
 - [ ] Merge the release pull request once the verification above passed and `build-test` is green. Do not add code after verifying; if you must, verify again.
 - [ ] Make sure the release commit is on `origin/main` and `extension/package.json` has the new version there: `git fetch origin && git show origin/main:extension/package.json | grep '"version"'`.
-      For 1.13.0 or any release using manual upload, follow [Manual publish](#manual-publish-fallback) before creating or pushing a tag. The steps below apply to automated Entra publishing.
+      For 1.14.0 or any release using manual upload, follow [Manual publish](#manual-publish-fallback) before creating or pushing a tag. The steps below apply to automated Entra publishing.
 
 - [ ] Before tagging: confirm the `OVSX_PAT` secret exists: `gh secret list --env marketplace --repo SureForgeTech/sureforge-fm-data-api` (plain `gh secret list` without `--env` only shows repository-level secrets and would print an empty list even when the token is there). Once the Entra setup is done, a tag run stops at **publish-ovsx** and cuts no GitHub release without it ([#265](https://github.com/SureForgeTech/sureforge-fm-data-api/issues/265)).
 - [ ] Create and push the tag from `main` (as a repository admin):
