@@ -87,6 +87,8 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     }
   }
   response.headers.set('Cache-Control', 'no-store');
-  for (const [name, value] of Object.entries(portalResponseHeaders(request))) response.headers.set(name, value);
+  const headers = await portalResponseHeaders(request, response.status === 200);
+  for (const [name, value] of Object.entries(headers)) response.headers.set(name, value);
+  if (!('X-Frame-Options' in headers)) response.headers.delete('X-Frame-Options');
   return response;
 }

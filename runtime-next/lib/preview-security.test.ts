@@ -1,4 +1,4 @@
-import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,7 +7,7 @@ import { NextRequest } from 'next/server';
 import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server';
 import { config, proxy } from '../proxy';
 import nextConfig from '../next.config';
-import { previewHostAllowed, previewSessionAllowed, sameOrigin } from './preview-security';
+import { portalResponseHeaders, previewHostAllowed, previewSessionAllowed, sameOrigin } from './preview-security';
 import { POST } from '../app/api/bridge/[route]/route';
 import { POST as submit } from '../app/api/intake/[id]/route';
 import { POST as upload } from '../app/api/intake/[id]/upload/route';
@@ -70,12 +70,25 @@ describe('A8 private preview', () => {
   it('configures protective headers before routing and disables the framework header', async () => {
     const settings = await nextConfig(PHASE_PRODUCTION_SERVER);
     expect(settings.poweredByHeader).toBe(false);
-    expect(await settings.headers()).toEqual([{ source: '/:path*', headers: [
-      { key: 'X-Content-Type-Options', value: 'nosniff' },
-      { key: 'Referrer-Policy', value: 'no-referrer' },
-      { key: 'X-Frame-Options', value: 'DENY' },
-      { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" }
-    ] }]);
+    expect(await settings.headers()).toEqual([
+      {
+        source: '/((?!intake/[^/]+/?$).*)',
+        headers: [
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'X-Frame-Options', value: 'DENY' },
+          { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" }
+        ]
+      },
+      {
+        source: '/intake/:id',
+        headers: [
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" }
+        ]
+      }
+    ]);
   });
 
   it('lets the upload route enforce its limits before Next buffers request bodies', () => {
@@ -225,5 +238,196 @@ describe('A8 private preview', () => {
     } finally {
       log.mockRestore();
     }
+  });
+});
+
+describe('opt-in public intake embedding (#808)', () => {
+  const parentA = 'https://parent-a.example';
+  const parentB = 'https://parent-b.example:8443';
+  const defaultHeaders = {
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    'X-Frame-Options': 'DENY',
+    'Content-Security-Policy': "frame-ancestors 'none'"
+  };
+
+  const stubDeployment = () => {
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', undefined);
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+  };
+
+  const writeManifest = async (value: unknown) => {
+    const file = path.join(dir, 'intake-embeddings.json');
+    await writeFile(file, typeof value === 'string' ? value : JSON.stringify(value));
+    vi.stubEnv('FMWEB_INTAKE_EMBEDDINGS_FILE', file);
+  };
+
+  const optIn = (origins: unknown = [`${parentA}/`, 'https://PARENT-B.example:8443/']) =>
+    writeManifest({ version: 1, intakes: { 'event-registration': { frameAncestors: origins } } });
+
+  it('omits X-Frame-Options and emits one exact frame-ancestors policy on an opted-in published intake document only', async () => {
+    stubDeployment();
+    await optIn();
+    const page = new NextRequest('https://portal.example.invalid/intake/event-registration', {
+      headers: { referer: 'https://parent-a.example/events', 'x-forwarded-host': 'attacker.example' }
+    });
+    const response = await proxy(page);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('X-Frame-Options')).toBeNull();
+    expect(response.headers.get('Content-Security-Policy')).toBe(`frame-ancestors ${parentA} ${parentB}`);
+    expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(response.headers.get('Referrer-Policy')).toBe('no-referrer');
+    expect(response.headers.get('Strict-Transport-Security')).toBe('max-age=31536000');
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+
+    // A trailing slash and HEAD navigation resolve identically; request headers never widen the list.
+    const head = await proxy(new NextRequest('https://portal.example.invalid/intake/event-registration/', {
+      method: 'HEAD',
+      headers: { origin: 'https://attacker.example' }
+    }));
+    expect(head.headers.get('X-Frame-Options')).toBeNull();
+    expect(head.headers.get('Content-Security-Policy')).toBe(`frame-ancestors ${parentA} ${parentB}`);
+  });
+
+  it('keeps staff, record, API, unlisted, nested, non-GET, and error routes protected in deployment', async () => {
+    stubDeployment();
+    await optIn();
+    const cases: Array<[string, string]> = [
+      ['GET', '/intake/suggestion-box'],
+      ['GET', '/intake/event-registration/extra'],
+      ['POST', '/intake/event-registration'],
+      ['GET', '/staff/event-registration'],
+      ['GET', '/portal/event-registration'],
+      ['GET', '/'],
+      ['GET', '/api/health'],
+      ['POST', '/api/intake/event-registration'],
+      ['GET', '/intake/event-registration?launch=wrong']
+    ];
+    for (const [method, url] of cases) {
+      const response = await proxy(new NextRequest(`https://portal.example.invalid${url}`, { method }));
+      expect(response.headers.get('X-Frame-Options'), `${method} ${url}`).toBe('DENY');
+      expect(response.headers.get('Content-Security-Policy'), `${method} ${url}`).toBe("frame-ancestors 'none'");
+    }
+    const uploadResponse = await upload(
+      new NextRequest('https://portal.example.invalid/api/intake/event-registration/upload?field=cv', {
+        method: 'POST',
+        headers: { host: 'portal.example.invalid', origin: 'https://portal.example.invalid' },
+        body: '{}'
+      }),
+      { params: Promise.resolve({ id: 'event-registration' }) }
+    );
+    expect(uploadResponse.headers.get('X-Frame-Options')).toBe('DENY');
+    expect(uploadResponse.headers.get('Content-Security-Policy')).toBe("frame-ancestors 'none'");
+  });
+
+  it('keeps private preview protected even when the form is opted in', async () => {
+    await optIn();
+    const preview = await proxy(request('/intake/event-registration', session));
+    expect(preview.status).toBe(200);
+    expect(preview.headers.get('X-Frame-Options')).toBe('DENY');
+    expect(preview.headers.get('Content-Security-Policy')).toBe("frame-ancestors 'none'");
+    expect(preview.headers.get('Strict-Transport-Security')).toBeNull();
+  });
+
+  it('scopes next.config headers so X-Frame-Options is never pre-set on /intake/:id when an opt-in exists', async () => {
+    await optIn();
+    const settings = await nextConfig(PHASE_PRODUCTION_SERVER);
+    expect(await settings.headers()).toEqual([
+      {
+        source: '/((?!intake/[^/]+/?$).*)',
+        headers: Object.entries(defaultHeaders).map(([key, value]) => ({ key, value }))
+      },
+      {
+        source: '/intake/:id',
+        headers: [
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" }
+        ]
+      }
+    ]);
+  });
+
+  it.each([
+    ['remote plain HTTP', ['http://parent-a.example']],
+    ['wildcard', ['https://*.example.com']],
+    ['embedded wildcard', ['https://foo.*.example.com']],
+    ['credentials', ['https://user:pw@parent-a.example']],
+    ['path', ['https://parent-a.example/embed']],
+    ['query', ['https://parent-a.example/?x=1']],
+    ['fragment', ['https://parent-a.example/#frag']],
+    ['non-http scheme', ['ftp://parent-a.example']],
+    ['unparseable', ['https://']],
+    ['empty list', []],
+    ['duplicate origins', [parentA, `${parentA}/`]]
+  ])('fails closed on invalid origin configuration: %s', async (_label, origins) => {
+    stubDeployment();
+    await optIn(origins);
+    const response = await proxy(new NextRequest('https://portal.example.invalid/intake/event-registration'));
+    expect(response.headers.get('X-Frame-Options')).toBe('DENY');
+    expect(response.headers.get('Content-Security-Policy')).toBe("frame-ancestors 'none'");
+    const settings = await nextConfig(PHASE_PRODUCTION_SERVER);
+    const rules = await settings.headers();
+    expect(rules).toHaveLength(2);
+    // Even with an invalid manifest, proxy.ts still applies DENY on /intake/:id at request time.
+    expect(rules[1]?.headers.some((h) => h.key === 'X-Frame-Options')).toBe(false);
+  });
+
+  it('accepts loopback HTTP parent fixtures only when FMWEB_ALLOW_LOOPBACK_EMBED=1', async () => {
+    stubDeployment();
+    await optIn(['http://127.0.0.1:4101', 'http://localhost:4102']);
+    const refused = await proxy(new NextRequest('https://portal.example.invalid/intake/event-registration'));
+    expect(refused.headers.get('X-Frame-Options')).toBe('DENY');
+
+    vi.stubEnv('FMWEB_ALLOW_LOOPBACK_EMBED', '1');
+    const allowed = await proxy(new NextRequest('http://127.0.0.1:3000/intake/event-registration', {
+      headers: { host: '127.0.0.1:3000' }
+    }));
+    expect(allowed.headers.get('X-Frame-Options')).toBeNull();
+    expect(allowed.headers.get('Content-Security-Policy')).toBe('frame-ancestors http://127.0.0.1:4101 http://localhost:4102');
+
+    // Remote plain HTTP stays refused even when loopback fixtures are enabled.
+    await optIn(['http://127.0.0.1:4101', 'http://remote.example']);
+    const remote = await proxy(new NextRequest('http://127.0.0.1:3000/intake/event-registration', {
+      headers: { host: '127.0.0.1:3000' }
+    }));
+    expect(remote.headers.get('X-Frame-Options')).toBe('DENY');
+    expect(remote.headers.get('Content-Security-Policy')).toBe("frame-ancestors 'none'");
+  });
+
+  it.each(['constructor', 'toString', 'valueOf', 'hasOwnProperty'])(
+    'keeps unlisted Object.prototype name /intake/%s protected without a prototype-chain crash',
+    async (name) => {
+      stubDeployment();
+      await optIn();
+      const response = await proxy(new NextRequest(`https://portal.example.invalid/intake/${name}`));
+      expect(response.status).toBe(200);
+      expect(response.headers.get('X-Frame-Options')).toBe('DENY');
+      expect(response.headers.get('Content-Security-Policy')).toBe("frame-ancestors 'none'");
+    }
+  );
+
+  it('allows an explicitly opted-in intake named constructor while keeping other prototype names denied', async () => {
+    stubDeployment();
+    await writeManifest({
+      version: 1,
+      intakes: { constructor: { frameAncestors: [parentA] } }
+    });
+    const allowed = await proxy(new NextRequest('https://portal.example.invalid/intake/constructor'));
+    expect(allowed.headers.get('X-Frame-Options')).toBeNull();
+    expect(allowed.headers.get('Content-Security-Policy')).toBe(`frame-ancestors ${parentA}`);
+    const denied = await proxy(new NextRequest('https://portal.example.invalid/intake/toString'));
+    expect(denied.headers.get('X-Frame-Options')).toBe('DENY');
+    expect(denied.headers.get('Content-Security-Policy')).toBe("frame-ancestors 'none'");
+  });
+
+  it('fails closed when the manifest file is a link or malformed JSON', async () => {
+    stubDeployment();
+    await writeManifest('{not json');
+    const malformed = await portalResponseHeaders(new NextRequest('https://portal.example.invalid/intake/event-registration'));
+    expect(malformed).toEqual({ ...defaultHeaders, 'Strict-Transport-Security': 'max-age=31536000' });
   });
 });

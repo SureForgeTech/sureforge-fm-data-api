@@ -1227,6 +1227,17 @@ function deployGuide(starterId: string, forms: PublishingForm[]): string {
     const name = displayText(layoutsByFormId.get(id), Infinity);
     return `  - \`/intake/${id}\` → layout ${name}`;
   });
+  const htmlAttribute = (value: string) =>
+    value.replace(
+      /[&"<>]/g,
+      (ch) => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' })[ch]!
+    );
+  const iframeExamples = forms
+    .map(({ definition }) => {
+      const title = htmlAttribute(displayText(definition.title, 120));
+      return `    <iframe src="https://portal.example.com/intake/${definition.id}" title="${title}" width="100%" height="720" loading="lazy" referrerpolicy="no-referrer"></iframe>`;
+    })
+    .join('\n');
   const hasRelated = forms.some(({ definition }) => definition.related?.length);
   const recordPageLine = (route: string, access: 'public' | 'staff') =>
     `- Record pages at \`${route}\`: ${access === 'public' ? 'open to anyone with the link' : 'signed-in staff only'}\n`;
@@ -1326,6 +1337,7 @@ browser bundle can read.
 | \`FMWEB_STAFF_SECRET\` | The staff sign-in password for \`/staff/${formId}\` |
 | \`FMWEB_STAFF_ACCOUNTS\` | Named staff accounts with roles: \`alice=<secret>:edit,bob=<secret>:view\`. An account is revoked by taking it out and restarting; its sessions die with it. A name or a secret may not be given twice. |
 | \`FMWEB_WORKSPACES_FILE\` | Optional path to the workspace manifest. Defaults to \`workspaces.json\` beside \`portal.meta.json\`. |
+| \`FMWEB_INTAKE_EMBEDDINGS_FILE\` | Optional path to the public intake embedding manifest. Defaults to \`intake-embeddings.json\` beside \`portal.meta.json\`. |
 | \`FMWEB_MAIL_SMTP_URL\` | The operator's own mail relay (\`smtp://host:587\` or \`smtps://host:465\`) for the confirmation email. Without it the preview shows the message instead of sending it. |
 | \`FMWEB_MAIL_USER\` / \`FMWEB_MAIL_PASSWORD\` | The relay account, when the relay needs one. |
 | \`FMWEB_MAIL_FROM\` | The address the confirmation is sent from. |
@@ -1352,6 +1364,35 @@ Example (\`Dispatch\` and \`Office\` share \`shared-map\`, while \`dispatch-jobs
 \`\`\`
 
 To revoke a grant, remove the account from \`accounts\` in \`.fmweb/workspaces.json\`, run **Prepare for publishing**, and activate the release. Never edit files inside \`.fmweb/deploy/\` directly: the extension verifies the active bundle against its archived digest before every Prepare, Promote, or Roll back. On a copied host bundle (outside \`.fmweb/deploy/\`), you can update \`workspaces.json\` in that copied folder and restart the process, or set \`FMWEB_WORKSPACES_FILE\` to an operator-managed manifest outside the bundle and restart; in Docker the file is copied to \`/portal/workspaces.json\`, or you can bind-mount an operator-managed file read-only (\`-v "$PWD/workspaces.json:/portal/workspaces.json:ro"\`) and restart the container. Every request re-reads the active manifest on the server, so existing sessions lose the revoked view on their next request. Never put passwords or secrets in \`workspaces.json\`. An invalid manifest refuses staff access rather than leaving a private view open.
+
+## Embed a public intake on an approved website
+
+By default every page refuses framing (\`X-Frame-Options: DENY\` and \`Content-Security-Policy: frame-ancestors 'none'\`). To embed one published public intake on a website you control:
+
+1. Save \`.fmweb/intake-embeddings.json\` in the project naming the exact HTTPS origins of the parent pages, and run **Prepare for publishing**, selecting every form the manifest names. The bundle carries the manifest as \`intake-embeddings.json\` beside \`portal.meta.json\`.
+2. Activate the release and restart the app. Only the opted-in \`/intake/<id>\` document omits \`X-Frame-Options\` and sends one \`Content-Security-Policy\` whose \`frame-ancestors\` lists those exact origins. Staff pages, record pages, APIs, file uploads, unlisted forms and the private preview stay protected against framing.
+3. Paste the form's iframe markup into the approved parent page, replacing \`https://portal.example.com\` with this portal's public HTTPS origin:
+
+\`\`\`html
+${iframeExamples}
+\`\`\`
+
+Example (\`.fmweb/intake-embeddings.json\`):
+
+\`\`\`json
+{
+  "version": 1,
+  "intakes": {
+    "${formId}": {
+      "frameAncestors": ["https://www.example.com", "https://events.example.org"]
+    }
+  }
+}
+\`\`\`
+
+List exact origins only: \`https://\` scheme, host and optional port, with no wildcards (\`*.example.com\`), user names or passwords, paths, query strings or fragments. A trailing slash and the default \`:443\` port are normalized away. Plain HTTP origins are refused (a loopback-only \`FMWEB_ALLOW_LOOPBACK_EMBED=1\` exists solely for automated browser fixtures). Never derive or widen this list from request headers. Inside the iframe the form still submits and uploads to the portal's own origin, so do not add a \`sandbox\` attribute that blocks scripts, forms or same-origin storage. Serve the portal over HTTPS: plain HTTP cannot be embedded by modern browsers.
+
+To change or revoke embedding, edit \`.fmweb/intake-embeddings.json\`, run **Prepare for publishing**, and activate the release. Never edit files inside \`.fmweb/deploy/\` directly. On a copied host bundle, update \`intake-embeddings.json\` (or set \`FMWEB_INTAKE_EMBEDDINGS_FILE\` to an operator-managed file and restart; in Docker bind-mount it read-only at \`/portal/intake-embeddings.json\`); \`next.config.ts\` reads the manifest at startup and the proxy checks it on each request, so restart the process after changing it.
 
 ## FileMaker Server certificate
 
@@ -1436,6 +1477,8 @@ FMWEB_STAFF_SECRET=
 FMWEB_STAFF_ACCOUNTS=
 # Optional. Path to workspaces.json (defaults to ../workspaces.json beside portal.meta.json).
 FMWEB_WORKSPACES_FILE=
+# Optional. Path to intake-embeddings.json (defaults to ../intake-embeddings.json beside portal.meta.json).
+FMWEB_INTAKE_EMBEDDINGS_FILE=
 FMWEB_MAIL_SMTP_URL=
 FMWEB_MAIL_USER=
 FMWEB_MAIL_PASSWORD=

@@ -25,6 +25,7 @@ export type { StandardFieldMetadata, StandardControlKind } from './field-standar
 export * from './record-edit';
 
 export * from './intake';
+export * from './intake-embeddings';
 export { parseStaffDashboardFilter, summarizeStaffDashboard, type StaffDashboardGroup, type StaffDashboardQuery, type StaffDashboardRow, type StaffDashboardSummary } from './staff-dashboard';
 export { EMPTY_STAFF_WORKSPACES, canAccessStaffView, parseStaffWorkspaceManifest, restrictedStaffViews, staffWorkspaceManifestSchema, staffWorkspaceSchema, workspacesForAccount, type StaffWorkspace, type StaffWorkspaceManifest } from './staff-workspaces';
 export { addDays, buildStaffTimeline, civilFromDays, daysFromCivil, isIsoDay, monthRange, weekRange, type StaffTimelineItem, type StaffTimelineQuery, type StaffTimelineRange, type StaffTimelineResult } from './staff-timeline';
