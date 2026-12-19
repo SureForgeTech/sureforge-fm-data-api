@@ -198,7 +198,13 @@ document.addEventListener('DOMContentLoaded', () => {
       case 'saveSuccess':
         if (pendingSaveRevision !== undefined) savedRevision = pendingSaveRevision;
         pendingSaveRevision = undefined;
-        showStatus('success', message.message || 'Profile saved successfully.');
+        if (typeof message.database === 'string') setFieldValue('database', message.database);
+        showStatus(
+          'success',
+          [message.message || 'Profile saved successfully.', message.databaseNotice]
+            .filter(Boolean)
+            .join(' ')
+        );
         saveBtn.disabled = false;
         saveBtn.textContent = 'Save Profile';
         break;
@@ -225,7 +231,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
       case 'testSuccess': {
         if (!finishTest(message, 'success')) break;
-        showStatus('success', message.message || 'Connection successful.');
+        if (typeof message.database === 'string') setFieldValue('database', message.database);
+        showStatus(
+          'success',
+          [message.message || 'Connection successful.', message.databaseNotice]
+            .filter(Boolean)
+            .join(' ')
+        );
         break;
       }
 

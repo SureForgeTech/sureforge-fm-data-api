@@ -247,7 +247,11 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
     if (!canReply()) return;
     await ctx.panel.webview.postMessage({
       type: 'saveSuccess',
-      message: `Profile "${profile.name}" saved.`
+      message: `Profile "${profile.name}" saved.`,
+      database: profile.database,
+      ...(dbValidation.value !== data.database.trim()
+        ? { databaseNotice: `Removed .fmp12: the hosted database name is "${profile.database}".` }
+        : {})
     });
 
     if (!canReply()) return;

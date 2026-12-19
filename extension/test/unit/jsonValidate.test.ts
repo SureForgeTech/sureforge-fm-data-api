@@ -155,3 +155,62 @@ it.each(['Limit', 'Offset'])('rejects zero %s before calling FileMaker', (label)
   );
   expect(parseOptionalPositiveInteger('1', label)).toBe(1);
 });
+
+describe('connection wizard quick wins (#839, #840)', () => {
+  it('strips a trailing .fmp12 (any case) from a hosted database name and refuses empty remainders', () => {
+    expect(validateDatabaseName('Contacts.fmp12')).toEqual({ ok: true, value: 'Contacts' });
+    expect(validateDatabaseName('contacts.FMP12')).toEqual({ ok: true, value: 'contacts' });
+    expect(validateDatabaseName('  Sales Archive.fmp12  ')).toEqual({
+      ok: true,
+      value: 'Sales Archive'
+    });
+    expect(validateDatabaseName('Contacts')).toEqual({ ok: true, value: 'Contacts' });
+    expect(validateDatabaseName('Contacts.fmp12.backup')).toEqual({
+      ok: true,
+      value: 'Contacts.fmp12.backup'
+    });
+    expect(validateDatabaseName('.fmp12').ok).toBe(false);
+    expect(validateDatabaseName('   .FMP12 ').ok).toBe(false);
+  });
+
+  it('refuses paths and fmnet: addresses as database names', () => {
+    for (const bad of [
+      'fmnet:/host/Contacts',
+      'fmnet:Contacts',
+      '/Volumes/Contacts.fmp12',
+      'C:\\Files\\Contacts.fmp12',
+      'folder/Contacts'
+    ]) {
+      const result = validateDatabaseName(bad);
+      expect(result.ok, bad).toBe(false);
+      expect(result.error, bad).toMatch(/hosted file name|path|fmnet/i);
+    }
+  });
+
+  it('rejects FileMaker client port 5003 before any sign-in while allowing default HTTPS and port 443', () => {
+    const expected =
+      'Port 5003 is the FileMaker client port. The Data API uses HTTPS, usually https://your-server with no port, or the HTTPS port your administrator published.';
+    for (const typed of [
+      'https://fm.example.com:5003',
+      'http://fm.example.com:5003',
+      'fm.example.com:5003',
+      'fm.example.com:5003/fmi/data/vLatest'
+    ]) {
+      const result = validateServerUrl(typed, undefined, { defaultHttps: true });
+      expect(result.ok, typed).toBe(false);
+      expect(result.error, typed).toBe(expected);
+    }
+    expect(validateServerUrl('https://fm.example.com', undefined, { defaultHttps: true }).ok).toBe(
+      true
+    );
+    expect(
+      validateServerUrl('https://fm.example.com:443', undefined, { defaultHttps: true }).ok
+    ).toBe(true);
+    expect(
+      validateServerUrl('https://fm.example.com:8443', undefined, { defaultHttps: true }).ok
+    ).toBe(true);
+    expect(validateServerUrl('http://127.0.0.1:18080', undefined, { defaultHttps: true }).ok).toBe(
+      true
+    );
+  });
+});

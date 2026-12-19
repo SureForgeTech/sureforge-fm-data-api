@@ -177,7 +177,11 @@ export async function handleTestConnection(
         ...notes
       ]
         .filter(Boolean)
-        .join(' ')
+        .join(' '),
+      database: tempProfile.database,
+      ...(dbValidation.value !== data.database.trim()
+        ? { databaseNotice: `Removed .fmp12: testing hosted database "${tempProfile.database}".` }
+        : {})
     });
   } catch (error) {
     // A certificate problem is the one failure the user can sensibly decide on here: offer to

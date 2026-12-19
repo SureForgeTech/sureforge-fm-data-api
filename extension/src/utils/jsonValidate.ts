@@ -123,6 +123,14 @@ export function validateServerUrl(
       };
     }
 
+    if (parsed.port === '5003') {
+      return {
+        ok: false,
+        error:
+          'Port 5003 is the FileMaker client port. The Data API uses HTTPS, usually https://your-server with no port, or the HTTPS port your administrator published.'
+      };
+    }
+
     if ((parsed.username || parsed.password) && !options.allowCredentials) {
       return {
         ok: false,
@@ -180,7 +188,23 @@ export function isUnencryptedRemoteUrl(value: string): boolean {
 }
 
 export function validateDatabaseName(value: string): JsonValidationResult<string> {
-  return validateBasicName(value, 'Database name');
+  const trimmed = value.trim();
+  if (/^fmnet:/i.test(trimmed) || trimmed.includes('/') || trimmed.includes('\\')) {
+    return {
+      ok: false,
+      error: 'Database name must be the hosted file name, not a path or an fmnet: address.'
+    };
+  }
+  // Developers paste the file name from FileMaker with its .fmp12 extension; FileMaker hosts the
+  // database under the name without that suffix.
+  if (/\.fmp12$/i.test(trimmed)) {
+    const stripped = trimmed.slice(0, -'.fmp12'.length);
+    if (!stripped) {
+      return { ok: false, error: 'Database name is required before the .fmp12 suffix.' };
+    }
+    return validateBasicName(stripped, 'Database name');
+  }
+  return validateBasicName(trimmed, 'Database name');
 }
 
 /**
