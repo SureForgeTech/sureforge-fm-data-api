@@ -231,7 +231,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
       case 'testSuccess': {
         if (!finishTest(message, 'success')) break;
-        if (typeof message.database === 'string') setFieldValue('database', message.database);
+        if (typeof message.database === 'string') {
+          setFieldValue('database', message.database);
+          // finishTest matched the pre-normalization form; keep the passed hash aligned with the
+          // hosted name now shown so Test → Save is not treated as an untested edit.
+          const normalized = collectFormData(false);
+          if (normalized) testState = { state: 'success', hash: hashForm(normalized) };
+        }
         showStatus(
           'success',
           [message.message || 'Connection successful.', message.databaseNotice]

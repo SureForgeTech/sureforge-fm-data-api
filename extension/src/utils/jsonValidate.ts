@@ -96,7 +96,11 @@ export function parseOptionalPositiveInteger(
 export function validateServerUrl(
   value: string,
   label = 'Server URL',
-  options: { allowCredentials?: boolean; defaultHttps?: boolean } = {}
+  options: {
+    allowCredentials?: boolean;
+    defaultHttps?: boolean;
+    allowFileMakerClientPort?: boolean;
+  } = {}
 ): JsonValidationResult<string> {
   const trimmed = value.trim();
   if (!trimmed) {
@@ -123,7 +127,7 @@ export function validateServerUrl(
       };
     }
 
-    if (parsed.port === '5003') {
+    if (parsed.port === '5003' && !options.allowFileMakerClientPort) {
       return {
         ok: false,
         error:
