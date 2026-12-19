@@ -32,6 +32,7 @@ PR title prefix matches the highest-tier label added:
 ### [FIX]
 
 - Distinguish failed and timed-out FileMaker follow-up scripts after a hosted form saves.
+- Staff timeline week ranges now start on the Monday containing the anchor day for pre-1970 dates as well as later dates (negative day offsets no longer skip to the following week).
 - When an active portal release was edited in place (for example a `workspaces.json` changed inside `.fmweb/deploy/`), the release integrity error now names the changed file and the deployment guide points direct edits at a copied host bundle or `FMWEB_WORKSPACES_FILE`. An oversized or malformed staff dashboard summary from the private preview bridge now reports unavailable instead of an empty ok response.
 
 ### [INTERNAL]
