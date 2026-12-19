@@ -198,7 +198,13 @@ document.addEventListener('DOMContentLoaded', () => {
       case 'saveSuccess':
         if (pendingSaveRevision !== undefined) savedRevision = pendingSaveRevision;
         pendingSaveRevision = undefined;
-        showStatus('success', message.message || 'Profile saved successfully.');
+        if (typeof message.database === 'string') setFieldValue('database', message.database);
+        showStatus(
+          'success',
+          [message.message || 'Profile saved successfully.', message.databaseNotice]
+            .filter(Boolean)
+            .join(' ')
+        );
         saveBtn.disabled = false;
         saveBtn.textContent = 'Save Profile';
         break;
@@ -225,7 +231,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
       case 'testSuccess': {
         if (!finishTest(message, 'success')) break;
-        showStatus('success', message.message || 'Connection successful.');
+        if (typeof message.database === 'string') {
+          setFieldValue('database', message.database);
+          // finishTest matched the pre-normalization form; keep the passed hash aligned with the
+          // hosted name now shown so Test → Save is not treated as an untested edit.
+          const normalized = collectFormData(false);
+          if (normalized) testState = { state: 'success', hash: hashForm(normalized) };
+        }
+        showStatus(
+          'success',
+          [message.message || 'Connection successful.', message.databaseNotice]
+            .filter(Boolean)
+            .join(' ')
+        );
         break;
       }
 

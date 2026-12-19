@@ -300,7 +300,8 @@ function normalizeProfile(value: unknown): ConnectionProfile | undefined {
     // that way before it was rejected must stay visible so it can be fixed, not vanish
     // (and be dropped for good the next time the list is written back).
     const profile = validateConnectionProfile(value as ConnectionProfile, {
-      allowCredentialsInUrl: true
+      allowCredentialsInUrl: true,
+      allowLegacyClientPort: true
     });
     const url = new URL(profile.serverUrl);
     url.username = '';
@@ -313,7 +314,7 @@ function normalizeProfile(value: unknown): ConnectionProfile | undefined {
 
 function validateConnectionProfile(
   profile: ConnectionProfile,
-  options: { allowCredentialsInUrl?: boolean } = {}
+  options: { allowCredentialsInUrl?: boolean; allowLegacyClientPort?: boolean } = {}
 ): ConnectionProfile {
   const idValidation = validateProfileId(profile.id);
   if (!idValidation.ok || !idValidation.value) {
@@ -321,7 +322,8 @@ function validateConnectionProfile(
   }
 
   const serverUrlValidation = validateServerUrl(profile.serverUrl, 'Server URL', {
-    allowCredentials: options.allowCredentialsInUrl
+    allowCredentials: options.allowCredentialsInUrl,
+    allowFileMakerClientPort: options.allowLegacyClientPort
   });
   if (!serverUrlValidation.ok || !serverUrlValidation.value) {
     throw new FMClientError(serverUrlValidation.error ?? 'Server URL is invalid.');
