@@ -72,7 +72,8 @@ export function parseIntakeEmbeddingConfig(text, options = {}) {
   if (!intakes || typeof intakes !== 'object' || Array.isArray(intakes)) return { ok: false };
   const ids = Object.keys(intakes);
   if (ids.length > MAX_EMBEDDED_INTAKES) return { ok: false };
-  const normalized = {};
+  // Null prototype: an intake id is only ever an own configured key, never Object.prototype.constructor.
+  const normalized = Object.create(null);
   for (const id of ids) {
     if (!INTAKE_ID.test(id)) return { ok: false };
     const entry = intakes[id];

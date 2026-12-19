@@ -398,6 +398,32 @@ describe('opt-in public intake embedding (#808)', () => {
     expect(remote.headers.get('Content-Security-Policy')).toBe("frame-ancestors 'none'");
   });
 
+  it.each(['constructor', 'toString', 'valueOf', 'hasOwnProperty'])(
+    'keeps unlisted Object.prototype name /intake/%s protected without a prototype-chain crash',
+    async (name) => {
+      stubDeployment();
+      await optIn();
+      const response = await proxy(new NextRequest(`https://portal.example.invalid/intake/${name}`));
+      expect(response.status).toBe(200);
+      expect(response.headers.get('X-Frame-Options')).toBe('DENY');
+      expect(response.headers.get('Content-Security-Policy')).toBe("frame-ancestors 'none'");
+    }
+  );
+
+  it('allows an explicitly opted-in intake named constructor while keeping other prototype names denied', async () => {
+    stubDeployment();
+    await writeManifest({
+      version: 1,
+      intakes: { constructor: { frameAncestors: [parentA] } }
+    });
+    const allowed = await proxy(new NextRequest('https://portal.example.invalid/intake/constructor'));
+    expect(allowed.headers.get('X-Frame-Options')).toBeNull();
+    expect(allowed.headers.get('Content-Security-Policy')).toBe(`frame-ancestors ${parentA}`);
+    const denied = await proxy(new NextRequest('https://portal.example.invalid/intake/toString'));
+    expect(denied.headers.get('X-Frame-Options')).toBe('DENY');
+    expect(denied.headers.get('Content-Security-Policy')).toBe("frame-ancestors 'none'");
+  });
+
   it('fails closed when the manifest file is a link or malformed JSON', async () => {
     stubDeployment();
     await writeManifest('{not json');

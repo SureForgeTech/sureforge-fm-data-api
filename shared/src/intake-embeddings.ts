@@ -9,6 +9,7 @@ import { z } from 'zod';
  */
 const MAX_EMBEDDING_BYTES = 65536;
 const MAX_ORIGIN_LENGTH = 256;
+const MAX_EMBEDDED_INTAKES = 50;
 const intakeId = z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/);
 
 export function normalizeFrameAncestor(value: string): string | undefined {
@@ -44,6 +45,9 @@ const frameAncestors = z.array(z.string().min(1).max(MAX_ORIGIN_LENGTH)).min(1).
 export const intakeEmbeddingManifestSchema = z.strictObject({
   version: z.literal(1),
   intakes: z.record(intakeId, z.strictObject({ frameAncestors }))
+    .refine((intakes) => Object.keys(intakes).length <= MAX_EMBEDDED_INTAKES, {
+      message: `At most ${MAX_EMBEDDED_INTAKES} intakes may be embedded.`
+    })
 });
 
 export type IntakeEmbeddingManifest = z.infer<typeof intakeEmbeddingManifestSchema>;

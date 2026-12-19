@@ -45,6 +45,7 @@ NODE
 mkdir "$portal/intakes" "$portal/intake-layouts"
 printf '%s\n' '{"version":"1","environmentId":"synthetic"}' > "$portal/portal.meta.json"
 printf '%s\n' '{"version":1,"workspaces":[]}' > "$portal/workspaces.json"
+printf '%s\n' '{"version":1,"intakes":{}}' > "$portal/intake-embeddings.json"
 
 docker build -f "$portal/runtime-next/Dockerfile" -t "$image" "$portal"
 container="$(docker run -d --network none \
@@ -58,6 +59,7 @@ if ! docker exec "$container" node --input-type=module -e '
   import { setTimeout } from "node:timers/promises";
   assert.notEqual(process.getuid(), 0, "the portal must run as a non-root user");
   assert.deepEqual(JSON.parse(readFileSync("/portal/workspaces.json", "utf8")), { version: 1, workspaces: [] });
+  assert.deepEqual(JSON.parse(readFileSync("/portal/intake-embeddings.json", "utf8")), { version: 1, intakes: {} });
   for (let attempt = 0; attempt < 30; attempt += 1) {
     const response = await fetch("http://127.0.0.1:3000/api/health", {
       signal: AbortSignal.timeout(1000)

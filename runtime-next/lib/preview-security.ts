@@ -52,7 +52,7 @@ async function readIntakeEmbeddingOrigins(intakeId: string): Promise<string[] | 
       const parsed = parseIntakeEmbeddingConfig(buffer.subarray(0, length).toString('utf8'), {
         allowLoopbackHttp: process.env.FMWEB_ALLOW_LOOPBACK_EMBED === '1'
       });
-      return parsed.ok ? parsed.intakes[intakeId] : undefined;
+      return parsed.ok && Object.hasOwn(parsed.intakes, intakeId) ? parsed.intakes[intakeId] : undefined;
     } finally {
       await handle.close();
     }

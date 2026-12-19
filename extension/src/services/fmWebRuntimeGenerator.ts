@@ -279,7 +279,8 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
     '49f88b718113fd075e2fca6818af7ddebbac0d9b2f3549d1a0cdf9e0358d4f7f',
     'd3bf17ffe5cadf543e5045e2846589da949906aecc2e51913eda2550d8392a58',
     '384cc3f9b09c5240b04e82cab33c8aa2d647947551592bc9ab966f4e1b58f51a',
-    'd0039fe91bfa03a2b42a3d758813af629d12f70e98b6c71cd1d36cbc3d247f49'
+    'd0039fe91bfa03a2b42a3d758813af629d12f70e98b6c71cd1d36cbc3d247f49',
+    '6f4bf5e4e4a4e39d8e166e0c86e598b16efcea3bfdf79a81666123718c20ba46'
   ],
   'app/api/intake/[id]/upload/route.ts': [
     'e32d1b8ea0980995fd586b1813035b6e92c043a8c159ca3a42cc1e286071a398',
@@ -735,7 +736,8 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
     'a6bcf133d41da62572a180d90dbe7e390854b0a6bd203521eb5dd3dfa6e6b428',
     '3c80fe2605691b6dc2c05cf94872bbedaa2cd8c02b880de257632c69aa4d416b',
     'fb73011969bd40f6f8a617d9045230ae5e0b1c0efc4d2ec0257749fffa20a6ac',
-    '5cfa3b4d387afa501293b5d2c81715727d6b9bcd5858552290e1e79772bd4e28'
+    '5cfa3b4d387afa501293b5d2c81715727d6b9bcd5858552290e1e79772bd4e28',
+    '48f287b2e0f4f8b49a3a215bf8d559e0ecfb3fba01f1cf04cc8e50be827c17cf'
   ],
   'proxy.ts': [
     'ccbc00b7f1b58a0c2b79048a2977a156005bb97c96708819368eb23f45a48b7a',
@@ -1374,7 +1376,10 @@ export const SHIPPED_SHARED_HASHES: Record<string, string[]> = {
   'src/field-sync/sync-session.ts': [
     'eac45eeaca1e87233d060781d3868450e41191d2ce869b38f688bc1fb727db11'
   ],
-  'src/intake-embeddings.ts': ['fc515f4476ed3606afc1aa1f3b89e8f3b4341ad7bb7a6ac81c047f3550279de6']
+  'src/intake-embeddings.ts': [
+    'fc515f4476ed3606afc1aa1f3b89e8f3b4341ad7bb7a6ac81c047f3550279de6',
+    '8cbbe8047f5a795b85032acca08aeb349e837a1654f0dee2b26ec6f1f0cc54c7'
+  ]
 };
 
 function generatedRuntimeContent(name: string, content: Buffer): Buffer {

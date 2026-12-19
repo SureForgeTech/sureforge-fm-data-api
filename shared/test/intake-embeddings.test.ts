@@ -55,3 +55,29 @@ describe('intake-embeddings.json manifest (#808)', () => {
     expect(parseIntakeEmbeddingManifest('{bad json').ok).toBe(false);
   });
 });
+
+describe('intake-embeddings publisher/runtime parity', () => {
+  it('accepts at most 50 embedded intakes, matching the runtime cap', () => {
+    const make = (count: number) => JSON.stringify({
+      version: 1,
+      intakes: Object.fromEntries(Array.from({ length: count }, (_, i) => [
+        `form-${i}`,
+        { frameAncestors: ['https://parent-a.example'] }
+      ]))
+    });
+    expect(parseIntakeEmbeddingManifest(make(50)).ok).toBe(true);
+    expect(parseIntakeEmbeddingManifest(make(51)).ok).toBe(false);
+  });
+
+  it('preserves an explicitly named constructor intake as an own entry', () => {
+    const parsed = parseIntakeEmbeddingManifest(JSON.stringify({
+      version: 1,
+      intakes: { constructor: { frameAncestors: ['https://parent-a.example'] } }
+    }));
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(Object.hasOwn(parsed.manifest.intakes, 'constructor')).toBe(true);
+      expect(Object.getOwnPropertyDescriptor(parsed.manifest.intakes, 'constructor')?.value).toEqual({ frameAncestors: ['https://parent-a.example'] });
+    }
+  });
+});

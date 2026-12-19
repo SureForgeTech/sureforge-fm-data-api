@@ -929,4 +929,24 @@ describe('intake-embeddings.json in portal releases (#808)', () => {
       /intake-embeddings\.json/
     );
   });
+
+  it('refuses more than 50 embedded intakes so publishing matches the runtime cap', async () => {
+    const source = path.join(root, '.fmweb/intake-embeddings.json');
+    await mkdir(path.dirname(source), { recursive: true });
+    await writeFile(
+      source,
+      JSON.stringify({
+        version: 1,
+        intakes: Object.fromEntries(
+          Array.from({ length: 51 }, (_, i) => [
+            `form-${i}`,
+            { frameAncestors: ['https://parent-a.example'] }
+          ])
+        )
+      })
+    );
+    await expect(changePortalRelease(root, test, prepare)).rejects.toThrow(
+      /intake-embeddings\.json/
+    );
+  });
 });
