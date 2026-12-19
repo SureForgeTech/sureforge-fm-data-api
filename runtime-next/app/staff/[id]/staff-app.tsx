@@ -1,9 +1,9 @@
 'use client';
 
 // fmweb-managed: runtime template v27. Preview session security; keep this file identical to the shipped template.
-import type { IntakeRelatedRecords, StaffDashboardSummary } from '@fmweb/shared';
+import type { IntakeRelatedRecords, StaffDashboardSummary, StaffTimelineResult } from '@fmweb/shared';
 import { useState } from 'react';
-import { checkboxSelection, fieldReadOnly, intakeValueMatches } from '@fmweb/shared';
+import { addDays, checkboxSelection, fieldReadOnly, intakeValueMatches } from '@fmweb/shared';
 import { staffGridIncomplete, staffGridPage, STAFF_GRID_PAGE_SIZE, type StaffGridSort } from '../../../lib/staff-grid';
 
 export interface StaffField {
@@ -48,12 +48,22 @@ interface StaffDashboardConfig {
   filterMaxLength?: number;
 }
 
+interface StaffTimelineConfig {
+  labelFieldId: string;
+  startFieldId: string;
+  endFieldId: string;
+  labelLabel: string;
+  startLabel: string;
+  endLabel: string;
+}
+
 type View =
   | { kind: 'signIn'; error?: string; busy?: boolean }
   | { kind: 'list'; records: StaffRecordView[]; truncated?: boolean; foundCount?: number; error?: string; busy?: boolean; notice?: string }
   | { kind: 'board'; records: StaffRecordView[]; by: string; truncated?: boolean; foundCount?: number; error?: string; busy?: boolean; notice?: string }
   | { kind: 'grid'; records: StaffRecordView[]; sort: StaffGridSort | null; filter: string; page: number; truncated?: boolean; foundCount?: number; error?: string; busy?: boolean; notice?: string }
   | { kind: 'dashboard'; filter: string; summary?: StaffDashboardSummary; unavailable?: boolean; foundCount?: number; error?: string; busy?: boolean; notice?: string }
+  | { kind: 'timeline'; anchorDay?: string; scale: 'week' | 'month'; timeline?: StaffTimelineResult; unavailable?: boolean; foundCount?: number; error?: string; busy?: boolean; notice?: string }
   | { kind: 'detail'; record: StaffRecordView; records: StaffRecordView[]; values: Record<string, string>; error?: string; busy?: boolean; notice?: string; readFailed?: boolean };
 
 async function staffCall(intakeId: string, payload: Record<string, unknown>): Promise<Response> {
@@ -70,6 +80,7 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
   // for an account the server said may write.
   const [grid, setGrid] = useState<{ columns: string[] } | undefined>();
   const [dashboard, setDashboard] = useState<StaffDashboardConfig | undefined>();
+  const [timeline, setTimeline] = useState<StaffTimelineConfig | undefined>();
   const [canEdit, setCanEdit] = useState(false);
   const [view, setView] = useState<View>({ kind: 'signIn', busy: false });
   const list = (view.kind === 'list' || view.kind === 'board' || view.kind === 'detail' || view.kind === 'grid') ? view.records : [];
@@ -84,7 +95,7 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
     setView(shaped({ busy: true }));
     const response = await staffCall(intakeId, { action: 'list' }).catch(() => undefined);
     if (!response || response.status === 401) {
-      setFields([]); setGrid(undefined); setDashboard(undefined); setCanEdit(false);
+      setFields([]); setGrid(undefined); setDashboard(undefined); setTimeline(undefined); setCanEdit(false);
       setView({ kind: 'signIn', error: 'Staff sign-in is required.' });
       return;
     }
@@ -104,7 +115,7 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
       action: 'dashboard', ...(filter !== '' ? { filter } : {})
     }).catch(() => undefined);
     if (!response || response.status === 401) {
-      setFields([]); setGrid(undefined); setDashboard(undefined); setCanEdit(false);
+      setFields([]); setGrid(undefined); setDashboard(undefined); setTimeline(undefined); setCanEdit(false);
       setView({ kind: 'signIn', error: 'Staff sign-in is required.' });
       return;
     }
@@ -123,6 +134,38 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
       setView({ kind: 'dashboard', filter, error: body.errors.map((item) => item.message).join(' ') });
     } else {
       setView({ kind: 'dashboard', filter, error: 'The dashboard is not available right now.' });
+    }
+  };
+
+  const loadTimeline = async (options: { anchorDay?: string; scale?: 'week' | 'month' } = {}): Promise<void> => {
+    const scale = options.scale ?? 'month';
+    setView({ kind: 'timeline', ...(options.anchorDay ? { anchorDay: options.anchorDay } : {}), scale, busy: true });
+    const response = await staffCall(intakeId, {
+      action: 'timeline',
+      ...(options.anchorDay ? { anchorDay: options.anchorDay } : {}),
+      scale
+    }).catch(() => undefined);
+    if (!response || response.status === 401) {
+      setFields([]); setGrid(undefined); setDashboard(undefined); setTimeline(undefined); setCanEdit(false);
+      setView({ kind: 'signIn', error: 'Staff sign-in is required.' });
+      return;
+    }
+    const body = await response.json().catch(() => undefined) as {
+      status?: string;
+      timeline?: StaffTimelineResult;
+      unavailable?: boolean;
+      foundCount?: number;
+      errors?: Array<{ message: string }>;
+    } | undefined;
+    const anchor = options.anchorDay ?? body?.timeline?.range.start;
+    if (response.ok && body?.status === 'ok' && body.timeline) {
+      setView({ kind: 'timeline', ...(anchor ? { anchorDay: anchor } : {}), scale, timeline: body.timeline });
+    } else if (response.ok && (body?.status === 'unavailable' || body?.unavailable === true)) {
+      setView({ kind: 'timeline', ...(anchor ? { anchorDay: anchor } : {}), scale, unavailable: true, ...(body.foundCount !== undefined ? { foundCount: body.foundCount } : {}) });
+    } else if (response.status === 422 && body?.errors?.length) {
+      setView({ kind: 'timeline', ...(anchor ? { anchorDay: anchor } : {}), scale, error: body.errors.map((item) => item.message).join(' ') });
+    } else {
+      setView({ kind: 'timeline', ...(anchor ? { anchorDay: anchor } : {}), scale, error: 'The timeline is not available right now.' });
     }
   };
 
@@ -166,7 +209,7 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
       return;
     }
     const body = await response.json().catch(() => undefined) as
-      { fields?: StaffField[]; related?: StaffRelatedGroup[]; grid?: { columns?: unknown }; dashboard?: Partial<StaffDashboardConfig>; canEdit?: unknown } | undefined;
+      { fields?: StaffField[]; related?: StaffRelatedGroup[]; grid?: { columns?: unknown }; dashboard?: Partial<StaffDashboardConfig>; timeline?: Partial<StaffTimelineConfig>; canEdit?: unknown } | undefined;
     if (!Array.isArray(body?.fields)) {
       setView({ kind: 'signIn', error: 'The staff form could not be loaded. Try signing in again.' });
       return;
@@ -188,6 +231,17 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
           ...(typeof rawDashboard.filterMaxLength === 'number' ? { filterMaxLength: rawDashboard.filterMaxLength } : {})
         }
       : undefined);
+    const rawTimeline = body.timeline;
+    setTimeline(rawTimeline && typeof rawTimeline.labelLabel === 'string' && typeof rawTimeline.startLabel === 'string' && typeof rawTimeline.endLabel === 'string'
+      ? {
+          labelFieldId: String(rawTimeline.labelFieldId ?? ''),
+          startFieldId: String(rawTimeline.startFieldId ?? ''),
+          endFieldId: String(rawTimeline.endFieldId ?? ''),
+          labelLabel: rawTimeline.labelLabel,
+          startLabel: rawTimeline.startLabel,
+          endLabel: rawTimeline.endLabel
+        }
+      : undefined);
     setCanEdit(body.canEdit === true);
     await loadList();
   };
@@ -195,7 +249,7 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
   const signOut = async (): Promise<void> => {
     const done = await staffCall(intakeId, { action: 'signOut' }).then((response) => response?.ok === true).catch(() => false);
     setFields([]);
-    setGrid(undefined); setDashboard(undefined); setCanEdit(false);
+    setGrid(undefined); setDashboard(undefined); setTimeline(undefined); setCanEdit(false);
     // On a shared machine, a sign-out that never reached the server leaves the session alive:
     // say so instead of pretending.
     setView(done ? { kind: 'signIn' } : {
@@ -325,15 +379,21 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
       : <>
         <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 12, flexWrap: 'wrap' }}>
           <a href={`/api/staff/${encodeURIComponent(intakeId)}`} download>Export CSV</a>
-          {view.kind !== 'board' && view.kind !== 'grid' && view.kind !== 'dashboard' ? <button type="button" onClick={() => void loadList('board', fields[0]?.fmFieldName ?? '')}>Status board</button> : null}
+          {view.kind !== 'board' && view.kind !== 'grid' && view.kind !== 'dashboard' && view.kind !== 'timeline' ? <button type="button" onClick={() => void loadList('board', fields[0]?.fmFieldName ?? '')}>Status board</button> : null}
           {view.kind === 'list' && grid ? <button type="button" onClick={() => void loadList('grid')}>Grid</button> : null}
           {view.kind !== 'dashboard' && dashboard ? <button type="button" onClick={() => void loadDashboard()}>Dashboard</button> : null}
-          {view.kind === 'board' || view.kind === 'grid' || view.kind === 'dashboard' ? <button type="button" onClick={() => void loadList()}>List</button> : null}
+          {view.kind !== 'timeline' && timeline ? <button type="button" onClick={() => void loadTimeline()}>Timeline</button> : null}
+          {view.kind === 'board' || view.kind === 'grid' || view.kind === 'dashboard' || view.kind === 'timeline' ? <button type="button" onClick={() => void loadList()}>List</button> : null}
           <button type="button" onClick={() => void signOut()}>Sign out</button>
         </div>
         {view.error ? <p role="alert">{view.error}</p> : undefined}
         {view.notice ? <p role="status">{view.notice}</p> : undefined}
-        {view.kind === 'dashboard'
+        {view.kind === 'timeline'
+          ? timeline ? <TimelineView config={timeline} view={view} onNavigate={(options) => void loadTimeline(options)} onOpen={(recordId) => {
+              const record = list.find((candidate) => candidate.recordId === recordId) ?? { recordId, values: {} };
+              void openRecord(record, list);
+            }} /> : null
+          : view.kind === 'dashboard'
           ? dashboard ? <DashboardView config={dashboard} view={view} onApply={(filter) => void loadDashboard(filter)} /> : null
           : view.kind === 'board'
           ? <BoardView
@@ -384,6 +444,91 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
               </div>
             </div>}
       </>}
+  </section>;
+}
+
+/**
+ * The staff timeline: read-only clipped spans on a week or month scale plus a chronological list
+ * carrying the full dates. Horizontal scroll keeps bars usable on a phone; editing stays in the
+ * existing record detail and there are no drag interactions.
+ */
+function TimelineView({ config, view, onNavigate, onOpen }: {
+  config: StaffTimelineConfig;
+  view: Extract<View, { kind: 'timeline' }>;
+  onNavigate: (options: { anchorDay?: string; scale?: 'week' | 'month' }) => void;
+  onOpen: (recordId: string) => void;
+}): React.JSX.Element {
+  const timeline = view.timeline;
+  const range = timeline?.range;
+  const visibleItems = timeline?.items.filter((item) => item.inRange) ?? [];
+  return <section className="fmweb-staff-timeline" aria-label="Staff timeline" style={{ minWidth: 0 }}>
+    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
+      <button type="button" aria-pressed={view.scale === 'week'} onClick={() => onNavigate({ ...(view.anchorDay ? { anchorDay: view.anchorDay } : {}), scale: 'week' })}>Week</button>
+      <button type="button" aria-pressed={view.scale === 'month'} onClick={() => onNavigate({ ...(view.anchorDay ? { anchorDay: view.anchorDay } : {}), scale: 'month' })}>Month</button>
+      {range ? <>
+        <button type="button" disabled={view.busy} onClick={() => onNavigate({ anchorDay: addDays(range.start, -1), scale: view.scale })}>Previous range</button>
+        <button type="button" disabled={view.busy} onClick={() => onNavigate({ anchorDay: addDays(range.end, 1), scale: view.scale })}>Next range</button>
+        <span>{range.start} – {range.end}</span>
+      </> : null}
+    </div>
+    {view.busy ? <p role="status">Loading timeline…</p> : null}
+    {view.unavailable ? <p role="alert">
+      This timeline is unavailable because the complete record set could not be read
+      {view.foundCount !== undefined ? ` (${view.foundCount} records)` : ''}. Use Export CSV to review every record instead of a partial timeline.
+    </p> : null}
+    {timeline ? <>
+      {timeline.skipped > 0 ? <p role="status">
+        {timeline.skipped} {timeline.skipped === 1 ? 'record was' : 'records were'} skipped (missing, invalid or reversed dates).
+      </p> : null}
+      {timeline.outsideRange > 0 ? <p role="status">
+        {timeline.outsideRange} {timeline.outsideRange === 1 ? 'record is' : 'records are'} outside this range.
+      </p> : null}
+      {visibleItems.length === 0 ? <p>No dated records overlap {range?.start} – {range?.end}.</p> : <>
+        <div role="region" aria-label="Timeline chart" tabIndex={0} style={{ overflowX: 'auto', maxWidth: '100%', border: '1px solid', borderRadius: 6, padding: 8 }}>
+          <div style={{ minWidth: 560, position: 'relative' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 6 }}>
+              <span>{range!.start}</span><span>{range!.end}</span>
+            </div>
+            {visibleItems.map((item) => <div key={item.recordId} style={{ position: 'relative', height: 30, marginBottom: 4, background: 'rgba(33, 94, 166, 0.08)', borderRadius: 4 }}>
+              <button
+                type="button"
+                data-timeline-bar=""
+                aria-label={`${item.label || item.recordId}: ${item.start} to ${item.end}${item.clippedStart ? ' (starts before this range)' : ''}${item.clippedEnd ? ' (ends after this range)' : ''}`}
+                onClick={() => onOpen(item.recordId)}
+                style={{
+                  position: 'absolute',
+                  left: `${item.leftPercent}%`,
+                  width: `${item.widthPercent}%`,
+                  top: 3,
+                  bottom: 3,
+                  overflow: 'hidden',
+                  whiteSpace: 'nowrap',
+                  textOverflow: 'ellipsis',
+                  background: '#215EA6',
+                  color: '#fff',
+                  border: 'none',
+                  borderRadius: 4,
+                  padding: '0 6px',
+                  textAlign: 'left',
+                  cursor: 'pointer'
+                }}
+              >
+                {item.clippedStart ? '◀ ' : ''}{item.label || item.recordId}{item.clippedEnd ? ' ▶' : ''}
+              </button>
+            </div>)}
+          </div>
+        </div>
+        <table style={{ marginTop: 16 }}>
+          <thead><tr><th>{config.labelLabel}</th><th>{config.startLabel}</th><th>{config.endLabel}</th><th /></tr></thead>
+          <tbody>{visibleItems.map((item) => <tr key={item.recordId}>
+            <td>{item.label || item.recordId}{item.clippedStart ? ' (starts earlier)' : ''}{item.clippedEnd ? ' (ends later)' : ''}</td>
+            <td>{item.start}</td>
+            <td>{item.end}</td>
+            <td><button type="button" onClick={() => onOpen(item.recordId)}>Open</button></td>
+          </tr>)}</tbody>
+        </table>
+      </>}
+    </> : null}
   </section>;
 }
 

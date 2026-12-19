@@ -849,3 +849,87 @@ describe('the opted-in staff dashboard', () => {
     expect(panel.querySelector('table')).toBeNull();
   });
 });
+
+describe('the opted-in staff timeline', () => {
+  const rows = [
+    { recordId: '1', modId: '2', values: { ' Full Name ': 'Long project', Starts: '2026-11-20', Ends: '2026-12-05' } },
+    { recordId: '2', modId: '3', values: { ' Full Name ': 'Workshop', Starts: '2026-12-03', Ends: '2026-12-04' } }
+  ];
+  const timelineConfig = {
+    labelFieldId: 'name', startFieldId: 'starts', endFieldId: 'ends',
+    labelLabel: 'Your name', startLabel: 'Starts', endLabel: 'Ends'
+  };
+  const timelineResult = {
+    scale: 'month' as const,
+    range: { start: '2026-12-01', end: '2026-12-31', days: 31 },
+    skipped: 1,
+    outsideRange: 1,
+    items: [
+      { recordId: '1', label: 'Long project', start: '2026-11-20', end: '2026-12-05', inRange: true, leftPercent: 0, widthPercent: (5 / 31) * 100, clippedStart: true, clippedEnd: false },
+      { recordId: '2', label: 'Workshop', start: '2026-12-03', end: '2026-12-04', inRange: true, leftPercent: (2 / 31) * 100, widthPercent: (2 / 31) * 100, clippedStart: false, clippedEnd: false },
+      { recordId: '3', label: 'Later', start: '2027-01-10', end: '2027-01-12', inRange: false, leftPercent: 0, widthPercent: 0, clippedStart: false, clippedEnd: false }
+    ]
+  };
+
+  async function signInToTimeline(): Promise<void> {
+    mount();
+    const password = host.querySelector<HTMLInputElement>('input[type="password"]')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(password, 'pw');
+    password.dispatchEvent(new Event('input', { bubbles: true }));
+    await submitForm();
+  }
+
+  it('opens a phone-scrollable timeline with clipped bars, full-date labels and a chronological list, and navigates ranges', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok', fields, timeline: timelineConfig, canEdit: true }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: rows }))
+      .mockResolvedValueOnce(json({ status: 'ok', timeline: timelineResult }))
+      .mockResolvedValueOnce(json({ status: 'ok', timeline: { ...timelineResult, scale: 'week', range: { start: '2026-11-30', end: '2026-12-06', days: 7 } } }))
+      .mockResolvedValueOnce(json({ status: 'ok', timeline: { ...timelineResult, range: { start: '2026-12-07', end: '2026-12-13', days: 7 } } }));
+    await signInToTimeline();
+
+    expect(host.querySelector('.fmweb-staff-timeline')).toBeNull();
+    await click('Timeline');
+
+    const panel = host.querySelector('.fmweb-staff-timeline')!;
+    expect(panel).not.toBeNull();
+    const region = panel.querySelector('[role="region"][aria-label="Timeline chart"]')!;
+    expect(region.getAttribute('tabindex')).toBe('0');
+    expect(region.textContent).toContain('2026-12-01');
+    expect(region.textContent).toContain('2026-12-31');
+    const bars = [...panel.querySelectorAll<HTMLElement>('[data-timeline-bar]')];
+    expect(bars).toHaveLength(2);
+    expect(bars[0]!.getAttribute('aria-label')).toContain('2026-11-20');
+    expect(bars[0]!.getAttribute('aria-label')).toContain('2026-12-05');
+    expect(bars[0]!.style.left).toBe('0%');
+    expect(Number.parseFloat(bars[0]!.style.width)).toBeCloseTo((5 / 31) * 100, 3);
+    expect(panel.textContent).toMatch(/1 .*skipped|1 .*invalid/i);
+    expect(panel.textContent).toMatch(/1 .*outside/i);
+    // Chronological list shows full dates and opens the existing record detail.
+    const listRows = [...panel.querySelectorAll('table tbody tr')];
+    expect(listRows).toHaveLength(2);
+    expect(listRows[0]!.textContent).toContain('Long project');
+    expect(listRows[0]!.textContent).toContain('2026-11-20');
+
+    // Switching to Week and moving to the next range send the matching anchorDay and scale.
+    await click('Week');
+    let sent = JSON.parse(String((vi.mocked(fetch).mock.calls.at(-1)![1] as RequestInit).body));
+    expect(sent).toEqual({ action: 'timeline', anchorDay: '2026-12-01', scale: 'week' });
+
+    await click('Next range');
+    sent = JSON.parse(String((vi.mocked(fetch).mock.calls.at(-1)![1] as RequestInit).body));
+    expect(sent).toEqual({ action: 'timeline', anchorDay: '2026-12-07', scale: 'week' });
+  });
+
+  it('shows an explicit unavailable state when the timeline read is incomplete', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok', fields, timeline: timelineConfig, canEdit: true }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: rows }))
+      .mockResolvedValueOnce(json({ status: 'unavailable', foundCount: 12000 }));
+    await signInToTimeline();
+    await click('Timeline');
+    const panel = host.querySelector('.fmweb-staff-timeline')!;
+    expect(panel.textContent).toMatch(/unavailable|complete/i);
+    expect(panel.querySelector('[data-timeline-bar]')).toBeNull();
+  });
+});

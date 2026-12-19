@@ -118,11 +118,11 @@ export async function deployStaffList(
 }
 
 /**
- * The staff dashboard's bounded read: pages through the complete layout up to EXPORT_CEILING,
- * shaping only the dashboard's own fields. `complete` is true only when every record the server
- * reports (or every record before an empty page) is in hand and nothing hit the ceiling.
+ * The staff summary views' bounded read: pages through the complete layout up to EXPORT_CEILING,
+ * shaping only the requested fields. `complete` is true only when every record the server reports
+ * (or every record before an empty page) is in hand and nothing hit the ceiling.
  */
-export async function deployStaffDashboard(
+async function readCompleteStaffRows(
   config: DataApiConfig,
   layout: string,
   fields: ReadonlyArray<DeployField>,
@@ -162,6 +162,24 @@ export async function deployStaffDashboard(
   } catch {
     return { status: 'uncertain' };
   }
+}
+
+export function deployStaffDashboard(
+  config: DataApiConfig,
+  layout: string,
+  fields: ReadonlyArray<DeployField>,
+  fetchFn?: typeof fetch
+): ReturnType<typeof readCompleteStaffRows> {
+  return readCompleteStaffRows(config, layout, fields, fetchFn);
+}
+
+export function deployStaffTimeline(
+  config: DataApiConfig,
+  layout: string,
+  fields: ReadonlyArray<DeployField>,
+  fetchFn?: typeof fetch
+): ReturnType<typeof readCompleteStaffRows> {
+  return readCompleteStaffRows(config, layout, fields, fetchFn);
 }
 
 export async function deployStaffGet(

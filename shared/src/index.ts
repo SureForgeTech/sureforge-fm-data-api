@@ -27,5 +27,6 @@ export * from './record-edit';
 export * from './intake';
 export { parseStaffDashboardFilter, summarizeStaffDashboard, type StaffDashboardGroup, type StaffDashboardQuery, type StaffDashboardRow, type StaffDashboardSummary } from './staff-dashboard';
 export { EMPTY_STAFF_WORKSPACES, canAccessStaffView, parseStaffWorkspaceManifest, restrictedStaffViews, staffWorkspaceManifestSchema, staffWorkspaceSchema, workspacesForAccount, type StaffWorkspace, type StaffWorkspaceManifest } from './staff-workspaces';
+export { addDays, buildStaffTimeline, civilFromDays, daysFromCivil, isIsoDay, monthRange, weekRange, type StaffTimelineItem, type StaffTimelineQuery, type StaffTimelineRange, type StaffTimelineResult } from './staff-timeline';
 export { applicationExample, appointmentRequestExample, contactFormExample, eventRegistrationExample, feedbackRequestExample, intakeStarters, isCatalogueIntakeLayout, membershipSignupExample, rsvpExample, serviceInquiryExample, starterById, suggestionBoxExample, supportTicketExample, type IntakeStarter } from './intake-starters';
 export { contactsStaffGridExample, contactsStaffGridRecords, type ContactsStaffGridRecord } from './contacts-example';
