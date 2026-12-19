@@ -241,6 +241,14 @@ export async function requestNoAuth<TResponse extends Record<string, unknown>>(
   profile: ConnectionProfile,
   request: RequestOptions
 ): Promise<DataApiEnvelope<TResponse>> {
+  return parseDataApiEnvelope<TResponse>(await requestNoAuthResponse(client, profile, request));
+}
+
+export async function requestNoAuthResponse(
+  client: Pick<ClientContext, 'httpClient' | 'timeoutMs'>,
+  profile: ConnectionProfile,
+  request: RequestOptions
+) {
   const config: AxiosRequestConfig = {
     method: request.method,
     url: buildEndpoint(profile, request.path),
@@ -257,13 +265,12 @@ export async function requestNoAuth<TResponse extends Record<string, unknown>>(
 
   const timeoutMs = effectiveTimeout(request.timeoutMs, client.timeoutMs);
   noteRequestTimeout(timeoutMs);
-  const response = await withRequestLimits(
+  return withRequestLimits(
     timeoutMs,
     request.signal,
     (limits) => client.httpClient.request<unknown>({ ...config, ...limits }),
     request.maxResponseBytes
   );
-  return parseDataApiEnvelope<TResponse>(response);
 }
 
 export function buildEndpoint(profile: ConnectionProfile, path: string): string {

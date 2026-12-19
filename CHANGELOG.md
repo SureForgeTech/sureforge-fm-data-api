@@ -64,6 +64,8 @@ PR title prefix matches the highest-tier label added:
 
 ### [INTERNAL]
 
+- Add an opt-in test adapter for FileMaker Cloud sessions using Claris ID.
+
 - Keep TypeScript 7 out of automated dependency updates until the lint tooling supports it.
 
 ### [SECURITY]
