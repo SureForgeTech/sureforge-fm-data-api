@@ -843,3 +843,75 @@ describe('workspaces.json active-bundle integrity', () => {
     }
   });
 });
+
+describe('intake-embeddings.json in portal releases (#808)', () => {
+  let root: string;
+  let generated: string;
+  const template = new Map(
+    ['package.json', 'shared/package.json', 'shared/src/index.ts', 'app/api/health/route.ts'].map(
+      (name) => [name, Buffer.from(name)] as const
+    )
+  );
+  const prepare = {
+    kind: 'prepare' as const,
+    formIds: [definition.id],
+    template,
+    approve: async () => ({
+      'DEPLOY.md': '# Publishing\n',
+      '.env.example': 'FMWEB_DATA_PASSWORD=\n'
+    })
+  };
+
+  beforeEach(async () => {
+    root = await mkdtemp(path.join(tmpdir(), 'fmweb-releases-embed-'));
+    generated = path.join(root, '.fmweb/generated');
+    for (const [name, bytes] of [
+      ...[...template].map(([key, value]) => ['runtime-next/' + key, value] as const),
+      [formName, JSON.stringify(definition)],
+      [layoutName, JSON.stringify(layout)]
+    ] as const) {
+      const file = path.join(generated, name);
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, bytes);
+    }
+  });
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it('ships an empty embedding manifest by default and normalizes a valid project manifest', async () => {
+    const plain = await changePortalRelease(root, test, prepare);
+    expect(JSON.parse(await readFile(path.join(plain.directory, 'intake-embeddings.json'), 'utf8'))).toEqual({
+      version: 1,
+      intakes: {}
+    });
+
+    const source = path.join(root, '.fmweb/intake-embeddings.json');
+    await mkdir(path.dirname(source), { recursive: true });
+    await writeFile(source, JSON.stringify({
+      version: 1,
+      intakes: { [definition.id]: { frameAncestors: ['https://Parent-A.example:443/'] } }
+    }));
+    const prepared = await changePortalRelease(root, test, prepare);
+    expect(JSON.parse(await readFile(path.join(prepared.directory, 'intake-embeddings.json'), 'utf8'))).toEqual({
+      version: 1,
+      intakes: { [definition.id]: { frameAncestors: ['https://parent-a.example'] } }
+    });
+  });
+
+  it('refuses an embedding manifest naming an unselected form or an invalid origin', async () => {
+    const source = path.join(root, '.fmweb/intake-embeddings.json');
+    await mkdir(path.dirname(source), { recursive: true });
+    await writeFile(source, JSON.stringify({
+      version: 1,
+      intakes: { 'unselected-form': { frameAncestors: ['https://parent-a.example'] } }
+    }));
+    await expect(changePortalRelease(root, test, prepare)).rejects.toThrow(/unselected-form/);
+
+    await writeFile(source, JSON.stringify({
+      version: 1,
+      intakes: { [definition.id]: { frameAncestors: ['https://*.example.com'] } }
+    }));
+    await expect(changePortalRelease(root, test, prepare)).rejects.toThrow(/intake-embeddings\.json/);
+  });
+});

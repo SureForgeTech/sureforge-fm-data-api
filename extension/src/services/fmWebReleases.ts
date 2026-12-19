@@ -15,11 +15,13 @@ import {
 import { hostname } from 'node:os';
 import path from 'node:path';
 import {
+  EMPTY_INTAKE_EMBEDDINGS,
   EMPTY_STAFF_WORKSPACES,
   intakeDefinitionSchema,
   intakeLayout,
   isCatalogueIntakeLayout,
   migrateIntakeSource,
+  parseIntakeEmbeddingManifest,
   parseStaffWorkspaceManifest,
   type IntakeDefinition,
   type LayoutDefinition
@@ -155,7 +157,7 @@ const runtimeRootFiles = new Set([
 ]);
 
 function allowed(name: string) {
-  if ([META, 'DEPLOY.md', '.env.example', 'workspaces.json'].includes(name)) return true;
+  if ([META, 'DEPLOY.md', '.env.example', 'workspaces.json', 'intake-embeddings.json'].includes(name)) return true;
   if (/^intakes\/[a-z][a-z0-9_-]{0,63}\.intake\.json$/.test(name)) return true;
   if (/^intake-layouts\/[a-fA-F0-9-]{36}\.layout\.json$/.test(name)) return true;
   if (!name.startsWith('runtime-next/')) return false;
@@ -413,6 +415,32 @@ async function prepareFiles(root: string, op: Extract<Operation, { kind: 'prepar
     workspaceBytes = Buffer.from(`${JSON.stringify(EMPTY_STAFF_WORKSPACES, null, 2)}\n`);
   }
   files.set('workspaces.json', workspaceBytes);
+  // The publisher-owned public intake embedding manifest: authored at .fmweb/intake-embeddings.json,
+  // validated against the exact forms in this release, and shipped beside portal.meta.json.
+  const embeddingSource = path.join(root, '.fmweb', 'intake-embeddings.json');
+  const embeddingInfo = await lstat(embeddingSource).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return undefined;
+    throw error;
+  });
+  let embeddingManifest = EMPTY_INTAKE_EMBEDDINGS;
+  if (embeddingInfo) {
+    const embeddingBytes = await read(root, embeddingSource, 65536);
+    const parsed = parseIntakeEmbeddingManifest(embeddingBytes.toString('utf8'));
+    if (!parsed.ok) {
+      throw new Error(
+        'Cannot publish .fmweb/intake-embeddings.json: use version 1 with 1-20 exact HTTPS origins per form (no wildcards, credentials, paths, queries or fragments).'
+      );
+    }
+    for (const formId of Object.keys(parsed.manifest.intakes)) {
+      if (!op.formIds.includes(formId)) {
+        throw new Error(
+          `Cannot publish .fmweb/intake-embeddings.json: form ${displayText(formId)} is not in this release.`
+        );
+      }
+    }
+    embeddingManifest = parsed.manifest;
+  }
+  files.set('intake-embeddings.json', Buffer.from(`${JSON.stringify(embeddingManifest, null, 2)}\n`));
   const contract = await op.approve(
     reviewableForms(files, op.template),
     runtimeDiffers(files, op.template)

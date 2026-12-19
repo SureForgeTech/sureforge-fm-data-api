@@ -1,10 +1,17 @@
 // fmweb-managed: runtime template v27. Preview session security; keep this file identical to the shipped template.
 // Server only: never import this module from a client component.
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { open } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { lstat, open } from 'node:fs/promises';
 import type { NextRequest } from 'next/server';
 import { dataApiConfig, INSECURE_DATA_API, readDataApiConfig } from './filemaker-data-api';
-import { protectiveHeaders } from './protective-headers.mjs';
+import {
+  frameAncestorsCsp,
+  intakeEmbeddingsFile,
+  MAX_EMBEDDING_BYTES,
+  parseIntakeEmbeddingConfig,
+  protectiveHeaders
+} from './protective-headers.mjs';
 
 export const SESSION_COOKIE = 'fmweb_preview';
 const digest = (value: string) => createHash('sha256').update(value).digest();
@@ -22,10 +29,62 @@ export function deployMode(environment: Readonly<Record<string, string | undefin
   return !environment.FMWEB_PREVIEW_SESSION && dataApiConfig(environment) !== undefined;
 }
 
-export function portalResponseHeaders(request: NextRequest): Record<string, string> {
-  return request.nextUrl.protocol === 'https:' && deployMode()
+async function readIntakeEmbeddingOrigins(intakeId: string): Promise<string[] | undefined> {
+  try {
+    const filename = intakeEmbeddingsFile();
+    const info = await lstat(filename);
+    if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_EMBEDDING_BYTES) return undefined;
+    const handle = await open(
+      filename,
+      constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)
+    );
+    try {
+      const opened = await handle.stat();
+      if (!opened.isFile() || opened.size > MAX_EMBEDDING_BYTES) return undefined;
+      const buffer = Buffer.alloc(MAX_EMBEDDING_BYTES + 1);
+      let length = 0;
+      while (length < buffer.length) {
+        const { bytesRead } = await handle.read(buffer, length, buffer.length - length, null);
+        if (!bytesRead) break;
+        length += bytesRead;
+      }
+      if (length > MAX_EMBEDDING_BYTES) return undefined;
+      const parsed = parseIntakeEmbeddingConfig(buffer.subarray(0, length).toString('utf8'), {
+        allowLoopbackHttp: process.env.FMWEB_ALLOW_LOOPBACK_EMBED === '1'
+      });
+      return parsed.ok ? parsed.intakes[intakeId] : undefined;
+    } finally {
+      await handle.close();
+    }
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * One framing policy for every response. Only a published (never private-preview) GET/HEAD of an
+ * opted-in /intake/<id> document omits X-Frame-Options and names its exact configured HTTPS
+ * parents in frame-ancestors; every other route and error keeps DENY and frame-ancestors 'none'.
+ */
+export async function portalResponseHeaders(
+  request: NextRequest,
+  allowEmbedding = false
+): Promise<Record<string, string>> {
+  const deployed = deployMode();
+  const base = request.nextUrl.protocol === 'https:' && deployed
     ? { ...protectiveHeaders, 'Strict-Transport-Security': 'max-age=31536000' }
     : { ...protectiveHeaders };
+  if (!allowEmbedding || !deployed || (request.method !== 'GET' && request.method !== 'HEAD')) return base;
+  const match = /^\/intake\/([a-z][a-z0-9_-]{0,63})\/?$/.exec(request.nextUrl.pathname);
+  if (!match) return base;
+  const origins = await readIntakeEmbeddingOrigins(match[1]!);
+  if (!origins) return base;
+  const headers: Record<string, string> = {
+    ...base,
+    'Content-Security-Policy': frameAncestorsCsp(origins)
+  };
+  delete headers['X-Frame-Options'];
+  return headers;
 }
 
 /** True when the server-side account is named but incomplete: a deployment half-configured. */

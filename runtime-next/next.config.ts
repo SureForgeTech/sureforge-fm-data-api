@@ -1,9 +1,13 @@
 // fmweb-managed: runtime template v27. Keep this file identical to the shipped template.
 import { constants } from 'node:fs';
-import { lstat, open } from 'node:fs/promises';
+import { lstat, open, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { PHASE_DEVELOPMENT_SERVER, PHASE_PRODUCTION_BUILD } from 'next/constants';
-import { protectiveHeaders } from './lib/protective-headers.mjs';
+import {
+  intakeEmbeddingsFile,
+  parseIntakeEmbeddingConfig,
+  protectiveHeaders
+} from './lib/protective-headers.mjs';
 
 async function releaseVersion(): Promise<string> {
   const filename = path.resolve(process.cwd(), '..', 'portal.meta.json');
@@ -43,10 +47,24 @@ export default async function config(phase: string) {
     transpilePackages: ['@fmweb/shared'],
     poweredByHeader: false,
     async headers() {
-      return [{
-        source: '/:path*',
-        headers: Object.entries(protectiveHeaders).map(([key, value]) => ({ key, value }))
-      }];
+      const toEntries = (headers: Record<string, string>) =>
+        Object.entries(headers).map(([key, value]) => ({ key, value }));
+      const configured = await readFile(intakeEmbeddingsFile(), 'utf8').catch(() => undefined);
+      const parsed = configured === undefined ? undefined : parseIntakeEmbeddingConfig(configured, {
+        allowLoopbackHttp: process.env.FMWEB_ALLOW_LOOPBACK_EMBED === '1'
+      });
+      // Without a valid opt-in every path keeps DENY and frame-ancestors 'none'. With one, leave
+      // X-Frame-Options unset on /intake/:id so proxy.ts can omit it on the opted-in published
+      // document alone; the build-time CSP there still fails closed to 'none' until proxy.ts runs.
+      if (!parsed?.ok || Object.keys(parsed.intakes).length === 0) {
+        return [{ source: '/:path*', headers: toEntries(protectiveHeaders) }];
+      }
+      const documentDefaults: Record<string, string> = { ...protectiveHeaders };
+      delete documentDefaults['X-Frame-Options'];
+      return [
+        { source: '/((?!intake/[^/]+/?$).*)', headers: toEntries(protectiveHeaders) },
+        { source: '/intake/:id', headers: toEntries(documentDefaults) }
+      ];
     }
   };
 }
