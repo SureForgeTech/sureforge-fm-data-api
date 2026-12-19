@@ -881,19 +881,26 @@ describe('intake-embeddings.json in portal releases (#808)', () => {
 
   it('ships an empty embedding manifest by default and normalizes a valid project manifest', async () => {
     const plain = await changePortalRelease(root, test, prepare);
-    expect(JSON.parse(await readFile(path.join(plain.directory, 'intake-embeddings.json'), 'utf8'))).toEqual({
+    expect(
+      JSON.parse(await readFile(path.join(plain.directory, 'intake-embeddings.json'), 'utf8'))
+    ).toEqual({
       version: 1,
       intakes: {}
     });
 
     const source = path.join(root, '.fmweb/intake-embeddings.json');
     await mkdir(path.dirname(source), { recursive: true });
-    await writeFile(source, JSON.stringify({
-      version: 1,
-      intakes: { [definition.id]: { frameAncestors: ['https://Parent-A.example:443/'] } }
-    }));
+    await writeFile(
+      source,
+      JSON.stringify({
+        version: 1,
+        intakes: { [definition.id]: { frameAncestors: ['https://Parent-A.example:443/'] } }
+      })
+    );
     const prepared = await changePortalRelease(root, test, prepare);
-    expect(JSON.parse(await readFile(path.join(prepared.directory, 'intake-embeddings.json'), 'utf8'))).toEqual({
+    expect(
+      JSON.parse(await readFile(path.join(prepared.directory, 'intake-embeddings.json'), 'utf8'))
+    ).toEqual({
       version: 1,
       intakes: { [definition.id]: { frameAncestors: ['https://parent-a.example'] } }
     });
@@ -902,16 +909,24 @@ describe('intake-embeddings.json in portal releases (#808)', () => {
   it('refuses an embedding manifest naming an unselected form or an invalid origin', async () => {
     const source = path.join(root, '.fmweb/intake-embeddings.json');
     await mkdir(path.dirname(source), { recursive: true });
-    await writeFile(source, JSON.stringify({
-      version: 1,
-      intakes: { 'unselected-form': { frameAncestors: ['https://parent-a.example'] } }
-    }));
+    await writeFile(
+      source,
+      JSON.stringify({
+        version: 1,
+        intakes: { 'unselected-form': { frameAncestors: ['https://parent-a.example'] } }
+      })
+    );
     await expect(changePortalRelease(root, test, prepare)).rejects.toThrow(/unselected-form/);
 
-    await writeFile(source, JSON.stringify({
-      version: 1,
-      intakes: { [definition.id]: { frameAncestors: ['https://*.example.com'] } }
-    }));
-    await expect(changePortalRelease(root, test, prepare)).rejects.toThrow(/intake-embeddings\.json/);
+    await writeFile(
+      source,
+      JSON.stringify({
+        version: 1,
+        intakes: { [definition.id]: { frameAncestors: ['https://*.example.com'] } }
+      })
+    );
+    await expect(changePortalRelease(root, test, prepare)).rejects.toThrow(
+      /intake-embeddings\.json/
+    );
   });
 });

@@ -1,13 +1,9 @@
 // fmweb-managed: runtime template v27. Keep this file identical to the shipped template.
 import { constants } from 'node:fs';
-import { lstat, open, readFile } from 'node:fs/promises';
+import { lstat, open } from 'node:fs/promises';
 import path from 'node:path';
 import { PHASE_DEVELOPMENT_SERVER, PHASE_PRODUCTION_BUILD } from 'next/constants';
-import {
-  intakeEmbeddingsFile,
-  parseIntakeEmbeddingConfig,
-  protectiveHeaders
-} from './lib/protective-headers.mjs';
+import { protectiveHeaders } from './lib/protective-headers.mjs';
 
 async function releaseVersion(): Promise<string> {
   const filename = path.resolve(process.cwd(), '..', 'portal.meta.json');
@@ -49,16 +45,10 @@ export default async function config(phase: string) {
     async headers() {
       const toEntries = (headers: Record<string, string>) =>
         Object.entries(headers).map(([key, value]) => ({ key, value }));
-      const configured = await readFile(intakeEmbeddingsFile(), 'utf8').catch(() => undefined);
-      const parsed = configured === undefined ? undefined : parseIntakeEmbeddingConfig(configured, {
-        allowLoopbackHttp: process.env.FMWEB_ALLOW_LOOPBACK_EMBED === '1'
-      });
-      // Without a valid opt-in every path keeps DENY and frame-ancestors 'none'. With one, leave
-      // X-Frame-Options unset on /intake/:id so proxy.ts can omit it on the opted-in published
-      // document alone; the build-time CSP there still fails closed to 'none' until proxy.ts runs.
-      if (!parsed?.ok || Object.keys(parsed.intakes).length === 0) {
-        return [{ source: '/:path*', headers: toEntries(protectiveHeaders) }];
-      }
+      // Next bakes headers() into routes-manifest.json at build time, while proxy.ts runs on every
+      // route (and the upload route sets its own headers). Keep X-Frame-Options off /intake/:id at
+      // build time so proxy.ts alone decides per request whether a published document is opted in;
+      // the build-time CSP on /intake/:id still fails closed to 'none' until proxy.ts runs.
       const documentDefaults: Record<string, string> = { ...protectiveHeaders };
       delete documentDefaults['X-Frame-Options'];
       return [

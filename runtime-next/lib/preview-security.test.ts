@@ -70,12 +70,25 @@ describe('A8 private preview', () => {
   it('configures protective headers before routing and disables the framework header', async () => {
     const settings = await nextConfig(PHASE_PRODUCTION_SERVER);
     expect(settings.poweredByHeader).toBe(false);
-    expect(await settings.headers()).toEqual([{ source: '/:path*', headers: [
-      { key: 'X-Content-Type-Options', value: 'nosniff' },
-      { key: 'Referrer-Policy', value: 'no-referrer' },
-      { key: 'X-Frame-Options', value: 'DENY' },
-      { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" }
-    ] }]);
+    expect(await settings.headers()).toEqual([
+      {
+        source: '/((?!intake/[^/]+/?$).*)',
+        headers: [
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'X-Frame-Options', value: 'DENY' },
+          { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" }
+        ]
+      },
+      {
+        source: '/intake/:id',
+        headers: [
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" }
+        ]
+      }
+    ]);
   });
 
   it('lets the upload route enforce its limits before Next buffers request bodies', () => {
@@ -357,12 +370,10 @@ describe('opt-in public intake embedding (#808)', () => {
     expect(response.headers.get('X-Frame-Options')).toBe('DENY');
     expect(response.headers.get('Content-Security-Policy')).toBe("frame-ancestors 'none'");
     const settings = await nextConfig(PHASE_PRODUCTION_SERVER);
-    expect(await settings.headers()).toEqual([{ source: '/:path*', headers: [
-      { key: 'X-Content-Type-Options', value: 'nosniff' },
-      { key: 'Referrer-Policy', value: 'no-referrer' },
-      { key: 'X-Frame-Options', value: 'DENY' },
-      { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" }
-    ] }]);
+    const rules = await settings.headers();
+    expect(rules).toHaveLength(2);
+    // Even with an invalid manifest, proxy.ts still applies DENY on /intake/:id at request time.
+    expect(rules[1]?.headers.some((h) => h.key === 'X-Frame-Options')).toBe(false);
   });
 
   it('accepts loopback HTTP parent fixtures only when FMWEB_ALLOW_LOOPBACK_EMBED=1', async () => {

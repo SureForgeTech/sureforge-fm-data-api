@@ -1228,7 +1228,10 @@ function deployGuide(starterId: string, forms: PublishingForm[]): string {
     return `  - \`/intake/${id}\` → layout ${name}`;
   });
   const htmlAttribute = (value: string) =>
-    value.replace(/[&"<>]/g, (ch) => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' })[ch]!);
+    value.replace(
+      /[&"<>]/g,
+      (ch) => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' })[ch]!
+    );
   const iframeExamples = forms
     .map(({ definition }) => {
       const title = htmlAttribute(displayText(definition.title, 120));
