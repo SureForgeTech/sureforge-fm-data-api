@@ -5,10 +5,10 @@ import { previewIntakes } from './intake-registry';
 import * as portalSource from './portal-source';
 import { eventRegistrationExample } from './registration-example';
 import { clearStaffSignInFailures, issueStaffSession, staffSessionCookie, staffSignInScope, staffSignInWait } from './staff-session';
-import { staffDashboard, staffEditCell, staffEditRecord, staffGetRecord, staffList } from './filemaker-staff-adapter';
+import { staffDashboard, staffEditCell, staffEditRecord, staffGetRecord, staffList, staffTimeline } from './filemaker-staff-adapter';
 import { contactsStaffGridExample, contactsStaffGridRecords } from '@fmweb/shared';
 import type * as Deploy from './filemaker-deploy';
-import { deployStaffDashboard, deployStaffEdit, deployStaffGet, deployStaffList } from './filemaker-deploy';
+import { deployStaffDashboard, deployStaffEdit, deployStaffGet, deployStaffList, deployStaffTimeline } from './filemaker-deploy';
 import { POST, GET } from '../app/api/staff/[id]/route';
 
 vi.mock('./filemaker-deploy', async (importOriginal) => ({
@@ -16,7 +16,8 @@ vi.mock('./filemaker-deploy', async (importOriginal) => ({
   deployStaffList: vi.fn(),
   deployStaffGet: vi.fn(),
   deployStaffEdit: vi.fn(),
-  deployStaffDashboard: vi.fn()
+  deployStaffDashboard: vi.fn(),
+  deployStaffTimeline: vi.fn()
 }));
 vi.mock('./filemaker-staff-adapter', async (importOriginal) => ({
   ...(await importOriginal<typeof staffAdapter>()),
@@ -24,7 +25,8 @@ vi.mock('./filemaker-staff-adapter', async (importOriginal) => ({
   staffGetRecord: vi.fn(),
   staffEditRecord: vi.fn(),
   staffEditCell: vi.fn(),
-  staffDashboard: vi.fn()
+  staffDashboard: vi.fn(),
+  staffTimeline: vi.fn()
 }));
 
 const session = 's'.repeat(64);
@@ -1004,5 +1006,112 @@ describe('staff workspaces', () => {
     expect((await POST(request({ action: 'list' }, bob), context('event-registration'))).status).toBe(503);
     expect((await GET(request({}, bob), context('event-registration'))).status).toBe(503);
     expect(deployStaffList).not.toHaveBeenCalled();
+  });
+});
+
+describe('the opted-in staff timeline of one published layout', () => {
+  const timelineRows = [
+    { recordId: '1', values: { ' Full Name ': 'Long project', Starts: '2026-11-20', Ends: '2026-12-05' } },
+    { recordId: '2', values: { ' Full Name ': 'Workshop', Starts: '2026-12-03', Ends: '2026-12-04' } },
+    { recordId: '3', values: { ' Full Name ': 'Broken', Starts: '2026-12-10', Ends: '2026-12-09' } }
+  ];
+  const timelineApp = () => {
+    const app = eventRegistrationExample();
+    app.definition = {
+      ...app.definition,
+      id: 'projects',
+      fields: [
+        ...app.definition.fields,
+        { id: 'starts', fmFieldName: 'Starts', label: 'Starts', kind: 'date', required: false, helpText: '', maxLength: 10 },
+        { id: 'ends', fmFieldName: 'Ends', label: 'Ends', kind: 'date', required: false, helpText: '', maxLength: 10 }
+      ],
+      staffTimeline: { labelFieldId: 'name', startFieldId: 'starts', endFieldId: 'ends' }
+    };
+    return app;
+  };
+  const cookie = { cookie: `fmweb_preview=${session}; ${staffCookie()}` };
+
+  beforeEach(() => {
+    vi.spyOn(previewIntakes, 'load').mockImplementation(async (id) =>
+      id === 'projects' ? timelineApp() : id === 'event-registration' ? eventRegistrationExample() : undefined);
+    vi.mocked(deployStaffTimeline).mockReset().mockResolvedValue({
+      status: 'ok', complete: true, rows: timelineRows, foundCount: 3
+    });
+    vi.mocked(staffTimeline).mockReset().mockResolvedValue({
+      status: 'ok',
+      timeline: {
+        scale: 'month',
+        range: { start: '2026-12-01', end: '2026-12-31', days: 31 },
+        items: [],
+        skipped: 1,
+        outsideRange: 0
+      }
+    });
+  });
+
+  it('hands timeline config at sign-in only to opted-in forms and refuses signed-out callers', async () => {
+    const signedIn = await POST(request({ action: 'signIn', password: secret }), context('projects'));
+    expect(await signedIn.json()).toMatchObject({
+      status: 'ok',
+      timeline: {
+        labelFieldId: 'name',
+        startFieldId: 'starts',
+        endFieldId: 'ends',
+        labelLabel: 'Your name',
+        startLabel: 'Starts',
+        endLabel: 'Ends'
+      }
+    });
+    const plain = await (await POST(request({ action: 'signIn', password: secret }), context())).json() as Record<string, unknown>;
+    expect(plain).not.toHaveProperty('timeline');
+    expect((await POST(request({ action: 'timeline' }, cookie), context())).status).toBe(404);
+    expect((await POST(request({ action: 'timeline' }), context('projects'))).status).toBe(401);
+    expect(deployStaffTimeline).not.toHaveBeenCalled();
+    expect(staffTimeline).not.toHaveBeenCalled();
+  });
+
+  it('validates scale and anchorDay, clips ranges on the server, and never returns raw rows', async () => {
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+    const badScale = await POST(request({ action: 'timeline', scale: 'year' }, cookie), context('projects'));
+    expect(badScale.status).toBe(422);
+    const badDay = await POST(request({ action: 'timeline', anchorDay: '2026-02-30' }, cookie), context('projects'));
+    expect(badDay.status).toBe(422);
+    expect(deployStaffTimeline).not.toHaveBeenCalled();
+
+    const response = await POST(request({ action: 'timeline', anchorDay: '2026-12-18', scale: 'month' }, cookie), context('projects'));
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.status).toBe('ok');
+    expect(body).not.toHaveProperty('rows');
+    expect(body).not.toHaveProperty('records');
+    expect(body.timeline.range).toEqual({ start: '2026-12-01', end: '2026-12-31', days: 31 });
+    expect(body.timeline.skipped).toBe(1);
+    expect(body.timeline.items.map((item: { recordId: string }) => item.recordId)).toEqual(['1', '2']);
+    expect(body.timeline.items[0]).toMatchObject({ clippedStart: true, leftPercent: 0, label: 'Long project' });
+    expect(vi.mocked(deployStaffTimeline)).toHaveBeenCalledWith(
+      expect.anything(), ' Registrations ',
+      [{ fmFieldName: ' Full Name ' }, { fmFieldName: 'Starts' }, { fmFieldName: 'Ends' }]
+    );
+  });
+
+  it('reports unavailable on an incomplete read and hands the preview bridge its range options', async () => {
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+    vi.mocked(deployStaffTimeline).mockResolvedValueOnce({ status: 'ok', complete: false, rows: [], foundCount: 12000 });
+    const incomplete = await POST(request({ action: 'timeline' }, cookie), context('projects'));
+    expect(await incomplete.json()).toMatchObject({ status: 'unavailable' });
+
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+    const preview = await POST(request({ action: 'timeline', anchorDay: '2026-12-14', scale: 'week' }, cookie), context('projects'));
+    expect(preview.status).toBe(200);
+    expect(vi.mocked(staffTimeline)).toHaveBeenCalledWith('projects', { anchorDay: '2026-12-14', scale: 'week' });
+    expect(deployStaffTimeline).toHaveBeenCalledTimes(1);
   });
 });

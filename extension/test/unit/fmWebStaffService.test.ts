@@ -1205,3 +1205,88 @@ it('aggregates the staff dashboard over paged reads and returns only aggregates'
   expect(unavailable).toMatchObject({ status: 'ok', unavailable: true, foundCount: 10001 });
   expect(unavailable).not.toHaveProperty('summary');
 });
+
+it('builds the staff timeline over paged preview reads and validates range options', async () => {
+  const app = eventRegistrationExample();
+  app.definition.fields.push(
+    {
+      id: 'starts',
+      fmFieldName: 'Starts',
+      label: 'Starts',
+      kind: 'date',
+      required: false,
+      helpText: '',
+      maxLength: 10
+    },
+    {
+      id: 'ends',
+      fmFieldName: 'Ends',
+      label: 'Ends',
+      kind: 'date',
+      required: false,
+      helpText: '',
+      maxLength: 10
+    }
+  );
+  app.definition.staffTimeline = {
+    labelFieldId: 'name',
+    startFieldId: 'starts',
+    endFieldId: 'ends'
+  };
+  for (const [index, fmFieldName] of ['Starts', 'Ends'].entries()) {
+    app.layout.objects.push({
+      ...app.layout.objects[0]!,
+      id: `d6666666-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+      name: fmFieldName,
+      fmFieldName,
+      y: 400 + index * 60
+    } as never);
+  }
+  const timelineRows = [
+    {
+      recordId: '2',
+      modId: '1',
+      fieldData: { ' Full Name ': 'Second', Starts: '2026-12-03', Ends: '2026-12-04' }
+    },
+    {
+      recordId: '10',
+      modId: '1',
+      fieldData: { ' Full Name ': 'Long', Starts: '2026-11-20', Ends: '2026-12-05' }
+    },
+    {
+      recordId: '3',
+      modId: '1',
+      fieldData: { ' Full Name ': 'Inverted', Starts: '2026-12-10', Ends: '2026-12-09' }
+    }
+  ];
+  const listRecords = vi.fn<Target['listRecords']>().mockImplementation(
+    async (_p, _l, options) =>
+      ({
+        data: timelineRows.slice((options?.offset ?? 1) - 1),
+        dataInfo: { foundCount: 3 }
+      }) as never
+  );
+  const { service } = harness({ listRecords }, app);
+
+  const result = await service.handle({
+    route: 'staffTimeline',
+    payload: { intakeId: 'event-registration', anchorDay: '2026-12-18', scale: 'month' }
+  });
+  expect(result.status).toBe('ok');
+  expect(result).not.toHaveProperty('records');
+  const timeline = result.timeline as {
+    range: { start: string; end: string };
+    skipped: number;
+    items: Array<{ recordId: string; clippedStart: boolean }>;
+  };
+  expect(timeline.range).toEqual({ start: '2026-12-01', end: '2026-12-31', days: 31 });
+  expect(timeline.skipped).toBe(1);
+  expect(timeline.items.map((item) => item.recordId)).toEqual(['10', '2']);
+  expect(timeline.items[0]).toMatchObject({ clippedStart: true });
+
+  const bad = await service.handle({
+    route: 'staffTimeline',
+    payload: { intakeId: 'event-registration', anchorDay: '2026-02-30' }
+  });
+  expect(bad.status).toBe('invalid');
+});

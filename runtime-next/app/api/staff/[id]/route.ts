@@ -16,16 +16,17 @@ import {
   staffSignInScope,
   staffSignInWait
 } from '../../../../lib/staff-session';
-import { canAccessStaffView, lockedStaffFields, parseStaffDashboardFilter, staffEditDefinition, summarizeStaffDashboard, validateIntakeSubmission, validateStaffCell } from '@fmweb/shared';
+import { buildStaffTimeline, canAccessStaffView, isIsoDay, lockedStaffFields, parseStaffDashboardFilter, staffEditDefinition, summarizeStaffDashboard, validateIntakeSubmission, validateStaffCell } from '@fmweb/shared';
 import { loadStaffWorkspaces, staffViewAccess } from '../../../../lib/staff-workspaces';
 import { dataApiConfig } from '../../../../lib/filemaker-data-api';
-import { deployStaffDashboard, deployStaffEdit, deployStaffGet, deployStaffList } from '../../../../lib/filemaker-deploy';
+import { deployStaffDashboard, deployStaffEdit, deployStaffGet, deployStaffList, deployStaffTimeline } from '../../../../lib/filemaker-deploy';
 import { forgetPortalRecords } from '../../../../lib/portal-source';
 import {
   staffCsvHeader,
   staffCsvRow,
   staffDashboard,
   staffEditCell,
+  staffTimeline,
   staffEditRecord,
   staffGetRecord,
   staffList,
@@ -127,10 +128,23 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         groupLabel: groupField.label,
         ...(filterField ? { filterLabel: filterField.label, filterMaxLength: filterField.maxLength } : {})
       } : undefined;
+      const timelineConfig = example.definition.staffTimeline;
+      const labelField = timelineConfig && example.definition.fields.find((field) => field.id === timelineConfig.labelFieldId);
+      const startField = timelineConfig && example.definition.fields.find((field) => field.id === timelineConfig.startFieldId);
+      const endField = timelineConfig && example.definition.fields.find((field) => field.id === timelineConfig.endFieldId);
+      const timeline = timelineConfig && labelField && startField && endField ? {
+        labelFieldId: labelField.id,
+        startFieldId: startField.id,
+        endFieldId: endField.id,
+        labelLabel: labelField.label,
+        startLabel: startField.label,
+        endLabel: endField.label
+      } : undefined;
       return reply({
         status: 'ok', fields,
         ...(grid ? { grid: { columns: grid.columns } } : {}),
         ...(dashboard ? { dashboard } : {}),
+        ...(timeline ? { timeline } : {}),
         canEdit: signedIn.role === 'edit',
         ...(example.definition.related?.length ? { related: example.definition.related.map((group) => ({ id: group.id, label: group.label, fields: group.fields.map((field) => ({ id: field.id, label: field.label })) })) } : {})
       }, 200, { 'Set-Cookie': staffSessionCookie(issueStaffSession(signedIn), deployMode()) });
@@ -202,6 +216,47 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       const handoff = await staffDashboard(id, parsedFilter.equals);
       if (handoff.status === 'uncertain' || handoff.status === 'too-large') return reply({ status: 'unavailable' }, 200);
       result = handoff;
+    } else if (payload.action === 'timeline'
+      && Object.keys(payload).every((key) => key === 'action' || key === 'anchorDay' || key === 'scale')) {
+      const timeline = example.definition.staffTimeline;
+      const label = timeline && fields.find((field) => field.id === timeline.labelFieldId);
+      const start = timeline && fields.find((field) => field.id === timeline.startFieldId);
+      const end = timeline && fields.find((field) => field.id === timeline.endFieldId);
+      if (!timeline || !label || label.kind === 'file' || !start || start.kind !== 'date'
+        || !end || end.kind !== 'date' || end.id === start.id) {
+        return reply({ error: 'This form has no staff timeline.' }, 404);
+      }
+      const scale = payload.scale === undefined ? 'month' : payload.scale;
+      const anchorDay = payload.anchorDay;
+      if ((scale !== 'week' && scale !== 'month')
+        || (anchorDay !== undefined && (typeof anchorDay !== 'string' || !isIsoDay(anchorDay)))) {
+        return reply({ status: 'invalid', errors: [{ message: 'Use a week or month scale and a real YYYY-MM-DD anchor day.' }] }, 422);
+      }
+      const query = { labelField: label.fmFieldName, startField: start.fmFieldName, endField: end.fmFieldName };
+      if (deployment) {
+        const requested = [...new Set([label, start, end].map((field) => field.fmFieldName))]
+          .map((fmFieldName) => ({ fmFieldName }));
+        const read = await deployStaffTimeline(deployment, layout!, requested);
+        if (read.status !== 'ok') return reply({ status: 'unavailable' }, 200);
+        if (!read.complete) {
+          return reply({ status: 'unavailable', ...(read.foundCount !== undefined ? { foundCount: read.foundCount } : {}) }, 200);
+        }
+        return reply({
+          status: 'ok',
+          timeline: buildStaffTimeline(read.rows, query, {
+            scale,
+            ...(typeof anchorDay === 'string' ? { anchorDay } : {})
+          })
+        }, 200);
+      }
+      const timelineHandoff = await staffTimeline(id, {
+        scale,
+        ...(typeof anchorDay === 'string' ? { anchorDay } : {})
+      });
+      if (timelineHandoff.status === 'uncertain' || timelineHandoff.status === 'too-large') {
+        return reply({ status: 'unavailable' }, 200);
+      }
+      result = timelineHandoff;
     } else if ((payload.action === 'edit' || payload.action === 'editCell') && identity.role !== 'edit') {
       // A view-only account reads the records and changes nothing: in a deployment every
       // write goes through here and this is where it is refused, whole record or one cell.

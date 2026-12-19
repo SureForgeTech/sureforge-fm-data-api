@@ -363,6 +363,15 @@
       status.focus();
       return;
     }
+    const timelineLabel = document.getElementById('timeline-label').value;
+    const timelineStart = document.getElementById('timeline-start').value;
+    const timelineEnd = document.getElementById('timeline-end').value;
+    if (timelineLabel && (!timelineStart || !timelineEnd || timelineStart === timelineEnd)) {
+      status.textContent = 'Choose two different Date fields for the staff timeline start and end.';
+      status.className = 'error';
+      status.focus();
+      return;
+    }
     startRequest('Saving app…');
     const definition = {
       ...model.definition,
@@ -372,6 +381,13 @@
             sumFieldId: dashboardSum,
             groupFieldId: dashboardGroup,
             ...(dashboardFilter ? { filterFieldId: dashboardFilter } : {})
+          }
+        : undefined,
+      staffTimeline: timelineLabel
+        ? {
+            labelFieldId: timelineLabel,
+            startFieldId: timelineStart,
+            endFieldId: timelineEnd
           }
         : undefined,
       title: document.getElementById('title').value,

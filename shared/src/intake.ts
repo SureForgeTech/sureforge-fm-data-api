@@ -107,8 +107,10 @@ function migrateIntake(input: unknown): unknown {
           return clean;
         });
       }
-      // A staff dashboard is newer than every contract through version 8.
+      // A staff dashboard is newer than every contract through version 8, and a staff timeline
+      // is newer than version 9.
       if (document.schemaVersion <= 8) delete plain.staffDashboard;
+      if (document.schemaVersion <= 9) delete plain.staffTimeline;
       if (document.schemaVersion <= 7) {
         delete plain.related;
         if (Array.isArray(plain.fields)) {
@@ -327,6 +329,15 @@ export const intakeDefinitionSchema = z.preprocess(migrateIntake, z.strictObject
     filterFieldId: inputId.optional()
   }).optional(),
   /**
+   * An opt-in read-only staff timeline over this form's layout: a mapped label field and two
+   * distinct mapped Date fields for the start and end of each span. Omitted, no timeline is shown.
+   */
+  staffTimeline: z.strictObject({
+    labelFieldId: inputId,
+    startFieldId: inputId,
+    endFieldId: inputId
+  }).optional(),
+  /**
    * The confirmation email to the visitor: which field carries their address, and what the
    * message says. {fieldId} in either line is replaced with the submitted value. Omitted, no
    * email is sent.
@@ -479,6 +490,22 @@ export const intakeDefinitionSchema = z.preprocess(migrateIntake, z.strictObject
       if (!filter || filter.kind === 'file') {
         context.addIssue({ code: 'custom', path: ['staffDashboard', 'filterFieldId'], message: 'A staff dashboard filter must name a non-file field of this form.' });
       }
+    }
+  }
+  // A staff timeline labels each span with a mapped non-file field and two distinct Date fields.
+  if (definition.staffTimeline) {
+    const timeline = definition.staffTimeline;
+    const label = definition.fields.find((field) => field.id === timeline.labelFieldId);
+    if (!label || label.kind === 'file') {
+      context.addIssue({ code: 'custom', path: ['staffTimeline', 'labelFieldId'], message: 'A staff timeline must label spans with a non-file field of this form.' });
+    }
+    const start = definition.fields.find((field) => field.id === timeline.startFieldId);
+    if (!start || start.kind !== 'date') {
+      context.addIssue({ code: 'custom', path: ['staffTimeline', 'startFieldId'], message: 'A staff timeline must start on a Date field of this form.' });
+    }
+    const end = definition.fields.find((field) => field.id === timeline.endFieldId);
+    if (!end || end.kind !== 'date' || end.id === timeline.startFieldId) {
+      context.addIssue({ code: 'custom', path: ['staffTimeline', 'endFieldId'], message: 'A staff timeline must end on a different Date field of this form.' });
     }
   }
 }));

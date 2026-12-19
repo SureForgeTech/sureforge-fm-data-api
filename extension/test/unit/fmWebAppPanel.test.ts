@@ -1192,3 +1192,48 @@ describe('staff dashboard settings', () => {
     expect(plain.save.mock.calls[0]![0].staffDashboard).toBeUndefined();
   });
 });
+
+describe('staff timeline settings', () => {
+  it('shows and saves the timeline label, start and end Date fields', async () => {
+    const app = eventRegistrationExample();
+    app.definition.fields.push(
+      {
+        id: 'starts',
+        fmFieldName: 'Starts',
+        label: 'Starts',
+        kind: 'date',
+        required: false,
+        helpText: '',
+        maxLength: 10
+      },
+      {
+        id: 'ends',
+        fmFieldName: 'Ends',
+        label: 'Ends',
+        kind: 'date',
+        required: false,
+        helpText: '',
+        maxLength: 10
+      }
+    );
+    app.definition.staffTimeline = {
+      labelFieldId: 'name',
+      startFieldId: 'starts',
+      endFieldId: 'ends'
+    };
+    const { webview, save } = fixture(undefined, app);
+    const { document } = browser(webview.html);
+    expect((document.querySelector('#timeline-label') as DomElement).value).toBe('name');
+    expect((document.querySelector('#timeline-start') as DomElement).value).toBe('starts');
+    expect((document.querySelector('#timeline-end') as DomElement).value).toBe('ends');
+
+    (document.querySelector('#timeline-label') as DomElement).value = 'session';
+    (document.querySelector('#save') as DomElement).click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(save.mock.calls[0]![0].staffTimeline).toEqual({
+      labelFieldId: 'session',
+      startFieldId: 'starts',
+      endFieldId: 'ends'
+    });
+  });
+});
