@@ -1183,7 +1183,10 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
 };
 /** Known generated shared sources (including generated package.json). Keep prior identities when updating. */
 export const SHIPPED_SHARED_HASHES: Record<string, string[]> = {
-  'src/staff-timeline.ts': ['a658475f8336b7cf4371fccf963db046a68d98905e14e5cdc68abd736bbd65b8'],
+  'src/staff-timeline.ts': [
+    'a658475f8336b7cf4371fccf963db046a68d98905e14e5cdc68abd736bbd65b8',
+    'd642828a8b5926679a6bc7fe621ae79d2689677ab7a33b02733736285d6abe44'
+  ],
   'src/staff-workspaces.ts': ['2f3a102a1d305c5c9a4ec19a412f3c417b71a093e068884d90feecd8a8e6502f'],
   'src/staff-dashboard.ts': ['327d1cca9ded34b0619d68886e73aae2cbc3770c49d1699d112235ac8ccd2cc9'],
   'src/contacts-example.ts': [
