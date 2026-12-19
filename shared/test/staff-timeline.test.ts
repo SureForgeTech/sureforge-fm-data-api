@@ -79,6 +79,12 @@ describe('calendar-day arithmetic without time zones', () => {
     expect(monthRange('2026-02-18')).toEqual({ start: '2026-02-01', end: '2026-02-28', days: 28 });
     expect(monthRange('2024-02-18')).toEqual({ start: '2024-02-01', end: '2024-02-29', days: 29 });
     expect(monthRange('2026-12-18')).toEqual({ start: '2026-12-01', end: '2026-12-31', days: 31 });
+
+    // Pre-1970 days use negative offsets from 1970-01-01: the week must still start on Monday
+    // and contain the anchor day.
+    expect(weekRange('1969-12-28')).toEqual({ start: '1969-12-22', end: '1969-12-28', days: 7 });
+    expect(weekRange('1969-12-29')).toEqual({ start: '1969-12-29', end: '1970-01-04', days: 7 });
+    expect(weekRange('1965-06-15')).toEqual({ start: '1965-06-14', end: '1965-06-20', days: 7 });
   });
 });
 

@@ -111,8 +111,8 @@ function compareRecordIds(left: string, right: string): number {
 /** Monday-start 7-day week containing `anchorIso`. */
 export function weekRange(anchorIso: string): StaffTimelineRange {
   const day = daysFromCivil(anchorIso);
-  // 1970-01-01 was a Thursday (index 3 with Monday = 0).
-  const monday = day - ((day + 3) % 7);
+  // 1970-01-01 was a Thursday (index 3 with Monday = 0); normalize the modulo for pre-1970 days.
+  const monday = day - (((day + 3) % 7) + 7) % 7;
   return { start: civilFromDays(monday), end: civilFromDays(monday + 6), days: 7 };
 }
 
