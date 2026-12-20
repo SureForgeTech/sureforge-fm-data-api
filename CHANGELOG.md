@@ -31,6 +31,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [FIX]
 
+- Simplify the connection wizard's first screen to profile name, server, database, account and password (Direct/Proxy toggle and proxy fields now sit under Advanced server options), and have Test Connection list layouts and scripts before closing its temporary session so an account that signs in with no visible layouts gets FileMaker `fmrest` and privilege-set guidance.
 - Lead the empty Connections welcome view and the no-profile status-bar menu with Add Connection, and focus the Connections view with the connected file's layouts expanded after a successful Connect (failed or cancelled sign-in and Disconnect do not move focus).
 - Distinguish failed and timed-out FileMaker follow-up scripts after a hosted form saves.
 - Accept a pasted hosted database file name ending in `.fmp12` in the connection wizard by saving and testing the name without that suffix, refuse paths and `fmnet:` addresses in the database field, and explain that FileMaker client port 5003 is not the Data API HTTPS port before opening a connection.

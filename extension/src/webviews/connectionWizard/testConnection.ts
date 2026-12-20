@@ -159,10 +159,47 @@ export async function handleTestConnection(
       throw explainTestFailure(error, rung, hosted);
     }
 
+    // Sign-in already succeeded: probe what this privilege set can actually see before closing
+    // the temporary session. A probe failure is reported as a note, never as a sign-in/TLS error.
+    await postTestProgress('Checking layouts and scripts…');
+    let layouts: string[] | undefined;
+    let scripts: string[] | undefined;
+    try {
+      layouts = await client.listLayouts(tempProfile);
+    } catch {
+      layouts = undefined;
+    }
+    try {
+      scripts = await client.listScripts(tempProfile);
+    } catch {
+      scripts = undefined;
+    }
+
     await postTestProgress('Cleaning up…');
     await client.deleteSession(tempProfile);
 
-    const notes: string[] = [];
+    const privilegeNotes: string[] = [];
+    if (!layouts) {
+      privilegeNotes.push(
+        "Signed in, but the layout list could not be read. Check the fmrest extended privilege and layout access on this account's privilege set in FileMaker."
+      );
+    } else if (layouts.length === 0) {
+      privilegeNotes.push(
+        "Signed in, but the Data API returned no layouts. Enable the fmrest extended privilege and layout access on this account's privilege set in FileMaker."
+      );
+    } else {
+      const sample = layouts.slice(0, 3).join(', ');
+      privilegeNotes.push(
+        `${layouts.length} ${layouts.length === 1 ? 'layout' : 'layouts'} available (${sample}${layouts.length > 3 ? ', …' : ''}).`
+      );
+      if (scripts) {
+        privilegeNotes.push(
+          `${scripts.length} ${scripts.length === 1 ? 'script' : 'scripts'} available.`
+        );
+      }
+    }
+
+    const notes: string[] = [...privilegeNotes];
     if (
       hosted &&
       !hosted.some((name) => name.toLowerCase() === tempProfile.database.toLowerCase())
