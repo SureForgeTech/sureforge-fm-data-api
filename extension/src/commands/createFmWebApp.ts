@@ -1,6 +1,7 @@
+import { randomUUID } from 'crypto';
 import { prepareStarterSwitch } from '../services/starterSwitch';
 import * as vscode from 'vscode';
-import { eventRegistrationExample, intakeStarters, starterById, type IntakeDefinition, type IntakeStarter, type LayoutDefinition } from '@fmweb/shared';
+import { eventRegistrationExample, intakeStarters, isCatalogueIntakeLayout, starterById, type IntakeDefinition, type IntakeStarter, type LayoutDefinition } from '@fmweb/shared';
 import { designerLayoutMetadata, designerPortalMetadata } from '../fmweb/fieldMetadata';
 import { FmWebAppPanel } from '../webviews/fmWebApp';
 import { FmWebIntakeService, type SavedIntake } from '../services/fmWebIntakeService';
@@ -112,7 +113,11 @@ async function findLayoutAppId(
     if (starterById(candidate)) continue;
     try {
       const loaded = await intakes.loadForEditing(candidate);
-      if (loaded.layout.fmLayoutName === layoutName) return { appId: candidate, existing: loaded };
+      if (
+        loaded.layout.fmLayoutName === layoutName &&
+        !isCatalogueIntakeLayout(loaded.layout.id)
+      )
+        return { appId: candidate, existing: loaded };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       let definitionExists = false;
@@ -237,23 +242,35 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
       if (!source) return;
       if (source.value === 'sample') {
         const example = starter?.example() ?? eventRegistrationExample();
-        model = !starter && options.appId
-          ? {
-              definition: {
-                ...example.definition,
-                id: appId,
-                ...(options.title ? { title: options.title } : {})
-              },
-              layout: options.title ? { ...example.layout, name: options.title } : example.layout
-            }
-          : example;
+        if (!starter && options.appId) {
+          const layoutId = randomUUID();
+          const sampleLayout: LayoutDefinition = {
+            ...example.layout,
+            id: layoutId,
+            ...(options.title ? { name: options.title } : {})
+          };
+          delete sampleLayout.fmLayoutName;
+          model = {
+            definition: {
+              ...example.definition,
+              id: appId,
+              layoutId,
+              ...(options.title ? { title: options.title } : {})
+            },
+            layout: sampleLayout
+          };
+        } else model = example;
       } else {
         const profiles = await profileStore.listProfiles();
         if (!profiles.length) {
           const answer = await vscode.window.showInformationMessage('Add a FileMaker connection to choose its fields.', 'Add Connection');
           if (answer !== 'Add Connection') return;
           await vscode.commands.executeCommand('filemakerDataApiTools.addConnectionProfile', {
-            continueToFmWebApp: true, ...(source.value === 'draft' ? { draft: true } : {}), ...(starter ? { starter: starter.id } : {})
+            continueToFmWebApp: true,
+            ...(source.value === 'draft' ? { draft: true } : {}),
+            ...(starter ? { starter: starter.id } : {}),
+            ...(options.appId ? { appId: options.appId } : {}),
+            ...(options.title ? { title: options.title } : {})
           });
           return;
         }

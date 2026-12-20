@@ -274,7 +274,14 @@ describe('Create FM Web App production controller', () => {
   });
 
   it('keeps the derived app id and title when an unsaved layout form changes source', async () => {
-    const { deps, fmClient } = fixture();
+    const { deps, project, fmClient } = fixture();
+    const service = new FmWebIntakeService(project);
+    const starter = eventRegistrationExample();
+    await service.createApp(starter.definition, starter.layout);
+    const starterLayoutBefore = await readFile(
+      path.join(root, '.fmweb/layouts', `${starter.layout.id}.layout.json`),
+      'utf8'
+    );
     fmClient.getLayoutMetadata.mockResolvedValueOnce(directLayoutMetadata as never);
     await createFmWebApp(deps as never, { profileId: 'profile', layoutName: 'Customer Intake' });
     open.mockClear();
@@ -287,19 +294,62 @@ describe('Create FM Web App production controller', () => {
     const changed = open.mock.calls[0]![1] as ReturnType<
       typeof eventRegistrationExample
     >['definition'];
+    const changedLayout = open.mock.calls[0]![2] as ReturnType<
+      typeof eventRegistrationExample
+    >['layout'];
     expect(changed.id).toBe('customer-intake');
     expect(changed.title).toBe('Customer Intake');
+    expect(changedLayout.id).not.toBe(starter.layout.id);
+    expect(changedLayout.fmLayoutName).toBeUndefined();
     await actions().save(changed);
     const saved = JSON.parse(
       await readFile(path.join(root, '.fmweb/intakes/customer-intake.intake.json'), 'utf8')
     );
     expect(saved.id).toBe('customer-intake');
     expect(saved.title).toBe('Customer Intake');
+    expect(saved.layoutId).toBe(changedLayout.id);
+    expect(
+      await readFile(path.join(root, '.fmweb/layouts', `${starter.layout.id}.layout.json`), 'utf8')
+    ).toBe(starterLayoutBefore);
+    expect((await service.load('event-registration')).definition.id).toBe('event-registration');
     await actions().run('preview');
     expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
       'filemakerDataApiTools.startFmWebPreviewServer',
       { intakeId: 'customer-intake' }
     );
+  });
+
+  it('gives a saved layout-derived form its own sample layout when switching to sample fields', async () => {
+    const { deps, project, fmClient } = fixture();
+    const service = new FmWebIntakeService(project);
+    const starter = eventRegistrationExample();
+    await service.createApp(starter.definition, starter.layout);
+    fmClient.getLayoutMetadata.mockResolvedValueOnce(directLayoutMetadata as never);
+    await createFmWebApp(deps as never, { profileId: 'profile', layoutName: 'Customer Intake' });
+    const definition = open.mock.calls[0]![1] as ReturnType<
+      typeof eventRegistrationExample
+    >['definition'];
+    await actions().save(definition);
+    open.mockClear();
+    await createFmWebApp(deps as never, {
+      source: 'sample',
+      changeSource: true,
+      appId: 'customer-intake',
+      title: 'Customer Intake'
+    });
+    const changed = open.mock.calls[0]![1] as ReturnType<
+      typeof eventRegistrationExample
+    >['definition'];
+    const changedLayout = open.mock.calls[0]![2] as ReturnType<
+      typeof eventRegistrationExample
+    >['layout'];
+    expect(changedLayout.id).not.toBe(starter.layout.id);
+    expect(changedLayout.fmLayoutName).toBeUndefined();
+    await actions().save(changed);
+    const saved = await service.load('customer-intake');
+    expect(saved.layout.id).toBe(changedLayout.id);
+    expect(saved.layout.fmLayoutName).toBeUndefined();
+    expect((await service.load('event-registration')).definition.id).toBe('event-registration');
   });
 
   it('keeps the layout title when an unsaved layout form changes to FileMaker fields', async () => {
@@ -548,6 +598,27 @@ describe('Create FM Web App production controller', () => {
     expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
       'filemakerDataApiTools.addConnectionProfile',
       { continueToFmWebApp: true, draft: true, starter: 'event-registration' }
+    );
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('keeps a layout-derived app identity when continuing to Add Connection', async () => {
+    const { deps } = fixture();
+    deps.profileStore.listProfiles.mockResolvedValue([]);
+    vi.mocked(vscode.window.showInformationMessage).mockResolvedValue('Add Connection' as never);
+    await createFmWebApp(deps as never, {
+      source: 'filemaker',
+      changeSource: true,
+      appId: 'customer-intake',
+      title: 'Customer Intake'
+    });
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+      'filemakerDataApiTools.addConnectionProfile',
+      {
+        continueToFmWebApp: true,
+        appId: 'customer-intake',
+        title: 'Customer Intake'
+      }
     );
     expect(open).not.toHaveBeenCalled();
   });
