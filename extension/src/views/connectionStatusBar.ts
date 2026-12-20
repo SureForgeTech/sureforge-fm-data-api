@@ -216,16 +216,20 @@ export async function showConnectionQuickPick(profileStore: ProfileStore): Promi
       action: 'connect'
     });
   }
-  items.push(
-    {
-      label: '$(list-tree) Show Connections',
-      action: 'explorer'
-    },
-    {
-      label: '$(add) Add Connection Profile…',
-      action: 'addProfile'
-    }
-  );
+  const explorerItem: Pick = {
+    label: '$(list-tree) Show Connections',
+    action: 'explorer'
+  };
+  const addProfileItem: Pick = {
+    label: '$(add) Add Connection Profile…',
+    action: 'addProfile'
+  };
+  // With no saved profile yet, adding the first connection is the primary next step.
+  if (profiles.length === 0) {
+    items.push(addProfileItem, explorerItem);
+  } else {
+    items.push(explorerItem, addProfileItem);
+  }
 
   const choice = await vscode.window.showQuickPick(items, {
     title: 'FileMaker Connection',

@@ -1,7 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
 
 import { FMClientError } from '../../../src/services/errors';
-import { FMExplorerProvider, FMExplorerItem } from '../../../src/views/fmExplorer';
+import type * as vscode from 'vscode';
+import {
+  FMExplorerProvider,
+  FMExplorerItem,
+  revealConnectedProfile
+} from '../../../src/views/fmExplorer';
 
 function createMockDeps() {
   return {
@@ -932,5 +937,140 @@ describe('FMExplorerProvider child groups', () => {
     expect(
       await provider.resolveProfile(new FMExplorerItem({ kind: 'field', label: 'Name' }))
     ).toBeUndefined();
+  });
+});
+
+describe('Connections tree reveal and getParent (#842 review)', () => {
+  it('reveals the exact connected profile even when another profile has the same name, enforcing VS Code getParent', async () => {
+    const deps = createMockDeps();
+    deps.profileStore.listProfiles.mockResolvedValue([
+      {
+        id: 'p1',
+        name: 'Prod',
+        database: 'Sales',
+        authMode: 'direct',
+        serverUrl: 'https://a.test'
+      },
+      { id: 'p2', name: 'Prod', database: 'Sales', authMode: 'direct', serverUrl: 'https://b.test' }
+    ]);
+    deps.profileStore.getActiveProfileId.mockReturnValue('p2');
+    const provider = createProvider(deps);
+    const reveal = vi.fn(
+      async (
+        element: FMExplorerItem,
+        options?: { expand?: boolean; select?: boolean; focus?: boolean }
+      ) => {
+        if (typeof (provider as { getParent?: unknown }).getParent !== 'function') {
+          throw new Error(
+            "Required registered TreeDataProvider to implement 'getParent' method to access 'reveal' method"
+          );
+        }
+        expect(element.id).toBe('profile:p2');
+        expect(options).toEqual({ expand: true, select: true, focus: true });
+      }
+    );
+    const tree = { reveal } as unknown as vscode.TreeView<FMExplorerItem>;
+
+    await revealConnectedProfile(tree, provider, 'p2');
+
+    expect(reveal).toHaveBeenCalledTimes(1);
+    expect(reveal.mock.calls[0]![1]).toEqual({ expand: true, select: true, focus: true });
+    const [first, second] = await provider.getChildren();
+    expect(first?.id).toBe('profile:p1');
+    expect(second?.id).toBe('profile:p2');
+    expect(first?.id).not.toBe(second?.id);
+  });
+
+  it('maps every child node kind to its parent and root nodes to undefined', async () => {
+    const deps = createMockDeps();
+    deps.profileStore.getProfile.mockResolvedValue({
+      id: 'p1',
+      name: 'Prod',
+      database: 'Sales',
+      authMode: 'direct',
+      serverUrl: 'https://a.test'
+    });
+    const provider = createProvider(deps);
+
+    for (const kind of ['profile', 'offlineBadge', 'jobsRoot', 'environmentSetsRoot'] as const) {
+      const root = new FMExplorerItem({
+        kind,
+        label: kind,
+        profileId: kind === 'profile' ? 'p1' : undefined
+      });
+      expect(await provider.getParent(root)).toBeUndefined();
+    }
+
+    const savedRoot = new FMExplorerItem({
+      kind: 'savedQueriesRoot',
+      label: 'Saved Queries',
+      profileId: 'p1'
+    });
+    const layout = new FMExplorerItem({
+      kind: 'layout',
+      label: 'Contacts',
+      profileId: 'p1',
+      layoutName: 'Contacts'
+    });
+    for (const child of [savedRoot, layout]) {
+      const parent = await provider.getParent(child);
+      expect(parent?.kind).toBe('profile');
+      expect(parent?.profileId).toBe('p1');
+      expect(parent?.id).toBe('profile:p1');
+    }
+
+    const savedQuery = new FMExplorerItem({
+      kind: 'savedQuery',
+      label: 'Q',
+      profileId: 'p1',
+      queryId: 'q1'
+    });
+    expect((await provider.getParent(savedQuery))?.kind).toBe('savedQueriesRoot');
+
+    for (const kind of [
+      'fieldsRoot',
+      'valueListsRoot',
+      'schemaSnapshotsRoot',
+      'schemaDiffAction'
+    ] as const) {
+      const node = new FMExplorerItem({
+        kind,
+        label: kind,
+        profileId: 'p1',
+        layoutName: 'Contacts'
+      });
+      const parent = await provider.getParent(node);
+      expect(parent?.kind).toBe('layout');
+      expect(parent?.layoutName).toBe('Contacts');
+    }
+
+    for (const [kind, parentKind] of [
+      ['field', 'fieldsRoot'],
+      ['valueList', 'valueListsRoot'],
+      ['schemaSnapshot', 'schemaSnapshotsRoot']
+    ] as const) {
+      const node = new FMExplorerItem({
+        kind,
+        label: kind,
+        profileId: 'p1',
+        layoutName: 'Contacts'
+      });
+      expect((await provider.getParent(node))?.kind).toBe(parentKind);
+    }
+
+    const envSet = new FMExplorerItem({
+      kind: 'environmentSet',
+      label: 'Set',
+      environmentSetId: 'e1'
+    });
+    expect((await provider.getParent(envSet))?.kind).toBe('environmentSetsRoot');
+    const envAction = new FMExplorerItem({
+      kind: 'environmentSetAction',
+      label: 'Compare',
+      environmentSetId: 'e1'
+    });
+    expect((await provider.getParent(envAction))?.environmentSetId).toBe('e1');
+    const job = new FMExplorerItem({ kind: 'job', label: 'Job', jobId: 'j1' });
+    expect((await provider.getParent(job))?.kind).toBe('jobsRoot');
   });
 });

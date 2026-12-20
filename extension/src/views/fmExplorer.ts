@@ -48,6 +48,7 @@ export class FMExplorerItem extends vscode.TreeItem {
   public readonly environmentSetId?: string;
 
   public constructor(options: {
+    id?: string;
     kind: ExplorerNodeKind;
     label: string;
     collapsibleState?: vscode.TreeItemCollapsibleState;
@@ -66,6 +67,7 @@ export class FMExplorerItem extends vscode.TreeItem {
   }) {
     super(options.label, options.collapsibleState ?? vscode.TreeItemCollapsibleState.None);
 
+    this.id = options.id;
     this.kind = options.kind;
     this.profileId = options.profileId;
     this.layoutName = options.layoutName;
@@ -107,6 +109,100 @@ export class FMExplorerProvider implements vscode.TreeDataProvider<FMExplorerIte
 
   public async getTreeItem(element: FMExplorerItem): Promise<vscode.TreeItem> {
     return element;
+  }
+
+  /** Required by VS Code's TreeView.reveal; also keeps parent identity stable across refreshes. */
+  public async getParent(element: FMExplorerItem): Promise<FMExplorerItem | undefined> {
+    const { profileId, layoutName, environmentSetId } = element;
+    switch (element.kind) {
+      case 'savedQueriesRoot':
+      case 'layout': {
+        if (!profileId) return undefined;
+        const profile = await this.profileStore.getProfile(profileId);
+        return new FMExplorerItem({
+          id: `profile:${profileId}`,
+          kind: 'profile',
+          label: profile?.name ?? profileId,
+          profileId,
+          collapsibleState: vscode.TreeItemCollapsibleState.Collapsed
+        });
+      }
+      case 'savedQuery':
+        return profileId
+          ? new FMExplorerItem({
+              id: `savedQueriesRoot:${profileId}`,
+              kind: 'savedQueriesRoot',
+              label: 'Saved Queries',
+              profileId,
+              collapsibleState: vscode.TreeItemCollapsibleState.Collapsed
+            })
+          : undefined;
+      case 'fieldsRoot':
+      case 'valueListsRoot':
+      case 'schemaSnapshotsRoot':
+      case 'schemaDiffAction':
+        return profileId && layoutName
+          ? new FMExplorerItem({
+              id: `layout:${profileId}:${layoutName}`,
+              kind: 'layout',
+              label: layoutName,
+              profileId,
+              layoutName,
+              collapsibleState: vscode.TreeItemCollapsibleState.Collapsed
+            })
+          : undefined;
+      case 'field':
+      case 'valueList':
+      case 'schemaSnapshot': {
+        if (!profileId || !layoutName) return undefined;
+        const section =
+          element.kind === 'field'
+            ? ('fieldsRoot' as const)
+            : element.kind === 'valueList'
+              ? ('valueListsRoot' as const)
+              : ('schemaSnapshotsRoot' as const);
+        const label =
+          section === 'fieldsRoot'
+            ? 'Fields'
+            : section === 'valueListsRoot'
+              ? 'Value Lists'
+              : 'Schema Snapshots';
+        return new FMExplorerItem({
+          id: `${section}:${profileId}:${layoutName}`,
+          kind: section,
+          label,
+          profileId,
+          layoutName,
+          collapsibleState: vscode.TreeItemCollapsibleState.Collapsed
+        });
+      }
+      case 'environmentSet':
+        return new FMExplorerItem({
+          id: 'environmentSetsRoot',
+          kind: 'environmentSetsRoot',
+          label: 'Environment Sets',
+          collapsibleState: vscode.TreeItemCollapsibleState.Collapsed
+        });
+      case 'environmentSetAction':
+        return environmentSetId
+          ? new FMExplorerItem({
+              id: `environmentSet:${environmentSetId}`,
+              kind: 'environmentSet',
+              label: environmentSetId,
+              environmentSetId,
+              collapsibleState: vscode.TreeItemCollapsibleState.Collapsed
+            })
+          : undefined;
+      case 'job':
+        return new FMExplorerItem({
+          id: 'jobsRoot',
+          kind: 'jobsRoot',
+          label: 'Jobs',
+          collapsibleState: vscode.TreeItemCollapsibleState.Collapsed
+        });
+      default:
+        return undefined;
+    }
   }
 
   public async getChildren(element?: FMExplorerItem): Promise<FMExplorerItem[]> {
@@ -172,6 +268,7 @@ export class FMExplorerProvider implements vscode.TreeDataProvider<FMExplorerIte
     if (envSets.length > 0) {
       items.push(
         new FMExplorerItem({
+          id: 'environmentSetsRoot',
           kind: 'environmentSetsRoot',
           label: 'Environment Sets',
           collapsibleState: vscode.TreeItemCollapsibleState.Collapsed,
@@ -184,6 +281,7 @@ export class FMExplorerProvider implements vscode.TreeDataProvider<FMExplorerIte
     if (jobs.length > 0) {
       items.push(
         new FMExplorerItem({
+          id: 'jobsRoot',
           kind: 'jobsRoot',
           label: 'Jobs',
           collapsibleState: vscode.TreeItemCollapsibleState.Collapsed,
@@ -221,6 +319,7 @@ export class FMExplorerProvider implements vscode.TreeDataProvider<FMExplorerIte
     return sets.map(
       (set) =>
         new FMExplorerItem({
+          id: `environmentSet:${set.id}`,
           kind: 'environmentSet',
           label: set.name,
           environmentSetId: set.id,
@@ -366,6 +465,7 @@ export class FMExplorerProvider implements vscode.TreeDataProvider<FMExplorerIte
       const contextValue = connected ? 'fmProfileConnected' : 'fmProfile';
 
       return new FMExplorerItem({
+        id: `profile:${profile.id}`,
         kind: 'profile',
         label: profile.name,
         profileId: profile.id,
@@ -390,6 +490,7 @@ export class FMExplorerProvider implements vscode.TreeDataProvider<FMExplorerIte
 
     const children: FMExplorerItem[] = [
       new FMExplorerItem({
+        id: `savedQueriesRoot:${profileId}`,
         kind: 'savedQueriesRoot',
         label: 'Saved Queries',
         profileId,
@@ -425,6 +526,7 @@ export class FMExplorerProvider implements vscode.TreeDataProvider<FMExplorerIte
         ...layouts.map(
           (layout) =>
             new FMExplorerItem({
+              id: `layout:${profileId}:${layout}`,
               kind: 'layout',
               label: layout,
               profileId,
@@ -515,6 +617,7 @@ export class FMExplorerProvider implements vscode.TreeDataProvider<FMExplorerIte
 
     return [
       new FMExplorerItem({
+        id: `fieldsRoot:${profileId}:${layoutName}`,
         kind: 'fieldsRoot',
         label: 'Fields',
         profileId,
@@ -524,6 +627,7 @@ export class FMExplorerProvider implements vscode.TreeDataProvider<FMExplorerIte
         iconPath: new vscode.ThemeIcon('symbol-field')
       }),
       new FMExplorerItem({
+        id: `valueListsRoot:${profileId}:${layoutName}`,
         kind: 'valueListsRoot',
         label: 'Value Lists',
         profileId,
@@ -533,6 +637,7 @@ export class FMExplorerProvider implements vscode.TreeDataProvider<FMExplorerIte
         iconPath: new vscode.ThemeIcon('list-unordered')
       }),
       new FMExplorerItem({
+        id: `schemaSnapshotsRoot:${profileId}:${layoutName}`,
         kind: 'schemaSnapshotsRoot',
         label: 'Schema Snapshots',
         profileId,
@@ -754,6 +859,19 @@ export class FMExplorerProvider implements vscode.TreeDataProvider<FMExplorerIte
     }
 
     return this.profileStore.getProfile(profileId);
+  }
+}
+
+/** Expands and selects a connected profile in the Connections tree so its layouts load. */
+export async function revealConnectedProfile(
+  tree: vscode.TreeView<FMExplorerItem>,
+  provider: FMExplorerProvider,
+  profileId: string
+): Promise<void> {
+  const nodes = await provider.getChildren();
+  const item = nodes.find((node) => node.kind === 'profile' && node.profileId === profileId);
+  if (item) {
+    await tree.reveal(item, { expand: true, select: true, focus: true });
   }
 }
 
