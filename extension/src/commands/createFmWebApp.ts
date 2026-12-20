@@ -38,12 +38,23 @@ export interface CreateAppOptions {
   layoutName?: string;
   /** The saved app identity when changing the field source of a layout-derived form. */
   appId?: string;
+  /** The form title to keep when changing the field source of a layout-derived form. */
+  title?: string;
 }
 
 /** The starter the wizard offers, or the one it was given. */
 function pickStarter(chosen?: string): IntakeStarter | undefined {
   if (chosen) return starterById(chosen);
   return undefined;
+}
+
+function layoutFormCopy(title: string) {
+  return {
+    title,
+    description: `Fill in the fields for ${title}.`,
+    submitLabel: 'Submit',
+    successMessage: 'Sample submission accepted. No FileMaker record was created.'
+  };
 }
 
 /** A valid saved-app id derived from the layout name, kept clear of the starter ids. */
@@ -139,12 +150,7 @@ async function loadLayoutApp(
   if (existing) return { appId, profile, metadata, model: existing, saved: existing };
   const model = registrationAppFromFields(options.layoutName, fields, {
     id: appId,
-    copy: {
-      title: options.layoutName,
-      description: `Fill in the fields for ${options.layoutName}.`,
-      submitLabel: 'Submit',
-      successMessage: 'Sample submission accepted. No FileMaker record was created.'
-    },
+    copy: layoutFormCopy(options.layoutName),
     portals: designerPortalMetadata(metadata)
   });
   return { appId, profile, metadata, model, saved: undefined };
@@ -229,8 +235,19 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
         { label: 'Draft form from a prompt', description: 'Describe a form and review suggested FileMaker fields', value: 'draft' }
       ], { title: 'Create FM Web App · Data', placeHolder: 'Where should the form fields come from?', ignoreFocusOut: true });
       if (!source) return;
-      if (source.value === 'sample') model = (starter?.example() ?? eventRegistrationExample());
-      else {
+      if (source.value === 'sample') {
+        const example = starter?.example() ?? eventRegistrationExample();
+        model = !starter && options.appId
+          ? {
+              definition: {
+                ...example.definition,
+                id: appId,
+                ...(options.title ? { title: options.title } : {})
+              },
+              layout: options.title ? { ...example.layout, name: options.title } : example.layout
+            }
+          : example;
+      } else {
         const profiles = await profileStore.listProfiles();
         if (!profiles.length) {
           const answer = await vscode.window.showInformationMessage('Add a FileMaker connection to choose its fields.', 'Add Connection');
@@ -283,7 +300,11 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
           canPickMany: true, ignoreFocusOut: true
         });
         if (!fields) return;
-        model = registrationAppFromFields(selected.name, fields.map((item) => item.field), { id: appId, copy: starter?.copy, portals: designerPortalMetadata(metadata) });
+        model = registrationAppFromFields(selected.name, fields.map((item) => item.field), {
+          id: appId,
+          copy: starter?.copy ?? (options.appId ? layoutFormCopy(options.title ?? selected.name) : undefined),
+          portals: designerPortalMetadata(metadata)
+        });
       }
     }
   }
@@ -357,7 +378,7 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
         }
       } else saved = await intakes.saveApp(definition, saved.revision);
     },
-    changeSource: async (source: 'filemaker' | 'draft' | 'sample' = 'filemaker') => { await vscode.commands.executeCommand('filemakerDataApiTools.createFmWebApp', { source, changeSource: true, ...(starter ? { starter: starter.id } : { appId }) }); },
+    changeSource: async (source: 'filemaker' | 'draft' | 'sample' = 'filemaker') => { await vscode.commands.executeCommand('filemakerDataApiTools.createFmWebApp', { source, changeSource: true, ...(starter ? { starter: starter.id } : { appId, ...(selectedModel.definition.title ? { title: selectedModel.definition.title } : {}) }) }); },
     run: async (action) => {
       assertAvailable();
       if (action === 'filemaker') await vscode.commands.executeCommand('filemakerDataApiTools.startFmWebPreviewServer', { intakeId: appId, registrationMode: 'filemaker' });

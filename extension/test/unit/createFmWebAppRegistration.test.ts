@@ -91,4 +91,17 @@ describe('the Create FM Web App command', () => {
     await handler()({ source: 'sample', changeSource: true, appId: '../bad id' });
     expect(vi.mocked(createFmWebApp).mock.calls[0]![1]).toMatchObject({ appId: undefined });
   });
+
+  it('passes a form title through for layout-derived source changes', async () => {
+    await handler()({
+      source: 'sample',
+      changeSource: true,
+      appId: 'customer-intake',
+      title: 'Customer Intake'
+    });
+    expect(vi.mocked(createFmWebApp)).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ appId: 'customer-intake', title: 'Customer Intake' })
+    );
+  });
 });

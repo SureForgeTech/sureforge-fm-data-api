@@ -126,6 +126,10 @@ export function registerFmWebProjectCommands(
                     /^[a-z][a-z0-9_-]{0,63}$/.test(arg.appId)
                       ? arg.appId
                       : undefined,
+                  title:
+                    'title' in arg && typeof arg.title === 'string' && arg.title.length > 0
+                      ? arg.title
+                      : undefined,
                   profileId: layoutArg.profileId,
                   layoutName: layoutArg.layout
                 }
