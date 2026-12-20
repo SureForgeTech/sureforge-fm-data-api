@@ -15,12 +15,14 @@ const token = '823 synthetic-session';
 
 function fixture(sessionStatus = 200, sessionToken: string | null = token, code = '0') {
   let readStatus = 200;
+  let logoutStatus = 200;
+  let logoutCode = '0';
   const requests = vi.fn<AxiosAdapter>(async (config) => {
     const signIn = config.method === 'post';
     const record = config.url?.includes('/records/');
     const response = {
       config,
-      status: signIn ? sessionStatus : config.method === 'get' ? readStatus : 200,
+      status: signIn ? sessionStatus : config.method === 'get' ? readStatus : logoutStatus,
       statusText: '',
       headers: new AxiosHeaders(
         signIn && sessionToken !== null
@@ -36,7 +38,12 @@ function fixture(sessionStatus = 200, sessionToken: string | null = token, code 
             : record
               ? { data: [{ recordId: '11', fieldData: { Name: 'Synthetic Registration' } }] }
               : { layouts: [{ name: 'Event / Intake' }] },
-        messages: [{ code: signIn ? code : '0', message: signIn ? fmid : token }]
+        messages: [
+          {
+            code: signIn ? code : config.method === 'delete' ? logoutCode : '0',
+            message: signIn ? fmid : token
+          }
+        ]
       }
     };
     if (response.status >= 300) throw new AxiosError(fmid, undefined, config, undefined, response);
@@ -49,6 +56,10 @@ function fixture(sessionStatus = 200, sessionToken: string | null = token, code 
     client: new ClarisIdAdapter(profile, options),
     rejectReads: () => {
       readStatus = 401;
+    },
+    rejectLogout: (status: number, code: string) => {
+      logoutStatus = status;
+      logoutCode = code;
     }
   };
 }
@@ -98,6 +109,26 @@ describe('Claris ID validation adapter', () => {
     expect(requests.mock.calls[2]?.[0].headers.get('Authorization')).toBe(
       'FMID different.claris.token'
     );
+  });
+
+  it.each([
+    [500, '0'],
+    [200, '952']
+  ])('reports unconfirmed logout and clears local access (%s, %s)', async (status, code) => {
+    const { client, requests, rejectLogout } = fixture();
+    await client.signIn(fmid);
+    await client.listLayouts();
+    rejectLogout(status, code);
+    const failure = await client.signOut().catch((error: unknown) => error);
+    expect(failure).toMatchObject({ message: 'FileMaker logout was not confirmed.' });
+    expect(JSON.stringify(failure) + String(failure)).not.toContain(fmid);
+    expect(JSON.stringify(failure) + String(failure)).not.toContain(token);
+    await expect(client.listLayouts()).rejects.toThrow('Sign in again');
+    expect(requests.mock.calls.map(([request]) => request.method)).toEqual([
+      'post',
+      'get',
+      'delete'
+    ]);
   });
 
   it('requires a fresh explicit sign-in when the server rejects the database token', async () => {

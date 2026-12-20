@@ -341,7 +341,7 @@ export class FMClient {
 
   public async deleteSession(
     profile: ConnectionProfile,
-    control?: ClientRequestControl
+    control?: ClientRequestControl & { requireConfirmation?: boolean }
   ): Promise<void> {
     const token = await this.secretStore.getSessionToken(profileSecretId(profile));
     if (!token) {
@@ -361,7 +361,7 @@ export class FMClient {
             await this.proxyClient.deleteSession(profile, control?.signal);
           } else {
             // Authenticate with the same token the DELETE targets, even if the saved token changes.
-            await this.requestWithAuth<Record<string, unknown>>(
+            const envelope = await this.requestWithAuth<Record<string, unknown>>(
               profile,
               {
                 method: 'DELETE',
@@ -373,8 +373,14 @@ export class FMClient {
               trace,
               token
             );
+            if (control?.requireConfirmation && String(envelope.messages[0]?.code) !== '0') {
+              throw new FMClientError('FileMaker rejected the logout request.');
+            }
           }
         } catch (error) {
+          if (control?.requireConfirmation) {
+            throw new FMClientError('FileMaker logout was not confirmed.');
+          }
           this.logger.warn('Failed to delete session cleanly during disconnect.', {
             profileId: profile.id,
             error

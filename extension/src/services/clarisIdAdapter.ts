@@ -87,7 +87,7 @@ export class ClarisIdAdapter {
   public signOut(): Promise<void> {
     return this.serialize(async () => {
       this.expiresAt = 0;
-      await this.client.deleteSession(this.profile);
+      await this.client.deleteSession(this.profile, { requireConfirmation: true });
     });
   }
 
