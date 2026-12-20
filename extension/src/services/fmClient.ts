@@ -112,6 +112,7 @@ export class FMClient {
   private readonly sessionLimitBackoff = new Map<string, { until: number; attempts: number }>();
   private readonly timeoutMs: number;
   private readonly logger: Pick<Logger, 'debug' | 'info' | 'warn' | 'error'>;
+  private readonly explicitSignInOnly: boolean;
   private readonly getSessionMaxAgeMs: () => number;
   private readonly getSessionRefreshLeadMs: () => number;
   private readonly now: () => number;
@@ -145,6 +146,7 @@ export class FMClient {
       return sessionOptions ?? {};
     };
 
+    this.explicitSignInOnly = resolveOptions().explicitSignInOnly === true;
     this.getSessionMaxAgeMs = () => resolveOptions().maxAgeMs ?? DEFAULT_SESSION_MAX_AGE_MS;
     this.getSessionRefreshLeadMs = () =>
       resolveOptions().refreshLeadMs ?? DEFAULT_SESSION_REFRESH_LEAD_MS;
@@ -222,6 +224,9 @@ export class FMClient {
     profile: ConnectionProfile,
     control?: ClientRequestControl
   ): Promise<string> {
+    if (this.explicitSignInOnly) {
+      throw new FMClientError('Sign in again with a fresh Claris ID token.', { kind: 'auth' });
+    }
     const binding = credentialBinding(profile);
     this.secretStore.assertProfileBinding(profileSecretId(profile), binding);
     return this.withHistory(
@@ -336,7 +341,7 @@ export class FMClient {
 
   public async deleteSession(
     profile: ConnectionProfile,
-    control?: ClientRequestControl
+    control?: ClientRequestControl & { requireConfirmation?: boolean }
   ): Promise<void> {
     const token = await this.secretStore.getSessionToken(profileSecretId(profile));
     if (!token) {
@@ -356,7 +361,7 @@ export class FMClient {
             await this.proxyClient.deleteSession(profile, control?.signal);
           } else {
             // Authenticate with the same token the DELETE targets, even if the saved token changes.
-            await this.requestWithAuth<Record<string, unknown>>(
+            const envelope = await this.requestWithAuth<Record<string, unknown>>(
               profile,
               {
                 method: 'DELETE',
@@ -368,8 +373,14 @@ export class FMClient {
               trace,
               token
             );
+            if (control?.requireConfirmation && String(envelope.messages[0]?.code) !== '0') {
+              throw new FMClientError('FileMaker rejected the logout request.');
+            }
           }
         } catch (error) {
+          if (control?.requireConfirmation) {
+            throw new FMClientError('FileMaker logout was not confirmed.');
+          }
           this.logger.warn('Failed to delete session cleanly during disconnect.', {
             profileId: profile.id,
             error
