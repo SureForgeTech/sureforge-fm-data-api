@@ -38,7 +38,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [INTERNAL]
 
-- None.
+- Add an opt-in test adapter for FileMaker Cloud sessions using Claris ID.
 
 ### [SECURITY]
 
@@ -65,8 +65,6 @@ PR title prefix matches the highest-tier label added:
 - A staff field can be marked read-only in the form editor, always or while another field equals a value. The server refuses a change while the record's stored or proposed state is locked, and an unchanged read-only value is left out of the write. Runtime template 32 refreshes the changed files in existing portals on their next Prepare for publishing.
 
 ### [INTERNAL]
-
-- Add an opt-in test adapter for FileMaker Cloud sessions using Claris ID.
 
 - Keep TypeScript 7 out of automated dependency updates until the lint tooling supports it.
 
