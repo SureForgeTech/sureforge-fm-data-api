@@ -40,7 +40,12 @@ import type { SchemaSnapshotStore } from '../services/schemaSnapshotStore';
 import type { RoleGuard } from '../enterprise/roleGuard';
 import { LayoutModePanel } from '../webviews/layoutMode';
 import { createFmWebApp } from './createFmWebApp';
-import { ensureTrustedWorkspace, resolveProfileFromArg, showCommandError } from './common';
+import {
+  ensureTrustedWorkspace,
+  parseLayoutArg,
+  resolveProfileFromArg,
+  showCommandError
+} from './common';
 
 type PublishingExport = { formIds: string[] };
 
@@ -92,6 +97,7 @@ export function registerFmWebProjectCommands(
         if (appStarting) return;
         appStarting = true;
         try {
+          const layoutArg = parseLayoutArg(arg);
           await createFmWebApp(
             {
               context,
@@ -113,7 +119,15 @@ export function registerFmWebProjectCommands(
                       : undefined,
                   changeSource: 'changeSource' in arg && arg.changeSource === true,
                   starter:
-                    'starter' in arg && typeof arg.starter === 'string' ? arg.starter : undefined
+                    'starter' in arg && typeof arg.starter === 'string' ? arg.starter : undefined,
+                  appId:
+                    'appId' in arg &&
+                    typeof arg.appId === 'string' &&
+                    /^[a-z][a-z0-9_-]{0,63}$/.test(arg.appId)
+                      ? arg.appId
+                      : undefined,
+                  profileId: layoutArg.profileId,
+                  layoutName: layoutArg.layout
                 }
               : {}
           );

@@ -32,12 +32,122 @@ export interface CreateAppOptions {
   changeSource?: boolean;
   /** The starter the user picked. The wizard asks for one when this is absent. */
   starter?: string;
+  /** A saved connection used with layoutName to build the form directly from one layout. */
+  profileId?: string;
+  /** The exact FileMaker layout used with profileId to build the form directly. */
+  layoutName?: string;
+  /** The saved app identity when changing the field source of a layout-derived form. */
+  appId?: string;
 }
 
 /** The starter the wizard offers, or the one it was given. */
 function pickStarter(chosen?: string): IntakeStarter | undefined {
   if (chosen) return starterById(chosen);
   return undefined;
+}
+
+/** A valid saved-app id derived from the layout name, kept clear of the starter ids. */
+function layoutAppIdBase(layoutName: string): string {
+  const slug = layoutName
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  let base = slug || 'layout-form';
+  if (!/^[a-z]/.test(base)) base = `layout-${base}`;
+  base = base.slice(0, 55).replace(/-+$/g, '') || 'layout-form';
+  if (starterById(base)) base = `${base.slice(0, 48).replace(/-+$/g, '')}-layout`;
+  return base;
+}
+
+function suffixedAppId(base: string, index: number): string {
+  if (index === 1) return base;
+  const suffix = `-${index}`;
+  return `${base.slice(0, Math.max(1, 64 - suffix.length)).replace(/-+$/g, '')}${suffix}`;
+}
+
+/** Writable and stored nonglobal container fields in exact layout order, up to the 100-field limit. */
+function layoutAppFields(all: ReturnType<typeof designerLayoutMetadata>['fields']) {
+  const usable = new Set([
+    ...writableAppFields(all).map((field) => field.name),
+    ...containerAppFields(all).map((field) => field.name)
+  ]);
+  const seen = new Set<string>();
+  return all
+    .filter((field) => {
+      if (!usable.has(field.name) || seen.has(field.name)) return false;
+      seen.add(field.name);
+      return true;
+    })
+    .slice(0, 100);
+}
+
+interface DirectLayoutApp {
+  appId: string;
+  profile: ConnectionProfile;
+  metadata: Record<string, unknown>;
+  model: { definition: IntakeDefinition; layout: LayoutDefinition };
+  saved?: SavedIntake;
+}
+
+async function findLayoutAppId(
+  intakes: FmWebIntakeService,
+  layoutName: string
+): Promise<{ appId: string; existing?: SavedIntake }> {
+  const base = layoutAppIdBase(layoutName);
+  for (let index = 1; ; index++) {
+    const candidate = suffixedAppId(base, index);
+    if (starterById(candidate)) continue;
+    try {
+      const loaded = await intakes.loadForEditing(candidate);
+      if (loaded.layout.fmLayoutName === layoutName) return { appId: candidate, existing: loaded };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      let definitionExists = false;
+      try {
+        await intakes.definitionPathForEdit(candidate);
+        definitionExists = true;
+      } catch (existingError) {
+        if ((existingError as NodeJS.ErrnoException).code !== 'ENOENT') throw existingError;
+      }
+      if (!definitionExists) return { appId: candidate };
+    }
+  }
+}
+
+async function loadLayoutApp(
+  options: { profileId: string; layoutName: string },
+  deps: { intakes: FmWebIntakeService; profileStore: ProfileStore; fmClient: FMClient }
+): Promise<DirectLayoutApp> {
+  const profile = await deps.profileStore.getProfile(options.profileId);
+  if (!profile)
+    throw new Error(
+      'That FileMaker connection no longer exists. Refresh the Connections view and try again.'
+    );
+  const metadata = await vscode.window.withProgress(
+    { location: vscode.ProgressLocation.Notification, title: 'Reading fields' },
+    () => deps.fmClient.getLayoutMetadata(profile, options.layoutName, { recordHistory: false })
+  );
+  const all = designerLayoutMetadata(options.layoutName, metadata).fields;
+  if (!writableAppFields(all).length)
+    throw new Error(
+      `The layout "${options.layoutName}" has no writable, nonglobal fields. Choose a layout with editable fields.`
+    );
+  const fields = layoutAppFields(all);
+  const { appId, existing } = await findLayoutAppId(deps.intakes, options.layoutName);
+  if (existing) return { appId, profile, metadata, model: existing, saved: existing };
+  const model = registrationAppFromFields(options.layoutName, fields, {
+    id: appId,
+    copy: {
+      title: options.layoutName,
+      description: `Fill in the fields for ${options.layoutName}.`,
+      submitLabel: 'Submit',
+      successMessage: 'Sample submission accepted. No FileMaker record was created.'
+    },
+    portals: designerPortalMetadata(metadata)
+  });
+  return { appId, profile, metadata, model, saved: undefined };
 }
 
 export async function createFmWebApp(deps: CreateAppDependencies, options: CreateAppOptions = {}): Promise<void> {
@@ -67,97 +177,114 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
   assertAvailable();
   if (FmWebAppPanel.revealIfOpen()) return;
   const intakes = new FmWebIntakeService(project);
+  const directLayout =
+    options.profileId && options.layoutName
+      ? { profileId: options.profileId, layoutName: options.layoutName }
+      : undefined;
   // The starter is the app's identity: it names the saved app, its file and its preview route.
-  let starter = pickStarter(options.starter);
-  if (options.starter && !starter) throw new Error('Choose a starter the wizard offers.');
-  if (!starter && !options.changeSource) {
-    const picked = await vscode.window.showQuickPick(intakeStarters.map((item) => ({ label: item.label, description: item.description, starter: item })), {
-      title: 'Create FM Web App · Starter', placeHolder: 'What kind of form are you making?', ignoreFocusOut: true
-    });
-    if (!picked) return;
-    starter = picked.starter;
+  let starter: IntakeStarter | undefined;
+  if (!directLayout) {
+    starter = pickStarter(options.starter);
+    if (options.starter && !starter) throw new Error('Choose a starter the wizard offers.');
+    if (!starter && !options.changeSource) {
+      const picked = await vscode.window.showQuickPick(intakeStarters.map((item) => ({ label: item.label, description: item.description, starter: item })), {
+        title: 'Create FM Web App · Starter', placeHolder: 'What kind of form are you making?', ignoreFocusOut: true
+      });
+      if (!picked) return;
+      starter = picked.starter;
+    }
   }
-  const appId = starter?.id ?? 'event-registration';
+  let appId: string;
   let saved: SavedIntake | undefined;
   let model: { definition: IntakeDefinition; layout: LayoutDefinition };
   let profile: ConnectionProfile | undefined;
   let mappedMetadata: Record<string, unknown> | undefined;
   let draft: ReturnType<typeof suggestPromptFields> | undefined;
-  try { saved = await intakes.loadForEditing(appId);model = saved; }
-  catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    // Missing sources are an existing app needing repair, not permission to replace its definition.
-    try { await intakes.definitionPathForEdit(appId);throw new Error('The saved app has a missing source layout. Open Build a Portal to repair it.', { cause: error }); }
-    catch (existingError) { if ((existingError as NodeJS.ErrnoException).code !== 'ENOENT') throw existingError; }
-  }
-  if (saved && options.changeSource && saved.definition.layoutId !== saved.layout.id) {
-    throw new Error(
-      'The saved form and source layout IDs differ. In Build a Portal, select this starter and choose Open source layout. ' +
-      `Set the layout JSON's "id" to "${saved.definition.layoutId}" (the ID in the filename), save the file, and try switching fields again.`
-    );
-  }
-  if (!saved || options.changeSource) {
-    const source = options.source ? { value: options.source } : await vscode.window.showQuickPick([
-      { label: 'Try sample fields', description: 'Start immediately without a FileMaker connection', value: 'sample' },
-      { label: 'Use FileMaker fields', description: 'Choose a connection, layout and fields', value: 'filemaker' },
-      { label: 'Draft form from a prompt', description: 'Describe a form and review suggested FileMaker fields', value: 'draft' }
-    ], { title: 'Create FM Web App · Data', placeHolder: 'Where should the form fields come from?', ignoreFocusOut: true });
-    if (!source) return;
-    if (source.value === 'sample') model = (starter?.example() ?? eventRegistrationExample());
-    else {
-      const profiles = await profileStore.listProfiles();
-      if (!profiles.length) {
-        const answer = await vscode.window.showInformationMessage('Add a FileMaker connection to choose its fields.', 'Add Connection');
-        if (answer !== 'Add Connection') return;
-        await vscode.commands.executeCommand('filemakerDataApiTools.addConnectionProfile', {
-          continueToFmWebApp: true, ...(source.value === 'draft' ? { draft: true } : {}), ...(starter ? { starter: starter.id } : {})
+  if (directLayout) {
+    const direct = await loadLayoutApp(directLayout, { intakes, profileStore, fmClient });
+    appId = direct.appId;
+    saved = direct.saved;
+    model = direct.model;
+    profile = direct.profile;
+    mappedMetadata = direct.metadata;
+  } else {
+    appId = starter?.id ?? options.appId ?? 'event-registration';
+    try { saved = await intakes.loadForEditing(appId);model = saved; }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      // Missing sources are an existing app needing repair, not permission to replace its definition.
+      try { await intakes.definitionPathForEdit(appId);throw new Error('The saved app has a missing source layout. Open Build a Portal to repair it.', { cause: error }); }
+      catch (existingError) { if ((existingError as NodeJS.ErrnoException).code !== 'ENOENT') throw existingError; }
+    }
+    if (saved && options.changeSource && saved.definition.layoutId !== saved.layout.id) {
+      throw new Error(
+        'The saved form and source layout IDs differ. In Build a Portal, select this starter and choose Open source layout. ' +
+        `Set the layout JSON's "id" to "${saved.definition.layoutId}" (the ID in the filename), save the file, and try switching fields again.`
+      );
+    }
+    if (!saved || options.changeSource) {
+      const source = options.source ? { value: options.source } : await vscode.window.showQuickPick([
+        { label: 'Try sample fields', description: 'Start immediately without a FileMaker connection', value: 'sample' },
+        { label: 'Use FileMaker fields', description: 'Choose a connection, layout and fields', value: 'filemaker' },
+        { label: 'Draft form from a prompt', description: 'Describe a form and review suggested FileMaker fields', value: 'draft' }
+      ], { title: 'Create FM Web App · Data', placeHolder: 'Where should the form fields come from?', ignoreFocusOut: true });
+      if (!source) return;
+      if (source.value === 'sample') model = (starter?.example() ?? eventRegistrationExample());
+      else {
+        const profiles = await profileStore.listProfiles();
+        if (!profiles.length) {
+          const answer = await vscode.window.showInformationMessage('Add a FileMaker connection to choose its fields.', 'Add Connection');
+          if (answer !== 'Add Connection') return;
+          await vscode.commands.executeCommand('filemakerDataApiTools.addConnectionProfile', {
+            continueToFmWebApp: true, ...(source.value === 'draft' ? { draft: true } : {}), ...(starter ? { starter: starter.id } : {})
+          });
+          return;
+        }
+        const picked = await vscode.window.showQuickPick(profiles.map((item) => ({ label: item.name, description: item.database, profile: item })),
+          { title: 'Create FM Web App · Connection', placeHolder: 'Choose the FileMaker solution', ignoreFocusOut: true });
+        if (!picked) return;profile = picked.profile;
+        const layouts = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Reading FileMaker layouts' }, () => fmClient.listLayouts(profile!));
+        const selected = await vscode.window.showQuickPick(layouts.map((name) => ({ label: name, name })),
+          { title: 'Create FM Web App · Layout', placeHolder: 'Choose the layout containing the fields', ignoreFocusOut: true });
+        if (!selected) return;
+        const metadata = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Reading fields' }, () => fmClient.getLayoutMetadata(profile!, selected.name, { recordHistory: false }));
+        mappedMetadata = metadata;
+        const all = designerLayoutMetadata(selected.name, metadata).fields;
+        const writable = writableAppFields(all);
+        if (!writable.length) throw new Error('This layout has no writable, nonglobal fields. Choose a layout with editable fields.');
+        if (source.value === 'draft') {
+          const prompt = await vscode.window.showInputBox({
+            title: 'Draft form from a prompt',
+            prompt: 'Describe the fields you want. Suggestions use this layout’s field names.',
+            placeHolder: 'Require attendee name and email, add an optional session',
+            ignoreFocusOut: true,
+            validateInput: (value) => !value.trim() ? 'Describe at least one field.'
+              : value.length > MAX_FORM_PROMPT_LENGTH ? 'Use 2,000 characters or fewer.' : undefined
+          });
+          if (!prompt?.trim() || prompt.length > MAX_FORM_PROMPT_LENGTH) return;
+          draft = suggestPromptFields(prompt, writable);
+        }
+        const suggested = new Map(draft?.fields.map((item) => [item.field.name, item]));
+        const suggestedFields = draft?.fields.map((item) => item.field) ?? [];
+        // Container fields come last, for a file upload: the visitor's file goes into the container.
+        const containers = new Set(containerAppFields(all).map((field) => field.name));
+        const ordered = [...suggestedFields, ...writable.filter((field) => !suggested.has(field.name)),
+          ...containerAppFields(all).filter((field) => !suggested.has(field.name))];
+        const fields = await vscode.window.showQuickPick(ordered.map((field) => ({
+          label: field.name,
+          description: suggested.has(field.name) ? 'Suggested' : containers.has(field.name) ? 'Container · for a file upload' : field.type ?? 'Text',
+          picked: draft ? suggested.has(field.name) : /^(?:full[ _]?name|first[ _]?name|last[ _]?name|email(?:[ _]?address)?|session|notes)$/i.test(field.name.trim()),
+          field
+        })), {
+          title: draft ? 'Review suggested FileMaker fields' : 'Create FM Web App · Fields',
+          placeHolder: draft && !suggested.size
+            ? 'No confident matches. Choose the FileMaker fields for your form.'
+            : 'Select 1–100 writable fields.',
+          canPickMany: true, ignoreFocusOut: true
         });
-        return;
+        if (!fields) return;
+        model = registrationAppFromFields(selected.name, fields.map((item) => item.field), { id: appId, copy: starter?.copy, portals: designerPortalMetadata(metadata) });
       }
-      const picked = await vscode.window.showQuickPick(profiles.map((item) => ({ label: item.name, description: item.database, profile: item })),
-        { title: 'Create FM Web App · Connection', placeHolder: 'Choose the FileMaker solution', ignoreFocusOut: true });
-      if (!picked) return;profile = picked.profile;
-      const layouts = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Reading FileMaker layouts' }, () => fmClient.listLayouts(profile!));
-      const selected = await vscode.window.showQuickPick(layouts.map((name) => ({ label: name, name })),
-        { title: 'Create FM Web App · Layout', placeHolder: 'Choose the layout containing the fields', ignoreFocusOut: true });
-      if (!selected) return;
-      const metadata = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Reading fields' }, () => fmClient.getLayoutMetadata(profile!, selected.name, { recordHistory: false }));
-      mappedMetadata = metadata;
-      const all = designerLayoutMetadata(selected.name, metadata).fields;
-      const writable = writableAppFields(all);
-      if (!writable.length) throw new Error('This layout has no writable, nonglobal fields. Choose a layout with editable fields.');
-      if (source.value === 'draft') {
-        const prompt = await vscode.window.showInputBox({
-          title: 'Draft form from a prompt',
-          prompt: 'Describe the fields you want. Suggestions use this layout’s field names.',
-          placeHolder: 'Require attendee name and email, add an optional session',
-          ignoreFocusOut: true,
-          validateInput: (value) => !value.trim() ? 'Describe at least one field.'
-            : value.length > MAX_FORM_PROMPT_LENGTH ? 'Use 2,000 characters or fewer.' : undefined
-        });
-        if (!prompt?.trim() || prompt.length > MAX_FORM_PROMPT_LENGTH) return;
-        draft = suggestPromptFields(prompt, writable);
-      }
-      const suggested = new Map(draft?.fields.map((item) => [item.field.name, item]));
-      const suggestedFields = draft?.fields.map((item) => item.field) ?? [];
-      // Container fields come last, for a file upload: the visitor's file goes into the container.
-      const containers = new Set(containerAppFields(all).map((field) => field.name));
-      const ordered = [...suggestedFields, ...writable.filter((field) => !suggested.has(field.name)),
-        ...containerAppFields(all).filter((field) => !suggested.has(field.name))];
-      const fields = await vscode.window.showQuickPick(ordered.map((field) => ({
-        label: field.name,
-        description: suggested.has(field.name) ? 'Suggested' : containers.has(field.name) ? 'Container · for a file upload' : field.type ?? 'Text',
-        picked: draft ? suggested.has(field.name) : /^(?:full[ _]?name|first[ _]?name|last[ _]?name|email(?:[ _]?address)?|session|notes)$/i.test(field.name.trim()),
-        field
-      })), {
-        title: draft ? 'Review suggested FileMaker fields' : 'Create FM Web App · Fields',
-        placeHolder: draft && !suggested.size
-          ? 'No confident matches. Choose the FileMaker fields for your form.'
-          : 'Select 1–100 writable fields.',
-        canPickMany: true, ignoreFocusOut: true
-      });
-      if (!fields) return;
-      model = registrationAppFromFields(selected.name, fields.map((item) => item.field), { id: appId, copy: starter?.copy, portals: designerPortalMetadata(metadata) });
     }
   }
   if (saved && options.changeSource) {
@@ -230,7 +357,7 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
         }
       } else saved = await intakes.saveApp(definition, saved.revision);
     },
-    changeSource: async (source: 'filemaker' | 'draft' | 'sample' = 'filemaker') => { await vscode.commands.executeCommand('filemakerDataApiTools.createFmWebApp', { source, changeSource: true, ...(starter ? { starter: starter.id } : {}) }); },
+    changeSource: async (source: 'filemaker' | 'draft' | 'sample' = 'filemaker') => { await vscode.commands.executeCommand('filemakerDataApiTools.createFmWebApp', { source, changeSource: true, ...(starter ? { starter: starter.id } : directLayout ? { appId } : {}) }); },
     run: async (action) => {
       assertAvailable();
       if (action === 'filemaker') await vscode.commands.executeCommand('filemakerDataApiTools.startFmWebPreviewServer', { intakeId: appId, registrationMode: 'filemaker' });
