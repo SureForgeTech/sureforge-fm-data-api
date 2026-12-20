@@ -54,7 +54,7 @@ function layoutFormCopy(title: string) {
     title,
     description: `Fill in the fields for ${title}.`,
     submitLabel: 'Submit',
-    successMessage: 'Sample submission accepted. No FileMaker record was created.'
+    successMessage: 'Thank you. Your submission has been received.'
   };
 }
 

@@ -210,6 +210,7 @@ describe('Create FM Web App production controller', () => {
     expect(definition.id).toMatch(/^[a-z][a-z0-9_-]{0,63}$/);
     expect(definition.id).not.toBe('event-registration');
     expect(definition.title).toBe('Customer Intake');
+    expect(definition.successMessage).toBe('Thank you. Your submission has been received.');
     expect(layout.fmLayoutName).toBe('Customer Intake');
     expect(layout.name).toBe('Customer Intake');
     expect(definition.fields.map((field) => field.fmFieldName)).toEqual([

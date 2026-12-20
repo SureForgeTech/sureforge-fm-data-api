@@ -1076,7 +1076,7 @@ async function verifyPublishingSchema(
       .join('\n\n')
       .slice(0, 12000);
     const first = blocked[0]!;
-    const canRemap = Boolean(starterById(first.formId));
+    const canRemap = /^[a-z][a-z0-9_-]{0,63}$/.test(first.formId);
     const remap = 'Open First Affected Form';
     const choice = await vscode.window.showWarningMessage(
       `Publishing was not prepared: FileMaker layout changes break ${blocked.length} of ${checks.length} selected portals. The active release is unchanged.`,
@@ -1085,8 +1085,9 @@ async function verifyPublishingSchema(
       'Cancel'
     );
     if (choice === remap && canRemap) {
+      const starter = starterById(first.formId);
       await vscode.commands.executeCommand('filemakerDataApiTools.createFmWebApp', {
-        starter: first.formId,
+        ...(starter ? { starter: first.formId } : { appId: first.formId, title: first.title }),
         source: 'filemaker',
         changeSource: true
       });
