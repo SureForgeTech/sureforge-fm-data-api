@@ -1379,7 +1379,8 @@ export const SHIPPED_SHARED_HASHES: Record<string, string[]> = {
   'src/intake-embeddings.ts': [
     'fc515f4476ed3606afc1aa1f3b89e8f3b4341ad7bb7a6ac81c047f3550279de6',
     '8cbbe8047f5a795b85032acca08aeb349e837a1654f0dee2b26ec6f1f0cc54c7',
-    '21b09bc109df850371f52757f7854eceec08ba70ae3e76dea77208ba74c7a654'
+    '21b09bc109df850371f52757f7854eceec08ba70ae3e76dea77208ba74c7a654',
+    '19f011ef0583ad3b0506788ed90ad7f759eb41a2b711d9e2a7bb2777d1138d3c'
   ]
 };
 

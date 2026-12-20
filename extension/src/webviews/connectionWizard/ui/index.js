@@ -74,6 +74,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
   proxyBtn.addEventListener('click', () => {
     if (!populatingForm && authMode !== 'proxy') formRevision++;
+    const advanced = /** @type {HTMLDetailsElement|null} */ (
+      document.querySelector('.advanced-toggle')
+    );
+    if (advanced) advanced.open = true;
     authMode = 'proxy';
     proxyBtn.classList.add('active');
     directBtn.classList.remove('active');
@@ -442,6 +446,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function markInvalidField(id) {
     const input = document.getElementById(id);
+    const details = /** @type {HTMLDetailsElement|null} */ (input.closest('details'));
+    if (details) details.open = true;
     input.setAttribute('aria-invalid', 'true');
     input.focus();
   }

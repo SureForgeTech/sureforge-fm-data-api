@@ -83,6 +83,14 @@ describe('intake-embeddings publisher/runtime parity', () => {
 });
 
 describe('publisher/runtime __proto__ parity', () => {
+  it.each(['null', '[]', '"text"', '42', 'true', '{}'])(
+    'returns ok:false without throwing on non-manifest JSON %s',
+    (text) => {
+      expect(() => parseIntakeEmbeddingManifest(text)).not.toThrow();
+      expect(parseIntakeEmbeddingManifest(text).ok).toBe(false);
+    }
+  );
+
   it('rejects an own __proto__ key in intakes just like the runtime parser', () => {
     const text = '{"version":1,"intakes":{"__proto__":{"frameAncestors":["https://parent-a.example"]}}}';
     expect(parseIntakeEmbeddingManifest(text).ok).toBe(false);
