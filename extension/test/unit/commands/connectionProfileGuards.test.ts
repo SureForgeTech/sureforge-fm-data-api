@@ -180,6 +180,33 @@ describe('connection profile command guards', () => {
       );
     });
 
+    it('carries a layout-derived app id and title through afterSave', async () => {
+      register(makeDeps());
+
+      await command('addConnectionProfile')({
+        continueToFmWebApp: true,
+        appId: 'customer-intake',
+        title: 'Customer Intake'
+      });
+
+      expect(wizard.createOrShow).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
+        undefined,
+        expect.objectContaining({
+          afterSave: {
+            source: 'filemaker',
+            starter: undefined,
+            appId: 'customer-intake',
+            title: 'Customer Intake'
+          }
+        })
+      );
+    });
+
     it('ignores an unrelated argument', async () => {
       register(makeDeps());
 

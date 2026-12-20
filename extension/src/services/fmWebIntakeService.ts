@@ -221,8 +221,7 @@ export class FmWebIntakeService {
     const definition = intakeDefinitionSchema.parse(input);
     const parsedLayout = layoutDefinitionSchema.parse(source);
     const layout = (await this.project.prepareLayout?.(parsedLayout)) ?? parsedLayout;
-    if (!starterById(definition.id) || definition.environmentId !== 'sample')
-      throw new Error('Unsupported app target.');
+    if (definition.environmentId !== 'sample') throw new Error('Unsupported app target.');
     intakeLayout(definition, layout);
     const definitionPath = await this.confined(
       path.join(this.project.getProjectRoot(), 'intakes', `${definition.id}.intake.json`)

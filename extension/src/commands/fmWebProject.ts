@@ -40,7 +40,12 @@ import type { SchemaSnapshotStore } from '../services/schemaSnapshotStore';
 import type { RoleGuard } from '../enterprise/roleGuard';
 import { LayoutModePanel } from '../webviews/layoutMode';
 import { createFmWebApp } from './createFmWebApp';
-import { ensureTrustedWorkspace, resolveProfileFromArg, showCommandError } from './common';
+import {
+  ensureTrustedWorkspace,
+  parseLayoutArg,
+  resolveProfileFromArg,
+  showCommandError
+} from './common';
 
 type PublishingExport = { formIds: string[] };
 
@@ -92,6 +97,7 @@ export function registerFmWebProjectCommands(
         if (appStarting) return;
         appStarting = true;
         try {
+          const layoutArg = parseLayoutArg(arg);
           await createFmWebApp(
             {
               context,
@@ -113,7 +119,19 @@ export function registerFmWebProjectCommands(
                       : undefined,
                   changeSource: 'changeSource' in arg && arg.changeSource === true,
                   starter:
-                    'starter' in arg && typeof arg.starter === 'string' ? arg.starter : undefined
+                    'starter' in arg && typeof arg.starter === 'string' ? arg.starter : undefined,
+                  appId:
+                    'appId' in arg &&
+                    typeof arg.appId === 'string' &&
+                    /^[a-z][a-z0-9_-]{0,63}$/.test(arg.appId)
+                      ? arg.appId
+                      : undefined,
+                  title:
+                    'title' in arg && typeof arg.title === 'string' && arg.title.length > 0
+                      ? arg.title
+                      : undefined,
+                  profileId: layoutArg.profileId,
+                  layoutName: layoutArg.layout
                 }
               : {}
           );
@@ -1058,7 +1076,7 @@ async function verifyPublishingSchema(
       .join('\n\n')
       .slice(0, 12000);
     const first = blocked[0]!;
-    const canRemap = Boolean(starterById(first.formId));
+    const canRemap = /^[a-z][a-z0-9_-]{0,63}$/.test(first.formId);
     const remap = 'Open First Affected Form';
     const choice = await vscode.window.showWarningMessage(
       `Publishing was not prepared: FileMaker layout changes break ${blocked.length} of ${checks.length} selected portals. The active release is unchanged.`,
@@ -1067,8 +1085,9 @@ async function verifyPublishingSchema(
       'Cancel'
     );
     if (choice === remap && canRemap) {
+      const starter = starterById(first.formId);
       await vscode.commands.executeCommand('filemakerDataApiTools.createFmWebApp', {
-        starter: first.formId,
+        ...(starter ? { starter: first.formId } : { appId: first.formId, title: first.title }),
         source: 'filemaker',
         changeSource: true
       });
