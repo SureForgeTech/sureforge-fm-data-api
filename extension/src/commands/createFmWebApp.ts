@@ -244,18 +244,19 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
         const example = starter?.example() ?? eventRegistrationExample();
         if (!starter && options.appId) {
           const layoutId = randomUUID();
+          const sampleCopy = layoutFormCopy(options.title ?? example.definition.title);
           const sampleLayout: LayoutDefinition = {
             ...example.layout,
             id: layoutId,
-            ...(options.title ? { name: options.title } : {})
+            name: sampleCopy.title
           };
           delete sampleLayout.fmLayoutName;
           model = {
             definition: {
               ...example.definition,
+              ...sampleCopy,
               id: appId,
-              layoutId,
-              ...(options.title ? { title: options.title } : {})
+              layoutId
             },
             layout: sampleLayout
           };

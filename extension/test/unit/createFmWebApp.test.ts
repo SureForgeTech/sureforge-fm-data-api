@@ -300,6 +300,7 @@ describe('Create FM Web App production controller', () => {
     >['layout'];
     expect(changed.id).toBe('customer-intake');
     expect(changed.title).toBe('Customer Intake');
+    expect(changed.successMessage).toBe('Thank you. Your submission has been received.');
     expect(changedLayout.id).not.toBe(starter.layout.id);
     expect(changedLayout.fmLayoutName).toBeUndefined();
     await actions().save(changed);
@@ -318,6 +319,19 @@ describe('Create FM Web App production controller', () => {
       'filemakerDataApiTools.startFmWebPreviewServer',
       { intakeId: 'customer-intake' }
     );
+    open.mockClear();
+    pickSequence([]);
+    await createFmWebApp(deps as never, {
+      source: 'filemaker',
+      changeSource: true,
+      appId: 'customer-intake',
+      title: 'Customer Intake'
+    });
+    const remapped = open.mock.calls[0]![1] as ReturnType<
+      typeof eventRegistrationExample
+    >['definition'];
+    expect(remapped.id).toBe('customer-intake');
+    expect(remapped.successMessage).toBe('Thank you. Your submission has been received.');
   });
 
   it('gives a saved layout-derived form its own sample layout when switching to sample fields', async () => {
@@ -371,6 +385,7 @@ describe('Create FM Web App production controller', () => {
     const layout = open.mock.calls[0]![2] as ReturnType<typeof eventRegistrationExample>['layout'];
     expect(changed.id).toBe('customer-intake');
     expect(changed.title).toBe('Customer Intake');
+    expect(changed.successMessage).toBe('Thank you. Your submission has been received.');
     expect(layout.name).toBe('Customer Intake');
   });
 
