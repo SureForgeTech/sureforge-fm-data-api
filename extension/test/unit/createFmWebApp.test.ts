@@ -255,6 +255,11 @@ describe('Create FM Web App production controller', () => {
     expect(changed.fields.map((field) => field.fmFieldName)).toEqual(
       eventRegistrationExample().definition.fields.map((field) => field.fmFieldName)
     );
+    await actions().changeSource?.('filemaker');
+    expect(vscode.commands.executeCommand).toHaveBeenLastCalledWith(
+      'filemakerDataApiTools.createFmWebApp',
+      { source: 'filemaker', changeSource: true, appId: 'customer-intake' }
+    );
   });
 
   it('derives a valid id that does not collide with a starter id', async () => {
