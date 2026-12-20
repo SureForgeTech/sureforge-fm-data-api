@@ -125,7 +125,7 @@
     "viewsWelcome": [
       {
         "view": "filemakerExplorer",
-        "contents": "No FileMaker connections yet.\n[Start Here](command:filemakerDataApiTools.startHere)\n[Web Portal Guide](command:filemakerDataApiTools.openWebPortalPath)\n[Create FM Web App](command:filemakerDataApiTools.createFmWebApp)\n[Add Connection Profile](command:filemakerDataApiTools.addConnectionProfile)\n[Open Walkthrough](command:filemakerDataApiTools.openWelcomeWalkthrough)\n\nYour passwords stay in the OS keychain. Learn more in the [User Guide](command:filemakerDataApiTools.openUserGuide)."
+        "contents": "No FileMaker connections yet. Add a connection first — this is the step that reaches your FileMaker server.\n[Add a connection](command:filemakerDataApiTools.addConnectionProfile)\n\nAfter connecting, explore these guides and tools:\n[Start Here](command:filemakerDataApiTools.startHere)\n[Web Portal Guide](command:filemakerDataApiTools.openWebPortalPath)\n[Create FM Web App](command:filemakerDataApiTools.createFmWebApp)\n[Open Walkthrough](command:filemakerDataApiTools.openWelcomeWalkthrough)\n\nYour passwords stay in the OS keychain. Learn more in the [User Guide](command:filemakerDataApiTools.openUserGuide)."
       },
       {
         "view": "filemakerLayoutInspector",

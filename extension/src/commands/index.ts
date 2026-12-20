@@ -56,6 +56,8 @@ interface RegisterCoreCommandDeps {
    * tests don't have to construct a status-bar shim.
    */
   refreshConnectionStatus?: () => void;
+  /** Expands and selects the connected profile in the Connections tree after a successful connect. */
+  focusConnectedProfile?: (profileId: string) => Promise<void> | void;
   onProfileDisconnected?: (profileId: string) => void;
   onLayoutSelected?: (profileId: string, layout: string) => void;
   /** Resolved at call time so settings updates are picked up live. */
@@ -263,6 +265,17 @@ export function registerCoreCommands(deps: RegisterCoreCommandDeps): vscode.Disp
           await profileStore.setActiveProfileId(profile.id);
           refreshExplorer();
           refreshConnectionStatus?.();
+          try {
+            // Reveal the Connections view and load this file's layouts on every successful connect.
+            // A view reveal problem must never report an established session as a failed connect.
+            await vscode.commands.executeCommand('filemakerExplorer.focus');
+            await deps.focusConnectedProfile?.(profile.id);
+          } catch (error) {
+            logger.warn('Failed to reveal the Connections view after connect.', {
+              profileId: profile.id,
+              error
+            });
+          }
           vscode.window.showInformationMessage(`Connected to "${profile.name}".`);
 
           if (onLayoutSelected) {

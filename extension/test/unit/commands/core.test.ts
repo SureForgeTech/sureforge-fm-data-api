@@ -407,6 +407,118 @@ describe('registerCoreCommands', () => {
     expect(vi.mocked(vscode.commands.registerCommand)).toHaveBeenCalled();
   });
 
+  describe('connect view focus (#842)', () => {
+    const httpsProfile = {
+      id: 'p1',
+      name: 'Prod',
+      authMode: 'direct' as const,
+      serverUrl: 'https://fm.example.test',
+      database: 'Sales'
+    };
+
+    it('focuses the Connections view and reveals the profile only after a successful connect', async () => {
+      const deps = createMockDeps();
+      const focusConnectedProfile = vi.fn();
+      Object.assign(deps.profileStore, { getProfile: vi.fn().mockResolvedValue(httpsProfile) });
+      (deps.fmClient as { listLayouts: ReturnType<typeof vi.fn> }).listLayouts.mockResolvedValue([
+        'Contacts'
+      ]);
+      vi.mocked(vscode.window.showQuickPick).mockResolvedValueOnce('Contacts' as never);
+      Object.assign(deps, {
+        focusConnectedProfile,
+        onLayoutSelected: vi.fn(),
+        getConnectBackoffPolicy: () => ({ maxRetries: 0, initialMs: 1, maxMs: 1, multiplier: 1 })
+      });
+      registerCoreCommands(deps);
+      const connect = vi
+        .mocked(vscode.commands.registerCommand)
+        .mock.calls.find(([id]) => id === 'filemakerDataApiTools.connect')![1];
+
+      await connect({ profileId: 'p1' });
+
+      expect(
+        (deps.profileStore as { setActiveProfileId: ReturnType<typeof vi.fn> }).setActiveProfileId
+      ).toHaveBeenCalledWith('p1');
+      expect(vscode.commands.executeCommand).toHaveBeenCalledWith('filemakerExplorer.focus');
+      expect(focusConnectedProfile).toHaveBeenCalledWith('p1');
+      const calls = vi.mocked(vscode.commands.executeCommand).mock.calls.map(([id]) => id);
+      expect(calls.indexOf('filemakerExplorer.focus')).toBeLessThan(
+        calls.indexOf('filemakerLayoutInspector.focus')
+      );
+    });
+
+    it('logs a warning without failing an established session when reveal rejects', async () => {
+      const deps = createMockDeps();
+      const focusConnectedProfile = vi.fn().mockRejectedValue(new Error('getParent missing'));
+      Object.assign(deps.profileStore, { getProfile: vi.fn().mockResolvedValue(httpsProfile) });
+      Object.assign(deps, {
+        focusConnectedProfile,
+        getConnectBackoffPolicy: () => ({ maxRetries: 0, initialMs: 1, maxMs: 1, multiplier: 1 })
+      });
+      registerCoreCommands(deps);
+      const connect = vi
+        .mocked(vscode.commands.registerCommand)
+        .mock.calls.find(([id]) => id === 'filemakerDataApiTools.connect')![1];
+
+      await connect({ profileId: 'p1' });
+
+      expect(
+        (deps.fmClient as { createSession: ReturnType<typeof vi.fn> }).createSession
+      ).toHaveBeenCalledTimes(1);
+      expect((deps.logger as { warn: ReturnType<typeof vi.fn> }).warn).toHaveBeenCalledWith(
+        'Failed to reveal the Connections view after connect.',
+        expect.objectContaining({ profileId: 'p1' })
+      );
+      expect(vscode.window.showInformationMessage).toHaveBeenCalledWith('Connected to "Prod".');
+      expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
+    });
+
+    it('does not focus or reveal the Connections view when sign-in is refused', async () => {
+      const deps = createMockDeps();
+      const focusConnectedProfile = vi.fn();
+      Object.assign(deps.profileStore, { getProfile: vi.fn().mockResolvedValue(httpsProfile) });
+      (
+        deps.fmClient as { createSession: ReturnType<typeof vi.fn> }
+      ).createSession.mockRejectedValue(
+        Object.assign(new Error('Invalid credentials'), { statusCode: 401 })
+      );
+      Object.assign(deps, {
+        focusConnectedProfile,
+        getConnectBackoffPolicy: () => ({ maxRetries: 0, initialMs: 1, maxMs: 1, multiplier: 1 })
+      });
+      registerCoreCommands(deps);
+      const connect = vi
+        .mocked(vscode.commands.registerCommand)
+        .mock.calls.find(([id]) => id === 'filemakerDataApiTools.connect')![1];
+
+      await connect({ profileId: 'p1' });
+
+      expect(vscode.commands.executeCommand).not.toHaveBeenCalledWith('filemakerExplorer.focus');
+      expect(focusConnectedProfile).not.toHaveBeenCalled();
+    });
+
+    it('does not focus or reveal the Connections view when connect is cancelled or on disconnect', async () => {
+      const deps = createMockDeps();
+      const focusConnectedProfile = vi.fn();
+      Object.assign(deps.profileStore, { getProfile: vi.fn().mockResolvedValue(undefined) });
+      Object.assign(deps, { focusConnectedProfile });
+      registerCoreCommands(deps);
+      const connect = vi
+        .mocked(vscode.commands.registerCommand)
+        .mock.calls.find(([id]) => id === 'filemakerDataApiTools.connect')![1];
+      const disconnect = vi
+        .mocked(vscode.commands.registerCommand)
+        .mock.calls.find(([id]) => id === 'filemakerDataApiTools.disconnect')![1];
+
+      await connect({ profileId: 'p1' });
+      Object.assign(deps.profileStore, { getProfile: vi.fn().mockResolvedValue(httpsProfile) });
+      await disconnect({ profileId: 'p1' });
+
+      expect(vscode.commands.executeCommand).not.toHaveBeenCalledWith('filemakerExplorer.focus');
+      expect(focusConnectedProfile).not.toHaveBeenCalled();
+    });
+  });
+
   it('registers the connect command', () => {
     const deps = createMockDeps();
     registerCoreCommands(deps);

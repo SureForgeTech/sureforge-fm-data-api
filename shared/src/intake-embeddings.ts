@@ -66,6 +66,11 @@ export function parseIntakeEmbeddingManifest(
   } catch {
     return { ok: false };
   }
+  // Zod's z.record strips an own "__proto__" key; refuse it explicitly so publisher and runtime agree.
+  const intakes = (raw as { intakes?: unknown }).intakes;
+  if (intakes && typeof intakes === 'object' && Object.hasOwn(intakes, '__proto__')) {
+    return { ok: false };
+  }
   const parsed = intakeEmbeddingManifestSchema.safeParse(raw);
   return parsed.success ? { ok: true, manifest: parsed.data } : { ok: false };
 }

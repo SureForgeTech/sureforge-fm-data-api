@@ -81,3 +81,10 @@ describe('intake-embeddings publisher/runtime parity', () => {
     }
   });
 });
+
+describe('publisher/runtime __proto__ parity', () => {
+  it('rejects an own __proto__ key in intakes just like the runtime parser', () => {
+    const text = '{"version":1,"intakes":{"__proto__":{"frameAncestors":["https://parent-a.example"]}}}';
+    expect(parseIntakeEmbeddingManifest(text).ok).toBe(false);
+  });
+});

@@ -76,7 +76,7 @@ import { OfflineModeService } from './offline/offlineModeService';
 import type { CircuitBreakerRegistry } from './performance/circuitBreakerRegistry';
 import { PluginRegistry } from './plugins/pluginRegistry';
 import { ConnectionStatusBar } from './views/connectionStatusBar';
-import { FMExplorerProvider } from './views/fmExplorer';
+import { FMExplorerProvider, revealConnectedProfile } from './views/fmExplorer';
 import { LayoutInspectorProvider } from './views/layoutInspector';
 import { OfflineStatusBar } from './views/offlineStatusBar';
 import { registerPanelRestoreGuards } from './webviews/common/panelRestore';
@@ -474,6 +474,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     roleGuard,
     refreshExplorer,
     refreshConnectionStatus: () => connectionStatusBar.refresh(),
+    focusConnectedProfile: (profileId) =>
+      revealConnectedProfile(filemakerExplorerTree, fmExplorerProvider, profileId),
     onProfileDisconnected: (profileId) => {
       schemaService.invalidateProfile(profileId);
       layoutInspectorProvider.clearProfile(profileId);

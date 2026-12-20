@@ -261,3 +261,49 @@ it('labels the Connections action in the connection status menu', async () => {
     expect.anything()
   );
 });
+
+describe('showConnectionQuickPick action order (#838)', () => {
+  const profile = {
+    id: 'p1',
+    name: 'Prod',
+    database: 'Sales',
+    serverUrl: 'https://fm.example.test'
+  };
+
+  it('leads with Add Connection Profile when no profile is saved', async () => {
+    vi.mocked(vscode.window.showQuickPick).mockResolvedValueOnce(undefined);
+    await showConnectionQuickPick({
+      getActiveProfileId: () => undefined,
+      listProfiles: async () => []
+    } as never);
+    const items = vi.mocked(vscode.window.showQuickPick).mock.calls.at(-1)![0] as unknown as Array<{
+      action: string;
+    }>;
+    expect(items[0]?.action).toBe('addProfile');
+    expect(items.map((i) => i.action)).toEqual(['addProfile', 'explorer']);
+  });
+
+  it('keeps Connect first when profiles exist but none is active', async () => {
+    vi.mocked(vscode.window.showQuickPick).mockResolvedValueOnce(undefined);
+    await showConnectionQuickPick({
+      getActiveProfileId: () => undefined,
+      listProfiles: async () => [profile]
+    } as never);
+    const items = vi.mocked(vscode.window.showQuickPick).mock.calls.at(-1)![0] as unknown as Array<{
+      action: string;
+    }>;
+    expect(items.map((i) => i.action)).toEqual(['connect', 'explorer', 'addProfile']);
+  });
+
+  it('keeps Disconnect first when a profile is connected', async () => {
+    vi.mocked(vscode.window.showQuickPick).mockResolvedValueOnce(undefined);
+    await showConnectionQuickPick({
+      getActiveProfileId: () => 'p1',
+      listProfiles: async () => [profile]
+    } as never);
+    const items = vi.mocked(vscode.window.showQuickPick).mock.calls.at(-1)![0] as unknown as Array<{
+      action: string;
+    }>;
+    expect(items.map((i) => i.action)).toEqual(['disconnect', 'connect', 'explorer', 'addProfile']);
+  });
+});
