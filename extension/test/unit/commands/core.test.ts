@@ -447,6 +447,32 @@ describe('registerCoreCommands', () => {
       );
     });
 
+    it('logs a warning without failing an established session when reveal rejects', async () => {
+      const deps = createMockDeps();
+      const focusConnectedProfile = vi.fn().mockRejectedValue(new Error('getParent missing'));
+      Object.assign(deps.profileStore, { getProfile: vi.fn().mockResolvedValue(httpsProfile) });
+      Object.assign(deps, {
+        focusConnectedProfile,
+        getConnectBackoffPolicy: () => ({ maxRetries: 0, initialMs: 1, maxMs: 1, multiplier: 1 })
+      });
+      registerCoreCommands(deps);
+      const connect = vi
+        .mocked(vscode.commands.registerCommand)
+        .mock.calls.find(([id]) => id === 'filemakerDataApiTools.connect')![1];
+
+      await connect({ profileId: 'p1' });
+
+      expect(
+        (deps.fmClient as { createSession: ReturnType<typeof vi.fn> }).createSession
+      ).toHaveBeenCalledTimes(1);
+      expect((deps.logger as { warn: ReturnType<typeof vi.fn> }).warn).toHaveBeenCalledWith(
+        'Failed to reveal the Connections view after connect.',
+        expect.objectContaining({ profileId: 'p1' })
+      );
+      expect(vscode.window.showInformationMessage).toHaveBeenCalledWith('Connected to "Prod".');
+      expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
+    });
+
     it('does not focus or reveal the Connections view when sign-in is refused', async () => {
       const deps = createMockDeps();
       const focusConnectedProfile = vi.fn();
