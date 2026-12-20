@@ -9,7 +9,9 @@ import { MAX_FORM_PROMPT_LENGTH, suggestPromptFields } from '../services/fmWebPr
 import type { FMClient } from '../services/fmClient';
 import type { FmWebProjectService } from '../services/fmWebProjectService';
 import type { FmWebRuntimeGenerator } from '../services/fmWebRuntimeGenerator';
+import type { Logger } from '../services/logger';
 import type { ProfileStore } from '../services/profileStore';
+import type { SchemaSnapshotStore } from '../services/schemaSnapshotStore';
 import type { ConnectionProfile } from '../types/fm';
 
 /** The key the pending first-run wizard is stored under while a folder is opened. */
@@ -21,6 +23,8 @@ interface CreateAppDependencies {
   generator: FmWebRuntimeGenerator;
   profileStore: ProfileStore;
   fmClient: FMClient;
+  snapshotStore: SchemaSnapshotStore;
+  logger: Pick<Logger, 'warn'>;
 }
 
 export interface CreateAppOptions {
@@ -37,7 +41,7 @@ function pickStarter(chosen?: string): IntakeStarter | undefined {
 }
 
 export async function createFmWebApp(deps: CreateAppDependencies, options: CreateAppOptions = {}): Promise<void> {
-  const { context, project, generator, profileStore, fmClient } = deps;
+  const { context, project, generator, profileStore, fmClient, snapshotStore, logger } = deps;
   const workspace = project.getWorkspaceRoot();
   if (!workspace) {
     const choice = await vscode.window.showInformationMessage('Choose a workspace folder for your FM Web app.', 'Open Folder');
@@ -77,6 +81,7 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
   let saved: SavedIntake | undefined;
   let model: { definition: IntakeDefinition; layout: LayoutDefinition };
   let profile: ConnectionProfile | undefined;
+  let mappedMetadata: Record<string, unknown> | undefined;
   let draft: ReturnType<typeof suggestPromptFields> | undefined;
   try { saved = await intakes.loadForEditing(appId);model = saved; }
   catch (error) {
@@ -117,6 +122,7 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
         { title: 'Create FM Web App · Layout', placeHolder: 'Choose the layout containing the fields', ignoreFocusOut: true });
       if (!selected) return;
       const metadata = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Reading fields' }, () => fmClient.getLayoutMetadata(profile!, selected.name, { recordHistory: false }));
+      mappedMetadata = metadata;
       const all = designerLayoutMetadata(selected.name, metadata).fields;
       const writable = writableAppFields(all);
       if (!writable.length) throw new Error('This layout has no writable, nonglobal fields. Choose a layout with editable fields.');
@@ -213,6 +219,15 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
           preparedProfile = true;assertAvailable();
         }
         saved = saved ? await intakes.saveApp(definition, saved.revision, selectedModel.layout) : await intakes.createApp(definition, selectedModel.layout);
+        // Record the layout metadata this mapping was built from, so the publish dry run can
+        // compare a later server read against the exact saved baseline.
+        if (profile && selectedModel.layout.fmLayoutName && mappedMetadata) {
+          try {
+            await snapshotStore.captureSnapshot({ profileId: profile.id, layout: selectedModel.layout.fmLayoutName, source: 'auto', metadata: mappedMetadata });
+          } catch (error) {
+            logger.warn('Could not record the schema snapshot for this form mapping.', { error: error instanceof Error ? error.message : String(error) });
+          }
+        }
       } else saved = await intakes.saveApp(definition, saved.revision);
     },
     changeSource: async (source: 'filemaker' | 'draft' | 'sample' = 'filemaker') => { await vscode.commands.executeCommand('filemakerDataApiTools.createFmWebApp', { source, changeSource: true, ...(starter ? { starter: starter.id } : {}) }); },

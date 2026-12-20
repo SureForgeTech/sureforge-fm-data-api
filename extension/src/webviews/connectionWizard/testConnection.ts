@@ -66,6 +66,8 @@ export async function handleTestConnection(
     if (!dbValidation.ok) {
       throw new Error(dbValidation.error ?? 'Invalid database name.');
     }
+    const strippedFmp12 = dbValidation.value !== data.database.trim();
+    data = { ...data, database: dbValidation.value! };
 
     let proxyEndpoint: string | undefined;
     if (data.authMode === 'proxy') {
@@ -177,7 +179,11 @@ export async function handleTestConnection(
         ...notes
       ]
         .filter(Boolean)
-        .join(' ')
+        .join(' '),
+      database: tempProfile.database,
+      ...(strippedFmp12
+        ? { databaseNotice: `Removed .fmp12: testing hosted database "${tempProfile.database}".` }
+        : {})
     });
   } catch (error) {
     // A certificate problem is the one failure the user can sensibly decide on here: offer to

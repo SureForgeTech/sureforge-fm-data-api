@@ -85,6 +85,8 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
       });
       return;
     }
+    const strippedFmp12 = dbValidation.value !== data.database.trim();
+    data = { ...data, database: dbValidation.value! };
 
     // The account name travels in a Basic authentication header, so a colon in it would change
     // the password the server reads. Only a direct profile sends one.
@@ -247,7 +249,11 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
     if (!canReply()) return;
     await ctx.panel.webview.postMessage({
       type: 'saveSuccess',
-      message: `Profile "${profile.name}" saved.`
+      message: `Profile "${profile.name}" saved.`,
+      database: profile.database,
+      ...(strippedFmp12
+        ? { databaseNotice: `Removed .fmp12: the hosted database name is "${profile.database}".` }
+        : {})
     });
 
     if (!canReply()) return;

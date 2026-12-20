@@ -5,24 +5,28 @@ import { previewIntakes } from './intake-registry';
 import * as portalSource from './portal-source';
 import { eventRegistrationExample } from './registration-example';
 import { clearStaffSignInFailures, issueStaffSession, staffSessionCookie, staffSignInScope, staffSignInWait } from './staff-session';
-import { staffEditCell, staffEditRecord, staffGetRecord, staffList } from './filemaker-staff-adapter';
-import { contactsStaffGridExample } from '@fmweb/shared';
+import { staffDashboard, staffEditCell, staffEditRecord, staffGetRecord, staffList, staffTimeline } from './filemaker-staff-adapter';
+import { contactsStaffGridExample, contactsStaffGridRecords } from '@fmweb/shared';
 import type * as Deploy from './filemaker-deploy';
-import { deployStaffEdit, deployStaffGet, deployStaffList } from './filemaker-deploy';
+import { deployStaffDashboard, deployStaffEdit, deployStaffGet, deployStaffList, deployStaffTimeline } from './filemaker-deploy';
 import { POST, GET } from '../app/api/staff/[id]/route';
 
 vi.mock('./filemaker-deploy', async (importOriginal) => ({
   ...(await importOriginal<typeof Deploy>()),
   deployStaffList: vi.fn(),
   deployStaffGet: vi.fn(),
-  deployStaffEdit: vi.fn()
+  deployStaffEdit: vi.fn(),
+  deployStaffDashboard: vi.fn(),
+  deployStaffTimeline: vi.fn()
 }));
 vi.mock('./filemaker-staff-adapter', async (importOriginal) => ({
   ...(await importOriginal<typeof staffAdapter>()),
   staffList: vi.fn(),
   staffGetRecord: vi.fn(),
   staffEditRecord: vi.fn(),
-  staffEditCell: vi.fn()
+  staffEditCell: vi.fn(),
+  staffDashboard: vi.fn(),
+  staffTimeline: vi.fn()
 }));
 
 const session = 's'.repeat(64);
@@ -760,5 +764,354 @@ describe('the opted-in staff grid of one published layout', () => {
     const conflict = await POST(request(cell(), { cookie: staffCookie() }), context('contacts'));
     expect(conflict.status).toBe(409);
     restorePreview();
+  });
+});
+
+describe('the opted-in staff dashboard of one published layout', () => {
+  const dashCookie = (): { cookie: string } => ({ cookie: `fmweb_preview=${session}; ${staffCookie()}` });
+  const deployEnv = (): void => {
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+  };
+  const summaryFor = (filter?: string) => {
+    const rows = contactsStaffGridRecords().filter((row) => !filter || row.values.Status === filter);
+    const groups = ['Lead', 'Active', 'Closed'].filter((status) => rows.some((row) => row.values.Status === status)).map((status) => ({
+      key: status,
+      label: status,
+      count: rows.filter((row) => row.values.Status === status).length,
+      total: rows.filter((row) => row.values.Status === status).reduce((sum, row) => sum + Number(row.values.Amount), 0)
+    })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+    return {
+      matched: rows.length,
+      total: rows.reduce((sum, row) => sum + Number(row.values.Amount), 0),
+      missingAmounts: 0,
+      invalidAmounts: 0,
+      groups
+    };
+  };
+
+  beforeEach(() => {
+    vi.spyOn(previewIntakes, 'load').mockImplementation(async (id) =>
+      id === 'contacts' ? contactsStaffGridExample()
+        : id === 'event-registration' ? eventRegistrationExample() : undefined);
+    vi.mocked(deployStaffDashboard).mockReset().mockResolvedValue({
+      status: 'ok', complete: true, rows: contactsStaffGridRecords(), foundCount: 30
+    });
+    vi.mocked(staffDashboard).mockReset().mockImplementation(async (_id, filter) => ({
+      status: 'ok', summary: summaryFor(filter)
+    }));
+  });
+
+  it('hands the dashboard config at sign-in only to forms that opted in', async () => {
+    const signedIn = await POST(request({ action: 'signIn', password: secret }), context('contacts'));
+    expect(await signedIn.json()).toMatchObject({
+      status: 'ok',
+      dashboard: {
+        sumFieldId: 'score',
+        groupFieldId: 'status',
+        filterFieldId: 'status',
+        sumLabel: 'Score',
+        groupLabel: 'Status',
+        filterLabel: 'Status',
+        filterMaxLength: 40
+      }
+    });
+    const plain = await (await POST(request({ action: 'signIn', password: secret }), context())).json() as Record<string, unknown>;
+    expect(plain).not.toHaveProperty('dashboard');
+    const refused = await POST(request({ action: 'dashboard' }, dashCookie()), context());
+    expect(refused.status).toBe(404);
+    expect(deployStaffDashboard).not.toHaveBeenCalled();
+    expect(staffDashboard).not.toHaveBeenCalled();
+  });
+
+  it('refuses a signed-out caller before reading anything', async () => {
+    const response = await POST(request({ action: 'dashboard' }), context('contacts'));
+    expect(response.status).toBe(401);
+    expect(deployStaffDashboard).not.toHaveBeenCalled();
+    expect(staffDashboard).not.toHaveBeenCalled();
+  });
+
+  it('aggregates the complete read on the server and returns only aggregates', async () => {
+    deployEnv();
+    const response = await POST(request({ action: 'dashboard' }, dashCookie()), context('contacts'));
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body).toEqual({ status: 'ok', summary: summaryFor() });
+    expect(body).not.toHaveProperty('records');
+    expect(vi.mocked(deployStaffDashboard)).toHaveBeenCalledWith(
+      expect.anything(), 'Contacts', [{ fmFieldName: 'Amount' }, { fmFieldName: 'Status' }]
+    );
+    expect(staffDashboard).not.toHaveBeenCalled();
+  });
+
+  it('applies the exact-match filter to all three figures and validates filter bounds', async () => {
+    deployEnv();
+    vi.mocked(deployStaffDashboard).mockImplementation(async (_config, _layout, _fields) => ({
+      status: 'ok', complete: true, rows: contactsStaffGridRecords(), foundCount: 30
+    }));
+    // The deployed reader returns all rows; the route filters before summarizing.
+    const filtered = await POST(request({ action: 'dashboard', filter: 'Lead' }, dashCookie()), context('contacts'));
+    expect(await filtered.json()).toEqual({ status: 'ok', summary: summaryFor('Lead') });
+
+    for (const filter of ['x'.repeat(41), 'a\0b']) {
+      const bad = await POST(request({ action: 'dashboard', filter }, dashCookie()), context('contacts'));
+      expect(bad.status).toBe(422);
+    }
+    const wrongType = await POST(request({ action: 'dashboard', filter: 42 }, dashCookie()), context('contacts'));
+    expect(wrongType.status).toBe(400);
+    expect(deployStaffDashboard).toHaveBeenCalledTimes(1);
+  });
+
+  it('says unavailable rather than guessing when the read is incomplete or fails', async () => {
+    deployEnv();
+    vi.mocked(deployStaffDashboard).mockResolvedValueOnce({ status: 'ok', complete: false, rows: [], foundCount: 12000 });
+    const incomplete = await POST(request({ action: 'dashboard' }, dashCookie()), context('contacts'));
+    expect(incomplete.status).toBe(200);
+    expect(await incomplete.json()).toMatchObject({ status: 'unavailable' });
+
+    vi.mocked(deployStaffDashboard).mockResolvedValueOnce({ status: 'uncertain' });
+    const failed = await POST(request({ action: 'dashboard' }, dashCookie()), context('contacts'));
+    expect(failed.status).toBe(200);
+    expect(await failed.json()).toMatchObject({ status: 'unavailable' });
+  });
+
+  it('hands the preview bridge the dashboard request and its filter', async () => {
+    const response = await POST(request({ action: 'dashboard', filter: 'Closed' }, dashCookie()), context('contacts'));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ status: 'ok', summary: summaryFor('Closed') });
+    expect(vi.mocked(staffDashboard)).toHaveBeenCalledWith('contacts', 'Closed');
+    expect(deployStaffDashboard).not.toHaveBeenCalled();
+  });
+});
+
+describe('staff workspaces', () => {
+  const aliceSecret = 'a'.repeat(64);
+  const bobSecret = 'b'.repeat(64);
+  const carolSecret = 'c'.repeat(64);
+  const cookieFor = (name: string, secret: string, role: 'edit' | 'view'): { cookie: string } => ({
+    cookie: `fmweb_preview=${session}; ${staffSessionCookie(issueStaffSession({ name, secret, role })).split(';')[0]!}`
+  });
+  const namedApp = (id: string, title: string) => {
+    const app = eventRegistrationExample();
+    app.definition = { ...app.definition, id, title };
+    return app;
+  };
+  const writeManifest = async (accounts: string[] = ['alice', 'carol']): Promise<string> => {
+    const { mkdtemp, writeFile } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const path = await import('node:path');
+    const dir = await mkdtemp(path.join(tmpdir(), 'fmweb-ws-route-'));
+    const file = path.join(dir, 'workspaces.json');
+    await writeFile(file, JSON.stringify({
+      version: 1,
+      workspaces: [
+        { id: 'dispatch', title: 'Dispatch', accounts: ['alice', 'carol'], views: ['dispatch-jobs', 'shared-map'] },
+        { id: 'office', title: 'Office', accounts: ['bob'], views: ['office-invoices', 'shared-map'] }
+      ]
+    }));
+    if (accounts.length === 1 && accounts[0] === 'revoke-alice') {
+      await writeFile(file, JSON.stringify({
+        version: 1,
+        workspaces: [
+          { id: 'dispatch', title: 'Dispatch', accounts: ['carol'], views: ['dispatch-jobs', 'shared-map'] },
+          { id: 'office', title: 'Office', accounts: ['bob'], views: ['office-invoices', 'shared-map'] }
+        ]
+      }));
+    }
+    vi.stubEnv('FMWEB_WORKSPACES_FILE', file);
+    return file;
+  };
+
+  beforeEach(() => {
+    vi.stubEnv('FMWEB_STAFF_SECRET', '');
+    vi.stubEnv('FMWEB_STAFF_ACCOUNTS', `alice=${aliceSecret}:edit,bob=${bobSecret}:edit,carol=${carolSecret}:view`);
+    vi.spyOn(previewIntakes, 'load').mockImplementation(async (id) => {
+      if (id === 'dispatch-jobs') return namedApp('dispatch-jobs', 'Dispatch jobs');
+      if (id === 'office-invoices') return namedApp('office-invoices', 'Office invoices');
+      if (id === 'shared-map') return namedApp('shared-map', 'Shared map');
+      if (id === 'event-registration') return eventRegistrationExample();
+      return undefined;
+    });
+    vi.mocked(deployStaffList).mockClear().mockResolvedValue({ status: 'ok', records: [] });
+    vi.mocked(deployStaffGet).mockClear().mockResolvedValue({ status: 'ok', record: { recordId: '1', modId: '2', values: { ' Full Name ': 'Ada', Session: 'Morning' } } });
+    vi.mocked(deployStaffEdit).mockClear().mockResolvedValue({ status: 'ok', modId: '3' });
+    vi.mocked(deployStaffDashboard).mockClear().mockResolvedValue({ status: 'ok', complete: true, rows: [] });
+  });
+
+  it('denies a user without the grant across sign-in, list, detail, write, cell, dashboard and CSV', async () => {
+    await writeManifest();
+    const bob = cookieFor('bob', bobSecret, 'edit');
+    const editValues = { name: 'Grace', email: 'g@b.test', session: 'Morning', notes: '' };
+
+    const signIn = await POST(request({ action: 'signIn', password: bobSecret }, bob), context('dispatch-jobs'));
+    expect(signIn.status).toBe(403);
+    expect(JSON.stringify(await signIn.json())).not.toContain('fields');
+
+    expect((await POST(request({ action: 'list' }, bob), context('dispatch-jobs'))).status).toBe(403);
+    expect((await POST(request({ action: 'get', recordId: '1' }, bob), context('dispatch-jobs'))).status).toBe(403);
+    expect((await POST(request({ action: 'edit', recordId: '1', modId: '2', values: editValues }, bob), context('dispatch-jobs'))).status).toBe(403);
+    expect((await POST(request({ action: 'editCell', recordId: '1', modId: '2', fieldId: 'name', value: 'Grace' }, bob), context('dispatch-jobs'))).status).toBe(403);
+    expect((await POST(request({ action: 'dashboard' }, bob), context('dispatch-jobs'))).status).toBe(403);
+    expect((await GET(request({}, bob), context('dispatch-jobs'))).status).toBe(403);
+    expect(deployStaffList).not.toHaveBeenCalled();
+    expect(deployStaffGet).not.toHaveBeenCalled();
+    expect(deployStaffEdit).not.toHaveBeenCalled();
+    expect(deployStaffDashboard).not.toHaveBeenCalled();
+    expect(staffList).not.toHaveBeenCalled();
+
+    // Bob's own private view and a shared view both open for Bob.
+    expect((await POST(request({ action: 'list' }, bob), context('office-invoices'))).status).toBe(200);
+    expect((await POST(request({ action: 'list' }, bob), context('shared-map'))).status).toBe(200);
+    // Alice opens Dispatch and the shared view, and an unrestricted view keeps its old behavior.
+    const alice = cookieFor('alice', aliceSecret, 'edit');
+    expect((await POST(request({ action: 'list' }, alice), context('dispatch-jobs'))).status).toBe(200);
+    expect((await POST(request({ action: 'list' }, alice), context('shared-map'))).status).toBe(200);
+    expect((await POST(request({ action: 'list' }, bob), context('event-registration'))).status).toBe(200);
+  });
+
+  it('never turns a view-only account into an editor through a workspace grant', async () => {
+    await writeManifest();
+    const carol = cookieFor('carol', carolSecret, 'view');
+    expect((await POST(request({ action: 'list' }, carol), context('dispatch-jobs'))).status).toBe(200);
+    const edited = await POST(request({
+      action: 'edit', recordId: '1', modId: '2',
+      values: { name: 'Grace', email: 'g@b.test', session: 'Morning', notes: '' }
+    }, carol), context('dispatch-jobs'));
+    expect(edited.status).toBe(403);
+    expect(deployStaffEdit).not.toHaveBeenCalled();
+  });
+
+  it('applies a removed grant to an existing session on its next request', async () => {
+    await writeManifest();
+    const alice = cookieFor('alice', aliceSecret, 'edit');
+    expect((await POST(request({ action: 'list' }, alice), context('dispatch-jobs'))).status).toBe(200);
+    expect((await GET(request({}, alice), context('dispatch-jobs'))).status).toBe(200);
+
+    await writeManifest(['revoke-alice']);
+    expect((await POST(request({ action: 'list' }, alice), context('dispatch-jobs'))).status).toBe(403);
+    expect((await POST(request({ action: 'get', recordId: '1' }, alice), context('dispatch-jobs'))).status).toBe(403);
+    expect((await GET(request({}, alice), context('dispatch-jobs'))).status).toBe(403);
+  });
+
+  it('fails closed when the workspace manifest is invalid', async () => {
+    const { mkdtemp, writeFile } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const path = await import('node:path');
+    const file = path.join(await mkdtemp(path.join(tmpdir(), 'fmweb-ws-bad-')), 'workspaces.json');
+    await writeFile(file, '{"version":1,"workspaces":[],"restrictedViews":["orphan"]}');
+    vi.stubEnv('FMWEB_WORKSPACES_FILE', file);
+    const bob = cookieFor('bob', bobSecret, 'edit');
+    expect((await POST(request({ action: 'list' }, bob), context('event-registration'))).status).toBe(503);
+    expect((await GET(request({}, bob), context('event-registration'))).status).toBe(503);
+    expect(deployStaffList).not.toHaveBeenCalled();
+  });
+});
+
+describe('the opted-in staff timeline of one published layout', () => {
+  const timelineRows = [
+    { recordId: '1', values: { ' Full Name ': 'Long project', Starts: '2026-11-20', Ends: '2026-12-05' } },
+    { recordId: '2', values: { ' Full Name ': 'Workshop', Starts: '2026-12-03', Ends: '2026-12-04' } },
+    { recordId: '3', values: { ' Full Name ': 'Broken', Starts: '2026-12-10', Ends: '2026-12-09' } }
+  ];
+  const timelineApp = () => {
+    const app = eventRegistrationExample();
+    app.definition = {
+      ...app.definition,
+      id: 'projects',
+      fields: [
+        ...app.definition.fields,
+        { id: 'starts', fmFieldName: 'Starts', label: 'Starts', kind: 'date', required: false, helpText: '', maxLength: 10 },
+        { id: 'ends', fmFieldName: 'Ends', label: 'Ends', kind: 'date', required: false, helpText: '', maxLength: 10 }
+      ],
+      staffTimeline: { labelFieldId: 'name', startFieldId: 'starts', endFieldId: 'ends' }
+    };
+    return app;
+  };
+  const cookie = { cookie: `fmweb_preview=${session}; ${staffCookie()}` };
+
+  beforeEach(() => {
+    vi.spyOn(previewIntakes, 'load').mockImplementation(async (id) =>
+      id === 'projects' ? timelineApp() : id === 'event-registration' ? eventRegistrationExample() : undefined);
+    vi.mocked(deployStaffTimeline).mockReset().mockResolvedValue({
+      status: 'ok', complete: true, rows: timelineRows, foundCount: 3
+    });
+    vi.mocked(staffTimeline).mockReset().mockResolvedValue({
+      status: 'ok',
+      timeline: {
+        scale: 'month',
+        range: { start: '2026-12-01', end: '2026-12-31', days: 31 },
+        items: [],
+        skipped: 1,
+        outsideRange: 0
+      }
+    });
+  });
+
+  it('hands timeline config at sign-in only to opted-in forms and refuses signed-out callers', async () => {
+    const signedIn = await POST(request({ action: 'signIn', password: secret }), context('projects'));
+    expect(await signedIn.json()).toMatchObject({
+      status: 'ok',
+      timeline: {
+        labelFieldId: 'name',
+        startFieldId: 'starts',
+        endFieldId: 'ends',
+        labelLabel: 'Your name',
+        startLabel: 'Starts',
+        endLabel: 'Ends'
+      }
+    });
+    const plain = await (await POST(request({ action: 'signIn', password: secret }), context())).json() as Record<string, unknown>;
+    expect(plain).not.toHaveProperty('timeline');
+    expect((await POST(request({ action: 'timeline' }, cookie), context())).status).toBe(404);
+    expect((await POST(request({ action: 'timeline' }), context('projects'))).status).toBe(401);
+    expect(deployStaffTimeline).not.toHaveBeenCalled();
+    expect(staffTimeline).not.toHaveBeenCalled();
+  });
+
+  it('validates scale and anchorDay, clips ranges on the server, and never returns raw rows', async () => {
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+    const badScale = await POST(request({ action: 'timeline', scale: 'year' }, cookie), context('projects'));
+    expect(badScale.status).toBe(422);
+    const badDay = await POST(request({ action: 'timeline', anchorDay: '2026-02-30' }, cookie), context('projects'));
+    expect(badDay.status).toBe(422);
+    expect(deployStaffTimeline).not.toHaveBeenCalled();
+
+    const response = await POST(request({ action: 'timeline', anchorDay: '2026-12-18', scale: 'month' }, cookie), context('projects'));
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.status).toBe('ok');
+    expect(body).not.toHaveProperty('rows');
+    expect(body).not.toHaveProperty('records');
+    expect(body.timeline.range).toEqual({ start: '2026-12-01', end: '2026-12-31', days: 31 });
+    expect(body.timeline.skipped).toBe(1);
+    expect(body.timeline.items.map((item: { recordId: string }) => item.recordId)).toEqual(['1', '2']);
+    expect(body.timeline.items[0]).toMatchObject({ clippedStart: true, leftPercent: 0, label: 'Long project' });
+    expect(vi.mocked(deployStaffTimeline)).toHaveBeenCalledWith(
+      expect.anything(), ' Registrations ',
+      [{ fmFieldName: ' Full Name ' }, { fmFieldName: 'Starts' }, { fmFieldName: 'Ends' }]
+    );
+  });
+
+  it('reports unavailable on an incomplete read and hands the preview bridge its range options', async () => {
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+    vi.mocked(deployStaffTimeline).mockResolvedValueOnce({ status: 'ok', complete: false, rows: [], foundCount: 12000 });
+    const incomplete = await POST(request({ action: 'timeline' }, cookie), context('projects'));
+    expect(await incomplete.json()).toMatchObject({ status: 'unavailable' });
+
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+    const preview = await POST(request({ action: 'timeline', anchorDay: '2026-12-14', scale: 'week' }, cookie), context('projects'));
+    expect(preview.status).toBe(200);
+    expect(vi.mocked(staffTimeline)).toHaveBeenCalledWith('projects', { anchorDay: '2026-12-14', scale: 'week' });
+    expect(deployStaffTimeline).toHaveBeenCalledTimes(1);
   });
 });

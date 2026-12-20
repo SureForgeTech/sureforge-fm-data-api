@@ -200,7 +200,8 @@ describe('Connection Wizard: message routing', () => {
       expect(panel.secretStore.deleteProxyApiKey).toHaveBeenCalledWith('p1');
       expect(panel.posted).toContainEqual({
         type: 'saveSuccess',
-        message: 'Profile "Production" saved.'
+        message: 'Profile "Production" saved.',
+        database: 'Sales'
       });
     });
 
@@ -226,7 +227,8 @@ describe('Connection Wizard: message routing', () => {
       );
       expect(panel.posted).toContainEqual({
         type: 'saveSuccess',
-        message: 'Profile "Production" saved.'
+        message: 'Profile "Production" saved.',
+        database: 'Sales'
       });
     });
 
@@ -344,6 +346,7 @@ describe('Connection Wizard: message routing', () => {
         expect(panel.posted).toContainEqual({
           type: 'testSuccess',
           requestId,
+          database: 'Sales',
           message:
             'Connection successful. Session opened and closed cleanly. Server: FileMaker Server 21.'
         });

@@ -153,23 +153,41 @@ describe('the approved script call', () => {
     const { dataApiRunScript } = await import('./filemaker-data-api');
     const { resetDataApiSessions } = await import('./filemaker-data-api');
     resetDataApiSessions();
-    const seen: Array<{ url: string; body?: string }> = [];
+    const seen: Array<{ url: string; method?: string; body?: string }> = [];
     const fetchFn = (async (url: string | URL | Request, init?: RequestInit) => {
-      seen.push({ url: String(url), ...(typeof init?.body === 'string' ? { body: init.body } : {}) });
+      seen.push({ url: String(url), method: init?.method, ...(typeof init?.body === 'string' ? { body: init.body } : {}) });
       const payload = String(url).endsWith('/sessions')
         ? { response: { token: 'sess' }, messages: [{ code: '0', message: 'OK' }] }
-        : { response: { scriptResult: 'ok' }, messages: [{ code: '0', message: 'OK' }] };
+        : { response: { scriptResult: 'ok', scriptError: '0' }, messages: [{ code: '0', message: 'OK' }] };
       return new Response(JSON.stringify(payload), { status: 200 });
     }) as unknown as typeof fetch;
     const config = { endpoint: 'https://fm.example.invalid/fmi/data/vLatest', database: 'App', username: 'u', password: 'p' };
-    expect(await dataApiRunScript(config, 'Applications', 'After submission', 'fm-1001', fetchFn)).toBe(true);
-    const call = seen.find((entry) => entry.url.includes('/scripts/After%20submission'));
+    expect(await dataApiRunScript(config, 'Applications', 'After submission', 'fm-1001 & copy', fetchFn)).toBe('completed');
+    const call = seen.find((entry) => entry.url.includes('/script/After%20submission'));
     expect(call).toBeTruthy();
-    expect(call!.body).toContain('fm-1001');
+    expect(call).toMatchObject({ method: 'GET' });
+    expect(call!.body).toBeUndefined();
+    expect(new URL(call!.url).searchParams.get('script.param')).toBe('fm-1001 & copy');
     // A refusal is a refusal - the caller turns it into a note, never a lost record.
     resetDataApiSessions();
     const refused = (async () => new Response(JSON.stringify({ messages: [{ code: '9', message: 'no' }] }), { status: 200 })) as unknown as typeof fetch;
-    expect(await dataApiRunScript(config, 'Applications', 'After submission', 'fm-1002', refused)).toBe(false);
+    expect(await dataApiRunScript(config, 'Applications', 'After submission', 'fm-1002', refused)).toBe('failed');
+    resetDataApiSessions();
+    const scriptFailed: typeof fetch = async (url, init) => String(url).endsWith('/sessions')
+      ? fetchFn(url, init)
+      : Response.json({ response: { scriptError: '401' }, messages: [{ code: '0' }] });
+    expect(await dataApiRunScript(config, 'Applications', 'After submission', 'fm-1003', scriptFailed)).toBe('failed');
+
+    const timedOut = vi.fn<typeof fetch>(async (url, init) => {
+      if (String(url).endsWith('/sessions')) return fetchFn(url, init);
+      const signal = init?.signal;
+      if (!signal) throw new Error('The script request must be bounded.');
+      return new Promise<Response>((_, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      });
+    });
+    expect(await dataApiRunScript(config, 'Applications', 'After submission', 'fm-1004', timedOut, 10)).toBe('timed_out');
+    expect(timedOut).toHaveBeenCalledTimes(1);
   });
 });
 

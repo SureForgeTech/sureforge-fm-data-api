@@ -1,5 +1,5 @@
 // fmweb-managed: runtime template v27. Preview session security; keep this file identical to the shipped template.
-import type { IntakeField, IntakeRelatedRecords } from '@fmweb/shared';
+import { isIsoDay, type IntakeField, type IntakeRelatedRecords, type StaffDashboardSummary, type StaffTimelineResult } from '@fmweb/shared';
 
 export interface StaffRecord {
   recordId: string;
@@ -22,6 +22,9 @@ const MAX_HANDOFF_RECORDS = 10000;
 export type StaffHandoffResult =
   | { status: 'ok'; records: StaffRecord[]; truncated?: true; foundCount?: number }
   | { status: 'ok'; record: StaffRecord }
+  | { status: 'ok'; summary: StaffDashboardSummary }
+  | { status: 'ok'; timeline: StaffTimelineResult }
+  | { status: 'ok'; unavailable: true; foundCount?: number }
   | { status: 'ok'; modId?: string }
   | { status: 'invalid'; errors: Array<{ fieldId?: string; message: string }> }
   | { status: 'conflict' }
@@ -35,7 +38,7 @@ export type StaffHandoffResult =
  * the browser sees neither the bridge token nor any field the form does not map.
  */
 async function handoff(
-  route: 'staffList' | 'staffGetRecord' | 'staffEditRecord' | 'staffEditCell',
+  route: 'staffList' | 'staffGetRecord' | 'staffEditRecord' | 'staffEditCell' | 'staffDashboard' | 'staffTimeline',
   payload: Record<string, unknown>,
   fetchFn: typeof fetch = fetch,
   environment: Readonly<Record<string, string | undefined>> = process.env
@@ -72,7 +75,25 @@ async function handoff(
     if (result.status === 'conflict') return { status: 'conflict' };
     if (result.status === 'rejected') return { status: 'rejected' };
     if (result.status === 'uncertain') return { status: 'uncertain' };
-    if (result.status === 'ok') return { status: 'ok', ...pick(result) } as StaffHandoffResult;
+    if (result.status === 'ok') {
+      if (result.summary !== undefined) {
+        // A summary that fails its bounds is not an empty ok: say the read is uncertain so the
+        // dashboard reports unavailable rather than answering ok with no figures.
+        const summary =
+          result.summary && typeof result.summary === 'object' && !Array.isArray(result.summary)
+            ? sanitizeSummary(result.summary as Record<string, unknown>)
+            : undefined;
+        return summary ? { status: 'ok', summary } : { status: 'uncertain' };
+      }
+      if (result.timeline !== undefined) {
+        const timeline =
+          result.timeline && typeof result.timeline === 'object' && !Array.isArray(result.timeline)
+            ? sanitizeTimeline(result.timeline as Record<string, unknown>)
+            : undefined;
+        return timeline ? { status: 'ok', timeline } : { status: 'uncertain' };
+      }
+      return { status: 'ok', ...pick(result) } as StaffHandoffResult;
+    }
   } catch (error) {
     // A reply past the transport bound is its own outcome: the user must be told the export is
     // too large, not left guessing whether the submissions exist.
@@ -91,7 +112,38 @@ function pick(result: Record<string, unknown>): Record<string, unknown> {
     };
   }
   if (result.record && typeof result.record === 'object') return { record: sanitizeRecord(result.record) };
+  if (result.summary && typeof result.summary === 'object' && !Array.isArray(result.summary)) {
+    const summary = sanitizeSummary(result.summary as Record<string, unknown>);
+    return summary ? { summary } : {};
+  }
+  if (result.unavailable === true) {
+    return { unavailable: true, ...(typeof result.foundCount === 'number' ? { foundCount: result.foundCount } : {}) };
+  }
   return typeof result.modId === 'string' ? { modId: result.modId } : {};
+}
+
+/** Aggregates only: finite counts and sums, bounded group list, no record rows. */
+function sanitizeSummary(value: Record<string, unknown>): StaffDashboardSummary | undefined {
+  const count = (item: unknown): item is number => typeof item === 'number' && Number.isSafeInteger(item) && item >= 0;
+  const amount = (item: unknown): item is number => typeof item === 'number' && Number.isFinite(item);
+  if (!count(value.matched) || !amount(value.total) || !count(value.missingAmounts)
+    || !count(value.invalidAmounts) || !Array.isArray(value.groups) || value.groups.length > 1000) return undefined;
+  const groups: StaffDashboardSummary['groups'] = [];
+  for (const entry of value.groups) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return undefined;
+    const group = entry as Record<string, unknown>;
+    if (!(group.key === null || (typeof group.key === 'string' && group.key.length <= 1024))
+      || typeof group.label !== 'string' || group.label.length > 1100
+      || !count(group.count) || !amount(group.total)) return undefined;
+    groups.push({ key: group.key, label: group.label, count: group.count, total: group.total });
+  }
+  return {
+    matched: value.matched,
+    total: value.total,
+    missingAmounts: value.missingAmounts,
+    invalidAmounts: value.invalidAmounts,
+    groups
+  };
 }
 
 /** Keep ids, the version and text values; the extension shapes the field names before this. */
@@ -158,10 +210,66 @@ export function staffEditRecord(intakeId: string, recordId: string, modId: strin
   return handoff('staffEditRecord', { intakeId, recordId, modId, values }, fetchFn, environment);
 }
 
+/** Bounded, aggregate-only timeline reply: ISO days, safe counts, and percentages within 0..100. */
+function sanitizeTimeline(value: Record<string, unknown>): StaffTimelineResult | undefined {
+  const count = (item: unknown): item is number => typeof item === 'number' && Number.isSafeInteger(item) && item >= 0;
+  const percent = (item: unknown): item is number => typeof item === 'number' && Number.isFinite(item) && item >= 0 && item <= 100;
+  const range = value.range && typeof value.range === 'object' && !Array.isArray(value.range)
+    ? value.range as Record<string, unknown> : undefined;
+  if ((value.scale !== 'week' && value.scale !== 'month') || !range
+    || typeof range.start !== 'string' || !isIsoDay(range.start)
+    || typeof range.end !== 'string' || !isIsoDay(range.end)
+    || !count(range.days) || range.days < 1 || range.days > 31
+    || !count(value.skipped) || !count(value.outsideRange)
+    || !Array.isArray(value.items) || value.items.length > MAX_HANDOFF_RECORDS) return undefined;
+  const items: StaffTimelineResult['items'] = [];
+  for (const entry of value.items) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return undefined;
+    const item = entry as Record<string, unknown>;
+    if (typeof item.recordId !== 'string' || !/^\d{1,80}$/.test(item.recordId)
+      || typeof item.label !== 'string' || item.label.length > 10000
+      || typeof item.start !== 'string' || !isIsoDay(item.start)
+      || typeof item.end !== 'string' || !isIsoDay(item.end)
+      || typeof item.inRange !== 'boolean'
+      || !percent(item.leftPercent) || !percent(item.widthPercent)
+      || typeof item.clippedStart !== 'boolean' || typeof item.clippedEnd !== 'boolean') return undefined;
+    items.push({
+      recordId: item.recordId,
+      label: item.label,
+      start: item.start,
+      end: item.end,
+      inRange: item.inRange,
+      leftPercent: item.leftPercent,
+      widthPercent: item.widthPercent,
+      clippedStart: item.clippedStart,
+      clippedEnd: item.clippedEnd
+    });
+  }
+  return {
+    scale: value.scale,
+    range: { start: range.start, end: range.end, days: range.days },
+    items,
+    skipped: value.skipped,
+    outsideRange: value.outsideRange
+  };
+}
+
+/** The staff timeline: range and scale travel alone; clipped spans come back. */
+export function staffTimeline(intakeId: string, options?: { anchorDay?: string; scale?: 'week' | 'month' },
+  fetchFn?: typeof fetch, environment?: Readonly<Record<string, string | undefined>>): Promise<StaffHandoffResult> {
+  return handoff('staffTimeline', { intakeId, ...options }, fetchFn, environment);
+}
+
 /** One grid cell: the field the cell names and its value, with the record's id and version. */
 export function staffEditCell(intakeId: string, recordId: string, modId: string, fieldId: string, value: string,
   fetchFn?: typeof fetch, environment?: Readonly<Record<string, string | undefined>>): Promise<StaffHandoffResult> {
   return handoff('staffEditCell', { intakeId, recordId, modId, fieldId, value }, fetchFn, environment);
+}
+
+/** The staff dashboard: the optional exact-match filter travels alone; aggregates come back. */
+export function staffDashboard(intakeId: string, filter?: string,
+  fetchFn?: typeof fetch, environment?: Readonly<Record<string, string | undefined>>): Promise<StaffHandoffResult> {
+  return handoff('staffDashboard', filter === undefined ? { intakeId } : { intakeId, filter }, fetchFn, environment);
 }
 
 /** The header row of a staff CSV: the form's own labels over its mapped fields. */

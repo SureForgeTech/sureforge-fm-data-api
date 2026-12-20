@@ -700,3 +700,146 @@ describe('versioned portal bundles', () => {
     expect(() => publicOrigin(url)).toThrow();
   });
 });
+
+describe('workspaces.json in portal releases', () => {
+  let root: string;
+  let generated: string;
+  const template = new Map(
+    ['package.json', 'shared/package.json', 'shared/src/index.ts', 'app/api/health/route.ts'].map(
+      (name) => [name, Buffer.from(name)] as const
+    )
+  );
+  const prepare = {
+    kind: 'prepare' as const,
+    formIds: [definition.id],
+    template,
+    approve: async () => ({
+      'DEPLOY.md': '# Publishing\n',
+      '.env.example': 'FMWEB_DATA_PASSWORD=\n'
+    })
+  };
+
+  beforeEach(async () => {
+    root = await mkdtemp(path.join(tmpdir(), 'fmweb-releases-ws-'));
+    generated = path.join(root, '.fmweb/generated');
+    for (const [name, bytes] of [
+      ...[...template].map(([key, value]) => ['runtime-next/' + key, value] as const),
+      [formName, JSON.stringify(definition)],
+      [layoutName, JSON.stringify(layout)]
+    ] as const) {
+      const file = path.join(generated, name);
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, bytes);
+    }
+  });
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it('ships an empty workspace manifest by default and copies a valid project manifest', async () => {
+    const plain = await changePortalRelease(root, test, prepare);
+    expect(
+      JSON.parse(await readFile(path.join(plain.directory, 'workspaces.json'), 'utf8'))
+    ).toEqual({
+      version: 1,
+      workspaces: []
+    });
+
+    const manifest = {
+      version: 1,
+      workspaces: [
+        { id: 'dispatch', title: 'Dispatch', accounts: ['alice'], views: [definition.id] }
+      ]
+    };
+    const source = path.join(root, '.fmweb/workspaces.json');
+    await writeFile(source, `${JSON.stringify(manifest, null, 2)}\n`);
+    const prepared = await changePortalRelease(root, test, prepare);
+    expect(
+      JSON.parse(await readFile(path.join(prepared.directory, 'workspaces.json'), 'utf8'))
+    ).toEqual(manifest);
+  });
+
+  it('refuses a manifest naming a form outside the release or invalid restriction config', async () => {
+    const source = path.join(root, '.fmweb/workspaces.json');
+    await writeFile(
+      source,
+      JSON.stringify({
+        version: 1,
+        workspaces: [
+          { id: 'dispatch', title: 'Dispatch', accounts: ['alice'], views: ['unselected-form'] }
+        ]
+      })
+    );
+    await expect(changePortalRelease(root, test, prepare)).rejects.toThrow(/unselected-form/);
+
+    await writeFile(source, '{"version":1,"workspaces":[],"restrictedViews":["orphan"]}');
+    await expect(changePortalRelease(root, test, prepare)).rejects.toThrow(/workspaces\.json/);
+  });
+});
+
+describe('workspaces.json active-bundle integrity', () => {
+  it('re-prepares an intact workspaces release and names workspaces.json when the active copy was edited', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'fmweb-ws-integrity-'));
+    try {
+      const generated = path.join(root, '.fmweb/generated');
+      const template = new Map(
+        [
+          'package.json',
+          'shared/package.json',
+          'shared/src/index.ts',
+          'app/api/health/route.ts'
+        ].map((name) => [name, Buffer.from(name)] as const)
+      );
+      for (const [name, bytes] of [
+        ...[...template].map(([key, value]) => ['runtime-next/' + key, value] as const),
+        [formName, JSON.stringify(definition)],
+        [layoutName, JSON.stringify(layout)]
+      ] as const) {
+        const file = path.join(generated, name);
+        await mkdir(path.dirname(file), { recursive: true });
+        await writeFile(file, bytes);
+      }
+      const prepare = {
+        kind: 'prepare' as const,
+        formIds: [definition.id],
+        template,
+        approve: async () => ({
+          'DEPLOY.md': '# Publishing\n',
+          '.env.example': 'FMWEB_DATA_PASSWORD=\n'
+        })
+      };
+      const environment = { id: 'default', profileId: 'default-profile', database: ' Events ' };
+      const manifestJson = JSON.stringify({
+        version: 1,
+        workspaces: [
+          { id: 'dispatch', title: 'Dispatch', accounts: ['alice'], views: [definition.id] }
+        ]
+      });
+      await writeFile(path.join(root, '.fmweb/workspaces.json'), manifestJson);
+      const first = await changePortalRelease(root, environment, prepare);
+      // An intact bundle carrying workspaces.json passes the active-digest check on the next Prepare.
+      await changePortalRelease(root, environment, prepare);
+
+      // Editing workspaces.json inside .fmweb/deploy breaks the archived digest; the error must
+      // name the edited file so the operator knows what to restore instead of hitting a dead end.
+      await writeFile(
+        path.join(first.directory, 'workspaces.json'),
+        '{"version":1,"workspaces":[]}\n'
+      );
+      await expect(changePortalRelease(root, environment, prepare)).rejects.toThrow(
+        /Invalid portal release data[\s\S]*workspaces\.json/
+      );
+
+      // Restore the archived bytes so the next intact Prepare succeeds before the removal case.
+      await writeFile(path.join(first.directory, 'workspaces.json'), manifestJson);
+      // Removing a file from the active bundle must also name it, never crash on undefined.equals.
+      const second = await changePortalRelease(root, environment, prepare);
+      await rm(path.join(second.directory, 'workspaces.json'));
+      await expect(changePortalRelease(root, environment, prepare)).rejects.toThrow(
+        /Invalid portal release data[\s\S]*workspaces\.json/
+      );
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+});

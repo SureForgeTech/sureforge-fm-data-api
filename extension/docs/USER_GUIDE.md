@@ -1,6 +1,6 @@
 # FileMaker Data API Tools: User Guide
 
-This is the manual for FileMaker developers who use the extension to work with a FileMaker database from VS Code. It covers the 1.13.0 release. To see what changed, read [What's new](#whats-new); older changes are listed there too, version by version. The screenshots were taken with version 1.10.0 and made-up data. You can open this guide from VS Code with **FileMaker: Open User Guide**.
+This is the manual for FileMaker developers who use the extension to work with a FileMaker database from VS Code. It covers the 1.14.0 release. To see what changed, read [What's new](#whats-new); older changes are listed there too, version by version. The screenshots were taken with version 1.10.0 and made-up data. You can open this guide from VS Code with **FileMaker: Open User Guide**.
 
 You can also read the [User Guide on the website](https://sureforgetech.github.io/sureforge-fm-data-api/guide/), the [upgrade notes](https://sureforgetech.github.io/sureforge-fm-data-api/upgrade/) and the [changelog by version](https://sureforgetech.github.io/sureforge-fm-data-api/changelog/). The website follows the guide in this repository and is rebuilt when changes reach the main branch. The [privacy policy](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/PRIVACY.md) says what the extension stores and never sends.
 
@@ -13,7 +13,7 @@ Command names below are the titles you see in the Command Palette (`Cmd+Shift+P`
 1. [First run in 10 minutes](#first-run-in-10-minutes)
 2. [Build a web form and publish it](#build-a-web-form-and-publish-it)
 3. [Before you start](#before-you-start)
-4. [What's new](#whats-new), starting with [New in 1.13.0](#new-in-1130)
+4. [What's new](#whats-new), starting with [New in 1.14.0](#new-in-1140)
 5. [Install](#install)
 6. [Connect to a server](#connect-to-a-server)
 7. [The FileMaker sidebar](#the-filemaker-sidebar)
@@ -213,7 +213,7 @@ This section takes you from a fresh install to a web form that people can fill i
 ### Know the limits first
 
 - **FileMaker Cloud with Claris ID sign-in is not supported.** The published form signs in to the Data API with an account name and password.
-- **What has been tested.** For 1.13.0, desktop tests used a stand-in for the FileMaker Data API. The final VSIX passed the path from install to a saved submission appearing in the staff area. Earlier portal templates ran against a real FileMaker Server. Try your own form and staff access with test data on the target host before sharing it. [Test results and coverage](./COMPATIBILITY.md#release-1130-validation)
+- **What has been tested.** We tested an event registration portal over HTTPS against FileMaker Server, including submission, staff readback, redeploy and rollback. Try your own form and staff access with test data on the target host before sharing it. [Test results and coverage](./COMPATIBILITY.md#release-1140-validation)
 
 ### Step 1: Install the extension
 
@@ -294,7 +294,58 @@ In the staff area you can:
 
 - see the **List** of answers and **Open** one record to edit it;
 - open the **Status board**, choose a field under **Group by**, and move a card from one column to another;
+- open **Dashboard** when the form editor's **Staff dashboard** settings name a Number field to sum and a field to group by: staff see the authorized record count, the sum and a bar chart with a matching table, optionally filtered by an exact match on one field. Figures are aggregated on the server over the complete read (up to 10,000 records); if a read cannot prove it is complete, the dashboard says so instead of showing partial totals. Blank amounts count as missing, non-numeric amounts are flagged, and blank groups stay separate from a literal “Unspecified” label;
+- open **Timeline** when the form editor's **Staff timeline** settings name a label field and two Date fields (start and end): staff switch between week and month scales, move to the previous or next range, and see clipped bars with a chronological list carrying the full dates. Calendar days are computed without time-zone shifts; spans starting before the visible range clip at its left edge, and missing, invalid or reversed ranges are counted as skipped rather than drawn. Editing stays in the record detail;
 - choose **Export CSV** to download the list (up to 10,000 rows).
+
+If the publisher groups views into **staff workspaces** (`.fmweb/workspaces.json`), open `/workspaces` to see the workspaces your account belongs to and jump to their staff views. A form named in a workspace opens only for accounts granted to it; a form in no workspace keeps its usual access. Grants are checked on the server on every request — across sign-in, list, record detail, edits, the dashboard, CSV export and staff-only portal pages — and never turn a view-only account into an editor.
+
+```mermaid
+sequenceDiagram
+  actor Staff as Signed-in staff
+  participant Page as Staff or portal surface
+  participant Resolver as staffViewAccess
+  participant File as workspaces.json
+  Staff->>Page: Open view, edit, dashboard or CSV
+  Page->>Resolver: Session identity and form id
+  Resolver->>File: Read active manifest (every request)
+  alt View not in any workspace
+    Resolver-->>Page: Allow (existing behavior)
+  else Current workspace grant
+    Resolver-->>Page: Allow with original role (view or edit)
+  else No grant or invalid manifest
+    Resolver-->>Page: Deny (403, 404 or 503)
+  end
+```
+
+How the read-only staff timeline keeps calendar days exact and never shows a partial range as complete:
+
+```mermaid
+flowchart LR
+  Staff["Signed-in staff<br/>Timeline tab"] --> Gate["Staff session +<br/>workspace grant check"]
+  Gate -->|denied| Deny["401 / 403 / 503"]
+  Gate -->|allowed| Read["Complete bounded read<br/>up to 10,000 records"]
+  Read -->|incomplete or failed| Unavailable["Unavailable<br/>no partial timeline"]
+  Read -->|complete| Days["Integer YYYY-MM-DD<br/>day arithmetic (no UTC shift)"]
+  Days --> Valid{"Valid start and<br/>end, end ≥ start?"}
+  Valid -->|no| Skip["Counted as skipped"]
+  Valid -->|yes| Clip["Order by start, end, record ID<br/>clip to week or month"]
+  Clip --> UI["Scrollable bars +<br/>chronological list with full dates"]
+```
+
+How the opt-in staff dashboard keeps figures complete without sending records to the browser:
+
+```mermaid
+flowchart LR
+  Author["Form editor: Staff dashboard settings"] --> Config["Published form config<br/>sum Number field, group by, optional filter"]
+  Staff["Signed-in staff"] --> Route["POST /api/staff/form-id<br/>action: dashboard"]
+  Config --> Route
+  Route --> Read["Complete bounded read<br/>up to 10,000 records"]
+  Read -->|incomplete or failed| Unavailable["Unavailable<br/>no partial totals"]
+  Read -->|complete| Filter["Exact-match filter<br/>applied before aggregation"]
+  Filter --> Summary["Server aggregates only<br/>count, sum, groups"]
+  Summary --> UI["Bar chart + matching table<br/>no record rows in browser"]
+```
 
 The staff area shows and edits only the fields the form uses. Each save checks that nobody else changed the record since you opened it. If someone did, the save is refused instead of overwriting their change.
 
@@ -312,11 +363,13 @@ Good to know:
 
 In **Marketplace 1.12.1**, the wizard writes `DEPLOY.md` and the blank `.env.example` to `.fmweb/deploy/`. The app and its data folders are in `.fmweb/generated/`.
 
-**In 1.13.0**, Prepare assigns a version and makes the bundle active locally. If you configured named environments, choose the destination. The active bundle is `.fmweb/deploy/<environment-id>/`, or `.fmweb/deploy/default/` without named environments. For `default`, the wizard also copies the guide and blank environment example to `.fmweb/deploy/`. Use **Promote a prepared release** to activate the same bundle in another named environment or **Roll back a release** to restore the destination’s previous activation. [Sample project manifest and release folders](FM_WEB.md#local-portal-releases)
+Prepare assigns a version and makes the bundle active locally. If you configured named environments, choose the destination. The active bundle is `.fmweb/deploy/<environment-id>/`, or `.fmweb/deploy/default/` without named environments. For `default`, the wizard also copies the guide and blank environment example to `.fmweb/deploy/`. Use **Promote a prepared release** to activate the same bundle in another named environment or **Roll back a release** to restore the destination’s previous activation. [Sample project manifest and release folders](FM_WEB.md#local-portal-releases)
 
-In 1.13.0, review the exact FileMaker layout and field mappings for every bundled form and choose **Approve FileMaker mappings**. For a saved sample, open the form and use **Choose FileMaker fields**, then save and retry.
+Select the saved forms to include, then review the exact FileMaker layout and field mappings for every bundled form and choose **Approve FileMaker mappings**. For a saved sample, open the form and use **Choose FileMaker fields**, then save and retry.
 
-In 1.13.0, if the runtime contains edits you want to publish, choose **Keep edits for publishing**. Prepare includes edits at shipped template paths. If the runtime contains additional files or an unverified lockfile, Prepare lists the paths and leaves the active bundle in place. Move those files out of the generated runtime before retrying. Keep your npm lockfile in the host copy of the app for reproducible installs.
+Before the mapping review, Build a Portal runs a read-only schema dry run against the selected environment's connection. Saving a FileMaker-mapped form records a baseline schema snapshot automatically. If a mapped field was renamed or removed, changed to an incompatible type, or lost writability on the server, Prepare names every affected portal and exact field and stops before changing the active release; open the affected form, choose **Choose FileMaker fields**, save, and retry. If the server or account does not share field details, only offline or cached metadata is available, or an older form has no saved snapshot yet, Prepare says the check is **unverified** and asks before continuing rather than reporting a pass.
+
+If the runtime contains edits you want to publish, choose **Keep edits for publishing**. Prepare includes edits at shipped template paths. If the runtime contains additional files or an unverified lockfile, Prepare lists the paths and leaves the active bundle in place. Move those files out of the generated runtime before retrying. The prepared bundle includes a verified lockfile.
 
 A message then says which FileMaker layout the form writes to. Fix what it asks for before you go on:
 
@@ -329,8 +382,8 @@ In the 1.13.0 form editor, **Advanced tools → Save and export app** saves your
 
 1. **Copy the portal files to your host.**
    - With **Marketplace 1.12.1**, keep `runtime-next`, `intakes` and `intake-layouts` together as they are under `.fmweb/generated/`. Follow `.fmweb/deploy/DEPLOY.md`.
-   - **In 1.13.0**, copy the whole active bundle from the folder the wizard reports after prepare, promotion or rollback. Keep `portal.meta.json`, `deployment.json`, the guide and the blank environment example alongside the app and data folders. [Choose a web host](WEB_PORTAL_PATH.md#choose-a-web-host)
-   - After building and starting the 1.13.0 bundle, check that `/api/health` returns HTTP 200 and the version embedded when the bundle was built. HTTP 503 means the host’s FileMaker settings are missing or invalid. This check does not contact FileMaker.
+   - Copy the whole active bundle from the folder the wizard reports after prepare, promotion or rollback. Keep `portal.meta.json`, `deployment.json`, the guide and the blank environment example alongside the app and data folders. [Choose a web host](WEB_PORTAL_PATH.md#choose-a-web-host)
+   - After building and starting the bundle, check that `/api/health` returns HTTP 200 and the version embedded when the bundle was built. HTTP 503 means the host’s FileMaker settings are missing or invalid. This check does not contact FileMaker.
 2. **Set the environment variables** on the host. Put the values in the host's environment only: never in a file, the repository, or anything the browser can read.
 
    | Name                                        | What to put in it                                                                                                                                                                                                                       | When you need it                                  |
@@ -354,15 +407,15 @@ In the 1.13.0 form editor, **Advanced tools → Save and export app** saves your
 3. **Build and start the app.** In the `runtime-next` folder on the host, run:
 
    ```sh
-   npm install
-   npx next build
+   npm ci --ignore-scripts --include=optional
+   npm run build
    npm start
    ```
 
-   If the generated app has no lockfile, follow `DEPLOY.md` to create and keep one so later installs get the same versions.
+   Use the lockfile in the prepared bundle. Follow `DEPLOY.md` if you deploy with the supplied Dockerfile or maintain a bundle from an older extension.
 
-4. **Put HTTPS in front of it.** The app listens only on `127.0.0.1:3000`. Point your HTTPS web server (a reverse proxy such as nginx) at that address. Never serve it over plain HTTP. Pass the original `Host` header for form submissions and set `X-Forwarded-Proto` to the original scheme so the app recognizes HTTPS and sends the Strict-Transport-Security header. Follow the proxy configuration in the 1.13.0 bundle’s `DEPLOY.md`.
-5. **Run one copy of the app.** Staff sign-ins are kept in the app’s memory. A restart signs everyone out.
+4. **Put HTTPS in front of it.** The app listens only on `127.0.0.1:3000`. Point your HTTPS web server (a reverse proxy such as nginx) at that address. Never serve it over plain HTTP. Pass the original `Host` header for form submissions and set `X-Forwarded-Proto` to the original scheme so the app recognizes HTTPS and sends the Strict-Transport-Security header. Follow the proxy configuration in the bundle’s `DEPLOY.md`.
+5. **Run one copy of the app.** Staff sign-ins are kept in the app’s memory. A restart signs everyone out. Keep `FMWEB_INTAKE_STATE_DIR` on private persistent storage across deployments and rollbacks to retain submission receipts.
 6. **Check the deployed version.** For a versioned bundle, request `GET /api/health` at the portal’s public origin and compare its version with the copied `portal.meta.json`.
 
 ### Step 11: Check that an answer arrives
@@ -417,6 +470,10 @@ Several settings (everything under `filemaker.ai.*` except `hiddenFields`) are r
 ## What's new
 
 Each version's changes are listed below, newest first. The [upgrade notes](../UPGRADE.md) say what to do when you move from one version to the next.
+
+### New in 1.14.0
+
+Published bundles ship with a verified npm lockfile and a Node 22 Dockerfile. Forms can branch by answer, staff can edit selected fields in a grid, and submission receipts survive restarts. You can choose which saved forms to publish and set staff fields to read-only based on the record. [Upgrade notes](../UPGRADE.md#upgrading-from-1130-to-1140)
 
 ### New in 1.13.0
 
@@ -1470,7 +1527,6 @@ Open Settings (`Cmd+,` / `Ctrl+,`) and search for `filemaker`; make sure the **U
 | `filemaker.ai.externalServer.enabled` | `false` | User settings only | Permission for MCP clients (Claude Code, Cursor) to use the AI tools through a local server. It never starts the server; you start it in a window with Start/Stop AI Server for External Tools. |
 
 Old names: `filemakerDataApiTools.logLevel`, `.requestTimeoutMs`, `.defaultApiBasePath` and `.defaultApiVersionPath` still work but are replaced by `filemaker.logging.level`, `filemaker.requestTimeoutMs`, `filemaker.defaultApiBasePath` and `filemaker.defaultApiVersionPath`. A more specific value wins whichever name it uses. The extension offers a one-click migration.
-
 
 ---
 

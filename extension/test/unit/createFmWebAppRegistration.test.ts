@@ -14,6 +14,7 @@ function handler(): (arg: unknown) => Promise<void> {
     profileStore: {} as never,
     fmClient: {} as never,
     schemaService: {} as never,
+    snapshotStore: {} as never,
     fmWebProjectService: {} as never,
     fmWebRuntimeGenerator: {} as never,
     fmBridgeServer: {} as never,

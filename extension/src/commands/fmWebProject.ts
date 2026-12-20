@@ -34,7 +34,9 @@ import type { FmWebRuntimeGenerator } from '../services/fmWebRuntimeGenerator';
 import { GenerationCancelledError, GenerationSkippedError } from '../services/generatedFileWriter';
 import type { Logger } from '../services/logger';
 import type { ProfileStore } from '../services/profileStore';
+import { checkPortalAgainstSchema, type PortalSchemaCheck } from '../services/fmWebSchemaCheck';
 import type { SchemaService } from '../services/schemaService';
+import type { SchemaSnapshotStore } from '../services/schemaSnapshotStore';
 import type { RoleGuard } from '../enterprise/roleGuard';
 import { LayoutModePanel } from '../webviews/layoutMode';
 import { createFmWebApp } from './createFmWebApp';
@@ -47,6 +49,7 @@ interface RegisterFmWebProjectCommandDeps {
   profileStore: ProfileStore;
   fmClient: FMClient;
   schemaService: SchemaService;
+  snapshotStore: SchemaSnapshotStore;
   fmWebProjectService: FmWebProjectService;
   fmWebRuntimeGenerator: FmWebRuntimeGenerator;
   fmBridgeServer: FmBridgeServer;
@@ -63,6 +66,7 @@ export function registerFmWebProjectCommands(
     profileStore,
     fmClient,
     schemaService,
+    snapshotStore,
     fmWebProjectService,
     fmWebRuntimeGenerator,
     fmBridgeServer,
@@ -94,7 +98,9 @@ export function registerFmWebProjectCommands(
               project: fmWebProjectService,
               generator: fmWebRuntimeGenerator,
               profileStore,
-              fmClient
+              fmClient,
+              snapshotStore,
+              logger
             },
             arg && typeof arg === 'object'
               ? {
@@ -368,6 +374,12 @@ export function registerFmWebProjectCommands(
             template: await fmWebRuntimeGenerator.previewTemplateFiles(),
             formIds,
             async approve(forms, runtimeDiffers) {
+              await verifyPublishingSchema(forms, environment, {
+                fmWebProjectService,
+                profileStore,
+                schemaService,
+                snapshotStore
+              });
               await approvePublishingMappings(forms, environment, profileOrigin, runtimeDiffers);
               return {
                 'DEPLOY.md': deployGuide(starter.id, forms),
@@ -974,6 +986,125 @@ async function chooseReleaseForms(root: string, starterId: string): Promise<stri
   return selected;
 }
 
+/**
+ * The publish dry run: compare every selected portal's saved mapping and saved schema snapshot
+ * with fresh metadata from the target environment's connection before anything is written. An
+ * observed break blocks publishing; missing or stale evidence is reported as unverified, never a pass.
+ */
+async function verifyPublishingSchema(
+  forms: PublishingForm[],
+  environment: FmWebEnvironmentProfile | undefined,
+  deps: {
+    fmWebProjectService: FmWebProjectService;
+    profileStore: ProfileStore;
+    schemaService: SchemaService;
+    snapshotStore: SchemaSnapshotStore;
+  }
+): Promise<void> {
+  const { fmWebProjectService, profileStore, schemaService, snapshotStore } = deps;
+  const project = await fmWebProjectService.readProjectConfig();
+  const profileId =
+    environment?.profileId ?? project?.activeProfileId ?? profileStore.getActiveProfileId();
+  const storedProfile = profileId ? await profileStore.getProfile(profileId) : undefined;
+  const profile = storedProfile ? structuredClone(storedProfile) : undefined;
+  const offlineMode = schemaService.isOfflineModeEnabled();
+  const currents = new Map<string, Awaited<ReturnType<SchemaService['getLayoutSchema']>>>();
+  const snapshots = new Map<
+    string,
+    Awaited<ReturnType<SchemaSnapshotStore['getLatestSnapshot']>>
+  >();
+
+  if (profile) {
+    for (const { layoutName } of forms) {
+      if (currents.has(layoutName)) continue;
+      // Bypass the TTL cache: a dry run must judge the server's current layout, not a cached one.
+      schemaService.invalidateLayout(profile, layoutName);
+      currents.set(layoutName, await schemaService.getLayoutSchema(profile, layoutName));
+      snapshots.set(layoutName, await snapshotStore.getLatestSnapshot(profile.id, layoutName));
+    }
+  }
+
+  const checks: PortalSchemaCheck[] = forms.map(({ definition, layoutName }) =>
+    profile
+      ? checkPortalAgainstSchema({
+          definition,
+          layoutName,
+          savedSnapshot: snapshots.get(layoutName),
+          current: currents.get(layoutName)!,
+          offlineMode
+        })
+      : {
+          formId: definition.id,
+          title: definition.title,
+          layoutName,
+          status: 'unverified',
+          evidence: 'metadata-unavailable',
+          issues: []
+        }
+  );
+
+  const exact = (name: string) => displayText(name, Infinity);
+  const blocked = checks.filter((check) => check.status === 'blocked');
+  if (blocked.length) {
+    const detail = blocked
+      .map((check) =>
+        [
+          `${exact(check.title)} (${exact(check.formId)}) → layout ${exact(check.layoutName)}`,
+          ...check.issues.map(
+            (issue) => `  - ${exact(issue.fieldLabel)} (${exact(issue.fieldName)}): ${issue.detail}`
+          )
+        ].join('\n')
+      )
+      .join('\n\n')
+      .slice(0, 12000);
+    const first = blocked[0]!;
+    const canRemap = Boolean(starterById(first.formId));
+    const remap = 'Open First Affected Form';
+    const choice = await vscode.window.showWarningMessage(
+      `Publishing was not prepared: FileMaker layout changes break ${blocked.length} of ${checks.length} selected portals. The active release is unchanged.`,
+      { modal: true, detail },
+      ...(canRemap ? [remap] : []),
+      'Cancel'
+    );
+    if (choice === remap && canRemap) {
+      await vscode.commands.executeCommand('filemakerDataApiTools.createFmWebApp', {
+        starter: first.formId,
+        source: 'filemaker',
+        changeSource: true
+      });
+    }
+    throw new GenerationCancelledError();
+  }
+
+  const unverified = checks.filter((check) => check.status === 'unverified');
+  if (unverified.length) {
+    const reason = (check: PortalSchemaCheck): string => {
+      if (check.evidence === 'missing-snapshot')
+        return 'no saved schema snapshot exists for this layout yet; remap and save the form to record a baseline';
+      if (check.evidence === 'stale-cache')
+        return 'only cached or offline field metadata is available; current server permissions and writability are unverified';
+      if (!profile)
+        return 'no saved connection profile is selected for this release, so live field metadata could not be read';
+      const current = currents.get(check.layoutName);
+      return (
+        current?.message ??
+        'the server or account did not share field details; live permissions and writability are unverified'
+      );
+    };
+    const detail = unverified
+      .map((check) => `${exact(check.title)} (${exact(check.formId)}): ${reason(check)}`)
+      .join('\n');
+    const publishAnyway = 'Publish Without Full Verification';
+    const choice = await vscode.window.showWarningMessage(
+      `Schema check is unverified for ${unverified.length} of ${checks.length} selected portals: no breaking layout change was observed, but compatibility could not be fully verified.`,
+      { modal: true, detail },
+      'Cancel',
+      publishAnyway
+    );
+    if (choice !== publishAnyway) throw new GenerationCancelledError();
+  }
+}
+
 async function approvePublishingMappings(
   forms: PublishingForm[],
   environment: FmWebEnvironmentProfile | undefined,
@@ -1121,6 +1252,10 @@ Copy the active bundle as ONE unit - \`portal.meta.json\`, \`runtime-next\`, \`i
 Never install, build or start inside the active bundle: \`node_modules\` and \`.next\` left there
 make the next Prepare for publishing refuse the release.
 
+## Schema check before publishing
+
+Prepare for publishing runs a read-only schema dry run against the selected environment's saved connection before writing a bundle. Saving a FileMaker-mapped form records a baseline schema snapshot. Observed renames, removals, incompatible type changes and lost writability block Prepare and name every affected portal and field; remap and save the affected form to record a fresh baseline and clear the blocker. Missing snapshots, cached-only metadata or unavailable field details are reported as unverified, never as a pass.
+
 ## Build and start
 
 \`\`\`sh
@@ -1190,10 +1325,33 @@ browser bundle can read.
 | \`FMWEB_LIST_MAX_PER_MINUTE\` | A positive whole number of public record reads allowed per minute per server process, shared by public list and detail pages and their JSON routes. Staff-only views and rejected view URLs do not use this budget. The default is 120. |
 | \`FMWEB_STAFF_SECRET\` | The staff sign-in password for \`/staff/${formId}\` |
 | \`FMWEB_STAFF_ACCOUNTS\` | Named staff accounts with roles: \`alice=<secret>:edit,bob=<secret>:view\`. An account is revoked by taking it out and restarting; its sessions die with it. A name or a secret may not be given twice. |
+| \`FMWEB_WORKSPACES_FILE\` | Optional path to the workspace manifest. Defaults to \`workspaces.json\` beside \`portal.meta.json\`. |
 | \`FMWEB_MAIL_SMTP_URL\` | The operator's own mail relay (\`smtp://host:587\` or \`smtps://host:465\`) for the confirmation email. Without it the preview shows the message instead of sending it. |
 | \`FMWEB_MAIL_USER\` / \`FMWEB_MAIL_PASSWORD\` | The relay account, when the relay needs one. |
 | \`FMWEB_MAIL_FROM\` | The address the confirmation is sent from. |
 | \`FMWEB_MAIL_CA\` | The PEM text of the relay's certificate authority, for a relay on a private one. It replaces the list Node trusts (that is how Node's own option works), so include any other authority the chain needs. |
+
+## Staff workspaces
+
+A workspace groups existing staff views for named staff accounts at \`/workspaces/<id>\`. To set one up:
+
+1. Save \`.fmweb/workspaces.json\` in the project and run **Prepare for publishing**, selecting every form the manifest names. The bundle carries the manifest as \`workspaces.json\` beside \`portal.meta.json\`.
+2. List each workspace's exact account names from \`FMWEB_STAFF_ACCOUNTS\` and the form ids it may open. A form named in any workspace is restricted to those workspaces' accounts; a form in no workspace keeps its current access. When a form appears in two workspaces, a grant in either workspace opens it. Set optional \`restrictedViews\` to restrict only a subset of the listed forms.
+3. Activate the new release and restart the app. Signed-in staff open \`/workspaces\` to see their workspaces. A grant never turns a \`view\` account into an editor.
+
+Example (\`Dispatch\` and \`Office\` share \`shared-map\`, while \`dispatch-jobs\` is private to Dispatch):
+
+\`\`\`json
+{
+  "version": 1,
+  "workspaces": [
+    { "id": "dispatch", "title": "Dispatch", "accounts": ["alice"], "views": ["dispatch-jobs", "shared-map"] },
+    { "id": "office", "title": "Office", "accounts": ["bob"], "views": ["shared-map"] }
+  ]
+}
+\`\`\`
+
+To revoke a grant, remove the account from \`accounts\` in \`.fmweb/workspaces.json\`, run **Prepare for publishing**, and activate the release. Never edit files inside \`.fmweb/deploy/\` directly: the extension verifies the active bundle against its archived digest before every Prepare, Promote, or Roll back. On a copied host bundle (outside \`.fmweb/deploy/\`), you can update \`workspaces.json\` in that copied folder and restart the process, or set \`FMWEB_WORKSPACES_FILE\` to an operator-managed manifest outside the bundle and restart; in Docker the file is copied to \`/portal/workspaces.json\`, or you can bind-mount an operator-managed file read-only (\`-v "$PWD/workspaces.json:/portal/workspaces.json:ro"\`) and restart the container. Every request re-reads the active manifest on the server, so existing sessions lose the revoked view on their next request. Never put passwords or secrets in \`workspaces.json\`. An invalid manifest refuses staff access rather than leaving a private view open.
 
 ## FileMaker Server certificate
 
@@ -1276,6 +1434,8 @@ FMWEB_LIST_MAX_PER_MINUTE=
 # The staff sign-in password for /staff/<form>.
 FMWEB_STAFF_SECRET=
 FMWEB_STAFF_ACCOUNTS=
+# Optional. Path to workspaces.json (defaults to ../workspaces.json beside portal.meta.json).
+FMWEB_WORKSPACES_FILE=
 FMWEB_MAIL_SMTP_URL=
 FMWEB_MAIL_USER=
 FMWEB_MAIL_PASSWORD=

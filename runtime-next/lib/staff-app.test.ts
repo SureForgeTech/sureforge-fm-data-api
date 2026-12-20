@@ -758,3 +758,178 @@ describe('the opted-in staff grid', () => {
     expect(host.textContent).toContain('Zoe Faro');
   });
 });
+
+describe('the opted-in staff dashboard', () => {
+  const contacts = contactsStaffGridExample();
+  const rows = contactsStaffGridRecords();
+  const dashFields: StaffField[] = contacts.definition.fields.map((field) => ({
+    id: field.id, fmFieldName: field.fmFieldName, label: field.label, kind: field.kind,
+    required: field.required, maxLength: field.maxLength, options: field.options ?? []
+  }));
+  const dashConfig = {
+    sumFieldId: 'score', groupFieldId: 'status', filterFieldId: 'status',
+    sumLabel: 'Score', groupLabel: 'Status', filterLabel: 'Status', filterMaxLength: 40
+  };
+  const summary = {
+    matched: 30,
+    total: 150,
+    missingAmounts: 2,
+    invalidAmounts: 1,
+    groups: [
+      { key: 'Active', label: 'Active', count: 12, total: 80 },
+      { key: null, label: 'Unspecified (blank)', count: 10, total: 40 },
+      { key: 'Unspecified', label: 'Unspecified', count: 8, total: 30 }
+    ]
+  };
+
+  async function signInToDashboard(): Promise<void> {
+    mount();
+    const password = host.querySelector<HTMLInputElement>('input[type="password"]')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(password, 'pw');
+    password.dispatchEvent(new Event('input', { bubbles: true }));
+    await submitForm();
+  }
+
+  it('opens the dashboard with a bar chart and a table carrying the same figures', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok', fields: dashFields, dashboard: dashConfig, canEdit: true }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: rows }))
+      .mockResolvedValueOnce(json({ status: 'ok', summary }))
+      .mockResolvedValueOnce(json({ status: 'ok', summary: { ...summary, matched: 12, total: 80, groups: [summary.groups[0]] } }));
+    await signInToDashboard();
+
+    expect(host.querySelector('.fmweb-staff-dashboard')).toBeNull();
+    await click('Dashboard');
+
+    const panel = host.querySelector('.fmweb-staff-dashboard')!;
+    expect(panel).not.toBeNull();
+    expect(panel.textContent).toContain('30');
+    expect(panel.textContent).toContain('150');
+    expect(panel.textContent).toMatch(/2 .*blank|2 .*missing/i);
+    expect(panel.textContent).toMatch(/1 .*not a finite number|1 .*invalid/i);
+    const rowsShown = [...panel.querySelectorAll('table tbody tr')];
+    expect(rowsShown).toHaveLength(3);
+    expect(rowsShown[1]!.textContent).toContain('Unspecified (blank)');
+    expect(rowsShown[1]!.textContent).toContain('40');
+    expect(rowsShown[2]!.textContent).toContain('Unspecified');
+    expect(rowsShown[2]!.textContent).toContain('30');
+    const bars = [...panel.querySelectorAll<HTMLElement>('[data-bar]')];
+    // Bar length follows the group's record count (12, 10 and 8 out of the largest group, 12).
+    expect(bars.map((bar) => bar.style.width)).toEqual(['100%', '83.3333%', '66.6667%']);
+
+    const filter = panel.querySelector<HTMLInputElement>('input[name="dashboard-filter"]')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(filter, 'Active');
+    filter.dispatchEvent(new Event('input', { bubbles: true }));
+    await act(async () => {
+      panel.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    const call = vi.mocked(fetch).mock.calls.at(-1)!;
+    expect(JSON.parse(String((call[1] as RequestInit).body))).toEqual({ action: 'dashboard', filter: 'Active' });
+    expect(host.querySelector('.fmweb-staff-dashboard')!.textContent).toContain('12');
+  });
+
+  it('offers no dashboard button when the form never opted in', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok', fields }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: [record] }));
+    mount();
+    await submitForm();
+    expect([...host.querySelectorAll('button')].some((button) => button.textContent === 'Dashboard')).toBe(false);
+  });
+
+  it('says unavailable instead of showing partial figures when the read is incomplete', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok', fields: dashFields, dashboard: dashConfig, canEdit: true }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: rows }))
+      .mockResolvedValueOnce(json({ status: 'unavailable', foundCount: 12000 }));
+    await signInToDashboard();
+    await click('Dashboard');
+    const panel = host.querySelector('.fmweb-staff-dashboard')!;
+    expect(panel.textContent).toMatch(/unavailable|complete/i);
+    expect(panel.querySelector('table')).toBeNull();
+  });
+});
+
+describe('the opted-in staff timeline', () => {
+  const rows = [
+    { recordId: '1', modId: '2', values: { ' Full Name ': 'Long project', Starts: '2026-11-20', Ends: '2026-12-05' } },
+    { recordId: '2', modId: '3', values: { ' Full Name ': 'Workshop', Starts: '2026-12-03', Ends: '2026-12-04' } }
+  ];
+  const timelineConfig = {
+    labelFieldId: 'name', startFieldId: 'starts', endFieldId: 'ends',
+    labelLabel: 'Your name', startLabel: 'Starts', endLabel: 'Ends'
+  };
+  const timelineResult = {
+    scale: 'month' as const,
+    range: { start: '2026-12-01', end: '2026-12-31', days: 31 },
+    skipped: 1,
+    outsideRange: 1,
+    items: [
+      { recordId: '1', label: 'Long project', start: '2026-11-20', end: '2026-12-05', inRange: true, leftPercent: 0, widthPercent: (5 / 31) * 100, clippedStart: true, clippedEnd: false },
+      { recordId: '2', label: 'Workshop', start: '2026-12-03', end: '2026-12-04', inRange: true, leftPercent: (2 / 31) * 100, widthPercent: (2 / 31) * 100, clippedStart: false, clippedEnd: false },
+      { recordId: '3', label: 'Later', start: '2027-01-10', end: '2027-01-12', inRange: false, leftPercent: 0, widthPercent: 0, clippedStart: false, clippedEnd: false }
+    ]
+  };
+
+  async function signInToTimeline(): Promise<void> {
+    mount();
+    const password = host.querySelector<HTMLInputElement>('input[type="password"]')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(password, 'pw');
+    password.dispatchEvent(new Event('input', { bubbles: true }));
+    await submitForm();
+  }
+
+  it('opens a phone-scrollable timeline with clipped bars, full-date labels and a chronological list, and navigates ranges', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok', fields, timeline: timelineConfig, canEdit: true }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: rows }))
+      .mockResolvedValueOnce(json({ status: 'ok', timeline: timelineResult }))
+      .mockResolvedValueOnce(json({ status: 'ok', timeline: { ...timelineResult, scale: 'week', range: { start: '2026-11-30', end: '2026-12-06', days: 7 } } }))
+      .mockResolvedValueOnce(json({ status: 'ok', timeline: { ...timelineResult, range: { start: '2026-12-07', end: '2026-12-13', days: 7 } } }));
+    await signInToTimeline();
+
+    expect(host.querySelector('.fmweb-staff-timeline')).toBeNull();
+    await click('Timeline');
+
+    const panel = host.querySelector('.fmweb-staff-timeline')!;
+    expect(panel).not.toBeNull();
+    const region = panel.querySelector('[role="region"][aria-label="Timeline chart"]')!;
+    expect(region.getAttribute('tabindex')).toBe('0');
+    expect(region.textContent).toContain('2026-12-01');
+    expect(region.textContent).toContain('2026-12-31');
+    const bars = [...panel.querySelectorAll<HTMLElement>('[data-timeline-bar]')];
+    expect(bars).toHaveLength(2);
+    expect(bars[0]!.getAttribute('aria-label')).toContain('2026-11-20');
+    expect(bars[0]!.getAttribute('aria-label')).toContain('2026-12-05');
+    expect(bars[0]!.style.left).toBe('0%');
+    expect(Number.parseFloat(bars[0]!.style.width)).toBeCloseTo((5 / 31) * 100, 3);
+    expect(panel.textContent).toMatch(/1 .*skipped|1 .*invalid/i);
+    expect(panel.textContent).toMatch(/1 .*outside/i);
+    // Chronological list shows full dates and opens the existing record detail.
+    const listRows = [...panel.querySelectorAll('table tbody tr')];
+    expect(listRows).toHaveLength(2);
+    expect(listRows[0]!.textContent).toContain('Long project');
+    expect(listRows[0]!.textContent).toContain('2026-11-20');
+
+    // Switching to Week and moving to the next range send the matching anchorDay and scale.
+    await click('Week');
+    let sent = JSON.parse(String((vi.mocked(fetch).mock.calls.at(-1)![1] as RequestInit).body));
+    expect(sent).toEqual({ action: 'timeline', anchorDay: '2026-12-01', scale: 'week' });
+
+    await click('Next range');
+    sent = JSON.parse(String((vi.mocked(fetch).mock.calls.at(-1)![1] as RequestInit).body));
+    expect(sent).toEqual({ action: 'timeline', anchorDay: '2026-12-07', scale: 'week' });
+  });
+
+  it('shows an explicit unavailable state when the timeline read is incomplete', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok', fields, timeline: timelineConfig, canEdit: true }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: rows }))
+      .mockResolvedValueOnce(json({ status: 'unavailable', foundCount: 12000 }));
+    await signInToTimeline();
+    await click('Timeline');
+    const panel = host.querySelector('.fmweb-staff-timeline')!;
+    expect(panel.textContent).toMatch(/unavailable|complete/i);
+    expect(panel.querySelector('[data-timeline-bar]')).toBeNull();
+  });
+});

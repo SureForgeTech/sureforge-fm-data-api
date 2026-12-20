@@ -13,6 +13,7 @@ COPY --chown=node:node runtime-next/app/ ./app/
 COPY --chown=node:node runtime-next/lib/ ./lib/
 COPY --chown=node:node runtime-next/shared/src/ ./shared/src/
 COPY --chown=node:node portal.meta.json /portal/
+COPY --chown=node:node workspaces.json /portal/
 COPY --chown=node:node intakes/ /portal/intakes/
 COPY --chown=node:node intake-layouts/ /portal/intake-layouts/
 RUN npm run build && npm prune --omit=dev --ignore-scripts --no-audit --no-fund

@@ -3,6 +3,7 @@ import path from 'path';
 import * as vscode from 'vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  contactsStaffGridExample,
   eventRegistrationExample,
   intakeDefinitionSchema,
   INTAKE_SCHEMA_VERSION,
@@ -1161,5 +1162,78 @@ describe('a jump between pages in the form editor', () => {
       )
     );
     expect(save).not.toHaveBeenCalled();
+  });
+});
+
+describe('staff dashboard settings', () => {
+  it('shows the saved dashboard mappings and saves changes or clears them', async () => {
+    const app = contactsStaffGridExample();
+    const { webview, save } = fixture(undefined, app);
+    const { document } = browser(webview.html);
+    expect((document.querySelector('#dashboard-sum') as DomElement).value).toBe('score');
+    expect((document.querySelector('#dashboard-group') as DomElement).value).toBe('status');
+    expect((document.querySelector('#dashboard-filter') as DomElement).value).toBe('status');
+
+    (document.querySelector('#dashboard-filter') as DomElement).value = '';
+    (document.querySelector('#save') as DomElement).click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(save.mock.calls[0]![0].staffDashboard).toEqual({
+      sumFieldId: 'score',
+      groupFieldId: 'status'
+    });
+  });
+
+  it('saves no dashboard mapping when the form never opted in', async () => {
+    const plain = fixture(undefined, eventRegistrationExample());
+    const plainDoc = browser(plain.webview.html).document;
+    expect((plainDoc.querySelector('#dashboard-sum') as DomElement).value).toBe('');
+    (plainDoc.querySelector('#save') as DomElement).click();
+    await vi.waitFor(() => expect(plain.save).toHaveBeenCalledOnce());
+    expect(plain.save.mock.calls[0]![0].staffDashboard).toBeUndefined();
+  });
+});
+
+describe('staff timeline settings', () => {
+  it('shows and saves the timeline label, start and end Date fields', async () => {
+    const app = eventRegistrationExample();
+    app.definition.fields.push(
+      {
+        id: 'starts',
+        fmFieldName: 'Starts',
+        label: 'Starts',
+        kind: 'date',
+        required: false,
+        helpText: '',
+        maxLength: 10
+      },
+      {
+        id: 'ends',
+        fmFieldName: 'Ends',
+        label: 'Ends',
+        kind: 'date',
+        required: false,
+        helpText: '',
+        maxLength: 10
+      }
+    );
+    app.definition.staffTimeline = {
+      labelFieldId: 'name',
+      startFieldId: 'starts',
+      endFieldId: 'ends'
+    };
+    const { webview, save } = fixture(undefined, app);
+    const { document } = browser(webview.html);
+    expect((document.querySelector('#timeline-label') as DomElement).value).toBe('name');
+    expect((document.querySelector('#timeline-start') as DomElement).value).toBe('starts');
+    expect((document.querySelector('#timeline-end') as DomElement).value).toBe('ends');
+
+    (document.querySelector('#timeline-label') as DomElement).value = 'session';
+    (document.querySelector('#save') as DomElement).click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(save.mock.calls[0]![0].staffTimeline).toEqual({
+      labelFieldId: 'session',
+      startFieldId: 'starts',
+      endFieldId: 'ends'
+    });
   });
 });

@@ -1,12 +1,17 @@
 import {
+  buildStaffTimeline,
   intakeRelatedRecords,
   intakeLayout,
+  isIsoDay,
   staffEditDefinition,
   lockedStaffFields,
+  parseStaffDashboardFilter,
+  summarizeStaffDashboard,
   validateIntakeSubmission,
   validateStaffCell,
   type IntakeDefinition,
-  type LayoutDefinition
+  type LayoutDefinition,
+  type StaffDashboardRow
 } from '@fmweb/shared';
 import type { ConnectionProfile } from '../types/fm';
 import type { FMClient } from './fmClient';
@@ -28,7 +33,9 @@ export type StaffRequest =
   | { route: 'staffList'; payload: unknown }
   | { route: 'staffGetRecord'; payload: unknown }
   | { route: 'staffEditRecord'; payload: unknown }
-  | { route: 'staffEditCell'; payload: unknown };
+  | { route: 'staffEditCell'; payload: unknown }
+  | { route: 'staffDashboard'; payload: unknown }
+  | { route: 'staffTimeline'; payload: unknown };
 
 const MAX_LIST = 200;
 /** The export carries every submission up to this ceiling, and says so when it reaches it. */
@@ -67,6 +74,8 @@ export class FmWebStaffService {
     if (request.route === 'staffList') return this.list(request.payload);
     if (request.route === 'staffGetRecord') return this.get(request.payload);
     if (request.route === 'staffEditCell') return this.editCell(request.payload);
+    if (request.route === 'staffDashboard') return this.dashboard(request.payload);
+    if (request.route === 'staffTimeline') return this.timeline(request.payload);
     return this.edit(request.payload);
   }
 
@@ -320,6 +329,227 @@ export class FmWebStaffService {
    * display field or a neighbouring cell can never ride along, and a version that went stale is
    * refused rather than overwritten, exactly like the whole-record edit above.
    */
+  /** The staff timeline's complete bounded read, clipped here so no raw rows cross the bridge. */
+  private async timeline(payload: unknown): Promise<Record<string, unknown>> {
+    if (
+      !payload ||
+      typeof payload !== 'object' ||
+      Array.isArray(payload) ||
+      !this.boundForm(payload)
+    ) {
+      return { status: 'invalid', errors: [] };
+    }
+    const value = payload as Record<string, unknown>;
+    if (Object.keys(value).some((key) => !['intakeId', 'anchorDay', 'scale'].includes(key))) {
+      return { status: 'invalid', errors: [] };
+    }
+    const config = this.target.definition.staffTimeline;
+    const label =
+      config && this.target.definition.fields.find((field) => field.id === config.labelFieldId);
+    const start =
+      config && this.target.definition.fields.find((field) => field.id === config.startFieldId);
+    const end =
+      config && this.target.definition.fields.find((field) => field.id === config.endFieldId);
+    if (
+      !config ||
+      !label ||
+      label.kind === 'file' ||
+      !start ||
+      start.kind !== 'date' ||
+      !end ||
+      end.kind !== 'date' ||
+      end.id === start.id
+    ) {
+      return { status: 'invalid', errors: [{ message: 'This form has no staff timeline.' }] };
+    }
+    const scale = value.scale === undefined ? 'month' : value.scale;
+    if (
+      (scale !== 'week' && scale !== 'month') ||
+      (value.anchorDay !== undefined &&
+        (typeof value.anchorDay !== 'string' || !isIsoDay(value.anchorDay)))
+    ) {
+      return {
+        status: 'invalid',
+        errors: [{ message: 'Use a week or month scale and a real YYYY-MM-DD anchor day.' }]
+      };
+    }
+    const names = [...new Set([label, start, end].map((field) => field.fmFieldName))];
+    const dateNames = new Set([start.fmFieldName, end.fmFieldName]);
+    try {
+      await this.target.assertAllowed();
+    } catch {
+      return { status: 'rejected' };
+    }
+    try {
+      const first = await this.target.listRecords(
+        this.target.profile,
+        this.target.layout.fmLayoutName!,
+        { limit: 200, dateFormats: 0 }
+      );
+      const found = foundCountOf(first);
+      let raw = first.data ?? [];
+      let endedOnEmpty = raw.length === 0;
+      while (!endedOnEmpty && raw.length < EXPORT_CEILING) {
+        const page = await this.target.listRecords(
+          this.target.profile,
+          this.target.layout.fmLayoutName!,
+          { limit: 200, offset: raw.length + 1, dateFormats: 0 }
+        );
+        const more = page.data ?? [];
+        if (more.length === 0) {
+          endedOnEmpty = true;
+          break;
+        }
+        raw = raw.concat(more);
+      }
+      const capped = raw.slice(0, EXPORT_CEILING);
+      const complete = typeof found === 'number' ? capped.length >= found : endedOnEmpty;
+      if (!complete) {
+        return {
+          status: 'ok',
+          unavailable: true,
+          ...(typeof found === 'number' ? { foundCount: found } : {})
+        };
+      }
+      const rows: StaffDashboardRow[] = capped.map((record) => {
+        const values: Record<string, string> = {};
+        for (const name of names) {
+          const item = record.fieldData?.[name];
+          // Direct reads use US date order (dateFormats: 0); the timeline compares ISO days.
+          if (typeof item === 'string') values[name] = dateNames.has(name) ? isoDate(item) : item;
+          else if (typeof item === 'number' && Number.isFinite(item)) values[name] = String(item);
+        }
+        return { recordId: String(record.recordId ?? ''), values };
+      });
+      return {
+        status: 'ok',
+        timeline: buildStaffTimeline(
+          rows,
+          {
+            labelField: label.fmFieldName,
+            startField: start.fmFieldName,
+            endField: end.fmFieldName
+          },
+          {
+            scale,
+            ...(typeof value.anchorDay === 'string' ? { anchorDay: value.anchorDay } : {})
+          }
+        )
+      };
+    } catch {
+      return { status: 'uncertain' };
+    }
+  }
+
+  /** The staff dashboard's complete bounded read, aggregated here so only figures cross the bridge. */
+  private async dashboard(payload: unknown): Promise<Record<string, unknown>> {
+    if (
+      !payload ||
+      typeof payload !== 'object' ||
+      Array.isArray(payload) ||
+      !this.boundForm(payload)
+    ) {
+      return { status: 'invalid', errors: [] };
+    }
+    const value = payload as Record<string, unknown>;
+    if (
+      Object.keys(value).some((key) => !['intakeId', 'filter'].includes(key)) ||
+      (value.filter !== undefined && typeof value.filter !== 'string')
+    ) {
+      return { status: 'invalid', errors: [] };
+    }
+    const config = this.target.definition.staffDashboard;
+    const sum =
+      config && this.target.definition.fields.find((field) => field.id === config.sumFieldId);
+    const group =
+      config && this.target.definition.fields.find((field) => field.id === config.groupFieldId);
+    const filterField = config?.filterFieldId
+      ? this.target.definition.fields.find((field) => field.id === config.filterFieldId)
+      : undefined;
+    if (
+      !config ||
+      !sum ||
+      sum.kind !== 'number' ||
+      !group ||
+      group.kind === 'file' ||
+      (config.filterFieldId !== undefined && (!filterField || filterField.kind === 'file'))
+    ) {
+      return { status: 'invalid', errors: [{ message: 'This form has no staff dashboard.' }] };
+    }
+    const parsedFilter = parseStaffDashboardFilter(value.filter, filterField?.maxLength);
+    if (!parsedFilter.ok) {
+      return {
+        status: 'invalid',
+        errors: [
+          { ...(filterField ? { fieldId: filterField.id } : {}), message: parsedFilter.message }
+        ]
+      };
+    }
+    const names = [
+      ...new Set(
+        [sum, group, ...(filterField ? [filterField] : [])].map((field) => field.fmFieldName)
+      )
+    ];
+    try {
+      await this.target.assertAllowed();
+    } catch {
+      return { status: 'rejected' };
+    }
+    try {
+      const first = await this.target.listRecords(
+        this.target.profile,
+        this.target.layout.fmLayoutName!,
+        { limit: 200, dateFormats: 0 }
+      );
+      const found = foundCountOf(first);
+      let raw = first.data ?? [];
+      let endedOnEmpty = raw.length === 0;
+      while (!endedOnEmpty && raw.length < EXPORT_CEILING) {
+        const page = await this.target.listRecords(
+          this.target.profile,
+          this.target.layout.fmLayoutName!,
+          { limit: 200, offset: raw.length + 1, dateFormats: 0 }
+        );
+        const more = page.data ?? [];
+        if (more.length === 0) {
+          endedOnEmpty = true;
+          break;
+        }
+        raw = raw.concat(more);
+      }
+      const capped = raw.slice(0, EXPORT_CEILING);
+      const complete = typeof found === 'number' ? capped.length >= found : endedOnEmpty;
+      if (!complete) {
+        return {
+          status: 'ok',
+          unavailable: true,
+          ...(typeof found === 'number' ? { foundCount: found } : {})
+        };
+      }
+      const rows: StaffDashboardRow[] = capped.map((record) => {
+        const values: Record<string, string> = {};
+        for (const name of names) {
+          const item = record.fieldData?.[name];
+          if (typeof item === 'string') values[name] = item;
+          else if (typeof item === 'number' && Number.isFinite(item)) values[name] = String(item);
+        }
+        return { recordId: String(record.recordId ?? ''), values };
+      });
+      return {
+        status: 'ok',
+        summary: summarizeStaffDashboard(rows, {
+          sumField: sum.fmFieldName,
+          groupField: group.fmFieldName,
+          ...(parsedFilter.equals !== undefined && filterField
+            ? { filter: { field: filterField.fmFieldName, equals: parsedFilter.equals } }
+            : {})
+        })
+      };
+    } catch {
+      return { status: 'uncertain' };
+    }
+  }
+
   private async editCell(payload: unknown): Promise<Record<string, unknown>> {
     if (!payload || typeof payload !== 'object' || Array.isArray(payload))
       return { status: 'invalid', errors: [] };

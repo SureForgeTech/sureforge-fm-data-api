@@ -24,6 +24,34 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
+- A published form can opt into a read-only staff timeline: the author picks a label field and two Date fields (start and end), and staff switch between week and month scales, move between ranges, and see clipped spans with a chronological list carrying the full dates. Integer calendar-day math avoids time-zone shifts, missing or reversed ranges are counted as skipped, incomplete reads report unavailable rather than partial ranges, and workspace grants are checked on every request. Runtime template 39 refreshes the changed files in existing portals on their next Prepare for publishing.
+- Build a Portal now runs a read-only schema dry run before writing a release: saving a FileMaker-mapped form records a baseline schema snapshot, and Prepare compares every selected portal's mapping and snapshot against fresh metadata from the target environment's connection. Observed renames, removals, incompatible type changes and lost writability block Prepare and name every affected portal and exact field with a remap link; missing snapshots, cached-only metadata or unavailable field details are reported as unverified rather than a pass, and unaffected portals stay publishable.
+- Publishers can group staff views into workspaces with a `workspaces.json` manifest for named staff accounts, served at `/workspaces` and `/workspaces/<id>`. One server-side resolver checks current grants on every request across staff sign-in, list, detail, edits, dashboards, CSV export and staff-only portal views; a view in two workspaces accepts either grant, views in no workspace are unchanged, invalid manifests fail closed, and grants never widen a view-only role. Runtime template 38 refreshes the changed files in existing portals on their next Prepare for publishing.
+- A published form can opt into a staff dashboard: the author picks one mapped Number field to sum, one field to group by and an optional exact-match filter field. The server aggregates the complete authorized read (up to 10,000 records) and returns only the count, sum and group bars with a matching table, saying unavailable rather than showing partial totals when a read cannot prove completeness. Runtime template 37 refreshes the changed files in existing portals on their next Prepare for publishing.
+
+### [FIX]
+
+- Distinguish failed and timed-out FileMaker follow-up scripts after a hosted form saves.
+- Accept a pasted hosted database file name ending in `.fmp12` in the connection wizard by saving and testing the name without that suffix, refuse paths and `fmnet:` addresses in the database field, and explain that FileMaker client port 5003 is not the Data API HTTPS port before opening a connection.
+- Staff timeline week ranges now start on the Monday containing the anchor day for pre-1970 dates as well as later dates (negative day offsets no longer skip to the following week).
+- When an active portal release was edited in place (for example a `workspaces.json` changed inside `.fmweb/deploy/`), the release integrity error now names the changed file and the deployment guide points direct edits at a copied host bundle or `FMWEB_WORKSPACES_FILE`. An oversized or malformed staff dashboard summary from the private preview bridge now reports unavailable instead of an empty ok response.
+
+### [INTERNAL]
+
+- None.
+
+### [SECURITY]
+
+- None.
+
+## 1.14.0 (2026-12-17)
+
+### [BREAKING]
+
+- None.
+
+### [FEATURE]
+
 - Published portal bundles include a verified npm lockfile and a Node 22 container recipe for a repeatable deployment behind HTTPS.
 - Portal authors can choose which saved forms a release includes and prepare a release directly from the saved form editor.
 - A published form can opt into a staff grid beside the staff list: the author selects the columns, staff sort and filter the records the read returned, and edit one text or number cell at a time with the record's version. A stale version keeps the typing and says how to reload; forms without a grid keep the list they have.

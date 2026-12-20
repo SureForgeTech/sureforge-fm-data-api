@@ -2,6 +2,12 @@
 
 This extension talks to FileMaker through the FileMaker Data API. A server is compatible when it exposes the standard Data API under `/fmi/data`, accepts HTTPS requests from your machine or proxy, and the target database account has the `fmrest` extended privilege enabled.
 
+## Release 1.14.0 validation
+
+We tested an event registration portal over HTTPS against FileMaker Server, including submission, staff readback, redeploy and rollback. A staging host on a separate network repeated HTTPS staff readback and rollback over a private connection. [Portal deployment test](https://github.com/SureForgeTech/sureforge-fm-data-api/issues/749)
+
+The desktop run for the locked portal bundle passed 423 assertions with zero failures before the 1.14.0 version bump. [Desktop CI](https://github.com/SureForgeTech/sureforge-fm-data-api/actions/runs/49957016886/job/153982902291)
+
 ## Release 1.13.0 validation
 
 On December 14–15, 2026, full desktop VS Code runs on macOS and Linux each passed 419 assertions with zero failures against a mock FileMaker Data API. The final VSIX from commit `00d7bb2` passed a focused packaged smoke run. That run installed the extension, built a portal, closed VS Code, started the portal on a local host, and verified a submission in the staff area. [Linux desktop run](https://github.com/SureForgeTech/sureforge-fm-data-api/actions/runs/49465847405) · [Release commit CI](https://github.com/SureForgeTech/sureforge-fm-data-api/actions/runs/49473787199)

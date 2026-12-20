@@ -16,14 +16,17 @@ import {
   staffSignInScope,
   staffSignInWait
 } from '../../../../lib/staff-session';
-import { lockedStaffFields, staffEditDefinition, validateIntakeSubmission, validateStaffCell } from '@fmweb/shared';
+import { buildStaffTimeline, canAccessStaffView, isIsoDay, lockedStaffFields, parseStaffDashboardFilter, staffEditDefinition, summarizeStaffDashboard, validateIntakeSubmission, validateStaffCell } from '@fmweb/shared';
+import { loadStaffWorkspaces, staffViewAccess } from '../../../../lib/staff-workspaces';
 import { dataApiConfig } from '../../../../lib/filemaker-data-api';
-import { deployStaffEdit, deployStaffGet, deployStaffList } from '../../../../lib/filemaker-deploy';
+import { deployStaffDashboard, deployStaffEdit, deployStaffGet, deployStaffList, deployStaffTimeline } from '../../../../lib/filemaker-deploy';
 import { forgetPortalRecords } from '../../../../lib/portal-source';
 import {
   staffCsvHeader,
   staffCsvRow,
+  staffDashboard,
   staffEditCell,
+  staffTimeline,
   staffEditRecord,
   staffGetRecord,
   staffList,
@@ -96,6 +99,13 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         recordStaffSignInFailure(scope);
         return reply({ error: 'That staff password is not accepted.' }, 401);
       }
+      // A workspace restriction also gates sign-in, so an ungranted account never receives the
+      // restricted view's field list or editor settings.
+      const workspaces = await loadStaffWorkspaces();
+      if (workspaces.status === 'invalid') return reply({ error: 'Staff review is temporarily unavailable.' }, 503);
+      if (!canAccessStaffView(workspaces.manifest, signedIn.name, id)) {
+        return reply({ error: 'This account does not have access to this staff view.' }, 403);
+      }
       const fields = example.definition.fields.map(({ id, fmFieldName, label, kind, required, maxLength, options, display, showWhen, readOnly }) => ({
         id, fmFieldName, label, kind, required, maxLength, display, showWhen, readOnly, options: options ?? []
       }));
@@ -104,9 +114,37 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       // The grid travels with the form: the author's selected columns and whether this account
       // may write them, so the browser renders cells read-only that the server also refuses.
       const grid = example.definition.staffGrid;
+      const dashboardConfig = example.definition.staffDashboard;
+      const sumField = dashboardConfig && example.definition.fields.find((field) => field.id === dashboardConfig.sumFieldId);
+      const groupField = dashboardConfig && example.definition.fields.find((field) => field.id === dashboardConfig.groupFieldId);
+      const filterField = dashboardConfig?.filterFieldId
+        ? example.definition.fields.find((field) => field.id === dashboardConfig.filterFieldId)
+        : undefined;
+      const dashboard = dashboardConfig && sumField && groupField ? {
+        sumFieldId: sumField.id,
+        groupFieldId: groupField.id,
+        ...(filterField ? { filterFieldId: filterField.id } : {}),
+        sumLabel: sumField.label,
+        groupLabel: groupField.label,
+        ...(filterField ? { filterLabel: filterField.label, filterMaxLength: filterField.maxLength } : {})
+      } : undefined;
+      const timelineConfig = example.definition.staffTimeline;
+      const labelField = timelineConfig && example.definition.fields.find((field) => field.id === timelineConfig.labelFieldId);
+      const startField = timelineConfig && example.definition.fields.find((field) => field.id === timelineConfig.startFieldId);
+      const endField = timelineConfig && example.definition.fields.find((field) => field.id === timelineConfig.endFieldId);
+      const timeline = timelineConfig && labelField && startField && endField ? {
+        labelFieldId: labelField.id,
+        startFieldId: startField.id,
+        endFieldId: endField.id,
+        labelLabel: labelField.label,
+        startLabel: startField.label,
+        endLabel: endField.label
+      } : undefined;
       return reply({
         status: 'ok', fields,
         ...(grid ? { grid: { columns: grid.columns } } : {}),
+        ...(dashboard ? { dashboard } : {}),
+        ...(timeline ? { timeline } : {}),
         canEdit: signedIn.role === 'edit',
         ...(example.definition.related?.length ? { related: example.definition.related.map((group) => ({ id: group.id, label: group.label, fields: group.fields.map((field) => ({ id: field.id, label: field.label })) })) } : {})
       }, 200, { 'Set-Cookie': staffSessionCookie(issueStaffSession(signedIn), deployMode()) });
@@ -119,6 +157,11 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
 
     const identity = staffIdentityFor(request, accounts);
     if (!identity) return reply({ error: 'Staff sign-in is required.' }, 401);
+    // Every staff action (list, detail, edit, cell, dashboard) checks the current workspace grant
+    // on each request; a grant never widens the account's role, checked below as before.
+    const access = await staffViewAccess(request, id, accounts);
+    if (access.status === 'invalid') return reply({ error: 'Staff review is temporarily unavailable.' }, 503);
+    if (access.status !== 'ok') return reply({ error: 'This account does not have access to this staff view.' }, 403);
     const deployment = dataApiConfig();
     const layout = example.layout.fmLayoutName;
     const fields = example.definition.fields;
@@ -135,6 +178,85 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       result = deployment
         ? await deployStaffGet(deployment, layout!, fields, payload.recordId, undefined, example.definition) as StaffHandoffResult
         : await staffGetRecord(id, payload.recordId);
+    } else if (payload.action === 'dashboard'
+      && Object.keys(payload).every((key) => key === 'action' || key === 'filter')
+      && (payload.filter === undefined || typeof payload.filter === 'string')) {
+      // Only aggregates leave the server: the complete authorized read stays here.
+      const dashboard = example.definition.staffDashboard;
+      const sum = dashboard && fields.find((field) => field.id === dashboard.sumFieldId);
+      const group = dashboard && fields.find((field) => field.id === dashboard.groupFieldId);
+      const filterField = dashboard?.filterFieldId ? fields.find((field) => field.id === dashboard.filterFieldId) : undefined;
+      if (!dashboard || !sum || sum.kind !== 'number' || !group || group.kind === 'file'
+        || (dashboard.filterFieldId !== undefined && (!filterField || filterField.kind === 'file'))) {
+        return reply({ error: 'This form has no staff dashboard.' }, 404);
+      }
+      const parsedFilter = parseStaffDashboardFilter(payload.filter, filterField?.maxLength);
+      if (!parsedFilter.ok) {
+        return reply({ status: 'invalid', errors: [{ ...(filterField ? { fieldId: filterField.id } : {}), message: parsedFilter.message }] }, 422);
+      }
+      if (deployment) {
+        const requested = [...new Set([sum, group, ...(filterField ? [filterField] : [])].map((field) => field.fmFieldName))]
+          .map((fmFieldName) => ({ fmFieldName }));
+        const read = await deployStaffDashboard(deployment, layout!, requested);
+        if (read.status !== 'ok') return reply({ status: 'unavailable' }, 200);
+        if (!read.complete) {
+          return reply({ status: 'unavailable', ...(read.foundCount !== undefined ? { foundCount: read.foundCount } : {}) }, 200);
+        }
+        return reply({
+          status: 'ok',
+          summary: summarizeStaffDashboard(read.rows, {
+            sumField: sum.fmFieldName,
+            groupField: group.fmFieldName,
+            ...(parsedFilter.equals !== undefined && filterField
+              ? { filter: { field: filterField.fmFieldName, equals: parsedFilter.equals } }
+              : {})
+          })
+        }, 200);
+      }
+      const handoff = await staffDashboard(id, parsedFilter.equals);
+      if (handoff.status === 'uncertain' || handoff.status === 'too-large') return reply({ status: 'unavailable' }, 200);
+      result = handoff;
+    } else if (payload.action === 'timeline'
+      && Object.keys(payload).every((key) => key === 'action' || key === 'anchorDay' || key === 'scale')) {
+      const timeline = example.definition.staffTimeline;
+      const label = timeline && fields.find((field) => field.id === timeline.labelFieldId);
+      const start = timeline && fields.find((field) => field.id === timeline.startFieldId);
+      const end = timeline && fields.find((field) => field.id === timeline.endFieldId);
+      if (!timeline || !label || label.kind === 'file' || !start || start.kind !== 'date'
+        || !end || end.kind !== 'date' || end.id === start.id) {
+        return reply({ error: 'This form has no staff timeline.' }, 404);
+      }
+      const scale = payload.scale === undefined ? 'month' : payload.scale;
+      const anchorDay = payload.anchorDay;
+      if ((scale !== 'week' && scale !== 'month')
+        || (anchorDay !== undefined && (typeof anchorDay !== 'string' || !isIsoDay(anchorDay)))) {
+        return reply({ status: 'invalid', errors: [{ message: 'Use a week or month scale and a real YYYY-MM-DD anchor day.' }] }, 422);
+      }
+      const query = { labelField: label.fmFieldName, startField: start.fmFieldName, endField: end.fmFieldName };
+      if (deployment) {
+        const requested = [...new Set([label, start, end].map((field) => field.fmFieldName))]
+          .map((fmFieldName) => ({ fmFieldName }));
+        const read = await deployStaffTimeline(deployment, layout!, requested);
+        if (read.status !== 'ok') return reply({ status: 'unavailable' }, 200);
+        if (!read.complete) {
+          return reply({ status: 'unavailable', ...(read.foundCount !== undefined ? { foundCount: read.foundCount } : {}) }, 200);
+        }
+        return reply({
+          status: 'ok',
+          timeline: buildStaffTimeline(read.rows, query, {
+            scale,
+            ...(typeof anchorDay === 'string' ? { anchorDay } : {})
+          })
+        }, 200);
+      }
+      const timelineHandoff = await staffTimeline(id, {
+        scale,
+        ...(typeof anchorDay === 'string' ? { anchorDay } : {})
+      });
+      if (timelineHandoff.status === 'uncertain' || timelineHandoff.status === 'too-large') {
+        return reply({ status: 'unavailable' }, 200);
+      }
+      result = timelineHandoff;
     } else if ((payload.action === 'edit' || payload.action === 'editCell') && identity.role !== 'edit') {
       // A view-only account reads the records and changes nothing: in a deployment every
       // write goes through here and this is where it is refused, whole record or one cell.
@@ -224,7 +346,10 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   if (!example) return reply({ error: 'Unknown or invalid form.' }, 404);
   const accounts = staffAccounts();
   if (!accounts.length) return reply({ error: 'Staff review is not enabled for this preview.' }, 503);
-  if (!staffIdentityFor(request, accounts)) return reply({ error: 'Staff sign-in is required.' }, 401);
+  const access = await staffViewAccess(request, id, accounts);
+  if (access.status === 'unauthenticated') return reply({ error: 'Staff sign-in is required.' }, 401);
+  if (access.status === 'invalid') return reply({ error: 'Staff review is temporarily unavailable.' }, 503);
+  if (access.status === 'forbidden') return reply({ error: 'This account does not have access to this staff view.' }, 403);
   // The export carries whole values: the file must not silently cut what someone wrote.
   const deployment = dataApiConfig();
   const layout = example.layout.fmLayoutName;
