@@ -97,6 +97,14 @@ function setup(editing: ConnectionProfile = profile) {
       return ['Sales'];
     }),
     createSession: record('createSession'),
+    listLayouts: vi.fn(async () => {
+      events.push('listLayouts');
+      return ['Contacts'];
+    }),
+    listScripts: vi.fn(async () => {
+      events.push('listScripts');
+      return ['AfterSave'];
+    }),
     deleteSession: record('deleteSession'),
     forgetProfile: record('forgetProfile')
   };
@@ -145,7 +153,7 @@ describe('connection wizard extraction characterization', () => {
       const { webview } = setup();
       // Includes the shared stylesheet link with a fixed nonce, version and resource root.
       expect(createHash('sha256').update(webview.html).digest('hex')).toBe(
-        '15bb49bf8f398d5166aa62629302c7bc73deea7b87b48225e0e22dade5e37ea9'
+        '68f039253a2ec01dbb2f740bd176ab412a034641e48f9aa3702fcf4745a3ad1f'
       );
     } finally {
       nonce.mockRestore();
@@ -850,6 +858,9 @@ describe('connection wizard extraction characterization', () => {
       'testProgress',
       'createSession',
       'testProgress',
+      'listLayouts',
+      'listScripts',
+      'testProgress',
       'deleteSession',
       'testSuccess',
       'forgetProfile'
@@ -864,7 +875,7 @@ describe('connection wizard extraction characterization', () => {
     expect(h.secrets.setPassword).not.toHaveBeenCalled();
     expect(h.secrets.deleteSessionToken).not.toHaveBeenCalled();
     expect(h.posted.find((m) => m.type === 'testSuccess')?.message).toBe(
-      'Connection successful. Session opened and closed cleanly. Server: FileMaker Server 21.'
+      'Connection successful. Session opened and closed cleanly. Server: FileMaker Server 21. 1 layout available (Contacts). 1 script available.'
     );
   });
 

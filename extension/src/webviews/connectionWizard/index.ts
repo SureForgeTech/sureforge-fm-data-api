@@ -307,18 +307,6 @@ export class ConnectionWizardPanel {
     </div>
 
     <div class="form-section">
-      <h2 id="auth-mode-heading">Authentication Mode</h2>
-      <div class="mode-toggle" role="group" aria-labelledby="auth-mode-heading">
-        <button type="button" id="modeDirectBtn" aria-pressed="true">Direct</button>
-        <button type="button" id="modeProxyBtn" aria-pressed="false">Proxy</button>
-      </div>
-      <p class="hint" style="margin-top: -8px;">
-        <strong>Direct</strong> connects to FileMaker Data API directly.
-        <strong>Proxy</strong> connects through your middleware endpoint.
-      </p>
-    </div>
-
-    <div class="form-section">
       <h2>Server</h2>
       <div class="field">
         <label for="serverUrl">Server URL <span class="required-marker" aria-hidden="true">*</span></label>
@@ -344,6 +332,17 @@ export class ConnectionWizardPanel {
       -->
       <details class="advanced-toggle">
         <summary>Advanced server options</summary>
+        <div class="field" role="group" aria-labelledby="auth-mode-heading">
+          <div id="auth-mode-heading">Authentication Mode</div>
+          <div class="mode-toggle" role="group" aria-labelledby="auth-mode-heading">
+            <button type="button" id="modeDirectBtn" aria-pressed="true">Direct</button>
+            <button type="button" id="modeProxyBtn" aria-pressed="false">Proxy</button>
+          </div>
+          <div class="hint">
+            <strong>Direct</strong> connects to FileMaker Data API directly (default).
+            <strong>Proxy</strong> connects through your middleware endpoint.
+          </div>
+        </div>
         <div class="field">
           <label for="apiBasePath">API Base Path</label>
           <input id="apiBasePath" type="text" value="/fmi/data"
@@ -355,6 +354,21 @@ export class ConnectionWizardPanel {
           <input id="apiVersionPath" type="text" value="vLatest"
                  aria-describedby="apiVersionPath-hint" />
           <div id="apiVersionPath-hint" class="hint">Usually <code>vLatest</code>.</div>
+        </div>
+        <div id="proxyFields" class="proxy-fields">
+          <div class="field">
+            <label for="proxyEndpoint">Proxy Endpoint <span class="required-marker" aria-hidden="true">*</span></label>
+            <input id="proxyEndpoint" type="url" required aria-required="true"
+                   aria-describedby="proxyEndpoint-hint"
+                   placeholder="https://api.yourcompany.com/fm-proxy" />
+            <div id="proxyEndpoint-hint" class="hint">Your middleware endpoint URL.</div>
+          </div>
+          <div class="field">
+            <label for="proxyApiKey">API Key (optional)</label>
+            <input id="proxyApiKey" type="password" autocomplete="off"
+                   aria-describedby="proxyApiKey-hint" />
+            <div id="proxyApiKey-hint" class="hint">Sent as a Bearer token to your proxy. Stored securely.</div>
+          </div>
         </div>
       </details>
     </div>
@@ -405,23 +419,6 @@ export class ConnectionWizardPanel {
                aria-describedby="password-hint"
                autocomplete="current-password" />
         <div id="password-hint" class="hint">Saved in your computer's password store (Keychain, Credential Manager) through VS Code. Never saved in your project files.</div>
-      </div>
-    </div>
-
-    <div id="proxyFields" class="form-section proxy-fields">
-      <h2>Proxy Settings</h2>
-      <div class="field">
-        <label for="proxyEndpoint">Proxy Endpoint <span class="required-marker" aria-hidden="true">*</span></label>
-        <input id="proxyEndpoint" type="url" required aria-required="true"
-               aria-describedby="proxyEndpoint-hint"
-               placeholder="https://api.yourcompany.com/fm-proxy" />
-        <div id="proxyEndpoint-hint" class="hint">Your middleware endpoint URL.</div>
-      </div>
-      <div class="field">
-        <label for="proxyApiKey">API Key (optional)</label>
-        <input id="proxyApiKey" type="password" autocomplete="off"
-               aria-describedby="proxyApiKey-hint" />
-        <div id="proxyApiKey-hint" class="hint">Sent as a Bearer token to your proxy. Stored securely.</div>
       </div>
     </div>
 

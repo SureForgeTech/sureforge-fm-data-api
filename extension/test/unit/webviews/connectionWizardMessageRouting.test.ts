@@ -109,6 +109,8 @@ function open(overrides: Overrides = {}) {
     getProductInfo: vi.fn(async () => ({ name: 'FileMaker Server', version: '21' })),
     listHostedDatabases: vi.fn(async () => ['Sales']),
     createSession: vi.fn(async () => undefined),
+    listLayouts: vi.fn(async () => ['Contacts']),
+    listScripts: vi.fn(async () => ['AfterSave']),
     deleteSession: vi.fn(async () => undefined),
     forgetProfile: vi.fn(),
     clearAuthPause: vi.fn(),
@@ -348,7 +350,7 @@ describe('Connection Wizard: message routing', () => {
           requestId,
           database: 'Sales',
           message:
-            'Connection successful. Session opened and closed cleanly. Server: FileMaker Server 21.'
+            'Connection successful. Session opened and closed cleanly. Server: FileMaker Server 21. 1 layout available (Contacts). 1 script available.'
         });
       }
     );
