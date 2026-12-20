@@ -474,6 +474,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     roleGuard,
     refreshExplorer,
     refreshConnectionStatus: () => connectionStatusBar.refresh(),
+    focusConnectedProfile: async (profileId) => {
+      const nodes = await fmExplorerProvider.getChildren();
+      const item = nodes.find((node) => node.kind === 'profile' && node.profileId === profileId);
+      if (item) {
+        await filemakerExplorerTree.reveal(item, { expand: true, select: true, focus: true });
+      }
+    },
     onProfileDisconnected: (profileId) => {
       schemaService.invalidateProfile(profileId);
       layoutInspectorProvider.clearProfile(profileId);

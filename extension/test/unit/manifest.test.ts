@@ -50,6 +50,23 @@ describe('extension manifest UX contract', () => {
     );
   });
 
+  it('leads the empty Connections welcome view with Add a connection (#838)', () => {
+    const contents = viewsWelcome.find(({ view }) => view === 'filemakerExplorer')?.contents ?? '';
+    const addIndex = contents.indexOf(`[Add a connection](command:${id('addConnectionProfile')})`);
+    expect(addIndex).toBeGreaterThanOrEqual(0);
+    for (const name of [
+      'startHere',
+      'openWebPortalPath',
+      'createFmWebApp',
+      'openWelcomeWalkthrough'
+    ]) {
+      const other = contents.indexOf(`(command:${id(name)})`);
+      expect(other, name).toBeGreaterThan(addIndex);
+    }
+    expect(contents.slice(0, addIndex)).toMatch(/reach|server|connect/i);
+    expect(contents).toContain('Your passwords stay in the OS keychain.');
+  });
+
   it('starts the walkthrough with the portal guide and offers ADK steps in an ADK project', () => {
     const steps = walkthroughs[0]!.steps;
     expect(steps[0]).toMatchObject({ id: 'portal-path', title: 'The path to a web portal' });
