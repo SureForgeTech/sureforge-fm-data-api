@@ -39,7 +39,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [INTERNAL]
 
-- None.
+- Add an opt-in test adapter for FileMaker Cloud sessions using Claris ID.
 
 ### [SECURITY]
 
