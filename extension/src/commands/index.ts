@@ -135,7 +135,15 @@ export function registerCoreCommands(deps: RegisterCoreCommandDeps): vscode.Disp
                 ? {
                     source: 'draft' in arg && arg.draft === true ? 'draft' : 'filemaker',
                     starter:
-                      'starter' in arg && typeof arg.starter === 'string' ? arg.starter : undefined
+                      'starter' in arg && typeof arg.starter === 'string' ? arg.starter : undefined,
+                    ...('appId' in arg &&
+                    typeof arg.appId === 'string' &&
+                    /^[a-z][a-z0-9_-]{0,63}$/.test(arg.appId)
+                      ? { appId: arg.appId }
+                      : {}),
+                    ...('title' in arg && typeof arg.title === 'string' && arg.title.length > 0
+                      ? { title: arg.title }
+                      : {})
                   }
                 : undefined
           }

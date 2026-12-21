@@ -16,7 +16,7 @@ export interface ConnectionWizardOptions {
   /** Details from adk.json, available only when adding a profile in a trusted workspace. */
   prefill?: ConnectionWizardPrefill;
   /** One-shot continuation after credentials have been saved successfully. */
-  afterSave?: { source: 'filemaker' | 'draft'; starter?: string };
+  afterSave?: { source: 'filemaker' | 'draft'; starter?: string; appId?: string; title?: string };
   /** Resolved at message time so settings updates flow live. */
   getTestPolicy?: () => ConnectionWizardTestPolicy;
 }
