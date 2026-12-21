@@ -966,6 +966,11 @@ function toFieldTreeItem(
     description: fieldRowDescription(field),
     tooltip,
     contextValue: 'fmField',
+    command: {
+      command: 'filemakerDataApiTools.copyFieldName',
+      title: 'Copy Field Name',
+      arguments: [{ profileId, layoutName, fieldName: field.name }]
+    },
     iconPath: new vscode.ThemeIcon('symbol-field')
   });
 }
