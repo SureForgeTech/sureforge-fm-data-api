@@ -43,10 +43,18 @@ export default async function config(phase: string) {
     transpilePackages: ['@fmweb/shared'],
     poweredByHeader: false,
     async headers() {
-      return [{
-        source: '/:path*',
-        headers: Object.entries(protectiveHeaders).map(([key, value]) => ({ key, value }))
-      }];
+      const toEntries = (headers: Record<string, string>) =>
+        Object.entries(headers).map(([key, value]) => ({ key, value }));
+      // Next bakes headers() into routes-manifest.json at build time, while proxy.ts runs on every
+      // route (and the upload route sets its own headers). Keep X-Frame-Options off /intake/:id at
+      // build time so proxy.ts alone decides per request whether a published document is opted in;
+      // the build-time CSP on /intake/:id still fails closed to 'none' until proxy.ts runs.
+      const documentDefaults: Record<string, string> = { ...protectiveHeaders };
+      delete documentDefaults['X-Frame-Options'];
+      return [
+        { source: '/((?!intake/[^/]+/?$).*)', headers: toEntries(protectiveHeaders) },
+        { source: '/intake/:id', headers: toEntries(documentDefaults) }
+      ];
     }
   };
 }
