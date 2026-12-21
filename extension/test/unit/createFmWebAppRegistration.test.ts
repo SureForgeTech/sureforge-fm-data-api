@@ -60,4 +60,48 @@ describe('the Create FM Web App command', () => {
       changeSource: true
     });
   });
+
+  it('passes the layout context through to build a form from that layout', async () => {
+    await handler()({ profileId: 'profile-1', layoutName: 'Customer Intake' });
+    expect(vi.mocked(createFmWebApp)).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ profileId: 'profile-1', layoutName: 'Customer Intake' })
+    );
+  });
+
+  it('accepts the layout alias in the context argument', async () => {
+    await handler()({ profileId: 'profile-1', layout: 'Customer Intake' });
+    expect(vi.mocked(createFmWebApp)).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ profileId: 'profile-1', layoutName: 'Customer Intake' })
+    );
+  });
+
+  it('passes a layout-derived app id through only when it is a valid identifier', async () => {
+    await handler()({
+      source: 'sample',
+      changeSource: true,
+      appId: 'customer-intake'
+    });
+    expect(vi.mocked(createFmWebApp)).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ appId: 'customer-intake' })
+    );
+    vi.mocked(createFmWebApp).mockClear();
+    await handler()({ source: 'sample', changeSource: true, appId: '../bad id' });
+    expect(vi.mocked(createFmWebApp).mock.calls[0]![1]).toMatchObject({ appId: undefined });
+  });
+
+  it('passes a form title through for layout-derived source changes', async () => {
+    await handler()({
+      source: 'sample',
+      changeSource: true,
+      appId: 'customer-intake',
+      title: 'Customer Intake'
+    });
+    expect(vi.mocked(createFmWebApp)).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ appId: 'customer-intake', title: 'Customer Intake' })
+    );
+  });
 });

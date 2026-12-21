@@ -1,6 +1,7 @@
 **
 !portal.meta.json
 !workspaces.json
+!intake-embeddings.json
 !intakes/
 !intakes/*.intake.json
 !intake-layouts/

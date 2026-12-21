@@ -53,8 +53,8 @@ async function cappedForm(request: NextRequest, cap: number): Promise<FormData |
  * back to the public: they go to the container through the deployment's account.
  */
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }): Promise<Response> {
-  const reply = (value: object, status: number, headers: Record<string, string> = {}) =>
-    Response.json(value, { status, headers: { 'Cache-Control': 'no-store', ...portalResponseHeaders(request), ...headers } });
+  const reply = async (value: object, status: number, headers: Record<string, string> = {}) =>
+    Response.json(value, { status, headers: { 'Cache-Control': 'no-store', ...(await portalResponseHeaders(request)), ...headers } });
   if (deployConfigIncomplete()) {
     return reply({ error: PORTAL_UNAVAILABLE }, 503);
   }

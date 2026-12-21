@@ -95,10 +95,11 @@ describe('FMExplorerProvider', () => {
       });
     });
     it('copies the exact field name when its row is clicked, without copying layout rows (#841)', async () => {
-      const { provider } = setup({
+      const { provider, deps } = setup({
         supported: true,
         fields: [{ name: ' Full Name ', result: 'text', type: 'normal' }]
       });
+      deps.fmClient.listLayouts.mockResolvedValue(['Contacts']);
       const fields = await provider.getChildren(
         new FMExplorerItem({
           kind: 'fieldsRoot',
@@ -117,6 +118,8 @@ describe('FMExplorerProvider', () => {
         new FMExplorerItem({ kind: 'profile', label: 'Prod', profileId: 'p1' })
       );
       const layout = layouts.find((node) => node.kind === 'layout');
+      expect(layout).toBeDefined();
+      expect(layout?.label).toBe('Contacts');
       expect(layout?.command).toBeUndefined();
     });
 

@@ -263,7 +263,9 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
       await vscode.commands.executeCommand('filemakerDataApiTools.createFmWebApp', {
         source: continuation.source,
         changeSource: true,
-        ...(continuation.starter ? { starter: continuation.starter } : {})
+        ...(continuation.starter ? { starter: continuation.starter } : {}),
+        ...(continuation.appId ? { appId: continuation.appId } : {}),
+        ...(continuation.title ? { title: continuation.title } : {})
       });
       return;
     }

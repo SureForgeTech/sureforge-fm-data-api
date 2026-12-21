@@ -436,6 +436,10 @@ describe('Build a Portal guided entry', () => {
     expect(guide).toContain('## Staff workspaces');
     expect(guide).toContain('.fmweb/workspaces.json');
     expect(envExample).toContain('FMWEB_WORKSPACES_FILE=');
+    expect(guide).toContain('## Embed a public intake on an approved website');
+    expect(guide).toContain('.fmweb/intake-embeddings.json');
+    expect(guide).toContain('<iframe src="https://portal.example.com/intake/');
+    expect(envExample).toContain('FMWEB_INTAKE_EMBEDDINGS_FILE=');
     // The folder the contract is written into must exist - the writes happen for real here, so
     // without the step creating the folder nothing lands and this fails.
     expect(existsSync(path.join(deployRoot, 'DEPLOY.md'))).toBe(true);
