@@ -94,6 +94,35 @@ describe('FMExplorerProvider', () => {
         tooltip: expect.stringContaining('Validation: {"required":true}')
       });
     });
+    it('copies the exact field name when its row is clicked, without copying layout rows (#841)', async () => {
+      const { provider, deps } = setup({
+        supported: true,
+        fields: [{ name: ' Full Name ', result: 'text', type: 'normal' }]
+      });
+      deps.fmClient.listLayouts.mockResolvedValue(['Contacts']);
+      const fields = await provider.getChildren(
+        new FMExplorerItem({
+          kind: 'fieldsRoot',
+          label: 'Fields',
+          profileId: 'p1',
+          layoutName: ' Contacts '
+        })
+      );
+      expect(fields[0]?.command).toEqual({
+        command: 'filemakerDataApiTools.copyFieldName',
+        title: 'Copy Field Name',
+        arguments: [{ profileId: 'p1', layoutName: ' Contacts ', fieldName: ' Full Name ' }]
+      });
+
+      const layouts = await provider.getChildren(
+        new FMExplorerItem({ kind: 'profile', label: 'Prod', profileId: 'p1' })
+      );
+      const layout = layouts.find((node) => node.kind === 'layout');
+      expect(layout).toBeDefined();
+      expect(layout?.label).toBe('Contacts');
+      expect(layout?.command).toBeUndefined();
+    });
+
     it('says what kind of field it is, so a calculation is not mistaken for an ordinary field', async () => {
       const { provider } = setup({
         supported: true,
