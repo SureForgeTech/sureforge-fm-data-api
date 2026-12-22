@@ -822,6 +822,22 @@ describe.skipIf(!JSDOM)('Query Builder panel state', () => {
     expect(JSON.stringify(states.at(-1)!.model)).toContain('Name');
   });
 
+  it('keeps JSON edits when switching to Browse', () => {
+    const view = open();
+    const page = loadPage(view.html, view.source, 'https://panel.invalid/', {});
+    page.send({ type: 'init', payload: { profiles: [devProfile], activeProfileId: 'p1' } });
+    page.send({ type: 'layoutsLoaded', payload: { profileId: 'p1', layouts: ['Contacts'] } });
+    choose(page.window, 'layoutSelect', 'Contacts');
+    page.document.getElementById('jsonTab')!.click();
+    typeText(page.window, 'findJson', '[{"Name":"*"}]');
+    page.document.getElementById('browseTab')!.click();
+    page.document.getElementById('jsonTab')!.click();
+
+    expect(
+      JSON.parse((page.document.getElementById('findJson') as unknown as { value: string }).value)
+    ).toEqual([{ Name: '*' }]);
+  });
+
   it('opens in Browse, with Find and JSON a tab away', () => {
     const view = open();
     const page = loadPage(view.html, view.source, 'https://panel.invalid/', {});

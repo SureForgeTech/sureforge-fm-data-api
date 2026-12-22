@@ -64,7 +64,7 @@ export function getHtmlForWebview(webview: vscode.Webview, extensionUri: vscode.
       </div>
 
       <div id="browseEditor" role="tabpanel" aria-labelledby="browseTab">
-        <p class="hint">Browse lists this layout’s records with the page size, start and sort below. No find body is sent. Use Find to search.</p>
+        <p class="hint">Browse lists this layout’s records with the page size and start below, and the sort from Find. No find body is sent. Use Find to search.</p>
       </div>
 
       <div id="formEditor" role="tabpanel" aria-labelledby="formTab" class="hidden">

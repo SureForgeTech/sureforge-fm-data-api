@@ -221,13 +221,17 @@ function switchEditorMode(mode) {
 
   if (mode === 'json') {
     writeModelToJson();
-  } else if (mode === 'form' && state.editorMode === 'json') {
+  } else if (state.editorMode === 'json') {
+    // Leaving JSON takes its text into the model, whichever tab comes next: Browse
+    // would otherwise write the stale model back over the user's JSON edits.
     const parsed = FindForm.jsonToModel(findJson.value, sortJson.value);
     if (!parsed.ok) {
       setStatus(`${parsed.reason} Keep editing it as JSON, or fix it to use the form.`, true);
       return;
     }
     state.model = parsed.model;
+  }
+  if (mode === 'form') {
     renderForm();
   }
 
