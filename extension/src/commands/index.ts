@@ -36,6 +36,7 @@ import { notificationText } from '../utils/errorUx';
 import { recordWithoutScriptErrors, warnAboutRecordScriptErrors } from '../utils/scriptUx';
 import { ConnectionWizardPanel } from '../webviews/connectionWizard';
 import { QueryBuilderPanel } from '../webviews/queryBuilder';
+import { LayoutWorkspacePanel } from '../webviews/layoutWorkspace';
 import { RecordViewerPanel } from '../webviews/recordViewer';
 import type { BackoffPolicy } from '../utils/backoff';
 import { showConnectionQuickPick } from '../views/connectionStatusBar';
@@ -619,6 +620,24 @@ export function registerCoreCommands(deps: RegisterCoreCommandDeps): vscode.Disp
         QueryBuilderPanel.createOrShow(context, profileStore, savedQueriesStore, fmClient, logger, {
           profileId: contextArg.profileId,
           layout: contextArg.layout
+        });
+      }
+    ),
+
+    vscode.commands.registerCommand(
+      'filemakerDataApiTools.openLayoutWorkspace',
+      async (arg: unknown) => {
+        const resolved = await resolveLayoutContext(arg, profileStore, fmClient);
+        if (!resolved) return;
+        const preserveFocus = Boolean(
+          arg &&
+          typeof arg === 'object' &&
+          (arg as { preserveFocus?: unknown }).preserveFocus === true
+        );
+        LayoutWorkspacePanel.createOrShow(context, profileStore, fmClient, logger, {
+          profileId: resolved.profile.id,
+          layout: resolved.layout,
+          preserveFocus
         });
       }
     ),

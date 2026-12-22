@@ -83,6 +83,12 @@ export const FILEMAKER_HOME_SECTIONS: HomeSection[] = [
     description: 'Find, read and change records in the database you connected to.',
     entries: [
       {
+        id: 'open-layout-workspace',
+        label: 'Open Layout Workspace',
+        description: 'Open fields, browse, find and scripts for one layout in a single panel.',
+        command: 'filemakerDataApiTools.openLayoutWorkspace'
+      },
+      {
         id: 'open-query-builder',
         label: 'Open Query Builder',
         description: 'Build a find with a form and open the result in a table.',
