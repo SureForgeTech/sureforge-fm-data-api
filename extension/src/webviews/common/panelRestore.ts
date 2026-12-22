@@ -32,6 +32,7 @@ export const RESTORABLE_PANELS: ReadonlyArray<{ viewType: string; reopenWith: st
     reopenWith: 'FileMaker: Open Diagnostics Dashboard'
   },
   { viewType: 'filemakerEffectiveSettings', reopenWith: 'FileMaker: Show Effective Settings' },
+  { viewType: 'filemakerLayoutWorkspace', reopenWith: 'FileMaker: Open Layout Workspace' },
   { viewType: 'filemakerHome', reopenWith: 'FileMaker: Start Here' }
 ];
 

@@ -96,6 +96,7 @@ The **FileMaker home** leads to the everyday commands: **Build a Web App**, **Co
 | Get Record by ID | Reads one record and opens it as JSON. | Shown in power-user mode with a profile; choose a layout and record ID. |
 | Open Record Viewer | Shows fields in layout order, with Copy beside each field name and related row counts below. Direct connections can Load more. | Shown with a profile; choose a layout. |
 | Open Query Builder | Opens the find form and results in layout field order, with the right boxes for search values. An empty search offers List records instead. | Shown with a profile. |
+| Open Layout Workspace | Opens one panel for a layout: its fields in layout order with portals and value lists, record browsing without a find, and the way on to find and scripts. Selecting a layout in Connections opens it too. | Shown with a profile; choose a layout when it is run from the palette. |
 | Open Layout Metadata | Opens layout metadata, field count and cache status as JSON. | Shown in power-user mode with a profile; needs metadata support for the chosen layout. |
 | Select Layout for Inspector | Selects a layout and focuses the Layout Inspector. | Shown with a profile. |
 | Refresh Layout Inspector | Reloads the currently inspected layout. | Shown in power-user mode with a profile; select a layout in the inspector first. |
