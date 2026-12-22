@@ -58,11 +58,16 @@ export function getHtmlForWebview(webview: vscode.Webview, extensionUri: vscode.
       </div>
 
       <div class="tabs" role="tablist" aria-label="Query editor">
-        <button id="formTab" type="button" role="tab" aria-selected="true" aria-controls="formEditor">Form</button>
+        <button id="browseTab" type="button" role="tab" aria-selected="true" aria-controls="browseEditor">Browse</button>
+        <button id="formTab" type="button" role="tab" aria-selected="false" aria-controls="formEditor" tabindex="-1">Find</button>
         <button id="jsonTab" type="button" role="tab" aria-selected="false" aria-controls="jsonEditor" tabindex="-1">JSON</button>
       </div>
 
-      <div id="formEditor" role="tabpanel" aria-labelledby="formTab">
+      <div id="browseEditor" role="tabpanel" aria-labelledby="browseTab">
+        <p class="hint">Browse lists this layout’s records with the page size and start below, and the sort from Find. No find body is sent. Use Find to search.</p>
+      </div>
+
+      <div id="formEditor" role="tabpanel" aria-labelledby="formTab" class="hidden">
         <datalist id="fieldNameOptions"></datalist>
         <div id="fieldNamesHint" class="hint"></div>
         <div id="requestList" class="request-list"></div>

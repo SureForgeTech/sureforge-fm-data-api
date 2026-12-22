@@ -20,7 +20,7 @@ const state = {
   lastResult: undefined,
   defaults: undefined,
   history: [],
-  editorMode: 'form',
+  editorMode: 'browse',
   model: FindForm.createEmptyModel(),
   restoredProfileId: undefined,
   restoredLayout: undefined,
@@ -36,8 +36,10 @@ const state = {
 
 const profileSelect = document.getElementById('profileSelect');
 const layoutSelect = document.getElementById('layoutSelect');
+const browseTab = document.getElementById('browseTab');
 const formTab = document.getElementById('formTab');
 const jsonTab = document.getElementById('jsonTab');
+const browseEditor = document.getElementById('browseEditor');
 const formEditor = document.getElementById('formEditor');
 const jsonEditor = document.getElementById('jsonEditor');
 const fieldNameOptions = document.getElementById('fieldNameOptions');
@@ -207,9 +209,10 @@ loadSavedButton.addEventListener('click', () => {
 // Editor tabs
 // ---------------------------------------------------------------------------
 
+browseTab.addEventListener('click', () => switchEditorMode('browse'));
 formTab.addEventListener('click', () => switchEditorMode('form'));
 jsonTab.addEventListener('click', () => switchEditorMode('json'));
-[formTab, jsonTab].forEach((tab) => tab.addEventListener('keydown', handleTabArrowKeys));
+[browseTab, formTab, jsonTab].forEach((tab) => tab.addEventListener('keydown', handleTabArrowKeys));
 
 function switchEditorMode(mode) {
   if (mode === state.editorMode) {
@@ -218,13 +221,17 @@ function switchEditorMode(mode) {
 
   if (mode === 'json') {
     writeModelToJson();
-  } else {
+  } else if (state.editorMode === 'json') {
+    // Leaving JSON takes its text into the model, whichever tab comes next: Browse
+    // would otherwise write the stale model back over the user's JSON edits.
     const parsed = FindForm.jsonToModel(findJson.value, sortJson.value);
     if (!parsed.ok) {
       setStatus(`${parsed.reason} Keep editing it as JSON, or fix it to use the form.`, true);
       return;
     }
     state.model = parsed.model;
+  }
+  if (mode === 'form') {
     renderForm();
   }
 
@@ -233,13 +240,22 @@ function switchEditorMode(mode) {
 
 function setEditorMode(mode) {
   state.editorMode = mode;
+  const isBrowse = mode === 'browse';
   const isForm = mode === 'form';
+  const isJson = mode === 'json';
+  browseTab.setAttribute('aria-selected', String(isBrowse));
   formTab.setAttribute('aria-selected', String(isForm));
-  jsonTab.setAttribute('aria-selected', String(!isForm));
+  jsonTab.setAttribute('aria-selected', String(isJson));
+  browseTab.tabIndex = isBrowse ? 0 : -1;
   formTab.tabIndex = isForm ? 0 : -1;
-  jsonTab.tabIndex = isForm ? -1 : 0;
+  jsonTab.tabIndex = isJson ? 0 : -1;
+  browseEditor.classList.toggle('hidden', !isBrowse);
   formEditor.classList.toggle('hidden', !isForm);
-  jsonEditor.classList.toggle('hidden', isForm);
+  jsonEditor.classList.toggle('hidden', !isJson);
+  // Browse always lists records, so the fallback action has nothing to offer there.
+  if (isBrowse) {
+    listRecordsButton.classList.add('hidden');
+  }
   persistState();
 }
 
@@ -634,7 +650,8 @@ function runQuery(listRecords = false) {
   if (state.running || state.savingQuery) {
     return;
   }
-  const payload = collectPayload(listRecords);
+  // Browse is a plain record listing: Run sends no find body there.
+  const payload = collectPayload(listRecords || state.editorMode === 'browse');
   if (!payload) {
     return;
   }
@@ -829,7 +846,11 @@ function collectPayload(listRecords = false) {
   if (state.editorMode === 'form') {
     const query = FindForm.modelToFindQuery(state.model);
     if (!listRecords && query.length === 1 && Object.keys(query[0]).length === 0) {
-      setStatus('Add at least one field to search on, or choose List records instead.', true, true);
+      setStatus(
+        'Add at least one field to search on, or switch to Browse to list records.',
+        true,
+        true
+      );
       focusLast(requestList, '.criterion-field');
       return undefined;
     }
@@ -841,6 +862,9 @@ function collectPayload(listRecords = false) {
       );
       return undefined;
     }
+    writeModelToJson();
+  } else if (state.editorMode === 'browse') {
+    // Browse sends no find body, but it does use the sort the form holds.
     writeModelToJson();
   } else if (!listRecords && !findJson.value.trim()) {
     setStatus('Enter a find request, for example [{"Status": "Open"}].', true);
@@ -864,7 +888,7 @@ function collectPayload(listRecords = false) {
         )
       ) {
         setStatus(
-          'Find criteria are empty. Enter at least one field value to search, or choose List records instead.',
+          'Find criteria are empty. Enter at least one field value to search, or switch to Browse to list records.',
           true,
           true
         );
@@ -1137,7 +1161,7 @@ function applyPersistedState(saved, payload) {
     }
   }
 
-  if (saved.editorMode === 'json' || saved.editorMode === 'form') {
+  if (saved.editorMode === 'json' || saved.editorMode === 'form' || saved.editorMode === 'browse') {
     state.editorMode = saved.editorMode;
   }
 
@@ -1914,7 +1938,7 @@ function setRunning(isRunning) {
 }
 
 function setStatus(message, isError = false, offerList = false) {
-  listRecordsButton.classList.toggle('hidden', !offerList);
+  listRecordsButton.classList.toggle('hidden', !offerList || state.editorMode === 'browse');
   status.textContent = message;
   status.classList.toggle('error', isError);
 }

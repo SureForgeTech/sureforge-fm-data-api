@@ -199,6 +199,8 @@ describe.skipIf(!JSDOM)('webview regression checks', () => {
       if (mode === 'json') {
         document.getElementById('jsonTab')!.click();
         document.getElementById('findJson')!.value = '[{}]';
+      } else {
+        document.getElementById('formTab')!.click();
       }
       document.getElementById('limitInput')!.value = '2';
       document.getElementById('offsetInput')!.value = '3';
@@ -249,6 +251,7 @@ describe.skipIf(!JSDOM)('webview regression checks', () => {
     const { document, send } = loadPage(view.html, view.source);
     send({ type: 'init', payload: init });
     send({ type: 'layoutsLoaded', payload: layouts });
+    document.getElementById('formTab')!.click();
     send({
       type: 'error',
       message: 'Find criteria are empty. Enter at least one field value to search.',
