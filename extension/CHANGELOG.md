@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **The Script Runner shows what the script returned.** A run’s result now leads with FileMaker’s own `scriptResult` and `scriptError` (plus any messages), instead of the request that carried the script. The header says what the panel does: run a script and read its result.
 - **Query Builder starts in Browse.** Run lists the layout’s records with the current page size, start and sort and sends no find body. **Find** keeps FileMaker’s operators (equals, begins with, contains, greater than, less than, empty, omit) and refuses to run an empty request, and a saved query still opens Find or JSON.
 - **One layout workspace for fields, browse, find and scripts.** Select a layout in Connections, or run **Open Layout Workspace**, to open one panel for that connection and layout: fields in layout order with related portals and value lists, record browsing that sends no find body, and the way on to the existing Query Builder and Script Runner. The existing commands stay.
 - **Reopening a saved layout form honors the selected connection.** Opening an existing layout-derived form from another saved FileMaker connection now explains the selected connection (naming any fields that differ on that layout), requires saving before publishing, and updates the project's active connection and metadata when you save.

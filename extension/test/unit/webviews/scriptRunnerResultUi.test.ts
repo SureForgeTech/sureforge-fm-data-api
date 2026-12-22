@@ -457,5 +457,26 @@ describe('Script Runner: a script that ran but reported an error', () => {
       expect(document.getElementById('status')?.classList.contains('error')).toBe(false);
       expect(document.getElementById('summary')?.classList.contains('error')).toBe(false);
     });
+
+    it('shows the script result and its error code, not the request that carried it', async () => {
+      const document = await page({ scriptResult: 'ok', scriptError: '0' });
+      expect(document.getElementById('summary')?.textContent).toContain('Script result: ok');
+      expect(JSON.parse(document.getElementById('rawResult')?.textContent ?? '{}')).toMatchObject({
+        scriptResult: 'ok',
+        scriptError: '0'
+      });
+    });
+
+    it('shows a non-zero script error with any result the script returned', async () => {
+      const document = await page({ scriptError: '3', scriptResult: 'partial' });
+      const summary = document.getElementById('summary');
+      expect(summary?.textContent).toContain('Script reported an error:');
+      expect(summary?.textContent).toContain('Result: partial');
+      expect(summary?.classList.contains('error')).toBe(true);
+      expect(JSON.parse(document.getElementById('rawResult')?.textContent ?? '{}')).toMatchObject({
+        scriptError: '3',
+        scriptResult: 'partial'
+      });
+    });
   });
 });

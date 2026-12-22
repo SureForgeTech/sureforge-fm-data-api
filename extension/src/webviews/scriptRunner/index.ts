@@ -518,7 +518,7 @@ export class ScriptRunnerPanel {
   <div class="container">
     <header class="header">
       <h1>FileMaker Script Runner</h1>
-      <p>Run FileMaker scripts with safe request previews.</p>
+      <p>Run a FileMaker script and read its result.</p>
     </header>
 
     <section class="panel">
@@ -587,7 +587,7 @@ export class ScriptRunnerPanel {
     </section>
 
     <section class="panel">
-      <h2>Result</h2>
+      <h2>Script result</h2>
       <div id="summary" class="summary" role="status" aria-live="polite">No script run yet.</div>
       <pre id="rawResult" class="raw"></pre>
     </section>
