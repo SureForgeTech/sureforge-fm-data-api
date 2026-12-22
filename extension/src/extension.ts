@@ -443,6 +443,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
     if (layoutItem?.profileId && layoutItem.layoutName) {
       layoutInspectorProvider.selectLayout(layoutItem.profileId, layoutItem.layoutName);
+      // One layout context: the workspace follows the selection without taking focus.
+      void vscode.commands.executeCommand('filemakerDataApiTools.openLayoutWorkspace', {
+        profileId: layoutItem.profileId,
+        layout: layoutItem.layoutName,
+        preserveFocus: true
+      });
     }
   });
 

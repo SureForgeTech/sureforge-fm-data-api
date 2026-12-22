@@ -62,6 +62,7 @@
     "onWebviewPanel:filemakerEnvironmentCompare",
     "onWebviewPanel:filemakerDiagnosticsDashboard",
     "onWebviewPanel:filemakerEffectiveSettings",
+    "onWebviewPanel:filemakerLayoutWorkspace",
     "onWebviewPanel:filemakerHome",
     "onChatParticipant:filemaker-data-api-tools.filemaker"
   ],
@@ -367,6 +368,12 @@
       {
         "command": "filemakerDataApiTools.openQueryBuilder",
         "title": "Open Query Builder",
+        "category": "FileMaker"
+      },
+      {
+        "command": "filemakerDataApiTools.openLayoutWorkspace",
+        "title": "Open Layout Workspace",
+        "icon": "$(layout)",
         "category": "FileMaker"
       },
       {
@@ -811,6 +818,11 @@
           "group": "0_web@1"
         },
         {
+          "command": "filemakerDataApiTools.openLayoutWorkspace",
+          "when": "view == filemakerExplorer && viewItem == fmLayout",
+          "group": "0_web@2"
+        },
+        {
           "command": "filemakerDataApiTools.openQueryBuilder",
           "when": "view == filemakerExplorer && viewItem == fmLayout",
           "group": "inline@1"
@@ -1026,6 +1038,10 @@
         },
         {
           "command": "filemakerDataApiTools.openQueryBuilder",
+          "when": "filemaker.hasProfiles"
+        },
+        {
+          "command": "filemakerDataApiTools.openLayoutWorkspace",
           "when": "filemaker.hasProfiles"
         },
         {
