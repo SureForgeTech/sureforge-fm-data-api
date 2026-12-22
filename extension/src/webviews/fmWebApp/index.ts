@@ -14,6 +14,7 @@ import { editableAppFields, editableRelatedGroups } from '../../services/fmWebAp
 
 export interface AppEditorActions {
   initiallyUnsaved?: boolean;
+  connectionNotice?: string;
   save(definition: IntakeDefinition): Promise<void>;
   run(action: 'preview' | 'export' | 'layout' | 'filemaker'): Promise<void>;
   assertAvailable(): void;
@@ -67,7 +68,8 @@ export class FmWebAppPanel {
       layout.fmLayoutName,
       draft,
       editor.related,
-      editor.needsSave
+      editor.needsSave,
+      actions.connectionNotice
     );
   }
 
@@ -260,7 +262,8 @@ export function renderAppEditor(
   sourceName = 'Sample fields',
   draft?: { unmatched: string[] },
   related: IntakeRelatedGroup[] = definition.related ?? [],
-  initiallyUnsaved = false
+  initiallyUnsaved = false,
+  connectionNotice?: string
 ): string {
   const nonce = createNonce();
   const script = webview.asWebviewUri(
@@ -283,6 +286,7 @@ export function renderAppEditor(
 body{max-width:1000px;margin:0 auto;padding:24px}label{display:block;margin-top:12px}input,select,textarea{box-sizing:border-box;max-width:100%;width:100%}input[type=checkbox]{width:auto}fieldset{margin:16px 0;padding:16px;border:1px solid var(--vscode-panel-border)}.actions{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}.field-title{display:flex;align-items:center;gap:8px}.field-title label{margin:0}.field-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 20px}.wide{grid-column:1/-1}code{white-space:pre-wrap;overflow-wrap:anywhere}button{cursor:pointer}#status{white-space:pre-wrap}#status.error{color:var(--vscode-errorForeground)}@media(max-width:600px){.field-grid{grid-template-columns:1fr}}
 </style></head><body class="fm-page"><h1>Create FM Web App</h1><p>Select fields, customize your form, then save and preview.</p><p>Field layout: <strong>${escapeHtml(sourceName)}</strong></p>
 <p role="note">Save and preview uses sample submissions. Save to FileMaker enables real record creation only after you confirm the connection and layout in VS Code.</p>
+${connectionNotice ? `<p role="note">${escapeHtml(connectionNotice)}</p>` : ''}
 ${draft ? '<p role="note">Review the suggested field mappings and required settings before saving.</p>' : ''}
 ${draft?.unmatched.length ? `<p>Check these requests against your FileMaker fields: ${escapeHtml(draft.unmatched.join(', '))}.</p>` : ''}
 <form id="app-form"><button type="button" data-action="sample">Try sample fields</button><button type="button" data-action="source">Choose FileMaker fields</button><button type="button" data-action="draft">Draft form from a prompt</button><fieldset><legend>Form and branding</legend>

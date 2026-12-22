@@ -17,6 +17,7 @@ import { editableRelatedGroups, registrationAppFromFields } from '../../src/serv
 let root: string;
 let open: ReturnType<typeof vi.spyOn>;
 function fixture() {
+  let activeProfileId: string | undefined;
   const project = {
     getWorkspaceRoot: (): string | undefined => root,
     getProjectRoot: () => path.join(root, '.fmweb'),
@@ -26,7 +27,12 @@ function fixture() {
       await mkdir(path.join(root, '.fmweb', 'layouts'), { recursive: true });
       return {} as never;
     }),
-    setActiveProfile: vi.fn(async () => undefined),
+    readProjectConfig: vi.fn(async () =>
+      activeProfileId ? ({ activeProfileId } as never) : undefined
+    ),
+    setActiveProfile: vi.fn(async (profileId: string) => {
+      activeProfileId = profileId;
+    }),
     syncMetadata: vi.fn(async () => undefined)
   };
   const fmClient = {
@@ -52,7 +58,8 @@ function fixture() {
     generator: { getGeneratedRuntimeRoot: () => path.join(root, '.fmweb/generated/runtime-next') },
     profileStore: {
       listProfiles: vi.fn(async () => [profile]),
-      getProfile: vi.fn(async (id: string) => (id === profile.id ? profile : undefined))
+      getProfile: vi.fn(async (id: string) => (id === profile.id ? profile : undefined)),
+      getActiveProfileId: vi.fn(() => activeProfileId)
     },
     fmClient,
     snapshotStore: { captureSnapshot: vi.fn(async () => ({})) },
@@ -510,6 +517,135 @@ describe('Create FM Web App production controller', () => {
     expect(definition.id).toBe('customer-intake');
     expect(definition.fields.map((field) => field.fmFieldName)).toEqual(['Saved Field']);
     expect(open.mock.calls[0]![3]).toMatchObject({ initiallyUnsaved: false });
+  });
+
+  it('honors the selected connection when reopening a saved layout form from a second profile sharing the layout name', async () => {
+    const { deps, project, fmClient } = fixture();
+    const profileA = { id: 'profile-a', name: 'Dev Events', database: 'Events' };
+    const profileB = { id: 'profile-b', name: 'Staging Events', database: 'EventsStaging' };
+    deps.profileStore.listProfiles.mockResolvedValue([profileA, profileB]);
+    deps.profileStore.getProfile.mockImplementation(async (id: string) =>
+      id === profileA.id ? profileA : id === profileB.id ? profileB : undefined
+    );
+
+    // 1. Create and save the layout-derived form from connection A.
+    fmClient.getLayoutMetadata.mockResolvedValueOnce(directLayoutMetadata as never);
+    await createFmWebApp(deps as never, {
+      profileId: 'profile-a',
+      layoutName: 'Customer Intake'
+    });
+    const initial = open.mock.calls[0]![1] as ReturnType<
+      typeof eventRegistrationExample
+    >['definition'];
+    await actions().save({ ...initial, title: 'Customer Intake (Customized)' });
+    expect(project.setActiveProfile).toHaveBeenLastCalledWith('profile-a');
+    expect(project.syncMetadata).toHaveBeenCalledTimes(1);
+    expect(project.syncMetadata).toHaveBeenLastCalledWith(profileA);
+    expect(deps.snapshotStore.captureSnapshot).toHaveBeenCalledTimes(1);
+    expect(deps.snapshotStore.captureSnapshot).toHaveBeenLastCalledWith({
+      profileId: 'profile-a',
+      layout: 'Customer Intake',
+      source: 'auto',
+      metadata: directLayoutMetadata
+    });
+
+    // 2. Reopen on the same connection A: stays clean and does not resync on a label edit.
+    open.mockClear();
+    fmClient.getLayoutMetadata.mockResolvedValueOnce(directLayoutMetadata as never);
+    await createFmWebApp(deps as never, {
+      profileId: 'profile-a',
+      layoutName: 'Customer Intake'
+    });
+    expect(open.mock.calls[0]![3]).toMatchObject({ initiallyUnsaved: false });
+    expect(open.mock.calls[0]![3].connectionNotice).toBeUndefined();
+    const sameProfileDef = open.mock.calls[0]![1] as typeof initial;
+    await actions().save({ ...sameProfileDef, submitLabel: 'Send now' });
+    expect(project.setActiveProfile).toHaveBeenCalledTimes(1);
+    expect(project.syncMetadata).toHaveBeenCalledTimes(1);
+
+    // 3. Reopen from connection B while active connection is still A: leaves A active until Save,
+    // marks the editor unsaved with a connection notice, and binds/syncs B on Save.
+    open.mockClear();
+    const stagingMetadata = {
+      ...directLayoutMetadata,
+      fieldMetaData: [
+        ...directLayoutMetadata.fieldMetaData,
+        { name: 'Staging Extra', type: 'normal', result: 'text' }
+      ]
+    };
+    fmClient.getLayoutMetadata.mockResolvedValueOnce(stagingMetadata as never);
+    await createFmWebApp(deps as never, {
+      profileId: 'profile-b',
+      layoutName: 'Customer Intake'
+    });
+    expect(fmClient.getLayoutMetadata).toHaveBeenLastCalledWith(profileB, 'Customer Intake', {
+      recordHistory: false
+    });
+    expect(deps.profileStore.getActiveProfileId()).toBe('profile-a');
+    expect(project.setActiveProfile).toHaveBeenCalledTimes(1);
+    expect(open.mock.calls[0]![3]).toMatchObject({
+      initiallyUnsaved: true,
+      connectionNotice: expect.stringContaining('Staging Events')
+    });
+
+    const reopened = open.mock.calls[0]![1] as typeof initial;
+    expect(reopened.title).toBe('Customer Intake (Customized)');
+    await actions().save(reopened);
+    expect(deps.profileStore.getActiveProfileId()).toBe('profile-b');
+    expect(project.setActiveProfile).toHaveBeenCalledTimes(2);
+    expect(project.setActiveProfile).toHaveBeenLastCalledWith('profile-b');
+    expect(project.syncMetadata).toHaveBeenCalledTimes(2);
+    expect(project.syncMetadata).toHaveBeenLastCalledWith(profileB);
+    expect(deps.snapshotStore.captureSnapshot).toHaveBeenCalledTimes(2);
+    expect(deps.snapshotStore.captureSnapshot).toHaveBeenLastCalledWith({
+      profileId: 'profile-b',
+      layout: 'Customer Intake',
+      source: 'auto',
+      metadata: stagingMetadata
+    });
+
+    // A second save in the same editor session does not resync or recapture.
+    await actions().save({ ...reopened, submitLabel: 'Submit to Staging' });
+    expect(project.setActiveProfile).toHaveBeenCalledTimes(2);
+    expect(project.syncMetadata).toHaveBeenCalledTimes(2);
+    expect(deps.snapshotStore.captureSnapshot).toHaveBeenCalledTimes(2);
+  });
+
+  it('explains incompatible fields and avoids writing a false snapshot when reopening a saved layout form on a different connection schema', async () => {
+    const { deps, project, fmClient } = fixture();
+    const profileA = { id: 'profile-a', name: 'Solution A', database: 'Events' };
+    const profileB = { id: 'profile-b', name: 'Solution B', database: 'Inventory' };
+    deps.profileStore.listProfiles.mockResolvedValue([profileA, profileB]);
+    deps.profileStore.getProfile.mockImplementation(async (id: string) =>
+      id === profileA.id ? profileA : id === profileB.id ? profileB : undefined
+    );
+
+    fmClient.getLayoutMetadata.mockResolvedValueOnce({
+      fieldMetaData: [{ name: 'Attendee Name', type: 'normal', result: 'text' }]
+    } as never);
+    await createFmWebApp(deps as never, { profileId: 'profile-a', layoutName: 'Shared Layout' });
+    const created = open.mock.calls[0]![1] as ReturnType<
+      typeof eventRegistrationExample
+    >['definition'];
+    await actions().save(created);
+    expect(deps.snapshotStore.captureSnapshot).toHaveBeenCalledTimes(1);
+
+    open.mockClear();
+    fmClient.getLayoutMetadata.mockResolvedValueOnce({
+      fieldMetaData: [{ name: 'Part Number', type: 'normal', result: 'text' }]
+    } as never);
+    await createFmWebApp(deps as never, { profileId: 'profile-b', layoutName: 'Shared Layout' });
+    expect(open.mock.calls[0]![3]).toMatchObject({
+      initiallyUnsaved: true,
+      connectionNotice: expect.stringContaining('Attendee Name')
+    });
+    expect(open.mock.calls[0]![3].connectionNotice).toContain('Solution B');
+
+    await actions().save(open.mock.calls[0]![1] as typeof created);
+    expect(project.setActiveProfile).toHaveBeenLastCalledWith('profile-b');
+    expect(project.syncMetadata).toHaveBeenLastCalledWith(profileB);
+    // Incompatible saved mapping does not record a misleading baseline snapshot for profile-b.
+    expect(deps.snapshotStore.captureSnapshot).toHaveBeenCalledTimes(1);
   });
 
   it('goes back to the invented data when the source changes to the sample fields', async () => {

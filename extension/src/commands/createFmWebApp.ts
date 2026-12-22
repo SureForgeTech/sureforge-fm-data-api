@@ -7,6 +7,7 @@ import { FmWebAppPanel } from '../webviews/fmWebApp';
 import { FmWebIntakeService, type SavedIntake } from '../services/fmWebIntakeService';
 import { containerAppFields, registrationAppFromFields, writableAppFields } from '../services/fmWebAppModel';
 import { MAX_FORM_PROMPT_LENGTH, suggestPromptFields } from '../services/fmWebPromptDraft';
+import { checkPortalAgainstSchema } from '../services/fmWebSchemaCheck';
 import type { FMClient } from '../services/fmClient';
 import type { FmWebProjectService } from '../services/fmWebProjectService';
 import type { FmWebRuntimeGenerator } from '../services/fmWebRuntimeGenerator';
@@ -370,31 +371,101 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
     model!.definition = review.definition;
   }
   let preparedProfile = false;
+  let capturedSnapshot = false;
   const selectedModel = model!;
+  let currentActiveProfileId =
+    (await project.readProjectConfig?.())?.activeProfileId ?? profileStore.getActiveProfileId?.();
+  const switchedConnection = Boolean(
+    saved &&
+      !options.changeSource &&
+      profile &&
+      currentActiveProfileId &&
+      currentActiveProfileId !== profile.id
+  );
+  const reusableCheck =
+    switchedConnection && selectedModel.layout.fmLayoutName && mappedMetadata
+      ? checkPortalAgainstSchema({
+          definition: selectedModel.definition,
+          layoutName: selectedModel.layout.fmLayoutName,
+          current: {
+            supported: true,
+            fromCache: false,
+            fields: [],
+            metadata: mappedMetadata
+          },
+          offlineMode: false
+        })
+      : undefined;
+  const connectionNotice = switchedConnection
+    ? reusableCheck?.issues.length
+      ? `Reopened with FileMaker connection "${profile!.name}". This saved form maps fields that do not match "${profile!.name}" (${reusableCheck.issues.map((issue) => issue.fieldName).join(', ')}); choose FileMaker fields to remap it, or save to switch the active connection.`
+      : `Reopened with FileMaker connection "${profile!.name}". Save to switch this project’s active FileMaker connection to "${profile!.name}".`
+    : undefined;
   FmWebAppPanel.open(context, selectedModel.definition, selectedModel.layout, {
-    initiallyUnsaved: !saved || options.changeSource === true,
+    initiallyUnsaved: !saved || options.changeSource === true || switchedConnection,
+    ...(connectionNotice ? { connectionNotice } : {}),
     assertAvailable,
     save: async (definition) => {
       assertAvailable();
-      if (!saved || saved.layout.id !== selectedModel.layout.id) {
-        if (profile && !preparedProfile) {
-          await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Preparing the FM Web app' }, async () => {
+      const layoutChanged = !saved || saved.layout.id !== selectedModel.layout.id;
+      const needsProfileBind =
+        Boolean(profile) && (layoutChanged || currentActiveProfileId !== profile!.id);
+      if (needsProfileBind && !preparedProfile) {
+        await vscode.window.withProgress(
+          { location: vscode.ProgressLocation.Notification, title: 'Preparing the FM Web app' },
+          async () => {
             await project.setActiveProfile(profile!.id);
             await project.syncMetadata(profile!);
-          });
-          preparedProfile = true;assertAvailable();
-        }
-        saved = saved ? await intakes.saveApp(definition, saved.revision, selectedModel.layout) : await intakes.createApp(definition, selectedModel.layout);
-        // Record the layout metadata this mapping was built from, so the publish dry run can
-        // compare a later server read against the exact saved baseline.
-        if (profile && selectedModel.layout.fmLayoutName && mappedMetadata) {
+          }
+        );
+        preparedProfile = true;
+        currentActiveProfileId = profile!.id;
+        assertAvailable();
+      }
+      saved = !saved
+        ? await intakes.createApp(definition, selectedModel.layout)
+        : layoutChanged
+          ? await intakes.saveApp(definition, saved.revision, selectedModel.layout)
+          : await intakes.saveApp(definition, saved.revision);
+      // Record the layout metadata this mapping was built from (or rebound to, when every
+      // mapped field matches the selected connection), so the publish dry run can compare a
+      // later server read against the exact saved baseline.
+      if (
+        (layoutChanged || preparedProfile) &&
+        !capturedSnapshot &&
+        profile &&
+        selectedModel.layout.fmLayoutName &&
+        mappedMetadata
+      ) {
+        const compatibleOnConnection =
+          layoutChanged ||
+          checkPortalAgainstSchema({
+            definition,
+            layoutName: selectedModel.layout.fmLayoutName,
+            current: {
+              supported: true,
+              fromCache: false,
+              fields: [],
+              metadata: mappedMetadata
+            },
+            offlineMode: false
+          }).issues.length === 0;
+        if (compatibleOnConnection) {
           try {
-            await snapshotStore.captureSnapshot({ profileId: profile.id, layout: selectedModel.layout.fmLayoutName, source: 'auto', metadata: mappedMetadata });
+            await snapshotStore.captureSnapshot({
+              profileId: profile.id,
+              layout: selectedModel.layout.fmLayoutName,
+              source: 'auto',
+              metadata: mappedMetadata
+            });
+            capturedSnapshot = true;
           } catch (error) {
-            logger.warn('Could not record the schema snapshot for this form mapping.', { error: error instanceof Error ? error.message : String(error) });
+            logger.warn('Could not record the schema snapshot for this form mapping.', {
+              error: error instanceof Error ? error.message : String(error)
+            });
           }
         }
-      } else saved = await intakes.saveApp(definition, saved.revision);
+      }
     },
     changeSource: async (source: 'filemaker' | 'draft' | 'sample' = 'filemaker') => { await vscode.commands.executeCommand('filemakerDataApiTools.createFmWebApp', { source, changeSource: true, ...(starter ? { starter: starter.id } : { appId, ...(selectedModel.definition.title ? { title: selectedModel.definition.title } : {}) }) }); },
     run: async (action) => {
