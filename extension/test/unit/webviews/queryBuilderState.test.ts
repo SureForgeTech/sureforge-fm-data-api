@@ -821,4 +821,67 @@ describe.skipIf(!JSDOM)('Query Builder panel state', () => {
     expect(states.length).toBe(written + 1);
     expect(JSON.stringify(states.at(-1)!.model)).toContain('Name');
   });
+
+  it('keeps JSON edits when switching to Browse', () => {
+    const view = open();
+    const page = loadPage(view.html, view.source, 'https://panel.invalid/', {});
+    page.send({ type: 'init', payload: { profiles: [devProfile], activeProfileId: 'p1' } });
+    page.send({ type: 'layoutsLoaded', payload: { profileId: 'p1', layouts: ['Contacts'] } });
+    choose(page.window, 'layoutSelect', 'Contacts');
+    page.document.getElementById('jsonTab')!.click();
+    typeText(page.window, 'findJson', '[{"Name":"*"}]');
+    page.document.getElementById('browseTab')!.click();
+    page.document.getElementById('jsonTab')!.click();
+
+    expect(
+      JSON.parse((page.document.getElementById('findJson') as unknown as { value: string }).value)
+    ).toEqual([{ Name: '*' }]);
+  });
+
+  it('opens in Browse, with Find and JSON a tab away', () => {
+    const view = open();
+    const page = loadPage(view.html, view.source, 'https://panel.invalid/', {});
+    page.send({ type: 'init', payload: { profiles: [devProfile], activeProfileId: 'p1' } });
+
+    expect(page.document.getElementById('browseTab')!.getAttribute('aria-selected')).toBe('true');
+    expect(page.document.getElementById('formTab')!.getAttribute('aria-selected')).toBe('false');
+    expect(page.document.getElementById('jsonTab')!.getAttribute('aria-selected')).toBe('false');
+    expect(page.document.getElementById('browseEditor')!.classList.contains('hidden')).toBe(false);
+    expect(page.document.getElementById('formEditor')!.classList.contains('hidden')).toBe(true);
+  });
+
+  it('runs Browse as a plain record listing with the current paging and sort', () => {
+    const view = open();
+    const page = loadPage(view.html, view.source, 'https://panel.invalid/', {});
+    page.send({ type: 'init', payload: { profiles: [devProfile], activeProfileId: 'p1' } });
+    page.send({ type: 'layoutsLoaded', payload: { profileId: 'p1', layouts: ['Contacts'] } });
+    choose(page.window, 'layoutSelect', 'Contacts');
+    typeText(page.window, 'limitInput', '5');
+    typeText(page.window, 'offsetInput', '11');
+    page.document.getElementById('runButton')!.click();
+
+    const run = page.posted.find((message) => message.type === 'runQuery') as
+      { payload: Record<string, unknown> } | undefined;
+    expect(run).toBeDefined();
+    expect(run!.payload).toMatchObject({
+      profileId: 'p1',
+      layout: 'Contacts',
+      listRecords: true,
+      limit: 5,
+      offset: 11
+    });
+  });
+
+  it('does not run an empty Find and points at Browse instead', () => {
+    const view = open();
+    const page = loadPage(view.html, view.source, 'https://panel.invalid/', {});
+    page.send({ type: 'init', payload: { profiles: [devProfile], activeProfileId: 'p1' } });
+    page.send({ type: 'layoutsLoaded', payload: { profileId: 'p1', layouts: ['Contacts'] } });
+    choose(page.window, 'layoutSelect', 'Contacts');
+    page.document.getElementById('formTab')!.click();
+    page.document.getElementById('runButton')!.click();
+
+    expect(page.posted.some((message) => message.type === 'runQuery')).toBe(false);
+    expect(page.document.getElementById('status')!.textContent).toContain('switch to Browse');
+  });
 });
