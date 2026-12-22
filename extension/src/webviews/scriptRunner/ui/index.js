@@ -812,22 +812,48 @@ function revealScriptRunner() {
 
 function renderResult(payload) {
   const result = payload && payload.result ? payload.result : {};
+  const response = result.response && typeof result.response === 'object' ? result.response : {};
   const messages = Array.isArray(result.messages) ? result.messages : [];
 
   const scriptErrors = payload && Array.isArray(payload.scriptErrors) ? payload.scriptErrors : [];
-  const failed = scriptErrors.length > 0;
+  const rawError = response.scriptError;
+  const scriptError =
+    rawError === undefined ||
+    rawError === null ||
+    String(rawError).trim() === '' ||
+    String(rawError) === '0'
+      ? undefined
+      : String(rawError);
+  const rawScriptResult = response.scriptResult;
+  const scriptResult =
+    rawScriptResult === undefined || rawScriptResult === null || String(rawScriptResult) === ''
+      ? undefined
+      : String(rawScriptResult);
+  const failed = scriptErrors.length > 0 || scriptError !== undefined;
 
   if (failed) {
     // The request worked, the script did not: say so in the headline, with the error code and its meaning.
-    summary.textContent = `Script reported an error: ${payload.scriptErrorText || scriptErrors.map((item) => item.code).join(', ')}`;
+    summary.textContent = `Script reported an error: ${payload.scriptErrorText || scriptError || scriptErrors.map((item) => item.code).join(', ')}${scriptResult !== undefined ? ` · Result: ${scriptResult}` : ''}`;
   } else {
-    summary.textContent = messages.length
-      ? `Messages: ${messages.map((item) => `${item.code}:${item.message}`).join(' | ')}`
-      : 'Script executed.';
+    summary.textContent = [
+      scriptResult !== undefined
+        ? `Script result: ${scriptResult}`
+        : 'Script completed with no result.',
+      messages.length
+        ? `Messages: ${messages.map((item) => `${item.code}:${item.message}`).join(' | ')}`
+        : ''
+    ]
+      .filter(Boolean)
+      .join(' · ');
   }
   summary.classList.toggle('error', failed);
 
-  rawResult.textContent = JSON.stringify(payload, null, 2);
+  // What FileMaker answered about the script, not the request that carried it.
+  rawResult.textContent = JSON.stringify(
+    { scriptResult: rawScriptResult, scriptError: rawError, messages },
+    null,
+    2
+  );
   setStatus(
     failed ? 'Script ran, but it reported an error.' : 'Script execution completed.',
     failed
