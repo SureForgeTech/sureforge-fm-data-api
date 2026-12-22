@@ -308,6 +308,11 @@ describe('FM Web app form editor', () => {
     expect(page.document.body.textContent).toContain(
       'Reopened with FileMaker connection "<Staging>".'
     );
+    // A successful save binds the connection, so its notice goes instead of staying stale.
+    page.window.dispatchEvent(
+      new page.window.MessageEvent('message', { data: { type: 'saved', message: 'App saved.' } })
+    );
+    expect(page.document.getElementById('connection-notice')).toBeNull();
   });
 });
 
