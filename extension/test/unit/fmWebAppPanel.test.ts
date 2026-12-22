@@ -286,7 +286,17 @@ describe('FM Web app form editor', () => {
       cspSource: 'vscode-resource:',
       asWebviewUri: () => 'vscode-resource:/main.js'
     } as never;
-    const html = renderAppEditor(webview, context, app.definition, app.definition.fields);
+    const html = renderAppEditor(
+      webview,
+      context,
+      app.definition,
+      app.definition.fields,
+      'Registrations',
+      undefined,
+      undefined,
+      true,
+      'Reopened with FileMaker connection "<Staging>".'
+    );
     const page = browser(html);
     expect(page.document.querySelectorAll('script')).toHaveLength(2);
     expect(
@@ -295,6 +305,14 @@ describe('FM Web app form editor', () => {
         ?.getAttribute('content')
     ).toContain("default-src 'none'");
     expect((page.document.getElementById('title') as DomElement).value).toBe(app.definition.title);
+    expect(page.document.body.textContent).toContain(
+      'Reopened with FileMaker connection "<Staging>".'
+    );
+    // A successful save binds the connection, so its notice goes instead of staying stale.
+    page.window.dispatchEvent(
+      new page.window.MessageEvent('message', { data: { type: 'saved', message: 'App saved.' } })
+    );
+    expect(page.document.getElementById('connection-notice')).toBeNull();
   });
 });
 

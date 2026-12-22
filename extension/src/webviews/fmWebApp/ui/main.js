@@ -536,7 +536,11 @@
   window.addEventListener('message', (event) => {
     if (!event.data || !['saved', 'error', 'unchanged'].includes(event.data.type)) return;
     busy = false;
-    if (event.data.type === 'saved') dirty = false;
+    if (event.data.type === 'saved') {
+      dirty = false;
+      // The connection is bound now, so the "Save to switch" notice is already satisfied.
+      document.getElementById('connection-notice')?.remove();
+    }
     form.querySelectorAll('input, select, textarea, button').forEach((control) => {
       control.disabled = false;
     });
