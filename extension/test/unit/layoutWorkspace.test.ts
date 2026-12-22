@@ -290,4 +290,90 @@ describe('Layout workspace', () => {
     expect(page.document.getElementById('browse-summary')?.textContent).toContain('of 42');
     expect((page.document.getElementById('browse-next') as DomElement).disabled).toBe(false);
   });
+
+  it('drops a browse answer that a layout switch has made stale', async () => {
+    const { webview, profile, otherProfile, profileStore, fmClient, logger } = fixture();
+    let resolveOld: ((value: unknown) => void) | undefined;
+    fmClient.listRecords.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveOld = resolve;
+        }) as never
+    );
+    LayoutWorkspacePanel.createOrShow(context, profileStore as never, fmClient as never, logger, {
+      profileId: profile.id,
+      layout: 'Customers'
+    });
+    receive({ type: 'browse', offset: 1, limit: 20 });
+    await vi.waitFor(() => expect(fmClient.listRecords).toHaveBeenCalledTimes(1));
+
+    LayoutWorkspacePanel.createOrShow(context, profileStore as never, fmClient as never, logger, {
+      profileId: otherProfile.id,
+      layout: 'Orders'
+    });
+    await vi.waitFor(() => expect(posted(webview, 'init')).toHaveLength(1));
+    resolveOld!({
+      data: [{ recordId: '1', fieldData: { Email: 'stale@example.com' } }],
+      dataInfo: { foundCount: 1, returnedCount: 1 }
+    });
+    await vi.waitFor(() => expect(posted(webview, 'fields')).toHaveLength(1));
+    expect(posted(webview, 'records')).toHaveLength(0);
+  });
+
+  it('retries a layout read that failed instead of caching the failure', async () => {
+    const { webview, profile, profileStore, fmClient, logger } = fixture();
+    fmClient.getLayoutMetadata.mockRejectedValueOnce(new Error('The server is busy.'));
+    LayoutWorkspacePanel.createOrShow(context, profileStore as never, fmClient as never, logger, {
+      profileId: profile.id,
+      layout: 'Customers'
+    });
+    receive({ type: 'ready' });
+    await vi.waitFor(() => expect(posted(webview, 'fieldsError')).toHaveLength(1));
+
+    receive({ type: 'ready' });
+    await vi.waitFor(() => expect(posted(webview, 'fields')).toHaveLength(1));
+    expect(fmClient.getLayoutMetadata).toHaveBeenCalledTimes(2);
+  });
+
+  it('starts the page over when the workspace switches layout and shows a failed read', () => {
+    const { webview, profile, profileStore, fmClient, logger } = fixture();
+    LayoutWorkspacePanel.createOrShow(context, profileStore as never, fmClient as never, logger, {
+      profileId: profile.id,
+      layout: 'Customers'
+    });
+    const page = browser(webview.html);
+    const dispatch = (data: unknown) =>
+      page.window.dispatchEvent(new page.window.MessageEvent('message', { data }));
+    dispatch({
+      type: 'records',
+      payload: {
+        offset: 1,
+        limit: 20,
+        foundCount: 42,
+        returnedCount: 1,
+        records: [{ recordId: '1', fields: { Email: 'ada@example.com' } }]
+      }
+    });
+    expect(page.document.querySelector('#browse-table table')).toBeTruthy();
+    expect(page.document.getElementById('browse-summary')?.textContent).toContain('of 42');
+
+    dispatch({
+      type: 'init',
+      payload: {
+        profileName: 'Staging Events',
+        layout: 'Orders',
+        tab: 'fields',
+        limit: 20,
+        offset: 1
+      }
+    });
+    expect(page.document.querySelector('#browse-table table')).toBeNull();
+    expect(page.document.getElementById('browse-summary')?.textContent).toBe('');
+    expect((page.document.getElementById('fields-loading') as DomElement).hidden).toBe(false);
+
+    dispatch({ type: 'fieldsError', message: 'The server is busy.' });
+    const loading = page.document.getElementById('fields-loading') as DomElement;
+    expect(loading.hidden).toBe(false);
+    expect(loading.textContent).toBe('The server is busy.');
+  });
 });

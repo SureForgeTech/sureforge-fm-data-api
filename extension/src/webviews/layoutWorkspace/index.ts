@@ -63,6 +63,8 @@ export class LayoutWorkspacePanel {
   private static current: LayoutWorkspacePanel | undefined;
 
   private target: WorkspaceTarget;
+  /** Bumped on every layout switch and every init, so an older read cannot post over a newer one. */
+  private revision = 0;
   /** Layout metadata read once per connection and layout; a failed read is not kept. */
   private readonly metadata = new Map<string, Promise<LayoutFields>>();
   private disposed = false;
@@ -101,6 +103,7 @@ export class LayoutWorkspacePanel {
         ...normalize(options),
         tab: options.tab ?? current.target.tab
       };
+      current.revision += 1;
       current.panel.reveal(vscode.ViewColumn.One, options.preserveFocus);
       void current.sendInit();
       return;
@@ -168,8 +171,12 @@ export class LayoutWorkspacePanel {
   }
 
   private async sendInit(): Promise<void> {
-    const { profileId, layout, tab, limit, offset } = this.target;
+    const target = this.target;
+    const revision = ++this.revision;
+    const stale = () => revision !== this.revision;
+    const { profileId, layout, tab, limit, offset } = target;
     const profile = await this.profileStore.getProfile(profileId);
+    if (stale()) return;
     if (!profile) {
       await this.post({
         type: 'error',
@@ -183,8 +190,10 @@ export class LayoutWorkspacePanel {
     });
     try {
       const fields = await this.fieldsFor();
+      if (stale()) return;
       await this.post({ type: 'fields', payload: fields });
     } catch (error) {
+      if (stale()) return;
       this.logger.warn('Failed to read layout metadata for the layout workspace.', {
         profileId,
         layout,
@@ -198,11 +207,11 @@ export class LayoutWorkspacePanel {
   }
 
   private fieldsFor(): Promise<LayoutFields> {
-    const { profileId, layout } = this.target;
-    const key = `${profileId}\n${layout}`;
+    const target = this.target;
+    const key = `${target.profileId}\n${target.layout}`;
     let loaded = this.metadata.get(key);
     if (!loaded) {
-      loaded = this.loadFields(profileId, layout);
+      loaded = this.loadFields(target.profileId, target.layout);
       this.metadata.set(key, loaded);
       loaded.catch(() => this.metadata.delete(key));
     }
@@ -250,19 +259,23 @@ export class LayoutWorkspacePanel {
     );
     const offset = Math.max(1, Math.trunc(requestedOffset ?? this.target.offset) || 1);
     this.target = { ...this.target, limit, offset };
+    const target = this.target;
+    const revision = this.revision;
     this.browsing = true;
     await this.post({ type: 'busy', message: 'Reading records…' });
     try {
-      const profile = await this.profileStore.getProfile(this.target.profileId);
+      const profile = await this.profileStore.getProfile(target.profileId);
       if (!profile)
         throw new Error(
           'That FileMaker connection no longer exists. Refresh the Connections view and try again.'
         );
       // Browse is a plain record listing: it sends no find body.
-      const result = await this.fmClient.listRecords(profile, this.target.layout, {
+      const result = await this.fmClient.listRecords(profile, target.layout, {
         limit,
         offset
       });
+      // A layout switch while this read was in flight wins: its answer is never shown.
+      if (revision !== this.revision) return;
       await this.post({
         type: 'records',
         payload: {

@@ -152,10 +152,28 @@
     .getElementById('open-scripts')
     .addEventListener('click', () => vscode.postMessage({ type: 'openScripts' }));
 
+  function resetLayoutViews() {
+    // A layout switch starts over: nothing of the previous layout stays on screen.
+    const loading = document.getElementById('fields-loading');
+    loading.hidden = false;
+    loading.textContent = 'Reading the layout’s fields…';
+    document.getElementById('fields-list').replaceChildren();
+    document.getElementById('portals-block').hidden = true;
+    document.getElementById('portals-list').replaceChildren();
+    document.getElementById('value-lists-block').hidden = true;
+    document.getElementById('value-lists-list').replaceChildren();
+    document.getElementById('browse-table').replaceChildren();
+    document.getElementById('browse-summary').textContent = '';
+    document.getElementById('browse-prev').disabled = true;
+    document.getElementById('browse-next').disabled = true;
+  }
+
   window.addEventListener('message', (event) => {
     const message = event.data;
     if (!message || typeof message.type !== 'string') return;
     if (message.type === 'init') {
+      resetLayoutViews();
+      say('', false);
       source.textContent = `${message.payload.profileName} · ${message.payload.layout}`;
       limitInput.value = String(message.payload.limit);
       limit = message.payload.limit;
@@ -164,7 +182,12 @@
     } else if (message.type === 'fields') {
       renderFields(message.payload);
     } else if (message.type === 'fieldsError') {
-      document.getElementById('fields-loading').textContent = message.message;
+      const loading = document.getElementById('fields-loading');
+      loading.hidden = false;
+      loading.textContent = message.message;
+      document.getElementById('fields-list').replaceChildren();
+      document.getElementById('portals-block').hidden = true;
+      document.getElementById('value-lists-block').hidden = true;
     } else if (message.type === 'records') {
       renderRecords(message.payload);
       say('', false);
