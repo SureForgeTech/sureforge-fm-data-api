@@ -75,8 +75,20 @@
     render();
   }
 
+  /** Runs with the click itself, so the page never takes the keyboard from a later question. */
+  function start() {
+    busy = true;
+    el('steps').replaceChildren();
+    show('progress', true);
+    show('problem', false);
+    el('notice').textContent = '';
+    render();
+    focusOn('progressTitle');
+  }
+
   function focusOn(id) {
-    el(id).focus();
+    // VS Code may be asking a question by now, and that keeps the keyboard.
+    if (document.hasFocus()) el(id).focus();
     el(id).scrollIntoView?.({ block: 'nearest' });
   }
 
@@ -84,12 +96,15 @@
     if (busy) return;
     lastRequest = request;
     vscode.postMessage(request);
+    start();
   }
 
   document.querySelectorAll('[data-send]').forEach((button) =>
     button.addEventListener('click', () => {
       el('notice').textContent = '';
-      vscode.postMessage({ type: button.getAttribute('data-send') });
+      const type = button.getAttribute('data-send');
+      vscode.postMessage({ type });
+      if (type === 'undo') start();
     })
   );
   document
@@ -196,13 +211,7 @@
         el('keyPath').value = message.path;
         break;
       case 'busy':
-        busy = true;
-        el('steps').replaceChildren();
-        show('progress', true);
-        show('problem', false);
-        el('notice').textContent = '';
-        render();
-        focusOn('progressTitle');
+        if (!busy) start();
         break;
       case 'progress':
         addStep(message.step);

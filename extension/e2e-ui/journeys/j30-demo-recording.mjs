@@ -245,7 +245,7 @@ export async function run(ctx) {
     await page.screenshot({ path: path.join(out, 'form.png') });
     await pause(700);
     await page.locator('form button[type=submit]').click();
-    await page.locator('.portal-outcome:not(:empty)').first().waitFor({ timeout: 30000 });
+    await page.getByText('Submission received').waitFor({ timeout: 30000 });
     say('The answer is saved in FileMaker');
     await pause(2500);
     await page.screenshot({ path: path.join(out, 'receipt.png') });

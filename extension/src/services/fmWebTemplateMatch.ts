@@ -88,6 +88,8 @@ const NOT_FOR_VISITORS = new Set([
   'description'
 ]);
 
+const KEY = /(?:^| )(?:id|ids|pk|fk|key|uuid|guid)(?: |$)/;
+
 /** The questions whose answers a template lists on its record pages. */
 function visitorQuestions(starter: IntakeStarter): Set<string> {
   const { views } = starter.example().definition;
@@ -124,16 +126,19 @@ function score(
 ) {
   const name = words(field.name);
   if (!name) return 0;
-  // The table can change what a field means: "Emergency Contact::Phone" is not a work phone.
-  if (forVisitors && field.name.includes('::')) return 0;
+  // The table can change what a field means: "Emergency Contact::Phone" is not a work phone. It can
+  // also belong to a record that does not exist yet. The developer can still choose it by hand.
+  if (field.name.includes('::')) return 0;
   // The question's own field name decides first: "Preferred Date" beats any other date.
   if (name === words(question.fmFieldName)) return 1000;
   if (forVisitors && NOT_FOR_VISITORS.has(name)) return 0;
   const names = NAMES[question.id] ?? [];
   const exact = names.indexOf(name);
+  // Keys link records together. Nobody types one, unless the question asks for exactly that.
+  if (KEY.test(name) && (exact === -1 || field.autoEnter)) return 0;
   if (exact !== -1) return 900 - exact;
   // A near match is not good enough for a field strangers can read.
-  if (forVisitors) return 0;
+  if (forVisitors || field.autoEnter) return 0;
   // A table prefix or suffix is common: "Customer Email", "Email Work".
   const inside = names.findIndex(
     (item) => item.length > 4 && ` ${name} `.includes(` ${item} `) && name.length < item.length + 14
@@ -203,6 +208,16 @@ export function missingRequiredFields(
   return writableAppFields(layoutFields)
     .filter((field) => field.required === true && field.autoEnter !== true && !used.has(field.name))
     .map((field) => field.name);
+}
+
+/** Fields FileMaker requires that no form can fill, so it would refuse every new record. */
+export function unfillableRequiredFields(layoutFields: DesignerFieldMetadata[]): string[] {
+  const writable = new Set(writableAppFields(layoutFields).map((field) => field.name));
+  const names = layoutFields
+    .filter((field) => field.required === true && field.autoEnter !== true)
+    .map((field) => field.name)
+    .filter((name) => name && !writable.has(name) && !name.includes('::'));
+  return [...new Set(names)];
 }
 
 /** The question as the template asks it, with what the FileMaker field allows. */
@@ -347,6 +362,12 @@ export function templateApp(
   const list = shown(example.views?.list?.fields ?? []);
   const detail = shown(example.views?.detail?.fields ?? []);
   const access = publicRecords ? ('public' as const) : ('staff' as const);
+  if (!publicRecords) {
+    // Only staff see the records, so the form must not say otherwise.
+    for (const field of fields) {
+      field.helpText = field.helpText.replace(/^Shown publicly\.\s*/, '');
+    }
+  }
   const { staffDashboard, staffTimeline } = example;
   const definition = intakeDefinitionSchema.parse({
     ...base.definition,
