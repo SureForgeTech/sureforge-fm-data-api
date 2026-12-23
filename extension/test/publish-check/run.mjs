@@ -535,6 +535,89 @@ async function main() {
       assert(/no earlier version/.test(theirs.message), theirs.message);
     }
   );
+  // Each waits just before its first start until the other is there too.
+  const together = (count) => {
+    let waiting = 0;
+    let open;
+    const all = new Promise((done) => (open = done));
+    return () => {
+      let first = true;
+      return async (file, args, given) => {
+        if (first && args.at(-1).includes('compose up')) {
+          first = false;
+          if (++waiting === count) open();
+          await all;
+        }
+        return runCommand(file, args, given);
+      };
+    };
+  };
+  const oneWinner = async (publishes) => {
+    const results = await Promise.allSettled(publishes);
+    const lost = results.filter(({ status }) => status === 'rejected');
+    assert(lost.length === 1, `${results.length - lost.length} publishes say they are online`);
+    assert(/at the same time/.test(lost[0].reason.message), lost[0].reason.message);
+    return results.findIndex(({ status }) => status === 'fulfilled');
+  };
+  await step('of two publishes that start together exactly one goes online', async () => {
+    const run = together(2);
+    const winner = await oneWinner(
+      ['12', '13'].map((version) =>
+        new PortalPublisher({ ...options, run: run() }).publish({
+          ...request(release(version, `Together ${version}`)),
+          owner: 'second',
+          settings: settings()
+        })
+      )
+    );
+    const version = ['12', '13'][winner];
+    assert((await health()).version === version, 'the website is not the one that says so');
+    assert(
+      onServer('head -n 1 /home/deploy/fmweb/default/history').startsWith(`${version}-`),
+      'the history names another version'
+    );
+  });
+  await step('a publish that starts during the check of another takes over cleanly', async () => {
+    let met = false;
+    const early = new PortalPublisher({
+      ...options,
+      run: async (file, args, given) => {
+        if (!met && args.at(-1).includes('touch history owner')) {
+          met = true;
+          await publish(release('15', 'Later one'), { owner: 'second', settings: settings() });
+        }
+        return runCommand(file, args, given);
+      }
+    });
+    const error = await failure(() =>
+      early.publish({
+        ...request(release('14', 'Earlier one')),
+        owner: 'second',
+        settings: settings()
+      })
+    );
+    assert(/at the same time/.test(error.message), error.message);
+    assert((await health()).version === '15', 'the later publish is not online');
+    await publish(release('16', 'After both'), { owner: 'second', live: '15' });
+    assert((await health()).version === '16', 'the server is stuck');
+  });
+  await step('two accounts on an empty server cannot take each other down', async () => {
+    onServer(
+      'cd /home/deploy/fmweb/default/releases/16-* && docker compose down >/dev/null 2>&1; rm -rf /home/deploy/fmweb /home/other/fmweb'
+    );
+    const run = together(2);
+    const winner = await oneWinner(
+      ['deploy', 'other'].map((user, index) =>
+        new PortalPublisher({ ...options, run: run() }).publish({
+          ...request(release(String(17 + index), `From ${user}`)),
+          target: { ...target, user },
+          owner: user,
+          settings: settings()
+        })
+      )
+    );
+    assert((await health()).version === String(17 + winner), 'the winner is not online');
+  });
   await step('the ZIP opens with standard tools and Compose accepts it', async () => {
     const files = hostedPackage({
       files: releaseFiles('4'),

@@ -8,6 +8,8 @@
   let busy = false;
   let live = false;
   let connectionChanged = false;
+  /** The server the live website runs on, as the form writes it. */
+  let liveServer = '';
   let connection;
   let lastRequest;
 
@@ -15,11 +17,15 @@
     return document.querySelector('input[name="way"]:checked')?.getAttribute('value');
   }
 
+  const nameOf = (host, user, port) => JSON.stringify([host, user, String(port || 22)]);
+  const server = () => nameOf(value('host'), value('user'), value('port'));
+
   function render() {
     const way = chosenWay();
     show('serverForm', way === 'server');
     show('zipForm', way === 'zip');
-    const needsSignIn = !live || connectionChanged;
+    // Another server has no sign-in yet.
+    const needsSignIn = !live || connectionChanged || server() !== liveServer;
     show('changeSignInField', !needsSignIn);
     show('signInFields', needsSignIn || el('changeSignIn').checked);
     el('publishBtn').textContent = live ? 'Publish again' : 'Publish';
@@ -105,7 +111,7 @@
     .querySelectorAll('input[name="way"]')
     .forEach((radio) => radio.addEventListener('change', render));
   el('changeSignIn').addEventListener('change', render);
-  el('username').addEventListener('input', render);
+  for (const id of ['username', 'host', 'user', 'port']) el(id).addEventListener('input', render);
 
   function publishRequest(reuse) {
     return {
@@ -149,6 +155,8 @@
         el('username').value = saved.username ?? connection?.username ?? '';
         show('copyStaff', message.hasStaffPassword);
         if (saved.live) {
+          // The form can hold another server, from a publish there that failed.
+          liveServer = nameOf(saved.live.host, saved.live.user, saved.live.port);
           showLive(saved.live, `Version ${saved.live.version} is live at ${saved.live.url}.`);
           connectionChanged = message.connectionChanged === true;
           if (connectionChanged) {
@@ -182,6 +190,7 @@
         finish();
         show('progress', false);
         show('copyStaff', message.hasStaffPassword);
+        liveServer = server();
         if (connectionChanged) {
           connectionChanged = false;
           el('connectionText').textContent =

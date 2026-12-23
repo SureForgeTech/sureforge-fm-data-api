@@ -71,7 +71,7 @@ Select **Copy staff password** to sign in to the staff area. The sign-in name is
 - **Publish again** sends a new version. The website keeps its FileMaker sign-in and staff password unless you select **Change the sign-in the website uses**.
 - If you change the connection to another FileMaker file, the page says so and sends the new sign-in with the next publish.
 - Each time you send a new sign-in, the staff area gets a new password too. Do this when someone who knows the staff password leaves. Then select **Copy staff password** and share it with the others.
-- If two people publish to the same server at the same moment, the second one stops and leaves the first one's website alone.
+- If two people publish to the same server at the same moment, only one goes online. The other stops with a message and leaves that website alone.
 - If the server already runs a website from another project or computer, you are asked before it is replaced. If that website was published with another sign-in name, publishing stops, because it could not be started again from here if something failed.
 - If a publish is interrupted before **Starting the website**, the live website keeps its version and its sign-in. If the connection drops after that, either version may be online. The page then asks for the sign-in again on the next publish, which puts it right.
 - If the new version does not start or fails its check, the previous version is started again.
@@ -108,4 +108,6 @@ An automated check publishes to a throwaway Linux server on the same computer, w
 
 - Web hosting that only accepts files, such as plain FTP hosting. A portal is a running program, so it needs a server.
 - Windows servers. Use the ZIP and follow `DEPLOY.md`.
+- Confirmation emails. The extension does not send your mail server's settings, so a published form saves the record but sends no email. Use the ZIP and add the `FMWEB_MAIL_` settings from `DEPLOY.md`.
+- Several staff accounts. A published website has one account, named `staff`. A workspace opens for it only if you list `staff` in `.fmweb/workspaces.json`.
 - Connections through a proxy. The website needs to sign in to FileMaker Server directly.
