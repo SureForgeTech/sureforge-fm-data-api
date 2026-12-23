@@ -26,6 +26,7 @@ import { FmWebIntakeService } from '../services/fmWebIntakeService';
 import {
   changePortalRelease,
   describeReleaseForms,
+  readActiveRelease,
   type PublishingForm
 } from '../services/fmWebReleases';
 import type { FmWebEnvironmentProfile } from '../types/fmWeb';
@@ -34,6 +35,9 @@ import type { FmWebRuntimeGenerator } from '../services/fmWebRuntimeGenerator';
 import { GenerationCancelledError, GenerationSkippedError } from '../services/generatedFileWriter';
 import type { Logger } from '../services/logger';
 import type { ProfileStore } from '../services/profileStore';
+import type { SecretStore } from '../services/secretStore';
+import { profileSecretId } from '../utils/credentialBinding';
+import { PublishPortalPanel } from '../webviews/publishPortal';
 import { checkPortalAgainstSchema, type PortalSchemaCheck } from '../services/fmWebSchemaCheck';
 import type { SchemaService } from '../services/schemaService';
 import type { SchemaSnapshotStore } from '../services/schemaSnapshotStore';
@@ -59,6 +63,7 @@ interface RegisterFmWebProjectCommandDeps {
   fmWebRuntimeGenerator: FmWebRuntimeGenerator;
   fmBridgeServer: FmBridgeServer;
   roleGuard: RoleGuard;
+  secretStore: Pick<SecretStore, 'getPassword'>;
   logger: Logger;
   refreshExplorer: () => void;
 }
@@ -90,7 +95,149 @@ export function registerFmWebProjectCommands(
     }
   });
 
+  /** The saved connection behind a publishing environment, with the database it uses. */
+  async function publishingDestination(environment: FmWebEnvironmentProfile) {
+    const profile = await profileStore.getProfile(environment.profileId);
+    if (!profile) throw new Error('The destination connection profile is unavailable.');
+    const database = environment.database ?? profile.database;
+    if (!database?.trim()) throw new Error('The destination needs a FileMaker database.');
+    const origin = URL.canParse(profile.serverUrl) ? new URL(profile.serverUrl).origin : 'null';
+    return {
+      profile,
+      environment: { ...environment, database },
+      profileOrigin: origin === 'null' ? undefined : origin
+    };
+  }
+
+  /** Prepare for publishing: choose forms, regenerate, check FileMaker, review and write a release. */
+  async function prepareRelease(
+    starterId: string,
+    environment: FmWebEnvironmentProfile | undefined,
+    profileOrigin: string | undefined
+  ): Promise<{ version: string; directory: string } | undefined> {
+    const root = fmWebProjectService.getWorkspaceRoot()!;
+    const formIds = await chooseReleaseForms(root, starterId);
+    if (!formIds) return undefined;
+    const generated = await vscode.commands.executeCommand<
+      PublishingExport | 'portal-data-incomplete' | false | undefined
+    >('filemakerDataApiTools.generateFmWebNextApp', { forPublishing: true, formIds });
+    if (generated === 'portal-data-incomplete') {
+      void vscode.window.showWarningMessage(
+        'Publishing was not prepared: the portal data export was not completed. Run Prepare for publishing again and confirm the portal data export.'
+      );
+      return;
+    }
+    if (!generated) {
+      // A cancelled or failed regenerate leaves the OLD app in place: a fresh deployment
+      // guide beside it would read as "ready" for an app that was never updated.
+      void vscode.window.showWarningMessage(
+        'Publishing was not prepared: the app was not regenerated, so it may still be an older version. Run Prepare for publishing again and confirm the regenerate step.'
+      );
+      return;
+    }
+    if (
+      generated.formIds.length !== formIds.length ||
+      formIds.some((id) => !generated.formIds.includes(id))
+    ) {
+      void vscode.window.showWarningMessage(
+        'Publishing was not prepared: the saved form selection changed during export. Select forms again.'
+      );
+      return;
+    }
+    return changePortalRelease(root, environment, {
+      kind: 'prepare',
+      template: await fmWebRuntimeGenerator.previewTemplateFiles(),
+      formIds,
+      async approve(forms, runtimeDiffers) {
+        await verifyPublishingSchema(forms, environment, {
+          fmWebProjectService,
+          profileStore,
+          schemaService,
+          snapshotStore
+        });
+        await approvePublishingMappings(forms, environment, profileOrigin, runtimeDiffers);
+        return {
+          'DEPLOY.md': deployGuide(starterId, forms),
+          '.env.example': deployEnvExample()
+        };
+      }
+    });
+  }
+
+  /** The page with the ways to put the portal online. */
+  async function openPublishPage(starterId: string): Promise<void> {
+    const root = fmWebProjectService.getWorkspaceRoot();
+    if (!root) {
+      throw new Error('Open the project folder that holds your portal first.');
+    }
+    let environment: FmWebEnvironmentProfile | undefined;
+    let profileOrigin: string | undefined;
+    const environments = await fmWebProjectService.publishingEnvironments();
+    if (environments.length) {
+      const picked = await vscode.window.showQuickPick(
+        environments.map((item) => ({
+          label: item.name,
+          description: item.id,
+          environment: item
+        })),
+        { title: 'Which environment do you want to publish?', ignoreFocusOut: true }
+      );
+      if (!picked) return;
+      ({ environment, profileOrigin } = await publishingDestination(picked.environment));
+    }
+    const project = await fmWebProjectService.readProjectConfig();
+    const profileId =
+      environment?.profileId ?? project?.activeProfileId ?? profileStore.getActiveProfileId();
+    const profile = profileId ? await profileStore.getProfile(profileId) : undefined;
+    const direct = profile?.authMode === 'direct' && URL.canParse(profile.serverUrl);
+    PublishPortalPanel.show(context, {
+      root,
+      site: environment?.id ?? 'default',
+      siteLabel: environment?.name,
+      connection: direct
+        ? {
+            name: profile.name,
+            server: new URL(profile.serverUrl).host,
+            dataApiUrl: `${profile.serverUrl.replace(/\/+$/, '')}${profile.apiBasePath ?? '/fmi/data'}/${profile.apiVersionPath ?? 'vLatest'}`,
+            database: environment?.database ?? profile.database,
+            username: profile.username ?? '',
+            password: () => deps.secretStore.getPassword(profileSecretId(profile))
+          }
+        : undefined,
+      prepare: async () => {
+        if (!(await prepareRelease(starterId, environment, profileOrigin))) return undefined;
+        const active = await readActiveRelease(root, environment?.id);
+        if (!active) throw new Error('The prepared version could not be read back.');
+        return {
+          version: active.version,
+          files: active.files,
+          forms: active.forms.map(({ definition }) => ({
+            id: definition.id,
+            title: definition.title
+          }))
+        };
+      },
+      isOffline: () => roleGuard.isOfflineModeEnabled(),
+      logger
+    });
+  }
+
   return [
+    vscode.commands.registerCommand(
+      'filemakerDataApiTools.publishPortal',
+      async (arg?: unknown) => {
+        if (!(await ensureTrustedWorkspace('Publishing a portal'))) return;
+        try {
+          await openPublishPage(buildPortalPreset(arg)?.starterId ?? '');
+        } catch (error) {
+          await showCommandError(error, {
+            fallbackMessage: 'Could not open the publish page.',
+            logger,
+            logMessage: 'Publish Your Portal failed.'
+          });
+        }
+      }
+    ),
     vscode.commands.registerCommand(
       'filemakerDataApiTools.createFmWebApp',
       async (arg: unknown) => {
@@ -304,15 +451,7 @@ export function registerFmWebProjectCommands(
               environments.filter((env) => env.id !== from?.id)
             );
             if (!environment) return;
-            const profile = await profileStore.getProfile(environment.profileId);
-            if (!profile) throw new Error('The destination connection profile is unavailable.');
-            const database = environment.database ?? profile.database;
-            if (!database?.trim()) throw new Error('The destination needs a FileMaker database.');
-            environment = { ...environment, database };
-            if (URL.canParse(profile.serverUrl)) {
-              const { origin } = new URL(profile.serverUrl);
-              if (origin !== 'null') profileOrigin = origin;
-            }
+            ({ environment, profileOrigin } = await publishingDestination(environment));
           }
           if (action.action !== 'publish') {
             const approve = (forms: PublishingForm[], runtimeDiffers: boolean) =>
@@ -358,53 +497,8 @@ export function registerFmWebProjectCommands(
             await vscode.commands.executeCommand('filemakerDataApiTools.generateFmWebNextApp');
             return;
           }
-          const root = fmWebProjectService.getWorkspaceRoot()!;
-          const formIds = await chooseReleaseForms(root, starter.id);
-          if (!formIds) return;
-          const generated = await vscode.commands.executeCommand<
-            PublishingExport | 'portal-data-incomplete' | false | undefined
-          >('filemakerDataApiTools.generateFmWebNextApp', { forPublishing: true, formIds });
-          if (generated === 'portal-data-incomplete') {
-            void vscode.window.showWarningMessage(
-              'Publishing was not prepared: the portal data export was not completed. Run Prepare for publishing again and confirm the portal data export.'
-            );
-            return;
-          }
-          if (!generated) {
-            // A cancelled or failed regenerate leaves the OLD app in place: a fresh deployment
-            // guide beside it would read as "ready" for an app that was never updated.
-            void vscode.window.showWarningMessage(
-              'Publishing was not prepared: the app was not regenerated, so it may still be an older version. Run Prepare for publishing again and confirm the regenerate step.'
-            );
-            return;
-          }
-          if (
-            generated.formIds.length !== formIds.length ||
-            formIds.some((id) => !generated.formIds.includes(id))
-          ) {
-            void vscode.window.showWarningMessage(
-              'Publishing was not prepared: the saved form selection changed during export. Select forms again.'
-            );
-            return;
-          }
-          const release = await changePortalRelease(root, environment, {
-            kind: 'prepare',
-            template: await fmWebRuntimeGenerator.previewTemplateFiles(),
-            formIds,
-            async approve(forms, runtimeDiffers) {
-              await verifyPublishingSchema(forms, environment, {
-                fmWebProjectService,
-                profileStore,
-                schemaService,
-                snapshotStore
-              });
-              await approvePublishingMappings(forms, environment, profileOrigin, runtimeDiffers);
-              return {
-                'DEPLOY.md': deployGuide(starter.id, forms),
-                '.env.example': deployEnvExample()
-              };
-            }
-          });
+          const release = await prepareRelease(starter.id, environment, profileOrigin);
+          if (!release) return;
           void vscode.window.showInformationMessage(
             `Publishing folder is ready in ${release.directory} (version ${release.version}). DEPLOY.md lists the FileMaker layouts and the settings the host must supply.` +
               (environment
@@ -1340,8 +1434,10 @@ restart it after a crash. Start it from the \`runtime-next\` folder.
 
 ## The host's environment
 
-Set these in the host's environment. Never in a file, the repository, or anything the
-browser bundle can read.
+Set these in the host's environment. Never put them in the repository, in this release folder,
+or in anything the browser bundle can read. If your host needs a settings file, keep it outside
+the release, readable only by the account that runs the website. **Publish Your Portal** does this
+for you on your own server.
 
 | Name | What it is |
 | --- | --- |
@@ -1477,7 +1573,7 @@ ${recordPageLines}- To exclude a form from a release, leave it unselected in Pre
 /** The environment contract as a file to copy from - names and explanations, never values. */
 function deployEnvExample(): string {
   return `# Copy these names into the host's environment and fill them in there. This file is an
-# example: real values must never be written to a file, the repository or the browser bundle.
+# example: keep real values out of this folder, the repository and the browser bundle.
 # The Data API root, e.g. https://fm.example.com/fmi/data/vLatest
 FMWEB_DATA_API_URL=
 FMWEB_DATA_DATABASE=

@@ -19,6 +19,7 @@ function handler(): (arg: unknown) => Promise<void> {
     fmWebRuntimeGenerator: {} as never,
     fmBridgeServer: {} as never,
     roleGuard: {} as never,
+    secretStore: { getPassword: async () => undefined },
     logger: { error: vi.fn() } as never,
     refreshExplorer: vi.fn()
   });

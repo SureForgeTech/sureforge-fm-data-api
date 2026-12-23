@@ -951,17 +951,15 @@ describe('Prepare for publishing from the saved editor', () => {
     };
   };
 
-  it('prepares the saved form without rewriting the source definition', async () => {
+  it('opens the publish page for the saved form without rewriting the source definition', async () => {
     const { webview, save } = fixture(undefined, mappedApp());
     const { document } = browser(webview.html);
-    expect(document.querySelector('[data-action="publish"]')?.textContent).toBe(
-      'Prepare for publishing'
-    );
+    expect(document.querySelector('[data-action="publish"]')?.textContent).toBe('Publish…');
     (document.querySelector('[data-action="publish"]') as DomElement).click();
     await vi.waitFor(() => expect(vscode.commands.executeCommand).toHaveBeenCalled());
     expect(save).not.toHaveBeenCalled();
     expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
-      'filemakerDataApiTools.buildPortal',
+      'filemakerDataApiTools.publishPortal',
       { starterId: 'event-registration', action: 'publish' }
     );
   });
@@ -1036,7 +1034,7 @@ describe('Prepare for publishing from the saved editor', () => {
       expect.stringContaining('Choose FileMaker fields')
     );
     expect(vscode.commands.executeCommand).not.toHaveBeenCalledWith(
-      'filemakerDataApiTools.buildPortal',
+      'filemakerDataApiTools.publishPortal',
       expect.anything()
     );
   });

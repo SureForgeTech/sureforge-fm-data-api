@@ -1,0 +1,335 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import * as vscode from 'vscode';
+
+import type { PublisherOptions, PublishRequest } from '../../src/services/portalPublisher';
+import { PublishError } from '../../src/services/portalPublisher';
+import { PublishPortalPanel, type PublishPortalDeps } from '../../src/webviews/publishPortal';
+import { JSDOM, loadPage } from '../helpers/jsdomPage';
+
+const uiSource = readFileSync(
+  path.resolve(__dirname, '../../src/webviews/publishPortal/ui/index.js'),
+  'utf8'
+);
+const form = {
+  type: 'publish',
+  address: 'portal.example.com',
+  host: '203.0.113.10',
+  user: 'ubuntu',
+  port: '22',
+  keyPath: '',
+  username: 'web',
+  password: '',
+  changeSignIn: true
+};
+
+function setup(overrides: Partial<PublishPortalDeps> = {}, stored = new Map<string, unknown>()) {
+  let receive: (message: unknown) => void = () => undefined;
+  let dispose: () => void = () => undefined;
+  const posted: Array<Record<string, unknown>> = [];
+  const webview = {
+    html: '',
+    cspSource: 'x',
+    asWebviewUri: (uri: unknown) => uri,
+    postMessage: vi.fn(async (message: Record<string, unknown>) => posted.push(message)),
+    onDidReceiveMessage: vi.fn((listener: typeof receive) => {
+      receive = listener;
+      return { dispose: vi.fn() };
+    })
+  };
+  vi.mocked(vscode.window.createWebviewPanel).mockReturnValue({
+    webview,
+    onDidDispose: vi.fn((listener: () => void) => {
+      dispose = listener;
+      return { dispose: vi.fn() };
+    }),
+    reveal: vi.fn(),
+    dispose: vi.fn()
+  } as never);
+  (PublishPortalPanel as unknown as { current: unknown }).current = undefined;
+  const secrets = new Map<string, string>();
+  const publish = vi.fn<(request: PublishRequest) => Promise<{ url: string }>>(async () => ({
+    url: 'https://portal.example.com/intake/contact-form'
+  }));
+  const inspect = vi.fn(async () => new Map<string, string>());
+  const undo = vi.fn(async () => ({ version: '1' }));
+  let options: PublisherOptions | undefined;
+  const deps: PublishPortalDeps = {
+    root: '/work/project',
+    site: 'default',
+    connection: {
+      name: 'Sales',
+      server: 'fm.example.com',
+      dataApiUrl: 'https://fm.example.com/fmi/data/vLatest',
+      database: 'Sales',
+      username: 'web',
+      password: async () => 'saved fixture'
+    },
+    prepare: vi.fn(async () => ({
+      version: '2',
+      files: new Map([['portal.meta.json', Buffer.from('{}')]]),
+      forms: [{ id: 'contact-form', title: 'Contact Form' }]
+    })),
+    isOffline: () => false,
+    logger: { warn: vi.fn() },
+    createPublisher: (given) => {
+      options = given;
+      return { inspect, publish, undo };
+    },
+    ...overrides
+  };
+  PublishPortalPanel.show(
+    {
+      extensionUri: { fsPath: '/ext' },
+      globalStorageUri: { fsPath: '/storage' },
+      globalState: {
+        get: (key: string) => stored.get(key),
+        update: async (key: string, value: unknown) => void stored.set(key, value)
+      },
+      secrets: {
+        get: async (key: string) => secrets.get(key),
+        store: async (key: string, value: string) => void secrets.set(key, value)
+      }
+    } as never,
+    deps
+  );
+  const until = (type: string) =>
+    vi.waitFor(() => {
+      const found = posted.filter((message) => message.type === type).at(-1);
+      expect(found, JSON.stringify(posted)).toBeDefined();
+      return found!;
+    });
+  return {
+    webview,
+    posted,
+    inspect,
+    publish,
+    undo,
+    deps,
+    stored,
+    secrets,
+    until,
+    send: (message: unknown) => receive(message),
+    dispose: () => dispose(),
+    options: () => options!
+  };
+}
+
+describe('Publish Your Portal: the extension side', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('publishes with the saved FileMaker password and keeps every password off the page', async () => {
+    const page = setup();
+    page.send(form);
+    const done = await page.until('published');
+    const request = page.publish.mock.calls[0]![0];
+    expect(request.settings!.toString()).toContain("FMWEB_DATA_PASSWORD='saved fixture'");
+    const [staffPassword] = [...page.secrets.values()];
+    expect(staffPassword).toMatch(/^[A-Za-z0-9_-]{24}$/);
+    expect(request.settings!.toString()).toContain(`staff=${staffPassword}:edit`);
+    expect(request.secrets).toEqual(['saved fixture', staffPassword]);
+    expect(done).toMatchObject({
+      version: '2',
+      pages: [{ staffUrl: 'https://portal.example.com/staff/contact-form' }],
+      hasStaffPassword: true
+    });
+    // Nothing secret reaches the page, the release or what is remembered between visits.
+    const visible =
+      JSON.stringify([page.posted, [...page.stored.values()]]) +
+      [...request.release.files.values()].map(String).join('');
+    expect(visible).not.toContain('saved fixture');
+    expect(visible).not.toContain(staffPassword);
+  });
+
+  it('keeps the website’s sign-in when it is published again', async () => {
+    const first = setup();
+    first.send(form);
+    await first.until('published');
+    const again = setup({}, first.stored);
+    again.send({ ...form, changeSignIn: false });
+    await again.until('published');
+    expect(again.publish.mock.calls[0]![0].settings).toBeUndefined();
+    // Another server does not have it yet, so it is sent there.
+    const moved = setup({}, first.stored);
+    moved.send({ ...form, host: '203.0.113.11', changeSignIn: false });
+    await moved.until('published');
+    expect(moved.publish.mock.calls[0]![0].settings).toBeDefined();
+  });
+
+  it.each([
+    [{ address: '203.0.113.10' }, /web address/],
+    [{ host: '-oProxyCommand=x' }, /server address/],
+    [{ username: 'other' }, /Enter the FileMaker password for other/]
+  ])('asks for nothing in FileMaker when the form is wrong: %j', async (change, message) => {
+    const page = setup();
+    page.send({ ...form, ...change });
+    expect((await page.until('failed')).message).toMatch(message);
+    expect(page.deps.prepare).not.toHaveBeenCalled();
+    expect(page.publish).not.toHaveBeenCalled();
+  });
+
+  it('refuses to publish offline or without a direct connection', async () => {
+    const offline = setup({ isOffline: () => true });
+    offline.send(form);
+    expect((await offline.until('failed')).message).toMatch(/Offline mode/);
+    const proxy = setup({ connection: undefined });
+    proxy.send(form);
+    expect((await proxy.until('failed')).message).toMatch(/FileMaker connection/);
+  });
+
+  it('does not prepare the website twice when a failed publish is tried again', async () => {
+    const page = setup();
+    page.publish.mockRejectedValueOnce(new PublishError('Port 80 is closed.', 'log line'));
+    page.send(form);
+    expect(await page.until('failed')).toMatchObject({
+      message: 'Port 80 is closed.',
+      log: 'log line',
+      canRetry: true
+    });
+    await new Promise((done) => setImmediate(done));
+    page.send({ ...form, reuse: true });
+    await page.until('published');
+    expect(page.deps.prepare).toHaveBeenCalledTimes(1);
+  });
+
+  it('checks the address and server before it asks the user to review anything', async () => {
+    const page = setup();
+    page.inspect.mockRejectedValueOnce(new PublishError('The address does not point anywhere.'));
+    page.send(form);
+    expect(await page.until('failed')).toMatchObject({
+      message: 'The address does not point anywhere.',
+      canRetry: false
+    });
+    expect(page.deps.prepare).not.toHaveBeenCalled();
+    // What was typed is still there on the next visit.
+    expect([...page.stored.values()]).toEqual([
+      expect.objectContaining({ address: 'portal.example.com', host: '203.0.113.10' })
+    ]);
+  });
+
+  it('runs one publish at a time and stops when the page closes', async () => {
+    const page = setup();
+    page.publish.mockImplementation(() => new Promise(() => undefined));
+    page.send(form);
+    await vi.waitFor(() => expect(page.publish).toHaveBeenCalled());
+    page.send(form);
+    page.send({ type: 'undo' });
+    expect(page.publish).toHaveBeenCalledTimes(1);
+    expect(page.options().signal!.aborted).toBe(false);
+    page.dispose();
+    expect(page.options().signal!.aborted).toBe(true);
+  });
+
+  it('shows a new server’s identity and accepts only an explicit yes', async () => {
+    const page = setup();
+    page.send(form);
+    await page.until('published');
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(undefined as never);
+    await expect(page.options().confirmHost('203.0.113.10', ['ED25519 SHA256:x'])).resolves.toBe(
+      false
+    );
+    expect(vi.mocked(vscode.window.showWarningMessage).mock.lastCall![1]).toMatchObject({
+      modal: true,
+      detail: expect.stringContaining('ED25519 SHA256:x')
+    });
+  });
+
+  it('saves a ZIP without passwords', async () => {
+    const page = setup();
+    vi.mocked(vscode.window.showInformationMessage).mockResolvedValue(undefined as never);
+    vi.mocked(vscode.window.showSaveDialog).mockResolvedValueOnce({
+      fsPath: '/out/portal.zip'
+    } as never);
+    page.send({ type: 'zip', address: '' });
+    expect(await page.until('zipped')).toMatchObject({ path: '/out/portal.zip' });
+    const [, bytes] = vi.mocked(vscode.workspace.fs.writeFile).mock.lastCall!;
+    expect(Buffer.from(bytes).toString('latin1')).toContain('portal-2/START-HERE.md');
+    expect(page.publish).not.toHaveBeenCalled();
+  });
+
+  it('asks before undoing and remembers the version that is live', async () => {
+    const page = setup();
+    page.send(form);
+    await page.until('published');
+    await new Promise((done) => setImmediate(done));
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(undefined as never);
+    page.send({ type: 'undo' });
+    await page.until('idle');
+    expect(page.undo).not.toHaveBeenCalled();
+    await new Promise((done) => setImmediate(done));
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Go Back' as never);
+    page.send({ type: 'undo' });
+    expect(await page.until('undone')).toMatchObject({ version: '1' });
+    expect([...page.stored.values()][0]).toMatchObject({ live: { version: '1' } });
+  });
+});
+
+describe.skipIf(!JSDOM)('Publish Your Portal: the page', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  function load(saved?: Record<string, unknown>) {
+    const page = loadPage(setup().webview.html, uiSource);
+    page.send({
+      type: 'init',
+      connection: { name: 'Sales', server: 'fm.example.com', database: 'Sales', username: 'web' },
+      saved
+    });
+    const el = (id: string) => page.document.getElementById(id)!;
+    const hidden = (id: string) => el(id).classList.contains('hidden');
+    const last = (type: string) => page.posted.filter((m) => m.type === type).at(-1);
+    return { ...page, el, hidden, last };
+  }
+
+  it('starts with the connection’s account and sends the form', () => {
+    const page = load();
+    expect(page.el('username').value).toBe('web');
+    expect(page.el('password-hint').textContent).toContain('password saved with Sales');
+    page.el('host').value = '203.0.113.10';
+    page.el('publishBtn').click();
+    expect(page.last('publish')).toMatchObject({ host: '203.0.113.10', changeSignIn: true });
+    page.send({ type: 'busy' });
+    page.send({ type: 'progress', step: 'Checking the server' });
+    expect(page.el('publishBtn').disabled).toBe(true);
+    expect(page.el('steps').textContent).toBe('Checking the server');
+    page.send({
+      type: 'published',
+      version: '2',
+      url: 'https://portal.example.com/intake/a',
+      pages: [{ title: '<b>Form</b>', url: 'https://portal.example.com/intake/a', staffUrl: 's' }],
+      hasStaffPassword: true
+    });
+    expect(page.hidden('progress')).toBe(true);
+    expect(page.hidden('copyStaff')).toBe(false);
+    // A form title is shown as text, never as markup.
+    expect(page.el('livePages').querySelector('strong')!.textContent).toBe('<b>Form</b>');
+    expect(page.el('publishBtn').textContent).toBe('Publish again');
+    expect(page.hidden('signInFields')).toBe(true);
+  });
+
+  it('shows what is live and asks for the sign-in only when it changes', () => {
+    const page = load({
+      host: 'h',
+      port: 2222,
+      user: 'root',
+      address: 'portal.example.com',
+      live: { version: '4', url: 'https://portal.example.com/intake/a' }
+    });
+    expect(page.el('liveText').textContent).toContain('Version 4');
+    expect(page.el('port').value).toBe('2222');
+    page.el('publishBtn').click();
+    expect(page.last('publish')).toMatchObject({ changeSignIn: false });
+  });
+
+  it('shows a failure with its details and tries again with the corrected form', () => {
+    const page = load();
+    page.el('publishBtn').click();
+    page.send({ type: 'busy' });
+    page.send({ type: 'failed', message: 'Port 80 is closed.', log: 'details', canRetry: true });
+    expect(page.el('problemText').textContent).toBe('Port 80 is closed.');
+    expect(page.el('problemLog').textContent).toBe('details');
+    page.el('host').value = 'fixed.example.com';
+    page.el('retryBtn').click();
+    expect(page.last('publish')).toMatchObject({ host: 'fixed.example.com', reuse: true });
+  });
+});

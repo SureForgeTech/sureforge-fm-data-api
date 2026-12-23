@@ -1,0 +1,463 @@
+// Publishes a real portal to a throwaway Linux server and checks every step from outside.
+//
+//   npm run publish:check        (needs Docker, ssh and about five minutes; nothing leaves this computer)
+//
+// The server is a container with sshd and its own Docker, reached over ssh with a fresh key as an
+// ordinary user. FileMaker is the mock server in test/mock-server. Caddy issues its own certificate
+// for the .localhost name, and the check trusts exactly that one. A real cloud server, a public
+// certificate and a real FileMaker Server are not covered here.
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import https from 'node:https';
+import os from 'node:os';
+import path from 'node:path';
+
+import { contactFormExample } from '@fmweb/shared';
+import { FmWebRuntimeGenerator } from '../../src/services/fmWebRuntimeGenerator';
+import { hostedPackage, portalEnv, zipFiles } from '../../src/services/portalPackage';
+import { PortalPublisher, runCommand } from '../../src/services/portalPublisher';
+
+const extensionRoot = process.cwd();
+const work = fs.mkdtempSync(path.join(os.tmpdir(), 'fmweb-publish-check-'));
+const name = `fmweb-publish-check-${process.pid}`;
+const ADDRESS = 'portal.localhost';
+const IMAGE =
+  'docker:28-dind@sha256:2a232a42256f70d78e3cc5d2b5d6b3276710a0de0596c145f627ecfae90282ac';
+const started = Date.now();
+const passed = [];
+const assert = (ok, message) => {
+  if (!ok) throw new Error(message);
+};
+const step = async (title, run) => {
+  const from = Date.now();
+  const detail = await run();
+  passed.push(title);
+  console.log(
+    `[PASS] ${title}${detail ? `  -- ${detail}` : ''} (${Math.round((Date.now() - from) / 1000)}s)`
+  );
+};
+const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8' }).trim();
+const onServer = (script) => docker('exec', name, 'sh', '-c', script);
+const failure = async (run) => {
+  try {
+    await run();
+  } catch (error) {
+    return error;
+  }
+  throw new Error('It should have failed.');
+};
+
+let mock;
+let bridge;
+async function main() {
+  // --- FileMaker: the mock, behind a small relay the container can reach ---------------------
+  mock = spawn(process.execPath, [path.join(extensionRoot, 'test/mock-server/server.mjs')], {
+    env: { PATH: process.env.PATH, PORT: '0' },
+    stdio: ['ignore', 'pipe', 'inherit']
+  });
+  const mockUrl = await new Promise((resolve, reject) => {
+    let text = '';
+    mock.once('exit', () => reject(new Error('The mock server did not start.')));
+    mock.stdout.on('data', (chunk) => {
+      text += chunk;
+      const found = /http:\/\/127\.0\.0\.1:\d+/.exec(text);
+      if (found) resolve(found[0]);
+    });
+  });
+  bridge = http.createServer((request, response) => {
+    const target = new URL(request.url, mockUrl);
+    const forward = http.request(
+      target,
+      { method: request.method, headers: { ...request.headers, host: target.host } },
+      (answer) => {
+        response.writeHead(answer.statusCode, answer.headers);
+        answer.pipe(response);
+      }
+    );
+    forward.on('error', () => response.destroy());
+    request.pipe(forward);
+  });
+  await new Promise((done) => bridge.listen(0, '127.0.0.1', done));
+  const fileMaker = `http://host.docker.internal:${bridge.address().port}/fmi/data/vLatest`;
+
+  // --- The server ----------------------------------------------------------------------------
+  const key = path.join(work, 'id key');
+  execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-f', key]);
+  docker(
+    'run',
+    '-d',
+    '--privileged',
+    '--name',
+    name,
+    '-e',
+    'DOCKER_TLS_CERTDIR=',
+    '-p',
+    '127.0.0.1:0:22',
+    '-p',
+    '127.0.0.1:0:443',
+    IMAGE
+  );
+  const setup = spawnSync(
+    'docker',
+    [
+      'exec',
+      '-i',
+      name,
+      'sh',
+      '-ec',
+      `apk add -q openssh-server coreutils >/dev/null; ssh-keygen -A >/dev/null
+      adduser -D -u 1001 deploy; addgroup deploy docker
+      echo "deploy:$(head -c 24 /dev/urandom | base64)" | chpasswd 2>/dev/null
+      install -d -m 700 -o deploy /home/deploy/.ssh; cat >/home/deploy/.ssh/authorized_keys; chown deploy /home/deploy/.ssh/authorized_keys
+      /usr/sbin/sshd; for i in $(seq 30); do docker info >/dev/null 2>&1 && exit 0; sleep 1; done; exit 1`
+    ],
+    { input: fs.readFileSync(key + '.pub'), encoding: 'utf8' }
+  );
+  assert(setup.status === 0, `The test server did not start: ${setup.stderr}`);
+  const portOf = (inner) =>
+    Number(docker('port', name, String(inner)).split('\n')[0].split(':').pop());
+  const target = { host: '127.0.0.1', port: portOf(22), user: 'deploy', keyPath: key };
+  const webPort = portOf(443);
+
+  // --- The website ---------------------------------------------------------------------------
+  const example = contactFormExample();
+  const names = { name: 'LastName', email: 'Email', message: 'Notes' };
+  const layout = {
+    ...example.layout,
+    id: 'dacaaabb-1111-4111-8111-111111111111',
+    fmLayoutName: 'Contacts'
+  };
+  layout.objects = layout.objects.map((object, index) =>
+    object.type === 'field'
+      ? { ...object, fmFieldName: names[example.definition.fields[index].id] }
+      : object
+  );
+  const definition = {
+    ...example.definition,
+    layoutId: layout.id,
+    fields: example.definition.fields.map((field) => ({ ...field, fmFieldName: names[field.id] }))
+  };
+  // The exact runtime files the extension puts in a release.
+  const template = await new FmWebRuntimeGenerator(
+    { extensionUri: { fsPath: extensionRoot }, extensionMode: 1 },
+    {},
+    {}
+  ).previewTemplateFiles();
+  const releaseFiles = (version, title = definition.title) => {
+    const files = new Map();
+    for (const [file, bytes] of template) files.set(`runtime-next/${file}`, bytes);
+    files.set(
+      'portal.meta.json',
+      Buffer.from(
+        JSON.stringify({ version, builtAt: new Date(0).toISOString(), environmentId: 'default' })
+      )
+    );
+    files.set('workspaces.json', Buffer.from('{"version":1,"workspaces":[]}'));
+    files.set('intake-embeddings.json', Buffer.from('{"version":1,"intakes":{}}'));
+    files.set(
+      `intakes/${definition.id}.intake.json`,
+      Buffer.from(JSON.stringify({ ...definition, title }))
+    );
+    files.set(`intake-layouts/${layout.id}.layout.json`, Buffer.from(JSON.stringify(layout)));
+    return files;
+  };
+  const release = (version, title, change = () => {}) => {
+    const files = releaseFiles(version, title);
+    change(files);
+    return {
+      version,
+      ...hostedPackage({
+        files,
+        version,
+        formIds: [definition.id],
+        site: 'default',
+        address: ADDRESS,
+        envPath: '../../portal.env'
+      })
+    };
+  };
+  // A password with every character that shells and settings files treat specially.
+  const staffPassword = `st'aff $HOME #1 "q" !x`;
+  const settings = (password = 'testpass1') =>
+    Buffer.concat([
+      portalEnv({
+        dataApiUrl: fileMaker,
+        database: 'Sales',
+        username: 'tester',
+        password,
+        staffPassword
+      }),
+      Buffer.from('FMWEB_ALLOW_INSECURE_DATA_API=1\n')
+    ]);
+
+  let ca;
+  const read = (url, options = {}, body) =>
+    new Promise((resolve) => {
+      const request = https.request(
+        url,
+        {
+          ...options,
+          port: webPort,
+          ca,
+          agent: false,
+          lookup: (_host, opts, done) =>
+            opts.all
+              ? done(null, [{ address: '127.0.0.1', family: 4 }])
+              : done(null, '127.0.0.1', 4),
+          headers: { ...options.headers, host: ADDRESS }
+        },
+        (response) => {
+          let text = '';
+          response.on('data', (chunk) => (text += chunk));
+          response.on('end', () =>
+            resolve({ status: response.statusCode, body: text, headers: response.headers })
+          );
+        }
+      );
+      request.on('error', (error) => resolve({ error: error.code }));
+      request.end(body);
+    });
+  const probe = async (url) => {
+    if (!ca) {
+      try {
+        ca = onServer(
+          'docker exec $(docker ps -q --filter label=com.docker.compose.service=web) cat /data/caddy/pki/authorities/local/root.crt'
+        );
+      } catch {
+        // Caddy has not made its certificate yet.
+      }
+    }
+    return read(url);
+  };
+  const steps = [];
+  let asked = 0;
+  let accept = false;
+  const commands = [];
+  const publisher = new PortalPublisher({
+    knownHostsFile: path.join(work, 'known hosts', 'known_hosts'),
+    run: (file, args, options) => {
+      commands.push(args.join(' '));
+      return runCommand(file, args, options);
+    },
+    probe,
+    resolve: async () => ['127.0.0.1'],
+    confirmHost: async (_host, prints) => {
+      asked += 1;
+      assert(
+        prints.every((line) => /^[A-Z0-9-]+ SHA256:/.test(line)),
+        `fingerprints: ${prints}`
+      );
+      return accept;
+    },
+    progress: (text) => steps.push(text),
+    waitMs: 1000,
+    attempts: 20
+  });
+  const publish = (item, extra = {}) =>
+    publisher.publish({
+      target,
+      site: 'default',
+      address: ADDRESS,
+      formId: definition.id,
+      release: item,
+      ...extra
+    });
+  const health = async () => JSON.parse((await read(`https://${ADDRESS}/api/health`)).body);
+  const page = async () => (await read(`https://${ADDRESS}/intake/${definition.id}`)).body;
+
+  await step('an unknown server is refused until its identity is accepted', async () => {
+    const error = await failure(() => publish(release('1'), { settings: settings() }));
+    assert(/Nothing was sent/.test(error.message), error.message);
+    assert(onServer('ls /home/deploy') === '', 'files were sent');
+    accept = true;
+  });
+  await step('a wrong FileMaker password stops before anything goes live', async () => {
+    const error = await failure(() => publish(release('1'), { settings: settings('wrong') }));
+    assert(
+      /did not accept the account name or password/.test(error.message),
+      `${error.message}\n${error.log ?? ''}`
+    );
+    assert(onServer('docker ps -q') === '', 'a container is running');
+    return error.message;
+  });
+  await step('the first publish goes online and passes its check', async () => {
+    const { url } = await publish(release('1', 'First version'), {
+      settings: settings(),
+      secrets: ['testpass1', staffPassword]
+    });
+    assert(asked === 2, `asked ${asked} times`);
+    assert(url === `https://${ADDRESS}/intake/${definition.id}`, url);
+    assert((await health()).version === '1', 'wrong version');
+    assert((await page()).includes('First version'), 'wrong page');
+    return url;
+  });
+  await step('passwords stay out of commands, images and release folders', async () => {
+    assert(
+      !commands.some((line) => line.includes('testpass1') || line.includes(staffPassword)),
+      'a command held a password'
+    );
+    assert(
+      onServer('stat -c "%a %U" /home/deploy/fmweb/default/portal.env') === '600 deploy',
+      'settings are readable'
+    );
+    assert(
+      // The runtime's own tests name the mock server's sample password.
+      onServer(
+        `cd /home/deploy/fmweb/default/releases && find . -type f ! -name '*.test.ts' -exec grep -lE "testpass1|st'aff" {} +; true`
+      ) === '' && onServer('find /home/deploy/fmweb/default/releases -name compose.yaml') !== '',
+      'a release holds the password'
+    );
+    assert(
+      !onServer('docker history --no-trunc $(docker images -q fmweb-default)').includes(
+        'testpass1'
+      ),
+      'an image holds it'
+    );
+  });
+  await step('only the web server is reachable, and the portal is not root', async () => {
+    const ports = onServer(
+      'docker ps --format "{{.Label \\"com.docker.compose.service\\"}} {{.Ports}}"'
+    );
+    assert(/^portal 3000\/tcp$/m.test(ports), ports);
+    assert(
+      onServer('docker exec fmweb-default-portal-1 id -u') === '1000',
+      'the portal runs as root'
+    );
+    return ports.replace(/\n/g, ' | ');
+  });
+  await step('a visitor submits the form and FileMaker has the record', async () => {
+    const last = `Check ${process.pid}`;
+    // The same request the form page sends from a browser.
+    const sent = await read(
+      `https://${ADDRESS}/api/intake/${definition.id}`,
+      {
+        method: 'POST',
+        headers: { origin: `https://${ADDRESS}`, 'content-type': 'application/json' }
+      },
+      JSON.stringify({
+        submissionId: crypto.randomUUID(),
+        values: {
+          name: last,
+          email: 'visitor@example.com',
+          message: 'Hello from the publish check'
+        }
+      })
+    );
+    const log = await (await fetch(`${mockUrl}/__admin/state`)).text();
+    assert(sent.status === 201, `status ${sent.status}: ${sent.body?.slice(0, 600)}`);
+    const basic = 'Basic ' + Buffer.from('tester:testpass1').toString('base64');
+    const base = `${mockUrl}/fmi/data/vLatest/databases/Sales`;
+    const token = (
+      await (
+        await fetch(`${base}/sessions`, {
+          method: 'POST',
+          headers: { authorization: basic, 'content-type': 'application/json' },
+          body: '{}'
+        })
+      ).json()
+    ).response.token;
+    const found = await (
+      await fetch(`${base}/layouts/Contacts/_find`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ query: [{ LastName: `==${last}` }] })
+      })
+    ).json();
+    assert(
+      found.response?.data?.length === 1,
+      `no record: ${JSON.stringify(found.messages)} ${log.slice(0, 200)}`
+    );
+    return `record ${found.response.data[0].recordId}`;
+  });
+  await step('publishing again keeps the server’s settings', async () => {
+    const before = onServer('sha256sum /home/deploy/fmweb/default/portal.env');
+    await publish(release('2', 'Second version'));
+    assert(
+      (await health()).version === '2' && (await page()).includes('Second version'),
+      'wrong version'
+    );
+    assert(
+      onServer('sha256sum /home/deploy/fmweb/default/portal.env') === before,
+      'settings changed'
+    );
+  });
+  await step('a version that cannot start is replaced by the one before', async () => {
+    const broken = release('3', 'Broken', (files) =>
+      files.set('intake-embeddings.json', Buffer.from('{'))
+    );
+    broken.files.set(
+      'compose.yaml',
+      Buffer.from(
+        broken.files
+          .get('compose.yaml')
+          .toString()
+          .replace('/api/health', '/nowhere')
+          .replace('retries: 24', 'retries: 2')
+      )
+    );
+    const error = await failure(() => publish(broken));
+    assert(/previous version is running again/.test(error.message), error.message);
+    assert((await health()).version === '2', 'the previous version is not back');
+    return error.message;
+  });
+  await step('undo returns to the first version and keeps the receipts', async () => {
+    const receipts = () =>
+      onServer(
+        'docker exec fmweb-default-portal-1 sh -c "find /portal/.fmweb-intake-state -type f | wc -l"'
+      );
+    const before = receipts();
+    assert(Number(before) > 0, 'no receipts to keep');
+    assert((await publisher.undo(target, 'default', ADDRESS)).version === '1', 'wrong version');
+    assert(
+      (await health()).version === '1' && (await page()).includes('First version'),
+      'wrong page'
+    );
+    assert(receipts() === before, 'receipts were lost');
+    const error = await failure(() => publisher.undo(target, 'default', ADDRESS));
+    assert(/no earlier version/.test(error.message), error.message);
+  });
+  await step('the ZIP opens with standard tools and Compose accepts it', async () => {
+    const files = hostedPackage({
+      files: releaseFiles('4'),
+      version: '4',
+      formIds: [definition.id],
+      site: 'default',
+      envPath: 'portal.env'
+    }).files;
+    const zip = path.join(work, 'portal.zip');
+    fs.writeFileSync(zip, zipFiles(files, 'portal'));
+    execFileSync('unzip', ['-q', zip, '-d', work]);
+    for (const [file, bytes] of files)
+      assert(fs.readFileSync(path.join(work, 'portal', file)).equals(bytes), `${file} differs`);
+    fs.writeFileSync(path.join(work, 'portal', 'portal.env'), settings());
+    const config = JSON.parse(
+      execFileSync('docker', ['compose', 'config', '--format', 'json'], {
+        cwd: path.join(work, 'portal'),
+        encoding: 'utf8'
+      })
+    );
+    assert(
+      config.services.portal.environment.FMWEB_STAFF_ACCOUNTS ===
+        `staff=${staffPassword}:edit`.replaceAll('$', '$$$$') ||
+        config.services.portal.environment.FMWEB_STAFF_ACCOUNTS === `staff=${staffPassword}:edit`,
+      config.services.portal.environment.FMWEB_STAFF_ACCOUNTS
+    );
+    return `${files.size} files, ${Math.round(fs.statSync(zip).size / 1024)} KB`;
+  });
+}
+
+let failed;
+try {
+  await main();
+} catch (error) {
+  failed = error;
+  console.error(`[FAIL] after "${passed.at(-1) ?? 'setup'}": ${error.stack}\n${error.log ?? ''}`);
+} finally {
+  mock?.kill();
+  bridge?.close();
+  spawnSync('docker', ['rm', '-f', '-v', name], { stdio: 'ignore' });
+  fs.rmSync(work, { recursive: true, force: true });
+}
+console.log(`${passed.length} steps passed in ${Math.round((Date.now() - started) / 1000)}s.`);
+process.exitCode = failed ? 1 : 0;

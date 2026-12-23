@@ -66,6 +66,7 @@ function start(extraFields: Array<Record<string, unknown>> = []) {
 
   registerFmWebProjectCommands({
     context: { globalStorageUri: { fsPath: '/tmp/registration-command-test-storage' } } as never,
+    secretStore: { getPassword: async () => undefined },
     profileStore: {
       getActiveProfileId: () => 'p1',
       getProfile: async () => ({

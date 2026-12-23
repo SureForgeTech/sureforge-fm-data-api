@@ -1,0 +1,201 @@
+(function () {
+  // @ts-ignore provided by VS Code
+  const vscode = acquireVsCodeApi();
+  /** @returns {any} */
+  const el = (id) => document.getElementById(id);
+  const show = (id, visible) => el(id).classList.toggle('hidden', !visible);
+  const value = (id) => el(id).value.trim();
+  let busy = false;
+  let live = false;
+  let connection;
+  let lastRequest;
+
+  function chosenWay() {
+    return document.querySelector('input[name="way"]:checked')?.getAttribute('value');
+  }
+
+  function render() {
+    const way = chosenWay();
+    show('serverForm', way === 'server');
+    show('zipForm', way === 'zip');
+    show('changeSignInField', live);
+    show('signInFields', !live || el('changeSignIn').checked);
+    el('publishBtn').textContent = live ? 'Publish again' : 'Publish';
+    for (const id of ['publishBtn', 'zipBtn', 'retryBtn', 'undoBtn']) el(id).disabled = busy;
+    show('cancelBtn', busy);
+    el('password-hint').textContent =
+      connection && value('username') === connection.username
+        ? `Leave empty to use the password saved with ${connection.name}.`
+        : '';
+  }
+
+  function finish() {
+    busy = false;
+    for (const item of el('steps').children) item.classList.remove('current');
+    render();
+  }
+
+  function addStep(text) {
+    const steps = el('steps');
+    for (const item of steps.children) item.classList.remove('current');
+    const item = document.createElement('li');
+    item.className = 'current';
+    item.textContent = text;
+    steps.append(item);
+  }
+
+  /** @param {{version: string, url: string, pages?: Array<{title: string, url: string, staffUrl: string}>}} site */
+  function showLive(site, text) {
+    live = true;
+    el('changeSignIn').checked = false;
+    el('password').value = '';
+    show('liveNow', true);
+    el('liveText').textContent = text;
+    el('livePages').replaceChildren(
+      ...(site.pages ?? []).map((page) => {
+        const item = document.createElement('li');
+        const title = document.createElement('strong');
+        title.textContent = page.title;
+        const address = document.createElement('code');
+        address.textContent = page.url;
+        const staff = document.createElement('code');
+        staff.textContent = page.staffUrl;
+        item.append(title, address, 'Staff area (sign in as staff):', staff);
+        return item;
+      })
+    );
+    render();
+  }
+
+  function focusOn(id) {
+    el(id).focus();
+    el(id).scrollIntoView?.({ block: 'nearest' });
+  }
+
+  function send(request) {
+    if (busy) return;
+    lastRequest = request;
+    vscode.postMessage(request);
+  }
+
+  document.querySelectorAll('[data-send]').forEach((button) =>
+    button.addEventListener('click', () => {
+      el('notice').textContent = '';
+      vscode.postMessage({ type: button.getAttribute('data-send') });
+    })
+  );
+  document
+    .querySelectorAll('input[name="way"]')
+    .forEach((radio) => radio.addEventListener('change', render));
+  el('changeSignIn').addEventListener('change', render);
+  el('username').addEventListener('input', render);
+
+  function publishRequest(reuse) {
+    return {
+      type: 'publish',
+      address: value('address'),
+      host: value('host'),
+      user: value('user'),
+      port: value('port'),
+      keyPath: value('keyPath'),
+      username: el('username').value,
+      password: el('password').value,
+      changeSignIn: !live || el('changeSignIn').checked,
+      reuse
+    };
+  }
+
+  el('serverForm').addEventListener('submit', (event) => {
+    event.preventDefault();
+    send(publishRequest(false));
+  });
+  el('zipForm').addEventListener('submit', (event) => {
+    event.preventDefault();
+    send({ type: 'zip', address: value('zipAddress') });
+  });
+  // What was corrected in the form counts, so the request is built again.
+  el('retryBtn').addEventListener('click', () =>
+    send(lastRequest?.type === 'publish' ? publishRequest(true) : lastRequest)
+  );
+
+  window.addEventListener('message', ({ data: message }) => {
+    switch (message.type) {
+      case 'init': {
+        connection = message.connection;
+        el('siteLabel').textContent = message.siteLabel ? `Environment: ${message.siteLabel}.` : '';
+        el('connectionText').textContent = connection
+          ? `The website reads and writes ${connection.database} on ${connection.server}.`
+          : 'Connect to FileMaker first. The website needs a connection that signs in to FileMaker directly.';
+        const saved = message.saved ?? {};
+        for (const id of ['host', 'user', 'keyPath', 'address']) el(id).value = saved[id] ?? '';
+        el('port').value = String(saved.port ?? 22);
+        el('username').value = saved.username ?? connection?.username ?? '';
+        show('copyStaff', message.hasStaffPassword);
+        if (saved.live) {
+          showLive(saved.live, `Version ${saved.live.version} is live at ${saved.live.url}.`);
+        }
+        render();
+        break;
+      }
+      case 'keyPicked':
+        el('keyPath').value = message.path;
+        break;
+      case 'busy':
+        busy = true;
+        el('steps').replaceChildren();
+        show('progress', true);
+        show('problem', false);
+        el('notice').textContent = '';
+        render();
+        focusOn('progressTitle');
+        break;
+      case 'progress':
+        addStep(message.step);
+        break;
+      case 'idle':
+        finish();
+        show('progress', false);
+        break;
+      case 'zipped':
+        finish();
+        show('progress', false);
+        el('notice').textContent =
+          `Saved to ${message.path}. Open START-HERE.md inside it for the steps.`;
+        break;
+      case 'published':
+        finish();
+        show('progress', false);
+        show('copyStaff', message.hasStaffPassword);
+        showLive(
+          message,
+          `Version ${message.version} is live. We opened the form page to check it.`
+        );
+        focusOn('liveTitle');
+        break;
+      case 'undone':
+        finish();
+        show('progress', false);
+        showLive(message, `Version ${message.version} is live again at ${message.url}.`);
+        focusOn('liveTitle');
+        break;
+      case 'failed':
+        finish();
+        show('problem', true);
+        el('problemText').textContent = message.message;
+        el('problemLog').textContent = message.log ?? '';
+        show('problemDetails', Boolean(message.log));
+        // Before anything is prepared, Publish itself is the way to try again.
+        show('retryBtn', message.canRetry === true && lastRequest?.type === 'publish');
+        focusOn('problemText');
+        break;
+      case 'notice':
+        el('notice').textContent = message.message;
+        break;
+      default:
+        break;
+    }
+  });
+
+  render();
+  vscode.postMessage({ type: 'ready' });
+})();

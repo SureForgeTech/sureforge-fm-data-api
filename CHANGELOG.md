@@ -24,6 +24,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
+- Publish Your Portal puts a prepared portal on a Linux server over SSH with automatic HTTPS and a live check, with publish again, undo and automatic return to the previous version, or saves a ZIP with everything needed to run it.
 - The connection screen lists the files on the server and connects in one step, and opens on first use. The account is sent for the list only when the server asks for it.
 - Query Builder opens in Browse: Run lists the layout’s records with the current page size, start and sort and sends no find body. Find keeps FileMaker’s operators and never runs an empty request, and a saved query still opens Find or JSON.
 - One layout workspace gathers a FileMaker layout’s fields (in layout order, with related portals and value lists), plain record browsing that sends no find body, and the way on to the existing find and script surfaces, opened from a new Open Layout Workspace command, the layout’s context menu, the FileMaker home, or by selecting a layout in Connections.

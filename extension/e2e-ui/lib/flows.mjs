@@ -24,28 +24,34 @@ export async function startFromNoApp(s) {
 }
 
 /** Prepare the default release and wait for the command to finish activating it. */
-export async function preparePortalRelease(s, starter, { intake, layout, fields }) {
-  const approveMapping = 'Approve FileMaker mappings';
-  const approveUnfiltered = 'Publish unfiltered record pages';
-  let formsConfirmed = false;
-  let mappingApproved = false;
+export async function preparePortalRelease(s, starter, review) {
   await s.dismissToasts();
   await s.cmd('FileMaker: Build a Portal');
   await s.pick(starter);
   await s.pick(PUBLISH_ACTION);
-
   const bundle = path.join(fs.realpathSync(s.ws), ACTIVE_BUNDLE_FOLDER);
+  await answerPublishingQuestions(s, review, async () =>
+    (await s.toasts()).some((toast) => toast.includes(`${PUBLISH_READY} ${bundle} (version `)));
+  for (const file of DEPLOY_FILES) {
+    assert(fs.existsSync(path.join(bundle, file)), `${file} is missing from ${ACTIVE_BUNDLE_FOLDER}`);
+  }
+  return bundle;
+}
+
+/** Confirm the forms, the regenerate step and the mapping review until `finished` says so. */
+export async function answerPublishingQuestions(s, { intake, layout, fields }, finished) {
+  const approveMapping = 'Approve FileMaker mappings';
+  const approveUnfiltered = 'Publish unfiltered record pages';
+  let formsConfirmed = false;
+  let mappingApproved = false;
   const deadline = Date.now() + 90000;
   let toasts;
   do {
     toasts = await s.toasts();
-    if (toasts.some((toast) => toast.includes(`${PUBLISH_READY} ${bundle} (version `))) {
+    if (await finished(mappingApproved)) {
       assert(formsConfirmed, 'the publishing bundle was activated without confirming the default form selection');
       assert(mappingApproved, 'the publishing bundle was activated without reviewing its mapping');
-      for (const file of DEPLOY_FILES) {
-        assert(fs.existsSync(path.join(bundle, file)), `${file} is missing from ${ACTIVE_BUNDLE_FOLDER}`);
-      }
-      return bundle;
+      return;
     }
     const refusal = toasts.find((toast) => toast.includes('Publishing was not prepared'));
     if (refusal) throw new Error(refusal);

@@ -251,6 +251,12 @@
         "category": "FileMaker"
       },
       {
+        "command": "filemakerDataApiTools.publishPortal",
+        "title": "Publish Your Portal",
+        "category": "FileMaker",
+        "icon": "$(cloud-upload)"
+      },
+      {
         "command": "filemakerDataApiTools.adkConnect",
         "title": "Connect to the FileMaker File in This ADK Project",
         "category": "FileMaker"
@@ -964,6 +970,10 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "filemakerDataApiTools.publishPortal",
+          "when": "workspaceFolderCount != 0 && isWorkspaceTrusted"
+        },
         {
           "command": "filemakerDataApiTools.adkConnect",
           "when": "filemaker.hasAdkProject"
@@ -2316,6 +2326,7 @@
     "mock:server": "node test/mock-server/server.mjs",
     "mock:manifest": "node test/mock-server/lib/manifest.mjs",
     "test:e2e-ui": "node e2e-ui/run.mjs",
+    "publish:check": "node scripts/build-fmweb-template.mjs && esbuild test/publish-check/run.mjs --bundle --platform=node --format=esm --alias:vscode=./test/mock-server/vscode-stub.mjs --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" --outfile=.mock-check/publish-check.mjs --log-level=warning && node .mock-check/publish-check.mjs",
     "mock:check": "esbuild test/mock-server/client-check.mjs --bundle --platform=node --format=cjs --alias:vscode=./test/mock-server/vscode-stub.mjs --outfile=.mock-check/client-check.cjs --log-level=warning && node .mock-check/client-check.cjs",
     "real:check": "npm run build --prefix ../shared && esbuild test/real-server/real-check.mjs --bundle --platform=node --format=cjs --alias:vscode=./test/mock-server/vscode-stub.mjs --outfile=.mock-check/real-check.cjs --log-level=warning && node .mock-check/real-check.cjs",
     "vscode:prepublish": "npm run build",

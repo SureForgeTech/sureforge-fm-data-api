@@ -1,0 +1,593 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { homedir } from 'node:os';
+import path from 'node:path';
+import * as vscode from 'vscode';
+
+import { versionFooterHtml } from '../../about/runtimeVersion';
+import type { Logger } from '../../services/logger';
+import {
+  hostedPackage,
+  portalEnv,
+  webAddress,
+  zipFiles,
+  type PackageFiles
+} from '../../services/portalPackage';
+import {
+  PortalPublisher,
+  PublishError,
+  serverTarget,
+  type PublisherOptions,
+  type PublishRequest,
+  type ServerTarget
+} from '../../services/portalPublisher';
+import { buildWebviewCsp, createNonce } from '../common/csp';
+import { getStringField, toRecord } from '../common/messageValidation';
+
+/** A prepared release, read back and verified from the project folder. */
+export interface PreparedRelease {
+  version: string;
+  files: PackageFiles;
+  forms: Array<{ id: string; title: string }>;
+}
+
+export interface PublishPortalDeps {
+  /** The project folder; with the site it names what is remembered between visits. */
+  root: string;
+  /** The publishing environment, or `default`. */
+  site: string;
+  siteLabel?: string;
+  /** The FileMaker connection the website uses. */
+  connection?: {
+    name: string;
+    server: string;
+    dataApiUrl: string;
+    database: string;
+    username: string;
+    password: () => Promise<string | undefined>;
+  };
+  /** Runs Prepare for publishing. Undefined when the user cancels it. */
+  prepare: () => Promise<PreparedRelease | undefined>;
+  isOffline: () => boolean;
+  logger: Pick<Logger, 'warn'>;
+  createPublisher?: (
+    options: PublisherOptions
+  ) => Pick<PortalPublisher, 'inspect' | 'publish' | 'undo'>;
+}
+
+/** What is kept between visits, on this computer only. It never holds a password. */
+interface RememberedSite {
+  host: string;
+  port: number;
+  user: string;
+  keyPath?: string;
+  address: string;
+  username?: string;
+  live?: { version: string; url: string };
+}
+
+const HELP_URL =
+  'https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/PUBLISHING.md';
+
+/** One page with the ways to put a portal online. */
+export class PublishPortalPanel {
+  private static current: PublishPortalPanel | undefined;
+
+  private busy?: AbortController;
+  private disposed = false;
+  /** A release that was prepared but did not go online, so trying again asks nothing twice. */
+  private waiting?: PreparedRelease;
+
+  private constructor(
+    private readonly panel: vscode.WebviewPanel,
+    private readonly context: vscode.ExtensionContext,
+    private readonly deps: PublishPortalDeps
+  ) {
+    panel.webview.html = renderPublishPortal(panel.webview, context);
+    panel.onDidDispose(() => {
+      this.disposed = true;
+      this.busy?.abort();
+      if (PublishPortalPanel.current === this) PublishPortalPanel.current = undefined;
+    });
+    panel.webview.onDidReceiveMessage((message: unknown) => {
+      void this.receive(message);
+    });
+  }
+
+  public static show(context: vscode.ExtensionContext, deps: PublishPortalDeps): void {
+    const current = PublishPortalPanel.current;
+    if (current) {
+      // A publish that is under way keeps its page and its site.
+      if (current.busy || current.key('') === siteKey(deps, '')) {
+        current.panel.reveal(vscode.ViewColumn.One);
+        return;
+      }
+      current.panel.dispose();
+    }
+    const panel = vscode.window.createWebviewPanel(
+      'filemakerPublishPortal',
+      'Publish Your Portal',
+      vscode.ViewColumn.One,
+      {
+        enableScripts: true,
+        retainContextWhenHidden: true,
+        localResourceRoots: [
+          vscode.Uri.joinPath(context.extensionUri, 'dist', 'webviews', 'publishPortal', 'ui')
+        ]
+      }
+    );
+    PublishPortalPanel.current = new PublishPortalPanel(panel, context, deps);
+  }
+
+  private key(kind: string): string {
+    return siteKey(this.deps, kind);
+  }
+
+  private get remembered(): RememberedSite | undefined {
+    return this.context.globalState.get<RememberedSite>(this.key('publishedSite'));
+  }
+
+  private async receive(raw: unknown): Promise<void> {
+    const message = toRecord(raw);
+    const type = message ? getStringField(message, 'type') : undefined;
+    if (!message || !type) return;
+    try {
+      switch (type) {
+        case 'ready':
+          await this.sendInit();
+          break;
+        case 'pickKey':
+          await this.pickKey();
+          break;
+        case 'cancel':
+          this.busy?.abort();
+          break;
+        case 'zip':
+          await this.work(() => this.downloadZip(message));
+          break;
+        case 'publish':
+          await this.work((signal) => this.publish(message, signal));
+          break;
+        case 'undo':
+          await this.work((signal) => this.undo(signal));
+          break;
+        case 'openSite': {
+          const url = this.remembered?.live?.url;
+          if (url) await vscode.env.openExternal(vscode.Uri.parse(url));
+          break;
+        }
+        case 'copyStaff': {
+          const password = await this.context.secrets.get(this.key('staffPassword'));
+          if (password) await vscode.env.clipboard.writeText(password);
+          await this.post({
+            type: 'notice',
+            message: password
+              ? 'The staff password is on your clipboard.'
+              : 'This computer does not have the staff password. Publish again and choose to change the sign-in.'
+          });
+          break;
+        }
+        case 'help':
+          await vscode.env.openExternal(vscode.Uri.parse(HELP_URL));
+          break;
+        default:
+          break;
+      }
+    } catch (error) {
+      this.deps.logger.warn('Publish page request failed.', { type, error });
+      await this.post({ type: 'failed', message: messageOf(error) });
+    }
+  }
+
+  private async sendInit(): Promise<void> {
+    const { connection, siteLabel } = this.deps;
+    const saved = this.remembered;
+    await this.post({
+      type: 'init',
+      siteLabel,
+      connection: connection && {
+        name: connection.name,
+        server: connection.server,
+        database: connection.database,
+        username: connection.username
+      },
+      saved,
+      hasStaffPassword: Boolean(await this.context.secrets.get(this.key('staffPassword')))
+    });
+  }
+
+  private async pickKey(): Promise<void> {
+    const [file] =
+      (await vscode.window.showOpenDialog({
+        title: 'Choose your SSH key file',
+        openLabel: 'Use this key',
+        canSelectMany: false,
+        defaultUri: vscode.Uri.file(path.join(homedir(), '.ssh'))
+      })) ?? [];
+    if (file) await this.post({ type: 'keyPicked', path: file.fsPath });
+  }
+
+  /** One publish, undo or ZIP at a time. Every outcome reaches the page. */
+  private async work(run: (signal: AbortSignal) => Promise<void>): Promise<void> {
+    if (this.busy) return;
+    const controller = new AbortController();
+    this.busy = controller;
+    await this.post({ type: 'busy' });
+    try {
+      await run(controller.signal);
+    } catch (error) {
+      if (!(error instanceof PublishError)) {
+        this.deps.logger.warn('Publishing failed.', { error });
+      }
+      await this.post({
+        type: 'failed',
+        message: controller.signal.aborted ? 'Publishing was cancelled.' : messageOf(error),
+        log: error instanceof PublishError ? error.log : undefined,
+        canRetry: Boolean(this.waiting)
+      });
+    } finally {
+      this.busy = undefined;
+    }
+  }
+
+  private progress = (step: string): void => {
+    void this.post({ type: 'progress', step });
+  };
+
+  private async release(reuse: boolean): Promise<PreparedRelease | undefined> {
+    if (reuse && this.waiting) return this.waiting;
+    this.progress('Preparing the website');
+    this.waiting = undefined;
+    const prepared = await this.deps.prepare();
+    if (!prepared) await this.post({ type: 'idle' });
+    return prepared;
+  }
+
+  private async downloadZip(message: Record<string, unknown>): Promise<void> {
+    const typed = getStringField(message, 'address')?.trim();
+    const address = typed ? webAddress(typed) : undefined;
+    const release = await this.release(false);
+    if (!release) return;
+    const { site, root } = this.deps;
+    const target = await vscode.window.showSaveDialog({
+      title: 'Save your portal as a ZIP',
+      defaultUri: vscode.Uri.file(path.join(root, `portal-${release.version}.zip`)),
+      filters: { ZIP: ['zip'] }
+    });
+    if (!target) {
+      await this.post({ type: 'idle' });
+      return;
+    }
+    const { files } = hostedPackage({
+      files: release.files,
+      version: release.version,
+      formIds: release.forms.map((form) => form.id),
+      site,
+      address,
+      envPath: 'portal.env'
+    });
+    await vscode.workspace.fs.writeFile(target, zipFiles(files, `portal-${release.version}`));
+    await this.post({ type: 'zipped', path: target.fsPath });
+    const reveal = 'Show in folder';
+    void vscode.window
+      .showInformationMessage(`Portal version ${release.version} is saved as a ZIP.`, reveal)
+      .then((choice) =>
+        choice === reveal ? vscode.commands.executeCommand('revealFileInOS', target) : undefined
+      );
+  }
+
+  private publisher(signal: AbortSignal): Pick<PortalPublisher, 'inspect' | 'publish' | 'undo'> {
+    const options: PublisherOptions = {
+      knownHostsFile: path.join(this.context.globalStorageUri.fsPath, 'known_hosts'),
+      progress: this.progress,
+      signal,
+      confirmHost: async (host, fingerprints) => {
+        const trust = 'This Is My Server';
+        const choice = await vscode.window.showWarningMessage(
+          `Is ${host} your server?`,
+          {
+            modal: true,
+            detail: [
+              'You have not connected to this server from here before. It identifies itself with:',
+              fingerprints.join('\n'),
+              'Your hosting provider’s console can show the same fingerprints. If you continue, only a server with this identity is accepted from now on.'
+            ].join('\n\n')
+          },
+          trust
+        );
+        return choice === trust;
+      }
+    };
+    return this.deps.createPublisher?.(options) ?? new PortalPublisher(options);
+  }
+
+  private async publish(message: Record<string, unknown>, signal: AbortSignal): Promise<void> {
+    if (this.deps.isOffline()) {
+      throw new PublishError('Offline mode is on. Turn it off to publish.');
+    }
+    const field = (name: string) => getStringField(message, name) ?? '';
+    const target = serverTarget({
+      host: field('host'),
+      port: field('port'),
+      user: field('user'),
+      keyPath: field('keyPath')
+    });
+    const address = webAddress(field('address'));
+    const previous = this.remembered;
+    const settings =
+      message.changeSignIn === true || !this.isLive(previous, target)
+        ? await this.settings(field('username').trim(), field('password'))
+        : undefined;
+
+    const remembered: RememberedSite = {
+      ...target,
+      address,
+      username: settings?.username ?? previous?.username
+    };
+    // Remember what was typed even if this attempt fails; a live site stays recorded as it was.
+    await this.context.globalState.update(this.key('publishedSite'), {
+      ...remembered,
+      ...(previous?.live && this.isLive(previous, target) ? { live: previous.live } : {})
+    });
+    const publisher = this.publisher(signal);
+    const reuse = message.reuse === true && Boolean(this.waiting);
+    // A typing mistake should not cost the user a review of every form first.
+    if (!reuse) await publisher.inspect(target, this.deps.site, address, Boolean(settings));
+    const release = await this.release(reuse);
+    if (!release) return;
+    signal.throwIfAborted();
+    this.waiting = release;
+    const form = release.forms[0]!;
+    const request: PublishRequest = {
+      target,
+      site: this.deps.site,
+      address,
+      formId: form.id,
+      release: {
+        version: release.version,
+        ...hostedPackage({
+          files: release.files,
+          version: release.version,
+          formIds: release.forms.map((item) => item.id),
+          site: this.deps.site,
+          address,
+          envPath: '../../portal.env'
+        })
+      },
+      ...(settings ? { settings: settings.file, secrets: settings.secrets } : {})
+    };
+    const { url } = await publisher.publish(request);
+    this.waiting = undefined;
+    if (settings) {
+      await this.context.secrets.store(this.key('staffPassword'), settings.staffPassword);
+    }
+    await this.context.globalState.update(this.key('publishedSite'), {
+      ...remembered,
+      live: { version: release.version, url }
+    });
+    await this.post({
+      type: 'published',
+      version: release.version,
+      url,
+      pages: release.forms.map(({ id, title }) => ({
+        title,
+        url: `https://${address}/intake/${id}`,
+        staffUrl: `https://${address}/staff/${id}`
+      })),
+      hasStaffPassword: Boolean(await this.context.secrets.get(this.key('staffPassword')))
+    });
+  }
+
+  private isLive(saved: RememberedSite | undefined, target: ServerTarget): boolean {
+    return Boolean(
+      saved?.live &&
+      saved.host === target.host &&
+      saved.port === target.port &&
+      saved.user === target.user
+    );
+  }
+
+  private async settings(username: string, typed: string) {
+    const { connection } = this.deps;
+    if (!connection) {
+      throw new PublishError(
+        'Choose a FileMaker connection first. The website needs one that signs in to FileMaker directly.'
+      );
+    }
+    if (!username) throw new PublishError('Enter the FileMaker account the website uses.');
+    const password =
+      typed || (username === connection.username ? await connection.password() : undefined);
+    if (!password) throw new PublishError(`Enter the FileMaker password for ${username}.`);
+    const staffPassword =
+      (await this.context.secrets.get(this.key('staffPassword'))) ??
+      randomBytes(18).toString('base64url');
+    return {
+      username,
+      staffPassword,
+      secrets: [password, staffPassword],
+      file: portalEnv({
+        dataApiUrl: connection.dataApiUrl,
+        database: connection.database,
+        username,
+        password,
+        staffPassword
+      })
+    };
+  }
+
+  private async undo(signal: AbortSignal): Promise<void> {
+    const saved = this.remembered;
+    if (!saved?.live) throw new PublishError('Nothing is published from this computer yet.');
+    const go = 'Go Back';
+    const choice = await vscode.window.showWarningMessage(
+      `Return ${saved.address} to the version before ${saved.live.version}?`,
+      { modal: true, detail: 'FileMaker records are not changed.' },
+      go
+    );
+    if (choice !== go) {
+      await this.post({ type: 'idle' });
+      return;
+    }
+    const { version } = await this.publisher(signal).undo(
+      serverTarget(saved),
+      this.deps.site,
+      webAddress(saved.address)
+    );
+    await this.context.globalState.update(this.key('publishedSite'), {
+      ...saved,
+      live: { ...saved.live, version }
+    });
+    await this.post({ type: 'undone', version, url: saved.live.url });
+  }
+
+  private async post(message: unknown): Promise<void> {
+    if (!this.disposed) await this.panel.webview.postMessage(message);
+  }
+}
+
+function siteKey({ root, site }: Pick<PublishPortalDeps, 'root' | 'site'>, kind: string): string {
+  const folder = createHash('sha256').update(root).digest('hex').slice(0, 16);
+  return `filemakerDataApiTools.${kind}.${folder}.${site}`;
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error && error.message ? error.message : 'Publishing did not finish.';
+}
+
+export function renderPublishPortal(
+  webview: vscode.Webview,
+  context: vscode.ExtensionContext
+): string {
+  const nonce = createNonce();
+  const asset = (name: string) =>
+    webview.asWebviewUri(
+      vscode.Uri.joinPath(context.extensionUri, 'dist', 'webviews', 'publishPortal', 'ui', name)
+    );
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="${buildWebviewCsp(webview, { nonce })}" />
+  <link rel="stylesheet" href="${asset('fieldStandards.css')}" />
+  <link rel="stylesheet" href="${asset('styles.css')}" />
+  <title>Publish Your Portal</title>
+</head>
+<body>
+  <main class="container">
+    <h1>Publish your portal</h1>
+    <p class="subtitle">Choose how to put it online. <span id="siteLabel"></span></p>
+
+    <section id="liveNow" class="live-now hidden" aria-labelledby="liveTitle">
+      <h2 id="liveTitle" tabindex="-1">Your portal is online</h2>
+      <p id="liveText"></p>
+      <ul id="livePages" class="live-pages"></ul>
+      <div class="inline-actions">
+        <button type="button" class="primary" data-send="openSite">Open the website</button>
+        <button type="button" class="secondary hidden" id="copyStaff" data-send="copyStaff">Copy staff password</button>
+        <button type="button" class="secondary" id="undoBtn" data-send="undo">Undo last publish</button>
+      </div>
+    </section>
+
+    <fieldset class="ways">
+      <legend>Where should it go?</legend>
+      <label class="way"><input type="radio" name="way" value="server" checked />
+        <span><strong>My server</strong><span class="hint">A Linux server on Amazon, Azure, DigitalOcean or elsewhere. We send the site, start it with HTTPS and check it.</span></span></label>
+      <label class="way"><input type="radio" name="way" value="zip" />
+        <span><strong>Download a ZIP</strong><span class="hint">Everything needed to run it, with instructions. For your IT team or hosting company.</span></span></label>
+    </fieldset>
+
+    <form id="serverForm" class="fm-panel" novalidate>
+      <div class="form-section">
+        <h2>Website address</h2>
+        <div class="field">
+          <label for="address">Web address</label>
+          <input id="address" type="text" autocomplete="off" spellcheck="false" placeholder="portal.example.com" aria-describedby="address-hint" />
+          <div id="address-hint" class="hint">Its DNS record must already point to your server. The HTTPS certificate is free and automatic, from Let's Encrypt or ZeroSSL.</div>
+        </div>
+      </div>
+      <div class="form-section">
+        <h2>Your server</h2>
+        <div class="field-pair">
+          <div class="field">
+            <label for="host">Server address</label>
+            <input id="host" type="text" autocomplete="off" spellcheck="false" placeholder="203.0.113.10" />
+          </div>
+          <div class="field">
+            <label for="user">Sign-in name</label>
+            <input id="user" type="text" autocomplete="off" spellcheck="false" placeholder="ubuntu" aria-describedby="user-hint" />
+            <div id="user-hint" class="hint">Often ubuntu, ec2-user, azureuser or root.</div>
+          </div>
+        </div>
+        <div class="field">
+          <label for="keyPath">SSH key file (optional)</label>
+          <div class="with-button">
+            <input id="keyPath" type="text" autocomplete="off" spellcheck="false" aria-describedby="keyPath-hint" />
+            <button type="button" class="secondary" data-send="pickKey">Browse…</button>
+          </div>
+          <div id="keyPath-hint" class="hint">The key you got when you created the server. Leave it empty to use your usual key. The key stays on this computer.</div>
+        </div>
+        <details>
+          <summary>Port</summary>
+          <div class="field">
+            <label for="port">SSH port</label>
+            <input id="port" type="text" inputmode="numeric" value="22" autocomplete="off" />
+          </div>
+        </details>
+        <p class="hint">The server needs Linux, Docker 28 or later with Docker Compose, 2 GB of memory, and ports 80 and 443 open. </p>
+        <div class="inline-actions"><button type="button" class="secondary" data-send="help">How to set up a server</button></div>
+      </div>
+      <div class="form-section">
+        <h2>FileMaker sign-in for the website</h2>
+        <p id="connectionText" class="hint"></p>
+        <div id="changeSignInField" class="field hidden">
+          <label class="check"><input id="changeSignIn" type="checkbox" /> Change the sign-in the website uses</label>
+        </div>
+        <div id="signInFields">
+          <div class="field-pair">
+            <div class="field">
+              <label for="username">Account name</label>
+              <input id="username" type="text" autocomplete="off" spellcheck="false" />
+            </div>
+            <div class="field">
+              <label for="password">Password</label>
+              <input id="password" type="password" autocomplete="off" aria-describedby="password-hint" />
+              <div id="password-hint" class="hint"></div>
+            </div>
+          </div>
+          <p class="hint">Use an account made only for the website, with access to only what the forms need. It is saved once in a private file on your server, never in the website's files.</p>
+        </div>
+      </div>
+      <div class="actions">
+        <button type="submit" id="publishBtn" class="primary">Publish</button>
+      </div>
+    </form>
+
+    <form id="zipForm" class="fm-panel hidden" novalidate>
+      <div class="field">
+        <label for="zipAddress">Web address (optional)</label>
+        <input id="zipAddress" type="text" autocomplete="off" spellcheck="false" placeholder="portal.example.com" aria-describedby="zipAddress-hint" />
+        <div id="zipAddress-hint" class="hint">Fills in the address for you. The ZIP holds no passwords; START-HERE.md explains where they go.</div>
+      </div>
+      <div class="actions">
+        <button type="submit" id="zipBtn" class="primary">Download ZIP</button>
+      </div>
+    </form>
+
+    <section id="progress" class="progress hidden" aria-labelledby="progressTitle">
+      <h2 id="progressTitle" tabindex="-1">Publishing</h2>
+      <ol id="steps" role="status" aria-live="polite"></ol>
+      <div class="inline-actions"><button type="button" id="cancelBtn" class="secondary" data-send="cancel">Cancel</button></div>
+    </section>
+
+    <section id="problem" class="problem hidden" role="alert">
+      <p id="problemText" tabindex="-1"></p>
+      <details id="problemDetails"><summary>Technical details</summary><pre id="problemLog"></pre></details>
+      <button type="button" id="retryBtn" class="primary">Try again</button>
+    </section>
+    <div id="notice" class="hint" role="status" aria-live="polite"></div>
+  </main>
+  ${versionFooterHtml()}
+  <script nonce="${nonce}" src="${asset('index.js')}"></script>
+</body>
+</html>`;
+}

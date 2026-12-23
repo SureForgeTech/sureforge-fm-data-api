@@ -13,5 +13,6 @@ export class EventEmitter {
   fire() {}
   dispose() {}
 }
+export const ExtensionMode = { Production: 1, Development: 2, Test: 3 };
 export const Uri = { file: (p) => ({ fsPath: p }), parse: (p) => ({ fsPath: p }) };
 export default {};
