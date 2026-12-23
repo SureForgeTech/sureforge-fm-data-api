@@ -15,6 +15,7 @@ interface CapturedPanel {
   posted: unknown[];
   logger: { warn: ReturnType<typeof vi.fn> };
   secretStore: { setPassword: ReturnType<typeof vi.fn> };
+  profileStore: { upsertProfile: ReturnType<typeof vi.fn> };
 }
 
 function setupPanel(
@@ -58,7 +59,11 @@ function setupPanel(
   } as unknown as vscode.ExtensionContext;
 
   const profileStore = {
-    upsertProfile: vi.fn(async () => undefined)
+    upsertProfile: vi.fn<
+      (profile: { id: string; name: string; database: string }) => Promise<void>
+    >(async () => undefined),
+    listProfiles: vi.fn(async () => []),
+    listProfilesSync: vi.fn(() => (editingProfile ? [editingProfile] : []))
   };
   const secretStore = {
     getPassword: vi.fn(async () => undefined),
@@ -86,7 +91,8 @@ function setupPanel(
     },
     posted,
     logger,
-    secretStore
+    secretStore,
+    profileStore
   };
 }
 
@@ -184,6 +190,34 @@ describe('Connection wizard post-save connect offer', () => {
     ) as { connecting?: boolean };
     expect(saved.connecting).toBe(expected.connecting);
   });
+  it.each([
+    ['Add New Connection', 1],
+    [undefined, 0]
+  ])('keeps the first connection when a second file is chosen (%s)', async (choice, saves) => {
+    vi.mocked(vscode.window.showWarningMessage)
+      .mockResolvedValueOnce(choice as never)
+      .mockResolvedValue('Save' as never);
+    const { payload } = validSavePayload;
+    const panel = setupPanel({ ...payload, id: 'first', password: undefined });
+    await panel.fireMessage({
+      type: 'save',
+      connect: true,
+      payload: { ...payload, database: 'Inventory' }
+    });
+    await vi.waitFor(() =>
+      expect(panel.posted).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ type: saves ? 'saveSuccess' : 'saveError' })
+        ])
+      )
+    );
+    expect(panel.profileStore.upsertProfile).toHaveBeenCalledTimes(saves);
+    if (!saves) return;
+    const saved = panel.profileStore.upsertProfile.mock.calls[0]![0];
+    expect(saved).toMatchObject({ name: 'Inventory', database: 'Inventory' });
+    expect(saved.id).not.toBe('first');
+  });
+
   it('offers Connect Now after a successful save', async () => {
     vi.mocked(vscode.window.showInformationMessage).mockResolvedValue(undefined as never);
 

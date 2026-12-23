@@ -3,7 +3,7 @@ import { getOptionalNumberField, getStringField, toRecord } from '../common/mess
 import type { WizardFormData } from './types';
 import type { WizardContext } from './context';
 import { sendInit, sendLoadProfile } from './profiles';
-import { handleSave } from './save';
+import { handleConnect, handleSave } from './save';
 import {
   handleReviewCertificate,
   clearCertificateForChangedAddress,
@@ -104,7 +104,7 @@ export async function handleMessage(ctx: WizardContext, raw: unknown): Promise<v
         });
         return;
       }
-      await handleSave(ctx, data, record.connect === true);
+      await (record.connect === true ? handleConnect(ctx, data) : handleSave(ctx, data));
       break;
     }
     case 'reviewCertificate':

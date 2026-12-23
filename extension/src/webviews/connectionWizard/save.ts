@@ -6,6 +6,7 @@ import {
   validateDatabaseName,
   validateServerUrl
 } from '../../utils/jsonValidate';
+import { displayText } from '../../ai/aiText';
 import { notificationText, toUserErrorMessage, toUserErrorReason } from '../../utils/errorUx';
 import type { WizardFormData } from './types';
 import type { WizardContext } from './context';
@@ -18,6 +19,49 @@ import {
 import { clearCertificateForChangedAddress, resolveTlsSettings } from './certificates';
 import { sendLoadProfile } from './profiles';
 import { credentialBinding, profileSecretId } from '../../utils/credentialBinding';
+
+/**
+ * After Connect the form still edits the connection it saved. Picking another file from the list
+ * would silently replace that connection, so the person chooses.
+ */
+export async function handleConnect(ctx: WizardContext, data: WizardFormData): Promise<void> {
+  const { editingProfile: previous, targetVersion } = ctx;
+  const wanted = validateDatabaseName(data.database).value;
+  if (!previous || !wanted || wanted.toLowerCase() === previous.database.trim().toLowerCase()) {
+    return handleSave(ctx, data, true);
+  }
+  const add = 'Add New Connection';
+  const change = 'Change This Connection';
+  const choice = await vscode.window.showWarningMessage(
+    `Keep the connection ${notificationText(previous.name)}?`,
+    {
+      modal: true,
+      detail: `It opens ${displayText(previous.database)}. You chose ${displayText(wanted)}. Add a new connection to keep both, or change this one to the new file.`
+    },
+    add,
+    change
+  );
+  if (ctx.disposed) return;
+  if (ctx.targetVersion !== targetVersion || ctx.editingProfile !== previous) {
+    await ctx.panel.webview.postMessage({
+      type: 'saveError',
+      message: 'The connection form changed before saving. Review the current form and try again.'
+    });
+    return;
+  }
+  if (choice === add) {
+    ctx.editingProfile = undefined;
+    ctx.panel.title = 'Add Connection Profile';
+    // The old name would leave two connections that look the same.
+    const name = data.name.trim() === previous.name ? wanted : data.name;
+    return handleSave(ctx, { ...data, name }, true);
+  }
+  if (choice === change) return handleSave(ctx, data, true);
+  await ctx.panel.webview.postMessage({
+    type: 'saveError',
+    message: `Not connected. The connection ${notificationText(previous.name)} is unchanged.`
+  });
+}
 
 export async function handleSave(
   ctx: WizardContext,
