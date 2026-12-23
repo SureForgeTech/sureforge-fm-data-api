@@ -21,6 +21,7 @@ const ready = `docker=28.1.0\ncompose=ok\ndisk=9000000\n`;
 const ok = (stdout = ''): CommandResult => ({ code: 0, stdout, stderr: '' });
 
 /** Which script ran, from the one phrase only it holds. */
+const OWNER = 'a1b2c3';
 const kinds: Array<[string, string]> = [
   ['docker version', 'inspect'],
   ['tar -xf', 'upload'],
@@ -30,7 +31,7 @@ const kinds: Array<[string, string]> = [
   ['compose up', 'start'],
   ['compose down', 'stop'],
   ['compose logs', 'logs'],
-  ['touch history', 'record'],
+  ['touch history owner', 'record'],
   ['sed -n 2p', 'previous'],
   ['grep -vx', 'forget'],
   ['portal.env.previous', 'restore']
@@ -56,12 +57,14 @@ function harness(
     return ok();
   });
   const confirmHost = vi.fn(async () => true);
+  const confirmReplace = vi.fn(async () => true);
   const publisher = new PortalPublisher({
     knownHostsFile: path.join(folder, 'known_hosts'),
     run,
     probe,
     resolve: async () => ['203.0.113.10'],
     confirmHost,
+    confirmReplace,
     progress: () => undefined,
     waitMs: 0,
     attempts: 2
@@ -70,6 +73,7 @@ function harness(
     publisher.publish({
       target,
       site: 'default',
+      owner: OWNER,
       address: 'portal.example.com',
       formId: 'contact-form',
       release: { version: '2', tag: NEW, files: new Map([['a', Buffer.from('a')]]) },
@@ -77,7 +81,14 @@ function harness(
       secrets: ['secret fixture'],
       ...extra
     });
-  return { ran, publisher, publish, confirmHost, order: () => ran.map(({ kind }) => kind) };
+  return {
+    ran,
+    publisher,
+    publish,
+    confirmHost,
+    confirmReplace,
+    order: () => ran.map(({ kind }) => kind)
+  };
 }
 
 describe('serverTarget', () => {
@@ -132,7 +143,7 @@ describe('publishing', () => {
   });
 
   it('keeps the server’s settings when none are sent', async () => {
-    const run = harness({ inspect: ok(`${ready}settings=yes\nactive=${OLD}\n`) });
+    const run = harness({ inspect: ok(`${ready}settings=yes\nactive=${OLD}\nowner=${OWNER}\n`) });
     await run.publish({ settings: undefined });
     expect(run.order()).not.toContain('settings');
     await expect(harness().publish({ settings: undefined })).rejects.toThrow(/does not have/);
@@ -156,10 +167,11 @@ describe('publishing', () => {
     ['certificate', /does not trust/],
     ['code-802', /could not open that file/],
     ['code-9', /error 9/],
+    ['insecure', /must use https/],
     ['unreachable', /cannot reach your FileMaker Server/]
   ])('stops before switching when FileMaker answers %s', async (word, message) => {
     const run = harness({
-      inspect: ok(`${ready}active=${OLD}\n`),
+      inspect: ok(`${ready}active=${OLD}\nowner=${OWNER}\n`),
       check: ok(`filemaker=${word}`)
     });
     await expect(run.publish()).rejects.toThrow(message);
@@ -167,9 +179,19 @@ describe('publishing', () => {
     expect(run.order().at(-1)).toBe('restore');
   });
 
+  it.each([
+    ['Get "https://auth.docker.io/token": net/http: Client.Timeout exceeded', /could not download/],
+    ['npm error code ENOTFOUND', /could not download/],
+    ['no space left on device', /2 GB of memory/]
+  ])('says what stopped the build: %s', async (stdout, message) => {
+    const run = harness({ build: () => ({ code: 1, stdout, stderr: '' }) });
+    await expect(run.publish()).rejects.toThrow(message);
+    expect(run.order()).not.toContain('start');
+  });
+
   it('returns to the version before when the new one does not start', async () => {
     const run = harness({
-      inspect: ok(`${ready}active=${OLD}\n`),
+      inspect: ok(`${ready}active=${OLD}\nowner=${OWNER}\n`),
       start: (command) =>
         command.endsWith(OLD) ? ok() : { code: 1, stdout: 'bad secret fixture', stderr: '' },
       logs: ok('log with secret fixture')
@@ -195,9 +217,41 @@ describe('publishing', () => {
     await expect(run.publish()).rejects.toThrow(/different website or version/);
   });
 
+  it('asks before it replaces a website from another project', async () => {
+    const other = ok(`${ready}settings=yes\nactive=${OLD}\nowner=other\naddress=a.example.com\n`);
+    const kept = harness({ inspect: other });
+    await expect(kept.publish({ settings: undefined })).rejects.toThrow(
+      /another project.*a\.example/
+    );
+    kept.confirmReplace.mockResolvedValueOnce(false);
+    await expect(kept.publish()).rejects.toThrow(/is unchanged/);
+    expect(kept.order()).toEqual(['inspect', 'inspect']);
+    await kept.publish();
+    expect(kept.confirmReplace).toHaveBeenLastCalledWith('203.0.113.10', 'a.example.com');
+    await expect(kept.publisher.undo(target, 'default', OWNER)).rejects.toThrow(
+      /Undo it from there/
+    );
+  });
+
+  it('puts the earlier sign-in back when the new one arrives incomplete', async () => {
+    const run = harness({ settings: { code: 1, stdout: '', stderr: '' } });
+    await expect(run.publish()).rejects.toThrow(/could not be saved on the server/);
+    expect(run.order().slice(-2)).toEqual(['settings', 'restore']);
+  });
+
+  it('keeps a working website when only its history cannot be saved', async () => {
+    const run = harness({
+      inspect: ok(`${ready}active=${OLD}\nowner=${OWNER}\n`),
+      record: { code: 255, stdout: '', stderr: '' }
+    });
+    await expect(run.publish()).rejects.toThrow(/is online.*could not save its publishing history/);
+    expect(run.order().filter((kind) => kind === 'start')).toHaveLength(1);
+    expect(run.order()).not.toContain('restore');
+  });
+
   it('hides log lines when it does not know the server’s secrets', async () => {
     const run = harness({
-      inspect: ok(`${ready}settings=yes\nactive=${OLD}\n`),
+      inspect: ok(`${ready}settings=yes\nactive=${OLD}\nowner=${OWNER}\n`),
       start: (command) => (command.endsWith(OLD) ? ok() : { code: 1, stdout: 'x', stderr: '' })
     });
     const error = await run.publish({ settings: undefined }).catch((caught: unknown) => caught);
@@ -276,26 +330,37 @@ describe('undo', () => {
 
   it('starts the version before and forgets the newer one', async () => {
     const run = harness(
-      { inspect: ok(`${ready}active=${NEW}\n`), previous: ok(`${OLD}\n`) },
+      {
+        inspect: ok(`${ready}active=${NEW}\nowner=${OWNER}\n`),
+        previous: ok(`tag=${OLD}\naddress=old.example.com\n`)
+      },
       site('1')
     );
-    await expect(run.publisher.undo(target, 'default', 'portal.example.com')).resolves.toEqual({
-      version: '1'
+    await expect(run.publisher.undo(target, 'default', OWNER)).resolves.toEqual({
+      version: '1',
+      // The website goes back to the address that version was published at.
+      address: 'old.example.com'
     });
     expect(run.order().slice(-2)).toEqual(['start', 'forget']);
   });
 
   it('says when there is nothing to go back to', async () => {
-    const run = harness({ inspect: ok(`${ready}active=${NEW}\n`) });
-    await expect(run.publisher.undo(target, 'default', 'portal.example.com')).rejects.toThrow(
+    const run = harness({ inspect: ok(`${ready}active=${NEW}\nowner=${OWNER}\n`) });
+    await expect(run.publisher.undo(target, 'default', OWNER)).rejects.toThrow(
       /no earlier version/
     );
     expect(run.order()).not.toContain('start');
   });
 
   it('starts the current version again when the earlier one fails', async () => {
-    const run = harness({ inspect: ok(`${ready}active=${NEW}\n`), previous: ok(OLD) }, site('9'));
-    await expect(run.publisher.undo(target, 'default', 'portal.example.com')).rejects.toThrow(
+    const run = harness(
+      {
+        inspect: ok(`${ready}active=${NEW}\nowner=${OWNER}\n`),
+        previous: ok(`tag=${OLD}\naddress=portal.example.com\n`)
+      },
+      site('9')
+    );
+    await expect(run.publisher.undo(target, 'default', OWNER)).rejects.toThrow(
       /current version was started again/
     );
     expect(run.ran.at(-1)!.args.at(-1)).toContain(NEW);

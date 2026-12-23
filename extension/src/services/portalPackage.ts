@@ -45,7 +45,7 @@ function envValue(name: string, value: string): string {
       `${name} contains a backslash, a line break or another control character, which a server settings file cannot hold. Use a different one for the website's account.`
     );
   }
-  return `'${value.replace(/'/g, "\\'")}'`;
+  return `'${value.split("'").join("\\'")}'`;
 }
 
 /** The website's private settings file. It is sent on its own and is never part of a release. */
@@ -122,6 +122,11 @@ const base = (process.env.FMWEB_DATA_API_URL || '').replace(/\\/+$/, '');
 const database = encodeURIComponent(process.env.FMWEB_DATA_DATABASE || '');
 const account = Buffer.from(process.env.FMWEB_DATA_USERNAME + ':' + process.env.FMWEB_DATA_PASSWORD).toString('base64');
 const say = (word) => console.log('filemaker=' + word);
+// The portal refuses the same addresses, so the password never leaves here without HTTPS.
+if (!/^https:/i.test(base) && process.env.FMWEB_ALLOW_INSECURE_DATA_API !== '1') {
+  say('insecure');
+  process.exit(0);
+}
 try {
   const url = base + '/databases/' + database + '/sessions';
   const response = await fetch(url, {
