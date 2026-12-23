@@ -93,8 +93,9 @@ Select **Copy staff password** to sign in to the staff area. The sign-in name is
 - Each time you send a new sign-in, the staff area gets a new password too. Do this when someone who knows the staff password leaves. Then select **Copy staff password** and share it with the others.
 - If two people publish to the same server at the same moment, only one goes online. The other stops with a message and leaves that website alone.
 - If the server already runs a website from another project or computer, you are asked before it is replaced. If that website was published with another sign-in name, publishing stops, because it could not be started again from here if something failed.
-- If a publish is interrupted before **Starting the website**, the live website keeps its version and its sign-in. If the connection drops after that, either version may be online. The page then asks for the sign-in again on the next publish, which puts it right.
+- If a publish is interrupted before **Starting the website**, the live website keeps its version and its sign-in. If the connection drops after that, either version may be online. Open the website and check that the form loads and that you can sign in to the staff area. Then publish again: the page asks for the sign-in again, which puts it right.
 - If the new version does not start or fails its check, the previous version is started again.
+- If it is not certain which version is online, **Copy staff password** asks which of the two passwords you want.
 - **Undo last publish** returns to the version before. The server keeps the last five.
 
 Undo keeps the newest FileMaker sign-in. If you switched the website to another FileMaker file, check that the earlier forms fit it before you undo.

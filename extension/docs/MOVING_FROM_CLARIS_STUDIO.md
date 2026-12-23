@@ -8,17 +8,17 @@ It is not a copy of Claris Studio. This page says what you can rebuild, what you
 
 ## What you can rebuild
 
-| In Claris Studio                   | Here                                                                                                                                                               |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Form, open to anyone with the link | A web form, in one step or several, with questions that appear only when they are needed, file uploads and a confirmation email. You can embed it in your website. |
-| List, or list with details         | A public list and record page with search, or one only your staff can open                                                                                         |
-| Spreadsheet                        | A staff list and grid where staff sort, filter and edit records, with CSV download                                                                                 |
-| Kanban                             | A staff board grouped by a field you choose, such as Status                                                                                                        |
-| Dashboard                          | A staff page with a count, a total and one bar chart                                                                                                               |
-| Timeline                           | A read-only staff timeline with a start and end date                                                                                                               |
-| Hub                                | A staff workspace that groups pages for the accounts you name                                                                                                      |
-| Team members who can view or edit  | Staff accounts, each set to view only or view and edit                                                                                                             |
-| Starter views                      | Twelve templates, including events, membership, support, a project tracker and a directory                                                                         |
+| In Claris Studio                   | Here                                                                                                                                                                                                  |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Form, open to anyone with the link | A web form, in one step or several, with questions that appear only when they are needed, and file uploads. You can embed it in your website. A confirmation email needs the ZIP on your own hosting. |
+| List, or list with details         | A public list and record page with search, or one only your staff can open                                                                                                                            |
+| Spreadsheet                        | A staff list and grid where staff sort, filter and edit records, with CSV download                                                                                                                    |
+| Kanban                             | A staff board grouped by a field you choose, such as Status                                                                                                                                           |
+| Dashboard                          | A staff page with a count, a total and one bar chart                                                                                                                                                  |
+| Timeline                           | A read-only staff timeline with a start and end date                                                                                                                                                  |
+| Hub                                | A staff workspace that groups pages for the accounts you name. On **My server** that is the one account, `staff`.                                                                                     |
+| Team members who can view or edit  | Staff accounts, each set to view only or view and edit. Publishing to **My server** sets up one; more need the ZIP on your own hosting.                                                               |
+| Starter views                      | Twelve templates, including events, membership, support, a project tracker and a directory                                                                                                            |
 
 ## What you cannot do here yet
 

@@ -184,9 +184,12 @@ const addressOf = (release: string) =>
 /** Changes as soon as anyone else starts to publish, undo or take the website over. */
 const STATE = 'cat "$d/owner" "$d/history" "$d/turn" 2>/dev/null | cksum | cut -d " " -f 1';
 
-/** Which folder the running website comes from. Docker runs one for all accounts together. */
+/**
+ * Which folder the running website comes from. Docker runs one for all accounts together. The
+ * short-lived container that checks FileMaker for another account is not a website.
+ */
 const RUNNING = `p="$(cd "$d" 2>/dev/null && pwd -P)" || p="$d"
-docker ps --filter "label=com.docker.compose.project=fmweb-$1" --filter "label=com.docker.compose.service=portal" --format "{{.Label \\"com.docker.compose.project.working_dir\\"}}" | while IFS= read -r w; do
+docker ps --filter "label=com.docker.compose.project=fmweb-$1" --filter "label=com.docker.compose.service=portal" --filter "label=com.docker.compose.oneoff=False" --format "{{.Label \\"com.docker.compose.project.working_dir\\"}}" | while IFS= read -r w; do
   case "$w" in
     ("$d/releases/"* | "$p/releases/"*) echo "running=\${w##*/}" ;;
     (*) echo elsewhere=yes ;;
@@ -286,9 +289,13 @@ cd "$d/releases/$2"
 [ -s "$d/history" ] || echo "$3" >"$d/owner"
 docker compose up -d --no-build --remove-orphans --wait --wait-timeout 150 2>&1`;
 
-/** Only for a first version that failed: never someone else's website. */
+/**
+ * Only for a first version that failed: never someone else's website. If its start never reached
+ * the server there is nothing to stop, and one that still arrives later is turned away.
+ */
 const STOP = `${HOME_DIR}
 ${ONE_AT_A_TIME}
+if ! ${HAS_TURN} && [ "$(${STATE})" = "$5" ]; then echo "over-$4" >"$d/turn"; exit; fi
 ${HAS_TURN} || ${NOT_MINE}
 ${HERE}
 [ ! -s "$d/history" ] && [ "$(cat "$d/owner")" = "$3" ] || exit 1
@@ -340,6 +347,7 @@ p="$(sed -n 2p "$d/history" 2>/dev/null)"
 [ -n "$p" ] || exit 0
 echo "tag=$p"
 echo "address=$(${addressOf('$p')})"
+echo "form=$(sed -n "s|^- .https://[^/]*/intake/\\([A-Za-z0-9_-]*\\).*|\\1|p" "$d/releases/$p/START-HERE.md" 2>/dev/null | head -n 1)"
 exit 0`;
 
 /** The new version is, or may be, the one online, so its staff password is the one that counts. */
@@ -378,7 +386,7 @@ export interface PublisherOptions {
 
 /** Docker and npm name a download that did not answer in these ways. */
 const DOWNLOAD_FAILED =
-  /Client\.Timeout|i\/o timeout|no such host|TLS handshake timeout|EAI_AGAIN|ENOTFOUND|ETIMEDOUT/;
+  /Client\.Timeout|context deadline exceeded|i\/o timeout|no such host|TLS handshake timeout|EAI_AGAIN|ENOTFOUND|ETIMEDOUT/;
 
 /** The website runs a version the history does not name: a publish or undo ended halfway. */
 const switchedOver = (server: Map<string, string>) =>
@@ -586,7 +594,7 @@ export class PortalPublisher {
     const stop = await this.tryRemote(
       target,
       STOP,
-      [site, release.tag, owner, turn],
+      [site, release.tag, owner, turn, state],
       START_TIMEOUT
     );
     if (stop?.stdout.includes(CHANGED)) throw new PublishError(CHANGED_MEANWHILE);
@@ -609,7 +617,7 @@ export class PortalPublisher {
     owner: string,
     /** The version this computer last put online. */
     live: string
-  ): Promise<{ version: string; address: string }> {
+  ): Promise<{ version: string; address: string; formId?: string }> {
     const { progress } = this.options;
     progress('Checking the server');
     const server = await this.checkServer(target, site);
@@ -633,6 +641,8 @@ export class PortalPublisher {
     }
     // An earlier version may have been published at another web address.
     const address = webAddress(/^address=(\S+)$/m.exec(stdout)?.[1] ?? '');
+    // It may not have today's forms, so the server says which one to open.
+    const formId = /^form=(\S+)$/m.exec(stdout)?.[1];
     progress('Starting the previous version');
     const version = previous.split('-')[0]!;
     const turn = randomBytes(12).toString('hex');
@@ -646,7 +656,7 @@ export class PortalPublisher {
         failure: 'The previous version did not start.'
       });
       progress('Checking the website from here');
-      await this.checkSite(address, version, target);
+      await this.checkSite(address, version, target, formId);
     } catch (error) {
       if (error instanceof PublishError && error.log?.includes(CHANGED)) {
         throw new PublishError(CHANGED_MEANWHILE);
@@ -674,7 +684,7 @@ export class PortalPublisher {
         [site, active, owner, turn],
         START_TIMEOUT
       );
-      if (saved?.code === 0) return { version, address };
+      if (saved?.code === 0) return { version, address, formId };
       if (saved?.stdout.includes(CHANGED)) throw new PublishError(CHANGED_MEANWHILE);
     }
     throw new PublishError(

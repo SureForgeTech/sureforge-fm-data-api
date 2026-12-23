@@ -56,7 +56,11 @@ function setup(overrides: Partial<PublishPortalDeps> = {}, stored = new Map<stri
     url: 'https://portal.example.com/intake/contact-form'
   }));
   const inspect = vi.fn(async (): Promise<{ active?: string; state: string }> => ({ state: '1' }));
-  const undo = vi.fn(async () => ({ version: '1', address: 'old.example.com' }));
+  const undo = vi.fn(async () => ({
+    version: '1',
+    address: 'old.example.com',
+    formId: 'contact-form' as string | undefined
+  }));
   let options: PublisherOptions | undefined;
   const deps: PublishPortalDeps = {
     root: '/work/project',
@@ -91,7 +95,8 @@ function setup(overrides: Partial<PublishPortalDeps> = {}, stored = new Map<stri
     },
     secrets: {
       get: async (key: string) => secrets.get(key),
-      store: async (key: string, value: string) => void secrets.set(key, value)
+      store: async (key: string, value: string) => void secrets.set(key, value),
+      delete: async (key: string) => void secrets.delete(key)
     }
   } as never;
   PublishPortalPanel.show(context, deps);
@@ -173,6 +178,38 @@ describe('Publish Your Portal: the extension side', () => {
     expect(page.publish.mock.calls[1]![0].settings!.toString()).toContain(
       `staff=${[...page.secrets.values()][0]}:edit`
     );
+  });
+
+  it('keeps the earlier staff password until it is known which one the website uses', async () => {
+    const page = setup();
+    const sent = (call: number) =>
+      /staff=([^:]+):/.exec(page.publish.mock.calls[call]![0].settings!.toString())![1]!;
+    const settle = () => new Promise((done) => setImmediate(done));
+    const copy = async (answer?: string) => {
+      vi.mocked(vscode.env.clipboard.writeText).mockClear();
+      if (answer) {
+        vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(answer as never);
+      }
+      page.send({ type: 'copyStaff' });
+      await settle();
+      return vi.mocked(vscode.env.clipboard.writeText).mock.lastCall?.[0];
+    };
+    page.send(form);
+    await page.until('published');
+    await settle();
+    page.publish.mockRejectedValueOnce(new OnlineError('It may be online.'));
+    page.send(form);
+    expect(await page.until('failed')).toMatchObject({ maybeOnline: true });
+    await settle();
+    expect(sent(1)).not.toBe(sent(0));
+    expect(await copy('From Before It')).toBe(sent(0));
+    expect(await copy('From the Last Publish')).toBe(sent(1));
+    expect(await copy('Something else')).toBeUndefined();
+    // The next publish that works settles it.
+    page.send(form);
+    await vi.waitFor(() => expect(page.publish).toHaveBeenCalledTimes(3));
+    await settle();
+    expect(await copy()).toBe(sent(2));
   });
 
   it('says before it publishes what will not work on the server', async () => {
@@ -415,31 +452,35 @@ describe('Publish Your Portal: the extension side', () => {
     expect(vscode.window.showSaveDialog).not.toHaveBeenCalled();
   });
 
-  it('opens a form the earlier version has after an undo', async () => {
-    const page = setup();
-    let version = 0;
-    vi.mocked(page.deps.prepare).mockImplementation(async () => {
-      version += 1;
-      return {
-        version: String(version),
-        files: new Map([['portal.meta.json', Buffer.from('{}')]]),
-        forms: [{ id: version === 1 ? 'form-a' : 'form-b', title: 'Form' }]
-      };
-    });
-    for (const expected of ['1', '2']) {
+  it('opens the form the server names after an undo, also when nothing was kept here', async () => {
+    for (const [formId, path] of [
+      ['form-a', '/intake/form-a'],
+      [undefined, '/']
+    ] as const) {
+      const page = setup();
       page.send(form);
-      await vi.waitFor(() =>
-        expect(page.posted.filter((item) => item.type === 'published').at(-1)).toMatchObject({
-          version: expected
-        })
-      );
+      await page.until('published');
       await new Promise((done) => setImmediate(done));
+      page.undo.mockResolvedValueOnce({ version: '1', address: 'old.example.com', formId });
+      vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Go Back' as never);
+      page.send({ type: 'undo' });
+      expect(await page.until('undone')).toMatchObject({ url: `https://old.example.com${path}` });
+      page.dispose();
     }
-    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Go Back' as never);
-    page.send({ type: 'undo' });
-    expect(await page.until('undone')).toMatchObject({
-      url: 'https://old.example.com/intake/form-a'
-    });
+  });
+
+  it('names what it publishes after the server it goes to', async () => {
+    const ids: string[] = [];
+    for (const host of ['203.0.113.10', '203.0.113.11']) {
+      const page = setup();
+      page.send({ ...form, host });
+      await page.until('published');
+      ids.push(
+        (page.publish.mock.lastCall as unknown as [{ release: { id: string } }])[0].release.id
+      );
+      page.dispose();
+    }
+    expect(ids[0]).not.toBe(ids[1]);
   });
 
   it('runs one publish at a time and stops when the page closes', async () => {
@@ -772,6 +813,14 @@ describe.skipIf(!JSDOM)('Publish Your Portal: the page', () => {
     const problem = vi.spyOn(page.el('problemText') as unknown as { focus: () => void }, 'focus');
     page.send({ type: 'failed', message: 'Stopped.' });
     expect(problem).not.toHaveBeenCalled();
+  });
+
+  it('offers the staff password when a first version may be online', () => {
+    const page = load();
+    page.send({ type: 'failed', message: 'It may be online.', maybeOnline: true });
+    expect(page.hidden('copyStaffAnyway')).toBe(false);
+    page.send({ type: 'failed', message: 'Stopped.', maybeOnline: false });
+    expect(page.hidden('copyStaffAnyway')).toBe(true);
   });
 
   it('shows a failure with its details and tries again with the corrected form', () => {

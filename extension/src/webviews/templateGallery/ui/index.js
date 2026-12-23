@@ -251,6 +251,7 @@
           ...message.layouts.map((name) => new Option(name, name))
         );
         el('layout').disabled = !message.layouts.length;
+        show('retryLayouts', !message.layouts.length);
         status(
           message.layouts.length
             ? ''

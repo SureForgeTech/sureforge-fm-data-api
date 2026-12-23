@@ -88,7 +88,8 @@ const NOT_FOR_VISITORS = new Set([
   'description'
 ]);
 
-const KEY = /(?:^| )(?:id|ids|pk|fk|kp|kf|key|uuid|guid)(?: |$)/;
+/** Also the usual FileMaker prefixes, such as `__kpt_Contact`, `_kft_Contact` and `zkp_Contact`. */
+const KEY = /(?:^| )(?:id|ids|pk|fk|z{0,2}k[pf][ntkgu]?|key|uuid|guid)(?: |$)/;
 
 /** The questions whose answers a template lists on its record pages. */
 function visitorQuestions(starter: IntakeStarter): Set<string> {
