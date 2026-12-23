@@ -246,6 +246,8 @@
           showSaved();
           const another = asked && asked !== el('connection').value;
           if (connectionsChanged || another) renderSetup(added?.id);
+          // Done with it: a connection picked on the page later must stay.
+          asked = undefined;
         }
         break;
       }

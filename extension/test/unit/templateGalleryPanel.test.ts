@@ -182,6 +182,25 @@ describe.skipIf(!JSDOM)('the template page', () => {
     expect(page.el('#connection').value).toBe('b');
   });
 
+  it('keeps a connection picked on the page when it is returned to or opened again', async () => {
+    const page = open();
+    await vi.waitFor(() => expect(page.el('.card')).toBeTruthy());
+    page.el('.card').click();
+    await vi.waitFor(() => expect(page.el('#layout').disabled).toBe(false));
+    // Asked for the connection that is already shown, then another one is picked by hand.
+    TemplateGalleryPanel.show({} as never, page.deps, 'b');
+    await new Promise((done) => setTimeout(done, 20));
+    page.change('#connection', 'a');
+    await vi.waitFor(() => expect(page.el('#layout').disabled).toBe(false));
+    page.change('#layout', 'Web');
+    await vi.waitFor(() => expect(visible(page.el('#matchForm'))).toBe(true));
+    page.receive({ type: 'ready' });
+    TemplateGalleryPanel.show({} as never, page.deps, undefined, 'b');
+    await new Promise((done) => setTimeout(done, 20));
+    expect(page.el('#connection').value).toBe('a');
+    expect(visible(page.el('#matchForm'))).toBe(true);
+  });
+
   it('does not use matches after the connection was pointed at another server', async () => {
     let serverUrl = 'https://one.example.com';
     const page = open({

@@ -68,7 +68,10 @@ export class TemplateGalleryPanel {
   public static show(
     context: vscode.ExtensionContext,
     deps: TemplateGalleryDeps,
-    profileId?: string
+    /** A connection the user asked for: it replaces the one shown. */
+    profileId?: string,
+    /** Shown first when nothing was asked for, such as the active connection. */
+    startWith?: string
   ): void {
     const current = TemplateGalleryPanel.current;
     if (current) {
@@ -90,7 +93,12 @@ export class TemplateGalleryPanel {
         ]
       }
     );
-    TemplateGalleryPanel.current = new TemplateGalleryPanel(panel, context, deps, profileId);
+    TemplateGalleryPanel.current = new TemplateGalleryPanel(
+      panel,
+      context,
+      deps,
+      profileId ?? startWith
+    );
   }
 
   private async receive(raw: unknown): Promise<void> {
