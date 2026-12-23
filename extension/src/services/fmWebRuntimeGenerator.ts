@@ -158,6 +158,7 @@ export const MANAGED_TEMPLATE_FILES: Record<string, string[]> = {
     '7a6eb5b56197ae231a12771943b415977ddb56e1f64f2c20d907b5caa1521fdc'
   ],
   'lib/confirmation.ts': ['eccfd1e07dc1a38521d4675346fe778e70c07dbd392c39f4cb2fae8d9c77bfa3'],
+  'lib/mail.ts': ['ca5266a460c9520363eee349c71659dceb70d66763be75be99cd962c649c7a03'],
   'app/api/intake/[id]/upload/route.ts': [
     'af8634d4f319c967dadb4a419b5534705b8b1f9572a76aa346b43ace56c41009',
     '47ff26d49bd7300196b4e125c9d32259e687f467f3c2e235d17366aad24ef08e'
@@ -1270,7 +1271,8 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
     'e16c257dc5c5f8202ba67f73ad21751c1735077a51166bcbefa11576919134d3',
     '758ea46561102755d1d6ab7196fde2a0ae412ecf4b75365325d4e23e1257dbd8'
   ],
-  'lib/portal-style.ts': ['4a46a28a49e11d37373089d640a4628b7b2d0406f1bd6652c6c86ef3d8ea16a9']
+  'lib/portal-style.ts': ['4a46a28a49e11d37373089d640a4628b7b2d0406f1bd6652c6c86ef3d8ea16a9'],
+  'lib/mail.ts': ['99e0734cff06be06a65f7596a57ae4266c20209b5d7b7d6de7b8b1428b77cb33']
 };
 /** Known generated shared sources (including generated package.json). Keep prior identities when updating. */
 export const SHIPPED_SHARED_HASHES: Record<string, string[]> = {

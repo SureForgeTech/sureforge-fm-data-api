@@ -107,6 +107,34 @@ describe.skipIf(!JSDOM)('the template page', () => {
     expect(page.html).toContain("default-src 'none'");
   });
 
+  it('keeps the cards, and the keyboard on them, when nothing changed', async () => {
+    const page = open();
+    await vi.waitFor(() => expect(page.el('.card')).toBeTruthy());
+    const card = page.el('.card');
+    card.focus();
+    page.receive({ type: 'ready' });
+    await new Promise((done) => setTimeout(done, 20));
+    expect(page.el('.card')).toBe(card);
+    expect(page.window.document.activeElement).toBe(card);
+  });
+
+  it('does not show an old connection’s problem after another one was chosen', async () => {
+    let fail: (error: Error) => void = () => undefined;
+    const listLayouts = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise((_done, reject) => (fail = reject)))
+      .mockResolvedValue(['Web']);
+    const page = open({ listLayouts });
+    await vi.waitFor(() => expect(page.el('.card')).toBeTruthy());
+    page.el('.card').click();
+    await vi.waitFor(() => expect(listLayouts).toHaveBeenCalledTimes(1));
+    page.change('#connection', 'a');
+    await vi.waitFor(() => expect(page.el('#layout').disabled).toBe(false));
+    fail(new Error('Clinic is offline'));
+    await new Promise((done) => setTimeout(done, 20));
+    expect(page.el('#status').textContent).toBe('');
+  });
+
   it('goes from a template to matched fields to the form', async () => {
     const page = open();
     await vi.waitFor(() => expect(page.el('[data-template="contact-form"]')).toBeTruthy());

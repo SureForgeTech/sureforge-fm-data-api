@@ -8,6 +8,7 @@
   let connections = [];
   let chosen;
   let required = [];
+  let blocked = [];
   let preferred;
 
   function make(tag, className, text) {
@@ -113,9 +114,16 @@
       select.setAttribute('aria-invalid', String(Boolean(twice) && select.value === twice));
     }
     const missing = required.filter((name) => !used.includes(name));
-    el('requiredText').textContent = missing.length
-      ? `FileMaker also requires ${missing.join(', ')}, so the form will ask for ${missing.length === 1 ? 'it' : 'them'} too.`
-      : '';
+    el('requiredText').textContent = [
+      missing.length
+        ? `FileMaker also requires ${missing.join(', ')}, so the form will ask for ${missing.length === 1 ? 'it' : 'them'} too.`
+        : '',
+      blocked.length
+        ? `FileMaker also requires ${blocked.join(', ')}, which a form cannot fill in. It will refuse new records until you change that in FileMaker.`
+        : ''
+    ]
+      .filter(Boolean)
+      .join(' ');
     const seen = selects
       .filter((select) => select.dataset.public === 'yes' && select.value)
       .map((select) => select.value);
@@ -136,6 +144,7 @@
 
   function renderMatches(message) {
     required = message.required;
+    blocked = message.blocked ?? [];
     el('publicRecords').checked = false;
     const matched = message.questions.filter((question) => question.suggestion).length;
     el('matchText').textContent = matched
@@ -213,10 +222,12 @@
       case 'templates': {
         const connectionsChanged =
           JSON.stringify(connections) !== JSON.stringify(message.connections);
+        // Drawing the cards again would lose a click or the keyboard's place in them.
+        const templatesChanged = JSON.stringify(templates) !== JSON.stringify(message.templates);
         templates = message.templates;
         connections = message.connections;
         preferred = message.profileId;
-        renderCards();
+        if (templatesChanged) renderCards();
         if (chosen) {
           // Coming back to the page keeps the matches being worked on.
           chosen = templates.find((template) => template.id === chosen.id) ?? chosen;

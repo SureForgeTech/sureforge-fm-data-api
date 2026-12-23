@@ -4,7 +4,11 @@ import { intakeStarters, starterById, type IntakeStarter } from '@fmweb/shared';
 import { versionFooterHtml } from '../../about/runtimeVersion';
 import { designerLayoutMetadata, type DesignerFieldMetadata } from '../../fmweb/fieldMetadata';
 import { writableAppFields } from '../../services/fmWebAppModel';
-import { matchTemplate, missingRequiredFields } from '../../services/fmWebTemplateMatch';
+import {
+  matchTemplate,
+  missingRequiredFields,
+  unfillableRequiredFields
+} from '../../services/fmWebTemplateMatch';
 import type { Logger } from '../../services/logger';
 import type { ConnectionProfile } from '../../types/fm';
 import { toUserErrorMessage } from '../../utils/errorUx';
@@ -90,6 +94,8 @@ export class TemplateGalleryPanel {
     if (!message) return;
     const type = getStringField(message, 'type');
     const starter = starterById(getStringField(message, 'template') ?? '');
+    // Reading layouts or fields takes the next number; a later choice makes this one out of date.
+    const reading = type === 'layouts' || type === 'match' ? this.request + 1 : undefined;
     try {
       switch (type) {
         case 'ready':
@@ -122,6 +128,7 @@ export class TemplateGalleryPanel {
         step: type,
         error: error instanceof Error ? error.message : String(error)
       });
+      if (reading !== undefined && reading !== this.request) return;
       await this.panel.webview.postMessage({
         type: 'problem',
         text: toUserErrorMessage(error, 'That did not work. Try again.')
@@ -185,7 +192,8 @@ export class TemplateGalleryPanel {
       layout,
       questions: matchTemplate(starter, fields),
       fields: writable.map((field) => ({ name: field.name, type: field.type ?? 'text' })),
-      required: missingRequiredFields(fields, {})
+      required: missingRequiredFields(fields, {}),
+      blocked: unfillableRequiredFields(fields)
     });
   }
 
