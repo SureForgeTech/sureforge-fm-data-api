@@ -47,12 +47,14 @@ function setup(overrides: Partial<PublishPortalDeps> = {}, stored = new Map<stri
     reveal: vi.fn(),
     dispose: vi.fn()
   } as never);
-  (PublishPortalPanel as unknown as { current: unknown }).current = undefined;
+  const statics = PublishPortalPanel as unknown as { current: unknown; working: Set<string> };
+  statics.current = undefined;
+  statics.working.clear();
   const secrets = new Map<string, string>();
   const publish = vi.fn<(request: PublishRequest) => Promise<{ url: string }>>(async () => ({
     url: 'https://portal.example.com/intake/contact-form'
   }));
-  const inspect = vi.fn(async () => new Map<string, string>());
+  const inspect = vi.fn(async (): Promise<{ active?: string }> => ({}));
   const undo = vi.fn(async () => ({ version: '1', address: 'old.example.com' }));
   let options: PublisherOptions | undefined;
   const deps: PublishPortalDeps = {
@@ -79,21 +81,19 @@ function setup(overrides: Partial<PublishPortalDeps> = {}, stored = new Map<stri
     },
     ...overrides
   };
-  PublishPortalPanel.show(
-    {
-      extensionUri: { fsPath: '/ext' },
-      globalStorageUri: { fsPath: '/storage' },
-      globalState: {
-        get: (key: string) => stored.get(key),
-        update: async (key: string, value: unknown) => void stored.set(key, value)
-      },
-      secrets: {
-        get: async (key: string) => secrets.get(key),
-        store: async (key: string, value: string) => void secrets.set(key, value)
-      }
-    } as never,
-    deps
-  );
+  const context = {
+    extensionUri: { fsPath: '/ext' },
+    globalStorageUri: { fsPath: '/storage' },
+    globalState: {
+      get: (key: string) => stored.get(key),
+      update: async (key: string, value: unknown) => void stored.set(key, value)
+    },
+    secrets: {
+      get: async (key: string) => secrets.get(key),
+      store: async (key: string, value: string) => void secrets.set(key, value)
+    }
+  } as never;
+  PublishPortalPanel.show(context, deps);
   const until = (type: string) =>
     vi.waitFor(() => {
       const found = posted.filter((message) => message.type === type).at(-1);
@@ -101,6 +101,7 @@ function setup(overrides: Partial<PublishPortalDeps> = {}, stored = new Map<stri
       return found!;
     });
   return {
+    context,
     webview,
     posted,
     inspect,
@@ -149,7 +150,8 @@ describe('Publish Your Portal: the extension side', () => {
     const again = setup({}, first.stored);
     again.send({ ...form, changeSignIn: false });
     await again.until('published');
-    expect(again.publish.mock.calls[0]![0].settings).toBeUndefined();
+    expect(again.publish.mock.calls[0]![0]).not.toHaveProperty('settings');
+    expect(again.publish.mock.calls[0]![0].live).toBe('2');
     // Another server does not have it yet, so it is sent there.
     const moved = setup({}, first.stored);
     moved.send({ ...form, host: '203.0.113.11', changeSignIn: false });
@@ -184,7 +186,8 @@ describe('Publish Your Portal: the extension side', () => {
     expect(page.undo).toHaveBeenCalledWith(
       expect.objectContaining({ host: '203.0.113.10' }),
       'default',
-      expect.stringMatching(/^[a-f0-9]{24}$/)
+      expect.stringMatching(/^[a-f0-9]{24}$/),
+      '2'
     );
     // The new address is still there to correct.
     expect([...page.stored.values()][0]).toMatchObject({ address: 'new.example.com' });
@@ -290,6 +293,30 @@ describe('Publish Your Portal: the extension side', () => {
     page.send({ ...form, reuse: true });
     await page.until('published');
     expect(page.deps.prepare).toHaveBeenCalledTimes(1);
+  });
+
+  it('prepares a new version when the last one went online although its answer was lost', async () => {
+    const page = setup();
+    page.publish.mockRejectedValueOnce(new PublishError('The connection ended early.'));
+    page.send(form);
+    await page.until('failed');
+    await new Promise((done) => setImmediate(done));
+    page.inspect.mockResolvedValueOnce({ active: '2-aaaaaaaaaaaa' });
+    page.send({ ...form, reuse: true });
+    await page.until('published');
+    expect(page.deps.prepare).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits for the publish of a closed page to stop', async () => {
+    const page = setup();
+    page.publish.mockImplementation(() => new Promise(() => undefined));
+    page.send(form);
+    await vi.waitFor(() => expect(page.publish).toHaveBeenCalled());
+    page.dispose();
+    PublishPortalPanel.show(page.context, page.deps);
+    page.send(form);
+    expect((await page.until('failed')).message).toMatch(/still stopping/);
+    expect(page.publish).toHaveBeenCalledTimes(1);
   });
 
   it('checks the address and server before it asks the user to review anything', async () => {

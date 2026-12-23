@@ -21,6 +21,7 @@ import {
 import * as vscode from 'vscode';
 
 import type { FMClient } from '../services/fmClient';
+import { dataApiRoot } from '../services/fmClient/transport';
 import type { FmBridgeServer } from '../services/fmBridgeServer';
 import { FmWebIntakeService } from '../services/fmWebIntakeService';
 import {
@@ -207,13 +208,22 @@ export function registerFmWebProjectCommands(
         ? {
             name: profile.name,
             server: new URL(profile.serverUrl).host,
-            dataApiUrl: `${profile.serverUrl.replace(/\/+$/, '')}${profile.apiBasePath ?? '/fmi/data'}/${profile.apiVersionPath ?? 'vLatest'}`,
+            dataApiUrl: dataApiRoot(profile),
             database: environment?.database ?? profile.database,
             username: profile.username ?? '',
             password: () => deps.secretStore.getPassword(profileSecretId(profile))
           }
         : undefined,
       prepare: async () => {
+        // The layouts are checked with the active connection, so it must be the one on the page.
+        const now = await fmWebProjectService.readProjectConfig();
+        const current =
+          environment?.profileId ?? now?.activeProfileId ?? profileStore.getActiveProfileId();
+        if (current !== profileId) {
+          throw new Error(
+            'The FileMaker connection changed while this page was open. Select Publish again from FileMaker: Start Here to use the new one.'
+          );
+        }
         if (!(await prepareRelease(starterId, environment, profileOrigin))) return undefined;
         const active = await readActiveRelease(root, environment?.id);
         if (!active) throw new Error('The prepared version could not be read back.');
