@@ -13,7 +13,9 @@ import {
   type PackageFiles
 } from '../../services/portalPackage';
 import {
+  CONSOLE,
   DigitalOcean,
+  OrderUnclear,
   type DigitalOceanOptions,
   type ServerPlan
 } from '../../services/digitalOcean';
@@ -230,6 +232,9 @@ export class PublishPortalPanel {
         case 'cloudCreate':
           await this.work((signal) => this.cloudCreate(message, signal));
           break;
+        case 'orderSeen':
+          await this.context.globalState.update(this.key('cloudOrder'), undefined);
+          break;
         case 'undo':
           await this.work((signal) => this.undo(signal));
           break;
@@ -274,6 +279,10 @@ export class PublishPortalPanel {
         username: connection.username
       },
       saved,
+      order: this.openOrder && {
+        address: this.openOrder.address,
+        url: this.openOrder.id ? `${CONSOLE}/${this.openOrder.id}` : CONSOLE
+      },
       // The server keeps the sign-in it was given, so another file needs a new one.
       connectionChanged: Boolean(
         saved?.live && connection && saved.live.source !== sourceOf(connection)
@@ -548,6 +557,17 @@ export class PublishPortalPanel {
     await this.post({ type: 'cloudPlans', plans: this.plans });
   }
 
+  /** An order that was sent but whose server this page never got to show. */
+  private get openOrder(): { address: string; id?: number } | undefined {
+    return this.context.globalState.get(this.key('cloudOrder'));
+  }
+
+  /** The server costs money, so this is said even when the page is closed. */
+  private readonly sayAnyway = (error: unknown): never => {
+    if (this.disposed) void vscode.window.showWarningMessage(messageOf(error));
+    throw error;
+  };
+
   /** Orders one server after a clear yes to its price. Publishing to it is the usual next step. */
   private async cloudCreate(message: Record<string, unknown>, signal: AbortSignal): Promise<void> {
     const cloud = this.cloud(message, signal);
@@ -555,6 +575,22 @@ export class PublishPortalPanel {
     const plan = this.plans.find(({ slug }) => slug === getStringField(message, 'plan'));
     const region = plan?.regions.find(({ slug }) => slug === getStringField(message, 'region'));
     if (!plan || !region) throw new PublishError('Choose a server and a location first.');
+    // The page may have been open for days, so the price is asked for once more.
+    this.progress('Checking the price again');
+    this.plans = await cloud.plans();
+    if (
+      !this.plans.some(
+        ({ slug, monthly, regions }) =>
+          slug === plan.slug &&
+          monthly === plan.monthly &&
+          regions.some((item) => item.slug === region.slug)
+      )
+    ) {
+      await this.post({ type: 'cloudPlans', plans: this.plans });
+      throw new PublishError(
+        'DigitalOcean changed its prices or places since you looked. Nothing was ordered. Check the new ones and choose again.'
+      );
+    }
     const price = `$${plan.monthly.toFixed(2)}`;
     const create = `Create Server for ${price} a Month`;
     const choice = await vscode.window.showWarningMessage(
@@ -562,6 +598,11 @@ export class PublishPortalPanel {
       {
         modal: true,
         detail: [
+          ...(this.openOrder
+            ? [
+                `An earlier order did not finish here, so you may already have a server. Check ${CONSOLE} first.`
+              ]
+            : []),
           `${plan.memoryGb} GB of memory, ${plan.cpus} CPU, ${plan.diskGb} GB of disk, in ${region.name}.`,
           `DigitalOcean lists it at ${price} a month in US dollars, before tax. DigitalOcean charges your account from now until you delete the server there. Undo or uninstalling this extension does not delete it.`
         ].join('\n\n')
@@ -574,12 +615,22 @@ export class PublishPortalPanel {
     }
     this.progress('Ordering the server');
     const key = await cloud.key(this.context.globalStorageUri.fsPath);
-    const id = await cloud.create({
-      plan,
-      region: region.slug,
-      name: address,
-      publicKey: key.publicKey
-    });
+    // Written down first, so a server that nobody saw arrive is still mentioned after a restart.
+    const before = this.openOrder;
+    const remember = (order: unknown) =>
+      this.context.globalState.update(this.key('cloudOrder'), order);
+    await remember({ address });
+    const id = await cloud
+      .create({ plan, region: region.slug, name: address, publicKey: key.publicKey })
+      .catch(async (error: unknown) => {
+        // A clear refusal ordered nothing.
+        if (error instanceof PublishError && !(error instanceof OrderUnclear)) {
+          await remember(before);
+          throw error;
+        }
+        return this.sayAnyway(error);
+      });
+    await remember({ address, id });
     // The offer is used up, so a second click cannot order a second server.
     this.plans = [];
     const saved = {
@@ -591,10 +642,9 @@ export class PublishPortalPanel {
     };
     await this.context.globalState.update(this.key('publishedSite'), { ...saved, host: '' });
     this.progress('Waiting for the server to start');
-    const host = await cloud.address(id).catch((error: unknown) => {
-      // The server exists and costs money, so this is said even when the page is closed.
-      if (this.disposed) void vscode.window.showWarningMessage(messageOf(error));
-      throw error;
+    const host = await cloud.address(id).catch(async (error: unknown) => {
+      await this.post({ type: 'cloudOrdered', ...saved, host: '' });
+      return this.sayAnyway(error);
     });
     if (this.disposed) {
       void vscode.window.showInformationMessage(
@@ -602,6 +652,7 @@ export class PublishPortalPanel {
       );
     }
     await this.context.globalState.update(this.key('publishedSite'), { ...saved, host });
+    await remember(undefined);
     await this.post({ type: 'cloudReady', ...saved, live: undefined, host });
   }
 
@@ -808,6 +859,12 @@ export function renderPublishPortal(
         <button type="submit" id="publishBtn" class="primary">Publish</button>
       </div>
     </form>
+
+    <section id="openOrder" class="fm-panel hidden" aria-labelledby="openOrderTitle">
+      <h2 id="openOrderTitle">Check your DigitalOcean account</h2>
+      <p id="openOrderText"></p>
+      <div class="inline-actions"><button type="button" id="orderSeen" class="secondary" data-send="orderSeen">I checked it</button></div>
+    </section>
 
     <form id="cloudForm" class="fm-panel hidden" novalidate>
       <p class="hint">New. We have tested this with a stand-in for DigitalOcean, not yet with a live account.</p>

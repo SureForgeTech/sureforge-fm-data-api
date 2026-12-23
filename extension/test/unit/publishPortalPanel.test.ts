@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as vscode from 'vscode';
 
 import type { PublisherOptions, PublishRequest } from '../../src/services/portalPublisher';
+import { OrderUnclear } from '../../src/services/digitalOcean';
 import { OnlineError, PublishError } from '../../src/services/portalPublisher';
 import { PublishPortalPanel, type PublishPortalDeps } from '../../src/webviews/publishPortal';
 import { JSDOM, loadPage } from '../helpers/jsdomPage';
@@ -558,7 +559,9 @@ describe('Publish Your Portal: a new DigitalOcean server', () => {
       user: 'root',
       keyPath: '/storage/key'
     });
-    expect([...page.stored.values()][0]).toMatchObject({ host: '203.0.113.20' });
+    expect([...page.stored.values()]).toContainEqual(
+      expect.objectContaining({ host: '203.0.113.20' })
+    );
     expect(JSON.stringify([page.posted, [...page.stored], [...page.secrets]])).not.toContain(
       'secret-token'
     );
@@ -566,6 +569,73 @@ describe('Publish Your Portal: a new DigitalOcean server', () => {
     page.send(order);
     await page.until('failed');
     expect(page.cloud.create).toHaveBeenCalledTimes(1);
+  });
+
+  const agree = () =>
+    vi
+      .mocked(vscode.window.showWarningMessage)
+      .mockResolvedValueOnce('Create Server for $12.00 a Month' as never);
+
+  it.each([
+    ['an unclear order', 'create', 'https://cloud.digitalocean.com/droplets'],
+    ['a server without an address', 'address', 'https://cloud.digitalocean.com/droplets/42']
+  ] as const)(
+    'says so when the page was closed before %s, and after a restart',
+    async (_name, at, url) => {
+      const page = await cloudPage();
+      await page.until('cloudPlans');
+      await settled();
+      let fail: (error: Error) => void = () => undefined;
+      page.cloud[at].mockImplementationOnce(() => new Promise((_done, reject) => (fail = reject)));
+      agree();
+      page.send(order);
+      await vi.waitFor(() => expect(page.cloud[at]).toHaveBeenCalled());
+      page.dispose();
+      vi.mocked(vscode.window.showWarningMessage).mockClear();
+      fail(new OrderUnclear('A server may have been created.'));
+      await vi.waitFor(() =>
+        expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+          'A server may have been created.'
+        )
+      );
+      await settled();
+      const later = setup({}, page.stored);
+      later.send({ type: 'ready' });
+      expect(await later.until('init')).toMatchObject({ order: { address: order.address, url } });
+      later.send({ type: 'orderSeen' });
+      await settled();
+      later.posted.length = 0;
+      later.send({ type: 'ready' });
+      expect((await later.until('init')).order).toBeUndefined();
+      later.dispose();
+    }
+  );
+
+  it('forgets an order that was clearly refused', async () => {
+    const page = await cloudPage();
+    await page.until('cloudPlans');
+    await settled();
+    page.cloud.create.mockRejectedValueOnce(new PublishError('Refused.'));
+    agree();
+    page.send(order);
+    await page.until('failed');
+    page.send({ type: 'ready' });
+    expect((await page.until('init')).order).toBeUndefined();
+  });
+
+  it('orders nothing when the price changed since it was shown', async () => {
+    const page = await cloudPage();
+    await page.until('cloudPlans');
+    await settled();
+    page.cloud.plans.mockResolvedValueOnce([{ ...plan, monthly: 18 }]);
+    vi.mocked(vscode.window.showWarningMessage).mockClear();
+    page.send(order);
+    expect((await page.until('failed')).message).toMatch(/Nothing was ordered/);
+    expect(page.posted.filter(({ type }) => type === 'cloudPlans').at(-1)).toMatchObject({
+      plans: [{ monthly: 18 }]
+    });
+    expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
+    expect(page.cloud.create).not.toHaveBeenCalled();
   });
 
   it('refuses a server that was not offered, and does nothing offline', async () => {

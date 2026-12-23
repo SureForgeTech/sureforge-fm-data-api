@@ -25,7 +25,7 @@ export interface DigitalOceanOptions {
 }
 
 const API = 'https://api.digitalocean.com/v2';
-const CONSOLE = 'https://cloud.digitalocean.com/droplets';
+export const CONSOLE = 'https://cloud.digitalocean.com/droplets';
 const SLUG = /^[a-z0-9][a-z0-9.-]{0,63}$/;
 const IPV4 = /^(?:\d{1,3}\.){3}\d{1,3}$/;
 
@@ -33,7 +33,16 @@ const IPV4 = /^(?:\d{1,3}\.){3}\d{1,3}$/;
 export const FIRST_START = `#!/bin/sh
 set -eu
 export DEBIAN_FRONTEND=noninteractive
-apt-get -o DPkg::Lock::Timeout=300 update
+# Ubuntu looks for updates by itself at its first start, and apt does not wait for that to end.
+update() {
+  n=0
+  until apt-get update; do
+    n=$((n + 1))
+    [ "$n" -lt 30 ]
+    sleep 10
+  done
+}
+update
 apt-get -o DPkg::Lock::Timeout=300 install -y ca-certificates curl
 install -m 0755 -d /etc/apt/keyrings
 curl -fsSL --retry 5 https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
@@ -46,7 +55,7 @@ Components: stable
 Architectures: $(dpkg --print-architecture)
 Signed-By: /etc/apt/keyrings/docker.asc
 EOF
-apt-get -o DPkg::Lock::Timeout=300 update
+update
 apt-get -o DPkg::Lock::Timeout=300 install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 `;
 
@@ -62,6 +71,9 @@ const list = (value: unknown): Json[] =>
   Array.isArray(value)
     ? value.filter((item): item is Json => !!item && typeof item === 'object')
     : [];
+
+/** The order was sent, but nobody can say yet whether a server came of it. */
+export class OrderUnclear extends PublishError {}
 
 /** Creates one server in the user's own DigitalOcean account. It never changes or deletes any. */
 export class DigitalOcean {
@@ -128,7 +140,16 @@ export class DigitalOcean {
       );
       if (made.code !== 0) throw new PublishError('This computer could not make an SSH key.');
     }
-    return { file, publicKey: (await readFile(`${file}.pub`, 'utf8')).trim() };
+    const saved = await readFile(`${file}.pub`, 'utf8').catch(() => '');
+    if (saved.trim()) return { file, publicKey: saved.trim() };
+    // The public half can always be made again from the private one.
+    const again = await this.run('ssh-keygen', ['-y', '-P', '', '-f', file], {
+      timeoutMs: 30_000
+    });
+    if (again.code !== 0 || !again.stdout.startsWith('ssh-ed25519 ')) {
+      throw new PublishError(`The SSH key at ${file} cannot be read. Move it away and try again.`);
+    }
+    return { file, publicKey: again.stdout.trim() };
   }
 
   /** Orders the server. From the moment this returns, DigitalOcean charges for it. */
@@ -154,13 +175,13 @@ export class DigitalOcean {
       });
     } catch (error) {
       if (error instanceof PublishError && !(error instanceof NoAnswer)) throw error;
-      throw new PublishError(
+      throw new OrderUnclear(
         `DigitalOcean did not confirm the order, so a server may have been created. Check ${CONSOLE} before you try again.`
       );
     }
     const id = Number((created.body.droplet as Json | undefined)?.id);
     if (!Number.isSafeInteger(id) || id <= 0) {
-      throw new PublishError(
+      throw new OrderUnclear(
         `DigitalOcean’s answer could not be read, so a server may have been created. Check ${CONSOLE} before you try again.`
       );
     }
@@ -182,7 +203,7 @@ export class DigitalOcean {
       if (droplet?.status === 'active' && open) return String(open.ip_address);
     }
     throw new PublishError(
-      `Your server was created, but its address is not known yet. DigitalOcean charges for it until you delete it. Find its address at ${CONSOLE}/${id}, then choose My server and enter it with the sign-in name root.`
+      `Your server was created, but its address is not known yet. DigitalOcean charges for it until you delete it. Find its address at ${CONSOLE}/${id} and enter it under My server. The sign-in name and the key are already filled in.`
     );
   }
 
@@ -194,14 +215,23 @@ export class DigitalOcean {
       const known = await this.request('GET', `/account/keys?per_page=200&page=${page}`);
       const keys = list(known.body.ssh_keys);
       const found = keys.find(same);
-      if (found) return Number(found.id);
+      if (found) return this.keyId(found.id);
       if (keys.length < 200) break;
     }
     const added = await this.request('POST', '/account/keys', {
       name: 'FileMaker portal publishing',
       public_key: publicKey
     });
-    return Number((added.body.ssh_key as Json | undefined)?.id);
+    return this.keyId((added.body.ssh_key as Json | undefined)?.id);
+  }
+
+  /** Without its key, nobody could sign in to the server. */
+  private keyId(value: unknown): number {
+    const id = Number(value);
+    if (Number.isSafeInteger(id) && id > 0) return id;
+    throw new PublishError(
+      'DigitalOcean did not accept the SSH key, so no server was ordered. Try again later.'
+    );
   }
 
   private async request(method: 'GET' | 'POST', route: string, body?: Json) {

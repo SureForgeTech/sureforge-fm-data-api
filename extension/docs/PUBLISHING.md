@@ -26,7 +26,7 @@ You need:
 We have tested this with a stand-in for DigitalOcean, not yet with a live account.
 
 1. Create a DigitalOcean account and add a way to pay. The server is yours, and DigitalOcean bills you directly.
-2. In DigitalOcean, open **API**, then **Tokens**, and make a token that expires soon. Choose custom scopes: `droplet` create and read, `ssh_key` create and read, `image` read, `sizes` read and `regions` read.
+2. In DigitalOcean, open **API**, then **Tokens**, and make a token that expires soon. Choose custom scopes: `droplet` create and read, `ssh_key` create and read, and read for `actions`, `image`, `regions`, `sizes`, `snapshot` and `vpc`.
 3. Run **FileMaker: Publish Your Portal** and select **New server on DigitalOcean**. Enter the token and your web address, then select **Show prices**.
 4. Choose a server and a location, then select **Create server…**. A window shows the monthly price. Nothing is ordered until you agree to it there.
 5. When the server is ready, the page shows its address. Add an **A** record for your web address that points to it.
@@ -35,8 +35,9 @@ We have tested this with a stand-in for DigitalOcean, not yet with a live accoun
 What to know:
 
 - DigitalOcean charges you until you delete the server in its control panel. Turning it off does not stop the charge. This extension never deletes a server.
+- If an order does not finish, for example because VS Code was closed, the publish page tells you to check your DigitalOcean account the next time you open it.
 - The token is used for these requests only and is never saved. You can delete it afterward.
-- A new SSH key for this server is made on your computer and kept in VS Code's own storage folder for this extension. Only its public half goes to DigitalOcean.
+- A new SSH key for this server is made on your computer and kept in VS Code's own storage folder for this extension. Only its public half goes to DigitalOcean. The key has no passphrase, so anyone who can use your computer account can use it.
 - The server runs Ubuntu 24.04 with Docker from Docker's own package source.
 
 ## Set up a server yourself

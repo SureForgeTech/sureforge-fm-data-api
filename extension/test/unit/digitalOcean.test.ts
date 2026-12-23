@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
 import { describe, expect, it, vi } from 'vitest';
 
 import { DigitalOcean, FIRST_START } from '../../src/services/digitalOcean';
@@ -55,6 +59,32 @@ function cloud(answers: Record<string, unknown>) {
 }
 
 describe('DigitalOcean', () => {
+  it('orders nothing without a usable key', async () => {
+    const { api, calls } = cloud({
+      ...offers,
+      'GET /account/keys?per_page=200&page=1': { ssh_keys: [] },
+      'POST /account/keys': { ssh_key: {} }
+    });
+    const [plan] = await api.plans();
+    await expect(api.create({ plan: plan!, region: 'nyc3', name: 'x', publicKey })).rejects.toThrow(
+      /no server was ordered/
+    );
+    expect(calls.some(({ key }) => key === 'POST /droplets')).toBe(false);
+  });
+
+  it('makes the public half of its key again when that is missing', async () => {
+    const folder = mkdtempSync(path.join(tmpdir(), 'fmweb-key-'));
+    try {
+      const api = new DigitalOcean({ token });
+      const made = await api.key(folder);
+      const again = async () => (await api.key(folder)).publicKey.split(' ').slice(0, 2);
+      rmSync(`${made.file}.pub`);
+      expect(await again()).toEqual(made.publicKey.split(' ').slice(0, 2));
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
   it('offers the cheapest servers that fit, only where they are available', async () => {
     const plans = await cloud(offers).api.plans();
     expect(plans.map(({ slug, monthly }) => [slug, monthly])).toEqual([

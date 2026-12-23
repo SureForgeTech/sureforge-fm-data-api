@@ -110,6 +110,7 @@
       el('notice').textContent = '';
       const type = button.getAttribute('data-send');
       vscode.postMessage({ type });
+      if (type === 'orderSeen') show('openOrder', false);
       if (type === 'undo') start();
     })
   );
@@ -142,6 +143,16 @@
       ])
     );
     offerRegions();
+    render();
+  }
+
+  /** The new server's sign-in, and no offer left to order a second one from. */
+  function fillServer(message) {
+    el('cloudToken').value = '';
+    offer([]);
+    for (const id of ['host', 'user', 'keyPath', 'address']) el(id).value = message[id];
+    el('port').value = String(message.port);
+    el('wayServer').checked = true;
     render();
   }
 
@@ -202,6 +213,11 @@
         el('port').value = String(saved.port ?? 22);
         el('username').value = saved.username ?? connection?.username ?? '';
         show('copyStaff', message.hasStaffPassword);
+        show('openOrder', Boolean(message.order));
+        if (message.order) {
+          el('openOrderText').textContent =
+            `An order for ${message.order.address} was sent, but this page never saw the server start. If it exists, DigitalOcean charges for it until you delete it. Look at ${message.order.url}.`;
+        }
         if (saved.live) {
           // The form can hold another server, from a publish there that failed.
           liveServer = nameOf(saved.live.host, saved.live.user, saved.live.port);
@@ -234,15 +250,15 @@
         offer(message.plans);
         focusOn('cloudPlan');
         break;
+      case 'cloudOrdered':
+        // The server exists without a known address. What is known is filled in.
+        fillServer(message);
+        break;
       case 'cloudReady':
         finish();
         show('progress', false);
-        el('cloudToken').value = '';
-        offer([]);
-        for (const id of ['host', 'user', 'keyPath', 'address']) el(id).value = message[id];
-        el('port').value = String(message.port);
-        el('wayServer').checked = true;
-        render();
+        show('openOrder', false);
+        fillServer(message);
         el('notice').textContent =
           `Your server is ready at ${message.host}. Where you manage your domain, add an A record for ${message.address} that points to ${message.host}. Then select Publish. The server finishes setting up in about two minutes.`;
         focusOn('address');
