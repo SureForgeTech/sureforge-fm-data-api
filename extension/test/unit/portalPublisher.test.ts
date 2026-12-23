@@ -189,6 +189,10 @@ describe('publishing', () => {
 
   it.each([
     ['Get "https://auth.docker.io/token": net/http: Client.Timeout exceeded', /could not download/],
+    [
+      'Error Get "https://registry-1.docker.io/v2/": context deadline exceeded',
+      /could not download/
+    ],
     ['npm error code ENOTFOUND', /could not download/],
     ['no space left on device', /2 GB of memory/]
   ])('says what stopped the build: %s', async (stdout, message) => {

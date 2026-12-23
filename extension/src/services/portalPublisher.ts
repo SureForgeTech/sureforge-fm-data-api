@@ -378,7 +378,7 @@ export interface PublisherOptions {
 
 /** Docker and npm name a download that did not answer in these ways. */
 const DOWNLOAD_FAILED =
-  /Client\.Timeout|i\/o timeout|no such host|TLS handshake timeout|EAI_AGAIN|ENOTFOUND|ETIMEDOUT/;
+  /Client\.Timeout|context deadline exceeded|i\/o timeout|no such host|TLS handshake timeout|EAI_AGAIN|ENOTFOUND|ETIMEDOUT/;
 
 /** The website runs a version the history does not name: a publish or undo ended halfway. */
 const switchedOver = (server: Map<string, string>) =>
