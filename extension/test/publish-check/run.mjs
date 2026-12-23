@@ -65,11 +65,17 @@ async function main() {
       if (found) resolve(found[0]);
     });
   });
+  const mockPort = Number(new URL(mockUrl).port);
   bridge = http.createServer((request, response) => {
-    const target = new URL(request.url, mockUrl);
+    // Always the mock: an absolute URL in the request cannot choose another host.
     const forward = http.request(
-      target,
-      { method: request.method, headers: { ...request.headers, host: target.host } },
+      {
+        host: '127.0.0.1',
+        port: mockPort,
+        path: request.url,
+        method: request.method,
+        headers: { ...request.headers, host: `127.0.0.1:${mockPort}` }
+      },
       (answer) => {
         response.writeHead(answer.statusCode, answer.headers);
         answer.pipe(response);
