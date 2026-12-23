@@ -273,16 +273,22 @@ export async function requestNoAuthResponse(
   );
 }
 
-export function buildEndpoint(profile: ConnectionProfile, path: string): string {
+/** The Data API's address on this server, up to and including its version. */
+export function dataApiRoot(
+  profile: Pick<ConnectionProfile, 'serverUrl' | 'apiBasePath' | 'apiVersionPath'>
+): string {
   const server = new URL(profile.serverUrl);
   server.username = '';
   server.password = '';
   const normalizedServer = server.toString().replace(/\/+$/, '');
   const normalizedBasePath = normalizePath(profile.apiBasePath ?? '/fmi/data');
   const version = (profile.apiVersionPath ?? 'vLatest').replace(/^\/+|\/+$/g, '');
-  const database = encodeURIComponent(profile.database);
 
-  return `${normalizedServer}${normalizedBasePath}/${version}/databases/${database}${path}`;
+  return `${normalizedServer}${normalizedBasePath}/${version}`;
+}
+
+export function buildEndpoint(profile: ConnectionProfile, path: string): string {
+  return `${dataApiRoot(profile)}/databases/${encodeURIComponent(profile.database)}${path}`;
 }
 
 export function normalizePath(path: string): string {

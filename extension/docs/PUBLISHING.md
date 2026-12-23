@@ -13,7 +13,7 @@ Your portal must be saved with FileMaker fields, not sample fields.
 
 You need:
 
-- **A Linux server** with 2 GB of memory and 5 GB of free disk space. A server runs one portal. Amazon EC2 and Lightsail, Azure virtual machines and DigitalOcean Droplets all work this way. The hosting company charges you for it.
+- **A Linux server** with 2 GB of memory and at least 3 GB of free disk space. A server runs one portal. Amazon EC2 and Lightsail, Azure virtual machines and DigitalOcean Droplets all work this way. The hosting company charges you for it.
 - **Docker 28 or later with Docker Compose** on that server.
 - **Ports 80 and 443 open to everyone.** Amazon calls this a security group. Azure calls it a network security group.
 - **A web address** that points to the server, such as `portal.example.com`.
@@ -71,6 +71,7 @@ Select **Copy staff password** to sign in to the staff area. The sign-in name is
 - **Publish again** sends a new version. The website keeps its FileMaker sign-in and staff password unless you select **Change the sign-in the website uses**.
 - If you change the connection to another FileMaker file, the page says so and sends the new sign-in with the next publish.
 - If the server already runs a website from another project or computer, you are asked before it is replaced.
+- If a publish is interrupted, the live website keeps its version and its sign-in.
 - If the new version does not start or fails its check, the previous version is started again.
 - **Undo last publish** returns to the version before. The server keeps the last five.
 
@@ -81,7 +82,7 @@ FileMaker records are never changed by publishing or undoing.
 ## Where your passwords go
 
 - Your SSH key stays on your computer. The extension uses your computer's own `ssh` program and never reads the key.
-- The FileMaker password and the staff password are sent once over that connection. They are saved in `~/fmweb/<site>/portal.env` on the server, readable only by your account there. They are not in the website's files, the ZIP or your project folder.
+- The FileMaker password and the staff password are sent once over that connection. They are saved in one private file, `portal.env`, in the live version's folder under `~/fmweb/<site>/releases` on the server, readable only by your account there. They are not in the ZIP or your project folder.
 - The staff password is also kept in VS Code's secret storage, so you can copy it later.
 
 ## If something goes wrong
