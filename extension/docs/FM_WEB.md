@@ -2,7 +2,7 @@
 
 Reference for the FM Web workflow (Layout Mode, generated Next.js runtime and the local bridge). To build, test and publish a portal, follow [The path to a FileMaker web portal](./WEB_PORTAL_PATH.md).
 
-This reference covers 1.14.0. [Upgrade notes](../UPGRADE.md#upgrading-from-1130-to-1140)
+This reference covers 1.15.0. [Upgrade notes](../UPGRADE.md#upgrading-from-1140-to-1150)
 
 ## Create FM Web App
 

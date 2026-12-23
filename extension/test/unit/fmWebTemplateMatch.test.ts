@@ -100,6 +100,9 @@ describe('matching a template to FileMaker fields', () => {
         field('kp_Contact'),
         field('_kft_Contact'),
         field('__kpt_Contact'),
+        field('zk_Contact'),
+        field('k_Contact'),
+        field('_kContact'),
         field('_kfn_Contact'),
         field('zkp_Contact')
       ])

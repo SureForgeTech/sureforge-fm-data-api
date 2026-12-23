@@ -62,10 +62,18 @@ export async function handleConnect(ctx: WizardContext, data: WizardFormData): P
     ctx.editingProfile = undefined;
     ctx.panel.title = 'Add Connection Profile';
     // The old name would leave two connections that look the same.
-    const name = data.name.trim() === previous.name ? wanted : data.name;
-    // The page shows it too, so the next save does not bring the old name back.
-    await ctx.panel.webview.postMessage({ type: 'nameChosen', name });
-    return handleSave(ctx, { ...data, name }, true);
+    let name = data.name;
+    if (name.trim() === previous.name.trim()) {
+      name = wanted;
+      if (name === previous.name.trim() && URL.canParse(data.serverUrl)) {
+        name = `${wanted} on ${new URL(data.serverUrl).host}`;
+      }
+    }
+    // The save starts first: it notes which connection it is for before anything else can happen.
+    const saving = handleSave(ctx, { ...data, name }, true);
+    // The page shows the name too, so the next save does not bring the old one back.
+    await Promise.all([saving, ctx.panel.webview.postMessage({ type: 'nameChosen', name })]);
+    return;
   }
   if (choice === change) return handleSave(ctx, data, true);
   await ctx.panel.webview.postMessage({
