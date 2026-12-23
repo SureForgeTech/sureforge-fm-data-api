@@ -51,7 +51,7 @@ export async function isKeylessProxy(ctx: WizardContext, data: WizardFormData): 
   const editing = ctx.editingProfile;
   return (
     data.authMode === 'proxy' &&
-    editing?.authMode === 'proxy' &&
+    editing !== undefined &&
     !(await ctx.secretStore.getProxyApiKey(profileSecretId(editing)))
   );
 }

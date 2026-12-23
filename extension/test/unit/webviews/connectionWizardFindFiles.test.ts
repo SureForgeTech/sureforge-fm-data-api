@@ -194,6 +194,57 @@ describe('Find my files: the extension side', () => {
     }
   });
 
+  it('stops when another connection is opened during the first message or a retry', async () => {
+    const failure = Object.assign(new Error('self-signed certificate'), {
+      code: 'DEPTH_ZERO_SELF_SIGNED_CERT'
+    });
+    for (const [run, during] of [
+      [handleTestConnection, 'testStarted'],
+      [handleTestConnection, 'certificateState'],
+      [handleFindFiles, 'certificateState']
+    ] as const) {
+      const { ctx, posted } = harness({ targetVersion: 1 });
+      const send = ctx.panel.webview.postMessage.bind(ctx.panel.webview);
+      let opened = false;
+      ctx.panel.webview.postMessage = async (message: { type?: string }) => {
+        if (message.type === during && !opened) {
+          opened = true;
+          // The same server, but this connection skips certificate checks.
+          Object.assign(ctx, { targetVersion: 2, certState: { legacy: true } });
+        }
+        return send(message);
+      };
+      const trust = vi
+        .spyOn(certificateTrust, 'reviewAndTrustCertificate')
+        .mockResolvedValue({ sha256: 'AA', allowExpired: false } as never);
+      let after = 0;
+      nock(HOST)
+        .persist()
+        .get(/.*/)
+        .reply(() => {
+          if (opened) after++;
+          return [401, denied];
+        });
+      if (during === 'certificateState') {
+        nock.cleanAll();
+        nock(HOST).get(/.*/).replyWithError(failure);
+        nock(HOST)
+          .persist()
+          .get(/.*/)
+          .reply(() => {
+            after++;
+            return [401, denied];
+          });
+      }
+      await run(ctx, { ...form, name: 'Sales', database: 'Sales' }, 'r1');
+      expect(opened).toBe(true);
+      expect(after).toBe(0);
+      expect(String(posted.at(-1)!.message)).toContain('Another connection was opened');
+      trust.mockRestore();
+      nock.cleanAll();
+    }
+  });
+
   it('drops a certificate decision once the form shows another address or connection', async () => {
     const trust = vi.spyOn(certificateTrust, 'reviewAndTrustCertificate');
     const failure = Object.assign(new Error('self-signed certificate'), {
@@ -331,11 +382,13 @@ describe.skipIf(!JSDOM)('Find my files: the page', () => {
       layoutCount: 14
     });
     expect(page.last('save')).toMatchObject({ connect: true, payload: { database: 'Sales' } });
+    expect(page.el('testBtn').disabled).toBe(true);
     page.send({ type: 'saveSuccess', database: 'Sales', connecting: true });
     expect(page.el('connectBtn').disabled).toBe(true);
     page.send({ type: 'connected', name: 'Sales' });
     expect(page.el('nextSteps').classList.contains('hidden')).toBe(false);
     expect(page.el('nextStepsText').textContent).toContain('14 layouts');
+    expect(page.el('testBtn').disabled).toBe(false);
     expect(page.el('connectBtn').disabled).toBe(false);
   });
 

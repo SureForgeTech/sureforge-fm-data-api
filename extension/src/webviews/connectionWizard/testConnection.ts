@@ -24,8 +24,11 @@ export async function handleTestConnection(
   ctx: WizardContext,
   data: WizardFormData,
   requestId?: string | number,
-  offeredTrust = false
+  offeredTrust = false,
+  // Taken before the first wait, and kept when the test runs again with a trusted certificate.
+  targetVersion = ctx.targetVersion
 ): Promise<void> {
+  const stillCurrent = trustDecisionGuard(ctx, data);
   const postTestMessage = (message: Record<string, unknown>) =>
     ctx.panel.webview.postMessage({
       ...message,
@@ -51,8 +54,6 @@ export async function handleTestConnection(
     }
   });
   let client: FMClient | undefined;
-  const { targetVersion } = ctx;
-  const stillCurrent = trustDecisionGuard(ctx, data);
   // Certificate and password rules belong to the connection that was open when this test began.
   const requireSameConnection = () => {
     if (ctx.targetVersion !== targetVersion) {
@@ -259,7 +260,7 @@ export async function handleTestConnection(
           legacy: false
         };
         await sendCertificateState(ctx, requestId);
-        await handleTestConnection(ctx, data, requestId, true);
+        await handleTestConnection(ctx, data, requestId, true, targetVersion);
         return;
       }
     }

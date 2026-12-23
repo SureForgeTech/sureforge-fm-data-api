@@ -489,6 +489,14 @@ describe('Connection wizard credential safety', () => {
       expect(h.upsertProfile).not.toHaveBeenCalled();
     });
 
+    it('changes a direct connection to a proxy without a key, and drops the old password', async () => {
+      const h = await setup({ editing: saved });
+      await h.secrets.setPassword('p1', 'old-password');
+      await h.fire({ type: 'save', payload: proxyForm });
+      await vi.waitFor(() => expect(types(h)).toContain('saveSuccess'));
+      expect(await h.secrets.getPassword('p1')).toBeUndefined();
+    });
+
     it('moves a proxy that never had a key to another address without asking for one', async () => {
       const h = await setup({ editing: savedProxy as never });
       const payload = { ...proxyForm, serverUrl: 'https://other-backend.example.com' };
