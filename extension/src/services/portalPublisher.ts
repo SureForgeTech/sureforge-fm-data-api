@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
 import { appendFile, mkdir, stat } from 'node:fs/promises';
 import * as https from 'node:https';
@@ -165,15 +166,32 @@ function remoteCommand(script: string, ...words: string[]): string {
 
 const HOME_DIR = 'd="$HOME/fmweb/$1"';
 
-/** One start or stop at a time, even when an earlier ssh ended before its command did. */
-const ONE_AT_A_TIME = 'if command -v flock >/dev/null 2>&1; then exec 9>"$d/lock"; flock 9; fi';
+/**
+ * One change to the website at a time, for every account on the server, even when an earlier ssh
+ * ended before its command did. The file is never written, so another account can open it too.
+ */
+const ONE_AT_A_TIME = `if command -v flock >/dev/null 2>&1; then
+  l="/tmp/fmweb-$1.lock"
+  (umask 022; set -C; : >"$l") 2>/dev/null || true
+  exec 9<"$l"
+  flock 9
+fi`;
 
 /** The web address a release was made for, from its own web server settings. */
 const addressOf = (release: string) =>
   `sed -n "s/^\\([a-z0-9.-]*\\) {$/\\1/p" "$d/releases/${release}/Caddyfile" 2>/dev/null | head -n 1`;
 
-/** Changes when anyone else publishes, undoes or takes the website over. */
-const STATE = 'cat "$d/owner" "$d/history" 2>/dev/null | cksum | cut -d " " -f 1';
+/** Changes as soon as anyone else starts to publish, undo or take the website over. */
+const STATE = 'cat "$d/owner" "$d/history" "$d/turn" 2>/dev/null | cksum | cut -d " " -f 1';
+
+/** Which folder the running website comes from. Docker runs one for all accounts together. */
+const RUNNING = `p="$(cd "$d" 2>/dev/null && pwd -P)" || p="$d"
+docker ps --filter "label=com.docker.compose.project=fmweb-$1" --filter "label=com.docker.compose.service=portal" --format "{{.Label \\"com.docker.compose.project.working_dir\\"}}" | while IFS= read -r w; do
+  case "$w" in
+    ("$d/releases/"* | "$p/releases/"*) echo "running=\${w##*/}" ;;
+    (*) echo elsewhere=yes ;;
+  esac
+done`;
 
 const INSPECT = `${HOME_DIR}
 command -v docker >/dev/null 2>&1 || { echo docker=missing; exit 0; }
@@ -190,13 +208,7 @@ if [ -s "$d/history" ]; then
   [ -f "$d/releases/$a/portal.env" ] && echo settings=yes
   echo "address=$(${addressOf('$a')})"
 fi
-p="$(cd "$d" 2>/dev/null && pwd -P)" || p="$d"
-docker ps --filter "label=com.docker.compose.project=fmweb-$1" --filter "label=com.docker.compose.service=portal" --format "{{.Label \\"com.docker.compose.project.working_dir\\"}}" | while IFS= read -r w; do
-  case "$w" in
-    "$d/releases/"* | "$p/releases/"*) echo "running=\${w##*/}" ;;
-    *) echo elsewhere=yes ;;
-  esac
-done
+${RUNNING}
 if [ -z "$(docker ps -q --filter "label=com.docker.compose.project=fmweb-$1" --filter "label=com.docker.compose.service=web")" ]; then
   { ss -ltnH 2>/dev/null || netstat -ltn 2>/dev/null; } | grep -Eq "[:.](80|443)[[:space:]]" && echo ports=busy
 fi
@@ -252,11 +264,23 @@ docker compose run --rm --no-deps -T -v "$PWD/check-filemaker.mjs:/tmp/check-fil
 
 const CHANGED = 'publish-state-changed';
 
-/** Starts a version only when nobody else changed the website since it was looked at. */
+/**
+ * The first start of a publish or undo takes the turn, if nobody else changed the website since it
+ * was looked at. Everything after it, also putting the old version back, needs that same turn.
+ */
+const HAS_TURN = '[ "$(cat "$d/turn" 2>/dev/null)" = "$4" ]';
+
+const NOT_MINE = `{ echo ${CHANGED}; exit 1; }`;
+
+const HERE = `[ -z "$({ ${RUNNING}
+} | grep elsewhere)" ] || ${NOT_MINE}`;
+
 const START = `set -eu
 ${HOME_DIR}
 ${ONE_AT_A_TIME}
-[ "$(${STATE})" = "$4" ] || { echo ${CHANGED}; exit 1; }
+${HAS_TURN} || [ "$(${STATE})" = "$5" ] || ${NOT_MINE}
+${HERE}
+echo "$4" >"$d/turn"
 cd "$d/releases/$2"
 [ -s "$d/history" ] || echo "$3" >"$d/owner"
 docker compose up -d --no-build --remove-orphans --wait --wait-timeout 150 2>&1`;
@@ -264,8 +288,13 @@ docker compose up -d --no-build --remove-orphans --wait --wait-timeout 150 2>&1`
 /** Only for a first version that failed: never someone else's website. */
 const STOP = `${HOME_DIR}
 ${ONE_AT_A_TIME}
+${HAS_TURN} || ${NOT_MINE}
+${HERE}
 [ ! -s "$d/history" ] && [ "$(cat "$d/owner")" = "$3" ] || exit 1
 cd "$d/releases/$2" && docker compose down 2>&1 && rm -f "$d/owner"`;
+
+const UNCHANGED = `${HOME_DIR}
+[ "$(${STATE})" = "$2" ] || echo ${CHANGED}`;
 
 const LOGS = `${HOME_DIR}
 cd "$d/releases/$2" && docker compose logs --no-color --no-log-prefix --tail 15 portal 2>&1`;
@@ -276,6 +305,8 @@ cd "$d/releases/$2" && docker compose logs --no-color --no-log-prefix --tail 15 
  */
 const RECORD = `set -eu
 ${HOME_DIR}
+${ONE_AT_A_TIME}
+${HAS_TURN} || ${NOT_MINE}
 cd "$d"
 touch history owner
 [ "$(cat owner)" = "$3" ] || : >history
@@ -284,9 +315,9 @@ echo "$3" >owner
 mv history.new history
 for r in releases/*; do
   t="\${r#releases/}"
-  [ "$t" = "$2" ] || rm -f "releases/$t/portal.env"
+  [ "$t" = "$2" ] || rm -f "releases/$t/portal.env" || true
   grep -qx "$t" history && continue
-  rm -rf "releases/$t"
+  rm -rf "releases/$t" 2>/dev/null || true
   docker image rm "fmweb-$1:$t" >/dev/null 2>&1 || true
 done`;
 
@@ -296,6 +327,8 @@ const DROP_SETTINGS = `${HOME_DIR}
 
 const FORGET = `set -eu
 ${HOME_DIR}
+${ONE_AT_A_TIME}
+${HAS_TURN} || ${NOT_MINE}
 cd "$d"
 grep -vx "$2" history >history.new || true
 mv history.new history
@@ -307,6 +340,9 @@ p="$(sed -n 2p "$d/history" 2>/dev/null)"
 echo "tag=$p"
 echo "address=$(${addressOf('$p')})"
 exit 0`;
+
+/** The new version is, or may be, the one online, so its staff password is the one that counts. */
+export class OnlineError extends PublishError {}
 
 export interface PublishRequest {
   target: ServerTarget;
@@ -435,6 +471,7 @@ export class PortalPublisher {
       );
     }
 
+    const turn = randomBytes(12).toString('hex');
     progress('Sending the website');
     const upload = tarFiles(release.files);
     await this.remote(target, UPLOAD, [site, release.tag, String(upload.length)], {
@@ -465,6 +502,9 @@ export class PortalPublisher {
       // Nothing was switched over yet, so the running website is untouched.
       await this.tryRemote(target, DROP_SETTINGS, [site, release.tag]);
       if (!(error instanceof PublishError)) throw error;
+      // Another publish that went online meanwhile also removed the files prepared here.
+      const now = error.log && (await this.tryRemote(target, UNCHANGED, [site, state]));
+      if (now && now.stdout.includes(CHANGED)) throw new PublishError(CHANGED_MEANWHILE);
       throw new PublishError(
         DOWNLOAD_FAILED.test(error.log ?? '')
           ? 'The server could not download Docker images or Node.js packages. Check that it can reach the internet, then try again.'
@@ -476,7 +516,7 @@ export class PortalPublisher {
     progress('Starting the website');
     let failure: PublishError | undefined;
     try {
-      await this.remote(target, START, [site, release.tag, owner, state], {
+      await this.remote(target, START, [site, release.tag, owner, turn, state], {
         timeoutMs: START_TIMEOUT,
         failure: 'The website did not start.'
       });
@@ -495,10 +535,16 @@ export class PortalPublisher {
     if (!failure) {
       // The new version works, so a problem from here on never takes it down again.
       for (let attempt = 0; attempt < 3; attempt++) {
-        const saved = await this.tryRemote(target, RECORD, [site, release.tag, owner]);
+        const saved = await this.tryRemote(
+          target,
+          RECORD,
+          [site, release.tag, owner, turn],
+          START_TIMEOUT
+        );
         if (saved?.code === 0) return { url: `https://${address}/intake/${request.formId}` };
+        if (saved?.stdout.includes(CHANGED)) throw new PublishError(CHANGED_MEANWHILE);
       }
-      throw new PublishError(
+      throw new OnlineError(
         `Version ${release.version} is online at https://${address}, but the server could not save its publishing history. Publish again to save it.`
       );
     }
@@ -521,12 +567,13 @@ export class PortalPublisher {
       const restored = await this.tryRemote(
         target,
         START,
-        [site, previous, owner, state],
+        [site, previous, owner, turn, state],
         START_TIMEOUT
       );
+      if (restored?.stdout.includes(CHANGED)) throw new PublishError(CHANGED_MEANWHILE);
       const back = restored?.code === 0;
       if (back) await this.tryRemote(target, DROP_SETTINGS, [site, release.tag]);
-      throw new PublishError(
+      throw new (back ? PublishError : OnlineError)(
         `${failure.message} ${
           back
             ? 'The previous version is running again.'
@@ -535,9 +582,16 @@ export class PortalPublisher {
         log
       );
     }
-    const stopped = (await this.tryRemote(target, STOP, [site, release.tag, owner]))?.code === 0;
+    const stop = await this.tryRemote(
+      target,
+      STOP,
+      [site, release.tag, owner, turn],
+      START_TIMEOUT
+    );
+    if (stop?.stdout.includes(CHANGED)) throw new PublishError(CHANGED_MEANWHILE);
+    const stopped = stop?.code === 0;
     if (stopped) await this.tryRemote(target, DROP_SETTINGS, [site, release.tag]);
-    throw new PublishError(
+    throw new (stopped ? PublishError : OnlineError)(
       `${failure.message} ${
         stopped
           ? 'The new website was stopped.'
@@ -580,11 +634,13 @@ export class PortalPublisher {
     const address = webAddress(/^address=(\S+)$/m.exec(stdout)?.[1] ?? '');
     progress('Starting the previous version');
     const version = previous.split('-')[0]!;
+    const turn = randomBytes(12).toString('hex');
+    const state = stateOf(server);
     try {
       await this.remote(target, KEEP_SETTINGS, [site, previous, active], {
         failure: 'The FileMaker sign-in could not be read on the server.'
       });
-      await this.remote(target, START, [site, previous, owner, stateOf(server)], {
+      await this.remote(target, START, [site, previous, owner, turn, state], {
         timeoutMs: START_TIMEOUT,
         failure: 'The previous version did not start.'
       });
@@ -597,9 +653,11 @@ export class PortalPublisher {
       const restored = await this.tryRemote(
         target,
         START,
-        [site, active, owner, stateOf(server)],
+        [site, active, owner, turn, state],
         START_TIMEOUT
       );
+      if (restored?.stdout.includes(CHANGED)) throw new PublishError(CHANGED_MEANWHILE);
+      if (restored?.code === 0) await this.tryRemote(target, DROP_SETTINGS, [site, previous]);
       throw new PublishError(
         `${error instanceof PublishError ? error.message : 'The website check failed.'} ${
           restored?.code === 0
@@ -609,8 +667,14 @@ export class PortalPublisher {
       );
     }
     for (let attempt = 0; attempt < 3; attempt++) {
-      const saved = await this.tryRemote(target, FORGET, [site, active]);
+      const saved = await this.tryRemote(
+        target,
+        FORGET,
+        [site, active, owner, turn],
+        START_TIMEOUT
+      );
       if (saved?.code === 0) return { version, address };
+      if (saved?.stdout.includes(CHANGED)) throw new PublishError(CHANGED_MEANWHILE);
     }
     throw new PublishError(
       `Version ${version} is online again, but the server could not save its publishing history. Publish again to save it.`

@@ -178,7 +178,8 @@ This folder has everything the website needs except your passwords.
 2. Copy \`.env.example\` to a new file named \`portal.env\` in this folder. Fill in the FileMaker address,
    file name, account and password, and \`FMWEB_STAFF_ACCOUNTS\`, for example
    \`FMWEB_STAFF_ACCOUNTS=staff=a-long-password:edit\`. Put a value in single quotes if it has \`$\`, \`#\`
-   or spaces.
+   or spaces. \`DEPLOY.md\` says to keep real values out of the release folder. That is for running without
+   Docker. Here the file belongs next to \`compose.yaml\`, and Docker does not copy it into the image.
 3. Copy this folder to the server with \`scp -r\` or SFTP. Do not use plain FTP: it would send the
    passwords in \`portal.env\` without encryption. Web hosting that only accepts files cannot run a
    portal.
