@@ -117,7 +117,7 @@ details > summary {
 .live-now,
 .progress,
 .problem {
-  margin: 0 0 16px 0;
+  margin: 16px 0;
   padding: 14px 16px;
   border: 1px solid var(--border);
   border-radius: var(--fm-panel-radius);
