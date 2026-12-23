@@ -256,8 +256,8 @@ const CHANGED = 'publish-state-changed';
 const START = `set -eu
 ${HOME_DIR}
 ${ONE_AT_A_TIME}
-cd "$d/releases/$2"
 [ "$(${STATE})" = "$4" ] || { echo ${CHANGED}; exit 1; }
+cd "$d/releases/$2"
 [ -s "$d/history" ] || echo "$3" >"$d/owner"
 docker compose up -d --no-build --remove-orphans --wait --wait-timeout 150 2>&1`;
 
