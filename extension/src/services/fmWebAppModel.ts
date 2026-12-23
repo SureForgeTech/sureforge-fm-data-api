@@ -12,6 +12,9 @@ import {
 import { standardControlFor } from '@fmweb/shared/dist/field-standards';
 import type { DesignerFieldMetadata } from '../fmweb/fieldMetadata';
 
+/** What a visitor reads once FileMaker has the record. */
+export const RECEIVED_MESSAGE = 'Thank you. Your submission has been received.';
+
 export function writableAppFields(fields: DesignerFieldMetadata[]): DesignerFieldMetadata[] {
   const names = new Set<string>();
   return fields.filter((field) => {

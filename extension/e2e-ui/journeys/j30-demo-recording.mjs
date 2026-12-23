@@ -226,7 +226,7 @@ export async function run(ctx) {
   const page = await context.newPage();
   clip = 'website';
   clipStart = Date.now();
-  const lastName = `Rivera ${Date.now() % 10000}`;
+  const lastName = 'Rivera';
 
   await s.step(J, 'a visitor sends the form', 'the website says it was received', async () => {
     await page.goto(`https://${ADDRESS}/intake/${FORM}`);
@@ -287,9 +287,13 @@ export async function run(ctx) {
     await row.scrollIntoViewIfNeeded();
     await pause(1200);
     await row.getByRole('button', { name: 'Open' }).click();
-    await pause(2500);
+    const record = page.getByRole('region', { name: /^Record / });
+    await record.waitFor({ timeout: 30000 });
+    say('The record opens beside the list');
+    await pause(3000);
     await page.screenshot({ path: path.join(out, 'staff.png') });
-    assert(true);
+    const place = await record.boundingBox();
+    assert(place && place.y >= 0 && place.y < 200, `the record is out of view at ${place?.y}`);
   });
   const video = page.video();
   await context.close();

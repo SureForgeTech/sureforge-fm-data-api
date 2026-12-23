@@ -19,6 +19,7 @@ import {
 } from '../../services/digitalOcean';
 import {
   NEEDS_HTTPS,
+  OnlineError,
   PortalPublisher,
   PublishError,
   serverTarget,
@@ -34,6 +35,39 @@ export interface PreparedRelease {
   version: string;
   files: PackageFiles;
   forms: Array<{ id: string; title: string }>;
+}
+
+/** What the portal uses that publishing from here does not set up, in words for the user. */
+function notPublished(files: PackageFiles): string[] {
+  const read = (file: string): Record<string, unknown> => {
+    try {
+      return toRecord(JSON.parse(files.get(file)?.toString('utf8') ?? '')) ?? {};
+    } catch {
+      return {};
+    }
+  };
+  const problems: string[] = [];
+  const mail = [...files.keys()]
+    .filter((file) => file.endsWith('.intake.json'))
+    .map(read)
+    .filter((form) => form.confirmation)
+    .map((form) => getStringField(form, 'title') ?? '');
+  if (mail.length) {
+    problems.push(
+      `Confirmation emails are not sent, because the server does not get your mail settings: ${mail.join(', ')}. Records are still saved.`
+    );
+  }
+  const { workspaces } = read('workspaces.json');
+  const closed = (Array.isArray(workspaces) ? workspaces : [])
+    .map((item) => toRecord(item) ?? {})
+    .filter(({ accounts }) => !Array.isArray(accounts) || !accounts.includes('staff'))
+    .map((item) => getStringField(item, 'title') ?? getStringField(item, 'id') ?? '');
+  if (closed.length) {
+    problems.push(
+      `Nobody can open these staff workspaces, because the server has one account, named staff, and it is not listed in them: ${closed.join(', ')}. Add staff to them in .fmweb/workspaces.json.`
+    );
+  }
+  return problems;
 }
 
 export interface PublishPortalDeps {
@@ -427,6 +461,20 @@ export class PublishPortalPanel {
     );
     if (!release) return;
     signal.throwIfAborted();
+    const missing = release === this.waiting ? [] : notPublished(release.files);
+    if (missing.length) {
+      const go = 'Publish Anyway';
+      const choice = await vscode.window.showWarningMessage(
+        'Part of this portal will not work on the server yet.',
+        { modal: true, detail: missing.join('\n\n') },
+        go
+      );
+      if (choice !== go) {
+        await this.post({ type: 'idle' });
+        return;
+      }
+      signal.throwIfAborted();
+    }
     this.waiting = release;
     const form = release.forms[0]!;
     const request: PublishRequest = {
@@ -447,11 +495,18 @@ export class PublishPortalPanel {
       },
       ...(settings ? { settings: settings.file, secrets: settings.secrets } : { live })
     };
-    const { url } = await publisher.publish(request);
+    const keepStaffPassword = async () => {
+      if (settings) {
+        await this.context.secrets.store(this.key('staffPassword'), settings.staffPassword);
+      }
+    };
+    const { url } = await publisher.publish(request).catch(async (error: unknown) => {
+      // The website that is online now only accepts the new one.
+      if (error instanceof OnlineError) await keepStaffPassword();
+      throw error;
+    });
     this.waiting = undefined;
-    if (settings) {
-      await this.context.secrets.store(this.key('staffPassword'), settings.staffPassword);
-    }
+    await keepStaffPassword();
     await this.context.globalState.update(this.key('publishedSite'), {
       ...remembered,
       live: {

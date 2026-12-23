@@ -130,6 +130,15 @@ describe('matching a template to FileMaker fields', () => {
     expect(help(true)).toContain('Shown publicly.');
   });
 
+  it('never tells the developer that a mapped form creates no record', () => {
+    for (const starter of intakeStarters) {
+      const { definition } = templateApp(starter, 'Web', [field('Any')], {
+        [starter.example().definition.fields[0]!.id]: 'Any'
+      });
+      expect(definition.successMessage).toBe('Thank you. Your submission has been received.');
+    }
+  });
+
   it('leaves unfamiliar names for the developer to choose', () => {
     expect(suggestions('contact-form', [field('zz_misc'), field('Xyzzy')])).toEqual({});
   });

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as vscode from 'vscode';
 
 import type { PublisherOptions, PublishRequest } from '../../src/services/portalPublisher';
-import { PublishError } from '../../src/services/portalPublisher';
+import { OnlineError, PublishError } from '../../src/services/portalPublisher';
 import { PublishPortalPanel, type PublishPortalDeps } from '../../src/webviews/publishPortal';
 import { JSDOM, loadPage } from '../helpers/jsdomPage';
 
@@ -157,6 +157,54 @@ describe('Publish Your Portal: the extension side', () => {
     moved.send({ ...form, host: '203.0.113.11', changeSignIn: false });
     await moved.until('published');
     expect(moved.publish.mock.calls[0]![0].settings).toBeDefined();
+  });
+
+  it('keeps the staff password of a website that is online although publishing failed', async () => {
+    const page = setup();
+    page.publish.mockRejectedValueOnce(new PublishError('It was stopped.'));
+    page.send(form);
+    await page.until('failed');
+    expect(page.secrets.size).toBe(0);
+    await new Promise((done) => setImmediate(done));
+    page.publish.mockRejectedValueOnce(new OnlineError('It is online.'));
+    page.send(form);
+    await vi.waitFor(() => expect(page.secrets.size).toBe(1));
+    expect(page.publish.mock.calls[1]![0].settings!.toString()).toContain(
+      `staff=${[...page.secrets.values()][0]}:edit`
+    );
+  });
+
+  it('says before it publishes what will not work on the server', async () => {
+    const files = new Map([
+      [
+        'intakes/contact-form.intake.json',
+        Buffer.from('{"title":"Contact us","confirmation":{"addressFieldId":"email"}}')
+      ],
+      [
+        'workspaces.json',
+        Buffer.from('{"workspaces":[{"id":"a","title":"Front desk","accounts":["kim"]}]}')
+      ]
+    ]);
+    const page = setup({
+      prepare: async () => ({
+        version: '2',
+        files,
+        forms: [{ id: 'contact-form', title: 'Contact us' }]
+      })
+    });
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(undefined as never);
+    page.send(form);
+    await page.until('idle');
+    expect(page.publish).not.toHaveBeenCalled();
+    const { detail } = vi.mocked(vscode.window.showWarningMessage).mock.calls[0]![1] as {
+      detail: string;
+    };
+    expect(detail).toMatch(/Confirmation emails are not sent.*Contact us/);
+    expect(detail).toMatch(/Nobody can open.*Front desk/);
+    await new Promise((done) => setImmediate(done));
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Publish Anyway' as never);
+    page.send(form);
+    await page.until('published');
   });
 
   it.each([
@@ -580,12 +628,24 @@ describe.skipIf(!JSDOM)('Publish Your Portal: the page', () => {
       port: 2222,
       user: 'root',
       address: 'portal.example.com',
-      live: { version: '4', url: 'https://portal.example.com/intake/a' }
+      live: {
+        version: '4',
+        url: 'https://portal.example.com/intake/a',
+        host: 'h',
+        port: 2222,
+        user: 'root'
+      }
     });
     expect(page.el('liveText').textContent).toContain('Version 4');
     expect(page.el('port').value).toBe('2222');
     page.el('publishBtn').click();
     expect(page.last('publish')).toMatchObject({ changeSignIn: false });
+    page.send({ type: 'failed', message: 'x' });
+    expect(page.hidden('signInFields')).toBe(true);
+    // Another server has no sign-in yet, so the page asks for it.
+    page.el('host').value = 'other';
+    page.el('host').dispatchEvent(new page.window.Event('input'));
+    expect(page.hidden('signInFields')).toBe(false);
   });
 
   it('shows the prices before it offers to create a server, then hands over to publishing', () => {

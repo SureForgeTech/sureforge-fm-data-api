@@ -5,7 +5,7 @@ import { eventRegistrationExample, intakeStarters, isCatalogueIntakeLayout, star
 import { designerLayoutMetadata, designerPortalMetadata } from '../fmweb/fieldMetadata';
 import { FmWebAppPanel } from '../webviews/fmWebApp';
 import { FmWebIntakeService, type SavedIntake } from '../services/fmWebIntakeService';
-import { containerAppFields, registrationAppFromFields, writableAppFields } from '../services/fmWebAppModel';
+import { containerAppFields, RECEIVED_MESSAGE, registrationAppFromFields, writableAppFields } from '../services/fmWebAppModel';
 import { templateApp } from '../services/fmWebTemplateMatch';
 import { MAX_FORM_PROMPT_LENGTH, suggestPromptFields } from '../services/fmWebPromptDraft';
 import { checkPortalAgainstSchema } from '../services/fmWebSchemaCheck';
@@ -60,7 +60,7 @@ function layoutFormCopy(title: string) {
     title,
     description: `Fill in the fields for ${title}.`,
     submitLabel: 'Submit',
-    successMessage: 'Thank you. Your submission has been received.'
+    successMessage: RECEIVED_MESSAGE
   };
 }
 
@@ -352,7 +352,7 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
         if (!fields) return;
         model = registrationAppFromFields(selected.name, fields.map((item) => item.field), {
           id: appId,
-          copy: starter?.copy ?? (options.appId ? layoutFormCopy(options.title ?? selected.name) : undefined),
+          copy: (starter && { ...starter.copy, successMessage: RECEIVED_MESSAGE }) ?? (options.appId ? layoutFormCopy(options.title ?? selected.name) : undefined),
           portals: designerPortalMetadata(metadata)
         });
       }
