@@ -267,6 +267,10 @@ describe('the list-detail view and the status board', () => {
     expect(host.querySelector('form')).not.toBeNull();
     expect(host.querySelectorAll('table tbody tr').length).toBeGreaterThan(0);
     expect(host.querySelector('form input, form textarea, form select')).not.toBeNull();
+    // Opened from far down a long list, it still comes into view and takes the keyboard once.
+    const pane = host.querySelector('.staff-beside-record');
+    expect(document.activeElement).toBe(pane);
+    expect(pane?.getAttribute('aria-label')).toBe('Record 11');
   });
 
   it('groups the board by a field and moves a card with the record version', async () => {

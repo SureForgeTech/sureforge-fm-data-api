@@ -425,7 +425,7 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
             </>
             : <div className="staff-beside">
               <div className="staff-beside-list">{listTable((record) => void openRecord(record, view.records), 'Open beside')}</div>
-              <div>
+              <div className="staff-beside-record" key={view.record.recordId} ref={showRecord} role="region" aria-label={`Record ${view.record.recordId}`} tabIndex={-1}>
                 {view.readFailed ? <button type="button" onClick={() => void openRecord(view.record, view.records)}>Retry opening this record</button>
                 : <DetailForm
                   fields={fields}
@@ -448,6 +448,12 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
             </div>}
       </>}
   </section>;
+}
+
+/** A record opened from far down the list appears in view, with the keyboard on it. */
+function showRecord(record: HTMLElement | null): void {
+  record?.focus({ preventScroll: true });
+  record?.scrollIntoView?.({ block: 'nearest' });
 }
 
 /**
