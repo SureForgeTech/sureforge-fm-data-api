@@ -198,6 +198,9 @@ document.addEventListener('DOMContentLoaded', () => {
     nextSteps.classList.add('hidden');
     if (testState.state === 'success' && testState.hash === hashForm(data)) saveAndConnect(data);
     else testBtn.click();
+    // Another save or test now would store a new connection twice.
+    saveBtn.disabled = true;
+    testBtn.disabled = true;
   });
 
   function saveAndConnect(data) {
@@ -207,6 +210,10 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function stopConnecting() {
+    if (connecting) {
+      saveBtn.disabled = false;
+      if (!pendingTest) testBtn.disabled = false;
+    }
     connecting = false;
     hideTestProgress();
     connectBtn.disabled = false;
@@ -493,6 +500,7 @@ document.addEventListener('DOMContentLoaded', () => {
         layoutCount = message.layoutCount;
         if (connecting) {
           showTestProgress('Saving and connecting…');
+          testBtn.disabled = true;
           saveAndConnect(collectFormData());
           break;
         }

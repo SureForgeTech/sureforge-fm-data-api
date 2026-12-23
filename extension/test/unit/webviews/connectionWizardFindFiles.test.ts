@@ -298,6 +298,22 @@ describe.skipIf(!JSDOM)('Find my files: the page', () => {
     expect(page.el('connectBtn').disabled).toBe(false);
   });
 
+  it('Save and Test wait while Connect is under way, so nothing is stored twice', () => {
+    const page = signInAndList(['Sales']);
+    page.el('connectBtn').click();
+    page.el('saveBtn').click();
+    page.el('testBtn').click();
+    page.send({ type: 'testSuccess', requestId: page.last('testConnection')!.requestId });
+    page.el('saveBtn').click();
+    page.el('testBtn').click();
+    expect(page.posted.filter((message) => message.type === 'save')).toHaveLength(1);
+    expect(page.posted.filter((message) => message.type === 'testConnection')).toHaveLength(1);
+    page.send({ type: 'saveSuccess', database: 'Sales', connecting: true });
+    page.send({ type: 'connected', name: 'Sales' });
+    expect(page.el('saveBtn').disabled).toBe(false);
+    expect(page.el('testBtn').disabled).toBe(false);
+  });
+
   it('asks for the password again when another file is picked for a saved connection', () => {
     const page = signInAndList(['Sales', 'Inventory']);
     page.send({
