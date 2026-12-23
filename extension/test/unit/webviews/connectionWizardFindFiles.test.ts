@@ -302,6 +302,27 @@ describe('Find my files: the extension side', () => {
     trust.mockRestore();
   });
 
+  it('leaves nothing between checking the address and clearing its certificate', async () => {
+    const trusted = { pin: { sha256: 'BB', allowExpired: false }, legacy: false };
+    for (const run of [handleFindFiles, handleTestConnection]) {
+      nock(HOST).persist().get(/.*/).reply(401, denied);
+      const { ctx } = harness({
+        certificateTarget: 'https://old.example.test',
+        certState: { pin: { sha256: 'AA', allowExpired: false }, legacy: false }
+      });
+      let asked = false;
+      // Another handler that runs at the very next chance trusts a new address.
+      const guard = () => {
+        if (!asked) queueMicrotask(() => Object.assign(ctx, { certState: trusted }));
+        asked = true;
+        return true;
+      };
+      await run(ctx, { ...form, name: 'Sales', database: 'Sales' }, 'r1', false, guard);
+      expect(ctx.certState).toEqual(trusted);
+      nock.cleanAll();
+    }
+  });
+
   it('drops a certificate decision once the form shows another address or connection', async () => {
     const trust = vi.spyOn(certificateTrust, 'reviewAndTrustCertificate');
     const failure = Object.assign(new Error('self-signed certificate'), {

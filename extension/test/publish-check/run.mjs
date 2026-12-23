@@ -628,16 +628,15 @@ async function main() {
     assert((await health()).version === '16', 'the server is stuck');
   });
   await step('the same version sent twice at once never mixes two sign-ins', async () => {
-    const same = release('17', 'Sent twice');
-    const env = '/home/deploy/fmweb/default/releases/17-*/portal.env';
     const other = Buffer.concat([settings(), Buffer.from('# other window\n')]);
+    const starts = (args) => args.at(-1).includes('echo "$4" >"$d/turn"');
     // Before the first window starts its version, `meanwhile` happens in the second one.
-    const overtaken = async (meanwhile) => {
+    const overtaken = async (same, meanwhile) => {
       let met = false;
       const early = new PortalPublisher({
         ...options,
         run: async (file, args, given) => {
-          if (!met && args.at(-1).includes('echo "$4" >"$d/turn"')) {
+          if (!met && starts(args)) {
             met = true;
             await meanwhile();
           }
@@ -649,28 +648,62 @@ async function main() {
       );
       assert(met && /at the same time/.test(error.message), error.message);
     };
-    await overtaken(async () => onServer(`echo "# other window" >>$(echo ${env})`));
-    assert((await health()).version === '16', 'a version with a mixed sign-in went online');
-    await overtaken(() => publish(same, { owner: 'second', settings: other }));
-    assert((await health()).version === '17', 'the other window is not online');
-    assert(onServer(`cat ${env}`).includes('# other window'), 'the live version lost its sign-in');
+    const live = async (version) => {
+      assert((await health()).version === version, `version ${version} is not online`);
+      const env = onServer(`cat /home/deploy/fmweb/default/releases/${version}-*/portal.env`);
+      assert(env.includes('# other window'), 'the live version has the wrong sign-in');
+    };
+    const first = release('17', 'Sent twice');
+    await overtaken(first, () => publish(first, { owner: 'second', settings: other }));
+    await live('17');
+
+    // Now the second window has sent its sign-in, but starts only after the first one gave up.
+    const second = release('18', 'Sent twice again');
+    let late;
+    let go;
+    await overtaken(second, async () => {
+      const mayGo = new Promise((resolve) => (go = resolve));
+      await new Promise((ready, failed) => {
+        late = new PortalPublisher({
+          ...options,
+          run: async (file, args, given) => {
+            if (starts(args)) {
+              ready();
+              await mayGo;
+            }
+            return runCommand(file, args, given);
+          }
+        }).publish({ ...request(second), owner: 'second', settings: other });
+        late.catch(failed);
+      });
+    });
+    assert((await health()).version === '17', 'a version with a mixed sign-in went online');
+    go();
+    await late;
+    await live('18');
+    assert(
+      onServer(
+        'find /home/deploy/fmweb/default/releases -maxdepth 2 -name "portal.env*" | wc -l'
+      ).trim() === '1',
+      'a sign-in stayed behind'
+    );
   });
   await step('two accounts on an empty server cannot take each other down', async () => {
     onServer(
-      'cd /home/deploy/fmweb/default/releases/17-* && docker compose down >/dev/null 2>&1; rm -rf /home/deploy/fmweb /home/other/fmweb'
+      'cd /home/deploy/fmweb/default/releases/18-* && docker compose down >/dev/null 2>&1; rm -rf /home/deploy/fmweb /home/other/fmweb'
     );
     const run = together(2);
     const winner = await oneWinner(
       ['deploy', 'other'].map((user, index) =>
         new PortalPublisher({ ...options, run: run() }).publish({
-          ...request(release(String(18 + index), `From ${user}`)),
+          ...request(release(String(19 + index), `From ${user}`)),
           target: { ...target, user },
           owner: user,
           settings: settings()
         })
       )
     );
-    assert((await health()).version === String(18 + winner), 'the winner is not online');
+    assert((await health()).version === String(19 + winner), 'the winner is not online');
   });
   await step('the ZIP opens with standard tools and Compose accepts it', async () => {
     const files = hostedPackage({

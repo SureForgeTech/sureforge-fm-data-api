@@ -189,7 +189,14 @@ export function registerFmWebProjectCommands(
         { title: 'Which environment do you want to publish?', ignoreFocusOut: true }
       );
       if (!picked) return;
-      ({ environment, profileOrigin } = await publishingDestination(picked.environment));
+      const destination = await publishingDestination(picked.environment);
+      ({ environment, profileOrigin } = destination);
+      // The layouts are checked with the connection, so it must open the file the website will use.
+      if (destination.environment.database !== destination.profile.database) {
+        throw new Error(
+          `${picked.environment.name} publishes to the file ${destination.environment.database}, but its connection opens ${destination.profile.database}, so its layouts cannot be checked. Save a connection for ${destination.environment.database} and select it for this environment.`
+        );
+      }
     }
     const project = await fmWebProjectService.readProjectConfig();
     const profileId =
