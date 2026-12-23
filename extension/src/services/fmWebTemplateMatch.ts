@@ -222,7 +222,13 @@ function fitQuestion(
   };
   // FileMaker refuses the record without it, so it cannot wait for another answer.
   if (fromField.required) delete fitted.showWhen;
-  const plain = { options: undefined, display: undefined, validation: undefined };
+  // From here on the field, not the template, says what an answer looks like, so its limit counts.
+  const plain = {
+    options: undefined,
+    display: undefined,
+    validation: undefined,
+    maxLength: fromField.maxLength
+  };
   if (fromField.masked) return { ...fitted, ...plain, kind: 'text' };
   const type = (field.type ?? '').toLowerCase();
   if (type === 'time' || type === 'timestamp') {
@@ -239,6 +245,10 @@ function fitQuestion(
       ...fitted,
       kind: 'select',
       options: fromField.options,
+      // Room for every choice, and for all of them together when several can be ticked.
+      maxLength: field.maxLength
+        ? fromField.maxLength
+        : Math.min(10000, Math.max(2000, (fromField.options ?? []).join('\n').length)),
       // Checkboxes store several values, so only the layout itself may ask for them.
       display: fromField.display ?? (question.display === 'radio' ? 'radio' : undefined),
       validation: undefined
