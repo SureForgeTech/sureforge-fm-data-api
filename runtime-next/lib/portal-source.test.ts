@@ -33,6 +33,18 @@ function form(id: string) {
 }
 const envelope = (response: unknown) => Response.json({ response, messages: [{ code: '0' }] });
 
+describe('the preview list', () => {
+  it('is the same for pages and routes, which are bundled separately', async () => {
+    vi.resetModules();
+    const route = await import('./portal-source');
+    vi.resetModules();
+    const page = await import('./portal-source');
+    expect(page).not.toBe(route);
+    route.rememberPreviewSubmission('shared-form', '7', { Name: 'Sample' });
+    expect(await page.previewPortalSource('shared-form').get('7')).toEqual({ recordId: '7', values: { Name: 'Sample' } });
+  });
+});
+
 describe('the deployment walk', () => {
   it('shares the in-flight list walk and reuses it for thirty seconds per form and view', async () => {
     enableDeploy();

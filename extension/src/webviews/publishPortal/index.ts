@@ -536,7 +536,7 @@ export class PublishPortalPanel {
     const publisher = this.publisher(signal);
     const live = previous?.live?.version;
     // A typing mistake should not cost the user a review of every form first.
-    const { active } = await publisher.inspect(
+    const { active, running } = await publisher.inspect(
       target,
       this.deps.site,
       owner,
@@ -545,7 +545,8 @@ export class PublishPortalPanel {
     );
     // A version that did go online, although its answer never arrived, is not sent again.
     const release = await this.release(
-      message.reuse === true && active?.split('-')[0] !== this.waiting?.version
+      message.reuse === true &&
+        ![active, running].some((tag) => tag?.split('-')[0] === this.waiting?.version)
     );
     if (!release) return;
     signal.throwIfAborted();
@@ -724,6 +725,8 @@ export class PublishPortalPanel {
           await remember();
           throw error;
         }
+        // Written again, in case another window said it was checked while it was being sent.
+        await remember({ address });
         await this.sendOrders();
         return this.sayAnyway(error);
       });

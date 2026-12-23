@@ -304,7 +304,8 @@
         el('problemLog').textContent = message.log ?? '';
         show('problemDetails', Boolean(message.log));
         // Before anything is prepared, Publish itself is the way to try again.
-        maybeOnline = message.maybeOnline === true;
+        // Some failures say nothing about it, so what is known stays.
+        maybeOnline = message.maybeOnline ?? maybeOnline;
         render();
         show('retryBtn', message.canRetry === true && lastRequest?.type === 'publish');
         focusOn('problemText');

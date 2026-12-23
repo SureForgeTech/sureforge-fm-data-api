@@ -55,7 +55,9 @@ function setup(overrides: Partial<PublishPortalDeps> = {}, stored = new Map<stri
   const publish = vi.fn<(request: PublishRequest) => Promise<{ url: string }>>(async () => ({
     url: 'https://portal.example.com/intake/contact-form'
   }));
-  const inspect = vi.fn(async (): Promise<{ active?: string; state: string }> => ({ state: '1' }));
+  const inspect = vi.fn(
+    async (): Promise<{ active?: string; running?: string; state: string }> => ({ state: '1' })
+  );
   const undo = vi.fn(async () => ({
     version: '1',
     address: 'old.example.com',
@@ -230,6 +232,40 @@ describe('Publish Your Portal: the extension side', () => {
     expect(await copy('@203.0.113.99:22')).toBe(sent(2));
   });
 
+  it('offers both passwords after two first publishes in a row ended uncertainly', async () => {
+    const page = setup();
+    const settle = () => new Promise((done) => setImmediate(done));
+    for (const count of [1, 2]) {
+      page.posted.length = 0;
+      page.publish.mockRejectedValueOnce(new OnlineError('It may be online.'));
+      page.send(form);
+      expect(await page.until('failed')).toMatchObject({ maybeOnline: true });
+      expect(page.publish).toHaveBeenCalledTimes(count);
+      await settle();
+    }
+    // A wrong address never reaches a server, so both still count.
+    page.posted.length = 0;
+    page.send({ ...form, host: '-bad' });
+    expect(await page.until('failed')).toMatchObject({ maybeOnline: true });
+    await settle();
+    const [first, second] = page.publish.mock.calls.map(
+      ([{ settings }]) => /staff=([^:]+):/.exec(settings!.toString())![1]!
+    );
+    vi.mocked(vscode.window.showQuickPick).mockClear();
+    page.send({ type: 'copyStaff' });
+    await settle();
+    expect(vi.mocked(vscode.window.showQuickPick).mock.lastCall![0]).toMatchObject([
+      { password: second },
+      { password: first }
+    ]);
+    page.send(form);
+    await page.until('published');
+    await settle();
+    page.posted.length = 0;
+    page.send({ type: 'ready' });
+    expect(await page.until('init')).toMatchObject({ maybeOnline: false });
+  });
+
   it('says before it publishes what will not work on the server', async () => {
     const files = new Map([
       [
@@ -399,13 +435,16 @@ describe('Publish Your Portal: the extension side', () => {
     expect(page.deps.prepare).toHaveBeenCalledTimes(1);
   });
 
-  it('prepares a new version when the last one went online although its answer was lost', async () => {
+  it.each([
+    ['its answer was lost', { active: '2-aaaaaaaaaaaa' }],
+    ['it was not recorded', { active: '1-aaaaaaaaaaaa', running: '2-aaaaaaaaaaaa' }]
+  ])('prepares a new version when the last one went online although %s', async (_why, tags) => {
     const page = setup();
     page.publish.mockRejectedValueOnce(new PublishError('The connection ended early.'));
     page.send(form);
     await page.until('failed');
     await new Promise((done) => setImmediate(done));
-    page.inspect.mockResolvedValueOnce({ state: '1', active: '2-aaaaaaaaaaaa' });
+    page.inspect.mockResolvedValueOnce({ state: '1', ...tags });
     page.send({ ...form, reuse: true });
     await page.until('published');
     expect(page.deps.prepare).toHaveBeenCalledTimes(2);
@@ -918,6 +957,9 @@ describe.skipIf(!JSDOM)('Publish Your Portal: the page', () => {
     // Still there after the page was opened again, and gone once a publish worked.
     const again = load();
     again.send({ type: 'init', maybeOnline: true });
+    expect(again.hidden('maybeOnline')).toBe(false);
+    // A failure that says nothing about it changes nothing.
+    again.send({ type: 'failed', message: 'Stopped.' });
     expect(again.hidden('maybeOnline')).toBe(false);
     again.el('copyStaffAnyway').click();
     expect(again.last('copyStaff')).toBeDefined();

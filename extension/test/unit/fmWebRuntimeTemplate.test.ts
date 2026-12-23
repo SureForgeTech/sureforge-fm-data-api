@@ -708,7 +708,7 @@ describe('FM Web runtime template', () => {
   const bridgeClientPath = () => path.join(dir, 'runtime-next', 'lib', 'bridge-client.ts');
 
   it('generates the managed files with the current template version marker', async () => {
-    expect(RUNTIME_TEMPLATE_VERSION).toBe(41);
+    expect(RUNTIME_TEMPLATE_VERSION).toBe(42);
     const summary = await generator().generateRuntimeAppTemplate();
     expect(summary.created).toContain('lib/bridge-client.ts');
     expect(summary.created).toContain('app/api/health/route.ts');

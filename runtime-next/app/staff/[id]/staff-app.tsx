@@ -426,7 +426,10 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
             : <div className="staff-beside">
               <div className="staff-beside-list">{listTable((record) => void openRecord(record, view.records), 'Open beside')}</div>
               <div className="staff-beside-record" key={view.record.recordId} ref={showRecord} role="region" aria-label={`Record ${view.record.recordId}`} tabIndex={-1}>
-                {view.readFailed ? <button type="button" onClick={() => void openRecord(view.record, view.records)}>Retry opening this record</button>
+                {view.readFailed ? <div className="portal-actions">
+                  <button type="button" onClick={() => void openRecord(view.record, view.records)}>Retry opening this record</button>
+                  <button type="button" onClick={() => void loadList()}>Back to the list</button>
+                </div>
                 : <DetailForm
                   fields={fields}
                   values={view.values}

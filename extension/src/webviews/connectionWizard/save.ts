@@ -65,11 +65,12 @@ export async function handleConnect(ctx: WizardContext, data: WizardFormData): P
     // The old name would leave two connections that look the same.
     let name = data.name;
     if (name.trim() === previous.name.trim()) {
-      name = wanted;
       const server = addDefaultHttpsScheme(data.serverUrl);
-      if (name === previous.name.trim() && URL.canParse(server)) {
-        name = `${wanted} on ${new URL(server).host}`;
-      }
+      const taken = ctx.profileStore.listProfilesSync().map((profile) => profile.name.trim());
+      name =
+        [previous.name.trim(), ...taken].includes(wanted) && URL.canParse(server)
+          ? `${wanted} on ${new URL(server).host}`
+          : wanted;
     }
     // The save starts first: it notes which connection it is for before anything else can happen.
     const saving = handleSave(ctx, { ...data, name }, true);

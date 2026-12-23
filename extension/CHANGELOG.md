@@ -6,6 +6,13 @@
 
 - **Create a server on DigitalOcean from the publish page.** Choose **New server on DigitalOcean**, see DigitalOcean's current prices and agree to one. The extension creates the server in your account, installs Docker and fills in the publish form. Your access token is not saved. Tested with a stand-in for DigitalOcean, not yet with a live account.
 
+### Fixed
+
+- **A sample submission appears on the public list right away.** The page and the form kept separate lists, so a record submitted in the preview was missing there. On a published portal the list now also refreshes at once instead of after up to 30 seconds. Generate the web project again to get this.
+- A third server with the same FileMaker file gets its own connection name.
+- **Try again** after a publish that is online but was not recorded prepares a new version instead of refusing.
+- On a phone, a staff record that cannot be opened now has a way back to the list.
+
 ## 1.15.0
 
 _Release notes prepared 2026-12-23._
