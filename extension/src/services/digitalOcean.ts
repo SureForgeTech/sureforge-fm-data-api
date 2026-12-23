@@ -34,9 +34,10 @@ export const FIRST_START = `#!/bin/sh
 set -eu
 export DEBIAN_FRONTEND=noninteractive
 # Ubuntu looks for updates by itself at its first start, and apt does not wait for that to end.
+# Without the option, apt calls an update that reached no server a success.
 update() {
   n=0
-  until apt-get update; do
+  until apt-get -o APT::Update::Error-Mode=any update; do
     n=$((n + 1))
     [ "$n" -lt 30 ]
     sleep 10
@@ -260,7 +261,9 @@ export class DigitalOcean {
     const parsed = (await response.json().catch(() => ({}))) as unknown;
     const answer = parsed && typeof parsed === 'object' ? (parsed as Json) : {};
     if (response.ok) return { body: answer };
-    if (response.status >= 500) throw new NoAnswer('DigitalOcean has a problem. Try again later.');
+    // A timeout (408) does not say whether the request was carried out either.
+    if (response.status >= 500 || response.status === 408)
+      throw new NoAnswer('DigitalOcean has a problem. Try again later.');
     if (response.status === 401) {
       throw new PublishError(
         'DigitalOcean did not accept the access token. Check it, or make a new one.'

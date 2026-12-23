@@ -675,6 +675,32 @@ describe('Publish Your Portal: a new DigitalOcean server', () => {
     }
   );
 
+  it('“I checked it” clears only the orders that page showed', async () => {
+    const page = await cloudPage();
+    await page.until('cloudPlans');
+    await settled();
+    // The other window opened before this order, so it shows none.
+    const other = setup({ site: 'other' }, page.stored);
+    other.send({ type: 'ready' });
+    expect(await other.until('orders')).toMatchObject({ orders: [] });
+    page.posted.length = 0;
+    page.cloud.create.mockRejectedValueOnce(new OrderUnclear('It may exist.'));
+    agree();
+    page.send(order);
+    await page.until('failed');
+    // The page that ordered shows it at once.
+    expect(await page.until('orders')).toMatchObject({ orders: [{ address: order.address }] });
+    await settled();
+    other.posted.length = 0;
+    other.send({ type: 'orderSeen' });
+    // It learns about the order now, and the next click can clear it.
+    expect(await other.until('orders')).toMatchObject({ orders: [{ address: order.address }] });
+    other.posted.length = 0;
+    other.send({ type: 'orderSeen' });
+    expect(await other.until('orders')).toMatchObject({ orders: [] });
+    other.dispose();
+  });
+
   it('forgets only the order whose outcome is known', async () => {
     const page = await cloudPage();
     await page.until('cloudPlans');

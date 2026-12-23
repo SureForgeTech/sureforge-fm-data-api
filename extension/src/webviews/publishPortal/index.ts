@@ -242,8 +242,13 @@ export class PublishPortalPanel {
           await this.work((signal) => this.cloudCreate(message, signal));
           break;
         case 'orderSeen':
-          // An order that is being sent right now has not been checked by anyone.
-          if (!this.busy) await this.context.globalState.update(OPEN_ORDERS, undefined);
+          // Only what this page showed was checked: another window can have ordered since.
+          if (!this.busy) {
+            await this.context.globalState.update(
+              OPEN_ORDERS,
+              this.openOrders.filter(({ key }) => !this.shownOrders.includes(key))
+            );
+          }
           await this.sendOrders();
           break;
         case 'undo':
@@ -636,10 +641,14 @@ export class PublishPortalPanel {
     return this.context.globalState.get<OpenOrder[]>(OPEN_ORDERS) ?? [];
   }
 
+  private shownOrders: string[] = [];
+
   private async sendOrders(): Promise<void> {
+    const orders = this.openOrders;
+    this.shownOrders = orders.map(({ key }) => key);
     await this.post({
       type: 'orders',
-      orders: this.openOrders.map(({ address, id }) => ({
+      orders: orders.map(({ address, id }) => ({
         address,
         url: id ? `${CONSOLE}/${id}` : CONSOLE
       }))
@@ -715,6 +724,7 @@ export class PublishPortalPanel {
           await remember();
           throw error;
         }
+        await this.sendOrders();
         return this.sayAnyway(error);
       });
     await remember({ address, id });
@@ -731,6 +741,9 @@ export class PublishPortalPanel {
     this.progress('Waiting for the server to start');
     const host = await cloud.address(id).catch(async (error: unknown) => {
       await this.post({ type: 'cloudOrdered', ...saved, host: '' });
+      // Written again, in case another window said it was checked while this one waited.
+      await remember({ address, id });
+      await this.sendOrders();
       return this.sayAnyway(error);
     });
     if (this.disposed) {

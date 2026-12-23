@@ -136,6 +136,7 @@ describe('DigitalOcean', () => {
   it.each([
     ['no answer', undefined, /may have been created/],
     ['a server error', new Response('{}', { status: 500 }), /may have been created/],
+    ['a timed-out request', new Response('{}', { status: 408 }), /may have been created/],
     ['an answer without a number', {}, /may have been created/],
     [
       'a refusal',
