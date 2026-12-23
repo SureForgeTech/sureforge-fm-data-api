@@ -28,7 +28,7 @@ Pick one of twelve templates and one of your layouts. The extension suggests a F
 
 Preview the form in your browser. Send a test record and find it in FileMaker.
 
-![A published form, a public list and the staff board](docs/marketplace/portal-pages.png)
+![An event form on a phone, a searchable directory and a staff board, with sample data](docs/marketplace/portal-pages.png)
 
 ### 4. Publish
 
@@ -59,6 +59,10 @@ The FileMaker password stays on the server. Visitors never see it, and cannot as
 It starts with a $500 consultation and a written proposal covering scope, plan, timeline and cost. Development is $125 per hour after the scope is agreed. The extension stays free either way.
 
 [See the current offer](https://abdenterprises.com/index.html#consultation) or [contact Alan](https://abdenterprises.com/index.html#contact).
+
+## More tools for FileMaker developers
+
+If a command is missing from the Command Palette, look under **Advanced Tools** in **FileMaker: Start Here**, or turn on `filemaker.advanced.powerUserMode` in Settings.
 
 ## Find and edit records
 

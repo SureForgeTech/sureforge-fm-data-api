@@ -19,7 +19,7 @@ This reference covers 1.14.0. [Upgrade notes](../UPGRADE.md#upgrading-from-1130-
 
 ### The twelve starters
 
-Each starter previews with **Try sample fields** before you have a server. Project Tracker and Directory are new after 1.14.0.
+Each starter previews with **Try sample fields** before you have a server. Project Tracker and Directory are new in 1.15.0.
 
 **Choose a Template** opens a page with a picture of each one. Pick a template, a connection and a layout. The extension compares the names of the layout's fields with the template's questions and suggests a field where the match is clear. Check each one, leave out the questions you do not need, and select **Create my form**. The form keeps the template's questions, steps, record pages and staff views for the fields you matched, uses the layout's own value lists, and also asks for any other field FileMaker requires. Nothing is saved until you save the form.
 

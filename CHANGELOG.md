@@ -24,6 +24,29 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
+- None.
+
+### [FIX]
+
+- None.
+
+### [INTERNAL]
+
+- None.
+
+### [SECURITY]
+
+- None.
+
+## 1.15.0 (2026-12-23)
+
+### [BREAKING]
+
+- None.
+
+### [FEATURE]
+
+- The Marketplace page, a Moving from Claris Studio guide and a recorded demo journey for the first-connection-to-published-portal path.
 - Choose a Template shows the twelve form templates as pictures and suggests a FileMaker field for each question. Project Tracker and Directory are new, and the public pages and staff area have a new design (runtime template 41).
 - Publish Your Portal puts a prepared portal on a Linux server over SSH with automatic HTTPS and a live check, with publish again, undo and automatic return to the previous version, or saves a ZIP with everything needed to run it.
 - The connection screen lists the files on the server and connects in one step, and opens on first use. The account is sent for the list only when the server asks for it.

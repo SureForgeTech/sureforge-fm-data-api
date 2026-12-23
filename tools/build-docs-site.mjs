@@ -12,6 +12,7 @@ const previousRepository = 'https://github.com/SureForgeTech/filemaker-data-api-
 const marketplace = 'https://marketplace.visualstudio.com/items?itemName=SureForgeTech.filemaker-data-api-tools';
 const adkHelp = 'https://help.claris.com/en/agentic-development-kit-help/content/index.html';
 const studioNotice = 'https://support.claris.com/s/answerview?anum=000049208&language=en_US';
+const dockerInstall = 'https://docs.docker.com/engine/install/ubuntu/';
 const abd = 'https://abdenterprises.com';
 const website = 'https://sureforgetech.github.io/sureforge-fm-data-api/';
 const markdown = new MarkdownIt({ html: false });
@@ -126,7 +127,7 @@ export function buildDocsSite({ root = fileURLToPath(new URL('../', import.meta.
           return rewrite(relative(page.file, file) + local[2], page);
         }
       }
-      if (url === repository || url.startsWith(`${repository}/`) || url === marketplace || url === adkHelp || url === studioNotice || url === abd || url.startsWith(`${abd}/`) || url.startsWith(website)) return url;
+      if (url === repository || url.startsWith(`${repository}/`) || url === marketplace || url === adkHelp || url === studioNotice || url === dockerInstall || url === abd || url.startsWith(`${abd}/`) || url.startsWith(website)) return url;
       throw new Error(`Unsupported external link: ${page.file}: ${url}`);
     }
     const match = /^([^?#]*)(\?[^#]*)?(#.*)?$/.exec(url);

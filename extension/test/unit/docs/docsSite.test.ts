@@ -21,6 +21,8 @@ const repo = 'https://github.com/SureForgeTech/sureforge-fm-data-api';
 const marketplace =
   'https://marketplace.visualstudio.com/items?itemName=SureForgeTech.filemaker-data-api-tools';
 const adkHelp = 'https://help.claris.com/en/agentic-development-kit-help/content/index.html';
+const studioNotice = 'https://support.claris.com/s/answerview?anum=000049208&language=en_US';
+const dockerInstall = 'https://docs.docker.com/engine/install/ubuntu/';
 const document = (html: string) =>
   new JSDOM!(html, { runScripts: 'outside-only', url: 'https://docs.invalid/' }).window.document;
 const html = (file: string) => readFileSync(path.join(output, file), 'utf8');
@@ -37,6 +39,8 @@ function fixture(guide: string) {
     'extension/package.json': '{"version":"1.7.0"}',
     'extension/docs/USER_GUIDE.md': guide,
     'extension/docs/WEB_PORTAL_PATH.md': '# The path to a FileMaker web portal',
+    'extension/docs/PUBLISHING.md': '# Publish your portal',
+    'extension/docs/MOVING_FROM_CLARIS_STUDIO.md': '# Moving from Claris Studio',
     'extension/docs/COMPATIBILITY.md': '# Compatibility',
     'extension/docs/FM_WEB.md': '# FM Web',
     'extension/docs/walkthroughs/start.md': '# Step 1 — Start',
@@ -69,6 +73,8 @@ describe('documentation website from the real repository', () => {
       'guide/compatibility/index.html',
       'guide/fm-web/index.html',
       'guide/web-portal/index.html',
+      'guide/publishing/index.html',
+      'guide/moving-from-claris-studio/index.html',
       ...readdirSync(path.join(root, 'extension/docs/walkthroughs'))
         .filter((f) => f.endsWith('.md'))
         .map((f) => `guide/walkthroughs/${f.slice(0, -3)}/index.html`)
@@ -175,6 +181,10 @@ describe('documentation website from the real repository', () => {
               url.startsWith(`${repo}/`) ||
               url === marketplace ||
               url === adkHelp ||
+              url === studioNotice ||
+              url === dockerInstall ||
+              url === 'https://abdenterprises.com' ||
+              url.startsWith('https://abdenterprises.com/') ||
               url.startsWith('https://sureforgetech.github.io/sureforge-fm-data-api/'),
             url
           ).toBe(true);

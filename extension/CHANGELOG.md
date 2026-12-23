@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 1.15.0
+
+_Release notes prepared 2026-12-23._
+
+[Upgrading to 1.15.0](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/UPGRADE.md#upgrading-from-1140-to-1150)
+
+Connect to FileMaker, choose a template and publish a web portal, from one screen to the next. This release also contains everything listed under 1.14.0, which was not published to the Marketplace.
+
+- **Moving from Claris Studio?** Claris says Studio is discontinued on March 15, 2027. [Moving from Claris Studio](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/MOVING_FROM_CLARIS_STUDIO.md) says what you can rebuild on your own FileMaker file, what you cannot, and the steps.
+
 - **Choose a template from pictures and match it to your fields.** Run **Choose a Template** to see all twelve. Pick one and a layout, and the extension suggests a FileMaker field for each question. Check the matches, select **Create my form**, and the form keeps the template's questions, steps, public pages and staff views. The connection screen leads here after you connect. Record pages over your own layout start for signed-in staff only, until you choose to let visitors see them.
 - **Two new templates.** **Project Tracker** has a public status page, a dashboard of budgets by status and a timeline for staff. **Directory** is a searchable list of people with a page for each one.
 - **A new look for forms, public pages and the staff area.** Every template has its own color, choices are never cut off, forms with several steps show progress, and lists, boards, dashboards and records are laid out for a phone and a desktop. A staff board starts with a choice field and shows every choice, including empty ones. Existing portals pick it up on their next Prepare for publishing (runtime template 41); files you edited are left alone and reported.

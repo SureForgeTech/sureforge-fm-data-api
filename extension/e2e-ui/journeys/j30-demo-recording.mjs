@@ -55,6 +55,9 @@ export async function run(ctx) {
     await field.pressSequentially(text, { delay: 35 });
     await pause(250);
   };
+  /** The pictures on the Marketplace page. */
+  const picture = (name) =>
+    s.page.screenshot({ path: path.join(out, `${name}.png`), scale: 'css' });
   let matches;
 
   await s.step(J, 'connect', 'the file is found and connected', async () => {
@@ -74,6 +77,11 @@ export async function run(ctx) {
     await pause(1500);
     await file.click();
     await pause(900);
+    // The picture shows an example address, not the port of the mock server.
+    const address = wv.locator('#serverUrl');
+    await address.evaluate((input) => (input.value = 'https://fm.example.com'));
+    await picture('connection-setup');
+    await address.evaluate((input, value) => (input.value = value), mock.baseUrl);
     await wv.locator('#connectBtn').click();
     await wv.locator('#nextSteps:not(.hidden)').waitFor({ timeout: 30000 });
     say('Connected. Build a web portal');
@@ -87,7 +95,7 @@ export async function run(ctx) {
     await wv.locator('.card').first().waitFor({ timeout: 20000 });
     say('Choose one of twelve templates');
     await pause(2500);
-    await s.shot('demo-templates');
+    await picture('templates');
     await wv.locator(`[data-template="${FORM}"]`).click();
     await wv.locator('#layout:not([disabled])').waitFor({ timeout: 20000 });
     await pause(900);
@@ -96,7 +104,7 @@ export async function run(ctx) {
     say('Check the FileMaker fields it suggests');
     await wv.locator('#createBtn').scrollIntoViewIfNeeded();
     await pause(2800);
-    await s.shot('demo-matches');
+    await picture('template-match');
     matches = await wv
       .locator('#questions select')
       .evaluateAll((all) => all.map((one) => one.value).filter(Boolean));
@@ -139,56 +147,63 @@ export async function run(ctx) {
   await s.restart();
   await editorVideo.saveAs(path.join(out, 'editor.webm'));
 
-  await s.step(J, 'run it on a server', 'the steps in START-HERE.md start the website', async () => {
-    // The container reaches the mock through a relay, because the mock listens on this computer only.
-    const relay = http.createServer((request, response) => {
-      const target = new URL(mock.baseUrl);
-      const forward = http.request(
-        {
-          hostname: target.hostname,
-          port: target.port,
-          path: request.url,
-          method: request.method,
-          headers: { ...request.headers, host: target.host }
-        },
-        (answer) => {
-          response.writeHead(answer.statusCode, answer.headers);
-          answer.pipe(response);
-        }
+  await s.step(
+    J,
+    'run it on a server',
+    'the steps in START-HERE.md start the website',
+    async () => {
+      // The container reaches the mock through a relay, because the mock listens on this computer only.
+      const relay = http.createServer((request, response) => {
+        const target = new URL(mock.baseUrl);
+        const forward = http.request(
+          {
+            hostname: target.hostname,
+            port: target.port,
+            path: request.url,
+            method: request.method,
+            headers: { ...request.headers, host: target.host }
+          },
+          (answer) => {
+            response.writeHead(answer.statusCode, answer.headers);
+            answer.pipe(response);
+          }
+        );
+        forward.on('error', () => response.destroy());
+        request.pipe(forward);
+      });
+      await new Promise((done) => relay.listen(0, '127.0.0.1', done));
+      ctx.cleanups.push(() => relay.close());
+      fs.writeFileSync(
+        path.join(project, 'portal.env'),
+        [
+          `FMWEB_DATA_API_URL=http://host.docker.internal:${relay.address().port}/fmi/data/vLatest`,
+          `FMWEB_DATA_DATABASE=${FILE}`,
+          'FMWEB_DATA_USERNAME=tester',
+          'FMWEB_DATA_PASSWORD=testpass1',
+          `FMWEB_STAFF_ACCOUNTS='staff=${STAFF_PASSWORD}:edit'`,
+          // Only for the mock, which has no certificate.
+          'FMWEB_ALLOW_INSECURE_DATA_API=1',
+          ''
+        ].join('\n'),
+        { mode: 0o600 }
       );
-      forward.on('error', () => response.destroy());
-      request.pipe(forward);
-    });
-    await new Promise((done) => relay.listen(0, '127.0.0.1', done));
-    ctx.cleanups.push(() => relay.close());
-    fs.writeFileSync(
-      path.join(project, 'portal.env'),
-      [
-        `FMWEB_DATA_API_URL=http://host.docker.internal:${relay.address().port}/fmi/data/vLatest`,
-        `FMWEB_DATA_DATABASE=${FILE}`,
-        'FMWEB_DATA_USERNAME=tester',
-        'FMWEB_DATA_PASSWORD=testpass1',
-        `FMWEB_STAFF_ACCOUNTS='staff=${STAFF_PASSWORD}:edit'`,
-        // Only for the mock, which has no certificate.
-        'FMWEB_ALLOW_INSECURE_DATA_API=1',
-        ''
-      ].join('\n'),
-      { mode: 0o600 }
-    );
-    const from = Date.now();
-    // Asynchronous, so the relay in this process keeps answering while the website builds.
-    const { spawn } = await import('node:child_process');
-    const log = [];
-    const code = await new Promise((done, fail) => {
-      const child = spawn('docker', ['compose', 'up', '-d', '--build', '--wait'], { cwd: project });
-      child.stdout.on('data', (chunk) => log.push(chunk));
-      child.stderr.on('data', (chunk) => log.push(chunk));
-      child.on('error', fail);
-      child.on('close', done);
-    });
-    assert(code === 0, `docker compose failed: ${log.join('').slice(-1500)}`);
-    return `built and started in ${Math.round((Date.now() - from) / 1000)}s`;
-  });
+      const from = Date.now();
+      // Asynchronous, so the relay in this process keeps answering while the website builds.
+      const { spawn } = await import('node:child_process');
+      const log = [];
+      const code = await new Promise((done, fail) => {
+        const child = spawn('docker', ['compose', 'up', '-d', '--build', '--wait'], {
+          cwd: project
+        });
+        child.stdout.on('data', (chunk) => log.push(chunk));
+        child.stderr.on('data', (chunk) => log.push(chunk));
+        child.on('error', fail);
+        child.on('close', done);
+      });
+      assert(code === 0, `docker compose failed: ${log.join('').slice(-1500)}`);
+      return `built and started in ${Math.round((Date.now() - from) / 1000)}s`;
+    }
+  );
 
   const { chromium } = loadDeps();
   const browser = await chromium.launch(
@@ -209,22 +224,20 @@ export async function run(ctx) {
     await page.goto(`https://${ADDRESS}/intake/${FORM}`);
     say('Your form is online');
     await pause(1800);
-    const answers = { name: lastName, email: 'sam@example.com', message: 'Please call me about a quote.' };
-    const fields = page.locator('form input:not([type=hidden]), form textarea');
-    for (let i = 0; i < (await fields.count()); i++) {
-      const field = fields.nth(i);
-      if (!(await field.isVisible())) continue;
-      const id = `${await field.getAttribute('id')} ${await field.getAttribute('name')}`;
-      const answer = Object.entries(answers).find(([key]) => id.includes(key))?.[1];
-      if (answer) {
-        await field.click();
-        await field.pressSequentially(answer, { delay: 35 });
-      }
+    for (const [label, answer] of [
+      ['First name', 'Sam'],
+      ['Last name', lastName],
+      ['Email address', 'sam@example.com'],
+      ['How can we help?', 'Please call me about a quote.']
+    ]) {
+      const field = page.getByLabel(label);
+      await field.click();
+      await field.pressSequentially(answer, { delay: 35 });
     }
     await page.screenshot({ path: path.join(out, 'form.png') });
     await pause(700);
     await page.locator('form button[type=submit]').click();
-    await page.locator('[role=status], .receipt, h1:has-text("Thank")').first().waitFor({ timeout: 30000 });
+    await page.locator('.portal-outcome:not(:empty)').first().waitFor({ timeout: 30000 });
     say('The answer is saved in FileMaker');
     await pause(2500);
     await page.screenshot({ path: path.join(out, 'receipt.png') });
@@ -260,7 +273,12 @@ export async function run(ctx) {
     await pause(1200);
     await page.locator('input[type=password]').pressSequentially(STAFF_PASSWORD, { delay: 35 });
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await page.getByText(lastName).first().waitFor({ timeout: 30000 });
+    const row = page.getByRole('row').filter({ hasText: lastName });
+    await row.waitFor({ timeout: 30000 });
+    await pause(1200);
+    await row.scrollIntoViewIfNeeded();
+    await pause(1200);
+    await row.getByRole('button', { name: 'Open' }).click();
     await pause(2500);
     await page.screenshot({ path: path.join(out, 'staff.png') });
     assert(true);

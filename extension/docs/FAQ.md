@@ -10,6 +10,14 @@ To install one particular version, download the `.vsix` from the [GitHub release
 
 Before you connect, you need a FileMaker Server with the Data API enabled, an HTTPS address your computer can reach, and an account whose privilege set has the `fmrest` extended privilege ("Access via FileMaker Data API"). VSIX builds include the FM Web runtime template for a private local preview; no repository checkout is required. Older or incomplete installations may lack the template. The preview is experimental and is not a public deployment service. See [Before you start](./USER_GUIDE.md#before-you-start).
 
+## How do I put a FileMaker form on the web?
+
+Connect, choose one of the twelve templates, check the fields it matches and select **Publish**. You can publish to your own Linux server or download a ZIP with everything needed to run it. See [Publish your portal](./PUBLISHING.md) for what the server needs and what has been tested.
+
+## Can I move from Claris Studio?
+
+Yes, for forms, lists and staff pages over a FileMaker file. Claris has announced that Studio ends on March 15, 2027 and that its data will be deleted, so export your data first. [Moving from Claris Studio](./MOVING_FROM_CLARIS_STUDIO.md) has the steps, what matches and what does not.
+
 ## Should I connect directly or through a proxy?
 
 **Direct** means the extension talks straight to the FileMaker Data API. You enter the server address, the database name, the account name and the password, and your FileMaker account is the only identity involved.

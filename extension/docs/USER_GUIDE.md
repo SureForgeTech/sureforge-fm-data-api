@@ -1,6 +1,6 @@
 # FileMaker Data API Tools: User Guide
 
-This is the manual for FileMaker developers who use the extension to work with a FileMaker database from VS Code. It covers the 1.14.0 release. To see what changed, read [What's new](#whats-new); older changes are listed there too, version by version. The screenshots were taken with version 1.10.0 and made-up data. You can open this guide from VS Code with **FileMaker: Open User Guide**.
+This is the manual for FileMaker developers who use the extension to work with a FileMaker database from VS Code. It covers the 1.15.0 release. To see what changed, read [What's new](#whats-new); older changes are listed there too, version by version. The screenshots were taken with version 1.10.0 and made-up data. You can open this guide from VS Code with **FileMaker: Open User Guide**.
 
 You can also read the [User Guide on the website](https://sureforgetech.github.io/sureforge-fm-data-api/guide/), the [upgrade notes](https://sureforgetech.github.io/sureforge-fm-data-api/upgrade/) and the [changelog by version](https://sureforgetech.github.io/sureforge-fm-data-api/changelog/). The website follows the guide in this repository and is rebuilt when changes reach the main branch. The [privacy policy](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/PRIVACY.md) says what the extension stores and never sends.
 
@@ -13,7 +13,7 @@ Command names below are the titles you see in the Command Palette (`Cmd+Shift+P`
 1. [First run in 10 minutes](#first-run-in-10-minutes)
 2. [Build a web form and publish it](#build-a-web-form-and-publish-it)
 3. [Before you start](#before-you-start)
-4. [What's new](#whats-new), starting with [New in 1.14.0](#new-in-1140)
+4. [What's new](#whats-new), starting with [New in 1.15.0](#new-in-1150)
 5. [Install](#install)
 6. [Connect to a server](#connect-to-a-server)
 7. [The FileMaker sidebar](#the-filemaker-sidebar)
@@ -473,6 +473,16 @@ Several settings (everything under `filemaker.ai.*` except `hiddenFields`) are r
 ## What's new
 
 Each version's changes are listed below, newest first. The [upgrade notes](../UPGRADE.md) say what to do when you move from one version to the next.
+
+### New in 1.15.0
+
+- **Connect in one screen.** Enter the server, account and password, pick a file from the list and connect. [Connect to a server](#connect-to-a-server)
+- **Choose a template.** Twelve templates, each with a page for visitors and a private staff area. The extension suggests a FileMaker field for each question. [FM Web](FM_WEB.md)
+- **Publish your portal.** Put it on your own Linux server from VS Code, or save a ZIP. [Publish your portal](PUBLISHING.md)
+- **Moving from Claris Studio.** What you can rebuild on your own FileMaker file. [Moving from Claris Studio](MOVING_FROM_CLARIS_STUDIO.md)
+- **A layout workspace, browsing in Query Builder, staff dashboards and timelines, and staff workspaces.** See the [changelog](../CHANGELOG.md).
+
+[Upgrade notes](../UPGRADE.md#upgrading-from-1140-to-1150)
 
 ### New in 1.14.0
 
