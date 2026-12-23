@@ -52,10 +52,9 @@ export async function handleFindFiles(
   data = { ...data, serverUrl: server.value! };
 
   // Certificate and password rules belong to the connection and address this search began with.
+  // `stillCurrent` is asked without waiting, so nothing can change between its answer and its use.
   const outOfDate = async () => {
-    if (stillCurrent()) return false;
     await refuse('Another connection was opened or the address changed, so this search stopped.');
-    return true;
   };
   const testId = `find-files-${crypto.randomUUID()}`;
   let client: FMClient | undefined;
@@ -64,10 +63,10 @@ export async function handleFindFiles(
       await refuse('Cancelled: you did not confirm the server address.');
       return;
     }
-    if (await outOfDate()) return;
+    if (!stillCurrent()) return await outOfDate();
     await clearCertificateForChangedAddress(ctx, data);
     const tls = await resolveTlsSettings(ctx, data);
-    if (await outOfDate()) return;
+    if (!stillCurrent()) return await outOfDate();
     if (!tls.ok) {
       await refuse(tls.message);
       return;
@@ -109,7 +108,7 @@ export async function handleFindFiles(
       )
     );
     const files = await client.listHostedDatabases(profile, undefined, signIn);
-    if (await outOfDate()) return;
+    if (!stillCurrent()) return await outOfDate();
     if (!files) {
       await refuse(
         'This server shows its files only after you sign in. Enter your account name and password, then try again.',

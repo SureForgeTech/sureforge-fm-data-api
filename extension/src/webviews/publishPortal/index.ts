@@ -110,6 +110,8 @@ interface RememberedSite {
 const HELP_URL =
   'https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/PUBLISHING.md';
 
+const serverName = ({ user, host, port }: ServerTarget) => `${user}@${host}:${port}`;
+
 /** One page with the ways to put a portal online. */
 export class PublishPortalPanel {
   private static current: PublishPortalPanel | undefined;
@@ -261,28 +263,57 @@ export class PublishPortalPanel {
       connectionChanged: Boolean(
         saved?.live && connection && saved.live.source !== sourceOf(connection)
       ),
-      hasStaffPassword: Boolean(await this.context.secrets.get(this.key('staffPassword')))
+      hasStaffPassword: await this.hasStaffPassword()
     });
   }
 
-  /** Empty when this computer has none, undefined when the user chose neither. */
-  private async staffPassword(): Promise<string | undefined> {
-    const known = (await this.context.secrets.get(this.key('staffPassword'))) ?? '';
-    const unsure = await this.context.secrets.get(this.key('staffPasswordUnsure'));
-    if (!unsure) return known;
-    const last = 'From the Last Publish';
-    const before = 'From Before It';
-    const choice = await vscode.window.showWarningMessage(
-      'Which staff password do you want to copy?',
-      {
-        modal: true,
-        detail:
-          'The last publish did not finish, so the website may use its new password or the one from before. If one does not work, copy the other. Publishing again with a new sign-in settles it.'
-      },
-      last,
-      before
+  /** New passwords of publishes with an uncertain end, by server: each may be the right one. */
+  private async unsurePasswords(): Promise<Record<string, string>> {
+    const text = await this.context.secrets.get(this.key('staffPasswordsUnsure'));
+    return text ? (JSON.parse(text) as Record<string, string>) : {};
+  }
+
+  /** Without a password, that server's outcome is known. */
+  private async setUnsurePassword(server: string, password?: string): Promise<void> {
+    const next = await this.unsurePasswords();
+    if (password) next[server] = password;
+    else delete next[server];
+    const key = this.key('staffPasswordsUnsure');
+    if (Object.keys(next).length) await this.context.secrets.store(key, JSON.stringify(next));
+    else await this.context.secrets.delete(key);
+  }
+
+  private async hasStaffPassword(): Promise<boolean> {
+    return Boolean(
+      (await this.context.secrets.get(this.key('staffPassword'))) ??
+      Object.keys(await this.unsurePasswords())[0]
     );
-    return choice === last ? unsure : choice === before ? known : undefined;
+  }
+
+  /** Empty when this computer has none, undefined when the user chose none. */
+  private async staffPassword(): Promise<string | undefined> {
+    const known = await this.context.secrets.get(this.key('staffPassword'));
+    const { live } = this.remembered ?? {};
+    const choices = Object.entries(await this.unsurePasswords()).map(([server, password]) => ({
+      label: server,
+      description: 'New password from a publish that did not finish',
+      password
+    }));
+    if (known) {
+      choices.push({
+        label: live ? serverName(live) : 'Last finished publish',
+        description: 'Password from the last publish that finished',
+        password: known
+      });
+    }
+    if (choices.length < 2) return choices[0]?.password ?? '';
+    const choice = await vscode.window.showQuickPick(choices, {
+      title: 'Which staff password do you want to copy?',
+      placeHolder:
+        'If one does not work, copy the other. Publishing with a new sign-in settles it.',
+      ignoreFocusOut: true
+    });
+    return choice?.password;
   }
 
   private async pickKey(): Promise<void> {
@@ -495,7 +526,7 @@ export class PublishPortalPanel {
           formIds: release.forms.map((item) => item.id),
           site: this.deps.site,
           address,
-          destination: `${owner} ${target.user}@${target.host}:${target.port}`
+          destination: `${owner} ${serverName(target)}`
         })
       },
       ...(settings ? { settings: settings.file, secrets: settings.secrets } : { live })
@@ -504,17 +535,13 @@ export class PublishPortalPanel {
     const { url } = await publisher.publish(request).catch(async (error: unknown) => {
       // The website may accept only the new one now, or still the one from before.
       if (error instanceof OnlineError && settings) {
-        const known = previous?.live && (await secrets.get(this.key('staffPassword')));
-        await secrets.store(
-          this.key(known ? 'staffPasswordUnsure' : 'staffPassword'),
-          settings.staffPassword
-        );
+        await this.setUnsurePassword(serverName(target), settings.staffPassword);
       }
       throw error;
     });
     this.waiting = undefined;
     if (settings) await secrets.store(this.key('staffPassword'), settings.staffPassword);
-    await secrets.delete(this.key('staffPasswordUnsure'));
+    await this.setUnsurePassword(serverName(target));
     await this.context.globalState.update(this.key('publishedSite'), {
       ...remembered,
       live: {
@@ -534,7 +561,7 @@ export class PublishPortalPanel {
         url: `https://${address}/intake/${id}`,
         staffUrl: `https://${address}/staff/${id}`
       })),
-      hasStaffPassword: Boolean(await this.context.secrets.get(this.key('staffPassword')))
+      hasStaffPassword: await this.hasStaffPassword()
     });
   }
 
@@ -604,7 +631,7 @@ export class PublishPortalPanel {
       saved.live.version
     );
     // Undo runs only when the server is certain about its version, and keeps that one's sign-in.
-    await this.context.secrets.delete(this.key('staffPasswordUnsure'));
+    await this.setUnsurePassword(serverName(saved.live));
     const url = `https://${address}${formId ? `/intake/${formId}` : '/'}`;
     await this.context.globalState.update(this.key('publishedSite'), {
       ...saved,

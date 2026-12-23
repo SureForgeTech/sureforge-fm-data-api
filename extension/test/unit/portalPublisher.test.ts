@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -29,7 +28,7 @@ const kinds: Array<[string, string]> = [
   ['2>/dev/null)" = "$2" ] && exit', 'drop'],
   ['tar -xf', 'upload'],
   ['cat >portal.env.new', 'settings'],
-  ['cp "$3/portal.env"', 'keep'],
+  ['cp "$d/releases/$3/portal.env"', 'keep'],
   ['compose build', 'build'],
   ['check-filemaker', 'check'],
   ['compose up', 'start'],
@@ -152,7 +151,7 @@ describe('publishing', () => {
     await run.publish({ settings: undefined, live: '1' });
     expect(run.order()).not.toContain('settings');
     expect(run.ran.find(({ kind }) => kind === 'keep')!.args.at(-1)).toMatch(
-      new RegExp(`${NEW} ${OLD}$`)
+      new RegExp(`${NEW} ${OLD} [a-f0-9]{24} 0$`)
     );
     await expect(harness().publish({ settings: undefined })).rejects.toThrow(/does not have/);
   });
@@ -257,11 +256,7 @@ describe('publishing', () => {
     await expect(run.publish()).rejects.toThrow(/published to this server at the same time/);
     const starts = run.ran.filter(({ kind }) => kind === 'start');
     expect(starts).toHaveLength(1);
-    expect(starts[0]!.args.at(-1)).toMatch(
-      new RegExp(
-        ` 42 ${createHash('sha256').update("FMWEB_DATA_PASSWORD='secret fixture'\n").digest('hex')}$`
-      )
-    );
+    expect(starts[0]!.args.at(-1)).toMatch(/ ([a-f0-9]{24}) 42 \1$/);
     expect(run.order().at(-1)).toBe('drop');
   });
 
