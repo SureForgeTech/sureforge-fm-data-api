@@ -278,6 +278,7 @@ export function renderTemplateGallery(
           <label for="layout">Layout with the fields</label>
           <select id="layout" disabled></select>
           <span class="hint">Records are saved through this layout.</span>
+          <button type="button" id="retryLayouts" class="secondary hidden">Read the layouts again</button>
         </div>
       </div>
 

@@ -51,9 +51,11 @@ it('agrees on the package version, release instructions and current user guide',
   expect(lock.packages.extension?.version).toBe(manifest.version);
   const jobAid = readRoot('docs/JOB_AID_MANUAL_RELEASE.md');
   expect(jobAid).toContain(
-    "grep -c 'Upgrading from 1.12.1 to 1.13.0' artifacts/RELEASE_NOTES_v1.13.0.md"
+    `grep -c 'Upgrading to ${current}' artifacts/RELEASE_NOTES_v${current}.md`
   );
-  expect(jobAid).toContain('gh pr view 783 --repo SureForgeTech/sureforge-fm-data-api');
+  // The count above is only right while the notes carry that link once.
+  expect(changelog.split(`[Upgrading to ${current}](`)).toHaveLength(2);
+  expect(jobAid).toMatch(/gh pr view \d+ --repo SureForgeTech\/sureforge-fm-data-api/);
   expect(jobAid).toContain('test "$RELEASE_TREE" = "$REVIEWED_TREE" || exit 1');
   expect(readRoot('CHANGELOG.md')).toContain(`## ${current} (`);
   expect(changelog).toContain(`## ${current}\n\n_Release notes prepared `);
