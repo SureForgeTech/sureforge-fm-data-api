@@ -20,6 +20,7 @@ import {
 } from '../services/fmWebPreviewProcess';
 import * as vscode from 'vscode';
 
+import type { ConnectionProfile } from '../types/fm';
 import type { FMClient } from '../services/fmClient';
 import { dataApiRoot } from '../services/fmClient/transport';
 import type { FmBridgeServer } from '../services/fmBridgeServer';
@@ -178,6 +179,7 @@ export function registerFmWebProjectCommands(
     }
     let environment: FmWebEnvironmentProfile | undefined;
     let profileOrigin: string | undefined;
+    let chosen: ConnectionProfile | undefined;
     const environments = await fmWebProjectService.publishingEnvironments();
     if (environments.length) {
       const picked = await vscode.window.showQuickPick(
@@ -190,7 +192,7 @@ export function registerFmWebProjectCommands(
       );
       if (!picked) return;
       const destination = await publishingDestination(picked.environment);
-      ({ environment, profileOrigin } = destination);
+      ({ environment, profileOrigin, profile: chosen } = destination);
       // The layouts are checked with the connection, so it must open the file the website will use.
       if (destination.environment.database !== destination.profile.database) {
         throw new Error(
@@ -201,7 +203,8 @@ export function registerFmWebProjectCommands(
     const project = await fmWebProjectService.readProjectConfig();
     const profileId =
       environment?.profileId ?? project?.activeProfileId ?? profileStore.getActiveProfileId();
-    const profile = profileId ? await profileStore.getProfile(profileId) : undefined;
+    // Read once, so the page, the checks and the release all mean the same file.
+    const profile = chosen ?? (profileId ? await profileStore.getProfile(profileId) : undefined);
     const direct = profile?.authMode === 'direct' && URL.canParse(profile.serverUrl);
     const targetOf = (item: typeof profile) => item && credentialBinding(item);
     // The layouts are checked with the active connection, so it must stay the one on the page.
@@ -232,11 +235,20 @@ export function registerFmWebProjectCommands(
         : undefined,
       prepare: async () => {
         await sameConnection();
-        if (!(await prepareRelease(starterId, environment, profileOrigin, sameConnection))) {
-          return undefined;
-        }
+        const approved = await prepareRelease(
+          starterId,
+          environment,
+          profileOrigin,
+          sameConnection
+        );
+        if (!approved) return undefined;
         const active = await readActiveRelease(root, environment?.id);
-        if (!active) throw new Error('The prepared version could not be read back.');
+        // Another window can prepare, promote or roll back in between.
+        if (active?.version !== approved.version) {
+          throw new Error(
+            'Another version was prepared for this portal at the same time, so nothing was published. Publish again to approve the one you want.'
+          );
+        }
         return {
           version: active.version,
           files: active.files,

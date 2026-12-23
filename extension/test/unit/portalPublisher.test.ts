@@ -329,6 +329,14 @@ describe('publishing', () => {
     );
   });
 
+  it('never sends a version again that already runs, also when it was not recorded', async () => {
+    const run = harness({
+      inspect: ok(`${ready}owner=${OWNER}\nactive=${OLD}\nsettings=yes\nrunning=${NEW}\n`)
+    });
+    await expect(run.publish()).rejects.toThrow(/already online/);
+    expect(run.order()).toEqual(['inspect']);
+  });
+
   it('does not accept another site or version at the address', async () => {
     const run = harness({}, async () => ({ status: 200, body: '{"ok":true,"version":"1"}' }));
     await expect(run.publish()).rejects.toThrow(/different website or version/);
@@ -498,6 +506,24 @@ describe('undo', () => {
       formId: 'first-form'
     });
     expect(run.order().slice(-3)).toEqual(['keep', 'start', 'forget']);
+  });
+
+  it('does not take another portal with the same number for the earlier version', async () => {
+    const run = harness(
+      {
+        inspect: ok(`${ready}active=${NEW}\nowner=${OWNER}\n`),
+        previous: ok(`tag=${OLD}\naddress=portal.example.com\nid=abc1\n`)
+      },
+      async () => ({
+        status: 200,
+        body: '{"ok":true,"version":"1"}',
+        headers: { 'x-portal-release': 'def2' }
+      })
+    );
+    await expect(run.publisher.undo(target, 'default', OWNER, '2')).rejects.toThrow(
+      /different website or version/
+    );
+    expect(run.order()).not.toContain('forget');
   });
 
   it('says when there is nothing to go back to', async () => {

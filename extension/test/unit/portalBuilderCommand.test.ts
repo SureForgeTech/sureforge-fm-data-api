@@ -8,6 +8,7 @@ import path from 'path';
 import { eventRegistrationExample } from '@fmweb/shared';
 import type { FmWebEnvironmentProfile } from '../../src/types/fmWeb';
 import { registerFmWebProjectCommands } from '../../src/commands/fmWebProject';
+import * as releases from '../../src/services/fmWebReleases';
 import { PublishPortalPanel, type PublishPortalDeps } from '../../src/webviews/publishPortal';
 const layoutEdit = vi.hoisted(() => vi.fn());
 const editable = vi.hoisted(() => vi.fn());
@@ -292,6 +293,41 @@ describe('Publish Your Portal', () => {
     await expect(prepare()).rejects.toThrow(/connection changed/);
     if (moment === 'choose') expect(mockGetLayoutSchema).not.toHaveBeenCalled();
     expect(existsSync(path.join(workspaceRoot, '.fmweb/deploy/default'))).toBe(false);
+    show.mockRestore();
+  });
+
+  it('never publishes a version that another window prepared meanwhile', async () => {
+    seedGenerated();
+    mockSelectedExport();
+    getProfile.mockResolvedValue(direct);
+    const show = vi.spyOn(PublishPortalPanel, 'show').mockReturnValue(undefined);
+    await handler(
+      undefined,
+      'filemakerDataApiTools.publishPortal'
+    )({
+      starterId: 'event-registration',
+      action: 'publish'
+    });
+    const { prepare } = show.mock.lastCall![1] as PublishPortalDeps;
+    const read = vi
+      .spyOn(releases, 'readActiveRelease')
+      .mockResolvedValueOnce({ version: '9', files: new Map(), forms: [] } as never);
+    await expect(prepare()).rejects.toThrow(/Another version was prepared/);
+    read.mockRestore();
+    show.mockRestore();
+  });
+
+  it('keeps the file it compared when the connection changes while the page opens', async () => {
+    environments = [{ id: 'live', name: 'Live', profileId: 'profile-1', database: 'Sales' }];
+    getProfile.mockResolvedValue({ ...direct, database: 'Other' }).mockResolvedValueOnce(direct);
+    vi.mocked(vscode.window.showQuickPick).mockResolvedValueOnce({
+      environment: environments[0]
+    } as never);
+    const show = vi.spyOn(PublishPortalPanel, 'show').mockReturnValue(undefined);
+    await handler(undefined, 'filemakerDataApiTools.publishPortal')();
+    const deps = show.mock.lastCall![1] as PublishPortalDeps;
+    expect(deps.connection?.database).toBe('Sales');
+    await expect(deps.prepare()).rejects.toThrow(/connection changed/);
     show.mockRestore();
   });
 
