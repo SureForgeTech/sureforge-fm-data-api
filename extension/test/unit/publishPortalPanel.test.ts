@@ -212,6 +212,30 @@ describe('Publish Your Portal: the extension side', () => {
     );
   });
 
+  it('uses the changed connection when the open page is asked for again', async () => {
+    const page = setup();
+    page.send({ type: 'ready' });
+    await page.until('init');
+    const { connection } = page.deps;
+    const again = (database: string) =>
+      PublishPortalPanel.show({} as never, {
+        ...page.deps,
+        connection: { ...connection!, database }
+      });
+    // Nothing changed, so what was typed stays.
+    again('Sales');
+    again('Production');
+    await vi.waitFor(() =>
+      expect(page.posted.filter(({ type }) => type === 'init')).toMatchObject([
+        { connection: { database: 'Sales' } },
+        { connection: { database: 'Production' } }
+      ])
+    );
+    page.send(form);
+    await page.until('published');
+    expect(page.publish.mock.calls[0]![0].settings!.toString()).toContain("'Production'");
+  });
+
   it('says what happened on the server even when the user cancelled', async () => {
     const page = setup();
     page.publish.mockImplementationOnce(async () => {

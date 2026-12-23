@@ -88,7 +88,7 @@ export class PublishPortalPanel {
   private constructor(
     private readonly panel: vscode.WebviewPanel,
     private readonly context: vscode.ExtensionContext,
-    private readonly deps: PublishPortalDeps
+    private deps: PublishPortalDeps
   ) {
     panel.webview.html = renderPublishPortal(panel.webview, context);
     panel.onDidDispose(() => {
@@ -106,6 +106,7 @@ export class PublishPortalPanel {
     if (current) {
       // A publish that is under way keeps its page and its site.
       if (current.busy || current.key('') === siteKey(deps, '')) {
+        if (!current.busy) current.refresh(deps);
         current.panel.reveal(vscode.ViewColumn.One);
         return;
       }
@@ -124,6 +125,25 @@ export class PublishPortalPanel {
       }
     );
     PublishPortalPanel.current = new PublishPortalPanel(panel, context, deps);
+  }
+
+  /** The connection may have changed while the page was open. */
+  private refresh(deps: PublishPortalDeps): void {
+    const seen = ({ connection }: PublishPortalDeps) =>
+      connection &&
+      JSON.stringify([
+        connection.name,
+        sourceOf(connection),
+        connection.server,
+        connection.username
+      ]);
+    const changed = seen(this.deps) !== seen(deps);
+    this.deps = deps;
+    if (!changed) return;
+    // What was prepared belongs to the earlier connection.
+    this.waiting = undefined;
+    // Filling the page in again replaces what was typed, so it happens only for a change.
+    void this.receive({ type: 'ready' });
   }
 
   private key(kind: string): string {
