@@ -1087,14 +1087,16 @@ async function maybeOpenFirstRunScreen(
   try {
     // The connection screen is the first thing a new user needs, and it links to the walkthrough and
     // to a sample that needs no server. Someone who already has a connection gets the walkthrough.
-    if (hasProfiles()) {
+    // Offline mode or a company policy can refuse a new connection; the walkthrough still helps then.
+    const connecting =
+      !hasProfiles() &&
+      (await vscode.commands.executeCommand('filemakerDataApiTools.addConnectionProfile')) === true;
+    if (!connecting) {
       await vscode.commands.executeCommand(
         'workbench.action.openWalkthrough',
         { category: walkthroughId(context) },
         false
       );
-    } else {
-      await vscode.commands.executeCommand('filemakerDataApiTools.addConnectionProfile');
     }
     // Only persist the flag AFTER the screen actually opens. A transient
     // failure on day one (host restart, missing markdown asset) used to flip

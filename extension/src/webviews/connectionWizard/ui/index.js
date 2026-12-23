@@ -74,7 +74,8 @@ document.addEventListener('DOMContentLoaded', () => {
       authMode,
       origin(getValue('serverUrl')),
       authMode === 'proxy' ? origin(getValue('proxyEndpoint')) : '',
-      authMode === 'direct' ? getValue('username') : ''
+      authMode === 'direct' ? getValue('username') : '',
+      getValue('database').replace(/\.fmp12$/i, '')
     ]);
   }
 
@@ -177,6 +178,8 @@ document.addEventListener('DOMContentLoaded', () => {
     pendingSaveRevision = formRevision;
     saveBtn.disabled = true;
     saveBtn.textContent = 'Saving...';
+    // One save at a time: a second one for a new connection would store it twice.
+    connectBtn.disabled = true;
     clearStatus();
     vscode.postMessage({ type: 'save', payload: data });
   });
@@ -392,6 +395,7 @@ document.addEventListener('DOMContentLoaded', () => {
         break;
 
       case 'saveSuccess':
+        if (message.connecting !== true) stopConnecting();
         if (pendingSaveRevision !== undefined) savedRevision = pendingSaveRevision;
         pendingSaveRevision = undefined;
         if (typeof message.database === 'string') setFieldValue('database', message.database);
@@ -502,8 +506,8 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       case 'testError': {
-        if (connecting) stopConnecting();
         if (!finishTest(message, 'failure')) break;
+        if (connecting) stopConnecting();
         showStatus('error', message.message || 'Connection failed.');
         if (message.field === 'serverUrl') markInvalidField('serverUrl');
         // The actionable message is shown once, here, with the way to act on it.

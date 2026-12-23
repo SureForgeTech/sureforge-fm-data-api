@@ -255,6 +255,8 @@ export async function handleSave(
       type: 'saveSuccess',
       message: `Profile "${profile.name}" saved.`,
       database: profile.database,
+      // The page keeps showing that it is connecting only when a connection follows.
+      ...(connect && !ctx.options.afterSave ? { connecting: true } : {}),
       ...(strippedFmp12
         ? { databaseNotice: `Removed .fmp12: the hosted database name is "${profile.database}".` }
         : {})

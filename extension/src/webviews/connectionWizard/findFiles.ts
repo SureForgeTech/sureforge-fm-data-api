@@ -48,6 +48,7 @@ export async function handleFindFiles(
   }
   data = { ...data, serverUrl: server.value! };
 
+  const targetVersion = ctx.targetVersion;
   const testId = `find-files-${crypto.randomUUID()}`;
   let client: FMClient | undefined;
   try {
@@ -118,7 +119,8 @@ export async function handleFindFiles(
         { name: data.name || 'this connection', authMode: 'direct', serverUrl: data.serverUrl },
         { networkCode, previousSha256: ctx.certState.pin?.sha256 }
       );
-      if (decision) {
+      // Another connection may have been opened in this page while the certificate was reviewed.
+      if (decision && ctx.targetVersion === targetVersion) {
         ctx.certificateTarget = certificateAddress(data);
         ctx.certState = {
           pin: { sha256: decision.sha256, allowExpired: decision.allowExpired },

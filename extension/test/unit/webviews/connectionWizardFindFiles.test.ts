@@ -262,11 +262,53 @@ describe.skipIf(!JSDOM)('Find my files: the page', () => {
       layoutCount: 14
     });
     expect(page.last('save')).toMatchObject({ connect: true, payload: { database: 'Sales' } });
-    page.send({ type: 'saveSuccess', database: 'Sales' });
+    page.send({ type: 'saveSuccess', database: 'Sales', connecting: true });
+    expect(page.el('connectBtn').disabled).toBe(true);
     page.send({ type: 'connected', name: 'Sales' });
     expect(page.el('nextSteps').classList.contains('hidden')).toBe(false);
     expect(page.el('nextStepsText').textContent).toContain('14 layouts');
     expect(page.el('connectBtn').disabled).toBe(false);
+  });
+
+  it('Connect is ready again when saving hands over to the app wizard', () => {
+    const page = signInAndList(['Sales']);
+    page.el('connectBtn').click();
+    page.send({ type: 'testSuccess', requestId: page.last('testConnection')!.requestId });
+    page.send({ type: 'saveSuccess', database: 'Sales' });
+    expect(page.el('connectBtn').disabled).toBe(false);
+    expect(page.el('connectBtn').textContent).toBe('Connect');
+  });
+
+  it('a late failure from an older test does not stop Connect', () => {
+    const page = signInAndList(['Sales']);
+    page.el('connectBtn').click();
+    page.send({ type: 'testError', requestId: 'older', message: 'Old problem' });
+    page.send({ type: 'testSuccess', requestId: page.last('testConnection')!.requestId });
+    expect(page.last('save')).toMatchObject({ connect: true });
+  });
+
+  it('Connect waits for a save that is under way', () => {
+    const page = signInAndList(['Sales']);
+    page.el('testBtn').click();
+    page.send({ type: 'testSuccess', requestId: page.last('testConnection')!.requestId });
+    page.el('saveBtn').click();
+    expect(page.last('save')!.connect).toBeUndefined();
+    expect(page.el('connectBtn').disabled).toBe(true);
+    page.send({ type: 'saveSuccess', database: 'Sales' });
+    expect(page.el('connectBtn').disabled).toBe(false);
+  });
+
+  it('asks for the password again when another file is picked for a saved connection', () => {
+    const page = signInAndList(['Sales', 'Inventory']);
+    page.send({
+      type: 'loadProfile',
+      payload: { ...form, name: 'Sales', database: 'Sales', password: undefined },
+      hasPassword: true
+    });
+    expect(page.el('password').getAttribute('placeholder')).toContain('(saved)');
+    page.el('database').value = 'Inventory';
+    page.el('database').dispatchEvent(new page.window.Event('input', { bubbles: true }));
+    expect(page.el('password').getAttribute('placeholder')).toBe('Enter the password again');
   });
 
   it('a failed sign-in stops Connect and saves nothing', () => {

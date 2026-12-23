@@ -149,6 +149,7 @@ export function registerCoreCommands(deps: RegisterCoreCommandDeps): vscode.Disp
                 : undefined
           }
         );
+        return true;
       }
     ),
 
@@ -310,7 +311,7 @@ export function registerCoreCommands(deps: RegisterCoreCommandDeps): vscode.Disp
             }
           }
         } catch (error) {
-          await showCommandError(error, {
+          const shown = showCommandError(error, {
             fallbackMessage: 'Failed to connect to FileMaker profile.',
             logger,
             logMessage: 'Connect command failed.',
@@ -320,6 +321,8 @@ export function registerCoreCommands(deps: RegisterCoreCommandDeps): vscode.Disp
               settingsKey: 'filemaker.requestTimeoutMs'
             }
           });
+          // The connection screen says so itself, without waiting for this message to be closed.
+          if (!fromWizard) await shown;
         } finally {
           statusBar.dispose();
         }

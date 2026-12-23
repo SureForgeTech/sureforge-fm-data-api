@@ -111,13 +111,12 @@ export async function handleTestConnection(
           ? await ctx.secretStore.getPassword(profileSecretId(ctx.editingProfile))
           : await ctx.secretStore.getProxyApiKey(profileSecretId(ctx.editingProfile));
     }
-    if (!secret) {
+    // A proxy may need no key, so only a direct sign-in or a changed connection must supply one.
+    if (!secret && (data.authMode === 'direct' || bindingChanged)) {
       throw new Error(
         bindingChanged
           ? 'The server address, database, API path or user changed. Enter the password (or API key) again to test it.'
-          : data.authMode === 'direct'
-            ? 'Enter a password to test the connection.'
-            : 'Enter the proxy API key to test the connection.'
+          : 'Enter a password to test the connection.'
       );
     }
 
@@ -126,10 +125,10 @@ export async function handleTestConnection(
     client = await Promise.resolve(ctx.fmClient.createIsolatedClient(temporary));
     if (data.authMode === 'direct') {
       tempProfile.username = data.username?.trim();
-      await temporary.setPassword(testId, secret);
+      await temporary.setPassword(testId, secret!);
     } else {
       tempProfile.proxyEndpoint = proxyEndpoint;
-      await temporary.setProxyApiKey(testId, secret);
+      if (secret) await temporary.setProxyApiKey(testId, secret);
     }
 
     // Test Connection is a ladder, so the message says which rung failed: reach the Data API
