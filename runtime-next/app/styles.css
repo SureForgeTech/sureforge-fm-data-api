@@ -145,63 +145,52 @@ body {
 }
 
 .portal-shell {
-  --portal-ink: #202a31;
-  --portal-muted: #4b5964;
-  --portal-line: #ccd4d9;
+  --portal-ink: #1b2430;
+  --portal-muted: #4d5a68;
+  --portal-line: #d5dce3;
   --portal-surface: #ffffff;
-  --portal-part: #f0f3f5;
-  --portal-radius: 12px;
+  --portal-page: #f6f7f9;
+  --portal-radius: 14px;
   --portal-brand: var(--portal-accent, #215ea6);
-  --portal-action: color-mix(in srgb, var(--portal-brand) 35%, #101d29);
+  /* Mixed with near-black. A light accent brings its own smaller share, so white text stays readable. */
+  --portal-action: color-mix(in srgb, var(--portal-brand) var(--portal-accent-share, 55%), #0c1826);
+  --portal-part: color-mix(in srgb, var(--portal-brand) 6%, #f6f8fa);
+  --portal-header-bg: var(--portal-action);
+  --portal-header-ink: #ffffff;
+  --portal-header-secondary: #e6ecf2;
   box-sizing: border-box;
-  max-width: 688px;
+  max-width: 712px;
   margin-inline: auto;
-  padding: clamp(16px, 4vw, 48px) clamp(12px, 3vw, 24px) 48px;
+  padding: 0 clamp(16px, 4vw, 24px) 64px;
   color: var(--portal-ink);
   font: 400 1rem / 1.5 system-ui, sans-serif;
   overflow-wrap: anywhere;
 }
 
+html:has(.portal-shell),
 body:has(.portal-shell) {
   min-height: 100dvh;
-  background: #f6f7f8;
+  background: #f6f7f9;
 }
 
-body:has(.portal-shell[data-portal-style="gray"]) {
-  background: #eceff1;
+.portal-shell[data-portal-style="light"],
+.portal-shell[data-portal-style="gray"],
+.portal-shell[data-portal-style="warm"] {
+  --portal-header-bg: color-mix(in srgb, var(--portal-brand) 13%, #ffffff);
+  --portal-header-ink: var(--portal-ink);
+  --portal-header-secondary: #35424f;
 }
 
 .portal-shell[data-portal-style="gray"] {
-  --portal-part: #e9edf0;
-  --portal-header-bg: #f3f4f5;
-  --portal-radius: 6px;
-}
-
-body:has(.portal-shell[data-portal-style="warm"]) {
-  background: #f6f2eb;
+  --portal-radius: 8px;
 }
 
 .portal-shell[data-portal-style="warm"] {
-  --portal-line: #d6cdc0;
-  --portal-part: #f4efe7;
-  --portal-header-bg: #fffcf7;
-}
-
-.portal-shell[data-portal-style="slate"] {
-  --portal-header-bg: #26343f;
-  --portal-header-ink: #fff;
-  --portal-header-secondary: #e0e8ee;
-}
-
-body:has(.portal-shell[data-portal-style="cool"]) {
-  background: #edf3f5;
+  --portal-header-bg: color-mix(in srgb, var(--portal-brand) 12%, #fdf4e7);
 }
 
 .portal-shell[data-portal-style="cool"] {
-  --portal-line: #bdcdd5;
-  --portal-part: #eaf1f4;
-  --portal-header-bg: #f2f8fa;
-  --portal-radius: 8px;
+  --portal-radius: 10px;
 }
 
 .portal-shell :is(h1, h2, h3, p) {
@@ -209,10 +198,11 @@ body:has(.portal-shell[data-portal-style="cool"]) {
 }
 
 .portal-shell h1 {
-  font-size: clamp(1.9rem, 5vw, 2.8rem);
-  font-weight: 680;
+  font-size: clamp(2rem, 6vw, 3rem);
+  font-weight: 700;
   line-height: 1.08;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
 }
 
 .portal-shell h2 {
@@ -224,26 +214,33 @@ body:has(.portal-shell[data-portal-style="cool"]) {
   font-size: 1rem;
 }
 
+/* The header's colour runs the full width of the window; its text keeps the column. The card
+   below overlaps it. */
 .portal-header {
-  padding: clamp(18px, 4vw, 28px);
-  background: var(--portal-header-bg, var(--portal-surface));
-  color: var(--portal-header-ink, var(--portal-ink));
-  border: 1px solid var(--portal-line);
-  border-top: 4px solid var(--portal-brand);
-  border-radius: var(--portal-radius);
-  margin-block-end: 16px;
+  padding: clamp(28px, 7vw, 64px) 0 clamp(28px, 5vw, 44px);
+  margin-block-end: 24px;
+  background: var(--portal-header-bg);
+  color: var(--portal-header-ink);
+  box-shadow: 0 0 0 100vmax var(--portal-header-bg);
+  clip-path: inset(0 -100vmax);
+}
+
+.portal-header:has(+ :is(.portal-panel, .portal-step)) {
+  padding-block-end: clamp(64px, 10vw, 88px);
+  margin-block-end: calc(-1 * clamp(36px, 6vw, 52px));
 }
 
 .portal-header .portal-organization {
-  margin-block-end: 8px;
-  color: var(--portal-header-secondary, var(--portal-action));
-  font-size: 0.875rem;
-  font-weight: 700;
+  margin-block-end: 14px;
+  color: var(--portal-header-secondary);
+  font-size: 0.9375rem;
+  font-weight: 650;
 }
 
 .portal-header .portal-description {
-  margin-block-start: 12px;
-  color: var(--portal-header-secondary, var(--portal-muted));
+  margin-block-start: 14px;
+  color: var(--portal-header-secondary);
+  font-size: 1.0625rem;
   max-width: 55ch;
 }
 
@@ -261,6 +258,7 @@ body:has(.portal-shell[data-portal-style="cool"]) {
 }
 
 .portal-header a {
+  color: inherit;
   margin-block-end: 8px;
 }
 
@@ -298,12 +296,10 @@ body:has(.portal-shell[data-portal-style="cool"]) {
 
 .portal-header .portal-preview-note {
   margin-block: 16px 0;
-  padding: 12px 0 0;
-  color: var(--portal-header-secondary, var(--portal-muted));
+  padding: 0;
+  color: var(--portal-header-secondary);
   background: transparent;
   border: 0;
-  border-top: 1px solid var(--portal-line);
-  border-radius: 0;
 }
 
 .portal-error,
@@ -317,13 +313,41 @@ body:has(.portal-shell[data-portal-style="cool"]) {
   background: var(--portal-surface);
   border: 1px solid var(--portal-line);
   border-radius: var(--portal-radius);
+  box-shadow: 0 1px 2px rgb(20 35 50 / 6%), 0 12px 32px -12px rgb(20 35 50 / 18%);
+  position: relative;
   min-width: 0;
 }
 
 .portal-step {
   display: grid;
-  gap: 4px;
-  padding: 4px clamp(16px, 4vw, 24px) 12px;
+  gap: 6px;
+  position: relative;
+  padding: 20px clamp(18px, 5vw, 32px) 18px;
+  background: var(--portal-surface);
+  border: 1px solid var(--portal-line);
+  border-block-end: 0;
+  border-radius: var(--portal-radius) var(--portal-radius) 0 0;
+}
+
+.portal-step + .portal-panel {
+  border-block-start: 0;
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+
+.portal-progress {
+  height: 6px;
+  margin-block-end: 6px;
+  border-radius: 3px;
+  background: var(--portal-part);
+  overflow: hidden;
+}
+
+.portal-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--portal-action);
 }
 
 .portal-step p {
@@ -347,12 +371,40 @@ body:has(.portal-shell[data-portal-style="cool"]) {
 }
 
 .portal-panel [data-mode="runtime"] {
-  /* The portal form owns the card. The shared canvas still owns field positions. */
+  /* The form flows down the card in the layout's own order. Fixed canvas positions would cut
+     off long choice lists and leave holes where a question is hidden. */
+  position: static !important;
+  display: grid;
+  gap: 22px;
+  box-sizing: border-box;
+  width: 100% !important;
+  height: auto !important;
+  padding: clamp(20px, 5vw, 32px) clamp(18px, 5vw, 32px);
+  overflow: visible !important;
   box-shadow: none !important;
   border-radius: 0 !important;
   background: transparent !important;
   color: inherit !important;
   font: inherit !important;
+}
+
+.portal-step + .portal-panel [data-mode="runtime"] {
+  padding-block-start: 8px;
+}
+
+.portal-panel [data-mode="runtime"] > [data-fm-field-id] {
+  position: relative !important;
+  inset: auto !important;
+  width: 100% !important;
+  height: auto !important;
+  min-width: 0;
+}
+
+.portal-panel [data-fm-field-id] > :is(label, .fm-choice-label) {
+  height: auto !important;
+  min-height: 24px;
+  margin-block-end: 6px;
+  order: -1;
 }
 
 .portal-panel [data-fm-field-id] > :is(label, .fm-choice-label) {
@@ -366,14 +418,60 @@ body:has(.portal-shell[data-portal-style="cool"]) {
 }
 
 .portal-panel [data-fm-field-id] > [role="note"] {
+  margin-block: -4px 6px;
   color: var(--portal-muted);
   font-size: 0.8125rem;
 }
 
 .portal-panel .fm-field-control {
-  border-color: #83939d !important;
+  border-color: #84929f !important;
+  border-radius: 8px !important;
+  color: var(--portal-ink) !important;
   font: inherit;
   font-size: 1rem;
+}
+
+.portal-panel :is(input, select, textarea).fm-field-control {
+  padding-inline: 12px !important;
+}
+
+/* Every choice is visible and large enough to tap; the picked one stands out. */
+.portal-panel [data-fm-field-id] > div:has(> :is([role="radiogroup"], [role="group"])) {
+  height: auto !important;
+  min-height: 0 !important;
+}
+
+.portal-panel .fm-field-control:is([role="radiogroup"], [role="group"]) {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 8px !important;
+  height: auto !important;
+  padding: 0 !important;
+  border: 0 !important;
+  overflow: visible;
+  background: transparent !important;
+}
+
+.portal-panel .fm-field-control:is([role="radiogroup"], [role="group"]) > label {
+  box-sizing: border-box;
+  min-height: 48px;
+  padding: 8px 14px;
+  gap: 10px !important;
+  border: 1px solid #84929f;
+  border-radius: 8px;
+  background: var(--portal-surface);
+  cursor: pointer;
+}
+
+.portal-panel .fm-field-control:is([role="radiogroup"], [role="group"]) > label:hover {
+  background: var(--portal-part);
+}
+
+.portal-panel .fm-field-control:is([role="radiogroup"], [role="group"]) > label:has(input:checked) {
+  border-color: var(--portal-action);
+  box-shadow: inset 0 0 0 1px var(--portal-action);
+  background: var(--portal-part);
+  font-weight: 600;
 }
 
 .portal-panel :is(input[type="checkbox"], input[type="radio"]) {
@@ -387,10 +485,10 @@ body:has(.portal-shell[data-portal-style="cool"]) {
 .portal-shell button,
 .portal-shell input::file-selector-button {
   box-sizing: border-box;
-  min-height: 44px;
-  padding: 8px 16px;
-  border: 1px solid #83939d;
-  border-radius: 6px;
+  min-height: 46px;
+  padding: 8px 20px;
+  border: 1px solid #84929f;
+  border-radius: 8px;
   background: var(--portal-surface);
   color: var(--portal-ink);
   font: inherit;
@@ -411,11 +509,8 @@ body:has(.portal-shell[data-portal-style="cool"]) {
 .portal-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  padding: 14px clamp(16px, 4vw, 24px);
-  border-top: 1px solid var(--portal-line);
-  border-radius: 0 0 calc(var(--portal-radius) - 1px) calc(var(--portal-radius) - 1px);
-  background: var(--portal-part);
+  gap: 10px;
+  padding: 0 clamp(18px, 5vw, 32px) clamp(20px, 5vw, 32px);
 }
 
 .portal-shell button[type="submit"] {
@@ -511,67 +606,213 @@ body:has(.portal-shell[data-portal-style="cool"]) {
 }
 
 .portal-records {
-  max-width: 880px;
+  max-width: 1000px;
 }
 
-.portal-records form {
+.portal-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
-  gap: 8px;
-  margin-block: 16px;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 18px clamp(16px, 4vw, 24px);
 }
 
-.portal-records form label {
+.portal-toolbar .portal-shell-nav {
+  margin: 0;
+}
+
+.portal-toolbar form {
+  display: flex;
+  flex: 1 1 20rem;
+  align-items: end;
+  gap: 8px;
+  max-width: 32rem;
+}
+
+.portal-toolbar form button {
+  flex: none;
+  white-space: nowrap;
+}
+
+.portal-toolbar form label {
   display: grid;
-  flex: 1 1 12rem;
+  flex: 1 1 auto;
   gap: 4px;
+  min-width: 0;
   font-weight: 600;
 }
 
-.portal-records form input {
+.portal-toolbar form input {
+  width: 100%;
   min-width: 0;
-  min-height: 44px;
+  min-height: 46px;
   box-sizing: border-box;
-  border: 1px solid #83939d;
-  border-radius: 6px;
+  border: 1px solid #84929f;
+  border-radius: 8px;
   background: var(--portal-surface);
+  color: inherit;
   padding: 8px 12px;
   font: inherit;
 }
 
-.portal-table-scroll {
-  overflow-x: auto;
-  margin-block: 12px;
+.portal-shell .portal-count,
+.portal-shell .portal-empty {
+  margin-block: 24px 10px;
+  color: var(--portal-muted);
 }
 
-.portal-records table {
+.portal-table-scroll {
+  overflow-x: auto;
+}
+
+.portal-shell table {
   width: 100%;
   border-collapse: collapse;
 }
 
-.portal-records th,
-.portal-records td,
+.portal-shell :is(th, td),
 .portal-record-details > div {
-  padding: 0.625rem 0.875rem;
+  padding: 0.75rem 1rem;
   border-block-end: 1px solid var(--portal-line);
   text-align: start;
+  vertical-align: middle;
 }
 
-.portal-records th,
-.portal-records tbody tr:nth-child(even) {
+.portal-shell th {
+  background: var(--portal-part);
+  color: var(--portal-muted);
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.portal-shell tbody tr:hover {
   background: var(--portal-part);
 }
 
-.portal-records tr:last-child td,
+.portal-shell tr:last-child td,
 .portal-record-details > div:last-child {
   border-block-end: 0;
+}
+
+.portal-records td:first-child {
+  font-weight: 600;
 }
 
 .portal-records td a {
   display: inline-flex;
   min-height: 32px;
   align-items: center;
+  font-weight: 600;
+}
+
+.portal-tag {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--portal-brand) 13%, #ffffff);
+  color: var(--portal-action);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.portal-pages {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-block-start: 16px;
+}
+
+.portal-pages a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+
+/* Rows become cards: always for the directory, and for every list on a narrow screen. */
+.portal-records[data-portal-view="cards"] .portal-table-scroll {
+  overflow: visible;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.portal-records[data-portal-view="cards"] tbody {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: 16px;
+}
+
+.portal-records[data-portal-view="cards"] :is(table, tr, td) {
+  display: block;
+}
+
+.portal-records[data-portal-view="cards"] thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.portal-records[data-portal-view="cards"] tr {
+  padding: 20px;
+  border: 1px solid var(--portal-line);
+  border-radius: var(--portal-radius);
+  background: var(--portal-surface);
+}
+
+.portal-records[data-portal-view="cards"] td {
+  padding: 0 0 4px;
+  border: 0;
+}
+
+.portal-records[data-portal-view="cards"] td:empty {
+  display: none;
+}
+
+.portal-records[data-portal-view="cards"] td:first-child {
+  font-size: 1.1875rem;
+}
+
+.portal-records[data-portal-view="cards"] td[data-kind="select"] {
+  padding-block: 8px;
+}
+
+@media (max-width: 640px) {
+  :is(.portal-records:not([data-portal-view]), .staff-shell) table:has([data-label]) :is(tbody, tr, td) {
+    display: block;
+  }
+
+  :is(.portal-records:not([data-portal-view]), .staff-shell) table:has([data-label]) {
+    display: block;
+  }
+
+  :is(.portal-records:not([data-portal-view]), .staff-shell) table:has([data-label]) thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  :is(.portal-records:not([data-portal-view]), .staff-shell) table:has([data-label]) tr {
+    padding: 12px 16px;
+    border-block-end: 1px solid var(--portal-line);
+  }
+
+  :is(.portal-records:not([data-portal-view]), .staff-shell) table:has([data-label]) td {
+    padding: 3px 0;
+    border: 0;
+  }
+
+  :is(.portal-records:not([data-portal-view]), .staff-shell) table td[data-label]:not(:first-child)::before {
+    content: attr(data-label) ": ";
+    color: var(--portal-muted);
+    font-size: 0.875rem;
+    font-weight: 400;
+  }
 }
 
 .portal-record-details {
@@ -597,6 +838,242 @@ body:has(.portal-shell[data-portal-style="cool"]) {
   .portal-record-details > div {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* The staff area: the same look, wider and denser. */
+.staff-shell {
+  max-width: 1160px;
+}
+
+.staff-shell .portal-header {
+  padding-block-start: clamp(22px, 3vw, 32px);
+}
+
+.staff-shell h1 {
+  font-size: clamp(1.4rem, 3vw, 1.85rem);
+  letter-spacing: -0.015em;
+}
+
+.staff-shell button {
+  min-height: 40px;
+  padding: 6px 14px;
+}
+
+.staff-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px clamp(12px, 3vw, 20px);
+  margin-block-end: 20px;
+}
+
+.staff-toolbar a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  margin-inline-end: 8px;
+  font-weight: 600;
+}
+
+.staff-toolbar button:last-child {
+  margin-inline-start: auto;
+}
+
+.staff-shell :is([role="alert"], [role="status"]):not(:empty) {
+  padding: 10px 14px;
+  margin-block-end: 16px;
+  border: 1px solid var(--portal-line);
+  border-radius: 8px;
+  background: var(--portal-part);
+}
+
+.staff-shell [role="alert"]:not(:empty) {
+  color: #78272f;
+  border-color: #dbb5b8;
+  background: #fff5f4;
+}
+
+.staff-table,
+.staff-chart {
+  overflow-x: auto;
+  margin-block-end: 20px;
+}
+
+.staff-chart {
+  padding: 16px;
+}
+
+.staff-shell table {
+  /* Words stay whole; a wide table scrolls inside its card. */
+  overflow-wrap: break-word;
+}
+
+.staff-shell td {
+  max-width: 22rem;
+  white-space: pre-wrap;
+}
+
+.staff-shell td:is([data-kind="date"], [data-kind="number"]) {
+  white-space: nowrap;
+}
+
+.staff-shell td button {
+  white-space: nowrap;
+}
+
+.staff-shell [data-timeline-bar] {
+  min-height: 0;
+}
+
+.staff-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.staff-beside {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.staff-beside-list :is(td, th):nth-child(n + 4):not(:last-child) {
+  display: none;
+}
+
+/* Stays in view however far down the list its row is. */
+.staff-beside-record {
+  position: sticky;
+  top: 16px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+}
+
+.staff-beside-record:focus {
+  outline: none;
+}
+
+@media (max-width: 800px) {
+  .staff-beside {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .staff-beside-record {
+    position: static;
+    max-height: none;
+    overflow-y: visible;
+  }
+
+  .staff-beside-list {
+    display: none;
+  }
+}
+
+.staff-shell :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid #84929f;
+  border-radius: 8px;
+  background: var(--portal-surface);
+  color: inherit;
+  font: inherit;
+}
+
+.staff-form {
+  display: grid;
+  gap: 16px;
+  padding: clamp(18px, 4vw, 28px);
+}
+
+.staff-form label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.staff-form label > :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+  width: 100%;
+  font-weight: 400;
+}
+
+.staff-form textarea {
+  min-height: 110px;
+  resize: vertical;
+}
+
+.staff-form fieldset {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.staff-form legend {
+  margin-block-end: 6px;
+  font-weight: 600;
+}
+
+.staff-form fieldset label {
+  display: flex;
+  align-items: center;
+  font-weight: 400;
+}
+
+.staff-form > button {
+  justify-self: start;
+}
+
+.staff-sign-in {
+  max-width: 420px;
+}
+
+.staff-board {
+  display: grid;
+  grid-auto-columns: minmax(240px, 1fr);
+  grid-auto-flow: column;
+  gap: 16px;
+  align-items: start;
+  margin-block-start: 16px;
+  padding-block-end: 16px;
+  overflow-x: auto;
+}
+
+.staff-column {
+  min-width: 0;
+  padding: 12px;
+  border-radius: var(--portal-radius);
+  background: color-mix(in srgb, var(--portal-brand) 7%, #eceff3);
+}
+
+.staff-column h2 {
+  margin-block-end: 12px;
+  font-size: 1rem;
+}
+
+.staff-card {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  margin-block-end: 10px;
+}
+
+.staff-card p {
+  font-weight: 600;
+}
+
+.staff-card label {
+  color: var(--portal-muted);
+  font-size: 0.875rem;
+}
+
+.staff-total {
+  font-size: 1.25rem;
 }
 
 /* The staff grid needs width to be worth reading. On a narrow screen the list takes over: the

@@ -348,7 +348,10 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
       </li>)}</ul>
     </div> : null}
     {status !== 'accepted' && (paged || page.title) ? <div className="portal-step">
-      {paged ? <p aria-live="polite">Page {pageIndex + 1} of {path.length}</p> : null}
+      {paged ? <>
+        <div className="portal-progress" aria-hidden="true"><span style={{ width: `${((pageIndex + 1) / path.length) * 100}%` }} /></div>
+        <p aria-live="polite">Page {pageIndex + 1} of {path.length}</p>
+      </> : null}
       <h2 tabIndex={-1} ref={heading}>{page.title || `Page ${pageIndex + 1}`}</h2>
       {page.description ? <p>{page.description}</p> : null}
     </div> : null}

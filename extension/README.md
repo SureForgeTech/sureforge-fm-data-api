@@ -10,7 +10,7 @@ It talks to FileMaker Server through the **FileMaker Data API**, the web connect
 
 If a command is missing from the Command Palette, look under **Advanced Tools** in **FileMaker: Start Here**, or turn on `filemaker.advanced.powerUserMode` in Settings.
 
-- **Build a web form** from your FileMaker fields or start with one of ten ready-to-preview forms.
+- **Build a web form** from your FileMaker fields or start with one of twelve ready-made templates.
 - **Preview it privately** in your browser, with sample data or saving real records to FileMaker.
 - **Publish it as a small web app** that keeps working when VS Code is closed, with a signed-in area where your staff review the submissions.
 - **Find, view and edit records** with a visual query builder and record editor.
@@ -33,15 +33,14 @@ No server yet? **Try sample fields** in step 5 works without a connection. For a
 
 Published bundles ship with a verified npm lockfile and a Node 22 Dockerfile. Forms can branch by answer, staff can edit selected fields in a grid, and submission receipts survive restarts. [Upgrading from 1.13.0 to 1.14.0](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/UPGRADE.md#upgrading-from-1130-to-1140)
 
-**Ten starters across five visual styles.** Choose **Try sample fields** to preview any starter with invented data. The styles follow the starter and carry your organization’s accent color.
+**Twelve templates.** Run **FileMaker: Choose a Template** to see them all. Pick one, choose your layout, and check the fields the extension suggests for each question. Or try any of them with sample data, no server needed. Each one has a page for visitors and a private staff area, and works on a phone.
 
-| Style | Starters                                 |
-| ----- | ---------------------------------------- |
-| Light | Feedback or Request Form, Suggestion Box |
-| Gray  | Contact Form, Support Ticket             |
-| Warm  | Event Registration, RSVP                 |
-| Slate | Application, Membership Sign-up          |
-| Cool  | Service Inquiry, Appointment Request     |
+| For                 | Templates                                                                               |
+| ------------------- | --------------------------------------------------------------------------------------- |
+| Requests            | Contact Form, Service Inquiry, Support Ticket, Feedback or Request Form, Suggestion Box |
+| Events and bookings | Event Registration, RSVP, Appointment Request                                           |
+| People              | Application, Membership Sign-up, Directory                                              |
+| Work                | Project Tracker                                                                         |
 
 **Map a sample to FileMaker.** Choose **Choose FileMaker fields** and review the inputs, choices, conditions and steps that will change before you choose **Open draft**. In the draft, record pages, related rows, confirmation email and the after-submit script start turned off. Review and save the draft before preparing to publish.
 

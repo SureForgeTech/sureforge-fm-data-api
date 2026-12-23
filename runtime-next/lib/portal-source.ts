@@ -3,7 +3,7 @@
 // Data API adapter, or - in the private preview - the submissions this preview accepted. Either
 // way the browser never talks to the source: it asks the portal, and the portal decides what it
 // may see.
-import type { IntakeDefinition } from '@fmweb/shared';
+import { starterSampleRecords, type IntakeDefinition } from '@fmweb/shared';
 import { dataApiConfig, dataApiGetRecord, dataApiListRecords, type DataApiConfig, type DataApiRecord } from './filemaker-data-api';
 import { deployMode } from './preview-security';
 import { portalView, type PortalSource, type PortalSourceRecord } from './portal-views';
@@ -117,5 +117,11 @@ export function portalSourceFor(definition: IntakeDefinition, layoutName: string
     const key = JSON.stringify([definition.id, kind, config.endpoint, config.database, config.username, layoutName, names]);
     return { get: source.get, all: () => cachedWalk(key, source.all) };
   }
-  return previewPortalSource(definition.id);
+  const accepted = previewPortalSource(definition.id);
+  // A sample preview starts with invented records, so its public pages are not empty.
+  const samples = process.env.FMWEB_REGISTRATION_MODE === 'filemaker' ? [] : starterSampleRecords(definition);
+  return {
+    all: async () => [...samples, ...await accepted.all()],
+    get: async (recordId) => samples.find((record) => record.recordId === recordId) ?? accepted.get(recordId)
+  };
 }

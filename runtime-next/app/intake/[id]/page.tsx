@@ -4,18 +4,11 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { previewIntakes } from '../../../lib/intake-registry';
+import { accentStyle, portalStyle } from '../../../lib/portal-style';
 import { deployMode } from '../../../lib/preview-security';
 import { IntakeForm } from './intake-form';
 
 export const dynamic = 'force-dynamic';
-
-const starterStyles = new Map([
-  ['feedback-request', 'light'], ['suggestion-box', 'light'],
-  ['contact-form', 'gray'], ['support-ticket', 'gray'],
-  ['event-registration', 'warm'], ['rsvp', 'warm'],
-  ['application', 'slate'], ['membership-signup', 'slate'],
-  ['service-inquiry', 'cool'], ['appointment-request', 'cool']
-]);
 
 const sampleFieldHelp = new Set([
   'Use invented information in this sample.',
@@ -69,7 +62,7 @@ export default async function IntakePage({ params }: IntakePageProps): Promise<R
     }
   }
   const listHref = example.definition.views?.list?.access === 'public' ? `/portal/${id}` : undefined;
-  return <main className="portal-shell" data-portal-style={starterStyles.get(definition.id) ?? "light"} style={{ '--portal-accent': definition.branding?.accentColor } as React.CSSProperties}>
+  return <main className="portal-shell" data-portal-style={portalStyle(definition.id)} style={accentStyle(definition.branding?.accentColor)}>
     <style>{standardFieldsCss()}</style>
     <IntakeForm definition={definition} layout={layout} published={published} mode={mode}
       sampleListHref={mode === 'sample' ? listHref : undefined} />

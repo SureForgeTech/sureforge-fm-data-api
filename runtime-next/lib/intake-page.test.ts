@@ -29,7 +29,7 @@ describe('registration page mode is chosen server-side', () => {
     expect(formProps(page)).toMatchObject({ mode: expected, published: false });
     expect(JSON.stringify(page)).not.toContain('server-private-token-canary');
   });
-  it('gives the ten functional starters five styles and defaults a custom form to light', async () => {
+  it('gives the twelve functional starters five styles and defaults a custom form to light', async () => {
     const styles = new Map<string, number>();
     for (const starter of intakeStarters) {
       const example = starter.example();
@@ -39,13 +39,13 @@ describe('registration page mode is chosen server-side', () => {
       expect(style).toBeDefined();
       styles.set(style!, (styles.get(style!) ?? 0) + 1);
     }
-    expect([...styles.values()]).toEqual([2, 2, 2, 2, 2]);
+    expect([...styles.values()]).toEqual([2, 2, 3, 3, 2]);
     const example = eventRegistrationExample();
     vi.mocked(previewIntakes.load).mockResolvedValueOnce({
       ...example, definition: { ...example.definition, id: 'custom-form', branding: { organizationName: 'Sample organization', accentColor: '#ffee55' } }
     });
     const custom = await IntakePage({ params: Promise.resolve({ id: 'custom-form' }) });
-    expect(renderToStaticMarkup(custom)).toMatch(/data-portal-style="light" style="--portal-accent:#ffee55"/);
+    expect(renderToStaticMarkup(custom)).toMatch(/data-portal-style="light" style="--portal-accent:#ffee55;--portal-accent-share:\d+%"/);
   });
 
   it.each([

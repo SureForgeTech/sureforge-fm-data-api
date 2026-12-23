@@ -761,9 +761,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   });
 
   // Choosing a folder reloads the window, so the first-run wizard is resumed on activation.
-  if (context.globalState.get(PENDING_FIRST_RUN_KEY) === true) {
+  const pendingFirstRun = context.globalState.get(PENDING_FIRST_RUN_KEY);
+  if (pendingFirstRun) {
     await context.globalState.update(PENDING_FIRST_RUN_KEY, undefined);
-    void vscode.commands.executeCommand('filemakerDataApiTools.createFmWebApp');
+    void vscode.commands.executeCommand(
+      pendingFirstRun === 'templates'
+        ? 'filemakerDataApiTools.chooseTemplate'
+        : 'filemakerDataApiTools.createFmWebApp'
+    );
   }
 
   const jobsStatusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 95);

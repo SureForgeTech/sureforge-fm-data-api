@@ -358,9 +358,7 @@ describe('Find my files: the extension side', () => {
     await handleMessage(ctx, { type: 'nextStep', step: 'workbench.action.closeWindow' });
     expect(run).not.toHaveBeenCalled();
     await handleMessage(ctx, { type: 'nextStep', step: 'build' });
-    expect(run).toHaveBeenCalledWith('filemakerDataApiTools.createFmWebApp', {
-      source: 'filemaker'
-    });
+    expect(run).toHaveBeenCalledWith('filemakerDataApiTools.chooseTemplate', undefined);
   });
 });
 

@@ -30,13 +30,17 @@ function starterLayout(
     })) });
 }
 
+function sampleBranding(accentColor: string): { organizationName: string; accentColor: string } {
+  return { organizationName: 'Your organization', accentColor };
+}
+
 /** Entirely synthetic: no saved profile, server address or customer data is used. */
 export function eventRegistrationExample() {
   const definition = intakeDefinitionSchema.parse({
     schemaVersion: 1, id: 'event-registration', environmentId: 'sample',
     layoutId: 'a1111111-1111-4111-8111-111111111111',
     title: 'FileMaker builder workshop',
-    branding: { organizationName: 'Your organization', accentColor: '#215EA6' },
+    branding: sampleBranding('#B4532A'),
     description: 'Try a registration form with sample data. This private preview does not contact a FileMaker server.',
     submitLabel: 'Register with sample data',
     successMessage: 'Sample registration accepted. No FileMaker record was created.',
@@ -57,7 +61,7 @@ export function feedbackRequestExample() {
     schemaVersion: 1, id: 'feedback-request', environmentId: 'sample',
     layoutId: 'a2222222-2222-4222-8222-222222222222',
     title: 'Feedback or request form',
-    branding: { organizationName: 'Your organization', accentColor: '#215EA6' },
+    branding: sampleBranding('#215EA6'),
     description: 'Try a feedback or request form with sample data. This private preview does not contact a FileMaker server.',
     submitLabel: 'Send with sample data',
     successMessage: 'Sample feedback accepted. No FileMaker record was created.',
@@ -78,7 +82,7 @@ export function serviceInquiryExample() {
     schemaVersion: 1, id: 'service-inquiry', environmentId: 'sample',
     layoutId: 'a3333333-3333-4333-8333-333333333333',
     title: 'Service inquiry',
-    branding: { organizationName: 'Your organization', accentColor: '#215EA6' },
+    branding: sampleBranding('#0F6E78'),
     description: 'Try a service inquiry form with sample data. This private preview does not contact a FileMaker server.',
     submitLabel: 'Send inquiry with sample data',
     successMessage: 'Sample inquiry accepted. No FileMaker record was created.',
@@ -99,7 +103,7 @@ export function appointmentRequestExample() {
     schemaVersion: INTAKE_SCHEMA_VERSION, id: 'appointment-request', environmentId: 'sample',
     layoutId: 'a4444444-4444-4444-8444-444444444444',
     title: 'Appointment request',
-    branding: { organizationName: 'Your organization', accentColor: '#215EA6' },
+    branding: sampleBranding('#2B6CB0'),
     description: 'Try an appointment request form with sample data. This private preview does not contact a FileMaker server.',
     submitLabel: 'Request with sample data',
     successMessage: 'Sample appointment request accepted. No FileMaker record was created.',
@@ -121,7 +125,7 @@ export function applicationExample() {
     schemaVersion: 1, id: 'application', environmentId: 'sample',
     layoutId: 'a5555555-5555-4555-8555-555555555555',
     title: 'Application',
-    branding: { organizationName: 'Your organization', accentColor: '#215EA6' },
+    branding: sampleBranding('#4A3F8F'),
     description: 'Try an application form with sample data. This private preview does not contact a FileMaker server.',
     submitLabel: 'Submit with sample data',
     successMessage: 'Sample application accepted. No FileMaker record was created.',
@@ -136,15 +140,13 @@ export function applicationExample() {
   return { definition, layout: intakeLayout(definition, layout) };
 }
 
-const SAMPLE_BRANDING = { organizationName: 'Your organization', accentColor: '#215EA6' };
-
 /** Entirely synthetic: no saved profile, server address or customer data is used. The shortest form there is. */
 export function contactFormExample() {
   const definition = intakeDefinitionSchema.parse({
     schemaVersion: INTAKE_SCHEMA_VERSION, id: 'contact-form', environmentId: 'sample',
     layoutId: 'a6666666-6666-4666-8666-666666666666',
     title: 'Contact us',
-    branding: SAMPLE_BRANDING,
+    branding: sampleBranding('#3D5A80'),
     description: 'Try a contact form with sample data. This private preview does not contact a FileMaker server.',
     submitLabel: 'Send with sample data',
     successMessage: 'Sample message accepted. No FileMaker record was created.',
@@ -164,7 +166,7 @@ export function supportTicketExample() {
     schemaVersion: INTAKE_SCHEMA_VERSION, id: 'support-ticket', environmentId: 'sample',
     layoutId: 'a7777777-7777-4777-8777-777777777777',
     title: 'Support ticket',
-    branding: SAMPLE_BRANDING,
+    branding: sampleBranding('#A8323E'),
     description: 'Try a support ticket form with sample data. This private preview does not contact a FileMaker server.',
     submitLabel: 'Open ticket with sample data',
     successMessage: 'Sample ticket accepted. No FileMaker record was created.',
@@ -187,7 +189,7 @@ export function membershipSignupExample() {
     schemaVersion: INTAKE_SCHEMA_VERSION, id: 'membership-signup', environmentId: 'sample',
     layoutId: 'a8888888-8888-4888-8888-888888888888',
     title: 'Membership sign-up',
-    branding: SAMPLE_BRANDING,
+    branding: sampleBranding('#1F6F4A'),
     description: 'Try a sign-up form in two steps with sample data. This private preview does not contact a FileMaker server.',
     submitLabel: 'Join with sample data',
     successMessage: 'Sample membership accepted. No FileMaker record was created.',
@@ -217,7 +219,7 @@ export function suggestionBoxExample() {
     schemaVersion: INTAKE_SCHEMA_VERSION, id: 'suggestion-box', environmentId: 'sample',
     layoutId: 'a9999999-9999-4999-8999-999999999999',
     title: 'Suggestion box',
-    branding: SAMPLE_BRANDING,
+    branding: sampleBranding('#8A6100'),
     description: 'Try a suggestion form with a public list of what was sent, using sample data. This private preview does not contact a FileMaker server.',
     submitLabel: 'Suggest with sample data',
     successMessage: 'Sample suggestion accepted. No FileMaker record was created.',
@@ -243,7 +245,7 @@ export function rsvpExample() {
     schemaVersion: INTAKE_SCHEMA_VERSION, id: 'rsvp', environmentId: 'sample',
     layoutId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
     title: 'RSVP',
-    branding: SAMPLE_BRANDING,
+    branding: sampleBranding('#9B2C5E'),
     description: 'Try an invitation reply with sample data. This private preview does not contact a FileMaker server.',
     submitLabel: 'Reply with sample data',
     successMessage: 'Sample reply accepted. No FileMaker record was created.',
@@ -257,6 +259,105 @@ export function rsvpExample() {
   });
   const layout = starterLayout(definition, 'RSVP', 'Replies');
   return { definition, layout: intakeLayout(definition, layout) };
+}
+
+/**
+ * Entirely synthetic. Shows projects with dates and money: a public status page, and a staff
+ * timeline and budget dashboard. Only the project, status and dates are ever public.
+ */
+export function projectTrackerExample() {
+  const definition = intakeDefinitionSchema.parse({
+    schemaVersion: INTAKE_SCHEMA_VERSION, id: 'project-status-tracker', environmentId: 'sample',
+    layoutId: 'abababab-abab-4bab-8bab-abababababab',
+    title: 'Project tracker',
+    branding: sampleBranding('#30507A'),
+    description: 'Try a project tracker with sample data. This private preview does not contact a FileMaker server.',
+    submitLabel: 'Add project with sample data',
+    successMessage: 'Sample project accepted. No FileMaker record was created.',
+    fields: [
+      { id: 'project', fmFieldName: 'Project Name', label: 'Project name', kind: 'text', required: true, helpText: 'Shown publicly.', maxLength: 160 },
+      { id: 'status', fmFieldName: 'Status', label: 'Where does it stand?', kind: 'select', display: 'radio', required: true, helpText: 'Shown publicly.', options: ['Planned', 'In progress', 'On hold', 'Done'], maxLength: 40 },
+      { id: 'start', fmFieldName: 'Start Date', label: 'Start date', kind: 'date', required: true, helpText: 'Shown publicly.', maxLength: 10 },
+      { id: 'due', fmFieldName: 'Due Date', label: 'Due date', kind: 'date', required: true, helpText: 'Shown publicly.', maxLength: 10 },
+      { id: 'owner', fmFieldName: 'Owner', label: 'Who is responsible?', kind: 'text', maxLength: 120 },
+      { id: 'budget', fmFieldName: 'Budget', label: 'Budget', kind: 'number', maxLength: 20 },
+      { id: 'notes', fmFieldName: 'Notes', label: 'Notes', kind: 'textarea', maxLength: 2000 }
+    ],
+    views: {
+      list: { fields: ['project', 'status', 'due'], access: 'public', pageSize: 20 },
+      detail: { fields: ['project', 'status', 'start', 'due'], access: 'public' }
+    },
+    staffDashboard: { sumFieldId: 'budget', groupFieldId: 'status' },
+    staffTimeline: { labelFieldId: 'project', startFieldId: 'start', endFieldId: 'due' }
+  });
+  const layout = starterLayout(definition, 'Project', 'Projects');
+  return { definition, layout: intakeLayout(definition, layout) };
+}
+
+/** Entirely synthetic. Shows a searchable public list of people, with one page for each person. */
+export function directoryExample() {
+  const definition = intakeDefinitionSchema.parse({
+    schemaVersion: INTAKE_SCHEMA_VERSION, id: 'people-directory', environmentId: 'sample',
+    layoutId: 'acacacac-acac-4cac-8cac-acacacacacac',
+    title: 'Directory',
+    branding: sampleBranding('#5B4B8A'),
+    description: 'Try a searchable directory with sample data. This private preview does not contact a FileMaker server.',
+    submitLabel: 'Add entry with sample data',
+    successMessage: 'Sample entry accepted. No FileMaker record was created.',
+    fields: [
+      { id: 'name', fmFieldName: 'Full Name', label: 'Name', kind: 'text', required: true, helpText: 'Shown publicly.', maxLength: 120 },
+      { id: 'role', fmFieldName: 'Job Title', label: 'Role', kind: 'text', required: true, helpText: 'Shown publicly.', maxLength: 120 },
+      { id: 'department', fmFieldName: 'Department', label: 'Department', kind: 'select', required: true, helpText: 'Shown publicly.', options: ['Administration', 'Customer service', 'Operations', 'Sales'], maxLength: 60 },
+      { id: 'location', fmFieldName: 'Location', label: 'Location', kind: 'text', helpText: 'Shown publicly.', maxLength: 120 },
+      { id: 'phone', fmFieldName: 'Phone', label: 'Work phone', kind: 'text', helpText: 'Shown publicly.', maxLength: 40 },
+      { id: 'email', fmFieldName: 'Email Address', label: 'Work email', kind: 'email', helpText: 'Optional. Never shown on the public pages.', maxLength: 254 },
+      { id: 'about', fmFieldName: 'About', label: 'How can this person help?', kind: 'textarea', helpText: 'Shown publicly.', maxLength: 1000 }
+    ],
+    views: {
+      list: { fields: ['name', 'role', 'department', 'location'], access: 'public', pageSize: 24 },
+      detail: { fields: ['name', 'role', 'department', 'location', 'phone', 'about'], access: 'public' }
+    }
+  });
+  const layout = starterLayout(definition, 'Directory entry', 'People');
+  return { definition, layout: intakeLayout(definition, layout) };
+}
+
+/** Invented records, so a starter's public pages show something before anyone submits. */
+const SAMPLE_RECORDS: Readonly<Record<string, ReadonlyArray<Readonly<Record<string, string>>>>> = {
+  'suggestion-box': [
+    { idea: 'Open an hour earlier on Saturdays', area: 'Service', details: 'Many of us could stop by before noon.' },
+    { idea: 'Add a map to the visit page', area: 'Website', details: 'Show the parking entrance as well.' },
+    { idea: 'Offer a smaller starter pack', area: 'Products', details: 'Good for people who want to try it first.' }
+  ],
+  'project-status-tracker': [
+    { project: 'Website refresh', status: 'In progress', start: '2027-01-04', due: '2027-02-26' },
+    { project: 'Warehouse labels', status: 'Planned', start: '2027-02-01', due: '2027-03-12' },
+    { project: 'Customer survey', status: 'On hold', start: '2027-01-11', due: '2027-03-31' },
+    { project: 'Price list update', status: 'Done', start: '2026-12-01', due: '2026-12-18' }
+  ],
+  'people-directory': [
+    { name: 'Avery Sample', role: 'Office manager', department: 'Administration', location: 'Main office', phone: '555-0101', about: 'Room bookings, deliveries and visitor passes.' },
+    { name: 'Blake Example', role: 'Account manager', department: 'Sales', location: 'Main office', phone: '555-0102', about: 'Quotes and new accounts.' },
+    { name: 'Casey Placeholder', role: 'Support lead', department: 'Customer service', location: 'Remote', phone: '555-0103', about: 'Open tickets and returns.' },
+    { name: 'Devon Demo', role: 'Warehouse supervisor', department: 'Operations', location: 'Warehouse', phone: '555-0104', about: 'Stock levels and shipping dates.' },
+    { name: 'Emery Invented', role: 'Bookkeeper', department: 'Administration', location: 'Main office', phone: '555-0105', about: 'Invoices and payments.' },
+    { name: 'Finley Fictional', role: 'Technician', department: 'Operations', location: 'Field', phone: '555-0106', about: 'Installations and repairs.' }
+  ]
+};
+
+/** Invented records keyed by FileMaker field name. Empty for a form the user has mapped. */
+export function starterSampleRecords(
+  definition: { id: string; layoutId: string; fields: ReadonlyArray<{ id: string; fmFieldName: string }> }
+): Array<{ recordId: string; values: Record<string, string> }> {
+  if (!isCatalogueIntakeLayout(definition.layoutId)) return [];
+  const names = new Map(definition.fields.map((field) => [field.id, field.fmFieldName]));
+  return (SAMPLE_RECORDS[definition.id] ?? []).map((record, index) => ({
+    recordId: `sample-${index + 1}`,
+    values: Object.fromEntries(Object.entries(record).flatMap(([id, value]) => {
+      const name = names.get(id);
+      return name === undefined ? [] : [[name, value]];
+    }))
+  }));
 }
 
 /** The starters the first-run wizard offers, in the order it offers them. */
@@ -290,7 +391,13 @@ export const intakeStarters: readonly IntakeStarter[] = [
     example: suggestionBoxExample },
   { id: 'rsvp', label: 'RSVP', description: 'Collect replies to an invitation, with guest questions only for people who are coming',
     copy: { title: 'RSVP', description: 'Let us know if you can come.', submitLabel: 'Send reply', successMessage: 'Sample reply accepted. No FileMaker record was created.' },
-    example: rsvpExample }
+    example: rsvpExample },
+  { id: 'project-status-tracker', label: 'Project Tracker', description: 'Follow projects on a public status page, with a timeline and budget totals for staff',
+    copy: { title: 'Project tracker', description: 'Add a project and follow its progress.', submitLabel: 'Add project', successMessage: 'Sample project accepted. No FileMaker record was created.' },
+    example: projectTrackerExample },
+  { id: 'people-directory', label: 'Directory', description: 'A searchable public list of people, with a page for each one',
+    copy: { title: 'Directory', description: 'Find the right person.', submitLabel: 'Add entry', successMessage: 'Sample entry accepted. No FileMaker record was created.' },
+    example: directoryExample }
 ];
 
 /** The starter with this identifier, or undefined when the identifier names no starter. */

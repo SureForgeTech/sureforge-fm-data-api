@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appointmentRequestExample, applicationExample, contactFormExample, eventRegistrationExample, feedbackRequestExample, hiddenFieldIds, intakeDefinitionSchema, intakeLayout, intakePages, intakeStarters, INTAKE_SCHEMA_VERSION, membershipSignupExample, migrateIntakeSource, rsvpExample, serviceInquiryExample, starterById, suggestionBoxExample, supportTicketExample, validateIntakePage, validateIntakeSubmission } from '../src';
+import { appointmentRequestExample, applicationExample, contactFormExample, eventRegistrationExample, feedbackRequestExample, hiddenFieldIds, intakeDefinitionSchema, intakeLayout, intakePages, intakeStarters, INTAKE_SCHEMA_VERSION, membershipSignupExample, migrateIntakeSource, rsvpExample, serviceInquiryExample, starterById, starterSampleRecords, suggestionBoxExample, supportTicketExample, validateIntakePage, validateIntakeSubmission } from '../src';
 describe('reusable portal starter and branding', () => {
   it('migrates legacy sources with a stable reference and exact names', () => {
     const { definition, layout } = eventRegistrationExample();
@@ -50,9 +50,30 @@ describe('reusable portal starter and branding', () => {
 
 describe('the starter catalogue the first-run wizard offers', () => {
   it('offers the web activities a FileMaker solution is asked for most', () => {
-    expect(intakeStarters.map((starter) => starter.id)).toEqual(['event-registration', 'feedback-request', 'service-inquiry', 'appointment-request', 'application', 'contact-form', 'support-ticket', 'membership-signup', 'suggestion-box', 'rsvp']);
-    expect(intakeStarters.map((starter) => starter.label)).toEqual(['Event Registration', 'Feedback or Request Form', 'Service Inquiry', 'Appointment Request', 'Application', 'Contact Form', 'Support Ticket', 'Membership Sign-up', 'Suggestion Box', 'RSVP']);
+    expect(intakeStarters.map((starter) => starter.id)).toEqual(['event-registration', 'feedback-request', 'service-inquiry', 'appointment-request', 'application', 'contact-form', 'support-ticket', 'membership-signup', 'suggestion-box', 'rsvp', 'project-status-tracker', 'people-directory']);
+    expect(intakeStarters.map((starter) => starter.label)).toEqual(['Event Registration', 'Feedback or Request Form', 'Service Inquiry', 'Appointment Request', 'Application', 'Contact Form', 'Support Ticket', 'Membership Sign-up', 'Suggestion Box', 'RSVP', 'Project Tracker', 'Directory']);
     expect(intakeStarters.every((starter) => starter.description.length > 0)).toBe(true);
+  });
+  it('gives public record pages invented records that fit the form, and none to a mapped form', () => {
+    for (const { example } of intakeStarters) {
+      const { definition } = example();
+      const records = starterSampleRecords(definition);
+      expect(records.length > 0).toBe(definition.views !== undefined);
+      expect(starterSampleRecords({ ...definition, layoutId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd' })).toEqual([]);
+      for (const record of records) {
+        for (const view of [definition.views!.list!, definition.views!.detail!]) for (const id of view.fields) {
+          const field = definition.fields.find((item) => item.id === id)!;
+          const value = record.values[field.fmFieldName];
+          expect(value, `${definition.id} ${id}`).toBeTruthy();
+          if (field.options) expect(field.options).toContain(value);
+        }
+      }
+    }
+  });
+  it('keeps private answers of the public templates off their public pages', () => {
+    const shown = (id: string) => { const { views } = starterById(id)!.example().definition; return new Set([...views!.list!.fields, ...views!.detail!.fields]); };
+    for (const id of ['owner', 'budget', 'notes']) expect(shown('project-status-tracker').has(id)).toBe(false);
+    expect(shown('people-directory').has('email')).toBe(false);
   });
   it('resolves a starter by identifier and refuses an unknown one', () => {
     expect(starterById('feedback-request')?.label).toBe('Feedback or Request Form');
@@ -64,8 +85,8 @@ describe('the starter catalogue the first-run wizard offers', () => {
     expect(starterById('')).toBeUndefined();
   });
   it('gives every starter its own copy for a form built from its fields', () => {
-    expect(intakeStarters.map((starter) => starter.copy.title)).toEqual(['Event registration', 'Feedback or request form', 'Service inquiry', 'Appointment request', 'Application', 'Contact us', 'Support ticket', 'Membership sign-up', 'Suggestion box', 'RSVP']);
-    expect(intakeStarters.map((starter) => starter.copy.submitLabel)).toEqual(['Register', 'Send', 'Send inquiry', 'Request appointment', 'Submit application', 'Send message', 'Open ticket', 'Join', 'Send suggestion', 'Send reply']);
+    expect(intakeStarters.map((starter) => starter.copy.title)).toEqual(['Event registration', 'Feedback or request form', 'Service inquiry', 'Appointment request', 'Application', 'Contact us', 'Support ticket', 'Membership sign-up', 'Suggestion box', 'RSVP', 'Project tracker', 'Directory']);
+    expect(intakeStarters.map((starter) => starter.copy.submitLabel)).toEqual(['Register', 'Send', 'Send inquiry', 'Request appointment', 'Submit application', 'Send message', 'Open ticket', 'Join', 'Send suggestion', 'Send reply', 'Add project', 'Add entry']);
     expect(intakeStarters.every((starter) => starter.copy.description.length > 0 && starter.copy.successMessage.length > 0)).toBe(true);
     expect(new Set(intakeStarters.map((starter) => starter.copy.title)).size).toBe(intakeStarters.length);
   });

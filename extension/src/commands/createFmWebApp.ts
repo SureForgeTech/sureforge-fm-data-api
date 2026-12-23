@@ -5,7 +5,8 @@ import { eventRegistrationExample, intakeStarters, isCatalogueIntakeLayout, star
 import { designerLayoutMetadata, designerPortalMetadata } from '../fmweb/fieldMetadata';
 import { FmWebAppPanel } from '../webviews/fmWebApp';
 import { FmWebIntakeService, type SavedIntake } from '../services/fmWebIntakeService';
-import { containerAppFields, registrationAppFromFields, writableAppFields } from '../services/fmWebAppModel';
+import { containerAppFields, RECEIVED_MESSAGE, registrationAppFromFields, writableAppFields } from '../services/fmWebAppModel';
+import { templateApp } from '../services/fmWebTemplateMatch';
 import { MAX_FORM_PROMPT_LENGTH, suggestPromptFields } from '../services/fmWebPromptDraft';
 import { checkPortalAgainstSchema } from '../services/fmWebSchemaCheck';
 import type { FMClient } from '../services/fmClient';
@@ -38,6 +39,10 @@ export interface CreateAppOptions {
   profileId?: string;
   /** The exact FileMaker layout used with profileId to build the form directly. */
   layoutName?: string;
+  /** The field confirmed for each question of the starter, on profileId and layoutName. */
+  matches?: Record<string, string>;
+  /** Whether visitors may read the records on the layout. Staff only unless chosen. */
+  publicRecords?: boolean;
   /** The saved app identity when changing the field source of a layout-derived form. */
   appId?: string;
   /** The form title to keep when changing the field source of a layout-derived form. */
@@ -55,7 +60,7 @@ function layoutFormCopy(title: string) {
     title,
     description: `Fill in the fields for ${title}.`,
     submitLabel: 'Submit',
-    successMessage: 'Thank you. Your submission has been received.'
+    successMessage: RECEIVED_MESSAGE
   };
 }
 
@@ -162,24 +167,29 @@ async function loadLayoutApp(
   return { appId, profile, metadata, model, saved: undefined };
 }
 
+/** Ask for the folder the app lives in. Opening one reloads the window, so what to resume is kept. */
+export async function chooseAppFolder(
+  context: vscode.ExtensionContext,
+  resume: true | 'templates' = true
+): Promise<void> {
+  const choice = await vscode.window.showInformationMessage('Choose a workspace folder for your FM Web app.', 'Open Folder');
+  if (choice !== 'Open Folder') return;
+  const folders = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: false, openLabel: 'Use app folder' });
+  if (!folders?.[0]) return;
+  await context.globalState.update(PENDING_FIRST_RUN_KEY, resume);
+  try { await vscode.commands.executeCommand('vscode.openFolder', folders[0]); }
+  catch (error) {
+    // The window did not reload, so nothing will resume it: drop the marker.
+    await context.globalState.update(PENDING_FIRST_RUN_KEY, undefined);
+    throw error;
+  }
+}
+
 export async function createFmWebApp(deps: CreateAppDependencies, options: CreateAppOptions = {}): Promise<void> {
   const { context, project, generator, profileStore, fmClient, snapshotStore, logger } = deps;
   const workspace = project.getWorkspaceRoot();
   if (!workspace) {
-    const choice = await vscode.window.showInformationMessage('Choose a workspace folder for your FM Web app.', 'Open Folder');
-    if (choice === 'Open Folder') {
-      const folders = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: false, openLabel: 'Use app folder' });
-      if (folders?.[0]) {
-        // Opening a folder reloads the window, so the wizard is remembered and resumed on activation.
-        await context.globalState.update(PENDING_FIRST_RUN_KEY, true);
-        try { await vscode.commands.executeCommand('vscode.openFolder', folders[0]); }
-        catch (error) {
-          // The window did not reload, so nothing will resume it: drop the marker.
-          await context.globalState.update(PENDING_FIRST_RUN_KEY, undefined);
-          throw error;
-        }
-      }
-    }
+    await chooseAppFolder(context);
     return;
   }
   const assertAvailable = (): void => {
@@ -187,10 +197,13 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
     if (project.getWorkspaceRoot() !== workspace) throw new Error('The workspace changed. Close this app tab and run Create FM Web App again.');
   };
   assertAvailable();
-  if (FmWebAppPanel.revealIfOpen()) return;
+  if (FmWebAppPanel.revealIfOpen()) {
+    if (options.matches) void vscode.window.showInformationMessage('Another form is open. Save or close it, then create this one.');
+    return;
+  }
   const intakes = new FmWebIntakeService(project);
   const directLayout =
-    options.profileId && options.layoutName
+    options.profileId && options.layoutName && !options.matches
       ? { profileId: options.profileId, layoutName: options.layoutName }
       : undefined;
   // The starter is the app's identity: it names the saved app, its file and its preview route.
@@ -234,7 +247,25 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
         `Set the layout JSON's "id" to "${saved.definition.layoutId}" (the ID in the filename), save the file, and try switching fields again.`
       );
     }
-    if (!saved || options.changeSource) {
+    if (starter && options.matches && options.profileId && options.layoutName) {
+      if (saved) {
+        const proceed = 'Open new draft';
+        const choice = await vscode.window.showWarningMessage(
+          `Start ${starter.label} over with these fields?`,
+          { modal: true, detail: 'You already have a saved form from this template. It stays as it is until you save the new draft.' },
+          proceed
+        );
+        if (choice !== proceed) return;
+      }
+      profile = await profileStore.getProfile(options.profileId);
+      if (!profile) throw new Error('That FileMaker connection no longer exists. Choose another.');
+      mappedMetadata = await vscode.window.withProgress(
+        { location: vscode.ProgressLocation.Notification, title: 'Reading fields' },
+        () => fmClient.getLayoutMetadata(profile!, options.layoutName!, { recordHistory: false })
+      );
+      model = templateApp(starter, options.layoutName, designerLayoutMetadata(options.layoutName, mappedMetadata).fields,
+        options.matches, designerPortalMetadata(mappedMetadata), options.publicRecords === true);
+    } else if (!saved || options.changeSource) {
       const source = options.source ? { value: options.source } : await vscode.window.showQuickPick([
         { label: 'Try sample fields', description: 'Start immediately without a FileMaker connection', value: 'sample' },
         { label: 'Use FileMaker fields', description: 'Choose a connection, layout and fields', value: 'filemaker' },
@@ -321,7 +352,7 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
         if (!fields) return;
         model = registrationAppFromFields(selected.name, fields.map((item) => item.field), {
           id: appId,
-          copy: starter?.copy ?? (options.appId ? layoutFormCopy(options.title ?? selected.name) : undefined),
+          copy: (starter && { ...starter.copy, successMessage: RECEIVED_MESSAGE }) ?? (options.appId ? layoutFormCopy(options.title ?? selected.name) : undefined),
           portals: designerPortalMetadata(metadata)
         });
       }
@@ -378,6 +409,7 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
   const switchedConnection = Boolean(
     saved &&
       !options.changeSource &&
+      !options.matches &&
       profile &&
       currentActiveProfileId &&
       currentActiveProfileId !== profile.id
@@ -402,7 +434,7 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
       : `Reopened with FileMaker connection "${profile!.name}". Save to switch this project’s active FileMaker connection to "${profile!.name}".`
     : undefined;
   FmWebAppPanel.open(context, selectedModel.definition, selectedModel.layout, {
-    initiallyUnsaved: !saved || options.changeSource === true || switchedConnection,
+    initiallyUnsaved: !saved || options.changeSource === true || Boolean(options.matches) || switchedConnection,
     ...(connectionNotice ? { connectionNotice } : {}),
     assertAvailable,
     save: async (definition) => {

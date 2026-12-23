@@ -225,7 +225,9 @@ const NUMBER_WORDS: Record<string, number> = {
   seven: 7,
   eight: 8,
   nine: 9,
-  ten: 10
+  ten: 10,
+  eleven: 11,
+  twelve: 12
 };
 
 /** The number a sentence states, whether it is written as a digit or as a word. */

@@ -113,7 +113,7 @@ describe('the record pages', () => {
       expect(getComputedStyle(region.querySelector('table')!).width).toBe('100%');
       expect(getComputedStyle(region.querySelector('th')!).textAlign).toBe('start');
       const cell = getComputedStyle(region.querySelector('td')!);
-      expect(cell.padding).toBe('10px 14px');
+      expect(cell.padding).toBe('12px 16px');
       expect(cell.borderBlockEnd).toContain('solid');
       expect(Array.from(region.querySelectorAll('td a'), (link) => link.getAttribute('aria-label'))).toEqual(['Open Ada', 'Open Grace']);
       expect(container.querySelector('dl dt')?.textContent).toBe('Name');

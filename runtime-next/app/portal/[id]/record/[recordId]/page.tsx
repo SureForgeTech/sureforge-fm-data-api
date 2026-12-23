@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { previewIntakes } from '../../../../../lib/intake-registry';
+import { accentStyle, portalStyle } from '../../../../../lib/portal-style';
 import { portalSourceFor } from '../../../../../lib/portal-source';
 import { portalDetail, portalView } from '../../../../../lib/portal-views';
 import { staffViewAccess } from '../../../../../lib/staff-workspaces';
@@ -48,7 +49,7 @@ export default async function PortalRecord({ params }: PortalRecordProps): Promi
   if (outcome.status === 'not-found') notFound();
   const record = outcome.status === 'ok' ? outcome.record : undefined;
   const title = (view.fields[0] && record?.values[view.fields[0].id]) || example.definition.title;
-  return <main className="portal-shell" style={{ '--portal-accent': example.definition.branding?.accentColor } as React.CSSProperties}>
+  return <main className="portal-shell" data-portal-style={portalStyle(id)} style={accentStyle(example.definition.branding?.accentColor)}>
     <header className="portal-header">
       <Link href={`/portal/${id}`}>← {example.definition.title}</Link>
       <h1>{title}</h1>

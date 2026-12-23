@@ -19,7 +19,7 @@ Form branching, the staff grid and staff read-only rules are configured per form
 
 ## Upgrading from 1.12.1 to 1.13.0
 
-Version 1.13.0 adds **Contact Form**, **Support Ticket**, **Membership Sign-up**, **Suggestion Box** and **RSVP**, bringing the total to ten. Pick the same starter to reopen its saved app. [Starter reference](docs/FM_WEB.md#the-ten-starters)
+Version 1.13.0 adds **Contact Form**, **Support Ticket**, **Membership Sign-up**, **Suggestion Box** and **RSVP**, bringing the total to ten. Pick the same starter to reopen its saved app. [Starter reference](docs/FM_WEB.md#the-twelve-starters)
 
 The form editor’s **Export app** and **Open source layout** buttons become **Save and export app** and **Save and open source layout**. Both save the form before running the action in either version.
 

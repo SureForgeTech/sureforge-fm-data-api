@@ -31,6 +31,13 @@ export const FILEMAKER_HOME_SECTIONS: HomeSection[] = [
         command: 'filemakerDataApiTools.openWebPortalPath'
       },
       {
+        id: 'choose-template',
+        label: 'Choose a Template',
+        description:
+          'See all twelve, match one to your FileMaker fields, or try it with sample data.',
+        command: 'filemakerDataApiTools.chooseTemplate'
+      },
+      {
         id: 'create-fm-web-app',
         label: 'Create FM Web App',
         description:

@@ -1,0 +1,269 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { intakeStarters } from '@fmweb/shared';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import * as vscode from 'vscode';
+
+import { TemplateGalleryPanel, type TemplateGalleryDeps } from '../../src/webviews/templateGallery';
+import { JSDOM } from '../helpers/jsdomPage';
+
+// The page is plain JavaScript, so its elements are read without DOM types.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+const script = readFileSync(
+  path.resolve(__dirname, '../../src/webviews/templateGallery/ui/index.js'),
+  'utf8'
+);
+const meta = (names: string[]) => ({
+  fieldMetaData: names.map((name) => ({ name, type: 'normal', result: 'text' }))
+});
+
+function open(overrides: Partial<TemplateGalleryDeps> = {}) {
+  let receive: (message: unknown) => void = () => undefined;
+  let dom: Any;
+  const sent: Array<Record<string, unknown>> = [];
+  const webview = {
+    html: '',
+    cspSource: 'x',
+    asWebviewUri: (uri: unknown) => uri,
+    postMessage: vi.fn(async (message: Record<string, unknown>) => {
+      dom?.window.dispatchEvent(new dom.window.MessageEvent('message', { data: message }));
+      return true;
+    }),
+    onDidReceiveMessage: vi.fn((listener: typeof receive) => {
+      receive = listener;
+      return { dispose: vi.fn() };
+    })
+  };
+  vi.mocked(vscode.window.createWebviewPanel).mockReturnValue({
+    webview,
+    onDidDispose: vi.fn(() => ({ dispose: vi.fn() })),
+    reveal: vi.fn(),
+    dispose: vi.fn()
+  } as never);
+  (TemplateGalleryPanel as unknown as { current: unknown }).current = undefined;
+  const deps: TemplateGalleryDeps = {
+    listProfiles: async () =>
+      [
+        { id: 'a', name: 'Sales', database: 'Sales' },
+        { id: 'b', name: 'Clinic', database: 'Clinic' }
+      ] as never,
+    listLayouts: vi.fn(async () => ['Web', ' Web ']),
+    readLayout: vi.fn(async () => meta(['Full Name', 'Email', 'Message', 'Other'])),
+    isSaved: async (id) => id === 'rsvp',
+    logger: { warn: vi.fn() },
+    ...overrides
+  };
+  TemplateGalleryPanel.show({ extensionUri: { fsPath: '/ext' } } as never, deps, 'b');
+  // The page's own script tag never loads here; the same file is run below.
+  dom = new JSDOM!(webview.html, {
+    runScripts: 'outside-only',
+    url: 'https://page.test/'
+  });
+  const window: Any = dom.window;
+  window.scrollTo = () => undefined;
+  Object.assign(window, {
+    acquireVsCodeApi: () => ({
+      postMessage: (message: Record<string, unknown>) => {
+        sent.push(message);
+        receive(message);
+      }
+    })
+  });
+  window.eval(script);
+  const el = (selector: string): Any => window.document.querySelector(selector);
+  const change = (selector: string, value: string) => {
+    const select = el(selector);
+    select.value = value;
+    select.dispatchEvent(new window.Event('change'));
+  };
+  return {
+    window,
+    el,
+    change,
+    sent,
+    receive: (m: unknown) => receive(m),
+    deps,
+    html: webview.html
+  };
+}
+const visible = (node: Any) => !node.closest('.hidden');
+
+describe.skipIf(!JSDOM)('the template page', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('shows every template with what it offers, and marks the saved one', async () => {
+    const page = open();
+    await vi.waitFor(() =>
+      expect(page.window.document.querySelectorAll('.card')).toHaveLength(intakeStarters.length)
+    );
+    expect(page.el('[data-template="project-status-tracker"]').textContent).toMatch(
+      /Public list.*Staff area.*Dashboard.*Timeline/
+    );
+    expect(page.el('[data-template="rsvp"] .saved')).toBeTruthy();
+    expect(page.window.document.querySelectorAll('.saved')).toHaveLength(1);
+    expect(page.html).toContain("default-src 'none'");
+  });
+
+  it('keeps the cards, and the keyboard on them, when nothing changed', async () => {
+    const page = open();
+    await vi.waitFor(() => expect(page.el('.card')).toBeTruthy());
+    const card = page.el('.card');
+    card.focus();
+    page.receive({ type: 'ready' });
+    await new Promise((done) => setTimeout(done, 20));
+    expect(page.el('.card')).toBe(card);
+    expect(page.window.document.activeElement).toBe(card);
+  });
+
+  it('does not show an old connection’s problem after another one was chosen', async () => {
+    let fail: (error: Error) => void = () => undefined;
+    const listLayouts = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise((_done, reject) => (fail = reject)))
+      .mockResolvedValue(['Web']);
+    const page = open({ listLayouts });
+    await vi.waitFor(() => expect(page.el('.card')).toBeTruthy());
+    page.el('.card').click();
+    await vi.waitFor(() => expect(listLayouts).toHaveBeenCalledTimes(1));
+    page.change('#connection', 'a');
+    await vi.waitFor(() => expect(page.el('#layout').disabled).toBe(false));
+    fail(new Error('Clinic is offline'));
+    await new Promise((done) => setTimeout(done, 20));
+    expect(page.el('#status').textContent).toBe('');
+  });
+
+  it('goes from a template to matched fields to the form', async () => {
+    const page = open();
+    await vi.waitFor(() => expect(page.el('[data-template="contact-form"]')).toBeTruthy());
+    page.el('[data-template="contact-form"]').click();
+    expect(page.el('#connection').value).toBe('b');
+    await vi.waitFor(() => expect(page.el('#layout').options).toHaveLength(3));
+    page.change('#layout', ' Web ');
+    await vi.waitFor(() => expect(visible(page.el('#matchForm'))).toBe(true));
+    expect(page.deps.readLayout).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'b' }),
+      ' Web '
+    );
+    expect(page.el('[data-question="name"]').value).toBe('Full Name');
+
+    // One field cannot answer two questions.
+    page.change('[data-question="message"]', 'Email');
+    expect(page.el('#createBtn').disabled).toBe(true);
+    expect(page.el('#status').textContent).toContain('Two questions use "Email"');
+    page.change('[data-question="message"]', 'Message');
+    page.el('#matchForm').dispatchEvent(new page.window.Event('submit', { cancelable: true }));
+    await vi.waitFor(() =>
+      expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+        'filemakerDataApiTools.createFmWebApp',
+        {
+          starter: 'contact-form',
+          profileId: 'b',
+          layoutName: ' Web ',
+          matches: { name: 'Full Name', email: 'Email', message: 'Message' },
+          publicRecords: false
+        }
+      )
+    );
+  });
+
+  it('lets visitors see records only when the developer says so', async () => {
+    const page = open({ readLayout: async () => meta(['Name', 'Department', 'Notes']) });
+    await vi.waitFor(() => expect(page.el('[data-template="people-directory"]')).toBeTruthy());
+    page.el('[data-template="people-directory"]').click();
+    await vi.waitFor(() => expect(page.el('#layout').disabled).toBe(false));
+    page.change('#layout', 'Web');
+    await vi.waitFor(() => expect(visible(page.el('#matchForm'))).toBe(true));
+    expect(visible(page.el('#publicRow'))).toBe(true);
+    expect(page.el('#publicRecords').checked).toBe(false);
+    expect(page.el('#publicText').textContent).toContain('Only signed-in staff');
+    page.el('#publicRecords').click();
+    expect(page.el('#publicText').textContent).toMatch(/read Name, Department for every record/);
+    page.el('#matchForm').dispatchEvent(new page.window.Event('submit', { cancelable: true }));
+    await vi.waitFor(() =>
+      expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+        'filemakerDataApiTools.createFmWebApp',
+        expect.objectContaining({ starter: 'people-directory', publicRecords: true })
+      )
+    );
+  });
+
+  it('keeps the matches when the page is returned to', async () => {
+    const page = open();
+    await vi.waitFor(() => expect(page.el('[data-template="contact-form"]')).toBeTruthy());
+    page.el('[data-template="contact-form"]').click();
+    await vi.waitFor(() => expect(page.el('#layout').disabled).toBe(false));
+    page.change('#layout', 'Web');
+    await vi.waitFor(() => expect(visible(page.el('#matchForm'))).toBe(true));
+    page.change('[data-question="message"]', 'Other');
+    page.window.dispatchEvent(new page.window.Event('focus'));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(visible(page.el('#matchForm'))).toBe(true);
+    expect(page.el('[data-question="message"]').value).toBe('Other');
+    expect(page.deps.listLayouts).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers a connection when there is none, and sample data always', async () => {
+    const page = open({ listProfiles: async () => [] });
+    await vi.waitFor(() => expect(page.el('[data-template="contact-form"]')).toBeTruthy());
+    page.el('[data-template="contact-form"]').click();
+    expect(visible(page.el('#noConnection'))).toBe(true);
+    expect(visible(page.el('#mapping'))).toBe(false);
+    page.el('#connectBtn').click();
+    page.el('#sampleBtn').click();
+    await vi.waitFor(() =>
+      expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+        'filemakerDataApiTools.createFmWebApp',
+        { starter: 'contact-form', source: 'sample' }
+      )
+    );
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+      'filemakerDataApiTools.addConnectionProfile'
+    );
+  });
+
+  it('says what went wrong with a server or a layout', async () => {
+    const page = open({
+      listLayouts: vi.fn(async () => {
+        throw new Error('The server did not answer.');
+      })
+    });
+    await vi.waitFor(() => expect(page.el('[data-template="contact-form"]')).toBeTruthy());
+    page.el('[data-template="contact-form"]').click();
+    await vi.waitFor(() =>
+      expect(page.el('#status').textContent).toContain('The server did not answer.')
+    );
+    const empty = open({ readLayout: async () => meta([]) });
+    await vi.waitFor(() => expect(empty.el('[data-template="contact-form"]')).toBeTruthy());
+    empty.el('[data-template="contact-form"]').click();
+    await vi.waitFor(() => expect(empty.el('#layout').disabled).toBe(false));
+    empty.change('#layout', 'Web');
+    await vi.waitFor(() =>
+      expect(empty.el('#status').textContent).toContain('no fields a form can fill in')
+    );
+  });
+
+  it('passes on only templates and fields it knows', async () => {
+    const page = open();
+    page.receive({ type: 'sample', template: 'workbench.action.quit' });
+    page.receive({ type: 'layouts', profileId: 'a' });
+    await vi.waitFor(() => expect(page.deps.listLayouts).toHaveBeenCalled());
+    page.receive({ type: 'match', template: 'contact-form', layout: 'Web' });
+    await vi.waitFor(() => expect(page.deps.readLayout).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
+    page.receive({
+      type: 'create',
+      template: 'contact-form',
+      matches: { email: 'Email', name: 'Not on the layout', unknown: 'Other' }
+    });
+    await vi.waitFor(() =>
+      expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+        'filemakerDataApiTools.createFmWebApp',
+        expect.objectContaining({ matches: { email: 'Email' } })
+      )
+    );
+  });
+});

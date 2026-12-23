@@ -24,6 +24,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
+- Choose a Template shows the twelve form templates as pictures and suggests a FileMaker field for each question. Project Tracker and Directory are new, and the public pages and staff area have a new design (runtime template 41).
 - Publish Your Portal puts a prepared portal on a Linux server over SSH with automatic HTTPS and a live check, with publish again, undo and automatic return to the previous version, or saves a ZIP with everything needed to run it.
 - The connection screen lists the files on the server and connects in one step, and opens on first use. The account is sent for the list only when the server asks for it.
 - Query Builder opens in Browse: Run lists the layout’s records with the current page size, start and sort and sends no find body. Find keeps FileMaker’s operators and never runs an empty request, and a saved query still opens Find or JSON.
@@ -37,6 +38,8 @@ PR title prefix matches the highest-tier label added:
 
 ### [FIX]
 
+- A record opened from far down the staff list stays in view beside it, instead of appearing at the top of the page (runtime template 41).
+- Confirmation emails work with a mail server given as an IP address. Existing portals get the change on the next Prepare for publishing (runtime template 41).
 - The Script Runner now shows the script’s own `scriptResult` and `scriptError` in FileMaker terms (with any messages), instead of leaving the developer to read the request that carried the script.
 - Reopening a saved layout-derived form from another FileMaker connection now marks the editor unsaved, explains the selected connection (and any mismatched field names), and binds and syncs that connection on save instead of leaving the previous active connection in place.
 - Clicking a field row in the FileMaker Connections explorer now copies that field's exact name (spaces preserved) and shows the existing confirmation, matching the context-menu Copy Field Name command; layout rows keep expanding without copying.

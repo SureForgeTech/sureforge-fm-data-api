@@ -1,0 +1,238 @@
+.gallery {
+  max-width: 1120px;
+  min-width: 0;
+}
+
+.subtitle {
+  max-width: 68ch;
+  margin: 0 0 20px 0;
+  color: var(--muted);
+}
+
+.hidden {
+  display: none !important;
+}
+
+[tabindex='-1']:focus {
+  outline: none;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  gap: 16px;
+}
+
+button.card {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 6px;
+  min-width: 0;
+  height: auto;
+  margin: 0;
+  padding: 0 0 14px 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  background: var(--vscode-editorWidget-background, transparent);
+  font: inherit;
+  text-align: start;
+  white-space: normal;
+  cursor: pointer;
+}
+
+button.card:hover {
+  border-color: var(--vscode-focusBorder, var(--border));
+  background: var(--vscode-list-hoverBackground, transparent);
+}
+
+button.card:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder);
+  outline-offset: 2px;
+}
+
+.card > :not(.preview) {
+  margin-inline: 14px;
+}
+
+.card-title {
+  margin-top: 6px;
+  font-size: 1.1em;
+  font-weight: 600;
+}
+
+.card-text {
+  flex: 1;
+  color: var(--muted);
+}
+
+.features {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.feature {
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.85em;
+}
+
+.saved {
+  color: var(--success);
+  font-size: 0.9em;
+  font-weight: 600;
+}
+
+/* The drawing shows the website, so it keeps the website's light page in every theme. */
+.preview {
+  display: block;
+  height: 150px;
+  padding: 14px 18px 0 18px;
+  overflow: hidden;
+  --paper: #ffffff;
+  --page: #f4f6f8;
+  --ink: #39424e;
+  --line: #c3cbd5;
+  --shade: #0f172a2e;
+  background: linear-gradient(var(--template-accent) 58px, var(--page) 58px);
+}
+
+.preview-title {
+  display: block;
+  overflow: hidden;
+  color: var(--paper);
+  font-size: 12px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preview-sheet {
+  display: block;
+  margin-top: 8px;
+  padding: 9px 11px;
+  border-radius: 6px;
+  background: var(--paper);
+  box-shadow: 0 2px 8px var(--shade);
+}
+
+.preview-label {
+  display: block;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 8px;
+  line-height: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preview-input {
+  display: block;
+  height: 10px;
+  margin: 1px 0 5px 0;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+
+.preview-button {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 3px;
+  color: var(--paper);
+  background: var(--template-accent);
+  font-size: 8px;
+  font-weight: 600;
+}
+
+.setup {
+  max-width: 640px;
+}
+
+.setup h1 {
+  margin-top: 18px;
+}
+
+.note {
+  margin: 0 0 18px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--fm-panel-radius);
+}
+
+.note p {
+  margin-top: 0;
+}
+
+.field {
+  min-width: 0;
+  margin-bottom: 14px;
+}
+
+.field label {
+  display: block;
+  margin-bottom: 4px;
+}
+
+.field select,
+.question select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
+.hint {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 0.9em;
+}
+
+.questions {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.question {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 12px;
+  align-items: center;
+}
+
+.question select[aria-invalid='true'] {
+  border-color: var(--error);
+}
+
+.status {
+  min-height: 1.4em;
+  overflow-wrap: anywhere;
+}
+
+.status.error {
+  color: var(--error);
+}
+
+.sample {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+}
+
+@media (max-width: 460px) {
+  .question {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 3px;
+  }
+}
