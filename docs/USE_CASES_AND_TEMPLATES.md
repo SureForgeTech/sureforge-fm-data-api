@@ -183,6 +183,9 @@ reproducible from the file and line given.
 through the transition." — `https://www.claris.com/studio`, linking the notice at
 `https://support.claris.com/s/answerview?anum=000049208` (the answer's body renders with
 JavaScript and could not be read here; the product-page banner is the source for the statement).
+The notice was read in a browser on 2026-12-23: existing links work until that date, then stop, and
+all Studio data is deleted. [Moving from Claris Studio](../extension/docs/MOVING_FROM_CLARIS_STUDIO.md)
+is the page for customers. A staff dashboard and a staff timeline have been added since this account.
 Nothing in this table depends on the date, but it sets the epic's clock: developers are moving off
 Studio before March 2027.
 

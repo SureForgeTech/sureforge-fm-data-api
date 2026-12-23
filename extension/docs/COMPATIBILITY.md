@@ -2,6 +2,10 @@
 
 This extension talks to FileMaker through the FileMaker Data API. A server is compatible when it exposes the standard Data API under `/fmi/data`, accepts HTTPS requests from your machine or proxy, and the target database account has the `fmrest` extended privilege enabled.
 
+## Release 1.15.0 validation
+
+The connection screen, the templates and publishing were tested with a mock FileMaker Data API, not with a real FileMaker Server. Publishing to a server was tested against a Linux container over SSH with a local certificate: first publish, publish again, a version that fails, and undo. A rented cloud server, a public certificate and a real FileMaker Server have not been tested with this release.
+
 ## Release 1.14.0 validation
 
 We tested an event registration portal over HTTPS against FileMaker Server, including submission, staff readback, redeploy and rollback. A staging host on a separate network repeated HTTPS staff readback and rollback over a private connection. [Portal deployment test](https://github.com/SureForgeTech/sureforge-fm-data-api/issues/749)

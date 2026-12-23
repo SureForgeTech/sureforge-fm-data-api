@@ -17,10 +17,11 @@ export const helperDir = path.resolve(here, '../helper-extension');
 
 export function loadDeps() {
   try {
-    const { _electron } = require('playwright-core');
+    const { _electron, chromium } = require('playwright-core');
     const tv = require('@vscode/test-electron');
     return {
       _electron,
+      chromium,
       downloadAndUnzipVSCode: tv.downloadAndUnzipVSCode,
       resolveCli: tv.resolveCliArgsFromVSCodeExecutablePath
     };
@@ -230,7 +231,8 @@ export class Session {
     helper = true,
     args = [],
     env = {},
-    size = [1500, 950]
+    size = [1500, 950],
+    recordVideo
   } = {}) {
     const flags = [
       `--user-data-dir=${this.ud}`,
@@ -264,6 +266,7 @@ export class Session {
         TEMP: this.electronTemp,
         TMP: this.electronTemp
       },
+      ...(recordVideo ? { recordVideo } : {}),
       timeout: 90000
     });
     this.proc = this.app.process();

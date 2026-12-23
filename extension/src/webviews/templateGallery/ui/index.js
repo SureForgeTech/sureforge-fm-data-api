@@ -10,6 +10,8 @@
   let required = [];
   let blocked = [];
   let preferred;
+  /** A connection the user asked for outside this page. */
+  let asked;
 
   function make(tag, className, text) {
     const node = document.createElement(tag);
@@ -76,7 +78,7 @@
     show('sampleRow', !chosen.saved);
   }
 
-  function renderSetup() {
+  function renderSetup(added) {
     status('');
     showSaved();
     show('noConnection', !connections.length);
@@ -88,13 +90,17 @@
     select.replaceChildren(
       ...connections.map((item) => new Option(`${item.name} (${item.database})`, item.id))
     );
-    const wanted = [before, preferred].find((id) => connections.some((item) => item.id === id));
+    const wanted = [asked, added, before, preferred].find((id) =>
+      connections.some((item) => item.id === id)
+    );
+    asked = undefined;
     if (wanted) select.value = wanted;
     loadLayouts();
   }
 
   function loadLayouts() {
     show('matchForm', false);
+    show('retryLayouts', false);
     el('layout').disabled = true;
     el('layout').replaceChildren(new Option('Reading your layouts…', ''));
     status('Reading your layouts…');
@@ -194,6 +200,7 @@
     vscode.postMessage({ type: 'sample', template: chosen.id })
   );
   el('connection').addEventListener('change', loadLayouts);
+  el('retryLayouts').addEventListener('click', loadLayouts);
   el('layout').addEventListener('change', () => {
     show('matchForm', false);
     if (!el('layout').value) return;
@@ -224,15 +231,23 @@
           JSON.stringify(connections) !== JSON.stringify(message.connections);
         // Drawing the cards again would lose a click or the keyboard's place in them.
         const templatesChanged = JSON.stringify(templates) !== JSON.stringify(message.templates);
+        // A connection made from this page is the one to go on with.
+        const added = connections.length
+          ? message.connections.find((item) => !connections.some(({ id }) => id === item.id))
+          : undefined;
         templates = message.templates;
         connections = message.connections;
         preferred = message.profileId;
+        asked = message.select ?? asked;
         if (templatesChanged) renderCards();
         if (chosen) {
           // Coming back to the page keeps the matches being worked on.
           chosen = templates.find((template) => template.id === chosen.id) ?? chosen;
           showSaved();
-          if (connectionsChanged) renderSetup();
+          const another = asked && asked !== el('connection').value;
+          if (connectionsChanged || another) renderSetup(added?.id);
+          // Done with it: a connection picked on the page later must stay.
+          asked = undefined;
         }
         break;
       }
@@ -243,6 +258,7 @@
           ...message.layouts.map((name) => new Option(name, name))
         );
         el('layout').disabled = !message.layouts.length;
+        show('retryLayouts', !message.layouts.length);
         status(
           message.layouts.length
             ? ''
@@ -257,7 +273,10 @@
         }
         break;
       case 'problem':
-        if (el('layout').disabled) el('layout').replaceChildren(new Option('No layouts yet', ''));
+        if (el('layout').disabled) {
+          el('layout').replaceChildren(new Option('No layouts yet', ''));
+          show('retryLayouts', true);
+        }
         status(message.text, true);
         break;
     }

@@ -11,6 +11,9 @@ const repository = 'https://github.com/SureForgeTech/sureforge-fm-data-api';
 const previousRepository = 'https://github.com/SureForgeTech/filemaker-data-api-for-vs-code';
 const marketplace = 'https://marketplace.visualstudio.com/items?itemName=SureForgeTech.filemaker-data-api-tools';
 const adkHelp = 'https://help.claris.com/en/agentic-development-kit-help/content/index.html';
+const studioNotice = 'https://support.claris.com/s/answerview?anum=000049208&language=en_US';
+const dockerInstall = 'https://docs.docker.com/engine/install/ubuntu/';
+const abd = 'https://abdenterprises.com';
 const website = 'https://sureforgetech.github.io/sureforge-fm-data-api/';
 const markdown = new MarkdownIt({ html: false });
 const escape = markdown.utils.escapeHtml;
@@ -74,6 +77,8 @@ export function buildDocsSite({ root = fileURLToPath(new URL('../', import.meta.
   const definitions = [
     ['extension/docs/USER_GUIDE.md', 'guide/index.html', 'User Guide'],
     ['extension/docs/WEB_PORTAL_PATH.md', 'guide/web-portal/index.html', 'Web portal path'],
+    ['extension/docs/PUBLISHING.md', 'guide/publishing/index.html', 'Publish your portal'],
+    ['extension/docs/MOVING_FROM_CLARIS_STUDIO.md', 'guide/moving-from-claris-studio/index.html', 'Moving from Claris Studio'],
     ['extension/UPGRADE.md', 'upgrade/index.html', 'Upgrade notes'],
     ['extension/CHANGELOG.md', 'changelog/index.html', 'Changelog'],
     ['extension/docs/COMPATIBILITY.md', 'guide/compatibility/index.html', 'Compatibility'],
@@ -122,7 +127,7 @@ export function buildDocsSite({ root = fileURLToPath(new URL('../', import.meta.
           return rewrite(relative(page.file, file) + local[2], page);
         }
       }
-      if (url === repository || url.startsWith(`${repository}/`) || url === marketplace || url === adkHelp || url.startsWith(website)) return url;
+      if (url === repository || url.startsWith(`${repository}/`) || url === marketplace || url === adkHelp || url === studioNotice || url === dockerInstall || url === abd || url.startsWith(`${abd}/`) || url.startsWith(website)) return url;
       throw new Error(`Unsupported external link: ${page.file}: ${url}`);
     }
     const match = /^([^?#]*)(\?[^#]*)?(#.*)?$/.exec(url);

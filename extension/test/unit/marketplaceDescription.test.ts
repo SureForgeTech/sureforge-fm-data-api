@@ -3,7 +3,7 @@ import { resolve } from 'path';
 import { expect, it } from 'vitest';
 
 const HOOK =
-  'Connect to any FileMaker Data API server and run queries, browse schema, edit records, and export results — without leaving VS Code.';
+  'Put your FileMaker database online: connect, choose a template and publish a web portal. Also query, edit and export records in VS Code.';
 
 it('carries the Marketplace hook in the description and keeps the Cloud limitation in the README', () => {
   const { description } = JSON.parse(

@@ -11,10 +11,12 @@ import { ConnectionWizardPanel } from '../../../src/webviews/connectionWizard';
  */
 
 interface CapturedPanel {
+  open: (profile?: Record<string, unknown>) => void;
   fireMessage: (message: unknown) => Promise<void>;
   posted: unknown[];
   logger: { warn: ReturnType<typeof vi.fn> };
   secretStore: { setPassword: ReturnType<typeof vi.fn> };
+  profileStore: { upsertProfile: ReturnType<typeof vi.fn> };
 }
 
 function setupPanel(
@@ -58,7 +60,11 @@ function setupPanel(
   } as unknown as vscode.ExtensionContext;
 
   const profileStore = {
-    upsertProfile: vi.fn(async () => undefined)
+    upsertProfile: vi.fn<
+      (profile: { id: string; name: string; database: string }) => Promise<void>
+    >(async () => undefined),
+    listProfiles: vi.fn(async () => []),
+    listProfilesSync: vi.fn(() => (editingProfile ? [editingProfile] : []))
   };
   const secretStore = {
     getPassword: vi.fn(async () => undefined),
@@ -70,23 +76,27 @@ function setupPanel(
   const fmClient = {};
   const logger = { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() };
 
-  ConnectionWizardPanel.createOrShow(
-    context,
-    profileStore as never,
-    secretStore as never,
-    fmClient as never,
-    logger as never,
-    editingProfile as never,
-    { afterSave }
-  );
+  const open = (profile?: Record<string, unknown>) =>
+    ConnectionWizardPanel.createOrShow(
+      context,
+      profileStore as never,
+      secretStore as never,
+      fmClient as never,
+      logger as never,
+      profile as never,
+      { afterSave }
+    );
+  open(editingProfile);
 
   return {
     fireMessage: async (message: unknown) => {
       await messageHandler?.(message);
     },
+    open,
     posted,
     logger,
-    secretStore
+    secretStore,
+    profileStore
   };
 }
 
@@ -184,6 +194,85 @@ describe('Connection wizard post-save connect offer', () => {
     ) as { connecting?: boolean };
     expect(saved.connecting).toBe(expected.connecting);
   });
+  it('never replaces a connection that is opened while the new one is named', async () => {
+    vi.mocked(vscode.window.showWarningMessage)
+      .mockResolvedValueOnce('Add New Connection' as never)
+      .mockResolvedValue('Save' as never);
+    const { payload } = validSavePayload;
+    const panel = setupPanel({ ...payload, id: 'first', password: undefined });
+    const push = panel.posted.push.bind(panel.posted);
+    panel.posted.push = (message) => {
+      if ((message as { type: string }).type === 'nameChosen') {
+        panel.open({ ...payload, id: 'other', name: 'Other', password: undefined });
+      }
+      return push(message);
+    };
+    await panel.fireMessage({
+      type: 'save',
+      connect: true,
+      payload: { ...payload, database: 'Inventory' }
+    });
+    await new Promise((done) => setTimeout(done, 50));
+    expect(panel.posted).toContainEqual({ type: 'nameChosen', name: 'Inventory' });
+    for (const [saved] of panel.profileStore.upsertProfile.mock.calls) {
+      expect(['first', 'other']).not.toContain(saved.id);
+    }
+  });
+  it.each([
+    ['Add New Connection', 1, { database: 'Inventory' }, 'Inventory'],
+    ['Add New Connection', 1, { serverUrl: 'https://second.example.com' }, undefined],
+    [
+      'Add New Connection',
+      1,
+      { serverUrl: 'https://second.example.com' },
+      'MyDatabase on second.example.com',
+      'MyDatabase'
+    ],
+    [
+      'Add New Connection',
+      1,
+      { serverUrl: 'second.example.com:8443' },
+      'MyDatabase on second.example.com:8443',
+      'MyDatabase'
+    ],
+    [undefined, 0, { database: 'Inventory' }, undefined]
+  ])(
+    'keeps the first connection when another is chosen (%s, %i)',
+    async (choice, saves, change, name, before = 'Production') => {
+      vi.mocked(vscode.window.showWarningMessage)
+        .mockResolvedValueOnce(choice as never)
+        .mockResolvedValue('Save' as never);
+      const payload = { ...validSavePayload.payload, name: before };
+      const panel = setupPanel({ ...payload, id: 'first', password: undefined });
+      await panel.fireMessage({
+        type: 'save',
+        connect: true,
+        payload: { ...payload, ...change }
+      });
+      await vi.waitFor(() =>
+        expect(panel.posted).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ type: saves ? 'saveSuccess' : 'saveError' })
+          ])
+        )
+      );
+      expect(panel.profileStore.upsertProfile).toHaveBeenCalledTimes(saves);
+      if (!saves) return;
+      const saved = panel.profileStore.upsertProfile.mock.calls[0]![0];
+      const shown = name ?? payload.database;
+      const server =
+        'serverUrl' in change ? change.serverUrl!.replace(/^(?!https:)/, 'https://') : '';
+      expect(saved).toMatchObject({
+        ...change,
+        ...(server ? { serverUrl: server } : {}),
+        name: shown
+      });
+      // The page takes the new name over, so the next save keeps it.
+      expect(panel.posted).toContainEqual({ type: 'nameChosen', name: shown });
+      expect(saved.id).not.toBe('first');
+    }
+  );
+
   it('offers Connect Now after a successful save', async () => {
     vi.mocked(vscode.window.showInformationMessage).mockResolvedValue(undefined as never);
 

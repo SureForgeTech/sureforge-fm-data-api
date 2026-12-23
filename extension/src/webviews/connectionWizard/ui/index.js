@@ -210,6 +210,12 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   function saveAndConnect(data) {
+    // The connection may have been saved from elsewhere while the test ran.
+    if (formStale) {
+      stopConnecting();
+      showStatus('error', reopenMessage);
+      return;
+    }
     pendingSaveRevision = formRevision;
     saveBtn.disabled = true;
     // A second test now would start a second save.
@@ -408,6 +414,10 @@ document.addEventListener('DOMContentLoaded', () => {
           }
         }
         renderTestState();
+        break;
+
+      case 'nameChosen':
+        setFieldValue('profileName', message.name);
         break;
 
       case 'saveSuccess':

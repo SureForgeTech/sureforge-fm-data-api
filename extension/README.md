@@ -2,107 +2,67 @@
 
 [![Marketplace version](https://vsmarketplacebadges.dev/version/SureForgeTech.filemaker-data-api-tools.svg)](https://marketplace.visualstudio.com/items?itemName=SureForgeTech.filemaker-data-api-tools) [![Last commit](https://img.shields.io/github/last-commit/SureForgeTech/sureforge-fm-data-api)](https://github.com/SureForgeTech/sureforge-fm-data-api/commits/main) [![License: Apache-2.0](https://img.shields.io/github/license/SureForgeTech/sureforge-fm-data-api)](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/LICENSE)
 
-Build, test and publish web portals for FileMaker from VS Code. The extension works alongside Claris's Agentic Development Kit (ADK) through the project folder. The steps follow [Claris's ADK help](https://help.claris.com/en/agentic-development-kit-help/content/index.html); Claris describes ADK as pre-release software. Reading ADK projects and adding guidance to their `AGENTS.md` were tried with ADK 0.18.0 and FileMaker Pro 26.1.2 on 2026-12-07. [The path to a FileMaker web portal](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/WEB_PORTAL_PATH.md)
+**Put your FileMaker database online.** Connect to FileMaker Server, choose a template and publish a web portal to your own server. You do not have to write code.
 
-It talks to FileMaker Server through the **FileMaker Data API**, the web connection FileMaker Server offers to other programs. It is free, open source and collects no telemetry.
+Free and open source. No account and no tracking.
 
-## What you can do
+![Twelve templates to choose from, each with a picture](docs/marketplace/templates.png)
+
+> **Moving off Claris Studio?** It shuts down on March 15, 2027. [What you can rebuild here, what you cannot, and how to move](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/MOVING_FROM_CLARIS_STUDIO.md)
+
+## From install to a working website
+
+### 1. Connect
+
+Enter your server address, account and password. Select **Find my files** and pick one. If something is wrong, the message says what to change in FileMaker.
+
+![The connection screen with the files found on the server](docs/marketplace/connection-setup.png)
+
+### 2. Choose a template
+
+Pick one of twelve templates and one of your layouts. The extension suggests a FileMaker field for each question, and you check the matches.
+
+![Template questions matched to FileMaker fields](docs/marketplace/template-match.png)
+
+### 3. Try it
+
+Preview the form in your browser. Send a test record and find it in FileMaker.
+
+![An event form on a phone, a searchable directory and a staff board, with sample data](docs/marketplace/portal-pages.png)
+
+### 4. Publish
+
+Select **Publish…** and choose where it goes:
+
+- **My server.** The extension sends the website to your Linux server at Amazon, Azure, DigitalOcean or elsewhere, turns on HTTPS and checks that it works. You can publish again or undo.
+- **Download a ZIP.** You get everything needed to run it, with instructions for your IT team.
+
+[What you need to publish](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/PUBLISHING.md)
+
+**No server yet?** Choose **Try a sample form** on the connection screen. It uses made-up data.
+
+## What your website can do
+
+- **Forms** with several steps, questions that appear only when needed, choices from your FileMaker value lists and file uploads. If you host the ZIP yourself, visitors can also get a confirmation email.
+- **Public pages** with a searchable list and a page for each record. You choose which fields appear.
+- **A staff area** with a list, an editable grid, a status board, a dashboard, a timeline and CSV download. **My server** sets up one staff account. If you host the ZIP yourself, you can add more, each to view only or view and edit.
+- **Related records**, such as several phone numbers for one contact, saved with the main record.
+- **Your FileMaker scripts**: run one you approve after each submission.
+- **Embedding** a form in a website you already have.
+
+The FileMaker password stays on the server. Visitors never see it, and cannot ask for fields you did not include. If two people edit the same record, the second save is refused instead of overwriting the first.
+
+## Want help?
+
+[ABD Enterprises](https://abdenterprises.com) makes this extension and builds FileMaker solutions. We can connect it to your file, build your portal, publish it, or move you off Claris Studio.
+
+It starts with a $500 consultation and a written proposal covering scope, plan, timeline and cost. Development is $125 per hour after the scope is agreed. The extension stays free either way.
+
+[See the current offer](https://abdenterprises.com/index.html#consultation) or [contact Alan](https://abdenterprises.com/index.html#contact).
+
+## More tools for FileMaker developers
 
 If a command is missing from the Command Palette, look under **Advanced Tools** in **FileMaker: Start Here**, or turn on `filemaker.advanced.powerUserMode` in Settings.
-
-- **Build a web form** from your FileMaker fields or start with one of twelve ready-made templates.
-- **Preview it privately** in your browser, with sample data or saving real records to FileMaker.
-- **Publish it as a small web app** that keeps working when VS Code is closed, with a signed-in area where your staff review the submissions.
-- **Find, view and edit records** with a visual query builder and record editor.
-- **Run scripts, export and update in bulk, track schema changes** and generate TypeScript code for your own apps.
-- **Let AI tools read your database**, if you switch them on. They are off by default.
-
-![The connection wizard and a find request in Query Builder](docs/marketplace/connection-wizard.gif)
-
-## Get started in 5 steps
-
-1. **Install.** In VS Code, open the Extensions view, search for **FileMaker Data API Tools** (publisher SureForgeTech) and select **Install**.
-2. **Open a folder.** Open a folder in VS Code and trust it when VS Code asks. Saved work goes in this folder.
-3. **Connect.** Enter your server address, account and password on the **Connect to FileMaker** screen. Select **Find my files**, pick a file and select **Connect**. The screen opens the first time you use the extension; later, run **FileMaker: Add Connection Profile**. By default, the password is saved through VS Code’s secure storage. The optional workspace fallback is off by default.
-4. **Look at your data.** Run **FileMaker: Open Query Builder**, pick a layout, type what you are looking for and run the find.
-5. **Make a web form.** Under **Build a Web App** in **Start Here**, choose **Create FM Web App**. Pick a starter, choose **Try sample fields**, then choose **Save and preview sample** to try it in your browser. You can also run **FileMaker: Create FM Web App** directly.
-
-No server yet? **Try sample fields** in step 5 works without a connection. For a guided tour, run **FileMaker: Open Getting Started Walkthrough**.
-
-## In 1.14.0
-
-Published bundles ship with a verified npm lockfile and a Node 22 Dockerfile. Forms can branch by answer, staff can edit selected fields in a grid, and submission receipts survive restarts. [Upgrading from 1.13.0 to 1.14.0](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/UPGRADE.md#upgrading-from-1130-to-1140)
-
-**Twelve templates.** Run **FileMaker: Choose a Template** to see them all. Pick one, choose your layout, and check the fields the extension suggests for each question. Or try any of them with sample data, no server needed. Each one has a page for visitors and a private staff area, and works on a phone.
-
-| For                 | Templates                                                                               |
-| ------------------- | --------------------------------------------------------------------------------------- |
-| Requests            | Contact Form, Service Inquiry, Support Ticket, Feedback or Request Form, Suggestion Box |
-| Events and bookings | Event Registration, RSVP, Appointment Request                                           |
-| People              | Application, Membership Sign-up, Directory                                              |
-| Work                | Project Tracker                                                                         |
-
-**Map a sample to FileMaker.** Choose **Choose FileMaker fields** and review the inputs, choices, conditions and steps that will change before you choose **Open draft**. In the draft, record pages, related rows, confirmation email and the after-submit script start turned off. Review and save the draft before preparing to publish.
-
-### Publish a generated portal
-
-Run **FileMaker: Publish Your Portal** to put a saved portal on your own Linux server with HTTPS, or to download everything as a ZIP. It checks the site at the end, and you can publish again or undo. [Publish your portal](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/PUBLISHING.md)
-
-To run it another way, prepare the files and host them yourself:
-
-1. Run **FileMaker: Build a Portal**, select your starter and choose **Prepare for publishing**. Review the exact FileMaker layout and field mappings for every bundled form and choose **Approve FileMaker mappings**. Saved samples must be mapped to FileMaker fields first.
-2. Copy the entire active bundle from the folder the wizard reports. Use `.fmweb/deploy/default/` for a project without named environments or `.fmweb/deploy/<environment-id>/` for a named destination. Keep `runtime-next` (including `shared`), `intakes`, `intake-layouts`, `portal.meta.json`, `deployment.json`, `DEPLOY.md` and `.env.example` together.
-3. Follow the copied `DEPLOY.md`. Use the supplied Dockerfile or build on a Node.js host with the supplied npm lockfile. Set the FileMaker connection on the host, keep the private receipt directory across deploys and put an HTTPS reverse proxy in front of the app.
-4. After startup, request `GET /api/health` at the portal’s public URL. Check for HTTP 200 and compare the running version with the copied `portal.meta.json`. Verify a submission separately. After **Promote a prepared release** or **Roll back a release**, copy the newly active bundle, rebuild, restart and repeat the checks.
-
-[Hosting and FileMaker permissions](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/WEB_PORTAL_PATH.md) · [Local portal releases](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/FM_WEB.md#local-portal-releases)
-
-## New in 1.12.1
-
-Starting connection setup from a Claris ADK project leaves the account name empty. Use a separate FileMaker account with the `fmrest` privilege and only the access the portal needs. [Upgrade notes for 1.12.1](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/UPGRADE.md#upgrading-from-1120-to-1121)
-
-## New in 1.12.0
-
-- Web forms keep FileMaker radio buttons, checkbox sets and date pickers. Concealed fields become masked inputs.
-- Collect related rows, such as phone numbers and email addresses, and save them with the parent record. Staff can view the rows.
-- Staff can edit and clear dates; record pages and staff exports show dates in year-month-day order.
-- Published forms keep taking submissions after 1,000, with many connection, editing and publishing fixes.
-- Open the Web Portal Guide from the extension for help with setup and publishing.
-
-For an existing published portal, regenerate and redeploy to get template 27. Read [Upgrading from 1.11.0 to 1.12.0](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/UPGRADE.md#upgrading-from-1110-to-1120) first.
-
-## New in 1.11.0: web portals
-
-Version 1.11.0 turns a form into a complete small web app, called an FM Web portal.
-
-**Build the form.** In **FileMaker: Create FM Web App**, start from a starter or pick fields from one of your layouts. In the form editor you can:
-
-- split a long form into **pages**; visitors move on only when a page is filled in correctly, and going back keeps their answers;
-- show a field **only when another answer matches** a value you set;
-- ask for a **file**, saved into a FileMaker container field (a field that holds a file or picture); you set the largest size and the file types allowed;
-- send a **confirmation email** to the address the visitor typed, with your own subject and message;
-- run **one approved FileMaker script** after each submission, on the record just created.
-
-**Save or preview it.** **Save app** writes the form and layout to your workspace. **Save and preview sample** opens the form in your browser with invented data. Choose **Save to FileMaker** and confirm the connection, database and layout to save real records instead. The preview shows a confirmation email rather than sending it, and does not upload files.
-
-**Export a scaffold.** In 1.13.0, choose **Advanced tools → Save and export app** to save and generate locally. **Export app scaffold** in **FileMaker: Build a Portal** generates from saved forms and layouts. To deploy, follow [Publish a generated portal](#publish-a-generated-portal).
-
-**Review submissions.** Your staff sign in to the portal's staff area to:
-
-- list submissions and edit one; if someone else changed the record first, the save is refused instead of overwriting their work;
-- move records between columns on a **status board**, grouped by a field you choose;
-- **export** the submissions as a CSV file;
-- use **several staff accounts**, each set to view only or view and edit.
-
-**Show records.** A portal can also have a list page and a detail page over the fields the form allows. You choose whether anyone with the link can see them or only signed-in staff. Uploaded files are never shown on a public page.
-
-Also new: the generated TypeScript client can upload a file to a container field and download one, and the **Record Viewer** can save a container field's file to a folder you choose.
-
-See [FM Web](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/FM_WEB.md#create-fm-web-app) and the User Guide's [Build a web form and publish it](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/USER_GUIDE.md#build-a-web-form-and-publish-it) for the full walk-through.
-
-![Layout Mode with six fields placed on a layout](docs/marketplace/layout-mode.png)
-
-For finer control of the page layout, **FileMaker: Open FM Web Layout Mode** places fields from a layout on a canvas, with standard sizes, spacing and starter templates.
 
 ## Find and edit records
 
@@ -122,9 +82,9 @@ For finer control of the page layout, **FileMaker: Open FM Web Layout Mode** pla
 
 The FileMaker sidebar lists your connections, layouts, fields, saved queries and schema snapshots. The Layout Inspector shows one layout in detail. Names are used exactly as FileMaker spells them.
 
-![The connection wizard filled in with example values](docs/marketplace/connection-setup.png)
+## Connect your way
 
-The connection wizard connects directly to the server or through your own proxy. If your server uses FileMaker's default certificate or a company certificate, the wizard shows it and lets you trust exactly that one. A different certificate later is refused before your password is sent. Trouble connecting? Run **FileMaker: Diagnose Connection**.
+The connection screen connects directly to the server or through your own proxy. If your server uses FileMaker's default certificate or a company certificate, the screen shows it and lets you trust exactly that one. A different certificate later is refused before your password is sent. Trouble connecting? Run **FileMaker: Diagnose Connection**.
 
 ## Scripts, bulk work and code
 
@@ -134,6 +94,10 @@ The connection wizard connects directly to the server or through your own proxy.
 - **Generate code**: **FileMaker: Generate Types for Layout** writes TypeScript types for a layout, and **FileMaker: Generate TypeScript Client** writes a ready-made client for your own web apps.
 
 ![The Copy request menu: curl, fetch(), .http, Postman and TypeScript](docs/marketplace/copy-as-code.png)
+
+![Layout Mode with six fields placed on a layout](docs/marketplace/layout-mode.png)
+
+For finer control of the page layout, **FileMaker: Open FM Web Layout Mode** places fields from a layout on a canvas, with standard sizes, spacing and starter templates.
 
 ## Track schema changes
 
@@ -166,15 +130,20 @@ Details: [Using AI with FileMaker](https://github.com/SureForgeTech/sureforge-fm
 
 - **FileMaker Server** with the Data API switched on, reachable over HTTPS.
 - A **FileMaker account** whose privilege set has the `fmrest` extended privilege ("Access via FileMaker Data API").
-- A server certificate your computer trusts, or one you choose to trust in the connection wizard.
+- A server certificate your computer trusts, or one you choose to trust on the connection screen.
 - **VS Code 1.96 or newer** on macOS, Windows or Linux, with a folder open. Browser-only VS Code (such as github.dev) is not supported.
-- For web forms: Node.js with npm on your computer for the preview (it uses port 3000), and a web host that runs Node.js 20.9 or later behind HTTPS to publish.
+- **To preview a website:** Node.js 20.9 or newer with npm on your computer.
+- **To publish:** a Linux server with Docker, or a host that runs Node.js.
 
 **Not supported:** FileMaker Cloud sign-in with a Claris ID is not supported yet.
 
 ## What's tested
 
-We tested an event registration portal over HTTPS against FileMaker Server, including submission, staff readback, redeploy and rollback. The desktop suite also covers setup through a saved submission. [Test results and coverage](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md#release-1140-validation)
+- **Real FileMaker Server:** version 1.15.0 has not been tested on one yet. Version 1.14.0 was, with an event registration portal over HTTPS, including submissions, the staff area, a new version and going back to the old one.
+- **Real VS Code with a stand-in FileMaker Server:** the full set of screens, on every release.
+- **Publish to my server:** a throwaway Linux server on our own computer. Amazon, Azure and DigitalOcean servers have not been tested yet.
+
+[Test results and coverage](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/COMPATIBILITY.md)
 
 ## Help us test on your server
 
@@ -189,7 +158,7 @@ Share what you tried, the results, the FileMaker Server version, operating syste
 ## Privacy and safety
 
 - **Passwords stay in your keychain.** By default, passwords, API keys and session tokens are kept in your operating system's keychain and never written to settings or logs. If the keychain is not available, the `filemaker.secrets.fallback` setting can allow a lightly disguised copy in the workspace instead; it is off unless you turn it on.
-- **No telemetry, no account.** Nothing is sent to us. The extension talks to your FileMaker server or your proxy; to an AI provider only if you switch AI on; and, when you preview a web form, to the public npm registry to download the form app's packages.
+- **No telemetry, no account.** Nothing is sent to us. The extension talks to your FileMaker server or your proxy; to an AI provider only if you switch AI on; when you preview a web form, to the public npm registry to download the form app's packages; and, when you publish, to the server you choose and the website on it.
 - **A published portal keeps the FileMaker password on the server.** Visitors' browsers never see it, and a visitor cannot ask for fields or records the form does not allow.
 - **Untrusted folders are read only.** In a folder you have not trusted, you can browse and run finds, but editing, scripts, bulk updates and writing files are off.
 - **Risky actions ask first**, and a save never overwrites a record someone else changed.
@@ -229,18 +198,15 @@ Your connections, saved queries and settings carry over. Read the [upgrade notes
 | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Read the full manual                  | [User Guide](https://sureforgetech.github.io/sureforge-fm-data-api/guide/) (also [on GitHub](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/USER_GUIDE.md), or run **FileMaker: Open User Guide**) |
 | Browse the website                    | [Documentation home](https://sureforgetech.github.io/sureforge-fm-data-api/)                                                                                                                                                        |
+| Move off Claris Studio                | [Moving from Claris Studio](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/MOVING_FROM_CLARIS_STUDIO.md)                                                                                           |
+| Publish a portal                      | [Publish your portal](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/PUBLISHING.md)                                                                                                                |
+| Work alongside Claris ADK             | [The path to a FileMaker web portal](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/WEB_PORTAL_PATH.md)                                                                                            |
 | See what changed                      | [Changelog by version](https://sureforgetech.github.io/sureforge-fm-data-api/changelog/) and [upgrade notes](https://sureforgetech.github.io/sureforge-fm-data-api/upgrade/)                                                        |
 | Check supported versions              | [Compatibility](https://sureforgetech.github.io/sureforge-fm-data-api/guide/compatibility/)                                                                                                                                         |
 | Report a problem or ask for a feature | [Report a bug or request a feature](https://github.com/SureForgeTech/sureforge-fm-data-api/issues)                                                                                                                                  |
 | Help with the project                 | [Contributing](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/CONTRIBUTING.md) and [architecture](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/ARCHITECTURE.md)           |
 
 More about the product: [SureForge FM Data API product page](https://sureforgetech.com/products/sureforge-fm-data-api/).
-
-## Optional FileMaker consulting
-
-The extension is free to use. If you want help adding AI to FileMaker, moving off Claris Studio, or refreshing an existing FileMaker system, [ABD Enterprises](https://abdenterprises.com) offers a $500 consultation with a written proposal covering scope, plan, timeline, and cost. Custom development is $125 per hour after the scope is agreed.
-
-[See the current offer](https://abdenterprises.com/index.html#consultation) or [contact Alan](https://abdenterprises.com/index.html#contact).
 
 ## License
 

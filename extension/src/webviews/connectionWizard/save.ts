@@ -2,10 +2,12 @@ import * as vscode from 'vscode';
 import { once } from 'node:events';
 import type { ConnectionProfile } from '../../types/fm';
 import {
+  addDefaultHttpsScheme,
   validateAccountName,
   validateDatabaseName,
   validateServerUrl
 } from '../../utils/jsonValidate';
+import { displayText } from '../../ai/aiText';
 import { notificationText, toUserErrorMessage, toUserErrorReason } from '../../utils/errorUx';
 import type { WizardFormData } from './types';
 import type { WizardContext } from './context';
@@ -15,9 +17,72 @@ import {
   dataTargetChanged,
   isKeylessProxy
 } from './credentials';
-import { clearCertificateForChangedAddress, resolveTlsSettings } from './certificates';
+import {
+  certificateAddress,
+  clearCertificateForChangedAddress,
+  resolveTlsSettings
+} from './certificates';
 import { sendLoadProfile } from './profiles';
 import { credentialBinding, profileSecretId } from '../../utils/credentialBinding';
+
+/**
+ * After Connect the form still edits the connection it saved. Another file or server
+ * would silently replace that connection, so the person chooses.
+ */
+export async function handleConnect(ctx: WizardContext, data: WizardFormData): Promise<void> {
+  const { editingProfile: previous, targetVersion } = ctx;
+  const wanted = validateDatabaseName(data.database).value;
+  const sameFile = wanted?.toLowerCase() === previous?.database.trim().toLowerCase();
+  if (
+    !previous ||
+    !wanted ||
+    (sameFile && certificateAddress(data) === certificateAddress(previous))
+  ) {
+    return handleSave(ctx, data, true);
+  }
+  const add = 'Add New Connection';
+  const change = 'Change This Connection';
+  const choice = await vscode.window.showWarningMessage(
+    `Keep the connection ${notificationText(previous.name)}?`,
+    {
+      modal: true,
+      detail: `It opens ${displayText(previous.database)} on ${displayText(previous.serverUrl)}. You chose ${displayText(wanted)} on ${displayText(data.serverUrl)}. Add a new connection to keep both, or change this one.`
+    },
+    add,
+    change
+  );
+  if (ctx.disposed) return;
+  if (ctx.targetVersion !== targetVersion || ctx.editingProfile !== previous) {
+    await ctx.panel.webview.postMessage({
+      type: 'saveError',
+      message: 'The connection form changed before saving. Review the current form and try again.'
+    });
+    return;
+  }
+  if (choice === add) {
+    ctx.editingProfile = undefined;
+    ctx.panel.title = 'Add Connection Profile';
+    // The old name would leave two connections that look the same.
+    let name = data.name;
+    if (name.trim() === previous.name.trim()) {
+      name = wanted;
+      const server = addDefaultHttpsScheme(data.serverUrl);
+      if (name === previous.name.trim() && URL.canParse(server)) {
+        name = `${wanted} on ${new URL(server).host}`;
+      }
+    }
+    // The save starts first: it notes which connection it is for before anything else can happen.
+    const saving = handleSave(ctx, { ...data, name }, true);
+    // The page shows the name too, so the next save does not bring the old one back.
+    await Promise.all([saving, ctx.panel.webview.postMessage({ type: 'nameChosen', name })]);
+    return;
+  }
+  if (choice === change) return handleSave(ctx, data, true);
+  await ctx.panel.webview.postMessage({
+    type: 'saveError',
+    message: `Not connected. The connection ${notificationText(previous.name)} is unchanged.`
+  });
+}
 
 export async function handleSave(
   ctx: WizardContext,

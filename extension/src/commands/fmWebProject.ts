@@ -315,7 +315,8 @@ export function registerFmWebProjectCommands(
               },
               logger
             },
-            parseLayoutArg(arg).profileId ?? profileStore.getActiveProfileId()
+            parseLayoutArg(arg).profileId,
+            profileStore.getActiveProfileId()
           );
         } catch (error) {
           await showCommandError(error, {

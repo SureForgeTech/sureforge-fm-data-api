@@ -2,6 +2,18 @@
 
 What to do, and what will look different, when you move from one version to the next. Each section lists only changes you can notice. For everything else, see the [Changelog](./CHANGELOG.md).
 
+## Upgrading from 1.14.0 to 1.15.0
+
+The Marketplace goes from 1.13.0 to 1.15.0, so also read [Upgrading from 1.13.0 to 1.14.0](#upgrading-from-1130-to-1140).
+
+- **Your saved connections and forms keep working.** The connection screen looks different, but nothing needs to be entered again.
+- **Existing portals get the new look when you prepare them again.** Run **Prepare for publishing**, check the preview, then deploy. Files you edited yourself are left alone. To keep the current look, do not redeploy.
+- **FileMaker layouts are checked before publishing.** If a mapped field was renamed, removed or can no longer be written, publishing stops and names the field.
+- **Record pages made from a template start for staff only.** Forms you already saved keep the access you chose.
+- **Publish Your Portal is a new way to deploy, not a required one.** A portal you deployed yourself stays where it is. The new page does not take it over. Before you publish to the same server, stop the portal you deployed there, keep its receipt directory, and read [Publish your portal](docs/PUBLISHING.md).
+
+To go back, install 1.13.0 from the Marketplace's version list. Portals made with 1.15.0 stay online, but do not prepare them again with the older version.
+
 ## Upgrading from 1.13.0 to 1.14.0
 
 Install the extension, then run **Prepare for publishing** to refresh an existing portal. Select the saved forms you want to deploy, review their FileMaker mappings, and copy the entire bundle. Keep the previous deployment available for rollback.

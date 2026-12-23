@@ -176,28 +176,11 @@ loopback bridge, that is, a running VS Code window.
 
 ## What this extension covers of what Claris Studio did
 
-Claris Studio is the FileMaker development environment: it edits scripts and layouts, changes the
-database schema, and runs the solution interactively. The extension deliberately does not replace
-FileMaker itself — the roadmap says "FileMaker remains the home of the existing solution, data and
-business processes" — but a user who no longer has Studio will look for these capabilities in
-whatever tool they do have. Mapped against what this extension actually ships:
-
-| Capability a Studio user had | In this extension | Evidence |
-| --- | --- | --- |
-| Run a script with parameters and read the result | Yes | Script Runner, `fm_run_script` |
-| Browse and change records | Yes | Record Viewer, Record Editor, Create/Edit/Delete Record, Batch Update |
-| Find records and export them | Yes | Query Builder, Batch Export, Copy Request as Code |
-| See a layout's fields | Partly | Layout Inspector, Layout Metadata, schema snapshots; no layout *design* beyond FM Web Layout Mode |
-| Change the database schema | No | The extension reads schema and snapshots it; it does not create or change fields |
-| Design a layout | Partly | Layout Mode places fields on a canvas for an FM Web project |
-| Debug a solution against a server | Partly | Diagnostics, Request History, Diagnose Connection; no breakpoint debugging |
-| Publish a web front end | No | The generated app previews privately; public hosting is separate work |
-| Write FileMaker-side automation | Partly | The extension runs existing scripts; it does not author them |
-
-The honest summary: this extension already replaces Studio's **data-side** work — find, read, change,
-export, script, inspect — and does not replace its **build-side** work — schema changes, layout
-design, authoring scripts, or publishing. The web-app path is the one place where the extension
-reaches past the Data API and into what Studio users built by hand.
+The comparison that stood here described Claris Studio wrongly, as a FileMaker development tool. It
+was a web app builder. The checked comparison is in
+[Use cases and templates](USE_CASES_AND_TEMPLATES.md#what-claris-studio-offered-on-the-web-and-where-this-extension-stands),
+and the page for customers is
+[Moving from Claris Studio](../extension/docs/MOVING_FROM_CLARIS_STUDIO.md).
 
 ## Proposals, in the order they can be delivered
 
@@ -284,15 +267,6 @@ while this inventory was being written; the fifth is still open.
   moves one of them fails in a pull request rather than in a run nobody looks at.
 - Whether representative FileMaker developers agree with the everyday set. The set in proposal 3 is
   derived from documents this repository already writes, not from watching users.
-- Claris Studio's current feature list. The capability map above is written from what this extension
-  ships and what the FileMaker development environment is generally understood to cover; it was not
-  checked against Claris's own documentation, which was not reachable here. It was tried again on
-  2026-11-22, on two egress paths — the shell and the fetch tool — and both were refused by this
-  sandbox's allowlist, so the Claris side of each row is still unchecked. What each row would need
-  is one Claris Studio documentation page that says the capability exists; the nine rows are, in
-  order: running a script with parameters; browsing and changing records; finding and exporting
-  records; seeing a layout's fields; changing the database schema; designing a layout; debugging a
-  solution against a server; publishing a web front end; and writing FileMaker-side automation.
 - Whether the 15 commands visible on a fresh install are the right 15. The criterion the repository
   can apply is that a command belongs there when the repository's own surfaces offer it. It holds for
   all 15 — but it holds for every contributed command, because the FileMaker home names all of

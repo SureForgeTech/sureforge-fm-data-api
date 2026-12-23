@@ -2,7 +2,7 @@
 
 Reference for the FM Web workflow (Layout Mode, generated Next.js runtime and the local bridge). To build, test and publish a portal, follow [The path to a FileMaker web portal](./WEB_PORTAL_PATH.md).
 
-This reference covers 1.14.0. [Upgrade notes](../UPGRADE.md#upgrading-from-1130-to-1140)
+This reference covers 1.15.0. [Upgrade notes](../UPGRADE.md#upgrading-from-1140-to-1150)
 
 ## Create FM Web App
 
@@ -19,7 +19,7 @@ This reference covers 1.14.0. [Upgrade notes](../UPGRADE.md#upgrading-from-1130-
 
 ### The twelve starters
 
-Each starter previews with **Try sample fields** before you have a server. Project Tracker and Directory are new after 1.14.0.
+Each starter previews with **Try sample fields** before you have a server. Project Tracker and Directory are new in 1.15.0.
 
 **Choose a Template** opens a page with a picture of each one. Pick a template, a connection and a layout. The extension compares the names of the layout's fields with the template's questions and suggests a field where the match is clear. It never suggests a key, a field from another table or, on a partial match, a field FileMaker fills in; you can still choose those yourself. Check each one, leave out the questions you do not need, and select **Create my form**. The form keeps the template's questions, steps, record pages and staff views for the fields you matched, uses the layout's own value lists, and also asks for any other field FileMaker requires. If a value list has more than 100 choices, or the template's own choices do not fit the field, the form asks for text instead. Nothing is saved until you save the form.
 
