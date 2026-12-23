@@ -52,6 +52,7 @@
   "activationEvents": [
     "onWebviewPanel:filemakerFmWebApp",
     "onStartupFinished",
+    "onWebviewPanel:filemakerPublishPortal",
     "onWebviewPanel:filemakerConnectionWizard",
     "onWebviewPanel:filemakerQueryBuilder",
     "onWebviewPanel:filemakerRecordViewer",
