@@ -316,7 +316,9 @@ export function registerCoreCommands(deps: RegisterCoreCommandDeps): vscode.Disp
             logger,
             logMessage: 'Connect command failed.',
             actions: {
-              retry: runConnect,
+              // The connection screen has its own Connect button, and it would not hear about a
+              // retry started from this message.
+              ...(fromWizard ? {} : { retry: runConnect }),
               profileId: profile.id,
               settingsKey: 'filemaker.requestTimeoutMs'
             }

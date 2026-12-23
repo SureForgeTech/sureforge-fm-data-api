@@ -10,12 +10,13 @@ import { describeNetworkFailure } from '../../utils/networkErrors';
 import { docsUrlForCode } from '../../utils/fileMakerCodes';
 import type { WizardFormData } from './types';
 import type { WizardContext } from './context';
-import { confirmCredentialTargets, credentialBindingChanged } from './credentials';
+import { confirmCredentialTargets, credentialBindingChanged, isKeylessProxy } from './credentials';
 import {
   clearCertificateForChangedAddress,
   resolveTlsSettings,
   certificateAddress,
-  sendCertificateState
+  sendCertificateState,
+  trustDecisionGuard
 } from './certificates';
 import { profileSecretId } from '../../utils/credentialBinding';
 
@@ -50,6 +51,14 @@ export async function handleTestConnection(
     }
   });
   let client: FMClient | undefined;
+  const { targetVersion } = ctx;
+  const stillCurrent = trustDecisionGuard(ctx, data);
+  // Certificate and password rules belong to the connection that was open when this test began.
+  const requireSameConnection = () => {
+    if (ctx.targetVersion !== targetVersion) {
+      throw new Error('Another connection was opened, so this test stopped.');
+    }
+  };
 
   try {
     const serverValidation = validateServerUrl(data.serverUrl, undefined, { defaultHttps: true });
@@ -83,8 +92,10 @@ export async function handleTestConnection(
       throw new Error('Test cancelled: you did not confirm the server address.');
     }
 
+    requireSameConnection();
     await clearCertificateForChangedAddress(ctx, data);
     const tls = await resolveTlsSettings(ctx, data);
+    requireSameConnection();
     if (!tls.ok) {
       throw new Error(tls.message);
     }
@@ -112,13 +123,18 @@ export async function handleTestConnection(
           : await ctx.secretStore.getProxyApiKey(profileSecretId(ctx.editingProfile));
     }
     // A proxy may need no key, so only a direct sign-in or a changed connection must supply one.
-    if (!secret && (data.authMode === 'direct' || bindingChanged)) {
+    if (
+      !secret &&
+      (data.authMode === 'direct' || (bindingChanged && !(await isKeylessProxy(ctx, data))))
+    ) {
       throw new Error(
         bindingChanged
           ? 'The server address, database, API path or user changed. Enter the password (or API key) again to test it.'
           : 'Enter a password to test the connection.'
       );
     }
+
+    requireSameConnection();
 
     // The extension hands the wizard a lazy client wrapper whose methods answer asynchronously, so
     // this may be a promise; the real class returns the client directly.
@@ -236,7 +252,7 @@ export async function handleTestConnection(
         },
         { networkCode, previousSha256: ctx.certState.pin?.sha256 }
       );
-      if (decision) {
+      if (decision && stillCurrent()) {
         ctx.certificateTarget = certificateAddress(data);
         ctx.certState = {
           pin: { sha256: decision.sha256, allowExpired: decision.allowExpired },

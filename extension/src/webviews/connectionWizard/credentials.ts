@@ -5,7 +5,7 @@ import { PROFILE_TEMPLATE_RELATIVE_PATH } from '../../services/profileTemplate';
 import { ADK_PROJECT_FILE } from '../../services/adkProject';
 import type { WizardContext } from './context';
 import type { WizardFormData } from './types';
-import { credentialBinding } from '../../utils/credentialBinding';
+import { credentialBinding, profileSecretId } from '../../utils/credentialBinding';
 
 export function originOf(url: string | undefined): string | undefined {
   if (!url) {
@@ -40,6 +40,19 @@ export function credentialBindingChanged(ctx: WizardContext, data: WizardFormDat
       apiBasePath: data.apiBasePath,
       apiVersionPath: data.apiVersionPath
     })
+  );
+}
+
+/**
+ * A proxy may need no key. When the connection being edited never had one, there is no saved secret
+ * that could follow it to a new address, so nothing has to be typed again.
+ */
+export async function isKeylessProxy(ctx: WizardContext, data: WizardFormData): Promise<boolean> {
+  const editing = ctx.editingProfile;
+  return (
+    data.authMode === 'proxy' &&
+    editing?.authMode === 'proxy' &&
+    !(await ctx.secretStore.getProxyApiKey(profileSecretId(editing)))
   );
 }
 

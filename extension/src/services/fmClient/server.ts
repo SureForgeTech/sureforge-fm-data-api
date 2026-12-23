@@ -65,13 +65,13 @@ export async function getProductInfoDiagnostics(
  * databases unless "Filter Databases in Client Applications" is on, in which case it answers
  * 401 and the list is unavailable until sign-in (returned as `undefined`). With `account`, that
  * refusal is answered once with the account, and FileMaker lists the files the account can open.
- * The account is sent only when the server asks for it, and a refused account is an error.
+ * The account is read and sent only when the server asks for it, and a refused account is an error.
  */
 export async function listHostedDatabases(
   client: ClientContext,
   profile: ConnectionProfile,
   control?: ClientRequestControl,
-  account?: { username: string; password: string }
+  account?: () => Promise<{ username: string; password: string } | undefined>
 ): Promise<string[] | undefined> {
   const list = async (authorization?: string): Promise<string[]> => {
     const envelope = await requestServerLevel<{ databases?: Array<{ name?: unknown }> }>(
@@ -95,8 +95,9 @@ export async function listHostedDatabases(
       throw error;
     }
   }
-  if (!account) return undefined;
-  const basic = Buffer.from(`${account.username}:${account.password}`, 'utf8').toString('base64');
+  const signIn = await account?.();
+  if (!signIn) return undefined;
+  const basic = Buffer.from(`${signIn.username}:${signIn.password}`, 'utf8').toString('base64');
   return list(`Basic ${basic}`);
 }
 

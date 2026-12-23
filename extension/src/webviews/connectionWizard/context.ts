@@ -20,5 +20,7 @@ export interface WizardContext {
   editingProfile: ConnectionProfile | undefined;
   templateOrigins: Set<string>;
   certificateTarget: string | undefined;
+  /** The address the page last reported while the user was editing it. */
+  formAddress: string | undefined;
   certState: CertificateState;
 }

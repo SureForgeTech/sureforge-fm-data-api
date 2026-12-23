@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as vscode from 'vscode';
+import { FMClientError } from '../../../src/services/errors';
 
 import { parseProfileId, parseLayoutArg, formatError } from '../../../src/commands/common';
 import * as certificateTrust from '../../../src/services/certificateTrust';
@@ -495,6 +496,30 @@ describe('registerCoreCommands', () => {
 
       expect(vscode.commands.executeCommand).not.toHaveBeenCalledWith('filemakerExplorer.focus');
       expect(focusConnectedProfile).not.toHaveBeenCalled();
+    });
+
+    it('offers Retry in the message only when the connection screen is not waiting for the answer', async () => {
+      const offered = async (fromWizard: boolean) => {
+        vi.clearAllMocks();
+        const deps = createMockDeps();
+        Object.assign(deps.profileStore, { getProfile: vi.fn().mockResolvedValue(httpsProfile) });
+        (
+          deps.fmClient as { createSession: ReturnType<typeof vi.fn> }
+        ).createSession.mockRejectedValue(
+          new FMClientError('Server busy', { status: 503, isRetryable: true })
+        );
+        Object.assign(deps, {
+          getConnectBackoffPolicy: () => ({ maxRetries: 0, initialMs: 1, maxMs: 1, multiplier: 1 })
+        });
+        registerCoreCommands(deps);
+        const connect = vi
+          .mocked(vscode.commands.registerCommand)
+          .mock.calls.find(([id]) => id === 'filemakerDataApiTools.connect')![1];
+        expect(await connect({ profileId: 'p1', fromWizard })).toBe(false);
+        return vi.mocked(vscode.window.showErrorMessage).mock.lastCall!.includes('Retry' as never);
+      };
+      expect(await offered(false)).toBe(true);
+      expect(await offered(true)).toBe(false);
     });
 
     it('does not focus or reveal the Connections view when connect is cancelled or on disconnect', async () => {

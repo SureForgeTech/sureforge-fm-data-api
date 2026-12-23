@@ -158,6 +158,12 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
+    if (connecting) {
+      pendingConfirmedSave = false;
+      showStatus('info', 'Connect is still running and will save this connection.');
+      return;
+    }
+
     const currentHash = hashForm(data);
     const guard = evaluateSaveGuard(currentHash);
 
