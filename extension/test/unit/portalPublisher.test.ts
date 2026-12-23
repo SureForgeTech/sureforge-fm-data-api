@@ -24,6 +24,7 @@ const ok = (stdout = ''): CommandResult => ({ code: 0, stdout, stderr: '' });
 const OWNER = 'a1b2c3';
 const kinds: Array<[string, string]> = [
   ['docker version', 'inspect'],
+  ['2>/dev/null)" = "$2" ]', 'drop'],
   ['tar -xf', 'upload'],
   ['cat >portal.env.new', 'settings'],
   ['cp "$3/portal.env"', 'keep'],
@@ -41,7 +42,8 @@ function harness(
   answers: Record<string, CommandResult | ((command: string) => CommandResult)> = {},
   probe: (url: string) => Promise<SiteProbe> = async (url) => ({
     status: 200,
-    body: url.endsWith('/api/health') ? '{"ok":true,"version":"2"}' : '<html>'
+    body: url.endsWith('/api/health') ? '{"ok":true,"version":"2"}' : '<html>',
+    headers: { 'x-portal-release': 'abc123' }
   })
 ) {
   const ran: Array<{ kind: string; args: string[]; input?: Buffer }> = [];
@@ -76,7 +78,7 @@ function harness(
       owner: OWNER,
       address: 'portal.example.com',
       formId: 'contact-form',
-      release: { version: '2', tag: NEW, files: new Map([['a', Buffer.from('a')]]) },
+      release: { version: '2', id: 'abc123', tag: NEW, files: new Map([['a', Buffer.from('a')]]) },
       settings: Buffer.from("FMWEB_DATA_PASSWORD='secret fixture'\n"),
       secrets: ['secret fixture'],
       ...extra
@@ -179,7 +181,8 @@ describe('publishing', () => {
     });
     await expect(run.publish()).rejects.toThrow(message);
     expect(run.order()).not.toContain('start');
-    expect(run.order().at(-1)).toBe('check');
+    // The version that never went live does not keep the passwords.
+    expect(run.order().slice(-2)).toEqual(['check', 'drop']);
   });
 
   it.each([
@@ -205,13 +208,74 @@ describe('publishing', () => {
       log: 'bad [hidden]\nlog with [hidden]'
     });
     expect(run.order()).not.toContain('record');
-    expect(run.order().at(-1)).toBe('start');
+    expect(run.order().slice(-2)).toEqual(['start', 'drop']);
   });
 
   it('stops a first version that fails its check', async () => {
     const run = harness({}, async () => ({ error: 'CERT_HAS_EXPIRED' }));
     await expect(run.publish()).rejects.toThrow(/no valid HTTPS certificate.*was stopped/);
-    expect(run.order().at(-1)).toBe('stop');
+    expect(run.order().slice(-2)).toEqual(['stop', 'drop']);
+  });
+
+  it('does not claim that a website was stopped when that failed', async () => {
+    const run = harness({ stop: { code: 255, stdout: '', stderr: '' } }, async () => ({
+      error: 'CERT_HAS_EXPIRED'
+    }));
+    await expect(run.publish()).rejects.toThrow(/could not be stopped, so it may be online/);
+  });
+
+  it('does not take another portal with the same version for this one', async () => {
+    const run = harness({}, async () => ({
+      status: 200,
+      body: '{"ok":true,"version":"2"}',
+      headers: { 'x-portal-release': 'other' }
+    }));
+    await expect(run.publish()).rejects.toThrow(/different website or version/);
+  });
+
+  it('touches nothing when someone else published in the meantime', async () => {
+    const run = harness({
+      inspect: ok(`${ready}state=42\nactive=${OLD}\nowner=${OWNER}\n`),
+      start: { code: 1, stdout: 'publish-state-changed', stderr: '' }
+    });
+    await expect(run.publish()).rejects.toThrow(/published to this server at the same time/);
+    const starts = run.ran.filter(({ kind }) => kind === 'start');
+    expect(starts).toHaveLength(1);
+    expect(starts[0]!.args.at(-1)).toMatch(/ 42$/);
+    expect(run.order().at(-1)).toBe('drop');
+  });
+
+  it('asks again when yet another project took the website over', async () => {
+    let owner = 'other1';
+    const run = harness({ inspect: () => ok(`${ready}active=${OLD}\nowner=${owner}\n`) });
+    const look = () =>
+      run.publisher.inspect(target, 'default', OWNER, 'portal.example.com', { sent: true });
+    await look();
+    await look();
+    expect(run.confirmReplace).toHaveBeenCalledTimes(1);
+    owner = 'other2';
+    await look();
+    expect(run.confirmReplace).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves a website alone that another sign-in name started', async () => {
+    const run = harness({ inspect: ok(`${ready}elsewhere=yes\n`) });
+    await expect(run.publish()).rejects.toThrow(/another sign-in name/);
+    await expect(run.publisher.undo(target, 'default', OWNER, '2')).rejects.toThrow(
+      /another sign-in name/
+    );
+    expect(run.confirmReplace).not.toHaveBeenCalled();
+    expect(new Set(run.order())).toEqual(new Set(['inspect']));
+  });
+
+  it('does not trust the history when another version is running', async () => {
+    const run = harness({
+      inspect: ok(`${ready}owner=${OWNER}\nactive=${OLD}\nsettings=yes\nrunning=${NEW}\n`)
+    });
+    await expect(run.publish({ settings: undefined, live: '1' })).rejects.toThrow(/did not finish/);
+    await expect(run.publisher.undo(target, 'default', OWNER, '1')).rejects.toThrow(
+      /did not finish/
+    );
   });
 
   it('does not accept another site or version at the address', async () => {
@@ -241,7 +305,7 @@ describe('publishing', () => {
       build: { code: 255, stdout: '', stderr: 'Connection closed' }
     });
     await expect(run.publish()).rejects.toThrow();
-    expect(run.order()).toEqual(['inspect', 'upload', 'settings', 'build']);
+    expect(run.order()).toEqual(['inspect', 'upload', 'settings', 'build', 'drop']);
     expect(run.ran.some(({ args }) => args.at(-1)!.includes(OLD))).toBe(false);
   });
 
@@ -388,5 +452,19 @@ describe('undo', () => {
       /current version was started again/
     );
     expect(run.ran.at(-1)!.args.at(-1)).toContain(NEW);
+  });
+
+  it('says so when the current version cannot be started again', async () => {
+    const run = harness(
+      {
+        inspect: ok(`${ready}active=${NEW}\nowner=${OWNER}\n`),
+        previous: ok(`tag=${OLD}\naddress=portal.example.com\n`),
+        start: { code: 255, stdout: '', stderr: '' }
+      },
+      site('1')
+    );
+    await expect(run.publisher.undo(target, 'default', OWNER, '2')).rejects.toThrow(
+      /could not be started again, so the earlier one may be online/
+    );
   });
 });

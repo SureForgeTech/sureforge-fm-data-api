@@ -78,6 +78,8 @@ interface RememberedSite {
     url: string;
     /** The FileMaker file the website signs in to, so a changed connection is noticed. */
     source: string;
+    /** The first form of each version, because an earlier one may not have today's form. */
+    forms?: Record<string, string>;
   };
 }
 
@@ -183,7 +185,7 @@ export class PublishPortalPanel {
           this.busy?.abort();
           break;
         case 'zip':
-          await this.work(() => this.downloadZip(message));
+          await this.work((signal) => this.downloadZip(message, signal));
           break;
         case 'publish':
           await this.work((signal) => this.publish(message, signal));
@@ -306,11 +308,12 @@ export class PublishPortalPanel {
     return prepared;
   }
 
-  private async downloadZip(message: Record<string, unknown>): Promise<void> {
+  private async downloadZip(message: Record<string, unknown>, signal: AbortSignal): Promise<void> {
     const typed = getStringField(message, 'address')?.trim();
     const address = typed ? webAddress(typed) : undefined;
     const release = await this.release(false);
     if (!release) return;
+    signal.throwIfAborted();
     const { site, root } = this.deps;
     const target = await vscode.window.showSaveDialog({
       title: 'Save your portal as a ZIP',
@@ -321,6 +324,7 @@ export class PublishPortalPanel {
       await this.post({ type: 'idle' });
       return;
     }
+    signal.throwIfAborted();
     const { files } = hostedPackage({
       files: release.files,
       version: release.version,
@@ -455,7 +459,10 @@ export class PublishPortalPanel {
         address,
         version: release.version,
         url,
-        source: settings ? sourceOf(this.deps.connection!) : previous!.live!.source
+        source: settings ? sourceOf(this.deps.connection!) : previous!.live!.source,
+        forms: Object.fromEntries(
+          [...Object.entries(previous?.live?.forms ?? {}), [release.version, form.id]].slice(-10)
+        )
       }
     });
     await this.post({
@@ -570,9 +577,8 @@ export class PublishPortalPanel {
     const password =
       typed || (username === connection.username ? await connection.password() : undefined);
     if (!password) throw new PublishError(`Enter the FileMaker password for ${username}.`);
-    const staffPassword =
-      (await this.context.secrets.get(this.key('staffPassword'))) ??
-      randomBytes(18).toString('base64url');
+    // A new sign-in brings a new staff password, so an old one never opens another server.
+    const staffPassword = randomBytes(18).toString('base64url');
     return {
       username,
       staffPassword,
@@ -609,7 +615,8 @@ export class PublishPortalPanel {
       await this.owner(),
       saved.live.version
     );
-    const url = `https://${address}${new URL(saved.live.url).pathname}`;
+    const formId = saved.live.forms?.[version];
+    const url = `https://${address}${formId ? `/intake/${formId}` : new URL(saved.live.url).pathname}`;
     await this.context.globalState.update(this.key('publishedSite'), {
       ...saved,
       live: { ...saved.live, version, address, url }
@@ -725,6 +732,7 @@ export function renderPublishPortal(
         <p id="connectionText" class="hint"></p>
         <div id="changeSignInField" class="field hidden">
           <label class="check"><input id="changeSignIn" type="checkbox" /> Change the sign-in the website uses</label>
+          <div class="hint">Staff get a new password too.</div>
         </div>
         <div id="signInFields">
           <div class="field-pair">

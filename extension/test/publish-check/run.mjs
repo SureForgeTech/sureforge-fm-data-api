@@ -108,8 +108,11 @@ async function main() {
       '-ec',
       `apk add -q openssh-server coreutils >/dev/null; ssh-keygen -A >/dev/null
       adduser -D -u 1001 deploy; addgroup deploy docker
+      adduser -D -u 1002 other; addgroup other docker
       echo "deploy:$(head -c 24 /dev/urandom | base64)" | chpasswd 2>/dev/null
+      echo "other:$(head -c 24 /dev/urandom | base64)" | chpasswd 2>/dev/null
       install -d -m 700 -o deploy /home/deploy/.ssh; cat >/home/deploy/.ssh/authorized_keys; chown deploy /home/deploy/.ssh/authorized_keys
+      cp -r /home/deploy/.ssh /home/other/.ssh; chown -R other /home/other/.ssh
       /usr/sbin/sshd; for i in $(seq 30); do docker info >/dev/null 2>&1 && exit 0; sleep 1; done; exit 1`
     ],
     { input: fs.readFileSync(key + '.pub'), encoding: 'utf8' }
@@ -407,6 +410,44 @@ async function main() {
     );
     assert(sum() === before && (await health()).version === '2', 'the live version changed');
   });
+  await step('another sign-in name cannot replace or stop the website', async () => {
+    const other = { ...target, user: 'other' };
+    for (const owner of ['first', 'second']) {
+      const error = await failure(() =>
+        publish(release('7', 'Other account'), { target: other, owner, settings: settings() })
+      );
+      assert(/started with another sign-in name/.test(error.message), error.message);
+    }
+    assert(replaced.length === 0 && (await health()).version === '2', 'the website changed');
+  });
+  await step(
+    'a connection lost after the start asks for the sign-in on the next publish',
+    async () => {
+      const cut = new PortalPublisher({
+        ...options,
+        run: (file, args, given) =>
+          args.at(-1).includes('touch history owner')
+            ? Promise.resolve({ code: 255, stdout: '', stderr: '' })
+            : runCommand(file, args, given)
+      });
+      const lost = await failure(() =>
+        cut.publish({ ...request(release('8', 'Unrecorded')), settings: settings() })
+      );
+      assert(/could not save its publishing history/.test(lost.message), lost.message);
+      assert((await health()).version === '8', 'the new version is not online');
+      const quiet = await failure(() => publish(release('9', 'Unsure'), { live: '2' }));
+      assert(/did not finish/.test(quiet.message), quiet.message);
+      const back = await failure(() => publisher.undo(target, 'default', 'first', '2'));
+      assert(/did not finish/.test(back.message), back.message);
+      await publish(release('2', 'Newer version'), { settings: settings() }).catch((error) =>
+        assert(/already online/.test(error.message), error.message)
+      );
+      onServer(
+        'cd /home/deploy/fmweb/default/releases/2-* && docker compose up -d --no-build --wait >/dev/null 2>&1'
+      );
+      assert((await health()).version === '2', 'the recorded version is not back');
+    }
+  );
   await step('a version that cannot start is replaced by the one before', async () => {
     const broken = release('3', 'Broken', (files) =>
       files.set('intake-embeddings.json', Buffer.from('{'))
@@ -448,12 +489,33 @@ async function main() {
     const error = await failure(() => publisher.undo(target, 'default', 'first', '1'));
     assert(/no earlier version/.test(error.message), error.message);
   });
+  await step('two publishes at the same moment cannot undo each other', async () => {
+    let met = false;
+    const late = new PortalPublisher({
+      ...options,
+      run: async (file, args, given) => {
+        if (!met && args.at(-1).includes('compose up')) {
+          met = true;
+          await publish(release('11', 'Quicker one'), { live: '1' });
+        }
+        return runCommand(file, args, given);
+      }
+    });
+    const error = await failure(() =>
+      late.publish({ ...request(release('10', 'Slower one')), settings: settings() })
+    );
+    assert(/at the same time/.test(error.message), error.message);
+    assert(
+      (await health()).version === '11' && (await page()).includes('Quicker one'),
+      'the quicker publish was replaced'
+    );
+  });
   await step(
     'another project replaces the website only after a yes, and undo cannot mix them',
     async () => {
       const quiet = await failure(() => publish(release('5', 'Other'), { owner: 'second' }));
       assert(/another project/.test(quiet.message), quiet.message);
-      assert(replaced.length === 0 && (await health()).version === '1', 'it was replaced unasked');
+      assert(replaced.length === 0 && (await health()).version === '11', 'it was replaced unasked');
       await publish(release('5', 'Other project'), { owner: 'second', settings: settings() });
       assert(replaced[0] === ADDRESS, `asked about ${replaced}`);
       assert((await page()).includes('Other project'), 'wrong page');
