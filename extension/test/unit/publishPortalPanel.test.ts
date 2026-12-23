@@ -642,28 +642,55 @@ describe('Publish Your Portal: a new DigitalOcean server', () => {
         )
       );
       await settled();
-      const later = setup({}, page.stored);
+      // Another project mentions it too: the bill is for the account.
+      const later = setup({ site: 'other' }, page.stored);
       later.send({ type: 'ready' });
-      expect(await later.until('init')).toMatchObject({ order: { address: order.address, url } });
-      later.send({ type: 'orderSeen' });
-      await settled();
+      expect(await later.until('orders')).toMatchObject({
+        orders: [{ address: order.address, url }]
+      });
       later.posted.length = 0;
-      later.send({ type: 'ready' });
-      expect((await later.until('init')).order).toBeUndefined();
+      later.send({ type: 'orderSeen' });
+      expect(await later.until('orders')).toMatchObject({ orders: [] });
       later.dispose();
     }
   );
 
-  it('forgets an order that was clearly refused', async () => {
+  it('forgets only the order whose outcome is known', async () => {
     const page = await cloudPage();
     await page.until('cloudPlans');
+    const orders = async () => {
+      await settled();
+      page.posted.length = 0;
+      page.send({ type: 'ready' });
+      return (await page.until('orders')).orders;
+    };
     await settled();
-    page.cloud.create.mockRejectedValueOnce(new PublishError('Refused.'));
+    page.cloud.create.mockRejectedValueOnce(new OrderUnclear('It may exist.'));
     agree();
     page.send(order);
     await page.until('failed');
-    page.send({ type: 'ready' });
-    expect((await page.until('init')).order).toBeUndefined();
+    const unclear = [{ address: order.address, url: 'https://cloud.digitalocean.com/droplets' }];
+    expect(await orders()).toEqual(unclear);
+
+    for (const outcome of ['refused', 'ready']) {
+      page.send({ type: 'cloudPlans', token: 'secret-token' });
+      await page.until('cloudPlans');
+      await settled();
+      page.cloud.create.mockImplementationOnce(async () => {
+        // Nobody can have checked an order that is being sent.
+        page.send({ type: 'orderSeen' });
+        await settled();
+        if (outcome === 'refused') throw new PublishError('Refused.');
+        return 43;
+      });
+      agree();
+      page.send({ ...order, address: 'second.example.com' });
+      await page.until(outcome === 'refused' ? 'failed' : 'cloudReady');
+      expect(vi.mocked(vscode.window.showWarningMessage).mock.lastCall![1]).toMatchObject({
+        detail: expect.stringContaining('you may already have a server')
+      });
+      expect(await orders()).toEqual(unclear);
+    }
   });
 
   it('orders nothing when the price changed since it was shown', async () => {
@@ -708,6 +735,26 @@ describe.skipIf(!JSDOM)('Publish Your Portal: the page', () => {
     const last = (type: string) => page.posted.filter((m) => m.type === type).at(-1);
     return { ...page, el, hidden, last };
   }
+
+  it('names every order that may have left a server, until the user checked them', () => {
+    const page = load();
+    expect(page.hidden('openOrder')).toBe(true);
+    page.send({
+      type: 'orders',
+      orders: [
+        { address: 'a.example.com', url: 'https://cloud.digitalocean.com/droplets/42' },
+        { address: 'b.example.com', url: 'https://cloud.digitalocean.com/droplets' }
+      ]
+    });
+    expect(page.hidden('openOrder')).toBe(false);
+    expect(page.el('openOrderText').textContent).toMatch(
+      /a\.example\.com.*droplets\/42.*b\.example/
+    );
+    page.el('orderSeen').click();
+    expect(page.last('orderSeen')).toBeDefined();
+    page.send({ type: 'orders', orders: [] });
+    expect(page.hidden('openOrder')).toBe(true);
+  });
 
   it('starts with the connection’s account and sends the form', () => {
     const page = load();

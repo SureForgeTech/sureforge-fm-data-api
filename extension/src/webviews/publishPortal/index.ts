@@ -120,6 +120,15 @@ interface RememberedSite {
 const HELP_URL =
   'https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/PUBLISHING.md';
 
+/** Kept for the computer, not for one project. */
+const OPEN_ORDERS = 'fmweb.cloudOrders';
+
+interface OpenOrder {
+  key: string;
+  address: string;
+  id?: number;
+}
+
 /** One page with the ways to put a portal online. */
 export class PublishPortalPanel {
   private static current: PublishPortalPanel | undefined;
@@ -231,7 +240,9 @@ export class PublishPortalPanel {
           await this.work((signal) => this.cloudCreate(message, signal));
           break;
         case 'orderSeen':
-          await this.context.globalState.update(this.key('cloudOrder'), undefined);
+          // An order that is being sent right now has not been checked by anyone.
+          if (!this.busy) await this.context.globalState.update(OPEN_ORDERS, undefined);
+          await this.sendOrders();
           break;
         case 'undo':
           await this.work((signal) => this.undo(signal));
@@ -278,16 +289,13 @@ export class PublishPortalPanel {
         username: connection.username
       },
       saved,
-      order: this.openOrder && {
-        address: this.openOrder.address,
-        url: this.openOrder.id ? `${CONSOLE}/${this.openOrder.id}` : CONSOLE
-      },
       // The server keeps the sign-in it was given, so another file needs a new one.
       connectionChanged: Boolean(
         saved?.live && connection && saved.live.source !== sourceOf(connection)
       ),
       hasStaffPassword: Boolean(await this.context.secrets.get(this.key('staffPassword')))
     });
+    await this.sendOrders();
   }
 
   /** Empty when this computer has none, undefined when the user chose neither. */
@@ -578,9 +586,22 @@ export class PublishPortalPanel {
     await this.post({ type: 'cloudPlans', plans: this.plans });
   }
 
-  /** An order that was sent but whose server this page never got to show. */
-  private get openOrder(): { address: string; id?: number } | undefined {
-    return this.context.globalState.get(this.key('cloudOrder'));
+  /**
+   * Orders that were sent but whose servers no page got to show. DigitalOcean bills the account, so
+   * every project on this computer mentions them.
+   */
+  private get openOrders(): OpenOrder[] {
+    return this.context.globalState.get<OpenOrder[]>(OPEN_ORDERS) ?? [];
+  }
+
+  private async sendOrders(): Promise<void> {
+    await this.post({
+      type: 'orders',
+      orders: this.openOrders.map(({ address, id }) => ({
+        address,
+        url: id ? `${CONSOLE}/${id}` : CONSOLE
+      }))
+    });
   }
 
   /** The server costs money, so this is said even when the page is closed. */
@@ -619,7 +640,7 @@ export class PublishPortalPanel {
       {
         modal: true,
         detail: [
-          ...(this.openOrder
+          ...(this.openOrders.length
             ? [
                 `An earlier order did not finish here, so you may already have a server. Check ${CONSOLE} first.`
               ]
@@ -637,16 +658,19 @@ export class PublishPortalPanel {
     this.progress('Ordering the server');
     const key = await cloud.key(this.context.globalStorageUri.fsPath);
     // Written down first, so a server that nobody saw arrive is still mentioned after a restart.
-    const before = this.openOrder;
-    const remember = (order: unknown) =>
-      this.context.globalState.update(this.key('cloudOrder'), order);
+    const orderKey = randomBytes(8).toString('hex');
+    const remember = (order?: Omit<OpenOrder, 'key'>) =>
+      this.context.globalState.update(OPEN_ORDERS, [
+        ...this.openOrders.filter((item) => item.key !== orderKey),
+        ...(order ? [{ key: orderKey, ...order }] : [])
+      ]);
     await remember({ address });
     const id = await cloud
       .create({ plan, region: region.slug, name: address, publicKey: key.publicKey })
       .catch(async (error: unknown) => {
         // A clear refusal ordered nothing.
         if (error instanceof PublishError && !(error instanceof OrderUnclear)) {
-          await remember(before);
+          await remember();
           throw error;
         }
         return this.sayAnyway(error);
@@ -673,7 +697,8 @@ export class PublishPortalPanel {
       );
     }
     await this.context.globalState.update(this.key('publishedSite'), { ...saved, host });
-    await remember(undefined);
+    await remember();
+    await this.sendOrders();
     await this.post({ type: 'cloudReady', ...saved, live: undefined, host });
   }
 

@@ -37,7 +37,7 @@ What to know:
 - DigitalOcean charges you until you delete the server in its control panel. Turning it off does not stop the charge. This extension never deletes a server.
 - If an order does not finish, for example because VS Code was closed, the publish page tells you to check your DigitalOcean account the next time you open it.
 - The token is used for these requests only and is never saved. You can delete it afterward.
-- A new SSH key for this server is made on your computer and kept in VS Code's own storage folder for this extension. Only its public half goes to DigitalOcean. The key has no passphrase, so anyone who can use your computer account can use it.
+- An SSH key is made on your computer the first time, used for every server you create this way, and kept in VS Code's own storage folder for this extension. Only its public half goes to DigitalOcean. The key has no passphrase, so anyone who can use your computer account can use it.
 - The server runs Ubuntu 24.04 with Docker from Docker's own package source.
 
 ## Set up a server yourself
