@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import * as vscode from 'vscode';
 
 import type { PublisherOptions, PublishRequest } from '../../src/services/portalPublisher';
@@ -627,7 +627,9 @@ describe('Publish Your Portal: a new DigitalOcean server', () => {
       await page.until('cloudPlans');
       await settled();
       let fail: (error: Error) => void = () => undefined;
-      page.cloud[at].mockImplementationOnce(() => new Promise((_done, reject) => (fail = reject)));
+      (page.cloud[at] as Mock).mockImplementationOnce(
+        () => new Promise((_done, reject) => (fail = reject))
+      );
       agree();
       page.send(order);
       await vi.waitFor(() => expect(page.cloud[at]).toHaveBeenCalled());
