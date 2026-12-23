@@ -258,6 +258,43 @@ describe('Publish Your Portal', () => {
     show.mockRestore();
   });
 
+  it.each([
+    ['while forms are chosen', 'choose'],
+    ['while the mappings are approved', 'approve']
+  ])('publishes nothing when the connection moves to another file %s', async (_name, moment) => {
+    seedGenerated();
+    mockSelectedExport();
+    getProfile.mockResolvedValue(direct);
+    const move = () => getProfile.mockResolvedValue({ ...direct, database: 'Other' });
+    if (moment === 'choose') {
+      vi.mocked(vscode.window.showQuickPick).mockImplementationOnce(async (items) => {
+        move();
+        return (items as unknown as Array<{ mapped?: boolean }>).filter(
+          (item) => item.mapped
+        ) as never;
+      });
+    } else {
+      vi.mocked(vscode.window.showWarningMessage).mockImplementation(async (_message, ...items) => {
+        const asked = items as unknown[];
+        if (asked.includes(approve)) move();
+        return [approve, proceedUnfiltered].find((item) => asked.includes(item)) as never;
+      });
+    }
+    const show = vi.spyOn(PublishPortalPanel, 'show').mockReturnValue(undefined);
+    await handler(
+      undefined,
+      'filemakerDataApiTools.publishPortal'
+    )({
+      starterId: 'event-registration',
+      action: 'publish'
+    });
+    const { prepare } = show.mock.lastCall![1] as PublishPortalDeps;
+    await expect(prepare()).rejects.toThrow(/connection changed/);
+    if (moment === 'choose') expect(mockGetLayoutSchema).not.toHaveBeenCalled();
+    expect(existsSync(path.join(workspaceRoot, '.fmweb/deploy/default'))).toBe(false);
+    show.mockRestore();
+  });
+
   it('gives the page no connection when it signs in through a proxy', async () => {
     getProfile.mockResolvedValue({ ...direct, authMode: 'proxy' });
     const show = vi.spyOn(PublishPortalPanel, 'show').mockReturnValue(undefined);

@@ -123,7 +123,9 @@ export function registerFmWebProjectCommands(
   async function prepareRelease(
     starterId: string,
     environment: FmWebEnvironmentProfile | undefined,
-    profileOrigin: string | undefined
+    profileOrigin: string | undefined,
+    /** Throws when the connection is no longer the one this began with. */
+    sameConnection: () => Promise<void> = async () => undefined
   ): Promise<{ version: string; directory: string } | undefined> {
     const root = fmWebProjectService.getWorkspaceRoot()!;
     const formIds = await chooseReleaseForms(root, starterId);
@@ -159,6 +161,8 @@ export function registerFmWebProjectCommands(
       template: await fmWebRuntimeGenerator.previewTemplateFiles(),
       formIds,
       async approve(forms, runtimeDiffers) {
+        // Choosing forms can take long, and the check below reads the saved connection again.
+        await sameConnection();
         await verifyPublishingSchema(forms, environment, {
           fmWebProjectService,
           profileStore,
@@ -166,6 +170,7 @@ export function registerFmWebProjectCommands(
           snapshotStore
         });
         await approvePublishingMappings(forms, environment, profileOrigin, runtimeDiffers);
+        await sameConnection();
         return {
           'DEPLOY.md': deployGuide(starterId, forms),
           '.env.example': deployEnvExample()
@@ -201,6 +206,18 @@ export function registerFmWebProjectCommands(
     const profile = profileId ? await profileStore.getProfile(profileId) : undefined;
     const direct = profile?.authMode === 'direct' && URL.canParse(profile.serverUrl);
     const targetOf = (item: typeof profile) => item && credentialBinding(item);
+    // The layouts are checked with the active connection, so it must stay the one on the page.
+    const sameConnection = async () => {
+      const now = await fmWebProjectService.readProjectConfig();
+      const current =
+        environment?.profileId ?? now?.activeProfileId ?? profileStore.getActiveProfileId();
+      const saved = current ? await profileStore.getProfile(current) : undefined;
+      if (current !== profileId || targetOf(saved) !== targetOf(profile)) {
+        throw new Error(
+          'The FileMaker connection changed while this page was open. Select Publish again from FileMaker: Start Here to use the new one.'
+        );
+      }
+    };
     PublishPortalPanel.show(context, {
       root,
       site: environment?.id ?? 'default',
@@ -216,17 +233,10 @@ export function registerFmWebProjectCommands(
           }
         : undefined,
       prepare: async () => {
-        // The layouts are checked with the active connection, so it must be the one on the page.
-        const now = await fmWebProjectService.readProjectConfig();
-        const current =
-          environment?.profileId ?? now?.activeProfileId ?? profileStore.getActiveProfileId();
-        const saved = current ? await profileStore.getProfile(current) : undefined;
-        if (current !== profileId || targetOf(saved) !== targetOf(profile)) {
-          throw new Error(
-            'The FileMaker connection changed while this page was open. Select Publish again from FileMaker: Start Here to use the new one.'
-          );
+        await sameConnection();
+        if (!(await prepareRelease(starterId, environment, profileOrigin, sameConnection))) {
+          return undefined;
         }
-        if (!(await prepareRelease(starterId, environment, profileOrigin))) return undefined;
         const active = await readActiveRelease(root, environment?.id);
         if (!active) throw new Error('The prepared version could not be read back.');
         return {

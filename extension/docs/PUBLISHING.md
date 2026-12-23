@@ -85,7 +85,7 @@ FileMaker records are never changed by publishing or undoing.
 ## Where your passwords go
 
 - Your SSH key stays on your computer. The extension uses your computer's own `ssh` program and never reads the key.
-- The FileMaker password and the staff password are sent once over that connection. They are saved in one private file, `portal.env`, in the live version's folder under `~/fmweb/<site>/releases` on the server, readable only by your account there. They are not in the ZIP or your project folder. If a publish fails, its copy is removed. If the connection is lost before that, the copy stays until the next publish that works.
+- The FileMaker password and the staff password are sent once over that connection. They are saved in one private file, `portal.env`, in the live version's folder under `~/fmweb/<site>/releases` on the server, readable only by your account there. They are not in the ZIP or your project folder. If a publish fails, its copy is removed. If the connection is lost, or the server cannot go back to the previous version, the copy can stay until the next publish that works with the same sign-in name. To be sure, for example after you change a password, sign in to the server with that name and look for `portal.env` files in `~/fmweb/<site>/releases`. Only the live version needs one.
 - The staff password is also kept in VS Code's secret storage, so you can copy it later.
 
 ## If something goes wrong
