@@ -88,6 +88,9 @@ const HELP_URL =
 export class PublishPortalPanel {
   private static current: PublishPortalPanel | undefined;
 
+  /** Sites with a publish or undo under way, which outlives its page while it stops cleanly. */
+  private static readonly working = new Set<string>();
+
   private busy?: AbortController;
   private disposed = false;
   /** A release that was prepared but did not go online, so trying again asks nothing twice. */
@@ -257,6 +260,15 @@ export class PublishPortalPanel {
   /** One publish, undo or ZIP at a time. Every outcome reaches the page. */
   private async work(run: (signal: AbortSignal) => Promise<void>): Promise<void> {
     if (this.busy) return;
+    const site = this.key('');
+    if (PublishPortalPanel.working.has(site)) {
+      await this.post({
+        type: 'failed',
+        message: 'The earlier publish is still stopping. Try again in a minute.'
+      });
+      return;
+    }
+    PublishPortalPanel.working.add(site);
     const controller = new AbortController();
     this.busy = controller;
     await this.post({ type: 'busy' });
@@ -277,6 +289,7 @@ export class PublishPortalPanel {
       });
     } finally {
       this.busy = undefined;
+      PublishPortalPanel.working.delete(site);
     }
   }
 
@@ -313,8 +326,7 @@ export class PublishPortalPanel {
       version: release.version,
       formIds: release.forms.map((form) => form.id),
       site,
-      address,
-      envPath: 'portal.env'
+      address
     });
     await vscode.workspace.fs.writeFile(target, zipFiles(files, `portal-${release.version}`));
     await this.post({ type: 'zipped', path: target.fsPath });
@@ -396,10 +408,19 @@ export class PublishPortalPanel {
     });
     const owner = await this.owner();
     const publisher = this.publisher(signal);
-    const reuse = message.reuse === true && Boolean(this.waiting);
+    const live = previous?.live?.version;
     // A typing mistake should not cost the user a review of every form first.
-    if (!reuse) await publisher.inspect(target, this.deps.site, owner, address, Boolean(settings));
-    const release = await this.release(reuse);
+    const { active } = await publisher.inspect(
+      target,
+      this.deps.site,
+      owner,
+      address,
+      settings ? { sent: true } : { sent: false, live }
+    );
+    // A version that did go online, although its answer never arrived, is not sent again.
+    const release = await this.release(
+      message.reuse === true && active?.split('-')[0] !== this.waiting?.version
+    );
     if (!release) return;
     signal.throwIfAborted();
     this.waiting = release;
@@ -417,11 +438,10 @@ export class PublishPortalPanel {
           version: release.version,
           formIds: release.forms.map((item) => item.id),
           site: this.deps.site,
-          address,
-          envPath: '../../portal.env'
+          address
         })
       },
-      ...(settings ? { settings: settings.file, secrets: settings.secrets } : {})
+      ...(settings ? { settings: settings.file, secrets: settings.secrets } : { live })
     };
     const { url } = await publisher.publish(request);
     this.waiting = undefined;
@@ -586,7 +606,8 @@ export class PublishPortalPanel {
     const { version, address } = await this.publisher(signal).undo(
       serverTarget(saved.live),
       this.deps.site,
-      await this.owner()
+      await this.owner(),
+      saved.live.version
     );
     const url = `https://${address}${new URL(saved.live.url).pathname}`;
     await this.context.globalState.update(this.key('publishedSite'), {

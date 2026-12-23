@@ -172,8 +172,7 @@ async function main() {
         version,
         formIds: [definition.id],
         site: 'default',
-        address: ADDRESS,
-        envPath: '../../portal.env'
+        address: ADDRESS
       })
     };
   };
@@ -235,7 +234,7 @@ async function main() {
   let accept = false;
   const replaced = [];
   const commands = [];
-  const publisher = new PortalPublisher({
+  const options = {
     knownHostsFile: path.join(work, 'known hosts', 'known_hosts'),
     run: (file, args, options) => {
       commands.push(args.join(' '));
@@ -258,17 +257,17 @@ async function main() {
     progress: (text) => steps.push(text),
     waitMs: 1000,
     attempts: 20
+  };
+  const publisher = new PortalPublisher(options);
+  const request = (item) => ({
+    target,
+    site: 'default',
+    owner: 'first',
+    address: ADDRESS,
+    formId: definition.id,
+    release: item
   });
-  const publish = (item, extra = {}) =>
-    publisher.publish({
-      target,
-      site: 'default',
-      owner: 'first',
-      address: ADDRESS,
-      formId: definition.id,
-      release: item,
-      ...extra
-    });
+  const publish = (item, extra = {}) => publisher.publish({ ...request(item), ...extra });
   const health = async () => JSON.parse((await read(`https://${ADDRESS}/api/health`)).body);
   const page = async () => (await read(`https://${ADDRESS}/intake/${definition.id}`)).body;
 
@@ -304,13 +303,14 @@ async function main() {
       'a command held a password'
     );
     assert(
-      onServer('stat -c "%a %U" /home/deploy/fmweb/default/portal.env') === '600 deploy',
+      onServer('stat -c "%a %U" /home/deploy/fmweb/default/releases/1-*/portal.env') ===
+        '600 deploy',
       'settings are readable'
     );
     assert(
       // The runtime's own tests name the mock server's sample password.
       onServer(
-        `cd /home/deploy/fmweb/default/releases && find . -type f ! -name '*.test.ts' -exec grep -lE "testpass1|st'aff" {} +; true`
+        `cd /home/deploy/fmweb/default/releases && find . -type f ! -name '*.test.ts' ! -name portal.env -exec grep -lE "testpass1|st'aff" {} +; true`
       ) === '' && onServer('find /home/deploy/fmweb/default/releases -name compose.yaml') !== '',
       'a release holds the password'
     );
@@ -377,16 +377,35 @@ async function main() {
     return `record ${found.response.data[0].recordId}`;
   });
   await step('publishing again keeps the server’s settings', async () => {
-    const before = onServer('sha256sum /home/deploy/fmweb/default/portal.env');
-    await publish(release('2', 'Second version'));
+    const sum = (version) =>
+      onServer(`cat /home/deploy/fmweb/default/releases/${version}-*/portal.env | sha256sum`);
+    const before = sum(1);
+    // As long as the first title: a build that reuses files by their size would show the old one.
+    await publish(release('2', 'Newer version'), { live: '1' });
     assert(
-      (await health()).version === '2' && (await page()).includes('Second version'),
+      (await health()).version === '2' && (await page()).includes('Newer version'),
       'wrong version'
     );
+    assert(sum(2) === before, 'settings changed');
     assert(
-      onServer('sha256sum /home/deploy/fmweb/default/portal.env') === before,
-      'settings changed'
+      onServer('ls /home/deploy/fmweb/default/releases/*/portal.env').split('\n').length === 1,
+      'an earlier version kept the password'
     );
+  });
+  await step('a publish that stops halfway leaves the live sign-in alone', async () => {
+    const sum = () =>
+      onServer('cat /home/deploy/fmweb/default/releases/2-*/portal.env | sha256sum');
+    const before = sum();
+    const stopped = new AbortController();
+    const cut = new PortalPublisher({
+      ...options,
+      signal: stopped.signal,
+      progress: (text) => /Building/.test(text) && stopped.abort()
+    });
+    await failure(() =>
+      cut.publish({ ...request(release('6', 'Stopped')), settings: settings('another') })
+    );
+    assert(sum() === before && (await health()).version === '2', 'the live version changed');
   });
   await step('a version that cannot start is replaced by the one before', async () => {
     const broken = release('3', 'Broken', (files) =>
@@ -402,7 +421,7 @@ async function main() {
           .replace('retries: 24', 'retries: 2')
       )
     );
-    const error = await failure(() => publish(broken));
+    const error = await failure(() => publish(broken, { live: '2' }));
     assert(
       /previous version is running again/.test(error.message),
       `${error.message}\n${error.log ?? ''}`
@@ -417,13 +436,16 @@ async function main() {
       );
     const before = receipts();
     assert(Number(before) > 0, 'no receipts to keep');
-    assert((await publisher.undo(target, 'default', 'first')).version === '1', 'wrong version');
+    assert(
+      (await publisher.undo(target, 'default', 'first', '2')).version === '1',
+      'wrong version'
+    );
     assert(
       (await health()).version === '1' && (await page()).includes('First version'),
       'wrong page'
     );
     assert(receipts() === before, 'receipts were lost');
-    const error = await failure(() => publisher.undo(target, 'default', 'first'));
+    const error = await failure(() => publisher.undo(target, 'default', 'first', '1'));
     assert(/no earlier version/.test(error.message), error.message);
   });
   await step(
@@ -439,9 +461,9 @@ async function main() {
         onServer('wc -l < /home/deploy/fmweb/default/history').trim() === '1',
         'mixed history'
       );
-      const mine = await failure(() => publisher.undo(target, 'default', 'first'));
+      const mine = await failure(() => publisher.undo(target, 'default', 'first', '1'));
       assert(/Undo it from there/.test(mine.message), mine.message);
-      const theirs = await failure(() => publisher.undo(target, 'default', 'second'));
+      const theirs = await failure(() => publisher.undo(target, 'default', 'second', '5'));
       assert(/no earlier version/.test(theirs.message), theirs.message);
     }
   );
@@ -450,8 +472,7 @@ async function main() {
       files: releaseFiles('4'),
       version: '4',
       formIds: [definition.id],
-      site: 'default',
-      envPath: 'portal.env'
+      site: 'default'
     }).files;
     const zip = path.join(work, 'portal.zip');
     fs.writeFileSync(zip, zipFiles(files, 'portal'));

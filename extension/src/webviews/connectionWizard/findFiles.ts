@@ -14,7 +14,8 @@ import {
   certificateAddress,
   clearCertificateForChangedAddress,
   resolveTlsSettings,
-  sendCertificateState
+  sendCertificateState,
+  trustDecisionGuard
 } from './certificates';
 
 /**
@@ -48,7 +49,14 @@ export async function handleFindFiles(
   }
   data = { ...data, serverUrl: server.value! };
 
-  const targetVersion = ctx.targetVersion;
+  const { targetVersion } = ctx;
+  const stillCurrent = trustDecisionGuard(ctx, data);
+  // Certificate and password rules belong to the connection that was open when this search began.
+  const anotherOpened = async () => {
+    if (ctx.targetVersion === targetVersion) return false;
+    await refuse('Another connection was opened, so this search stopped.');
+    return true;
+  };
   const testId = `find-files-${crypto.randomUUID()}`;
   let client: FMClient | undefined;
   try {
@@ -56,24 +64,29 @@ export async function handleFindFiles(
       await refuse('Cancelled: you did not confirm the server address.');
       return;
     }
+    if (await anotherOpened()) return;
     await clearCertificateForChangedAddress(ctx, data);
     const tls = await resolveTlsSettings(ctx, data);
+    if (await anotherOpened()) return;
     if (!tls.ok) {
       await refuse(tls.message);
       return;
     }
 
-    let password = data.password || undefined;
     const editing = ctx.editingProfile;
     // Choosing another file is the point of this list, so only the server, path and account decide
     // whether the saved password still belongs to this address.
-    if (
-      !password &&
-      editing &&
-      !credentialBindingChanged(ctx, { ...data, database: editing.database })
-    ) {
-      password = await ctx.secretStore.getPassword(profileSecretId(editing));
-    }
+    const mayUseSaved =
+      editing && !credentialBindingChanged(ctx, { ...data, database: editing.database });
+    // Read only when the server asks for a sign-in, so a password that was cleared or replaced
+    // while the first request was pending is not sent.
+    const signIn = async () => {
+      if (!account.value || ctx.targetVersion !== targetVersion) return undefined;
+      const password =
+        data.password ||
+        (mayUseSaved ? await ctx.secretStore.getPassword(profileSecretId(editing)) : undefined);
+      return password ? { username: account.value, password } : undefined;
+    };
 
     const profile: ConnectionProfile = {
       id: testId,
@@ -95,11 +108,8 @@ export async function handleFindFiles(
         })
       )
     );
-    const files = await client.listHostedDatabases(
-      profile,
-      undefined,
-      account.value && password ? { username: account.value, password } : undefined
-    );
+    const files = await client.listHostedDatabases(profile, undefined, signIn);
+    if (await anotherOpened()) return;
     if (!files) {
       await refuse(
         'This server shows its files only after you sign in. Enter your account name and password, then try again.',
@@ -119,8 +129,8 @@ export async function handleFindFiles(
         { name: data.name || 'this connection', authMode: 'direct', serverUrl: data.serverUrl },
         { networkCode, previousSha256: ctx.certState.pin?.sha256 }
       );
-      // Another connection may have been opened in this page while the certificate was reviewed.
-      if (decision && ctx.targetVersion === targetVersion) {
+      // Another connection or address may have been entered in this page while the certificate was reviewed.
+      if (decision && stillCurrent()) {
         ctx.certificateTarget = certificateAddress(data);
         ctx.certState = {
           pin: { sha256: decision.sha256, allowExpired: decision.allowExpired },

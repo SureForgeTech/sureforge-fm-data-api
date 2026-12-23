@@ -7,7 +7,8 @@ import { handleSave } from './save';
 import {
   handleReviewCertificate,
   clearCertificateForChangedAddress,
-  sendCertificateState
+  sendCertificateState,
+  certificateAddress
 } from './certificates';
 import { handleTestConnection } from './testConnection';
 import { handleFindFiles } from './findFiles';
@@ -122,7 +123,9 @@ export async function handleMessage(ctx: WizardContext, raw: unknown): Promise<v
     case 'addressChanged': {
       const data = toRecord(record.payload);
       if (data && typeof data.serverUrl === 'string') {
-        await clearCertificateForChangedAddress(ctx, data as unknown as WizardFormData);
+        const edited = data as unknown as WizardFormData;
+        ctx.formAddress = certificateAddress(edited);
+        await clearCertificateForChangedAddress(ctx, edited);
       }
       break;
     }

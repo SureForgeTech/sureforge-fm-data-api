@@ -200,7 +200,15 @@ export async function run(ctx) {
         child.on('error', fail);
         child.on('close', done);
       });
-      assert(code === 0, `docker compose failed: ${log.join('').slice(-1500)}`);
+      assert(
+        code === 0,
+        `docker compose failed: ${log
+          .join('')
+          .split('\n')
+          .filter((line) => /error|failed|unhealthy|already/i.test(line))
+          .join(' | ')
+          .slice(-1500)}`
+      );
       return `built and started in ${Math.round((Date.now() - from) / 1000)}s`;
     }
   );

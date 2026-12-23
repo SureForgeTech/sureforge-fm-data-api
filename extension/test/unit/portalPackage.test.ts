@@ -74,8 +74,7 @@ describe('hostedPackage', () => {
       version: '3',
       formIds: ['contact-form'],
       site: 'default',
-      address,
-      envPath: '../../portal.env'
+      address
     });
 
   it('adds what a server needs and keeps the release as it is', () => {
@@ -83,7 +82,7 @@ describe('hostedPackage', () => {
     for (const [name, bytes] of files) expect(built.files.get(name)).toEqual(bytes);
     expect(built.files.get('Caddyfile')!.toString()).toMatch(/^portal\.example\.com \{$/m);
     const compose = built.files.get('compose.yaml')!.toString();
-    expect(compose).toContain('- ../../portal.env');
+    expect(compose).toContain('- portal.env');
     // Only the web server publishes ports.
     expect(compose.match(/ports:/g)).toHaveLength(1);
     expect(compose).toContain('intake-state:/portal/.fmweb-intake-state');
@@ -100,8 +99,7 @@ describe('hostedPackage', () => {
         files,
         version: '3',
         formIds: ['contact-form'],
-        site: 'default',
-        envPath: 'portal.env'
+        site: 'default'
       });
       writeFileSync(file, release.get('check-filemaker.mjs')!);
       const env = { FMWEB_DATA_API_URL: 'http://fm.example.com/fmi/data/vLatest' };
@@ -134,6 +132,16 @@ describe('archives', () => {
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
+  });
+
+  it('dates every file, because Docker reuses an old file with the same size and date', () => {
+    const when = new Date(2026, 11, 23, 14, 30, 8);
+    const zip = zipFiles(files, 'portal-3', when);
+    expect(zip.readUInt16LE(10)).toBe((14 << 11) | (30 << 5) | 4);
+    expect(zip.readUInt16LE(12)).toBe((46 << 9) | (12 << 5) | 23);
+    expect(parseInt(tarFiles(files, when).toString('ascii', 136, 147), 8)).toBe(
+      when.getTime() / 1000
+    );
   });
 
   it('writes a ZIP whose entries sit in one folder', () => {

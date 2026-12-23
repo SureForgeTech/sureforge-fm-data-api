@@ -1,4 +1,4 @@
-import { intakeStarters, starterById } from '@fmweb/shared';
+import { intakeStarters, starterById, validateIntakeSubmission } from '@fmweb/shared';
 import { describe, expect, it } from 'vitest';
 
 import { designerLayoutMetadata, type DesignerFieldMetadata } from '../../src/fmweb/fieldMetadata';
@@ -241,6 +241,43 @@ describe('the form made from a template and its matches', () => {
     ).definition.fields;
     expect(interests).toMatchObject({ kind: 'select', options: ['A', 'B'] });
     expect(interests!.display).toBeUndefined();
+  });
+
+  it('accepts every answer it offers, however long the FileMaker choices are', () => {
+    const accepted = (
+      template: string,
+      question: string,
+      from: DesignerFieldMetadata,
+      answer: string
+    ) => {
+      const { definition } = templateApp(starterById(template)!, 'Web', [from], {
+        [question]: from.name
+      });
+      return validateIntakeSubmission(definition, { [question]: answer });
+    };
+    const long = 'High - our work has stopped completely';
+    expect(
+      accepted(
+        'support-ticket',
+        'priority',
+        field('Priority', 'text', { options: ['Low', long] }),
+        long
+      )
+    ).toMatchObject({ valid: true });
+    const many = Array.from({ length: 60 }, (_, index) =>
+      `${index} ${'long choice '.repeat(5)}`.trim()
+    );
+    expect(
+      accepted(
+        'membership-signup',
+        'interests',
+        field('Interests', 'text', { options: many, displayType: 'checkBox' }),
+        many.join('\r')
+      )
+    ).toMatchObject({ valid: true });
+    expect(
+      accepted('appointment-request', 'date', field('When', 'timestamp'), '01/15/2027 14:30:00')
+    ).toMatchObject({ valid: true });
   });
 
   it('refuses a field used twice, a field that is gone, and an empty form', () => {

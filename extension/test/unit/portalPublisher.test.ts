@@ -25,7 +25,8 @@ const OWNER = 'a1b2c3';
 const kinds: Array<[string, string]> = [
   ['docker version', 'inspect'],
   ['tar -xf', 'upload'],
-  ['portal.env.new"', 'settings'],
+  ['cat >portal.env.new', 'settings'],
+  ['cp "$3/portal.env"', 'keep'],
   ['compose build', 'build'],
   ['check-filemaker', 'check'],
   ['compose up', 'start'],
@@ -33,8 +34,7 @@ const kinds: Array<[string, string]> = [
   ['compose logs', 'logs'],
   ['touch history owner', 'record'],
   ['sed -n 2p', 'previous'],
-  ['grep -vx', 'forget'],
-  ['portal.env.previous', 'restore']
+  ['grep -vx', 'forget']
 ];
 
 function harness(
@@ -144,8 +144,11 @@ describe('publishing', () => {
 
   it('keeps the server’s settings when none are sent', async () => {
     const run = harness({ inspect: ok(`${ready}settings=yes\nactive=${OLD}\nowner=${OWNER}\n`) });
-    await run.publish({ settings: undefined });
+    await run.publish({ settings: undefined, live: '1' });
     expect(run.order()).not.toContain('settings');
+    expect(run.ran.find(({ kind }) => kind === 'keep')!.args.at(-1)).toMatch(
+      new RegExp(`${NEW} ${OLD}$`)
+    );
     await expect(harness().publish({ settings: undefined })).rejects.toThrow(/does not have/);
   });
 
@@ -176,7 +179,7 @@ describe('publishing', () => {
     });
     await expect(run.publish()).rejects.toThrow(message);
     expect(run.order()).not.toContain('start');
-    expect(run.order().at(-1)).toBe('restore');
+    expect(run.order().at(-1)).toBe('check');
   });
 
   it.each([
@@ -193,7 +196,7 @@ describe('publishing', () => {
     const run = harness({
       inspect: ok(`${ready}active=${OLD}\nowner=${OWNER}\n`),
       start: (command) =>
-        command.endsWith(OLD) ? ok() : { code: 1, stdout: 'bad secret fixture', stderr: '' },
+        command.includes(OLD) ? ok() : { code: 1, stdout: 'bad secret fixture', stderr: '' },
       logs: ok('log with secret fixture')
     });
     const error = await run.publish().catch((caught: unknown) => caught);
@@ -202,8 +205,7 @@ describe('publishing', () => {
       log: 'bad [hidden]\nlog with [hidden]'
     });
     expect(run.order()).not.toContain('record');
-    // The earlier sign-in goes back before the earlier version starts.
-    expect(run.order().slice(-2)).toEqual(['restore', 'start']);
+    expect(run.order().at(-1)).toBe('start');
   });
 
   it('stops a first version that fails its check', async () => {
@@ -228,15 +230,36 @@ describe('publishing', () => {
     expect(kept.order()).toEqual(['inspect', 'inspect']);
     await kept.publish();
     expect(kept.confirmReplace).toHaveBeenLastCalledWith('203.0.113.10', 'a.example.com');
-    await expect(kept.publisher.undo(target, 'default', OWNER)).rejects.toThrow(
+    await expect(kept.publisher.undo(target, 'default', OWNER, '1')).rejects.toThrow(
       /Undo it from there/
     );
   });
 
-  it('puts the earlier sign-in back when the new one arrives incomplete', async () => {
-    const run = harness({ settings: { code: 1, stdout: '', stderr: '' } });
-    await expect(run.publish()).rejects.toThrow(/could not be saved on the server/);
-    expect(run.order().slice(-2)).toEqual(['settings', 'restore']);
+  it('writes a sign-in only into the version it was sent with', async () => {
+    const run = harness({
+      inspect: ok(`${ready}settings=yes\nactive=${OLD}\nowner=${OWNER}\n`),
+      build: { code: 255, stdout: '', stderr: 'Connection closed' }
+    });
+    await expect(run.publish()).rejects.toThrow();
+    expect(run.order()).toEqual(['inspect', 'upload', 'settings', 'build']);
+    expect(run.ran.some(({ args }) => args.at(-1)!.includes(OLD))).toBe(false);
+  });
+
+  it('asks for the sign-in again when an unfinished publish left another version live', async () => {
+    const run = harness({ inspect: ok(`${ready}settings=yes\nactive=${OLD}\nowner=${OWNER}\n`) });
+    await expect(run.publish({ settings: undefined, live: '9' })).rejects.toThrow(
+      /last publish did not finish/
+    );
+    await expect(run.publisher.undo(target, 'default', OWNER, '9')).rejects.toThrow(
+      /did not finish/
+    );
+    expect(run.order()).toEqual(['inspect', 'inspect']);
+  });
+
+  it('asks before it replaces a website that never got a history', async () => {
+    const run = harness({ inspect: ok(`${ready}owner=other\n`) });
+    run.confirmReplace.mockResolvedValueOnce(false);
+    await expect(run.publish()).rejects.toThrow(/is unchanged/);
   });
 
   it('keeps a working website when only its history cannot be saved', async () => {
@@ -246,15 +269,16 @@ describe('publishing', () => {
     });
     await expect(run.publish()).rejects.toThrow(/is online.*could not save its publishing history/);
     expect(run.order().filter((kind) => kind === 'start')).toHaveLength(1);
-    expect(run.order()).not.toContain('restore');
   });
 
   it('hides log lines when it does not know the server’s secrets', async () => {
     const run = harness({
       inspect: ok(`${ready}settings=yes\nactive=${OLD}\nowner=${OWNER}\n`),
-      start: (command) => (command.endsWith(OLD) ? ok() : { code: 1, stdout: 'x', stderr: '' })
+      start: (command) => (command.includes(OLD) ? ok() : { code: 1, stdout: 'x', stderr: '' })
     });
-    const error = await run.publish({ settings: undefined }).catch((caught: unknown) => caught);
+    const error = await run
+      .publish({ settings: undefined, live: '1' })
+      .catch((caught: unknown) => caught);
     expect(error).toMatchObject({ log: undefined });
     expect(run.order()).not.toContain('logs');
   });
@@ -336,17 +360,17 @@ describe('undo', () => {
       },
       site('1')
     );
-    await expect(run.publisher.undo(target, 'default', OWNER)).resolves.toEqual({
+    await expect(run.publisher.undo(target, 'default', OWNER, '2')).resolves.toEqual({
       version: '1',
       // The website goes back to the address that version was published at.
       address: 'old.example.com'
     });
-    expect(run.order().slice(-2)).toEqual(['start', 'forget']);
+    expect(run.order().slice(-3)).toEqual(['keep', 'start', 'forget']);
   });
 
   it('says when there is nothing to go back to', async () => {
     const run = harness({ inspect: ok(`${ready}active=${NEW}\nowner=${OWNER}\n`) });
-    await expect(run.publisher.undo(target, 'default', OWNER)).rejects.toThrow(
+    await expect(run.publisher.undo(target, 'default', OWNER, '2')).rejects.toThrow(
       /no earlier version/
     );
     expect(run.order()).not.toContain('start');
@@ -360,7 +384,7 @@ describe('undo', () => {
       },
       site('9')
     );
-    await expect(run.publisher.undo(target, 'default', OWNER)).rejects.toThrow(
+    await expect(run.publisher.undo(target, 'default', OWNER, '2')).rejects.toThrow(
       /current version was started again/
     );
     expect(run.ran.at(-1)!.args.at(-1)).toContain(NEW);

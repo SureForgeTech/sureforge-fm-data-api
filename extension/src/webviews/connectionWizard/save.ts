@@ -12,7 +12,8 @@ import type { WizardContext } from './context';
 import {
   confirmCredentialTargets,
   credentialBindingChanged,
-  dataTargetChanged
+  dataTargetChanged,
+  isKeylessProxy
 } from './credentials';
 import { clearCertificateForChangedAddress, resolveTlsSettings } from './certificates';
 import { sendLoadProfile } from './profiles';
@@ -144,7 +145,9 @@ export async function handleSave(
 
     const typedSecret = data.authMode === 'direct' ? data.password : data.proxyApiKey;
     const bindingChanged = credentialBindingChanged(ctx, data);
-    if (bindingChanged && !(typedSecret && typedSecret.length > 0)) {
+    const mustRetype = bindingChanged && !typedSecret && !(await isKeylessProxy(ctx, data));
+    if (!isCurrentTarget()) throw new Error(formChanged);
+    if (mustRetype) {
       await ctx.panel.webview.postMessage({
         type: 'saveError',
         message:
