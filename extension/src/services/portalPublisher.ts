@@ -184,9 +184,12 @@ const addressOf = (release: string) =>
 /** Changes as soon as anyone else starts to publish, undo or take the website over. */
 const STATE = 'cat "$d/owner" "$d/history" "$d/turn" 2>/dev/null | cksum | cut -d " " -f 1';
 
-/** Which folder the running website comes from. Docker runs one for all accounts together. */
+/**
+ * Which folder the running website comes from. Docker runs one for all accounts together. The
+ * short-lived container that checks FileMaker for another account is not a website.
+ */
 const RUNNING = `p="$(cd "$d" 2>/dev/null && pwd -P)" || p="$d"
-docker ps --filter "label=com.docker.compose.project=fmweb-$1" --filter "label=com.docker.compose.service=portal" --format "{{.Label \\"com.docker.compose.project.working_dir\\"}}" | while IFS= read -r w; do
+docker ps --filter "label=com.docker.compose.project=fmweb-$1" --filter "label=com.docker.compose.service=portal" --filter "label=com.docker.compose.oneoff=False" --format "{{.Label \\"com.docker.compose.project.working_dir\\"}}" | while IFS= read -r w; do
   case "$w" in
     ("$d/releases/"* | "$p/releases/"*) echo "running=\${w##*/}" ;;
     (*) echo elsewhere=yes ;;
@@ -285,9 +288,13 @@ cd "$d/releases/$2"
 [ -s "$d/history" ] || echo "$3" >"$d/owner"
 docker compose up -d --no-build --remove-orphans --wait --wait-timeout 150 2>&1`;
 
-/** Only for a first version that failed: never someone else's website. */
+/**
+ * Only for a first version that failed: never someone else's website. If its start never reached
+ * the server there is nothing to stop, and one that still arrives later is turned away.
+ */
 const STOP = `${HOME_DIR}
 ${ONE_AT_A_TIME}
+if ! ${HAS_TURN} && [ "$(${STATE})" = "$5" ]; then echo "over-$4" >"$d/turn"; exit; fi
 ${HAS_TURN} || ${NOT_MINE}
 ${HERE}
 [ ! -s "$d/history" ] && [ "$(cat "$d/owner")" = "$3" ] || exit 1
@@ -586,7 +593,7 @@ export class PortalPublisher {
     const stop = await this.tryRemote(
       target,
       STOP,
-      [site, release.tag, owner, turn],
+      [site, release.tag, owner, turn, state],
       START_TIMEOUT
     );
     if (stop?.stdout.includes(CHANGED)) throw new PublishError(CHANGED_MEANWHILE);

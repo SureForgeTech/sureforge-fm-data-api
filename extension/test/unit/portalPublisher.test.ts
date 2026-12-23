@@ -221,6 +221,14 @@ describe('publishing', () => {
     const run = harness({}, async () => ({ error: 'CERT_HAS_EXPIRED' }));
     await expect(run.publish()).rejects.toThrow(/no valid HTTPS certificate.*was stopped/);
     expect(run.order().slice(-2)).toEqual(['stop', 'drop']);
+    // Both compare the server with how it was found.
+    const last = (kind: string) =>
+      run.ran
+        .find((item) => item.kind === kind)!
+        .args.at(-1)!
+        .split(' ')
+        .slice(-2);
+    expect(last('stop')).toEqual(last('start'));
   });
 
   it('does not claim that a website was stopped when that failed', async () => {

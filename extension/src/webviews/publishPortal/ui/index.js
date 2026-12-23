@@ -215,6 +215,8 @@
         el('problemLog').textContent = message.log ?? '';
         show('problemDetails', Boolean(message.log));
         // Before anything is prepared, Publish itself is the way to try again.
+        // A first version may be online although this page cannot show it as live.
+        show('copyStaffAnyway', message.maybeOnline === true && !live);
         show('retryBtn', message.canRetry === true && lastRequest?.type === 'publish');
         focusOn('problemText');
         break;
