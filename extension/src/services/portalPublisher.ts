@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
 import { appendFile, mkdir, stat } from 'node:fs/promises';
 import * as https from 'node:https';
@@ -233,28 +233,6 @@ tar -xf "$r.tar" -C "$r.part"
 rm -f "$r.tar"
 mv "$r.part" "$r"`;
 
-/**
- * Each version holds its own sign-in, so a publish that stops halfway, for any reason, cannot
- * change the one the live website uses.
- */
-const SETTINGS = `set -eu
-${HOME_DIR}
-umask 077
-cd "$d/releases/$2"
-cat >portal.env.new
-[ "$(wc -c <portal.env.new)" -eq "$3" ]
-chmod 600 portal.env.new
-mv portal.env.new portal.env`;
-
-/** Gives one version the sign-in of another: the live one's, for a new version or an undo. */
-const KEEP_SETTINGS = `set -eu
-${HOME_DIR}
-umask 077
-cd "$d/releases"
-cp "$3/portal.env" "$2/portal.env.new"
-chmod 600 "$2/portal.env.new"
-mv "$2/portal.env.new" "$2/portal.env"`;
-
 const BUILD = `set -eu
 ${HOME_DIR}
 cd "$d/releases/$2"
@@ -271,11 +249,38 @@ const CHANGED = 'publish-state-changed';
 /**
  * The first start of a publish or undo takes the turn, if nobody else changed the website since it
  * was looked at. Everything after it, also putting the old version back, needs that same turn.
- * A new sign-in must still be the one this publish sent, not one from another window.
+ * The sign-in must still be the one this publish or undo put there, not one from another window.
  */
 const HAS_TURN = '[ "$(cat "$d/turn" 2>/dev/null)" = "$4" ]';
 
 const NOT_MINE = `{ echo ${CHANGED}; exit 1; }`;
+
+/**
+ * Each version holds its own sign-in, so a publish that stops halfway, for any reason, cannot
+ * change the one the live website uses. The file beside the version says which publish or undo the
+ * sign-in came from, and nobody can write once somebody else changed the website.
+ */
+const WRITE_SETTINGS = `${HOME_DIR}
+umask 077
+${ONE_AT_A_TIME}
+[ "$(${STATE})" = "$5" ] || ${NOT_MINE}
+cd "$d/releases/$2"
+trap "rm -f portal.env.new" EXIT`;
+const SETTINGS_WRITTEN = `chmod 600 portal.env.new
+mv portal.env.new portal.env
+echo "$4" >"$d/releases/$2.turn"`;
+
+const SETTINGS = `set -eu
+${WRITE_SETTINGS}
+cat >portal.env.new
+[ "$(wc -c <portal.env.new)" -eq "$3" ]
+${SETTINGS_WRITTEN}`;
+
+/** Gives one version the sign-in of another: the live one's, for a new version or an undo. */
+const KEEP_SETTINGS = `set -eu
+${WRITE_SETTINGS}
+cp "$d/releases/$3/portal.env" portal.env.new
+${SETTINGS_WRITTEN}`;
 
 const HERE = `[ -z "$({ ${RUNNING}
 } | grep elsewhere)" ] || ${NOT_MINE}`;
@@ -286,7 +291,7 @@ ${ONE_AT_A_TIME}
 ${HAS_TURN} || [ "$(${STATE})" = "$5" ] || ${NOT_MINE}
 ${HERE}
 cd "$d/releases/$2"
-[ -z "\${6:-}" ] || [ "$(sha256sum <portal.env 2>/dev/null)" = "$6  -" ] || ${NOT_MINE}
+[ -z "\${6:-}" ] || [ "$(cat "$d/releases/$2.turn" 2>/dev/null)" = "$6" ] || ${NOT_MINE}
 echo "$4" >"$d/turn"
 [ -s "$d/history" ] || echo "$3" >"$d/owner"
 docker compose up -d --no-build --remove-orphans --wait --wait-timeout 150 2>&1`;
@@ -323,6 +328,7 @@ touch history owner
 echo "$3" >owner
 { echo "$2"; grep -vx "$2" history || true; } | head -n ${KEEP_RELEASES} >history.new
 mv history.new history
+rm -f releases/*/portal.env.new
 for r in releases/*; do
   t="\${r#releases/}"
   [ "$t" = "$2" ] || rm -f "releases/$t/portal.env" || true
@@ -331,13 +337,14 @@ for r in releases/*; do
   docker image rm "fmweb-$1:$t" >/dev/null 2>&1 || true
 done`;
 
-/** A version that is not online does not keep the passwords, whoever put it there. */
+/** A version that is not online does not keep the passwords this publish or undo gave it. */
 const DROP_SETTINGS = `${HOME_DIR}
 ${ONE_AT_A_TIME}
+[ "$(cat "$d/releases/$2.turn" 2>/dev/null)" = "$3" ] || exit
 [ "$(head -n 1 "$d/history" 2>/dev/null)" = "$2" ] && exit
 { ${RUNNING}
 } | grep -qx "running=$2" && exit
-rm -f "$d/releases/$2/portal.env" "$d/releases/$2/portal.env.new"`;
+rm -f "$d/releases/$2/portal.env" "$d/releases/$2.turn"`;
 
 const FORGET = `set -eu
 ${HOME_DIR}
@@ -496,12 +503,15 @@ export class PortalPublisher {
     });
     try {
       if (request.settings) {
-        await this.remote(target, SETTINGS, [site, release.tag, String(request.settings.length)], {
+        const size = String(request.settings.length);
+        await this.remote(target, SETTINGS, [site, release.tag, size, turn, state], {
           input: request.settings,
+          timeoutMs: START_TIMEOUT,
           failure: 'The FileMaker sign-in could not be saved on the server.'
         });
       } else {
-        await this.remote(target, KEEP_SETTINGS, [site, release.tag, previous!], {
+        await this.remote(target, KEEP_SETTINGS, [site, release.tag, previous!, turn, state], {
+          timeoutMs: START_TIMEOUT,
           failure: 'The FileMaker sign-in could not be read on the server.'
         });
       }
@@ -515,7 +525,7 @@ export class PortalPublisher {
       await this.checkFileMaker(target, site, release.tag);
     } catch (error) {
       // Nothing was switched over yet, so the running website is untouched.
-      await this.tryRemote(target, DROP_SETTINGS, [site, release.tag], START_TIMEOUT);
+      await this.tryRemote(target, DROP_SETTINGS, [site, release.tag, turn], START_TIMEOUT);
       if (!(error instanceof PublishError)) throw error;
       // Another publish that went online meanwhile also removed the files prepared here.
       const now = error.log && (await this.tryRemote(target, UNCHANGED, [site, state]));
@@ -531,10 +541,7 @@ export class PortalPublisher {
     progress('Starting the website');
     let failure: PublishError | undefined;
     try {
-      const sent = request.settings
-        ? [createHash('sha256').update(request.settings).digest('hex')]
-        : [];
-      await this.remote(target, START, [site, release.tag, owner, turn, state, ...sent], {
+      await this.remote(target, START, [site, release.tag, owner, turn, state, turn], {
         timeoutMs: START_TIMEOUT,
         failure: 'The website did not start.'
       });
@@ -568,7 +575,7 @@ export class PortalPublisher {
     }
 
     if (failure.log?.includes(CHANGED)) {
-      await this.tryRemote(target, DROP_SETTINGS, [site, release.tag], START_TIMEOUT);
+      await this.tryRemote(target, DROP_SETTINGS, [site, release.tag, turn], START_TIMEOUT);
       throw new PublishError(CHANGED_MEANWHILE);
     }
 
@@ -590,7 +597,8 @@ export class PortalPublisher {
       );
       if (restored?.stdout.includes(CHANGED)) throw new PublishError(CHANGED_MEANWHILE);
       const back = restored?.code === 0;
-      if (back) await this.tryRemote(target, DROP_SETTINGS, [site, release.tag], START_TIMEOUT);
+      if (back)
+        await this.tryRemote(target, DROP_SETTINGS, [site, release.tag, turn], START_TIMEOUT);
       throw new (back ? PublishError : OnlineError)(
         `${failure.message} ${
           back
@@ -608,7 +616,8 @@ export class PortalPublisher {
     );
     if (stop?.stdout.includes(CHANGED)) throw new PublishError(CHANGED_MEANWHILE);
     const stopped = stop?.code === 0;
-    if (stopped) await this.tryRemote(target, DROP_SETTINGS, [site, release.tag], START_TIMEOUT);
+    if (stopped)
+      await this.tryRemote(target, DROP_SETTINGS, [site, release.tag, turn], START_TIMEOUT);
     throw new (stopped ? PublishError : OnlineError)(
       `${failure.message} ${
         stopped
@@ -657,10 +666,11 @@ export class PortalPublisher {
     const turn = randomBytes(12).toString('hex');
     const state = stateOf(server);
     try {
-      await this.remote(target, KEEP_SETTINGS, [site, previous, active], {
+      await this.remote(target, KEEP_SETTINGS, [site, previous, active, turn, state], {
+        timeoutMs: START_TIMEOUT,
         failure: 'The FileMaker sign-in could not be read on the server.'
       });
-      await this.remote(target, START, [site, previous, owner, turn, state], {
+      await this.remote(target, START, [site, previous, owner, turn, state, turn], {
         timeoutMs: START_TIMEOUT,
         failure: 'The previous version did not start.'
       });
@@ -678,7 +688,7 @@ export class PortalPublisher {
       );
       if (restored?.stdout.includes(CHANGED)) throw new PublishError(CHANGED_MEANWHILE);
       if (restored?.code === 0)
-        await this.tryRemote(target, DROP_SETTINGS, [site, previous], START_TIMEOUT);
+        await this.tryRemote(target, DROP_SETTINGS, [site, previous, turn], START_TIMEOUT);
       throw new PublishError(
         `${error instanceof PublishError ? error.message : 'The website check failed.'} ${
           restored?.code === 0

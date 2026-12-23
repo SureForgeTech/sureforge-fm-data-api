@@ -295,6 +295,21 @@ describe('Publish Your Portal', () => {
     show.mockRestore();
   });
 
+  it('refuses an environment whose file the layout check would not open', async () => {
+    environments = [{ id: 'live', name: 'Live', profileId: 'profile-1', database: 'Live File' }];
+    getProfile.mockResolvedValue(direct);
+    vi.mocked(vscode.window.showQuickPick).mockResolvedValueOnce({
+      environment: environments[0]
+    } as never);
+    const show = vi.spyOn(PublishPortalPanel, 'show').mockReturnValue(undefined);
+    await handler(undefined, 'filemakerDataApiTools.publishPortal')();
+    expect(show).not.toHaveBeenCalled();
+    expect(vi.mocked(vscode.window.showErrorMessage).mock.lastCall![0]).toMatch(
+      /Live File.*opens Sales/
+    );
+    show.mockRestore();
+  });
+
   it('gives the page no connection when it signs in through a proxy', async () => {
     getProfile.mockResolvedValue({ ...direct, authMode: 'proxy' });
     const show = vi.spyOn(PublishPortalPanel, 'show').mockReturnValue(undefined);

@@ -176,7 +176,7 @@ describe('Publish Your Portal: the extension side', () => {
     page.send(form);
     await vi.waitFor(() => expect(page.secrets.size).toBe(1));
     expect(page.publish.mock.calls[1]![0].settings!.toString()).toContain(
-      `staff=${[...page.secrets.values()][0]}:edit`
+      `staff=${Object.values(JSON.parse([...page.secrets.values()][0]!) as object)[0]}:edit`
     );
   });
 
@@ -188,7 +188,12 @@ describe('Publish Your Portal: the extension side', () => {
     const copy = async (answer?: string) => {
       vi.mocked(vscode.env.clipboard.writeText).mockClear();
       if (answer) {
-        vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(answer as never);
+        vi.mocked(vscode.window.showQuickPick).mockImplementationOnce((async (
+          items: vscode.QuickPickItem[]
+        ) =>
+          items.find(({ label, description }) =>
+            `${label} ${description}`.includes(answer)
+          )) as never);
       }
       page.send({ type: 'copyStaff' });
       await settle();
@@ -202,14 +207,22 @@ describe('Publish Your Portal: the extension side', () => {
     expect(await page.until('failed')).toMatchObject({ maybeOnline: true });
     await settle();
     expect(sent(1)).not.toBe(sent(0));
-    expect(await copy('From Before It')).toBe(sent(0));
-    expect(await copy('From the Last Publish')).toBe(sent(1));
+    expect(await copy('that finished')).toBe(sent(0));
+    expect(await copy('did not finish')).toBe(sent(1));
     expect(await copy('Something else')).toBeUndefined();
-    // The next publish that works settles it.
-    page.send(form);
+    // Another server keeps its own, and neither outcome changes the first one's.
+    page.publish.mockRejectedValueOnce(new OnlineError('It may be online.'));
+    page.send({ ...form, host: '203.0.113.99' });
     await vi.waitFor(() => expect(page.publish).toHaveBeenCalledTimes(3));
     await settle();
-    expect(await copy()).toBe(sent(2));
+    expect(await copy('@203.0.113.99:22')).toBe(sent(2));
+    expect(await copy(`@${form.host}:22 New`)).toBe(sent(1));
+    // The next publish that works settles its own server only.
+    page.send(form);
+    await vi.waitFor(() => expect(page.publish).toHaveBeenCalledTimes(4));
+    await settle();
+    expect(await copy(`@${form.host}:22`)).toBe(sent(3));
+    expect(await copy('@203.0.113.99:22')).toBe(sent(2));
   });
 
   it('says before it publishes what will not work on the server', async () => {
