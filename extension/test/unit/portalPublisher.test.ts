@@ -24,6 +24,7 @@ const ok = (stdout = ''): CommandResult => ({ code: 0, stdout, stderr: '' });
 const OWNER = 'a1b2c3';
 const kinds: Array<[string, string]> = [
   ['docker version', 'inspect'],
+  ['= "$2" ] || echo publish-state-changed', 'unchanged'],
   ['2>/dev/null)" = "$2" ]', 'drop'],
   ['tar -xf', 'upload'],
   ['cat >portal.env.new', 'settings'],
@@ -245,6 +246,42 @@ describe('publishing', () => {
     expect(run.order().at(-1)).toBe('drop');
   });
 
+  it('uses one turn for the start and everything after it', async () => {
+    const run = harness({
+      inspect: ok(`${ready}state=42\nactive=${OLD}\nowner=${OWNER}\n`),
+      start: (command) => (command.includes(OLD) ? ok() : { code: 1, stdout: '', stderr: '' })
+    });
+    await expect(run.publish()).rejects.toThrow(/previous version is running again/);
+    const turns = run.ran
+      .filter(({ kind }) => kind === 'start')
+      .map(({ args }) => args.at(-1)!.split(' ').at(-2));
+    expect(turns).toHaveLength(2);
+    expect(turns[0]).toMatch(/^[a-f0-9]{24}$/);
+    expect(turns[1]).toBe(turns[0]);
+    expect(run.order()).not.toContain('record');
+  });
+
+  it.each(['start', 'record', 'stop'])('gives way when the turn is gone at %s', async (kind) => {
+    const gone = { code: 1, stdout: 'publish-state-changed\n', stderr: '' };
+    const run = harness({
+      ...(kind === 'record'
+        ? {}
+        : { start: { code: 1, stdout: kind === 'start' ? gone.stdout : '', stderr: '' } }),
+      [kind]: gone
+    });
+    await expect(run.publish()).rejects.toThrow(/at the same time/);
+    expect(run.order().filter((item) => item === kind)).toHaveLength(1);
+  });
+
+  it('says so when another publish removed what was being prepared', async () => {
+    const run = harness({
+      build: { code: 1, stdout: 'no such file', stderr: '' },
+      unchanged: ok('publish-state-changed')
+    });
+    await expect(run.publish()).rejects.toThrow(/at the same time/);
+    expect(run.order()).not.toContain('start');
+  });
+
   it('asks again when yet another project took the website over', async () => {
     let owner = 'other1';
     const run = harness({ inspect: () => ok(`${ready}active=${OLD}\nowner=${owner}\n`) });
@@ -451,7 +488,10 @@ describe('undo', () => {
     await expect(run.publisher.undo(target, 'default', OWNER, '2')).rejects.toThrow(
       /current version was started again/
     );
-    expect(run.ran.at(-1)!.args.at(-1)).toContain(NEW);
+    expect(run.order().slice(-2)).toEqual(['start', 'drop']);
+    expect(run.ran.at(-2)!.args.at(-1)).toContain(NEW);
+    // The earlier version does not keep the sign-in it was lent.
+    expect(run.ran.at(-1)!.args.at(-1)).toContain(OLD);
   });
 
   it('says so when the current version cannot be started again', async () => {
