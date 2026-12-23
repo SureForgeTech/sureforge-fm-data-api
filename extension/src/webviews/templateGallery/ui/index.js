@@ -10,6 +10,8 @@
   let required = [];
   let blocked = [];
   let preferred;
+  /** A connection the user asked for outside this page. */
+  let asked;
 
   function make(tag, className, text) {
     const node = document.createElement(tag);
@@ -88,9 +90,10 @@
     select.replaceChildren(
       ...connections.map((item) => new Option(`${item.name} (${item.database})`, item.id))
     );
-    const wanted = [added, before, preferred].find((id) =>
+    const wanted = [added, asked, before, preferred].find((id) =>
       connections.some((item) => item.id === id)
     );
+    asked = undefined;
     if (wanted) select.value = wanted;
     loadLayouts();
   }
@@ -235,12 +238,14 @@
         templates = message.templates;
         connections = message.connections;
         preferred = message.profileId;
+        asked = message.select ?? asked;
         if (templatesChanged) renderCards();
         if (chosen) {
           // Coming back to the page keeps the matches being worked on.
           chosen = templates.find((template) => template.id === chosen.id) ?? chosen;
           showSaved();
-          if (connectionsChanged) renderSetup(added?.id);
+          const another = asked && asked !== el('connection').value;
+          if (connectionsChanged || another) renderSetup(added?.id);
         }
         break;
       }

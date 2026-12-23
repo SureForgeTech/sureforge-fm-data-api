@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import * as vscode from 'vscode';
 import { intakeStarters, starterById, type IntakeStarter } from '@fmweb/shared';
 
@@ -11,6 +12,7 @@ import {
 } from '../../services/fmWebTemplateMatch';
 import type { Logger } from '../../services/logger';
 import type { ConnectionProfile } from '../../types/fm';
+import { credentialBinding } from '../../utils/credentialBinding';
 import { toUserErrorMessage } from '../../utils/errorUx';
 import { buildWebviewCsp, createNonce } from '../common/csp';
 import { getStringField, toRecord } from '../common/messageValidation';
@@ -42,6 +44,8 @@ export class TemplateGalleryPanel {
   private static current: TemplateGalleryPanel | undefined;
 
   private profileId?: string;
+  /** Where that connection pointed when its layouts were read. */
+  private target?: string;
   /** Only the newest request may fill the page: a slow server can answer an older one last. */
   private request = 0;
   private read?: { layout: string; fields: DesignerFieldMetadata[] };
@@ -71,7 +75,7 @@ export class TemplateGalleryPanel {
       current.deps = deps;
       if (profileId) current.preferredProfileId = profileId;
       current.panel.reveal(vscode.ViewColumn.One);
-      void current.receive({ type: 'ready' });
+      void current.receive({ type: 'ready', select: profileId });
       return;
     }
     const panel = vscode.window.createWebviewPanel(
@@ -99,7 +103,7 @@ export class TemplateGalleryPanel {
     try {
       switch (type) {
         case 'ready':
-          await this.sendTemplates();
+          await this.sendTemplates(getStringField(message, 'select'));
           break;
         case 'connect':
           await vscode.commands.executeCommand('filemakerDataApiTools.addConnectionProfile');
@@ -136,7 +140,8 @@ export class TemplateGalleryPanel {
     }
   }
 
-  private async sendTemplates(): Promise<void> {
+  /** `select` is a connection the user just asked for elsewhere, so it replaces the one shown. */
+  private async sendTemplates(select?: string): Promise<void> {
     const profiles = await this.deps.listProfiles();
     const saved = await Promise.all(intakeStarters.map(({ id }) => this.deps.isSaved(id)));
     await this.panel.webview.postMessage({
@@ -154,8 +159,15 @@ export class TemplateGalleryPanel {
           saved: saved[index]
         };
       }),
-      connections: profiles.map(({ id, name, database }) => ({ id, name, database })),
-      profileId: this.preferredProfileId
+      connections: profiles.map((profile) => ({
+        id: profile.id,
+        name: profile.name,
+        database: profile.database,
+        // Changes when the connection is pointed somewhere else, so its layouts are read again.
+        target: targetOf(profile)
+      })),
+      profileId: this.preferredProfileId,
+      select
     });
   }
 
@@ -165,18 +177,31 @@ export class TemplateGalleryPanel {
     return profile;
   }
 
+  /** The chosen connection, as long as it still opens the file whose layouts are on the page. */
+  private async sameProfile(): Promise<ConnectionProfile> {
+    const profile = await this.profile(this.profileId);
+    if (targetOf(profile) !== this.target) {
+      throw new Error(
+        'This FileMaker connection was changed. Choose it again to read its layouts and check the matches.'
+      );
+    }
+    return profile;
+  }
+
   private async sendLayouts(profileId: string): Promise<void> {
     const request = ++this.request;
     this.read = undefined;
     this.profileId = profileId;
-    const layouts = await this.deps.listLayouts(await this.profile(profileId));
+    const profile = await this.profile(profileId);
+    this.target = targetOf(profile);
+    const layouts = await this.deps.listLayouts(profile);
     if (request !== this.request) return;
     await this.panel.webview.postMessage({ type: 'layouts', profileId, layouts });
   }
 
   private async sendMatches(starter: IntakeStarter, layout: string): Promise<void> {
     const request = ++this.request;
-    const metadata = await this.deps.readLayout(await this.profile(this.profileId), layout);
+    const metadata = await this.deps.readLayout(await this.sameProfile(), layout);
     if (request !== this.request) return;
     const { fields } = designerLayoutMetadata(layout, metadata);
     const writable = writableAppFields(fields);
@@ -203,6 +228,7 @@ export class TemplateGalleryPanel {
     publicRecords: boolean
   ): Promise<void> {
     if (!this.read) throw new Error('Choose a layout first.');
+    await this.sameProfile();
     const names = new Set(writableAppFields(this.read.fields).map((field) => field.name));
     const answers = toRecord(raw) ?? {};
     const matches: Record<string, string> = {};
@@ -219,6 +245,11 @@ export class TemplateGalleryPanel {
       publicRecords
     });
   }
+}
+
+/** Stands for the server, file and account of a connection without naming them to the page. */
+function targetOf(profile: ConnectionProfile): string {
+  return createHash('sha256').update(credentialBinding(profile)).digest('hex').slice(0, 16);
 }
 
 /** A layout name exactly as FileMaker spells it. */

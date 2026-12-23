@@ -89,7 +89,9 @@ describe('webview theme color regression guard', () => {
             ? source.replace(/\.design-surface \{ background-color: #ffffff; \}/, '')
             : file === path.join(root, 'extension/src/webviews/templateGallery/ui/styles.css')
               ? // The small drawings of the website, which is light in every editor theme.
-                source.replace(/--(?:paper|page|ink|line|shade): #[\da-f]{6,8};/g, '')
+                source.replace(/^\.preview \{[^}]*\}/m, (drawing) =>
+                  drawing.replace(/--(?:paper|page|ink|line|shade): #[\da-f]{6,8};/g, '')
+                )
               : source;
         return [{ file: path.relative(root, file), css }];
       }

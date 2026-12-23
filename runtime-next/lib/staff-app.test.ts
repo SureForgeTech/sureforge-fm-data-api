@@ -380,6 +380,8 @@ describe('a read that fails says so', () => {
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('The record could not be read');
     expect([...host.querySelectorAll('button')].some((button) => button.textContent === 'Save')).toBe(false);
     expect(vi.mocked(fetch)).toHaveBeenCalledTimes(3);
+    // On a phone the list is hidden beside a record, so the way back is offered here too.
+    expect([...host.querySelectorAll('button')].some((button) => button.textContent === 'Back to the list')).toBe(true);
   });
 
   it('does not move a card when the record cannot be read first', async () => {
