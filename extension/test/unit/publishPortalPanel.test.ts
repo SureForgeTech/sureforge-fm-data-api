@@ -509,6 +509,23 @@ describe.skipIf(!JSDOM)('Publish Your Portal: the page', () => {
     expect(page.last('publish')).toMatchObject({ changeSignIn: false });
   });
 
+  it('moves the keyboard with the click, and never away from a question in VS Code', () => {
+    const page = load();
+    const progress = page.el('progressTitle');
+    const focus = vi.spyOn(progress as unknown as { focus: () => void }, 'focus');
+    const inPage = vi.spyOn(page.document as unknown as { hasFocus: () => boolean }, 'hasFocus');
+    inPage.mockReturnValue(true);
+    page.el('publishBtn').click();
+    expect(focus).toHaveBeenCalledTimes(1);
+    // The form picker is open by the time the extension answers.
+    inPage.mockReturnValue(false);
+    page.send({ type: 'busy' });
+    expect(focus).toHaveBeenCalledTimes(1);
+    const problem = vi.spyOn(page.el('problemText') as unknown as { focus: () => void }, 'focus');
+    page.send({ type: 'failed', message: 'Stopped.' });
+    expect(problem).not.toHaveBeenCalled();
+  });
+
   it('shows a failure with its details and tries again with the corrected form', () => {
     const page = load();
     page.el('publishBtn').click();
