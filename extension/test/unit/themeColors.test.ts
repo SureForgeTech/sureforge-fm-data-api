@@ -82,12 +82,15 @@ describe('webview theme color regression guard', () => {
     const styles = files.flatMap((file) => {
       const source = readFileSync(file, 'utf8');
       if (file.endsWith('.css')) {
-        // The only direct literal allowed: neutral paper behind the authored page.
+        // The only direct literals allowed: neutral paper behind the authored page.
         // Generated runtime CSS is deliberately outside this editor-theme contract.
         const css =
           file === path.join(root, 'designer-ui/src/styles.css')
             ? source.replace(/\.design-surface \{ background-color: #ffffff; \}/, '')
-            : source;
+            : file === path.join(root, 'extension/src/webviews/templateGallery/ui/styles.css')
+              ? // The small drawings of the website, which is light in every editor theme.
+                source.replace(/--(?:paper|page|ink|line|shade): #[\da-f]{6,8};/g, '')
+              : source;
         return [{ file: path.relative(root, file), css }];
       }
       return [...source.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)]

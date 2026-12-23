@@ -372,6 +372,14 @@ describe('the dependency callbacks activation builds', () => {
     disposeSubscriptions(context);
   });
 
+  it('resumes at the templates when the folder was chosen from there', async () => {
+    const context = await activateWith({}, { pendingFirstRun: 'templates' });
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+      'filemakerDataApiTools.chooseTemplate'
+    );
+    disposeSubscriptions(context);
+  });
+
   it('refuses a bridge write route while offline mode is on', async () => {
     const context = await activateWith({ 'offline.mode': true });
     const bridge = argsOf('bridge')[4] as BridgeOptions;
@@ -386,7 +394,7 @@ describe('the dependency callbacks activation builds', () => {
 /** Activation with the given `filemaker.*` overrides, shaped like a real configuration. */
 async function activateWith(
   overrides: Record<string, unknown>,
-  options: { pendingFirstRun?: boolean } = {}
+  options: { pendingFirstRun?: boolean | string } = {}
 ): Promise<vscode.ExtensionContext> {
   vi.mocked(vscode.workspace.getConfiguration).mockReturnValue({
     get: vi.fn((key: string, defaultValue?: unknown) =>
@@ -466,7 +474,9 @@ function installActivationVsCodeMocks(): void {
   vi.mocked(vscode.commands.registerCommand).mockImplementation(() => disposable());
 }
 
-function createActivationContext(pendingFirstRun = false): vscode.ExtensionContext {
+function createActivationContext(
+  pendingFirstRun: boolean | string = false
+): vscode.ExtensionContext {
   const profile = {
     id: 'p1',
     name: 'Development',

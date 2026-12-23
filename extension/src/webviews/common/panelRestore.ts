@@ -34,6 +34,7 @@ export const RESTORABLE_PANELS: ReadonlyArray<{ viewType: string; reopenWith: st
   },
   { viewType: 'filemakerEffectiveSettings', reopenWith: 'FileMaker: Show Effective Settings' },
   { viewType: 'filemakerLayoutWorkspace', reopenWith: 'FileMaker: Open Layout Workspace' },
+  { viewType: 'filemakerTemplateGallery', reopenWith: 'FileMaker: Choose a Template' },
   { viewType: 'filemakerHome', reopenWith: 'FileMaker: Start Here' }
 ];
 

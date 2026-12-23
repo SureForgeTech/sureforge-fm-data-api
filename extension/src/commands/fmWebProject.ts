@@ -38,12 +38,13 @@ import type { ProfileStore } from '../services/profileStore';
 import type { SecretStore } from '../services/secretStore';
 import { profileSecretId } from '../utils/credentialBinding';
 import { PublishPortalPanel } from '../webviews/publishPortal';
+import { TemplateGalleryPanel } from '../webviews/templateGallery';
 import { checkPortalAgainstSchema, type PortalSchemaCheck } from '../services/fmWebSchemaCheck';
 import type { SchemaService } from '../services/schemaService';
 import type { SchemaSnapshotStore } from '../services/schemaSnapshotStore';
 import type { RoleGuard } from '../enterprise/roleGuard';
 import { LayoutModePanel } from '../webviews/layoutMode';
-import { createFmWebApp } from './createFmWebApp';
+import { chooseAppFolder, createFmWebApp } from './createFmWebApp';
 import {
   ensureTrustedWorkspace,
   parseLayoutArg,
@@ -66,6 +67,14 @@ interface RegisterFmWebProjectCommandDeps {
   secretStore: Pick<SecretStore, 'getPassword'>;
   logger: Logger;
   refreshExplorer: () => void;
+}
+
+/** The text entries of an object, or undefined when it is not one. */
+function stringRecord(value: unknown): Record<string, string> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  return Object.fromEntries(
+    Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string')
+  );
 }
 
 export function registerFmWebProjectCommands(
@@ -239,6 +248,44 @@ export function registerFmWebProjectCommands(
       }
     ),
     vscode.commands.registerCommand(
+      'filemakerDataApiTools.chooseTemplate',
+      async (arg?: unknown) => {
+        try {
+          if (!fmWebProjectService.getWorkspaceRoot()) {
+            await chooseAppFolder(context, 'templates');
+            return;
+          }
+          if (!(await ensureTrustedWorkspace('Choosing a template'))) return;
+          const intakes = new FmWebIntakeService(fmWebProjectService);
+          TemplateGalleryPanel.show(
+            context,
+            {
+              listProfiles: () => profileStore.listProfiles(),
+              listLayouts: (profile) => fmClient.listLayouts(profile),
+              readLayout: (profile, layout) =>
+                fmClient.getLayoutMetadata(profile, layout, { recordHistory: false }),
+              isSaved: async (id) => {
+                try {
+                  await intakes.definitionPathForEdit(id);
+                  return true;
+                } catch {
+                  return false;
+                }
+              },
+              logger
+            },
+            parseLayoutArg(arg).profileId ?? profileStore.getActiveProfileId()
+          );
+        } catch (error) {
+          await showCommandError(error, {
+            fallbackMessage: 'Could not open the templates.',
+            logger,
+            logMessage: 'Choose a Template failed.'
+          });
+        }
+      }
+    ),
+    vscode.commands.registerCommand(
       'filemakerDataApiTools.createFmWebApp',
       async (arg: unknown) => {
         if (appStarting) return;
@@ -278,7 +325,8 @@ export function registerFmWebProjectCommands(
                       ? arg.title
                       : undefined,
                   profileId: layoutArg.profileId,
-                  layoutName: layoutArg.layout
+                  layoutName: layoutArg.layout,
+                  matches: 'matches' in arg ? stringRecord(arg.matches) : undefined
                 }
               : {}
           );

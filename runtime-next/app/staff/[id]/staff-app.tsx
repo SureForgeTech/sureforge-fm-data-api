@@ -359,27 +359,30 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
   };
 
   const listTable = (onOpen: (record: StaffRecordView) => void, openLabel: string): React.JSX.Element =>
-    <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+    <div className="portal-panel staff-table"><table style={{ width: '100%', borderCollapse: 'collapse' }}>
       <thead><tr>
         <th align="left">Record</th>
         {fields.map((field) => <th key={field.id} align="left">{field.label}</th>)}
         <th /></tr></thead>
       <tbody>{list.map((record) => <tr key={record.recordId}>
         <td>{record.recordId}</td>
-        {fields.map((field) => <td key={field.id}>{field.kind === 'select' && field.display === 'checkbox'
+        {fields.map((field) => <td key={field.id} data-label={field.label} data-kind={field.kind}>{field.kind === 'select' && field.display === 'checkbox'
           ? (record.values[field.fmFieldName] ?? '').split(/\r\n|\r|\n/).join(', ') : record.values[field.fmFieldName] ?? ''}</td>)}
         <td><button type="button" onClick={() => void onOpen(record)}>{openLabel}</button></td>
       </tr>)}</tbody>
-    </table>;
+    </table></div>;
+
+  // A field with listed choices makes the clearest columns.
+  const boardField = fields.find((field) => field.kind === 'select' && field.display !== 'checkbox') ?? fields[0];
 
   return <section aria-label="Staff review">
-    <h1 style={{ fontSize: 22, marginTop: 0 }}>{title} — staff review</h1>
+    <header className="portal-header"><h1>{title} — staff review</h1></header>
     {view.kind === 'signIn'
       ? <SignInForm busy={view.busy} error={view.error} onSignIn={signIn} />
       : <>
-        <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 12, flexWrap: 'wrap' }}>
+        <div className="portal-panel staff-toolbar">
           <a href={`/api/staff/${encodeURIComponent(intakeId)}`} download>Export CSV</a>
-          {view.kind !== 'board' && view.kind !== 'grid' && view.kind !== 'dashboard' && view.kind !== 'timeline' ? <button type="button" onClick={() => void loadList('board', fields[0]?.fmFieldName ?? '')}>Status board</button> : null}
+          {view.kind !== 'board' && view.kind !== 'grid' && view.kind !== 'dashboard' && view.kind !== 'timeline' ? <button type="button" onClick={() => void loadList('board', boardField?.fmFieldName ?? '')}>Status board</button> : null}
           {view.kind === 'list' && grid ? <button type="button" onClick={() => void loadList('grid')}>Grid</button> : null}
           {view.kind !== 'dashboard' && dashboard ? <button type="button" onClick={() => void loadDashboard()}>Dashboard</button> : null}
           {view.kind !== 'timeline' && timeline ? <button type="button" onClick={() => void loadTimeline()}>Timeline</button> : null}
@@ -420,9 +423,9 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
               {view.truncated ? <p role="status">This list shows the newest {view.records.length}{view.foundCount !== undefined ? ` of ${view.foundCount}` : ''} submissions. The CSV export says exactly what it carries.</p> : null}
               {view.records.length === 0 ? <p>No submissions yet.</p> : listTable((record) => void openRecord(record, view.records), 'Open')}
             </>
-            : <div style={{ display: 'flex', gap: 24, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-              <div style={{ flex: '1 1 320px', minWidth: 0 }}>{listTable((record) => void openRecord(record, view.records), 'Open beside')}</div>
-              <div style={{ flex: '1 1 320px', minWidth: 0 }}>
+            : <div className="staff-beside">
+              <div className="staff-beside-list">{listTable((record) => void openRecord(record, view.records), 'Open beside')}</div>
+              <div>
                 {view.readFailed ? <button type="button" onClick={() => void openRecord(view.record, view.records)}>Retry opening this record</button>
                 : <DetailForm
                   fields={fields}
@@ -484,7 +487,7 @@ function TimelineView({ config, view, onNavigate, onOpen }: {
         {timeline.outsideRange} {timeline.outsideRange === 1 ? 'record is' : 'records are'} outside this range.
       </p> : null}
       {visibleItems.length === 0 ? <p>No dated records overlap {range?.start} – {range?.end}.</p> : <>
-        <div role="region" aria-label="Timeline chart" tabIndex={0} style={{ overflowX: 'auto', maxWidth: '100%', border: '1px solid', borderRadius: 6, padding: 8 }}>
+        <div role="region" aria-label="Timeline chart" tabIndex={0} style={{ overflowX: 'auto', maxWidth: '100%', }} className="portal-panel staff-chart">
           <div style={{ minWidth: 560, position: 'relative' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 6 }}>
               <span>{range!.start}</span><span>{range!.end}</span>
@@ -504,7 +507,7 @@ function TimelineView({ config, view, onNavigate, onOpen }: {
                   overflow: 'hidden',
                   whiteSpace: 'nowrap',
                   textOverflow: 'ellipsis',
-                  background: '#215EA6',
+                  background: 'var(--portal-action)',
                   color: '#fff',
                   border: 'none',
                   borderRadius: 4,
@@ -518,7 +521,7 @@ function TimelineView({ config, view, onNavigate, onOpen }: {
             </div>)}
           </div>
         </div>
-        <table style={{ marginTop: 16 }}>
+        <div className="portal-panel staff-table"><table>
           <thead><tr><th>{config.labelLabel}</th><th>{config.startLabel}</th><th>{config.endLabel}</th><th /></tr></thead>
           <tbody>{visibleItems.map((item) => <tr key={item.recordId}>
             <td>{item.label || item.recordId}{item.clippedStart ? ' (starts earlier)' : ''}{item.clippedEnd ? ' (ends later)' : ''}</td>
@@ -526,7 +529,7 @@ function TimelineView({ config, view, onNavigate, onOpen }: {
             <td>{item.end}</td>
             <td><button type="button" onClick={() => onOpen(item.recordId)}>Open</button></td>
           </tr>)}</tbody>
-        </table>
+        </table></div>
       </>}
     </> : null}
   </section>;
@@ -566,7 +569,7 @@ function DashboardView({ config, view, onApply }: {
       {view.foundCount !== undefined ? ` (${view.foundCount} records)` : ''}. Refine the published layout or use Export CSV to review every record.
     </p> : null}
     {summary ? <>
-      <p style={{ fontSize: 16 }}>
+      <p className="staff-total">
         <strong>{summary.matched}</strong> {summary.matched === 1 ? 'record' : 'records'} · Total {config.sumLabel}: <strong>{summary.total}</strong>
       </p>
       {summary.missingAmounts > 0 ? <p role="status">
@@ -580,17 +583,17 @@ function DashboardView({ config, view, onApply }: {
           {summary.groups.map((group) => <div key={group.key ?? '\0blank'} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <span style={{ flex: '0 0 160px', overflowWrap: 'anywhere' }}>{group.label}</span>
             <div style={{ flex: 1, background: 'rgba(33, 94, 166, 0.12)', borderRadius: 4 }}>
-              <div data-bar="" style={{ width: `${(group.count / maxCount) * 100}%`, minWidth: 2, height: 18, background: '#215EA6', borderRadius: 4 }} />
+              <div data-bar="" style={{ width: `${(group.count / maxCount) * 100}%`, minWidth: 2, height: 18, background: 'var(--portal-action)', borderRadius: 4 }} />
             </div>
             <span style={{ flex: '0 0 48px', textAlign: 'right' }}>{group.count}</span>
           </div>)}
         </div>
-        <table>
+        <div className="portal-panel staff-table"><table>
           <thead><tr><th>{config.groupLabel}</th><th>Records</th><th>Total {config.sumLabel}</th></tr></thead>
           <tbody>{summary.groups.map((group) => <tr key={group.key ?? '\0blank'}>
             <td>{group.label}</td><td>{group.count}</td><td>{group.total}</td>
           </tr>)}</tbody>
-        </table>
+        </table></div>
       </>}
     </> : null}
   </section>;
@@ -605,21 +608,24 @@ function BoardView({ records, by, fields, onChoose, onOpen, onMove }: {
   onOpen: (record: StaffRecordView) => void;
   onMove: (record: StaffRecordView, by: string, value: string) => void;
 }): React.JSX.Element {
-  const columns = [...new Set(records.map((record) => String(record.values[by] ?? '')))];
+  const grouped = fields.find((field) => field.fmFieldName === by);
+  const listed = grouped?.kind === 'select' && grouped.display !== 'checkbox' ? grouped.options : [];
+  // Listed choices keep their order and stay visible when empty, so a card can move into them.
+  const columns = [...new Set([...listed, ...records.map((record) => String(record.values[by] ?? ''))])];
   return <>
-    <label>Group by
+    <label className="staff-choice">Group by
       <select value={by} onChange={(event) => onChoose(event.target.value)}>
         {fields.map((field) => <option key={field.id} value={field.fmFieldName}>{field.label}</option>)}
       </select>
     </label>
-    <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap', marginTop: 12 }}>
-      {columns.map((column) => <div key={column} style={{ flex: '1 1 220px', minWidth: 0, border: '1px solid', borderRadius: 6, padding: 12 }}>
-        <h2 style={{ fontSize: 16, marginTop: 0 }}>{column || '(empty)'}</h2>
+    <div className="staff-board">
+      {columns.map((column) => <div key={column} className="staff-column">
+        <h2>{column || '(empty)'}</h2>
         {records.filter((record) => String(record.values[by] ?? '') === column).map((record) => <div key={record.recordId}
-          style={{ border: '1px solid', borderRadius: 6, padding: 8, marginBottom: 8 }}>
-          <p style={{ margin: '0 0 8px' }}>{fields.slice(0, 2).map((field) => String(record.values[field.fmFieldName] ?? '')).filter(Boolean).join(' · ') || record.recordId}</p>
+          className="portal-panel staff-card">
+          <p>{fields.filter((field) => field.fmFieldName !== by).slice(0, 2).map((field) => String(record.values[field.fmFieldName] ?? '')).filter(Boolean).join(' · ') || record.recordId}</p>
           <button type="button" onClick={() => onOpen(record)}>Open</button>{' '}
-          <label>Move to
+          <label className="staff-choice">Move to
             <select value={column} onChange={(event) => onMove(record, by, event.target.value)}>
               {columns.map((target) => <option key={target} value={target}>{target || '(empty)'}</option>)}
             </select>
@@ -703,7 +709,7 @@ function StaffGrid({ view, columns, fields, canEdit, fallback, onControls, onSav
     {canEdit
       ? <p>Tab to a cell, type, Enter saves it, Escape cancels the draft. One cell at a time.</p>
       : <p>This account can read the grid but not change it.</p>}
-    <div className="fmweb-staff-grid">
+    <div className="fmweb-staff-grid portal-panel staff-table">
       <table style={{ width: '100%', borderCollapse: 'collapse' }}>
         <thead><tr>
           <th scope="col" align="left">Record</th>
@@ -765,7 +771,7 @@ function StaffGrid({ view, columns, fields, canEdit, fallback, onControls, onSav
 
 function SignInForm({ busy, error, onSignIn }: { busy?: boolean; error?: string; onSignIn: (password: string) => void }): React.JSX.Element {
   const [password, setPassword] = useState('');
-  return <form onSubmit={(event) => { event.preventDefault(); onSignIn(password); }}>
+  return <form className="portal-panel staff-form staff-sign-in" onSubmit={(event) => { event.preventDefault(); onSignIn(password); }}>
     <p>Sign in to review the submissions.</p>
     {error ? <p role="alert">{error}</p> : undefined}
     <label>Staff password
@@ -798,7 +804,7 @@ function DetailForm({ fields, values, storedValues, busy, onChange, onBack, onSa
     return [storedValues, values].some((state) =>
       fieldReadOnly(field, controller, controller ? state[controller.fmFieldName] : undefined));
   };
-  return <form onSubmit={(event) => { event.preventDefault(); onSave(values); }}>
+  return <form className="portal-panel staff-form" onSubmit={(event) => { event.preventDefault(); onSave(values); }}>
     <button type="button" onClick={onBack}>Back to the list</button>
     {visibleFields.map((field) => field.kind === 'select' && (field.display === 'radio' || field.display === 'checkbox')
       ? <fieldset key={field.id} role={field.display === 'radio' ? 'radiogroup' : undefined} aria-labelledby={`choice-${field.id}-label`}>

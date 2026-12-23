@@ -64,6 +64,7 @@
     "onWebviewPanel:filemakerDiagnosticsDashboard",
     "onWebviewPanel:filemakerEffectiveSettings",
     "onWebviewPanel:filemakerLayoutWorkspace",
+    "onWebviewPanel:filemakerTemplateGallery",
     "onWebviewPanel:filemakerHome",
     "onChatParticipant:filemaker-data-api-tools.filemaker"
   ],
@@ -166,11 +167,12 @@
           {
             "id": "create-web-app",
             "title": "Create an FM Web app",
-            "description": "Choose FileMaker fields or sample fields, customize an event registration form, then save and preview. No JSON editing is needed.\n[Create FM Web App](command:filemakerDataApiTools.createFmWebApp)",
+            "description": "Pick one of twelve templates, match it to your FileMaker fields or use sample data, then save and preview. No JSON editing is needed.\n[Choose a Template](command:filemakerDataApiTools.chooseTemplate)",
             "media": {
               "markdown": "docs/walkthroughs/create-web-app.md"
             },
             "completionEvents": [
+              "onCommand:filemakerDataApiTools.chooseTemplate",
               "onCommand:filemakerDataApiTools.createFmWebApp"
             ]
           },
@@ -239,6 +241,12 @@
         "title": "Create FM Web App",
         "category": "FileMaker",
         "icon": "$(new-file)"
+      },
+      {
+        "command": "filemakerDataApiTools.chooseTemplate",
+        "title": "Choose a Template",
+        "category": "FileMaker",
+        "icon": "$(layout)"
       },
       {
         "command": "filemakerDataApiTools.startHere",

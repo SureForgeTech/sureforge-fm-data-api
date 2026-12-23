@@ -1,0 +1,235 @@
+(function () {
+  // @ts-ignore provided by VS Code
+  const vscode = acquireVsCodeApi();
+  /** @returns {any} */
+  const el = (id) => document.getElementById(id);
+  const show = (id, visible) => el(id).classList.toggle('hidden', !visible);
+  let templates = [];
+  let connections = [];
+  let chosen;
+  let required = [];
+  let preferred;
+
+  function make(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function status(text, isProblem) {
+    el('status').textContent = text;
+    el('status').classList.toggle('error', Boolean(isProblem));
+  }
+
+  /** A small drawing of the form, so the cards are told apart at a glance. */
+  function preview(template) {
+    const box = make('span', 'preview');
+    box.setAttribute('aria-hidden', 'true');
+    box.style.setProperty('--template-accent', template.accent);
+    box.append(make('span', 'preview-title', template.label));
+    const sheet = make('span', 'preview-sheet');
+    for (const question of template.questions) {
+      sheet.append(make('span', 'preview-label', question), make('span', 'preview-input'));
+    }
+    sheet.append(make('span', 'preview-button', template.button));
+    box.append(sheet);
+    return box;
+  }
+
+  function renderCards() {
+    el('cards').replaceChildren(
+      ...templates.map((template) => {
+        const card = make('button', 'card');
+        card.type = 'button';
+        card.dataset.template = template.id;
+        const features = make('span', 'features');
+        for (const feature of template.features) features.append(make('span', 'feature', feature));
+        card.append(
+          preview(template),
+          make('span', 'card-title', template.label),
+          make('span', 'card-text', template.description),
+          features
+        );
+        if (template.saved) card.append(make('span', 'saved', 'Saved in this project'));
+        card.addEventListener('click', () => choose(template));
+        return card;
+      })
+    );
+  }
+
+  function choose(template) {
+    chosen = template;
+    el('setupTitle').textContent = template.label;
+    el('setupText').textContent = template.description;
+    show('choose', false);
+    show('setup', true);
+    renderSetup();
+    window.scrollTo(0, 0);
+    el('setupTitle').focus();
+  }
+
+  function showSaved() {
+    show('savedNote', chosen.saved);
+    // With a saved form the sample button would only open that form.
+    show('sampleRow', !chosen.saved);
+  }
+
+  function renderSetup() {
+    status('');
+    showSaved();
+    show('noConnection', !connections.length);
+    show('mapping', connections.length > 0);
+    show('matchForm', false);
+    if (!connections.length) return;
+    const select = el('connection');
+    const before = select.value;
+    select.replaceChildren(
+      ...connections.map((item) => new Option(`${item.name} (${item.database})`, item.id))
+    );
+    const wanted = [before, preferred].find((id) => connections.some((item) => item.id === id));
+    if (wanted) select.value = wanted;
+    loadLayouts();
+  }
+
+  function loadLayouts() {
+    show('matchForm', false);
+    el('layout').disabled = true;
+    el('layout').replaceChildren(new Option('Reading your layouts…', ''));
+    status('Reading your layouts…');
+    vscode.postMessage({ type: 'layouts', profileId: el('connection').value });
+  }
+
+  function rowsWithFields() {
+    return [...el('questions').querySelectorAll('select')];
+  }
+
+  /** Say what still needs attention: a field used twice, or a form with nothing in it. */
+  function check() {
+    const selects = rowsWithFields();
+    const used = selects.map((select) => select.value).filter(Boolean);
+    const twice = used.find((name, index) => used.indexOf(name) !== index);
+    for (const select of selects) {
+      select.setAttribute('aria-invalid', String(Boolean(twice) && select.value === twice));
+    }
+    const missing = required.filter((name) => !used.includes(name));
+    el('requiredText').textContent = missing.length
+      ? `FileMaker also requires ${missing.join(', ')}, so the form will ask for ${missing.length === 1 ? 'it' : 'them'} too.`
+      : '';
+    el('createBtn').disabled = Boolean(twice) || !used.length;
+    status(
+      twice
+        ? `Two questions use "${twice}". Choose a different field for one of them.`
+        : used.length
+          ? ''
+          : 'Choose a field for at least one question.',
+      Boolean(twice)
+    );
+  }
+
+  function renderMatches(message) {
+    required = message.required;
+    const matched = message.questions.filter((question) => question.suggestion).length;
+    el('matchText').textContent = matched
+      ? `We found a field for ${matched} of ${message.questions.length} questions. Change any that look wrong. Questions without a field are left out.`
+      : 'We could not tell which fields fit. Choose a field for each question you want to ask.';
+    el('questions').replaceChildren(
+      ...message.questions.map((question, index) => {
+        const row = make('div', 'question');
+        const label = make('label', '', question.label);
+        label.htmlFor = `question-${index}`;
+        const select = document.createElement('select');
+        select.id = `question-${index}`;
+        select.dataset.question = question.id;
+        select.append(
+          new Option('Leave this question out', ''),
+          ...message.fields.map((field) => new Option(field.name, field.name))
+        );
+        select.value = question.suggestion ?? '';
+        select.addEventListener('change', check);
+        row.append(label, select);
+        return row;
+      })
+    );
+    show('matchForm', true);
+    check();
+  }
+
+  el('backBtn').addEventListener('click', () => {
+    const id = chosen?.id;
+    chosen = undefined;
+    show('setup', false);
+    show('choose', true);
+    el('cards').querySelector(`[data-template="${id}"]`)?.focus();
+  });
+  el('connectBtn').addEventListener('click', () => vscode.postMessage({ type: 'connect' }));
+  el('openBtn').addEventListener('click', () =>
+    vscode.postMessage({ type: 'open', template: chosen.id })
+  );
+  el('sampleBtn').addEventListener('click', () =>
+    vscode.postMessage({ type: 'sample', template: chosen.id })
+  );
+  el('connection').addEventListener('change', loadLayouts);
+  el('layout').addEventListener('change', () => {
+    show('matchForm', false);
+    if (!el('layout').value) return;
+    status('Reading the fields…');
+    vscode.postMessage({ type: 'match', template: chosen.id, layout: el('layout').value });
+  });
+  el('matchForm').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const matches = {};
+    for (const select of rowsWithFields()) {
+      if (select.value) matches[select.dataset.question] = select.value;
+    }
+    vscode.postMessage({ type: 'create', template: chosen.id, matches });
+  });
+
+  window.addEventListener('message', (event) => {
+    const message = event.data;
+    if (!message || typeof message !== 'object') return;
+    switch (message.type) {
+      case 'templates': {
+        const connectionsChanged =
+          JSON.stringify(connections) !== JSON.stringify(message.connections);
+        templates = message.templates;
+        connections = message.connections;
+        preferred = message.profileId;
+        renderCards();
+        if (chosen) {
+          // Coming back to the page keeps the matches being worked on.
+          chosen = templates.find((template) => template.id === chosen.id) ?? chosen;
+          showSaved();
+          if (connectionsChanged) renderSetup();
+        }
+        break;
+      }
+      case 'layouts': {
+        if (!chosen || message.profileId !== el('connection').value) break;
+        el('layout').replaceChildren(
+          new Option(message.layouts.length ? 'Choose a layout' : 'No layouts to show', ''),
+          ...message.layouts.map((name) => new Option(name, name))
+        );
+        el('layout').disabled = !message.layouts.length;
+        status(
+          message.layouts.length
+            ? ''
+            : 'This account cannot see any layouts. Check its privilege set in FileMaker.',
+          !message.layouts.length
+        );
+        break;
+      }
+      case 'matches':
+        if (chosen?.id === message.template && el('layout').value === message.layout) {
+          renderMatches(message);
+        }
+        break;
+      case 'problem':
+        if (el('layout').disabled) el('layout').replaceChildren(new Option('No layouts yet', ''));
+        status(message.text, true);
+        break;
+    }
+  });
+  window.addEventListener('focus', () => vscode.postMessage({ type: 'ready' }));
+  vscode.postMessage({ type: 'ready' });
+})();

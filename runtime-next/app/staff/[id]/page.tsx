@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { previewIntakes } from '../../../lib/intake-registry';
+import { portalStyle } from '../../../lib/portal-style';
 import { staffViewAccess } from '../../../lib/staff-workspaces';
 import { StaffApp } from './staff-app';
 
@@ -28,7 +29,8 @@ export default async function StaffPage({ params }: StaffPageProps): Promise<Rea
     }, id);
     if (access.status === 'forbidden' || access.status === 'invalid') notFound();
   }
-  return <main style={{ maxWidth: 880, margin: '0 auto', padding: 24, boxSizing: 'border-box', width: '100%' }}>
+  return <main className="portal-shell staff-shell" data-portal-style={portalStyle(id)}
+    style={{ '--portal-accent': example.definition.branding?.accentColor } as React.CSSProperties}>
     <StaffApp intakeId={example.definition.id} title={example.definition.title} />
   </main>;
 }

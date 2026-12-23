@@ -167,18 +167,17 @@ export async function handleMessage(ctx: WizardContext, raw: unknown): Promise<v
     case 'nextStep': {
       // The page names a step, never a command: only these can run.
       if (record.step === 'build') {
-        await vscode.commands.executeCommand('filemakerDataApiTools.createFmWebApp', {
-          source: 'filemaker'
-        });
+        await vscode.commands.executeCommand(
+          'filemakerDataApiTools.chooseTemplate',
+          ctx.editingProfile ? { profileId: ctx.editingProfile.id } : undefined
+        );
       } else if (record.step === 'browse') {
         await vscode.commands.executeCommand(
           'filemakerDataApiTools.openLayoutWorkspace',
           ctx.editingProfile ? { profileId: ctx.editingProfile.id } : undefined
         );
       } else if (record.step === 'sample') {
-        await vscode.commands.executeCommand('filemakerDataApiTools.createFmWebApp', {
-          source: 'sample'
-        });
+        await vscode.commands.executeCommand('filemakerDataApiTools.chooseTemplate');
       } else if (record.step === 'guide') {
         await vscode.commands.executeCommand('filemakerDataApiTools.openWelcomeWalkthrough');
       }

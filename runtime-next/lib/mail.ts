@@ -4,7 +4,7 @@
 //
 // The client is deliberately small: EHLO, STARTTLS when the URL is smtps:// or the relay answers
 // STARTTLS, AUTH PLAIN or LOGIN, one message, QUIT. Anything it cannot do safely it refuses.
-import { connect as connectTcp, type Socket } from 'node:net';
+import { connect as connectTcp, isIP, type Socket } from 'node:net';
 import { connect as connectTls, type TLSSocket } from 'node:tls';
 
 export interface MailMessage {
@@ -85,6 +85,11 @@ async function say(socket: Socket | TLSSocket, line: string): Promise<Reply> {
  * Send one message through the operator's relay. Returns without throwing only when the relay
  * accepted the message: a failure here must never be read as a sent mail.
  */
+/** The certificate is checked against the host. TLS itself allows a server name but not an IP address. */
+function tlsName(host: string): { host: string; servername?: string } {
+  return isIP(host) ? { host } : { host, servername: host };
+}
+
 export async function sendMail(config: MailConfig, message: MailMessage,
   connectFn?: (url: URL) => Promise<Socket | TLSSocket>): Promise<void> {
   const url = new URL(config.url);
@@ -92,7 +97,7 @@ export async function sendMail(config: MailConfig, message: MailMessage,
   const dial = connectFn ?? ((target: URL) => new Promise<Socket | TLSSocket>((resolve, reject) => {
     const port = Number(target.port || (secure ? 465 : 587));
     const socket = secure
-      ? connectTls({ host: target.hostname, port, servername: target.hostname, ...(config.tls ?? {}) }, () => resolve(socket))
+      ? connectTls({ port, ...tlsName(target.hostname), ...(config.tls ?? {}) }, () => resolve(socket))
       : connectTcp({ host: target.hostname, port }, () => resolve(socket));
     socket.once('error', reject);
   }));
@@ -110,7 +115,7 @@ export async function sendMail(config: MailConfig, message: MailMessage,
       if (offered.code !== 220) throw new Error('The mail relay refused to encrypt.');
       const plain = channel;
       channel = await new Promise<Socket | TLSSocket>((resolve, reject) => {
-        const upgraded = connectTls({ socket: plain, servername: url.hostname, ...(config.tls ?? {}) }, () => resolve(upgraded));
+        const upgraded = connectTls({ socket: plain, ...tlsName(url.hostname), ...(config.tls ?? {}) }, () => resolve(upgraded));
         upgraded.once('error', reject);
       });
       hello = await say(channel, 'EHLO fmweb-portal');

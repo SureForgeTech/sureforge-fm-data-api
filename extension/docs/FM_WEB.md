@@ -9,7 +9,7 @@ This reference covers 1.14.0. [Upgrade notes](../UPGRADE.md#upgrading-from-1130-
 **FileMaker: Create FM Web App** is the main entry point. Open it from **Start Here → Build a Web App**, the new-file button above Connections or the first Getting Started step. **Build a Portal → Create or resume the app** opens the same editor for the chosen starter, and **Build a Portal** also offers preview, export and deployment actions.
 
 1. Open a trusted workspace folder. If none is open, the wizard offers to open one and resumes by itself once the window reloads.
-2. Choose a starter: **Event Registration**, **Feedback or Request Form**, **Service Inquiry**, **Appointment Request**, **Application**, **Contact Form**, **Support Ticket**, **Membership Sign-up**, **Suggestion Box** or **RSVP**. Marketplace 1.12.1 offers the first five. The starter names the saved app, its file and its preview address, so choosing the same starter again reopens that app.
+2. Choose a starter. To see all twelve as pictures and have the extension suggest a FileMaker field for each question, run **FileMaker: Choose a Template** instead. The starters are **Event Registration**, **Feedback or Request Form**, **Service Inquiry**, **Appointment Request**, **Application**, **Contact Form**, **Support Ticket**, **Membership Sign-up**, **Suggestion Box**, **RSVP**, **Project Tracker** and **Directory**. Marketplace 1.12.1 offers the first five. The starter names the saved app, its file and its preview address, so choosing the same starter again reopens that app.
 3. Choose where the fields come from: **Try sample fields** starts immediately with invented data and no connection, **Use FileMaker fields** selects a saved connection, layout and fields, and **Draft form from a prompt** describes the form in your own words. If no connection exists, the flow offers the existing connection setup and resumes once it is saved.
 4. For FileMaker fields, choose a saved connection, a layout and the fields. The picker offers writable fields and stored, non-global container fields (which become file uploads). It leaves out calculations, summaries and globals. Exact layout and field names are preserved.
 5. For a prompt, describe the form in your own words. The extension suggests the writable fields of the chosen layout that your wording points at, marks the ones you called required or optional, and lists the requests it could not map. Review the suggestions in the field picker and the form editor before saving. Exact layout and field names are preserved, and read-only or ambiguous fields are never suggested. A requirement you take back is read the same way in both wordings: "Do not require phone" and "not required phone" both mark phone as a field of the form that is not required.
@@ -17,24 +17,28 @@ This reference covers 1.14.0. [Upgrade notes](../UPGRADE.md#upgrading-from-1130-
 7. Choose **Save app** to keep the form and layout in the workspace, **Save and preview sample** for a sample-only browser session with invented details, or **Save to FileMaker** to accept real submissions. The latter saves the form, names the connection, database and layout in a native confirmation, and opens a private browser session only after you choose **Enable FileMaker saves**. Submitting that browser form creates a real FileMaker record.
 8. Run **Create FM Web App** again to continue editing the saved app. No setup commands or JSON editing are needed for the normal create/customize/preview path.
 
-### The ten starters
+### The twelve starters
 
-Each starter previews with **Try sample fields** before you have a server. The last five rows are new in 1.13.0.
+Each starter previews with **Try sample fields** before you have a server. Project Tracker and Directory are new after 1.14.0.
 
-The Suggestion Box's public pages carry no filter, so once it is published they show **every record on the layout the form is mapped to** - not only the ones visitors submitted, up to the walk ceiling of 10,000 records - and nothing holds a submission back for approval. Map it to a layout that holds nothing else, or set its record pages to signed-in staff in the form editor.
+**Choose a Template** opens a page with a picture of each one. Pick a template, a connection and a layout. The extension compares the names of the layout's fields with the template's questions and suggests a field where the match is clear. Check each one, leave out the questions you do not need, and select **Create my form**. The form keeps the template's questions, steps, record pages and staff views for the fields you matched, uses the layout's own value lists, and also asks for any other field FileMaker requires. Nothing is saved until you save the form.
 
-| Starter                  | What it collects                                              | What it shows off                                                           |
-| ------------------------ | ------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| Event Registration       | Name, email, a session choice, a note                         | The basic form                                                              |
-| Feedback or Request Form | Name, email, a topic, a message                               | A drop-down choice                                                          |
-| Service Inquiry          | Name, email, the service needed, a message                    | A drop-down choice                                                          |
-| Appointment Request      | Name, email, a date, a time of day, a reason                  | A date field                                                                |
-| Application              | Name, email, a role, a statement                              | Long answers                                                                |
-| Contact Form             | Name, email, a message                                        | The shortest form there is                                                  |
-| Support Ticket           | Name, email, a category, an order number, a priority, details | Radio buttons, and a question that appears only when an answer calls for it |
-| Membership Sign-up       | Name, email, phone, a plan, interests, a start date           | A form in two steps, and checkboxes for several answers                     |
-| Suggestion Box           | An idea, an area, details, an optional name and email         | A public list and detail page. The name and email are never shown on them   |
-| RSVP                     | Name, email, whether you are coming, guests, dietary needs    | A number field, and questions asked only of people who are coming           |
+The public pages of Suggestion Box, Project Tracker and Directory carry no filter, so once one is published they show **every record on the layout the form is mapped to** - not only the ones visitors submitted, up to the walk ceiling of 10,000 records - and nothing holds a submission back for approval. Map it to a layout that holds nothing else, or set its record pages to signed-in staff in the form editor. The public pages leave out a suggestion's name and email, a project's owner, budget and notes, and a person's email.
+
+| Starter                  | What it collects                                                                | What it shows off                                                           |
+| ------------------------ | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Event Registration       | Name, email, a session choice, a note                                           | The basic form                                                              |
+| Feedback or Request Form | Name, email, a topic, a message                                                 | A drop-down choice                                                          |
+| Service Inquiry          | Name, email, the service needed, a message                                      | A drop-down choice                                                          |
+| Appointment Request      | Name, email, a date, a time of day, a reason                                    | A date field                                                                |
+| Application              | Name, email, a role, a statement                                                | Long answers                                                                |
+| Contact Form             | Name, email, a message                                                          | The shortest form there is                                                  |
+| Support Ticket           | Name, email, a category, an order number, a priority, details                   | Radio buttons, and a question that appears only when an answer calls for it |
+| Membership Sign-up       | Name, email, phone, a plan, interests, a start date                             | A form in two steps, and checkboxes for several answers                     |
+| Suggestion Box           | An idea, an area, details, an optional name and email                           | A public list and detail page. The name and email are never shown on them   |
+| RSVP                     | Name, email, whether you are coming, guests, dietary needs                      | A number field, and questions asked only of people who are coming           |
+| Project Tracker          | A project, its status, start and due dates, who is responsible, a budget, notes | A public status list, a dashboard of budgets by status and a timeline       |
+| Directory                | A name, role, department, location, phone, email and how the person can help    | A public searchable list of people, shown as cards                          |
 
 ### Review a switch to FileMaker fields
 

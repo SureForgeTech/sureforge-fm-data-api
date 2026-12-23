@@ -185,6 +185,63 @@ describe('Create FM Web App production controller', () => {
     expect(fromFileMaker.id).toBe('feedback-request');
   });
 
+  it('opens a template over the confirmed fields, and never writes before Save', async () => {
+    const { deps, project, fmClient } = fixture();
+    fmClient.getLayoutMetadata.mockResolvedValue(directLayoutMetadata as never);
+    const options = {
+      starter: 'contact-form',
+      profileId: 'profile',
+      layoutName: ' Web ',
+      matches: { name: 'Full Name', message: 'Notes' }
+    };
+    await createFmWebApp(deps as never, options);
+    expect(vscode.window.showQuickPick).not.toHaveBeenCalled();
+    const [, definition, layout, editor] = open.mock.calls[0]! as unknown as [
+      unknown,
+      { id: string; fields: Array<{ id: string; fmFieldName: string }> },
+      { fmLayoutName: string },
+      AppEditorActions
+    ];
+    expect(definition.id).toBe('contact-form');
+    expect(definition.fields.map((field) => [field.id, field.fmFieldName])).toEqual([
+      ['name', 'Full Name'],
+      ['message', 'Notes']
+    ]);
+    expect(layout.fmLayoutName).toBe(' Web ');
+    expect(editor.initiallyUnsaved).toBe(true);
+    expect(project.setActiveProfile).not.toHaveBeenCalled();
+    await editor.save(definition as never);
+    expect(project.setActiveProfile).toHaveBeenCalledWith('profile');
+
+    // A saved form is replaced only after the person agrees, and only on Save.
+    open.mockClear();
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(undefined);
+    await createFmWebApp(deps as never, options);
+    expect(open).not.toHaveBeenCalled();
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Open new draft' as never);
+    await createFmWebApp(deps as never, { ...options, matches: { email: 'Email' } });
+    const again = open.mock.calls[0]! as unknown as (typeof open.mock.calls)[0] & unknown[];
+    expect((again[1] as unknown as typeof definition).fields.map((field) => field.id)).toEqual([
+      'email'
+    ]);
+    await actions().save(again[1] as never);
+  });
+
+  it('says so when another form is in the way of the chosen template', async () => {
+    const { deps } = fixture();
+    vi.mocked(FmWebAppPanel.revealIfOpen).mockReturnValue(true);
+    await createFmWebApp(deps as never, {
+      starter: 'contact-form',
+      profileId: 'profile',
+      layoutName: 'Web',
+      matches: { email: 'Email' }
+    });
+    expect(open).not.toHaveBeenCalled();
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
+      expect.stringContaining('Another form is open')
+    );
+  });
+
   it('keeps the event registration title on the FileMaker path', async () => {
     const { deps } = fixture();
     pickFileMaker();

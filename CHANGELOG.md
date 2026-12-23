@@ -24,6 +24,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
+- Choose a Template shows the twelve form templates as pictures and suggests a FileMaker field for each question. Project Tracker and Directory are new, and the public pages and staff area have a new design (runtime template 41).
 - Publish Your Portal puts a prepared portal on a Linux server over SSH with automatic HTTPS and a live check, with publish again, undo and automatic return to the previous version, or saves a ZIP with everything needed to run it.
 - The connection screen lists the files on the server and connects in one step, and opens on first use. The account is sent for the list only when the server asks for it.
 - Query Builder opens in Browse: Run lists the layout’s records with the current page size, start and sort and sends no find body. Find keeps FileMaker’s operators and never runs an empty request, and a saved query still opens Find or JSON.
