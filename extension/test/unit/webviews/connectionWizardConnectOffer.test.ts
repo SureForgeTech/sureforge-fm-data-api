@@ -260,7 +260,13 @@ describe('Connection wizard post-save connect offer', () => {
       if (!saves) return;
       const saved = panel.profileStore.upsertProfile.mock.calls[0]![0];
       const shown = name ?? payload.database;
-      expect(saved).toMatchObject({ ...change, name: shown });
+      const server =
+        'serverUrl' in change ? change.serverUrl!.replace(/^(?!https:)/, 'https://') : '';
+      expect(saved).toMatchObject({
+        ...change,
+        ...(server ? { serverUrl: server } : {}),
+        name: shown
+      });
       // The page takes the new name over, so the next save keeps it.
       expect(panel.posted).toContainEqual({ type: 'nameChosen', name: shown });
       expect(saved.id).not.toBe('first');
