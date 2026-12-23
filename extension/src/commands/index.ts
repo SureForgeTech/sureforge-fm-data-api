@@ -318,7 +318,7 @@ export function registerCoreCommands(deps: RegisterCoreCommandDeps): vscode.Disp
             actions: {
               // The connection screen has its own Connect button, and it would not hear about a
               // retry started from this message.
-              ...(fromWizard ? {} : { retry: runConnect }),
+              ...(fromWizard ? { reconnect: false } : { retry: runConnect }),
               profileId: profile.id,
               settingsKey: 'filemaker.requestTimeoutMs'
             }

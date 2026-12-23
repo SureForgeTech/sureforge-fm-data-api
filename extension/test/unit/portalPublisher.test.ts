@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -25,7 +26,7 @@ const OWNER = 'a1b2c3';
 const kinds: Array<[string, string]> = [
   ['docker version', 'inspect'],
   ['= "$2" ] || echo publish-state-changed', 'unchanged'],
-  ['2>/dev/null)" = "$2" ]', 'drop'],
+  ['2>/dev/null)" = "$2" ] && exit', 'drop'],
   ['tar -xf', 'upload'],
   ['cat >portal.env.new', 'settings'],
   ['cp "$3/portal.env"', 'keep'],
@@ -226,8 +227,9 @@ describe('publishing', () => {
       run.ran
         .find((item) => item.kind === kind)!
         .args.at(-1)!
+        .split(' fmweb ')[1]!
         .split(' ')
-        .slice(-2);
+        .slice(3, 5);
     expect(last('stop')).toEqual(last('start'));
   });
 
@@ -255,7 +257,11 @@ describe('publishing', () => {
     await expect(run.publish()).rejects.toThrow(/published to this server at the same time/);
     const starts = run.ran.filter(({ kind }) => kind === 'start');
     expect(starts).toHaveLength(1);
-    expect(starts[0]!.args.at(-1)).toMatch(/ 42$/);
+    expect(starts[0]!.args.at(-1)).toMatch(
+      new RegExp(
+        ` 42 ${createHash('sha256').update("FMWEB_DATA_PASSWORD='secret fixture'\n").digest('hex')}$`
+      )
+    );
     expect(run.order().at(-1)).toBe('drop');
   });
 
@@ -267,7 +273,7 @@ describe('publishing', () => {
     await expect(run.publish()).rejects.toThrow(/previous version is running again/);
     const turns = run.ran
       .filter(({ kind }) => kind === 'start')
-      .map(({ args }) => args.at(-1)!.split(' ').at(-2));
+      .map(({ args }) => args.at(-1)!.split(' fmweb ')[1]!.split(' ')[3]);
     expect(turns).toHaveLength(2);
     expect(turns[0]).toMatch(/^[a-f0-9]{24}$/);
     expect(turns[1]).toBe(turns[0]);

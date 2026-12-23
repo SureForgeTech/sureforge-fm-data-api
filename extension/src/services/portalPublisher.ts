@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
 import { appendFile, mkdir, stat } from 'node:fs/promises';
 import * as https from 'node:https';
@@ -271,6 +271,7 @@ const CHANGED = 'publish-state-changed';
 /**
  * The first start of a publish or undo takes the turn, if nobody else changed the website since it
  * was looked at. Everything after it, also putting the old version back, needs that same turn.
+ * A new sign-in must still be the one this publish sent, not one from another window.
  */
 const HAS_TURN = '[ "$(cat "$d/turn" 2>/dev/null)" = "$4" ]';
 
@@ -284,8 +285,9 @@ ${HOME_DIR}
 ${ONE_AT_A_TIME}
 ${HAS_TURN} || [ "$(${STATE})" = "$5" ] || ${NOT_MINE}
 ${HERE}
-echo "$4" >"$d/turn"
 cd "$d/releases/$2"
+[ -z "\${6:-}" ] || [ "$(sha256sum <portal.env 2>/dev/null)" = "$6  -" ] || ${NOT_MINE}
+echo "$4" >"$d/turn"
 [ -s "$d/history" ] || echo "$3" >"$d/owner"
 docker compose up -d --no-build --remove-orphans --wait --wait-timeout 150 2>&1`;
 
@@ -329,9 +331,13 @@ for r in releases/*; do
   docker image rm "fmweb-$1:$t" >/dev/null 2>&1 || true
 done`;
 
-/** A version that never went live does not keep the passwords. */
+/** A version that is not online does not keep the passwords, whoever put it there. */
 const DROP_SETTINGS = `${HOME_DIR}
-[ "$(head -n 1 "$d/history" 2>/dev/null)" = "$2" ] || rm -f "$d/releases/$2/portal.env"`;
+${ONE_AT_A_TIME}
+[ "$(head -n 1 "$d/history" 2>/dev/null)" = "$2" ] && exit
+{ ${RUNNING}
+} | grep -qx "running=$2" && exit
+rm -f "$d/releases/$2/portal.env" "$d/releases/$2/portal.env.new"`;
 
 const FORGET = `set -eu
 ${HOME_DIR}
@@ -509,7 +515,7 @@ export class PortalPublisher {
       await this.checkFileMaker(target, site, release.tag);
     } catch (error) {
       // Nothing was switched over yet, so the running website is untouched.
-      await this.tryRemote(target, DROP_SETTINGS, [site, release.tag]);
+      await this.tryRemote(target, DROP_SETTINGS, [site, release.tag], START_TIMEOUT);
       if (!(error instanceof PublishError)) throw error;
       // Another publish that went online meanwhile also removed the files prepared here.
       const now = error.log && (await this.tryRemote(target, UNCHANGED, [site, state]));
@@ -525,7 +531,10 @@ export class PortalPublisher {
     progress('Starting the website');
     let failure: PublishError | undefined;
     try {
-      await this.remote(target, START, [site, release.tag, owner, turn, state], {
+      const sent = request.settings
+        ? [createHash('sha256').update(request.settings).digest('hex')]
+        : [];
+      await this.remote(target, START, [site, release.tag, owner, turn, state, ...sent], {
         timeoutMs: START_TIMEOUT,
         failure: 'The website did not start.'
       });
@@ -559,7 +568,7 @@ export class PortalPublisher {
     }
 
     if (failure.log?.includes(CHANGED)) {
-      await this.tryRemote(target, DROP_SETTINGS, [site, release.tag]);
+      await this.tryRemote(target, DROP_SETTINGS, [site, release.tag], START_TIMEOUT);
       throw new PublishError(CHANGED_MEANWHILE);
     }
 
@@ -581,7 +590,7 @@ export class PortalPublisher {
       );
       if (restored?.stdout.includes(CHANGED)) throw new PublishError(CHANGED_MEANWHILE);
       const back = restored?.code === 0;
-      if (back) await this.tryRemote(target, DROP_SETTINGS, [site, release.tag]);
+      if (back) await this.tryRemote(target, DROP_SETTINGS, [site, release.tag], START_TIMEOUT);
       throw new (back ? PublishError : OnlineError)(
         `${failure.message} ${
           back
@@ -599,7 +608,7 @@ export class PortalPublisher {
     );
     if (stop?.stdout.includes(CHANGED)) throw new PublishError(CHANGED_MEANWHILE);
     const stopped = stop?.code === 0;
-    if (stopped) await this.tryRemote(target, DROP_SETTINGS, [site, release.tag]);
+    if (stopped) await this.tryRemote(target, DROP_SETTINGS, [site, release.tag], START_TIMEOUT);
     throw new (stopped ? PublishError : OnlineError)(
       `${failure.message} ${
         stopped
@@ -668,7 +677,8 @@ export class PortalPublisher {
         START_TIMEOUT
       );
       if (restored?.stdout.includes(CHANGED)) throw new PublishError(CHANGED_MEANWHILE);
-      if (restored?.code === 0) await this.tryRemote(target, DROP_SETTINGS, [site, previous]);
+      if (restored?.code === 0)
+        await this.tryRemote(target, DROP_SETTINGS, [site, previous], START_TIMEOUT);
       throw new PublishError(
         `${error instanceof PublishError ? error.message : 'The website check failed.'} ${
           restored?.code === 0

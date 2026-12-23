@@ -135,6 +135,9 @@ describe('selectErrorActions', () => {
       'Reconnect'
     );
     expect(selectErrorActions({ kind: 'auth', status: 401 }, {})).not.toContain('Reconnect');
+    expect(
+      selectErrorActions({ kind: 'auth', status: 401 }, { profileId: 'p1', reconnect: false })
+    ).toEqual(['Edit Profile']);
   });
 
   it('offers Open Troubleshooting only when the error carries a troubleshooting link', () => {
