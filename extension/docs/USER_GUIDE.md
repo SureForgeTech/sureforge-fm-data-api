@@ -169,8 +169,8 @@ This is the shortest path from nothing to a first query. Each step links to the 
 1. **Install.** In VS Code open the Extensions view (`Cmd+Shift+X` / `Ctrl+Shift+X`), search for **FileMaker Data API Tools** (publisher SureForgeTech) and select **Install**.
 2. **Open a folder** (File > Open Folder...). Saved queries, schema snapshots, generated types and the offline cache are stored in the folder, so open one even if you only want to try a find. When VS Code asks whether you trust the authors of the folder, choose **Yes, I trust the authors** (see [Trusted workspace and Restricted Mode](#trusted-workspace-and-restricted-mode)).
 3. **Check the server side.** You need the Data API enabled, an HTTPS address, and an account whose privilege set has the `fmrest` extended privilege ([how](#before-you-start)). If the server still uses FileMaker's default certificate, expect one extra step in the next item ([details](#first-connection-to-a-server-with-filemakers-default-certificate)).
-4. **Create a profile.** Run **FileMaker: Add Connection Profile**. Choose **Direct**, enter a name, the server URL (`https://fm.example.com`), the database name (without `.fmp12`), the account and the password. Select **Test Connection**. If a dialog asks whether to trust the server's certificate, read it (see [Certificates](#certificates)) and decide. When the badge is green select **Save Profile**.
-5. **Connect.** Select **Connect Now** in the notification that appears after saving (or run **FileMaker: Connect**). The sidebar fills with layouts.
+4. **Sign in.** The **Connect to FileMaker** screen opens the first time you use the extension. You can also run **FileMaker: Add Connection Profile**. Enter the server address (`https://fm.example.com`), the account and the password.
+5. **Pick a file and connect.** Select **Find my files** and pick your file. If the server does not show its files, type the file name (without `.fmp12`). Select **Connect**. If a dialog asks whether to trust the server's certificate, read it (see [Certificates](#certificates)) and decide. The screen then offers to build a web portal or browse your layouts.
 6. **Run your first find.** Right-click a layout and choose **Open Query Builder**, add a condition and select **Run**.
 
 Something failed? Start with [Troubleshooting](#troubleshooting) and the [Troubleshooting page](./TROUBLESHOOTING.md): certificate errors are the most common first-run problem. Test Connection tells you which step failed.
@@ -233,8 +233,8 @@ The extension keeps your form and the app it builds in a `.fmweb` folder inside 
 You can try the form with made-up data without a connection. You need one before the form can save real records.
 
 1. Run **FileMaker: Add Connection Profile**.
-2. Enter the server address, the database name (without `.fmp12`), the account and the password.
-3. Select **Test Connection**. When it passes, select **Save Profile**.
+2. Enter the server address, the account and the password, then select **Find my files** and pick your file.
+3. Select **Connect**.
 
 If the test stops at the certificate, see [First connection to a server with FileMaker's default certificate](#first-connection-to-a-server-with-filemakers-default-certificate). All the details are in [Connect to a server](#connect-to-a-server).
 
@@ -641,14 +641,17 @@ A **connection profile** holds the server address, the database name and how you
 
 ### Add a profile
 
-1. Run **FileMaker: Add Connection Profile** (or select the plus icon in the FileMaker sidebar). The connection wizard opens in an editor tab.
-2. Fill in **Profile**: a name such as `Dev Server`.
-3. Choose **Direct** or **Proxy**:
-   - **Direct**: the extension talks straight to the FileMaker Data API. Enter the server URL (for example `https://fm.example.com`), the database name (the file name without `.fmp12`), the account name and the password. The account name cannot contain a colon: it travels with the password in the sign-in request, where a colon separates the two. A colon in the password is fine.
-   - **Proxy**: your team runs a middleware service in front of FileMaker. Enter the server URL the proxy talks to, the database name, the proxy endpoint, and the proxy API key if it needs one. The extension never sees the FileMaker credentials in this mode.
-4. Leave **API Base Path** (`/fmi/data`) and **API Version** (`vLatest`) alone unless your administrator says otherwise. They are under the advanced server options.
-5. Select **Test Connection**. A badge shows the result: green for a successful test, red with the error message for a failure, yellow if you changed something since the last test.
-6. Select **Save Profile**. A notification offers **Connect Now**; select it to open a session.
+1. Run **FileMaker: Add Connection Profile** (or select the plus icon in the FileMaker sidebar). The **Connect to FileMaker** screen opens in an editor tab.
+2. Under **Sign in**, enter the server address (for example `https://fm.example.com`), the account name and the password. The account name cannot contain a colon: it travels with the password in the sign-in request, where a colon separates the two. A colon in the password is fine.
+3. Under **Choose a file**, select **Find my files** and pick one. A long list has a filter. You can also type the file name, without `.fmp12`. Picking a file also fills in a name for the connection, which you can change.
+4. Select **Connect**. This tests the connection, saves it and opens a session. If the test fails, nothing is saved and the message says which step failed.
+5. Choose **Build a web portal** or **Browse my layouts**, or close the tab.
+
+**About the list of files.** The extension first asks the server for its files without your account. It sends your account and password only if the server asks for them, which happens when **Filter Databases in Client Applications** is on in FileMaker Server Admin Console. With that setting off, the server can list files your account cannot open; **Connect** tells you if that happens.
+
+**To save without connecting,** select **Test Connection**, then **Save Profile**. A badge shows the test result: green for a successful test, red for a failure, yellow if you changed something since the last test.
+
+**To connect through a proxy,** open **Advanced server options** and choose **Proxy**. Your team runs a middleware service in front of FileMaker. Enter the server address the proxy talks to, the file name, the proxy endpoint, and the proxy API key if it needs one. The extension never sees the FileMaker credentials in this mode, and it cannot list files. Leave **API Base Path** (`/fmi/data`) and **API Version** (`vLatest`) alone unless your administrator says otherwise.
 
 How strict the wizard is about testing is set by `filemaker.connectionWizard.requireTestBeforeSave`: `off`, `warn` (the default: asks you to confirm when you save an untested profile) or `block`.
 

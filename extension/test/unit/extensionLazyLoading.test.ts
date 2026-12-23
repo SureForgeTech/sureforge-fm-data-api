@@ -513,40 +513,66 @@ describe('extension lazy FM runtime loading', () => {
     });
   });
 
-  it.each([true, false])(
-    'only marks the first-run walkthrough shown after it opens (host succeeds=%s)',
-    async (succeeds) => {
+  it.each([
+    { hasProfile: true, succeeds: true },
+    { hasProfile: true, succeeds: false },
+    { hasProfile: false, succeeds: true },
+    { hasProfile: false, succeeds: false }
+  ])(
+    'opens the first-run screen and marks it shown only after it opens ($hasProfile, $succeeds)',
+    async ({ hasProfile, succeeds }) => {
       const { activate } = await import('../../src/extension');
       const context = createActivationContext();
+      if (!hasProfile) {
+        const originalGet = vi.mocked(context.globalState.get).getMockImplementation()!;
+        vi.mocked(context.globalState.get).mockImplementation(((key: string, fallback: unknown) =>
+          key === 'filemakerDataApiTools.profiles' ? [] : originalGet(key, fallback)) as never);
+      }
+      const command = hasProfile
+        ? 'workbench.action.openWalkthrough'
+        : 'filemakerDataApiTools.addConnectionProfile';
       vi.mocked(vscode.commands.executeCommand).mockImplementation((async (id: string) => {
-        if (id === 'workbench.action.openWalkthrough' && !succeeds)
-          throw new Error('host unavailable');
+        if (id === command && !succeeds) throw new Error('host unavailable');
+        return true;
       }) as never);
       await activate(context);
+      const shown = ['filemaker.walkthrough.shownOnce', true];
       if (succeeds) {
-        await vi.waitFor(() =>
-          expect(context.globalState.update).toHaveBeenCalledWith(
-            'filemaker.walkthrough.shownOnce',
-            true
-          )
-        );
+        await vi.waitFor(() => expect(context.globalState.update).toHaveBeenCalledWith(...shown));
       } else {
-        expect(context.globalState.update).not.toHaveBeenCalledWith(
-          'filemaker.walkthrough.shownOnce',
-          true
-        );
+        expect(context.globalState.update).not.toHaveBeenCalledWith(...shown);
       }
-      expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
-        'workbench.action.openWalkthrough',
-        { category: `${context.extension.id}#filemakerGettingStarted` },
-        false
+      const opened = vi.mocked(vscode.commands.executeCommand).mock.calls.map(([id]) => id);
+      expect(opened).toContain(command);
+      expect(opened).not.toContain(
+        hasProfile
+          ? 'filemakerDataApiTools.addConnectionProfile'
+          : 'workbench.action.openWalkthrough'
       );
       disposeSubscriptions(context);
       vi.mocked(vscode.commands.executeCommand).mockReset();
     }
   );
 
-  it('does not reopen the walkthrough after the first-run flag was saved', async () => {
+  it('opens the walkthrough when offline mode or policy refuses a new connection', async () => {
+    const { activate } = await import('../../src/extension');
+    const context = createActivationContext();
+    const originalGet = vi.mocked(context.globalState.get).getMockImplementation()!;
+    vi.mocked(context.globalState.get).mockImplementation(((key: string, fallback: unknown) =>
+      key === 'filemakerDataApiTools.profiles' ? [] : originalGet(key, fallback)) as never);
+    // A refused command returns without opening the screen.
+    vi.mocked(vscode.commands.executeCommand).mockResolvedValue(undefined as never);
+    await activate(context);
+    await vi.waitFor(() =>
+      expect(vi.mocked(vscode.commands.executeCommand).mock.calls.map(([id]) => id)).toContain(
+        'workbench.action.openWalkthrough'
+      )
+    );
+    disposeSubscriptions(context);
+    vi.mocked(vscode.commands.executeCommand).mockReset();
+  });
+
+  it('does not reopen a first-run screen after the first-run flag was saved', async () => {
     const { activate } = await import('../../src/extension');
     const context = createActivationContext();
     const originalGet = vi.mocked(context.globalState.get).getMockImplementation()!;
@@ -556,7 +582,11 @@ describe('extension lazy FM runtime loading', () => {
     expect(
       vi
         .mocked(vscode.commands.executeCommand)
-        .mock.calls.some(([id]) => id === 'workbench.action.openWalkthrough')
+        .mock.calls.some(
+          ([id]) =>
+            id === 'workbench.action.openWalkthrough' ||
+            id === 'filemakerDataApiTools.addConnectionProfile'
+        )
     ).toBe(false);
     disposeSubscriptions(context);
   });

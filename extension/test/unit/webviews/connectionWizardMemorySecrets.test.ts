@@ -108,51 +108,55 @@ it.each([false, true])(
 );
 
 describe('proxy test credentials', () => {
-  it('uses only the isolated secret store for a typed API key', async () => {
-    const secrets = {
-      setPassword: vi.fn(),
-      setProxyApiKey: vi.fn(),
-      deletePassword: vi.fn(),
-      deleteProxyApiKey: vi.fn(),
-      deleteSessionToken: vi.fn()
-    };
-    let id: string | undefined;
-    let memory: SecretStore | undefined;
-    const seen: string[] = [];
-    const isolated = {
-      createSession: vi.fn(async (profile: { id: string }) => {
-        id = profile.id;
-        seen.push((await memory!.getProxyApiKey(profile.id))!);
-        await memory!.setSessionToken(profile.id, 'temporary-token');
-      }),
-      deleteSession: vi.fn(),
-      forgetProfile: vi.fn()
-    };
-    const ctx = {
-      panel: { webview: { postMessage: vi.fn() } },
-      secretStore: secrets,
-      logger,
-      fmClient: {
-        createIsolatedClient: (temporary: SecretStore) => {
-          memory = temporary;
-          return isolated;
-        }
-      },
-      options: {},
-      certState: { legacy: false },
-      templateOrigins: new Set()
-    } as unknown as WizardContext;
-    await handleTestConnection(ctx, {
-      ...form,
-      authMode: 'proxy',
-      proxyEndpoint: 'https://proxy.example.test',
-      proxyApiKey: ' typed key '
-    });
-    expect(seen).toEqual([' typed key ']);
-    for (const fn of Object.values(secrets)) expect(fn).not.toHaveBeenCalled();
-    expect(await memory!.getProxyApiKey(id!)).toBeUndefined();
-    expect(await memory!.getSessionToken(id!)).toBeUndefined();
-    expect(isolated.deleteSession).toHaveBeenCalled();
-    expect(isolated.forgetProfile).toHaveBeenCalledWith(id);
-  });
+  it.each([' typed key ', ''])(
+    'uses only the isolated secret store for the API key %j',
+    async (typed) => {
+      const secrets = {
+        setPassword: vi.fn(),
+        setProxyApiKey: vi.fn(),
+        deletePassword: vi.fn(),
+        deleteProxyApiKey: vi.fn(),
+        deleteSessionToken: vi.fn()
+      };
+      let id: string | undefined;
+      let memory: SecretStore | undefined;
+      const seen: Array<string | undefined> = [];
+      const isolated = {
+        createSession: vi.fn(async (profile: { id: string }) => {
+          id = profile.id;
+          seen.push(await memory!.getProxyApiKey(profile.id));
+          await memory!.setSessionToken(profile.id, 'temporary-token');
+        }),
+        deleteSession: vi.fn(),
+        forgetProfile: vi.fn()
+      };
+      const ctx = {
+        panel: { webview: { postMessage: vi.fn() } },
+        secretStore: secrets,
+        logger,
+        fmClient: {
+          createIsolatedClient: (temporary: SecretStore) => {
+            memory = temporary;
+            return isolated;
+          }
+        },
+        options: {},
+        certState: { legacy: false },
+        templateOrigins: new Set()
+      } as unknown as WizardContext;
+      await handleTestConnection(ctx, {
+        ...form,
+        authMode: 'proxy',
+        proxyEndpoint: 'https://proxy.example.test',
+        proxyApiKey: typed
+      });
+      // The key is optional: without one the proxy is tested without a key.
+      expect(seen).toEqual([typed || undefined]);
+      for (const fn of Object.values(secrets)) expect(fn).not.toHaveBeenCalled();
+      expect(await memory!.getProxyApiKey(id!)).toBeUndefined();
+      expect(await memory!.getSessionToken(id!)).toBeUndefined();
+      expect(isolated.deleteSession).toHaveBeenCalled();
+      expect(isolated.forgetProfile).toHaveBeenCalledWith(id);
+    }
+  );
 });

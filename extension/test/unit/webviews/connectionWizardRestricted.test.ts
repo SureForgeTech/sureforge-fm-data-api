@@ -606,7 +606,7 @@ describe('connection wizard in Restricted Mode', () => {
       // It comes before the form's own heading.
       const body = page.document.body.textContent ?? '';
       expect(body.indexOf('This workspace is in Restricted Mode')).toBeLessThan(
-        body.indexOf('Connection Profile')
+        body.indexOf('Connect to FileMaker')
       );
       page.document.getElementById('manageTrustBtn')?.click();
       expect(page.posted).toContainEqual({ type: 'manageWorkspaceTrust' });

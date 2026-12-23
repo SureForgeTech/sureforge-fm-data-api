@@ -973,8 +973,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   );
 
   registerWalkthroughCommands(context, logger, () => roleGuard.getEnterpriseFileSettings());
-  runAndReport('Opening the first-run walkthrough', logger, () =>
-    maybeOpenFirstRunWalkthrough(context, logger)
+  runAndReport('Opening the first-run screen', logger, () =>
+    maybeOpenFirstRunScreen(context, logger, () => profileStore.listProfilesSync().length > 0)
   );
 
   logger.info('FileMaker Data API Tools activated.');
@@ -1073,30 +1073,39 @@ function registerWalkthroughCommands(
   );
 }
 
-async function maybeOpenFirstRunWalkthrough(
+async function maybeOpenFirstRunScreen(
   context: vscode.ExtensionContext,
   logger: {
     info: (message: string, meta?: unknown) => void;
     warn: (message: string, meta?: unknown) => void;
-  }
+  },
+  hasProfiles: () => boolean
 ): Promise<void> {
   if (context.globalState.get<boolean>(FIRST_RUN_FLAG, false)) {
     return;
   }
   try {
-    await vscode.commands.executeCommand(
-      'workbench.action.openWalkthrough',
-      { category: walkthroughId(context) },
-      false
-    );
-    // Only persist the flag AFTER the walkthrough actually opens. A transient
+    // The connection screen is the first thing a new user needs, and it links to the walkthrough and
+    // to a sample that needs no server. Someone who already has a connection gets the walkthrough.
+    // Offline mode or a company policy can refuse a new connection; the walkthrough still helps then.
+    const connecting =
+      !hasProfiles() &&
+      (await vscode.commands.executeCommand('filemakerDataApiTools.addConnectionProfile')) === true;
+    if (!connecting) {
+      await vscode.commands.executeCommand(
+        'workbench.action.openWalkthrough',
+        { category: walkthroughId(context) },
+        false
+      );
+    }
+    // Only persist the flag AFTER the screen actually opens. A transient
     // failure on day one (host restart, missing markdown asset) used to flip
-    // the flag and permanently suppress the walkthrough; the user would never
+    // the flag and permanently suppress it; the user would never
     // see it. Now we leave the flag off so the next activation can try again.
     await context.globalState.update(FIRST_RUN_FLAG, true);
-    logger.info('First-run getting-started walkthrough opened.');
+    logger.info('First-run screen opened.');
   } catch (error) {
-    logger.warn('First-run walkthrough open failed; will retry next activation.', { error });
+    logger.warn('First-run screen open failed; will retry next activation.', { error });
   }
 }
 

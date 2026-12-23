@@ -12,13 +12,18 @@ import type { WizardContext } from './context';
 import {
   confirmCredentialTargets,
   credentialBindingChanged,
-  dataTargetChanged
+  dataTargetChanged,
+  isKeylessProxy
 } from './credentials';
 import { clearCertificateForChangedAddress, resolveTlsSettings } from './certificates';
 import { sendLoadProfile } from './profiles';
 import { credentialBinding, profileSecretId } from '../../utils/credentialBinding';
 
-export async function handleSave(ctx: WizardContext, data: WizardFormData): Promise<void> {
+export async function handleSave(
+  ctx: WizardContext,
+  data: WizardFormData,
+  connect = false
+): Promise<void> {
   const targetVersion = ctx.targetVersion;
   const previousProfile = ctx.editingProfile;
   const name = data.name.trim();
@@ -140,7 +145,9 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
 
     const typedSecret = data.authMode === 'direct' ? data.password : data.proxyApiKey;
     const bindingChanged = credentialBindingChanged(ctx, data);
-    if (bindingChanged && !(typedSecret && typedSecret.length > 0)) {
+    const mustRetype = bindingChanged && !typedSecret && !(await isKeylessProxy(ctx, data));
+    if (!isCurrentTarget()) throw new Error(formChanged);
+    if (mustRetype) {
       await ctx.panel.webview.postMessage({
         type: 'saveError',
         message:
@@ -251,6 +258,8 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
       type: 'saveSuccess',
       message: `Profile "${profile.name}" saved.`,
       database: profile.database,
+      // The page keeps showing that it is connecting only when a connection follows.
+      ...(connect && !ctx.options.afterSave ? { connecting: true } : {}),
       ...(strippedFmp12
         ? { databaseNotice: `Removed .fmp12: the hosted database name is "${profile.database}".` }
         : {})
@@ -267,6 +276,25 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
         ...(continuation.appId ? { appId: continuation.appId } : {}),
         ...(continuation.title ? { title: continuation.title } : {})
       });
+      return;
+    }
+
+    // "Connect" in the wizard is one click: the person already asked for the session.
+    if (connect) {
+      const connected = await vscode.commands.executeCommand<boolean | undefined>(
+        'filemakerDataApiTools.connect',
+        { profileId: profile.id, fromWizard: true }
+      );
+      if (canReply()) {
+        await ctx.panel.webview.postMessage(
+          connected === true
+            ? { type: 'connected', name: profile.name }
+            : {
+                type: 'connectFailed',
+                message: `"${profile.name}" was saved, but the connection did not open. Choose Connect to try again.`
+              }
+        );
+      }
       return;
     }
 

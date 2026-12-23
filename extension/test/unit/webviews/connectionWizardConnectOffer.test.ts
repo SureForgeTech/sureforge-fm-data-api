@@ -163,6 +163,27 @@ describe('Connection wizard post-save connect offer', () => {
     );
     expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
   });
+  it.each([
+    { afterSave: undefined, connecting: true, command: 'filemakerDataApiTools.connect' },
+    {
+      afterSave: { source: 'draft' as const },
+      connecting: undefined,
+      command: 'filemakerDataApiTools.createFmWebApp'
+    }
+  ])('says whether a connection follows a save ($command)', async (expected) => {
+    const panel = setupPanel(undefined, expected.afterSave);
+    await panel.fireMessage({ ...validSavePayload, connect: true });
+    await vi.waitFor(() =>
+      expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+        expected.command,
+        expect.anything()
+      )
+    );
+    const saved = panel.posted.find(
+      (message) => (message as { type: string }).type === 'saveSuccess'
+    ) as { connecting?: boolean };
+    expect(saved.connecting).toBe(expected.connecting);
+  });
   it('offers Connect Now after a successful save', async () => {
     vi.mocked(vscode.window.showInformationMessage).mockResolvedValue(undefined as never);
 
