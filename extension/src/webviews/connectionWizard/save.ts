@@ -18,7 +18,11 @@ import { clearCertificateForChangedAddress, resolveTlsSettings } from './certifi
 import { sendLoadProfile } from './profiles';
 import { credentialBinding, profileSecretId } from '../../utils/credentialBinding';
 
-export async function handleSave(ctx: WizardContext, data: WizardFormData): Promise<void> {
+export async function handleSave(
+  ctx: WizardContext,
+  data: WizardFormData,
+  connect = false
+): Promise<void> {
   const targetVersion = ctx.targetVersion;
   const previousProfile = ctx.editingProfile;
   const name = data.name.trim();
@@ -267,6 +271,25 @@ export async function handleSave(ctx: WizardContext, data: WizardFormData): Prom
         ...(continuation.appId ? { appId: continuation.appId } : {}),
         ...(continuation.title ? { title: continuation.title } : {})
       });
+      return;
+    }
+
+    // "Connect" in the wizard is one click: the person already asked for the session.
+    if (connect) {
+      const connected = await vscode.commands.executeCommand<boolean | undefined>(
+        'filemakerDataApiTools.connect',
+        { profileId: profile.id, fromWizard: true }
+      );
+      if (canReply()) {
+        await ctx.panel.webview.postMessage(
+          connected === true
+            ? { type: 'connected', name: profile.name }
+            : {
+                type: 'connectFailed',
+                message: `"${profile.name}" was saved, but the connection did not open. Choose Connect to try again.`
+              }
+        );
+      }
       return;
     }
 

@@ -10,6 +10,7 @@ import {
   sendCertificateState
 } from './certificates';
 import { handleTestConnection } from './testConnection';
+import { handleFindFiles } from './findFiles';
 
 const MAX_FORM_FIELD_LENGTH = 4096;
 
@@ -102,7 +103,7 @@ export async function handleMessage(ctx: WizardContext, raw: unknown): Promise<v
         });
         return;
       }
-      await handleSave(ctx, data);
+      await handleSave(ctx, data, record.connect === true);
       break;
     }
     case 'reviewCertificate':
@@ -146,6 +147,40 @@ export async function handleMessage(ctx: WizardContext, raw: unknown): Promise<v
       });
       if (picked?.[0]) {
         await ctx.panel.webview.postMessage({ type: 'caBundlePicked', path: picked[0].fsPath });
+      }
+      break;
+    }
+    case 'findFiles': {
+      const requestId = getStringField(record, 'requestId', { maxLength: 36 });
+      const data = parseFormData(record.payload);
+      if (!data) {
+        await ctx.panel.webview.postMessage({
+          type: 'filesError',
+          message: 'The form data was not valid.',
+          requestId
+        });
+        return;
+      }
+      await handleFindFiles(ctx, data, requestId);
+      break;
+    }
+    case 'nextStep': {
+      // The page names a step, never a command: only these can run.
+      if (record.step === 'build') {
+        await vscode.commands.executeCommand('filemakerDataApiTools.createFmWebApp', {
+          source: 'filemaker'
+        });
+      } else if (record.step === 'browse') {
+        await vscode.commands.executeCommand(
+          'filemakerDataApiTools.openLayoutWorkspace',
+          ctx.editingProfile ? { profileId: ctx.editingProfile.id } : undefined
+        );
+      } else if (record.step === 'sample') {
+        await vscode.commands.executeCommand('filemakerDataApiTools.createFmWebApp', {
+          source: 'sample'
+        });
+      } else if (record.step === 'guide') {
+        await vscode.commands.executeCommand('filemakerDataApiTools.openWelcomeWalkthrough');
       }
       break;
     }

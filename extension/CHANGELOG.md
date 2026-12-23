@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Connect in one screen, without knowing the file name.** Enter your server address, username and password, select **Find my files**, pick a file and select **Connect**. The extension tests the sign-in, saves the connection, opens it and offers to build a web portal or browse your layouts. The screen opens the first time you use the extension and links to a sample form that needs no server. Your account is sent for the file list only if the server asks for it. You can still type the file name, and Test Connection, Save Profile and proxy connections work as before.
 - **The Script Runner shows what the script returned.** A run’s result now leads with FileMaker’s own `scriptResult` and `scriptError` (plus any messages), instead of the request that carried the script. The header says what the panel does: run a script and read its result.
 - **Query Builder starts in Browse.** Run lists the layout’s records with the current page size, start and sort and sends no find body. **Find** keeps FileMaker’s operators (equals, begins with, contains, greater than, less than, empty, omit) and refuses to run an empty request, and a saved query still opens Find or JSON.
 - **One layout workspace for fields, browse, find and scripts.** Select a layout in Connections, or run **Open Layout Workspace**, to open one panel for that connection and layout: fields in layout order with related portals and value lists, record browsing that sends no find body, and the way on to the existing Query Builder and Script Runner. The existing commands stay.

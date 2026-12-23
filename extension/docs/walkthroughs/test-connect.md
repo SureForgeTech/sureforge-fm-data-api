@@ -2,8 +2,9 @@
 
 ![The FileMaker sidebar after connecting: a layout, its fields and the Layout Inspector](../marketplace/explorer.png)
 
-Right after you save a profile, the wizard offers a **Connect Now** action —
-click it to open a session immediately. To connect later, right-click a saved
+**Connect** on the **Connect to FileMaker** screen opens a session right away. If
+you used **Save Profile** instead, choose **Connect Now** in the notification. To
+connect later, right-click a saved
 profile in **Connections** and choose **Connect**, use **Connect** in the
 **Layout Inspector** welcome view, or run **FileMaker: Connect** from the
 Command Palette (`Ctrl/Cmd+Shift+P`). If you have no profiles, choose

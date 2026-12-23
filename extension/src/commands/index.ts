@@ -246,6 +246,11 @@ export function registerCoreCommands(deps: RegisterCoreCommandDeps): vscode.Disp
         multiplier: 2
       };
 
+      // The wizard shows its own next steps, so it gets the result instead of a layout picker.
+      const fromWizard = Boolean(
+        arg && typeof arg === 'object' && (arg as { fromWizard?: unknown }).fromWizard === true
+      );
+      let connected = false;
       const runConnect = async (): Promise<void> => {
         const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 110);
         try {
@@ -272,6 +277,7 @@ export function registerCoreCommands(deps: RegisterCoreCommandDeps): vscode.Disp
           );
 
           await profileStore.setActiveProfileId(profile.id);
+          connected = true;
           refreshExplorer();
           refreshConnectionStatus?.();
           try {
@@ -285,9 +291,11 @@ export function registerCoreCommands(deps: RegisterCoreCommandDeps): vscode.Disp
               error
             });
           }
-          vscode.window.showInformationMessage(`Connected to "${profile.name}".`);
+          if (!fromWizard) {
+            vscode.window.showInformationMessage(`Connected to "${profile.name}".`);
+          }
 
-          if (onLayoutSelected) {
+          if (onLayoutSelected && !fromWizard) {
             try {
               const layout = await promptForLayout(profile, fmClient);
               if (layout) {
@@ -318,6 +326,7 @@ export function registerCoreCommands(deps: RegisterCoreCommandDeps): vscode.Disp
       };
 
       await runConnect();
+      return connected;
     }),
 
     // Behind the "Trust this certificate…" / "Review and re-trust" button on error toasts: shows the

@@ -9,19 +9,17 @@ SecretStorage — they never sit on disk in plain text.
 Use Claris FileMaker Server with the Data API enabled. FileMaker Cloud sign-in with a Claris ID is not supported yet.
 
 Click the **Add Profile** button or run **FileMaker: Add Connection Profile**
-from the Command Palette (`Ctrl/Cmd+Shift+P`). The connection wizard opens
-in an editor tab. You'll need:
+from the Command Palette (`Ctrl/Cmd+Shift+P`). Then:
 
-- **Server URL** — e.g. `https://fm.example.com`
-- **Database name** — the name of the file on the server (without `.fmp12`)
-- **Auth mode** — `Direct` for username + password against the Data API, or
-  `Proxy` if your team runs a relay
-- **API base path** and **version** are tucked under **Advanced server
-  options** with the right defaults already filled in — leave them alone
-  unless your admin says otherwise
+1. Enter your **server address** (for example `https://fm.example.com`), your
+   **username** and your **password**.
+2. Select **Find my files** and pick your file. If the server does not show its
+   files, type the file name without `.fmp12`.
+3. Select **Connect**. The extension tests the sign-in, saves the connection and
+   opens it. If the test fails, nothing is saved and you see what to fix.
 
-Click **Test Connection** before saving. The wizard shows a colored badge
-inline so you know whether the credentials work without leaving the page.
+Proxy connections and custom API paths are under **Advanced server options**.
+Leave them alone unless your administrator says otherwise.
 
 > **Tip:** Connection profiles are global to your VS Code install — they
 > follow you between workspaces. **Saved queries**, on the other hand, are

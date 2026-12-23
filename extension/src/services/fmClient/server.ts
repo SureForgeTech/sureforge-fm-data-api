@@ -63,30 +63,41 @@ export async function getProductInfoDiagnostics(
 /**
  * Step two: `GET /fmi/data/<version>/databases`. Without credentials FileMaker lists the hosted
  * databases unless "Filter Databases in Client Applications" is on, in which case it answers
- * 401 and the list is unavailable until sign-in (returned as `undefined`).
+ * 401 and the list is unavailable until sign-in (returned as `undefined`). With `account`, that
+ * refusal is answered once with the account, and FileMaker lists the files the account can open.
+ * The account is sent only when the server asks for it, and a refused account is an error.
  */
 export async function listHostedDatabases(
   client: ClientContext,
   profile: ConnectionProfile,
-  control?: ClientRequestControl
+  control?: ClientRequestControl,
+  account?: { username: string; password: string }
 ): Promise<string[] | undefined> {
-  try {
+  const list = async (authorization?: string): Promise<string[]> => {
     const envelope = await requestServerLevel<{ databases?: Array<{ name?: unknown }> }>(
       client,
       profile,
       '/databases',
       control,
-      'Failed to list the hosted databases.'
+      'Failed to list the hosted databases.',
+      undefined,
+      false,
+      authorization
     );
     return (envelope.response.databases ?? [])
       .map((entry) => (typeof entry?.name === 'string' ? entry.name : undefined))
       .filter((name): name is string => Boolean(name));
+  };
+  try {
+    return await list();
   } catch (error) {
-    if (error instanceof FMClientError && (error.status === 401 || error.status === 403)) {
-      return undefined;
+    if (!(error instanceof FMClientError && (error.status === 401 || error.status === 403))) {
+      throw error;
     }
-    throw error;
   }
+  if (!account) return undefined;
+  const basic = Buffer.from(`${account.username}:${account.password}`, 'utf8').toString('base64');
+  return list(`Basic ${basic}`);
 }
 
 export async function requestServerLevel<TResponse extends Record<string, unknown>>(
@@ -96,7 +107,8 @@ export async function requestServerLevel<TResponse extends Record<string, unknow
   control: ClientRequestControl | undefined,
   fallbackMessage: string,
   onStatus?: (status: number) => void,
-  skipCertificateInspection = false
+  skipCertificateInspection = false,
+  authorization?: string
 ): Promise<DataApiEnvelope<TResponse>> {
   const base = profile.serverUrl.replace(/\/+$/, '');
   const basePath = normalizePath(profile.apiBasePath ?? '/fmi/data');
@@ -109,7 +121,10 @@ export async function requestServerLevel<TResponse extends Record<string, unknow
         client.httpClient.request<unknown>({
           method: 'GET',
           url: `${base}${basePath}/${version}${path}`,
-          headers: { Accept: 'application/json' },
+          headers: {
+            Accept: 'application/json',
+            ...(authorization ? { Authorization: authorization } : {})
+          },
           ...limits,
           maxRedirects: 0,
           ...httpsTransportFor(profile, `${base}${basePath}/${version}${path}`)

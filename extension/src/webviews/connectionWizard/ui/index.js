@@ -23,6 +23,15 @@ document.addEventListener('DOMContentLoaded', () => {
   const saveBtn = /** @type {HTMLButtonElement} */ (document.getElementById('saveBtn'));
   const testBtn = /** @type {HTMLButtonElement} */ (document.getElementById('testBtn'));
   const statusEl = /** @type {HTMLElement} */ (document.getElementById('status'));
+  const connectBtn = /** @type {HTMLButtonElement} */ (document.getElementById('connectBtn'));
+  const nextSteps = /** @type {HTMLElement} */ (document.getElementById('nextSteps'));
+  const databaseInput = /** @type {HTMLInputElement} */ (document.getElementById('database'));
+  const findFilesPart = /** @type {HTMLElement} */ (document.getElementById('findFiles'));
+  const findFilesBtn = /** @type {HTMLButtonElement} */ (document.getElementById('findFilesBtn'));
+  const fileStatus = /** @type {HTMLElement} */ (document.getElementById('fileStatus'));
+  const fileFilterField = /** @type {HTMLElement} */ (document.getElementById('fileFilterField'));
+  const fileFilter = /** @type {HTMLInputElement} */ (document.getElementById('fileFilter'));
+  const fileList = /** @type {HTMLElement} */ (document.getElementById('fileList'));
   const templateLockedFields = new Set();
 
   let authMode = 'direct';
@@ -39,6 +48,16 @@ document.addEventListener('DOMContentLoaded', () => {
   /** @type {number | undefined} */
   let pendingSaveRevision;
   let formStale = false;
+  /** Set while the one-click Connect waits for its test, then for the save and the session. */
+  let connecting = false;
+  let layoutCount;
+  /** The connection name this page filled in itself; a name the user typed is never replaced. */
+  let suggestedName = '';
+  /** @type {{id: string, target: string} | undefined} */
+  let pendingFiles;
+  let listedFor;
+  /** @type {string[]} */
+  let files = [];
   let loadedTargetVersion;
   const reopenMessage =
     'This connection was saved while you were editing it. Reopen the connection before saving again.';
@@ -94,7 +113,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Focus the first input so screen-reader + keyboard users land on
   // something actionable immediately, not at the document root.
-  const firstInput = /** @type {HTMLInputElement|null} */ (document.getElementById('profileName'));
+  const firstInput = /** @type {HTMLInputElement|null} */ (document.getElementById('serverUrl'));
   if (firstInput) {
     firstInput.focus();
   }
@@ -102,10 +121,20 @@ document.addEventListener('DOMContentLoaded', () => {
   // Track every input edit
   form.addEventListener('input', (event) => {
     if (event.target instanceof HTMLInputElement) event.target.removeAttribute('aria-invalid');
+    // Narrowing the list of files is not an edit of the connection.
+    if (event.target === fileFilter) {
+      renderFiles();
+      return;
+    }
+    if (event.target === databaseInput) {
+      suggestName();
+      markChosenFile();
+    }
     formRevision++;
     onFormChanged();
   });
-  form.addEventListener('change', () => {
+  form.addEventListener('change', (event) => {
+    if (event.target === fileFilter) return;
     formRevision++;
     onFormChanged();
   });
@@ -152,6 +181,173 @@ document.addEventListener('DOMContentLoaded', () => {
     vscode.postMessage({ type: 'save', payload: data });
   });
 
+  // Connect: test, save and open the session in one step.
+  connectBtn.addEventListener('click', () => {
+    if (formStale) {
+      showStatus('error', reopenMessage);
+      return;
+    }
+    const data = collectFormData();
+    if (!data) return;
+    connecting = true;
+    connectBtn.disabled = true;
+    connectBtn.textContent = 'Connecting…';
+    nextSteps.classList.add('hidden');
+    if (testState.state === 'success' && testState.hash === hashForm(data)) saveAndConnect(data);
+    else testBtn.click();
+  });
+
+  function saveAndConnect(data) {
+    pendingSaveRevision = formRevision;
+    saveBtn.disabled = true;
+    vscode.postMessage({ type: 'save', payload: data, connect: true });
+  }
+
+  function stopConnecting() {
+    connecting = false;
+    hideTestProgress();
+    connectBtn.disabled = false;
+    connectBtn.textContent = 'Connect';
+  }
+
+  document
+    .querySelectorAll('[data-step]')
+    .forEach((button) =>
+      button.addEventListener('click', () =>
+        vscode.postMessage({ type: 'nextStep', step: button.getAttribute('data-step') })
+      )
+    );
+
+  // Find my files
+  findFilesBtn.addEventListener('click', () => {
+    if (!getValue('serverUrl')) {
+      setFileStatus('Enter the server address first.', true);
+      markInvalidField('serverUrl');
+      return;
+    }
+    pendingFiles = { id: newRequestId(), target: filesTarget() };
+    findFilesBtn.disabled = true;
+    findFilesBtn.textContent = 'Looking…';
+    clearFiles();
+    setFileStatus('Asking the server for its files…');
+    vscode.postMessage({
+      type: 'findFiles',
+      requestId: pendingFiles.id,
+      payload: {
+        name: getValue('profileName'),
+        authMode,
+        serverUrl: getValue('serverUrl'),
+        database: getValue('database'),
+        apiBasePath: getValue('apiBasePath') || '/fmi/data',
+        apiVersionPath: getValue('apiVersionPath') || 'vLatest',
+        caBundlePath: getValue('caBundlePath'),
+        username: getValue('username'),
+        password: getValue('password')
+      }
+    });
+  });
+
+  /** The answers belong to this server and account only. */
+  function filesTarget() {
+    return JSON.stringify(
+      ['serverUrl', 'apiBasePath', 'apiVersionPath', 'username', 'password', 'caBundlePath'].map(
+        getValue
+      )
+    );
+  }
+
+  function finishFiles(message) {
+    if (!pendingFiles || pendingFiles.id !== message.requestId) return false;
+    const { target } = pendingFiles;
+    pendingFiles = undefined;
+    findFilesBtn.disabled = false;
+    findFilesBtn.textContent = 'Find my files';
+    if (target !== filesTarget()) {
+      setFileStatus('The sign-in details changed. Choose Find my files again.');
+      return false;
+    }
+    listedFor = target;
+    return true;
+  }
+
+  function setFileStatus(text, isError = false) {
+    fileStatus.textContent = text;
+    fileStatus.classList.toggle('error-msg', isError);
+  }
+
+  function clearFiles() {
+    files = [];
+    listedFor = undefined;
+    fileFilter.value = '';
+    fileFilterField.classList.add('hidden');
+    fileList.classList.add('hidden');
+    fileList.replaceChildren();
+    findFilesBtn.className = 'primary';
+    setFileStatus('');
+  }
+
+  function renderFiles() {
+    const wanted = fileFilter.value.trim().toLowerCase();
+    const shown = files.filter((name) => name.toLowerCase().includes(wanted));
+    fileList.replaceChildren(
+      ...shown.map((name) => {
+        const label = document.createElement('label');
+        label.className = 'file-choice';
+        const radio = document.createElement('input');
+        radio.type = 'radio';
+        radio.name = 'fileChoice';
+        radio.value = name;
+        radio.addEventListener('change', () => chooseFile(name));
+        const text = document.createElement('span');
+        text.textContent = name;
+        label.append(radio, text);
+        return label;
+      })
+    );
+    fileList.classList.toggle('hidden', shown.length === 0);
+    // Until there is a list, finding files is the step to take. After that, Connect is.
+    findFilesBtn.className = files.length > 0 ? 'secondary' : 'primary';
+    if (files.length > 0) {
+      setFileStatus(
+        shown.length === 0
+          ? 'No file matches that filter.'
+          : `${files.length} ${files.length === 1 ? 'file' : 'files'} found. Pick one to connect to.`
+      );
+    }
+    markChosenFile();
+  }
+
+  function markChosenFile() {
+    const chosen = getValue('database').toLowerCase();
+    fileList.querySelectorAll('input').forEach((radio) => {
+      radio.checked = radio.value.toLowerCase() === chosen;
+    });
+  }
+
+  function chooseFile(name) {
+    if (databaseInput.readOnly) {
+      markChosenFile();
+      return;
+    }
+    databaseInput.value = name;
+    databaseInput.removeAttribute('aria-invalid');
+    suggestName();
+    markChosenFile();
+    clearStatus();
+  }
+
+  function suggestName() {
+    const name = getValue('profileName');
+    if (name && name !== suggestedName) return;
+    suggestedName = getValue('database').replace(/\.fmp12$/i, '');
+    setFieldValue('profileName', suggestedName);
+  }
+
+  function newRequestId() {
+    const randomBytes = window.crypto.getRandomValues(new Uint8Array(16));
+    return Array.from(randomBytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  }
+
   // Test connection
   testBtn.addEventListener('click', () => {
     const data = collectFormData();
@@ -163,11 +359,7 @@ document.addEventListener('DOMContentLoaded', () => {
     testBtn.textContent = 'Testing...';
     clearStatus();
 
-    const randomBytes = window.crypto.getRandomValues(new Uint8Array(16));
-    const requestId = Array.from(randomBytes, (byte) => byte.toString(16).padStart(2, '0')).join(
-      ''
-    );
-    pendingTest = { id: requestId, hash: hashForm(data) };
+    pendingTest = { id: newRequestId(), hash: hashForm(data) };
     vscode.postMessage({ type: 'testConnection', payload: data, requestId: pendingTest.id });
   });
 
@@ -213,7 +405,59 @@ document.addEventListener('DOMContentLoaded', () => {
         saveBtn.textContent = 'Save Profile';
         break;
 
+      case 'connected':
+        stopConnecting();
+        clearStatus();
+        document.getElementById('nextStepsText').textContent =
+          `${message.name} is ready.` +
+          (typeof layoutCount === 'number'
+            ? ` ${layoutCount} ${layoutCount === 1 ? 'layout is' : 'layouts are'} available to this account.`
+            : '');
+        nextSteps.classList.remove('hidden');
+        nextSteps.scrollIntoView?.({ block: 'nearest' });
+        document.getElementById('nextStepsTitle').focus();
+        break;
+
+      case 'connectFailed':
+        stopConnecting();
+        showStatus('error', message.message);
+        break;
+
+      case 'filesFound': {
+        if (!finishFiles(message)) break;
+        files = Array.isArray(message.files)
+          ? message.files.filter((name) => typeof name === 'string')
+          : [];
+        if (files.length === 0) {
+          setFileStatus(
+            'The server answered, but it shows no files for this account. Check that the file is open on the server, or type its name below.'
+          );
+          break;
+        }
+        fileFilterField.classList.toggle('hidden', files.length <= 8);
+        if (files.length === 1 && !getValue('database')) {
+          chooseFile(files[0]);
+          formRevision++;
+          onFormChanged();
+        }
+        renderFiles();
+        break;
+      }
+
+      case 'filesError':
+        if (!finishFiles(message)) break;
+        setFileStatus(message.message || 'The files could not be listed.', true);
+        if (
+          message.field === 'serverUrl' ||
+          message.field === 'username' ||
+          message.field === 'password'
+        )
+          markInvalidField(message.field);
+        if (message.trust) addTrustButton(fileStatus, message.trust, 'trustCertFromFilesBtn');
+        break;
+
       case 'saveError':
+        stopConnecting();
         pendingSaveRevision = undefined;
         showStatus('error', message.message || 'Failed to save profile.');
         if (message.field === 'serverUrl') markInvalidField('serverUrl');
@@ -242,6 +486,12 @@ document.addEventListener('DOMContentLoaded', () => {
           const normalized = collectFormData(false);
           if (normalized) testState = { state: 'success', hash: hashForm(normalized) };
         }
+        layoutCount = message.layoutCount;
+        if (connecting) {
+          showTestProgress('Saving and connecting…');
+          saveAndConnect(collectFormData());
+          break;
+        }
         showStatus(
           'success',
           [message.message || 'Connection successful.', message.databaseNotice]
@@ -252,21 +502,12 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       case 'testError': {
+        if (connecting) stopConnecting();
         if (!finishTest(message, 'failure')) break;
         showStatus('error', message.message || 'Connection failed.');
         if (message.field === 'serverUrl') markInvalidField('serverUrl');
-        if (message.trust) {
-          // The actionable message is shown once, here, with the way to act on it.
-          const trustBtn = document.createElement('button');
-          trustBtn.type = 'button';
-          trustBtn.id = 'trustCertFromErrorBtn';
-          trustBtn.className = 'secondary';
-          trustBtn.textContent =
-            message.trust === 'retrust' ? 'Review and re-trust' : 'Trust this certificate…';
-          trustBtn.addEventListener('click', () => reviewCertificate('reviewCertificate'));
-          statusEl.appendChild(document.createElement('br'));
-          statusEl.appendChild(trustBtn);
-        }
+        // The actionable message is shown once, here, with the way to act on it.
+        if (message.trust) addTrustButton(statusEl, message.trust, 'trustCertFromErrorBtn');
         break;
       }
 
@@ -335,6 +576,13 @@ document.addEventListener('DOMContentLoaded', () => {
         testState = { state: 'untested' };
         resetTestButton();
         clearStatus();
+        stopConnecting();
+        nextSteps.classList.add('hidden');
+        suggestedName = '';
+        pendingFiles = undefined;
+        findFilesBtn.disabled = false;
+        findFilesBtn.textContent = 'Find my files';
+        clearFiles();
         savedPasswordIdentity = undefined;
         setFieldValue('password', '');
         setFieldValue('proxyApiKey', '');
@@ -414,6 +662,21 @@ document.addEventListener('DOMContentLoaded', () => {
       if (certificates) certificates.open = true;
     }
     onFormChanged();
+  }
+
+  function addTrustButton(target, kind, id) {
+    const trustBtn = document.createElement('button');
+    trustBtn.type = 'button';
+    trustBtn.id = id;
+    trustBtn.className = 'secondary';
+    trustBtn.textContent = kind === 'retrust' ? 'Review and re-trust' : 'Trust this certificate…';
+    trustBtn.addEventListener('click', () => {
+      // Reviewing a certificate needs only the address; the file may not be chosen yet.
+      if (id === 'trustCertFromFilesBtn') findFilesBtn.click();
+      else reviewCertificate('reviewCertificate');
+    });
+    target.appendChild(document.createElement('br'));
+    target.appendChild(trustBtn);
   }
 
   function reviewCertificate(type) {
@@ -659,6 +922,7 @@ document.addEventListener('DOMContentLoaded', () => {
     resetTestButton();
     const data = collectFormData(false);
     if (!data || hashForm(data) !== hash) {
+      if (connecting) stopConnecting();
       testState = { state: 'stale' };
       showStatus('warning', 'The form changed during the test. Test the current values again.');
       renderTestState();
@@ -686,6 +950,9 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
     pendingConfirmedSave = false;
+    nextSteps.classList.add('hidden');
+    findFilesPart.classList.toggle('hidden', authMode === 'proxy');
+    if (listedFor !== undefined && listedFor !== filesTarget()) clearFiles();
     if (testState.state === 'success' || testState.state === 'failure') {
       const data = collectFormData(false);
       const newHash = data ? hashForm(data) : undefined;

@@ -276,7 +276,7 @@ export class ConnectionWizardPanel {
   <meta http-equiv="Content-Security-Policy" content="${csp}" />
   <link rel="stylesheet" href="${standardsStyleUri}" />
   <link rel="stylesheet" href="${styleUri}" />
-  <title>Connection Profile</title>
+  <title>Connect to FileMaker</title>
 </head>
 <body>
   <!--
@@ -293,35 +293,65 @@ export class ConnectionWizardPanel {
       <span>What is limited here: a profile template in the project (<code>.filemaker/profile-template.json</code>) is ignored, so nothing is filled in from the project, and workspace settings that change how connections and commands behave (offline mode, feature switches, enterprise settings, batch limits, output folders) are ignored until you trust the workspace. Your profile, password and test connection work as usual, and a profile you save is yours (it is not stored in the project).</span>
       <button id="manageTrustBtn" type="button">Manage Workspace Trust</button>
     </div>
-    <h1>Connection Profile</h1>
-    <p class="subtitle">Configure a connection to your FileMaker Server.</p>
+    <h1>Connect to FileMaker</h1>
+    <p class="subtitle">Enter your server and account, then pick a file.</p>
 
     <div class="fm-panel">
     <div class="form-section">
-      <h2>Profile</h2>
+      <h2><span class="step-number" aria-hidden="true">1</span> Sign in</h2>
       <div class="field">
-        <label for="profileName">Profile Name <span class="required-marker" aria-hidden="true">*</span></label>
+        <label for="serverUrl">Server address <span class="required-marker" aria-hidden="true">*</span></label>
+        <input id="serverUrl" type="url" required aria-required="true"
+               aria-describedby="serverUrl-hint" spellcheck="false" autocapitalize="off"
+               placeholder="https://fm.yourcompany.com" />
+        <div id="serverUrl-hint" class="hint">The HTTPS address of your FileMaker Server.</div>
+      </div>
+      <div id="directFields" class="direct-fields">
+        <div class="field-pair">
+          <div class="field">
+            <label for="username">Username <span class="required-marker" aria-hidden="true">*</span></label>
+            <input id="username" type="text" required aria-required="true"
+                   aria-describedby="username-hint" spellcheck="false" autocapitalize="off"
+                   placeholder="api_user" autocomplete="username" />
+          </div>
+          <div class="field">
+            <label for="password">Password</label>
+            <input id="password" type="password"
+                   aria-describedby="password-hint"
+                   autocomplete="current-password" />
+          </div>
+        </div>
+        <div id="username-hint" class="hint">A FileMaker account whose privilege set allows "Access via FileMaker Data API" (fmrest).</div>
+        <div id="password-hint" class="hint">Saved in your computer's password store (Keychain, Credential Manager) through VS Code. Never saved in your project files.</div>
+      </div>
+    </div>
+
+    <div class="form-section">
+      <h2><span class="step-number" aria-hidden="true">2</span> Choose a file</h2>
+      <div id="findFiles" class="find-files">
+        <button type="button" id="findFilesBtn" class="primary">Find my files</button>
+        <div id="fileStatus" class="hint" role="status" aria-live="polite"></div>
+        <div id="fileFilterField" class="field hidden">
+          <label for="fileFilter">Filter files</label>
+          <input id="fileFilter" type="search" autocomplete="off" />
+        </div>
+        <div id="fileList" class="file-list hidden" role="radiogroup" aria-label="Files on this server"></div>
+      </div>
+      <div class="field">
+        <label for="database">File name <span class="required-marker" aria-hidden="true">*</span></label>
+        <input id="database" type="text" required aria-required="true"
+               aria-describedby="database-hint" spellcheck="false" autocapitalize="off"
+               placeholder="MyDatabase" />
+        <div id="database-hint" class="hint">Filled in when you pick a file, or type it. The database name as hosted, without .fmp12.</div>
+      </div>
+      <div class="field">
+        <label for="profileName">Name this connection <span class="required-marker" aria-hidden="true">*</span></label>
         <input id="profileName" type="text" required aria-required="true"
                placeholder="e.g. Production Server" />
       </div>
     </div>
 
     <div class="form-section">
-      <h2>Server</h2>
-      <div class="field">
-        <label for="serverUrl">Server URL <span class="required-marker" aria-hidden="true">*</span></label>
-        <input id="serverUrl" type="url" required aria-required="true"
-               aria-describedby="serverUrl-hint"
-               placeholder="https://fm.yourcompany.com" />
-        <div id="serverUrl-hint" class="hint">The HTTPS address of your FileMaker Server.</div>
-      </div>
-      <div class="field">
-        <label for="database">Database Name <span class="required-marker" aria-hidden="true">*</span></label>
-        <input id="database" type="text" required aria-required="true"
-               aria-describedby="database-hint"
-               placeholder="MyDatabase" />
-        <div id="database-hint" class="hint">The database name as hosted, without .fmp12.</div>
-      </div>
       <!--
         API Base Path and API Version are correct out of the box for 99% of
         servers. Surfacing them as top-level inputs makes new users second-
@@ -371,9 +401,6 @@ export class ConnectionWizardPanel {
           </div>
         </div>
       </details>
-    </div>
-
-    <div class="form-section">
       <details class="advanced-toggle" id="certificateOptions">
         <summary>Certificates (advanced)</summary>
         <div class="field">
@@ -404,30 +431,27 @@ export class ConnectionWizardPanel {
       </details>
     </div>
 
-    <div id="directFields" class="form-section direct-fields">
-      <h2>Credentials</h2>
-      <div class="field">
-        <label for="username">Username <span class="required-marker" aria-hidden="true">*</span></label>
-        <input id="username" type="text" required aria-required="true"
-               aria-describedby="username-hint"
-               placeholder="api_user" autocomplete="username" />
-        <div id="username-hint" class="hint">A FileMaker account whose privilege set allows "Access via FileMaker Data API" (fmrest).</div>
-      </div>
-      <div class="field">
-        <label for="password">Password</label>
-        <input id="password" type="password"
-               aria-describedby="password-hint"
-               autocomplete="current-password" />
-        <div id="password-hint" class="hint">Saved in your computer's password store (Keychain, Credential Manager) through VS Code. Never saved in your project files.</div>
-      </div>
-    </div>
-
     <div class="actions">
-      <button type="button" id="saveBtn" class="primary">Save Profile</button>
+      <button type="button" id="connectBtn" class="primary">Connect</button>
+      <button type="button" id="saveBtn" class="secondary">Save Profile</button>
       <button type="button" id="testBtn" class="secondary">Test Connection</button>
     </div>
 
     <div id="status" class="status" role="status" aria-live="polite"></div>
+
+    <section id="nextSteps" class="next-steps hidden" aria-labelledby="nextStepsTitle">
+      <h2 id="nextStepsTitle" tabindex="-1">You're connected</h2>
+      <p id="nextStepsText"></p>
+      <div class="inline-actions">
+        <button type="button" class="primary" data-step="build">Build a web portal</button>
+        <button type="button" class="secondary" data-step="browse">Browse my layouts</button>
+      </div>
+    </section>
+    </div>
+    <div class="other-ways">
+      <span>No server handy?</span>
+      <button type="button" class="secondary" data-step="sample">Try a sample form</button>
+      <button type="button" class="secondary" data-step="guide">Open the getting started guide</button>
     </div>
   </form>
 

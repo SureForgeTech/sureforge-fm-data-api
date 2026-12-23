@@ -24,6 +24,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
+- The connection screen lists the files on the server and connects in one step, and opens on first use. The account is sent for the list only when the server asks for it.
 - Query Builder opens in Browse: Run lists the layout’s records with the current page size, start and sort and sends no find body. Find keeps FileMaker’s operators and never runs an empty request, and a saved query still opens Find or JSON.
 - One layout workspace gathers a FileMaker layout’s fields (in layout order, with related portals and value lists), plain record browsing that sends no find body, and the way on to the existing find and script surfaces, opened from a new Open Layout Workspace command, the layout’s context menu, the FileMaker home, or by selecting a layout in Connections.
 - A published public intake can be embedded on approved websites: the publisher lists exact HTTPS parent origins in `.fmweb/intake-embeddings.json` (validated at Prepare for publishing; wildcards, credentials, paths, queries and fragments are refused), and the generated `DEPLOY.md` includes copyable iframe markup. Only the opted-in `/intake/<id>` document omits `X-Frame-Options: DENY` and sends one `Content-Security-Policy` with `frame-ancestors` naming those origins; staff, record, API, upload, unlisted and private preview routes keep `DENY` and `frame-ancestors 'none'`. Runtime template 40 refreshes the changed files in existing portals on their next Prepare for publishing.

@@ -218,6 +218,7 @@ export async function handleTestConnection(
         .filter(Boolean)
         .join(' '),
       database: tempProfile.database,
+      ...(layouts ? { layoutCount: layouts.length } : {}),
       ...(strippedFmp12
         ? { databaseNotice: `Removed .fmp12: testing hosted database "${tempProfile.database}".` }
         : {})

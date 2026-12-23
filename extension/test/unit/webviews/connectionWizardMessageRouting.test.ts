@@ -349,6 +349,7 @@ describe('Connection Wizard: message routing', () => {
           type: 'testSuccess',
           requestId,
           database: 'Sales',
+          layoutCount: 1,
           message:
             'Connection successful. Session opened and closed cleanly. Server: FileMaker Server 21. 1 layout available (Contacts). 1 script available.'
         });

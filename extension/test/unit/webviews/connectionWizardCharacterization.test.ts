@@ -153,7 +153,7 @@ describe('connection wizard extraction characterization', () => {
       const { webview } = setup();
       // Includes the shared stylesheet link with a fixed nonce, version and resource root.
       expect(createHash('sha256').update(webview.html).digest('hex')).toBe(
-        '68f039253a2ec01dbb2f740bd176ab412a034641e48f9aa3702fcf4745a3ad1f'
+        'f33d02d034bdaa5096fc44b0fe5a6c80a4e8c4af9f2f7f1fbfc8cbb0a735a571'
       );
     } finally {
       nonce.mockRestore();

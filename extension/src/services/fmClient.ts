@@ -566,9 +566,10 @@ export class FMClient {
    */
   public async listHostedDatabases(
     profile: ConnectionProfile,
-    control?: ClientRequestControl
+    control?: ClientRequestControl,
+    account?: { username: string; password: string }
   ): Promise<string[] | undefined> {
-    return listHostedDatabases(this.context, profile, control);
+    return listHostedDatabases(this.context, profile, control, account);
   }
 
   /**
