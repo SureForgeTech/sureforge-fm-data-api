@@ -45,7 +45,7 @@ describe('registration page mode is chosen server-side', () => {
       ...example, definition: { ...example.definition, id: 'custom-form', branding: { organizationName: 'Sample organization', accentColor: '#ffee55' } }
     });
     const custom = await IntakePage({ params: Promise.resolve({ id: 'custom-form' }) });
-    expect(renderToStaticMarkup(custom)).toMatch(/data-portal-style="light" style="--portal-accent:#ffee55"/);
+    expect(renderToStaticMarkup(custom)).toMatch(/data-portal-style="light" style="--portal-accent:#ffee55;--portal-accent-share:\d+%"/);
   });
 
   it.each([

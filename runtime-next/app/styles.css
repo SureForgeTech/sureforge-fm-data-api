@@ -152,8 +152,8 @@ body {
   --portal-page: #f6f7f9;
   --portal-radius: 14px;
   --portal-brand: var(--portal-accent, #215ea6);
-  /* Mixed with near-black, any accent a customer picks stays readable behind white text. */
-  --portal-action: color-mix(in srgb, var(--portal-brand) 55%, #0c1826);
+  /* Mixed with near-black. A light accent brings its own smaller share, so white text stays readable. */
+  --portal-action: color-mix(in srgb, var(--portal-brand) var(--portal-accent-share, 55%), #0c1826);
   --portal-part: color-mix(in srgb, var(--portal-brand) 6%, #f6f8fa);
   --portal-header-bg: var(--portal-action);
   --portal-header-ink: #ffffff;

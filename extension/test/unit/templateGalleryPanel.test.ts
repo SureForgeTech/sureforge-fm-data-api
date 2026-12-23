@@ -57,7 +57,8 @@ function open(overrides: Partial<TemplateGalleryDeps> = {}) {
     ...overrides
   };
   TemplateGalleryPanel.show({ extensionUri: { fsPath: '/ext' } } as never, deps, 'b');
-  dom = new JSDOM!(webview.html.replace(/<script[\s\S]*?<\/script>/, ''), {
+  // The page's own script tag never loads here; the same file is run below.
+  dom = new JSDOM!(webview.html, {
     runScripts: 'outside-only',
     url: 'https://page.test/'
   });
@@ -133,8 +134,30 @@ describe.skipIf(!JSDOM)('the template page', () => {
           starter: 'contact-form',
           profileId: 'b',
           layoutName: ' Web ',
-          matches: { name: 'Full Name', email: 'Email', message: 'Message' }
+          matches: { name: 'Full Name', email: 'Email', message: 'Message' },
+          publicRecords: false
         }
+      )
+    );
+  });
+
+  it('lets visitors see records only when the developer says so', async () => {
+    const page = open({ readLayout: async () => meta(['Name', 'Department', 'Notes']) });
+    await vi.waitFor(() => expect(page.el('[data-template="people-directory"]')).toBeTruthy());
+    page.el('[data-template="people-directory"]').click();
+    await vi.waitFor(() => expect(page.el('#layout').disabled).toBe(false));
+    page.change('#layout', 'Web');
+    await vi.waitFor(() => expect(visible(page.el('#matchForm'))).toBe(true));
+    expect(visible(page.el('#publicRow'))).toBe(true);
+    expect(page.el('#publicRecords').checked).toBe(false);
+    expect(page.el('#publicText').textContent).toContain('Only signed-in staff');
+    page.el('#publicRecords').click();
+    expect(page.el('#publicText').textContent).toMatch(/read Name, Department for every record/);
+    page.el('#matchForm').dispatchEvent(new page.window.Event('submit', { cancelable: true }));
+    await vi.waitFor(() =>
+      expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+        'filemakerDataApiTools.createFmWebApp',
+        expect.objectContaining({ starter: 'people-directory', publicRecords: true })
       )
     );
   });

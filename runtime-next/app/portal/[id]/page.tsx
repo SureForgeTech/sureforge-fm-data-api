@@ -5,7 +5,7 @@ import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { previewIntakes } from '../../../lib/intake-registry';
 import { portalSourceFor } from '../../../lib/portal-source';
-import { portalStyle } from '../../../lib/portal-style';
+import { accentStyle, portalStyle } from '../../../lib/portal-style';
 import { portalList, portalView } from '../../../lib/portal-views';
 import { staffViewAccess } from '../../../lib/staff-workspaces';
 
@@ -55,7 +55,7 @@ export default async function PortalRecords({ params, searchParams }: PortalReco
   const searchable = search || (outcome.status === 'ok' && outcome.total > 0);
   return <main className="portal-shell portal-records" data-portal-style={portalStyle(id)}
     data-portal-view={id === 'people-directory' ? 'cards' : undefined}
-    style={{ '--portal-accent': example.definition.branding?.accentColor } as React.CSSProperties}>
+    style={accentStyle(example.definition.branding?.accentColor)}>
     <header className="portal-header">
       {example.definition.branding?.organizationName ? <p className="portal-organization">{example.definition.branding.organizationName}</p> : null}
       <h1>{example.definition.title}</h1>
@@ -75,13 +75,13 @@ export default async function PortalRecords({ params, searchParams }: PortalReco
         : <>
           <p className="portal-count" aria-live="polite">{outcome.total} record{outcome.total === 1 ? '' : 's'}{outcome.query ? ` matching “${outcome.query}”` : ''}</p>
           <div className="portal-panel portal-table-scroll" role="region" aria-label="Records table" tabIndex={0}>
-            <table>
-              <thead><tr>{view.fields.map((field) => <th key={field.id} scope="col">{field.label}</th>)}<th scope="col">Open</th></tr></thead>
-              <tbody>{outcome.records.map((record) => <tr key={record.recordId}>
-                {view.fields.map((field) => <td key={field.id} data-label={field.label} data-kind={choices.has(field.id) ? 'select' : undefined}>
+            <table role="table">
+              <thead role="rowgroup"><tr role="row">{view.fields.map((field) => <th role="columnheader" key={field.id} scope="col">{field.label}</th>)}<th role="columnheader" scope="col">Open</th></tr></thead>
+              <tbody role="rowgroup">{outcome.records.map((record) => <tr role="row" key={record.recordId}>
+                {view.fields.map((field) => <td role="cell" key={field.id} data-label={field.label} data-kind={choices.has(field.id) ? 'select' : undefined}>
                   {choices.has(field.id) && record.values[field.id] ? <span className="portal-tag">{record.values[field.id]}</span> : record.values[field.id]}
                 </td>)}
-                <td><Link href={`/portal/${id}/record/${record.recordId}`}
+                <td role="cell"><Link href={`/portal/${id}/record/${record.recordId}`}
                   aria-label={`Open ${record.values[view.fields[0]?.id ?? ''] || `record ${record.recordId}`}`}>Open</Link></td>
               </tr>)}</tbody>
             </table>

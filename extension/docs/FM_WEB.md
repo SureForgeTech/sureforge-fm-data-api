@@ -23,6 +23,8 @@ Each starter previews with **Try sample fields** before you have a server. Proje
 
 **Choose a Template** opens a page with a picture of each one. Pick a template, a connection and a layout. The extension compares the names of the layout's fields with the template's questions and suggests a field where the match is clear. Check each one, leave out the questions you do not need, and select **Create my form**. The form keeps the template's questions, steps, record pages and staff views for the fields you matched, uses the layout's own value lists, and also asks for any other field FileMaker requires. Nothing is saved until you save the form.
 
+Suggestion Box, Project Tracker and Directory can also show records to visitors. That is off when you use your own fields: only signed-in staff see records until you select **Let visitors see the records on this layout**, which names the fields visitors will read. You can change it later in the form editor.
+
 The public pages of Suggestion Box, Project Tracker and Directory carry no filter, so once one is published they show **every record on the layout the form is mapped to** - not only the ones visitors submitted, up to the walk ceiling of 10,000 records - and nothing holds a submission back for approval. Map it to a layout that holds nothing else, or set its record pages to signed-in staff in the form editor. The public pages leave out a suggestion's name and email, a project's owner, budget and notes, and a person's email.
 
 | Starter                  | What it collects                                                                | What it shows off                                                           |

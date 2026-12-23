@@ -359,16 +359,16 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
   };
 
   const listTable = (onOpen: (record: StaffRecordView) => void, openLabel: string): React.JSX.Element =>
-    <div className="portal-panel staff-table"><table style={{ width: '100%', borderCollapse: 'collapse' }}>
-      <thead><tr>
-        <th align="left">Record</th>
-        {fields.map((field) => <th key={field.id} align="left">{field.label}</th>)}
-        <th /></tr></thead>
-      <tbody>{list.map((record) => <tr key={record.recordId}>
-        <td>{record.recordId}</td>
-        {fields.map((field) => <td key={field.id} data-label={field.label} data-kind={field.kind}>{field.kind === 'select' && field.display === 'checkbox'
+    <div className="portal-panel staff-table"><table role="table" style={{ width: '100%', borderCollapse: 'collapse' }}>
+      <thead role="rowgroup"><tr role="row">
+        <th role="columnheader" align="left">Record</th>
+        {fields.map((field) => <th role="columnheader" key={field.id} align="left">{field.label}</th>)}
+        <th role="columnheader" /></tr></thead>
+      <tbody role="rowgroup">{list.map((record) => <tr role="row" key={record.recordId}>
+        <td role="cell">{record.recordId}</td>
+        {fields.map((field) => <td role="cell" key={field.id} data-label={field.label} data-kind={field.kind}>{field.kind === 'select' && field.display === 'checkbox'
           ? (record.values[field.fmFieldName] ?? '').split(/\r\n|\r|\n/).join(', ') : record.values[field.fmFieldName] ?? ''}</td>)}
-        <td><button type="button" onClick={() => void onOpen(record)}>{openLabel}</button></td>
+        <td role="cell"><button type="button" onClick={() => void onOpen(record)}>{openLabel}</button></td>
       </tr>)}</tbody>
     </table></div>;
 

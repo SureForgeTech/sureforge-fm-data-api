@@ -8,6 +8,8 @@ export interface DesignerFieldMetadata extends StandardFieldMetadata {
   /** A global field: the kind of a global container reads 'container', so the flag is kept apart. */
   global?: boolean;
   required?: boolean;
+  /** FileMaker fills the field in when a record is created. */
+  autoEnter?: boolean;
   options?: string[];
 }
 
@@ -39,6 +41,7 @@ export function designerLayoutMetadata(
         fieldType(field.type) === 'global' ||
         undefined,
       required: recordFieldRequired(field),
+      autoEnter: field.autoEnter === true || undefined,
       options: Array.isArray(field.values)
         ? field.values
             .map((value) =>
