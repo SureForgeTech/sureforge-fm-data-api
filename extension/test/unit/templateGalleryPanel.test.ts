@@ -135,6 +135,31 @@ describe.skipIf(!JSDOM)('the template page', () => {
     expect(page.el('#status').textContent).toBe('');
   });
 
+  it('offers another try when the layouts cannot be read', async () => {
+    const listLayouts = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue(['Web']);
+    const page = open({ listLayouts });
+    await vi.waitFor(() => expect(page.el('.card')).toBeTruthy());
+    page.el('.card').click();
+    await vi.waitFor(() => expect(visible(page.el('#retryLayouts'))).toBe(true));
+    page.el('#retryLayouts').click();
+    await vi.waitFor(() => expect(page.el('#layout').disabled).toBe(false));
+    expect(visible(page.el('#retryLayouts'))).toBe(false);
+  });
+
+  it('goes on with a connection that was just added', async () => {
+    const list = [{ id: 'b', name: 'Clinic', database: 'Clinic' }];
+    const page = open({ listProfiles: async () => [...list] as never });
+    await vi.waitFor(() => expect(page.el('.card')).toBeTruthy());
+    page.el('.card').click();
+    expect(page.el('#connection').value).toBe('b');
+    list.push({ id: 'c', name: 'New', database: 'New' });
+    page.receive({ type: 'ready' });
+    await vi.waitFor(() => expect(page.el('#connection').value).toBe('c'));
+  });
+
   it('goes from a template to matched fields to the form', async () => {
     const page = open();
     await vi.waitFor(() => expect(page.el('[data-template="contact-form"]')).toBeTruthy());

@@ -76,7 +76,7 @@
     show('sampleRow', !chosen.saved);
   }
 
-  function renderSetup() {
+  function renderSetup(added) {
     status('');
     showSaved();
     show('noConnection', !connections.length);
@@ -88,13 +88,16 @@
     select.replaceChildren(
       ...connections.map((item) => new Option(`${item.name} (${item.database})`, item.id))
     );
-    const wanted = [before, preferred].find((id) => connections.some((item) => item.id === id));
+    const wanted = [added, before, preferred].find((id) =>
+      connections.some((item) => item.id === id)
+    );
     if (wanted) select.value = wanted;
     loadLayouts();
   }
 
   function loadLayouts() {
     show('matchForm', false);
+    show('retryLayouts', false);
     el('layout').disabled = true;
     el('layout').replaceChildren(new Option('Reading your layouts…', ''));
     status('Reading your layouts…');
@@ -194,6 +197,7 @@
     vscode.postMessage({ type: 'sample', template: chosen.id })
   );
   el('connection').addEventListener('change', loadLayouts);
+  el('retryLayouts').addEventListener('click', loadLayouts);
   el('layout').addEventListener('change', () => {
     show('matchForm', false);
     if (!el('layout').value) return;
@@ -224,6 +228,10 @@
           JSON.stringify(connections) !== JSON.stringify(message.connections);
         // Drawing the cards again would lose a click or the keyboard's place in them.
         const templatesChanged = JSON.stringify(templates) !== JSON.stringify(message.templates);
+        // A connection made from this page is the one to go on with.
+        const added = connections.length
+          ? message.connections.find((item) => !connections.some(({ id }) => id === item.id))
+          : undefined;
         templates = message.templates;
         connections = message.connections;
         preferred = message.profileId;
@@ -232,7 +240,7 @@
           // Coming back to the page keeps the matches being worked on.
           chosen = templates.find((template) => template.id === chosen.id) ?? chosen;
           showSaved();
-          if (connectionsChanged) renderSetup();
+          if (connectionsChanged) renderSetup(added?.id);
         }
         break;
       }
@@ -257,7 +265,10 @@
         }
         break;
       case 'problem':
-        if (el('layout').disabled) el('layout').replaceChildren(new Option('No layouts yet', ''));
+        if (el('layout').disabled) {
+          el('layout').replaceChildren(new Option('No layouts yet', ''));
+          show('retryLayouts', true);
+        }
         status(message.text, true);
         break;
     }

@@ -88,7 +88,7 @@ const NOT_FOR_VISITORS = new Set([
   'description'
 ]);
 
-const KEY = /(?:^| )(?:id|ids|pk|fk|key|uuid|guid)(?: |$)/;
+const KEY = /(?:^| )(?:id|ids|pk|fk|kp|kf|key|uuid|guid)(?: |$)/;
 
 /** The questions whose answers a template lists on its record pages. */
 function visitorQuestions(starter: IntakeStarter): Set<string> {
