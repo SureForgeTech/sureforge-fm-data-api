@@ -36,6 +36,7 @@ export class ConnectionWizardPanel {
    * or a file): a pinned certificate, and the older "skip all checks" flag.
    */
   private certificateTarget: string | undefined;
+  private formAddress: string | undefined;
   private certState: CertificateState = { legacy: false };
 
   private constructor(
@@ -229,6 +230,7 @@ export class ConnectionWizardPanel {
       savingProfileIds: typeof host.savingProfileIds;
       templateOrigins: typeof host.templateOrigins;
       certificateTarget: typeof host.certificateTarget;
+      formAddress: typeof host.formAddress;
       certState: typeof host.certState;
     };
   }

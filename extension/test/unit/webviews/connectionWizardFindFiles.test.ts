@@ -4,12 +4,14 @@ import nock from 'nock';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as vscode from 'vscode';
 
+import * as certificateTrust from '../../../src/services/certificateTrust';
 import { FMClient } from '../../../src/services/fmClient';
 import { SecretStore } from '../../../src/services/secretStore';
 import { ConnectionWizardPanel } from '../../../src/webviews/connectionWizard';
 import type { WizardContext } from '../../../src/webviews/connectionWizard/context';
 import { handleFindFiles } from '../../../src/webviews/connectionWizard/findFiles';
 import { handleMessage } from '../../../src/webviews/connectionWizard/messages';
+import { handleTestConnection } from '../../../src/webviews/connectionWizard/testConnection';
 import { JSDOM, loadPage } from '../../helpers/jsdomPage';
 import { InMemorySecretStorage } from '../mocks';
 
@@ -153,6 +155,73 @@ describe('Find my files: the extension side', () => {
     expect(posted[0]).toMatchObject({ type: 'filesError' });
   });
 
+  it('stops when another connection is opened while the address is being confirmed', async () => {
+    const list = nock(HOST).get(LIST).reply(401, denied);
+    const { ctx, posted } = harness({ targetVersion: 1, templateOrigins: new Set([HOST]) });
+    vi.mocked(vscode.window.showWarningMessage).mockImplementationOnce(async () => {
+      // The other connection skips certificate checks. This search must not inherit that.
+      Object.assign(ctx, { targetVersion: 2, certState: { legacy: true } });
+      return 'Continue' as never;
+    });
+    await handleFindFiles(ctx, form, 'r1');
+    expect(list.isDone()).toBe(false);
+    expect(posted).toEqual([expect.objectContaining({ type: 'filesError', requestId: 'r1' })]);
+    expect(ctx.certState).toEqual({ legacy: true });
+  });
+
+  it('does not send a password after another connection is opened or the saved one is cleared', async () => {
+    for (const change of ['opened', 'cleared'] as const) {
+      const getPassword = vi.fn(async () => undefined as string | undefined);
+      const { ctx, posted } = harness({
+        targetVersion: 1,
+        secretStore: { getPassword },
+        editingProfile: { id: 'p1', ...form, name: 'Saved', database: 'Sales' }
+      } as unknown as Partial<WizardContext>);
+      let calls = 0;
+      nock(HOST)
+        .get(LIST)
+        .times(2)
+        .reply(() => {
+          calls++;
+          expect(getPassword).not.toHaveBeenCalled();
+          if (change === 'opened') Object.assign(ctx, { targetVersion: 2 });
+          return [401, denied];
+        });
+      await handleFindFiles(ctx, change === 'opened' ? form : { ...form, password: '' }, 'r1');
+      expect(calls).toBe(1);
+      expect(posted.at(-1)).toMatchObject({ type: 'filesError' });
+      nock.cleanAll();
+    }
+  });
+
+  it('drops a certificate decision once the form shows another address or connection', async () => {
+    const trust = vi.spyOn(certificateTrust, 'reviewAndTrustCertificate');
+    const failure = Object.assign(new Error('self-signed certificate'), {
+      code: 'DEPTH_ZERO_SELF_SIGNED_CERT'
+    });
+    for (const run of [handleFindFiles, handleTestConnection]) {
+      for (const change of ['address', 'connection'] as const) {
+        nock(HOST).get(/.*/).times(3).replyWithError(failure);
+        const { ctx, posted } = harness({ targetVersion: 1 });
+        trust.mockImplementationOnce(async () => {
+          if (change === 'connection') Object.assign(ctx, { targetVersion: 2 });
+          else
+            await handleMessage(ctx, {
+              type: 'addressChanged',
+              payload: { authMode: 'direct', serverUrl: 'https://other.example.test' }
+            });
+          return { sha256: 'AA', allowExpired: false } as never;
+        });
+        await run(ctx, { ...form, name: 'Sales', database: 'Sales' }, 'r1');
+        expect(trust).toHaveBeenCalled();
+        expect(ctx.certState).toEqual({ legacy: false });
+        expect(posted.some((m) => m.type === 'certificateState')).toBe(false);
+        trust.mockClear();
+        nock.cleanAll();
+      }
+    }
+  });
+
   it('runs only the next steps it knows', async () => {
     const run = vi.mocked(vscode.commands.executeCommand);
     run.mockClear();
@@ -284,6 +353,19 @@ describe.skipIf(!JSDOM)('Find my files: the page', () => {
     page.el('connectBtn').click();
     page.send({ type: 'testError', requestId: 'older', message: 'Old problem' });
     page.send({ type: 'testSuccess', requestId: page.last('testConnection')!.requestId });
+    expect(page.last('save')).toMatchObject({ connect: true });
+  });
+
+  it('Save waits for a Connect that is under way, so one connection is stored once', () => {
+    const page = signInAndList(['Sales']);
+    page.el('saveBtn').click();
+    const saveAnyway = page.el('saveAnywayBtn');
+    page.el('connectBtn').click();
+    page.el('saveBtn').click();
+    saveAnyway.click();
+    expect(page.last('save')).toBeUndefined();
+    page.send({ type: 'testSuccess', requestId: page.last('testConnection')!.requestId });
+    expect(page.posted.filter((m) => m.type === 'save')).toHaveLength(1);
     expect(page.last('save')).toMatchObject({ connect: true });
   });
 

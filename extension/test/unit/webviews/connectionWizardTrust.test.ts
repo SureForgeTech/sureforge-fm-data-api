@@ -479,12 +479,26 @@ describe('Connection wizard credential safety', () => {
 
     it('requires the API key again when only the backend address of a saved proxy profile changes', async () => {
       const h = await setup({ editing: savedProxy as never });
-      await h.fire({
-        type: 'save',
-        payload: { ...proxyForm, serverUrl: 'https://other-backend.example.com' }
-      });
+      await h.secrets.setProxyApiKey('p1', 'saved key');
+      const payload = { ...proxyForm, serverUrl: 'https://other-backend.example.com' };
+      await h.fire({ type: 'testConnection', payload });
+      expect(lastMessage(h, 'testError')).toMatch(/again to test it/);
+      expect(h.createSession).not.toHaveBeenCalled();
+      await h.fire({ type: 'save', payload });
       expect(lastMessage(h, 'saveError')).toMatch(/Enter the proxy API key again/);
       expect(h.upsertProfile).not.toHaveBeenCalled();
+    });
+
+    it('moves a proxy that never had a key to another address without asking for one', async () => {
+      const h = await setup({ editing: savedProxy as never });
+      const payload = { ...proxyForm, serverUrl: 'https://other-backend.example.com' };
+      await h.fire({ type: 'testConnection', payload });
+      await vi.waitFor(() => expect(types(h)).toContain('testSuccess'));
+      await h.fire({ type: 'save', payload });
+      await vi.waitFor(() => expect(types(h)).toContain('saveSuccess'));
+      expect(h.upsertProfile).toHaveBeenCalledWith(
+        expect.objectContaining({ serverUrl: 'https://other-backend.example.com' })
+      );
     });
   });
 
