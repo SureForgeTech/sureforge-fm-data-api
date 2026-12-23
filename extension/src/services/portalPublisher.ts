@@ -165,6 +165,7 @@ const addressOf = (release: string) =>
   `sed -n "s/^\\([a-z0-9.-]*\\) {$/\\1/p" "$d/releases/${release}/Caddyfile" 2>/dev/null | head -n 1`;
 
 const INSPECT = `${HOME_DIR}
+case "$(cloud-init status 2>/dev/null)" in *running*) echo docker=installing; exit 0;; esac
 command -v docker >/dev/null 2>&1 || { echo docker=missing; exit 0; }
 docker info >/dev/null 2>&1 || { echo docker=refused; exit 0; }
 echo "docker=$(docker version --format "{{.Server.Version}}")"
@@ -527,6 +528,11 @@ export class PortalPublisher {
         .map((match) => [match[1]!, match[2]!])
     );
     const docker = found.get('docker');
+    if (docker === 'installing') {
+      throw new PublishError(
+        'The server is still setting itself up after its first start. Try again in two minutes.'
+      );
+    }
     if (docker === 'missing' || found.get('compose') === 'missing') {
       throw new PublishError(
         'Docker is not installed on this server, or Docker Compose is missing. Install both with the steps for your server at https://docs.docker.com/engine/install/, then publish again.'

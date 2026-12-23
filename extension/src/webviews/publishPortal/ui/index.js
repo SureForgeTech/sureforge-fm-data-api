@@ -10,6 +10,8 @@
   let connectionChanged = false;
   let connection;
   let lastRequest;
+  /** @type {Array<{slug: string, memoryGb: number, cpus: number, diskGb: number, monthly: number, regions: Array<{slug: string, name: string}>}>} */
+  let plans = [];
 
   function chosenWay() {
     return document.querySelector('input[name="way"]:checked')?.getAttribute('value');
@@ -19,11 +21,15 @@
     const way = chosenWay();
     show('serverForm', way === 'server');
     show('zipForm', way === 'zip');
+    show('cloudForm', way === 'cloud');
+    show('cloudOffer', plans.length > 0);
+    el('cloudBtn').textContent = plans.length ? 'Create server…' : 'Show prices';
     const needsSignIn = !live || connectionChanged;
     show('changeSignInField', !needsSignIn);
     show('signInFields', needsSignIn || el('changeSignIn').checked);
     el('publishBtn').textContent = live ? 'Publish again' : 'Publish';
-    for (const id of ['publishBtn', 'zipBtn', 'retryBtn', 'undoBtn']) el(id).disabled = busy;
+    for (const id of ['publishBtn', 'zipBtn', 'cloudBtn', 'retryBtn', 'undoBtn'])
+      el(id).disabled = busy;
     show('cancelBtn', busy);
     el('password-hint').textContent =
       connection && value('username') === connection.username
@@ -92,6 +98,37 @@
   el('changeSignIn').addEventListener('change', render);
   el('username').addEventListener('input', render);
 
+  function fill(id, items) {
+    const before = el(id).value;
+    el(id).replaceChildren(
+      ...items.map(([key, text]) => {
+        const option = document.createElement('option');
+        option.value = key;
+        option.textContent = text;
+        return option;
+      })
+    );
+    if (items.some(([key]) => key === before)) el(id).value = before;
+  }
+
+  function offer(next) {
+    plans = next;
+    fill(
+      'cloudPlan',
+      plans.map((plan) => [
+        plan.slug,
+        `$${plan.monthly.toFixed(2)} a month: ${plan.memoryGb} GB memory, ${plan.cpus} CPU, ${plan.diskGb} GB disk`
+      ])
+    );
+    offerRegions();
+    render();
+  }
+
+  function offerRegions() {
+    const plan = plans.find(({ slug }) => slug === el('cloudPlan').value);
+    fill('cloudRegion', plan?.regions.map(({ slug, name }) => [slug, name]) ?? []);
+  }
+
   function publishRequest(reuse) {
     return {
       type: 'publish',
@@ -110,6 +147,17 @@
   el('serverForm').addEventListener('submit', (event) => {
     event.preventDefault();
     send(publishRequest(false));
+  });
+  el('cloudPlan').addEventListener('change', offerRegions);
+  el('cloudForm').addEventListener('submit', (event) => {
+    event.preventDefault();
+    send({
+      type: plans.length ? 'cloudCreate' : 'cloudPlans',
+      token: value('cloudToken'),
+      address: value('cloudAddress'),
+      plan: el('cloudPlan').value,
+      region: el('cloudRegion').value
+    });
   });
   el('zipForm').addEventListener('submit', (event) => {
     event.preventDefault();
@@ -162,6 +210,25 @@
       case 'idle':
         finish();
         show('progress', false);
+        break;
+      case 'cloudPlans':
+        finish();
+        show('progress', false);
+        offer(message.plans);
+        focusOn('cloudPlan');
+        break;
+      case 'cloudReady':
+        finish();
+        show('progress', false);
+        el('cloudToken').value = '';
+        offer([]);
+        for (const id of ['host', 'user', 'keyPath', 'address']) el(id).value = message[id];
+        el('port').value = String(message.port);
+        el('wayServer').checked = true;
+        render();
+        el('notice').textContent =
+          `Your server is ready at ${message.host}. Where you manage your domain, add an A record for ${message.address} that points to ${message.host}. Then select Publish. The server finishes setting up in about two minutes.`;
+        focusOn('address');
         break;
       case 'zipped':
         finish();

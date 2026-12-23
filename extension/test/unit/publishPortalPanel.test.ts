@@ -368,6 +368,85 @@ describe('Publish Your Portal: the extension side', () => {
   });
 });
 
+describe('Publish Your Portal: a new DigitalOcean server', () => {
+  beforeEach(() => vi.clearAllMocks());
+  const plan = {
+    slug: 's-1vcpu-2gb',
+    memoryGb: 2,
+    cpus: 1,
+    diskGb: 50,
+    monthly: 12,
+    regions: [{ slug: 'nyc3', name: 'New York 3' }]
+  };
+  const order = {
+    type: 'cloudCreate',
+    token: 'secret-token',
+    address: 'portal.example.com',
+    plan: plan.slug,
+    region: 'nyc3'
+  };
+
+  async function cloudPage(overrides: Partial<PublishPortalDeps> = {}) {
+    const cloud = {
+      plans: vi.fn(async () => [plan]),
+      key: vi.fn(async () => ({ file: '/storage/key', publicKey: 'ssh-ed25519 AAAA' })),
+      create: vi.fn(async () => 42),
+      address: vi.fn(async () => '203.0.113.20')
+    };
+    const page = setup({ createCloud: () => cloud, ...overrides });
+    page.send({ type: 'cloudPlans', token: 'secret-token' });
+    return { ...page, cloud };
+  }
+  const settled = () => new Promise((done) => setImmediate(done));
+
+  it('orders nothing until the user agrees to the price', async () => {
+    const page = await cloudPage();
+    await page.until('cloudPlans');
+    await settled();
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(undefined as never);
+    page.send(order);
+    await page.until('idle');
+    expect(vi.mocked(vscode.window.showWarningMessage).mock.lastCall![0]).toContain(
+      '$12.00 a month'
+    );
+    expect(page.cloud.create).not.toHaveBeenCalled();
+  });
+
+  it('creates one server and fills it in, without keeping the token', async () => {
+    const page = await cloudPage();
+    await page.until('cloudPlans');
+    await settled();
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(
+      'Create Server for $12.00 a Month' as never
+    );
+    page.send(order);
+    expect(await page.until('cloudReady')).toMatchObject({
+      host: '203.0.113.20',
+      user: 'root',
+      keyPath: '/storage/key'
+    });
+    expect([...page.stored.values()][0]).toMatchObject({ host: '203.0.113.20' });
+    expect(JSON.stringify([page.posted, [...page.stored], [...page.secrets]])).not.toContain(
+      'secret-token'
+    );
+    await settled();
+    page.send(order);
+    await page.until('failed');
+    expect(page.cloud.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a server that was not offered, and does nothing offline', async () => {
+    const page = await cloudPage();
+    await page.until('cloudPlans');
+    await settled();
+    page.send({ ...order, plan: 's-32vcpu' });
+    expect((await page.until('failed')).message).toMatch(/Choose a server/);
+    const offline = await cloudPage({ isOffline: () => true });
+    expect((await offline.until('failed')).message).toMatch(/Offline mode/);
+    expect(offline.cloud.plans).not.toHaveBeenCalled();
+  });
+});
+
 describe.skipIf(!JSDOM)('Publish Your Portal: the page', () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -422,6 +501,45 @@ describe.skipIf(!JSDOM)('Publish Your Portal: the page', () => {
     expect(page.el('port').value).toBe('2222');
     page.el('publishBtn').click();
     expect(page.last('publish')).toMatchObject({ changeSignIn: false });
+  });
+
+  it('shows the prices before it offers to create a server, then hands over to publishing', () => {
+    const page = load();
+    page.document.querySelectorAll('input[value="cloud"]')[0]!.click();
+    page.el('cloudToken').value = 'token';
+    page.el('cloudAddress').value = 'portal.example.com';
+    page.el('cloudBtn').click();
+    expect(page.last('cloudPlans')).toMatchObject({ token: 'token' });
+    page.send({ type: 'busy' });
+    page.send({
+      type: 'cloudPlans',
+      plans: [
+        {
+          slug: 's-2',
+          memoryGb: 2,
+          cpus: 1,
+          diskGb: 50,
+          monthly: 12,
+          regions: [{ slug: 'nyc3', name: 'New York 3' }]
+        }
+      ]
+    });
+    expect(page.el('cloudPlan').textContent).toContain('$12.00 a month');
+    page.el('cloudBtn').click();
+    expect(page.last('cloudCreate')).toMatchObject({ plan: 's-2', region: 'nyc3' });
+    page.send({ type: 'busy' });
+    page.send({
+      type: 'cloudReady',
+      host: '203.0.113.20',
+      user: 'root',
+      port: 22,
+      keyPath: '/key',
+      address: 'portal.example.com'
+    });
+    expect(page.el('cloudToken').value).toBe('');
+    expect(page.hidden('serverForm')).toBe(false);
+    expect(page.el('host').value).toBe('203.0.113.20');
+    expect(page.el('notice').textContent).toContain('A record');
   });
 
   it('shows a failure with its details and tries again with the corrected form', () => {

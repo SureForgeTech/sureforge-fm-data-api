@@ -2,9 +2,10 @@
 
 **FileMaker: Publish Your Portal** puts a saved portal online. Open it from **FileMaker: Start Here → Build a Web App**, or select **Publish…** in the form editor.
 
-There are two ways:
+There are three ways:
 
 - **My server.** We send the website to a Linux server you can sign in to, start it with HTTPS and check that it works.
+- **New server on DigitalOcean.** No server yet? We create one in your DigitalOcean account after showing you its price. Then you publish to it like any other server.
 - **Download a ZIP.** You get everything needed to run it, with instructions, for your IT team or hosting company. The ZIP holds no passwords.
 
 ## Before you start
@@ -20,7 +21,25 @@ You need:
 - **A FileMaker Server the web server can reach over HTTPS**, with a certificate from a public authority. FileMaker's built-in certificate does not work here.
 - **A FileMaker account made only for the website**, with the `fmrest` extended privilege and access to only what the forms need.
 
-## Set up a server once
+## Let us create a server on DigitalOcean
+
+We have tested this with a stand-in for DigitalOcean, not yet with a live account.
+
+1. Create a DigitalOcean account and add a way to pay. The server is yours, and DigitalOcean bills you directly.
+2. In DigitalOcean, open **API**, then **Tokens**, and make a token that expires soon. Choose custom scopes: `droplet` create and read, `ssh_key` create and read, `image` read, `sizes` read and `regions` read.
+3. Run **FileMaker: Publish Your Portal** and select **New server on DigitalOcean**. Enter the token and your web address, then select **Show prices**.
+4. Choose a server and a location, then select **Create server…**. A window shows the monthly price. Nothing is ordered until you agree to it there.
+5. When the server is ready, the page shows its address. Add an **A** record for your web address that points to it.
+6. Wait about two minutes for the server to finish setting up, then select **Publish**.
+
+What to know:
+
+- DigitalOcean charges you until you delete the server in its control panel. Turning it off does not stop the charge. This extension never deletes a server.
+- The token is used for these requests only and is never saved. You can delete it afterward.
+- A new SSH key for this server is made on your computer and kept in VS Code's own storage folder for this extension. Only its public half goes to DigitalOcean.
+- The server runs Ubuntu 24.04 with Docker from Docker's own package source.
+
+## Set up a server yourself
 
 ### 1. Create the server
 
@@ -99,7 +118,7 @@ Each message says what to fix. These are the common ones:
 
 ## What we have tested
 
-An automated check publishes to a throwaway Linux server on the same computer, with a stand-in for FileMaker Server. It covers signing in, a wrong password, publishing, a submitted form, publishing again, returning to the previous version, undo and the ZIP. Publishing to Amazon, Azure and DigitalOcean servers has not been tested yet.
+An automated check publishes to a throwaway Linux server on the same computer, with a stand-in for FileMaker Server. It covers signing in, a wrong password, publishing, a submitted form, publishing again, returning to the previous version, undo and the ZIP. Publishing to Amazon, Azure and DigitalOcean servers has not been tested yet. Creating a DigitalOcean server was tested with a stand-in for DigitalOcean's service, and its setup steps on a clean Ubuntu 24.04.
 
 ## Not covered
 
