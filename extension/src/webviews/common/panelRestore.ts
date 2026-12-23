@@ -20,6 +20,7 @@ import { createNonce } from './csp';
  */
 export const RESTORABLE_PANELS: ReadonlyArray<{ viewType: string; reopenWith: string }> = [
   { viewType: 'filemakerFmWebApp', reopenWith: 'FileMaker: Create FM Web App' },
+  { viewType: 'filemakerPublishPortal', reopenWith: 'FileMaker: Publish Your Portal' },
   { viewType: 'filemakerConnectionWizard', reopenWith: 'FileMaker: Add Connection Profile' },
   { viewType: 'filemakerRecordViewer', reopenWith: 'FileMaker: Open Record Viewer' },
   { viewType: 'filemakerRecordEditor', reopenWith: 'FileMaker: Open Record Editor' },

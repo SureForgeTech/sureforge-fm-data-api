@@ -1,0 +1,179 @@
+.container {
+  max-width: 720px;
+  min-width: 0;
+}
+
+.subtitle {
+  color: var(--muted);
+  margin: 0 0 20px 0;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.hint {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 0.85em;
+  font-weight: 400;
+}
+
+.ways {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 16px 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.ways legend {
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+.way {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--fm-panel-radius);
+  cursor: pointer;
+}
+
+.way:has(input:checked) {
+  border-color: var(--vscode-focusBorder, var(--border));
+}
+
+.way input {
+  flex: none;
+  width: auto;
+  margin: 3px 0 0 0;
+}
+
+.form-section {
+  margin-bottom: 20px;
+}
+
+.field {
+  min-width: 0;
+  margin-bottom: 14px;
+}
+
+.field > label {
+  display: block;
+  margin-bottom: 4px;
+}
+
+.field input:not([type='checkbox']) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
+.field-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 0 14px;
+}
+
+.with-button {
+  display: flex;
+  gap: 8px;
+}
+
+.with-button button {
+  flex: none;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.check input {
+  width: auto;
+  margin: 0;
+}
+
+details > summary {
+  margin-bottom: 10px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.actions,
+.inline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.live-now,
+.progress,
+.problem {
+  margin: 16px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--fm-panel-radius);
+}
+
+.live-now {
+  border-color: var(--success);
+}
+
+.live-now h2,
+.progress h2 {
+  margin-top: 0;
+}
+
+.live-pages {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.live-pages li {
+  display: grid;
+  gap: 2px;
+}
+
+.progress ol {
+  margin: 0;
+  padding-left: 20px;
+  color: var(--muted);
+}
+
+.progress li.current {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.problem {
+  border-color: var(--error);
+}
+
+.problem p {
+  margin-top: 0;
+}
+
+code,
+.problem p,
+#notice {
+  overflow-wrap: anywhere;
+}
+
+pre {
+  max-width: 100%;
+  max-height: 240px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

@@ -47,6 +47,10 @@ Published bundles ship with a verified npm lockfile and a Node 22 Dockerfile. Fo
 
 ### Publish a generated portal
 
+Run **FileMaker: Publish Your Portal** to put a saved portal on your own Linux server with HTTPS, or to download everything as a ZIP. It checks the site at the end, and you can publish again or undo. [Publish your portal](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/PUBLISHING.md)
+
+To run it another way, prepare the files and host them yourself:
+
 1. Run **FileMaker: Build a Portal**, select your starter and choose **Prepare for publishing**. Review the exact FileMaker layout and field mappings for every bundled form and choose **Approve FileMaker mappings**. Saved samples must be mapped to FileMaker fields first.
 2. Copy the entire active bundle from the folder the wizard reports. Use `.fmweb/deploy/default/` for a project without named environments or `.fmweb/deploy/<environment-id>/` for a named destination. Keep `runtime-next` (including `shared`), `intakes`, `intake-layouts`, `portal.meta.json`, `deployment.json`, `DEPLOY.md` and `.env.example` together.
 3. Follow the copied `DEPLOY.md`. Use the supplied Dockerfile or build on a Node.js host with the supplied npm lockfile. Set the FileMaker connection on the host, keep the private receipt directory across deploys and put an HTTPS reverse proxy in front of the app.
@@ -209,6 +213,7 @@ Your connections, saved queries and settings carry over. Read the [upgrade notes
 | `FileMaker: Delete Record`              | Delete a record, with confirmation                                                  |
 | `FileMaker: Open Script Runner`         | Run a script with a parameter                                                       |
 | `FileMaker: Copy Request as Code…`      | Copy a Data API request as curl, fetch(), .http, Postman or TypeScript              |
+| `FileMaker: Publish Your Portal`        | Put a portal on your server, or download it as a ZIP                                |
 | `FileMaker: Capture Schema Snapshot`    | Save layout metadata for later diffing                                              |
 | `FileMaker: Diff Schema Snapshots`      | Compare two snapshots                                                               |
 | `FileMaker: Generate Types for Layout`  | Write a TypeScript interface for a layout                                           |

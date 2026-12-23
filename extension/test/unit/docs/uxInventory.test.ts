@@ -268,9 +268,10 @@ describe('the UX inventory', () => {
 
   it('counts guidance in a trusted folder and the connection command when an ADK project is present', () => {
     const baseline = visibleCount(false, false, false);
-    expect(visibleCount(false, false, false, true)).toBe(baseline + 1);
+    // A trusted folder shows the guidance and Publish Your Portal.
+    expect(visibleCount(false, false, false, true)).toBe(baseline + 2);
     expect(visibleCount(false, false, false, false, true)).toBe(baseline + 1);
-    expect(visibleCount(false, false, false, true, true)).toBe(baseline + 2);
+    expect(visibleCount(false, false, false, true, true)).toBe(baseline + 3);
   });
 
   it('states the everyday commands the palette shows without the power-user setting', () => {

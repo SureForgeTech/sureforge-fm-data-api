@@ -43,6 +43,12 @@ export const FILEMAKER_HOME_SECTIONS: HomeSection[] = [
         description:
           'Create or resume an editable starter app, with mapping, layout and preview actions.',
         command: 'filemakerDataApiTools.buildPortal'
+      },
+      {
+        id: 'publish-portal',
+        label: 'Publish Your Portal',
+        description: 'Put a saved portal on your own server, or download everything as a ZIP.',
+        command: 'filemakerDataApiTools.publishPortal'
       }
     ]
   },

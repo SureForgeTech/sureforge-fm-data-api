@@ -602,6 +602,18 @@ async function archive(root: string, id: string, entry: Entry) {
   return files;
 }
 
+/** The verified files of the release that is active for an environment. Reads only. */
+export async function readActiveRelease(
+  workspace: string,
+  id = 'default'
+): Promise<{ version: string; files: Files; forms: PublishingForm[] } | undefined> {
+  const root = await realpath(workspace);
+  const { history } = await current(root, id);
+  if (!history[0]) return undefined;
+  const files = await archive(root, id, history[0]);
+  return { version: history[0].version, files, forms: publishingForms(files) };
+}
+
 /** A removed or restored generated folder must never reuse an earlier artifact's
  * version, even when the next prepare targets a different environment. */
 async function checkNextVersion(stores: string, version: string) {

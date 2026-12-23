@@ -164,6 +164,7 @@ describe('preview commands are hidden when the installation has no runtime templ
         fmWebRuntimeGenerator: { generateRuntimeAppTemplate, inspectPreviewFiles } as never,
         fmBridgeServer: { stop, ensureStarted } as never,
         roleGuard: { assertFeature: vi.fn(async () => true) } as never,
+        secretStore: { getPassword: async () => undefined },
         logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } as never,
         refreshExplorer: vi.fn()
       });

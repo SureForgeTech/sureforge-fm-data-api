@@ -37,12 +37,12 @@ asking for, and the ones marked **Done the same day** have been delivered since.
 
 ### Commands and settings
 
-The manifest declares **86 commands** and **55 configuration properties**, in one `FileMaker`
+The manifest declares **87 commands** and **55 configuration properties**, in one `FileMaker`
 command category. To reproduce:
 
 ```console
 $ node -e "const p=require('./extension/package.json').contributes;console.log(p.commands.length)"
-86
+87
 $ node -e "const p=require('./extension/package.json').contributes;console.log(p.configuration.flatMap(s=>Object.keys(s.properties)).length)"
 55
 ```
@@ -75,13 +75,13 @@ Every one of them is a flat `FileMaker: …` entry, apart from three that are hi
 on purpose (`Copy Layout Name`, `Copy Field Name` and `Refresh Connections` carry `when: false`).
 **VS Code cannot group the Command Palette**: its `commandPalette` menu is registered without
 submenu support, so a `submenu` on a `commandPalette` entry is refused and dropped. The manifest
-registers the palette as a plain list of 72 entries, each with only a `command` and a `when`, so the
+registers the palette as a plain list of 73 entries, each with only a `command` and a `when`, so the
 levers the extension has are `when` clauses or fewer commands.
 
 ### The home names every command
 
 The FileMaker home is the curated launcher, and its own lead text says "Everything else is under
-Advanced Tools". Its catalogue names **all 86 commands**: the four journeys, the advanced sections
+Advanced Tools". Its catalogue names **all 87 commands**: the four journeys, the advanced sections
 and the tool sections. When this was measured it named 34 of the 82, and 22 of the rest were
 reachable only from the Command Palette. Pull request #593 added the missing entries, each with the
 description the User Guide's command table already gives it, and a test checks that every
@@ -109,7 +109,7 @@ user has to learn which one to reach for.
 | Change records | Open Record Editor, Edit Record by ID, Create Record, Delete Record, Upload to Container, Batch Export (Find), Batch Update from CSV/JSON |
 | Track the schema | Capture Schema Snapshot, Diff Schema Snapshots, Diff Against Latest Snapshot, Open Schema Snapshot JSON, Refresh Schema Cache |
 | Generate code | Generate Types for Layout, Generate Types for All Layouts, Generate Snippets for Layout, Generate TypeScript Client, Open Generated Types Folder, Write AI Context |
-| Build a web app | Open the Web Portal Guide, Create FM Web App, Build a Portal, Initialize FM Web Project, Sync FM Web Metadata, Open FM Web Layout Mode, Generate FM Web Next.js App, Generate FM Web Layout Page, Start FM Web Preview Server |
+| Build a web app | Open the Web Portal Guide, Create FM Web App, Build a Portal, Publish Your Portal, Initialize FM Web Project, Sync FM Web Metadata, Open FM Web Layout Mode, Generate FM Web Next.js App, Generate FM Web Layout Page, Start FM Web Preview Server |
 | Compare environments | Create Environment Set, Compare Environments, Diff Layout Across Environments, Export Environment Comparison Report, Open Environment Set JSON |
 | Use AI | Set AI Access for Connection, Switch AI Tools Off or On, Start New AI Session, Show AI Activity, Start/Stop AI Server for External Tools, Copy MCP Config |
 | Diagnose the extension | Show Diagnostics, Open Diagnostics Dashboard, Show Effective Settings, Show Circuit Breaker Status, Copy Connection Diagnosis, Reload Plugins, List Active Plugins |
@@ -142,7 +142,7 @@ welcome view and the walkthrough link directly to it, and it is one of 32 palett
   resumes), but the recovery is invisible until it happens.
 - The prompt-drafting route and the FileMaker-fields route sit in one list, so a user who wants a
   form for a colleague has to read both options to know which is which.
-- The everyday set itself needs a connection: 18 of its 35 commands are gated on
+- The everyday set itself needs a connection: 18 of its 36 commands are gated on
   `filemaker.hasProfiles` and one more needs a saved schema snapshot, so a fresh install shows 14
   of them in the palette. The other 51
   commands are off the everyday palette: 48 of them sit behind `filemaker.advanced.powerUserMode`
@@ -221,7 +221,7 @@ while this inventory was being written; the fifth is still open.
 3. **Shorten the palette to the everyday set.** With a connection the palette listed 58 flat
    entries when this was measured, and now lists 32. The everyday set is already written down in
    three places in the repository — the home's four journeys, the extension README's "Common
-   commands" table and the walkthrough's eight steps — and is 29 commands. The rest stay available in
+   commands" table and the walkthrough's eight steps — and is 30 commands. The rest stay available in
    the home and in the palette when `filemaker.advanced.powerUserMode` is on, so no capability is
    removed, only moved.
    *Acceptance:* a connected user sees the everyday set in the palette; the rest are behind the
@@ -235,7 +235,8 @@ while this inventory was being written; the fifth is still open.
    same three documents and checks the rule, so the set cannot drift away from the documents it comes
    from.
 
-   The palette now has 35 everyday commands. The two ADK commands added on 2026-12-05 are
+   The palette now has 36 everyday commands, including **Publish Your Portal**, which needs an open
+   trusted folder. The two ADK commands added on 2026-12-05 are
    **Connect to the FileMaker File in This ADK Project** and **Add Web Portal Guidance for AI Agents**.
    Both appear in the ADK walkthrough step. **Open the Web Portal Guide** is in the first walkthrough
    step, the Connections welcome view, the FileMaker home and the Build a Portal picker.

@@ -151,19 +151,19 @@ export class FmWebAppPanel {
         if (this.needsSave)
           throw new Error('Save your changes before preparing this form for publishing.');
         if (this.mapped) {
-          await vscode.commands.executeCommand('filemakerDataApiTools.buildPortal', {
+          await vscode.commands.executeCommand('filemakerDataApiTools.publishPortal', {
             starterId: this.original.id,
             action: 'publish'
           });
         } else {
           void vscode.window.showWarningMessage(
-            'This form still uses sample fields. Choose FileMaker fields to map it to a FileMaker layout, save the form, then run Prepare for publishing.'
+            'This form still uses sample fields. Choose FileMaker fields to map it to a FileMaker layout, save the form, then select Publish.'
           );
         }
         if (!this.disposed)
           await this.panel.webview.postMessage({
             type: 'unchanged',
-            message: 'Follow the publishing status in VS Code.'
+            message: 'Choose where to publish on the page that opened.'
           });
         return;
       }
@@ -482,7 +482,7 @@ ${group.fields.map((field, fieldIndex) => `<label><input type="checkbox" class="
     )
     .join('')}</select></div>
 <p>Read-only week and month spans on the staff area. Editing stays in the record detail; #810 owns rescheduling.</p></fieldset>
-<div class="actions"><button type="button" data-action="filemaker">Save to FileMaker</button><button type="button" data-action="preview">Save and preview sample</button><button type="button" data-action="publish">Prepare for publishing</button><button type="submit" id="save" class="secondary">Save app</button></div><details><summary>Advanced tools</summary><div class="actions"><button type="button" data-action="export">Save and export app</button><button type="button" data-action="layout">Save and open source layout</button></div></details>
+<div class="actions"><button type="button" data-action="filemaker">Save to FileMaker</button><button type="button" data-action="preview">Save and preview sample</button><button type="button" data-action="publish">Publish…</button><button type="submit" id="save" class="secondary">Save app</button></div><details><summary>Advanced tools</summary><div class="actions"><button type="button" data-action="export">Save and export app</button><button type="button" data-action="layout">Save and open source layout</button></div></details>
 <p id="status" role="status" tabindex="-1">Save and preview to apply these form settings.</p></form>
 <script nonce="${nonce}" id="app-model" type="application/json">${JSON.stringify({ definition, fields, related, initiallyUnsaved }).replace(/</g, '\\u003c')}</script>
 <script nonce="${nonce}" src="${script}"></script></body></html>`;

@@ -28,7 +28,7 @@ export async function handleFindFiles(
   requestId?: string,
   offeredTrust = false,
   // Taken before the first wait, and kept when the search runs again with a trusted certificate.
-  targetVersion = ctx.targetVersion
+  stillCurrent = trustDecisionGuard(ctx, data)
 ): Promise<void> {
   const reply = (message: Record<string, unknown>) =>
     ctx.panel.webview.postMessage({ ...message, requestId });
@@ -51,12 +51,10 @@ export async function handleFindFiles(
   }
   data = { ...data, serverUrl: server.value! };
 
-  const stillCurrent = trustDecisionGuard(ctx, data);
-  // Certificate and password rules belong to the connection that was open when this search began.
-  const anotherOpened = async () => {
-    if (ctx.targetVersion === targetVersion) return false;
-    await refuse('Another connection was opened, so this search stopped.');
-    return true;
+  // Certificate and password rules belong to the connection and address this search began with.
+  // `stillCurrent` is asked without waiting, so nothing can change between its answer and its use.
+  const outOfDate = async () => {
+    await refuse('Another connection was opened or the address changed, so this search stopped.');
   };
   const testId = `find-files-${crypto.randomUUID()}`;
   let client: FMClient | undefined;
@@ -65,10 +63,10 @@ export async function handleFindFiles(
       await refuse('Cancelled: you did not confirm the server address.');
       return;
     }
-    if (await anotherOpened()) return;
+    if (!stillCurrent()) return await outOfDate();
     await clearCertificateForChangedAddress(ctx, data);
     const tls = await resolveTlsSettings(ctx, data);
-    if (await anotherOpened()) return;
+    if (!stillCurrent()) return await outOfDate();
     if (!tls.ok) {
       await refuse(tls.message);
       return;
@@ -82,7 +80,7 @@ export async function handleFindFiles(
     // Read only when the server asks for a sign-in, so a password that was cleared or replaced
     // while the first request was pending is not sent.
     const signIn = async () => {
-      if (!account.value || ctx.targetVersion !== targetVersion) return undefined;
+      if (!account.value || !stillCurrent()) return undefined;
       const password =
         data.password ||
         (mayUseSaved ? await ctx.secretStore.getPassword(profileSecretId(editing)) : undefined);
@@ -110,7 +108,7 @@ export async function handleFindFiles(
       )
     );
     const files = await client.listHostedDatabases(profile, undefined, signIn);
-    if (await anotherOpened()) return;
+    if (!stillCurrent()) return await outOfDate();
     if (!files) {
       await refuse(
         'This server shows its files only after you sign in. Enter your account name and password, then try again.',
@@ -138,7 +136,7 @@ export async function handleFindFiles(
           legacy: false
         };
         await sendCertificateState(ctx);
-        await handleFindFiles(ctx, data, requestId, true, targetVersion);
+        await handleFindFiles(ctx, data, requestId, true, stillCurrent);
         return;
       }
     }

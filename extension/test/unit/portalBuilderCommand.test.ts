@@ -8,6 +8,8 @@ import path from 'path';
 import { eventRegistrationExample } from '@fmweb/shared';
 import type { FmWebEnvironmentProfile } from '../../src/types/fmWeb';
 import { registerFmWebProjectCommands } from '../../src/commands/fmWebProject';
+import * as releases from '../../src/services/fmWebReleases';
+import { PublishPortalPanel, type PublishPortalDeps } from '../../src/webviews/publishPortal';
 const layoutEdit = vi.hoisted(() => vi.fn());
 const editable = vi.hoisted(() => vi.fn());
 const load = vi.hoisted(() => vi.fn());
@@ -148,7 +150,10 @@ function passingSchema() {
     schemaVersion: 1
   });
 }
-function handler(runtime = { previewTemplateFiles: async () => template }) {
+function handler(
+  runtime = { previewTemplateFiles: async () => template },
+  command = 'filemakerDataApiTools.buildPortal'
+) {
   registerFmWebProjectCommands({
     context: {} as never,
     profileStore: { getProfile, getActiveProfileId: () => 'profile-1' } as never,
@@ -167,12 +172,13 @@ function handler(runtime = { previewTemplateFiles: async () => template }) {
     fmWebRuntimeGenerator: runtime as never,
     fmBridgeServer: {} as never,
     roleGuard: {} as never,
+    secretStore: { getPassword: async () => undefined },
     logger: { error: vi.fn(), warn: vi.fn() } as never,
     refreshExplorer: vi.fn()
   });
   return vi
     .mocked(vscode.commands.registerCommand)
-    .mock.calls.filter(([id]) => id === 'filemakerDataApiTools.buildPortal')
+    .mock.calls.filter(([id]) => id === command)
     .pop()![1] as (arg?: unknown) => Promise<void>;
 }
 beforeEach(async () => {
@@ -209,6 +215,152 @@ beforeEach(async () => {
 afterEach(async () => {
   (vscode.workspace as { isTrusted: boolean }).isTrusted = true;
   await rm(workspaceRoot, { recursive: true, force: true });
+});
+describe('Publish Your Portal', () => {
+  const direct = {
+    name: 'Sales',
+    authMode: 'direct',
+    serverUrl: 'https://fm.example.com/',
+    apiBasePath: '/fmi/data',
+    apiVersionPath: 'vLatest',
+    database: 'Sales',
+    username: 'web'
+  };
+
+  it('opens the page with the connection and hands it the exact prepared version', async () => {
+    seedGenerated();
+    mockSelectedExport();
+    getProfile.mockResolvedValue(direct);
+    const show = vi.spyOn(PublishPortalPanel, 'show').mockReturnValue(undefined);
+    await handler(
+      undefined,
+      'filemakerDataApiTools.publishPortal'
+    )({
+      starterId: 'event-registration',
+      action: 'publish'
+    });
+    const deps = show.mock.lastCall![1] as PublishPortalDeps;
+    expect(deps).toMatchObject({
+      root: workspaceRoot,
+      site: 'default',
+      connection: {
+        server: 'fm.example.com',
+        dataApiUrl: 'https://fm.example.com/fmi/data/vLatest',
+        database: 'Sales',
+        username: 'web'
+      }
+    });
+    // Opening the page prepares nothing.
+    expect(existsSync(path.join(workspaceRoot, '.fmweb/deploy'))).toBe(false);
+    const release = await deps.prepare();
+    expect(release).toMatchObject({ version: '1' });
+    expect(release!.forms.map(({ id }) => id).sort()).toEqual([...exportedForms.formIds].sort());
+    expect(release!.files.get('runtime-next/package.json')!.toString()).toBe('package.json');
+    show.mockRestore();
+  });
+
+  it.each([
+    ['while forms are chosen', 'choose'],
+    ['while the mappings are approved', 'approve']
+  ])('publishes nothing when the connection moves to another file %s', async (_name, moment) => {
+    seedGenerated();
+    mockSelectedExport();
+    getProfile.mockResolvedValue(direct);
+    const move = () => getProfile.mockResolvedValue({ ...direct, database: 'Other' });
+    if (moment === 'choose') {
+      vi.mocked(vscode.window.showQuickPick).mockImplementationOnce(async (items) => {
+        move();
+        return (items as unknown as Array<{ mapped?: boolean }>).filter(
+          (item) => item.mapped
+        ) as never;
+      });
+    } else {
+      vi.mocked(vscode.window.showWarningMessage).mockImplementation(async (_message, ...items) => {
+        const asked = items as unknown[];
+        if (asked.includes(approve)) move();
+        return [approve, proceedUnfiltered].find((item) => asked.includes(item)) as never;
+      });
+    }
+    const show = vi.spyOn(PublishPortalPanel, 'show').mockReturnValue(undefined);
+    await handler(
+      undefined,
+      'filemakerDataApiTools.publishPortal'
+    )({
+      starterId: 'event-registration',
+      action: 'publish'
+    });
+    const { prepare } = show.mock.lastCall![1] as PublishPortalDeps;
+    await expect(prepare()).rejects.toThrow(/connection changed/);
+    if (moment === 'choose') expect(mockGetLayoutSchema).not.toHaveBeenCalled();
+    expect(existsSync(path.join(workspaceRoot, '.fmweb/deploy/default'))).toBe(false);
+    show.mockRestore();
+  });
+
+  it('never publishes a version that another window prepared meanwhile', async () => {
+    seedGenerated();
+    mockSelectedExport();
+    getProfile.mockResolvedValue(direct);
+    const show = vi.spyOn(PublishPortalPanel, 'show').mockReturnValue(undefined);
+    await handler(
+      undefined,
+      'filemakerDataApiTools.publishPortal'
+    )({
+      starterId: 'event-registration',
+      action: 'publish'
+    });
+    const { prepare } = show.mock.lastCall![1] as PublishPortalDeps;
+    const read = vi
+      .spyOn(releases, 'readActiveRelease')
+      .mockResolvedValueOnce({ version: '9', files: new Map(), forms: [] } as never);
+    await expect(prepare()).rejects.toThrow(/Another version was prepared/);
+    read.mockRestore();
+    show.mockRestore();
+  });
+
+  it('keeps the file it compared when the connection changes while the page opens', async () => {
+    environments = [{ id: 'live', name: 'Live', profileId: 'profile-1', database: 'Sales' }];
+    getProfile.mockResolvedValue({ ...direct, database: 'Other' }).mockResolvedValueOnce(direct);
+    vi.mocked(vscode.window.showQuickPick).mockResolvedValueOnce({
+      environment: environments[0]
+    } as never);
+    const show = vi.spyOn(PublishPortalPanel, 'show').mockReturnValue(undefined);
+    await handler(undefined, 'filemakerDataApiTools.publishPortal')();
+    const deps = show.mock.lastCall![1] as PublishPortalDeps;
+    expect(deps.connection?.database).toBe('Sales');
+    await expect(deps.prepare()).rejects.toThrow(/connection changed/);
+    show.mockRestore();
+  });
+
+  it('refuses an environment whose file the layout check would not open', async () => {
+    environments = [{ id: 'live', name: 'Live', profileId: 'profile-1', database: 'Live File' }];
+    getProfile.mockResolvedValue(direct);
+    vi.mocked(vscode.window.showQuickPick).mockResolvedValueOnce({
+      environment: environments[0]
+    } as never);
+    const show = vi.spyOn(PublishPortalPanel, 'show').mockReturnValue(undefined);
+    await handler(undefined, 'filemakerDataApiTools.publishPortal')();
+    expect(show).not.toHaveBeenCalled();
+    expect(vi.mocked(vscode.window.showErrorMessage).mock.lastCall![0]).toMatch(
+      /Live File.*opens Sales/
+    );
+    show.mockRestore();
+  });
+
+  it('gives the page no connection when it signs in through a proxy', async () => {
+    getProfile.mockResolvedValue({ ...direct, authMode: 'proxy' });
+    const show = vi.spyOn(PublishPortalPanel, 'show').mockReturnValue(undefined);
+    await handler(undefined, 'filemakerDataApiTools.publishPortal')();
+    expect(show.mock.lastCall![1].connection).toBeUndefined();
+    show.mockRestore();
+  });
+
+  it('needs a trusted folder', async () => {
+    (vscode.workspace as { isTrusted: boolean }).isTrusted = false;
+    const show = vi.spyOn(PublishPortalPanel, 'show').mockReturnValue(undefined);
+    await handler(undefined, 'filemakerDataApiTools.publishPortal')();
+    expect(show).not.toHaveBeenCalled();
+    show.mockRestore();
+  });
 });
 describe('Build a Portal guided entry', () => {
   it('prepares, promotes and rolls back using the selected connection without regenerating on activation', async () => {

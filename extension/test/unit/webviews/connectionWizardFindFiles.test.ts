@@ -245,6 +245,84 @@ describe('Find my files: the extension side', () => {
     }
   });
 
+  it('stops when the address changes while it waits, and keeps what is trusted for the new one', async () => {
+    const trusted = { pin: { sha256: 'BB', allowExpired: false }, legacy: false };
+    const other = 'https://other.example.test';
+    const moveOn = async (ctx: WizardContext) => {
+      await handleMessage(ctx, {
+        type: 'addressChanged',
+        payload: { authMode: 'direct', serverUrl: other }
+      });
+      Object.assign(ctx, { certificateTarget: other, certState: trusted });
+    };
+    const failure = Object.assign(new Error('self-signed certificate'), {
+      code: 'DEPTH_ZERO_SELF_SIGNED_CERT'
+    });
+    const trust = vi
+      .spyOn(certificateTrust, 'reviewAndTrustCertificate')
+      .mockResolvedValue({ sha256: 'AA', allowExpired: false } as never);
+    for (const run of [handleFindFiles, handleTestConnection]) {
+      for (const during of ['confirmation', 'retry'] as const) {
+        let after = 0;
+        if (during === 'retry') nock(HOST).get(/.*/).replyWithError(failure);
+        nock(HOST)
+          .persist()
+          .get(/.*/)
+          .reply(() => {
+            after++;
+            return [401, denied];
+          });
+        const { ctx, posted } = harness({
+          targetVersion: 1,
+          ...(during === 'confirmation' ? { templateOrigins: new Set([HOST]) } : {})
+        });
+        if (during === 'confirmation') {
+          vi.mocked(vscode.window.showWarningMessage).mockImplementationOnce(async () => {
+            await moveOn(ctx);
+            return 'Continue' as never;
+          });
+        } else {
+          const send = ctx.panel.webview.postMessage.bind(ctx.panel.webview);
+          let moved = false;
+          ctx.panel.webview.postMessage = async (message: { type?: string }) => {
+            if (message.type === 'certificateState' && !moved) {
+              moved = true;
+              await moveOn(ctx);
+            }
+            return send(message);
+          };
+        }
+        await run(ctx, { ...form, name: 'Sales', database: 'Sales' }, 'r1');
+        expect(ctx.certState).toEqual(trusted);
+        expect(after).toBe(0);
+        expect(String(posted.at(-1)!.message)).toContain('the address changed');
+        nock.cleanAll();
+      }
+    }
+    trust.mockRestore();
+  });
+
+  it('leaves nothing between checking the address and clearing its certificate', async () => {
+    const trusted = { pin: { sha256: 'BB', allowExpired: false }, legacy: false };
+    for (const run of [handleFindFiles, handleTestConnection]) {
+      nock(HOST).persist().get(/.*/).reply(401, denied);
+      const { ctx } = harness({
+        certificateTarget: 'https://old.example.test',
+        certState: { pin: { sha256: 'AA', allowExpired: false }, legacy: false }
+      });
+      let asked = false;
+      // Another handler that runs at the very next chance trusts a new address.
+      const guard = () => {
+        if (!asked) queueMicrotask(() => Object.assign(ctx, { certState: trusted }));
+        asked = true;
+        return true;
+      };
+      await run(ctx, { ...form, name: 'Sales', database: 'Sales' }, 'r1', false, guard);
+      expect(ctx.certState).toEqual(trusted);
+      nock.cleanAll();
+    }
+  });
+
   it('drops a certificate decision once the form shows another address or connection', async () => {
     const trust = vi.spyOn(certificateTrust, 'reviewAndTrustCertificate');
     const failure = Object.assign(new Error('self-signed certificate'), {
@@ -431,6 +509,22 @@ describe.skipIf(!JSDOM)('Find my files: the page', () => {
     expect(page.el('connectBtn').disabled).toBe(true);
     page.send({ type: 'saveSuccess', database: 'Sales' });
     expect(page.el('connectBtn').disabled).toBe(false);
+  });
+
+  it('Save and Test wait while Connect is under way, so nothing is stored twice', () => {
+    const page = signInAndList(['Sales']);
+    page.el('connectBtn').click();
+    page.el('saveBtn').click();
+    page.el('testBtn').click();
+    page.send({ type: 'testSuccess', requestId: page.last('testConnection')!.requestId });
+    page.el('saveBtn').click();
+    page.el('testBtn').click();
+    expect(page.posted.filter((message) => message.type === 'save')).toHaveLength(1);
+    expect(page.posted.filter((message) => message.type === 'testConnection')).toHaveLength(1);
+    page.send({ type: 'saveSuccess', database: 'Sales', connecting: true });
+    page.send({ type: 'connected', name: 'Sales' });
+    expect(page.el('saveBtn').disabled).toBe(false);
+    expect(page.el('testBtn').disabled).toBe(false);
   });
 
   it('asks for the password again when another file is picked for a saved connection', () => {
