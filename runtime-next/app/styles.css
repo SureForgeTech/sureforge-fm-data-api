@@ -630,6 +630,11 @@ body:has(.portal-shell) {
   max-width: 32rem;
 }
 
+.portal-toolbar form button {
+  flex: none;
+  white-space: nowrap;
+}
+
 .portal-toolbar form label {
   display: grid;
   flex: 1 1 auto;

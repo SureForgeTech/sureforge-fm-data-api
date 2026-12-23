@@ -60,7 +60,7 @@ export function portalEnv(secrets: PortalSecrets): Buffer {
   return Buffer.from(lines.join('\n') + '\n');
 }
 
-function composeFile(project: string, tag: string, envPath: string): string {
+function composeFile(project: string, tag: string): string {
   // The health check runs inside the container, so the portal's own port is never published.
   return `# Runs the portal and a web server that gets its HTTPS certificate automatically.
 name: ${project}
@@ -72,7 +72,7 @@ services:
     image: ${project}:${tag}
     restart: unless-stopped
     env_file:
-      - ${envPath}
+      - portal.env
     volumes:
       - intake-state:/portal/.fmweb-intake-state
     security_opt:
@@ -215,8 +215,6 @@ export function hostedPackage(options: {
   formIds: string[];
   site: string;
   address?: string;
-  /** Where Compose finds the private settings, relative to the release folder. */
-  envPath: string;
 }): HostedPackage {
   const { version, site } = options;
   if (!/^[a-z][a-z0-9_-]{0,47}$/.test(site)) throw new Error('Use a portable site name.');
@@ -231,7 +229,7 @@ export function hostedPackage(options: {
     hash.update(name + '\0').update(createHash('sha256').update(files.get(name)!).digest());
   }
   const tag = `${version}-${hash.digest('hex').slice(0, 12)}`;
-  files.set('compose.yaml', Buffer.from(composeFile(`fmweb-${site}`, tag, options.envPath)));
+  files.set('compose.yaml', Buffer.from(composeFile(`fmweb-${site}`, tag)));
   return { tag, files };
 }
 
@@ -246,8 +244,14 @@ function assertPackagePath(name: string): void {
   }
 }
 
-/** A plain ZIP: no comments, no timestamps, so the same release gives the same bytes. */
-export function zipFiles(files: PackageFiles, folder: string): Buffer {
+/**
+ * A plain ZIP. The date matters: Docker takes a file with the size and date it saw last time for
+ * unchanged and keeps the old copy, so files that always had one fixed date could go online stale.
+ */
+export function zipFiles(files: PackageFiles, folder: string, date = new Date()): Buffer {
+  const dosTime = (date.getHours() << 11) | (date.getMinutes() << 5) | (date.getSeconds() >> 1);
+  const dosDate =
+    ((date.getFullYear() - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate();
   const parts: Buffer[] = [];
   const directory: Buffer[] = [];
   let offset = 0;
@@ -256,13 +260,13 @@ export function zipFiles(files: PackageFiles, folder: string): Buffer {
     const data = files.get(name)!;
     const path = Buffer.from(`${folder}/${name}`);
     const packed = deflateRawSync(data);
-    // Shared by the local and central headers: version, UTF-8 names, deflate, 1980-01-01.
+    // Shared by the local and central headers: version, UTF-8 names, deflate, date.
     const common = Buffer.alloc(26);
     common.writeUInt16LE(20, 0);
     common.writeUInt16LE(0x0800, 2);
     common.writeUInt16LE(8, 4);
-    common.writeUInt16LE(0, 6);
-    common.writeUInt16LE(0x21, 8);
+    common.writeUInt16LE(dosTime, 6);
+    common.writeUInt16LE(dosDate, 8);
     common.writeUInt32LE(crc32(data), 10);
     common.writeUInt32LE(packed.length, 14);
     common.writeUInt32LE(data.length, 18);
@@ -285,8 +289,9 @@ export function zipFiles(files: PackageFiles, folder: string): Buffer {
   return Buffer.concat([...parts, central, end]);
 }
 
-/** A POSIX (ustar) archive, which every Linux server's `tar` reads. */
-export function tarFiles(files: PackageFiles): Buffer {
+/** A POSIX (ustar) archive, which every Linux server's `tar` reads. Dated like the ZIP. */
+export function tarFiles(files: PackageFiles, date = new Date()): Buffer {
+  const seconds = Math.floor(date.getTime() / 1000);
   const blocks: Buffer[] = [];
   for (const name of [...files.keys()].sort()) {
     assertPackagePath(name);
@@ -305,7 +310,7 @@ export function tarFiles(files: PackageFiles): Buffer {
     header.write(base, 0);
     header.write('0000644\0' + '0000000\0' + '0000000\0', 100);
     header.write(data.length.toString(8).padStart(11, '0') + '\0', 124);
-    header.write('00000000000\0', 136);
+    header.write(seconds.toString(8).padStart(11, '0') + '\0', 136);
     header.write('        ', 148);
     header.write('0', 156);
     header.write('ustar\x0000', 257);
