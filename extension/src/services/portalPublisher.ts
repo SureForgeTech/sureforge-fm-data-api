@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 
 import { displayText } from '../ai/aiText';
-import { tarFiles, webAddress, type HostedPackage } from './portalPackage';
+import { RELEASE_HEADER, tarFiles, webAddress, type HostedPackage } from './portalPackage';
 
 /** A Linux server the user can already sign in to with an SSH key. */
 export interface ServerTarget {
@@ -32,6 +32,7 @@ export type RunCommand = (
 export interface SiteProbe {
   status?: number;
   body?: string;
+  headers?: Record<string, string | string[] | undefined>;
   /** Node's error code when there was no answer. */
   error?: string;
 }
@@ -104,14 +105,21 @@ export const runCommand: RunCommand = (file, args, { input, timeoutMs, signal })
   });
 
 /** One HTTPS read with normal certificate checks. */
-export const probeSite = (url: string): Promise<SiteProbe> =>
+export const probeSite = (url: string, cancelled?: AbortSignal): Promise<SiteProbe> =>
   new Promise((resolve) => {
-    const request = https.get(url, { timeout: 10_000, agent: false }, (response) => {
+    // The timeout alone would let a slow drip of bytes go on for ever.
+    const signal = AbortSignal.any([
+      AbortSignal.timeout(20_000),
+      ...(cancelled ? [cancelled] : [])
+    ]);
+    const request = https.get(url, { timeout: 10_000, agent: false, signal }, (response) => {
       let body = '';
       response.on('data', (chunk: Buffer) => {
         if (body.length < 4096) body += chunk.toString();
       });
-      response.on('end', () => resolve({ status: response.statusCode, body }));
+      response.on('end', () =>
+        resolve({ status: response.statusCode, body, headers: response.headers })
+      );
       response.on('error', () => resolve({ error: 'READ' }));
     });
     request.on('timeout', () => request.destroy(Object.assign(new Error(), { code: 'ETIMEDOUT' })));
@@ -164,6 +172,9 @@ const ONE_AT_A_TIME = 'if command -v flock >/dev/null 2>&1; then exec 9>"$d/lock
 const addressOf = (release: string) =>
   `sed -n "s/^\\([a-z0-9.-]*\\) {$/\\1/p" "$d/releases/${release}/Caddyfile" 2>/dev/null | head -n 1`;
 
+/** Changes when anyone else publishes, undoes or takes the website over. */
+const STATE = 'cat "$d/owner" "$d/history" 2>/dev/null | cksum | cut -d " " -f 1';
+
 const INSPECT = `${HOME_DIR}
 command -v docker >/dev/null 2>&1 || { echo docker=missing; exit 0; }
 docker info >/dev/null 2>&1 || { echo docker=refused; exit 0; }
@@ -171,6 +182,7 @@ echo "docker=$(docker version --format "{{.Server.Version}}")"
 docker compose version >/dev/null 2>&1 || { echo compose=missing; exit 0; }
 echo compose=ok
 echo "disk=$(df -Pk "$HOME" | tail -n 1 | tr -s " " | cut -d " " -f 4)"
+echo "state=$(${STATE})"
 [ -s "$d/owner" ] && echo "owner=$(head -n 1 "$d/owner")"
 if [ -s "$d/history" ]; then
   a="$(head -n 1 "$d/history")"
@@ -178,6 +190,13 @@ if [ -s "$d/history" ]; then
   [ -f "$d/releases/$a/portal.env" ] && echo settings=yes
   echo "address=$(${addressOf('$a')})"
 fi
+p="$(cd "$d" 2>/dev/null && pwd -P)" || p="$d"
+docker ps --filter "label=com.docker.compose.project=fmweb-$1" --filter "label=com.docker.compose.service=portal" --format "{{.Label \\"com.docker.compose.project.working_dir\\"}}" | while IFS= read -r w; do
+  case "$w" in
+    "$d/releases/"* | "$p/releases/"*) echo "running=\${w##*/}" ;;
+    *) echo elsewhere=yes ;;
+  esac
+done
 if [ -z "$(docker ps -q --filter "label=com.docker.compose.project=fmweb-$1" --filter "label=com.docker.compose.service=web")" ]; then
   { ss -ltnH 2>/dev/null || netstat -ltn 2>/dev/null; } | grep -Eq "[:.](80|443)[[:space:]]" && echo ports=busy
 fi
@@ -231,16 +250,22 @@ ${HOME_DIR}
 cd "$d/releases/$2"
 docker compose run --rm --no-deps -T -v "$PWD/check-filemaker.mjs:/tmp/check-filemaker.mjs:ro" portal node /tmp/check-filemaker.mjs 2>/dev/null </dev/null`;
 
+const CHANGED = 'publish-state-changed';
+
+/** Starts a version only when nobody else changed the website since it was looked at. */
 const START = `set -eu
 ${HOME_DIR}
 ${ONE_AT_A_TIME}
 cd "$d/releases/$2"
+[ "$(${STATE})" = "$4" ] || { echo ${CHANGED}; exit 1; }
 [ -s "$d/history" ] || echo "$3" >"$d/owner"
 docker compose up -d --no-build --remove-orphans --wait --wait-timeout 150 2>&1`;
 
+/** Only for a first version that failed: never someone else's website. */
 const STOP = `${HOME_DIR}
 ${ONE_AT_A_TIME}
-cd "$d/releases/$2" && docker compose down 2>&1 && { [ -s "$d/history" ] || rm -f "$d/owner"; }`;
+[ ! -s "$d/history" ] && [ "$(cat "$d/owner")" = "$3" ] || exit 1
+cd "$d/releases/$2" && docker compose down 2>&1 && rm -f "$d/owner"`;
 
 const LOGS = `${HOME_DIR}
 cd "$d/releases/$2" && docker compose logs --no-color --no-log-prefix --tail 15 portal 2>&1`;
@@ -264,6 +289,10 @@ for r in releases/*; do
   rm -rf "releases/$t"
   docker image rm "fmweb-$1:$t" >/dev/null 2>&1 || true
 done`;
+
+/** A version that never went live does not keep the passwords. */
+const DROP_SETTINGS = `${HOME_DIR}
+[ "$(head -n 1 "$d/history" 2>/dev/null)" = "$2" ] || rm -f "$d/releases/$2/portal.env"`;
 
 const FORGET = `set -eu
 ${HOME_DIR}
@@ -299,7 +328,7 @@ export interface PublisherOptions {
   /** Where servers the user accepted are remembered. */
   knownHostsFile: string;
   run?: RunCommand;
-  probe?: (url: string) => Promise<SiteProbe>;
+  probe?: (url: string, signal?: AbortSignal) => Promise<SiteProbe>;
   resolve?: (host: string) => Promise<string[]>;
   confirmHost: (host: string, fingerprints: string[]) => Promise<boolean>;
   /** Asked when the server already runs a website from another project or computer. */
@@ -314,14 +343,25 @@ export interface PublisherOptions {
 const DOWNLOAD_FAILED =
   /Client\.Timeout|i\/o timeout|no such host|TLS handshake timeout|EAI_AGAIN|ENOTFOUND|ETIMEDOUT/;
 
+/** The website runs a version the history does not name: a publish or undo ended halfway. */
+const switchedOver = (server: Map<string, string>) =>
+  server.has('running') && server.get('running') !== server.get('active');
+
+const stateOf = (server: Map<string, string>) =>
+  /^\d+$/.exec(server.get('state') ?? '')?.[0] ?? '0';
+
+const CHANGED_MEANWHILE =
+  'Someone else published to this server at the same time. Their website was left alone. Check it, then publish again.';
+
 const tagPattern = /^[1-9]\d{0,15}-[a-f0-9]{12}$/;
 
 /** Publishes a prepared release to one Linux server over the computer's own ssh. */
 export class PortalPublisher {
   private readonly run: RunCommand;
-  private readonly probe: (url: string) => Promise<SiteProbe>;
+  private readonly probe: (url: string, signal?: AbortSignal) => Promise<SiteProbe>;
   private readonly resolveHost: (host: string) => Promise<string[]>;
-  private replaceAccepted = false;
+  /** The owner the user agreed to replace. Another one asks again. */
+  private replaceAccepted?: string;
 
   public constructor(private readonly options: PublisherOptions) {
     this.run = options.run ?? runCommand;
@@ -339,13 +379,17 @@ export class PortalPublisher {
     address: string,
     /** The new version brings its own sign-in, or keeps the one of this live version. */
     signIn: { sent: true } | { sent: false; live?: string }
-  ): Promise<{ active?: string }> {
+  ): Promise<{ active?: string; state: string }> {
     this.options.progress('Checking the web address');
     await this.checkAddress(address, target);
     this.options.progress('Checking the server');
     const server = await this.checkServer(target, site);
     const active = server.get('active');
-    if ((active || server.has('owner')) && server.get('owner') !== owner && !this.replaceAccepted) {
+    if (
+      (active || server.has('owner')) &&
+      server.get('owner') !== owner &&
+      this.replaceAccepted !== (server.get('owner') ?? '')
+    ) {
       const other = /^[a-z0-9.-]+$/.exec(server.get('address') ?? '')?.[0] ?? 'an unknown address';
       if (!signIn.sent) {
         throw new PublishError(
@@ -355,19 +399,19 @@ export class PortalPublisher {
       if (!(await this.options.confirmReplace(target.host, other))) {
         throw new PublishError('Publishing was cancelled. The website on the server is unchanged.');
       }
-      this.replaceAccepted = true;
+      this.replaceAccepted = server.get('owner') ?? '';
     }
     if (!signIn.sent && !server.has('settings')) {
       throw new PublishError(
         'This server does not have the website’s FileMaker sign-in yet. Select “Change the sign-in the website uses”, enter it and publish again.'
       );
     }
-    if (!signIn.sent && active?.split('-')[0] !== signIn.live) {
+    if (!signIn.sent && (active?.split('-')[0] !== signIn.live || switchedOver(server))) {
       throw new PublishError(
         'The last publish did not finish, so it is not certain which FileMaker sign-in the website uses now. Select “Change the sign-in the website uses”, check the account and publish again.'
       );
     }
-    return { active };
+    return { active, state: stateOf(server) };
   }
 
   public async publish(request: PublishRequest): Promise<{ url: string }> {
@@ -378,7 +422,7 @@ export class PortalPublisher {
         .filter(Boolean)
         .reduce((result, secret) => result.split(secret).join('[hidden]'), text);
 
-    const { active: previous } = await this.inspect(
+    const { active: previous, state } = await this.inspect(
       target,
       site,
       owner,
@@ -419,6 +463,7 @@ export class PortalPublisher {
       await this.checkFileMaker(target, site, release.tag);
     } catch (error) {
       // Nothing was switched over yet, so the running website is untouched.
+      await this.tryRemote(target, DROP_SETTINGS, [site, release.tag]);
       if (!(error instanceof PublishError)) throw error;
       throw new PublishError(
         DOWNLOAD_FAILED.test(error.log ?? '')
@@ -431,12 +476,12 @@ export class PortalPublisher {
     progress('Starting the website');
     let failure: PublishError | undefined;
     try {
-      await this.remote(target, START, [site, release.tag, owner], {
+      await this.remote(target, START, [site, release.tag, owner, state], {
         timeoutMs: START_TIMEOUT,
         failure: 'The website did not start.'
       });
       progress('Checking the website from here');
-      await this.checkSite(address, release.version, request.formId, target);
+      await this.checkSite(address, release.version, target, request.formId, release.id);
     } catch (error) {
       failure =
         error instanceof PublishError
@@ -458,6 +503,11 @@ export class PortalPublisher {
       );
     }
 
+    if (failure.log?.includes(CHANGED)) {
+      await this.tryRemote(target, DROP_SETTINGS, [site, release.tag]);
+      throw new PublishError(CHANGED_MEANWHILE);
+    }
+
     // Log lines are shown only when every private value they could hold is known here.
     const log = request.settings
       ? redact(
@@ -468,8 +518,14 @@ export class PortalPublisher {
       : undefined;
     if (previous && tagPattern.test(previous)) {
       progress('Returning to the previous version');
-      const restored = await this.tryRemote(target, START, [site, previous, owner], START_TIMEOUT);
+      const restored = await this.tryRemote(
+        target,
+        START,
+        [site, previous, owner, state],
+        START_TIMEOUT
+      );
       const back = restored?.code === 0;
+      if (back) await this.tryRemote(target, DROP_SETTINGS, [site, release.tag]);
       throw new PublishError(
         `${failure.message} ${
           back
@@ -479,8 +535,16 @@ export class PortalPublisher {
         log
       );
     }
-    await this.tryRemote(target, STOP, [site, release.tag]);
-    throw new PublishError(`${failure.message} The new website was stopped.`, log);
+    const stopped = (await this.tryRemote(target, STOP, [site, release.tag, owner]))?.code === 0;
+    if (stopped) await this.tryRemote(target, DROP_SETTINGS, [site, release.tag]);
+    throw new PublishError(
+      `${failure.message} ${
+        stopped
+          ? 'The new website was stopped.'
+          : 'The new website could not be stopped, so it may be online. Publish again, or sign in to the server to check it.'
+      }`,
+      log
+    );
   }
 
   /** Returns to the version before the live one. */
@@ -500,7 +564,7 @@ export class PortalPublisher {
       );
     }
     const active = server.get('active');
-    if (active && active.split('-')[0] !== live) {
+    if (active && (active.split('-')[0] !== live || switchedOver(server))) {
       throw new PublishError(
         'The last publish or undo did not finish, so it is not certain which version is online. Publish again first.'
       );
@@ -520,22 +584,37 @@ export class PortalPublisher {
       await this.remote(target, KEEP_SETTINGS, [site, previous, active], {
         failure: 'The FileMaker sign-in could not be read on the server.'
       });
-      await this.remote(target, START, [site, previous, owner], {
+      await this.remote(target, START, [site, previous, owner, stateOf(server)], {
         timeoutMs: START_TIMEOUT,
         failure: 'The previous version did not start.'
       });
       progress('Checking the website from here');
-      await this.checkSite(address, version, undefined, target);
+      await this.checkSite(address, version, target);
     } catch (error) {
-      await this.tryRemote(target, START, [site, active, owner], START_TIMEOUT);
+      if (error instanceof PublishError && error.log?.includes(CHANGED)) {
+        throw new PublishError(CHANGED_MEANWHILE);
+      }
+      const restored = await this.tryRemote(
+        target,
+        START,
+        [site, active, owner, stateOf(server)],
+        START_TIMEOUT
+      );
       throw new PublishError(
-        `${error instanceof PublishError ? error.message : 'The website check failed.'} The current version was started again.`
+        `${error instanceof PublishError ? error.message : 'The website check failed.'} ${
+          restored?.code === 0
+            ? 'The current version was started again.'
+            : 'The current version could not be started again, so the earlier one may be online. Publish again, or sign in to the server to check it.'
+        }`
       );
     }
-    await this.remote(target, FORGET, [site, active], {
-      failure: 'The previous version is online, but the server could not save its history.'
-    });
-    return { version, address };
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const saved = await this.tryRemote(target, FORGET, [site, active]);
+      if (saved?.code === 0) return { version, address };
+    }
+    throw new PublishError(
+      `Version ${version} is online again, but the server could not save its publishing history. Publish again to save it.`
+    );
   }
 
   private async checkAddress(address: string, target: ServerTarget): Promise<void> {
@@ -590,6 +669,13 @@ export class PortalPublisher {
         'Another web server already uses port 80 or 443 on this server. Use a server without one, or download the ZIP and follow DEPLOY.md to run the website behind it.'
       );
     }
+    // Docker runs one website for the whole server, but each sign-in name keeps its own versions.
+    // From here the other one could not be started again if something failed, so it is left alone.
+    if (found.has('elsewhere')) {
+      throw new PublishError(
+        `This server already runs a website that ${target.user} did not publish from here. It was started with another sign-in name or by hand from another folder. Use the sign-in name it was published with, use another server, or stop that website on the server first.`
+      );
+    }
     return found;
   }
 
@@ -630,15 +716,17 @@ export class PortalPublisher {
   private async checkSite(
     address: string,
     version: string,
-    formId: string | undefined,
-    target: ServerTarget
+    target: ServerTarget,
+    formId?: string,
+    /** What the new version calls itself, so another portal at this address is not mistaken for it. */
+    release?: string
   ): Promise<void> {
     const attempts = this.options.attempts ?? 24;
     let last: SiteProbe = {};
     for (let attempt = 0; attempt < attempts; attempt++) {
       this.options.signal?.throwIfAborted();
       if (attempt) await new Promise((done) => setTimeout(done, this.options.waitMs ?? 5000));
-      last = await this.probe(`https://${address}/api/health`);
+      last = await this.probe(`https://${address}/api/health`, this.options.signal);
       if (last.status !== 200) continue;
       let health: { ok?: unknown; version?: unknown } = {};
       try {
@@ -647,8 +735,9 @@ export class PortalPublisher {
         // Some other site answered; the wrong version is reported below.
       }
       if (health.ok !== true || health.version !== version) continue;
+      if (release && last.headers?.[RELEASE_HEADER] !== release) continue;
       if (!formId) return;
-      last = await this.probe(`https://${address}/intake/${formId}`);
+      last = await this.probe(`https://${address}/intake/${formId}`, this.options.signal);
       if (last.status === 200) return;
     }
     const { error, status } = last;

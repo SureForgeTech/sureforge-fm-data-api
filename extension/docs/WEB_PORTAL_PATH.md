@@ -28,7 +28,7 @@ To reopen this guide in VS Code, run **FileMaker: Open the Web Portal Guide** or
 7. **Run and maintain the portal.** Test the form at `/intake/<form-id>` and review the submission at `/staff/<form-id>`. If you enabled a record list, open `/portal/<form-id>`. If you enabled record details, find their address in `DEPLOY.md` or open a record from the list.
    - If you rename a FileMaker field or layout, reopen the form and choose **Choose FileMaker fields** to select the layout and fields again. Save, choose **Prepare for publishing**, then redeploy and test. A request using the old name can show “temporarily unavailable” while the portal's log on the host names code 102 for a field or 105 for a layout.
    - If the portal account's password changes, update `FMWEB_DATA_PASSWORD` on the host and restart the app.
-   - To remove a staff member, take their named account out of `FMWEB_STAFF_ACCOUNTS` and restart the app. If they know the shared staff password, change `FMWEB_STAFF_SECRET` too.
+   - To remove a staff member, take their named account out of `FMWEB_STAFF_ACCOUNTS` and restart the app. If they know the shared staff password, change `FMWEB_STAFF_SECRET` too. If you used **Publish Your Portal**, the shared password is the `staff` entry in `FMWEB_STAFF_ACCOUNTS`: publish again with **Change the sign-in the website uses** selected, and the website gets a new one.
    - When the extension ships a runtime template update, prepare for publishing again, redeploy and retest.
    - If the site stops working, see [My published portal does not work](TROUBLESHOOTING.md#my-published-portal-does-not-work).
 

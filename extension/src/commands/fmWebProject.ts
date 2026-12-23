@@ -37,7 +37,7 @@ import { GenerationCancelledError, GenerationSkippedError } from '../services/ge
 import type { Logger } from '../services/logger';
 import type { ProfileStore } from '../services/profileStore';
 import type { SecretStore } from '../services/secretStore';
-import { profileSecretId } from '../utils/credentialBinding';
+import { credentialBinding, profileSecretId } from '../utils/credentialBinding';
 import { PublishPortalPanel } from '../webviews/publishPortal';
 import { checkPortalAgainstSchema, type PortalSchemaCheck } from '../services/fmWebSchemaCheck';
 import type { SchemaService } from '../services/schemaService';
@@ -191,6 +191,7 @@ export function registerFmWebProjectCommands(
       environment?.profileId ?? project?.activeProfileId ?? profileStore.getActiveProfileId();
     const profile = profileId ? await profileStore.getProfile(profileId) : undefined;
     const direct = profile?.authMode === 'direct' && URL.canParse(profile.serverUrl);
+    const targetOf = (item: typeof profile) => item && credentialBinding(item);
     PublishPortalPanel.show(context, {
       root,
       site: environment?.id ?? 'default',
@@ -210,7 +211,8 @@ export function registerFmWebProjectCommands(
         const now = await fmWebProjectService.readProjectConfig();
         const current =
           environment?.profileId ?? now?.activeProfileId ?? profileStore.getActiveProfileId();
-        if (current !== profileId) {
+        const saved = current ? await profileStore.getProfile(current) : undefined;
+        if (current !== profileId || targetOf(saved) !== targetOf(profile)) {
           throw new Error(
             'The FileMaker connection changed while this page was open. Select Publish again from FileMaker: Start Here to use the new one.'
           );
@@ -1446,8 +1448,8 @@ restart it after a crash. Start it from the \`runtime-next\` folder.
 
 Set these in the host's environment. Never put them in the repository, in this release folder,
 or in anything the browser bundle can read. If your host needs a settings file, keep it outside
-the release, readable only by the account that runs the website. **Publish Your Portal** does this
-for you on your own server.
+the files you copy to other places, readable only by the account that runs the website. **Publish
+Your Portal** keeps one, \`portal.env\`, in each version's folder on your own server.
 
 | Name | What it is |
 | --- | --- |
