@@ -104,8 +104,6 @@ interface RememberedSite {
     url: string;
     /** The FileMaker file the website signs in to, so a changed connection is noticed. */
     source: string;
-    /** The first form of each version, because an earlier one may not have today's form. */
-    forms?: Record<string, string>;
   };
 }
 
@@ -474,7 +472,8 @@ export class PublishPortalPanel {
           version: release.version,
           formIds: release.forms.map((item) => item.id),
           site: this.deps.site,
-          address
+          address,
+          destination: `${owner} ${target.user}@${target.host}:${target.port}`
         })
       },
       ...(settings ? { settings: settings.file, secrets: settings.secrets } : { live })
@@ -498,10 +497,7 @@ export class PublishPortalPanel {
         address,
         version: release.version,
         url,
-        source: settings ? sourceOf(this.deps.connection!) : previous!.live!.source,
-        forms: Object.fromEntries(
-          [...Object.entries(previous?.live?.forms ?? {}), [release.version, form.id]].slice(-10)
-        )
+        source: settings ? sourceOf(this.deps.connection!) : previous!.live!.source
       }
     });
     await this.post({
@@ -576,14 +572,13 @@ export class PublishPortalPanel {
       await this.post({ type: 'idle' });
       return;
     }
-    const { version, address } = await this.publisher(signal).undo(
+    const { version, address, formId } = await this.publisher(signal).undo(
       serverTarget(saved.live),
       this.deps.site,
       await this.owner(),
       saved.live.version
     );
-    const formId = saved.live.forms?.[version];
-    const url = `https://${address}${formId ? `/intake/${formId}` : new URL(saved.live.url).pathname}`;
+    const url = `https://${address}${formId ? `/intake/${formId}` : '/'}`;
     await this.context.globalState.update(this.key('publishedSite'), {
       ...saved,
       live: { ...saved.live, version, address, url }

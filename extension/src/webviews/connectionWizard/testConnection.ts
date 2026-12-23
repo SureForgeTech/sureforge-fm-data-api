@@ -26,9 +26,8 @@ export async function handleTestConnection(
   requestId?: string | number,
   offeredTrust = false,
   // Taken before the first wait, and kept when the test runs again with a trusted certificate.
-  targetVersion = ctx.targetVersion
+  stillCurrent = trustDecisionGuard(ctx, data)
 ): Promise<void> {
-  const stillCurrent = trustDecisionGuard(ctx, data);
   const postTestMessage = (message: Record<string, unknown>) =>
     ctx.panel.webview.postMessage({
       ...message,
@@ -54,10 +53,12 @@ export async function handleTestConnection(
     }
   });
   let client: FMClient | undefined;
-  // Certificate and password rules belong to the connection that was open when this test began.
+  // Certificate and password rules belong to the connection and address this test began with.
   const requireSameConnection = () => {
-    if (ctx.targetVersion !== targetVersion) {
-      throw new Error('Another connection was opened, so this test stopped.');
+    if (!stillCurrent()) {
+      throw new Error(
+        'Another connection was opened or the address changed, so this test stopped.'
+      );
     }
   };
 
@@ -260,7 +261,7 @@ export async function handleTestConnection(
           legacy: false
         };
         await sendCertificateState(ctx, requestId);
-        await handleTestConnection(ctx, data, requestId, true, targetVersion);
+        await handleTestConnection(ctx, data, requestId, true, stillCurrent);
         return;
       }
     }

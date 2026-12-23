@@ -245,6 +245,63 @@ describe('Find my files: the extension side', () => {
     }
   });
 
+  it('stops when the address changes while it waits, and keeps what is trusted for the new one', async () => {
+    const trusted = { pin: { sha256: 'BB', allowExpired: false }, legacy: false };
+    const other = 'https://other.example.test';
+    const moveOn = async (ctx: WizardContext) => {
+      await handleMessage(ctx, {
+        type: 'addressChanged',
+        payload: { authMode: 'direct', serverUrl: other }
+      });
+      Object.assign(ctx, { certificateTarget: other, certState: trusted });
+    };
+    const failure = Object.assign(new Error('self-signed certificate'), {
+      code: 'DEPTH_ZERO_SELF_SIGNED_CERT'
+    });
+    const trust = vi
+      .spyOn(certificateTrust, 'reviewAndTrustCertificate')
+      .mockResolvedValue({ sha256: 'AA', allowExpired: false } as never);
+    for (const run of [handleFindFiles, handleTestConnection]) {
+      for (const during of ['confirmation', 'retry'] as const) {
+        let after = 0;
+        if (during === 'retry') nock(HOST).get(/.*/).replyWithError(failure);
+        nock(HOST)
+          .persist()
+          .get(/.*/)
+          .reply(() => {
+            after++;
+            return [401, denied];
+          });
+        const { ctx, posted } = harness({
+          targetVersion: 1,
+          ...(during === 'confirmation' ? { templateOrigins: new Set([HOST]) } : {})
+        });
+        if (during === 'confirmation') {
+          vi.mocked(vscode.window.showWarningMessage).mockImplementationOnce(async () => {
+            await moveOn(ctx);
+            return 'Continue' as never;
+          });
+        } else {
+          const send = ctx.panel.webview.postMessage.bind(ctx.panel.webview);
+          let moved = false;
+          ctx.panel.webview.postMessage = async (message: { type?: string }) => {
+            if (message.type === 'certificateState' && !moved) {
+              moved = true;
+              await moveOn(ctx);
+            }
+            return send(message);
+          };
+        }
+        await run(ctx, { ...form, name: 'Sales', database: 'Sales' }, 'r1');
+        expect(ctx.certState).toEqual(trusted);
+        expect(after).toBe(0);
+        expect(String(posted.at(-1)!.message)).toContain('the address changed');
+        nock.cleanAll();
+      }
+    }
+    trust.mockRestore();
+  });
+
   it('drops a certificate decision once the form shows another address or connection', async () => {
     const trust = vi.spyOn(certificateTrust, 'reviewAndTrustCertificate');
     const failure = Object.assign(new Error('self-signed certificate'), {

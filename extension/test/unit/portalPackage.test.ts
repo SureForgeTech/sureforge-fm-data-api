@@ -107,6 +107,21 @@ describe('hostedPackage', () => {
     ).not.toBe(built.id);
   });
 
+  it('tells the same version on two servers apart, and stays the same when tried again', () => {
+    const on = (destination: string) =>
+      hostedPackage({
+        files,
+        version: '3',
+        formIds: ['contact-form'],
+        site: 'default',
+        address: 'portal.example.com',
+        destination
+      });
+    expect(on('a').id).not.toBe(on('b').id);
+    expect(on('a').tag).not.toBe(on('b').tag);
+    expect(on('a')).toMatchObject({ id: on('a').id, tag: on('a').tag });
+  });
+
   it('signs in to FileMaker only over HTTPS', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'fmweb-check-'));
     try {

@@ -55,7 +55,11 @@ function setup(overrides: Partial<PublishPortalDeps> = {}, stored = new Map<stri
     url: 'https://portal.example.com/intake/contact-form'
   }));
   const inspect = vi.fn(async (): Promise<{ active?: string; state: string }> => ({ state: '1' }));
-  const undo = vi.fn(async () => ({ version: '1', address: 'old.example.com' }));
+  const undo = vi.fn(async () => ({
+    version: '1',
+    address: 'old.example.com',
+    formId: 'contact-form' as string | undefined
+  }));
   let options: PublisherOptions | undefined;
   const deps: PublishPortalDeps = {
     root: '/work/project',
@@ -414,31 +418,35 @@ describe('Publish Your Portal: the extension side', () => {
     expect(vscode.window.showSaveDialog).not.toHaveBeenCalled();
   });
 
-  it('opens a form the earlier version has after an undo', async () => {
-    const page = setup();
-    let version = 0;
-    vi.mocked(page.deps.prepare).mockImplementation(async () => {
-      version += 1;
-      return {
-        version: String(version),
-        files: new Map([['portal.meta.json', Buffer.from('{}')]]),
-        forms: [{ id: version === 1 ? 'form-a' : 'form-b', title: 'Form' }]
-      };
-    });
-    for (const expected of ['1', '2']) {
+  it('opens the form the server names after an undo, also when nothing was kept here', async () => {
+    for (const [formId, path] of [
+      ['form-a', '/intake/form-a'],
+      [undefined, '/']
+    ] as const) {
+      const page = setup();
       page.send(form);
-      await vi.waitFor(() =>
-        expect(page.posted.filter((item) => item.type === 'published').at(-1)).toMatchObject({
-          version: expected
-        })
-      );
+      await page.until('published');
       await new Promise((done) => setImmediate(done));
+      page.undo.mockResolvedValueOnce({ version: '1', address: 'old.example.com', formId });
+      vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Go Back' as never);
+      page.send({ type: 'undo' });
+      expect(await page.until('undone')).toMatchObject({ url: `https://old.example.com${path}` });
+      page.dispose();
     }
-    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Go Back' as never);
-    page.send({ type: 'undo' });
-    expect(await page.until('undone')).toMatchObject({
-      url: 'https://old.example.com/intake/form-a'
-    });
+  });
+
+  it('names what it publishes after the server it goes to', async () => {
+    const ids: string[] = [];
+    for (const host of ['203.0.113.10', '203.0.113.11']) {
+      const page = setup();
+      page.send({ ...form, host });
+      await page.until('published');
+      ids.push(
+        (page.publish.mock.lastCall as unknown as [{ release: { id: string } }])[0].release.id
+      );
+      page.dispose();
+    }
+    expect(ids[0]).not.toBe(ids[1]);
   });
 
   it('runs one publish at a time and stops when the page closes', async () => {

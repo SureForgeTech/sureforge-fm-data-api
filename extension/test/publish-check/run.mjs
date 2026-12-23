@@ -483,10 +483,9 @@ async function main() {
       );
     const before = receipts();
     assert(Number(before) > 0, 'no receipts to keep');
-    assert(
-      (await publisher.undo(target, 'default', 'first', '2')).version === '1',
-      'wrong version'
-    );
+    const undone = await publisher.undo(target, 'default', 'first', '2');
+    assert(undone.version === '1', 'wrong version');
+    assert(undone.formId === definition.id, `wrong form: ${undone.formId}`);
     assert(
       (await health()).version === '1' && (await page()).includes('First version'),
       'wrong page'

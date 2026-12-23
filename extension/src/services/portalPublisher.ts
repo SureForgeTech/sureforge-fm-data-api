@@ -339,6 +339,7 @@ p="$(sed -n 2p "$d/history" 2>/dev/null)"
 [ -n "$p" ] || exit 0
 echo "tag=$p"
 echo "address=$(${addressOf('$p')})"
+echo "form=$(sed -n "s|^- .https://[^/]*/intake/\\([A-Za-z0-9_-]*\\).*|\\1|p" "$d/releases/$p/START-HERE.md" 2>/dev/null | head -n 1)"
 exit 0`;
 
 /** The new version is, or may be, the one online, so its staff password is the one that counts. */
@@ -608,7 +609,7 @@ export class PortalPublisher {
     owner: string,
     /** The version this computer last put online. */
     live: string
-  ): Promise<{ version: string; address: string }> {
+  ): Promise<{ version: string; address: string; formId?: string }> {
     const { progress } = this.options;
     progress('Checking the server');
     const server = await this.checkServer(target, site);
@@ -632,6 +633,8 @@ export class PortalPublisher {
     }
     // An earlier version may have been published at another web address.
     const address = webAddress(/^address=(\S+)$/m.exec(stdout)?.[1] ?? '');
+    // It may not have today's forms, so the server says which one to open.
+    const formId = /^form=(\S+)$/m.exec(stdout)?.[1];
     progress('Starting the previous version');
     const version = previous.split('-')[0]!;
     const turn = randomBytes(12).toString('hex');
@@ -645,7 +648,7 @@ export class PortalPublisher {
         failure: 'The previous version did not start.'
       });
       progress('Checking the website from here');
-      await this.checkSite(address, version, target);
+      await this.checkSite(address, version, target, formId);
     } catch (error) {
       if (error instanceof PublishError && error.log?.includes(CHANGED)) {
         throw new PublishError(CHANGED_MEANWHILE);
@@ -673,7 +676,7 @@ export class PortalPublisher {
         [site, active, owner, turn],
         START_TIMEOUT
       );
-      if (saved?.code === 0) return { version, address };
+      if (saved?.code === 0) return { version, address, formId };
       if (saved?.stdout.includes(CHANGED)) throw new PublishError(CHANGED_MEANWHILE);
     }
     throw new PublishError(
