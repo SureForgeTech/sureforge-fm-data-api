@@ -13,7 +13,7 @@ Your portal must be saved with FileMaker fields, not sample fields.
 
 You need:
 
-- **A Linux server** with 2 GB of memory and 5 GB of free disk space. Amazon EC2 and Lightsail, Azure virtual machines and DigitalOcean Droplets all work this way. The hosting company charges you for it.
+- **A Linux server** with 2 GB of memory and 5 GB of free disk space. A server runs one portal. Amazon EC2 and Lightsail, Azure virtual machines and DigitalOcean Droplets all work this way. The hosting company charges you for it.
 - **Docker 28 or later with Docker Compose** on that server.
 - **Ports 80 and 443 open to everyone.** Amazon calls this a security group. Azure calls it a network security group.
 - **A web address** that points to the server, such as `portal.example.com`.
@@ -69,8 +69,12 @@ Select **Copy staff password** to sign in to the staff area. The sign-in name is
 ## Publish again, or go back
 
 - **Publish again** sends a new version. The website keeps its FileMaker sign-in and staff password unless you select **Change the sign-in the website uses**.
+- If you change the connection to another FileMaker file, the page says so and sends the new sign-in with the next publish.
+- If the server already runs a website from another project or computer, you are asked before it is replaced.
 - If the new version does not start or fails its check, the previous version is started again.
 - **Undo last publish** returns to the version before. The server keeps the last five.
+
+Undo keeps the newest FileMaker sign-in. If you switched the website to another FileMaker file, check that the earlier forms fit it before you undo.
 
 FileMaker records are never changed by publishing or undoing.
 

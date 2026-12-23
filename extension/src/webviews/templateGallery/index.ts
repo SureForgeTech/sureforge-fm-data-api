@@ -114,7 +114,7 @@ export class TemplateGalleryPanel {
           }
           break;
         case 'create':
-          if (starter) await this.create(starter, message.matches);
+          if (starter) await this.create(starter, message.matches, message.publicRecords === true);
           break;
       }
     } catch (error) {
@@ -189,7 +189,11 @@ export class TemplateGalleryPanel {
     });
   }
 
-  private async create(starter: IntakeStarter, raw: unknown): Promise<void> {
+  private async create(
+    starter: IntakeStarter,
+    raw: unknown,
+    publicRecords: boolean
+  ): Promise<void> {
     if (!this.read) throw new Error('Choose a layout first.');
     const names = new Set(writableAppFields(this.read.fields).map((field) => field.name));
     const answers = toRecord(raw) ?? {};
@@ -203,7 +207,8 @@ export class TemplateGalleryPanel {
       starter: starter.id,
       profileId: this.profileId,
       layoutName: this.read.layout,
-      matches
+      matches,
+      publicRecords
     });
   }
 }
@@ -273,6 +278,10 @@ export function renderTemplateGallery(
         <p id="matchText"></p>
         <div id="questions" class="questions"></div>
         <p id="requiredText" class="hint"></p>
+        <div id="publicRow" class="note hidden">
+          <label><input type="checkbox" id="publicRecords" aria-describedby="publicText" /> Let visitors see the records on this layout</label>
+          <p id="publicText" class="hint"></p>
+        </div>
         <button type="submit" id="createBtn" class="primary">Create my form</button>
       </form>
 

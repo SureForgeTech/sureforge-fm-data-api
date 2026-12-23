@@ -4,7 +4,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { previewIntakes } from '../../../lib/intake-registry';
-import { portalStyle } from '../../../lib/portal-style';
+import { accentStyle, portalStyle } from '../../../lib/portal-style';
 import { deployMode } from '../../../lib/preview-security';
 import { IntakeForm } from './intake-form';
 
@@ -62,7 +62,7 @@ export default async function IntakePage({ params }: IntakePageProps): Promise<R
     }
   }
   const listHref = example.definition.views?.list?.access === 'public' ? `/portal/${id}` : undefined;
-  return <main className="portal-shell" data-portal-style={portalStyle(definition.id)} style={{ '--portal-accent': definition.branding?.accentColor } as React.CSSProperties}>
+  return <main className="portal-shell" data-portal-style={portalStyle(definition.id)} style={accentStyle(definition.branding?.accentColor)}>
     <style>{standardFieldsCss()}</style>
     <IntakeForm definition={definition} layout={layout} published={published} mode={mode}
       sampleListHref={mode === 'sample' ? listHref : undefined} />

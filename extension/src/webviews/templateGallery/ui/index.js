@@ -116,6 +116,13 @@
     el('requiredText').textContent = missing.length
       ? `FileMaker also requires ${missing.join(', ')}, so the form will ask for ${missing.length === 1 ? 'it' : 'them'} too.`
       : '';
+    const seen = selects
+      .filter((select) => select.dataset.public === 'yes' && select.value)
+      .map((select) => select.value);
+    show('publicRow', seen.length > 0);
+    el('publicText').textContent = el('publicRecords').checked
+      ? `Anyone with the address can read ${seen.join(', ')} for every record on this layout, including the ones already there.`
+      : 'Only signed-in staff can see records. You can change this later in the form editor.';
     el('createBtn').disabled = Boolean(twice) || !used.length;
     status(
       twice
@@ -129,6 +136,7 @@
 
   function renderMatches(message) {
     required = message.required;
+    el('publicRecords').checked = false;
     const matched = message.questions.filter((question) => question.suggestion).length;
     el('matchText').textContent = matched
       ? `We found a field for ${matched} of ${message.questions.length} questions. Change any that look wrong. Questions without a field are left out.`
@@ -141,9 +149,16 @@
         const select = document.createElement('select');
         select.id = `question-${index}`;
         select.dataset.question = question.id;
+        if (question.public) select.dataset.public = 'yes';
         select.append(
           new Option('Leave this question out', ''),
-          ...message.fields.map((field) => new Option(field.name, field.name))
+          ...message.fields.map(
+            (field) =>
+              new Option(
+                field.type === 'text' ? field.name : `${field.name} (${field.type})`,
+                field.name
+              )
+          )
         );
         select.value = question.suggestion ?? '';
         select.addEventListener('change', check);
@@ -176,13 +191,19 @@
     status('Reading the fields…');
     vscode.postMessage({ type: 'match', template: chosen.id, layout: el('layout').value });
   });
+  el('publicRecords').addEventListener('change', check);
   el('matchForm').addEventListener('submit', (event) => {
     event.preventDefault();
     const matches = {};
     for (const select of rowsWithFields()) {
       if (select.value) matches[select.dataset.question] = select.value;
     }
-    vscode.postMessage({ type: 'create', template: chosen.id, matches });
+    vscode.postMessage({
+      type: 'create',
+      template: chosen.id,
+      matches,
+      publicRecords: !el('publicRow').classList.contains('hidden') && el('publicRecords').checked
+    });
   });
 
   window.addEventListener('message', (event) => {

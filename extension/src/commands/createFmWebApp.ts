@@ -41,6 +41,8 @@ export interface CreateAppOptions {
   layoutName?: string;
   /** The field confirmed for each question of the starter, on profileId and layoutName. */
   matches?: Record<string, string>;
+  /** Whether visitors may read the records on the layout. Staff only unless chosen. */
+  publicRecords?: boolean;
   /** The saved app identity when changing the field source of a layout-derived form. */
   appId?: string;
   /** The form title to keep when changing the field source of a layout-derived form. */
@@ -262,7 +264,7 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
         () => fmClient.getLayoutMetadata(profile!, options.layoutName!, { recordHistory: false })
       );
       model = templateApp(starter, options.layoutName, designerLayoutMetadata(options.layoutName, mappedMetadata).fields,
-        options.matches, designerPortalMetadata(mappedMetadata));
+        options.matches, designerPortalMetadata(mappedMetadata), options.publicRecords === true);
     } else if (!saved || options.changeSource) {
       const source = options.source ? { value: options.source } : await vscode.window.showQuickPick([
         { label: 'Try sample fields', description: 'Start immediately without a FileMaker connection', value: 'sample' },

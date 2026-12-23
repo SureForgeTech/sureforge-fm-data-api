@@ -14,6 +14,8 @@ export interface TemplateQuestion {
   id: string;
   label: string;
   required: boolean;
+  /** Whether the answer can appear on a page visitors read. */
+  public?: true;
   /** The exact FileMaker field name, or undefined when nothing fits. */
   suggestion?: string;
 }
@@ -55,19 +57,44 @@ const NAMES: Record<string, string[]> = {
   plan: ['plan', 'membership type', 'membership', 'level', 'membership level', 'type'],
   interests: ['interests', 'interest', 'topics'],
   start: ['start date', 'date start', 'start', 'begin date', 'date started', 'join date'],
-  idea: ['idea', 'title', 'suggestion', 'summary', 'subject', 'name'],
+  idea: ['idea', 'title', 'suggestion', 'summary', 'subject'],
   area: ['area', 'category', 'topic', 'department', 'type'],
   attending: ['attending', 'rsvp', 'response', 'reply', 'coming'],
   guests: ['guests', 'number of guests', 'guest count', 'party size'],
   dietary: ['dietary needs', 'dietary requirements', 'dietary restrictions', 'diet', 'meal'],
   project: ['project name', 'project', 'name', 'title', 'job name', 'job'],
-  status: ['status', 'project status', 'state', 'stage', 'phase'],
+  status: ['status', 'project status', 'stage', 'phase'],
   due: ['due date', 'date due', 'due', 'end date', 'date end', 'deadline', 'finish date'],
   owner: ['owner', 'responsible', 'project manager', 'manager', 'assigned to', 'assignee', 'lead'],
   budget: ['budget', 'amount', 'cost', 'estimate', 'total', 'price', 'value'],
   department: ['department', 'team', 'division', 'group', 'category'],
   location: ['location', 'office', 'site', 'city', 'building']
 };
+
+/** Names too private or too vague to suggest for something visitors can read. */
+const NOT_FOR_VISITORS = new Set([
+  'mobile',
+  'mobile phone',
+  'cell',
+  'phone',
+  'phone number',
+  'telephone',
+  'note',
+  'notes',
+  'comment',
+  'comments',
+  'statement',
+  'summary',
+  'description'
+]);
+
+/** The questions whose answers a template lists on its record pages. */
+function visitorQuestions(starter: IntakeStarter): Set<string> {
+  const { views } = starter.example().definition;
+  const ids = new Set([...(views?.list?.fields ?? []), ...(views?.detail?.fields ?? [])]);
+  if (ids.has('name')) ids.add('first-name').add('last-name');
+  return ids;
+}
 
 /** For comparing names only. The exact field name is what gets saved. */
 function words(value: string): string {
@@ -90,14 +117,21 @@ function fits(question: IntakeField, field: DesignerFieldMetadata): boolean {
   return true;
 }
 
-function score(question: { id: string; fmFieldName: string }, field: DesignerFieldMetadata) {
+function score(
+  question: { id: string; fmFieldName: string },
+  field: DesignerFieldMetadata,
+  forVisitors = false
+) {
   const name = words(field.name);
   if (!name) return 0;
   // The question's own field name decides first: "Preferred Date" beats any other date.
   if (name === words(question.fmFieldName)) return 1000;
+  if (forVisitors && NOT_FOR_VISITORS.has(name)) return 0;
   const names = NAMES[question.id] ?? [];
   const exact = names.indexOf(name);
   if (exact !== -1) return 900 - exact;
+  // A near match is not good enough for a field strangers can read.
+  if (forVisitors) return 0;
   // A table prefix or suffix is common: "Customer Email", "Email Work".
   const inside = names.findIndex(
     (item) => item.length > 4 && ` ${name} `.includes(` ${item} `) && name.length < item.length + 14
@@ -125,11 +159,17 @@ export function matchTemplate(
 ): TemplateQuestion[] {
   const fields = writableAppFields(layoutFields);
   const questions = questionsFor(starter, fields);
+  const visitors = visitorQuestions(starter);
   const pairs = questions
     .flatMap((question, order) =>
       fields
         .filter((field) => fits(question, field))
-        .map((field) => ({ question, order, field, score: score(question, field) }))
+        .map((field) => ({
+          question,
+          order,
+          field,
+          score: score(question, field, visitors.has(question.id))
+        }))
     )
     .filter((pair) => pair.score > 0)
     .sort((a, b) => b.score - a.score || a.order - b.order);
@@ -144,23 +184,31 @@ export function matchTemplate(
     id: question.id,
     label: question.label,
     required: question.required,
+    ...(visitors.has(question.id) ? { public: true as const } : {}),
     ...(suggestions.has(question.id) ? { suggestion: suggestions.get(question.id)! } : {})
   }));
 }
 
-/** The fields FileMaker requires that no question fills. The form adds them so a record can save. */
+/**
+ * The fields FileMaker requires that no question fills. The form adds them so a record can save.
+ * A field FileMaker fills in by itself (a primary key, a creation date) is not asked for.
+ */
 export function missingRequiredFields(
   layoutFields: DesignerFieldMetadata[],
   matches: Readonly<Record<string, string>>
 ): string[] {
   const used = new Set(Object.values(matches));
   return writableAppFields(layoutFields)
-    .filter((field) => field.required === true && !used.has(field.name))
+    .filter((field) => field.required === true && field.autoEnter !== true && !used.has(field.name))
     .map((field) => field.name);
 }
 
 /** The question as the template asks it, with what the FileMaker field allows. */
-function fitQuestion(question: IntakeField, fromField: IntakeField): IntakeField {
+function fitQuestion(
+  question: IntakeField,
+  fromField: IntakeField,
+  field: DesignerFieldMetadata
+): IntakeField {
   const fitted: IntakeField = {
     ...question,
     fmFieldName: fromField.fmFieldName,
@@ -172,18 +220,35 @@ function fitQuestion(question: IntakeField, fromField: IntakeField): IntakeField
         ? ''
         : question.helpText.replace(' Use invented information in this sample.', '')
   };
+  // FileMaker refuses the record without it, so it cannot wait for another answer.
+  if (fromField.required) delete fitted.showWhen;
+  const plain = { options: undefined, display: undefined, validation: undefined };
+  if (fromField.masked) return { ...fitted, ...plain, kind: 'text' };
+  const type = (field.type ?? '').toLowerCase();
+  if (type === 'time' || type === 'timestamp') {
+    return {
+      ...fitted,
+      ...plain,
+      kind: 'text',
+      helpText: type === 'time' ? 'For example 14:30.' : 'A date and time, as FileMaker shows them.'
+    };
+  }
   if (fromField.kind === 'select') {
     // The solution's own value list wins over the template's choices.
     return {
       ...fitted,
       kind: 'select',
       options: fromField.options,
-      display: fromField.display ?? question.display,
+      // Checkboxes store several values, so only the layout itself may ask for them.
+      display: fromField.display ?? (question.display === 'radio' ? 'radio' : undefined),
       validation: undefined
     };
   }
-  if (fromField.kind === 'number' && question.kind !== 'number') {
-    return { ...fitted, kind: 'number', options: undefined, display: undefined };
+  if (
+    (fromField.kind === 'number' || fromField.kind === 'date') &&
+    question.kind !== fromField.kind
+  ) {
+    return { ...fitted, ...plain, kind: fromField.kind };
   }
   return fitted;
 }
@@ -191,13 +256,16 @@ function fitQuestion(question: IntakeField, fromField: IntakeField): IntakeField
 /**
  * The template as a form over the chosen layout: its questions, steps, record pages and staff
  * views stay, over the exact fields the user confirmed. Whatever loses its field is left out.
+ * Record pages start for staff only, because they show every record already on the layout. The
+ * developer turns them public by choosing so.
  */
 export function templateApp(
   starter: IntakeStarter,
   layoutName: string,
   layoutFields: DesignerFieldMetadata[],
   matches: Readonly<Record<string, string>>,
-  portals?: Array<{ name: string; fields: DesignerFieldMetadata[] }>
+  portals?: Array<{ name: string; fields: DesignerFieldMetadata[] }>,
+  publicRecords = false
 ): { definition: IntakeDefinition; layout: LayoutDefinition } {
   const writable = new Map(writableAppFields(layoutFields).map((field) => [field.name, field]));
   const example = starter.example().definition;
@@ -228,7 +296,7 @@ export function templateApp(
   const fields = base.definition.fields.map((field, index): IntakeField => {
     const question = questions[index];
     return question
-      ? fitQuestion(question, field)
+      ? fitQuestion(question, field, chosen[index]!)
       : { ...field, id: `required-${index + 1}`, ...(lastPage ? { pageId: lastPage } : {}) };
   });
   const byId = new Map(fields.map((field) => [field.id, field]));
@@ -236,7 +304,7 @@ export function templateApp(
     const rule = field.showWhen;
     const target = rule && byId.get(rule.fieldId);
     // A follow-up question whose trigger is gone is simply asked.
-    if (rule && (!target || (target.options && !target.options.includes(rule.equals)))) {
+    if (rule && (!target || !target.options?.includes(rule.equals))) {
       delete field.showWhen;
     }
   }
@@ -250,6 +318,7 @@ export function templateApp(
     );
   const list = shown(example.views?.list?.fields ?? []);
   const detail = shown(example.views?.detail?.fields ?? []);
+  const access = publicRecords ? ('public' as const) : ('staff' as const);
   const { staffDashboard, staffTimeline } = example;
   const definition = intakeDefinitionSchema.parse({
     ...base.definition,
@@ -262,8 +331,8 @@ export function templateApp(
     ...(list.length && detail.length
       ? {
           views: {
-            list: { ...example.views!.list, fields: list },
-            detail: { ...example.views!.detail, fields: detail }
+            list: { ...example.views!.list, fields: list, access },
+            detail: { ...example.views!.detail, fields: detail, access }
           }
         }
       : {}),

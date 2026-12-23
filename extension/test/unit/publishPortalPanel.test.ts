@@ -53,7 +53,7 @@ function setup(overrides: Partial<PublishPortalDeps> = {}, stored = new Map<stri
     url: 'https://portal.example.com/intake/contact-form'
   }));
   const inspect = vi.fn(async () => new Map<string, string>());
-  const undo = vi.fn(async () => ({ version: '1' }));
+  const undo = vi.fn(async () => ({ version: '1', address: 'old.example.com' }));
   let options: PublisherOptions | undefined;
   const deps: PublishPortalDeps = {
     root: '/work/project',
@@ -169,10 +169,109 @@ describe('Publish Your Portal: the extension side', () => {
     expect(page.publish).not.toHaveBeenCalled();
   });
 
+  it('keeps undo pointed at the live website after a failed publish elsewhere', async () => {
+    const first = setup();
+    first.send(form);
+    await first.until('published');
+    const page = setup({}, first.stored);
+    page.inspect.mockRejectedValueOnce(new PublishError('The address does not point anywhere.'));
+    page.send({ ...form, address: 'new.example.com', host: '203.0.113.99' });
+    await page.until('failed');
+    await new Promise((done) => setImmediate(done));
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Go Back' as never);
+    page.send({ type: 'undo' });
+    await page.until('undone');
+    expect(page.undo).toHaveBeenCalledWith(
+      expect.objectContaining({ host: '203.0.113.10' }),
+      'default',
+      expect.stringMatching(/^[a-f0-9]{24}$/)
+    );
+    // The new address is still there to correct.
+    expect([...page.stored.values()][0]).toMatchObject({ address: 'new.example.com' });
+  });
+
+  it('sends the new sign-in when the connection now names another file', async () => {
+    const first = setup();
+    first.send(form);
+    await first.until('published');
+    const { connection } = first.deps;
+    const page = setup(
+      { connection: { ...connection!, database: 'Production', password: async () => 'other' } },
+      first.stored
+    );
+    page.send({ type: 'ready' });
+    expect(await page.until('init')).toMatchObject({ connectionChanged: true });
+    page.send({ ...form, changeSignIn: false });
+    await page.until('published');
+    expect(page.publish.mock.calls[0]![0].settings!.toString()).toContain("'Production'");
+    page.send({ type: 'ready' });
+    await vi.waitFor(() =>
+      expect(page.posted.filter(({ type }) => type === 'init').at(-1)).toMatchObject({
+        connectionChanged: false
+      })
+    );
+  });
+
+  it('uses the changed connection when the open page is asked for again', async () => {
+    const page = setup();
+    page.send({ type: 'ready' });
+    await page.until('init');
+    const { connection } = page.deps;
+    const again = (database: string) =>
+      PublishPortalPanel.show({} as never, {
+        ...page.deps,
+        connection: { ...connection!, database }
+      });
+    // Nothing changed, so what was typed stays.
+    again('Sales');
+    again('Production');
+    await vi.waitFor(() =>
+      expect(page.posted.filter(({ type }) => type === 'init')).toMatchObject([
+        { connection: { database: 'Sales' } },
+        { connection: { database: 'Production' } }
+      ])
+    );
+    page.send(form);
+    await page.until('published');
+    expect(page.publish.mock.calls[0]![0].settings!.toString()).toContain("'Production'");
+  });
+
+  it('says what happened on the server even when the user cancelled', async () => {
+    const page = setup();
+    page.publish.mockImplementationOnce(async () => {
+      page.send({ type: 'cancel' });
+      throw new PublishError('The previous version could not be restarted.');
+    });
+    page.send(form);
+    expect((await page.until('failed')).message).toMatch(/could not be restarted/);
+  });
+
+  it('never sends a FileMaker password to an address without HTTPS', async () => {
+    const page = setup({
+      connection: {
+        name: 'Sales',
+        server: 'fm.example.com',
+        dataApiUrl: 'http://fm.example.com/fmi/data/vLatest',
+        database: 'Sales',
+        username: 'web',
+        password: async () => 'saved fixture'
+      }
+    });
+    page.send(form);
+    expect((await page.until('failed')).message).toMatch(/must use https/);
+    expect(page.publish).not.toHaveBeenCalled();
+  });
+
   it('refuses to publish offline or without a direct connection', async () => {
     const offline = setup({ isOffline: () => true });
     offline.send(form);
     expect((await offline.until('failed')).message).toMatch(/Offline mode/);
+    await new Promise((done) => setImmediate(done));
+    offline.send({ type: 'undo' });
+    await vi.waitFor(() =>
+      expect(offline.posted.filter(({ type }) => type === 'failed')).toHaveLength(2)
+    );
+    expect(offline.undo).not.toHaveBeenCalled();
     const proxy = setup({ connection: undefined });
     proxy.send(form);
     expect((await proxy.until('failed')).message).toMatch(/FileMaker connection/);
@@ -203,9 +302,10 @@ describe('Publish Your Portal: the extension side', () => {
     });
     expect(page.deps.prepare).not.toHaveBeenCalled();
     // What was typed is still there on the next visit.
-    expect([...page.stored.values()]).toEqual([
-      expect.objectContaining({ address: 'portal.example.com', host: '203.0.113.10' })
-    ]);
+    expect([...page.stored.values()][0]).toMatchObject({
+      address: 'portal.example.com',
+      host: '203.0.113.10'
+    });
   });
 
   it('runs one publish at a time and stops when the page closes', async () => {
@@ -260,7 +360,10 @@ describe('Publish Your Portal: the extension side', () => {
     await new Promise((done) => setImmediate(done));
     vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Go Back' as never);
     page.send({ type: 'undo' });
-    expect(await page.until('undone')).toMatchObject({ version: '1' });
+    expect(await page.until('undone')).toMatchObject({
+      version: '1',
+      url: 'https://old.example.com/intake/contact-form'
+    });
     expect([...page.stored.values()][0]).toMatchObject({ live: { version: '1' } });
   });
 });

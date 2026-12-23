@@ -1,7 +1,7 @@
 import { intakeStarters, starterById } from '@fmweb/shared';
 import { describe, expect, it } from 'vitest';
 
-import type { DesignerFieldMetadata } from '../../src/fmweb/fieldMetadata';
+import { designerLayoutMetadata, type DesignerFieldMetadata } from '../../src/fmweb/fieldMetadata';
 import {
   matchTemplate,
   missingRequiredFields,
@@ -73,6 +73,22 @@ describe('matching a template to FileMaker fields', () => {
     }
   });
 
+  it('never suggests a private or vague field for a page visitors read', () => {
+    const contact = ['Name', 'Notes', 'Medical Notes', 'Home Phone', 'Mobile', 'Marital Status'];
+    const fields = contact.map((name) => field(name));
+    expect(suggestions('people-directory', fields)).toEqual({ name: 'Name' });
+    expect(suggestions('project-status-tracker', fields)).not.toHaveProperty('status');
+    expect(suggestions('suggestion-box', [field('Name'), field('Full Name')])).not.toHaveProperty(
+      'idea'
+    );
+    expect(suggestions('people-directory', [field('Work Phone')])).toEqual({ phone: 'Work Phone' });
+    const asked = matchTemplate(starterById('people-directory')!, fields);
+    expect(asked.filter((item) => item.public).map(({ id }) => id)).toEqual(
+      starterById('people-directory')!.example().definition.views!.detail!.fields
+    );
+    expect(matchTemplate(starterById('contact-form')!, fields).some((q) => q.public)).toBe(false);
+  });
+
   it('leaves unfamiliar names for the developer to choose', () => {
     expect(suggestions('contact-form', [field('zz_misc'), field('Xyzzy')])).toEqual({});
   });
@@ -89,7 +105,7 @@ describe('the form made from a template and its matches', () => {
         matchTemplate(starter, fields).map((question) => [question.id, question.suggestion!])
       );
       expect(Object.values(matches), starter.id).toEqual(example.fields.map((f) => f.fmFieldName));
-      const { definition, layout } = templateApp(starter, 'Web', fields, matches);
+      const { definition, layout } = templateApp(starter, 'Web', fields, matches, undefined, true);
       expect(definition).toMatchObject({
         id: starter.id,
         title: starter.copy.title,
@@ -158,6 +174,73 @@ describe('the form made from a template and its matches', () => {
       ['Email', true],
       ['Region', true]
     ]);
+  });
+
+  it('starts record pages for staff only', () => {
+    const starter = starterById('people-directory')!;
+    const { definition } = templateApp(starter, 'Web', [field('Name')], { name: 'Name' });
+    expect(definition.views).toMatchObject({
+      list: { access: 'staff' },
+      detail: { access: 'staff' }
+    });
+  });
+
+  it('does not ask visitors for what FileMaker fills in by itself', () => {
+    const { fields } = designerLayoutMetadata('Web', {
+      fieldMetaData: [
+        { name: 'PrimaryKey', type: 'normal', result: 'text', autoEnter: true, notEmpty: true },
+        { name: 'Email', type: 'normal', result: 'text', autoEnter: false, notEmpty: true },
+        { name: 'Region', type: 'normal', result: 'text', autoEnter: false, notEmpty: true }
+      ]
+    });
+    expect(missingRequiredFields(fields, { email: 'Email' })).toEqual(['Region']);
+  });
+
+  it('fits each question to what its FileMaker field can take', () => {
+    const rsvp = templateApp(
+      starterById('rsvp')!,
+      'Web',
+      [
+        field('Coming', 'number'),
+        field('Guests', 'number', { required: true }),
+        field('Diet', 'text', { displayType: 'concealed' })
+      ],
+      { attending: 'Coming', guests: 'Guests', dietary: 'Diet' }
+    ).definition.fields;
+    // Nothing waits for a "Yes" that a number field can never give.
+    expect(rsvp.map((item) => [item.kind, item.showWhen])).toEqual([
+      ['number', undefined],
+      ['number', undefined],
+      ['text', undefined]
+    ]);
+    const required = templateApp(
+      starterById('rsvp')!,
+      'Web',
+      [field('Attending'), field('Guests', 'number', { required: true })],
+      { attending: 'Attending', guests: 'Guests' }
+    ).definition.fields[1]!;
+    expect(required).toMatchObject({ required: true });
+    expect(required.showWhen).toBeUndefined();
+    const [email] = templateApp(
+      starterById('contact-form')!,
+      'Web',
+      [field('Email', 'text', { displayType: 'securetext' })],
+      { email: 'Email' }
+    ).definition.fields;
+    expect(email).toMatchObject({ kind: 'text', masked: true });
+    const [time] = templateApp(starterById('appointment-request')!, 'Web', [field('At', 'time')], {
+      time: 'At'
+    }).definition.fields;
+    expect(time).toMatchObject({ kind: 'text', helpText: 'For example 14:30.' });
+    expect(time!.options).toBeUndefined();
+    const [interests] = templateApp(
+      starterById('membership-signup')!,
+      'Web',
+      [field('Interests', 'text', { options: ['A', 'B'], displayType: 'popupList' })],
+      { interests: 'Interests' }
+    ).definition.fields;
+    expect(interests).toMatchObject({ kind: 'select', options: ['A', 'B'] });
+    expect(interests!.display).toBeUndefined();
   });
 
   it('refuses a field used twice, a field that is gone, and an empty form', () => {

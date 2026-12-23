@@ -326,7 +326,8 @@ export function registerFmWebProjectCommands(
                       : undefined,
                   profileId: layoutArg.profileId,
                   layoutName: layoutArg.layout,
-                  matches: 'matches' in arg ? stringRecord(arg.matches) : undefined
+                  matches: 'matches' in arg ? stringRecord(arg.matches) : undefined,
+                  publicRecords: 'publicRecords' in arg && arg.publicRecords === true
                 }
               : {}
           );

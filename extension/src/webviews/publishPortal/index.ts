@@ -13,6 +13,7 @@ import {
   type PackageFiles
 } from '../../services/portalPackage';
 import {
+  NEEDS_HTTPS,
   PortalPublisher,
   PublishError,
   serverTarget,
@@ -62,7 +63,14 @@ interface RememberedSite {
   keyPath?: string;
   address: string;
   username?: string;
-  live?: { version: string; url: string };
+  /** Where the website last went online. What was typed since then does not change it. */
+  live?: ServerTarget & {
+    address: string;
+    version: string;
+    url: string;
+    /** The FileMaker file the website signs in to, so a changed connection is noticed. */
+    source: string;
+  };
 }
 
 const HELP_URL =
@@ -80,7 +88,7 @@ export class PublishPortalPanel {
   private constructor(
     private readonly panel: vscode.WebviewPanel,
     private readonly context: vscode.ExtensionContext,
-    private readonly deps: PublishPortalDeps
+    private deps: PublishPortalDeps
   ) {
     panel.webview.html = renderPublishPortal(panel.webview, context);
     panel.onDidDispose(() => {
@@ -98,6 +106,7 @@ export class PublishPortalPanel {
     if (current) {
       // A publish that is under way keeps its page and its site.
       if (current.busy || current.key('') === siteKey(deps, '')) {
+        if (!current.busy) current.refresh(deps);
         current.panel.reveal(vscode.ViewColumn.One);
         return;
       }
@@ -116,6 +125,25 @@ export class PublishPortalPanel {
       }
     );
     PublishPortalPanel.current = new PublishPortalPanel(panel, context, deps);
+  }
+
+  /** The connection may have changed while the page was open. */
+  private refresh(deps: PublishPortalDeps): void {
+    const seen = ({ connection }: PublishPortalDeps) =>
+      connection &&
+      JSON.stringify([
+        connection.name,
+        sourceOf(connection),
+        connection.server,
+        connection.username
+      ]);
+    const changed = seen(this.deps) !== seen(deps);
+    this.deps = deps;
+    if (!changed) return;
+    // What was prepared belongs to the earlier connection.
+    this.waiting = undefined;
+    // Filling the page in again replaces what was typed, so it happens only for a change.
+    void this.receive({ type: 'ready' });
   }
 
   private key(kind: string): string {
@@ -191,6 +219,10 @@ export class PublishPortalPanel {
         username: connection.username
       },
       saved,
+      // The server keeps the sign-in it was given, so another file needs a new one.
+      connectionChanged: Boolean(
+        saved?.live && connection && saved.live.source !== sourceOf(connection)
+      ),
       hasStaffPassword: Boolean(await this.context.secrets.get(this.key('staffPassword')))
     });
   }
@@ -220,7 +252,10 @@ export class PublishPortalPanel {
       }
       await this.post({
         type: 'failed',
-        message: controller.signal.aborted ? 'Publishing was cancelled.' : messageOf(error),
+        message:
+          controller.signal.aborted && !(error instanceof PublishError)
+            ? 'Publishing was cancelled.'
+            : messageOf(error),
         log: error instanceof PublishError ? error.log : undefined,
         canRetry: Boolean(this.waiting)
       });
@@ -295,6 +330,18 @@ export class PublishPortalPanel {
           trust
         );
         return choice === trust;
+      },
+      confirmReplace: async (host, address) => {
+        const replace = 'Replace It';
+        const choice = await vscode.window.showWarningMessage(
+          `Replace the website on ${host}?`,
+          {
+            modal: true,
+            detail: `This server already runs a website at ${address}, published from another project or computer. A server runs one portal. If you continue, that website goes offline and its earlier versions are removed. FileMaker records are not changed.`
+          },
+          replace
+        );
+        return choice === replace;
       }
     };
     return this.deps.createPublisher?.(options) ?? new PortalPublisher(options);
@@ -314,7 +361,10 @@ export class PublishPortalPanel {
     const address = webAddress(field('address'));
     const previous = this.remembered;
     const settings =
-      message.changeSignIn === true || !this.isLive(previous, target)
+      message.changeSignIn === true ||
+      !this.isLive(previous, target) ||
+      !this.deps.connection ||
+      previous?.live?.source !== sourceOf(this.deps.connection)
         ? await this.settings(field('username').trim(), field('password'))
         : undefined;
 
@@ -323,15 +373,16 @@ export class PublishPortalPanel {
       address,
       username: settings?.username ?? previous?.username
     };
-    // Remember what was typed even if this attempt fails; a live site stays recorded as it was.
+    // Remember what was typed even if this attempt fails; the live site stays recorded as it is.
     await this.context.globalState.update(this.key('publishedSite'), {
       ...remembered,
-      ...(previous?.live && this.isLive(previous, target) ? { live: previous.live } : {})
+      ...(previous?.live ? { live: previous.live } : {})
     });
+    const owner = await this.owner();
     const publisher = this.publisher(signal);
     const reuse = message.reuse === true && Boolean(this.waiting);
     // A typing mistake should not cost the user a review of every form first.
-    if (!reuse) await publisher.inspect(target, this.deps.site, address, Boolean(settings));
+    if (!reuse) await publisher.inspect(target, this.deps.site, owner, address, Boolean(settings));
     const release = await this.release(reuse);
     if (!release) return;
     signal.throwIfAborted();
@@ -340,6 +391,7 @@ export class PublishPortalPanel {
     const request: PublishRequest = {
       target,
       site: this.deps.site,
+      owner,
       address,
       formId: form.id,
       release: {
@@ -362,7 +414,13 @@ export class PublishPortalPanel {
     }
     await this.context.globalState.update(this.key('publishedSite'), {
       ...remembered,
-      live: { version: release.version, url }
+      live: {
+        ...target,
+        address,
+        version: release.version,
+        url,
+        source: settings ? sourceOf(this.deps.connection!) : previous!.live!.source
+      }
     });
     await this.post({
       type: 'published',
@@ -377,13 +435,19 @@ export class PublishPortalPanel {
     });
   }
 
+  /** A random name for this project on this computer. It holds nothing about either. */
+  private async owner(): Promise<string> {
+    const key = this.key('publishOwner');
+    const known = this.context.globalState.get<string>(key);
+    if (known) return known;
+    const created = randomBytes(12).toString('hex');
+    await this.context.globalState.update(key, created);
+    return created;
+  }
+
   private isLive(saved: RememberedSite | undefined, target: ServerTarget): boolean {
-    return Boolean(
-      saved?.live &&
-      saved.host === target.host &&
-      saved.port === target.port &&
-      saved.user === target.user
-    );
+    const live = saved?.live;
+    return live?.host === target.host && live.port === target.port && live.user === target.user;
   }
 
   private async settings(username: string, typed: string) {
@@ -393,6 +457,7 @@ export class PublishPortalPanel {
         'Choose a FileMaker connection first. The website needs one that signs in to FileMaker directly.'
       );
     }
+    if (!/^https:/i.test(connection.dataApiUrl)) throw new PublishError(NEEDS_HTTPS);
     if (!username) throw new PublishError('Enter the FileMaker account the website uses.');
     const password =
       typed || (username === connection.username ? await connection.password() : undefined);
@@ -415,11 +480,14 @@ export class PublishPortalPanel {
   }
 
   private async undo(signal: AbortSignal): Promise<void> {
+    if (this.deps.isOffline()) {
+      throw new PublishError('Offline mode is on. Turn it off to undo a publish.');
+    }
     const saved = this.remembered;
     if (!saved?.live) throw new PublishError('Nothing is published from this computer yet.');
     const go = 'Go Back';
     const choice = await vscode.window.showWarningMessage(
-      `Return ${saved.address} to the version before ${saved.live.version}?`,
+      `Return ${saved.live.address} to the version before ${saved.live.version}?`,
       { modal: true, detail: 'FileMaker records are not changed.' },
       go
     );
@@ -427,16 +495,17 @@ export class PublishPortalPanel {
       await this.post({ type: 'idle' });
       return;
     }
-    const { version } = await this.publisher(signal).undo(
-      serverTarget(saved),
+    const { version, address } = await this.publisher(signal).undo(
+      serverTarget(saved.live),
       this.deps.site,
-      webAddress(saved.address)
+      await this.owner()
     );
+    const url = `https://${address}${new URL(saved.live.url).pathname}`;
     await this.context.globalState.update(this.key('publishedSite'), {
       ...saved,
-      live: { ...saved.live, version }
+      live: { ...saved.live, version, address, url }
     });
-    await this.post({ type: 'undone', version, url: saved.live.url });
+    await this.post({ type: 'undone', version, url });
   }
 
   private async post(message: unknown): Promise<void> {
@@ -447,6 +516,10 @@ export class PublishPortalPanel {
 function siteKey({ root, site }: Pick<PublishPortalDeps, 'root' | 'site'>, kind: string): string {
   const folder = createHash('sha256').update(root).digest('hex').slice(0, 16);
   return `filemakerDataApiTools.${kind}.${folder}.${site}`;
+}
+
+function sourceOf(connection: { dataApiUrl: string; database: string }): string {
+  return JSON.stringify([connection.dataApiUrl, connection.database]);
 }
 
 function messageOf(error: unknown): string {
