@@ -31,6 +31,8 @@ export interface ShowErrorOptions {
   actions?: {
     retry?: () => void | Promise<void>;
     profileId?: string;
+    /** Set to false where a reconnect from the message would go unnoticed by the caller. */
+    reconnect?: boolean;
     settingsKey?: string;
     /**
      * For certificate problems: review the server's certificate and, if the user agrees, trust it.
@@ -116,7 +118,7 @@ export function selectErrorActions(
     );
   }
   if (actions.profileId && isAuth) {
-    out.push(RECONNECT_ACTION);
+    if (actions.reconnect !== false) out.push(RECONNECT_ACTION);
     out.push(EDIT_PROFILE_ACTION);
   }
   if (actions.settingsKey && isTimeout) {
