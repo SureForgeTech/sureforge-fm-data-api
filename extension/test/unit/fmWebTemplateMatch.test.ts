@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { designerLayoutMetadata, type DesignerFieldMetadata } from '../../src/fmweb/fieldMetadata';
 import {
   matchTemplate,
+  unfillableRequiredFields,
   missingRequiredFields,
   templateApp
 } from '../../src/services/fmWebTemplateMatch';
@@ -87,6 +88,46 @@ describe('matching a template to FileMaker fields', () => {
       starterById('people-directory')!.example().definition.views!.detail!.fields
     );
     expect(matchTemplate(starterById('contact-form')!, fields).some((q) => q.public)).toBe(false);
+  });
+
+  it('never suggests a key, a field FileMaker fills in, or one from another table', () => {
+    const suggested = (id: string, fields: DesignerFieldMetadata[]) =>
+      matchTemplate(starterById(id)!, fields).flatMap((question) => question.suggestion ?? []);
+    expect(suggested('contact-form', [field('ContactID'), field('Contact UUID')])).toEqual([]);
+    expect(suggested('event-registration', [field('_fk_EventID')])).toEqual([]);
+    expect(
+      suggested('support-ticket', [
+        field('Issue ID'),
+        field('CategoryID'),
+        field('OrderID', 'text', { autoEnter: true }),
+        field('Customer Email', 'text', { autoEnter: true }),
+        field('Customers::Full Name'),
+        field('Customers::Email')
+      ])
+    ).toEqual([]);
+    // The one question that asks for a number people do type.
+    expect(suggested('support-ticket', [field('Order ID')])).toEqual(['Order ID']);
+  });
+
+  it('names a required field that no form can fill in', () => {
+    const fields = [
+      field('Email'),
+      field('Photo', 'container', { required: true }),
+      field('Id', 'text', { required: true, autoEnter: true })
+    ];
+    expect(unfillableRequiredFields(fields)).toEqual(['Photo']);
+  });
+
+  it('does not tell visitors an answer is public when only staff see it', () => {
+    const starter = starterById('suggestion-box')!;
+    const layout = [field('Idea'), field('Area'), field('Details')];
+    const matches = { idea: 'Idea', area: 'Area', details: 'Details' };
+    const help = (open: boolean) =>
+      templateApp(starter, 'Web', layout, matches, undefined, open)
+        .definition.fields.map((item) => item.helpText)
+        .join('|');
+    expect(help(false)).not.toContain('publicly');
+    expect(help(true)).toContain('Shown publicly.');
   });
 
   it('leaves unfamiliar names for the developer to choose', () => {

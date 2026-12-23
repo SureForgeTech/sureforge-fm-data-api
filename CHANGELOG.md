@@ -61,6 +61,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [FIX]
 
+- Confirmation emails work with a mail server given as an IP address. Existing portals get the change on the next Prepare for publishing (runtime template 41).
 - The Script Runner now shows the script’s own `scriptResult` and `scriptError` in FileMaker terms (with any messages), instead of leaving the developer to read the request that carried the script.
 - Reopening a saved layout-derived form from another FileMaker connection now marks the editor unsaved, explains the selected connection (and any mismatched field names), and binds and syncs that connection on save instead of leaving the previous active connection in place.
 - Clicking a field row in the FileMaker Connections explorer now copies that field's exact name (spaces preserved) and shows the existing confirmation, matching the context-menu Copy Field Name command; layout rows keep expanding without copying.

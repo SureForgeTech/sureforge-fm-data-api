@@ -1,3 +1,4 @@
+// fmweb-managed: runtime template v27. Keep this file identical to the shipped template.
 // The confirmation email's way out: SMTP, the protocol every mail provider speaks. The
 // operator names their own relay in the host's environment - no account is created anywhere by
 // this code - and the private preview sends nothing at all: it shows the message instead.
