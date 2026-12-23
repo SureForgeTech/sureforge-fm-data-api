@@ -228,6 +228,13 @@ describe('Connection wizard post-save connect offer', () => {
       'MyDatabase on second.example.com',
       'MyDatabase'
     ],
+    [
+      'Add New Connection',
+      1,
+      { serverUrl: 'second.example.com:8443' },
+      'MyDatabase on second.example.com:8443',
+      'MyDatabase'
+    ],
     [undefined, 0, { database: 'Inventory' }, undefined]
   ])(
     'keeps the first connection when another is chosen (%s, %i)',
