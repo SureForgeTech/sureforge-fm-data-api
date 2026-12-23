@@ -7,7 +7,7 @@ import {
 } from '@fmweb/shared';
 
 import type { DesignerFieldMetadata } from '../fmweb/fieldMetadata';
-import { registrationAppFromFields, writableAppFields } from './fmWebAppModel';
+import { RECEIVED_MESSAGE, registrationAppFromFields, writableAppFields } from './fmWebAppModel';
 
 /** One question of a template, with the FileMaker field we think belongs to it. */
 export interface TemplateQuestion {
@@ -326,7 +326,7 @@ export function templateApp(
   });
   const base = registrationAppFromFields(layoutName, chosen, {
     id: starter.id,
-    copy: starter.copy,
+    copy: { ...starter.copy, successMessage: RECEIVED_MESSAGE },
     ...(portals ? { portals } : {})
   });
   const lastPage = example.pages?.at(-1)?.id;
