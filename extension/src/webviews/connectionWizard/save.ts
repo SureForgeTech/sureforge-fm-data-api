@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { once } from 'node:events';
 import type { ConnectionProfile } from '../../types/fm';
 import {
+  addDefaultHttpsScheme,
   validateAccountName,
   validateDatabaseName,
   validateServerUrl
@@ -65,8 +66,9 @@ export async function handleConnect(ctx: WizardContext, data: WizardFormData): P
     let name = data.name;
     if (name.trim() === previous.name.trim()) {
       name = wanted;
-      if (name === previous.name.trim() && URL.canParse(data.serverUrl)) {
-        name = `${wanted} on ${new URL(data.serverUrl).host}`;
+      const server = addDefaultHttpsScheme(data.serverUrl);
+      if (name === previous.name.trim() && URL.canParse(server)) {
+        name = `${wanted} on ${new URL(server).host}`;
       }
     }
     // The save starts first: it notes which connection it is for before anything else can happen.

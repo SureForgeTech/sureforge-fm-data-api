@@ -257,16 +257,20 @@ const NOT_MINE = `{ echo ${CHANGED}; exit 1; }`;
 
 /**
  * Each version holds its own sign-in, so a publish that stops halfway, for any reason, cannot
- * change the one the live website uses. The file beside the version says which publish or undo the
+ * change the one the live website uses. A version that runs keeps the one it started with, also
+ * when the history does not name it yet. The file beside the version says which publish or undo the
  * sign-in came from, and nobody can write once somebody else changed the website.
  */
 const WRITE_SETTINGS = `${HOME_DIR}
 umask 077
 ${ONE_AT_A_TIME}
 [ "$(${STATE})" = "$5" ] || ${NOT_MINE}
+if { ${RUNNING}
+} | grep -qx "running=$2"; then ${NOT_MINE}; fi
 cd "$d/releases/$2"
 trap "rm -f portal.env.new" EXIT`;
 const SETTINGS_WRITTEN = `chmod 600 portal.env.new
+rm -f "$d/releases/$2.turn"
 mv portal.env.new portal.env
 echo "$4" >"$d/releases/$2.turn"`;
 
@@ -361,6 +365,7 @@ p="$(sed -n 2p "$d/history" 2>/dev/null)"
 echo "tag=$p"
 echo "address=$(${addressOf('$p')})"
 echo "form=$(sed -n "s|^- .https://[^/]*/intake/\\([A-Za-z0-9_-]*\\).*|\\1|p" "$d/releases/$p/START-HERE.md" 2>/dev/null | head -n 1)"
+echo "id=$(sed -n "s/.*header [/]api[/]health ${RELEASE_HEADER} \\([a-f0-9]*\\).*/\\1/p" "$d/releases/$p/Caddyfile" 2>/dev/null | head -n 1)"
 exit 0`;
 
 /** The new version is, or may be, the one online, so its staff password is the one that counts. */
@@ -437,7 +442,7 @@ export class PortalPublisher {
     address: string,
     /** The new version brings its own sign-in, or keeps the one of this live version. */
     signIn: { sent: true } | { sent: false; live?: string }
-  ): Promise<{ active?: string; state: string }> {
+  ): Promise<{ active?: string; running?: string; state: string }> {
     this.options.progress('Checking the web address');
     await this.checkAddress(address, target);
     this.options.progress('Checking the server');
@@ -469,7 +474,7 @@ export class PortalPublisher {
         'The last publish did not finish, so it is not certain which FileMaker sign-in the website uses now. Select “Change the sign-in the website uses”, check the account and publish again.'
       );
     }
-    return { active, state: stateOf(server) };
+    return { active, running: server.get('running'), state: stateOf(server) };
   }
 
   public async publish(request: PublishRequest): Promise<{ url: string }> {
@@ -480,16 +485,21 @@ export class PortalPublisher {
         .filter(Boolean)
         .reduce((result, secret) => result.split(secret).join('[hidden]'), text);
 
-    const { active: previous, state } = await this.inspect(
+    const {
+      active: previous,
+      running,
+      state
+    } = await this.inspect(
       target,
       site,
       owner,
       address,
       request.settings ? { sent: true } : { sent: false, live: request.live }
     );
-    if (previous === release.tag) {
+    // It can be online without being in the history yet, and must keep the sign-in it runs with.
+    if ([previous, running].includes(release.tag)) {
       throw new PublishError(
-        `Version ${release.version} is already online. Publish again to replace it.`
+        `Version ${release.version} is already online. Select Publish to prepare a new version and replace it.`
       );
     }
 
@@ -529,7 +539,8 @@ export class PortalPublisher {
       if (!(error instanceof PublishError)) throw error;
       // Another publish that went online meanwhile also removed the files prepared here.
       const now = error.log && (await this.tryRemote(target, UNCHANGED, [site, state]));
-      if (now && now.stdout.includes(CHANGED)) throw new PublishError(CHANGED_MEANWHILE);
+      if (error.log?.includes(CHANGED) || (now && now.stdout.includes(CHANGED)))
+        throw new PublishError(CHANGED_MEANWHILE);
       throw new PublishError(
         DOWNLOAD_FAILED.test(error.log ?? '')
           ? 'The server could not download Docker images or Node.js packages. Check that it can reach the internet, then try again.'
@@ -661,6 +672,8 @@ export class PortalPublisher {
     const address = webAddress(/^address=(\S+)$/m.exec(stdout)?.[1] ?? '');
     // It may not have today's forms, so the server says which one to open.
     const formId = /^form=(\S+)$/m.exec(stdout)?.[1];
+    // Another portal at that address can have the same version number and form.
+    const id = /^id=([a-f0-9]+)$/m.exec(stdout)?.[1];
     progress('Starting the previous version');
     const version = previous.split('-')[0]!;
     const turn = randomBytes(12).toString('hex');
@@ -675,7 +688,7 @@ export class PortalPublisher {
         failure: 'The previous version did not start.'
       });
       progress('Checking the website from here');
-      await this.checkSite(address, version, target, formId);
+      await this.checkSite(address, version, target, formId, id);
     } catch (error) {
       if (error instanceof PublishError && error.log?.includes(CHANGED)) {
         throw new PublishError(CHANGED_MEANWHILE);
