@@ -76,7 +76,8 @@ export class TemplateGalleryPanel {
     const current = TemplateGalleryPanel.current;
     if (current) {
       current.deps = deps;
-      if (profileId) current.preferredProfileId = profileId;
+      // Only where the page starts: a connection already picked on it stays.
+      current.preferredProfileId = profileId ?? startWith ?? current.preferredProfileId;
       current.panel.reveal(vscode.ViewColumn.One);
       void current.receive({ type: 'ready', select: profileId });
       return;

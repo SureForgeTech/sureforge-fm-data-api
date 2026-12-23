@@ -90,7 +90,7 @@
     select.replaceChildren(
       ...connections.map((item) => new Option(`${item.name} (${item.database})`, item.id))
     );
-    const wanted = [added, asked, before, preferred].find((id) =>
+    const wanted = [asked, added, before, preferred].find((id) =>
       connections.some((item) => item.id === id)
     );
     asked = undefined;

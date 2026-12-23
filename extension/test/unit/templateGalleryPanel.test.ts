@@ -201,6 +201,30 @@ describe.skipIf(!JSDOM)('the template page', () => {
     expect(visible(page.el('#matchForm'))).toBe(true);
   });
 
+  it('prefers the connection asked for over one that was just added', async () => {
+    const list = [
+      { id: 'a', name: 'Sales', database: 'Sales' },
+      { id: 'b', name: 'Clinic', database: 'Clinic' }
+    ];
+    const page = open({ listProfiles: async () => [...list] as never });
+    await vi.waitFor(() => expect(page.el('.card')).toBeTruthy());
+    page.el('.card').click();
+    await vi.waitFor(() => expect(page.el('#layout').disabled).toBe(false));
+    list.push({ id: 'c', name: 'Store', database: 'Store' });
+    list.push({ id: 'd', name: 'Club', database: 'Club' });
+    TemplateGalleryPanel.show({} as never, page.deps, 'd');
+    await vi.waitFor(() => expect(page.el('#connection').value).toBe('d'));
+  });
+
+  it('starts with the active connection while none was picked on the page', async () => {
+    const page = open();
+    await vi.waitFor(() => expect(page.el('.card')).toBeTruthy());
+    TemplateGalleryPanel.show({} as never, page.deps, undefined, 'a');
+    await new Promise((done) => setTimeout(done, 20));
+    page.el('.card').click();
+    expect(page.el('#connection').value).toBe('a');
+  });
+
   it('does not use matches after the connection was pointed at another server', async () => {
     let serverUrl = 'https://one.example.com';
     const page = open({
