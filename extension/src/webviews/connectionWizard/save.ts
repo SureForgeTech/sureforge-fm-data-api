@@ -16,18 +16,27 @@ import {
   dataTargetChanged,
   isKeylessProxy
 } from './credentials';
-import { clearCertificateForChangedAddress, resolveTlsSettings } from './certificates';
+import {
+  certificateAddress,
+  clearCertificateForChangedAddress,
+  resolveTlsSettings
+} from './certificates';
 import { sendLoadProfile } from './profiles';
 import { credentialBinding, profileSecretId } from '../../utils/credentialBinding';
 
 /**
- * After Connect the form still edits the connection it saved. Picking another file from the list
+ * After Connect the form still edits the connection it saved. Another file or server
  * would silently replace that connection, so the person chooses.
  */
 export async function handleConnect(ctx: WizardContext, data: WizardFormData): Promise<void> {
   const { editingProfile: previous, targetVersion } = ctx;
   const wanted = validateDatabaseName(data.database).value;
-  if (!previous || !wanted || wanted.toLowerCase() === previous.database.trim().toLowerCase()) {
+  const sameFile = wanted?.toLowerCase() === previous?.database.trim().toLowerCase();
+  if (
+    !previous ||
+    !wanted ||
+    (sameFile && certificateAddress(data) === certificateAddress(previous))
+  ) {
     return handleSave(ctx, data, true);
   }
   const add = 'Add New Connection';
@@ -36,7 +45,7 @@ export async function handleConnect(ctx: WizardContext, data: WizardFormData): P
     `Keep the connection ${notificationText(previous.name)}?`,
     {
       modal: true,
-      detail: `It opens ${displayText(previous.database)}. You chose ${displayText(wanted)}. Add a new connection to keep both, or change this one to the new file.`
+      detail: `It opens ${displayText(previous.database)} on ${displayText(previous.serverUrl)}. You chose ${displayText(wanted)} on ${displayText(data.serverUrl)}. Add a new connection to keep both, or change this one.`
     },
     add,
     change
@@ -54,6 +63,8 @@ export async function handleConnect(ctx: WizardContext, data: WizardFormData): P
     ctx.panel.title = 'Add Connection Profile';
     // The old name would leave two connections that look the same.
     const name = data.name.trim() === previous.name ? wanted : data.name;
+    // The page shows it too, so the next save does not bring the old name back.
+    await ctx.panel.webview.postMessage({ type: 'nameChosen', name });
     return handleSave(ctx, { ...data, name }, true);
   }
   if (choice === change) return handleSave(ctx, data, true);

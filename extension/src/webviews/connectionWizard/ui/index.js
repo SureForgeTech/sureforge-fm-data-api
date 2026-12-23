@@ -416,6 +416,10 @@ document.addEventListener('DOMContentLoaded', () => {
         renderTestState();
         break;
 
+      case 'nameChosen':
+        setFieldValue('profileName', message.name);
+        break;
+
       case 'saveSuccess':
         if (message.connecting !== true) stopConnecting();
         if (pendingSaveRevision !== undefined) savedRevision = pendingSaveRevision;

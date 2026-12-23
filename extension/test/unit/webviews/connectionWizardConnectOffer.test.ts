@@ -191,32 +191,39 @@ describe('Connection wizard post-save connect offer', () => {
     expect(saved.connecting).toBe(expected.connecting);
   });
   it.each([
-    ['Add New Connection', 1],
-    [undefined, 0]
-  ])('keeps the first connection when a second file is chosen (%s)', async (choice, saves) => {
-    vi.mocked(vscode.window.showWarningMessage)
-      .mockResolvedValueOnce(choice as never)
-      .mockResolvedValue('Save' as never);
-    const { payload } = validSavePayload;
-    const panel = setupPanel({ ...payload, id: 'first', password: undefined });
-    await panel.fireMessage({
-      type: 'save',
-      connect: true,
-      payload: { ...payload, database: 'Inventory' }
-    });
-    await vi.waitFor(() =>
-      expect(panel.posted).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ type: saves ? 'saveSuccess' : 'saveError' })
-        ])
-      )
-    );
-    expect(panel.profileStore.upsertProfile).toHaveBeenCalledTimes(saves);
-    if (!saves) return;
-    const saved = panel.profileStore.upsertProfile.mock.calls[0]![0];
-    expect(saved).toMatchObject({ name: 'Inventory', database: 'Inventory' });
-    expect(saved.id).not.toBe('first');
-  });
+    ['Add New Connection', 1, { database: 'Inventory' }, 'Inventory'],
+    ['Add New Connection', 1, { serverUrl: 'https://second.example.com' }, undefined],
+    [undefined, 0, { database: 'Inventory' }, undefined]
+  ])(
+    'keeps the first connection when another is chosen (%s, %i)',
+    async (choice, saves, change, name) => {
+      vi.mocked(vscode.window.showWarningMessage)
+        .mockResolvedValueOnce(choice as never)
+        .mockResolvedValue('Save' as never);
+      const { payload } = validSavePayload;
+      const panel = setupPanel({ ...payload, id: 'first', password: undefined });
+      await panel.fireMessage({
+        type: 'save',
+        connect: true,
+        payload: { ...payload, ...change }
+      });
+      await vi.waitFor(() =>
+        expect(panel.posted).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ type: saves ? 'saveSuccess' : 'saveError' })
+          ])
+        )
+      );
+      expect(panel.profileStore.upsertProfile).toHaveBeenCalledTimes(saves);
+      if (!saves) return;
+      const saved = panel.profileStore.upsertProfile.mock.calls[0]![0];
+      const shown = name ?? payload.database;
+      expect(saved).toMatchObject({ ...change, name: shown });
+      // The page takes the new name over, so the next save keeps it.
+      expect(panel.posted).toContainEqual({ type: 'nameChosen', name: shown });
+      expect(saved.id).not.toBe('first');
+    }
+  );
 
   it('offers Connect Now after a successful save', async () => {
     vi.mocked(vscode.window.showInformationMessage).mockResolvedValue(undefined as never);

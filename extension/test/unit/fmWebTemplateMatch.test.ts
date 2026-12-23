@@ -94,7 +94,15 @@ describe('matching a template to FileMaker fields', () => {
     const suggested = (id: string, fields: DesignerFieldMetadata[]) =>
       matchTemplate(starterById(id)!, fields).flatMap((question) => question.suggestion ?? []);
     expect(
-      suggested('contact-form', [field('ContactID'), field('Contact UUID'), field('kp_Contact')])
+      suggested('contact-form', [
+        field('ContactID'),
+        field('Contact UUID'),
+        field('kp_Contact'),
+        field('_kft_Contact'),
+        field('__kpt_Contact'),
+        field('_kfn_Contact'),
+        field('zkp_Contact')
+      ])
     ).toEqual([]);
     expect(suggested('event-registration', [field('_fk_EventID')])).toEqual([]);
     expect(
