@@ -124,6 +124,8 @@ function score(
 ) {
   const name = words(field.name);
   if (!name) return 0;
+  // The table can change what a field means: "Emergency Contact::Phone" is not a work phone.
+  if (forVisitors && field.name.includes('::')) return 0;
   // The question's own field name decides first: "Preferred Date" beats any other date.
   if (name === words(question.fmFieldName)) return 1000;
   if (forVisitors && NOT_FOR_VISITORS.has(name)) return 0;
@@ -260,6 +262,16 @@ function fitQuestion(
   ) {
     return { ...fitted, ...plain, kind: fromField.kind };
   }
+  // The template's own choices are offered only when the field can hold them, and never in place
+  // of a value list that is too long for a form.
+  const choices = fitted.options ?? [];
+  const longest =
+    fitted.display === 'checkbox'
+      ? choices.join('\n').length
+      : Math.max(0, ...choices.map((choice) => choice.length));
+  if (choices.length && (field.options?.length || longest > fitted.maxLength)) {
+    return { ...fitted, ...plain, kind: 'text' };
+  }
   return fitted;
 }
 
@@ -313,11 +325,17 @@ export function templateApp(
   for (const field of fields) {
     const rule = field.showWhen;
     const target = rule && byId.get(rule.fieldId);
-    // A follow-up question whose trigger is gone is simply asked.
+    // A follow-up question whose trigger is gone is asked of everyone.
     if (rule && (!target || !target.options?.includes(rule.equals))) {
       delete field.showWhen;
     }
   }
+  fields.forEach((field, index) => {
+    if (!questions[index]?.showWhen || field.showWhen) return;
+    // It no longer applies to everyone who sees it, so only FileMaker can still require it.
+    field.required = base.definition.fields[index]!.required;
+    field.helpText = field.helpText.replace(/^Asked only when [^.]*\.\s*/, '');
+  });
   const shown = (ids: readonly string[]): string[] =>
     ids.flatMap((id) =>
       id === 'name' && !byId.has('name')

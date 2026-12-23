@@ -280,6 +280,68 @@ describe('the form made from a template and its matches', () => {
     ).toMatchObject({ valid: true });
   });
 
+  it('does not demand an order number when the category list has no order choice', () => {
+    const fields = [
+      field('Full Name'),
+      field('Email'),
+      field('Category', 'text', { options: ['Hardware', 'Software'] }),
+      field('Order Number', 'number'),
+      field('Priority'),
+      field('Details')
+    ];
+    const starter = starterById('support-ticket')!;
+    const matches = Object.fromEntries(
+      matchTemplate(starter, fields).map((question) => [question.id, question.suggestion!])
+    );
+    expect(matches.order).toBe('Order Number');
+    const ticket = {
+      name: 'Pat Example',
+      email: 'pat@example.com',
+      category: 'Hardware',
+      priority: 'Low',
+      details: 'It does not start.'
+    };
+    const { definition } = templateApp(starter, 'Web', fields, matches);
+    expect(validateIntakeSubmission(definition, ticket)).toMatchObject({ valid: true });
+    expect(definition.fields.find((item) => item.id === 'order')!.helpText).toBe('');
+    // FileMaker's own rule still counts.
+    fields[3]!.required = true;
+    const strict = templateApp(starter, 'Web', fields, matches).definition;
+    expect(validateIntakeSubmission(strict, ticket)).toMatchObject({ valid: false });
+  });
+
+  it('asks for text when its own choices do not fit the field or are not the real ones', () => {
+    const tooMany = Array.from({ length: 120 }, (_, index) => `Team ${index}`);
+    for (const starter of intakeStarters) {
+      for (const question of starter.example().definition.fields.filter((item) => item.options)) {
+        for (const extra of [{ maxLength: 2 }, { options: tooMany }]) {
+          const { definition } = templateApp(starter, 'Web', [field('Choice', 'text', extra)], {
+            [question.id]: 'Choice'
+          });
+          expect(definition.fields[0], `${starter.id} ${question.id}`).toMatchObject({
+            kind: 'text'
+          });
+          expect(definition.fields[0]!.options).toBeUndefined();
+        }
+      }
+    }
+    const status = templateApp(
+      starterById('project-status-tracker')!,
+      'Web',
+      [field('Status', 'text', { maxLength: 40 })],
+      { status: 'Status' }
+    ).definition.fields[0]!;
+    expect(status.options).toContain('In progress');
+  });
+
+  it('does not suggest a related phone field for a page visitors read', () => {
+    const phone = matchTemplate(starterById('people-directory')!, [
+      field('Name'),
+      field('Emergency Contact::Phone')
+    ]).find((question) => question.id === 'phone')!;
+    expect(phone.suggestion).toBeUndefined();
+  });
+
   it('refuses a field used twice, a field that is gone, and an empty form', () => {
     const starter = starterById('contact-form')!;
     const fields = [field('Email')];
