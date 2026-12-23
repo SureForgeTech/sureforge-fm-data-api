@@ -10,6 +10,9 @@ export type PackageFiles = ReadonlyMap<string, Buffer>;
 export const CADDY_IMAGE =
   'caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0';
 
+/** Each version names itself in this header, next to its health answer. */
+export const RELEASE_HEADER = 'x-portal-release';
+
 /** The address a ZIP carries when the user has not chosen one yet. */
 export const PLACEHOLDER_ADDRESS = 'portal.example.com';
 
@@ -107,10 +110,11 @@ volumes:
 `;
 }
 
-function caddyFile(address: string): string {
+function caddyFile(address: string, id: string): string {
   return `# Change this address if the website moves. HTTPS certificates are automatic.
 ${address} {
 	encode gzip
+	header /api/health ${RELEASE_HEADER} ${id}
 	reverse_proxy portal:3000
 }
 `;
@@ -150,7 +154,7 @@ try {
 }
 `;
 
-function startHere(address: string, forms: string[]): string {
+function startHere(address: string, forms: string[], version: string): string {
   const example = address === PLACEHOLDER_ADDRESS;
   return `# Put this portal online
 
@@ -175,16 +179,26 @@ This folder has everything the website needs except your passwords.
    file name, account and password, and \`FMWEB_STAFF_ACCOUNTS\`, for example
    \`FMWEB_STAFF_ACCOUNTS=staff=a-long-password:edit\`. Put a value in single quotes if it has \`$\`, \`#\`
    or spaces.
-3. Copy this folder to the server, for example with \`scp -r\`. FTP can copy it too, but the server
-   still has to run the commands below. Web hosting that only accepts files cannot run a portal.
+3. Copy this folder to the server with \`scp -r\` or SFTP. Do not use plain FTP: it would send the
+   passwords in \`portal.env\` without encryption. Web hosting that only accepts files cannot run a
+   portal.
 4. On the server, in this folder, run:
 
    \`\`\`sh
    chmod 600 portal.env
-   docker compose up -d --build --wait
+   docker compose build
+   docker compose run --rm --no-deps -T -v "$PWD/check-filemaker.mjs:/tmp/check-filemaker.mjs:ro" portal node /tmp/check-filemaker.mjs
    \`\`\`
 
-5. Open \`https://${address}/api/health\`. It shows \`"ok":true\`.
+   The last line shows \`filemaker=ok\` when the website can sign in to FileMaker. If it shows anything
+   else, check the address, file name, account and password in \`portal.env\`.
+5. Start the website:
+
+   \`\`\`sh
+   docker compose up -d --wait
+   \`\`\`
+
+6. Open \`https://${address}/api/health\`. It shows \`"ok":true\` and \`"version":"${version}"\`.
 
 Your pages:
 
@@ -194,8 +208,8 @@ Staff sign in at \`https://${address}/staff/${forms[0] ?? '<form>'}\`.
 
 ## Update or go back
 
-Unpack a newer package into its own folder, copy \`portal.env\` into it and run step 4 there. To go back,
-run step 4 in the older folder. Submission receipts stay on the server either way. Never add
+Unpack a newer package into its own folder, copy \`portal.env\` into it and run steps 4 to 6 there. To go
+back, run them in the older folder. Submission receipts stay on the server either way. Never add
 \`--volumes\` to \`docker compose down\`: it deletes those receipts.
 
 \`DEPLOY.md\` has the full reference, including running without Docker.
@@ -205,7 +219,17 @@ run step 4 in the older folder. Submission receipts stay on the server either wa
 export interface HostedPackage {
   /** Names the release on the server: its version and what it holds. */
   tag: string;
+  /** What its website answers in `RELEASE_HEADER`. */
+  id: string;
   files: Map<string, Buffer>;
+}
+
+function digestOf(files: PackageFiles): string {
+  const hash = createHash('sha256').update(CADDY_IMAGE);
+  for (const name of [...files.keys()].sort()) {
+    hash.update(name + '\0').update(createHash('sha256').update(files.get(name)!).digest());
+  }
+  return hash.digest('hex');
 }
 
 /** A verified release plus what a server needs to run it. Holds no passwords. */
@@ -221,16 +245,13 @@ export function hostedPackage(options: {
   if (!/^[1-9]\d{0,15}$/.test(version)) throw new Error('The release version is not valid.');
   const address = options.address ?? PLACEHOLDER_ADDRESS;
   const files = new Map(options.files);
-  files.set('Caddyfile', Buffer.from(caddyFile(address)));
+  const id = digestOf(files).slice(0, 24);
+  files.set('Caddyfile', Buffer.from(caddyFile(address, id)));
   files.set('check-filemaker.mjs', Buffer.from(CHECK_FILEMAKER));
-  files.set('START-HERE.md', Buffer.from(startHere(address, options.formIds)));
-  const hash = createHash('sha256').update(CADDY_IMAGE);
-  for (const name of [...files.keys()].sort()) {
-    hash.update(name + '\0').update(createHash('sha256').update(files.get(name)!).digest());
-  }
-  const tag = `${version}-${hash.digest('hex').slice(0, 12)}`;
+  files.set('START-HERE.md', Buffer.from(startHere(address, options.formIds, version)));
+  const tag = `${version}-${digestOf(files).slice(0, 12)}`;
   files.set('compose.yaml', Buffer.from(composeFile(`fmweb-${site}`, tag)));
-  return { tag, files };
+  return { tag, id, files };
 }
 
 function assertPackagePath(name: string): void {

@@ -70,8 +70,10 @@ Select **Copy staff password** to sign in to the staff area. The sign-in name is
 
 - **Publish again** sends a new version. The website keeps its FileMaker sign-in and staff password unless you select **Change the sign-in the website uses**.
 - If you change the connection to another FileMaker file, the page says so and sends the new sign-in with the next publish.
-- If the server already runs a website from another project or computer, you are asked before it is replaced.
-- If a publish is interrupted, the live website keeps its version and its sign-in.
+- Each time you send a new sign-in, the staff area gets a new password too. Do this when someone who knows the staff password leaves. Then select **Copy staff password** and share it with the others.
+- If two people publish to the same server at the same moment, the second one stops and leaves the first one's website alone.
+- If the server already runs a website from another project or computer, you are asked before it is replaced. If that website was published with another sign-in name, publishing stops, because it could not be started again from here if something failed.
+- If a publish is interrupted before **Starting the website**, the live website keeps its version and its sign-in. If the connection drops after that, either version may be online. The page then asks for the sign-in again on the next publish, which puts it right.
 - If the new version does not start or fails its check, the previous version is started again.
 - **Undo last publish** returns to the version before. The server keeps the last five.
 
@@ -82,7 +84,7 @@ FileMaker records are never changed by publishing or undoing.
 ## Where your passwords go
 
 - Your SSH key stays on your computer. The extension uses your computer's own `ssh` program and never reads the key.
-- The FileMaker password and the staff password are sent once over that connection. They are saved in one private file, `portal.env`, in the live version's folder under `~/fmweb/<site>/releases` on the server, readable only by your account there. They are not in the ZIP or your project folder.
+- The FileMaker password and the staff password are sent once over that connection. They are saved in one private file, `portal.env`, in the live version's folder under `~/fmweb/<site>/releases` on the server, readable only by your account there. They are not in the ZIP or your project folder. If a publish fails, its copy is removed. If the connection is lost before that, the copy stays until the next publish that works.
 - The staff password is also kept in VS Code's secret storage, so you can copy it later.
 
 ## If something goes wrong

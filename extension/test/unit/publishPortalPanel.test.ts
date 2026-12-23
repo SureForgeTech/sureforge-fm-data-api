@@ -54,7 +54,7 @@ function setup(overrides: Partial<PublishPortalDeps> = {}, stored = new Map<stri
   const publish = vi.fn<(request: PublishRequest) => Promise<{ url: string }>>(async () => ({
     url: 'https://portal.example.com/intake/contact-form'
   }));
-  const inspect = vi.fn(async (): Promise<{ active?: string }> => ({}));
+  const inspect = vi.fn(async (): Promise<{ active?: string; state: string }> => ({ state: '1' }));
   const undo = vi.fn(async () => ({ version: '1', address: 'old.example.com' }));
   let options: PublisherOptions | undefined;
   const deps: PublishPortalDeps = {
@@ -301,7 +301,7 @@ describe('Publish Your Portal: the extension side', () => {
     page.send(form);
     await page.until('failed');
     await new Promise((done) => setImmediate(done));
-    page.inspect.mockResolvedValueOnce({ active: '2-aaaaaaaaaaaa' });
+    page.inspect.mockResolvedValueOnce({ state: '1', active: '2-aaaaaaaaaaaa' });
     page.send({ ...form, reuse: true });
     await page.until('published');
     expect(page.deps.prepare).toHaveBeenCalledTimes(2);
@@ -332,6 +332,64 @@ describe('Publish Your Portal: the extension side', () => {
     expect([...page.stored.values()][0]).toMatchObject({
       address: 'portal.example.com',
       host: '203.0.113.10'
+    });
+  });
+
+  it('gives the staff a new password with each new sign-in', async () => {
+    const page = setup();
+    page.send(form);
+    await page.until('published');
+    const [first] = [...page.secrets.values()];
+    await new Promise((done) => setImmediate(done));
+    page.posted.length = 0;
+    page.send(form);
+    await page.until('published');
+    const [second] = [...page.secrets.values()];
+    expect(second).not.toBe(first);
+    expect(page.publish.mock.calls[1]![0].settings!.toString()).toContain(`staff=${second}:edit`);
+  });
+
+  it('does not open the save dialog after the ZIP was cancelled', async () => {
+    const page = setup();
+    let finish: (value: undefined) => void = () => undefined;
+    const waiting = new Promise<undefined>((done) => (finish = done));
+    const prepared = await page.deps.prepare();
+    vi.mocked(page.deps.prepare).mockImplementation(async () => {
+      await waiting;
+      return prepared;
+    });
+    page.send({ type: 'zip', address: '' });
+    await vi.waitFor(() => expect(page.deps.prepare).toHaveBeenCalledTimes(2));
+    page.send({ type: 'cancel' });
+    finish(undefined);
+    expect(await page.until('failed')).toMatchObject({ message: 'Publishing was cancelled.' });
+    expect(vscode.window.showSaveDialog).not.toHaveBeenCalled();
+  });
+
+  it('opens a form the earlier version has after an undo', async () => {
+    const page = setup();
+    let version = 0;
+    vi.mocked(page.deps.prepare).mockImplementation(async () => {
+      version += 1;
+      return {
+        version: String(version),
+        files: new Map([['portal.meta.json', Buffer.from('{}')]]),
+        forms: [{ id: version === 1 ? 'form-a' : 'form-b', title: 'Form' }]
+      };
+    });
+    for (const expected of ['1', '2']) {
+      page.send(form);
+      await vi.waitFor(() =>
+        expect(page.posted.filter((item) => item.type === 'published').at(-1)).toMatchObject({
+          version: expected
+        })
+      );
+      await new Promise((done) => setImmediate(done));
+    }
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Go Back' as never);
+    page.send({ type: 'undo' });
+    expect(await page.until('undone')).toMatchObject({
+      url: 'https://old.example.com/intake/form-a'
     });
   });
 

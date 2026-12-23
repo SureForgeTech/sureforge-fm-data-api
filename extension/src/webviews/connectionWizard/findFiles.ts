@@ -26,7 +26,9 @@ export async function handleFindFiles(
   ctx: WizardContext,
   data: WizardFormData,
   requestId?: string,
-  offeredTrust = false
+  offeredTrust = false,
+  // Taken before the first wait, and kept when the search runs again with a trusted certificate.
+  targetVersion = ctx.targetVersion
 ): Promise<void> {
   const reply = (message: Record<string, unknown>) =>
     ctx.panel.webview.postMessage({ ...message, requestId });
@@ -49,7 +51,6 @@ export async function handleFindFiles(
   }
   data = { ...data, serverUrl: server.value! };
 
-  const { targetVersion } = ctx;
   const stillCurrent = trustDecisionGuard(ctx, data);
   // Certificate and password rules belong to the connection that was open when this search began.
   const anotherOpened = async () => {
@@ -137,7 +138,7 @@ export async function handleFindFiles(
           legacy: false
         };
         await sendCertificateState(ctx);
-        await handleFindFiles(ctx, data, requestId, true);
+        await handleFindFiles(ctx, data, requestId, true, targetVersion);
         return;
       }
     }

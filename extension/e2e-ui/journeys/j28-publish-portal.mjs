@@ -65,7 +65,7 @@ export async function run(ctx) {
 
   await s.step(
     J,
-    'an address that points nowhere is explained first',
+    'a FileMaker address without HTTPS is explained first',
     'the page says what to fix before it asks about any form',
     async () => {
       await wv.locator('#address').fill('portal.fmweb-check.invalid');
@@ -73,9 +73,10 @@ export async function run(ctx) {
       await wv.locator('#user').fill('nobody');
       await wv.locator('#publishBtn').click();
       await wv.locator('#problem:not(.hidden)').waitFor({ timeout: 30000 });
-      assert(!(await s.pickerOpen()), 'forms were asked for before the address was checked');
+      assert(!(await s.pickerOpen()), 'forms were asked for before the connection was checked');
       const text = await wv.locator('#problemText').innerText();
-      assert(/does not point anywhere yet/.test(text), `problem: "${text}"`);
+      // The mock answers on plain HTTP, which would send the website's password in the clear.
+      assert(/must use https/.test(text), `problem: "${text}"`);
       await s.shot('publish-problem');
       return text;
     }
