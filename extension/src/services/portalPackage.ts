@@ -240,13 +240,18 @@ export function hostedPackage(options: {
   formIds: string[];
   site: string;
   address?: string;
+  /** Where it is published, so the same version on another server is not mistaken for this one. */
+  destination?: string;
 }): HostedPackage {
   const { version, site } = options;
   if (!/^[a-z][a-z0-9_-]{0,47}$/.test(site)) throw new Error('Use a portable site name.');
   if (!/^[1-9]\d{0,15}$/.test(version)) throw new Error('The release version is not valid.');
   const address = options.address ?? PLACEHOLDER_ADDRESS;
   const files = new Map(options.files);
-  const id = digestOf(files).slice(0, 24);
+  const id = createHash('sha256')
+    .update(`${digestOf(files)}\0${options.destination ?? ''}`)
+    .digest('hex')
+    .slice(0, 24);
   files.set('Caddyfile', Buffer.from(caddyFile(address, id)));
   files.set('check-filemaker.mjs', Buffer.from(CHECK_FILEMAKER));
   files.set('START-HERE.md', Buffer.from(startHere(address, options.formIds, version)));
