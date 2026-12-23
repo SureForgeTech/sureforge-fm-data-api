@@ -308,8 +308,10 @@ export async function run(ctx) {
     '2.17/1.19b HTML 200 on a data call (Explorer expand)',
     'a plain message in the Explorer (not just a generic placeholder), no JS error',
     async () => {
-      await s.cmd('FileMaker: Refresh Schema Cache');
+      // The fault comes first: an expanded connection reads its layouts again as soon as the cache
+      // is cleared, and a list read before the fault would be shown instead of the failure.
       await fault({ name: 'html-200', path: '/layouts$' });
+      await s.cmd('FileMaker: Refresh Schema Cache');
       await s.openFileMakerSidebar();
       await s.page
         .locator('.pane-header .actions .codicon-refresh')
