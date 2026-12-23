@@ -44,6 +44,18 @@ export function certificateAddress(
   return data.authMode === 'proxy' ? `${server}|${originOf(data.proxyEndpoint)}` : server;
 }
 
+/**
+ * Call it when a request starts. The answer says whether a trust decision made for that request
+ * still belongs to the form: the same connection is open and its address was not edited since.
+ */
+export function trustDecisionGuard(ctx: WizardContext, data: WizardFormData): () => boolean {
+  const { targetVersion, formAddress } = ctx;
+  const requested = certificateAddress(data);
+  return () =>
+    ctx.targetVersion === targetVersion &&
+    (ctx.formAddress === formAddress || ctx.formAddress === requested);
+}
+
 export async function clearCertificateForChangedAddress(
   ctx: WizardContext,
   data: WizardFormData
@@ -102,6 +114,7 @@ export async function handleReviewCertificate(
   ctx: WizardContext,
   data: WizardFormData
 ): Promise<void> {
+  const stillCurrent = trustDecisionGuard(ctx, data);
   await clearCertificateForChangedAddress(ctx, data);
   const serverValidation = validateServerUrl(data.serverUrl, undefined, { defaultHttps: true });
   const proxyValidation =
@@ -141,7 +154,7 @@ export async function handleReviewCertificate(
     },
     { previousSha256: ctx.certState.pin?.sha256 }
   );
-  if (decision) {
+  if (decision && stillCurrent()) {
     ctx.certificateTarget = certificateAddress(data);
     ctx.certState = {
       pin: { sha256: decision.sha256, allowExpired: decision.allowExpired },

@@ -158,6 +158,12 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
+    if (connecting) {
+      pendingConfirmedSave = false;
+      showStatus('info', 'Connect is still running. Wait for it to finish, then save.');
+      return;
+    }
+
     const currentHash = hashForm(data);
     const guard = evaluateSaveGuard(currentHash);
 
@@ -206,6 +212,8 @@ document.addEventListener('DOMContentLoaded', () => {
   function saveAndConnect(data) {
     pendingSaveRevision = formRevision;
     saveBtn.disabled = true;
+    // A second test now would start a second save.
+    testBtn.disabled = true;
     vscode.postMessage({ type: 'save', payload: data, connect: true });
   }
 
@@ -216,6 +224,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     connecting = false;
     hideTestProgress();
+    testBtn.disabled = false;
     connectBtn.disabled = false;
     connectBtn.textContent = 'Connect';
   }

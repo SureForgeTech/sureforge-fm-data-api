@@ -91,6 +91,22 @@ describe('hostedPackage', () => {
     );
   });
 
+  it('names each version by what it holds, whatever its address', () => {
+    const built = build('portal.example.com');
+    expect(built.files.get('Caddyfile')!.toString()).toContain(
+      `header /api/health x-portal-release ${built.id}`
+    );
+    expect(build('other.example.com').id).toBe(built.id);
+    expect(
+      hostedPackage({
+        files: new Map([...files, ['extra', Buffer.from('x')]]),
+        version: '3',
+        formIds: [],
+        site: 'default'
+      }).id
+    ).not.toBe(built.id);
+  });
+
   it('signs in to FileMaker only over HTTPS', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'fmweb-check-'));
     try {
