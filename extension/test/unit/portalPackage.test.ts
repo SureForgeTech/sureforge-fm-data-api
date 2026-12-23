@@ -92,6 +92,27 @@ describe('hostedPackage', () => {
     );
   });
 
+  it('signs in to FileMaker only over HTTPS', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'fmweb-check-'));
+    try {
+      const file = path.join(dir, 'check.mjs');
+      const { files: release } = hostedPackage({
+        files,
+        version: '3',
+        formIds: ['contact-form'],
+        site: 'default',
+        envPath: 'portal.env'
+      });
+      writeFileSync(file, release.get('check-filemaker.mjs')!);
+      const env = { FMWEB_DATA_API_URL: 'http://fm.example.com/fmi/data/vLatest' };
+      expect(execFileSync(process.execPath, [file], { env }).toString()).toBe(
+        'filemaker=insecure\n'
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('names a release by its version and contents', () => {
     const first = build('portal.example.com').tag;
     expect(first).toMatch(/^3-[a-f0-9]{12}$/);

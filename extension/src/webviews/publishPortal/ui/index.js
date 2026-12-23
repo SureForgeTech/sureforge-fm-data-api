@@ -7,6 +7,7 @@
   const value = (id) => el(id).value.trim();
   let busy = false;
   let live = false;
+  let connectionChanged = false;
   let connection;
   let lastRequest;
 
@@ -18,8 +19,9 @@
     const way = chosenWay();
     show('serverForm', way === 'server');
     show('zipForm', way === 'zip');
-    show('changeSignInField', live);
-    show('signInFields', !live || el('changeSignIn').checked);
+    const needsSignIn = !live || connectionChanged;
+    show('changeSignInField', !needsSignIn);
+    show('signInFields', needsSignIn || el('changeSignIn').checked);
     el('publishBtn').textContent = live ? 'Publish again' : 'Publish';
     for (const id of ['publishBtn', 'zipBtn', 'retryBtn', 'undoBtn']) el(id).disabled = busy;
     show('cancelBtn', busy);
@@ -100,7 +102,7 @@
       keyPath: value('keyPath'),
       username: el('username').value,
       password: el('password').value,
-      changeSignIn: !live || el('changeSignIn').checked,
+      changeSignIn: !live || connectionChanged || el('changeSignIn').checked,
       reuse
     };
   }
@@ -133,6 +135,11 @@
         show('copyStaff', message.hasStaffPassword);
         if (saved.live) {
           showLive(saved.live, `Version ${saved.live.version} is live at ${saved.live.url}.`);
+          connectionChanged = message.connectionChanged === true;
+          if (connectionChanged) {
+            el('connectionText').textContent =
+              `Your connection changed since the last publish. The website still uses the earlier FileMaker file. Publish again to switch it to ${connection.database} on ${connection.server}.`;
+          }
         }
         render();
         break;
@@ -166,6 +173,11 @@
         finish();
         show('progress', false);
         show('copyStaff', message.hasStaffPassword);
+        if (connectionChanged) {
+          connectionChanged = false;
+          el('connectionText').textContent =
+            `The website reads and writes ${connection.database} on ${connection.server}.`;
+        }
         showLive(
           message,
           `Version ${message.version} is live. We opened the form page to check it.`

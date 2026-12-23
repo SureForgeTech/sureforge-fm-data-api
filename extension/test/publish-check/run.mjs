@@ -233,6 +233,7 @@ async function main() {
   const steps = [];
   let asked = 0;
   let accept = false;
+  const replaced = [];
   const commands = [];
   const publisher = new PortalPublisher({
     knownHostsFile: path.join(work, 'known hosts', 'known_hosts'),
@@ -242,6 +243,10 @@ async function main() {
     },
     probe,
     resolve: async () => ['127.0.0.1'],
+    confirmReplace: async (_host, address) => {
+      replaced.push(address);
+      return true;
+    },
     confirmHost: async (_host, prints) => {
       asked += 1;
       assert(
@@ -258,6 +263,7 @@ async function main() {
     publisher.publish({
       target,
       site: 'default',
+      owner: 'first',
       address: ADDRESS,
       formId: definition.id,
       release: item,
@@ -397,7 +403,10 @@ async function main() {
       )
     );
     const error = await failure(() => publish(broken));
-    assert(/previous version is running again/.test(error.message), error.message);
+    assert(
+      /previous version is running again/.test(error.message),
+      `${error.message}\n${error.log ?? ''}`
+    );
     assert((await health()).version === '2', 'the previous version is not back');
     return error.message;
   });
@@ -408,15 +417,34 @@ async function main() {
       );
     const before = receipts();
     assert(Number(before) > 0, 'no receipts to keep');
-    assert((await publisher.undo(target, 'default', ADDRESS)).version === '1', 'wrong version');
+    assert((await publisher.undo(target, 'default', 'first')).version === '1', 'wrong version');
     assert(
       (await health()).version === '1' && (await page()).includes('First version'),
       'wrong page'
     );
     assert(receipts() === before, 'receipts were lost');
-    const error = await failure(() => publisher.undo(target, 'default', ADDRESS));
+    const error = await failure(() => publisher.undo(target, 'default', 'first'));
     assert(/no earlier version/.test(error.message), error.message);
   });
+  await step(
+    'another project replaces the website only after a yes, and undo cannot mix them',
+    async () => {
+      const quiet = await failure(() => publish(release('5', 'Other'), { owner: 'second' }));
+      assert(/another project/.test(quiet.message), quiet.message);
+      assert(replaced.length === 0 && (await health()).version === '1', 'it was replaced unasked');
+      await publish(release('5', 'Other project'), { owner: 'second', settings: settings() });
+      assert(replaced[0] === ADDRESS, `asked about ${replaced}`);
+      assert((await page()).includes('Other project'), 'wrong page');
+      assert(
+        onServer('wc -l < /home/deploy/fmweb/default/history').trim() === '1',
+        'mixed history'
+      );
+      const mine = await failure(() => publisher.undo(target, 'default', 'first'));
+      assert(/Undo it from there/.test(mine.message), mine.message);
+      const theirs = await failure(() => publisher.undo(target, 'default', 'second'));
+      assert(/no earlier version/.test(theirs.message), theirs.message);
+    }
+  );
   await step('the ZIP opens with standard tools and Compose accepts it', async () => {
     const files = hostedPackage({
       files: releaseFiles('4'),

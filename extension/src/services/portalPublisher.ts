@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 
 import { displayText } from '../ai/aiText';
-import { tarFiles, type HostedPackage } from './portalPackage';
+import { tarFiles, webAddress, type HostedPackage } from './portalPackage';
 
 /** A Linux server the user can already sign in to with an SSH key. */
 export interface ServerTarget {
@@ -47,8 +47,13 @@ export class PublishError extends Error {
   }
 }
 
+export const NEEDS_HTTPS =
+  'The website signs in to FileMaker Server over the internet, so the connection must use https://. Turn on HTTPS on FileMaker Server, change the address in your connection and publish again.';
+
 const OUTPUT_LIMIT = 256 * 1024;
 const KEEP_RELEASES = 5;
+/** Room for an interrupted start to end first, and for the new one to report healthy. */
+const START_TIMEOUT = 420_000;
 
 /** Only what ssh needs. The project folder is never the working folder or on the search path. */
 function sshEnv(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
@@ -152,6 +157,13 @@ function remoteCommand(script: string, ...words: string[]): string {
 
 const HOME_DIR = 'd="$HOME/fmweb/$1"';
 
+/** One start or stop at a time, even when an earlier ssh ended before its command did. */
+const ONE_AT_A_TIME = 'if command -v flock >/dev/null 2>&1; then exec 9>"$d/lock"; flock 9; fi';
+
+/** The web address a release was made for, from its own web server settings. */
+const addressOf = (release: string) =>
+  `sed -n "s/^\\([a-z0-9.-]*\\) {$/\\1/p" "$d/releases/${release}/Caddyfile" 2>/dev/null | head -n 1`;
+
 const INSPECT = `${HOME_DIR}
 command -v docker >/dev/null 2>&1 || { echo docker=missing; exit 0; }
 docker info >/dev/null 2>&1 || { echo docker=refused; exit 0; }
@@ -160,7 +172,12 @@ docker compose version >/dev/null 2>&1 || { echo compose=missing; exit 0; }
 echo compose=ok
 echo "disk=$(df -Pk "$HOME" | tail -n 1 | tr -s " " | cut -d " " -f 4)"
 [ -f "$d/portal.env" ] && echo settings=yes
-[ -s "$d/history" ] && echo "active=$(head -n 1 "$d/history")"
+[ -s "$d/owner" ] && echo "owner=$(head -n 1 "$d/owner")"
+if [ -s "$d/history" ]; then
+  a="$(head -n 1 "$d/history")"
+  echo "active=$a"
+  echo "address=$(${addressOf('$a')})"
+fi
 if [ -z "$(docker ps -q --filter "label=com.docker.compose.project=fmweb-$1" --filter "label=com.docker.compose.service=web")" ]; then
   { ss -ltnH 2>/dev/null || netstat -ltn 2>/dev/null; } | grep -Eq "[:.](80|443)[[:space:]]" && echo ports=busy
 fi
@@ -173,9 +190,12 @@ umask 022
 mkdir -p "$d/releases"
 chmod 700 "$d"
 if [ -d "$r" ]; then cat >/dev/null; exit 0; fi
-rm -rf "$r.part"
+rm -rf "$r.part" "$r.tar"
+cat >"$r.tar"
+[ "$(wc -c <"$r.tar")" -eq "$3" ]
 mkdir "$r.part"
-tar -xf - -C "$r.part"
+tar -xf "$r.tar" -C "$r.part"
+rm -f "$r.tar"
 mv "$r.part" "$r"`;
 
 const SETTINGS = `set -eu
@@ -183,6 +203,7 @@ ${HOME_DIR}
 umask 077
 mkdir -p "$d"
 cat >"$d/portal.env.new"
+[ "$(wc -c <"$d/portal.env.new")" -eq "$2" ]
 chmod 600 "$d/portal.env.new"
 if [ -f "$d/portal.env" ]; then cp -p "$d/portal.env" "$d/portal.env.previous"; fi
 mv "$d/portal.env.new" "$d/portal.env"`;
@@ -194,7 +215,7 @@ exit 0`;
 const BUILD = `set -eu
 ${HOME_DIR}
 cd "$d/releases/$2"
-docker compose pull --quiet web 2>&1
+docker compose pull --quiet --policy missing web 2>&1
 docker compose build portal 2>&1`;
 
 const CHECK = `set -eu
@@ -204,20 +225,27 @@ docker compose run --rm --no-deps -T -v "$PWD/check-filemaker.mjs:/tmp/check-fil
 
 const START = `set -eu
 ${HOME_DIR}
+${ONE_AT_A_TIME}
 cd "$d/releases/$2"
 docker compose up -d --no-build --remove-orphans --wait --wait-timeout 150 2>&1`;
 
 const STOP = `${HOME_DIR}
+${ONE_AT_A_TIME}
 cd "$d/releases/$2" && docker compose down 2>&1`;
 
 const LOGS = `${HOME_DIR}
 cd "$d/releases/$2" && docker compose logs --no-color --no-log-prefix --tail 15 portal 2>&1`;
 
-/** The newest entry is live. Older ones stay for undo; anything past the limit is removed. */
+/**
+ * The newest entry is live. Older ones stay for undo; anything past the limit is removed. A site
+ * taken over from another project starts a new history, so undo never brings that project back.
+ */
 const RECORD = `set -eu
 ${HOME_DIR}
 cd "$d"
-touch history
+touch history owner
+[ "$(cat owner)" = "$3" ] || : >history
+echo "$3" >owner
 { echo "$2"; grep -vx "$2" history || true; } | head -n ${KEEP_RELEASES} >history.new
 mv history.new history
 rm -f portal.env.previous
@@ -235,12 +263,17 @@ grep -vx "$2" history >history.new || true
 mv history.new history`;
 
 const PREVIOUS = `${HOME_DIR}
-sed -n 2p "$d/history" 2>/dev/null
+p="$(sed -n 2p "$d/history" 2>/dev/null)"
+[ -n "$p" ] || exit 0
+echo "tag=$p"
+echo "address=$(${addressOf('$p')})"
 exit 0`;
 
 export interface PublishRequest {
   target: ServerTarget;
   site: string;
+  /** Names the project on this computer, so one project never replaces another unasked. */
+  owner: string;
   address: string;
   formId: string;
   release: HostedPackage & { version: string };
@@ -257,11 +290,17 @@ export interface PublisherOptions {
   probe?: (url: string) => Promise<SiteProbe>;
   resolve?: (host: string) => Promise<string[]>;
   confirmHost: (host: string, fingerprints: string[]) => Promise<boolean>;
+  /** Asked when the server already runs a website from another project or computer. */
+  confirmReplace: (host: string, address: string) => Promise<boolean>;
   progress: (step: string) => void;
   signal?: AbortSignal;
   waitMs?: number;
   attempts?: number;
 }
+
+/** Docker and npm name a download that did not answer in these ways. */
+const DOWNLOAD_FAILED =
+  /Client\.Timeout|i\/o timeout|no such host|TLS handshake timeout|EAI_AGAIN|ENOTFOUND|ETIMEDOUT/;
 
 const tagPattern = /^[1-9]\d{0,15}-[a-f0-9]{12}$/;
 
@@ -270,6 +309,7 @@ export class PortalPublisher {
   private readonly run: RunCommand;
   private readonly probe: (url: string) => Promise<SiteProbe>;
   private readonly resolveHost: (host: string) => Promise<string[]>;
+  private replaceAccepted = false;
 
   public constructor(private readonly options: PublisherOptions) {
     this.run = options.run ?? runCommand;
@@ -283,6 +323,7 @@ export class PortalPublisher {
   public async inspect(
     target: ServerTarget,
     site: string,
+    owner: string,
     address: string,
     sendsSettings: boolean
   ): Promise<Map<string, string>> {
@@ -290,6 +331,18 @@ export class PortalPublisher {
     await this.checkAddress(address, target);
     this.options.progress('Checking the server');
     const server = await this.checkServer(target, site);
+    if (server.has('active') && server.get('owner') !== owner && !this.replaceAccepted) {
+      const other = /^[a-z0-9.-]+$/.exec(server.get('address') ?? '')?.[0] ?? 'an unknown address';
+      if (!sendsSettings) {
+        throw new PublishError(
+          `This server now runs a website from another project or computer, at ${other}. To replace it, select “Change the sign-in the website uses”, check the account and publish again.`
+        );
+      }
+      if (!(await this.options.confirmReplace(target.host, other))) {
+        throw new PublishError('Publishing was cancelled. The website on the server is unchanged.');
+      }
+      this.replaceAccepted = true;
+    }
     if (!sendsSettings && !server.has('settings')) {
       throw new PublishError(
         'This server does not have the website’s FileMaker sign-in yet. Select “Change the sign-in the website uses”, enter it and publish again.'
@@ -299,32 +352,33 @@ export class PortalPublisher {
   }
 
   public async publish(request: PublishRequest): Promise<{ url: string }> {
-    const { target, site, address, release } = request;
+    const { target, site, owner, address, release } = request;
     const { progress } = this.options;
     const redact = (text: string) =>
       (request.secrets ?? [])
         .filter(Boolean)
         .reduce((result, secret) => result.split(secret).join('[hidden]'), text);
 
-    const server = await this.inspect(target, site, address, Boolean(request.settings));
+    const server = await this.inspect(target, site, owner, address, Boolean(request.settings));
     const previous = server.get('active');
 
     progress('Sending the website');
-    await this.remote(target, UPLOAD, [site, release.tag], {
-      input: tarFiles(release.files),
+    const upload = tarFiles(release.files);
+    await this.remote(target, UPLOAD, [site, release.tag, String(upload.length)], {
+      input: upload,
       timeoutMs: 300_000,
       failure: 'The website files could not be sent to the server.'
     });
-    if (request.settings) {
-      await this.remote(target, SETTINGS, [site], {
-        input: request.settings,
-        failure: 'The FileMaker sign-in could not be saved on the server.'
-      });
-    }
     const restoreSettings = async () => {
       if (request.settings) await this.tryRemote(target, RESTORE_SETTINGS, [site]);
     };
     try {
+      if (request.settings) {
+        await this.remote(target, SETTINGS, [site, String(request.settings.length)], {
+          input: request.settings,
+          failure: 'The FileMaker sign-in could not be saved on the server.'
+        });
+      }
       progress('Building the website (the first time takes a few minutes)');
       await this.remote(target, BUILD, [site, release.tag], {
         timeoutMs: 1_800_000,
@@ -336,25 +390,43 @@ export class PortalPublisher {
     } catch (error) {
       // Nothing was switched over yet, so the running website is untouched.
       await restoreSettings();
-      throw error;
+      if (!(error instanceof PublishError)) throw error;
+      throw new PublishError(
+        DOWNLOAD_FAILED.test(error.log ?? '')
+          ? 'The server could not download Docker images or Node.js packages. Check that it can reach the internet, then try again.'
+          : error.message,
+        error.log && redact(error.log)
+      );
     }
 
     progress('Starting the website');
     let failure: PublishError | undefined;
     try {
       await this.remote(target, START, [site, release.tag], {
-        timeoutMs: 300_000,
+        timeoutMs: START_TIMEOUT,
         failure: 'The website did not start.'
       });
       progress('Checking the website from here');
       await this.checkSite(address, release.version, request.formId, target);
-      await this.remote(target, RECORD, [site, release.tag], {
-        failure: 'The website is online, but the server could not save its publishing history.'
-      });
-      return { url: `https://${address}/intake/${request.formId}` };
     } catch (error) {
       failure =
-        error instanceof PublishError ? error : new PublishError('The website check failed.');
+        error instanceof PublishError
+          ? error
+          : new PublishError(
+              this.options.signal?.aborted
+                ? 'Publishing was cancelled.'
+                : 'The website check failed.'
+            );
+    }
+    if (!failure) {
+      // The new version works, so a problem from here on never takes it down again.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const saved = await this.tryRemote(target, RECORD, [site, release.tag, owner]);
+        if (saved?.code === 0) return { url: `https://${address}/intake/${request.formId}` };
+      }
+      throw new PublishError(
+        `Version ${release.version} is online at https://${address}, but the server could not save its publishing history. Publish again to save it.`
+      );
     }
 
     // Log lines are shown only when every private value they could hold is known here.
@@ -368,7 +440,7 @@ export class PortalPublisher {
     await restoreSettings();
     if (previous && tagPattern.test(previous)) {
       progress('Returning to the previous version');
-      const restored = await this.tryRemote(target, START, [site, previous], 300_000);
+      const restored = await this.tryRemote(target, START, [site, previous], START_TIMEOUT);
       const back = restored?.code === 0;
       throw new PublishError(
         `${failure.message} ${
@@ -387,28 +459,37 @@ export class PortalPublisher {
   public async undo(
     target: ServerTarget,
     site: string,
-    address: string
-  ): Promise<{ version: string }> {
+    owner: string
+  ): Promise<{ version: string; address: string }> {
     const { progress } = this.options;
     progress('Checking the server');
-    const active = (await this.checkServer(target, site)).get('active');
-    const previous = (
-      await this.remote(target, PREVIOUS, [site], { failure: 'The publishing history is missing.' })
-    ).stdout.trim();
+    const server = await this.checkServer(target, site);
+    if (server.has('active') && server.get('owner') !== owner) {
+      throw new PublishError(
+        'This server now runs a website from another project or computer. Undo it from there.'
+      );
+    }
+    const active = server.get('active');
+    const { stdout } = await this.remote(target, PREVIOUS, [site], {
+      failure: 'The publishing history is missing.'
+    });
+    const previous = /^tag=(\S+)$/m.exec(stdout)?.[1] ?? '';
     if (!active || !tagPattern.test(active) || !tagPattern.test(previous)) {
       throw new PublishError('There is no earlier version on this server to go back to.');
     }
+    // An earlier version may have been published at another web address.
+    const address = webAddress(/^address=(\S+)$/m.exec(stdout)?.[1] ?? '');
     progress('Starting the previous version');
     const version = previous.split('-')[0]!;
     try {
       await this.remote(target, START, [site, previous], {
-        timeoutMs: 300_000,
+        timeoutMs: START_TIMEOUT,
         failure: 'The previous version did not start.'
       });
       progress('Checking the website from here');
       await this.checkSite(address, version, undefined, target);
     } catch (error) {
-      await this.tryRemote(target, START, [site, active], 300_000);
+      await this.tryRemote(target, START, [site, active], START_TIMEOUT);
       throw new PublishError(
         `${error instanceof PublishError ? error.message : 'The website check failed.'} The current version was started again.`
       );
@@ -416,7 +497,7 @@ export class PortalPublisher {
     await this.remote(target, FORGET, [site, active], {
       failure: 'The previous version is online, but the server could not save its history.'
     });
-    return { version };
+    return { version, address };
   }
 
   private async checkAddress(address: string, target: ServerTarget): Promise<void> {
@@ -486,6 +567,7 @@ export class PortalPublisher {
         'FileMaker did not accept the account name or password for the website. Check them and publish again.'
       );
     }
+    if (answer === 'insecure') throw new PublishError(NEEDS_HTTPS);
     if (answer === 'certificate') {
       throw new PublishError(
         'The web server does not trust your FileMaker Server’s certificate. Install a certificate from a public authority on FileMaker Server, then publish again.'
@@ -596,8 +678,9 @@ export class PortalPublisher {
     let result = await attempt();
     if (result.code === 255 && /host key verification failed/i.test(result.stderr)) {
       if (/IDENTIFICATION HAS CHANGED/.test(result.stderr)) {
+        const known = target.port === 22 ? target.host : `[${target.host}]:${target.port}`;
         throw new PublishError(
-          `${target.host} is not the server you used before: its identity key changed. If you rebuilt the server, run: ssh-keygen -R ${target.port === 22 ? target.host : `[${target.host}]:${target.port}`} -f "${this.options.knownHostsFile}". If you did not, stop and ask whoever runs it.`
+          `${target.host} is not the server you used before: its identity key changed. If you rebuilt the server, run these two commands: ssh-keygen -R "${known}" -f "${this.options.knownHostsFile}" and ssh-keygen -R "${known}". If you did not, stop and ask whoever runs it.`
         );
       }
       await this.acceptHost(target);
