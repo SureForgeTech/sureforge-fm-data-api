@@ -1,4 +1,5 @@
-// Journey 28: a saved portal becomes a ZIP from the publish page, and a wrong server is explained.
+// Journey 28: a saved portal becomes a ZIP from the publish page, and a wrong server or cloud
+// token is explained.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -83,6 +84,23 @@ export async function run(ctx) {
 
   await s.step(
     J,
+    'a new DigitalOcean server is offered, with its price before anything is ordered',
+    'the page asks for a token and explains one that cannot be right',
+    async () => {
+      await wv.locator('input[value="cloud"]').check();
+      await wv.locator('#cloudToken').fill('not a token');
+      await wv.locator('#cloudAddress').fill('portal.example.com');
+      assert(!(await wv.locator('#cloudOffer').isVisible()), 'an offer without prices is shown');
+      // This never leaves the computer: a token with spaces is refused before any request.
+      await wv.locator('#cloudBtn').click();
+      await wv.locator('#problemText', { hasText: 'access token' }).waitFor({ timeout: 30000 });
+      await s.shot('publish-digitalocean');
+      return wv.locator('#problemText').innerText();
+    }
+  );
+
+  await s.step(
+    J,
     'the ZIP holds everything and no password',
     'the file opens, has the website, the web server settings and the instructions',
     async () => {
@@ -90,14 +108,23 @@ export async function run(ctx) {
       await wv.locator('input[value="zip"]').check();
       await wv.locator('#zipAddress').fill('portal.example.com');
       await wv.locator('#zipBtn').click();
-      await answerPublishingQuestions(s, review, async (approved) => approved && (await s.pickerOpen()));
+      await answerPublishingQuestions(
+        s,
+        review,
+        async (approved) => approved && (await s.pickerOpen())
+      );
       await answerFileDialog(s, zip);
       await wv.locator('#notice', { hasText: 'Saved to' }).waitFor({ timeout: 30000 });
       await s.shot('publish-zip');
       execFileSync('unzip', ['-q', zip, '-d', work]);
       const [folder] = fs.readdirSync(work).filter((name) => name !== 'portal.zip');
       const root = path.join(work, folder);
-      for (const file of ['START-HERE.md', 'compose.yaml', 'Caddyfile', 'runtime-next/package.json'])
+      for (const file of [
+        'START-HERE.md',
+        'compose.yaml',
+        'Caddyfile',
+        'runtime-next/package.json'
+      ])
         assert(fs.existsSync(path.join(root, file)), `${file} is missing`);
       assert(
         fs.readFileSync(path.join(root, 'Caddyfile'), 'utf8').includes('portal.example.com {'),
