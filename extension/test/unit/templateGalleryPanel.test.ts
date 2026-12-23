@@ -160,6 +160,94 @@ describe.skipIf(!JSDOM)('the template page', () => {
     await vi.waitFor(() => expect(page.el('#connection').value).toBe('c'));
   });
 
+  it('shows the connection the user asked for, and keeps the matches otherwise', async () => {
+    const page = open();
+    await vi.waitFor(() => expect(page.el('.card')).toBeTruthy());
+    page.el('.card').click();
+    await vi.waitFor(() => expect(page.el('#layout').disabled).toBe(false));
+    expect(page.el('#connection').value).toBe('b');
+    page.change('#layout', 'Web');
+    await vi.waitFor(() => expect(visible(page.el('#matchForm'))).toBe(true));
+    TemplateGalleryPanel.show({} as never, page.deps, 'b');
+    await new Promise((done) => setTimeout(done, 20));
+    expect(visible(page.el('#matchForm'))).toBe(true);
+    TemplateGalleryPanel.show({} as never, page.deps, 'a');
+    await vi.waitFor(() => expect(page.el('#connection').value).toBe('a'));
+    expect(visible(page.el('#matchForm'))).toBe(false);
+    // Also when the page shows the cards at that moment.
+    page.el('#backBtn').click();
+    TemplateGalleryPanel.show({} as never, page.deps, 'b');
+    await new Promise((done) => setTimeout(done, 20));
+    page.el('.card').click();
+    expect(page.el('#connection').value).toBe('b');
+  });
+
+  it('keeps a connection picked on the page when it is returned to or opened again', async () => {
+    const page = open();
+    await vi.waitFor(() => expect(page.el('.card')).toBeTruthy());
+    page.el('.card').click();
+    await vi.waitFor(() => expect(page.el('#layout').disabled).toBe(false));
+    // Asked for the connection that is already shown, then another one is picked by hand.
+    TemplateGalleryPanel.show({} as never, page.deps, 'b');
+    await new Promise((done) => setTimeout(done, 20));
+    page.change('#connection', 'a');
+    await vi.waitFor(() => expect(page.el('#layout').disabled).toBe(false));
+    page.change('#layout', 'Web');
+    await vi.waitFor(() => expect(visible(page.el('#matchForm'))).toBe(true));
+    page.receive({ type: 'ready' });
+    TemplateGalleryPanel.show({} as never, page.deps, undefined, 'b');
+    await new Promise((done) => setTimeout(done, 20));
+    expect(page.el('#connection').value).toBe('a');
+    expect(visible(page.el('#matchForm'))).toBe(true);
+  });
+
+  it('prefers the connection asked for over one that was just added', async () => {
+    const list = [
+      { id: 'a', name: 'Sales', database: 'Sales' },
+      { id: 'b', name: 'Clinic', database: 'Clinic' }
+    ];
+    const page = open({ listProfiles: async () => [...list] as never });
+    await vi.waitFor(() => expect(page.el('.card')).toBeTruthy());
+    page.el('.card').click();
+    await vi.waitFor(() => expect(page.el('#layout').disabled).toBe(false));
+    list.push({ id: 'c', name: 'Store', database: 'Store' });
+    list.push({ id: 'd', name: 'Club', database: 'Club' });
+    TemplateGalleryPanel.show({} as never, page.deps, 'd');
+    await vi.waitFor(() => expect(page.el('#connection').value).toBe('d'));
+  });
+
+  it('starts with the active connection while none was picked on the page', async () => {
+    const page = open();
+    await vi.waitFor(() => expect(page.el('.card')).toBeTruthy());
+    TemplateGalleryPanel.show({} as never, page.deps, undefined, 'a');
+    await new Promise((done) => setTimeout(done, 20));
+    page.el('.card').click();
+    expect(page.el('#connection').value).toBe('a');
+  });
+
+  it('does not use matches after the connection was pointed at another server', async () => {
+    let serverUrl = 'https://one.example.com';
+    const page = open({
+      listProfiles: async () =>
+        [{ id: 'b', name: 'Clinic', database: 'Clinic', authMode: 'direct', serverUrl }] as never
+    });
+    await vi.waitFor(() => expect(page.el('.card')).toBeTruthy());
+    page.el('.card').click();
+    await vi.waitFor(() => expect(page.el('#layout').disabled).toBe(false));
+    page.change('#layout', 'Web');
+    await vi.waitFor(() => expect(visible(page.el('#matchForm'))).toBe(true));
+    serverUrl = 'https://two.example.com';
+    page
+      .el('#matchForm')
+      .dispatchEvent(new page.window.Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(page.el('#status').textContent).toMatch(/was changed/));
+    expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
+    // Coming back to the page reads the layouts of the new server.
+    page.receive({ type: 'ready' });
+    await vi.waitFor(() => expect(page.deps.listLayouts).toHaveBeenCalledTimes(2));
+    expect(visible(page.el('#matchForm'))).toBe(false);
+  });
+
   it('goes from a template to matched fields to the form', async () => {
     const page = open();
     await vi.waitFor(() => expect(page.el('[data-template="contact-form"]')).toBeTruthy());

@@ -29,7 +29,7 @@ PR title prefix matches the highest-tier label added:
 ### [FIX]
 
 - **A sample submission appears on the public list right away,** and a published list refreshes at once after a submission.
-- Small repairs to connection names, publishing again after an uncertain end, and staff records on a phone.
+- Small repairs to connection names and publishing again after an uncertain end.
 
 ### [INTERNAL]
 
