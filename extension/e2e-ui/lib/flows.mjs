@@ -55,12 +55,10 @@ export async function answerPublishingQuestions(s, { intake, layout, fields }, f
     }
     const refusal = toasts.find((toast) => toast.includes('Publishing was not prepared'));
     if (refusal) throw new Error(refusal);
-    if (await s.pickerOpen() && await s.quickInputTitle() === 'Forms to include in this release') {
-      if (!formsConfirmed) s.choice('publish forms: confirm the default starter');
-      // A key pressed while the picker is still opening can be lost, so it is pressed again.
+    if (!formsConfirmed && await s.pickerOpen() && await s.quickInputTitle() === 'Forms to include in this release') {
+      s.choice('publish forms: confirm the default starter');
       await s.pressKey('Enter');
       formsConfirmed = true;
-      await delay(500);
     }
     if (await s.modalVisible()) {
       const buttons = await s.modalButtons();
