@@ -45,7 +45,8 @@ function harness(
     status: 200,
     body: url.endsWith('/api/health') ? '{"ok":true,"version":"2"}' : '<html>',
     headers: { 'x-portal-release': 'abc123' }
-  })
+  }),
+  resolve: (host: string) => Promise<string[]> = async () => ['203.0.113.10']
 ) {
   const ran: Array<{ kind: string; args: string[]; input?: Buffer }> = [];
   const run = vi.fn(async (file: string, args: string[], options: { input?: Buffer }) => {
@@ -65,7 +66,7 @@ function harness(
     knownHostsFile: path.join(folder, 'known_hosts'),
     run,
     probe,
-    resolve: async () => ['203.0.113.10'],
+    resolve,
     confirmHost,
     confirmReplace,
     progress: () => undefined,
@@ -188,6 +189,10 @@ describe('publishing', () => {
 
   it.each([
     ['Get "https://auth.docker.io/token": net/http: Client.Timeout exceeded', /could not download/],
+    [
+      'Error Get "https://registry-1.docker.io/v2/": context deadline exceeded',
+      /could not download/
+    ],
     ['npm error code ENOTFOUND', /could not download/],
     ['no space left on device', /2 GB of memory/]
   ])('says what stopped the build: %s', async (stdout, message) => {
@@ -216,6 +221,14 @@ describe('publishing', () => {
     const run = harness({}, async () => ({ error: 'CERT_HAS_EXPIRED' }));
     await expect(run.publish()).rejects.toThrow(/no valid HTTPS certificate.*was stopped/);
     expect(run.order().slice(-2)).toEqual(['stop', 'drop']);
+    // Both compare the server with how it was found.
+    const last = (kind: string) =>
+      run.ran
+        .find((item) => item.kind === kind)!
+        .args.at(-1)!
+        .split(' ')
+        .slice(-2);
+    expect(last('stop')).toEqual(last('start'));
   });
 
   it('does not claim that a website was stopped when that failed', async () => {
@@ -447,6 +460,21 @@ describe('connection problems', () => {
   });
 });
 
+describe('the web address', () => {
+  it.each([
+    ['is unknown', async () => Promise.reject(new Error('ENOTFOUND'))],
+    ['has no address', async () => []]
+  ])('stops before the server is contacted when the name %s', async (_name, resolve) => {
+    const run = harness({}, undefined, resolve);
+    await expect(
+      run.publisher.inspect(target, 'default', OWNER, 'portal.example.com', { sent: true })
+    ).rejects.toThrow(
+      `portal.example.com does not point anywhere yet. Where you manage the domain, add an A record for portal.example.com that points to ${target.host}.`
+    );
+    expect(run.ran).toEqual([]);
+  });
+});
+
 describe('undo', () => {
   const site = (version: string) => async (): Promise<SiteProbe> => ({
     status: 200,
@@ -457,14 +485,16 @@ describe('undo', () => {
     const run = harness(
       {
         inspect: ok(`${ready}active=${NEW}\nowner=${OWNER}\n`),
-        previous: ok(`tag=${OLD}\naddress=old.example.com\n`)
+        previous: ok(`tag=${OLD}\naddress=old.example.com\nform=first-form\n`)
       },
       site('1')
     );
     await expect(run.publisher.undo(target, 'default', OWNER, '2')).resolves.toEqual({
       version: '1',
       // The website goes back to the address that version was published at.
-      address: 'old.example.com'
+      address: 'old.example.com',
+      // And to the forms it had, which only the server is sure to know.
+      formId: 'first-form'
     });
     expect(run.order().slice(-3)).toEqual(['keep', 'start', 'forget']);
   });

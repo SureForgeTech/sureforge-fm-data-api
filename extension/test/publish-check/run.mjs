@@ -295,6 +295,28 @@ async function main() {
     assert(onServer('docker ps -q') === '', 'a container is running');
     return error.message;
   });
+  await step('a first start that never reaches the server leaves nothing behind', async () => {
+    let late;
+    const cut = new PortalPublisher({
+      ...options,
+      run: (file, args, given) => {
+        if (!args.at(-1).includes('compose up')) return runCommand(file, args, given);
+        late = args;
+        return Promise.resolve({ code: 255, stdout: '', stderr: '' });
+      }
+    });
+    const error = await failure(() =>
+      cut.publish({ ...request(release('1', 'First version')), settings: settings() })
+    );
+    assert(!/at the same time|may be online/.test(error.message), error.message);
+    const start = await runCommand('ssh', late, { timeoutMs: 60_000 });
+    assert(start.code !== 0 && onServer('docker ps -q') === '', 'the late start was accepted');
+    assert(
+      onServer('find /home/deploy/fmweb -name portal.env') === '',
+      'the password stayed on the server'
+    );
+    return error.message;
+  });
   await step('the first publish goes online and passes its check', async () => {
     const { url } = await publish(release('1', 'First version'), {
       settings: settings(),
@@ -468,7 +490,12 @@ async function main() {
           .replace('retries: 24', 'retries: 2')
       )
     );
+    // Another account checks its own FileMaker sign-in at the same moment.
+    onServer(
+      'docker run -d --name other-check --label com.docker.compose.project=fmweb-default --label com.docker.compose.service=portal --label com.docker.compose.oneoff=True --label com.docker.compose.project.working_dir=/home/other/fmweb/default/releases/1 --entrypoint sleep $(docker images -q fmweb-default | head -n 1) 600'
+    );
     const error = await failure(() => publish(broken, { live: '2' }));
+    onServer('docker rm -f other-check');
     assert(
       /previous version is running again/.test(error.message),
       `${error.message}\n${error.log ?? ''}`
@@ -483,10 +510,9 @@ async function main() {
       );
     const before = receipts();
     assert(Number(before) > 0, 'no receipts to keep');
-    assert(
-      (await publisher.undo(target, 'default', 'first', '2')).version === '1',
-      'wrong version'
-    );
+    const undone = await publisher.undo(target, 'default', 'first', '2');
+    assert(undone.version === '1', 'wrong version');
+    assert(undone.formId === definition.id, `wrong form: ${undone.formId}`);
     assert(
       (await health()).version === '1' && (await page()).includes('First version'),
       'wrong page'

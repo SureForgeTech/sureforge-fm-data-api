@@ -104,8 +104,6 @@ interface RememberedSite {
     url: string;
     /** The FileMaker file the website signs in to, so a changed connection is noticed. */
     source: string;
-    /** The first form of each version, because an earlier one may not have today's form. */
-    forms?: Record<string, string>;
   };
 }
 
@@ -223,7 +221,8 @@ export class PublishPortalPanel {
           break;
         }
         case 'copyStaff': {
-          const password = await this.context.secrets.get(this.key('staffPassword'));
+          const password = await this.staffPassword();
+          if (password === undefined) break;
           if (password) await vscode.env.clipboard.writeText(password);
           await this.post({
             type: 'notice',
@@ -266,6 +265,26 @@ export class PublishPortalPanel {
     });
   }
 
+  /** Empty when this computer has none, undefined when the user chose neither. */
+  private async staffPassword(): Promise<string | undefined> {
+    const known = (await this.context.secrets.get(this.key('staffPassword'))) ?? '';
+    const unsure = await this.context.secrets.get(this.key('staffPasswordUnsure'));
+    if (!unsure) return known;
+    const last = 'From the Last Publish';
+    const before = 'From Before It';
+    const choice = await vscode.window.showWarningMessage(
+      'Which staff password do you want to copy?',
+      {
+        modal: true,
+        detail:
+          'The last publish did not finish, so the website may use its new password or the one from before. If one does not work, copy the other. Publishing again with a new sign-in settles it.'
+      },
+      last,
+      before
+    );
+    return choice === last ? unsure : choice === before ? known : undefined;
+  }
+
   private async pickKey(): Promise<void> {
     const [file] =
       (await vscode.window.showOpenDialog({
@@ -305,7 +324,8 @@ export class PublishPortalPanel {
             ? 'Publishing was cancelled.'
             : messageOf(error),
         log: error instanceof PublishError ? error.log : undefined,
-        canRetry: Boolean(this.waiting)
+        canRetry: Boolean(this.waiting),
+        maybeOnline: error instanceof OnlineError
       });
     } finally {
       this.busy = undefined;
@@ -474,23 +494,27 @@ export class PublishPortalPanel {
           version: release.version,
           formIds: release.forms.map((item) => item.id),
           site: this.deps.site,
-          address
+          address,
+          destination: `${owner} ${target.user}@${target.host}:${target.port}`
         })
       },
       ...(settings ? { settings: settings.file, secrets: settings.secrets } : { live })
     };
-    const keepStaffPassword = async () => {
-      if (settings) {
-        await this.context.secrets.store(this.key('staffPassword'), settings.staffPassword);
-      }
-    };
+    const { secrets } = this.context;
     const { url } = await publisher.publish(request).catch(async (error: unknown) => {
-      // The website that is online now only accepts the new one.
-      if (error instanceof OnlineError) await keepStaffPassword();
+      // The website may accept only the new one now, or still the one from before.
+      if (error instanceof OnlineError && settings) {
+        const known = previous?.live && (await secrets.get(this.key('staffPassword')));
+        await secrets.store(
+          this.key(known ? 'staffPasswordUnsure' : 'staffPassword'),
+          settings.staffPassword
+        );
+      }
       throw error;
     });
     this.waiting = undefined;
-    await keepStaffPassword();
+    if (settings) await secrets.store(this.key('staffPassword'), settings.staffPassword);
+    await secrets.delete(this.key('staffPasswordUnsure'));
     await this.context.globalState.update(this.key('publishedSite'), {
       ...remembered,
       live: {
@@ -498,10 +522,7 @@ export class PublishPortalPanel {
         address,
         version: release.version,
         url,
-        source: settings ? sourceOf(this.deps.connection!) : previous!.live!.source,
-        forms: Object.fromEntries(
-          [...Object.entries(previous?.live?.forms ?? {}), [release.version, form.id]].slice(-10)
-        )
+        source: settings ? sourceOf(this.deps.connection!) : previous!.live!.source
       }
     });
     await this.post({
@@ -576,14 +597,15 @@ export class PublishPortalPanel {
       await this.post({ type: 'idle' });
       return;
     }
-    const { version, address } = await this.publisher(signal).undo(
+    const { version, address, formId } = await this.publisher(signal).undo(
       serverTarget(saved.live),
       this.deps.site,
       await this.owner(),
       saved.live.version
     );
-    const formId = saved.live.forms?.[version];
-    const url = `https://${address}${formId ? `/intake/${formId}` : new URL(saved.live.url).pathname}`;
+    // Undo runs only when the server is certain about its version, and keeps that one's sign-in.
+    await this.context.secrets.delete(this.key('staffPasswordUnsure'));
+    const url = `https://${address}${formId ? `/intake/${formId}` : '/'}`;
     await this.context.globalState.update(this.key('publishedSite'), {
       ...saved,
       live: { ...saved.live, version, address, url }
@@ -739,7 +761,10 @@ export function renderPublishPortal(
     <section id="problem" class="problem hidden" role="alert">
       <p id="problemText" tabindex="-1"></p>
       <details id="problemDetails"><summary>Technical details</summary><pre id="problemLog"></pre></details>
-      <button type="button" id="retryBtn" class="primary">Try again</button>
+      <div class="inline-actions">
+        <button type="button" id="retryBtn" class="primary">Try again</button>
+        <button type="button" class="secondary hidden" id="copyStaffAnyway" data-send="copyStaff">Copy staff password</button>
+      </div>
     </section>
     <div id="notice" class="hint" role="status" aria-live="polite"></div>
   </main>
