@@ -510,7 +510,17 @@ async function main() {
       );
     const before = receipts();
     assert(Number(before) > 0, 'no receipts to keep');
-    const undone = await publisher.undo(target, 'default', 'first', '2');
+    let identity = '';
+    const undoing = new PortalPublisher({
+      ...options,
+      run: async (file, args, given) => {
+        const result = await runCommand(file, args, given);
+        identity ||= /^id=(.*)$/m.exec(result.stdout)?.[1] ?? '';
+        return result;
+      }
+    });
+    const undone = await undoing.undo(target, 'default', 'first', '2');
+    assert(/^[a-f0-9]{8,}$/.test(identity), `the earlier version was not identified: ${identity}`);
     assert(undone.version === '1', 'wrong version');
     assert(undone.formId === definition.id, `wrong form: ${undone.formId}`);
     assert(
@@ -687,6 +697,39 @@ async function main() {
       ).trim() === '1',
       'a sign-in stayed behind'
     );
+  });
+  await step('a version that runs unrecorded keeps the sign-in it started with', async () => {
+    const same = release('19', 'Not recorded');
+    const unrecorded = new PortalPublisher({
+      ...options,
+      run: async (file, args, given) =>
+        args.at(-1).includes('touch history owner')
+          ? { code: 1, stdout: '', stderr: '' }
+          : runCommand(file, args, given)
+    });
+    const send = (by, env) =>
+      failure(() => by.publish({ ...request(same), owner: 'second', settings: env }));
+    const error = await send(unrecorded, settings());
+    assert(/could not save its publishing history/.test(error.message), error.message);
+    const sum = () =>
+      onServer('cat /home/deploy/fmweb/default/releases/19-*/portal.env | sha256sum');
+    const before = sum();
+    const other = Buffer.concat([settings(), Buffer.from('# other window\n')]);
+    const again = await send(publisher, other);
+    assert(/already online/.test(again.message), again.message);
+    // The server refuses too, when the version came up only after it was looked at.
+    const unseen = new PortalPublisher({
+      ...options,
+      run: async (file, args, given) => {
+        const result = await runCommand(file, args, given);
+        return { ...result, stdout: result.stdout.replace(/^running=.*$/m, '') };
+      }
+    });
+    const refused = await send(unseen, other);
+    assert(/at the same time/.test(refused.message), refused.message);
+    assert(sum() === before && (await health()).version === '19', 'the live sign-in changed');
+    await publish(release('20', 'Recorded again'), { owner: 'second', settings: settings() });
+    assert((await health()).version === '20', 'the server is stuck');
   });
   await step('two accounts on an empty server cannot take each other down', async () => {
     onServer(

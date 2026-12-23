@@ -263,30 +263,41 @@ export class PublishPortalPanel {
       connectionChanged: Boolean(
         saved?.live && connection && saved.live.source !== sourceOf(connection)
       ),
-      hasStaffPassword: await this.hasStaffPassword()
+      hasStaffPassword: await this.hasStaffPassword(),
+      maybeOnline: await this.maybeOnline()
     });
   }
 
-  /** New passwords of publishes with an uncertain end, by server: each may be the right one. */
-  private async unsurePasswords(): Promise<Record<string, string>> {
+  /** New passwords of publishes with an uncertain end, by server: any of them may be the right one. */
+  private async unsurePasswords(): Promise<Record<string, string[]>> {
     const text = await this.context.secrets.get(this.key('staffPasswordsUnsure'));
-    return text ? (JSON.parse(text) as Record<string, string>) : {};
+    return text ? (JSON.parse(text) as Record<string, string[]>) : {};
   }
 
-  /** Without a password, that server's outcome is known. */
-  private async setUnsurePassword(server: string, password?: string): Promise<void> {
-    const next = await this.unsurePasswords();
-    if (password) next[server] = password;
-    else delete next[server];
+  private async addUnsurePassword(server: string, password: string): Promise<void> {
+    const all = await this.unsurePasswords();
+    await this.keepUnsurePasswords({ ...all, [server]: [password, ...(all[server] ?? [])] });
+  }
+
+  /** Once a server's outcome is known, its other passwords no longer matter. */
+  private async settle(server: string): Promise<void> {
+    const { [server]: settled, ...others } = await this.unsurePasswords();
+    if (settled) await this.keepUnsurePasswords(others);
+  }
+
+  private async keepUnsurePasswords(all: Record<string, string[]>): Promise<void> {
     const key = this.key('staffPasswordsUnsure');
-    if (Object.keys(next).length) await this.context.secrets.store(key, JSON.stringify(next));
+    if (Object.keys(all).length) await this.context.secrets.store(key, JSON.stringify(all));
     else await this.context.secrets.delete(key);
+  }
+
+  private async maybeOnline(): Promise<boolean> {
+    return Object.keys(await this.unsurePasswords()).length > 0;
   }
 
   private async hasStaffPassword(): Promise<boolean> {
     return Boolean(
-      (await this.context.secrets.get(this.key('staffPassword'))) ??
-      Object.keys(await this.unsurePasswords())[0]
+      (await this.context.secrets.get(this.key('staffPassword'))) || (await this.maybeOnline())
     );
   }
 
@@ -294,11 +305,15 @@ export class PublishPortalPanel {
   private async staffPassword(): Promise<string | undefined> {
     const known = await this.context.secrets.get(this.key('staffPassword'));
     const { live } = this.remembered ?? {};
-    const choices = Object.entries(await this.unsurePasswords()).map(([server, password]) => ({
-      label: server,
-      description: 'New password from a publish that did not finish',
-      password
-    }));
+    const choices = Object.entries(await this.unsurePasswords()).flatMap(([server, passwords]) =>
+      passwords.map((password, index) => ({
+        label: server,
+        description: index
+          ? 'New password from an earlier publish that did not finish'
+          : 'New password from a publish that did not finish',
+        password
+      }))
+    );
     if (known) {
       choices.push({
         label: live ? serverName(live) : 'Last finished publish',
@@ -356,7 +371,7 @@ export class PublishPortalPanel {
             : messageOf(error),
         log: error instanceof PublishError ? error.log : undefined,
         canRetry: Boolean(this.waiting),
-        maybeOnline: error instanceof OnlineError
+        maybeOnline: await this.maybeOnline()
       });
     } finally {
       this.busy = undefined;
@@ -535,13 +550,13 @@ export class PublishPortalPanel {
     const { url } = await publisher.publish(request).catch(async (error: unknown) => {
       // The website may accept only the new one now, or still the one from before.
       if (error instanceof OnlineError && settings) {
-        await this.setUnsurePassword(serverName(target), settings.staffPassword);
+        await this.addUnsurePassword(serverName(target), settings.staffPassword);
       }
       throw error;
     });
     this.waiting = undefined;
     if (settings) await secrets.store(this.key('staffPassword'), settings.staffPassword);
-    await this.setUnsurePassword(serverName(target));
+    await this.settle(serverName(target));
     await this.context.globalState.update(this.key('publishedSite'), {
       ...remembered,
       live: {
@@ -631,7 +646,7 @@ export class PublishPortalPanel {
       saved.live.version
     );
     // Undo runs only when the server is certain about its version, and keeps that one's sign-in.
-    await this.setUnsurePassword(serverName(saved.live));
+    await this.settle(serverName(saved.live));
     const url = `https://${address}${formId ? `/intake/${formId}` : '/'}`;
     await this.context.globalState.update(this.key('publishedSite'), {
       ...saved,
@@ -790,8 +805,11 @@ export function renderPublishPortal(
       <details id="problemDetails"><summary>Technical details</summary><pre id="problemLog"></pre></details>
       <div class="inline-actions">
         <button type="button" id="retryBtn" class="primary">Try again</button>
-        <button type="button" class="secondary hidden" id="copyStaffAnyway" data-send="copyStaff">Copy staff password</button>
       </div>
+    </section>
+    <section id="maybeOnline" class="fm-panel hidden">
+      <p>A publish did not finish cleanly, so its website may be online.</p>
+      <div class="inline-actions"><button type="button" class="secondary" id="copyStaffAnyway" data-send="copyStaff">Copy staff password</button></div>
     </section>
     <div id="notice" class="hint" role="status" aria-live="polite"></div>
   </main>

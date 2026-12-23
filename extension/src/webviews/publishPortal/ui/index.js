@@ -7,6 +7,7 @@
   const value = (id) => el(id).value.trim();
   let busy = false;
   let live = false;
+  let maybeOnline = false;
   let connectionChanged = false;
   /** The server the live website runs on, as the form writes it. */
   let liveServer = '';
@@ -31,6 +32,8 @@
     el('publishBtn').textContent = live ? 'Publish again' : 'Publish';
     for (const id of ['publishBtn', 'zipBtn', 'retryBtn', 'undoBtn']) el(id).disabled = busy;
     show('cancelBtn', busy);
+    // A first version may be online although this page cannot show it as live.
+    show('maybeOnline', maybeOnline && !live);
     el('password-hint').textContent =
       connection && value('username') === connection.username
         ? `Leave empty to use the password saved with ${connection.name}.`
@@ -154,6 +157,7 @@
         el('port').value = String(saved.port ?? 22);
         el('username').value = saved.username ?? connection?.username ?? '';
         show('copyStaff', message.hasStaffPassword);
+        maybeOnline = message.maybeOnline === true;
         if (saved.live) {
           // The form can hold another server, from a publish there that failed.
           liveServer = nameOf(saved.live.host, saved.live.user, saved.live.port);
@@ -215,8 +219,8 @@
         el('problemLog').textContent = message.log ?? '';
         show('problemDetails', Boolean(message.log));
         // Before anything is prepared, Publish itself is the way to try again.
-        // A first version may be online although this page cannot show it as live.
-        show('copyStaffAnyway', message.maybeOnline === true && !live);
+        maybeOnline = message.maybeOnline === true;
+        render();
         show('retryBtn', message.canRetry === true && lastRequest?.type === 'publish');
         focusOn('problemText');
         break;

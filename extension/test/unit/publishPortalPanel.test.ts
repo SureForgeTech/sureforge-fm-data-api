@@ -175,7 +175,7 @@ describe('Publish Your Portal: the extension side', () => {
     page.send(form);
     await vi.waitFor(() => expect(page.secrets.size).toBe(1));
     expect(page.publish.mock.calls[1]![0].settings!.toString()).toContain(
-      `staff=${Object.values(JSON.parse([...page.secrets.values()][0]!) as object)[0]}:edit`
+      `staff=${Object.values(JSON.parse([...page.secrets.values()][0]!) as object)[0][0]}:edit`
     );
   });
 
@@ -209,6 +209,11 @@ describe('Publish Your Portal: the extension side', () => {
     expect(await copy('that finished')).toBe(sent(0));
     expect(await copy('did not finish')).toBe(sent(1));
     expect(await copy('Something else')).toBeUndefined();
+    // A mistake before the server is reached changes nothing about that.
+    page.posted.length = 0;
+    page.send({ ...form, host: '-bad' });
+    expect(await page.until('failed')).toMatchObject({ maybeOnline: true });
+    await settle();
     // Another server keeps its own, and neither outcome changes the first one's.
     page.publish.mockRejectedValueOnce(new OnlineError('It may be online.'));
     page.send({ ...form, host: '203.0.113.99' });
@@ -482,9 +487,11 @@ describe('Publish Your Portal: the extension side', () => {
   });
 
   it('names what it publishes after the server it goes to', async () => {
+    const stored = new Map<string, unknown>();
     const ids: string[] = [];
     for (const host of ['203.0.113.10', '203.0.113.11']) {
-      const page = setup();
+      // The same project, so only the server differs.
+      const page = setup({}, stored);
       page.send({ ...form, host });
       await page.until('published');
       ids.push(
@@ -642,10 +649,17 @@ describe.skipIf(!JSDOM)('Publish Your Portal: the page', () => {
 
   it('offers the staff password when a first version may be online', () => {
     const page = load();
+    expect(page.hidden('maybeOnline')).toBe(true);
     page.send({ type: 'failed', message: 'It may be online.', maybeOnline: true });
-    expect(page.hidden('copyStaffAnyway')).toBe(false);
-    page.send({ type: 'failed', message: 'Stopped.', maybeOnline: false });
-    expect(page.hidden('copyStaffAnyway')).toBe(true);
+    expect(page.hidden('maybeOnline')).toBe(false);
+    // Still there after the page was opened again, and gone once a publish worked.
+    const again = load();
+    again.send({ type: 'init', maybeOnline: true });
+    expect(again.hidden('maybeOnline')).toBe(false);
+    again.el('copyStaffAnyway').click();
+    expect(again.last('copyStaff')).toBeDefined();
+    again.send({ type: 'published', version: '2', url: 'https://portal.example.com/', pages: [] });
+    expect(again.hidden('maybeOnline')).toBe(true);
   });
 
   it('shows a failure with its details and tries again with the corrected form', () => {
