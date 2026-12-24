@@ -159,7 +159,7 @@ Share what you tried, the results, the FileMaker Server version, operating syste
 ## Privacy and safety
 
 - **Passwords stay in your keychain.** By default, passwords, API keys and session tokens are kept in your operating system's keychain and never written to settings or logs. If the keychain is not available, the `filemaker.secrets.fallback` setting can allow a lightly disguised copy in the workspace instead; it is off unless you turn it on.
-- **No telemetry, no account.** Nothing is sent to us. The extension talks to your FileMaker server or your proxy; to an AI provider only if you switch AI on; when you preview a web form, to the public npm registry to download the form app's packages; and, when you publish, to the server you choose and the website on it.
+- **No telemetry, no account.** Nothing is sent to us. The extension talks to your FileMaker server or your proxy; to an AI provider only if you switch AI on; when you preview a web form, to the public npm registry to download the form app's packages; and, when you publish, to the server you choose and the website on it, and to DigitalOcean if you create a server there.
 - **A published portal keeps the FileMaker password on the server.** Visitors' browsers never see it, and a visitor cannot ask for fields or records the form does not allow.
 - **Untrusted folders are read only.** In a folder you have not trusted, you can browse and run finds, but editing, scripts, bulk updates and writing files are off.
 - **Risky actions ask first**, and a save never overwrites a record someone else changed.

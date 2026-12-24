@@ -112,4 +112,4 @@ A pull request that changes what a user sees has to update the documentation in 
 
 ## Does the extension collect telemetry?
 
-No. There is no telemetry and no usage reporting of any kind, and the extension sends nothing to its authors. Its only destination is the FileMaker server or the proxy you configured, plus the AI model provider you choose yourself if you turn the AI features on.
+No. There is no telemetry and no usage reporting of any kind, and the extension sends nothing to its authors. It contacts the FileMaker server or the proxy you configured. It contacts others only when you use a feature that needs them: the AI model provider you choose if you turn the AI features on, the public npm registry when you preview a web form, and your own web server or DigitalOcean when you publish a portal.
