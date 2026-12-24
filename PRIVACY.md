@@ -13,7 +13,7 @@ Everything the extension keeps stays on your machine — in VS Code's own state,
 
 ## What never leaves your machine
 
-- FileMaker passwords and session tokens are sent only to the FileMaker server you configured — never to the extension's authors. Your proxy API key travels only to your own middleware (below).
+- FileMaker passwords and session tokens are sent only to the FileMaker server you configured — never to the extension's authors. The one exception is a portal you publish to your own web server (see [Publishing a portal](#publishing-a-portal)). Your proxy API key travels only to your own middleware (below).
 - There is no analytics, no crash reporting, no advertising identifier and no account to sign in to.
 - Logs, history and error details hide authorization headers, tokens and passwords.
 
@@ -21,10 +21,18 @@ Everything the extension keeps stays on your machine — in VS Code's own state,
 
 In proxy mode you opt in to routing requests through your own middleware. The extension never sees the FileMaker credentials in this mode: your middleware authenticates with FileMaker on your behalf. What travels from the extension to your middleware is the request itself, the profile's connection details (profile id, database, server URL and API paths) and your proxy API key.
 
+## Publishing a portal
+
+These happen only when you use **Publish Your Portal**.
+
+- **My server.** The extension sends the website to the Linux server you name, over SSH. It also sends the FileMaker account and password you enter for the website and a staff password it makes for you. They are saved there in a plain-text settings file that only your account on that server can read. [Where your passwords go](extension/docs/PUBLISHING.md#where-your-passwords-go)
+- **New server on DigitalOcean.** The extension contacts DigitalOcean with the access token you enter. It asks for prices and locations. After you agree to a price, it reads the list of SSH keys in your account, adds the public half of a new key if it is missing, and sends the size and location you chose, your portal's web address as the server's name, and a setup script. The token is never saved. DigitalOcean's service is not sent your FileMaker password or records; the passwords above go to the server itself when you publish to it.
+- **Download a ZIP.** Nothing is sent. The ZIP holds no passwords.
+
 ## Third parties
 
 - The only service the extension talks to by default is the FileMaker Server you configured.
-- If you choose **New server on DigitalOcean** in **Publish Your Portal**, the extension contacts DigitalOcean with the access token you enter. It asks for prices and locations and, after you agree to a price, sends the public half of an SSH key, a server name and a setup script. The token is not saved. Your FileMaker password and records are not sent to DigitalOcean's service; when you publish, the website and its settings, which include the FileMaker account you chose for it, go to the server itself.
+- If you publish a portal or create a server for it, the extension also contacts the server or the hosting service you choose (see [Publishing a portal](#publishing-a-portal)).
 - If you switch on the optional AI features (off by default), the data you approve — layout and script names, and record values within the session limits — goes to the model provider selected through VS Code's language model API (for example the model you choose in Copilot), or, when you start the AI server for external tools, to the provider configured in the client you connect there. The extension does not choose or contact a provider on its own.
 
 ## GDPR and CCPA
