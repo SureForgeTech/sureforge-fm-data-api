@@ -701,6 +701,32 @@ describe('Publish Your Portal: a new DigitalOcean server', () => {
     other.dispose();
   });
 
+  it('writes an unclear order down again when another window checked it while the order was sent', async () => {
+    const page = await cloudPage();
+    await page.until('cloudPlans');
+    await settled();
+    let fail: (error: Error) => void = () => undefined;
+    page.cloud.create.mockImplementationOnce(
+      () => new Promise((_done, reject) => (fail = reject))
+    );
+    agree();
+    page.send(order);
+    await vi.waitFor(() => expect(page.cloud.create).toHaveBeenCalled());
+    // Another window shows the note for the pending order and the user checks it there.
+    const other = setup({ site: 'other' }, page.stored);
+    other.send({ type: 'ready' });
+    expect(await other.until('orders')).toMatchObject({ orders: [{ address: order.address }] });
+    other.posted.length = 0;
+    other.send({ type: 'orderSeen' });
+    expect(await other.until('orders')).toMatchObject({ orders: [] });
+    other.dispose();
+    // The order ends unclearly: the reminder must be back despite the check in between.
+    page.posted.length = 0;
+    fail(new OrderUnclear('A server may have been created.'));
+    await page.until('failed');
+    expect(await page.until('orders')).toMatchObject({ orders: [{ address: order.address }] });
+  });
+
   it('forgets only the order whose outcome is known', async () => {
     const page = await cloudPage();
     await page.until('cloudPlans');
