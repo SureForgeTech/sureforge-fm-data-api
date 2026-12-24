@@ -24,6 +24,7 @@ In proxy mode you opt in to routing requests through your own middleware. The ex
 ## Third parties
 
 - The only service the extension talks to by default is the FileMaker Server you configured.
+- If you choose **New server on DigitalOcean** in **Publish Your Portal**, the extension contacts DigitalOcean with the access token you enter. It asks for prices and locations and, after you agree to a price, sends the public half of an SSH key, a server name and a setup script. The token is not saved. Your FileMaker password and records are not sent to DigitalOcean's service; when you publish, the website and its settings, which include the FileMaker account you chose for it, go to the server itself.
 - If you switch on the optional AI features (off by default), the data you approve — layout and script names, and record values within the session limits — goes to the model provider selected through VS Code's language model API (for example the model you choose in Copilot), or, when you start the AI server for external tools, to the provider configured in the client you connect there. The extension does not choose or contact a provider on its own.
 
 ## GDPR and CCPA
