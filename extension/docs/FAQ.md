@@ -74,7 +74,7 @@ The FileMaker server has limits of its own. When it asks the extension to slow d
 
 ## What happens to my data?
 
-FileMaker Data API requests go only to the FileMaker server or proxy you configured; everything else stays on your computer unless you use AI tools, whose provider receives the tool output you allow (see the AI question below).
+FileMaker Data API requests go only to the FileMaker server or proxy you configured. Everything else stays on your computer, with two exceptions you start yourself. AI tools: their provider receives the tool output you allow (see the AI question below). **Publish Your Portal**: the website and its passwords go to your own web server, and creating a server on DigitalOcean contacts DigitalOcean. [What publishing sends](../../PRIVACY.md#publishing-a-portal)
 
 The files written into your workspace, such as schema snapshots, the offline metadata cache and generated types, hold layout, field and script names, so keep them out of public repositories. The cache folders ignore their own contents in Git using `*` and `!.gitignore`; the `.gitignore` itself stays visible and can be committed; snapshots are not ignored and remain available to commit. Untrusted folders cannot use the offline schema cache or workspace enterprise file, or compare environments and layouts. Trusted cache content is checksum-checked. The AI context file holds names only, never record data. Logs, request history and error details are redacted: passwords, tokens, API keys and authorization headers are hidden, and the request history keeps metadata rather than record bodies. Errors are shortened to one line with injected links broken; copied reports keep server text inside code blocks. Record panels open container links only on the connection's own server.
 
@@ -112,4 +112,4 @@ A pull request that changes what a user sees has to update the documentation in 
 
 ## Does the extension collect telemetry?
 
-No. There is no telemetry and no usage reporting of any kind, and the extension sends nothing to its authors. Its only destination is the FileMaker server or the proxy you configured, plus the AI model provider you choose yourself if you turn the AI features on.
+No. There is no telemetry and no usage reporting of any kind, and the extension sends nothing to its authors. It contacts the FileMaker server or the proxy you configured. It contacts others only when you use a feature that needs them: the AI model provider you choose if you turn the AI features on, the public npm registry when you preview a web form, and your own web server or DigitalOcean when you publish a portal.

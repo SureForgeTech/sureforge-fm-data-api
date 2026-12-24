@@ -2,16 +2,6 @@
 
 ## Unreleased
 
-### Added
-
-- **Create a server on DigitalOcean from the publish page.** Choose **New server on DigitalOcean**, see DigitalOcean's current prices and agree to one. The extension creates the server in your account, installs Docker and fills in the publish form. Your access token is not saved. Tested with a stand-in for DigitalOcean, not yet with a live account.
-
-### Fixed
-
-- **A sample submission appears on the public list right away.** The page and the form kept separate lists, so a record submitted in the preview was missing there. On a published portal the list now also refreshes at once instead of after up to 30 seconds. Generate the web project again to get this.
-- A third server with the same FileMaker file gets its own connection name.
-- **Try again** after a publish that is online but was not recorded prepares a new version instead of refusing.
-
 ## 1.15.0
 
 _Release notes prepared 2026-12-23._
@@ -26,6 +16,7 @@ Connect to FileMaker, choose a template and publish a web portal, from one scree
 - **Two new templates.** **Project Tracker** has a public status page, a dashboard of budgets by status and a timeline for staff. **Directory** is a searchable list of people with a page for each one.
 - **A new look for forms, public pages and the staff area.** Every template has its own color, choices are never cut off, forms with several steps show progress, and lists, boards, dashboards and records are laid out for a phone and a desktop. A staff board starts with a choice field and shows every choice, including empty ones. Existing portals pick it up on their next Prepare for publishing (runtime template 41); files you edited are left alone and reported.
 - **Publish your portal from VS Code.** Run **Publish Your Portal** or select **Publish…** in the form editor. Choose your own Linux server on Amazon, Azure, DigitalOcean or elsewhere, and the extension sends the portal, starts it with HTTPS and checks that it works. Or download a ZIP with everything needed to run it. You can publish again and undo, and a version that fails its check is replaced by the one before. Passwords stay out of the website’s files and the ZIP. [Publish your portal](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/PUBLISHING.md) lists what the server needs and what we have tested.
+- **Create a server on DigitalOcean from the publish page.** Choose **New server on DigitalOcean**, see DigitalOcean's current prices and agree to one. The extension creates the server in your account, installs Docker and fills in the publish form. Your access token is not saved. Tested with a stand-in for DigitalOcean, not yet with a live account.
 - In the staff area, a record opened from far down a long list now appears beside its row instead of at the top of the page.
 - Confirmation emails now work with a mail server given as an IP address. Existing portals get the change on their next Prepare for publishing.
 - **Connect in one screen, without knowing the file name.** Enter your server address, username and password, select **Find my files**, pick a file and select **Connect**. The extension tests the sign-in, saves the connection, opens it and offers to build a web portal or browse your layouts. If you then select **Connect** for another file or server, it asks whether to add a connection or change the first one. The screen opens the first time you use the extension and links to a sample form that needs no server. Your account is sent for the file list only if the server asks for it. You can still type the file name, and Test Connection, Save Profile and proxy connections work as before.
@@ -46,6 +37,9 @@ Connect to FileMaker, choose a template and publish a web portal, from one scree
 - **Connection wizard handles pasted `.fmp12` names and port 5003.** Pasting `Contacts.fmp12` tests and saves `Contacts`, shows the removed-suffix notice in the wizard, and refuses file paths or `fmnet:` addresses. Entering FileMaker client port 5003 as the Data API address now stops before sign-in and explains to use HTTPS without a port (or the published HTTPS port).
 - **Staff timeline weeks before 1970 start on the right Monday.** Pre-1970 anchor days now select the Monday-start week that contains them instead of the following week.
 - **Clearer recovery for edited release bundles and preview dashboard reads.** If a file in the active release folder (such as `workspaces.json`) was edited in place, Prepare, Promote and Roll back name the changed file and point to restoring the archived copy; `DEPLOY.md` now warns against editing `.fmweb/deploy/` directly. An oversized or malformed dashboard summary from the private preview bridge now reports unavailable instead of an empty ok response.
+- **A sample submission appears on the public list right away.** The page and the form kept separate lists, so a record submitted in the preview was missing there. On a published portal the list now also refreshes at once instead of after up to 30 seconds. Generate the web project again to get this.
+- A third server with the same FileMaker file gets its own connection name.
+- After a first publish, or one with a changed sign-in, that is online but was not recorded, **Try again** prepares a new version instead of refusing.
 
 ## 1.14.0
 

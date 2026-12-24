@@ -46,7 +46,7 @@ Copy this into the release pull request. Items marked **non-code** are the ones 
 
 ### 2. Prepare the release pull request
 
-Branch from green `main`. For 1.15.0, the release changes are in `claude/launch-material`. Version 1.14.0 was prepared but not published, so 1.15.0 follows 1.13.0 on the Marketplace. The [manual job aid](./JOB_AID_MANUAL_RELEASE.md) is written for 1.15.0.
+Branch from green `main`. For 1.15.0, the release changes were first prepared in `claude/launch-material` and finished in `release/1.15.0-final`. Version 1.14.0 was prepared but not published, so 1.15.0 follows 1.13.0 on the Marketplace. The [manual job aid](./JOB_AID_MANUAL_RELEASE.md) is written for 1.15.0.
 
 - [ ] **Version.** `npm version X.Y.Z --no-git-tag-version -w extension`. This changes `extension/package.json` and the `extension` entry in the root `package-lock.json`. Confirm both.
 - [ ] **Changelog.** In [extension/CHANGELOG.md](../extension/CHANGELOG.md), rename `## Unreleased` to `## X.Y.Z` (exactly that heading: `tools/release-notes.sh` matches it as written, so do not add a date to the heading) and put the release date on the first line under it, for example `_Release notes prepared 2026-11-13._`. Add a fresh empty `## Unreleased` above it. This file becomes both the GitHub release notes and the Marketplace Changelog tab.

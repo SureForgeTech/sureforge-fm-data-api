@@ -11,6 +11,7 @@ The Marketplace goes from 1.13.0 to 1.15.0, so also read [Upgrading from 1.13.0 
 - **FileMaker layouts are checked before publishing.** If a mapped field was renamed, removed or can no longer be written, publishing stops and names the field.
 - **Record pages made from a template start for staff only.** Forms you already saved keep the access you chose.
 - **Publish Your Portal is a new way to deploy, not a required one.** A portal you deployed yourself stays where it is. The new page does not take it over. Before you publish to the same server, stop the portal you deployed there, keep its receipt directory, and read [Publish your portal](docs/PUBLISHING.md).
+- **Creating a DigitalOcean server costs money and is optional.** **New server on DigitalOcean** orders a server only after you agree to its price. DigitalOcean charges you until you delete the server in its control panel; going back to an older extension or uninstalling does not delete it. This has not been tested with a live DigitalOcean account.
 
 To go back, install 1.13.0 from the Marketplace's version list. Portals made with 1.15.0 stay online, but do not prepare them again with the older version.
 

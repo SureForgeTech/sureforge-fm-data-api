@@ -16,8 +16,10 @@ stored and for how long, see [DATA_HANDLING.md](./DATA_HANDLING.md).
   sends credentials needs the user's confirmation.
 - **Confirm what is risky, in the host.** Dialogs are built by the extension,
   not by a webview, a plugin or an AI tool.
-- **No telemetry.** The extension talks only to the configured FileMaker
-  server or proxy.
+- **No telemetry.** Nothing is sent to the authors. The extension talks to
+  the configured FileMaker server or proxy. Other services are contacted only
+  for features you use: the npm registry for web form previews, your own web
+  server or DigitalOcean for publishing, and an AI provider for AI features.
 
 ## Connection profiles
 

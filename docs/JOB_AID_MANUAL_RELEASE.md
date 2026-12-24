@@ -2,16 +2,16 @@
 
 **When:** the Microsoft Entra publishing setup ([JOB_AID_ENTRA_PUBLISHING.md](./JOB_AID_ENTRA_PUBLISHING.md)) is not done, so the `publish` job in CI cannot run. You build the `.vsix` yourself, upload it to the Marketplace, and create the GitHub release from the same file. **Time:** about 20 minutes. **Who:** a repository admin who is also an owner of the SureForgeTech publisher.
 
-Written for version `1.15.0` (release branch `claude/launch-material`, date 2026-12-23) (the steps are the same for any version: replace the number). "Checked" below means checked against the named page on 2026-10-19; anything not on an official page is marked **unverified**.
+Written for version `1.15.0` (release branch `release/1.15.0-final`, date 2026-12-24) (the steps are the same for any version: replace the number). "Checked" below means checked against the named page on 2026-10-19; anything not on an official page is marked **unverified**.
 
 Version 1.13.0 was published manually on 2026-12-15 from commit `00d7bb2482c8c6520527b56d948f01252ff417e2`. The public Marketplace package matched the GitHub VSIX byte for byte with SHA-256 `8451eea8a7b95224a62132895803259857940417f515a164fcac42646c250c42`. [GitHub release](https://github.com/SureForgeTech/sureforge-fm-data-api/releases/tag/v1.13.0)
 
 ## Before you start
 
-- Merge the connection screen (#861), publishing (#862) and templates (#863) first, in that order. Then update [the release PR #864](https://github.com/SureForgeTech/sureforge-fm-data-api/pull/864) from `main`, check its review and required checks, and merge it.
+- Everything planned for 1.15.0 is on `main` once [the final release PR #868](https://github.com/SureForgeTech/sureforge-fm-data-api/pull/868) is merged. It adds server creation on DigitalOcean (#865) and the last repairs (#866) to the release first prepared in #864. Check its review and required checks before you build.
 - Try the release once against a real FileMaker Server with test data **before you upload it**: install the VSIX from step 1, connect, choose Contact Form, publish to a Linux server and send one record. The automated checks used a simulated FileMaker Server and a local Docker server.
 
-- The release pull request (`[minor] Prepare 1.15.0 and its launch material`) must be **merged** before these steps. Review scope with `git log v1.13.0..origin/main --oneline`. The release commit for 1.15.0 is the commit that landed that pull request on `main` (the commands below read it from the merged pull request). Later merges to `main` do not matter, because the steps below pin that commit; a build from any later commit would be a different VSIX.
+- The release pull request (`[minor] Finish preparing 1.15.0`) must be **merged** before these steps. Review scope with `git log v1.13.0..origin/main --oneline`. The release commit for 1.15.0 is the commit that landed that pull request on `main` (the commands below read it from the merged pull request). Later merges to `main` do not matter, because the steps below pin that commit; a build from any later commit would be a different VSIX.
 - You are signed in to `gh` (`gh auth status`) as an admin of `SureForgeTech/sureforge-fm-data-api`, and you can sign in at <https://marketplace.visualstudio.com/manage> as an owner of the publisher.
 - Node.js 22 or newer and `git`.
 - **The release date.** The notes say `_Release notes prepared 2026-12-23._`: that is the day the release was prepared, not necessarily the day you publish. The Marketplace and GitHub show the real publish date. If you publish on a later day, leave the text as it is (changing it after the merge would mean another change on `main` and a different VSIX); if you want the date to match, merge a one-line change to that date in `extension/CHANGELOG.md` and `CHANGELOG.md` first and use that merge commit.
@@ -27,11 +27,11 @@ test ! -e release-1.15.0 && test ! -L release-1.15.0 || exit 1
 git clone https://github.com/SureForgeTech/sureforge-fm-data-api.git release-1.15.0 || exit 1
 cd release-1.15.0 || exit 1
 git fetch origin || exit 1
-# Use the full SHA from the final independent review of PR #864 or its landing commit.
+# Use the full SHA from the final independent review of PR #868 or its landing commit.
 REVIEWED_HEAD='<reviewed full SHA>'
-RELEASE_SHA="$(gh pr view 864 --repo SureForgeTech/sureforge-fm-data-api --json state,mergeCommit --jq 'select(.state == "MERGED").mergeCommit.oid')" || exit 1
+RELEASE_SHA="$(gh pr view 868 --repo SureForgeTech/sureforge-fm-data-api --json state,mergeCommit --jq 'select(.state == "MERGED").mergeCommit.oid')" || exit 1
 test -n "$RELEASE_SHA" && git merge-base --is-ancestor "$RELEASE_SHA" origin/main || exit 1
-git fetch origin refs/pull/864/head || exit 1
+git fetch origin refs/pull/868/head || exit 1
 PR_HEAD="$(git rev-parse FETCH_HEAD)" || exit 1
 test "$REVIEWED_HEAD" = "$PR_HEAD" || test "$REVIEWED_HEAD" = "$RELEASE_SHA" || exit 1
 REVIEWED_TREE="$(git rev-parse "$REVIEWED_HEAD^{tree}")" || exit 1

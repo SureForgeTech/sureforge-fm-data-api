@@ -478,7 +478,7 @@ Each version's changes are listed below, newest first. The [upgrade notes](../UP
 
 - **Connect in one screen.** Enter the server, account and password, pick a file from the list and connect. [Connect to a server](#connect-to-a-server)
 - **Choose a template.** Twelve templates, each with a page for visitors and a private staff area. The extension suggests a FileMaker field for each question. [FM Web](FM_WEB.md)
-- **Publish your portal.** Put it on your own Linux server from VS Code, or save a ZIP. [Publish your portal](PUBLISHING.md)
+- **Publish your portal.** Put it on your own Linux server from VS Code, create a server on DigitalOcean first, or save a ZIP. [Publish your portal](PUBLISHING.md)
 - **Moving from Claris Studio.** What you can rebuild on your own FileMaker file. [Moving from Claris Studio](MOVING_FROM_CLARIS_STUDIO.md)
 - **A layout workspace, browsing in Query Builder, staff dashboards and timelines, and staff workspaces.** See the [changelog](../CHANGELOG.md).
 
@@ -1557,7 +1557,7 @@ Error messages hide plain-text `api_key` values and `X-FM-Data-Access-Token` hea
 - **Redaction.** Logs, request history, error details and copied snippets hide authorization headers, session tokens (including in request paths), token-like query parameters and JSON keys (anything containing `token`, `secret`, `password`, `session` or `apiKey`), and passwords inside URLs. Copied requests (curl, fetch(), .http, Postman, TypeScript) never contain a password, session token or API key: the Authorization header shows `<REDACTED>`, or with the opt-in a variable name, and the server address loses any account or query string typed into it.
 - **Certificates.** The server certificate is checked, except for a profile that still has the older allow-self-signed setting (that skips every check, and shows a warning). You can trust one specific certificate by its fingerprint (never from a workspace file); a different certificate later is a hard failure, and for a normal or pinned profile nothing is sent before the certificate is checked. A pin is trust on first use: it does not authenticate who presented the certificate when you trusted it (see [What pinning does and does not give you](#what-pinning-does-and-does-not-give-you)).
 - **Repositories cannot loosen your policy.** Workspace settings and, in a trusted folder, `.vscode/filemaker.config.json` can only restrict enterprise mode, roles, offline mode and feature switches. Untrusted folders cannot supply that enterprise file or offline schema caches, or run environment and layout comparison.
-- **No telemetry.** The extension sends nothing to its authors. It talks only to your FileMaker server (or your proxy).
+- **No telemetry.** The extension sends nothing to its authors. It talks to your FileMaker server (or your proxy), and to other services only for the features you use: previewing or publishing a web form, or AI. [What goes where](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/PRIVACY.md)
 - **Local files that hold schema.** Snapshots, the offline cache, generated types and the AI context file contain layout and field names. Do not commit them to a public repository.
 
 For the full picture, see [docs/security.md](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/docs/security.md) and [docs/DATA_HANDLING.md](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/docs/DATA_HANDLING.md).
@@ -1618,7 +1618,7 @@ Open an issue at <https://github.com/SureForgeTech/sureforge-fm-data-api/issues>
 
 ## FAQ
 
-**Does the extension send data anywhere besides my server?** No. It has no telemetry. It talks only to your FileMaker server or proxy. AI features send data to an AI provider only if you turn them on, and only what a tool returns.
+**Does the extension send data anywhere besides my server?** Nothing goes to its authors, and there is no telemetry. Your FileMaker data requests go only to your FileMaker server or proxy. Other places are contacted only when you use these features. Previewing a web form downloads packages from the public npm registry. **Publish Your Portal** sends the website, its FileMaker account and password and a staff password to your own web server. Creating a DigitalOcean server contacts DigitalOcean. AI features send data to an AI provider only if you turn them on, and only what a tool returns.
 
 **Which FileMaker versions work?** Server 21 is the primary target. Servers 19, 20 and 22 are expected to work. The extension does not support FileMaker Cloud sign-in with a Claris ID. [Server matrix and real-server results](./COMPATIBILITY.md)
 
