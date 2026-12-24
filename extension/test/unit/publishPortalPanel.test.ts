@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import * as vscode from 'vscode';
 
 import type { PublisherOptions, PublishRequest } from '../../src/services/portalPublisher';
+import { OrderUnclear } from '../../src/services/digitalOcean';
 import { OnlineError, PublishError } from '../../src/services/portalPublisher';
 import { PublishPortalPanel, type PublishPortalDeps } from '../../src/webviews/publishPortal';
 import { JSDOM, loadPage } from '../helpers/jsdomPage';
@@ -562,6 +563,233 @@ describe('Publish Your Portal: the extension side', () => {
   });
 });
 
+describe('Publish Your Portal: a new DigitalOcean server', () => {
+  beforeEach(() => vi.clearAllMocks());
+  const plan = {
+    slug: 's-1vcpu-2gb',
+    memoryGb: 2,
+    cpus: 1,
+    diskGb: 50,
+    monthly: 12,
+    regions: [{ slug: 'nyc3', name: 'New York 3' }]
+  };
+  const order = {
+    type: 'cloudCreate',
+    token: 'secret-token',
+    address: 'portal.example.com',
+    plan: plan.slug,
+    region: 'nyc3'
+  };
+
+  async function cloudPage(overrides: Partial<PublishPortalDeps> = {}) {
+    const cloud = {
+      plans: vi.fn(async () => [plan]),
+      key: vi.fn(async () => ({ file: '/storage/key', publicKey: 'ssh-ed25519 AAAA' })),
+      create: vi.fn(async () => 42),
+      address: vi.fn(async () => '203.0.113.20')
+    };
+    const page = setup({ createCloud: () => cloud, ...overrides });
+    page.send({ type: 'cloudPlans', token: 'secret-token' });
+    return { ...page, cloud };
+  }
+  const settled = () => new Promise((done) => setImmediate(done));
+
+  it('orders nothing until the user agrees to the price', async () => {
+    const page = await cloudPage();
+    await page.until('cloudPlans');
+    await settled();
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(undefined as never);
+    page.send(order);
+    await page.until('idle');
+    expect(vi.mocked(vscode.window.showWarningMessage).mock.lastCall![0]).toContain(
+      '$12.00 a month'
+    );
+    expect(page.cloud.create).not.toHaveBeenCalled();
+  });
+
+  it('creates one server and fills it in, without keeping the token', async () => {
+    const page = await cloudPage();
+    await page.until('cloudPlans');
+    await settled();
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(
+      'Create Server for $12.00 a Month' as never
+    );
+    page.send(order);
+    expect(await page.until('cloudReady')).toMatchObject({
+      host: '203.0.113.20',
+      user: 'root',
+      keyPath: '/storage/key'
+    });
+    expect([...page.stored.values()]).toContainEqual(
+      expect.objectContaining({ host: '203.0.113.20' })
+    );
+    expect(JSON.stringify([page.posted, [...page.stored], [...page.secrets]])).not.toContain(
+      'secret-token'
+    );
+    await settled();
+    page.send(order);
+    await page.until('failed');
+    expect(page.cloud.create).toHaveBeenCalledTimes(1);
+  });
+
+  const agree = () =>
+    vi
+      .mocked(vscode.window.showWarningMessage)
+      .mockResolvedValueOnce('Create Server for $12.00 a Month' as never);
+
+  it.each([
+    ['an unclear order', 'create', 'https://cloud.digitalocean.com/droplets'],
+    ['a server without an address', 'address', 'https://cloud.digitalocean.com/droplets/42']
+  ] as const)(
+    'says so when the page was closed before %s, and after a restart',
+    async (_name, at, url) => {
+      const page = await cloudPage();
+      await page.until('cloudPlans');
+      await settled();
+      let fail: (error: Error) => void = () => undefined;
+      (page.cloud[at] as Mock).mockImplementationOnce(
+        () => new Promise((_done, reject) => (fail = reject))
+      );
+      agree();
+      page.send(order);
+      await vi.waitFor(() => expect(page.cloud[at]).toHaveBeenCalled());
+      page.dispose();
+      vi.mocked(vscode.window.showWarningMessage).mockClear();
+      fail(new OrderUnclear('A server may have been created.'));
+      await vi.waitFor(() =>
+        expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+          'A server may have been created.'
+        )
+      );
+      await settled();
+      // Another project mentions it too: the bill is for the account.
+      const later = setup({ site: 'other' }, page.stored);
+      later.send({ type: 'ready' });
+      expect(await later.until('orders')).toMatchObject({
+        orders: [{ address: order.address, url }]
+      });
+      later.posted.length = 0;
+      later.send({ type: 'orderSeen' });
+      expect(await later.until('orders')).toMatchObject({ orders: [] });
+      later.dispose();
+    }
+  );
+
+  it('“I checked it” clears only the orders that page showed', async () => {
+    const page = await cloudPage();
+    await page.until('cloudPlans');
+    await settled();
+    // The other window opened before this order, so it shows none.
+    const other = setup({ site: 'other' }, page.stored);
+    other.send({ type: 'ready' });
+    expect(await other.until('orders')).toMatchObject({ orders: [] });
+    page.posted.length = 0;
+    page.cloud.create.mockRejectedValueOnce(new OrderUnclear('It may exist.'));
+    agree();
+    page.send(order);
+    await page.until('failed');
+    // The page that ordered shows it at once.
+    expect(await page.until('orders')).toMatchObject({ orders: [{ address: order.address }] });
+    await settled();
+    other.posted.length = 0;
+    other.send({ type: 'orderSeen' });
+    // It learns about the order now, and the next click can clear it.
+    expect(await other.until('orders')).toMatchObject({ orders: [{ address: order.address }] });
+    other.posted.length = 0;
+    other.send({ type: 'orderSeen' });
+    expect(await other.until('orders')).toMatchObject({ orders: [] });
+    other.dispose();
+  });
+
+  it('writes an unclear order down again when another window checked it while the order was sent', async () => {
+    const page = await cloudPage();
+    await page.until('cloudPlans');
+    await settled();
+    let fail: (error: Error) => void = () => undefined;
+    page.cloud.create.mockImplementationOnce(() => new Promise((_done, reject) => (fail = reject)));
+    agree();
+    page.send(order);
+    await vi.waitFor(() => expect(page.cloud.create).toHaveBeenCalled());
+    // Another window shows the note for the pending order and the user checks it there.
+    const other = setup({ site: 'other' }, page.stored);
+    other.send({ type: 'ready' });
+    expect(await other.until('orders')).toMatchObject({ orders: [{ address: order.address }] });
+    other.posted.length = 0;
+    other.send({ type: 'orderSeen' });
+    expect(await other.until('orders')).toMatchObject({ orders: [] });
+    other.dispose();
+    // The order ends unclearly: the reminder must be back despite the check in between.
+    page.posted.length = 0;
+    fail(new OrderUnclear('A server may have been created.'));
+    await page.until('failed');
+    expect(await page.until('orders')).toMatchObject({ orders: [{ address: order.address }] });
+  });
+
+  it('forgets only the order whose outcome is known', async () => {
+    const page = await cloudPage();
+    await page.until('cloudPlans');
+    const orders = async () => {
+      await settled();
+      page.posted.length = 0;
+      page.send({ type: 'ready' });
+      return (await page.until('orders')).orders;
+    };
+    await settled();
+    page.cloud.create.mockRejectedValueOnce(new OrderUnclear('It may exist.'));
+    agree();
+    page.send(order);
+    await page.until('failed');
+    const unclear = [{ address: order.address, url: 'https://cloud.digitalocean.com/droplets' }];
+    expect(await orders()).toEqual(unclear);
+
+    for (const outcome of ['refused', 'ready']) {
+      page.send({ type: 'cloudPlans', token: 'secret-token' });
+      await page.until('cloudPlans');
+      await settled();
+      page.cloud.create.mockImplementationOnce(async () => {
+        // Nobody can have checked an order that is being sent.
+        page.send({ type: 'orderSeen' });
+        await settled();
+        if (outcome === 'refused') throw new PublishError('Refused.');
+        return 43;
+      });
+      agree();
+      page.send({ ...order, address: 'second.example.com' });
+      await page.until(outcome === 'refused' ? 'failed' : 'cloudReady');
+      expect(vi.mocked(vscode.window.showWarningMessage).mock.lastCall![1]).toMatchObject({
+        detail: expect.stringContaining('you may already have a server')
+      });
+      expect(await orders()).toEqual(unclear);
+    }
+  });
+
+  it('orders nothing when the price changed since it was shown', async () => {
+    const page = await cloudPage();
+    await page.until('cloudPlans');
+    await settled();
+    page.cloud.plans.mockResolvedValueOnce([{ ...plan, monthly: 18 }]);
+    vi.mocked(vscode.window.showWarningMessage).mockClear();
+    page.send(order);
+    expect((await page.until('failed')).message).toMatch(/Nothing was ordered/);
+    expect(page.posted.filter(({ type }) => type === 'cloudPlans').at(-1)).toMatchObject({
+      plans: [{ monthly: 18 }]
+    });
+    expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
+    expect(page.cloud.create).not.toHaveBeenCalled();
+  });
+
+  it('refuses a server that was not offered, and does nothing offline', async () => {
+    const page = await cloudPage();
+    await page.until('cloudPlans');
+    await settled();
+    page.send({ ...order, plan: 's-32vcpu' });
+    expect((await page.until('failed')).message).toMatch(/Choose a server/);
+    const offline = await cloudPage({ isOffline: () => true });
+    expect((await offline.until('failed')).message).toMatch(/Offline mode/);
+    expect(offline.cloud.plans).not.toHaveBeenCalled();
+  });
+});
+
 describe.skipIf(!JSDOM)('Publish Your Portal: the page', () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -577,6 +805,26 @@ describe.skipIf(!JSDOM)('Publish Your Portal: the page', () => {
     const last = (type: string) => page.posted.filter((m) => m.type === type).at(-1);
     return { ...page, el, hidden, last };
   }
+
+  it('names every order that may have left a server, until the user checked them', () => {
+    const page = load();
+    expect(page.hidden('openOrder')).toBe(true);
+    page.send({
+      type: 'orders',
+      orders: [
+        { address: 'a.example.com', url: 'https://cloud.digitalocean.com/droplets/42' },
+        { address: 'b.example.com', url: 'https://cloud.digitalocean.com/droplets' }
+      ]
+    });
+    expect(page.hidden('openOrder')).toBe(false);
+    expect(page.el('openOrderText').textContent).toMatch(
+      /a\.example\.com.*droplets\/42.*b\.example/
+    );
+    page.el('orderSeen').click();
+    expect(page.last('orderSeen')).toBeDefined();
+    page.send({ type: 'orders', orders: [] });
+    expect(page.hidden('openOrder')).toBe(true);
+  });
 
   it('starts with the connection’s account and sends the form', () => {
     const page = load();
@@ -628,6 +876,45 @@ describe.skipIf(!JSDOM)('Publish Your Portal: the page', () => {
     page.el('host').value = 'other';
     page.el('host').dispatchEvent(new page.window.Event('input'));
     expect(page.hidden('signInFields')).toBe(false);
+  });
+
+  it('shows the prices before it offers to create a server, then hands over to publishing', () => {
+    const page = load();
+    page.document.querySelectorAll('input[value="cloud"]')[0]!.click();
+    page.el('cloudToken').value = 'token';
+    page.el('cloudAddress').value = 'portal.example.com';
+    page.el('cloudBtn').click();
+    expect(page.last('cloudPlans')).toMatchObject({ token: 'token' });
+    page.send({ type: 'busy' });
+    page.send({
+      type: 'cloudPlans',
+      plans: [
+        {
+          slug: 's-2',
+          memoryGb: 2,
+          cpus: 1,
+          diskGb: 50,
+          monthly: 12,
+          regions: [{ slug: 'nyc3', name: 'New York 3' }]
+        }
+      ]
+    });
+    expect(page.el('cloudPlan').textContent).toContain('$12.00 a month');
+    page.el('cloudBtn').click();
+    expect(page.last('cloudCreate')).toMatchObject({ plan: 's-2', region: 'nyc3' });
+    page.send({ type: 'busy' });
+    page.send({
+      type: 'cloudReady',
+      host: '203.0.113.20',
+      user: 'root',
+      port: 22,
+      keyPath: '/key',
+      address: 'portal.example.com'
+    });
+    expect(page.el('cloudToken').value).toBe('');
+    expect(page.hidden('serverForm')).toBe(false);
+    expect(page.el('host').value).toBe('203.0.113.20');
+    expect(page.el('notice').textContent).toContain('A record');
   });
 
   it('moves the keyboard with the click, and never away from a question in VS Code', () => {

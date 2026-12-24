@@ -24,7 +24,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
-- None.
+- **Create a server on DigitalOcean from the publish page,** after showing its price. Tested with a stand-in for DigitalOcean, not yet with a live account.
 
 ### [FIX]
 

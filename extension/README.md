@@ -34,6 +34,7 @@ Preview the form in your browser. Send a test record and find it in FileMaker.
 
 Select **Publish…** and choose where it goes:
 
+- **New server on DigitalOcean.** No server yet? The extension shows DigitalOcean's prices and creates one in your account after you agree. Not yet tested with a live account.
 - **My server.** The extension sends the website to your Linux server at Amazon, Azure, DigitalOcean or elsewhere, turns on HTTPS and checks that it works. You can publish again or undo.
 - **Download a ZIP.** You get everything needed to run it, with instructions for your IT team.
 

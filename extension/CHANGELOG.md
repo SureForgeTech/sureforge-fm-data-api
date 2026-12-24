@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- **Create a server on DigitalOcean from the publish page.** Choose **New server on DigitalOcean**, see DigitalOcean's current prices and agree to one. The extension creates the server in your account, installs Docker and fills in the publish form. Your access token is not saved. Tested with a stand-in for DigitalOcean, not yet with a live account.
+
 ## 1.15.0
 
 _Release notes prepared 2026-12-23._
