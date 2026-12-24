@@ -725,7 +725,8 @@ export class PublishPortalPanel {
           await remember();
           throw error;
         }
-        // Written again, in case another window said it was checked while it was being sent.
+        // Another window may have checked the note while this order was pending; an unclear
+        // outcome may be billable, so it is written down again before the list is sent.
         await remember({ address });
         await this.sendOrders();
         return this.sayAnyway(error);
