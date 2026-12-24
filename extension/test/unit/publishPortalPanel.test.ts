@@ -706,9 +706,7 @@ describe('Publish Your Portal: a new DigitalOcean server', () => {
     await page.until('cloudPlans');
     await settled();
     let fail: (error: Error) => void = () => undefined;
-    page.cloud.create.mockImplementationOnce(
-      () => new Promise((_done, reject) => (fail = reject))
-    );
+    page.cloud.create.mockImplementationOnce(() => new Promise((_done, reject) => (fail = reject)));
     agree();
     page.send(order);
     await vi.waitFor(() => expect(page.cloud.create).toHaveBeenCalled());
