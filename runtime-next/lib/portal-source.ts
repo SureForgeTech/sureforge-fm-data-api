@@ -8,8 +8,18 @@ import { dataApiConfig, dataApiGetRecord, dataApiListRecords, type DataApiConfig
 import { deployMode } from './preview-security';
 import { portalView, type PortalSource, type PortalSourceRecord } from './portal-views';
 
+// Next bundles pages and API routes separately, so what they share lives on the process: a page
+// must see the record a route just accepted, and a list a route just cleared.
+interface SharedRecords {
+  submissions: Map<string, PortalSourceRecord[]>;
+  walks: Map<string, { records: Promise<PortalSourceRecord[]>; expiresAt?: number }>;
+}
+const storeKey = Symbol.for('fmweb.portalSource');
+const server = globalThis as typeof globalThis & { [storeKey]?: SharedRecords };
+const shared: SharedRecords = (server[storeKey] ??= { submissions: new Map(), walks: new Map() });
+
 /** The preview's own accepted submissions, bounded like every other preview store. */
-const previewSubmissions = new Map<string, PortalSourceRecord[]>();
+const previewSubmissions = shared.submissions;
 const PREVIEW_RECORDS = 200;
 
 export function rememberPreviewSubmission(intakeId: string, recordId: string,
@@ -31,7 +41,7 @@ export function previewPortalSource(intakeId: string): PortalSource {
 const RECORD_CEILING = 10000;
 const WALK_TTL_MS = 30_000;
 const MAX_CACHED_WALKS = 16;
-const walks = new Map<string, { records: Promise<PortalSourceRecord[]>; expiresAt?: number }>();
+const walks = shared.walks;
 
 function cachedWalk(key: string, read: PortalSource['all']): Promise<PortalSourceRecord[]> {
   const now = Date.now();

@@ -359,8 +359,6 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
       <fieldset disabled={locked} className="portal-fields">
         <legend className="portal-sr-only">Submission details</legend>
         <div ref={canvasHost} style={{ width: '100%' }}>
-          {/* Hidden fields leave their place on the canvas empty: the layout is positioned, and
-              a rule is a visibility rule, not a reflow. */}
           <LayoutContainer layout={visibleLayout} mode="runtime" runtimeData={{ creating: true, editing: !locked,
             viewport: { width, height: pageLayout.canvas.height },
             fieldErrors: Object.fromEntries(errors.flatMap((error) => {

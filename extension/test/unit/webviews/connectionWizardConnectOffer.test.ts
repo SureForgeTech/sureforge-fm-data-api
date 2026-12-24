@@ -16,7 +16,10 @@ interface CapturedPanel {
   posted: unknown[];
   logger: { warn: ReturnType<typeof vi.fn> };
   secretStore: { setPassword: ReturnType<typeof vi.fn> };
-  profileStore: { upsertProfile: ReturnType<typeof vi.fn> };
+  profileStore: {
+    upsertProfile: ReturnType<typeof vi.fn>;
+    listProfilesSync: ReturnType<typeof vi.fn>;
+  };
 }
 
 function setupPanel(
@@ -217,6 +220,29 @@ describe('Connection wizard post-save connect offer', () => {
     for (const [saved] of panel.profileStore.upsertProfile.mock.calls) {
       expect(['first', 'other']).not.toContain(saved.id);
     }
+  });
+  it('gives a third server its own name too', async () => {
+    vi.mocked(vscode.window.showWarningMessage)
+      .mockResolvedValueOnce('Add New Connection' as never)
+      .mockResolvedValue('Save' as never);
+    const { payload } = validSavePayload;
+    const second = { ...payload, id: 'second', name: `${payload.database} on second.example.com` };
+    const panel = setupPanel({ ...second, password: undefined });
+    panel.profileStore.listProfilesSync.mockReturnValue([
+      { ...payload, id: 'first', name: payload.database },
+      second
+    ]);
+    await panel.fireMessage({
+      type: 'save',
+      connect: true,
+      payload: { ...payload, name: second.name, serverUrl: 'https://third.example.com' }
+    });
+    await vi.waitFor(() =>
+      expect(panel.posted).toContainEqual({
+        type: 'nameChosen',
+        name: `${payload.database} on third.example.com`
+      })
+    );
   });
   it.each([
     ['Add New Connection', 1, { database: 'Inventory' }, 'Inventory'],

@@ -28,7 +28,8 @@ PR title prefix matches the highest-tier label added:
 
 ### [FIX]
 
-- None.
+- **A sample submission appears on the public list right away,** and a published list refreshes at once after a submission.
+- Small repairs to connection names and publishing again after an uncertain end.
 
 ### [INTERNAL]
 
