@@ -884,9 +884,9 @@ describe('a form whose answers jump to a later page', () => {
 describe('a portal release that changed under an open form', () => {
   const release = (version: string, status = 200) =>
     Response.json({ ok: status === 200, version }, { status });
-  function mountRelease(initialRelease?: string) {
+  function mountRelease(initialRelease?: string, mode: 'sample' | 'filemaker' = 'sample') {
     const example = eventRegistrationExample();
-    act(() => root.render(React.createElement(IntakeForm, { ...example, mode: 'sample', initialRelease })));
+    act(() => root.render(React.createElement(IntakeForm, { ...example, mode, initialRelease })));
   }
   async function check(trigger: 'visibility' | 'focus' = 'visibility') {
     await act(async () => {
@@ -1031,5 +1031,52 @@ describe('a portal release that changed under an open form', () => {
     vi.mocked(fetch).mockResolvedValueOnce(release('1.16.0'));
     await check();
     expect(notice()).toBeNull();
+  });
+
+  it('offers no refresh while a submission is in flight, whose outcome a reload would destroy', async () => {
+    mountRelease('1.15.1');
+    fill();
+    vi.mocked(fetch).mockResolvedValueOnce(release('1.16.0'));
+    await check();
+    expect(notice()).not.toBeNull();
+    let finish!: (response: Response) => void;
+    vi.mocked(fetch).mockImplementation(
+      () => new Promise<Response>((resolve) => { finish = resolve; })
+    );
+    await submit();
+    expect(host.querySelector('form')?.getAttribute('aria-busy')).toBe('true');
+    // The POST has no answer yet: reloading would lose the response and reopen on the
+    // uncertain state without the receipt, so nothing offers the reload.
+    expect(notice()).toBeNull();
+    expect(
+      Array.from(host.querySelectorAll('button')).some((button) => button.textContent === 'Refresh')
+    ).toBe(false);
+    await act(async () => { finish(accepted()); });
+    expect(host.textContent).toContain('sample-success');
+  });
+
+  it('offers no refresh after a sample receipt that only this page holds', async () => {
+    mountRelease('1.15.1');
+    fill();
+    vi.mocked(fetch).mockResolvedValueOnce(release('1.16.0'));
+    await check();
+    await submit();
+    expect(host.textContent).toContain('sample-success');
+    expect(notice()).toBeNull();
+  });
+
+  it('keeps offering a refresh after a FileMaker acceptance, whose receipt the reload restores', async () => {
+    mountRelease('1.15.1', 'filemaker');
+    fill();
+    vi.mocked(fetch).mockResolvedValueOnce(release('1.16.0'));
+    await check();
+    await submit();
+    expect(host.textContent).toContain('sample-success');
+    expect(notice()).not.toBeNull();
+    // The receipt was written with the attempt, so the reload this button offers brings it back.
+    act(() => root.unmount());
+    root = createRoot(host);
+    mountRelease('1.15.1', 'filemaker');
+    expect(host.textContent).toContain('sample-success');
   });
 });

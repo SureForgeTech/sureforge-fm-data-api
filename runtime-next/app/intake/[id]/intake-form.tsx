@@ -69,8 +69,16 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
   const [checkedRelease, setCheckedRelease] = React.useState<string | undefined>(undefined);
   const releaseNotice = servedRelease !== undefined && checkedRelease !== undefined
     && checkedRelease !== servedRelease;
+  // A reload may only be offered while this page holds nothing a reload would destroy: a
+  // submission still in flight would lose its response and leave the attempt pending, so the
+  // next visit opens on the uncertain state without the receipt; an uncertain outcome is
+  // already telling the visitor to keep the page open; and a sample receipt is kept nowhere
+  // but here. A FileMaker receipt is written to session storage with the attempt, so a reload
+  // restores it and the offer still stands there.
+  const refreshBlocked = status === 'submitting' || status === 'uncertain'
+    || (status === 'accepted' && mode !== 'filemaker');
   // What a refresh would throw away: the answers still held in memory. After the submission is
-  // accepted there is nothing left to lose.
+  // accepted no answer is left to lose; a receipt only this page holds is guarded above.
   const answersAtRisk = status !== 'accepted'
     && (Object.values(values).some((value) => value !== '')
       || Object.values(relatedValues).some((rows) => rows.some((row) => Object.values(row).some((value) => value !== ''))));
@@ -398,8 +406,10 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
       <p className="portal-description">{description}</p>
       {!published && status !== 'accepted' ? <p className="portal-preview-note" role="note">{mode === 'filemaker' ? 'Live FileMaker submission. Submitting this form creates a real record in the approved FileMaker connection.' : 'Private sample preview. Use invented details. This preview does not contact FileMaker. Duplicate protection lasts until it restarts.'}</p> : null}
       {/* While a submission's outcome is uncertain the page says to keep it open; a refresh
-          offer would contradict that, so the notice waits for a definite outcome. */}
-      {releaseNotice && status !== 'uncertain' ? <div className="portal-release" role="status">
+          offer would contradict that, so the notice waits for a definite outcome. A submission
+          still in flight has no outcome yet, and a receipt this browser does not keep would be
+          thrown away by the very reload the button offers, so both wait as well. */}
+      {releaseNotice && !refreshBlocked ? <div className="portal-release" role="status">
         <p>This portal has been updated. Refresh the page to see the latest version.{answersAtRisk ? ' Your answers stay on this page until you refresh.' : ''}</p>
         <button type="button" onClick={refreshPage}>Refresh</button>
       </div> : null}
