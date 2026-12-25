@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **A form says when the portal has a new release.** An open form checks the portal's version about once a minute and when you come back to the tab, and offers a **Refresh** when it changed. The answers you have typed stay on the page while you decide, the browser warns before a refresh or a closed tab would throw them away, and no answer is saved to browser storage. An unknown version or a failed check shows nothing. To get this in a portal you already made, run **Prepare for publishing** again, then publish it (runtime template 43).
+
 ## 1.15.1
 
 _Release notes prepared 2026-12-24._

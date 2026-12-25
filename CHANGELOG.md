@@ -24,7 +24,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
-- None.
+- An open form now checks the portal's own health version about once a minute and when its tab comes back, and offers to refresh only when a known release changed. The answers typed so far stay on the page while the visitor decides, the browser warns before a refresh or a closed tab would discard them, and no answer is saved to browser storage; an unknown version or a failed check shows nothing.
 
 ### [FIX]
 

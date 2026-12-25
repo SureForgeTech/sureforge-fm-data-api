@@ -880,3 +880,156 @@ describe('a form whose answers jump to a later page', () => {
     expect(host.textContent).not.toContain('is ready to submit');
   });
 });
+
+describe('a portal release that changed under an open form', () => {
+  const release = (version: string, status = 200) =>
+    Response.json({ ok: status === 200, version }, { status });
+  function mountRelease(initialRelease?: string) {
+    const example = eventRegistrationExample();
+    act(() => root.render(React.createElement(IntakeForm, { ...example, mode: 'sample', initialRelease })));
+  }
+  async function check(trigger: 'visibility' | 'focus' = 'visibility') {
+    await act(async () => {
+      if (trigger === 'visibility') document.dispatchEvent(new Event('visibilitychange'));
+      else window.dispatchEvent(new Event('focus'));
+    });
+  }
+  const notice = () => host.querySelector('.portal-release');
+  const nameInput = () => host.querySelector<HTMLInputElement>('[aria-label="Your name"]');
+  const storedAnswers = () => JSON.stringify({
+    session: Array.from({ length: sessionStorage.length },
+      (_, index) => [sessionStorage.key(index), sessionStorage.getItem(sessionStorage.key(index)!)]),
+    local: Array.from({ length: localStorage.length },
+      (_, index) => [localStorage.key(index), localStorage.getItem(localStorage.key(index)!)])
+  });
+  const leavePage = () => {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  // jsdom's location cannot be spied on, so the window's location is swapped for a facade
+  // whose reload is counted, and put back however this test ends.
+  let savedLocation: PropertyDescriptor | undefined;
+  let reloads = 0;
+  function watchReload(): void {
+    savedLocation = Object.getOwnPropertyDescriptor(window, 'location');
+    reloads = 0;
+    const real = window.location;
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: new Proxy({} as Location, {
+        get: (_target, property) => property === 'reload' ? () => { reloads += 1; } : Reflect.get(real, property, real)
+      })
+    });
+  }
+  afterEach(() => {
+    if (savedLocation) Object.defineProperty(window, 'location', savedLocation);
+    savedLocation = undefined;
+  });
+
+  it('keeps an edited draft on the page, warns before a refresh discards it, and stores no answers', async () => {
+    mountRelease('1.15.1');
+    fill();
+    expect(notice()).toBeNull();
+    vi.mocked(fetch).mockResolvedValueOnce(release('1.16.0'));
+    await check();
+    expect(fetch).toHaveBeenCalledWith('/api/health', { cache: 'no-store' });
+    expect(notice()?.getAttribute('role')).toBe('status');
+    expect(notice()?.textContent).toContain('This portal has been updated');
+    expect(notice()?.textContent).toContain('Your answers stay on this page until you refresh.');
+    // The draft stayed exactly where it was: the notice reloads nothing on its own.
+    expect(nameInput()?.value).toBe('  Sample Attendee  ');
+    expect(host.querySelector<HTMLInputElement>('[aria-label="Email address"]')?.value).toBe('sample@example.test');
+    expect(storedAnswers()).not.toContain('Sample Attendee');
+    expect(storedAnswers()).not.toContain('sample@example.test');
+    watchReload();
+    // Declining the warning keeps the page and the answers; accepting it reloads.
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    click('Refresh');
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(reloads).toBe(0);
+    expect(nameInput()?.value).toBe('  Sample Attendee  ');
+    confirm.mockReturnValue(true);
+    click('Refresh');
+    expect(reloads).toBe(1);
+    // One decision, one warning: the accepted refresh is not asked for twice, and a page
+    // that survives the browser's own warning is warned about again.
+    const acceptedLeave = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(acceptedLeave);
+    expect(acceptedLeave.defaultPrevented).toBe(false);
+    await new Promise((resolve) => { setTimeout(resolve, 0); });
+    const stayedLeave = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(stayedLeave);
+    expect(stayedLeave.defaultPrevented).toBe(true);
+  });
+
+  it('treats failed checks, unknown versions and an unchanged release as inconclusive', async () => {
+    mountRelease('1.15.1');
+    fill();
+    vi.mocked(fetch).mockRejectedValueOnce(new Error('synthetic-network-failure'));
+    await check();
+    expect(notice()).toBeNull();
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ ok: false, version: '1.16.0' }, { status: 503 }));
+    await check();
+    expect(notice()).toBeNull();
+    vi.mocked(fetch).mockResolvedValueOnce(release('unknown'));
+    await check();
+    expect(notice()).toBeNull();
+    vi.mocked(fetch).mockResolvedValueOnce(release('1.15.1'));
+    await check();
+    expect(notice()).toBeNull();
+    // A hidden tab does not check at all, and a known change is still noticed afterwards.
+    const seen = vi.mocked(fetch).mock.calls.length;
+    const visible = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await check();
+    expect(vi.mocked(fetch).mock.calls.length).toBe(seen);
+    visible.mockRestore();
+    vi.mocked(fetch).mockResolvedValueOnce(release('1.16.0'));
+    await check();
+    expect(notice()).not.toBeNull();
+    expect(nameInput()?.value).toBe('  Sample Attendee  ');
+    expect(storedAnswers()).not.toContain('Sample Attendee');
+  });
+
+  it('shows the notice when the server rolls back to an earlier release', async () => {
+    mountRelease('1.16.0');
+    fill();
+    vi.mocked(fetch).mockResolvedValueOnce(release('1.15.1'));
+    await check('focus');
+    expect(fetch).toHaveBeenCalledWith('/api/health', { cache: 'no-store' });
+    expect(notice()).not.toBeNull();
+    expect(nameInput()?.value).toBe('  Sample Attendee  ');
+  });
+
+  it('stays quiet until a known release gives the page a baseline of its own', async () => {
+    mountRelease('unknown');
+    vi.mocked(fetch).mockResolvedValueOnce(release('1.16.0'));
+    await check();
+    expect(notice()).toBeNull();
+    vi.mocked(fetch).mockResolvedValueOnce(release('1.17.0'));
+    await check();
+    expect(notice()).not.toBeNull();
+  });
+
+  it('warns before the page is left while answers are held only in memory', async () => {
+    mountRelease('1.15.1');
+    expect(leavePage()).toBe(false);
+    fill();
+    expect(leavePage()).toBe(true);
+    await submit();
+    expect(host.querySelector('.portal-receipt')).not.toBeNull();
+    expect(leavePage()).toBe(false);
+  });
+
+  it('does not offer a refresh while the page says to keep it open for an uncertain submission', async () => {
+    mountRelease('1.15.1');
+    fill();
+    vi.mocked(fetch).mockRejectedValueOnce(new Error('synthetic-network-failure'));
+    await submit();
+    expect(host.textContent).toContain('outcome is uncertain');
+    expect(host.textContent).toContain('Keep this page open');
+    vi.mocked(fetch).mockResolvedValueOnce(release('1.16.0'));
+    await check();
+    expect(notice()).toBeNull();
+  });
+});
