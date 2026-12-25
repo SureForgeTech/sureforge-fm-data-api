@@ -2,7 +2,7 @@
   "name": "filemaker-data-api-tools",
   "displayName": "FileMaker Data API Tools",
   "description": "Put your FileMaker database online: connect, choose a template and publish a web portal. Also query, edit and export records in VS Code.",
-  "version": "1.15.0",
+  "version": "1.15.1",
   "publisher": "SureForgeTech",
   "license": "Apache-2.0",
   "author": {

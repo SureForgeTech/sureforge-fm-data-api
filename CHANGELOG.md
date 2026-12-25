@@ -38,6 +38,29 @@ PR title prefix matches the highest-tier label added:
 
 - None.
 
+## 1.15.1 (2026-12-24)
+
+### [BREAKING]
+
+- None.
+
+### [FEATURE]
+
+- **Create a server on DigitalOcean from the publish page,** after showing its price. Tested with a stand-in for DigitalOcean, not yet with a live account.
+
+### [FIX]
+
+- **A sample submission appears on the public list right away,** and a published list refreshes at once after a submission. (Runtime template 42.)
+- Small repairs to connection names and publishing again after an uncertain end.
+
+### [INTERNAL]
+
+- Release notes, upgrade notes and the manual release steps for 1.15.1, and a record of a read-only check against a real FileMaker Server.
+
+### [SECURITY]
+
+- None.
+
 ## 1.15.0 (2026-12-23)
 
 ### [BREAKING]
@@ -58,7 +81,6 @@ PR title prefix matches the highest-tier label added:
 - Build a Portal now runs a read-only schema dry run before writing a release: saving a FileMaker-mapped form records a baseline schema snapshot, and Prepare compares every selected portal's mapping and snapshot against fresh metadata from the target environment's connection. Observed renames, removals, incompatible type changes and lost writability block Prepare and name every affected portal and exact field with a remap link; missing snapshots, cached-only metadata or unavailable field details are reported as unverified rather than a pass, and unaffected portals stay publishable.
 - Publishers can group staff views into workspaces with a `workspaces.json` manifest for named staff accounts, served at `/workspaces` and `/workspaces/<id>`. One server-side resolver checks current grants on every request across staff sign-in, list, detail, edits, dashboards, CSV export and staff-only portal views; a view in two workspaces accepts either grant, views in no workspace are unchanged, invalid manifests fail closed, and grants never widen a view-only role. Runtime template 38 refreshes the changed files in existing portals on their next Prepare for publishing.
 - A published form can opt into a staff dashboard: the author picks one mapped Number field to sum, one field to group by and an optional exact-match filter field. The server aggregates the complete authorized read (up to 10,000 records) and returns only the count, sum and group bars with a matching table, saying unavailable rather than showing partial totals when a read cannot prove completeness. Runtime template 37 refreshes the changed files in existing portals on their next Prepare for publishing.
-- **Create a server on DigitalOcean from the publish page,** after showing its price. Tested with a stand-in for DigitalOcean, not yet with a live account.
 
 ### [FIX]
 
@@ -73,8 +95,6 @@ PR title prefix matches the highest-tier label added:
 - Accept a pasted hosted database file name ending in `.fmp12` in the connection wizard by saving and testing the name without that suffix, refuse paths and `fmnet:` addresses in the database field, and explain that FileMaker client port 5003 is not the Data API HTTPS port before opening a connection.
 - Staff timeline week ranges now start on the Monday containing the anchor day for pre-1970 dates as well as later dates (negative day offsets no longer skip to the following week).
 - When an active portal release was edited in place (for example a `workspaces.json` changed inside `.fmweb/deploy/`), the release integrity error now names the changed file and the deployment guide points direct edits at a copied host bundle or `FMWEB_WORKSPACES_FILE`. An oversized or malformed staff dashboard summary from the private preview bridge now reports unavailable instead of an empty ok response.
-- **A sample submission appears on the public list right away,** and a published list refreshes at once after a submission.
-- Small repairs to connection names and publishing again after an uncertain end.
 
 ### [INTERNAL]
 

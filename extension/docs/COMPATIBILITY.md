@@ -2,9 +2,15 @@
 
 This extension talks to FileMaker through the FileMaker Data API. A server is compatible when it exposes the standard Data API under `/fmi/data`, accepts HTTPS requests from your machine or proxy, and the target database account has the `fmrest` extended privilege enabled.
 
+## Release 1.15.1 validation
+
+On December 24, 2026, a package built from commit `31e0ce1e` was tried in VS Code 1.151.1 on macOS against one self-hosted FileMaker Server and the **Contacts** test database. It has the same extension code as 1.15.1 except for the version number. A saved connection signed in after the extension was updated, the layouts and the fields of **Contact List** were listed, Query Builder in Browse returned all 39 records, and one record was read. Nothing was written. A find with search values, the templates and publishing were not tried on that server. The server version was not recorded.
+
+The templates and publishing have the same test coverage as 1.15.0, below. Creating a DigitalOcean server was tested with a stand-in for DigitalOcean, not a live account.
+
 ## Release 1.15.0 validation
 
-The connection screen, the templates and publishing were tested with a mock FileMaker Data API, not with a real FileMaker Server. Publishing to a server was tested against a Linux container over SSH with a local certificate: first publish, publish again, a version that fails, and undo. Creating a DigitalOcean server was tested with a stand-in for DigitalOcean, not a live account. A rented cloud server, a public certificate and a real FileMaker Server have not been tested with this release.
+The connection screen, the templates and publishing were tested with a mock FileMaker Data API, not with a real FileMaker Server. Publishing to a server was tested against a Linux container over SSH with a local certificate: first publish, publish again, a version that fails, and undo. A rented cloud server, a public certificate and a real FileMaker Server have not been tested with this release.
 
 ## Release 1.14.0 validation
 
