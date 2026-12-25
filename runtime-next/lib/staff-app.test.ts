@@ -1173,4 +1173,51 @@ describe('the opted-in staff calendar', () => {
     expect([...panel.querySelectorAll('button')].some((button) => button.textContent?.trim() === 'Move later')).toBe(false);
     expect(panel.textContent).toMatch(/can read the calendar but not move events/i);
   });
+
+  it('disables month navigation and Open while a move is in flight', async () => {
+    let resolveRead: ((response: Response) => void) | undefined;
+    const pendingRead = new Promise<Response>((resolve) => { resolveRead = resolve; });
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok', fields: calendarFields, calendar: calendarConfig, canEdit: true }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: [recordOne, recordTwo] }))
+      .mockResolvedValueOnce(json({ status: 'ok', calendar: decemberCalendar }))
+      .mockReturnValueOnce(pendingRead)
+      .mockResolvedValueOnce(json({ status: 'ok', modId: '8' }))
+      .mockResolvedValueOnce(json({ status: 'ok', calendar: decemberCalendar }));
+    await signInToCalendar();
+    await click('Calendar');
+    const moveLater = [...listRow('Year end').querySelectorAll('button')]
+      .find((button) => button.textContent?.trim() === 'Move later')!;
+    act(() => { moveLater.click(); });
+    const panel = host.querySelector('.fmweb-staff-calendar')!;
+    for (const label of ['Previous month', 'Next month', 'Open']) {
+      const button = [...panel.querySelectorAll<HTMLButtonElement>('button')]
+        .find((candidate) => candidate.textContent?.trim() === label)!;
+      expect(button.disabled, label).toBe(true);
+    }
+    await act(async () => {
+      resolveRead!(json({ status: 'ok', record: recordTwo }));
+      await pendingRead;
+    });
+    expect(sent(4)).toMatchObject({ action: 'edit', recordId: '2', modId: '7' });
+  });
+
+  it('reports an unconfirmed move without claiming the event stayed put', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok', fields: calendarFields, calendar: calendarConfig, canEdit: true }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: [recordOne, recordTwo] }))
+      .mockResolvedValueOnce(json({ status: 'ok', calendar: decemberCalendar }))
+      .mockResolvedValueOnce(json({ status: 'ok', record: recordTwo }))
+      .mockResolvedValueOnce(json({ status: 'uncertain' }, 409));
+    await signInToCalendar();
+    await click('Calendar');
+
+    await clickRowButton('Year end', 'Move later');
+
+    expect(host.querySelector('[data-calendar-day="2026-12-30"] [data-calendar-event="2"]')).not.toBeNull();
+    const alert = host.querySelector('[role="alert"]')?.textContent ?? '';
+    expect(alert).toMatch(/could not be confirmed/i);
+    expect(alert).toMatch(/reload the calendar/i);
+    expect(alert).not.toMatch(/stays where it was/i);
+  });
 });

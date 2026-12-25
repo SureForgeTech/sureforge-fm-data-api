@@ -252,11 +252,15 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
     }).catch(() => undefined);
     const body = response ? await response.json().catch(() => undefined) as
       { status?: string; modId?: string; error?: string; errors?: Array<{ message: string }> } | undefined : undefined;
-    if (response?.status === 403) {
+    if (!response || (response.status === 409 && body?.status === 'uncertain')) {
+      fail('The move could not be confirmed; reload the calendar to see whether it was saved before trying again.');
+      return;
+    }
+    if (response.status === 403) {
       fail(body?.error ?? 'This account can read the calendar but not move events.');
       return;
     }
-    if (response?.status === 409 && body?.status === 'conflict') {
+    if (response.status === 409 && body?.status === 'conflict') {
       fail('Someone changed this record since the calendar was loaded. Reload the calendar to see their version before moving it again.');
       return;
     }
@@ -719,8 +723,8 @@ function CalendarView({ config, view, canEdit, onNavigate, onMove, onOpen }: {
   return <section className="fmweb-staff-calendar" aria-label="Staff calendar" style={{ minWidth: 0 }}>
     <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
       {month ? <>
-        <button type="button" disabled={view.busy} onClick={() => onNavigate(addDays(month.start, -1))}>Previous month</button>
-        <button type="button" disabled={view.busy} onClick={() => onNavigate(addDays(month.end, 1))}>Next month</button>
+        <button type="button" disabled={view.busy || view.moving !== undefined} onClick={() => onNavigate(addDays(month.start, -1))}>Previous month</button>
+        <button type="button" disabled={view.busy || view.moving !== undefined} onClick={() => onNavigate(addDays(month.end, 1))}>Next month</button>
         <span>{range}</span>
       </> : null}
     </div>
@@ -747,6 +751,7 @@ function CalendarView({ config, view, canEdit, onNavigate, onMove, onOpen }: {
                     key={event.recordId}
                     type="button"
                     data-calendar-event={event.recordId}
+                    disabled={view.moving !== undefined}
                     aria-label={`${event.label || event.recordId}: ${event.start} to ${event.end}`}
                     onClick={() => onOpen(event.recordId)}
                     style={{ display: 'block', width: '100%', textAlign: 'left', marginTop: 2, background: 'var(--portal-action)', color: '#fff', border: 'none', borderRadius: 3, padding: '2px 4px', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}
@@ -771,7 +776,7 @@ function CalendarView({ config, view, canEdit, onNavigate, onMove, onOpen }: {
                 <td>{event.start}</td>
                 {config.endFieldId ? <td>{event.end}</td> : null}
                 <td>
-                  <button type="button" onClick={() => onOpen(event.recordId)}>Open</button>
+                  <button type="button" disabled={view.moving !== undefined} onClick={() => onOpen(event.recordId)}>Open</button>
                   {canEdit ? <>
                     {' '}<button type="button" disabled={view.busy || view.moving !== undefined} aria-label={`Move ${event.label || event.recordId} one day earlier`} onClick={() => onMove(event.recordId, -1)}>Move earlier</button>
                     {' '}<button type="button" disabled={view.busy || view.moving !== undefined} aria-label={`Move ${event.label || event.recordId} one day later`} onClick={() => onMove(event.recordId, 1)}>Move later</button>
