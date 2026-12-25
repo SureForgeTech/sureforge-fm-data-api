@@ -14,13 +14,13 @@ It works with FileMaker Server through the Data API. FileMaker Cloud sign-in wit
 
 ## Install and use
 
-**Version 1.15.0.** Connect to FileMaker in one screen, choose one of twelve templates, and publish the website to your own Linux server or save it as a ZIP. [Release notes](extension/CHANGELOG.md#1150) · [Upgrade notes](extension/UPGRADE.md#upgrading-from-1140-to-1150)
+**Version 1.15.1.** Connect to FileMaker in one screen, choose one of twelve templates, and publish the website to your own Linux server or save it as a ZIP. [Release notes](extension/CHANGELOG.md#1151) · [Upgrade notes](extension/UPGRADE.md#upgrading-from-1150-to-1151)
 
 - **Install** from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=SureForgeTech.filemaker-data-api-tools), or search for **FileMaker Data API Tools** (publisher SureForgeTech) in VS Code's Extensions view.
 - **Start** with **FileMaker: Start Here** in VS Code. The connection screen opens the first time. Then use **Choose a Template** and **Publish Your Portal**, or try a template with sample data and no server.
 - **Learn** from the [User Guide](extension/docs/USER_GUIDE.md) ([website version](https://sureforgetech.github.io/sureforge-fm-data-api/guide/)). The Marketplace page is [extension/README.md](extension/README.md).
 - **Moving from Claris Studio?** [What you can rebuild, what you cannot, and the steps](extension/docs/MOVING_FROM_CLARIS_STUDIO.md)
-- **What's tested.** Version 1.15.0 was tested with a mock FileMaker server and a test Linux server, not yet with a real FileMaker Server. Version 1.14.0 was tested with one. [Test results and coverage](extension/docs/COMPATIBILITY.md#release-1150-validation)
+- **What's tested.** Version 1.15.0 was tested on a real FileMaker Server: reading and changing records, then publishing Contact Form to a test Linux server and saving one submission. For 1.15.1, signing in and reading records were checked there again. The other templates were tested with a mock FileMaker server. [Test results and coverage](extension/docs/COMPATIBILITY.md#release-1151-validation)
 
 ## Help us test on your server
 

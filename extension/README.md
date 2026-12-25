@@ -140,7 +140,7 @@ Details: [Using AI with FileMaker](https://github.com/SureForgeTech/sureforge-fm
 
 ## What's tested
 
-- **Real FileMaker Server:** version 1.15.0 has not been tested on one yet. Version 1.14.0 was, with an event registration portal over HTTPS, including submissions, the staff area, a new version and going back to the old one.
+- **Real FileMaker Server:** signing in, listing layouts and reading records were checked with the code in this version. Version 1.15.0 also read, added, edited and deleted records, and published Contact Form and saved one submission. The other templates were not tried there. Version 1.14.0 was tested with an event registration portal over HTTPS, including submissions, the staff area, a new version and going back to the old one.
 - **Real VS Code with a stand-in FileMaker Server:** the full set of screens, on every release.
 - **Publish to my server:** a throwaway Linux server on our own computer. Amazon, Azure and DigitalOcean servers have not been tested yet.
 

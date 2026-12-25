@@ -2,6 +2,15 @@
 
 What to do, and what will look different, when you move from one version to the next. Each section lists only changes you can notice. For everything else, see the [Changelog](./CHANGELOG.md).
 
+## Upgrading from 1.15.0 to 1.15.1
+
+Your connections, saved queries, forms and published portals carry over. If you are coming from 1.13.0, also read the two sections below.
+
+- **Prepare your portals again to get the public list fix.** Run **Prepare for publishing**, check the preview, then publish. This moves the portal to runtime template 42. Files you edited yourself are left alone. Until you do this, a published portal keeps working as it does now.
+- **Creating a DigitalOcean server costs money and is optional.** **New server on DigitalOcean** orders a server only after you agree to its price. DigitalOcean charges you until you delete the server in its control panel; going back to an older extension or uninstalling does not delete it. This has not been tested with a live DigitalOcean account.
+
+To go back, install 1.15.0 from the Marketplace's version list. Portals made with 1.15.1 stay online, but do not prepare them again with the older version.
+
 ## Upgrading from 1.14.0 to 1.15.0
 
 The Marketplace goes from 1.13.0 to 1.15.0, so also read [Upgrading from 1.13.0 to 1.14.0](#upgrading-from-1130-to-1140).
@@ -11,7 +20,6 @@ The Marketplace goes from 1.13.0 to 1.15.0, so also read [Upgrading from 1.13.0 
 - **FileMaker layouts are checked before publishing.** If a mapped field was renamed, removed or can no longer be written, publishing stops and names the field.
 - **Record pages made from a template start for staff only.** Forms you already saved keep the access you chose.
 - **Publish Your Portal is a new way to deploy, not a required one.** A portal you deployed yourself stays where it is. The new page does not take it over. Before you publish to the same server, stop the portal you deployed there, keep its receipt directory, and read [Publish your portal](docs/PUBLISHING.md).
-- **Creating a DigitalOcean server costs money and is optional.** **New server on DigitalOcean** orders a server only after you agree to its price. DigitalOcean charges you until you delete the server in its control panel; going back to an older extension or uninstalling does not delete it. This has not been tested with a live DigitalOcean account.
 
 To go back, install 1.13.0 from the Marketplace's version list. Portals made with 1.15.0 stay online, but do not prepare them again with the older version.
 
