@@ -270,8 +270,7 @@
           validation: kind === original.kind ? original.validation : undefined,
           helpText: row.querySelector('.help').value,
           required: row.querySelector('.required').checked,
-          omitFromWrite:
-            kind === 'text' && row.querySelector('.omit').checked ? true : undefined,
+          omitFromWrite: kind === 'text' && row.querySelector('.omit').checked ? true : undefined,
           maxLength: Number(row.querySelector('.max-length').value),
           maxBytes:
             kind === 'file'
@@ -344,7 +343,9 @@
     const omittedRequired = fields.find((entry) => entry.omitFromWrite && entry.required);
     if (omittedRequired) {
       status.textContent =
-        '“' + omittedRequired.label + '” is required: a required field cannot be left out of the write.';
+        '“' +
+        omittedRequired.label +
+        '” is required: a required field cannot be left out of the write.';
       status.className = 'error';
       status.focus();
       return;

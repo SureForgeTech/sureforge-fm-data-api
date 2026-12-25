@@ -1277,7 +1277,6 @@ it('leaves a field out of the write, and refuses it on a required field', async 
   expect(save.mock.calls[0]![0].fields[3]?.omitFromWrite).toBe(true);
 });
 
-
 it('reports a saved omit setting that the new input type cannot carry', async () => {
   const app = eventRegistrationExample();
   app.definition.fields[3] = { ...app.definition.fields[3]!, kind: 'text', omitFromWrite: true };
@@ -1291,4 +1290,3 @@ it('reports a saved omit setting that the new input type cannot carry', async ()
   );
   expect(save).not.toHaveBeenCalled();
 });
-
