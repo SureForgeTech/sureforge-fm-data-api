@@ -55,7 +55,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [INTERNAL]
 
-- Release notes, upgrade notes and the manual release steps for 1.15.1, and a record of a read-only check against a real FileMaker Server.
+- Release notes, upgrade notes and the manual release steps for 1.15.1, and a record of the 1.15.0 and 1.15.1 checks against a real FileMaker Server.
 
 ### [SECURITY]
 
