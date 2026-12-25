@@ -15,9 +15,11 @@ describe('the portal security reference', () => {
     expect(names.length).toBeGreaterThan(0);
     const page = read('PORTAL_SECURITY.md');
     // A row of the settings table, not a mention in the prose: a name that only survives in a
-    // sentence is not a setting the operator can find.
+    // sentence is not a setting the operator can find, and a row outside the table is not one
+    // either.
+    const table = page.split('## Every setting the host supplies')[1] ?? '';
     const rows = new Set(
-      [...page.matchAll(/^\|\s*`(FMWEB_[A-Z_]+)`\s*\|/gm)].map((match) => match[1]!)
+      [...table.matchAll(/^\|\s*`(FMWEB_[A-Z_]+)`\s*\|/gm)].map((match) => match[1]!)
     );
     const missing = names.filter((name) => !rows.has(name));
     expect(missing).toEqual([]);

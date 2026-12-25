@@ -36,8 +36,8 @@ Three rules keep them out of sight:
 A host that needs a settings file keeps it outside the folder you copy to other places,
 readable only by the account that runs the website. **Publish Your Portal** keeps one for you,
 named `portal.env`, in the live version's folder on your own server. Only the live
-version keeps one: when a newer version goes live, the older folders lose their copy, so
-a rollback needs the passwords put back.
+version keeps one: when a newer version goes live, the older folders lose their copy. The
+extension's own Undo puts the live version's sign-in back for the version it restores.
 
 ## What a portal stores
 
@@ -46,7 +46,8 @@ more. A file field puts its upload in the container field of the record. The por
 Delete action, so a record stays until someone deletes it in FileMaker.
 
 **On the host's disk.** One small file per submission in the intake state directory, by default
-`FMWEB_INTAKE_STATE_DIR` or `.fmweb-intake-state` beside `runtime-next`. Each file holds a
+`FMWEB_INTAKE_STATE_DIR` or `.fmweb-intake-state` beside `runtime-next` - which is inside the
+release folder, so set `FMWEB_INTAKE_STATE_DIR` to keep the claims out of it. Each file holds a
 fingerprint of what was submitted and, once FileMaker has answered, the receipt of the record
 (`fm-...`). It holds no answers, no passwords and no file contents. The directory is created
 private (only the account that runs the website may open it) and the files are written for the
@@ -66,8 +67,9 @@ no account of any kind.
 ## What a portal logs and sends
 
 **To FileMaker.** The records the forms map, the uploads for file fields, and the reads a
-staff member or a public record page asks for, and the one post-submission script the
-portal names, if you use one. Nothing else reaches your FileMaker server.
+staff member or a public record page asks for; an edit a staff member with edit access
+makes; and the one post-submission script the portal names, if you use one. Nothing else
+reaches your FileMaker server.
 
 **To your mail relay.** The confirmation email, if the form has one. The address is the one the
 visitor typed, and the subject and body come from the saved form definition, with the visitor's
@@ -152,9 +154,10 @@ the process that runs the portal, never in a file inside the release folder.
 | `FMWEB_DATA_USERNAME`           | A dedicated, least-privilege account for this portal                                                                                                                         |
 | `FMWEB_DATA_PASSWORD`           | Its password                                                                                                                                                                 |
 | `FMWEB_INTAKE_STATE_DIR`        | Absolute private writable state directory on persistent local storage. Keep the same path on upgrades and rollback. Defaults to `.fmweb-intake-state` beside `runtime-next`. |
-| `FMWEB_ALLOW_INSECURE_DATA_API` | Set to `1` only for a private network that needs plain HTTP. Plain HTTP is refused otherwise, and refused on every host except localhost.                                    |
+| `FMWEB_ALLOW_INSECURE_DATA_API` | Set to `1` only for a private network that needs plain HTTP. Plain HTTP is refused except on localhost, 127.0.0.1 or ::1, or when this setting is explicitly set to `1`.     |
 | `FMWEB_INTAKE_MAX_PER_MINUTE`   | New submissions allowed per minute per form, and file uploads to that form share the setting. The default is 60.                                                             |
 | `FMWEB_LIST_MAX_PER_MINUTE`     | Public record reads allowed per minute per server process. The default is 120.                                                                                               |
+| `FMWEB_STAFF_SECRET`            | The staff sign-in password for `/staff/<form>`                                                                                                                               |
 | `FMWEB_STAFF_ACCOUNTS`          | Named staff accounts with roles: `alice=<secret>:edit,bob=<secret>:view`. A name or a secret may not be given twice.                                                         |
 | `FMWEB_WORKSPACES_FILE`         | Optional path to the workspace manifest. Defaults to `workspaces.json` beside `portal.meta.json`.                                                                            |
 | `FMWEB_INTAKE_EMBEDDINGS_FILE`  | Optional path to the public intake embedding manifest. Defaults to `intake-embeddings.json` beside `portal.meta.json`.                                                       |
@@ -170,4 +173,3 @@ This page describes what the current code does. It is not a promise about a File
 own security, about your host, or about the reverse proxy in front of the portal. Those are
 yours to configure: serve the portal over HTTPS, keep the staff area on a path you do not
 publish, and give the FileMaker account only the privilege set the portal needs.
-| `FMWEB_STAFF_SECRET` | The staff sign-in password for \`/staff/<form>\` |
