@@ -24,7 +24,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
-- None.
+- **A form with several pages checks every page on the server before the visitor moves on.** The server runs the same validation the final submission runs, over the page being left, and refuses it with the same errors. It reads no record, writes none and logs no answer, and it follows the pages the answers actually reach. The final submission stays the authority. (Runtime template 43.)
 
 ### [FIX]
 

@@ -263,7 +263,7 @@ The form editor opens. You do not need to edit any JSON.
 
 - **Form and branding:** the title, description, organization name, accent color, and the submit and thank-you text.
 - **Form fields:** include or leave out each field and change the order with **Move up** and **Move down**. For each field you can set the label, input type, help text, whether it is required, the maximum characters and the choices. FileMaker field names never change.
-- **Pages:** choose **Add page** to split a long form into steps. Visitors see one page at a time, move on only when the page is valid, and keep their answers when they go back.
+- **Pages:** choose **Add page** to split a long form into steps. Visitors see one page at a time, move on only when the page is valid, and keep their answers when they go back. The server checks each page before the visitor moves on, with the same rules the final submission uses and the same messages. That check writes nothing, creates no record and logs no answer; the final submission still decides the record.
 - **Show this field only when:** show a field only while another field has a certain answer. A hidden field is not sent.
 - **File upload fields:** set **Largest file (bytes)** (up to 10 MB) and **Allowed file types**. The server refuses any other file. Uploaded files never appear on a public page; your staff reach them through the staff area.
 - **Record pages** (optional): a list page and a detail page that show the records, using only the fields you pick. Set a rule so that only matching records are listed. For each page choose who can open it: **Anyone with the link** or **Signed-in staff only**.

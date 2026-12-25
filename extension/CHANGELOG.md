@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **A form with several pages checks every page on the server.** When a visitor moves to the next page, the server checks that page with the same rules the final submission uses and refuses it with the same messages. The check writes nothing, creates no record and logs no answer; the final submission still decides the record. Existing portals pick this up on their next Prepare for publishing (runtime template 43).
+
 ## 1.15.1
 
 _Release notes prepared 2026-12-24._
