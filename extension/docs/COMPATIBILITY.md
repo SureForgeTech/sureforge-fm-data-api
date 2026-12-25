@@ -4,7 +4,11 @@ This extension talks to FileMaker through the FileMaker Data API. A server is co
 
 ## Release 1.15.0 validation
 
-The connection screen, the templates and publishing were tested with a mock FileMaker Data API, not with a real FileMaker Server. Publishing to a server was tested against a Linux container over SSH with a local certificate: first publish, publish again, a version that fails, and undo. A rented cloud server, a public certificate and a real FileMaker Server have not been tested with this release.
+The connection screen, the templates and publishing were tested with a mock FileMaker Data API. Publishing to a server was tested against a Linux container over SSH with a local certificate: first publish, publish again, a version that fails, and undo.
+
+On December 24, 2026, before the release, the client passed 27 of 27 checks against a real FileMaker Server with test data. A form was published to a Linux container and one submission arrived in FileMaker with every answer; its record was deleted afterwards. [Release test record](https://github.com/SureForgeTech/sureforge-fm-data-api/pull/864#issuecomment-8051532127)
+
+A rented cloud server and a public certificate have not been tested with this release.
 
 ## Release 1.14.0 validation
 

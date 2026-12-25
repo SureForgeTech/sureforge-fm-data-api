@@ -268,7 +268,7 @@ The form editor opens. You do not need to edit any JSON.
 - **File upload fields:** set **Largest file (bytes)** (up to 10 MB) and **Allowed file types**. The server refuses any other file. Uploaded files never appear on a public page; your staff reach them through the staff area.
 - **Record pages** (optional): a list page and a detail page that show the records, using only the fields you pick. Set a rule so that only matching records are listed. For each page choose who can open it: **Anyone with the link** or **Signed-in staff only**.
 - **Confirmation email** (optional): pick the email field to send to, and write the subject and the message. The message can include answers from the form.
-- **Post-submission script** (optional): name one FileMaker script for the published form to run on each new record. Nobody filling in the form can choose a different script. If the script fails, the record is still saved; the visitor is not told.
+- **Post-submission script** (optional): name one FileMaker script for the published form to run on each new record. Nobody filling in the form can choose a different script. If the script fails or takes too long, the record is still saved, and the form tells the visitor not to send it again.
 
 For a choice field, use **Choice style** to pick **Drop-down**, **Radio buttons** or **Checkboxes**. Checkboxes allow several answers, saved one per line as FileMaker stores them. An optional radio question includes **No answer** so visitors can clear it.
 
@@ -831,7 +831,7 @@ Some commands are hidden from the Command Palette until you need them:
 
 1. Run **FileMaker: Open Query Builder**, or right-click a layout and choose it.
 2. Pick the **Profile** and the **Layout**.
-3. On the **Form** tab, build the find: choose a field (field names autocomplete), a condition, and a value. Conditions include *matches*, *equals (whole field)*, *begins with*, *contains phrase*, *greater than*, *at least*, *less than*, *at most*, *between*, *is empty* and *is not empty*.
+3. The panel opens on **Browse**, where **Run** lists the layout's records. To search, select **Find** and build the find: choose a field (field names autocomplete), a condition, and a value. Conditions include *matches*, *equals (whole field)*, *begins with*, *contains phrase*, *greater than*, *at least*, *less than*, *at most*, *between*, *is empty* and *is not empty*.
 4. Select **Add request (OR)** for an alternative set of criteria. Tick **Omit** on a request to exclude its matches. Use **Add sort field** to sort.
 5. Select **Run** (or press `Ctrl+Enter` / `Cmd+Enter`).
 
