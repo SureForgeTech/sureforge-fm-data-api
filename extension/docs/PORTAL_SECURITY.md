@@ -25,9 +25,9 @@ Three rules keep them out of sight:
   `.env.example` file is a list of names to copy, not a place to fill them in.
 - **The browser never sees them.** The portal talks to FileMaker from the server, using the
   host's own account. The FileMaker password is sent to FileMaker on the sign-in request only,
-  as HTTP Basic over HTTPS (plain HTTP only if you set `FMWEB_ALLOW_INSECURE_DATA_API=1`
-  for a private network), and every request after that spends the session token FileMaker
-  hands back. The staff password is never put in a cookie: the cookie holds a random token
+  as HTTP Basic over HTTPS (plain HTTP only on localhost, 127.0.0.1 or ::1, or when you set
+  `FMWEB_ALLOW_INSECURE_DATA_API=1` for a private network), and every request after that spends
+  the session token FileMaker hands back. The staff password is never put in a cookie: the cookie holds a random token
   and nothing else.
 - **The extension keeps its own copy apart.** The password of a connection you saved in VS
   Code is kept in VS Code's own storage by default, apart from the project folder and

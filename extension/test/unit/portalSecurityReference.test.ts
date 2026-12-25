@@ -17,7 +17,8 @@ describe('the portal security reference', () => {
     // A row of the settings table, not a mention in the prose: a name that only survives in a
     // sentence is not a setting the operator can find, and a row outside the table is not one
     // either.
-    const table = page.split('## Every setting the host supplies')[1] ?? '';
+    const table =
+      (page.split('## Every setting the host supplies')[1] ?? '').split(/\n## /)[0] ?? '';
     const rows = new Set(
       [...table.matchAll(/^\|\s*`(FMWEB_[A-Z_]+)`\s*\|/gm)].map((match) => match[1]!)
     );
