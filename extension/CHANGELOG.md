@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The staff area can show a month calendar.** Pick a label field, a start Date field and an optional end Date field in the form editor's **Staff calendar** settings. Staff switch between the month grid and the matching linear list, with one-day events when no end date is set and skipped/out-of-month counts; dates use civil-day arithmetic with no time-zone shift. Accounts with edit access can move an event one day earlier or later while preserving its duration through the existing versioned edit flow. Runtime template 43 refreshes changed files in existing portals on their next Prepare for publishing.
+
 ## 1.15.1
 
 _Release notes prepared 2026-12-24._

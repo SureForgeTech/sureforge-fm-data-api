@@ -1290,3 +1290,88 @@ it('builds the staff timeline over paged preview reads and validates range optio
   });
   expect(bad.status).toBe('invalid');
 });
+
+it('builds the staff calendar over paged preview reads, converts US dates, and validates the month anchor', async () => {
+  const app = eventRegistrationExample();
+  app.definition.fields.push(
+    {
+      id: 'starts',
+      fmFieldName: 'Starts',
+      label: 'Starts',
+      kind: 'date',
+      required: false,
+      helpText: '',
+      maxLength: 10
+    },
+    {
+      id: 'ends',
+      fmFieldName: 'Ends',
+      label: 'Ends',
+      kind: 'date',
+      required: false,
+      helpText: '',
+      maxLength: 10
+    }
+  );
+  app.definition.staffCalendar = {
+    labelFieldId: 'name',
+    startFieldId: 'starts',
+    endFieldId: 'ends'
+  };
+  for (const [index, fmFieldName] of ['Starts', 'Ends'].entries()) {
+    app.layout.objects.push({
+      ...app.layout.objects[0]!,
+      id: `e7777777-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+      name: fmFieldName,
+      fmFieldName,
+      y: 400 + index * 60
+    } as never);
+  }
+  const calendarRows = [
+    {
+      recordId: '2',
+      modId: '1',
+      fieldData: { ' Full Name ': 'Second', Starts: '12/03/2026', Ends: '12/04/2026' }
+    },
+    {
+      recordId: '10',
+      modId: '1',
+      fieldData: { ' Full Name ': 'Long', Starts: '11/20/2026', Ends: '12/05/2026' }
+    },
+    {
+      recordId: '3',
+      modId: '1',
+      fieldData: { ' Full Name ': 'Inverted', Starts: '12/10/2026', Ends: '12/09/2026' }
+    }
+  ];
+  const listRecords = vi.fn<Target['listRecords']>().mockImplementation(
+    async (_p, _l, options) =>
+      ({
+        data: calendarRows.slice((options?.offset ?? 1) - 1),
+        dataInfo: { foundCount: 3 }
+      }) as never
+  );
+  const { service } = harness({ listRecords }, app);
+
+  const result = await service.handle({
+    route: 'staffCalendar',
+    payload: { intakeId: 'event-registration', monthAnchor: '2026-12-18' }
+  });
+  expect(result.status).toBe('ok');
+  expect(result).not.toHaveProperty('records');
+  const calendar = result.calendar as {
+    month: { start: string; end: string; days: number };
+    skipped: number;
+    events: Array<{ recordId: string; clippedStart: boolean }>;
+  };
+  expect(calendar.month).toEqual({ start: '2026-12-01', end: '2026-12-31', days: 31 });
+  expect(calendar.skipped).toBe(1);
+  expect(calendar.events.map((event) => event.recordId)).toEqual(['10', '2']);
+  expect(calendar.events[0]).toMatchObject({ clippedStart: true });
+
+  const bad = await service.handle({
+    route: 'staffCalendar',
+    payload: { intakeId: 'event-registration', monthAnchor: '2026-02-30' }
+  });
+  expect(bad.status).toBe('invalid');
+});

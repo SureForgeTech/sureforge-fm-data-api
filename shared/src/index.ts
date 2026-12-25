@@ -28,6 +28,7 @@ export * from './intake';
 export * from './intake-embeddings';
 export { parseStaffDashboardFilter, summarizeStaffDashboard, type StaffDashboardGroup, type StaffDashboardQuery, type StaffDashboardRow, type StaffDashboardSummary } from './staff-dashboard';
 export { EMPTY_STAFF_WORKSPACES, canAccessStaffView, parseStaffWorkspaceManifest, restrictedStaffViews, staffWorkspaceManifestSchema, staffWorkspaceSchema, workspacesForAccount, type StaffWorkspace, type StaffWorkspaceManifest } from './staff-workspaces';
-export { addDays, buildStaffTimeline, civilFromDays, daysFromCivil, isIsoDay, monthRange, weekRange, type StaffTimelineItem, type StaffTimelineQuery, type StaffTimelineRange, type StaffTimelineResult } from './staff-timeline';
+export { addDays, buildStaffTimeline, civilFromDays, compareRecordIds, daysFromCivil, isIsoDay, monthRange, weekRange, type StaffTimelineItem, type StaffTimelineQuery, type StaffTimelineRange, type StaffTimelineResult } from './staff-timeline';
+export { buildStaffCalendar, type StaffCalendarEvent, type StaffCalendarQuery, type StaffCalendarResult } from './staff-calendar';
 export { applicationExample, appointmentRequestExample, contactFormExample, directoryExample, eventRegistrationExample, feedbackRequestExample, intakeStarters, isCatalogueIntakeLayout, membershipSignupExample, projectTrackerExample, rsvpExample, serviceInquiryExample, starterById, starterSampleRecords, suggestionBoxExample, supportTicketExample, type IntakeStarter } from './intake-starters';
 export { contactsStaffGridExample, contactsStaffGridRecords, type ContactsStaffGridRecord } from './contacts-example';

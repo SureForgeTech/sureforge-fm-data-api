@@ -182,6 +182,15 @@ export function deployStaffTimeline(
   return readCompleteStaffRows(config, layout, fields, fetchFn);
 }
 
+export function deployStaffCalendar(
+  config: DataApiConfig,
+  layout: string,
+  fields: ReadonlyArray<DeployField>,
+  fetchFn?: typeof fetch
+): ReturnType<typeof readCompleteStaffRows> {
+  return readCompleteStaffRows(config, layout, fields, fetchFn);
+}
+
 export async function deployStaffGet(
   config: DataApiConfig,
   layout: string,

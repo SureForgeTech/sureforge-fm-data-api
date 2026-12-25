@@ -415,3 +415,46 @@ describe('the form made from a template and its matches', () => {
     );
   });
 });
+
+describe('staff calendar template preservation', () => {
+  it('keeps the staff calendar only while its label and Date fields remain mapped', () => {
+    const base = starterById('project-status-tracker')!;
+    const example = base.example();
+    example.definition = {
+      ...example.definition,
+      staffCalendar: { labelFieldId: 'project', startFieldId: 'start', endFieldId: 'due' }
+    };
+    const starter = { ...base, example: () => example };
+    const layoutFields = [
+      field('Title'),
+      field('Stage', 'text', { options: ['Lead', 'Won'] }),
+      field('Start Date', 'date'),
+      field('Due Date', 'date'),
+      field('Owner'),
+      field('Total', 'number'),
+      field('Notes')
+    ];
+    const matches = {
+      project: 'Title',
+      status: 'Stage',
+      start: 'Start Date',
+      due: 'Due Date',
+      owner: 'Owner',
+      budget: 'Total',
+      notes: 'Notes'
+    };
+    const kept = templateApp(starter, 'Projects', layoutFields, matches).definition;
+    expect(kept.staffCalendar).toEqual({
+      labelFieldId: 'project',
+      startFieldId: 'start',
+      endFieldId: 'due'
+    });
+
+    example.definition = {
+      ...example.definition,
+      staffCalendar: { labelFieldId: 'project', startFieldId: 'start', endFieldId: 'notes' }
+    };
+    const dropped = templateApp(starter, 'Projects', layoutFields, matches).definition;
+    expect(dropped.staffCalendar).toBeUndefined();
+  });
+});

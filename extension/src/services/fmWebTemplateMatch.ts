@@ -369,7 +369,7 @@ export function templateApp(
       field.helpText = field.helpText.replace(/^Shown publicly\.\s*/, '');
     }
   }
-  const { staffDashboard, staffTimeline } = example;
+  const { staffDashboard, staffTimeline, staffCalendar } = example;
   const definition = intakeDefinitionSchema.parse({
     ...base.definition,
     branding: { organizationName: '', accentColor: example.branding!.accentColor },
@@ -396,6 +396,14 @@ export function templateApp(
     byId.get(staffTimeline.startFieldId)?.kind === 'date' &&
     byId.get(staffTimeline.endFieldId)?.kind === 'date'
       ? { staffTimeline }
+      : {}),
+    ...(staffCalendar &&
+    byId.has(staffCalendar.labelFieldId) &&
+    byId.get(staffCalendar.startFieldId)?.kind === 'date' &&
+    (staffCalendar.endFieldId === undefined ||
+      (byId.get(staffCalendar.endFieldId)?.kind === 'date' &&
+        staffCalendar.endFieldId !== staffCalendar.startFieldId))
+      ? { staffCalendar }
       : {})
   });
   return { definition, layout: base.layout };
