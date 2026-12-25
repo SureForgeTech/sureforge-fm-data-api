@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Security and credentials for a generated portal.** A new page, `docs/PORTAL_SECURITY.md`, says in plain words where the FileMaker account and the staff passwords live, what a portal stores, logs and sends, how the limits and the duplicate protection behave across a restart, and how to change a credential. The web portal guide, the FM Web reference and the `DEPLOY.md` the bundle carries link to it.
+
 ## 1.15.1
 
 _Release notes prepared 2026-12-24._
