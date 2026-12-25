@@ -1046,6 +1046,7 @@ describe('a field left out of the write', () => {
     expect(response.status).toBe(201);
     const writes = vi.mocked(createDeployIntakeAdapter).mock.results.at(-1)?.value as { createRecord: ReturnType<typeof vi.fn> };
     const written = writes.createRecord.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(Object.keys(written).sort()).toEqual([' Full Name ', 'Email Address', 'Session']);
     expect(Object.keys(written)).not.toContain('Notes');
     expect(JSON.stringify(written)).not.toContain(secret);
     await vi.waitFor(() => expect(relay.messages.join('\n')).toContain('Your code is'));

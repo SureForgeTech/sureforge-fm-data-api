@@ -249,6 +249,9 @@
     // A form stays one page - and saves exactly as before - until the creator asks for pages.
     const emitPages =
       pages.length > 1 || pages.some((page) => page.title) || Array.isArray(model.definition.pages);
+    // A saved setting that the new input type cannot carry is reported, not dropped
+    // quietly: the author decides whether to switch the type back or clear the setting.
+    const droppedOmit = [];
     const fields = rows
       .filter((row) => row.querySelector('.include').checked)
       .map((row) => {
@@ -256,6 +259,9 @@
         const kind = row.querySelector('.kind').value;
         const showWhen = row.querySelector('.showwhen').value;
         const readOnly = row.querySelector('.readonly').value;
+        if (original.omitFromWrite === true && kind !== 'text') {
+          droppedOmit.push(row.querySelector('.field-label').value);
+        }
         return {
           ...original,
           label: row.querySelector('.field-label').value,
@@ -339,6 +345,17 @@
     if (omittedRequired) {
       status.textContent =
         '“' + omittedRequired.label + '” is required: a required field cannot be left out of the write.';
+      status.className = 'error';
+      status.focus();
+      return;
+    }
+    // A setting the new input type cannot carry is reported instead of dropped quietly: the
+    // author switches the type back or clears the setting.
+    if (droppedOmit.length) {
+      status.textContent =
+        'Only a text field can be left out of the write: “' +
+        droppedOmit.join('”, “') +
+        '” is no longer a text field. Switch it back to Text or clear the setting.';
       status.className = 'error';
       status.focus();
       return;

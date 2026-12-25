@@ -1277,3 +1277,18 @@ it('leaves a field out of the write, and refuses it on a required field', async 
   expect(save.mock.calls[0]![0].fields[3]?.omitFromWrite).toBe(true);
 });
 
+
+it('reports a saved omit setting that the new input type cannot carry', async () => {
+  const app = eventRegistrationExample();
+  app.definition.fields[3] = { ...app.definition.fields[3]!, kind: 'text', omitFromWrite: true };
+  const { webview, save } = fixture(undefined, app);
+  const { document } = browser(webview.html);
+  const notes = document.querySelectorAll('.app-field')[3]!;
+  (notes.querySelector('.kind') as DomElement).value = 'email';
+  (document.querySelector('#save') as DomElement).click();
+  expect(document.getElementById('status')?.textContent).toBe(
+    'Only a text field can be left out of the write: “Anything we should know?” is no longer a text field. Switch it back to Text or clear the setting.'
+  );
+  expect(save).not.toHaveBeenCalled();
+});
+

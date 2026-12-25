@@ -194,8 +194,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       // The record is saved; the confirmation is a note on that success. A failure here never
       // fails the submission and never writes again - the same submission id already guards it.
       // A file is not data: its token never rides the record or the confirmation. A field left
-      // out of the write carries no value into the mail either: the message is built from the
-      // answers the record took, never from the raw request.
+      // out of the write carries no value into the mail either: the message is built without it.
       const omitted = omittedFieldNames(example.definition);
       const answers = Object.fromEntries(example.definition.fields
         .filter((field) => field.kind !== 'file' && !omitted.has(field.fmFieldName))
