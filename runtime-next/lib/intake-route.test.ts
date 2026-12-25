@@ -1012,3 +1012,45 @@ describe('a form whose answers skip a page', () => {
     expect(refused.errors.map((error) => [error.fieldId, error.code])).toEqual([['cv', 'required'], ['phones', 'length']]);
   });
 });
+
+describe('a field left out of the write', () => {
+  it('keeps the answer out of the record and out of the mail', async () => {
+    // A non-payment example: a code the visitor types to confirm an entry. The server checks
+    // it like any other answer and then leaves it out of the record and of the mail.
+    const app = eventRegistrationExample();
+    const secret = 'green-room-code';
+    const omitted = {
+      ...app.definition,
+      fields: app.definition.fields.map((field) =>
+        field.id === 'notes' ? { ...field, kind: 'text' as const, omitFromWrite: true } : field),
+      confirmation: { addressFieldId: 'email', subject: 'Thanks', body: 'Your code is {notes}.' }
+    };
+    vi.spyOn(previewIntakes, 'load').mockResolvedValue({ definition: omitted as never, layout: app.layout });
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_REGISTRATION_MODE', 'sample');
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+    const { startStubRelay, stubCert } = await import('./stub-relay');
+    const relay = await startStubRelay();
+    vi.stubEnv('FMWEB_MAIL_SMTP_URL', `smtp://127.0.0.1:${relay.port}`);
+    vi.stubEnv('FMWEB_MAIL_FROM', 'portal@example.test');
+    vi.stubEnv('FMWEB_MAIL_CA', stubCert);
+    vi.mocked(createDeployIntakeAdapter).mockClear();
+
+    const response = await POST(request({ submissionId: randomUUID(), values: { ...values, notes: secret } }),
+      context('omitted-form'));
+
+    expect(response.status).toBe(201);
+    const writes = vi.mocked(createDeployIntakeAdapter).mock.results.at(-1)?.value as { createRecord: ReturnType<typeof vi.fn> };
+    const written = writes.createRecord.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(Object.keys(written)).not.toContain('Notes');
+    expect(JSON.stringify(written)).not.toContain(secret);
+    await vi.waitFor(() => expect(relay.messages.join('\n')).toContain('Your code is'));
+    expect(relay.messages.join('\n')).not.toContain(secret);
+    await relay.close();
+  });
+});
+

@@ -24,7 +24,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
-- None.
+- A portal form can leave one text field out of the FileMaker write: the answer is checked on the server like any other, then dropped before the record is built and before any mail or script follow-up, so the value never reaches FileMaker and never appears in the confirmation. A required field cannot be left out - the record needs it - and the form editor refuses the setting with that reason. Runtime template 43 refreshes the changed files in existing portals on their next Prepare for publishing.
 
 ### [FIX]
 

@@ -264,6 +264,8 @@
           validation: kind === original.kind ? original.validation : undefined,
           helpText: row.querySelector('.help').value,
           required: row.querySelector('.required').checked,
+          omitFromWrite:
+            kind === 'text' && row.querySelector('.omit').checked ? true : undefined,
           maxLength: Number(row.querySelector('.max-length').value),
           maxBytes:
             kind === 'file'
@@ -327,6 +329,16 @@
     }
     if (related.some((group) => group.fields.length > 10)) {
       status.textContent = 'Choose up to 10 fields from one portal';
+      status.className = 'error';
+      status.focus();
+      return;
+    }
+    // A required field cannot be left out of the write: the record needs it. The setting is
+    // refused here, naming the field that broke, instead of saved and quietly ignored.
+    const omittedRequired = fields.find((entry) => entry.omitFromWrite && entry.required);
+    if (omittedRequired) {
+      status.textContent =
+        '“' + omittedRequired.label + '” is required: a required field cannot be left out of the write.';
       status.className = 'error';
       status.focus();
       return;

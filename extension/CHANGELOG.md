@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **A form field can be left out of the FileMaker write.** Tick **Leave out of the write** on a text field in the form editor. The answer is still checked on the server, then dropped before the record and before the confirmation email, so the value never reaches FileMaker and never appears in the mail. A required field cannot be left out - the record needs it - and the editor refuses the setting with that reason. Runtime template 43 refreshes changed files in existing portals on their next Prepare for publishing.
+
 ## 1.15.1
 
 _Release notes prepared 2026-12-24._

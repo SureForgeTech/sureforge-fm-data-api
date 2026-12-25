@@ -1253,3 +1253,27 @@ describe('staff timeline settings', () => {
     });
   });
 });
+
+it('leaves a field out of the write, and refuses it on a required field', async () => {
+  const app = eventRegistrationExample();
+  const { webview, save } = fixture(undefined, app);
+  const { document } = browser(webview.html);
+  const rows = document.querySelectorAll('.app-field');
+  const name = rows[0]!;
+  const notes = rows[3]!;
+  // A required field cannot be left out: the record needs it, and the screen says so.
+  (name.querySelector('.omit') as DomElement).checked = true;
+  (document.querySelector('#save') as DomElement).click();
+  expect(document.getElementById('status')?.textContent).toBe(
+    '“Your name” is required: a required field cannot be left out of the write.'
+  );
+  expect(save).not.toHaveBeenCalled();
+  // An optional text field may be left out, and the setting is saved with it.
+  (name.querySelector('.omit') as DomElement).checked = false;
+  (notes.querySelector('.kind') as DomElement).value = 'text';
+  (notes.querySelector('.omit') as DomElement).checked = true;
+  (document.querySelector('#save') as DomElement).click();
+  await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+  expect(save.mock.calls[0]![0].fields[3]?.omitFromWrite).toBe(true);
+});
+
