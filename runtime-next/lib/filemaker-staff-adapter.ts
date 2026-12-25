@@ -1,5 +1,5 @@
 // fmweb-managed: runtime template v27. Preview session security; keep this file identical to the shipped template.
-import { isIsoDay, type IntakeField, type IntakeRelatedRecords, type StaffDashboardSummary, type StaffTimelineResult } from '@fmweb/shared';
+import { isIsoDay, type IntakeField, type IntakeRelatedRecords, type StaffCalendarResult, type StaffDashboardSummary, type StaffTimelineResult } from '@fmweb/shared';
 
 export interface StaffRecord {
   recordId: string;
@@ -24,6 +24,7 @@ export type StaffHandoffResult =
   | { status: 'ok'; record: StaffRecord }
   | { status: 'ok'; summary: StaffDashboardSummary }
   | { status: 'ok'; timeline: StaffTimelineResult }
+  | { status: 'ok'; calendar: StaffCalendarResult }
   | { status: 'ok'; unavailable: true; foundCount?: number }
   | { status: 'ok'; modId?: string }
   | { status: 'invalid'; errors: Array<{ fieldId?: string; message: string }> }
@@ -38,7 +39,7 @@ export type StaffHandoffResult =
  * the browser sees neither the bridge token nor any field the form does not map.
  */
 async function handoff(
-  route: 'staffList' | 'staffGetRecord' | 'staffEditRecord' | 'staffEditCell' | 'staffDashboard' | 'staffTimeline',
+  route: 'staffList' | 'staffGetRecord' | 'staffEditRecord' | 'staffEditCell' | 'staffDashboard' | 'staffTimeline' | 'staffCalendar',
   payload: Record<string, unknown>,
   fetchFn: typeof fetch = fetch,
   environment: Readonly<Record<string, string | undefined>> = process.env
@@ -91,6 +92,13 @@ async function handoff(
             ? sanitizeTimeline(result.timeline as Record<string, unknown>)
             : undefined;
         return timeline ? { status: 'ok', timeline } : { status: 'uncertain' };
+      }
+      if (result.calendar !== undefined) {
+        const calendar =
+          result.calendar && typeof result.calendar === 'object' && !Array.isArray(result.calendar)
+            ? sanitizeCalendar(result.calendar as Record<string, unknown>)
+            : undefined;
+        return calendar ? { status: 'ok', calendar } : { status: 'uncertain' };
       }
       return { status: 'ok', ...pick(result) } as StaffHandoffResult;
     }
@@ -258,6 +266,49 @@ function sanitizeTimeline(value: Record<string, unknown>): StaffTimelineResult |
 export function staffTimeline(intakeId: string, options?: { anchorDay?: string; scale?: 'week' | 'month' },
   fetchFn?: typeof fetch, environment?: Readonly<Record<string, string | undefined>>): Promise<StaffHandoffResult> {
   return handoff('staffTimeline', { intakeId, ...options }, fetchFn, environment);
+}
+
+/** Bounded calendar reply: ISO days and safe counts only, never raw rows. */
+function sanitizeCalendar(value: Record<string, unknown>): StaffCalendarResult | undefined {
+  const count = (item: unknown): item is number => typeof item === 'number' && Number.isSafeInteger(item) && item >= 0;
+  const month = value.month && typeof value.month === 'object' && !Array.isArray(value.month)
+    ? value.month as Record<string, unknown> : undefined;
+  if (!month
+    || typeof month.start !== 'string' || !isIsoDay(month.start)
+    || typeof month.end !== 'string' || !isIsoDay(month.end)
+    || !count(month.days) || month.days < 1 || month.days > 31
+    || !count(value.skipped) || !count(value.outsideRange)
+    || !Array.isArray(value.events) || value.events.length > MAX_HANDOFF_RECORDS) return undefined;
+  const events: StaffCalendarResult['events'] = [];
+  for (const entry of value.events) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return undefined;
+    const event = entry as Record<string, unknown>;
+    if (typeof event.recordId !== 'string' || !/^\d{1,80}$/.test(event.recordId)
+      || typeof event.label !== 'string' || event.label.length > 10000
+      || typeof event.start !== 'string' || !isIsoDay(event.start)
+      || typeof event.end !== 'string' || !isIsoDay(event.end)
+      || typeof event.clippedStart !== 'boolean' || typeof event.clippedEnd !== 'boolean') return undefined;
+    events.push({
+      recordId: event.recordId,
+      label: event.label,
+      start: event.start,
+      end: event.end,
+      clippedStart: event.clippedStart,
+      clippedEnd: event.clippedEnd
+    });
+  }
+  return {
+    month: { start: month.start, end: month.end, days: month.days },
+    events,
+    skipped: value.skipped,
+    outsideRange: value.outsideRange
+  };
+}
+
+/** The staff calendar: the month anchor travels alone; month events and counts come back. */
+export function staffCalendar(intakeId: string, options?: { monthAnchor?: string },
+  fetchFn?: typeof fetch, environment?: Readonly<Record<string, string | undefined>>): Promise<StaffHandoffResult> {
+  return handoff('staffCalendar', { intakeId, ...options }, fetchFn, environment);
 }
 
 /** One grid cell: the field the cell names and its value, with the record's id and version. */

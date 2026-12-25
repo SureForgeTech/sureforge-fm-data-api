@@ -108,9 +108,12 @@ function migrateIntake(input: unknown): unknown {
         });
       }
       // A staff dashboard is newer than every contract through version 8, and a staff timeline
-      // is newer than version 9.
+      // and staff calendar are newer than version 9.
       if (document.schemaVersion <= 8) delete plain.staffDashboard;
-      if (document.schemaVersion <= 9) delete plain.staffTimeline;
+      if (document.schemaVersion <= 9) {
+        delete plain.staffTimeline;
+        delete plain.staffCalendar;
+      }
       if (document.schemaVersion <= 7) {
         delete plain.related;
         if (Array.isArray(plain.fields)) {
@@ -338,6 +341,16 @@ export const intakeDefinitionSchema = z.preprocess(migrateIntake, z.strictObject
     endFieldId: inputId
   }).optional(),
   /**
+   * An opt-in staff month calendar over this form's layout: a mapped label field, a mapped Date
+   * field for the event start and an optional different mapped Date field for the end. Omitted,
+   * no calendar is offered. An event without an end occupies its start day.
+   */
+  staffCalendar: z.strictObject({
+    labelFieldId: inputId,
+    startFieldId: inputId,
+    endFieldId: inputId.optional()
+  }).optional(),
+  /**
    * The confirmation email to the visitor: which field carries their address, and what the
    * message says. {fieldId} in either line is replaced with the submitted value. Omitted, no
    * email is sent.
@@ -506,6 +519,25 @@ export const intakeDefinitionSchema = z.preprocess(migrateIntake, z.strictObject
     const end = definition.fields.find((field) => field.id === timeline.endFieldId);
     if (!end || end.kind !== 'date' || end.id === timeline.startFieldId) {
       context.addIssue({ code: 'custom', path: ['staffTimeline', 'endFieldId'], message: 'A staff timeline must end on a different Date field of this form.' });
+    }
+  }
+  // A staff calendar labels events with a mapped non-file field, starts on a Date field and
+  // optionally ends on a different Date field.
+  if (definition.staffCalendar) {
+    const calendar = definition.staffCalendar;
+    const label = definition.fields.find((field) => field.id === calendar.labelFieldId);
+    if (!label || label.kind === 'file') {
+      context.addIssue({ code: 'custom', path: ['staffCalendar', 'labelFieldId'], message: 'A staff calendar must label events with a non-file field of this form.' });
+    }
+    const start = definition.fields.find((field) => field.id === calendar.startFieldId);
+    if (!start || start.kind !== 'date') {
+      context.addIssue({ code: 'custom', path: ['staffCalendar', 'startFieldId'], message: 'A staff calendar must start events on a Date field of this form.' });
+    }
+    if (calendar.endFieldId !== undefined) {
+      const end = definition.fields.find((field) => field.id === calendar.endFieldId);
+      if (!end || end.kind !== 'date' || end.id === calendar.startFieldId) {
+        context.addIssue({ code: 'custom', path: ['staffCalendar', 'endFieldId'], message: 'A staff calendar must end events on a different Date field of this form.' });
+      }
     }
   }
 }));

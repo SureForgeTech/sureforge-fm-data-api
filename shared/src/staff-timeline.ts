@@ -99,7 +99,7 @@ export function addDays(iso: string, delta: number): string {
 }
 
 /** FileMaker record IDs are decimal integers: order them numerically without float rounding. */
-function compareRecordIds(left: string, right: string): number {
+export function compareRecordIds(left: string, right: string): number {
   if (/^\d+$/.test(left) && /^\d+$/.test(right)) {
     const a = left.replace(/^0+(?=\d)/, '');
     const b = right.replace(/^0+(?=\d)/, '');

@@ -5,10 +5,10 @@ import { previewIntakes } from './intake-registry';
 import * as portalSource from './portal-source';
 import { eventRegistrationExample } from './registration-example';
 import { clearStaffSignInFailures, issueStaffSession, staffSessionCookie, staffSignInScope, staffSignInWait } from './staff-session';
-import { staffDashboard, staffEditCell, staffEditRecord, staffGetRecord, staffList, staffTimeline } from './filemaker-staff-adapter';
+import { staffCalendar, staffDashboard, staffEditCell, staffEditRecord, staffGetRecord, staffList, staffTimeline } from './filemaker-staff-adapter';
 import { contactsStaffGridExample, contactsStaffGridRecords } from '@fmweb/shared';
 import type * as Deploy from './filemaker-deploy';
-import { deployStaffDashboard, deployStaffEdit, deployStaffGet, deployStaffList, deployStaffTimeline } from './filemaker-deploy';
+import { deployStaffCalendar, deployStaffDashboard, deployStaffEdit, deployStaffGet, deployStaffList, deployStaffTimeline } from './filemaker-deploy';
 import { POST, GET } from '../app/api/staff/[id]/route';
 
 vi.mock('./filemaker-deploy', async (importOriginal) => ({
@@ -17,7 +17,8 @@ vi.mock('./filemaker-deploy', async (importOriginal) => ({
   deployStaffGet: vi.fn(),
   deployStaffEdit: vi.fn(),
   deployStaffDashboard: vi.fn(),
-  deployStaffTimeline: vi.fn()
+  deployStaffTimeline: vi.fn(),
+  deployStaffCalendar: vi.fn()
 }));
 vi.mock('./filemaker-staff-adapter', async (importOriginal) => ({
   ...(await importOriginal<typeof staffAdapter>()),
@@ -26,7 +27,8 @@ vi.mock('./filemaker-staff-adapter', async (importOriginal) => ({
   staffEditRecord: vi.fn(),
   staffEditCell: vi.fn(),
   staffDashboard: vi.fn(),
-  staffTimeline: vi.fn()
+  staffTimeline: vi.fn(),
+  staffCalendar: vi.fn()
 }));
 
 const session = 's'.repeat(64);
@@ -1113,5 +1115,142 @@ describe('the opted-in staff timeline of one published layout', () => {
     expect(preview.status).toBe(200);
     expect(vi.mocked(staffTimeline)).toHaveBeenCalledWith('projects', { anchorDay: '2026-12-14', scale: 'week' });
     expect(deployStaffTimeline).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the opted-in staff calendar of one published layout', () => {
+  const calendarRows = [
+    { recordId: '1', values: { ' Full Name ': 'One day', Starts: '2026-12-15', Ends: '' } },
+    { recordId: '2', values: { ' Full Name ': 'Year end close', Starts: '2026-12-30', Ends: '2027-01-02' } },
+    { recordId: '3', values: { ' Full Name ': 'Inverted', Starts: '2026-12-12', Ends: '2026-12-11' } }
+  ];
+  const calendarApp = (withEnd = true) => {
+    const app = eventRegistrationExample();
+    app.definition = {
+      ...app.definition,
+      id: 'projects',
+      fields: [
+        ...app.definition.fields,
+        { id: 'starts', fmFieldName: 'Starts', label: 'Starts', kind: 'date', required: false, helpText: '', maxLength: 10 },
+        ...(withEnd
+          ? [{ id: 'ends', fmFieldName: 'Ends', label: 'Ends', kind: 'date' as const, required: false, helpText: '', maxLength: 10 }]
+          : [])
+      ],
+      staffCalendar: { labelFieldId: 'name', startFieldId: 'starts', ...(withEnd ? { endFieldId: 'ends' } : {}) }
+    };
+    return app;
+  };
+  const cookie = { cookie: `fmweb_preview=${session}; ${staffCookie()}` };
+
+  beforeEach(() => {
+    vi.spyOn(previewIntakes, 'load').mockImplementation(async (id) =>
+      id === 'projects' || id === 'projects-start'
+        ? calendarApp(id === 'projects')
+        : id === 'event-registration' ? eventRegistrationExample() : undefined);
+    vi.mocked(deployStaffCalendar).mockReset().mockResolvedValue({
+      status: 'ok', complete: true, rows: calendarRows, foundCount: 3
+    });
+    vi.mocked(staffCalendar).mockReset().mockResolvedValue({
+      status: 'ok',
+      calendar: {
+        month: { start: '2026-12-01', end: '2026-12-31', days: 31 },
+        events: [],
+        skipped: 1,
+        outsideRange: 1
+      }
+    });
+  });
+
+  it('hands calendar config at sign-in only to opted-in forms, supports an omitted end date, and refuses signed-out callers', async () => {
+    const signedIn = await POST(request({ action: 'signIn', password: secret }), context('projects'));
+    expect(await signedIn.json()).toMatchObject({
+      status: 'ok',
+      calendar: {
+        labelFieldId: 'name',
+        startFieldId: 'starts',
+        endFieldId: 'ends',
+        labelLabel: 'Your name',
+        startLabel: 'Starts',
+        endLabel: 'Ends'
+      }
+    });
+    const startOnly = await POST(request({ action: 'signIn', password: secret }), context('projects-start'));
+    const startBody = await startOnly.json() as { calendar?: Record<string, unknown> };
+    expect(startBody.calendar).toMatchObject({
+      labelFieldId: 'name',
+      startFieldId: 'starts',
+      labelLabel: 'Your name',
+      startLabel: 'Starts'
+    });
+    expect(startBody.calendar).not.toHaveProperty('endFieldId');
+    const plain = await (await POST(request({ action: 'signIn', password: secret }), context())).json() as Record<string, unknown>;
+    expect(plain).not.toHaveProperty('calendar');
+    expect((await POST(request({ action: 'calendar' }, cookie), context())).status).toBe(404);
+    expect((await POST(request({ action: 'calendar' }), context('projects'))).status).toBe(401);
+    expect(deployStaffCalendar).not.toHaveBeenCalled();
+    expect(staffCalendar).not.toHaveBeenCalled();
+  });
+
+  it('validates monthAnchor, builds the month on the server, and never returns raw rows', async () => {
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+    const badDay = await POST(request({ action: 'calendar', monthAnchor: '2026-02-30' }, cookie), context('projects'));
+    expect(badDay.status).toBe(422);
+    expect(deployStaffCalendar).not.toHaveBeenCalled();
+
+    const response = await POST(request({ action: 'calendar', monthAnchor: '2026-12-18' }, cookie), context('projects'));
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.status).toBe('ok');
+    expect(body).not.toHaveProperty('rows');
+    expect(body).not.toHaveProperty('records');
+    expect(body.calendar.month).toEqual({ start: '2026-12-01', end: '2026-12-31', days: 31 });
+    expect(body.calendar.skipped).toBe(1);
+    expect(body.calendar.events.map((event: { recordId: string }) => event.recordId)).toEqual(['1', '2']);
+    expect(body.calendar.events[1]).toMatchObject({ clippedStart: false, clippedEnd: true });
+    expect(vi.mocked(deployStaffCalendar)).toHaveBeenCalledWith(
+      expect.anything(), ' Registrations ',
+      [{ fmFieldName: ' Full Name ' }, { fmFieldName: 'Starts' }, { fmFieldName: 'Ends' }]
+    );
+
+    // A start-only calendar never reads an end field and treats events as single days.
+    const single = await POST(request({ action: 'calendar', monthAnchor: '2026-12-18' }, cookie), context('projects-start'));
+    expect(single.status).toBe(200);
+    const singleBody = await single.json();
+    expect(singleBody.calendar.events.map((event: { recordId: string }) => event.recordId)).toEqual(['3', '1', '2']);
+    expect(singleBody.calendar.skipped).toBe(0);
+    expect(singleBody.calendar.events[0]).toMatchObject({ start: '2026-12-12', end: '2026-12-12' });
+    expect(vi.mocked(deployStaffCalendar)).toHaveBeenLastCalledWith(
+      expect.anything(), ' Registrations ',
+      [{ fmFieldName: ' Full Name ' }, { fmFieldName: 'Starts' }]
+    );
+  });
+
+  it('reports unavailable on an incomplete read, hands the preview bridge its month anchor, and refuses a view-only move', async () => {
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+    vi.mocked(deployStaffCalendar).mockResolvedValueOnce({ status: 'ok', complete: false, rows: [], foundCount: 12000 });
+    const incomplete = await POST(request({ action: 'calendar' }, cookie), context('projects'));
+    expect(await incomplete.json()).toMatchObject({ status: 'unavailable' });
+
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+    vi.stubEnv('FMWEB_STAFF_SECRET', secret);
+    vi.stubEnv('FMWEB_STAFF_ACCOUNTS', `bob=${viewerSecret}:view`);
+    const preview = await POST(request({ action: 'calendar', monthAnchor: '2026-12-18' }, cookie), context('projects'));
+    expect(preview.status).toBe(200);
+    expect(vi.mocked(staffCalendar)).toHaveBeenCalledWith('projects', { monthAnchor: '2026-12-18' });
+    expect(deployStaffCalendar).toHaveBeenCalledTimes(1);
+
+    const refused = await POST(request({
+      action: 'edit', recordId: '1', modId: '2', values: { name: 'Ada' }
+    }, { cookie: `fmweb_preview=${session}; ${viewerCookie()}` }), context('projects'));
+    expect(refused.status).toBe(403);
+    expect(vi.mocked(deployStaffEdit)).not.toHaveBeenCalled();
+    expect(vi.mocked(staffEditRecord)).not.toHaveBeenCalled();
   });
 });

@@ -372,6 +372,22 @@
       status.focus();
       return;
     }
+    const calendarLabel = document.getElementById('calendar-label').value;
+    const calendarStart = document.getElementById('calendar-start').value;
+    const calendarEnd = document.getElementById('calendar-end').value;
+    if ((calendarLabel || calendarStart || calendarEnd) && (!calendarLabel || !calendarStart)) {
+      status.textContent = 'Choose a label field and a start Date field for the staff calendar.';
+      status.className = 'error';
+      status.focus();
+      return;
+    }
+    if (calendarLabel && calendarEnd && calendarEnd === calendarStart) {
+      status.textContent =
+        'Choose a different Date field for the staff calendar end, or leave it empty for one-day events.';
+      status.className = 'error';
+      status.focus();
+      return;
+    }
     startRequest('Saving app…');
     const definition = {
       ...model.definition,
@@ -388,6 +404,13 @@
             labelFieldId: timelineLabel,
             startFieldId: timelineStart,
             endFieldId: timelineEnd
+          }
+        : undefined,
+      staffCalendar: calendarLabel
+        ? {
+            labelFieldId: calendarLabel,
+            startFieldId: calendarStart,
+            ...(calendarEnd ? { endFieldId: calendarEnd } : {})
           }
         : undefined,
       title: document.getElementById('title').value,

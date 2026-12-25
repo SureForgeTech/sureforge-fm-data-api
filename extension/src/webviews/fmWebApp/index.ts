@@ -482,6 +482,29 @@ ${group.fields.map((field, fieldIndex) => `<label><input type="checkbox" class="
     )
     .join('')}</select></div>
 <p>Read-only week and month spans on the staff area. To change a date, open the record.</p></fieldset>
+<fieldset><legend>Staff calendar</legend>
+<div class="wide"><label for="calendar-label">Event label field</label> <select id="calendar-label"><option value="">no calendar</option>${definition.fields
+    .filter((field) => field.kind !== 'file')
+    .map(
+      (field) =>
+        `<option value="${escapeHtml(field.id)}"${definition.staffCalendar?.labelFieldId === field.id ? ' selected' : ''}>${escapeHtml(field.label)}</option>`
+    )
+    .join('')}</select></div>
+<div class="wide"><label for="calendar-start">Start Date field</label> <select id="calendar-start"><option value="">—</option>${definition.fields
+    .filter((field) => field.kind === 'date')
+    .map(
+      (field) =>
+        `<option value="${escapeHtml(field.id)}"${definition.staffCalendar?.startFieldId === field.id ? ' selected' : ''}>${escapeHtml(field.label)}</option>`
+    )
+    .join('')}</select></div>
+<div class="wide"><label for="calendar-end">End Date field (optional)</label> <select id="calendar-end"><option value="">one-day events only</option>${definition.fields
+    .filter((field) => field.kind === 'date')
+    .map(
+      (field) =>
+        `<option value="${escapeHtml(field.id)}"${definition.staffCalendar?.endFieldId === field.id ? ' selected' : ''}>${escapeHtml(field.label)}</option>`
+    )
+    .join('')}</select></div>
+<p>Month calendar on the staff area with one-day reschedule. Leave the end Date field empty for one-day events.</p></fieldset>
 <div class="actions"><button type="button" data-action="filemaker">Save to FileMaker</button><button type="button" data-action="preview">Save and preview sample</button><button type="button" data-action="publish">Publish…</button><button type="submit" id="save" class="secondary">Save app</button></div><details><summary>Advanced tools</summary><div class="actions"><button type="button" data-action="export">Save and export app</button><button type="button" data-action="layout">Save and open source layout</button></div></details>
 <p id="status" role="status" tabindex="-1">Save and preview to apply these form settings.</p></form>
 <script nonce="${nonce}" id="app-model" type="application/json">${JSON.stringify({ definition, fields, related, initiallyUnsaved }).replace(/</g, '\\u003c')}</script>

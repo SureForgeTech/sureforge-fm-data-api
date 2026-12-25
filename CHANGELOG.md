@@ -24,6 +24,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
+- A published form can opt into a staff month calendar: the author picks a label field, a start Date field and optionally a different end Date field. Staff see a month grid and a linear list that agree across month and year boundaries, with all-day events kept on their civil day without time-zone shifts, one-day events when no end is set, and non-sensitive counts for skipped and out-of-month records. Signed-in editors can move an event one day earlier or later, preserving its duration through the existing versioned edit handler; refused, conflicting or invalid edits leave the display unchanged and explain why. Runtime template 43 refreshes the changed files in existing portals on their next Prepare for publishing.
 - None.
 
 ### [FIX]

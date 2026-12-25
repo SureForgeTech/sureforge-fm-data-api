@@ -1253,3 +1253,78 @@ describe('staff timeline settings', () => {
     });
   });
 });
+
+describe('staff calendar settings', () => {
+  it('shows and saves the calendar label, start and optional end Date fields and validates them', async () => {
+    const app = eventRegistrationExample();
+    app.definition.fields.push(
+      {
+        id: 'starts',
+        fmFieldName: 'Starts',
+        label: 'Starts',
+        kind: 'date',
+        required: false,
+        helpText: '',
+        maxLength: 10
+      },
+      {
+        id: 'ends',
+        fmFieldName: 'Ends',
+        label: 'Ends',
+        kind: 'date',
+        required: false,
+        helpText: '',
+        maxLength: 10
+      }
+    );
+    app.definition.staffCalendar = { labelFieldId: 'name', startFieldId: 'starts' };
+    const { webview, save } = fixture(undefined, app);
+    const { document } = browser(webview.html);
+    expect((document.querySelector('#calendar-label') as DomElement).value).toBe('name');
+    expect((document.querySelector('#calendar-start') as DomElement).value).toBe('starts');
+    expect((document.querySelector('#calendar-end') as DomElement).value).toBe('');
+
+    (document.querySelector('#calendar-end') as DomElement).value = 'ends';
+    (document.querySelector('#save') as DomElement).click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(save.mock.calls[0]![0].staffCalendar).toEqual({
+      labelFieldId: 'name',
+      startFieldId: 'starts',
+      endFieldId: 'ends'
+    });
+  });
+
+  it('refuses a calendar whose end Date field is the same as its start', async () => {
+    const app = eventRegistrationExample();
+    app.definition.fields.push(
+      {
+        id: 'starts',
+        fmFieldName: 'Starts',
+        label: 'Starts',
+        kind: 'date',
+        required: false,
+        helpText: '',
+        maxLength: 10
+      },
+      {
+        id: 'ends',
+        fmFieldName: 'Ends',
+        label: 'Ends',
+        kind: 'date',
+        required: false,
+        helpText: '',
+        maxLength: 10
+      }
+    );
+    app.definition.staffCalendar = { labelFieldId: 'name', startFieldId: 'starts' };
+    const bad = fixture(undefined, app);
+    const badDoc = browser(bad.webview.html).document;
+    (badDoc.querySelector('#calendar-start') as DomElement).value = 'starts';
+    (badDoc.querySelector('#calendar-end') as DomElement).value = 'starts';
+    (badDoc.querySelector('#save') as DomElement).click();
+    expect((badDoc.querySelector('#status') as DomElement).textContent).toMatch(
+      /different Date field.*staff calendar|staff calendar.*different Date field/i
+    );
+    expect(bad.save).not.toHaveBeenCalled();
+  });
+});
