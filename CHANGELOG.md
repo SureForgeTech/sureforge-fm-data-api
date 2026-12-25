@@ -24,7 +24,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
-- None.
+- Prepare for publishing now writes a least-privilege FileMaker account checklist into `DEPLOY.md`, built from the portal's own forms: the exact layouts, the related tables, the one script each form runs, and whether edit rights are needed. It also checks the account of the selected connection against every saved portal and warns when the account can see layouts or scripts no saved portal uses, separating what is allowed, what is refused and what it cannot tell. Creating the account and the privilege set stays a manual step in FileMaker Pro.
 
 ### [FIX]
 

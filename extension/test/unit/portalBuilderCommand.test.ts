@@ -548,9 +548,7 @@ describe('Build a Portal guided entry', () => {
     );
     await handler()();
     const guide = readFileSync(path.join(workspaceRoot, '.fmweb', 'deploy', 'DEPLOY.md'), 'utf8');
-    expect(String(guide)).toContain(
-      'The account also needs to create records in each related table.'
-    );
+    expect(String(guide)).toContain('Related tables: "Children"');
   });
 
   it('prepares the publishing folder with the deployment guide and environment contract', async () => {
@@ -597,7 +595,7 @@ describe('Build a Portal guided entry', () => {
     expect(existsSync(path.join(deployRoot, 'DEPLOY.md'))).toBe(true);
     expect(existsSync(path.join(deployRoot, '.env.example'))).toBe(true);
     expect(guide).toContain('Node.js host');
-    expect(guide).not.toContain('The account also needs to create records in each related table.');
+    expect(guide).not.toContain('Related tables:');
     expect(guide).toContain(
       'cd runtime-next\nnpm ci --ignore-scripts --include=optional\nnpm run build'
     );
@@ -648,7 +646,11 @@ describe('Build a Portal guided entry', () => {
     expect(guide).toContain('NODE_EXTRA_CA_CERTS');
     expect(guide).toContain('my-published-portal-does-not-work');
     expect(guide).toContain('Use a record-level calculation to limit them.');
-    expect(guide).toContain('the form uploads to a container after record creation');
+    // The checklist names each form's exact layout, and a form that only creates records
+    // names no edit rights and no script.
+    expect(guide).toContain('## FileMaker account checklist');
+    expect(guide).toContain('- Layout: " Registrations "');
+    expect(guide).not.toContain('- Edit: needed');
     expect(guide).toContain('records that the portal account can read on the form');
     expect(guide).toContain('Real-server testing so far used a full-access account');
     expect(guide).toContain('## Keep it running');

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **A checklist for the FileMaker account your portal needs.** Prepare for publishing writes a **FileMaker account checklist** into `DEPLOY.md`, built from the forms you publish: the exact layouts, the related tables, the one script each form runs after a submission, and whether edit rights are needed because the form uploads a file. A plain create-only form names nothing else. The same step checks the account of your selected connection against every saved portal and warns when that account can see layouts or scripts no saved portal uses. The check reads only which layouts and scripts the account can see, never writes or deletes a record, and says plainly that it cannot tell what the account may do with the records it can see. Connect with the same limited account the portal will use.
+
 ## 1.15.1
 
 _Release notes prepared 2026-12-24._
