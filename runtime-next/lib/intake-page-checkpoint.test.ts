@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { intakePages, validateIntakeSubmission } from '@fmweb/shared';
+import { intakePages, validateIntakeSubmission, type IntakeDefinition } from '@fmweb/shared';
 import { previewIntakes } from './intake-registry';
 import { eventRegistrationExample } from './registration-example';
 import { POST } from '../app/api/intake/[id]/validate-page/route';
@@ -31,7 +31,7 @@ function pagedExample() {
       ({ ...field, pageId: field.id === 'name' || field.id === 'email' ? 'page-1' : 'page-2' })),
     pages: [{ id: 'page-1', title: 'About you', description: '' }, { id: 'page-2', title: 'Your details', description: '' }]
   };
-  return { ...example, definition: definition as never };
+  return { ...example, definition: definition as unknown as IntakeDefinition };
 }
 
 /** A three-page form whose first page jumps straight to the third when the answer says so. */
@@ -132,7 +132,7 @@ describe('the server check on a page the visitor is leaving', () => {
       fields: example.definition.fields.map((field) =>
         field.id === 'email' ? { ...field, showWhen: { fieldId: 'name', equals: 'Ada' } } : field)
     };
-    vi.spyOn(previewIntakes, 'load').mockResolvedValue({ ...example, definition: ruled as never });
+    vi.spyOn(previewIntakes, 'load').mockResolvedValue({ ...example, definition: ruled as unknown as IntakeDefinition });
     const claimed = await POST(request({ pageId: 'page-1', values: { name: 'Ada' }, hidden: ['email'] }), context());
     expect(claimed.status).toBe(422);
     expect(await claimed.json()).toMatchObject({ valid: false, errors: [{ fieldId: 'email', message: 'This field is required.' }] });
