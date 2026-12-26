@@ -220,14 +220,17 @@ describe('staff calendar days, zones and sizes', () => {
       { recordId: '3', values: { Project: 'Last clock change', Start: '2026-11-01', End: '2026-11-01' } }
     ];
     const zones = ['UTC', 'America/New_York', 'Europe/Berlin', 'Australia/Sydney', 'Pacific/Auckland'];
+    // This package carries no Node types of its own, so the environment is reached through a
+    // cast: the time zone still changes, and the code still type-checks.
+    const env = (globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process.env;
     const withZone = (zone: string, run: () => unknown): unknown => {
-      const previous = process.env.TZ;
-      process.env.TZ = zone;
+      const previous = env.TZ;
+      env.TZ = zone;
       try {
         return run();
       } finally {
-        if (previous === undefined) delete process.env.TZ;
-        else process.env.TZ = previous;
+        if (previous === undefined) delete env.TZ;
+        else env.TZ = previous;
       }
     };
     // The zones are really different: a run that ignored them would prove nothing.
