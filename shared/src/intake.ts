@@ -118,8 +118,9 @@ function migrateIntake(input: unknown): unknown {
           return clean;
         });
       }
-      // A staff dashboard is newer than every contract through version 8, and a staff timeline
-      // is newer than version 9.
+      // A staff dashboard and a staff timeline are both newer than every contract through
+      // version 8: both shipped while version 9 was the current contract, so a version-9 form
+      // keeps them.
       if (document.schemaVersion <= 8) delete plain.staffDashboard;
       if (document.schemaVersion <= 8) delete plain.staffTimeline;
       if (document.schemaVersion <= 7) {

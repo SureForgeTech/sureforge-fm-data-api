@@ -1290,3 +1290,36 @@ it('reports a saved omit setting that the new input type cannot carry', async ()
   );
   expect(save).not.toHaveBeenCalled();
 });
+
+it('saves a type change after the omit setting was cleared', async () => {
+  const app = eventRegistrationExample();
+  app.definition.fields[3] = { ...app.definition.fields[3]!, kind: 'text', omitFromWrite: true };
+  const { webview, save } = fixture(undefined, app);
+  const { document } = browser(webview.html);
+  const notes = document.querySelectorAll('.app-field')[3]!;
+  // The author clears the setting while the field is still a text field, then changes the type.
+  // The cleared setting is gone, so it must not block the save.
+  (notes.querySelector('.omit') as DomElement).checked = false;
+  (notes.querySelector('.kind') as DomElement).value = 'email';
+  (document.querySelector('#save') as DomElement).click();
+  await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+  expect(save.mock.calls[0]![0].fields[3]?.kind).toBe('email');
+  expect(save.mock.calls[0]![0].fields[3]?.omitFromWrite).toBeUndefined();
+});
+
+it('reports a newly ticked omit setting that the new input type cannot carry', async () => {
+  const app = eventRegistrationExample();
+  app.definition.fields[3] = { ...app.definition.fields[3]!, kind: 'text' };
+  const { webview, save } = fixture(undefined, app);
+  const { document } = browser(webview.html);
+  const notes = document.querySelectorAll('.app-field')[3]!;
+  // The author ticks the setting on a text field and then changes the type before saving: the
+  // new setting is reported, not dropped quietly.
+  (notes.querySelector('.omit') as DomElement).checked = true;
+  (notes.querySelector('.kind') as DomElement).value = 'email';
+  (document.querySelector('#save') as DomElement).click();
+  expect(document.getElementById('status')?.textContent).toBe(
+    'Only a text field can be left out of the write: “Anything we should know?” is no longer a text field. Switch it back to Text or clear the setting.'
+  );
+  expect(save).not.toHaveBeenCalled();
+});
