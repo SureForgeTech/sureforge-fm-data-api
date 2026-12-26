@@ -24,9 +24,13 @@ Three rules keep them out of sight:
   `DEPLOY.md`, `.env.example`, `portal.meta.json` and the whole `runtime-next` tree - carries
   names and empty values, never real ones. The `.env.example` file is a list of names to copy,
   not a place to fill them in. That is a statement about the bundle as it ships, and it stops
-  being true on the server: there, only the live version's folder holds a `portal.env` with the
-  real values in it. Treat that folder as a password file - never copy it, and never share it,
-  as if it were free of secrets.
+  being true on the server: there, a `portal.env` with the real values in it sits in a release
+  folder under `~/fmweb/<site>/releases`. The live version's folder holds one; after a publish
+  that failed or was interrupted, an older or unfinished release folder can still hold one, or a
+  half-written `portal.env.new`. So treat every release folder as a password file: do not copy
+  one and do not share one until you have looked inside it, and see [Publish your
+  portal](PUBLISHING.md#where-your-passwords-go) for the steps that find and clean up the copies
+  a failed publish leaves.
 - **The browser never sees them.** The portal talks to FileMaker from the server, using the
   host's own account. The FileMaker password is sent to FileMaker on the sign-in request only,
   as HTTP Basic over HTTPS (plain HTTP only on localhost, 127.0.0.1 or ::1, or when you set
@@ -39,10 +43,19 @@ Three rules keep them out of sight:
 
 A host that needs a settings file keeps it outside the folder you copy to other places,
 readable only by the account that runs the website. **Publish Your Portal** keeps one for you,
-named `portal.env`, in the live version's folder on your own server. That folder is the one
-place on the server that holds a secret. Only the live version keeps one: when a newer version
-goes live, the older folders lose their copy. The extension's own Undo puts the live version's
-sign-in back for the version it restores.
+named `portal.env`, in the release folder of the version it is putting online, on your own
+server. It belongs there: the `compose.yaml` in that folder reads it, so leave it where the
+publisher put it, and do not copy it into another folder by hand.
+
+Only the live version's folder keeps one once a publish has finished and saved its history:
+when a newer version goes live, the older folders lose their copy. Until a publish finishes,
+and after one that failed or was interrupted, an older or unfinished release folder can still
+hold a `portal.env`, or a `portal.env.new` that was never finished - and then more than one
+folder on the server holds a secret. Look for those two files in every folder under
+`~/fmweb/<site>/releases` before you copy or share one, and follow [Publish your
+portal](PUBLISHING.md#where-your-passwords-go) for the clean-up steps. The extension's own Undo
+puts the live version's sign-in back for the version it restores, and removes the newer
+version's copy when it can save the publishing history.
 
 ## What a portal stores
 
@@ -170,15 +183,21 @@ still be retried.
 **The portal's FileMaker password.** Change the password in FileMaker first, then set
 `FMWEB_DATA_PASSWORD` in the host's environment and restart the app. If you change the
 environment first and restart, the next request fails until the new password is in FileMaker
-too; the host log names FileMaker code 212 for a wrong account name or password.
+too; the host log names FileMaker code 212 for a wrong account name or password. On a portal
+you published with **Publish Your Portal**, publish again and choose **Change the sign-in the
+website uses** instead of changing that file by hand: the publisher writes it, and the new
+version runs on it.
 
 **A staff secret.** Set a new `FMWEB_STAFF_SECRET`, or a new secret for that account inside
 `FMWEB_STAFF_ACCOUNTS`, and restart the app. Every session issued under the old secret dies
-with it, so anyone signed in with the old password is signed out.
+with it, so anyone signed in with the old password is signed out. On a published portal the
+staff area has one account, `staff`, and its password comes with a new sign-in: publish again
+with **Change the sign-in the website uses**, and the publish page shows the new password.
 
 **Removing a staff member.** Take their account out of `FMWEB_STAFF_ACCOUNTS` and restart.
 The account can no longer sign in, and the sessions it held die with it. If the person knew the
-shared `FMWEB_STAFF_SECRET`, change that too.
+shared `FMWEB_STAFF_SECRET`, change that too. A published portal has the one account,
+`staff`, so publish again with a new sign-in to make the old password stop working.
 
 **The mail relay password.** Set the new `FMWEB_MAIL_PASSWORD` (or `FMWEB_MAIL_USER`) in the
 host's environment and restart. Until then the confirmation email cannot be sent, and the
@@ -192,11 +211,16 @@ the server. A restart of the app clears every staff session on that host.
 
 Each of these names appears in the bundle's `.env.example`. Set them in the environment of
 the process that runs the portal, never in a file inside the bundle you copy to other places.
-The one file on the server that holds them is the live version's `portal.env`, which **Publish
-Your Portal** writes for you; keep it where the publisher put it, do not copy it into the
-folder the portal runs from, and do not share it. One of them, `FMWEB_INTAKE_STATE_DIR`, names
-a folder on the host rather than a value; who can read that folder depends on the operating
-system, as `What a portal stores` explains.
+On a server published with **Publish Your Portal**, the publisher writes the FileMaker
+account and the staff password for you: it puts `portal.env` in the release folder of the
+version it is putting online, before that version goes live, and the `compose.yaml` in that
+folder reads it from there. That is where it belongs, so leave it there - do not write a copy
+of it by hand, do not copy it into another folder and do not share it. Only the live version's
+folder keeps one after a publish that finished and saved its history; after a failed or
+interrupted publish an older or unfinished release folder can still hold one, as `Where the
+passwords live` explains. One of them, `FMWEB_INTAKE_STATE_DIR`, names a folder on the host
+rather than a value; who can read that folder depends on the operating system, as `What a
+portal stores` explains.
 
 | Name                            | What it is                                                                                                                                                               |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
