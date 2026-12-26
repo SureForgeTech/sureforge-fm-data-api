@@ -302,6 +302,24 @@ body:has(.portal-shell) {
   border: 0;
 }
 
+.portal-header .portal-release {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+  max-width: 60ch;
+  margin-block: 16px 0;
+  padding: 12px 16px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+}
+
+.portal-header .portal-release p {
+  margin: 0;
+  font-size: 0.9375rem;
+}
+
 .portal-error,
 .portal-outcome > p {
   color: #78272f;
