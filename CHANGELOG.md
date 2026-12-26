@@ -26,6 +26,7 @@ PR title prefix matches the highest-tier label added:
 
 - A portal form can leave one text field out of the FileMaker write: the answer is checked on the server like any other, then dropped before the record is built and before any mail or script follow-up, so the value never reaches FileMaker and never appears in the confirmation. A required field cannot be left out - the record needs it - and the form editor refuses the setting with that reason. Runtime template 44 refreshes the changed files in existing portals on their next Prepare for publishing.
 - An open form now checks the portal's own health version about once a minute and when its tab comes back, and offers to refresh only when a known release changed. The answers typed so far stay on the page while the visitor decides, the browser warns before a refresh or a closed tab would discard them, and no answer is saved to browser storage; an unknown version or a failed check shows nothing.
+- Prepare for publishing now writes a least-privilege FileMaker account checklist into `DEPLOY.md`, built from the portal's own forms: the exact layouts, the related tables, the one script each form runs, and whether edit rights are needed. It also checks the account of the selected connection against every saved portal and warns when the account can see layouts or scripts no saved portal uses, separating what is allowed, what is refused and what it cannot tell. Creating the account and the privilege set stays a manual step in FileMaker Pro.
 
 ### [FIX]
 
@@ -33,7 +34,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [INTERNAL]
 
-- None.
+- A new page, extension/docs/PORTAL_SECURITY.md, tells the person who runs a generated portal where the passwords live, what a portal stores, logs and sends, how the limits and the duplicate protection behave across a restart, and how to change a credential. The two portal guides and the deployment guide the bundle carries link to it.
 
 ### [SECURITY]
 
