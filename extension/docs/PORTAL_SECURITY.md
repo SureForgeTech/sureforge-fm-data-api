@@ -49,10 +49,24 @@ Delete action, so a record stays until someone deletes it in FileMaker.
 `FMWEB_INTAKE_STATE_DIR` or `.fmweb-intake-state` beside `runtime-next` - which is inside the
 release folder, so set `FMWEB_INTAKE_STATE_DIR` to keep the claims out of it. Each file holds a
 fingerprint of what was submitted and, once FileMaker has answered, the receipt of the record
-(`fm-...`). It holds no answers, no passwords and no file contents. The directory is created
-private (only the account that runs the website may open it) and the files are written for the
-same account only. Keep the directory outside the release folder and the web root, and keep the
-same path across releases, upgrades and rollback.
+(`fm-...`). It holds no answers, no passwords and no file contents. Keep the directory
+outside the release folder and the web root, and keep the same path across releases, upgrades
+and rollback.
+
+Who can read that directory depends on the operating system. The portal supports Windows
+servers as well as Linux and macOS, and only on some of them the portal keeps the directory
+private by itself:
+
+- **On a Linux or macOS host** the portal creates the directory with mode `0700` and each
+  claim file with mode `0600`, so only the account that runs the website can open them. It
+  checks the directory before every submission and refuses to write when another account can
+  open it: the submission is answered as an uncertain result and no record is created.
+- **On a Windows host** Node cannot set file modes and Windows has none, so the portal sets no
+  permissions there and does not check the folder. The directory and the claim files take the
+  access rights they inherit from the folder above them. What you must do instead: put the
+  state directory where only the account that runs the website (and the administrators) can
+  read it, set that with the folder's Windows permissions, and keep the directory out of any
+  shared location that other accounts on the host can reach.
 
 **In the server's memory, and gone at every restart.** The signed-in staff sessions, the
 FileMaker Data API session token, the rate-limit counters, the sign-in failure counter, the
@@ -102,8 +116,10 @@ per-IP limit at your reverse proxy as well, for the traffic that never reaches t
 
 ## Duplicate protection, and what a restart does to it
 
-A deployed portal writes a private claim to the intake state directory **before** it sends the
-create request to FileMaker, and records the receipt when FileMaker answers. So:
+A deployed portal writes a claim to the intake state directory **before** it sends the
+create request to FileMaker, and records the receipt when FileMaker answers. The claim file
+is private to the account that runs the website on a Linux or macOS host; on Windows it takes
+the permissions of the folder it sits in, as described above. So:
 
 - A visitor who presses submit twice, or a browser that retries, does not create a second
   record: the second attempt returns the receipt of the first.
@@ -145,27 +161,29 @@ the server. A restart of the app clears every staff session on that host.
 ## Every setting the host supplies
 
 Each of these names appears in the bundle's `.env.example`. Set them in the environment of
-the process that runs the portal, never in a file inside the release folder.
+the process that runs the portal, never in a file inside the release folder. One of them,
+`FMWEB_INTAKE_STATE_DIR`, names a folder on the host rather than a value; who can read that
+folder depends on the operating system, as `What a portal stores` explains.
 
-| Name                            | What it is                                                                                                                                                                   |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `FMWEB_DATA_API_URL`            | The Data API root, e.g. `https://fm.example.com/fmi/data/vLatest`                                                                                                            |
-| `FMWEB_DATA_DATABASE`           | The database that holds the form's layout                                                                                                                                    |
-| `FMWEB_DATA_USERNAME`           | A dedicated, least-privilege account for this portal                                                                                                                         |
-| `FMWEB_DATA_PASSWORD`           | Its password                                                                                                                                                                 |
-| `FMWEB_INTAKE_STATE_DIR`        | Absolute private writable state directory on persistent local storage. Keep the same path on upgrades and rollback. Defaults to `.fmweb-intake-state` beside `runtime-next`. |
-| `FMWEB_ALLOW_INSECURE_DATA_API` | Set to `1` only for a private network that needs plain HTTP. Plain HTTP is refused except on localhost, 127.0.0.1 or ::1, or when this setting is explicitly set to `1`.     |
-| `FMWEB_INTAKE_MAX_PER_MINUTE`   | New submissions allowed per minute per form, and file uploads to that form share the setting. The default is 60.                                                             |
-| `FMWEB_LIST_MAX_PER_MINUTE`     | Public record reads allowed per minute per server process. The default is 120.                                                                                               |
-| `FMWEB_STAFF_SECRET`            | The staff sign-in password for `/staff/<form>`                                                                                                                               |
-| `FMWEB_STAFF_ACCOUNTS`          | Named staff accounts with roles: `alice=<secret>:edit,bob=<secret>:view`. A name or a secret may not be given twice.                                                         |
-| `FMWEB_WORKSPACES_FILE`         | Optional path to the workspace manifest. Defaults to `workspaces.json` beside `portal.meta.json`.                                                                            |
-| `FMWEB_INTAKE_EMBEDDINGS_FILE`  | Optional path to the public intake embedding manifest. Defaults to `intake-embeddings.json` beside `portal.meta.json`.                                                       |
-| `FMWEB_MAIL_SMTP_URL`           | Your own mail relay (`smtp://host:587` or `smtps://host:465`) for the confirmation email. Without it the email is not sent.                                                  |
-| `FMWEB_MAIL_USER`               | The relay account, when the relay needs one                                                                                                                                  |
-| `FMWEB_MAIL_PASSWORD`           | Its password                                                                                                                                                                 |
-| `FMWEB_MAIL_FROM`               | The address the confirmation is sent from                                                                                                                                    |
-| `FMWEB_MAIL_CA`                 | The PEM text of the relay's certificate authority, for a relay on a private one. It replaces the list Node trusts, so include any other authority the chain needs.           |
+| Name                            | What it is                                                                                                                                                               |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `FMWEB_DATA_API_URL`            | The Data API root, e.g. `https://fm.example.com/fmi/data/vLatest`                                                                                                        |
+| `FMWEB_DATA_DATABASE`           | The database that holds the form's layout                                                                                                                                |
+| `FMWEB_DATA_USERNAME`           | A dedicated, least-privilege account for this portal                                                                                                                     |
+| `FMWEB_DATA_PASSWORD`           | Its password                                                                                                                                                             |
+| `FMWEB_INTAKE_STATE_DIR`        | Absolute writable state directory on persistent local storage. Keep the same path on upgrades and rollback. Defaults to `.fmweb-intake-state` beside `runtime-next`.     |
+| `FMWEB_ALLOW_INSECURE_DATA_API` | Set to `1` only for a private network that needs plain HTTP. Plain HTTP is refused except on localhost, 127.0.0.1 or ::1, or when this setting is explicitly set to `1`. |
+| `FMWEB_INTAKE_MAX_PER_MINUTE`   | New submissions allowed per minute per form, and file uploads to that form share the setting. The default is 60.                                                         |
+| `FMWEB_LIST_MAX_PER_MINUTE`     | Public record reads allowed per minute per server process. The default is 120.                                                                                           |
+| `FMWEB_STAFF_SECRET`            | The staff sign-in password for `/staff/<form>`                                                                                                                           |
+| `FMWEB_STAFF_ACCOUNTS`          | Named staff accounts with roles: `alice=<secret>:edit,bob=<secret>:view`. A name or a secret may not be given twice.                                                     |
+| `FMWEB_WORKSPACES_FILE`         | Optional path to the workspace manifest. Defaults to `workspaces.json` beside `portal.meta.json`.                                                                        |
+| `FMWEB_INTAKE_EMBEDDINGS_FILE`  | Optional path to the public intake embedding manifest. Defaults to `intake-embeddings.json` beside `portal.meta.json`.                                                   |
+| `FMWEB_MAIL_SMTP_URL`           | Your own mail relay (`smtp://host:587` or `smtps://host:465`) for the confirmation email. Without it the email is not sent.                                              |
+| `FMWEB_MAIL_USER`               | The relay account, when the relay needs one                                                                                                                              |
+| `FMWEB_MAIL_PASSWORD`           | Its password                                                                                                                                                             |
+| `FMWEB_MAIL_FROM`               | The address the confirmation is sent from                                                                                                                                |
+| `FMWEB_MAIL_CA`                 | The PEM text of the relay's certificate authority, for a relay on a private one. It replaces the list Node trusts, so include any other authority the chain needs.       |
 
 ## What this page does not promise
 
