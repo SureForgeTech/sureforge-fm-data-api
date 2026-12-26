@@ -119,6 +119,29 @@ describe('the portal access checklist', () => {
     expect(checklist).toContain('record list (public)');
   });
 
+  it('names the table occurrence and points the reader at the base table', () => {
+    const checklist = accessChecklistMarkdown(
+      portalAccessNeeds([{ definition: withFileAndScript, layoutName: ' Registrations ' }])
+    );
+    // A privilege set names base tables, not the table occurrences the portal writes through.
+    expect(checklist).toContain('Related tables: "Contact Phone Numbers"');
+    expect(checklist).toContain('the table occurrence the form creates rows in');
+    expect(checklist).toContain('allow create rights on the base table');
+    expect(checklist).not.toContain('create records in that related table');
+  });
+
+  it('names the staff grid when the form switches it on', () => {
+    const checklist = accessChecklistMarkdown(
+      portalAccessNeeds([
+        {
+          definition: definition({ staffGrid: { columns: [' Full Name '] } }),
+          layoutName: ' Registrations '
+        }
+      ])
+    );
+    expect(checklist).toContain('Enabled features: staff area, staff grid');
+  });
+
   it('lists neither edit rights nor a script for a plain create-only form', () => {
     const checklist = accessChecklistMarkdown(
       portalAccessNeeds([{ definition: definition(), layoutName: ' Registrations ' }])
@@ -177,6 +200,33 @@ describe('the portal account scope check', () => {
     const summary = accountScopeSummary(report);
     expect(summary).not.toContain('reaches exactly');
     expect(summary).toContain('the script list could not be read');
+  });
+
+  it('says how many saved portals were left out and claims no exact match', () => {
+    const report = compareAccountScope(
+      [{ layoutName: ' Registrations ', scriptName: 'After Save' }],
+      { layouts: [' Registrations '], scripts: ['After Save'] },
+      { skippedPortals: 1 }
+    );
+    expect(report.skippedPortals).toBe(1);
+    expect(report.allClear).toBe(false);
+    const summary = accountScopeSummary(report);
+    expect(summary).toContain(
+      '1 saved portal could not be read and was left out of the comparison'
+    );
+    expect(summary).not.toContain('reaches exactly');
+  });
+
+  it('calls nothing extra when no saved portal layout is known', () => {
+    // No saved portal could be read: no layout can be called unused.
+    const report = compareAccountScope(
+      [{ layoutName: undefined, scriptName: undefined }],
+      { layouts: ['Invoices'], scripts: ['Wipe'] },
+      { skippedPortals: 1 }
+    );
+    expect(report.extraLayouts).toEqual([]);
+    expect(report.extraScripts).toEqual([]);
+    expect(report.allClear).toBe(false);
   });
 
   it('separates allowed, denied and unknown, and says what it cannot tell', () => {

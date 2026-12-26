@@ -57,6 +57,14 @@ export interface AccountScopeReport {
   layoutsRead: boolean;
   /** Whether the script list could be read at all. */
   scriptsRead: boolean;
+  /** Saved portals that could not be read and were left out of the comparison. */
+  skippedPortals: number;
+  /**
+   * The account reaches exactly what the saved portals use: nothing extra, nothing refused,
+   * nothing unknown, and every saved portal was read. A portal that could not be read, or a
+   * probe that failed, leaves the comparison short of what it would claim.
+   */
+  allClear: boolean;
   /** What this check cannot tell about the account. */
   cannotTell: string[];
 }
@@ -81,6 +89,7 @@ function relatedTableNames(definition: IntakeDefinition): string[] {
 /** The portal features that are switched on for a form, in plain words. */
 function featureNames(definition: IntakeDefinition): string[] {
   const features: string[] = ['staff area'];
+  if (definition.staffGrid) features.push('staff grid');
   if (definition.views?.list) features.push(`record list (${definition.views.list.access})`);
   if (definition.views?.detail) features.push(`record detail (${definition.views.detail.access})`);
   if (definition.staffDashboard) features.push('staff dashboard');
@@ -139,7 +148,10 @@ export function accessChecklistMarkdown(needs: readonly PortalAccessNeed[]): str
       lines.push(
         '- Related tables: ' +
           need.relatedTables.map((name) => exactName(name)).join(', ') +
-          ' - the account also needs to create records in that related table.'
+          ' - the table occurrence the form creates rows in. Record rights are granted on base' +
+          ' tables, so allow create rights on the base table this occurrence belongs to: in' +
+          ' Manage → Database the occurrence sits under its base table, and the two names may' +
+          ' differ.'
       );
     }
     for (const script of need.scripts) {
@@ -196,12 +208,16 @@ function scopeEntries(
  */
 export function compareAccountScope(
   requirements: readonly PortalAccessRequirement[],
-  visible: { layouts?: string[]; scripts?: string[] }
+  visible: { layouts?: string[]; scripts?: string[] },
+  options: { skippedPortals?: number } = {}
 ): AccountScopeReport {
   const neededLayouts = unique(requirements.map((item) => item.layoutName));
   const neededScripts = unique(requirements.map((item) => item.scriptName));
   const visibleLayouts = visible.layouts;
   const visibleScripts = visible.scripts;
+  // A saved portal that could not be read is left out of the comparison. The count travels with
+  // the report, so the check can say how much it did not cover.
+  const skippedPortals = Math.max(0, options.skippedPortals ?? 0);
   const cannotTell = [
     'This check reads which layouts and scripts the account can see. It cannot tell what the account may do with the records it can see: Delete, record-level edit rights and record rules are not visible through the Data API, and this check never writes or deletes a record.',
     'A name the account cannot use may be refused by its privilege set or simply absent from the file.',
@@ -211,17 +227,37 @@ export function compareAccountScope(
     cannotTell.push('The layout list could not be read, so the layouts are unknown.');
   if (!visibleScripts)
     cannotTell.push('The script list could not be read, so the scripts are unknown.');
-  return {
-    layouts: scopeEntries(neededLayouts, visibleLayouts, 'layout'),
-    scripts: scopeEntries(neededScripts, visibleScripts, 'script'),
-    extraLayouts: visibleLayouts
+  const layouts = scopeEntries(neededLayouts, visibleLayouts, 'layout');
+  const scripts = scopeEntries(neededScripts, visibleScripts, 'script');
+  // A name can only be called extra when a saved portal was read that proves nothing uses it.
+  const extraLayouts =
+    visibleLayouts && neededLayouts.length
       ? visibleLayouts.filter((name) => !neededLayouts.includes(name))
-      : [],
-    extraScripts: visibleScripts
+      : [];
+  const extraScripts =
+    visibleScripts && neededScripts.length
       ? visibleScripts.filter((name) => !neededScripts.includes(name))
-      : [],
-    layoutsRead: visibleLayouts !== undefined,
-    scriptsRead: visibleScripts !== undefined,
+      : [];
+  const layoutsRead = visibleLayouts !== undefined;
+  const scriptsRead = visibleScripts !== undefined;
+  // An all-clear needs every name read, allowed and accounted for. A failed probe or a portal
+  // that could not be read leaves the comparison short of what it would claim.
+  const allClear =
+    layoutsRead &&
+    scriptsRead &&
+    !skippedPortals &&
+    !extraLayouts.length &&
+    !extraScripts.length &&
+    [...layouts, ...scripts].every((entry) => entry.outcome === 'allowed');
+  return {
+    layouts,
+    scripts,
+    extraLayouts,
+    extraScripts,
+    layoutsRead,
+    scriptsRead,
+    skippedPortals,
+    allClear,
     cannotTell
   };
 }
@@ -245,7 +281,9 @@ export function accountScopeSummary(report: AccountScopeReport): string {
     );
   }
   if (extras.length)
-    parts.push(`the account can see ${extras.join(' and ')} that no saved portal uses`);
+    parts.push(
+      `the account can see ${extras.join(' and ')} that no saved portal${report.skippedPortals ? ' the check could read' : ''} uses`
+    );
   if (denied.length) {
     parts.push(
       `${denied.map((item) => exactName(item.name)).join(', ')} ${denied.length === 1 ? 'is' : 'are'} needed by a saved portal and not available to the account`
@@ -258,8 +296,17 @@ export function accountScopeSummary(report: AccountScopeReport): string {
   // back up.
   if (!report.layoutsRead) parts.push('the layout list could not be read');
   if (!report.scriptsRead) parts.push('the script list could not be read');
-  const finding = parts.length
-    ? `${parts.join('; ')}.`
-    : 'the account reaches exactly what the saved portals use.';
+  // A saved portal that could not be read is named first: it is what the rest of the sentence
+  // leaves out.
+  if (report.skippedPortals) {
+    parts.unshift(
+      `${report.skippedPortals} saved ${report.skippedPortals === 1 ? 'portal' : 'portals'} could not be read and ${report.skippedPortals === 1 ? 'was' : 'were'} left out of the comparison`
+    );
+  }
+  const finding = report.allClear
+    ? 'the account reaches exactly what the saved portals use.'
+    : parts.length
+      ? `${parts.join('; ')}.`
+      : 'the account scope could not be checked.';
   return `${finding} It reads only which layouts and scripts the account can see, not what it may do with the records it can see.`;
 }

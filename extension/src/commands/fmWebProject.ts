@@ -1684,10 +1684,14 @@ async function verifyPortalAccountScope(
   const profile = storedProfile ? structuredClone(storedProfile) : undefined;
   // Every saved portal counts, not only the ones in this release: the account is shared by them.
   const described = await describeReleaseForms(root);
-  const requirements = described
-    .filter((form) => form.layoutName)
-    .map((form) => ({ layoutName: form.layoutName, scriptName: form.scriptName }));
-  if (!profile || !requirements.length) return;
+  // A saved portal that cannot be read contributes no layout. Its script still counts when it was
+  // read, and the portal itself is counted, so the check says what it did not cover.
+  const requirements = described.map((form) => ({
+    layoutName: form.layoutName,
+    scriptName: form.scriptName
+  }));
+  const skippedPortals = described.filter((form) => !form.layoutName).length;
+  if (!profile || (!requirements.length && !skippedPortals)) return;
   let layouts: string[] | undefined;
   let scripts: string[] | undefined;
   try {
@@ -1700,8 +1704,9 @@ async function verifyPortalAccountScope(
   } catch {
     scripts = undefined;
   }
-  const summary = accountScopeSummary(compareAccountScope(requirements, { layouts, scripts }));
-  if (summary.startsWith('the account reaches exactly')) {
+  const report = compareAccountScope(requirements, { layouts, scripts }, { skippedPortals });
+  const summary = accountScopeSummary(report);
+  if (report.allClear) {
     void vscode.window.showInformationMessage(
       `FileMaker account scope: ${summary} The checked account is the selected connection's account.`
     );
