@@ -1436,6 +1436,24 @@ describe('the FileMaker account scope check in the prepare flow', () => {
     );
   });
 
+  it('warns when the account can see a script no saved portal runs', async () => {
+    seedGenerated();
+    listLayouts.mockResolvedValue([' Registrations ']);
+    listScripts.mockResolvedValue(['Wipe']);
+    pick('publish');
+    mockSelectedExport();
+
+    await handler()();
+
+    // The saved portal runs no script, so the script the account can see is one no portal uses.
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+      expect.stringContaining('1 script ("Wipe")')
+    );
+    expect(vscode.window.showInformationMessage).not.toHaveBeenCalledWith(
+      expect.stringContaining('reaches exactly')
+    );
+  });
+
   it('leaves the script a saved portal runs out of the extra list', async () => {
     seedGenerated(false, 'After Save');
     listLayouts.mockResolvedValue([' Registrations ']);

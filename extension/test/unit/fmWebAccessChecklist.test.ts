@@ -192,6 +192,44 @@ describe('the portal account scope check', () => {
     expect(accountScopeSummary(report)).toContain('not what it may do with the records it can see');
   });
 
+  it('calls every visible script extra when no saved portal runs one', () => {
+    // The saved portal needs no script, so every script the account can see is one no portal
+    // uses. The check must not drop them and call the account an exact match.
+    const report = compareAccountScope([{ layoutName: ' Registrations ', scriptName: undefined }], {
+      layouts: [' Registrations '],
+      scripts: ['Wipe']
+    });
+    expect(report.extraScripts).toEqual(['Wipe']);
+    expect(report.allClear).toBe(false);
+    const summary = accountScopeSummary(report);
+    expect(summary).toContain('1 script ("Wipe")');
+    expect(summary).toContain('no saved portal uses');
+    expect(summary).not.toContain('reaches exactly');
+  });
+
+  it('calls every visible layout extra when no saved portal needs one', () => {
+    // Every saved portal was read and none of them needs a layout, so the layout the account
+    // can see is one no portal uses.
+    const report = compareAccountScope([], { layouts: ['Invoices'], scripts: [] });
+    expect(report.extraLayouts).toEqual(['Invoices']);
+    expect(report.allClear).toBe(false);
+    expect(accountScopeSummary(report)).toContain('1 layout ("Invoices")');
+  });
+
+  it('calls nothing extra when the account sees no layout and no script', () => {
+    const report = compareAccountScope([{ layoutName: ' Registrations ', scriptName: undefined }], {
+      layouts: [],
+      scripts: []
+    });
+    expect(report.extraLayouts).toEqual([]);
+    expect(report.extraScripts).toEqual([]);
+    // The layout the saved portal needs is not visible: the account cannot use it.
+    expect(report.layouts).toEqual([
+      expect.objectContaining({ name: ' Registrations ', outcome: 'denied' })
+    ]);
+    expect(report.allClear).toBe(false);
+  });
+
   it('never reports an all-clear when a probe failed', () => {
     const report = compareAccountScope([{ layoutName: ' Registrations ' }], {
       layouts: [' Registrations '],

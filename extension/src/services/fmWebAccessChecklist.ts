@@ -202,6 +202,22 @@ function scopeEntries(
 }
 
 /**
+ * The visible names no saved portal uses. A name can only be called extra when the saved portals
+ * prove that nothing uses it: a portal that could not be read may still use it, so while one is
+ * left out nothing is called extra. When every saved portal was read and none of them needs a
+ * name, every visible name is one no portal uses.
+ */
+function extraNames(
+  visible: string[] | undefined,
+  needed: readonly string[],
+  skippedPortals: number
+): string[] {
+  if (!visible) return [];
+  if (!needed.length && skippedPortals) return [];
+  return visible.filter((name) => !needed.includes(name));
+}
+
+/**
  * Compare what the saved portals need with what the account can see. The visible lists come from
  * the same read-only calls the connection test makes; a failed probe leaves the names unknown
  * rather than calling them refused.
@@ -229,15 +245,11 @@ export function compareAccountScope(
     cannotTell.push('The script list could not be read, so the scripts are unknown.');
   const layouts = scopeEntries(neededLayouts, visibleLayouts, 'layout');
   const scripts = scopeEntries(neededScripts, visibleScripts, 'script');
-  // A name can only be called extra when a saved portal was read that proves nothing uses it.
-  const extraLayouts =
-    visibleLayouts && neededLayouts.length
-      ? visibleLayouts.filter((name) => !neededLayouts.includes(name))
-      : [];
-  const extraScripts =
-    visibleScripts && neededScripts.length
-      ? visibleScripts.filter((name) => !neededScripts.includes(name))
-      : [];
+  // A name can only be called extra when the saved portals prove that nothing uses it. A
+  // saved portal that runs no script leaves the required set empty, and then every script the
+  // account can see is one no portal uses.
+  const extraLayouts = extraNames(visibleLayouts, neededLayouts, skippedPortals);
+  const extraScripts = extraNames(visibleScripts, neededScripts, skippedPortals);
   const layoutsRead = visibleLayouts !== undefined;
   const scriptsRead = visibleScripts !== undefined;
   // An all-clear needs every name read, allowed and accounted for. A failed probe or a portal
