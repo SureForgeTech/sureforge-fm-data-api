@@ -1421,7 +1421,9 @@ it('reads the staff calendar through the same account and layout as the list, so
   // account's own read could not return, and it opens no layout the list does not.
   expect(listRecords.mock.calls[1]![0]).toEqual(listRecords.mock.calls[0]![0]);
   expect(listRecords.mock.calls[1]![1]).toEqual(listRecords.mock.calls[0]![1]);
-  const calendar = result.calendar as { events: Array<{ recordId: string; label: string; start: string }> };
+  const calendar = result.calendar as {
+    events: Array<{ recordId: string; label: string; start: string }>;
+  };
   expect(calendar.events.map((event) => event.recordId)).toEqual(['11']);
   // Nothing but the three fields the calendar needs travels to the browser.
   expect(JSON.stringify(result)).not.toContain('ada@b.test');
