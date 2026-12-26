@@ -60,7 +60,14 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
   const submissionId = React.useRef<string | undefined>(undefined);
   const canvasHost = React.useRef<HTMLDivElement>(null);
   const summary = React.useRef<HTMLDivElement>(null);
-  const locked = status !== 'editing';
+
+  // The page check: the server's verdict on the page the visitor is leaving. The ref keeps a
+  // second click from starting a second check; the state shows it and holds the form still
+  // until the answer arrives, so the answers the server checked are the answers on screen.
+  const pageCheckInFlight = React.useRef(false);
+  const [checkingPage, setCheckingPage] = React.useState(false);
+  const locked = status !== 'editing' || checkingPage;
+
   // The release this page was opened on, and the last release a check confirmed. The notice
   // appears only when two known releases differ: an unknown version or a failed check changes
   // neither, so an inconclusive check can never claim a change it did not see.
@@ -121,6 +128,7 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
       window.removeEventListener('focus', checkWhenVisible);
     };
   }, []);
+
   // The storage key names the duplicate-protection state, so it keeps its name even though the
   // wording around it no longer says "registration".
   const attemptKey = `fmweb.registration.v1.${definition.id}.${definition.layoutId}`;
@@ -224,7 +232,9 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
   const [uploads, setUploads] = React.useState<Record<string, string | undefined>>({});
   const pendingUploads = React.useRef(new Map<string, symbol>());
   const upload = async (field: { id: string; label: string; required?: boolean }, file: File | undefined): Promise<void> => {
-    if (!file) return;
+    // A locked form takes no new file: while the page check runs, the answers on screen are the
+    // answers the server is checking, and the file input is disabled with the rest of the form.
+    if (!file || locked) return;
     const attempt = Symbol();
     pendingUploads.current.set(field.id, attempt);
     const body = new FormData();
@@ -284,6 +294,38 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
     })
   };
 
+  // The page check: the server runs the shared validator over this page alone. It reads no
+  // record and writes none - the final submission stays the authoritative check - and it
+  // answers with the same errors the final check gives.
+  async function checkPage(): Promise<{ valid: boolean; errors: IntakeValidationError[]; checked: boolean }> {
+    const failed = { valid: false, checked: false,
+      errors: [{ code: 'shape' as const, message: 'This page could not be checked. Try again.' }] };
+    try {
+      const response = await fetch(`/api/intake/${definition.id}/validate-page`, {
+        method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pageId: page.id, values: { ...values, ...relatedValues } }),
+        signal: AbortSignal.timeout(10000)
+      });
+      const result: unknown = await response.json().catch(() => undefined);
+      const body = result && typeof result === 'object' ? result as Record<string, unknown> : {};
+      if (response.status === 200 && body.valid === true) return { valid: true, checked: true, errors: [] };
+      if (response.status === 422) {
+        const errors = Array.isArray(body.errors) ? body.errors.flatMap((error) => {
+          if (!error || typeof error !== 'object') return [];
+          const entry = error as { fieldId?: unknown; code?: unknown; message?: unknown };
+          if (typeof entry.message !== 'string') return [];
+          return [{ ...(typeof entry.fieldId === 'string' ? { fieldId: entry.fieldId } : {}),
+            code: (typeof entry.code === 'string' ? entry.code : 'value') as IntakeValidationError['code'],
+            message: entry.message }];
+        }) : [];
+        if (errors.length) return { valid: false, checked: true, errors };
+      }
+      // The check did not happen, so the page is not cleared: the visitor stays here and may
+      // try again. Nothing was written either way.
+      return failed;
+    } catch { return failed; }
+  }
+
   function validateCurrentPage(): IntakeValidationError[] {
     // Every answer is in view when the rules decide what is hidden - exactly as at the final
     // submission - while only this page's fields are checked.
@@ -296,9 +338,28 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
     if (busy.current || status !== 'editing') return;
     // A multi-page form moves forward one page at a time; the submission is the last page's step.
     if (paged && pageIndex < path.length - 1) {
+      // The server has the last word on this page: it runs the same validator the final
+      // submission runs, over this page alone. The browser's own check is instant feedback;
+      // the server's answer is what decides whether the visitor may move on.
       const pageErrors = validateCurrentPage();
       setErrors(pageErrors);
-      if (!pageErrors.length) setCurrentId(path[pageIndex + 1]!.id);
+      if (pageCheckInFlight.current) return;
+      pageCheckInFlight.current = true;
+      setCheckingPage(true);
+      try {
+        const verdict = await checkPage();
+        // The page moves only when the browser and the server agree it is whole: the server
+        // refuses what the browser accepted, and the browser never leaves an answer it knows
+        // is wrong. A check that did not happen is not a pass.
+        if (!verdict.checked) { setErrors([...pageErrors, ...verdict.errors]);return; }
+        if (!verdict.valid) { setErrors(verdict.errors);return; }
+        if (pageErrors.length) { setErrors(pageErrors);return; }
+        setErrors([]);
+        setCurrentId(path[pageIndex + 1]!.id);
+      } finally {
+        pageCheckInFlight.current = false;
+        setCheckingPage(false);
+      }
       return;
     }
     busy.current = true;
@@ -433,7 +494,7 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
       <h2 tabIndex={-1} ref={heading}>{page.title || `Page ${pageIndex + 1}`}</h2>
       {page.description ? <p>{page.description}</p> : null}
     </div> : null}
-    <form className="portal-panel" hidden={status === 'accepted'} noValidate onSubmit={submit} aria-busy={status === 'submitting'}>
+    <form className="portal-panel" hidden={status === 'accepted'} noValidate onSubmit={submit} aria-busy={status === 'submitting' || checkingPage}>
       <fieldset disabled={locked} className="portal-fields">
         <legend className="portal-sr-only">Submission details</legend>
         <div ref={canvasHost} style={{ width: '100%' }}>
@@ -453,7 +514,7 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
       </fieldset>
       {fileFields.map((field) => <p className="portal-file" key={field.id}>
         <label>{field.label}{field.required ? ' *' : ''}
-          <input type="file" onChange={(event) => void upload(field, event.target.files?.[0])} />
+          <input type="file" disabled={locked} onChange={(event) => void upload(field, event.target.files?.[0])} />
         </label>
         {uploads[field.id] ? <span role="status"> {uploads[field.id]} is ready to submit.</span> : null}
       </p>)}
@@ -492,7 +553,7 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
       <div className="portal-actions">
         {paged && pageIndex > 0 ? <button type="button" disabled={locked} onClick={() => { setErrors([]); setCurrentId(path[pageIndex - 1]!.id); }}>Back</button> : null}
         <button type="submit" disabled={locked}>{status === 'submitting' ? 'Submitting…'
-          : paged && pageIndex < path.length - 1 ? 'Next'
+          : paged && pageIndex < path.length - 1 ? checkingPage ? 'Checking…' : 'Next'
             : mode === 'filemaker' && definition.submitLabel === 'Register with sample data' ? 'Register' : definition.submitLabel}</button>
       </div>
     </form>

@@ -9,11 +9,17 @@ import { eventRegistrationExample } from './registration-example';
 
 let host: HTMLDivElement;let root: Root;
 const accepted = () => Response.json({ status: 'accepted', receipt: 'sample-success' }, { status: 201 });
+// The page check is a route of its own: the server's verdict on the page the visitor is leaving.
+const pageAccepted = () => Response.json({ valid: true }, { status: 200 });
+const isPageCheck = (url: unknown) => String(url).includes('/validate-page');
+/** The calls that carry a submission, apart from the page checks between two pages. */
+const submissions = () => vi.mocked(fetch).mock.calls.filter(([url]) => !isPageCheck(url));
+const pageChecks = () => vi.mocked(fetch).mock.calls.filter(([url]) => isPageCheck(url));
 beforeEach(() => {
   (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   sessionStorage.clear();
   host = document.createElement('div');document.body.appendChild(host);root = createRoot(host);
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(accepted()));
+  vi.stubGlobal('fetch', vi.fn(async (url: unknown) => isPageCheck(url) ? pageAccepted() : accepted()));
 });
 afterEach(() => { act(() => root.unmount());host.remove();vi.unstubAllGlobals();vi.restoreAllMocks();vi.useRealTimers(); });
 function mount(mode?: 'sample' | 'filemaker') { const example = eventRegistrationExample();act(() => root.render(React.createElement(IntakeForm, { ...example, mode }))); }
@@ -361,6 +367,49 @@ describe('conditional questions', () => {
 });
 
 describe('a form split into pages', () => {
+  it('asks the server about the page before moving on, and stops where the server refuses it', async () => {
+    // The fail-before case: the browser checked the page on its own, so a form could be walked
+    // with an answer the server would refuse.
+    vi.mocked(fetch).mockImplementation(async (url: unknown) => isPageCheck(url)
+      ? Response.json({ valid: false, errors: [{ fieldId: 'name', code: 'required', message: 'This field is required.' }] }, { status: 422 })
+      : accepted());
+    mountTwo();
+    change('Your name', 'Ada');
+    change('Email address', 'sample@example.test');
+    await submit();
+
+    // The server was asked about the page that is being left, with the answers on screen.
+    expect(pageChecks()).toHaveLength(1);
+    const [url, init] = pageChecks()[0]!;
+    expect(url).toBe('/api/intake/event-registration/validate-page');
+    expect(init).toMatchObject({ method: 'POST', cache: 'no-store' });
+    expect(JSON.parse(String(init?.body))).toMatchObject({ pageId: 'page-1', values: { name: 'Ada', email: 'sample@example.test' } });
+    // The page is not left, and nothing was submitted.
+    expect(host.textContent).toContain('Page 1 of 2');
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('This field is required.');
+    expect(submissions()).toHaveLength(0);
+  });
+
+  it('lets the visitor correct the answer and try again', async () => {
+    let refuse = true;
+    vi.mocked(fetch).mockImplementation(async (url: unknown) => {
+      if (!isPageCheck(url)) return accepted();
+      if (refuse) return Response.json({ valid: false, errors: [{ fieldId: 'name', code: 'required', message: 'This field is required.' }] }, { status: 422 });
+      return pageAccepted();
+    });
+    mountTwo();
+    await submit();
+    expect(host.textContent).toContain('Page 1 of 2');
+
+    refuse = false;
+    change('Your name', 'Ada');
+    change('Email address', 'sample@example.test');
+    await submit();
+    expect(pageChecks()).toHaveLength(2);
+    expect(host.textContent).toContain('Page 2 of 2');
+    expect(submissions()).toHaveLength(0);
+  });
+
   it('reaches the second page only when the first is valid, keeps answers on the way back, and submits one record with every field', async () => {
     mountTwo();
     expect(host.textContent).toContain('About you');
@@ -370,14 +419,16 @@ describe('a form split into pages', () => {
     expect(host.querySelector('[aria-label="Workshop session"]')).toBeNull();
 
     await submit();
-    expect(fetch).not.toHaveBeenCalled();
+    // The server was asked about the page and refused it; no submission was sent.
+    expect(pageChecks()).toHaveLength(1);
+    expect(submissions()).toHaveLength(0);
     expect(host.textContent).toContain('Page 1 of 2');
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('This field is required.');
 
     change('Your name', '  Sample Attendee  ');
     change('Email address', 'sample@example.test');
     await submit();
-    expect(fetch).not.toHaveBeenCalled();
+    expect(submissions()).toHaveLength(0);
     expect(host.textContent).toContain('Your details');
     expect(host.textContent).toContain('Page 2 of 2');
     expect(host.querySelector('[aria-label="Your name"]')).toBeNull();
@@ -393,8 +444,8 @@ describe('a form split into pages', () => {
     click('Register with sample data');
     await act(async () => { await Promise.resolve(); });
 
-    expect(fetch).toHaveBeenCalledTimes(1);
-    const body = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
+    expect(submissions()).toHaveLength(1);
+    const body = JSON.parse(String(submissions()[0]![1]?.body));
     expect(body.values).toEqual({ name: '  Sample Attendee  ', email: 'sample@example.test', session: 'Morning' });
     expect(body.submissionId).toEqual(expect.any(String));
     expect(host.querySelector('.portal-receipt')?.textContent).toContain('sample-success');
@@ -462,7 +513,7 @@ describe('what the review found in the paged form', () => {
     change('Workshop session', 'Morning');
     click('Back');
     await submit();
-    expect(fetch).not.toHaveBeenCalled();
+    expect(submissions()).toHaveLength(0);
     expect(host.textContent).toContain('Page 1 of 2');
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('This field is required.');
   });
@@ -592,9 +643,9 @@ describe('related row controls', () => {
     await submit();
     expect(host.textContent).toContain('Page 2 of 2');
     expect(host.querySelector('[aria-label="Phone Numbers 1: Number"]')).not.toBeNull();
-    await submit();expect(fetch).not.toHaveBeenCalled();
+    await submit();expect(submissions()).toHaveLength(0);
     expect(host.textContent).toContain('Enter between 1 and 2 rows.');
-    change('Phone Numbers 1: Number', '555-0100');await submit();expect(fetch).toHaveBeenCalledOnce();
+    change('Phone Numbers 1: Number', '555-0100');await submit();expect(submissions()).toHaveLength(1);
   });
 });
 
@@ -758,7 +809,7 @@ describe('a form whose answers jump to a later page', () => {
     expect(host.textContent).toContain('Employer details');
     // Employer details is reached, so its required answers gate the page exactly as before.
     await submit();
-    expect(fetch).not.toHaveBeenCalled();
+    expect(submissions()).toHaveLength(0);
     expect(host.textContent).toContain('Employer details');
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('This field is required.');
   });
@@ -778,8 +829,8 @@ describe('a form whose answers jump to a later page', () => {
     expect(host.textContent).toContain('Review');
     // The final write carries nothing from the abandoned page - its required answers included.
     await submit();
-    expect(fetch).toHaveBeenCalledOnce();
-    const body = JSON.parse(String(vi.mocked(fetch).mock.calls[0]![1]!.body)) as { values: Record<string, unknown> };
+    expect(submissions()).toHaveLength(1);
+    const body = JSON.parse(String(submissions()[0]![1]!.body)) as { values: Record<string, unknown> };
     expect(body.values).toEqual({ session: 'Individual' });
     expect(host.querySelector('.portal-receipt')).not.toBeNull();
   });
@@ -828,9 +879,9 @@ describe('a form whose answers jump to a later page', () => {
     expect(host.textContent).toContain('Review');
     await submit();
     // One call was the upload itself; the submission is the only one that posts the form.
-    const submissions = vi.mocked(fetch).mock.calls.filter(([url]) => !String(url).includes('/upload'));
-    expect(submissions).toHaveLength(1);
-    const body = JSON.parse(String(submissions[0]![1]!.body)) as { values: Record<string, unknown> };
+    const posted = vi.mocked(fetch).mock.calls.filter(([url]) => !String(url).includes('/upload') && !isPageCheck(url));
+    expect(posted).toHaveLength(1);
+    const body = JSON.parse(String(posted[0]![1]!.body)) as { values: Record<string, unknown> };
     expect(body.values).toEqual({ session: 'Individual' });
   });
 
@@ -878,6 +929,50 @@ describe('a form whose answers jump to a later page', () => {
     expect(host.querySelector('[aria-label="Phone Numbers 1: Number"]')).not.toBeNull();
     expect((host.querySelector('[aria-label="Phone Numbers 1: Number"]') as HTMLInputElement).value).toBe('');
     expect(host.textContent).not.toContain('is ready to submit');
+  });
+
+  it('holds every input still while the server checks the page', async () => {
+    // The fail-before case: the file input sat outside the disabled fieldset, so it stayed live
+    // for the whole round trip - the file could be replaced under the check, and the server's
+    // verdict was about an answer that was no longer on screen.
+    mountBranched(true);
+    change('Registration type', 'Business');
+    await submit();
+    change('Employer name', 'Acme');
+    change('Contact email', 'hr@acme.test');
+    change('Phone Numbers 1: Number', '555-0100');
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ token: 'checked-token' }, { status: 201 }));
+    const staged = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(staged, 'files', { value: [new File(['example'], 'cv.pdf', { type: 'application/pdf' })], configurable: true });
+    await act(async () => { staged.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(host.textContent).toContain('is ready to submit');
+
+    // The check the server answers by hand: the form must stay as it is until it answers.
+    let answerCheck!: (response: Response) => void;
+    vi.mocked(fetch).mockImplementationOnce(() => new Promise<Response>((resolve) => { answerCheck = resolve; }));
+    await act(async () => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+    expect(host.querySelector('button[type="submit"]')?.textContent).toBe('Checking\u2026');
+
+    // Every input is held still while the check runs, the file input among them.
+    const file = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+    expect(file.disabled).toBe(true);
+    expect(host.querySelector('[aria-label="Employer name"]')?.matches(':disabled')).toBe(true);
+    expect(host.querySelector('button[type="submit"]')?.matches(':disabled')).toBe(true);
+
+    // So a second file cannot replace the one the server is checking.
+    Object.defineProperty(file, 'files', { value: [new File(['other'], 'cv2.pdf', { type: 'application/pdf' })], configurable: true });
+    await act(async () => { file.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('/upload'))).toHaveLength(1);
+    expect(host.textContent).toContain('cv.pdf is ready to submit');
+
+    await act(async () => { answerCheck(Response.json({ valid: true }, { status: 200 })); });
+    // The check was about the file that is on screen, and that is the file the write carries.
+    expect(JSON.parse(String(pageChecks().at(-1)![1]?.body)).values.cv).toBe('checked-token');
+    expect(host.textContent).toContain('Review');
+    await submit();
+    const posted = vi.mocked(fetch).mock.calls.filter(([url]) => !String(url).includes('/upload') && !isPageCheck(url));
+    expect(posted).toHaveLength(1);
+    expect(JSON.parse(String(posted[0]![1]!.body)).values.cv).toBe('checked-token');
   });
 });
 

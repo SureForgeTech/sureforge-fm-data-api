@@ -24,13 +24,16 @@ Three rules keep them out of sight:
   `DEPLOY.md`, `.env.example`, `portal.meta.json` and the whole `runtime-next` tree - carries
   names and empty values, never real ones. The `.env.example` file is a list of names to copy,
   not a place to fill them in. That is a statement about the bundle as it ships, and it stops
-  being true on the server: there, a `portal.env` with the real values in it sits in a release
-  folder under `~/fmweb/<site>/releases`. The live version's folder holds one; after a publish
-  that failed or was interrupted, an older or unfinished release folder can still hold one, or a
-  half-written `portal.env.new`. So treat every release folder as a password file: do not copy
-  one and do not share one until you have looked inside it, and see [Publish your
-  portal](PUBLISHING.md#where-your-passwords-go) for the steps that find and clean up the copies
-  a failed publish leaves.
+  being true on the server: there, a `portal.env` with the real values in it sits beside the
+  running portal. Where that is depends on how the portal was put there. **Publish Your Portal**
+  keeps one in a release folder under `~/fmweb/<site>/releases`. The live version's folder holds
+  one; after a publish that failed or was interrupted, an older or unfinished release folder can
+  still hold one, or a half-written `portal.env.new`. So treat every release folder as a password
+  file: do not copy one and do not share one until you have looked inside it, and see [Publish
+  your portal](PUBLISHING.md#where-your-passwords-go) for the steps that find and clean up the
+  copies a failed publish leaves. A portal you deploy yourself from the downloaded ZIP has no
+  `~/fmweb` folder at all: `START-HERE.md` tells you to put `portal.env` next to the
+  `compose.yaml` in the folder you unpack the ZIP into, and that is where it stays.
 - **The browser never sees them.** The portal talks to FileMaker from the server, using the
   host's own account. The FileMaker password is sent to FileMaker on the sign-in request only,
   as HTTP Basic over HTTPS (plain HTTP only on localhost, 127.0.0.1 or ::1, or when you set
@@ -103,6 +106,14 @@ staff member or a public record page asks for; an edit a staff member with edit 
 makes; and the one post-submission script the portal names, if you use one. Nothing else
 reaches your FileMaker server.
 
+**To its own server, before the visitor moves on.** On a form with more than one page, the
+answers the visitor has given so far are sent to the portal's own server to be checked, with
+the same rules the final submission uses. The server checks the page the visitor is leaving
+and answers with the same messages the visitor would have seen at the end of the form. Nothing
+else happens: the check reads no record, writes none, creates no claim, asks nothing of
+FileMaker, and writes no answer to the log. The visitor stays on the page until the server
+answers, and the page does not change when the answer does not come.
+
 **To your mail relay.** The confirmation email, if the form has one. The address is the one the
 visitor typed, and the subject and body come from the saved form definition, with the visitor's
 own answers filling in the placeholders. The portal creates no mail account anywhere, and the
@@ -152,6 +163,13 @@ set.
 | File size of an upload                                                          | On the server, from the field's own limit (`maxBytes`, 2 MB unless the form says otherwise, 10 MB at most)                      | Nothing to clear                                    |
 | Staged uploads waiting for their record                                         | In memory: at most 50 files, each held for 10 minutes                                                                           | The staged files are dropped                        |
 
+The check that runs before a visitor moves on to the next page of a form is counted on a
+budget of its own, with the same limit and the same setting: a visitor who walks through five
+pages does not spend the budget that guards the FileMaker write. The check obeys the limits the
+submission obeys as well: it has to come from the portal's own address, it has to be JSON, and
+it is no bigger than the 32 KB the submission itself accepts. The browser waits ten seconds for
+the answer and keeps the visitor on the page when it does not come.
+
 A limit that is counted in memory is counted **per server process**. Run the portal as the one
 process the deployment guide describes: two replicas behind the proxy would each keep their own
 count, and their own staff sessions, so a sign-in on one would not be known to the other. Set a
@@ -185,14 +203,15 @@ still be retried.
 environment first and restart, the next request fails until the new password is in FileMaker
 too; the host log names FileMaker code 212 for a wrong account name or password. On a portal
 you published with **Publish Your Portal**, publish again and choose **Change the sign-in the
-website uses** instead of changing that file by hand: the publisher writes it, and the new
-version runs on it.
+website uses** instead of changing the `portal.env` on the server by hand: the publisher writes
+it, and the new version runs on it.
 
 **A staff secret.** Set a new `FMWEB_STAFF_SECRET`, or a new secret for that account inside
 `FMWEB_STAFF_ACCOUNTS`, and restart the app. Every session issued under the old secret dies
 with it, so anyone signed in with the old password is signed out. On a published portal the
 staff area has one account, `staff`, and its password comes with a new sign-in: publish again
-with **Change the sign-in the website uses**, and the publish page shows the new password.
+with **Change the sign-in the website uses**, and the publish page has a **Copy staff
+password** button that puts the new password on your clipboard.
 
 **Removing a staff member.** Take their account out of `FMWEB_STAFF_ACCOUNTS` and restart.
 The account can no longer sign in, and the sessions it held die with it. If the person knew the
