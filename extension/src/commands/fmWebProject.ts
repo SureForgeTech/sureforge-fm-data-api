@@ -1431,7 +1431,7 @@ async function approvePublishingMappings(
 }
 
 /** The deployment guide written into the generated app: one supported runtime, no secrets in files. */
-function deployGuide(starterId: string, forms: PublishingForm[]): string {
+export function deployGuide(starterId: string, forms: PublishingForm[]): string {
   const formId =
     forms.find(({ definition }) => definition.id === starterId)?.definition.id ??
     forms[0]!.definition.id;
@@ -1470,6 +1470,12 @@ function deployGuide(starterId: string, forms: PublishingForm[]): string {
 The one supported server runtime is a Node.js host (Node 20.9 or later) running this app's
 production server behind HTTPS. Use Node 22 for the packaged container recipe. The deployed app works with VS Code closed: it writes and
 reads FileMaker through its own server-side account.
+
+## Security and credentials
+
+Before the portal goes live, read [Security and credentials for a generated portal](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/PORTAL_SECURITY.md).
+It says in plain words where the passwords live, what the portal stores, logs and sends, what
+the limits and the duplicate protection do across a restart, and how to change a credential.
 
 ## Step one: Copy the active bundle to a separate folder
 
@@ -1536,10 +1542,11 @@ restart it after a crash. Start it from the \`runtime-next\` folder.
 
 ## The host's environment
 
-Set these in the host's environment. Never put them in the repository, in this release folder,
-or in anything the browser bundle can read. If your host needs a settings file, keep it outside
+Set these in the host's environment. Never put them in the repository, in the bundle you copy
+from, or in anything the browser bundle can read. If your host needs a settings file, keep it outside
 the files you copy to other places, readable only by the account that runs the website. **Publish
-Your Portal** keeps one, \`portal.env\`, in each version's folder on your own server.
+Your Portal** keeps one, \`portal.env\`, in the live version's folder on your own server. That folder
+holds a secret: keep it where the publisher put it, do not copy it elsewhere, and do not share it.
 
 | Name | What it is |
 | --- | --- |
@@ -1721,7 +1728,7 @@ async function verifyPortalAccountScope(
 }
 
 /** The environment contract as a file to copy from - names and explanations, never values. */
-function deployEnvExample(): string {
+export function deployEnvExample(): string {
   return `# Copy these names into the host's environment and fill them in there. This file is an
 # example: keep real values out of this folder, the repository and the browser bundle.
 # The Data API root, e.g. https://fm.example.com/fmi/data/vLatest
