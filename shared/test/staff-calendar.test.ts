@@ -223,7 +223,7 @@ describe('staff calendar days, zones and sizes', () => {
     // This package carries no Node types of its own, so the environment is reached through a
     // cast: the time zone still changes, and the code still type-checks.
     const env = (globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process.env;
-    const withZone = (zone: string, run: () => unknown): unknown => {
+    const withZone = <T>(zone: string, run: () => T): T => {
       const previous = env.TZ;
       env.TZ = zone;
       try {
