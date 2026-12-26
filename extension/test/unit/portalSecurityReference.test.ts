@@ -41,11 +41,21 @@ describe('the portal security reference', () => {
     const page = read('PORTAL_SECURITY.md');
     // A row of the settings table, not a mention in the prose: a name that only survives in a
     // sentence is not a setting the operator can find, and a row outside the table is not one
-    // either.
-    const table =
+    // either. The table is the run of lines that open with a pipe - a markdown table ends at
+    // the first line that is not one of its rows - so a setting line parked below the table,
+    // separated from it by a blank line, is not a row of the table and is not counted as one.
+    const section =
       (page.split('## Every setting the host supplies')[1] ?? '').split(/\n## /)[0] ?? '';
+    const lines = section.split('\n');
+    const start = lines.findIndex((line) => /^\s*\|/.test(line));
+    const table: string[] = [];
+    for (const line of lines.slice(Math.max(start, 0))) {
+      if (!/^\s*\|/.test(line)) break;
+      table.push(line);
+    }
+    expect(table.length, 'the settings table was not found on the page').toBeGreaterThan(1);
     const rows = new Set(
-      [...table.matchAll(/^\|\s*`(FMWEB_[A-Z_]+)`\s*\|/gm)].map((match) => match[1]!)
+      [...table.join('\n').matchAll(/^\|\s*`(FMWEB_[A-Z_]+)`\s*\|/gm)].map((match) => match[1]!)
     );
     const missing = names.filter((name) => !rows.has(name));
     expect(missing).toEqual([]);

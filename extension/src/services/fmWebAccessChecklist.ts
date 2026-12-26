@@ -205,7 +205,8 @@ function scopeEntries(
  * The visible names no saved portal uses. A name can only be called extra when the saved portals
  * prove that nothing uses it: a portal that could not be read may still use it, so while one is
  * left out nothing is called extra. When every saved portal was read and none of them needs a
- * name, every visible name is one no portal uses.
+ * name, every visible name is one no portal uses. The rule is the same for layouts and for
+ * scripts: a name of either kind is called extra only when no saved portal was left out.
  */
 function extraNames(
   visible: string[] | undefined,
@@ -213,7 +214,9 @@ function extraNames(
   skippedPortals: number
 ): string[] {
   if (!visible) return [];
-  if (!needed.length && skippedPortals) return [];
+  // While a saved portal is left out, no visible name can be called extra: that portal may still
+  // use it. The same rule covers layouts and scripts.
+  if (skippedPortals) return [];
   return visible.filter((name) => !needed.includes(name));
 }
 
