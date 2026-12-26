@@ -1375,3 +1375,54 @@ it('builds the staff calendar over paged preview reads, converts US dates, and v
   });
   expect(bad.status).toBe('invalid');
 });
+
+it('reads the staff calendar through the same account and layout as the list, so a person sees only the records that account may see', async () => {
+  const app = eventRegistrationExample();
+  app.definition.fields.push({
+    id: 'starts',
+    fmFieldName: 'Starts',
+    label: 'Starts',
+    kind: 'date',
+    required: false,
+    helpText: '',
+    maxLength: 10
+  });
+  app.definition.staffCalendar = { labelFieldId: 'name', startFieldId: 'starts' };
+  app.layout.objects.push({
+    ...app.layout.objects[0]!,
+    id: 'e7777777-0000-4000-8000-000000000009',
+    name: 'Starts',
+    fmFieldName: 'Starts',
+    y: 400
+  } as never);
+  // The account's own read is the only source of records: what it returns is what may be seen.
+  const listRecords = vi.fn<Target['listRecords']>().mockImplementation(
+    async (_p, _l, options) =>
+      ({
+        data: [
+          {
+            recordId: '11',
+            modId: '1',
+            fieldData: { ' Full Name ': 'Ada', 'Email Address': 'ada@b.test', Starts: '03/04/2026' }
+          }
+        ].slice((options?.offset ?? 1) - 1),
+        dataInfo: { foundCount: 1 }
+      }) as never
+  );
+  const { service } = harness({ listRecords }, app);
+
+  await service.handle({ route: 'staffList', payload: { intakeId: 'event-registration' } });
+  const result = await service.handle({
+    route: 'staffCalendar',
+    payload: { intakeId: 'event-registration', monthAnchor: '2026-03-18' }
+  });
+  expect(result.status).toBe('ok');
+  // The same profile and the same layout as the list: the calendar can hold nothing the
+  // account's own read could not return, and it opens no layout the list does not.
+  expect(listRecords.mock.calls[1]![0]).toEqual(listRecords.mock.calls[0]![0]);
+  expect(listRecords.mock.calls[1]![1]).toEqual(listRecords.mock.calls[0]![1]);
+  const calendar = result.calendar as { events: Array<{ recordId: string; label: string; start: string }> };
+  expect(calendar.events.map((event) => event.recordId)).toEqual(['11']);
+  // Nothing but the three fields the calendar needs travels to the browser.
+  expect(JSON.stringify(result)).not.toContain('ada@b.test');
+});

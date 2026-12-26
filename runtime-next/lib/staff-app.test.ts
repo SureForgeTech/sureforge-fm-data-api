@@ -1220,4 +1220,93 @@ describe('the opted-in staff calendar', () => {
     expect(alert).toMatch(/reload the calendar/i);
     expect(alert).not.toMatch(/stays where it was/i);
   });
+
+  it('shows an empty month with no event at all, and says no dated record overlaps it', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok', fields: calendarFields, calendar: calendarConfig, canEdit: true }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: [recordOne] }))
+      .mockResolvedValueOnce(json({ status: 'ok', calendar: { month: { start: '2026-12-01', end: '2026-12-31', days: 31 }, skipped: 0, outsideRange: 0, events: [] } }));
+    await signInToCalendar();
+    await click('Calendar');
+    const panel = host.querySelector('.fmweb-staff-calendar')!;
+    expect(panel).not.toBeNull();
+    expect(panel.querySelector('[data-calendar-event]')).toBeNull();
+    expect(panel.textContent).toMatch(/No dated records overlap/i);
+    // The month grid is still there, with its days, so the reader can navigate.
+    expect(panel.querySelector('[data-calendar-day="2026-12-15"]')).not.toBeNull();
+    expect(panel.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('keeps a title that carries HTML as text, and never as markup', async () => {
+    const hostile = '<img src=x onerror="alert(1)">';
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok', fields: calendarFields, calendar: calendarConfig, canEdit: true }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: [recordOne] }))
+      .mockResolvedValueOnce(json({ status: 'ok', calendar: {
+        ...decemberCalendar,
+        events: [{ recordId: '9', label: hostile, start: '2026-12-15', end: '2026-12-15', clippedStart: false, clippedEnd: false }]
+      } }));
+    await signInToCalendar();
+    await click('Calendar');
+    const panel = host.querySelector('.fmweb-staff-calendar')!;
+    const button = panel.querySelector<HTMLButtonElement>('[data-calendar-event="9"]')!;
+    expect(button).not.toBeNull();
+    // The title is shown as the text it is: no element is made out of it.
+    expect(button.textContent).toBe(hostile);
+    expect(panel.querySelector('img')).toBeNull();
+    expect(panel.innerHTML).not.toContain('<img');
+    // The name a screen reader reads is the title and the days, not the markup.
+    expect(button.getAttribute('aria-label')).toBe(hostile + ': 2026-12-15 to 2026-12-15');
+  });
+
+  it('gives every calendar control a name a screen reader can read, and takes the keyboard', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok', fields: calendarFields, calendar: calendarConfig, canEdit: true }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: [recordOne, recordTwo] }))
+      .mockResolvedValueOnce(json({ status: 'ok', calendar: decemberCalendar }))
+      .mockResolvedValueOnce(json({ status: 'ok', record: recordOne }));
+    await signInToCalendar();
+    await click('Calendar');
+    const panel = host.querySelector('.fmweb-staff-calendar')!;
+    // Every control carries a name: no button is nameless.
+    for (const node of panel.querySelectorAll('button')) {
+      const name = (node.getAttribute('aria-label') ?? node.textContent ?? '').trim();
+      expect(name.length, node.outerHTML.slice(0, 120)).toBeGreaterThan(0);
+    }
+    // The grid is a named region a keyboard can reach.
+    const region = panel.querySelector('[role="region"][aria-label="Calendar month"]')!;
+    expect(region.getAttribute('tabindex')).toBe('0');
+    expect(panel.querySelector('table[aria-label^="Month calendar"]')).not.toBeNull();
+    // The event is a real button: it takes the focus and the keyboard opens it.
+    const event = panel.querySelector<HTMLButtonElement>('[data-calendar-event="1"]')!;
+    expect(event.tagName).toBe('BUTTON');
+    expect(event.disabled).toBe(false);
+    event.focus();
+    expect(document.activeElement).toBe(event);
+    await act(async () => { event.click(); });
+    expect(sent(3)).toEqual({ action: 'get', recordId: '1' });
+    // The move controls say which event they move.
+    const move = panel.querySelector<HTMLButtonElement>('button[aria-label^="Move"]')!;
+    expect(move.getAttribute('aria-label')).toMatch(/one day (earlier|later)/i);
+  });
+
+  it('renders a month that holds very many events, and keeps them all', async () => {
+    const many = Array.from({ length: 400 }, (_, index) => ({
+      recordId: String(index + 1),
+      label: 'Event ' + index,
+      start: '2026-12-01',
+      end: '2026-12-01',
+      clippedStart: false,
+      clippedEnd: false
+    }));
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok', fields: calendarFields, calendar: calendarConfig, canEdit: true }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: [recordOne] }))
+      .mockResolvedValueOnce(json({ status: 'ok', calendar: { ...decemberCalendar, events: many } }));
+    await signInToCalendar();
+    await click('Calendar');
+    const panel = host.querySelector('.fmweb-staff-calendar')!;
+    expect(panel.querySelectorAll('[data-calendar-event]')).toHaveLength(400);
+    expect([...panel.querySelectorAll('table[aria-label^="Calendar list"] tbody tr')]).toHaveLength(400);
+  });
 });

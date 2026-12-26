@@ -207,3 +207,114 @@ describe('staff calendar time-zone independence', () => {
     }
   });
 });
+
+describe('staff calendar days, zones and sizes', () => {
+  const query = { labelField: 'Project', startField: 'Start', endField: 'End' };
+
+  it('keeps an event on the same civil day in every time zone, including the days the clocks change', () => {
+    // The days the clocks change: the United States moves on 8 March 2026, the European Union on
+    // 25 October 2026 and on 1 November 2026. An all-day event must not move on any of them.
+    const rows = [
+      { recordId: '1', values: { Project: 'Spring forward', Start: '2026-03-08', End: '2026-03-08' } },
+      { recordId: '2', values: { Project: 'Autumn change', Start: '2026-10-25', End: '2026-10-25' } },
+      { recordId: '3', values: { Project: 'Last clock change', Start: '2026-11-01', End: '2026-11-01' } }
+    ];
+    const zones = ['UTC', 'America/New_York', 'Europe/Berlin', 'Australia/Sydney', 'Pacific/Auckland'];
+    const withZone = (zone: string, run: () => unknown): unknown => {
+      const previous = process.env.TZ;
+      process.env.TZ = zone;
+      try {
+        return run();
+      } finally {
+        if (previous === undefined) delete process.env.TZ;
+        else process.env.TZ = previous;
+      }
+    };
+    // The zones are really different: a run that ignored them would prove nothing.
+    const offsets = zones.map((zone) => withZone(zone, () => new Date('2026-06-15T12:00:00Z').getTimezoneOffset()));
+    expect(new Set(offsets).size).toBeGreaterThan(1);
+    const results = zones.map((zone) => withZone(zone, () => buildStaffCalendar(rows, query, { monthAnchor: '2026-03-08' })));
+    for (const result of results) {
+      expect(result.month).toEqual({ start: '2026-03-01', end: '2026-03-31', days: 31 });
+      expect(result.events.map((event) => [event.recordId, event.start, event.end])).toEqual([
+        ['1', '2026-03-08', '2026-03-08']
+      ]);
+      expect(result.skipped).toBe(0);
+      expect(result.outsideRange).toBe(2);
+    }
+    // The same three events, read in their own months, keep their days as well.
+    const october = withZone('Pacific/Auckland', () => buildStaffCalendar(rows, query, { monthAnchor: '2026-10-15' }));
+    expect(october.events.map((event) => [event.recordId, event.start, event.end])).toEqual([
+      ['2', '2026-10-25', '2026-10-25']
+    ]);
+    const november = withZone('Pacific/Auckland', () => buildStaffCalendar(rows, query, { monthAnchor: '2026-11-15' }));
+    expect(november.events.map((event) => [event.recordId, event.start, event.end])).toEqual([
+      ['3', '2026-11-01', '2026-11-01']
+    ]);
+  });
+
+  it('spans an event over several days and past midnight, and keeps its first and last day', () => {
+    const nightShift = [{ recordId: '1', values: { Project: 'Night shift', Start: '2026-10-30', End: '2026-11-02' } }];
+    const result = buildStaffCalendar(nightShift, query, { monthAnchor: '2026-10-15' });
+    expect(result.month).toEqual({ start: '2026-10-01', end: '2026-10-31', days: 31 });
+    expect(result.events).toHaveLength(1);
+    expect(result.events[0]).toMatchObject({
+      start: '2026-10-30',
+      end: '2026-11-02',
+      clippedStart: false,
+      clippedEnd: true
+    });
+    // The event runs four days: the thirtieth of October and the first of November are both
+    // part of it, and the last day it names is the one after the month ends.
+    const november = buildStaffCalendar(nightShift, query, { monthAnchor: '2026-11-15' });
+    expect(november.events[0]).toMatchObject({
+      start: '2026-10-30',
+      end: '2026-11-02',
+      clippedStart: true,
+      clippedEnd: false
+    });
+  });
+
+  it('returns an empty month with no events and no counts when nothing is dated', () => {
+    const empty = buildStaffCalendar([], query, { monthAnchor: '2026-10-15' });
+    expect(empty.month).toEqual({ start: '2026-10-01', end: '2026-10-31', days: 31 });
+    expect(empty.events).toEqual([]);
+    expect(empty.skipped).toBe(0);
+    expect(empty.outsideRange).toBe(0);
+    // A record without a date is counted, not drawn.
+    const undated = buildStaffCalendar(
+      [{ recordId: '1', values: { Project: 'No date', Start: '', End: '' } }],
+      query,
+      { monthAnchor: '2026-10-15' }
+    );
+    expect(undated.events).toEqual([]);
+    expect(undated.skipped).toBe(1);
+  });
+
+  it('keeps every event of a busy month, in order, and counts what it left out', () => {
+    const many = Array.from({ length: 1200 }, (_, index) => {
+      const day = String((index % 31) + 1).padStart(2, '0');
+      return {
+        recordId: String(index + 1),
+        values: { Project: 'Event ' + index, Start: '2026-10-' + day, End: '2026-10-' + day }
+      };
+    });
+    const busy = buildStaffCalendar(many, query, { monthAnchor: '2026-10-15' });
+    expect(busy.events).toHaveLength(1200);
+    expect(busy.skipped).toBe(0);
+    expect(busy.outsideRange).toBe(0);
+    // Ordered by first day, then last day, then the numeric record id.
+    const starts = busy.events.map((event) => event.start);
+    expect([...starts].sort()).toEqual(starts);
+    const firstDay = busy.events.filter((event) => event.start === '2026-10-01').map((event) => Number(event.recordId));
+    expect(firstDay).toEqual([...firstDay].sort((left, right) => left - right));
+    // A record outside the month is counted, not drawn.
+    const withStranger = buildStaffCalendar(
+      [...many, { recordId: '2000', values: { Project: 'Next year', Start: '2027-01-05', End: '2027-01-05' } }],
+      query,
+      { monthAnchor: '2026-10-15' }
+    );
+    expect(withStranger.events).toHaveLength(1200);
+    expect(withStranger.outsideRange).toBe(1);
+  });
+});

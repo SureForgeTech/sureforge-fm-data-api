@@ -86,6 +86,10 @@ A deployed portal writes a private claim before sending the create request to Fi
 
 The default state folder is `.fmweb-intake-state` beside `runtime-next`. For deployment across releases or in a container, set `FMWEB_INTAKE_STATE_DIR` to the same absolute private writable directory on persistent local storage. Its parent must already exist. Keep it outside the release bundle and web root, and preserve it on upgrades and rollback. Claims contain a fingerprint and, when available, the receipt. There is no automatic expiry. Monitor storage and retain claims while their submission IDs may still be retried. This applies to submissions made after the update and to retries using their original IDs. Continue running one portal process.
 
+## Portal security and credentials
+
+[Security and credentials for a generated portal](PORTAL_SECURITY.md) is the plain-words reference for the person who runs a published portal: where the FileMaker account and the staff passwords live, what the portal stores on disk and in memory, what it logs and sends, how the limits and the duplicate protection behave across a restart, and how to change a credential. The generated `DEPLOY.md` points at the same page.
+
 ## Choose what to publish
 
 Use **Prepare for publishing** in **Build a Portal** or in the saved form editor. If the workspace has multiple saved forms, select the forms to include. Give every selected form a FileMaker mapping, then approve the exact mappings. The bundle includes an npm lockfile and a Dockerfile. Build a separate copy on the host and keep the previous release for rollback. [Choose a web host](WEB_PORTAL_PATH.md#choose-a-web-host)
@@ -95,6 +99,8 @@ Use **Prepare for publishing** in **Build a Portal** or in the saved form editor
 For version 1.13.0 and later. `GET /api/health` returns HTTP 200 with `{"ok":true,"version":"1.2.3"}` when the portal's FileMaker account settings are complete and the endpoint URL passes local validation. Missing or invalid settings return HTTP 503 with `{"ok":false,"version":"1.2.3"}`. The check never contacts FileMaker, so use a separate check for connectivity, authentication, and permissions. Every health response carries `Cache-Control: no-store`. Private previews require the usual preview session and can answer without deployment settings.
 
 The production build embeds the `version` from `portal.meta.json`, beside `runtime-next`. The endpoint accepts up to 128 ASCII letters, digits, dots, underscores, plus signs or hyphens, starting with a letter or digit. The release tooling assigns a positive whole number. Missing or invalid metadata at build time yields `"version":"unknown"`. Editing or replacing the metadata on the host leaves the health version unchanged, even after restarting the same build. Build each release in its own folder and start that build. The version identifies the compiled runtime and does not verify the saved forms or layouts beside it.
+
+An open intake form reads this endpoint about once a minute and whenever its tab comes back, and offers a refresh when the release it was served with no longer matches the answer. A failed check or a version of `"unknown"` is inconclusive and shows nothing, so the form only ever reports a change it saw between two known releases. The answers typed into the form stay on the page while the visitor decides, the browser warns before a refresh or a closed tab would discard them, and no answer is written to browser storage.
 
 ## Local portal releases
 
