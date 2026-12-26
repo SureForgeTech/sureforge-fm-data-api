@@ -42,6 +42,12 @@ import { credentialBinding, profileSecretId } from '../utils/credentialBinding';
 import { PublishPortalPanel } from '../webviews/publishPortal';
 import { TemplateGalleryPanel } from '../webviews/templateGallery';
 import { checkPortalAgainstSchema, type PortalSchemaCheck } from '../services/fmWebSchemaCheck';
+import {
+  accessChecklistMarkdown,
+  accountScopeSummary,
+  compareAccountScope,
+  portalAccessNeeds
+} from '../services/fmWebAccessChecklist';
 import type { SchemaService } from '../services/schemaService';
 import type { SchemaSnapshotStore } from '../services/schemaSnapshotStore';
 import type { RoleGuard } from '../enterprise/roleGuard';
@@ -171,6 +177,12 @@ export function registerFmWebProjectCommands(
           snapshotStore
         });
         await approvePublishingMappings(forms, environment, profileOrigin, runtimeDiffers);
+        // After the approval, so the account check never speaks over the mapping question.
+        await verifyPortalAccountScope(environment, {
+          fmWebProjectService,
+          profileStore,
+          fmClient
+        });
         await sameConnection();
         return {
           'DEPLOY.md': deployGuide(starterId, forms),
@@ -1419,7 +1431,7 @@ async function approvePublishingMappings(
 }
 
 /** The deployment guide written into the generated app: one supported runtime, no secrets in files. */
-function deployGuide(starterId: string, forms: PublishingForm[]): string {
+export function deployGuide(starterId: string, forms: PublishingForm[]): string {
   const formId =
     forms.find(({ definition }) => definition.id === starterId)?.definition.id ??
     forms[0]!.definition.id;
@@ -1442,7 +1454,6 @@ function deployGuide(starterId: string, forms: PublishingForm[]): string {
       return `    <iframe src="https://portal.example.com/intake/${definition.id}" title="${title}" width="100%" height="720" loading="lazy" referrerpolicy="no-referrer"></iframe>`;
     })
     .join('\n');
-  const hasRelated = forms.some(({ definition }) => definition.related?.length);
   const recordPageLine = (route: string, access: 'public' | 'staff') =>
     `- Record pages at \`${route}\`: ${access === 'public' ? 'open to anyone with the link' : 'signed-in staff only'}\n`;
   const recordPageLines = forms
@@ -1459,6 +1470,12 @@ function deployGuide(starterId: string, forms: PublishingForm[]): string {
 The one supported server runtime is a Node.js host (Node 20.9 or later) running this app's
 production server behind HTTPS. Use Node 22 for the packaged container recipe. The deployed app works with VS Code closed: it writes and
 reads FileMaker through its own server-side account.
+
+## Security and credentials
+
+Before the portal goes live, read [Security and credentials for a generated portal](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/PORTAL_SECURITY.md).
+It says in plain words where the passwords live, what the portal stores, logs and sends, what
+the limits and the duplicate protection do across a restart, and how to change a credential.
 
 ## Step one: Copy the active bundle to a separate folder
 
@@ -1528,7 +1545,7 @@ restart it after a crash. Start it from the \`runtime-next\` folder.
 Set these in the host's environment. Never put them in the repository, in this release folder,
 or in anything the browser bundle can read. If your host needs a settings file, keep it outside
 the files you copy to other places, readable only by the account that runs the website. **Publish
-Your Portal** keeps one, \`portal.env\`, in each version's folder on your own server.
+Your Portal** keeps one, \`portal.env\`, in the live version's folder on your own server.
 
 | Name | What it is |
 | --- | --- |
@@ -1608,18 +1625,7 @@ in VS Code applies only to the extension. In FileMaker Server Admin Console, go 
 default self-signed certificate will not work. For a company certificate authority, set
 \`NODE_EXTRA_CA_CERTS\` on the host to the path of its PEM file and restart the app.
 
-## FileMaker account
-
-Create a privilege set only for the portal.
-
-- **Records**. Allow Create on the form's table. Allow View only for records the list or staff
-  area should show. Use a record-level calculation to limit them. Allow Edit only where staff
-  edit or the form uploads to a container after record creation. Deny Delete.
-- **Layouts**. Allow only the portal's layouts. The layout itself can be view only; set
-  **Records via this layout** to modifiable so the portal can create records.
-${hasRelated ? '- **Related tables**. The account also needs to create records in each related table.\n' : ''}- **Value lists**. Allow only those on the portal's layouts.
-- **Scripts**. Allow only the post-submission script, if you use one.
-- **Extended privileges**. Enable only \`fmrest\` (Access via FileMaker Data API).
+${accessChecklistMarkdown(portalAccessNeeds(forms))}
 
 The portal's record rule filters what it shows. The FileMaker privilege set is the limit that
 holds if anything else fails. Real-server testing so far used a full-access account. Test your
@@ -1661,8 +1667,64 @@ ${recordPageLines}- To exclude a form from a release, leave it unselected in Pre
 `;
 }
 
+/**
+ * Warn when the account behind the selected connection reaches more than the saved portals use.
+ * The probe is the read-only layout and script listing the connection test already makes: it
+ * never writes or deletes a record, and it never logs the account, the password or record data.
+ */
+async function verifyPortalAccountScope(
+  environment: FmWebEnvironmentProfile | undefined,
+  deps: {
+    fmWebProjectService: FmWebProjectService;
+    profileStore: ProfileStore;
+    fmClient: FMClient;
+  }
+): Promise<void> {
+  const { fmWebProjectService, profileStore, fmClient } = deps;
+  const root = fmWebProjectService.getWorkspaceRoot();
+  if (!root) return;
+  const project = await fmWebProjectService.readProjectConfig();
+  const profileId =
+    environment?.profileId ?? project?.activeProfileId ?? profileStore.getActiveProfileId();
+  const storedProfile = profileId ? await profileStore.getProfile(profileId) : undefined;
+  const profile = storedProfile ? structuredClone(storedProfile) : undefined;
+  // Every saved portal counts, not only the ones in this release: the account is shared by them.
+  const described = await describeReleaseForms(root);
+  // A saved portal that cannot be read contributes no layout. Its script still counts when it was
+  // read, and the portal itself is counted, so the check says what it did not cover.
+  const requirements = described.map((form) => ({
+    layoutName: form.layoutName,
+    scriptName: form.scriptName
+  }));
+  const skippedPortals = described.filter((form) => !form.layoutName).length;
+  if (!profile || (!requirements.length && !skippedPortals)) return;
+  let layouts: string[] | undefined;
+  let scripts: string[] | undefined;
+  try {
+    layouts = await fmClient.listLayouts(profile);
+  } catch {
+    layouts = undefined;
+  }
+  try {
+    scripts = await fmClient.listScripts(profile);
+  } catch {
+    scripts = undefined;
+  }
+  const report = compareAccountScope(requirements, { layouts, scripts }, { skippedPortals });
+  const summary = accountScopeSummary(report);
+  if (report.allClear) {
+    void vscode.window.showInformationMessage(
+      `FileMaker account scope: ${summary} The checked account is the selected connection's account.`
+    );
+    return;
+  }
+  void vscode.window.showWarningMessage(
+    `FileMaker account scope: ${summary} The checked account is the selected connection's account.`
+  );
+}
+
 /** The environment contract as a file to copy from - names and explanations, never values. */
-function deployEnvExample(): string {
+export function deployEnvExample(): string {
   return `# Copy these names into the host's environment and fill them in there. This file is an
 # example: keep real values out of this folder, the repository and the browser bundle.
 # The Data API root, e.g. https://fm.example.com/fmi/data/vLatest

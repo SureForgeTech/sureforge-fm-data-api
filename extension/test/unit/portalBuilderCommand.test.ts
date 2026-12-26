@@ -56,7 +56,7 @@ const template = new Map(
 );
 const getProfile = vi.fn();
 let environments: FmWebEnvironmentProfile[] = [];
-function seedGenerated(withRelated = false) {
+function seedGenerated(withRelated = false, scriptName?: string) {
   const generated = path.join(workspaceRoot, '.fmweb', 'generated');
   const put = (name: string, bytes: string | Buffer) => {
     const file = path.join(generated, name);
@@ -108,7 +108,8 @@ function seedGenerated(withRelated = false) {
         id,
         layoutId: mappedLayout.id,
         views: views[index],
-        related
+        related,
+        postSubmitScript: scriptName ? { name: scriptName } : undefined
       })
     );
   }
@@ -125,6 +126,9 @@ async function link(target: string, at: string): Promise<boolean> {
   }
 }
 const mockGetLayoutSchema = vi.fn();
+/** The FileMaker client the account scope check reads the account's reach through. */
+const listLayouts = vi.fn();
+const listScripts = vi.fn();
 const mockGetLatestSnapshot = vi.fn();
 const defaultLiveFields = (withRelated = false) => [
   { name: ' Full Name ', type: 'text', result: 'text' },
@@ -157,7 +161,7 @@ function handler(
   registerFmWebProjectCommands({
     context: {} as never,
     profileStore: { getProfile, getActiveProfileId: () => 'profile-1' } as never,
-    fmClient: {} as never,
+    fmClient: { listLayouts, listScripts } as never,
     schemaService: {
       invalidateLayout: vi.fn(),
       isOfflineModeEnabled: () => false,
@@ -198,6 +202,9 @@ beforeEach(async () => {
   );
   environments = [];
   getProfile.mockResolvedValue({ database: 'Profile DB' });
+  // The account the connection sees: no layout and no script unless a test says otherwise.
+  listLayouts.mockReset().mockResolvedValue([]);
+  listScripts.mockReset().mockResolvedValue([]);
   (vscode.workspace as { isTrusted: boolean }).isTrusted = true;
   workspaceRoot = await mkdtemp(path.join(tmpdir(), 'fmweb-publish-test-'));
   const saved = {
@@ -548,9 +555,7 @@ describe('Build a Portal guided entry', () => {
     );
     await handler()();
     const guide = readFileSync(path.join(workspaceRoot, '.fmweb', 'deploy', 'DEPLOY.md'), 'utf8');
-    expect(String(guide)).toContain(
-      'The account also needs to create records in each related table.'
-    );
+    expect(String(guide)).toContain('Related tables: "Children"');
   });
 
   it('prepares the publishing folder with the deployment guide and environment contract', async () => {
@@ -597,7 +602,7 @@ describe('Build a Portal guided entry', () => {
     expect(existsSync(path.join(deployRoot, 'DEPLOY.md'))).toBe(true);
     expect(existsSync(path.join(deployRoot, '.env.example'))).toBe(true);
     expect(guide).toContain('Node.js host');
-    expect(guide).not.toContain('The account also needs to create records in each related table.');
+    expect(guide).not.toContain('Related tables:');
     expect(guide).toContain(
       'cd runtime-next\nnpm ci --ignore-scripts --include=optional\nnpm run build'
     );
@@ -648,7 +653,11 @@ describe('Build a Portal guided entry', () => {
     expect(guide).toContain('NODE_EXTRA_CA_CERTS');
     expect(guide).toContain('my-published-portal-does-not-work');
     expect(guide).toContain('Use a record-level calculation to limit them.');
-    expect(guide).toContain('the form uploads to a container after record creation');
+    // The checklist names each form's exact layout, and a form that only creates records
+    // names no edit rights and no script.
+    expect(guide).toContain('## FileMaker account checklist');
+    expect(guide).toContain('- Layout: " Registrations "');
+    expect(guide).not.toContain('- Edit: needed');
     expect(guide).toContain('records that the portal account can read on the form');
     expect(guide).toContain('Real-server testing so far used a full-access account');
     expect(guide).toContain('## Keep it running');
@@ -1369,6 +1378,123 @@ describe('choosing the forms a release carries', () => {
     expect(readdirSync(path.join(workspaceRoot, '.fmweb/deploy/live/intakes'))).toEqual([
       'event-registration.intake.json'
     ]);
+  });
+});
+
+describe('the FileMaker account scope check in the prepare flow', () => {
+  it('warns when the account can see a layout no saved portal uses', async () => {
+    seedGenerated();
+    listLayouts.mockResolvedValue([' Registrations ', 'Invoices']);
+    listScripts.mockResolvedValue([]);
+    pick('publish');
+    mockSelectedExport();
+
+    await handler()();
+
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+      expect.stringContaining('FileMaker account scope')
+    );
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+      expect.stringContaining('1 layout ("Invoices")')
+    );
+    expect(vscode.window.showInformationMessage).not.toHaveBeenCalledWith(
+      expect.stringContaining('FileMaker account scope')
+    );
+  });
+
+  it('reports an all-clear when the account sees only what the saved portals use', async () => {
+    seedGenerated();
+    listLayouts.mockResolvedValue([' Registrations ']);
+    listScripts.mockResolvedValue([]);
+    pick('publish');
+    mockSelectedExport();
+
+    await handler()();
+
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
+      expect.stringContaining('the account reaches exactly what the saved portals use.')
+    );
+    expect(vscode.window.showWarningMessage).not.toHaveBeenCalledWith(
+      expect.stringContaining('FileMaker account scope')
+    );
+  });
+
+  it('counts the script a saved portal runs', async () => {
+    seedGenerated(false, 'After Save');
+    listLayouts.mockResolvedValue([' Registrations ']);
+    listScripts.mockResolvedValue([]);
+    pick('publish');
+    mockSelectedExport();
+
+    await handler()();
+
+    // The script the saved portal runs is needed by it, so the account cannot do without it.
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+      expect.stringContaining(
+        '"After Save" is needed by a saved portal and not available to the account'
+      )
+    );
+  });
+
+  it('warns when the account can see a script no saved portal runs', async () => {
+    seedGenerated();
+    listLayouts.mockResolvedValue([' Registrations ']);
+    listScripts.mockResolvedValue(['Wipe']);
+    pick('publish');
+    mockSelectedExport();
+
+    await handler()();
+
+    // The saved portal runs no script, so the script the account can see is one no portal uses.
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+      expect.stringContaining('1 script ("Wipe")')
+    );
+    expect(vscode.window.showInformationMessage).not.toHaveBeenCalledWith(
+      expect.stringContaining('reaches exactly')
+    );
+  });
+
+  it('leaves the script a saved portal runs out of the extra list', async () => {
+    seedGenerated(false, 'After Save');
+    listLayouts.mockResolvedValue([' Registrations ']);
+    listScripts.mockResolvedValue(['After Save', 'Wipe']);
+    pick('publish');
+    mockSelectedExport();
+
+    await handler()();
+
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+      expect.stringContaining('1 script ("Wipe")')
+    );
+    expect(vscode.window.showWarningMessage).not.toHaveBeenCalledWith(
+      expect.stringContaining('"After Save")')
+    );
+  });
+
+  it('says how many saved portals it could not read and claims no exact match', async () => {
+    seedGenerated();
+    // A saved portal whose layout file is gone cannot be read: it is left out of the comparison.
+    writeFileSync(
+      path.join(workspaceRoot, '.fmweb', 'intakes', 'unreadable-portal.intake.json'),
+      JSON.stringify({
+        ...eventRegistrationExample().definition,
+        id: 'unreadable-portal',
+        layoutId: 'missing-layout-id'
+      })
+    );
+    listLayouts.mockResolvedValue([' Registrations ']);
+    listScripts.mockResolvedValue([]);
+    pick('publish');
+    mockSelectedExport();
+
+    await handler()();
+
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+      expect.stringContaining('1 saved portal could not be read and was left out of the comparison')
+    );
+    expect(vscode.window.showInformationMessage).not.toHaveBeenCalledWith(
+      expect.stringContaining('reaches exactly')
+    );
   });
 });
 
