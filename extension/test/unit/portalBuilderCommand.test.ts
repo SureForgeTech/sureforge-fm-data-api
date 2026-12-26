@@ -1496,6 +1496,102 @@ describe('the FileMaker account scope check in the prepare flow', () => {
       expect.stringContaining('reaches exactly')
     );
   });
+
+  it.each([
+    ['layout', 'the layout list could not be read'],
+    ['script', 'the script list could not be read']
+  ])('reports a failed %s probe honestly and still finishes Prepare', async (kind, said) => {
+    seedGenerated();
+    listLayouts.mockResolvedValue([' Registrations ']);
+    listScripts.mockResolvedValue([]);
+    // The probe fails the way a dropped connection fails it.
+    if (kind === 'layout') listLayouts.mockRejectedValue(new Error('the connection dropped'));
+    else listScripts.mockRejectedValue(new Error('the connection dropped'));
+    pick('publish');
+    mockSelectedExport();
+
+    await handler()();
+
+    // A probe that failed is unknown, never an all-clear.
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining(said));
+    expect(vscode.window.showInformationMessage).not.toHaveBeenCalledWith(
+      expect.stringContaining('reaches exactly')
+    );
+    // Prepare still finishes: the guide is written and the release is ready.
+    expect(existsSync(path.join(workspaceRoot, '.fmweb', 'deploy', 'DEPLOY.md'))).toBe(true);
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
+      expect.stringContaining('Publishing folder is ready')
+    );
+  });
+
+  it("probes the destination environment's own connection profile", async () => {
+    seedGenerated();
+    // The environment publishes with its own connection, and that is not the active one.
+    environments = [{ id: 'live', name: 'Live', profileId: 'live-connection' }];
+    getProfile.mockImplementation(async (id: string) => ({
+      database: 'Sales',
+      serverUrl: `https://${id}.example.test`,
+      username: id
+    }));
+    listLayouts.mockResolvedValue([' Registrations ']);
+    listScripts.mockResolvedValue([]);
+    mockSelectedExport();
+    pick('publish');
+    vi.mocked(vscode.window.showQuickPick).mockResolvedValueOnce({
+      environment: environments[0]
+    } as never);
+
+    await handler()();
+
+    // The account that is checked is the one the destination environment publishes with.
+    expect(getProfile).toHaveBeenCalledWith('live-connection');
+    expect(listLayouts).toHaveBeenCalledWith(
+      expect.objectContaining({ username: 'live-connection' })
+    );
+    expect(listScripts).toHaveBeenCalledWith(
+      expect.objectContaining({ username: 'live-connection' })
+    );
+    // The active connection is a different account, and it is not the one that was checked.
+    expect(listLayouts).not.toHaveBeenCalledWith(
+      expect.objectContaining({ username: 'profile-1' })
+    );
+  });
+
+  it('shows what the check cannot tell', async () => {
+    seedGenerated();
+    listLayouts.mockResolvedValue([' Registrations ']);
+    listScripts.mockResolvedValue([]);
+    pick('publish');
+    mockSelectedExport();
+
+    await handler()();
+
+    // The list the check built travels with the message, so the reader does not take an
+    // all-clear for more than it says.
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
+      expect.stringContaining('never writes or deletes a record')
+    );
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
+      expect.stringContaining('stays a manual step in FileMaker Pro')
+    );
+  });
+
+  it('writes the copy of what the check cannot tell into the guide', async () => {
+    seedGenerated();
+    listLayouts.mockResolvedValue([' Registrations ']);
+    listScripts.mockResolvedValue([]);
+    pick('publish');
+    mockSelectedExport();
+
+    await handler()();
+
+    // The guide a portal operator follows carries the same copy.
+    const guide = readFileSync(path.join(workspaceRoot, '.fmweb', 'deploy', 'DEPLOY.md'), 'utf8');
+    expect(guide).toContain('It cannot tell what the account may do with the records it can see');
+    // The guide wraps its lines, so the sentences are matched across the wrap.
+    expect(guide).toMatch(/never writes or\s+deletes a record/);
+    expect(guide).toMatch(/may be refused by its privilege set or simply\s+absent from the file/);
+  });
 });
 
 describe('Prepare for publishing from the saved editor', () => {

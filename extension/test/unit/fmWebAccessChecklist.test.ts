@@ -267,6 +267,19 @@ describe('the portal account scope check', () => {
     expect(report.allClear).toBe(false);
   });
 
+  it('calls nothing extra while a saved portal was left out, for layouts as well as scripts', () => {
+    // A saved portal that could not be read may still use any name, so no visible name can be
+    // called extra: not the layout and not the script. The rule is the same for both.
+    const report = compareAccountScope(
+      [{ layoutName: ' Registrations ', scriptName: undefined }],
+      { layouts: [' Registrations ', 'Invoices'], scripts: ['Wipe'] },
+      { skippedPortals: 1 }
+    );
+    expect(report.extraLayouts).toEqual([]);
+    expect(report.extraScripts).toEqual([]);
+    expect(report.allClear).toBe(false);
+  });
+
   it('separates allowed, denied and unknown, and says what it cannot tell', () => {
     const report = compareAccountScope(
       [{ layoutName: ' Registrations ', scriptName: 'After Save' }, { layoutName: 'Invoices' }],
