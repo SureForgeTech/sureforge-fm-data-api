@@ -3,12 +3,13 @@ import { FIELD_LAYOUT } from './field-standards';
 import { migrateLayoutDefinition, layoutDefinitionSchema, type LayoutDefinition } from './layout-schema';
 import { layoutFieldKind, numericText, runtimeFieldKind } from './record-edit';
 
-export const INTAKE_SCHEMA_VERSION = 9;
+export const INTAKE_SCHEMA_VERSION = 10;
 /**
  * Versions 1 and 2 carried no pages: a form from either opens unchanged as one page. Version 1
  * also carried no visibility rules, so a rule that arrives on one is dropped, and the version
  * continues to pin the shape it names. Version 9 adds the page jump; one that arrives on an
- * earlier version is dropped like every other rule those versions never carried.
+ * earlier version is dropped like every other rule those versions never carried. Version 10 adds
+ * the omit setting; one that arrives on an earlier version is dropped the same way.
  */
 function migrateLegacyIntake(input: unknown): unknown {
   const withoutPages = (document: Record<string, unknown>): Record<string, unknown> => {
@@ -95,11 +96,21 @@ function migrateLegacyIntake(input: unknown): unknown {
 function migrateIntake(input: unknown): unknown {
   if (input && typeof input === 'object' && !Array.isArray(input)) {
     const document = input as Record<string, unknown>;
-    if (typeof document.schemaVersion === 'number' && document.schemaVersion >= 1 && document.schemaVersion <= 8) {
+    if (typeof document.schemaVersion === 'number' && document.schemaVersion >= 1 && document.schemaVersion <= 9) {
       const plain = { ...document };
+      // Version 10 adds the omit setting: one that arrives on an earlier version is not part of
+      // that contract, so it is dropped while the field itself stays as it was saved.
+      if (Array.isArray(plain.fields)) {
+        plain.fields = (plain.fields as Array<unknown>).map((field) => {
+          if (!field || typeof field !== 'object' || Array.isArray(field)) return field;
+          const clean = { ...(field as Record<string, unknown>) };
+          delete clean.omitFromWrite;
+          return clean;
+        });
+      }
       // Version 9 adds the page jump: one that arrives on an earlier version is not part of
       // that contract, so it is dropped while the pages themselves stay as they were saved.
-      if (Array.isArray(plain.pages)) {
+      if (document.schemaVersion <= 8 && Array.isArray(plain.pages)) {
         plain.pages = (plain.pages as Array<unknown>).map((page) => {
           if (!page || typeof page !== 'object' || Array.isArray(page) || !('branch' in page)) return page;
           const clean = { ...(page as Record<string, unknown>) };
@@ -107,10 +118,11 @@ function migrateIntake(input: unknown): unknown {
           return clean;
         });
       }
-      // A staff dashboard is newer than every contract through version 8, and a staff timeline
-      // is newer than version 9.
+      // A staff dashboard and a staff timeline are both newer than every contract through
+      // version 8: both shipped while version 9 was the current contract, so a version-9 form
+      // keeps them.
       if (document.schemaVersion <= 8) delete plain.staffDashboard;
-      if (document.schemaVersion <= 9) delete plain.staffTimeline;
+      if (document.schemaVersion <= 8) delete plain.staffTimeline;
       if (document.schemaVersion <= 7) {
         delete plain.related;
         if (Array.isArray(plain.fields)) {
@@ -158,6 +170,12 @@ const intakeFieldBase = z.strictObject({
 const intakeFieldSchema = intakeFieldBase.extend({
   validation: z.enum(['nonnegative-integer', 'today-or-later']).optional(),
   /**
+   * Check this answer, then leave it out of the write. The value is validated like every other
+   * answer, but the FileMaker field never receives it, and no mail or script follow-up carries
+   * it. Only a text field may be left out, and never a required one: the record needs it.
+   */
+  omitFromWrite: z.literal(true).optional(),
+  /**
    * Lock this field in the staff editor: always, or while another field of the form equals a
    * value. The server refuses a change while the stored or the proposed state is locked. This is
    * an editor rule; it does not change what the FileMaker account is allowed to do.
@@ -175,6 +193,12 @@ const intakeFieldSchema = intakeFieldBase.extend({
   }
   if (field.masked && field.kind !== 'text') {
     context.addIssue({ code: 'custom', path: ['masked'], message: 'Only text fields can be masked.' });
+  }
+  if (field.omitFromWrite && field.kind !== 'text') {
+    context.addIssue({ code: 'custom', path: ['omitFromWrite'], message: 'Only a text field can be left out of the write.' });
+  }
+  if (field.omitFromWrite && field.required) {
+    context.addIssue({ code: 'custom', path: ['omitFromWrite'], message: 'A required field cannot be left out of the write: the record needs it.' });
   }
   if (field.display === 'checkbox' && field.options?.some((option) => /[\r\n]/.test(option))) {
     context.addIssue({ code: 'custom', path: ['options'], message: 'A checkbox choice cannot contain a line break.' });
@@ -428,6 +452,11 @@ export const intakeDefinitionSchema = z.preprocess(migrateIntake, z.strictObject
   // named anywhere else.
   if (definition.confirmation && !definition.fields.some((field) => field.id === definition.confirmation!.addressFieldId)) {
     context.addIssue({ code: 'custom', path: ['confirmation', 'addressFieldId'], message: 'The confirmation address must come from a field of this form.' });
+  }
+  // An address that is left out of the write is no address: the confirmation would stop
+  // without ever saying why.
+  if (definition.confirmation && definition.fields.some((field) => field.id === definition.confirmation!.addressFieldId && field.omitFromWrite)) {
+    context.addIssue({ code: 'custom', path: ['confirmation', 'addressFieldId'], message: 'The confirmation address cannot be left out of the write.' });
   }
   // A record view shows fields of this form's mapping and nothing else, and its rules point at
   // them too: the allowlist is decided here, and the server enforces it.
@@ -699,10 +728,31 @@ export function staffEditDefinition(definition: IntakeDefinition): IntakeDefinit
   const fields = definition.fields.map((field) => ({
     ...field,
     pageId: undefined,
+    // The staff editor writes an existing record on purpose: the omit setting belongs to the
+    // public form's write, so it never silences a deliberate staff change.
+    omitFromWrite: undefined,
     ...(field.kind === 'file' ? { required: false } : {}),
     validation: field.validation === 'today-or-later' ? undefined : field.validation
   }));
   return { ...definition, related: undefined, pages: undefined, fields };
+}
+
+/**
+ * The FileMaker fields an omitted answer never reaches: the mapped name of every field the
+ * author left out of the write. The answer itself is still checked - only the write skips it.
+ */
+export function omittedFieldNames(definition: IntakeDefinition): Set<string> {
+  const form = intakeDefinitionSchema.parse(definition);
+  return new Set(form.fields.filter((field) => field.omitFromWrite).map((field) => field.fmFieldName));
+}
+
+/** The checked values of every field but the omitted ones: what the record is written with. */
+function withoutOmittedFields(form: IntakeDefinition, fieldData: Record<string, string | number>): Record<string, string | number> {
+  const omitted = new Set(form.fields.filter((field) => field.omitFromWrite).map((field) => field.fmFieldName));
+  if (!omitted.size) return fieldData;
+  const kept = Object.create(null) as Record<string, string | number>;
+  for (const [name, value] of Object.entries(fieldData)) if (!omitted.has(name)) kept[name] = value;
+  return kept;
 }
 
 /** The outcome of one grid cell's write: whether the cell may be written at all, and how. */
@@ -790,7 +840,10 @@ export function validateIntakeSubmission(
   errors.push(...checked.errors);
   const related = checkRelated((form.related ?? []).filter((group) => reached.has(group.id)), reachedDescriptors, now);
   errors.push(...related.errors);
-  return errors.length ? { valid: false, errors: errors.slice(0, 50) } : { valid: true, fieldData: checked.fieldData, ...related.data };
+  // The answer of an omitted field was checked like every other answer; only the write leaves
+  // it out, so the record never carries it and no follow-up is built from it.
+  return errors.length ? { valid: false, errors: errors.slice(0, 50) }
+    : { valid: true, fieldData: withoutOmittedFields(form, checked.fieldData), ...related.data };
 }
 
 /**

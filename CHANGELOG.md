@@ -24,6 +24,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
+- A portal form can leave one text field out of the FileMaker write: the answer is checked on the server like any other, then dropped before the record is built and before any mail or script follow-up, so the value never reaches FileMaker and never appears in the confirmation. A required field cannot be left out - the record needs it - and the form editor refuses the setting with that reason. Runtime template 44 refreshes the changed files in existing portals on their next Prepare for publishing.
 - An open form now checks the portal's own health version about once a minute and when its tab comes back, and offers to refresh only when a known release changed. The answers typed so far stay on the page while the visitor decides, the browser warns before a refresh or a closed tab would discard them, and no answer is saved to browser storage; an unknown version or a failed check shows nothing.
 
 ### [FIX]

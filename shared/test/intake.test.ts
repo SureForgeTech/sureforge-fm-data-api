@@ -1037,3 +1037,47 @@ describe('read-only rules for staff edits', () => {
     expect(lockedStaffFields(file, stored, {})).toEqual([]);
   });
 });
+
+describe('a field left out of the write', () => {
+  const omittable = (extra: Record<string, unknown> = {}) => ({
+    id: 'code', fmFieldName: 'Access code', label: 'Access code', kind: 'text',
+    maxLength: 12, omitFromWrite: true, ...extra
+  });
+  const saved = (fields: Array<Record<string, unknown>>) => form({
+    schemaVersion: INTAKE_SCHEMA_VERSION,
+    fields: [{ id: 'name', fmFieldName: 'Name', label: 'Your name', kind: 'text', required: true }, ...fields]
+  });
+
+  it('checks the answer and leaves it out of the write', () => {
+    const definition = saved([omittable()]);
+    // The answer is checked like every other answer: one the field does not accept is refused.
+    expect(validateIntakeSubmission(definition, { name: 'Ada', code: 'x'.repeat(40) }))
+      .toMatchObject({ valid: false, errors: [{ fieldId: 'code', code: 'length' }] });
+    // An accepted answer never reaches the write: the record carries the other fields only.
+    const checked = validateIntakeSubmission(definition, { name: 'Ada', code: 'green-room' });
+    expect(checked).toMatchObject({ valid: true });
+    expect(Object.keys((checked as { fieldData: Record<string, unknown> }).fieldData)).toEqual(['Name']);
+  });
+
+  it('refuses the setting on a field the write needs, or on another kind', () => {
+    expect(() => saved([omittable({ required: true })])).toThrow();
+    expect(() => saved([omittable({ kind: 'email' })])).toThrow();
+    expect(() => saved([omittable({ kind: 'textarea' })])).toThrow();
+    expect(() => saved([omittable({ kind: 'select', options: ['One'] })])).toThrow();
+  });
+
+  it('drops the setting on a form saved before it existed', () => {
+    const older = form({ schemaVersion: 9, fields: [omittable()] });
+    expect(older.fields[0]!.omitFromWrite).toBeUndefined();
+    expect(saved([omittable()]).fields[1]!.omitFromWrite).toBe(true);
+  });
+
+  it('leaves a staff edit of the same field alone', () => {
+    const definition = saved([omittable()]);
+    const edit = staffEditDefinition(definition);
+    expect(edit.fields[1]!.omitFromWrite).toBeUndefined();
+    const checked = validateIntakeSubmission(edit, { name: 'Ada', code: 'green-room' });
+    expect(Object.keys((checked as { fieldData: Record<string, unknown> }).fieldData)).toEqual(['Name', 'Access code']);
+  });
+});
+

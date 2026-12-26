@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A form field can be left out of the FileMaker write.** Tick **Leave out of the write** on a text field in the form editor. The answer is still checked on the server, then dropped before the record and before the confirmation email, so the value never reaches FileMaker and never appears in the mail. A required field cannot be left out - the record needs it - and the editor refuses the setting with that reason. Runtime template 44 refreshes changed files in existing portals on their next Prepare for publishing.
 - **A form says when the portal has a new release.** An open form checks the portal's version about once a minute and when you come back to the tab, and offers a **Refresh** when it changed. The answers you have typed stay on the page while you decide, the browser warns before a refresh or a closed tab would throw them away, and no answer is saved to browser storage. An unknown version or a failed check shows nothing. To get this in a portal you already made, run **Prepare for publishing** again, then publish it (runtime template 43).
 
 ## 1.15.1
