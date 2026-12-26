@@ -2,7 +2,7 @@
 import path from 'node:path';
 import { HostedIntakeLedger } from '../../../../lib/hosted-intake-ledger';
 import type { NextRequest } from 'next/server';
-import { hiddenFieldIds, reachableInputIds, validateIntakeSubmission } from '@fmweb/shared';
+import { hiddenFieldIds, omittedFieldNames, reachableInputIds, validateIntakeSubmission } from '@fmweb/shared';
 import { previewIntakes } from '../../../../lib/intake-registry';
 import { createSyntheticIntakeAdapter, IntakeSubmissionService, type IntakeOutcome } from '../../../../lib/intake-submission';
 import { submitFileMakerRegistration } from '../../../../lib/filemaker-intake-adapter';
@@ -193,9 +193,12 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       const scriptFailed = scriptOutcome !== undefined && scriptOutcome !== 'completed';
       // The record is saved; the confirmation is a note on that success. A failure here never
       // fails the submission and never writes again - the same submission id already guards it.
-      // A file is not data: its token never rides the record or the confirmation.
-      const answers = Object.fromEntries(example.definition.fields.filter((field) => field.kind !== 'file').map((field) =>
-        [field.fmFieldName, String((values as Record<string, unknown>)[field.id] ?? '')])) as Record<string, string>;
+      // A file is not data: its token never rides the record or the confirmation. A field left
+      // out of the write carries no value into the mail either: the message is built without it.
+      const omitted = omittedFieldNames(example.definition);
+      const answers = Object.fromEntries(example.definition.fields
+        .filter((field) => field.kind !== 'file' && !omitted.has(field.fmFieldName))
+        .map((field) => [field.fmFieldName, String((values as Record<string, unknown>)[field.id] ?? '')])) as Record<string, string>;
       const confirmation = await sendConfirmation(example.definition, answers);
       // The note the first attempt earned is what a replay returns: the mail outcome AND whether
       // its files or its script failed or timed out - a partial success is part of the answer, not only of it.

@@ -397,6 +397,8 @@ ${group.fields.map((field, fieldIndex) => `<label><input type="checkbox" class="
 <div${forKinds('file', field.kind)}><label for="accept-${index}">Allowed file types (comma separated)</label><input id="accept-${index}" class="accept" value="${escapeHtml((field.accept ?? []).join(', '))}" placeholder=".pdf, image/*" /></div>
 <div class="wide"><label for="help-${index}">Help text</label><input id="help-${index}" class="help" maxlength="1000" value="${escapeHtml(field.helpText)}"/></div>
 <div><label for="required-${index}"><input id="required-${index}" type="checkbox" class="required" ${field.required ? 'checked' : ''}/> Required</label></div>
+<div${forKinds('text', field.kind)}><label for="omit-${index}"><input id="omit-${index}" type="checkbox" class="omit" ${field.omitFromWrite ? 'checked' : ''}/> Leave out of the write</label></div>
+<div class="wide"${forKinds('text', field.kind)}><p class="omit-note">A field left out of the write is still checked, but its value never reaches FileMaker and never appears in the confirmation email. A required field cannot be left out: the record needs it.</p></div>
 <div><label for="length-${index}">Maximum characters</label><input id="length-${index}" class="max-length" type="number" min="1" max="10000" value="${field.maxLength}"/></div>
 <div${forKinds('select', field.kind)}><label for="display-${index}">Choice style</label><select id="display-${index}" class="choice-display">${[
         ['dropdown', 'Drop-down'],

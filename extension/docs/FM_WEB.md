@@ -100,6 +100,8 @@ For version 1.13.0 and later. `GET /api/health` returns HTTP 200 with `{"ok":tru
 
 The production build embeds the `version` from `portal.meta.json`, beside `runtime-next`. The endpoint accepts up to 128 ASCII letters, digits, dots, underscores, plus signs or hyphens, starting with a letter or digit. The release tooling assigns a positive whole number. Missing or invalid metadata at build time yields `"version":"unknown"`. Editing or replacing the metadata on the host leaves the health version unchanged, even after restarting the same build. Build each release in its own folder and start that build. The version identifies the compiled runtime and does not verify the saved forms or layouts beside it.
 
+An open intake form reads this endpoint about once a minute and whenever its tab comes back, and offers a refresh when the release it was served with no longer matches the answer. A failed check or a version of `"unknown"` is inconclusive and shows nothing, so the form only ever reports a change it saw between two known releases. The answers typed into the form stay on the page while the visitor decides, the browser warns before a refresh or a closed tab would discard them, and no answer is written to browser storage.
+
 ## Local portal releases
 
 In 1.13.0, add named environments for separate deployment targets to the existing `.fmweb/project.json`. Use the exact saved connection profile ID. Use unique environment IDs and reserve `default` for projects without named environments. A database override preserves spaces and case. Omitting the database selects that profile’s database. The optional public URL is an HTTPS origin. Keep credentials in the host environment.
