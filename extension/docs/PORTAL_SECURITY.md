@@ -20,9 +20,13 @@ without any values.
 
 Three rules keep them out of sight:
 
-- **The release folder holds no secrets.** `DEPLOY.md`, `.env.example`, `portal.meta.json`
-  and the whole `runtime-next` tree carry names and empty values, never real ones. The
-  `.env.example` file is a list of names to copy, not a place to fill them in.
+- **The exported bundle holds no secrets.** As it ships, the bundle the extension exports -
+  `DEPLOY.md`, `.env.example`, `portal.meta.json` and the whole `runtime-next` tree - carries
+  names and empty values, never real ones. The `.env.example` file is a list of names to copy,
+  not a place to fill them in. That is a statement about the bundle as it ships, and it stops
+  being true on the server: there, only the live version's folder holds a `portal.env` with the
+  real values in it. Treat that folder as a password file - never copy it, and never share it,
+  as if it were free of secrets.
 - **The browser never sees them.** The portal talks to FileMaker from the server, using the
   host's own account. The FileMaker password is sent to FileMaker on the sign-in request only,
   as HTTP Basic over HTTPS (plain HTTP only on localhost, 127.0.0.1 or ::1, or when you set
@@ -35,9 +39,10 @@ Three rules keep them out of sight:
 
 A host that needs a settings file keeps it outside the folder you copy to other places,
 readable only by the account that runs the website. **Publish Your Portal** keeps one for you,
-named `portal.env`, in the live version's folder on your own server. Only the live
-version keeps one: when a newer version goes live, the older folders lose their copy. The
-extension's own Undo puts the live version's sign-in back for the version it restores.
+named `portal.env`, in the live version's folder on your own server. That folder is the one
+place on the server that holds a secret. Only the live version keeps one: when a newer version
+goes live, the older folders lose their copy. The extension's own Undo puts the live version's
+sign-in back for the version it restores.
 
 ## What a portal stores
 
@@ -47,10 +52,10 @@ Delete action, so a record stays until someone deletes it in FileMaker.
 
 **On the host's disk.** One small file per submission in the intake state directory, by default
 `FMWEB_INTAKE_STATE_DIR` or `.fmweb-intake-state` beside `runtime-next` - which is inside the
-release folder, so set `FMWEB_INTAKE_STATE_DIR` to keep the claims out of it. Each file holds a
-fingerprint of what was submitted and, once FileMaker has answered, the receipt of the record
-(`fm-...`). It holds no answers, no passwords and no file contents. Keep the directory
-outside the release folder and the web root, and keep the same path across releases, upgrades
+folder the portal runs from, so set `FMWEB_INTAKE_STATE_DIR` to keep the claims out of it. Each
+file holds a fingerprint of what was submitted and, once FileMaker has answered, the receipt of
+the record (`fm-...`). It holds no answers, no passwords and no file contents. Keep the
+directory outside that folder and the web root, and keep the same path across releases, upgrades
 and rollback.
 
 Who can read that directory depends on the operating system. The portal supports Windows
@@ -87,8 +92,8 @@ reaches your FileMaker server.
 
 **To your mail relay.** The confirmation email, if the form has one. The address is the one the
 visitor typed, and the subject and body come from the saved form definition, with the visitor's
-own answers filling in the placeholders. The portal creates no mail account anywhere and talks
-to no other service: no analytics, no telemetry, no third-party calls.
+own answers filling in the placeholders. The portal creates no mail account anywhere, and the
+running portal talks to no other service: no analytics, no telemetry, no third-party calls.
 
 **To its own log.** Short lines on the host's error output, most of them starting with
 `fmweb:`, naming what failed, for example the FileMaker error code that came back. They carry no
@@ -96,7 +101,32 @@ answers, no passwords and no tokens. The log files themselves are the host's, an
 yours to keep or delete. Upstream error text from FileMaker is not copied into the log, because
 it can contain record data.
 
-**To nobody else.** The portal opens no connection of its own to any third party.
+**To nobody else.** The running portal opens no connection of its own to any third party.
+
+**But the build you run on the host does.** The `npm ci` and `npm run build` steps the
+deployment guide tells you to run on the host do reach other services. `npm ci` downloads the
+packages the portal needs from the npm registry, and `npm run build` runs `next build`, which
+sends Next.js's own anonymous telemetry - the version, the features the build used and how long
+it took - to `telemetry.nextjs.org`. The portal itself sends none of this: the calls come from
+the build you run once, on the host, and not from the portal that then serves your visitors.
+
+To turn that telemetry off, set `NEXT_TELEMETRY_DISABLED=1` in the environment of the build
+before you run it:
+
+```sh
+cd runtime-next
+export NEXT_TELEMETRY_DISABLED=1
+npm ci --ignore-scripts --include=optional
+npm run build
+npm start
+```
+
+The container recipe in `runtime-next/Dockerfile` already sets that variable, so the packaged
+container build sends none. To see the state on a host, run `npx next telemetry status` in
+`runtime-next`: it answers whether the telemetry is on. The telemetry is anonymous and carries
+nothing about your portal, your visitors or your FileMaker server, but it is still a call to a
+third-party service. A host that may reach nothing but your own services needs the variable
+set.
 
 ## Limits, and what happens to them
 
@@ -161,9 +191,12 @@ the server. A restart of the app clears every staff session on that host.
 ## Every setting the host supplies
 
 Each of these names appears in the bundle's `.env.example`. Set them in the environment of
-the process that runs the portal, never in a file inside the release folder. One of them,
-`FMWEB_INTAKE_STATE_DIR`, names a folder on the host rather than a value; who can read that
-folder depends on the operating system, as `What a portal stores` explains.
+the process that runs the portal, never in a file inside the bundle you copy to other places.
+The one file on the server that holds them is the live version's `portal.env`, which **Publish
+Your Portal** writes for you; keep it where the publisher put it, do not copy it into the
+folder the portal runs from, and do not share it. One of them, `FMWEB_INTAKE_STATE_DIR`, names
+a folder on the host rather than a value; who can read that folder depends on the operating
+system, as `What a portal stores` explains.
 
 | Name                            | What it is                                                                                                                                                               |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -190,4 +223,8 @@ folder depends on the operating system, as `What a portal stores` explains.
 This page describes what the current code does. It is not a promise about a FileMaker Server's
 own security, about your host, or about the reverse proxy in front of the portal. Those are
 yours to configure: serve the portal over HTTPS, keep the staff area on a path you do not
-publish, and give the FileMaker account only the privilege set the portal needs.
+publish, and give the FileMaker account only the privilege set the portal needs. It is also not
+a promise that the host stays inside your own network while you build: the build step reaches
+the npm registry, and Next.js's own telemetry server unless you turn it off. Those are the only
+outward calls the bundle's build makes, and `What a portal logs and sends` says how to turn the
+telemetry off.

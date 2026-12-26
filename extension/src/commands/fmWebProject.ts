@@ -1542,10 +1542,11 @@ restart it after a crash. Start it from the \`runtime-next\` folder.
 
 ## The host's environment
 
-Set these in the host's environment. Never put them in the repository, in this release folder,
-or in anything the browser bundle can read. If your host needs a settings file, keep it outside
+Set these in the host's environment. Never put them in the repository, in the bundle you copy
+from, or in anything the browser bundle can read. If your host needs a settings file, keep it outside
 the files you copy to other places, readable only by the account that runs the website. **Publish
-Your Portal** keeps one, \`portal.env\`, in the live version's folder on your own server.
+Your Portal** keeps one, \`portal.env\`, in the live version's folder on your own server. That folder
+holds a secret: keep it where the publisher put it, do not copy it elsewhere, and do not share it.
 
 | Name | What it is |
 | --- | --- |
