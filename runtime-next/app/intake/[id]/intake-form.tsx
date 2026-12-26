@@ -159,7 +159,9 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
   const [uploads, setUploads] = React.useState<Record<string, string | undefined>>({});
   const pendingUploads = React.useRef(new Map<string, symbol>());
   const upload = async (field: { id: string; label: string; required?: boolean }, file: File | undefined): Promise<void> => {
-    if (!file) return;
+    // A locked form takes no new file: while the page check runs, the answers on screen are the
+    // answers the server is checking, and the file input is disabled with the rest of the form.
+    if (!file || locked) return;
     const attempt = Symbol();
     pendingUploads.current.set(field.id, attempt);
     const body = new FormData();
@@ -431,7 +433,7 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
       </fieldset>
       {fileFields.map((field) => <p className="portal-file" key={field.id}>
         <label>{field.label}{field.required ? ' *' : ''}
-          <input type="file" onChange={(event) => void upload(field, event.target.files?.[0])} />
+          <input type="file" disabled={locked} onChange={(event) => void upload(field, event.target.files?.[0])} />
         </label>
         {uploads[field.id] ? <span role="status"> {uploads[field.id]} is ready to submit.</span> : null}
       </p>)}
