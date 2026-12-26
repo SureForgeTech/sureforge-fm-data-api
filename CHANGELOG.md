@@ -30,7 +30,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [FIX]
 
-- None.
+- The FileMaker account check that Prepare for publishing runs now ends its message with the list of what the check cannot tell, and a saved portal it could not read stops it from calling any visible layout or script unused.
 
 ### [INTERNAL]
 

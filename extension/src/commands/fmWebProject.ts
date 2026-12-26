@@ -1706,14 +1706,17 @@ async function verifyPortalAccountScope(
   }
   const report = compareAccountScope(requirements, { layouts, scripts }, { skippedPortals });
   const summary = accountScopeSummary(report);
+  // The list of what this check cannot tell travels with the message, so the reader does not take
+  // the result - an all-clear as much as a warning - for more than it says.
+  const cannotTell = report.cannotTell.join(' ');
   if (report.allClear) {
     void vscode.window.showInformationMessage(
-      `FileMaker account scope: ${summary} The checked account is the selected connection's account.`
+      `FileMaker account scope: ${summary} The checked account is the selected connection's account. ${cannotTell}`
     );
     return;
   }
   void vscode.window.showWarningMessage(
-    `FileMaker account scope: ${summary} The checked account is the selected connection's account.`
+    `FileMaker account scope: ${summary} The checked account is the selected connection's account. ${cannotTell}`
   );
 }
 
