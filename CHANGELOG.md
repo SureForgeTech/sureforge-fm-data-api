@@ -28,7 +28,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [FIX]
 
-- None.
+- A published form no longer waits for the mail server to say goodbye after it has accepted an email.
 
 ### [INTERNAL]
 

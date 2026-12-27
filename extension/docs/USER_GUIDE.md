@@ -542,7 +542,7 @@ Version 1.11.0 lets you build a web form on top of your FileMaker data and publi
 - **Confirmation email.** Send the visitor a confirmation with your own subject and message. The record is saved first, so an email that cannot be sent never loses the answer.
 - **A script after each submission.** Name one FileMaker script for the published form to run on each new record. Visitors cannot choose a different script.
 - **Staff area.** The private preview, and the published form, now have a signed-in staff area. Your team signs in to list the answers, edit one, move records on a status board and export a CSV file. Each save checks that nobody changed the record in the meantime. You can have several staff accounts, each allowed to view or to edit.
-- **Record pages.** Show a list page and a detail page over the fields you choose, with access for anyone with the link, signed-in staff, or signed-in customers viewing their own records.
+- **Record pages.** Show a list page and a detail page over the fields you choose, open to anyone with the link or to signed-in staff only.
 - **Prepare for publishing.** **Build a Portal** can now build a Node.js app with a deployment guide. The published form keeps working with VS Code closed.
 - **Container files in code and the Record Viewer.** The generated TypeScript client can upload a file to a container field and download one from it. The Record Viewer can save a container's file to a folder you choose (**Save file…**).
 

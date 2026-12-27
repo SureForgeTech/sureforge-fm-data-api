@@ -18,7 +18,7 @@ export interface StubRelay {
   close: () => Promise<void>;
 }
 
-export async function startStubRelay(options: { encrypt?: boolean; tlsFromStart?: boolean } = {}): Promise<StubRelay> {
+export async function startStubRelay(options: { encrypt?: boolean; tlsFromStart?: boolean; goodbye?: 'answer' | 'silent' | 'hang-up' } = {}): Promise<StubRelay> {
   const dialogue: string[] = [];
   const messages: string[] = [];
   let dataCount = 0;
@@ -48,7 +48,10 @@ export async function startStubRelay(options: { encrypt?: boolean; tlsFromStart?
         else if (said.startsWith('MAIL FROM')) socket.write('250 ok\r\n');
         else if (said.startsWith('RCPT TO')) socket.write('250 ok\r\n');
         else if (said === 'DATA') { dataCount += 1; inData = true; socket.write('354 send it\r\n'); }
-        else if (said.startsWith('QUIT')) socket.write('221 bye\r\n');
+        else if (said.startsWith('QUIT')) {
+          if (options.goodbye === 'hang-up') socket.destroy();
+          else if (options.goodbye !== 'silent') socket.end('221 bye\r\n');
+        }
         else socket.write('250 ok\r\n');
       }
     };

@@ -103,6 +103,7 @@ export async function sendMail(config: MailConfig, message: MailMessage,
     socket.once('error', reject);
   }));
   let channel: Socket | TLSSocket = await dial(url);
+  let accepted = false;
   try {
     const greeting = await read(channel);
     if (greeting.code !== 220) throw new Error('The mail relay did not greet.');
@@ -134,8 +135,16 @@ export async function sendMail(config: MailConfig, message: MailMessage,
     if ((await say(channel, `RCPT TO:<${envelope.to}>`)).code !== 250) throw new Error('The mail relay refused the recipient.');
     if ((await say(channel, 'DATA')).code !== 354) throw new Error('The mail relay refused the message.');
     if ((await say(channel, `${data}\r\n.`)).code !== 250) throw new Error('The mail relay did not accept the message.');
-    await say(channel, 'QUIT').catch(() => undefined);
+    accepted = true;
   } finally {
-    channel.destroy();
+    if (accepted) {
+      // The relay has the message, so the caller must not wait for the goodbye: some relays hang up
+      // or stay silent instead of answering it. The read timeout still closes a silent connection.
+      channel.on('error', () => undefined);
+      channel.resume();
+      channel.end('QUIT\r\n');
+    } else {
+      channel.destroy();
+    }
   }
 }

@@ -120,6 +120,18 @@ describe('the mail client', () => {
     }
   });
 
+  it.each(['silent', 'hang-up'] as const)('counts an accepted message as sent when the relay is %s after QUIT', async (goodbye) => {
+    const relay = await startStubRelay({ goodbye });
+    try {
+      await sendMail({ url: `smtp://127.0.0.1:${relay.port}`, from: 'portal@example.test', tls: { ca: stubCert } },
+        { to: 'ada@example.test', subject: 'Thanks', text: 'Hello Ada.', from: 'portal@example.test' });
+      expect(relay.dataCount()).toBe(1);
+      await vi.waitFor(() => { expect(relay.dialogue).toContain('QUIT'); });
+    } finally {
+      await relay.close();
+    }
+  }, 5_000);
+
   it('verifies the relay certificate against what the operator trusted', async () => {
     // The fail-before case (the review's P2): nothing held the verification itself, so a change
     // that stops checking certificates would pass every suite. A certificate the operator did
