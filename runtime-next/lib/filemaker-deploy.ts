@@ -135,6 +135,8 @@ async function readCompleteStaffRows(
     const names = [...new Set(fields.map((field) => field.fmFieldName))];
     const first = await dataApiListRecords(config, layout, 200, undefined, fetchFn);
     const found = first.foundCount;
+    // More than the ceiling can never be complete, so the rest is not read just to say so.
+    if (found !== undefined && found > EXPORT_CEILING) return { status: 'ok', rows: [], complete: false, foundCount: found };
     let raw = first.records;
     let endedOnEmpty = raw.length === 0;
     while (!endedOnEmpty && raw.length < EXPORT_CEILING) {
@@ -174,6 +176,15 @@ export function deployStaffDashboard(
 }
 
 export function deployStaffTimeline(
+  config: DataApiConfig,
+  layout: string,
+  fields: ReadonlyArray<DeployField>,
+  fetchFn?: typeof fetch
+): ReturnType<typeof readCompleteStaffRows> {
+  return readCompleteStaffRows(config, layout, fields, fetchFn);
+}
+
+export function deployStaffCalendar(
   config: DataApiConfig,
   layout: string,
   fields: ReadonlyArray<DeployField>,

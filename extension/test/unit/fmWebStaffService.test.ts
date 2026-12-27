@@ -1290,3 +1290,228 @@ it('builds the staff timeline over paged preview reads and validates range optio
   });
   expect(bad.status).toBe('invalid');
 });
+
+it('builds the staff calendar over paged preview reads, converts US dates, and validates the month anchor', async () => {
+  const app = eventRegistrationExample();
+  app.definition.fields.push(
+    {
+      id: 'starts',
+      fmFieldName: 'Starts',
+      label: 'Starts',
+      kind: 'date',
+      required: false,
+      helpText: '',
+      maxLength: 10
+    },
+    {
+      id: 'ends',
+      fmFieldName: 'Ends',
+      label: 'Ends',
+      kind: 'date',
+      required: false,
+      helpText: '',
+      maxLength: 10
+    }
+  );
+  app.definition.staffCalendar = {
+    labelFieldId: 'name',
+    startFieldId: 'starts',
+    endFieldId: 'ends'
+  };
+  for (const [index, fmFieldName] of ['Starts', 'Ends'].entries()) {
+    app.layout.objects.push({
+      ...app.layout.objects[0]!,
+      id: `e7777777-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+      name: fmFieldName,
+      fmFieldName,
+      y: 400 + index * 60
+    } as never);
+  }
+  const calendarRows = [
+    {
+      recordId: '2',
+      modId: '1',
+      fieldData: { ' Full Name ': 'Second', Starts: '12/03/2026', Ends: '12/04/2026' }
+    },
+    {
+      recordId: '10',
+      modId: '1',
+      fieldData: { ' Full Name ': 'Long', Starts: '11/20/2026', Ends: '12/05/2026' }
+    },
+    {
+      recordId: '3',
+      modId: '1',
+      fieldData: { ' Full Name ': 'Inverted', Starts: '12/10/2026', Ends: '12/09/2026' }
+    }
+  ];
+  const listRecords = vi.fn<Target['listRecords']>().mockImplementation(
+    async (_p, _l, options) =>
+      ({
+        data: calendarRows.slice((options?.offset ?? 1) - 1),
+        dataInfo: { foundCount: 3 }
+      }) as never
+  );
+  const { service } = harness({ listRecords }, app);
+
+  const result = await service.handle({
+    route: 'staffCalendar',
+    payload: { intakeId: 'event-registration', monthAnchor: '2026-12-18' }
+  });
+  expect(result.status).toBe('ok');
+  expect(result).not.toHaveProperty('records');
+  const calendar = result.calendar as {
+    month: { start: string; end: string; days: number };
+    skipped: number;
+    events: Array<{ recordId: string; clippedStart: boolean }>;
+  };
+  expect(calendar.month).toEqual({ start: '2026-12-01', end: '2026-12-31', days: 31 });
+  expect(calendar.skipped).toBe(1);
+  expect(calendar.events.map((event) => event.recordId)).toEqual(['10', '2']);
+  expect(calendar.events[0]).toMatchObject({ clippedStart: true });
+
+  const bad = await service.handle({
+    route: 'staffCalendar',
+    payload: { intakeId: 'event-registration', monthAnchor: '2026-02-30' }
+  });
+  expect(bad.status).toBe('invalid');
+});
+
+it('reads the staff calendar through the same account and layout as the list, so a person sees only the records that account may see', async () => {
+  const app = eventRegistrationExample();
+  app.definition.fields.push({
+    id: 'starts',
+    fmFieldName: 'Starts',
+    label: 'Starts',
+    kind: 'date',
+    required: false,
+    helpText: '',
+    maxLength: 10
+  });
+  app.definition.staffCalendar = { labelFieldId: 'name', startFieldId: 'starts' };
+  app.layout.objects.push({
+    ...app.layout.objects[0]!,
+    id: 'e7777777-0000-4000-8000-000000000009',
+    name: 'Starts',
+    fmFieldName: 'Starts',
+    y: 400
+  } as never);
+  // The account's own read is the only source of records: what it returns is what may be seen.
+  const listRecords = vi.fn<Target['listRecords']>().mockImplementation(
+    async (_p, _l, options) =>
+      ({
+        data: [
+          {
+            recordId: '11',
+            modId: '1',
+            fieldData: { ' Full Name ': 'Ada', 'Email Address': 'ada@b.test', Starts: '03/04/2026' }
+          }
+        ].slice((options?.offset ?? 1) - 1),
+        dataInfo: { foundCount: 1 }
+      }) as never
+  );
+  const { service } = harness({ listRecords }, app);
+
+  await service.handle({ route: 'staffList', payload: { intakeId: 'event-registration' } });
+  const result = await service.handle({
+    route: 'staffCalendar',
+    payload: { intakeId: 'event-registration', monthAnchor: '2026-03-18' }
+  });
+  expect(result.status).toBe('ok');
+  // The same profile and the same layout as the list: the calendar can hold nothing the
+  // account's own read could not return, and it opens no layout the list does not.
+  expect(listRecords.mock.calls[1]![0]).toEqual(listRecords.mock.calls[0]![0]);
+  expect(listRecords.mock.calls[1]![1]).toEqual(listRecords.mock.calls[0]![1]);
+  const calendar = result.calendar as {
+    events: Array<{ recordId: string; label: string; start: string }>;
+  };
+  expect(calendar.events.map((event) => event.recordId)).toEqual(['11']);
+  // Nothing but the three fields the calendar needs travels to the browser.
+  expect(JSON.stringify(result)).not.toContain('ada@b.test');
+});
+
+describe('moving a calendar event in the preview', () => {
+  const payload = {
+    intakeId: 'event-registration',
+    recordId: '11',
+    start: '2026-12-03',
+    end: '2026-12-03',
+    days: 1
+  };
+  function moving(fieldData: Record<string, string>, overrides = {}) {
+    const app = eventRegistrationExample();
+    app.definition.fields.push({
+      id: 'starts',
+      fmFieldName: 'Starts',
+      label: 'Starts',
+      kind: 'date',
+      required: false,
+      helpText: '',
+      maxLength: 10
+    });
+    app.definition.staffCalendar = { labelFieldId: 'name', startFieldId: 'starts' };
+    app.layout.objects.push({
+      ...app.layout.objects[0]!,
+      id: 'e7777777-0000-4000-8000-000000000001',
+      name: 'Starts',
+      fmFieldName: 'Starts',
+      y: 400
+    } as never);
+    const getRecord = vi
+      .fn<Target['getRecord']>()
+      .mockResolvedValue({ recordId: '11', modId: '3', fieldData } as never);
+    const editRecord = vi
+      .fn<Target['editRecord']>()
+      .mockResolvedValue({ recordId: '11', modId: '4' } as never);
+    const { service } = harness({ getRecord, editRecord, ...overrides }, app);
+    return { service, editRecord };
+  }
+
+  it('writes the date alone, so a long note and every other field stay as they are', async () => {
+    const { service, editRecord } = moving({ Starts: '12/03/2026', Notes: 'n'.repeat(12000) });
+    expect(await service.handle({ route: 'staffMoveEvent', payload })).toEqual({
+      status: 'ok',
+      modId: '4'
+    });
+    expect(editRecord).toHaveBeenCalledTimes(1);
+    expect(editRecord.mock.calls[0]![3]).toEqual({ Starts: '12/04/2026' });
+    expect(editRecord.mock.calls[0]![5]).toMatchObject({ modId: '3' });
+  });
+
+  it('refuses a record that changed, a malformed move and an account that may not edit', async () => {
+    const changed = moving({ Starts: '12/20/2026' });
+    expect(await changed.service.handle({ route: 'staffMoveEvent', payload })).toEqual({
+      status: 'conflict'
+    });
+    for (const bad of [
+      { ...payload, days: 2 },
+      { ...payload, values: {} },
+      { ...payload, intakeId: 'other' }
+    ]) {
+      expect((await changed.service.handle({ route: 'staffMoveEvent', payload: bad })).status).toBe(
+        'invalid'
+      );
+    }
+    expect(changed.editRecord).not.toHaveBeenCalled();
+    const refused = moving(
+      { Starts: '12/03/2026' },
+      { assertEditAllowed: vi.fn(async () => Promise.reject(new Error('no'))) }
+    );
+    expect(await refused.service.handle({ route: 'staffMoveEvent', payload })).toEqual({
+      status: 'rejected'
+    });
+    expect(refused.editRecord).not.toHaveBeenCalled();
+  });
+
+  it('says a record changed during the write is a conflict, and an unknown failure is unconfirmed', async () => {
+    for (const [error, status] of [
+      [Object.assign(new Error('changed'), { code: '306' }), 'conflict'],
+      [new Error('lost'), 'uncertain']
+    ] as const) {
+      const { service } = moving(
+        { Starts: '12/03/2026' },
+        { editRecord: vi.fn(async () => Promise.reject(error)) }
+      );
+      expect((await service.handle({ route: 'staffMoveEvent', payload })).status).toBe(status);
+    }
+  });
+});

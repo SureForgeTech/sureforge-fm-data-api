@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  staffCalendar,
   staffCsvHeader,
   staffCsvRow,
   staffEditRecord,
@@ -174,4 +175,44 @@ it('keeps related row values and record ids across the staff bridge', async () =
   const related = { phones: [{ recordId: '168', values: { number: '555-0100' } }] };
   const fetchFn = stubFetch(200, { status: 'ok', record: { recordId: '42', values: {}, related } });
   expect(await staffGetRecord('event-registration', '42', fetchFn, env)).toEqual({ status: 'ok', record: { recordId: '42', values: {}, related } });
+});
+
+describe('the staff calendar handoff to the bridge', () => {
+  it('carries a bounded calendar reply and rejects malformed calendar shapes', async () => {
+    const seen: Array<{ url: string; body: string; headers: Headers }> = [];
+    const calendar = {
+      month: { start: '2026-12-01', end: '2026-12-31', days: 31 },
+      events: [
+        { recordId: '2', label: 'Year end', start: '2026-12-30', end: '2027-01-02', clippedStart: false, clippedEnd: true }
+      ],
+      skipped: 1,
+      outsideRange: 1
+    };
+    const result = await staffCalendar(
+      'projects',
+      { monthAnchor: '2026-12-18' },
+      stubFetch(200, { status: 'ok', calendar }, seen),
+      env
+    );
+    expect(seen[0]!.url).toBe('http://127.0.0.1:3999/fm/staffCalendar');
+    expect(JSON.parse(seen[0]!.body)).toEqual({ intakeId: 'projects', monthAnchor: '2026-12-18' });
+    expect(result).toEqual({ status: 'ok', calendar });
+
+    const badDay = await staffCalendar(
+      'projects',
+      {},
+      stubFetch(200, { status: 'ok', calendar: { ...calendar, month: { ...calendar.month, end: '2026-12-32' } } }),
+      env
+    );
+    expect(badDay.status).toBe('uncertain');
+    const badEvent = await staffCalendar(
+      'projects',
+      {},
+      stubFetch(200, { status: 'ok', calendar: { ...calendar, events: [{ ...calendar.events[0], recordId: 'not-an-id' }] } }),
+      env
+    );
+    expect(badEvent.status).toBe('uncertain');
+    const notObject = await staffCalendar('projects', {}, stubFetch(200, { status: 'ok', calendar: [] }), env);
+    expect(notObject.status).toBe('uncertain');
+  });
 });

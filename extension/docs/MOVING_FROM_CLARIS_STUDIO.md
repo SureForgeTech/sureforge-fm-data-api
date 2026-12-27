@@ -16,6 +16,7 @@ It is not a copy of Claris Studio. This page says what you can rebuild, what you
 | Kanban                             | A staff board grouped by a field you choose, such as Status                                                                                                                                           |
 | Dashboard                          | A staff page with a count, a total and one bar chart                                                                                                                                                  |
 | Timeline                           | A read-only staff timeline with a start and end date                                                                                                                                                  |
+| Calendar                           | A staff month calendar with a start date and an optional end date. Staff can move an event a day earlier or later                                                                                     |
 | Hub                                | A staff workspace that groups pages for the accounts you name. On **My server** that is the one account, `staff`.                                                                                     |
 | Team members who can view or edit  | Staff accounts, each set to view only or view and edit. Publishing to **My server** sets up one; more need the ZIP on your own hosting.                                                               |
 | Starter views                      | Twelve templates, including events, membership, support, a project tracker and a directory                                                                                                            |
@@ -23,7 +24,7 @@ It is not a copy of Claris Studio. This page says what you can rebuild, what you
 ## What you cannot do here yet
 
 - **Let each customer sign in and see only their own records.** Claris suggests FileMaker WebDirect for this.
-- Show a calendar or a picture gallery.
+- Show a picture gallery.
 - Sign staff in with your company's single sign-on.
 - Drag bars on a timeline to change dates.
 - Collect signatures, ratings or rankings.
