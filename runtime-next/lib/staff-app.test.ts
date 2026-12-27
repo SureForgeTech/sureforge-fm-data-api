@@ -1261,6 +1261,20 @@ describe('the opted-in staff calendar', () => {
     expect(host.textContent).toContain('The calendar is not available right now.');
   });
 
+  it.each([
+    ['Dashboard', { dashboard: { sumFieldId: 'a', groupFieldId: 'b', sumLabel: 'Amount', groupLabel: 'Status' } }, 'The dashboard is not available right now.'],
+    ['Timeline', { timeline: { labelFieldId: 'name', startFieldId: 'starts', endFieldId: 'ends', labelLabel: 'Name', startLabel: 'Starts', endLabel: 'Ends' } }, 'The timeline is not available right now.']
+  ])('shows a lost %s request on its own screen instead of the sign-in', async (label, config, message) => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok', fields: calendarFields, ...config, canEdit: true }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: [recordOne] }))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await signInToCalendar();
+    await click(label);
+    expect(host.textContent).toContain(message);
+    expect(host.textContent).not.toContain('Staff sign-in is required.');
+  });
+
   it('shows an empty month with no event at all, and says no dated record overlaps it', async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce(json({ status: 'ok', fields: calendarFields, calendar: calendarConfig, canEdit: true }))

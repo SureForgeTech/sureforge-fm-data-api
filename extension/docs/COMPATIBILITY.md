@@ -4,7 +4,7 @@ This extension talks to FileMaker through the FileMaker Data API. A server is co
 
 ## Release 1.16.0 validation
 
-The changes in 1.16.0 were tested with a mock FileMaker Data API and in VS Code on Windows and Linux. They have not been tried against a real FileMaker Server. The last checks there are listed under 1.15.1 and 1.15.0 below.
+Automated tests of the changes in 1.16.0 ran on Windows and Linux with a mock FileMaker Data API. In VS Code itself, only a short first-run check ran, on Linux; it did not cover the new features. They have not been tried against a real FileMaker Server. The last checks there are listed under 1.15.1 and 1.15.0 below.
 
 ## Release 1.15.1 validation
 
