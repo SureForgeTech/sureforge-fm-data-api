@@ -14,11 +14,12 @@ const state = globalThis as unknown as {
   __example?: { definition: unknown; layout: unknown };
   __source?: unknown;
   __customer?: string;
+  __sample?: string;
   __staff?: boolean | { name: string; role: 'edit' | 'view' };
 };
 vi.mock('./intake-registry', () => ({ previewIntakes: { load: async () => state.__example } }));
 const { portalSourceFor } = vi.hoisted(() => ({ portalSourceFor: vi.fn((..._args: unknown[]) => state.__source) }));
-vi.mock('./portal-source', () => ({ portalSourceFor }));
+vi.mock('./portal-source', () => ({ portalSourceFor, sampleCustomer: () => state.__sample }));
 vi.mock('./staff-session', () => ({
   staffSignedIn: () => Boolean(state.__staff),
   staffIdentityFor: () => (state.__staff ? (typeof state.__staff === 'object' ? state.__staff : { name: 'staff', role: 'edit' }) : undefined),
@@ -187,6 +188,7 @@ describe('the record pages', () => {
 
 it('requires customer sign-in on both pages and hides another customer’s record like a missing record', async () => {
   const customer = intakeDefinitionSchema.parse({ ...definition,
+    branding: { organizationName: 'Sample organization', accentColor: '#1f5eff' },
     fields: [...definition.fields, { id: 'owner', label: 'Owner', fmFieldName: 'Owner', kind: 'email' }],
     views: {
       customerEmailFieldId: 'owner',
@@ -208,6 +210,9 @@ it('requires customer sign-in on both pages and hides another customer’s recor
       const html = renderToStaticMarkup(page);
       expect(html).toMatch(/autocomplete="email"/i);
       expect(html).not.toContain('Bob');
+      expect(html).toMatch(/data-portal-style="light" style="--portal-accent:#1f5eff/);
+      expect(html).toContain('<p class="portal-organization">Sample organization</p>');
+      expect(html).not.toContain('Sample data');
     }
     const issued = requestCustomerCode(customer.id, 'alice@example.test');
     if (!('challenge' in issued)) throw new Error('No challenge');

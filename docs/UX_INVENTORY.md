@@ -7,7 +7,7 @@ overlap, and which journey a first-time user should be able to finish without le
 
 Every number below is measured from the manifest and the sources, and each one says how to
 reproduce it. Four things changed while it was being written, all delivered the same day: the
-starter set grew from two to twelve (to five that day in pull request #590, proposal 4 below; five more came on 2026-12-12 and two on 2026-12-23), the home learned to name
+starter set grew from two to thirteen (to five that day in pull request #590, proposal 4 below; five more came on 2026-12-12, two on 2026-12-23 and one on 2026-12-27), the home learned to name
 every command in #593 (proposal 1), the home gained a filter in #595 (proposal 2), and the palette
 was shortened to the everyday set in #596 (proposal 3). A test
 (`extension/test/unit/docs/uxInventory.test.ts`) recomputes the sizes and counts this document
@@ -126,7 +126,7 @@ first three, in pieces:
    `filemaker.connectionWizard.requireTestBeforeSave`. *Present and good.*
 2. **Build** — Create FM Web App offers a starter, then where the fields come from (sample fields, a
    FileMaker layout, or a prompt), then a visual editor. *Present; the starter set was two entries
-   when this was measured, and is twelve now.*
+   when this was measured, and is thirteen now.*
 3. **Preview and test** — a private browser preview with invented data, or a confirmed FileMaker
    save. *Present.*
 4. **Publish or manage** — absent. The preview is private by design and the roadmap lists public

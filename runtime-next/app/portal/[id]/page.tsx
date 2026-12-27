@@ -1,12 +1,12 @@
 // fmweb-managed: runtime template v27. Keep this file identical to the shipped template.
-import CustomerSignIn from './customer-sign-in';
+import CustomerSignIn, { CustomerSignInPage } from './customer-sign-in';
 import { CUSTOMER_COOKIE, customerViewAccess } from '../../../lib/customer-session';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { previewIntakes } from '../../../lib/intake-registry';
-import { portalSourceFor } from '../../../lib/portal-source';
+import { portalSourceFor, sampleCustomer } from '../../../lib/portal-source';
 import { accentStyle, portalStyle } from '../../../lib/portal-style';
 import { portalList, portalView } from '../../../lib/portal-views';
 import { staffViewAccess } from '../../../lib/staff-workspaces';
@@ -40,10 +40,12 @@ export default async function PortalRecords({ params, searchParams }: PortalReco
     const open = await staffOpen(id);
     if (open === 'denied') notFound();
     if (open === 'unauthenticated') {
-      return <main className="portal-shell">
+      return <main className="portal-shell" data-portal-style={portalStyle(id)}
+        style={accentStyle(example.definition.branding?.accentColor)}>
         <header className="portal-header">
           <h1>Staff sign-in is required</h1>
           <p className="portal-description">These records are for signed-in staff. Sign in at the staff area, then open this page again.</p>
+          <p><Link href={`/staff/${id}`}>Go to the staff area</Link></p>
         </header>
       </main>;
     }
@@ -51,12 +53,9 @@ export default async function PortalRecords({ params, searchParams }: PortalReco
   let viewer: string | undefined;
   if (view.access === 'customer') {
     const access = customerViewAccess((await cookies()).get(CUSTOMER_COOKIE)?.value);
-    if (access.status !== 'ok') return <main className="portal-shell">
-      <header className="portal-header"><h1>{example.definition.title}</h1></header>
-      {access.status === 'limited' ? <p className="portal-error" role="alert">Too many record requests. Try again shortly.</p>
-        : <p className="portal-description">Sign in to see your records.</p>}
-      <CustomerSignIn id={id} address={access.status === 'limited' ? access.address : undefined} />
-    </main>;
+    if (access.status !== 'ok') return <CustomerSignInPage id={id} title={example.definition.title}
+      organization={example.definition.branding?.organizationName} accent={example.definition.branding?.accentColor}
+      address={access.status === 'limited' ? access.address : undefined} sampleAddress={sampleCustomer(example.definition)} />;
     viewer = access.address;
   }
   const source = portalSourceFor(example.definition, example.layout.fmLayoutName ?? '', 'list', undefined, viewer);
@@ -72,7 +71,7 @@ export default async function PortalRecords({ params, searchParams }: PortalReco
     <header className="portal-header">
       {example.definition.branding?.organizationName ? <p className="portal-organization">{example.definition.branding.organizationName}</p> : null}
       <h1>{example.definition.title}</h1>
-      <p className="portal-description">Browse and search records.</p>
+      <p className="portal-description">{viewer ? 'The records we have for you.' : 'Browse and search records.'}</p>
     </header>
     {viewer ? <CustomerSignIn id={id} address={viewer} /> : null}
     <div className="portal-panel portal-toolbar">

@@ -322,6 +322,37 @@ export function directoryExample() {
   return { definition, layout: intakeLayout(definition, layout) };
 }
 
+/**
+ * Entirely synthetic. Shows customer sign-in: a customer sends a request, then signs in with an
+ * emailed code and sees only the requests that carry their own address.
+ */
+export function customerPortalExample() {
+  const definition = intakeDefinitionSchema.parse({
+    schemaVersion: INTAKE_SCHEMA_VERSION, id: 'customer-portal', environmentId: 'sample',
+    layoutId: 'adadadad-adad-4dad-8dad-adadadadadad',
+    title: 'My requests',
+    branding: sampleBranding('#3B5BB5'),
+    description: 'Try a request form with customer sign-in, using sample data. This private preview does not contact a FileMaker server.',
+    submitLabel: 'New request with sample data',
+    successMessage: 'Sample request accepted. No FileMaker record was created.',
+    fields: [
+      { id: 'name', fmFieldName: 'Full Name', label: 'Your name', kind: 'text', required: true, maxLength: 120 },
+      { id: 'email', fmFieldName: 'Email Address', label: 'Email address', kind: 'email', required: true, helpText: 'You sign in with this address to see your requests.', maxLength: 254 },
+      { id: 'subject', fmFieldName: 'Subject', label: 'What do you need?', kind: 'text', required: true, maxLength: 160 },
+      { id: 'topic', fmFieldName: 'Request Type', label: 'What kind of request is it?', kind: 'select', required: true, options: ['Order', 'Repair', 'Question', 'Something else'], maxLength: 40 },
+      { id: 'date', fmFieldName: 'Needed By', label: 'When do you need it?', kind: 'date', maxLength: 10 },
+      { id: 'details', fmFieldName: 'Details', label: 'Tell us more', kind: 'textarea', helpText: 'Use invented information in this sample.', maxLength: 2000 }
+    ],
+    views: {
+      list: { fields: ['subject', 'topic', 'date'], access: 'customer', pageSize: 20 },
+      detail: { fields: ['subject', 'topic', 'date', 'details'], access: 'customer' },
+      customerEmailFieldId: 'email'
+    }
+  });
+  const layout = starterLayout(definition, 'Customer request', 'Requests');
+  return { definition, layout: intakeLayout(definition, layout) };
+}
+
 /** Invented records, so a starter's public pages show something before anyone submits. */
 const SAMPLE_RECORDS: Readonly<Record<string, ReadonlyArray<Readonly<Record<string, string>>>>> = {
   'suggestion-box': [
@@ -342,6 +373,11 @@ const SAMPLE_RECORDS: Readonly<Record<string, ReadonlyArray<Readonly<Record<stri
     { name: 'Devon Demo', role: 'Warehouse supervisor', department: 'Operations', location: 'Warehouse', phone: '555-0104', about: 'Stock levels and shipping dates.' },
     { name: 'Emery Invented', role: 'Bookkeeper', department: 'Administration', location: 'Main office', phone: '555-0105', about: 'Invoices and payments.' },
     { name: 'Finley Fictional', role: 'Technician', department: 'Operations', location: 'Field', phone: '555-0106', about: 'Installations and repairs.' }
+  ],
+  'customer-portal': [
+    { name: 'Avery Sample', email: 'avery@example.com', subject: 'Replace the front desk printer', topic: 'Repair', date: '2027-01-15', details: 'It jams on every second page.' },
+    { name: 'Avery Sample', email: 'avery@example.com', subject: 'Twenty more name badges', topic: 'Order', date: '2027-01-29', details: 'Same style as the last order.' },
+    { name: 'Blake Example', email: 'blake@example.com', subject: 'Change our delivery day', topic: 'Question', date: '2027-02-05', details: 'Could Tuesday work instead of Friday?' }
   ]
 };
 
@@ -397,7 +433,10 @@ export const intakeStarters: readonly IntakeStarter[] = [
     example: projectTrackerExample },
   { id: 'people-directory', label: 'Directory', description: 'A searchable public list of people, with a page for each one',
     copy: { title: 'Directory', description: 'Find the right person.', submitLabel: 'Add entry', successMessage: 'Sample entry accepted. No FileMaker record was created.' },
-    example: directoryExample }
+    example: directoryExample },
+  { id: 'customer-portal', label: 'Customer Portal', description: 'Customers send a request, then sign in with an emailed code to see only their own',
+    copy: { title: 'My requests', description: 'Send a request, or sign in to see the ones you sent.', submitLabel: 'New request', successMessage: 'Sample request accepted. No FileMaker record was created.' },
+    example: customerPortalExample }
 ];
 
 /** The starter with this identifier, or undefined when the identifier names no starter. */

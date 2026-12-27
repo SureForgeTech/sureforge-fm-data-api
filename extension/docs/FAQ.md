@@ -12,7 +12,7 @@ Before you connect, you need a FileMaker Server with the Data API enabled, an HT
 
 ## How do I put a FileMaker form on the web?
 
-Connect, choose one of the twelve templates, check the fields it matches and select **Publish**. You can publish to your own Linux server or download a ZIP with everything needed to run it. See [Publish your portal](./PUBLISHING.md) for what the server needs and what has been tested.
+Connect, choose one of the thirteen templates, check the fields it matches and select **Publish**. You can publish to your own Linux server or download a ZIP with everything needed to run it. See [Publish your portal](./PUBLISHING.md) for what the server needs and what has been tested.
 
 ## Can I move from Claris Studio?
 

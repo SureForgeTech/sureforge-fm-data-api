@@ -143,6 +143,31 @@ describe('matching a template to FileMaker fields', () => {
     expect(help(true)).toContain('Shown publicly.');
   });
 
+  it('gives customers their own records, never everyone the whole layout', () => {
+    const starter = starterById('customer-portal')!;
+    const layout = [field('Title'), field('Email'), field('Type'), field('Details')];
+    const matches = { subject: 'Title', email: 'Email', details: 'Details' };
+    for (const open of [false, true]) {
+      const { views } = templateApp(starter, 'Web', layout, matches, undefined, open).definition;
+      expect(views).toMatchObject({
+        customerEmailFieldId: 'email',
+        list: { access: 'customer' },
+        detail: { access: 'customer' }
+      });
+      const staff = templateApp(starter, 'Web', layout, { subject: 'Title' }, undefined, open);
+      expect(staff.definition.views).toMatchObject({
+        list: { access: 'staff' },
+        detail: { access: 'staff' }
+      });
+      expect(staff.definition.views).not.toHaveProperty('customerEmailFieldId');
+    }
+    expect(() =>
+      templateApp(starter, 'Web', [field('Email', 'text', { options: ['a', 'b'] })], {
+        email: 'Email'
+      })
+    ).toThrow('must be a text field without a value list');
+  });
+
   it('never tells the developer that a mapped form creates no record', () => {
     for (const starter of intakeStarters) {
       const { definition } = templateApp(starter, 'Web', [field('Any')], {

@@ -42,6 +42,7 @@ const NAMES: Record<string, string[]> = {
   phone: ['phone', 'phone number', 'work phone', 'telephone', 'mobile', 'mobile phone', 'cell'],
   session: ['session', 'workshop', 'workshop session', 'class', 'event', 'event name'],
   notes: ['notes', 'note', 'comments', 'comment', 'remarks', 'additional notes'],
+  subject: ['subject', 'title', 'request', 'summary', 'request title'],
   topic: ['topic', 'subject', 'category', 'type', 'request type'],
   message: ['message', 'details', 'comments', 'description', 'request', 'notes', 'inquiry'],
   service: ['service needed', 'service', 'service type', 'request type', 'type', 'category'],
@@ -362,8 +363,19 @@ export function templateApp(
     );
   const list = shown(example.views?.list?.fields ?? []);
   const detail = shown(example.views?.detail?.fields ?? []);
-  const access = publicRecords ? ('public' as const) : ('staff' as const);
-  if (!publicRecords) {
+  // Customers can be told apart only by an address the form saves. Without one, staff see the records.
+  const owner = byId.get(example.views?.customerEmailFieldId ?? '');
+  if (owner && owner.kind !== 'email') {
+    throw new Error(
+      `Customers sign in with "${owner.fmFieldName}", so it must be a text field without a value list. Choose another field for "${owner.label}".`
+    );
+  }
+  const access = owner
+    ? ('customer' as const)
+    : publicRecords && !example.views?.customerEmailFieldId
+      ? ('public' as const)
+      : ('staff' as const);
+  if (access !== 'public') {
     // Only staff see the records, so the form must not say otherwise.
     for (const field of fields) {
       field.helpText = field.helpText.replace(/^Shown publicly\.\s*/, '');
@@ -382,7 +394,8 @@ export function templateApp(
       ? {
           views: {
             list: { ...example.views!.list, fields: list, access },
-            detail: { ...example.views!.detail, fields: detail, access }
+            detail: { ...example.views!.detail, fields: detail, access },
+            ...(owner ? { customerEmailFieldId: owner.id } : {})
           }
         }
       : {}),

@@ -107,6 +107,24 @@ describe.skipIf(!JSDOM)('the template page', () => {
     expect(page.html).toContain("default-src 'none'");
   });
 
+  it('says who sees records when a template has customer sign-in', async () => {
+    const page = open();
+    await vi.waitFor(() => expect(page.el('.card')).toBeTruthy());
+    expect(page.el('[data-template="customer-portal"]').textContent).toContain('Customer sign-in');
+    page.el('[data-template="customer-portal"]').click();
+    await vi.waitFor(() => expect(page.el('#layout').disabled).toBe(false));
+    page.change('#layout', page.el('#layout').options[1].value);
+    await vi.waitFor(() => expect(visible(page.el('#matchForm'))).toBe(true));
+    expect(visible(page.el('#publicRow'))).toBe(false);
+    const email = page.el('[data-question="email"]');
+    email.value = email.options[1].value;
+    email.dispatchEvent(new page.window.Event('change'));
+    expect(page.el('#customerRow').textContent).toContain(`only the records where ${email.value}`);
+    email.value = '';
+    email.dispatchEvent(new page.window.Event('change'));
+    expect(page.el('#customerRow').textContent).toContain('only signed-in staff');
+  });
+
   it('keeps the cards, and the keyboard on them, when nothing changed', async () => {
     const page = open();
     await vi.waitFor(() => expect(page.el('.card')).toBeTruthy());

@@ -32,7 +32,8 @@ export function templateFeatures(starter: IntakeStarter): string[] {
   return [
     `${fields.length} questions`,
     ...(pages && pages.length > 1 ? [`${pages.length} steps`] : []),
-    ...(views?.list ? ['Public list'] : []),
+    ...(views?.list?.access === 'public' ? ['Public list'] : []),
+    ...(views?.customerEmailFieldId ? ['Customer sign-in'] : []),
     'Staff area',
     ...(staffDashboard ? ['Dashboard'] : []),
     ...(staffTimeline ? ['Timeline'] : [])
@@ -224,6 +225,7 @@ export class TemplateGalleryPanel {
       type: 'matches',
       template: starter.id,
       layout,
+      customerEmail: starter.example().definition.views?.customerEmailFieldId,
       questions: matchTemplate(starter, fields),
       fields: writable.map((field) => ({ name: field.name, type: field.type ?? 'text' })),
       required: missingRequiredFields(fields, {}),
@@ -331,6 +333,7 @@ export function renderTemplateGallery(
           <label><input type="checkbox" id="publicRecords" aria-describedby="publicText" /> Let visitors see the records on this layout</label>
           <p id="publicText" class="hint"></p>
         </div>
+        <p id="customerRow" class="note hidden"></p>
         <button type="submit" id="createBtn" class="primary">Create my form</button>
       </form>
 
