@@ -387,7 +387,7 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
       fields = fields.map((field) => field.pageId && known.has(field.pageId) ? field : { ...field, pageId: pages![0]!.id });
       pages = pages.filter((page) => fields.some((field) => field.pageId === page.id) || (related ?? []).some((group) => group.pageId === page.id));
     }
-    const settled = dropLostReferences({ ...previous.definition, layoutId: model!.layout.id, related, pages, fields });
+    const settled = dropLostReferences({ ...previous.definition, layoutId: model!.layout.id, related, pages, fields }, previous.definition.fields);
     lost = settled.lost;
     model = { ...model!, definition: settled.definition };
   }

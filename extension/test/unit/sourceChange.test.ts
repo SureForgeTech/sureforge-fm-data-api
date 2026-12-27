@@ -67,6 +67,51 @@ describe('changing the fields of a saved form', () => {
     expect(lost).toContain('The record list is turned off.');
   });
 
+  it('does not reuse the identifier of a related group', () => {
+    const form = example('contact-form');
+    const group = { id: 'field-1', portal: 'P', label: 'P', fields: [] } as never;
+    const picked = [{ ...form.fields[0]!, id: 'field-1', fmFieldName: 'New' }];
+    const [field] = fieldsForSavedForm({ ...form, related: [group] }, picked, true);
+    expect(field!.id).toBe('field-2');
+  });
+
+  it('turns off a jump, a calendar and a confirmation that lost their field', () => {
+    const base = example('contact-form').fields[0]!;
+    const form = intakeDefinitionSchema.parse({
+      ...example('contact-form'),
+      pages: [
+        { id: 'one', branch: { fieldId: 'pick', equals: 'A', targetPageId: 'three' } },
+        { id: 'two' },
+        { id: 'three' }
+      ],
+      fields: [
+        { ...base, id: 'title', fmFieldName: 'Title', pageId: 'one' },
+        { ...base, id: 'pick', fmFieldName: 'Pick', kind: 'select', options: ['A'], pageId: 'one' },
+        { ...base, id: 'day', fmFieldName: 'Day', kind: 'date', maxLength: 10, pageId: 'two' },
+        { ...base, id: 'email', fmFieldName: 'Email', kind: 'email', pageId: 'three' },
+        { ...base, id: 'note', fmFieldName: 'Note', pageId: 'three' }
+      ],
+      staffCalendar: { labelFieldId: 'title', startFieldId: 'day' },
+      confirmation: { addressFieldId: 'email', subject: '{title}', body: 'Hi {title}: {note}' }
+    });
+    const jump = without(form, 'pick');
+    expect(jump.definition.pages![0]!.branch).toBeUndefined();
+    expect(jump.lost).toEqual(['The jump on step 1 is turned off.']);
+    const mail = without(form, 'email');
+    expect(mail.definition.confirmation).toBeUndefined();
+    expect(mail.lost).toEqual(['The confirmation email is turned off.']);
+    const title = dropLostReferences(
+      { ...form, fields: form.fields.filter(({ id }) => id !== 'title') },
+      form.fields
+    );
+    expect(title.definition.staffCalendar).toBeUndefined();
+    expect(title.definition.confirmation).toMatchObject({
+      subject: form.title,
+      body: 'Hi : {note}'
+    });
+    expect(title.lost).toHaveLength(2);
+  });
+
   it('keeps a field locked when the rule that could unlock it is gone', () => {
     const form = example('contact-form');
     const [first, second] = form.fields;

@@ -4,9 +4,9 @@ import type { IntakeDefinition, IntakeField } from '@fmweb/shared';
 export function withoutSignInWording(definition: IntakeDefinition): IntakeDefinition {
   return {
     ...definition,
-    description: definition.description
-      .replace(/, or sign in to see [^.]*/, '')
-      .replace(' with customer sign-in', ''),
+    // Only the matcher's own words: a sample's text must stay whole, because the published page
+    // recognizes it and shows the real wording instead.
+    description: definition.description.replace(/, or sign in to see [^.]*/, ''),
     fields: definition.fields.map((field) => ({
       ...field,
       helpText: field.helpText.replace(/\s*You sign in with this address[^.]*\./, '').trim()
@@ -49,7 +49,11 @@ export function fieldsForSavedForm(
 }
 
 /** Turn off whatever named a field the form no longer has, and say what was turned off. */
-export function dropLostReferences(definition: IntakeDefinition): {
+export function dropLostReferences(
+  definition: IntakeDefinition,
+  /** The fields before the change: the confirmation email may mention them. */
+  before: readonly IntakeField[] = []
+): {
   definition: IntakeDefinition;
   lost: string[];
 } {
@@ -156,6 +160,24 @@ export function dropLostReferences(definition: IntakeDefinition): {
   if (definition.confirmation && !plain(definition.confirmation.addressFieldId)) {
     delete next.confirmation;
     lost.push('The confirmation email is turned off.');
+  } else if (definition.confirmation) {
+    const { subject, body } = definition.confirmation;
+    const gone = before.filter(
+      ({ id }) => !byId.has(id) && (subject.includes(`{${id}}`) || body.includes(`{${id}}`))
+    );
+    const cleared = (text: string): string =>
+      gone.reduce((result, { id }) => result.replaceAll(`{${id}}`, ''), text);
+    if (gone.length) {
+      // Left in place, visitors would read the braces, or a later field's answer.
+      next.confirmation = {
+        ...definition.confirmation,
+        subject: cleared(subject).trim() || definition.title,
+        body: cleared(body).trim() || definition.successMessage
+      };
+      lost.push(
+        `The confirmation email no longer includes ${gone.map(({ label }) => `“${label}”`).join(', ')}.`
+      );
+    }
   }
   return { definition: next, lost };
 }

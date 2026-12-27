@@ -78,6 +78,10 @@ export function prepareStarterSwitch(
     lines.push(
       'Customer sign-in turned off. To set it up with your own fields, use Choose a Template.'
     );
+  if (previous.staffDashboard && !proposed.staffDashboard)
+    lines.push('Staff dashboard turned off.');
+  if (previous.staffTimeline && !proposed.staffTimeline) lines.push('Staff timeline turned off.');
+  if (previous.staffCalendar && !proposed.staffCalendar) lines.push('Staff calendar turned off.');
   if (previous.confirmation) lines.push('Confirmation email turned off.');
   if (previous.postSubmitScript) lines.push('After-submit script turned off.');
   if (previous.related?.length) lines.push('Related rows turned off.');
