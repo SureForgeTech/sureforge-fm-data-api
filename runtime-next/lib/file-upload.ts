@@ -3,7 +3,7 @@
 // set. Nothing staged is ever served to the public - the file reaches FileMaker's container
 // through the deployment's own account, and staff read it through the staff area alone.
 import { randomBytes } from 'node:crypto';
-import { crc32, inflateSync } from 'node:zlib';
+import { inflateSync } from 'node:zlib';
 import { intakeDefinitionSchema, type IntakeDefinition } from '@fmweb/shared';
 
 export interface StagedFile {
@@ -69,6 +69,18 @@ export function signaturePicture(bytes: Uint8Array): boolean {
     at = next;
   }
   return false;
+}
+
+/** PNG's checksum. Node has one of its own only in versions newer than the oldest we support. */
+const CRC = Uint32Array.from({ length: 256 }, (_, byte) => {
+  let value = byte;
+  for (let bit = 0; bit < 8; bit++) value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
+  return value;
+});
+function crc32(data: Uint8Array): number {
+  let value = 0xffffffff;
+  for (const byte of data) value = CRC[(value ^ byte) & 255]! ^ (value >>> 8);
+  return (value ^ 0xffffffff) >>> 0;
 }
 
 /** Whether the compressed part unpacks to exactly the rows the picture claims, and no more. */

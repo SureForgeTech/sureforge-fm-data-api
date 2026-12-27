@@ -196,6 +196,7 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
       restartFocus.current = true;
       // An upload still on its way belongs to the submission that is over.
       pendingUploads.current.clear();setSignatureDrafts({});
+      setCurrentId(undefined);
       setValues({});setUploads({});setRound((current) => current + 1);setRelatedValues(initialRows());setErrors([]);setReceipt('');setStatus('editing');
     } catch { setErrors([{ code: 'shape', message: 'Enable session storage before starting another submission.' }]); }
   }
@@ -242,7 +243,8 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
 
   const [uploads, setUploads] = React.useState<Record<string, string | undefined>>({});
   const pendingUploads = React.useRef(new Map<string, symbol>());
-  // Each submission gets signature boxes of its own, so nothing of the last person's stays in them.
+  // Each submission gets signature boxes and file inputs of its own, so nothing of the last
+  // person's stays in them.
   const [round, setRound] = React.useState(0);
   const upload = async (field: { id: string; label: string; required?: boolean }, file: File | undefined, shown = file?.name): Promise<void> => {
     // A locked form takes no new file: while the page check runs, the answers on screen are the
@@ -379,7 +381,7 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
         // refuses what the browser accepted, and the browser never leaves an answer it knows
         // is wrong. A check that did not happen is not a pass.
         if (!verdict.checked) { setErrors([...pageErrors, ...verdict.errors]);return; }
-        if (!verdict.valid) { setErrors(verdict.errors);return; }
+        if (!verdict.valid) { setErrors(withUnusedSignatures(verdict.errors));return; }
         if (pageErrors.length) { setErrors(pageErrors);return; }
         setErrors([]);
         setCurrentId(path[pageIndex + 1]!.id);
@@ -549,8 +551,9 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
           setUploads((current) => ({ ...current, [field.id]: undefined }));
           setValues((current) => Object.fromEntries(Object.entries(current).filter(([id]) => id !== field.id)));
         }}
+        onEdit={() => pendingUploads.current.delete(field.id)}
         draft={signatureDrafts[field.id]} onDraft={(draft) => keepDraft(field.id, draft)} />
-      : <p className="portal-file" key={field.id}>
+      : <p className="portal-file" key={`${field.id}-${round}`}>
         <label>{field.label}{field.required ? ' *' : ''}
           <input type="file" disabled={locked} onChange={(event) => void upload(field, event.target.files?.[0])} />
         </label>

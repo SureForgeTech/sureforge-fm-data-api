@@ -1345,4 +1345,142 @@ describe('a signature question', () => {
     expect(useButton().disabled).toBe(false);
     expect(ink).toHaveBeenCalledWith(drawing, 0, 0);
   });
+
+  const setInput = (input: HTMLInputElement, value: string) => act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const nameInput = () => host.querySelector<HTMLInputElement>('.portal-fields input')!;
+  /** Everything on page one, the signature on page two, and an ordinary upload beside it. */
+  const paged = (more: Record<string, unknown> = {}, strict = false) => {
+    const example = eventRegistrationExample();
+    const definition = intakeDefinitionSchema.parse({ ...example.definition,
+      pages: [{ id: 'one', title: 'One' }, { id: 'two', title: 'Two' }],
+      fields: [...example.definition.fields.map((field) => ({ ...field, pageId: 'one' })),
+        { id: 'mark', fmFieldName: 'Mark', label: 'Your signature', kind: 'file', signature: true, pageId: 'two' },
+        { id: 'cv', fmFieldName: 'CV', label: 'Your CV', kind: 'file', pageId: 'two' }], ...more });
+    const layout = withMark(example.layout);
+    const cv = { ...layout.objects.at(-1)!, id: 'b1111111-1111-4111-8111-0000000000fe', name: 'CV', fmFieldName: 'CV' } as never;
+    const form = React.createElement(IntakeForm, { definition, mode: 'filemaker', layout: { ...layout, objects: [...layout.objects, cv] } });
+    act(() => root.render(strict ? React.createElement(React.StrictMode, null, form) : form));
+  };
+  const serve = (upload: () => Response | Promise<Response>, page: unknown = { valid: true }) => vi.stubGlobal('fetch', vi.fn(async (url: unknown) =>
+    String(url).includes('/upload') ? upload() : String(url).includes('/validate-page') ? Response.json(page, { status: (page as { valid: boolean }).valid ? 200 : 422 }) : accepted()));
+
+  it('starts another submission on the first page, with empty file boxes', async () => {
+    serve(() => Response.json({ token: 'cv-1' }));paged();fill();
+    await submit();
+    const file = () => host.querySelector<HTMLInputElement>('.portal-file input')!;
+    const used = file();
+    Object.defineProperty(used, 'files', { value: [new File(['x'], 'ann-cv.pdf')] });
+    await act(async () => { used.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(host.textContent).toContain('ann-cv.pdf is ready');
+    await submit();
+    click('Register another attendee');
+    expect(host.querySelector('.portal-file')).toBeNull();
+    expect(nameInput().value).toBe('');
+    fill();
+    await submit();
+    expect(file()).not.toBe(used);
+    expect(host.textContent).not.toContain('ann-cv.pdf');
+  });
+
+  it('gives the next person a new file box on a form of one page', async () => {
+    serve(() => Response.json({ token: 'cv-1' }));
+    const example = eventRegistrationExample();
+    const definition = intakeDefinitionSchema.parse({ ...example.definition,
+      fields: [...example.definition.fields, { id: 'mark', fmFieldName: 'Mark', label: 'Your CV', kind: 'file' }] });
+    act(() => root.render(React.createElement(IntakeForm, { definition, mode: 'filemaker', layout: withMark(example.layout) })));
+    fill();
+    const used = host.querySelector('.portal-file input');
+    await submit();
+    click('Register another attendee');
+    expect(host.querySelector('.portal-file input')).not.toBe(used);
+  });
+
+  it('never hands an unused, hidden signature to the next person', async () => {
+    answerUploads();
+    const example = eventRegistrationExample();
+    const definition = intakeDefinitionSchema.parse({ ...example.definition, fields: [...example.definition.fields,
+      { id: 'mark', fmFieldName: 'Mark', label: 'Your signature', kind: 'file', signature: true, showWhen: { fieldId: example.definition.fields[0]!.id, equals: 'sign' } }] });
+    act(() => root.render(React.createElement(IntakeForm, { definition, mode: 'filemaker', layout: withMark(example.layout) })));
+    fill();
+    setInput(nameInput(), 'sign');draw();
+    setInput(nameInput(), 'Avery');
+    await submit();
+    click('Register another attendee');
+    setInput(nameInput(), 'sign');
+    expect(box()).toBeTruthy();
+    expect(useButton().disabled).toBe(true);
+  });
+
+  it('drops the drawing with the page the answers no longer reach', async () => {
+    serve(() => Response.json({ token: 'x' }));
+    const example = eventRegistrationExample();
+    const [name, email, session] = example.definition.fields;
+    paged({ pages: [{ id: 'one', title: 'One', branch: { fieldId: session!.id, equals: 'Afternoon', targetPageId: 'three' } },
+      { id: 'two', title: 'Two' }, { id: 'three', title: 'Three' }],
+    fields: [{ ...email!, pageId: 'one' }, { ...session!, pageId: 'one' },
+      { id: 'mark', fmFieldName: 'Mark', label: 'Your signature', kind: 'file', signature: true, pageId: 'two' },
+      { ...name!, pageId: 'three' }] });
+    change('Email address', 'sample@example.test');change('Workshop session', 'Morning');
+    await submit();
+    draw();
+    click('Back');
+    change('Workshop session', 'Afternoon');change('Workshop session', 'Morning');
+    await submit();
+    expect(box()).toBeTruthy();
+    expect(useButton().disabled).toBe(true);
+  });
+
+  it('never lets the upload of an old drawing replace a new one', async () => {
+    let arrive!: (response: Response) => void;
+    serve(() => new Promise<Response>((done) => { arrive = done; }));paged();fill();
+    await submit();
+    draw();
+    await act(async () => useButton().click());
+    click('Back');
+    await submit();
+    click('Clear');draw();
+    await act(async () => arrive(Response.json({ token: 'old-one' })));
+    expect(host.querySelector('.portal-signature img')).toBeNull();
+    expect(useButton().disabled).toBe(false);
+  });
+
+  it('sends nothing for a box the visitor has already left', async () => {
+    let picture!: BlobCallback;
+    vi.mocked(HTMLCanvasElement.prototype.toBlob).mockImplementation((done) => { picture = done; });
+    serve(() => Response.json({ token: 'late' }));paged();fill();
+    await submit();
+    draw();
+    act(() => useButton().click());
+    click('Back');
+    await act(async () => picture(new Blob(['png'], { type: 'image/png' })));
+    expect(uploads()).toHaveLength(0);
+  });
+
+  it('keeps saying what to do with a drawing when the server also finds the page unfinished', async () => {
+    serve(() => Response.json({ token: 'x' }));
+    const fields = eventRegistrationExample().definition.fields;
+    paged({ pages: ['one', 'two', 'three'].map((id) => ({ id, title: id })), fields: [
+      ...fields.slice(0, -1).map((field) => ({ ...field, pageId: 'one' })),
+      { id: 'mark', fmFieldName: 'Mark', label: 'Your signature', kind: 'file', signature: true, required: true, pageId: 'two' },
+      { ...fields.at(-1)!, pageId: 'three' }] });
+    fill();
+    await submit();
+    draw();
+    serve(() => Response.json({ token: 'x' }), { valid: false, errors: [{ fieldId: 'mark', code: 'required', message: 'This field is required.' }] });
+    await submit();
+    expect(host.textContent).toContain('Use this signature” first');
+    expect(host.textContent).not.toContain('This field is required.');
+  });
+
+  it('keeps the drawing under the development checks that start every part twice', async () => {
+    serve(() => Response.json({ token: 'x' }));paged({}, true);fill();
+    await submit();
+    draw();
+    click('Back');
+    await submit();
+    expect(useButton().disabled).toBe(false);
+  });
 });

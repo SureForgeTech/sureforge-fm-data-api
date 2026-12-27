@@ -8,6 +8,7 @@
 - **Better sign-in pages.** Customer and staff sign-in now have one clear card with full-size boxes, in your form's own colors and with your organization's name for customers.
 - **Signatures.** A form can ask for a signature. Visitors draw with a finger, pen or mouse, or type their name, and it is saved as a picture in a FileMaker container field. Signed-in staff see it on the record. Start with the new **Signed Form** template, or set a container field's input type to **Signature**.
 - A published form no longer waits for the mail server to say goodbye after it has accepted an email.
+- On a form with several pages, **Submit another** starts again on the first page, and file boxes no longer show the last person's file name.
 
 ## 1.16.0
 

@@ -8,13 +8,15 @@ import type * as Deploy from './filemaker-deploy';
 import { eventRegistrationExample } from './registration-example';
 import { signaturePng } from './signature-fixture';
 
-const { held } = vi.hoisted(() => ({ held: { link: '' } }));
+const { held } = vi.hoisted(() => ({ held: { link: '', reads: 0 } }));
 vi.mock('./filemaker-deploy', async (importOriginal) => ({
   ...(await importOriginal<typeof Deploy>()),
   createDeployIntakeAdapter: () => ({ createRecord: async () => ({ status: 'accepted', receipt: 'fm-42' }) }),
   deployIntakeFiles: async () => true,
-  deployStaffGet: async (_config: unknown, _layout: unknown, _fields: unknown, recordId: string) =>
-    ({ status: 'ok', record: { recordId, modId: '1', values: { Mark: held.link } } })
+  deployStaffGet: async (_config: unknown, _layout: unknown, _fields: unknown, recordId: string) => {
+    held.reads += 1;
+    return { status: 'ok', record: { recordId, modId: '1', values: { Mark: held.link } } };
+  }
 }));
 
 let state = '';
@@ -49,7 +51,11 @@ it('says a signature is missing when the same submission is sent again after a r
   }), { params: Promise.resolve({ id: 'event-registration' }) })).json() as Promise<unknown>;
 
   expect(await send(first.POST)).not.toHaveProperty('filesFailed');
-  expect(await send((await start()).POST)).toEqual({ status: 'accepted', receipt: 'fm-42', filesFailed: true });
+  const restarted = await start();
+  for (let time = 0; time < 3; time++) {
+    expect(await send(restarted.POST)).toEqual({ status: 'accepted', receipt: 'fm-42', filesFailed: true });
+  }
+  expect(held.reads).toBe(1);
   held.link = 'https://fm.example.invalid/Streaming_SSL/a.png';
   expect(await send((await start()).POST)).toEqual({ status: 'accepted', receipt: 'fm-42' });
 });

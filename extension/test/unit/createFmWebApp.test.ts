@@ -291,6 +291,79 @@ describe('Create FM Web App production controller', () => {
     });
     expect(marks()).toEqual([['Ink', undefined]]);
   });
+  it('settles which container signs when the fields of a signed form change', async () => {
+    const { deps, fmClient } = fixture();
+    const layout = (...names: string[]) =>
+      fmClient.getLayoutMetadata.mockResolvedValue({
+        fieldMetaData: [
+          { name: 'Email', type: 'normal', result: 'text' },
+          ...names.map((name) => ({ name, type: 'normal', result: 'container' }))
+        ]
+      } as never);
+    const pick = vi.mocked(vscode.window.showQuickPick);
+    let asked = 0;
+    const signWith = (wanted?: string) =>
+      pick.mockImplementation(async (items, options) => {
+        const choices = items as unknown as Picker[];
+        if (options?.canPickMany) return choices as never;
+        if (!options?.title?.includes('Signature')) return choices[0] as never;
+        asked++;
+        return choices.find((item) => item.label === wanted) as never;
+      });
+    const marks = () =>
+      intakeDefinitionSchema
+        .parse(open.mock.calls.at(-1)![1])
+        .fields.filter((field) => field.kind === 'file')
+        .map((field) => [field.fmFieldName, field.signature]);
+    const warn = vi.mocked(vscode.window.showWarningMessage);
+    warn.mockResolvedValue('Open draft' as never);
+    const again = () =>
+      createFmWebApp(deps as never, {
+        source: 'filemaker',
+        changeSource: true,
+        starter: 'signed-form'
+      });
+
+    // Closing the question makes nothing.
+    layout('CV', 'Mark');
+    signWith(undefined);
+    await createFmWebApp(deps as never, { source: 'filemaker', starter: 'signed-form' });
+    expect(asked).toBe(1);
+    expect(open).not.toHaveBeenCalled();
+
+    signWith('Mark');
+    await createFmWebApp(deps as never, { source: 'filemaker', starter: 'signed-form' });
+    await (open.mock.calls.at(-1)![3] as AppEditorActions).save(
+      intakeDefinitionSchema.parse(open.mock.calls.at(-1)![1])
+    );
+
+    // The saved form already knows, so nobody is asked again.
+    asked = 0;
+    layout('CV', 'Mark', 'Extra');
+    await again();
+    expect(asked).toBe(0);
+    expect(marks()).toEqual([
+      ['CV', undefined],
+      ['Mark', true],
+      ['Extra', undefined]
+    ]);
+
+    // Its container is gone: an upload the form already had can be chosen instead.
+    layout('CV', 'New');
+    signWith('CV');
+    await again();
+    expect(marks()).toEqual([
+      ['CV', true],
+      ['New', undefined]
+    ]);
+
+    // Only that upload is left: it stays an upload, and the loss is said.
+    warn.mockClear();
+    layout('CV');
+    await again();
+    expect(marks()).toEqual([['CV', undefined]]);
+    expect(JSON.stringify(warn.mock.calls)).toContain('no longer asks for a signature');
+  });
   it('keeps the signature question when a signed form is made from a list of fields', async () => {
     const { deps, fmClient } = fixture();
     fmClient.getLayoutMetadata.mockResolvedValue({

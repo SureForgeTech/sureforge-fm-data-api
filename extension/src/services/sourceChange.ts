@@ -44,6 +44,9 @@ export function fieldsForSavedForm(
             (item.kind === 'file') === (field.kind === 'file')
         )
       : undefined;
+    // Chosen for the signature just now: an upload already on the form becomes the signature box.
+    if (existing && field.signature)
+      return { ...existing, signature: true, accept: undefined, maxBytes: undefined };
     return existing ?? (taken.has(field.id) ? { ...field, id: fresh() } : field);
   });
 }
@@ -78,6 +81,12 @@ export function dropLostReferences(
       return settled;
     })
   };
+
+  if (
+    before.some((field) => field.signature) &&
+    !definition.fields.some((field) => field.signature)
+  )
+    lost.push('The form no longer asks for a signature.');
 
   if (definition.pages) {
     const order = definition.pages.map((page) => page.id);

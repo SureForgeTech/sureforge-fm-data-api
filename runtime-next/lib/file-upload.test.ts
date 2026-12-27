@@ -222,6 +222,24 @@ describe('a signature', () => {
       size.writeUInt32BE(data.length);check.writeUInt32BE(crc32(body));
       return Buffer.concat([png.subarray(0, 33), size, body, check, png.subarray(png.length - 12)]);
     };
+    const chunk = (kind: string, data: Buffer): Buffer => {
+      const body = Buffer.concat([Buffer.from(kind), data]);
+      const size = Buffer.alloc(4), check = Buffer.alloc(4);
+      size.writeUInt32BE(data.length);check.writeUInt32BE(crc32(body));
+      return Buffer.concat([size, body, check]);
+    };
+    const inserted = (part: Buffer): Buffer => Buffer.concat([png.subarray(0, 33), part, png.subarray(33)]);
+    // The picture's own description with one value changed: bit depth at 8, interlacing at 12.
+    const described = (at: number, value: number): Buffer => {
+      const header = Buffer.from(png.subarray(16, 29));
+      header[at] = value;
+      return Buffer.concat([png.subarray(0, 8), chunk('IHDR', header), png.subarray(33)]);
+    };
+    const wrongCheck = chunk('tEXt', Buffer.from('note'));
+    wrongCheck[wrongCheck.length - 1]! ^= 1;
+    // A note a viewer may skip is fine, so the refusals below are about what they name.
+    expect(signaturePicture(inserted(chunk('tEXt', Buffer.from('note'))))).toBe(true);
+    expect(signaturePicture(described(12, 0))).toBe(true);
     const flipped = Buffer.from(png);
     flipped[45]! ^= 1;
     huge.writeUInt32BE(50000, 16);
@@ -229,7 +247,9 @@ describe('a signature', () => {
       text: Buffer.from('<script>alert(1)</script>'.repeat(4)), cut: png.subarray(0, png.length - 4),
       trailing: Buffer.concat([png, Buffer.from('<script>')]), huge, header: png.subarray(0, 33),
       noPixels: pixels(Buffer.alloc(0)), notPacked: pixels(Buffer.from('not compressed')), short: pixels(deflateSync(Buffer.alloc(31))),
-      bomb: pixels(deflateSync(Buffer.alloc(5_000_000))), badFilter: pixels(deflateSync(Buffer.alloc(310, 9))), flipped, empty: Buffer.alloc(0)
+      bomb: pixels(deflateSync(Buffer.alloc(5_000_000))), badFilter: pixels(deflateSync(Buffer.alloc(310, 9))), flipped,
+      wrongCheck: inserted(wrongCheck), mustUnderstand: inserted(chunk('ABCD', Buffer.from('x'))),
+      sixteenBit: described(8, 16), interlaced: described(12, 1), empty: Buffer.alloc(0)
     })) {
       expect(signaturePicture(bytes), name).toBe(false);
       expect(sign(bytes).status, name).toBe('refused');

@@ -379,7 +379,10 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
         const files = model.definition.fields.filter((field) => field.kind === 'file');
         const known = saved?.layout.fmLayoutName === selected.name
           && before.some((field) => field.signature && files.some((file) => file.fmFieldName === field.fmFieldName));
-        if (signs && files.length && !known) {
+        // The only container left may be an upload the form already had: it stays an upload.
+        const upload = files.length === 1 && saved?.layout.fmLayoutName === selected.name
+          && before.some((field) => field.fmFieldName === files[0]!.fmFieldName);
+        if (signs && files.length && !known && !upload) {
           const signature = files.length === 1 ? files[0]! : (await vscode.window.showQuickPick(
             files.map((field) => ({ label: field.fmFieldName, field })),
             { title: 'Create FM Web App · Signature', placeHolder: 'Choose the container that holds the signature. The others take files.', ignoreFocusOut: true }

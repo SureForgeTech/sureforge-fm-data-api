@@ -16,7 +16,7 @@ export type SignatureDraft = { picture: HTMLCanvasElement; typed: string };
  * Sign with a finger, a pen or a mouse, or type a name instead. Nothing is sent until the
  * visitor chooses to use the signature.
  */
-export function SignatureField({ id, label, required, helpText, image, disabled, onUse, onChange, draft, onDraft }: {
+export function SignatureField({ id, label, required, helpText, image, disabled, onUse, onChange, onEdit, draft, onDraft }: {
   id: string;
   label: string;
   required: boolean;
@@ -27,6 +27,8 @@ export function SignatureField({ id, label, required, helpText, image, disabled,
   onUse: (file: File, image: string) => Promise<void>;
   /** Give up the held signature so another can be drawn. */
   onChange: () => void;
+  /** Told when the drawing is about to change: an upload of the old one no longer counts. */
+  onEdit: () => void;
   /** What was on screen when the visitor last left this page of the form. */
   draft?: SignatureDraft;
   /** Told whenever there is a signature on screen that the form does not hold yet. */
@@ -49,13 +51,14 @@ export function SignatureField({ id, label, required, helpText, image, disabled,
     if (context) { context.fillStyle = '#fff';context.fillRect(0, 0, WIDTH, HEIGHT); }
     return context;
   };
+  const empty = (): void => { blank();setTyped('');mark(false); };
   // Whatever was on screen belonged to the signature that is gone, so the next one starts empty.
   // Coming back to this page of a longer form is the exception: the drawing is still theirs.
   const left = React.useRef(draft);
   React.useEffect(() => {
-    if (image) return;
-    const kept = left.current;left.current = undefined;
-    if (!kept) { clear();return; }
+    if (image) { left.current = undefined;return; }
+    const kept = left.current;
+    if (!kept) { empty();return; }
     blank()?.drawImage(kept.picture, 0, 0);
     ink.current = ENOUGH_INK;setTyped(kept.typed);mark(true, kept.typed);
   }, [image]);
@@ -76,7 +79,8 @@ export function SignatureField({ id, label, required, helpText, image, disabled,
   };
   const start = (event: React.PointerEvent<HTMLCanvasElement>): void => {
     if (locked || !event.isPrimary || event.button !== 0) return;
-    if (typed) { setTyped('');blank();mark(false); }
+    onEdit();
+    if (typed) empty();
     event.currentTarget.setPointerCapture?.(event.pointerId);
     last.current = point(event);
   };
@@ -93,7 +97,7 @@ export function SignatureField({ id, label, required, helpText, image, disabled,
   };
   const stop = (): void => { last.current = undefined; };
   const type = (name: string): void => {
-    setTyped(name);
+    onEdit();setTyped(name);
     const context = blank();
     if (context && name.trim()) {
       context.fillStyle = '#111';context.textAlign = 'center';context.textBaseline = 'middle';
@@ -105,7 +109,6 @@ export function SignatureField({ id, label, required, helpText, image, disabled,
     }
     mark(Boolean(name.trim()), name);
   };
-  const clear = (): void => { blank();setTyped('');mark(false); };
   const use = async (): Promise<void> => {
     const source = canvas.current;
     if (!source || !ready || locked) return;
@@ -134,7 +137,7 @@ export function SignatureField({ id, label, required, helpText, image, disabled,
     <div className="portal-signature-actions">
       {image ? <button type="button" onClick={() => { refocus.current = true;onChange(); }}>Change</button> : <>
         <button type="button" className="portal-signature-use" disabled={!ready} onClick={() => void use()}>{busy ? 'Adding…' : 'Use this signature'}</button>
-        <button type="button" onClick={clear}>Clear</button>
+        <button type="button" onClick={() => { onEdit();empty(); }}>Clear</button>
       </>}
       <span role="status">{image ? 'Signature added.' : ''}</span>
     </div>

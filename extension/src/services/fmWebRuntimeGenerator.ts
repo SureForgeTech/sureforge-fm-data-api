@@ -542,7 +542,8 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
     'df8a978f5f6a07d47dfc1aaa89863757cc9523509f927dc5d3e69db47f4095c8',
     '39f6997e618366c39244880d0605098dd3a67480fce3c036f50c4a92610fb437',
     '99f84e4daff8dcbc18013039d0af93ddac3f5722754e4edfc7a741dbc5c9732e',
-    '18cbdff4c8cff9b5a64caea1c7161ea9e0d523c8509d582db27b6e0002d4abed'
+    '18cbdff4c8cff9b5a64caea1c7161ea9e0d523c8509d582db27b6e0002d4abed',
+    'bf1add1008de2fa9e7347d23f186de87cb4f98e7fab09ac63be53987a454478f'
   ],
   'app/api/intake/[id]/validate-page/route.ts': [
     '4df58b9fe18b6042cd94752adaae1ac62b483fdbcbb6573690b8024a6e2e5851',
@@ -1312,7 +1313,8 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
     '306dd73afff37711231b93ec1b1d5c1a30f008aa429172031f9eff72127a8411',
     '39a9403beec2d80726dc04a42b6875b1980653f5b036b876469d62d217cfc785',
     '42af2157685c80e3d85ad86eac64ad1b372ced3c3c659abb01df363fd0cf736c',
-    'ae9a2191585afcfcc68d38f8ea47e35821eeb293f16fc87fdc47a1afb1974007'
+    'ae9a2191585afcfcc68d38f8ea47e35821eeb293f16fc87fdc47a1afb1974007',
+    '9ea8487d0a33c6d08e0cc0f88fff4fcdbe4bc5b673ea85f7593b9af7e5dd0bed'
   ],
   'app/intake/[id]/page.tsx': [
     '6ba96125535063bb552a959e64dd462f359684104c5e42b7fb2812763550b18c',
@@ -1411,7 +1413,8 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
     '2749286085f0317bffb7c208683bbf8996613b29b5e7e71ed333fb02ab7a8b25',
     '6c4238ab437e3aa211cce711aa868990312f7f648c2f8faa297c9b625a0cc52a',
     'cfe6cf6499e57a12d2d1656ed74fbecc1582a8db4f038d55e709ddc6ded7e6f5',
-    '1a347bdc3ddd94cf0d88a2fdb0d73f95e0392c6133852bad7b197c80ddf8870b'
+    '1a347bdc3ddd94cf0d88a2fdb0d73f95e0392c6133852bad7b197c80ddf8870b',
+    'bed50314fa112a2cb083c381985ebecc6cc5e2072455606f1848895f64de4cf8'
   ],
   'lib/intake-rate-limit.ts': [
     '54d6af68e6b6b771cd8067432682cbf8298e4ba27f10012a1fd2ba100a1842e3',
@@ -1618,7 +1621,8 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
   'app/intake/[id]/signature-field.tsx': [
     '766381afac69c846fd83f35e3c30f3137c1e06dc523af9476e89b3b74a3d68e7',
     '6f64566fd00127c2ded0997227abb551aa31dbef0e6295da8e1c0915837081a6',
-    'b54632c1c275962145bbaaafb731c3a69b599e29642461867473573b864e2a79'
+    'b54632c1c275962145bbaaafb731c3a69b599e29642461867473573b864e2a79',
+    'dad42f69c1683ce0c3cb35445297c1f97aefd0f3f7ddff444dd43cb2b7ef747b'
   ]
 };
 /** Known generated shared sources (including generated package.json). Keep prior identities when updating. */

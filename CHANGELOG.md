@@ -32,6 +32,7 @@ PR title prefix matches the highest-tier label added:
 ### [FIX]
 
 - A published form no longer waits for the mail server to say goodbye after it has accepted an email.
+- On a form with several pages, **Submit another** starts again on the first page, and file boxes no longer show the last person's file name.
 
 ### [INTERNAL]
 

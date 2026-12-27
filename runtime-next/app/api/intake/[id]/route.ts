@@ -163,7 +163,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       const found = deployment && layout && submittedFiles.length
         ? await deployStaffGet(deployment, layout, submittedFiles, outcome.receipt.replace(/^fm-/, '')) : undefined;
       const missing = found?.status === 'ok' && submittedFiles.some((field) => !found.record.values[field.fmFieldName]);
-      return reply({ ...receipt, ...(missing ? { filesFailed: true as const } : {}) }, statuses.accepted);
+      const noted: Followup = missing ? { filesFailed: true } : {};
+      // One read answers every further repeat of the same submission.
+      if (found?.status === 'ok') mailed.set(key, noted);
+      return reply({ ...receipt, ...noted }, statuses.accepted);
     }
     const followup = (async (): Promise<Followup> => {
       // The record stands first; the staged files follow it into their container fields. A file
