@@ -76,7 +76,9 @@ describe('environmentProxyFor agrees with axios about when a proxy applies', () 
       saved[name] = process.env[name];
       delete process.env[name];
     }
-    const proxyFromEnv = (await import(/* @vite-ignore */ ['proxy', 'from', 'env'].join('-'))) as {
+    const proxyFromEnv = (await import(
+      /* @vite-ignore */ ['axios', 'unsafe', 'helpers', 'proxyFromEnv.js'].join('/')
+    )) as {
       getProxyForUrl: (url: string) => string;
     };
     const bypass = (await import(
