@@ -89,6 +89,12 @@ describe('the staff review screens', () => {
     expect(picture.alt).toBe('Signature, as signed');
     await act(async () => { picture.dispatchEvent(new Event('error')); });
     expect(host.textContent).toContain('could not be shown here');
+    // Another record's picture is tried afresh.
+    const other = { ...held, recordId: '12' };
+    vi.mocked(fetch).mockResolvedValueOnce(json({ status: 'ok', records: [other] })).mockResolvedValueOnce(json({ status: 'ok', record: other }));
+    await click('Back to the list');
+    await click('Open');
+    expect(host.querySelector('.staff-signature img')?.getAttribute('src')).toContain('record=12');
   });
 
   it('saves an edit with the record version and reports success', async () => {

@@ -344,6 +344,7 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
           if (!prompt?.trim() || prompt.length > MAX_FORM_PROMPT_LENGTH) return;
           draft = suggestPromptFields(prompt, writable);
         }
+        const signs = starter?.example().definition.fields.some((field) => field.signature);
         const suggested = new Map(draft?.fields.map((item) => [item.field.name, item]));
         const suggestedFields = draft?.fields.map((item) => item.field) ?? [];
         // Container fields come last, for a file upload: the visitor's file goes into the container.
@@ -352,7 +353,7 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
           ...containerAppFields(all).filter((field) => !suggested.has(field.name))];
         const fields = await vscode.window.showQuickPick(ordered.map((field) => ({
           label: field.name,
-          description: suggested.has(field.name) ? 'Suggested' : containers.has(field.name) ? 'Container · for a file upload' : field.type ?? 'Text',
+          description: suggested.has(field.name) ? 'Suggested' : containers.has(field.name) ? signs ? 'Container · for the signature' : 'Container · for a file upload' : field.type ?? 'Text',
           picked: draft ? suggested.has(field.name) : /^(?:full[ _]?name|first[ _]?name|last[ _]?name|email(?:[ _]?address)?|session|notes)$/i.test(field.name.trim()),
           field
         })), {
@@ -370,7 +371,7 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
         });
         // A starter that asks for a signature means the one container picked here to hold it.
         const files = model.definition.fields.filter((field) => field.kind === 'file');
-        if (!saved && files.length === 1 && starter?.example().definition.fields.some((field) => field.signature)) {
+        if (files.length === 1 && signs) {
           files[0]!.signature = true;
         }
       }
