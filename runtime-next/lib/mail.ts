@@ -25,6 +25,18 @@ export interface MailConfig {
   tls?: { ca?: string | Buffer | Array<string | Buffer> };
 }
 
+/**
+ * What the caller wants of one send.
+ *
+ * The signal is the way to stop a send that has taken too long: when it is aborted the
+ * connection to the relay is closed, so a message the relay has not accepted cannot go out
+ * afterwards. A caller that passes nothing keeps the old behaviour - the send runs until the
+ * relay answers or the socket's own timeout ends it.
+ */
+export interface MailSendOptions {
+  signal?: AbortSignal;
+}
+
 /** The message's own lines must not reach the headers: submitted values never break out. */
 function safeHeader(name: string, value: string): string {
   if (/[\r\n]/.test(value) || /[\r\n]/.test(name)) throw new Error('A message header may not contain a line break.');
@@ -61,6 +73,11 @@ interface Reply { code: number; text: string }
 function read(socket: Socket | TLSSocket): Promise<Reply> {
   return new Promise((resolve, reject) => {
     let buffer = '';
+    // A connection that is already closed never answers: say so at once instead of waiting.
+    if (socket.destroyed) {
+      reject(new Error('The mail relay closed the connection.'));
+      return;
+    }
     const onData = (chunk: Buffer): void => {
       buffer += chunk.toString('utf8');
       // A reply is complete when a line starts "<code> " (not "<code>-").
@@ -80,6 +97,9 @@ function read(socket: Socket | TLSSocket): Promise<Reply> {
 }
 
 async function say(socket: Socket | TLSSocket, line: string): Promise<Reply> {
+  // The connection was closed while the send was between two commands: the relay cannot hear
+  // this one, and writing to a closed socket would only lose the message silently.
+  if (socket.destroyed) throw new Error('The mail relay closed the connection.');
   socket.write(`${line}\r\n`);
   return read(socket);
 }
@@ -94,17 +114,42 @@ function tlsName(host: string): { host: string; servername?: string } {
 }
 
 export async function sendMail(config: MailConfig, message: MailMessage,
-  connectFn?: (url: URL) => Promise<Socket | TLSSocket>): Promise<void> {
+  connectFn?: (url: URL) => Promise<Socket | TLSSocket>,
+  options: MailSendOptions = {}): Promise<void> {
   const url = new URL(config.url);
   const secure = url.protocol === 'smtps:';
+  const signal = options.signal;
   const dial = connectFn ?? ((target: URL) => new Promise<Socket | TLSSocket>((resolve, reject) => {
     const port = Number(target.port || (secure ? 465 : 587));
     const socket = secure
       ? connectTls({ port, ...tlsName(target.hostname), ...(config.tls ?? {}) }, () => resolve(socket))
       : connectTcp({ host: target.hostname, port }, () => resolve(socket));
     socket.once('error', reject);
+    // The send was given up on while the connection was being made: close it here.
+    if (signal) {
+      const onAbort = (): void => {
+        socket.destroy();
+        reject(new Error('The mail relay did not answer in time.'));
+      };
+      if (signal.aborted) {
+        onAbort();
+        return;
+      }
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
   }));
   let channel: Socket | TLSSocket = await dial(url);
+  // The send was given up on: the connection is closed wherever the send is, so the relay
+  // never gets the message and the caller hears that the send is over. The message the relay
+  // had already accepted stays accepted - a mail that is on its way cannot be taken back.
+  const stop = (): void => { channel.destroy(); };
+  if (signal) {
+    if (signal.aborted) {
+      channel.destroy();
+      throw new Error('The mail relay did not answer in time.');
+    }
+    signal.addEventListener('abort', stop, { once: true });
+  }
   let accepted = false;
   try {
     const greeting = await read(channel);
@@ -121,6 +166,18 @@ export async function sendMail(config: MailConfig, message: MailMessage,
       channel = await new Promise<Socket | TLSSocket>((resolve, reject) => {
         const upgraded = connectTls({ socket: plain, ...tlsName(url.hostname), ...(config.tls ?? {}) }, () => resolve(upgraded));
         upgraded.once('error', reject);
+        // The send was given up on while the connection was being encrypted: close it here.
+        if (signal) {
+          const onAbort = (): void => {
+            plain.destroy();
+            reject(new Error('The mail relay did not answer in time.'));
+          };
+          if (signal.aborted) {
+            onAbort();
+            return;
+          }
+          signal.addEventListener('abort', onAbort, { once: true });
+        }
       });
       hello = await say(channel, 'EHLO fmweb-portal');
       if (hello.code !== 250) throw new Error('The mail relay refused the hello after encryption.');
@@ -139,6 +196,7 @@ export async function sendMail(config: MailConfig, message: MailMessage,
     if ((await say(channel, `${data}\r\n.`)).code !== 250) throw new Error('The mail relay did not accept the message.');
     accepted = true;
   } finally {
+    signal?.removeEventListener('abort', stop);
     if (accepted) {
       // The relay has the message, so the caller must not wait for the goodbye: some relays hang up
       // or stay silent instead of answering it. The read timeout still closes a silent connection.

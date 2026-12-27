@@ -15,18 +15,37 @@ export interface StubRelay {
   messages: string[];
   /** How many message bodies arrived - one per accepted DATA block. */
   dataCount: () => number;
+  /** Whether the client closed the connection - a send that was given up on closes it. */
+  closed: () => boolean;
   close: () => Promise<void>;
 }
 
-export async function startStubRelay(options: { encrypt?: boolean; tlsFromStart?: boolean; goodbye?: 'answer' | 'silent' | 'hang-up'; afterMessage?: 'accept' | 'refuse' | 'hang-up' } = {}): Promise<StubRelay> {
+export async function startStubRelay(options: { encrypt?: boolean; tlsFromStart?: boolean; goodbye?: 'answer' | 'silent' | 'hang-up'; afterMessage?: 'accept' | 'refuse' | 'hang-up'; answerAfterMs?: number } = {}): Promise<StubRelay> {
   const dialogue: string[] = [];
   const messages: string[] = [];
   let dataCount = 0;
   let inData = false;
   const listen = options.tlsFromStart ? (handler: (socket: Socket) => void) => tlsCreateServer({ key: stubKey, cert: stubCert }, handler as never)
     : createServer as unknown as (handler: (socket: Socket) => void) => Server;
+  let closed = false;
+  const sockets = new Set<Socket>();
+  /** Every answer of the relay, as late as the caller asked for. */
+  const reply = (socket: Socket | TLSSocket, text: string): void => {
+    if (options.answerAfterMs === undefined) {
+      socket.write(text);
+      return;
+    }
+    setTimeout(() => {
+      // The client may be gone by now: a write to a closed connection is lost, not an error
+      // the suite has to care about.
+      if (!socket.destroyed) socket.write(text);
+    }, options.answerAfterMs);
+  };
   const server: Server = listen((plain) => {
-    plain.write('220 relay stub\r\n');
+    sockets.add(plain);
+    plain.on('error', () => undefined);
+    plain.on('close', () => { closed = true; sockets.delete(plain); });
+    reply(plain, '220 relay stub\r\n');
     let secure: TLSSocket | undefined;
     const answer = (socket: Socket | TLSSocket, chunk: Buffer): void => {
       for (const line of chunk.toString('utf8').split(/\r?\n/).filter(Boolean)) {
@@ -35,28 +54,29 @@ export async function startStubRelay(options: { encrypt?: boolean; tlsFromStart?
           if (said === '.') {
             inData = false;
             if (options.afterMessage === 'hang-up') socket.end();
-            else socket.write(options.afterMessage === 'refuse' ? '554 no\r\n' : '250 ok\r\n');
+            else reply(socket, options.afterMessage === 'refuse' ? '554 no\r\n' : '250 ok\r\n');
           }
           else { messages.push(said); }
           continue;
         }
         dialogue.push(said);
-        if (said.startsWith('EHLO')) socket.write(`250-relay stub\r\n${options.encrypt === false ? '' : '250 STARTTLS\r\n'}250 AUTH PLAIN\r\n`);
+        if (said.startsWith('EHLO')) reply(socket, `250-relay stub\r\n${options.encrypt === false ? '' : '250 STARTTLS\r\n'}250 AUTH PLAIN\r\n`);
         else if (said === 'STARTTLS') {
           plain.off('data', onPlain);
-          socket.write('220 ready\r\n');
+          reply(socket, '220 ready\r\n');
           secure = new TLSSocket(plain, { isServer: true, key: stubKey, cert: stubCert });
+          secure.on('error', () => undefined);
           secure.on('data', (chunk2) => answer(secure!, chunk2));
         }
-        else if (said.startsWith('AUTH')) socket.write('235 signed in\r\n');
-        else if (said.startsWith('MAIL FROM')) socket.write('250 ok\r\n');
-        else if (said.startsWith('RCPT TO')) socket.write('250 ok\r\n');
-        else if (said === 'DATA') { dataCount += 1; inData = true; socket.write('354 send it\r\n'); }
+        else if (said.startsWith('AUTH')) reply(socket, '235 signed in\r\n');
+        else if (said.startsWith('MAIL FROM')) reply(socket, '250 ok\r\n');
+        else if (said.startsWith('RCPT TO')) reply(socket, '250 ok\r\n');
+        else if (said === 'DATA') { dataCount += 1; inData = true; reply(socket, '354 send it\r\n'); }
         else if (said.startsWith('QUIT')) {
           if (options.goodbye === 'hang-up') socket.destroy();
           else if (options.goodbye !== 'silent') socket.end('221 bye\r\n');
         }
-        else socket.write('250 ok\r\n');
+        else reply(socket, '250 ok\r\n');
       }
     };
     const onPlain = (chunk: Buffer): void => { answer(plain, chunk); };
@@ -67,6 +87,12 @@ export async function startStubRelay(options: { encrypt?: boolean; tlsFromStart?
     port: (server.address() as { port: number }).port,
     dialogue, messages,
     dataCount: () => dataCount,
-    close: () => new Promise<void>((resolve) => server.close(() => resolve()))
+    closed: () => closed,
+    close: () => new Promise<void>((resolve) => {
+      // A connection the client left open must not hold the suite: close it here.
+      for (const socket of sockets) socket.destroy();
+      sockets.clear();
+      server.close(() => resolve());
+    })
   };
 }

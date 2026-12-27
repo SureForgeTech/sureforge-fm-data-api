@@ -1389,3 +1389,102 @@ describe('the opted-in staff calendar', () => {
     expect([...panel.querySelectorAll('table[aria-label^="Calendar list"] tbody tr')]).toHaveLength(400);
   });
 });
+
+
+describe('the sign-in by code', () => {
+  const codeField = (): HTMLInputElement => host.querySelector<HTMLInputElement>('input[autocomplete="one-time-code"]')!;
+  const emailField = (): HTMLInputElement => host.querySelector<HTMLInputElement>('input[type="email"]')!;
+  const fill = (input: HTMLInputElement, value: string): void => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const mountWithEmailSignIn = (): void => {
+    act(() => {
+      root.render(React.createElement(StaffApp, {
+        intakeId: 'event-registration', title: 'Event Registration', emailSignIn: true
+      }));
+    });
+  };
+  const buttonText = (text: string): boolean =>
+    [...host.querySelectorAll('button')].some((button) => button.textContent?.trim() === text);
+
+  it('keeps the code field after a wrong code, so the code can be corrected and tried again', async () => {
+    const fetchMock = vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ message: 'If that address belongs to a staff account, a sign-in code is on its way.' }, 202))
+      .mockResolvedValueOnce(json({ error: 'That sign-in code is not accepted.' }, 401))
+      .mockResolvedValueOnce(json({ status: 'ok', fields }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: [] }));
+    mountWithEmailSignIn();
+    // The address the person types.
+    await act(async () => { fill(emailField(), 'alice@example.com'); });
+    await click('Send me a code');
+    // The code field is on the screen.
+    expect(codeField()).toBeTruthy();
+
+    // A wrong code: the field stays, with the address and the error.
+    await act(async () => { fill(codeField(), '00000000'); });
+    await click('Sign in with the code');
+    expect(host.textContent).toContain('That sign-in code is not accepted.');
+    expect(codeField()).toBeTruthy();
+    expect(emailField().value).toBe('alice@example.com');
+    // And a new code is one button away.
+    expect(buttonText('Send a new code')).toBe(true);
+
+    // The right code: the sign-in goes through.
+    await act(async () => { fill(codeField(), '12345678'); });
+    await click('Sign in with the code');
+    expect(host.querySelector('input[type="password"]')).toBeNull();
+    // One mail was enough: the code was asked for once.
+    const asked = fetchMock.mock.calls
+      .map((call) => JSON.parse(String(call[1]!.body)) as Record<string, unknown>)
+      .filter((body) => body.action === 'requestCode');
+    expect(asked).toEqual([{ action: 'requestCode', email: 'alice@example.com' }]);
+  });
+
+  it('keeps the code field while the request runs and when the server cannot be reached', async () => {
+    const fetchMock = vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ message: 'If that address belongs to a staff account, a sign-in code is on its way.' }, 202))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    mountWithEmailSignIn();
+    await act(async () => { fill(emailField(), 'alice@example.com'); });
+    await click('Send me a code');
+    await act(async () => { fill(codeField(), '12345678'); });
+
+    // While the request runs, the field and the address stay on the screen.
+    fetchMock.mockImplementationOnce(() => new Promise(() => undefined));
+    await click('Sign in with the code');
+    expect(codeField()).toBeTruthy();
+    expect(emailField().value).toBe('alice@example.com');
+
+    // And they stay when the request never reached the server.
+    fetchMock.mockImplementationOnce(() => Promise.reject(new TypeError('Failed to fetch')));
+    await click('Sign in with the code');
+    expect(host.textContent).toContain('The sign-in code could not be checked. Try again.');
+    expect(codeField()).toBeTruthy();
+    expect(emailField().value).toBe('alice@example.com');
+    expect(buttonText('Send a new code')).toBe(true);
+  });
+
+  it('says when the code cannot be used any more, and offers a new one', async () => {
+    const fetchMock = vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ message: 'If that address belongs to a staff account, a sign-in code is on its way.' }, 202));
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      fetchMock.mockResolvedValueOnce(json({ error: 'That sign-in code is not accepted.' }, 401));
+    }
+    mountWithEmailSignIn();
+    await act(async () => { fill(emailField(), 'alice@example.com'); });
+    await click('Send me a code');
+    await act(async () => { fill(codeField(), '00000000'); });
+    // The first four wrong tries: the screen does not know yet that the code is used up.
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      await click('Sign in with the code');
+      expect(host.textContent).not.toContain('This code can no longer be used.');
+    }
+    // The fifth one: the code is dead, and the screen says so.
+    await click('Sign in with the code');
+    expect(host.textContent).toContain('This code can no longer be used.');
+    expect(buttonText('Send a new code')).toBe(true);
+    // The address is still there, so the new code goes to the same mailbox.
+    expect(emailField().value).toBe('alice@example.com');
+  });
+});

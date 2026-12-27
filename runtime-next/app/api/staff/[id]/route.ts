@@ -63,14 +63,22 @@ type StaffExample = NonNullable<Awaited<ReturnType<typeof previewIntakes.load>>>
  */
 const CODE_MAIL_TIMEOUT_MS = 10_000;
 
-/** Give a promise its own time limit: after it the work is abandoned, not waited for. */
-async function withTimeout(work: Promise<unknown>, ms: number): Promise<void> {
+/**
+ * Give a promise its own time limit: after it the work is abandoned, not waited for. The
+ * signal is the way the work is told to stop: the transport closes its connection, so a mail
+ * that would go out with a code that is no longer valid cannot go out at all.
+ */
+async function withTimeout(work: (signal: AbortSignal) => Promise<unknown>, ms: number): Promise<void> {
+  const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     await Promise.race([
-      work,
+      work(controller.signal),
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error('The mail relay did not answer in time.')), ms);
+        timer = setTimeout(() => {
+          controller.abort();
+          reject(new Error('The mail relay did not answer in time.'));
+        }, ms);
       })
     ]);
   } finally {
@@ -81,14 +89,20 @@ async function withTimeout(work: Promise<unknown>, ms: number): Promise<void> {
 /**
  * Send the code after the answer has gone out. The relay's speed can no longer show which
  * addresses are staff accounts: the answer is the same for every address and it does not wait
- * for the mail. The send has its own time limit, a failure is caught, and the log line holds
- * neither the address, nor the code, nor a token.
+ * for the mail. The send has its own time limit: when the limit passes the transport closes
+ * its connection, so a mail with a code that is no longer valid cannot go out afterwards. A
+ * failure is caught, and the log line holds neither the address, nor the code, nor a token.
  */
 async function sendStaffCodeInTheBackground(account: StaffAccount, issue: StaffCodeIssue): Promise<void> {
   const mail = staffMailConfig();
   try {
     await withTimeout(
-      sendMail(mail, { to: issue.address, subject: 'Your staff sign-in code', text: staffCodeMailText(issue.code), from: mail.from }),
+      (signal) => sendMail(
+        mail,
+        { to: issue.address, subject: 'Your staff sign-in code', text: staffCodeMailText(issue.code), from: mail.from },
+        undefined,
+        { signal }
+      ),
       CODE_MAIL_TIMEOUT_MS
     );
   } catch {

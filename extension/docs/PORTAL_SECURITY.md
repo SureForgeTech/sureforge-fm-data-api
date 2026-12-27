@@ -306,6 +306,11 @@ for one of the two accounts, so the other could never redeem a code and nobody w
 which one it is. The health check (`GET /api/health`) reports the same message, so the
 deployment says so at start. Give every account its own address and restart the portal.
 
+This holds as soon as the addresses are filled in, and it holds while the sign-in by code is
+off: the setting is read at every start, so a portal with two accounts on one address does not
+start, whichever way the sign-in is switched. Take the shared address out of
+`FMWEB_STAFF_EMAILS` and restart.
+
 How the code behaves:
 
 - The code is eight random digits from the system's cryptographic source: a hundred million
@@ -314,6 +319,15 @@ How the code behaves:
 - Only a digest of the code is kept, and it is compared in constant time. The code itself is
   never stored.
 - A new code for an account cancels the older one, so only the newest code works.
+- A wrong code does not take the code field away: the screen keeps the address the person
+  typed, the code field and the error, so a mistyped code can be corrected and tried again.
+  A new code is one button away ("Send a new code"), and the screen says so when the code
+  cannot be used any more. The server's answer is the same for every address, so the screen
+  cannot be told; it works this out itself, from the wrong tries it has seen and the time the
+  code was asked for.
+- The mail has a limit of its own: when it passes, the connection to the relay is closed and
+  the code is dropped, so a mail with a code that is no longer valid cannot go out afterwards.
+  A relay that took the message before the limit leaves the code good.
 - Five wrong tries kill a code. Three code requests per address are allowed in ten minutes,
   and ten wrong guesses for one address are held off for the rest of that window. An account
   has one address, so the request limit is the account's limit too. The hold-off has one scope

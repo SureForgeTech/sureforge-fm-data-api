@@ -33,6 +33,8 @@ PR title prefix matches the highest-tier label added:
 ### [FIX]
 
 - A published form no longer waits for the mail server to say goodbye after it has accepted an email.
+- A mistyped staff sign-in code can be corrected on the screen: the code field, the address and the error stay, and a new code is one button away.
+- The mail that carries a staff sign-in code is stopped when its time limit passes: the connection to the relay is closed and the code is dropped, so a mail with a code that is no longer valid cannot go out.
 - On a form with several pages, **Submit another** starts again on the first page, and file boxes no longer show the last person's file name.
 
 ### [INTERNAL]
