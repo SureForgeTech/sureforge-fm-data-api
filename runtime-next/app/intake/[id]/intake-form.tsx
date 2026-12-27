@@ -4,8 +4,9 @@
 import * as React from 'react';
 import { LayoutContainer, intakeRelatedRowLayout, hiddenFieldIds, intakePageLayout, intakePath, reachableInputIds, type IntakeDefinition, type IntakeValidationError, type LayoutDefinition, validateIntakePage, validateIntakeSubmission } from '@fmweb/shared';
 
-export function IntakeForm({ definition, layout, mode = 'sample', published = false, sampleListHref }: {
+export function IntakeForm({ definition, layout, mode = 'sample', published = false, sampleListHref, initialRelease }: {
   definition: IntakeDefinition; layout: LayoutDefinition; mode?: 'sample' | 'filemaker'; published?: boolean; sampleListHref?: string;
+  initialRelease?: string;
 }): React.JSX.Element {
   const [values, setValues] = React.useState<Record<string, string>>({});
   const initialRows = (): Record<string, Array<Record<string, string>>> => Object.fromEntries((definition.related ?? []).map((group) => [group.id, Array.from({ length: Math.max(group.minRows, 1) }, () => ({}))]));
@@ -59,7 +60,75 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
   const submissionId = React.useRef<string | undefined>(undefined);
   const canvasHost = React.useRef<HTMLDivElement>(null);
   const summary = React.useRef<HTMLDivElement>(null);
-  const locked = status !== 'editing';
+
+  // The page check: the server's verdict on the page the visitor is leaving. The ref keeps a
+  // second click from starting a second check; the state shows it and holds the form still
+  // until the answer arrives, so the answers the server checked are the answers on screen.
+  const pageCheckInFlight = React.useRef(false);
+  const [checkingPage, setCheckingPage] = React.useState(false);
+  const locked = status !== 'editing' || checkingPage;
+
+  // The release this page was opened on, and the last release a check confirmed. The notice
+  // appears only when two known releases differ: an unknown version or a failed check changes
+  // neither, so an inconclusive check can never claim a change it did not see.
+  const [servedRelease, setServedRelease] = React.useState<string | undefined>(
+    initialRelease && initialRelease !== 'unknown' ? initialRelease : undefined);
+  const [checkedRelease, setCheckedRelease] = React.useState<string | undefined>(undefined);
+  const releaseNotice = servedRelease !== undefined && checkedRelease !== undefined
+    && checkedRelease !== servedRelease;
+  // A reload may only be offered while this page holds nothing a reload would destroy: a
+  // submission still in flight would lose its response and leave the attempt pending, so the
+  // next visit opens on the uncertain state without the receipt; an uncertain outcome is
+  // already telling the visitor to keep the page open; and a sample receipt is kept nowhere
+  // but here. A FileMaker receipt is written to session storage with the attempt, so a reload
+  // restores it and the offer still stands there.
+  const refreshBlocked = status === 'submitting' || status === 'uncertain'
+    || (status === 'accepted' && mode !== 'filemaker');
+  // What a refresh would throw away: the answers still held in memory. After the submission is
+  // accepted no answer is left to lose; a receipt only this page holds is guarded above.
+  const answersAtRisk = status !== 'accepted'
+    && (Object.values(values).some((value) => value !== '')
+      || Object.values(relatedValues).some((rows) => rows.some((row) => Object.values(row).some((value) => value !== ''))));
+  // One decision gets one warning: once the visitor accepts the refresh, the browser's own
+  // leave-warning stays quiet for that reload, and speaks again if the page survives it.
+  const refreshing = React.useRef(false);
+  React.useEffect(() => {
+    if (!answersAtRisk) return;
+    const warn = (event: BeforeUnloadEvent): void => {
+      if (refreshing.current) return;
+      event.preventDefault();event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => { window.removeEventListener('beforeunload', warn); };
+  }, [answersAtRisk]);
+  // The open page reads the portal's own no-store health version on an interval and whenever the
+  // tab comes back. Nothing reloads on its own: the answers stay while the visitor decides.
+  React.useEffect(() => {
+    let active = true;
+    const check = async (): Promise<void> => {
+      try {
+        const response = await fetch('/api/health', { cache: 'no-store' });
+        if (!response.ok) return;
+        const body: unknown = await response.json();
+        const version = body && typeof body === 'object' ? (body as { version?: unknown }).version : undefined;
+        if (typeof version !== 'string' || !version || version === 'unknown') return;
+        if (!active) return;
+        setServedRelease((current) => current ?? version);
+        setCheckedRelease(version);
+      } catch { /* a check that fails says nothing about the release */ }
+    };
+    const timer = setInterval(() => { void check(); }, 60_000);
+    const checkWhenVisible = (): void => { if (document.visibilityState === 'visible') void check(); };
+    document.addEventListener('visibilitychange', checkWhenVisible);
+    window.addEventListener('focus', checkWhenVisible);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', checkWhenVisible);
+      window.removeEventListener('focus', checkWhenVisible);
+    };
+  }, []);
+
   // The storage key names the duplicate-protection state, so it keeps its name even though the
   // wording around it no longer says "registration".
   const attemptKey = `fmweb.registration.v1.${definition.id}.${definition.layoutId}`;
@@ -119,6 +188,15 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
       setValues({});setRelatedValues(initialRows());setErrors([]);setReceipt('');setStatus('editing');
     } catch { setErrors([{ code: 'shape', message: 'Enable session storage before starting another submission.' }]); }
   }
+  // Refreshing is the visitor's decision, and the browser warns first while answers are held
+  // only here on the page: nothing is written to browser storage to bring them back.
+  function refreshPage(): void {
+    if (answersAtRisk && !window.confirm('Refreshing this page discards the answers you have entered. Refresh anyway?')) return;
+    refreshing.current = true;
+    window.location.reload();
+    // If the browser's own warning is declined the page stays; answers are at risk again.
+    setTimeout(() => { refreshing.current = false; }, 0);
+  }
   React.useEffect(() => { if (errors.length) summary.current?.focus(); }, [errors]);
   // Keyboard continuity: arriving on a page puts the reader at its heading, or at the field an
   // error named. The form does not grab focus on first paint.
@@ -154,7 +232,9 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
   const [uploads, setUploads] = React.useState<Record<string, string | undefined>>({});
   const pendingUploads = React.useRef(new Map<string, symbol>());
   const upload = async (field: { id: string; label: string; required?: boolean }, file: File | undefined): Promise<void> => {
-    if (!file) return;
+    // A locked form takes no new file: while the page check runs, the answers on screen are the
+    // answers the server is checking, and the file input is disabled with the rest of the form.
+    if (!file || locked) return;
     const attempt = Symbol();
     pendingUploads.current.set(field.id, attempt);
     const body = new FormData();
@@ -214,6 +294,38 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
     })
   };
 
+  // The page check: the server runs the shared validator over this page alone. It reads no
+  // record and writes none - the final submission stays the authoritative check - and it
+  // answers with the same errors the final check gives.
+  async function checkPage(): Promise<{ valid: boolean; errors: IntakeValidationError[]; checked: boolean }> {
+    const failed = { valid: false, checked: false,
+      errors: [{ code: 'shape' as const, message: 'This page could not be checked. Try again.' }] };
+    try {
+      const response = await fetch(`/api/intake/${definition.id}/validate-page`, {
+        method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pageId: page.id, values: { ...values, ...relatedValues } }),
+        signal: AbortSignal.timeout(10000)
+      });
+      const result: unknown = await response.json().catch(() => undefined);
+      const body = result && typeof result === 'object' ? result as Record<string, unknown> : {};
+      if (response.status === 200 && body.valid === true) return { valid: true, checked: true, errors: [] };
+      if (response.status === 422) {
+        const errors = Array.isArray(body.errors) ? body.errors.flatMap((error) => {
+          if (!error || typeof error !== 'object') return [];
+          const entry = error as { fieldId?: unknown; code?: unknown; message?: unknown };
+          if (typeof entry.message !== 'string') return [];
+          return [{ ...(typeof entry.fieldId === 'string' ? { fieldId: entry.fieldId } : {}),
+            code: (typeof entry.code === 'string' ? entry.code : 'value') as IntakeValidationError['code'],
+            message: entry.message }];
+        }) : [];
+        if (errors.length) return { valid: false, checked: true, errors };
+      }
+      // The check did not happen, so the page is not cleared: the visitor stays here and may
+      // try again. Nothing was written either way.
+      return failed;
+    } catch { return failed; }
+  }
+
   function validateCurrentPage(): IntakeValidationError[] {
     // Every answer is in view when the rules decide what is hidden - exactly as at the final
     // submission - while only this page's fields are checked.
@@ -226,9 +338,28 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
     if (busy.current || status !== 'editing') return;
     // A multi-page form moves forward one page at a time; the submission is the last page's step.
     if (paged && pageIndex < path.length - 1) {
+      // The server has the last word on this page: it runs the same validator the final
+      // submission runs, over this page alone. The browser's own check is instant feedback;
+      // the server's answer is what decides whether the visitor may move on.
       const pageErrors = validateCurrentPage();
       setErrors(pageErrors);
-      if (!pageErrors.length) setCurrentId(path[pageIndex + 1]!.id);
+      if (pageCheckInFlight.current) return;
+      pageCheckInFlight.current = true;
+      setCheckingPage(true);
+      try {
+        const verdict = await checkPage();
+        // The page moves only when the browser and the server agree it is whole: the server
+        // refuses what the browser accepted, and the browser never leaves an answer it knows
+        // is wrong. A check that did not happen is not a pass.
+        if (!verdict.checked) { setErrors([...pageErrors, ...verdict.errors]);return; }
+        if (!verdict.valid) { setErrors(verdict.errors);return; }
+        if (pageErrors.length) { setErrors(pageErrors);return; }
+        setErrors([]);
+        setCurrentId(path[pageIndex + 1]!.id);
+      } finally {
+        pageCheckInFlight.current = false;
+        setCheckingPage(false);
+      }
       return;
     }
     busy.current = true;
@@ -335,6 +466,14 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
       <h1 ref={formHeading} tabIndex={-1}>{definition.title}</h1>
       <p className="portal-description">{description}</p>
       {!published && status !== 'accepted' ? <p className="portal-preview-note" role="note">{mode === 'filemaker' ? 'Live FileMaker submission. Submitting this form creates a real record in the approved FileMaker connection.' : 'Private sample preview. Use invented details. This preview does not contact FileMaker. Duplicate protection lasts until it restarts.'}</p> : null}
+      {/* While a submission's outcome is uncertain the page says to keep it open; a refresh
+          offer would contradict that, so the notice waits for a definite outcome. A submission
+          still in flight has no outcome yet, and a receipt this browser does not keep would be
+          thrown away by the very reload the button offers, so both wait as well. */}
+      {releaseNotice && !refreshBlocked ? <div className="portal-release" role="status">
+        <p>This portal has been updated. Refresh the page to see the latest version.{answersAtRisk ? ' Your answers stay on this page until you refresh.' : ''}</p>
+        <button type="button" onClick={refreshPage}>Refresh</button>
+      </div> : null}
     </header>
     {errors.length ? <div className="portal-error" ref={summary} role="alert" tabIndex={-1}>
       <h2>Check your submission</h2><ul>{errors.map((error, index) => <li key={index}>
@@ -355,7 +494,7 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
       <h2 tabIndex={-1} ref={heading}>{page.title || `Page ${pageIndex + 1}`}</h2>
       {page.description ? <p>{page.description}</p> : null}
     </div> : null}
-    <form className="portal-panel" hidden={status === 'accepted'} noValidate onSubmit={submit} aria-busy={status === 'submitting'}>
+    <form className="portal-panel" hidden={status === 'accepted'} noValidate onSubmit={submit} aria-busy={status === 'submitting' || checkingPage}>
       <fieldset disabled={locked} className="portal-fields">
         <legend className="portal-sr-only">Submission details</legend>
         <div ref={canvasHost} style={{ width: '100%' }}>
@@ -375,7 +514,7 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
       </fieldset>
       {fileFields.map((field) => <p className="portal-file" key={field.id}>
         <label>{field.label}{field.required ? ' *' : ''}
-          <input type="file" onChange={(event) => void upload(field, event.target.files?.[0])} />
+          <input type="file" disabled={locked} onChange={(event) => void upload(field, event.target.files?.[0])} />
         </label>
         {uploads[field.id] ? <span role="status"> {uploads[field.id]} is ready to submit.</span> : null}
       </p>)}
@@ -414,7 +553,7 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
       <div className="portal-actions">
         {paged && pageIndex > 0 ? <button type="button" disabled={locked} onClick={() => { setErrors([]); setCurrentId(path[pageIndex - 1]!.id); }}>Back</button> : null}
         <button type="submit" disabled={locked}>{status === 'submitting' ? 'Submitting…'
-          : paged && pageIndex < path.length - 1 ? 'Next'
+          : paged && pageIndex < path.length - 1 ? checkingPage ? 'Checking…' : 'Next'
             : mode === 'filemaker' && definition.submitLabel === 'Register with sample data' ? 'Register' : definition.submitLabel}</button>
       </div>
     </form>
