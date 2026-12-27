@@ -67,7 +67,7 @@ interface StaffCalendarConfig {
 }
 
 type View =
-  | { kind: 'signIn'; error?: string; busy?: boolean }
+  | { kind: 'signIn'; error?: string; notice?: string; codeSent?: boolean; busy?: boolean }
   | { kind: 'list'; records: StaffRecordView[]; truncated?: boolean; foundCount?: number; error?: string; busy?: boolean; notice?: string }
   | { kind: 'board'; records: StaffRecordView[]; by: string; truncated?: boolean; foundCount?: number; error?: string; busy?: boolean; notice?: string }
   | { kind: 'grid'; records: StaffRecordView[]; sort: StaffGridSort | null; filter: string; page: number; truncated?: boolean; foundCount?: number; error?: string; busy?: boolean; notice?: string }
@@ -83,7 +83,7 @@ async function staffCall(intakeId: string, payload: Record<string, unknown>): Pr
   });
 }
 
-export function StaffApp({ intakeId, title }: { intakeId: string; title: string }): React.JSX.Element {
+export function StaffApp({ intakeId, title, emailSignIn }: { intakeId: string; title: string; emailSignIn?: boolean }): React.JSX.Element {
   const [related, setRelated] = useState<StaffRelatedGroup[]>([]);
   const [fields, setFields] = useState<StaffField[]>([]);
   // The grid is opt-in: it appears for a form whose published config selected columns, and only
@@ -292,9 +292,32 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
     });
   };
 
-  const signIn = async (password: string): Promise<void> => {
+  /** Ask for a sign-in code. The answer is the same for every address, so the screen says
+   *  the same thing either way. */
+  const requestCode = async (email: string): Promise<void> => {
     setView({ kind: 'signIn', busy: true });
-    const response = await staffCall(intakeId, { action: 'signIn', password }).catch(() => undefined);
+    const response = await staffCall(intakeId, { action: 'requestCode', email }).catch(() => undefined);
+    if (response?.status === 429) {
+      setView({ kind: 'signIn', error: 'Too many sign-in codes were asked for. Try again shortly.', busy: false });
+      return;
+    }
+    if (!response || !response.ok) {
+      setView({ kind: 'signIn', error: 'The sign-in code could not be asked for. Try again shortly.', busy: false });
+      return;
+    }
+    const body = await response.json().catch(() => undefined) as { message?: string } | undefined;
+    setView({
+      kind: 'signIn',
+      codeSent: true,
+      notice: body?.message ?? 'If that address belongs to a staff account, a sign-in code is on its way.',
+      busy: false
+    });
+  };
+
+  /** Sign in with a password or with a code: the answer that follows is the same. */
+  const signInWith = async (payload: Record<string, unknown>): Promise<void> => {
+    setView({ kind: 'signIn', busy: true });
+    const response = await staffCall(intakeId, payload).catch(() => undefined);
     if (response?.status === 503) {
       setView({ kind: 'signIn', error: 'Staff review is not enabled for this preview.', busy: false });
       return;
@@ -309,7 +332,14 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
       return;
     }
     if (!response || !response.ok) {
-      setView({ kind: 'signIn', error: 'That staff password is not accepted.', busy: false });
+      const refused = await response?.json().catch(() => undefined) as { error?: string } | undefined;
+      setView({
+        kind: 'signIn',
+        error: refused?.error ?? (payload.action === 'signIn'
+          ? 'That staff password is not accepted.'
+          : 'That sign-in code is not accepted.'),
+        busy: false
+      });
       return;
     }
     const body = await response.json().catch(() => undefined) as
@@ -493,7 +523,10 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
   return <section aria-label="Staff review">
     <header className="portal-header"><h1>{title} — staff review</h1></header>
     {view.kind === 'signIn'
-      ? <SignInForm busy={view.busy} error={view.error} onSignIn={signIn} />
+      ? <SignInForm busy={view.busy} error={view.error} notice={view.notice} codeSent={view.codeSent}
+          emailSignIn={emailSignIn} onSignIn={(password) => void signInWith({ action: 'signIn', password })}
+          onRequestCode={(email) => void requestCode(email)}
+          onSignInWithCode={(email, code) => void signInWith({ action: 'signInWithCode', email, code })} />
       : <>
         <div className="portal-panel staff-toolbar">
           <a href={`/api/staff/${encodeURIComponent(intakeId)}`} download>Export CSV</a>
@@ -1033,15 +1066,39 @@ function StaffGrid({ view, columns, fields, canEdit, fallback, onControls, onSav
   </>;
 }
 
-function SignInForm({ busy, error, onSignIn }: { busy?: boolean; error?: string; onSignIn: (password: string) => void }): React.JSX.Element {
+function SignInForm({ busy, error, notice, codeSent, emailSignIn, onSignIn, onRequestCode, onSignInWithCode }: {
+  busy?: boolean;
+  error?: string;
+  notice?: string;
+  codeSent?: boolean;
+  emailSignIn?: boolean;
+  onSignIn: (password: string) => void;
+  onRequestCode: (email: string) => void;
+  onSignInWithCode: (email: string, code: string) => void;
+}): React.JSX.Element {
   const [password, setPassword] = useState('');
+  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
   return <form className="portal-panel staff-form staff-sign-in" onSubmit={(event) => { event.preventDefault(); onSignIn(password); }}>
     <p>Sign in to review the submissions.</p>
     {error ? <p role="alert">{error}</p> : undefined}
+    {notice ? <p role="status">{notice}</p> : undefined}
     <label>Staff password
       <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" />
     </label>
     <button type="submit" disabled={busy || password.length === 0}>Sign in</button>
+    {emailSignIn ? <>
+      <label>Email address
+        <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" />
+      </label>
+      <button type="button" disabled={busy || email.length === 0} onClick={() => onRequestCode(email)}>Send me a code</button>
+      {codeSent ? <>
+        <label>Sign-in code
+          <input type="text" inputMode="numeric" value={code} onChange={(event) => setCode(event.target.value)} autoComplete="one-time-code" />
+        </label>
+        <button type="button" disabled={busy || code.length === 0} onClick={() => onSignInWithCode(email, code)}>Sign in with the code</button>
+      </> : undefined}
+    </> : undefined}
   </form>;
 }
 

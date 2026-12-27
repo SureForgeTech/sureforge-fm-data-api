@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation';
 import { previewIntakes } from '../../../lib/intake-registry';
 import { accentStyle, portalStyle } from '../../../lib/portal-style';
 import { staffViewAccess } from '../../../lib/staff-workspaces';
+import { staffEmailSignInEnabled } from '../../../lib/staff-session';
 import { StaffApp } from './staff-app';
 
 export const dynamic = 'force-dynamic';
@@ -31,6 +32,6 @@ export default async function StaffPage({ params }: StaffPageProps): Promise<Rea
   }
   return <main className="portal-shell staff-shell" data-portal-style={portalStyle(id)}
     style={accentStyle(example.definition.branding?.accentColor)}>
-    <StaffApp intakeId={example.definition.id} title={example.definition.title} />
+    <StaffApp intakeId={example.definition.id} title={example.definition.title} emailSignIn={staffEmailSignInEnabled()} />
   </main>;
 }

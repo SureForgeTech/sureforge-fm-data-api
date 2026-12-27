@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Staff can sign in with a one-time code.** Give a named account an address in `FMWEB_STAFF_EMAILS` and set `FMWEB_STAFF_EMAIL_SIGNIN` to `1`; the mail settings have to be there as well. The staff page then offers **Send me a code**. The code is good for ten minutes, works once, and only a digest of it is kept. The answer to a request is the same for every address, and the password sign-in keeps working exactly as before.
+
 ## 1.16.0
 
 _Release notes prepared 2026-12-26._

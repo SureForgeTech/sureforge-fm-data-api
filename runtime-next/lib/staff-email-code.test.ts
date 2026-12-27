@@ -1,0 +1,278 @@
+import { NextRequest } from 'next/server';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { previewIntakes } from './intake-registry';
+import { eventRegistrationExample } from './registration-example';
+import { sendMail } from './mail';
+import {
+  clearStaffCodeState,
+  clearStaffSignInFailures,
+  staffAccounts,
+  staffCodeEntry,
+  staffEmailSignInEnabled,
+  staffIdentityFor,
+  redeemStaffCode
+} from './staff-session';
+import { POST } from '../app/api/staff/[id]/route';
+
+vi.mock('./mail', () => ({ sendMail: vi.fn(async () => undefined) }));
+
+const session = 's'.repeat(64);
+const secret = 'k'.repeat(64);
+const viewerSecret = 'v'.repeat(64);
+const context = (id = 'event-registration') => ({ params: Promise.resolve({ id }) });
+
+function request(body: unknown, headers: Record<string, string> = {}) {
+  return new NextRequest('http://127.0.0.1:3000/api/staff/event-registration', {
+    method: 'POST',
+    headers: {
+      host: '127.0.0.1:3000',
+      origin: 'http://127.0.0.1:3000',
+      cookie: `fmweb_preview=${session}`,
+      'content-type': 'application/json',
+      ...headers
+    },
+    body: typeof body === 'string' ? body : JSON.stringify(body)
+  });
+}
+
+const askForCode = (email: string) => POST(request({ action: 'requestCode', email }), context());
+const redeem = (email: string, code: string) =>
+  POST(request({ action: 'signInWithCode', email, code }), context());
+/** The code as it travelled: the store keeps only its digest, so the mail is where it is. */
+const mailedCode = (): string => {
+  const sent = vi.mocked(sendMail).mock.calls.at(-1)?.[1];
+  const match = /code is (\d{6})/.exec(sent?.text ?? '');
+  if (!match) throw new Error('the mail carried no code');
+  return match[1]!;
+};
+const identityOf = (cookie: string) =>
+  staffIdentityFor(
+    { headers: { get: (name: string) => (name.toLowerCase() === 'cookie' ? cookie : null) } },
+    staffAccounts()
+  );
+
+beforeEach(() => {
+  vi.stubEnv('FMWEB_PREVIEW_SESSION', session);
+  vi.stubEnv('FMWEB_STAFF_SECRET', '');
+  vi.stubEnv('FMWEB_STAFF_ACCOUNTS', `alice=${secret}:edit,bob=${viewerSecret}:view`);
+  vi.stubEnv('FMWEB_STAFF_EMAILS', 'alice=alice@example.com,bob=bob@example.com');
+  vi.stubEnv('FMWEB_STAFF_EMAIL_SIGNIN', '1');
+  vi.stubEnv('FMWEB_MAIL_SMTP_URL', 'smtp://relay.example.com:587');
+  vi.stubEnv('FMWEB_MAIL_FROM', 'portal@example.com');
+  vi.spyOn(previewIntakes, 'load').mockImplementation(async (id) =>
+    id === 'event-registration' ? eventRegistrationExample() : undefined
+  );
+  vi.mocked(sendMail).mockClear();
+  clearStaffCodeState();
+  clearStaffSignInFailures();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  clearStaffCodeState();
+  clearStaffSignInFailures();
+});
+
+describe('sign-in by code', () => {
+  it('is off until the operator switches it on, and the password sign-in keeps working', async () => {
+    // The fail-before case: a code path that answers before the operator asked for it.
+    vi.stubEnv('FMWEB_STAFF_EMAIL_SIGNIN', '');
+    expect(staffEmailSignInEnabled()).toBe(false);
+    const off = await askForCode('alice@example.com');
+    expect(off.status).toBe(403);
+    expect(vi.mocked(sendMail)).not.toHaveBeenCalled();
+    // The mail settings alone do not switch it on either: a code that cannot be sent is worse
+    // than no code at all.
+    vi.stubEnv('FMWEB_STAFF_EMAIL_SIGNIN', '1');
+    vi.stubEnv('FMWEB_MAIL_SMTP_URL', '');
+    expect(staffEmailSignInEnabled()).toBe(false);
+    expect((await askForCode('alice@example.com')).status).toBe(403);
+    expect(vi.mocked(sendMail)).not.toHaveBeenCalled();
+    // The password sign-in answers exactly as it did before.
+    vi.stubEnv('FMWEB_MAIL_SMTP_URL', 'smtp://relay.example.com:587');
+    const signedIn = await POST(request({ action: 'signIn', password: secret }), context());
+    expect(signedIn.status).toBe(200);
+    expect(signedIn.headers.get('set-cookie')).toContain('fmweb_staff=');
+  });
+
+  it('answers the same way, and in the same time, for an address that names no account', async () => {
+    const knownStart = Date.now();
+    const known = await askForCode('alice@example.com');
+    const knownMs = Date.now() - knownStart;
+    const unknownStart = Date.now();
+    const unknown = await askForCode('nobody@example.com');
+    const unknownMs = Date.now() - unknownStart;
+    expect(unknown.status).toBe(known.status);
+    expect(unknown.status).toBe(202);
+    expect(await unknown.clone().text()).toBe(await known.clone().text());
+    // The mail went to the account that exists, and to nobody else.
+    expect(vi.mocked(sendMail)).toHaveBeenCalledTimes(1);
+    // The answer does not come faster for an address that names no account.
+    expect(unknownMs).toBeGreaterThanOrEqual(900);
+    expect(Math.abs(knownMs - unknownMs)).toBeLessThan(300);
+  });
+
+  it('sends the code to the address the settings give the account', async () => {
+    await askForCode('ALICE@example.com');
+    const mail = vi.mocked(sendMail).mock.calls[0]!;
+    expect(mail[1].to).toBe('alice@example.com');
+    expect(mail[1].from).toBe('portal@example.com');
+    // The answer itself carries no code, no address and no token.
+    const body = await askForCode('alice@example.com').then((answer) => answer.clone().text());
+    expect(body).not.toContain(mailedCode());
+    expect(body).not.toContain('alice@example.com');
+  });
+
+  it('redeems the code for the account, the role and the view the password gives', async () => {
+    await askForCode('alice@example.com');
+    const code = mailedCode();
+    const signedIn = await redeem('alice@example.com', code);
+    expect(signedIn.status).toBe(200);
+    const cookie = signedIn.headers.get('set-cookie')!.split(';')[0]!;
+    expect(identityOf(cookie)).toEqual({ name: 'alice', role: 'edit' });
+    expect((await signedIn.json()).canEdit).toBe(true);
+    // A view-only account keeps its role through the code as well.
+    await askForCode('bob@example.com');
+    const viewer = await redeem('bob@example.com', mailedCode());
+    expect(viewer.status).toBe(200);
+    expect((await viewer.json()).canEdit).toBe(false);
+    expect(identityOf(viewer.headers.get('set-cookie')!.split(';')[0]!)).toEqual({
+      name: 'bob',
+      role: 'view'
+    });
+  });
+
+  it('keeps only the digest of the code, and takes the code once', async () => {
+    await askForCode('alice@example.com');
+    const code = mailedCode();
+    const entry = staffCodeEntry('alice');
+    expect(entry).toBeDefined();
+    expect(entry!.digest).not.toContain(code);
+    expect(JSON.stringify(entry)).not.toContain(code);
+    const first = await redeem('alice@example.com', code);
+    expect(first.status).toBe(200);
+    // The same code a second time is refused.
+    const second = await redeem('alice@example.com', code);
+    expect(second.status).toBe(401);
+    expect(await second.clone().text()).not.toContain(code);
+  });
+
+  it('refuses a code that is too old', async () => {
+    await askForCode('alice@example.com');
+    const code = mailedCode();
+    const account = staffAccounts().find((candidate) => candidate.name === 'alice')!;
+    // The code lives for ten minutes and not a minute more.
+    expect(redeemStaffCode(account, code, Date.now() + 10 * 60 * 1000)).toBe(false);
+    // And through the route: ten minutes later the answer is a refusal.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(Date.now() + 11 * 60 * 1000);
+    const late = await redeem('alice@example.com', code);
+    vi.useRealTimers();
+    expect(late.status).toBe(401);
+  });
+
+  it('kills a code after too many wrong tries', async () => {
+    await askForCode('alice@example.com');
+    const code = mailedCode();
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const wrong = await redeem('alice@example.com', '000000');
+      expect(wrong.status).toBe(401);
+    }
+    // The right code is refused too: the code died with the fifth wrong try.
+    const right = await redeem('alice@example.com', code);
+    expect(right.status).toBe(401);
+  });
+
+  it('holds off a flood of requests for one address', async () => {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      expect((await askForCode('alice@example.com')).status).toBe(202);
+    }
+    const held = await askForCode('alice@example.com');
+    expect(held.status).toBe(429);
+    // The hold-off does not touch the password sign-in.
+    const signedIn = await POST(request({ action: 'signIn', password: secret }), context());
+    expect(signedIn.status).toBe(200);
+  });
+
+  it('cancels the older code when a new one is asked for', async () => {
+    await askForCode('alice@example.com');
+    const first = mailedCode();
+    await askForCode('alice@example.com');
+    const second = mailedCode();
+    expect(first).not.toBe(second);
+    const stale = await redeem('alice@example.com', first);
+    expect(stale.status).toBe(401);
+    const fresh = await redeem('alice@example.com', second);
+    expect(fresh.status).toBe(200);
+  });
+
+  it('stops working when the account is removed, and its open session with it', async () => {
+    await askForCode('alice@example.com');
+    const code = mailedCode();
+    const signedIn = await redeem('alice@example.com', code);
+    const cookie = signedIn.headers.get('set-cookie')!.split(';')[0]!;
+    expect(identityOf(cookie)).toEqual({ name: 'alice', role: 'edit' });
+    // The account leaves the settings: the code and the session die with it.
+    vi.stubEnv('FMWEB_STAFF_ACCOUNTS', `bob=${viewerSecret}:view`);
+    const gone = await redeem('alice@example.com', code);
+    expect(gone.status).toBe(401);
+    expect(identityOf(cookie)).toBeUndefined();
+  });
+
+  it('stops working when the address of the account changes', async () => {
+    await askForCode('alice@example.com');
+    const code = mailedCode();
+    const signedIn = await redeem('alice@example.com', code);
+    const cookie = signedIn.headers.get('set-cookie')!.split(';')[0]!;
+    vi.stubEnv('FMWEB_STAFF_EMAILS', 'alice=alice@new.example.com,bob=bob@example.com');
+    const moved = await redeem('alice@example.com', code);
+    expect(moved.status).toBe(401);
+    // A session opened under the old address does not outlive it either.
+    expect(identityOf(cookie)).toBeUndefined();
+  });
+
+  it('answers the same way when the mail could not be sent', async () => {
+    vi.mocked(sendMail).mockRejectedValueOnce(new Error('the relay said no'));
+    const failed = await askForCode('alice@example.com');
+    expect(failed.status).toBe(202);
+    const unknown = await askForCode('nobody@example.com');
+    expect(unknown.status).toBe(failed.status);
+    expect(await unknown.clone().text()).toBe(await failed.clone().text());
+    // The code that never went out does not work either.
+    const entry = staffCodeEntry('alice');
+    expect(entry).toBeUndefined();
+  });
+
+  it('refuses a request that did not come from the page', async () => {
+    // The same protection the password sign-in has: a state-changing request must come from
+    // the portal's own origin.
+    const crossSite = await POST(
+      request(
+        { action: 'requestCode', email: 'alice@example.com' },
+        { origin: 'https://elsewhere.example.com' }
+      ),
+      context()
+    );
+    expect(crossSite.status).toBe(403);
+    const noOrigin = await POST(
+      request({ action: 'requestCode', email: 'alice@example.com' }, { origin: '' }),
+      context()
+    );
+    expect(noOrigin.status).toBe(403);
+    expect(vi.mocked(sendMail)).not.toHaveBeenCalled();
+  });
+
+  it('keeps the code out of every answer and out of the mail that carries it', async () => {
+    await askForCode('alice@example.com');
+    const code = mailedCode();
+    const refused = await redeem('alice@example.com', '111111');
+    expect(refused.status).toBe(401);
+    expect(await refused.clone().text()).not.toContain(code);
+    expect(await refused.clone().text()).not.toContain('alice@example.com');
+    // The code travels in the mail and nowhere else.
+    const mail = vi.mocked(sendMail).mock.calls[0]!;
+    expect(mail[1].text).toContain(code);
+    expect(mail[1].subject).not.toContain(code);
+  });
+});

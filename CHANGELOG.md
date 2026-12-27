@@ -24,7 +24,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
-- None.
+- `[FEATURE]` Staff can sign in to the portal with a one-time code sent by email. It is off by default: set `FMWEB_STAFF_EMAIL_SIGNIN` to `1`, give the named accounts their addresses in `FMWEB_STAFF_EMAILS`, and the mail settings have to be there as well. The password sign-in keeps working exactly as before.
 
 ### [FIX]
 

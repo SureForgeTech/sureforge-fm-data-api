@@ -16,6 +16,8 @@ without any values.
 | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- | --------------------------------- |
 | The portal's FileMaker account (`FMWEB_DATA_USERNAME` / `FMWEB_DATA_PASSWORD`)                 | The environment of the process that runs the portal, on your web host | The account that runs the website |
 | The staff sign-in secret (`FMWEB_STAFF_SECRET`, and the secrets inside `FMWEB_STAFF_ACCOUNTS`) | The same host environment                                             | The account that runs the website |
+| FMWEB_STAFF_EMAILS                                                                             | The address each named account signs in with: `alice=alice@example.com,bob=bob@example.com`. The address belongs to the account, so a request may only pick the account. |
+| FMWEB_STAFF_EMAIL_SIGNIN                                                                       | Set to `1` to offer sign-in by a one-time code. It stays off unless the mail settings are there as well.                                                                 |
 | The mail relay account (`FMWEB_MAIL_USER` / `FMWEB_MAIL_PASSWORD`)                             | The same host environment                                             | The account that runs the website |
 
 Three rules keep them out of sight:
@@ -252,6 +254,49 @@ submission fails.
 **Signing out one person.** Signing out clears that browser's cookie and revokes the session on
 the server. A restart of the app clears every staff session on that host.
 
+## Sign-in by code
+
+A staff member can sign in with a one-time code the portal mails to the address the deployment
+gave that account. It is off until you switch it on: set `FMWEB_STAFF_EMAIL_SIGNIN` to `1`
+`FMWEB_MAIL_FROM`) have to be there as well: without them the code path stays off, because a
+code that cannot be sent is worse than no code at all. The password sign-in is untouched and
+keeps working exactly as before. The code is an alternative to the password, never a
+replacement.
+
+How the code behaves:
+
+- The code is six random digits from the system's cryptographic source. It is good for ten
+  minutes and works once; the second try with the same code is refused.
+- Only a digest of the code is kept, and it is compared in constant time. The code itself is
+  never stored.
+- A new code for an account cancels the older one, so only the newest code works.
+- Five wrong tries kill a code. Three code requests per address and five per account are
+  allowed in ten minutes, and ten wrong guesses for one account are held off by the same
+  sign-in hold-off the password sign-in uses.
+- The code resolves to the same named account, the same role and the same workspace view the
+  password would have given.
+- Taking the account out of `FMWEB_STAFF_ACCOUNTS`, or changing its address in
+  `FMWEB_STAFF_EMAILS`, retires its unused codes and its open sessions.
+- The requests are protected the way the password sign-in is: a request that does not come
+  from the portal's own origin is refused.
+
+**What this does not protect against.**
+
+- It is not a second factor. The code stands in for the password, so whoever can read that
+  mailbox can sign in to the staff area. Treat the mailbox as a credential.
+- It does not make the mail relay safe. The relay sees every code; the code is only as private
+  as the relay, its certificate and the mailbox behind it.
+- The answer to "send me a code" is the same for every address, in wording and in status, and
+  it waits at least one second. A relay that takes longer than that still shows a difference
+  in how long the answer took.
+- Codes and staff sessions live in the memory of the server process. A restart clears them,
+  and a code issued by one process cannot be redeemed by another: run the portal as the one
+  process the deployment guide describes.
+- It does not replace HTTPS, the rate limits your reverse proxy sets, or the firewall in
+  front of the portal.
+- It does not cover the second part of #708: expiring links that share one record. That is a
+  separate feature and is not in this release.
+
 ## Every setting the host supplies
 
 Each of these names appears in the bundle's `.env.example`. Set them in the environment of
@@ -279,6 +324,8 @@ portal stores` explains.
 | `FMWEB_LIST_MAX_PER_MINUTE`     | Public record reads allowed per minute per server process. The default is 120.                                                                                           |
 | `FMWEB_STAFF_SECRET`            | The staff sign-in password for `/staff/<form>`                                                                                                                           |
 | `FMWEB_STAFF_ACCOUNTS`          | Named staff accounts with roles: `alice=<secret>:edit,bob=<secret>:view`. A name or a secret may not be given twice.                                                     |
+| `FMWEB_STAFF_EMAILS`            | The address each named account signs in with: `alice=alice@example.com,bob=bob@example.com`. The address belongs to the account, so a request may only pick the account. |
+| `FMWEB_STAFF_EMAIL_SIGNIN`      | Set to `1` to offer sign-in by a one-time code. It stays off unless the mail settings are there as well.                                                                 |
 | `FMWEB_WORKSPACES_FILE`         | Optional path to the workspace manifest. Defaults to `workspaces.json` beside `portal.meta.json`.                                                                        |
 | `FMWEB_INTAKE_EMBEDDINGS_FILE`  | Optional path to the public intake embedding manifest. Defaults to `intake-embeddings.json` beside `portal.meta.json`.                                                   |
 | `FMWEB_MAIL_SMTP_URL`           | Your own mail relay (`smtp://host:587` or `smtps://host:465`) for the confirmation email. Without it the email is not sent.                                              |

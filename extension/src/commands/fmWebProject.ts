@@ -1560,6 +1560,8 @@ holds a secret: keep it where the publisher put it, do not copy it elsewhere, an
 | \`FMWEB_LIST_MAX_PER_MINUTE\` | A positive whole number of public record reads allowed per minute per server process, shared by public list and detail pages and their JSON routes. Staff-only views and rejected view URLs do not use this budget. The default is 120. |
 | \`FMWEB_STAFF_SECRET\` | The staff sign-in password for \`/staff/${formId}\` |
 | \`FMWEB_STAFF_ACCOUNTS\` | Named staff accounts with roles: \`alice=<secret>:edit,bob=<secret>:view\`. An account is revoked by taking it out and restarting; its sessions die with it. A name or a secret may not be given twice. |
+| \`FMWEB_STAFF_EMAILS\` | The address each named account signs in with: \`alice=alice@example.com\`. The code is mailed there, never to an address a request brought. Only for sign-in by a one-time code. |
+| \`FMWEB_STAFF_EMAIL_SIGNIN\` | Set to \`1\` to offer sign-in by a one-time code. It stays off unless the mail settings are there as well. |
 | \`FMWEB_WORKSPACES_FILE\` | Optional path to the workspace manifest. Defaults to \`workspaces.json\` beside \`portal.meta.json\`. |
 | \`FMWEB_INTAKE_EMBEDDINGS_FILE\` | Optional path to the public intake embedding manifest. Defaults to \`intake-embeddings.json\` beside \`portal.meta.json\`. |
 | \`FMWEB_MAIL_SMTP_URL\` | The operator's own mail relay (\`smtp://host:587\` or \`smtps://host:465\`) for the confirmation email. Without it the preview shows the message instead of sending it. |

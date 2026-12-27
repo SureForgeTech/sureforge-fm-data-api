@@ -86,7 +86,7 @@ export function withoutMonorepoTooling(pkg: PackageManifest): PackageManifest {
 }
 
 /** Version stamped on managed files in the generated app. */
-export const RUNTIME_TEMPLATE_VERSION = 46;
+export const RUNTIME_TEMPLATE_VERSION = 47;
 const MANAGED_MARKER = /^(?:\/\/|\/\*) fmweb-managed: runtime template v(\d+)/;
 
 /**
@@ -576,7 +576,8 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
     '63fb1e4b399f2d6eb2e3ecc7c83b6132cd39b4e93ee09525a65fccef79e36a50',
     '6aca8643c02435fbe4c168f414f86de18b5d5be1dfcfe77e901fee914b299527',
     '97f5d392f31e1108d14fcf3f00f03fd377a2a55ff27f11218455bfdb0b9e0533',
-    '1b0fac2e39bc232b41ba78dba58bb67f20368775053fc56a9da8486393514d1c'
+    '1b0fac2e39bc232b41ba78dba58bb67f20368775053fc56a9da8486393514d1c',
+    'f056ea728b000a1fd493494a006076dd10f184914d5e279233476a33bfc0962a'
   ],
   'lib/filemaker-staff-adapter.ts': [
     '285e5fd424756f743d230008fafdd8a46aba718b378ef32cb70fb134b6332cb6',
@@ -759,7 +760,8 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
     'ff77036743c72d98fbe2acd8b821ae0fe4c1357462a8db5f2eab734e099c1a3e',
     '5fcbd5cab5bc25f8b4ec57ce12b08cbe9e8c0cd9a7c2efad886ddc1a5b14185c',
     'aa95834572886abb412df598b0e62abd61fb61a2dc46894349a6cafe6259d54b',
-    'a3db226e326006c56ddebe933f34155777a9de24ca39e2c3b2d3387f271313b2'
+    'a3db226e326006c56ddebe933f34155777a9de24ca39e2c3b2d3387f271313b2',
+    '9a7fd22d513a7718d02fd50456400138af4ea2a11dd2d825b995946507934fe4'
   ],
   'app/api/staff/[id]/route.ts': [
     'c59bed56d36ff4a3bc48f1d59e1b513ddea44aa5ac0f13b23348e66bcdcd9480',
@@ -812,7 +814,8 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
     '94099ba20ae7af0c9e947ccb7eedc3282a14000dfe39c7122837dbbf7c3a1ac2',
     'fd48447972bed3386fa18c8088acb438b2c9af5ea0707340148d4936104b1c5c',
     '05ba5533b6e0b679ea816b7fdf8d900347d67cf6f63961880f568efbb958931e',
-    '343729e31e13c08ff30f0063a6ab0651acb4bc83589c32341693bd22582d2d9c'
+    '343729e31e13c08ff30f0063a6ab0651acb4bc83589c32341693bd22582d2d9c',
+    'c6b6bc01ee721409e8d90f36a4b31b00e84b4aaac0dd769929b6ee21541ee4b2'
   ],
   'app/api/bridge/[route]/route.ts': [
     'b4998650388e8a4496924ed8d30ba456e8a28ea9ba40728a83f495a027d4c1d7',
@@ -1322,7 +1325,8 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
     '28cd757181f6a098d2d067b43c350b2701f2fb1bed5b8352a05e6122c1cb4394',
     'dc0be5ac3f44d59b9d769e63429968d71c94644424fe18212205a6f0a8164ee5',
     'b59c45afe55e17b130c790aa5addfdf50da1e1e90f874d1abbe9ca35d585d54c',
-    'a88607526f9cf8c055acf7c6b57cce82a055efc889978e879fa3e0fb41098cf0'
+    'a88607526f9cf8c055acf7c6b57cce82a055efc889978e879fa3e0fb41098cf0',
+    '74d231c05d1bbd00193a43e0c0086ea9273a50da66a43f8415f7d56c89dd48c2'
   ],
   'lib/file-upload.ts': [
     'a1bb9dbe796e7ad915ba4d3e80eed1ac53a8db1b8e0ddb78464126adc42797fe',
