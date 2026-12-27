@@ -491,9 +491,12 @@ describe.skipIf(!JSDOM)('the template page', () => {
     expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
     let release: () => void = () => undefined;
     hold = new Promise((resolve) => (release = resolve));
-    // Another layout finishes loading while the connection is looked up.
-    page.receive({ type: 'match', template: 'contact-form', layout: ' Web ' });
     page.receive({ ...create, layout: 'Web' });
+    // Another layout finishes loading while the connection is still being looked up.
+    hold = undefined;
+    page.receive({ type: 'match', template: 'contact-form', layout: ' Web ' });
+    await vi.waitFor(() => expect(page.deps.readLayout).toHaveBeenCalledTimes(2));
+    await settle();
     release();
     await vi.waitFor(() =>
       expect(vscode.commands.executeCommand).toHaveBeenCalledWith(

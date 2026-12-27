@@ -27,6 +27,7 @@ PR title prefix matches the highest-tier label added:
 - Portal authors can let customers sign in with an emailed code and see only records that match their email address. Download the ZIP and set up email on your host to publish these pages. (Runtime template 47.)
 - A new Customer Portal template has customer sign-in already set up. The customer and staff sign-in pages were redesigned and use the form's own colors. (Runtime template 47.)
 - Forms can collect a signature, drawn or typed, and save it as a picture in a container field; signed-in staff see it on the record. A new Signed Form template starts with one. (Runtime template 47.)
+- [FIX] Changing a saved form's fields keeps record pages, customer sign-in, rules and staff views on the same FileMaker fields, and lists anything it has to turn off.
 
 ### [FIX]
 
