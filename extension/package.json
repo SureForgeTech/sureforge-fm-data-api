@@ -2349,7 +2349,7 @@
     "bundle:ai-mcp-shim": "node ./scripts/bundle.mjs aiMcpShim"
   },
   "dependencies": {
-    "axios": "^1.21.1",
+    "axios": "^1.22.0",
     "markdown-it": "^15.2.0",
     "zod": "^4.6.5"
   },
