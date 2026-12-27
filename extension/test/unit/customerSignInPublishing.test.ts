@@ -18,16 +18,14 @@ const enforcement = [
   'lib/preview-security.ts',
   'lib/mail.ts',
   'app/portal/[id]/customer-sign-in.tsx',
+  'lib/intake-registry.ts',
+  'shared/src/index.ts',
   'shared/src/intake.ts'
 ];
 const template = new Map(
-  [
-    'package.json',
-    'shared/package.json',
-    'shared/src/index.ts',
-    'app/api/health/route.ts',
-    ...enforcement
-  ].map((name) => [name, Buffer.from(`// shipped ${name}\n`)] as const)
+  ['package.json', 'shared/package.json', 'app/api/health/route.ts', ...enforcement].map(
+    (name) => [name, Buffer.from(`// shipped ${name}\n`)] as const
+  )
 );
 const example = eventRegistrationExample();
 const layout = {

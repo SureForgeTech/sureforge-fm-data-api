@@ -17,7 +17,7 @@ const state = globalThis as unknown as {
   __staff?: boolean | { name: string; role: 'edit' | 'view' };
 };
 vi.mock('./intake-registry', () => ({ previewIntakes: { load: async () => state.__example } }));
-const { portalSourceFor } = vi.hoisted(() => ({ portalSourceFor: vi.fn(() => state.__source) }));
+const { portalSourceFor } = vi.hoisted(() => ({ portalSourceFor: vi.fn((..._args: unknown[]) => state.__source) }));
 vi.mock('./portal-source', () => ({ portalSourceFor }));
 vi.mock('./staff-session', () => ({
   staffSignedIn: () => Boolean(state.__staff),
@@ -214,12 +214,17 @@ it('requires customer sign-in on both pages and hides another customer’s recor
     const result = verifyCustomerCode(customer.id, issued.challenge, issued.code);
     if (!result || !('token' in result)) throw new Error('No session');
     state.__customer = result.token;
+    portalSourceFor.mockClear();
     for (const page of [await list(), await detail('1')]) {
       const html = renderToStaticMarkup(page);
+      expect(html).toContain('Alice');
       expect(html).toContain('Signed in as alice@example.test');
       expect(html).toContain('Sign out');
       expect(html).not.toContain('Bob');
     }
+    expect(portalSourceFor.mock.calls.map((args) => [args[2], args[4]])).toEqual([
+      ['list', 'alice@example.test'], ['detail', 'alice@example.test']
+    ]);
     await expect(detail('2')).rejects.toThrow('not-found');
     await expect(detail('absent')).rejects.toThrow('not-found');
   } finally {

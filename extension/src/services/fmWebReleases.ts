@@ -349,6 +349,8 @@ const CUSTOMER_ENFORCEMENT_FILES = [
   'lib/preview-security.ts',
   'lib/mail.ts',
   'app/portal/[id]/customer-sign-in.tsx',
+  'lib/intake-registry.ts',
+  'shared/src/index.ts',
   'shared/src/intake.ts'
 ];
 

@@ -191,15 +191,18 @@ limit. The code works once, for that form, for 10 minutes, and stops working aft
 tries. The private preview shows the code on the page. A published portal uses the mail relay on the
 host. Download the ZIP and set `FMWEB_MAIL_SMTP_URL` and `FMWEB_MAIL_FROM` to publish these pages.
 
-The portal allows five codes per address per hour, 30 code requests and 60 verification requests
-per minute per server process, and 60 customer record reads per minute per address. A customer
-session lasts eight hours or until sign-out. A restart ends all customer sessions.
+The portal allows five code requests per address per hour, 30 code requests and 60 verification
+requests per minute per server process, and 60 customer record reads per minute per address. A
+request counts even when FileMaker or the mail relay fails and no email arrives. A customer session
+lasts eight hours or until sign-out. A restart ends all customer sessions.
 
 One busy or hostile visitor can use up the shared request or verification budget and delay
 sign-in for everyone. Anyone who knows an address can use up its hourly codes. Set a per-visitor
 rate limit at the reverse proxy to curb both kinds of abuse.
 
-Store one email address with no extra spaces in the customer email field. Anyone who can write to
+Store one email address with no extra spaces in the customer email field. If that field's index
+language is Unicode, store the address in lowercase, because FileMaker then treats capital letters
+as different and leaves the record out. Anyone who can write to
 that field can decide who sees the record. A public form that maps the field lets a visitor file a
 record under any address. The portal's FileMaker account can still read every record on the layout
 that its FileMaker privileges allow. Use a FileMaker record rule if the account itself should see
