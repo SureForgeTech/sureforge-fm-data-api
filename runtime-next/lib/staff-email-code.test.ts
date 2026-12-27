@@ -6,11 +6,13 @@ import { sendMail } from './mail';
 import {
   clearStaffCodeState,
   clearStaffSignInFailures,
+  recordStaffCodeGuess,
+  redeemStaffCode,
   staffAccounts,
   staffCodeEntry,
+  staffCodeGuessAllowed,
   staffEmailSignInEnabled,
-  staffIdentityFor,
-  redeemStaffCode
+  staffIdentityFor
 } from './staff-session';
 import { POST } from '../app/api/staff/[id]/route';
 
@@ -41,7 +43,7 @@ const redeem = (email: string, code: string) =>
 /** The code as it travelled: the store keeps only its digest, so the mail is where it is. */
 const mailedCode = (): string => {
   const sent = vi.mocked(sendMail).mock.calls.at(-1)?.[1];
-  const match = /code is (\d{6})/.exec(sent?.text ?? '');
+  const match = /code is (\d{8})/.exec(sent?.text ?? '');
   if (!match) throw new Error('the mail carried no code');
   return match[1]!;
 };
@@ -109,8 +111,7 @@ describe('sign-in by code', () => {
     // The mail went to the account that exists, and to nobody else.
     expect(vi.mocked(sendMail)).toHaveBeenCalledTimes(1);
     // The answer does not come faster for an address that names no account.
-    expect(unknownMs).toBeGreaterThanOrEqual(900);
-    expect(Math.abs(knownMs - unknownMs)).toBeLessThan(300);
+    expect(Math.abs(knownMs - unknownMs)).toBeLessThan(200);
   });
 
   it('sends the code to the address the settings give the account', async () => {
@@ -176,7 +177,7 @@ describe('sign-in by code', () => {
     await askForCode('alice@example.com');
     const code = mailedCode();
     for (let attempt = 0; attempt < 5; attempt += 1) {
-      const wrong = await redeem('alice@example.com', '000000');
+      const wrong = await redeem('alice@example.com', '00000000');
       expect(wrong.status).toBe(401);
     }
     // The right code is refused too: the code died with the fifth wrong try.
@@ -240,8 +241,7 @@ describe('sign-in by code', () => {
     expect(unknown.status).toBe(failed.status);
     expect(await unknown.clone().text()).toBe(await failed.clone().text());
     // The code that never went out does not work either.
-    const entry = staffCodeEntry('alice');
-    expect(entry).toBeUndefined();
+    await vi.waitFor(() => expect(staffCodeEntry('alice')).toBeUndefined());
   });
 
   it('refuses a request that did not come from the page', async () => {
@@ -266,7 +266,7 @@ describe('sign-in by code', () => {
   it('keeps the code out of every answer and out of the mail that carries it', async () => {
     await askForCode('alice@example.com');
     const code = mailedCode();
-    const refused = await redeem('alice@example.com', '111111');
+    const refused = await redeem('alice@example.com', '11111111');
     expect(refused.status).toBe(401);
     expect(await refused.clone().text()).not.toContain(code);
     expect(await refused.clone().text()).not.toContain('alice@example.com');
@@ -274,5 +274,96 @@ describe('sign-in by code', () => {
     const mail = vi.mocked(sendMail).mock.calls[0]!;
     expect(mail[1].text).toContain(code);
     expect(mail[1].subject).not.toContain(code);
+  });
+
+  it('mails a code of eight digits', async () => {
+    await askForCode('alice@example.com');
+    const code = mailedCode();
+    expect(code).toMatch(/^\d{8}$/);
+    // Six digits are not the code: the shorter guess is refused.
+    const short = await redeem('alice@example.com', code.slice(0, 6));
+    expect(short.status).toBe(401);
+  });
+
+  it('answers before a slow relay does, so a slow relay cannot say which addresses exist', async () => {
+    // The relay takes three seconds: longer than any answer may take. The answer goes out
+    // before the mail does, so the relay's speed cannot show which addresses are accounts.
+    vi.mocked(sendMail).mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+    });
+    const knownStart = Date.now();
+    const known = await askForCode('alice@example.com');
+    const knownMs = Date.now() - knownStart;
+    const unknownStart = Date.now();
+    const unknown = await askForCode('nobody@example.com');
+    const unknownMs = Date.now() - unknownStart;
+    expect(unknown.status).toBe(known.status);
+    expect(unknown.status).toBe(202);
+    expect(await unknown.clone().text()).toBe(await known.clone().text());
+    // Neither answer waited for the relay, and the two answers took the same time.
+    expect(knownMs).toBeLessThan(1500);
+    expect(unknownMs).toBeLessThan(1500);
+    expect(Math.abs(knownMs - unknownMs)).toBeLessThan(200);
+    // Let the relay finish, so the test leaves nothing running behind it.
+    await vi.mocked(sendMail).mock.results[0]!.value;
+  });
+
+  it('gives the mail its own time limit and gives up on a relay that never answers', async () => {
+    const errors: string[] = [];
+    vi.spyOn(console, 'error').mockImplementation((...parts: unknown[]) => {
+      errors.push(parts.map((part) => String(part)).join(' '));
+    });
+    vi.mocked(sendMail).mockImplementation(() => new Promise(() => undefined));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const asked = await askForCode('alice@example.com');
+    expect(asked.status).toBe(202);
+    // The relay never answers: the send is given up on at its own limit.
+    await vi.advanceTimersByTimeAsync(11_000);
+    vi.useRealTimers();
+    // The code that never went out does not work, and the failure was logged.
+    await vi.waitFor(() => expect(staffCodeEntry('alice')).toBeUndefined());
+    expect(errors).toHaveLength(1);
+  });
+
+  it('logs a failed send without the address, the code or a token', async () => {
+    const errors: string[] = [];
+    vi.spyOn(console, 'error').mockImplementation((...parts: unknown[]) => {
+      errors.push(parts.map((part) => String(part)).join(' '));
+    });
+    vi.mocked(sendMail).mockRejectedValueOnce(new Error('the relay said no'));
+    await askForCode('alice@example.com');
+    await vi.waitFor(() => expect(errors).toHaveLength(1));
+    const line = errors[0]!;
+    // No address, no code and no token in the log line.
+    expect(line).not.toContain('alice@example.com');
+    expect(line).not.toContain('@');
+    expect(line).not.toMatch(/\d{4,}/);
+    expect(line).not.toMatch(/[0-9a-f]{32,}/i);
+  });
+
+  it('counts wrong guesses against the address for a day, across every code it was sent', () => {
+    const now = Date.now();
+    // Two hundred wrong guesses are allowed in a day.
+    for (let attempt = 0; attempt < 200; attempt += 1) recordStaffCodeGuess('alice@example.com', now);
+    expect(staffCodeGuessAllowed('alice@example.com', now)).toBe(false);
+    // They are counted for the address, so a new code does not give them back.
+    expect(staffCodeGuessAllowed('alice@example.com', now + 60_000)).toBe(false);
+    // Another address keeps its own allowance.
+    expect(staffCodeGuessAllowed('bob@example.com', now)).toBe(true);
+    // The next day the allowance is there again.
+    expect(staffCodeGuessAllowed('alice@example.com', now + 24 * 60 * 60 * 1000 + 1)).toBe(true);
+  });
+
+  it('does not let wrong codes hold off the password sign-in', async () => {
+    // A stranger who only knows the address can use up the code's own allowance...
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      expect((await redeem('alice@example.com', '00000000')).status).toBe(401);
+    }
+    // ... and the code path is held off for that address...
+    expect((await redeem('alice@example.com', '00000000')).status).toBe(429);
+    // ... while the password sign-in keeps working exactly as before.
+    const signedIn = await POST(request({ action: 'signIn', password: secret }), context());
+    expect(signedIn.status).toBe(200);
+    expect(signedIn.headers.get('set-cookie')).toContain('fmweb_staff=');
   });
 });

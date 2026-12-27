@@ -8,6 +8,7 @@ import {
   issueStaffCode,
   issueStaffSession,
   redeemStaffCode,
+  recordStaffCodeGuess,
   recordStaffCodeRequest,
   revokeStaffSession,
   staffToken,
@@ -17,7 +18,9 @@ import {
   staffSessionCookie,
   staffAccounts,
   type StaffAccount,
+  type StaffCodeIssue,
   staffAccountForEmail,
+  staffCodeGuessAllowed,
   staffCodeRequestAllowed,
   staffCodeScope,
   staffEmailSignInEnabled,
@@ -53,14 +56,48 @@ const reply = (value: object, status: number, headers: Record<string, string> = 
 type StaffExample = NonNullable<Awaited<ReturnType<typeof previewIntakes.load>>>;
 
 /**
- * The answer to "send me a code" waits for the same minimum time whether or not the address
- * names an account, so an address that names none does not answer faster than one that does.
- * A relay slower than this still shows a difference, and the deployment guide says so.
+ * The time the mail may take before the send is given up on. The answer has gone out long
+ * before, and the send must not keep the process busy forever when a relay never answers.
  */
-const CODE_RESPONSE_FLOOR_MS = 1000;
-async function codeFloor(started: number): Promise<void> {
-  const left = CODE_RESPONSE_FLOOR_MS - (Date.now() - started);
-  if (left > 0) await new Promise((resolve) => setTimeout(resolve, left));
+const CODE_MAIL_TIMEOUT_MS = 10_000;
+
+/** Give a promise its own time limit: after it the work is abandoned, not waited for. */
+async function withTimeout(work: Promise<unknown>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      work,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('The mail relay did not answer in time.')), ms);
+      })
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+/**
+ * Send the code after the answer has gone out. The relay's speed can no longer show which
+ * addresses are staff accounts: the answer is the same for every address and it does not wait
+ * for the mail. The send has its own time limit, a failure is caught, and the log line holds
+ * neither the address, nor the code, nor a token.
+ */
+function sendStaffCodeInTheBackground(account: StaffAccount, issue: StaffCodeIssue): void {
+  const mail = staffMailConfig();
+  void (async () => {
+    try {
+      await withTimeout(
+        sendMail(mail, { to: issue.address, subject: 'Your staff sign-in code', text: staffCodeMailText(issue.code), from: mail.from }),
+        CODE_MAIL_TIMEOUT_MS
+      );
+    } catch {
+      // The mail did not go out. The answer stays the one an address that names no account
+      // gets, so the caller learns nothing about which addresses are staff accounts, and the
+      // code that never went out does not work either.
+      cancelStaffCode(account, issue.code);
+      console.error('fmweb: The staff sign-in code could not be sent. Check the mail settings on the host.');
+    }
+  })();
 }
 
 /** The mail settings of the host: the same relay the confirmation email uses. */
@@ -246,27 +283,20 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       if (!staffEmailSignInEnabled()) return reply({ error: 'Sign-in by code is not enabled on this deployment.' }, 403);
       const asked = payload.email.trim().toLowerCase();
       const account = staffAccountForEmail(asked, accounts);
-      const started = Date.now();
       // Every address is counted, one that names no account as well, so an unknown address
       // cannot be used to hammer the deployment.
       if (!staffCodeRequestAllowed(asked, account?.name)) {
-        await codeFloor(started);
         return reply({ error: 'Too many sign-in codes were asked for. Try again shortly.' }, 429);
       }
       recordStaffCodeRequest(asked, account?.name);
       if (account) {
         const issue = issueStaffCode(account);
-        const mail = staffMailConfig();
-        try {
-          await sendMail(mail, { to: issue.address, subject: 'Your staff sign-in code', text: staffCodeMailText(issue.code), from: mail.from });
-        } catch {
-          // The mail did not go out. The answer stays the one an address that names no account
-          // gets, so the caller learns nothing about which addresses are staff accounts.
-          cancelStaffCode(account);
-          console.error('fmweb: The staff sign-in code could not be sent. Check the mail settings on the host.');
-        }
+        // The mail goes out after the answer, under its own time limit: the answer must not
+        // wait for the relay, or a slow relay would say which addresses are staff accounts.
+        sendStaffCodeInTheBackground(account, issue);
       }
-      await codeFloor(started);
+      // The answer is the same for every address, known or not, and it does not wait for the
+      // mail: the relay is not part of how long the answer takes.
       return reply({ status: 'ok', message: 'If that address belongs to a staff account, a sign-in code is on its way.' }, 202);
     }
 
@@ -278,15 +308,25 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       if (!staffEmailSignInEnabled()) return reply({ error: 'Sign-in by code is not enabled on this deployment.' }, 403);
       const asked = payload.email.trim().toLowerCase();
       const account = staffAccountForEmail(asked, accounts);
-      // An address that names no account is refused the way a wrong code is refused: the answer
-      // says nothing about which addresses are staff accounts.
-      if (!account) return reply({ error: 'That sign-in code is not accepted.' }, 401);
-      // The wrong guesses are counted in the deployment's own sign-in hold-off, one scope for
-      // this account, so a flood against one account does not hold off the others.
-      const scope = staffCodeScope(account.name);
+      // The wrong guesses are counted in the deployment's own sign-in hold-off, one scope per
+      // address, so a flood against one account does not hold off the others. An address that
+      // names no account is counted in the same way, so the answers stay alike.
+      const scope = staffCodeScope(asked);
       const wait = staffSignInWait(scope);
       if (wait > 0) return reply({ error: 'Too many sign-in attempts. Try again shortly.' }, 429, { 'Retry-After': String(wait) });
+      // The day's wrong guesses are counted for the address, across every code it was sent: a
+      // new code does not give the guesses back.
+      if (!staffCodeGuessAllowed(asked)) {
+        return reply({ error: 'Too many sign-in attempts. Try again later today.' }, 429);
+      }
+      // An address that names no account is refused the way a wrong code is refused: the answer
+      // says nothing about which addresses are staff accounts.
+      if (!account) {
+        recordStaffCodeGuess(asked);
+        return reply({ error: 'That sign-in code is not accepted.' }, 401);
+      }
       if (!redeemStaffCode(account, payload.code)) {
+        recordStaffCodeGuess(asked);
         recordStaffSignInFailure(scope);
         return reply({ error: 'That sign-in code is not accepted.' }, 401);
       }

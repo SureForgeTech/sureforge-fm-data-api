@@ -280,6 +280,16 @@ const CODE_MAX_REQUESTS_PER_ACCOUNT = 5;
 const CODE_MAX_REQUESTS_PER_ADDRESS = 3;
 /** The window the request counters run in: the same ten minutes as the sign-in hold-off. */
 const CODE_WINDOW_MS = WINDOW_MS;
+/** The code is eight digits: a hundred million of them, and the source is cryptographic. */
+const CODE_DIGITS = 8;
+/**
+ * Wrong guesses one address may make in a day, across every code it was sent. The counter is
+ * keyed by the address, so it holds across the codes of one account: a new code does not give
+ * the guesses back. One account has one address, so this is a limit per account.
+ */
+const CODE_MAX_GUESSES_PER_DAY = 200;
+/** The window the daily counter runs in: a day. */
+const CODE_GUESS_DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * The key the digests are made with. It is random per process and never leaves it, so a copy of
@@ -376,7 +386,7 @@ export function issueStaffCode(account: StaffAccount, now = Date.now()): StaffCo
     if (entry.expiresAt <= now) codes.delete(key);
   }
   codes.delete(account.name);
-  const code = randomInt(0, 1_000_000).toString().padStart(6, '0');
+  const code = randomInt(0, 10 ** CODE_DIGITS).toString().padStart(CODE_DIGITS, '0');
   codes.set(account.name, { name: account.name, address, digest: codeDigest(code), expiresAt: now + CODE_TTL_MS, tries: 0 });
   return { code, address };
 }
@@ -402,7 +412,8 @@ export function redeemStaffCode(account: StaffAccount, code: string, now = Date.
     codes.delete(account.name);
     return false;
   }
-  const right = typeof code === 'string' && /^[0-9]{6}$/.test(code) && digestMatches(entry.digest, codeDigest(code));
+  const right = typeof code === 'string' && new RegExp('^[0-9]{' + CODE_DIGITS + '}$').test(code)
+    && digestMatches(entry.digest, codeDigest(code));
   if (right) {
     codes.delete(account.name);
     return true;
@@ -413,8 +424,14 @@ export function redeemStaffCode(account: StaffAccount, code: string, now = Date.
   return false;
 }
 
-/** Throw a code away: it was never sent, or the mail did not go out. */
-export function cancelStaffCode(account: StaffAccount): void {
+/**
+ * Throw a code away: it was never sent, or the mail did not go out. The code is given when the
+ * mail failed, so a send that failed late cannot cancel the newer code of the same account.
+ */
+export function cancelStaffCode(account: StaffAccount, code?: string): void {
+  const entry = codes.get(account.name);
+  if (!entry) return;
+  if (code !== undefined && !digestMatches(entry.digest, codeDigest(code))) return;
   codes.delete(account.name);
 }
 
@@ -427,14 +444,45 @@ export function staffCodeEntry(name: string): { digest: string; address: string;
   return entry ? { digest: entry.digest, address: entry.address, expiresAt: entry.expiresAt, tries: entry.tries } : undefined;
 }
 
-/** The scope the wrong guesses of one account are counted in. */
-export function staffCodeScope(name: string): string {
-  return staffSignInScope('staff-code:' + name);
+/**
+ * The scope the wrong guesses of one address are counted in: one per address, so a flood
+ * against one account does not hold off the others. The address is not kept as it is: the
+ * scope is a digest of it.
+ */
+export function staffCodeScope(address: string): string {
+  return staffSignInScope('staff-code:' + codeDigest(address.trim().toLowerCase()).slice(0, 32));
+}
+
+/** The wrong guesses one address has made today, across every code it was sent. */
+const codeGuesses = new Map<string, { count: number; windowEnds: number }>();
+
+/**
+ * Whether this address may still guess. The day's wrong guesses are counted across the codes
+ * of the address, so asking for a new code does not give them back.
+ */
+export function staffCodeGuessAllowed(address: string, now = Date.now()): boolean {
+  const scope = staffCodeScope(address);
+  const entry = codeGuesses.get(scope);
+  if (!entry) return true;
+  if (entry.windowEnds <= now) {
+    codeGuesses.delete(scope);
+    return true;
+  }
+  return entry.count < CODE_MAX_GUESSES_PER_DAY;
+}
+
+/** Count one wrong guess against the day's allowance of this address. */
+export function recordStaffCodeGuess(address: string, now = Date.now()): void {
+  const scope = staffCodeScope(address);
+  const entry = codeGuesses.get(scope);
+  if (!entry || entry.windowEnds <= now) codeGuesses.set(scope, { count: 1, windowEnds: now + CODE_GUESS_DAY_MS });
+  else entry.count += 1;
 }
 
 /** Forget the counters of this process. The tests read this to start from a clean window. */
 export function clearStaffCodeState(): void {
   codes.clear();
   codeRequests.clear();
+  codeGuesses.clear();
 }
 

@@ -265,14 +265,24 @@ replacement.
 
 How the code behaves:
 
-- The code is six random digits from the system's cryptographic source. It is good for ten
-  minutes and works once; the second try with the same code is refused.
+- The code is eight random digits from the system's cryptographic source: a hundred million
+  of them. It is good for ten minutes and works once; the second try with the same code is
+  refused.
 - Only a digest of the code is kept, and it is compared in constant time. The code itself is
   never stored.
 - A new code for an account cancels the older one, so only the newest code works.
 - Five wrong tries kill a code. Three code requests per address and five per account are
-  allowed in ten minutes, and ten wrong guesses for one account are held off by the same
-  sign-in hold-off the password sign-in uses.
+  allowed in ten minutes, and ten wrong guesses for one address are held off by the same
+  sign-in hold-off the password sign-in uses. The hold-off has one scope per address, so a
+  flood against one account does not hold off the others, and the code's counters are kept
+  apart from the password's: a stranger who only knows a staff address cannot use wrong
+  codes or a flood of requests to stop that person signing in with their password.
+- **How many guesses one account can take in a day.** Nothing here counts the caller, so a
+  stranger may come from any number of network addresses. The ten-minute hold-off alone would
+  let one account receive up to 1,440 wrong guesses in a day (ten every ten minutes). A daily
+  limit caps that: **200 wrong guesses per address per day**, counted across every code that
+  address is sent. Asking for a new code does not give the guesses back, and the allowance is
+  there again the next day.
 - The code resolves to the same named account, the same role and the same workspace view the
   password would have given.
 - Taking the account out of `FMWEB_STAFF_ACCOUNTS`, or changing its address in
@@ -286,9 +296,16 @@ How the code behaves:
   mailbox can sign in to the staff area. Treat the mailbox as a credential.
 - It does not make the mail relay safe. The relay sees every code; the code is only as private
   as the relay, its certificate and the mailbox behind it.
+- A stranger who knows a staff address can use up that account's daily allowance and stop
+  that person from signing in **with a code** for the rest of the day. The password sign-in is
+  a separate limit and keeps working, so the staff member can still get in with their
+  password.
 - The answer to "send me a code" is the same for every address, in wording and in status, and
-  it waits at least one second. A relay that takes longer than that still shows a difference
-  in how long the answer took.
+  it goes out **before** the mail does: the relay is not part of how long the answer takes, so
+  a relay that is slow, or one that never answers, shows no difference in the answer. The mail
+  is sent afterwards under its own time limit of ten seconds. A send that fails is caught, so
+  it cannot take the server down, and it is logged without the address, the code or a token.
+  The code that never went out is thrown away, so it cannot be used.
 - Codes and staff sessions live in the memory of the server process. A restart clears them,
   and a code issued by one process cannot be redeemed by another: run the portal as the one
   process the deployment guide describes.
