@@ -94,6 +94,7 @@ function featureNames(definition: IntakeDefinition): string[] {
   if (definition.views?.detail) features.push(`record detail (${definition.views.detail.access})`);
   if (definition.staffDashboard) features.push('staff dashboard');
   if (definition.staffTimeline) features.push('staff timeline');
+  if (definition.staffCalendar) features.push('staff calendar');
   if (definition.fields.some((field) => field.kind === 'file')) features.push('file upload');
   if (definition.related?.length) features.push('related rows');
   return features;

@@ -16,12 +16,13 @@ import {
   staffSignInScope,
   staffSignInWait
 } from '../../../../lib/staff-session';
-import { buildStaffTimeline, canAccessStaffView, isIsoDay, lockedStaffFields, parseStaffDashboardFilter, staffEditDefinition, summarizeStaffDashboard, validateIntakeSubmission, validateStaffCell } from '@fmweb/shared';
+import { buildStaffCalendar, buildStaffTimeline, canAccessStaffView, isIsoDay, lockedStaffFields, parseStaffCalendarMove, parseStaffDashboardFilter, planStaffCalendarMove, staffEditDefinition, summarizeStaffDashboard, validateIntakeSubmission, validateStaffCell } from '@fmweb/shared';
 import { loadStaffWorkspaces, staffViewAccess } from '../../../../lib/staff-workspaces';
 import { dataApiConfig } from '../../../../lib/filemaker-data-api';
-import { deployStaffDashboard, deployStaffEdit, deployStaffGet, deployStaffList, deployStaffTimeline } from '../../../../lib/filemaker-deploy';
+import { deployStaffCalendar, deployStaffDashboard, deployStaffEdit, deployStaffGet, deployStaffList, deployStaffTimeline } from '../../../../lib/filemaker-deploy';
 import { forgetPortalRecords } from '../../../../lib/portal-source';
 import {
+  staffCalendar,
   staffCsvHeader,
   staffCsvRow,
   staffDashboard,
@@ -29,6 +30,7 @@ import {
   staffTimeline,
   staffEditRecord,
   staffGetRecord,
+  staffMoveEvent,
   staffList,
   type StaffHandoffResult
 } from '../../../../lib/filemaker-staff-adapter';
@@ -140,11 +142,31 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         startLabel: startField.label,
         endLabel: endField.label
       } : undefined;
+      const calendarConfig = example.definition.staffCalendar;
+      const calendarLabelField = calendarConfig && example.definition.fields.find((field) => field.id === calendarConfig.labelFieldId);
+      const calendarStartField = calendarConfig && example.definition.fields.find((field) => field.id === calendarConfig.startFieldId);
+      const calendarEndField = calendarConfig?.endFieldId
+        ? example.definition.fields.find((field) => field.id === calendarConfig.endFieldId)
+        : undefined;
+      const calendar = calendarConfig
+        && calendarLabelField && calendarLabelField.kind !== 'file'
+        && calendarStartField && calendarStartField.kind === 'date'
+        && (calendarConfig.endFieldId === undefined
+          || (calendarEndField && calendarEndField.kind === 'date' && calendarEndField.id !== calendarStartField.id))
+        ? {
+            labelFieldId: calendarLabelField.id,
+            startFieldId: calendarStartField.id,
+            ...(calendarEndField ? { endFieldId: calendarEndField.id, endLabel: calendarEndField.label } : {}),
+            labelLabel: calendarLabelField.label,
+            startLabel: calendarStartField.label
+          }
+        : undefined;
       return reply({
         status: 'ok', fields,
         ...(grid ? { grid: { columns: grid.columns } } : {}),
         ...(dashboard ? { dashboard } : {}),
         ...(timeline ? { timeline } : {}),
+        ...(calendar ? { calendar } : {}),
         canEdit: signedIn.role === 'edit',
         ...(example.definition.related?.length ? { related: example.definition.related.map((group) => ({ id: group.id, label: group.label, fields: group.fields.map((field) => ({ id: field.id, label: field.label })) })) } : {})
       }, 200, { 'Set-Cookie': staffSessionCookie(issueStaffSession(signedIn), deployMode()) });
@@ -257,7 +279,53 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         return reply({ status: 'unavailable' }, 200);
       }
       result = timelineHandoff;
-    } else if ((payload.action === 'edit' || payload.action === 'editCell') && identity.role !== 'edit') {
+    } else if (payload.action === 'calendar'
+      && Object.keys(payload).every((key) => key === 'action' || key === 'monthAnchor')) {
+      const calendarConfig = example.definition.staffCalendar;
+      const labelField = calendarConfig && fields.find((field) => field.id === calendarConfig.labelFieldId);
+      const startField = calendarConfig && fields.find((field) => field.id === calendarConfig.startFieldId);
+      const endField = calendarConfig?.endFieldId
+        ? fields.find((field) => field.id === calendarConfig.endFieldId)
+        : undefined;
+      if (!calendarConfig
+        || !labelField || labelField.kind === 'file'
+        || !startField || startField.kind !== 'date'
+        || (calendarConfig.endFieldId !== undefined
+          && (!endField || endField.kind !== 'date' || endField.id === startField.id))) {
+        return reply({ error: 'This form has no staff calendar.' }, 404);
+      }
+      const monthAnchor = payload.monthAnchor;
+      if (monthAnchor !== undefined && (typeof monthAnchor !== 'string' || !isIsoDay(monthAnchor))) {
+        return reply({ status: 'invalid', errors: [{ message: 'Use a real YYYY-MM-DD month anchor day.' }] }, 422);
+      }
+      const query = {
+        labelField: labelField.fmFieldName,
+        startField: startField.fmFieldName,
+        ...(endField ? { endField: endField.fmFieldName } : {})
+      };
+      if (deployment) {
+        const requested = [...new Set([labelField, startField, ...(endField ? [endField] : [])].map((field) => field.fmFieldName))]
+          .map((fmFieldName) => ({ fmFieldName }));
+        const read = await deployStaffCalendar(deployment, layout!, requested);
+        if (read.status !== 'ok') return reply({ status: 'unavailable' }, 200);
+        if (!read.complete) {
+          return reply({ status: 'unavailable', ...(read.foundCount !== undefined ? { foundCount: read.foundCount } : {}) }, 200);
+        }
+        return reply({
+          status: 'ok',
+          calendar: buildStaffCalendar(read.rows, query, {
+            ...(typeof monthAnchor === 'string' ? { monthAnchor } : {})
+          })
+        }, 200);
+      }
+      const calendarHandoff = await staffCalendar(id, {
+        ...(typeof monthAnchor === 'string' ? { monthAnchor } : {})
+      });
+      if (calendarHandoff.status === 'uncertain' || calendarHandoff.status === 'too-large') {
+        return reply({ status: 'unavailable' }, 200);
+      }
+      result = calendarHandoff;
+    } else if ((payload.action === 'edit' || payload.action === 'editCell' || payload.action === 'moveEvent') && identity.role !== 'edit') {
       // A view-only account reads the records and changes nothing: in a deployment every
       // write goes through here and this is where it is refused, whole record or one cell.
       // (The private preview has the developer's own bridge as a second surface - the
@@ -324,6 +392,28 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         // The preview's bridge is the extension: it owns the write there and checks the cell
         // against the same published config, so the field travels by name and nothing else.
         result = await staffEditCell(id, payload.recordId, payload.modId, payload.fieldId, payload.value);
+      }
+      if (result.status === 'ok') forgetPortalRecords(id);
+    } else if (payload.action === 'moveEvent' && Object.keys(payload).length === 5 && typeof payload.recordId === 'string') {
+      // The browser says which event it showed and in which direction it goes. The dates to write
+      // are worked out here from the stored record, and nothing but those dates is written.
+      if (!example.definition.staffCalendar) return reply({ error: 'This form has no staff calendar.' }, 404);
+      const move = parseStaffCalendarMove(payload);
+      if (!move) return reply({ error: 'Invalid request.' }, 400);
+      if (deployment) {
+        const stored = await deployStaffGet(deployment, layout!, fields, payload.recordId, undefined, example.definition);
+        if (stored.status === 'invalid') {
+          return reply({ status: 'invalid', errors: [{ message: 'This record no longer exists. Reload the calendar.' }] }, 422);
+        }
+        if (stored.status !== 'ok' || !stored.record.modId) {
+          return reply({ status: 'invalid', errors: [{ message: 'The record could not be read, so nothing was moved. Try again.' }] }, 422);
+        }
+        const plan = planStaffCalendarMove(example.definition, stored.record.values, move);
+        if (plan.status === 'conflict') return reply({ status: 'conflict' }, 409);
+        if (plan.status === 'invalid') return reply(plan, 422);
+        result = await deployStaffEdit(deployment, layout!, payload.recordId, stored.record.modId, plan.fieldData) as StaffHandoffResult;
+      } else {
+        result = await staffMoveEvent(id, payload.recordId, move);
       }
       if (result.status === 'ok') forgetPortalRecords(id);
     } else {

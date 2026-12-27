@@ -708,7 +708,7 @@ describe('FM Web runtime template', () => {
   const bridgeClientPath = () => path.join(dir, 'runtime-next', 'lib', 'bridge-client.ts');
 
   it('generates the managed files with the current template version marker', async () => {
-    expect(RUNTIME_TEMPLATE_VERSION).toBe(45);
+    expect(RUNTIME_TEMPLATE_VERSION).toBe(46);
     const summary = await generator().generateRuntimeAppTemplate();
     expect(summary.created).toContain('lib/bridge-client.ts');
     expect(summary.created).toContain('app/api/health/route.ts');
@@ -1236,6 +1236,36 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       );
       const hashes = SHIPPED_MARKED_HASHES[file] ?? [];
       expect(hashes, `${file}: record the shipped hash ${current}`).toContain(current);
+    }
+  });
+
+  it('keeps every hash the released ledgers recorded, under the same file', () => {
+    // A merge that resolves the ledgers by hand can drop a hash or move one to another file, and
+    // the template test above cannot see it: it only knows the hash of the copy in the tree. The
+    // baseline holds the ledgers as the base branch shipped them, so the loss is caught here
+    // without a network. Regenerate it with scripts/check-shipped-marked-hashes.mjs.
+    const baseline = JSON.parse(
+      readFileSync(
+        path.join(extensionDir, 'test', 'fixtures', 'shipped-hash-baseline.json'),
+        'utf8'
+      )
+    ) as { base: string } & Record<string, Record<string, string[]>>;
+    const ledgers: Record<string, Record<string, string[]>> = {
+      SHIPPED_MARKED_HASHES,
+      SHIPPED_SHARED_HASHES
+    };
+    for (const ledger of Object.keys(ledgers)) {
+      const released = baseline[ledger] ?? {};
+      const held = ledgers[ledger] ?? {};
+      for (const [file, hashes] of Object.entries(released)) {
+        const current = held[file] ?? [];
+        for (const hash of hashes) {
+          expect(
+            current,
+            `${file}: keep the hash ${hash} that ${baseline.base} shipped under this file`
+          ).toContain(hash);
+        }
+      }
     }
   });
 

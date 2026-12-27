@@ -142,6 +142,29 @@ describe('the portal access checklist', () => {
     expect(checklist).toContain('Enabled features: staff area, staff grid');
   });
 
+  it('names the staff calendar when the form switches it on', () => {
+    const features = (more: Parameters<typeof definition>[0]) =>
+      accessChecklistMarkdown(
+        portalAccessNeeds([{ definition: definition(more), layoutName: ' Registrations ' }])
+      );
+    const starts = {
+      id: 'starts',
+      fmFieldName: 'Starts',
+      label: 'Starts',
+      kind: 'date',
+      required: false,
+      helpText: '',
+      maxLength: 10
+    };
+    expect(
+      features({
+        fields: [...base.fields, starts],
+        staffCalendar: { labelFieldId: 'name', startFieldId: 'starts' }
+      })
+    ).toContain('Enabled features: staff area, staff calendar');
+    expect(features({})).not.toContain('staff calendar');
+  });
+
   it('lists neither edit rights nor a script for a plain create-only form', () => {
     const checklist = accessChecklistMarkdown(
       portalAccessNeeds([{ definition: definition(), layoutName: ' Registrations ' }])

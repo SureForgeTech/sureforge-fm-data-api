@@ -1,11 +1,14 @@
 import {
+  buildStaffCalendar,
   buildStaffTimeline,
   intakeRelatedRecords,
   intakeLayout,
   isIsoDay,
   staffEditDefinition,
   lockedStaffFields,
+  parseStaffCalendarMove,
   parseStaffDashboardFilter,
+  planStaffCalendarMove,
   summarizeStaffDashboard,
   validateIntakeSubmission,
   validateStaffCell,
@@ -35,7 +38,9 @@ export type StaffRequest =
   | { route: 'staffEditRecord'; payload: unknown }
   | { route: 'staffEditCell'; payload: unknown }
   | { route: 'staffDashboard'; payload: unknown }
-  | { route: 'staffTimeline'; payload: unknown };
+  | { route: 'staffTimeline'; payload: unknown }
+  | { route: 'staffCalendar'; payload: unknown }
+  | { route: 'staffMoveEvent'; payload: unknown };
 
 const MAX_LIST = 200;
 /** The export carries every submission up to this ceiling, and says so when it reaches it. */
@@ -76,6 +81,8 @@ export class FmWebStaffService {
     if (request.route === 'staffEditCell') return this.editCell(request.payload);
     if (request.route === 'staffDashboard') return this.dashboard(request.payload);
     if (request.route === 'staffTimeline') return this.timeline(request.payload);
+    if (request.route === 'staffCalendar') return this.calendar(request.payload);
+    if (request.route === 'staffMoveEvent') return this.moveEvent(request.payload);
     return this.edit(request.payload);
   }
 
@@ -274,16 +281,7 @@ export class FmWebStaffService {
             String(stored[field.fmFieldName] ?? '')
       )
       .map((field) => field.fmFieldName);
-    // Match registration: the form uses ISO dates, while direct and proxy writes use US order.
-    for (const field of this.target.definition.fields) {
-      const date = checked.fieldData[field.fmFieldName];
-      const iso =
-        field.kind === 'date' && typeof date === 'string'
-          ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
-          : null;
-      if (iso) checked.fieldData[field.fmFieldName] = `${iso[2]}/${iso[3]}/${iso[1]}`;
-    }
-    const patch: Record<string, string | number> = { ...checked.fieldData };
+    const patch = this.usDates(checked.fieldData);
     for (const name of lockedUnchanged) delete patch[name];
     // Nothing left to write (every sent field was an unchanged locked value): a no-op.
     if (Object.keys(patch).length === 0) return { status: 'ok' };
@@ -387,6 +385,9 @@ export class FmWebStaffService {
         { limit: 200, dateFormats: 0 }
       );
       const found = foundCountOf(first);
+      // More than the ceiling can never be complete, so the rest is not read just to say so.
+      if (found !== undefined && found > EXPORT_CEILING)
+        return { status: 'ok', unavailable: true, foundCount: found };
       let raw = first.data ?? [];
       let endedOnEmpty = raw.length === 0;
       while (!endedOnEmpty && raw.length < EXPORT_CEILING) {
@@ -433,6 +434,119 @@ export class FmWebStaffService {
           {
             scale,
             ...(typeof value.anchorDay === 'string' ? { anchorDay: value.anchorDay } : {})
+          }
+        )
+      };
+    } catch {
+      return { status: 'uncertain' };
+    }
+  }
+
+  /** The staff calendar's complete bounded read, built here so no raw rows cross the bridge. */
+  private async calendar(payload: unknown): Promise<Record<string, unknown>> {
+    if (
+      !payload ||
+      typeof payload !== 'object' ||
+      Array.isArray(payload) ||
+      !this.boundForm(payload)
+    ) {
+      return { status: 'invalid', errors: [] };
+    }
+    const value = payload as Record<string, unknown>;
+    if (Object.keys(value).some((key) => !['intakeId', 'monthAnchor'].includes(key))) {
+      return { status: 'invalid', errors: [] };
+    }
+    const config = this.target.definition.staffCalendar;
+    const label =
+      config && this.target.definition.fields.find((field) => field.id === config.labelFieldId);
+    const start =
+      config && this.target.definition.fields.find((field) => field.id === config.startFieldId);
+    const end = config?.endFieldId
+      ? this.target.definition.fields.find((field) => field.id === config.endFieldId)
+      : undefined;
+    if (
+      !config ||
+      !label ||
+      label.kind === 'file' ||
+      !start ||
+      start.kind !== 'date' ||
+      (config.endFieldId !== undefined && (!end || end.kind !== 'date' || end.id === start.id))
+    ) {
+      return { status: 'invalid', errors: [{ message: 'This form has no staff calendar.' }] };
+    }
+    if (
+      value.monthAnchor !== undefined &&
+      (typeof value.monthAnchor !== 'string' || !isIsoDay(value.monthAnchor))
+    ) {
+      return {
+        status: 'invalid',
+        errors: [{ message: 'Use a real YYYY-MM-DD month anchor day.' }]
+      };
+    }
+    const names = [
+      ...new Set([label, start, ...(end ? [end] : [])].map((field) => field.fmFieldName))
+    ];
+    const dateNames = new Set([start.fmFieldName, ...(end ? [end.fmFieldName] : [])]);
+    try {
+      await this.target.assertAllowed();
+    } catch {
+      return { status: 'rejected' };
+    }
+    try {
+      const first = await this.target.listRecords(
+        this.target.profile,
+        this.target.layout.fmLayoutName!,
+        { limit: 200, dateFormats: 0 }
+      );
+      const found = foundCountOf(first);
+      // More than the ceiling can never be complete, so the rest is not read just to say so.
+      if (found !== undefined && found > EXPORT_CEILING)
+        return { status: 'ok', unavailable: true, foundCount: found };
+      let raw = first.data ?? [];
+      let endedOnEmpty = raw.length === 0;
+      while (!endedOnEmpty && raw.length < EXPORT_CEILING) {
+        const page = await this.target.listRecords(
+          this.target.profile,
+          this.target.layout.fmLayoutName!,
+          { limit: 200, offset: raw.length + 1, dateFormats: 0 }
+        );
+        const more = page.data ?? [];
+        if (more.length === 0) {
+          endedOnEmpty = true;
+          break;
+        }
+        raw = raw.concat(more);
+      }
+      const capped = raw.slice(0, EXPORT_CEILING);
+      const complete = typeof found === 'number' ? capped.length >= found : endedOnEmpty;
+      if (!complete) {
+        return {
+          status: 'ok',
+          unavailable: true,
+          ...(typeof found === 'number' ? { foundCount: found } : {})
+        };
+      }
+      const rows: StaffDashboardRow[] = capped.map((record) => {
+        const values: Record<string, string> = {};
+        for (const name of names) {
+          const item = record.fieldData?.[name];
+          // Direct reads use US date order (dateFormats: 0); the calendar compares ISO days.
+          if (typeof item === 'string') values[name] = dateNames.has(name) ? isoDate(item) : item;
+          else if (typeof item === 'number' && Number.isFinite(item)) values[name] = String(item);
+        }
+        return { recordId: String(record.recordId ?? ''), values };
+      });
+      return {
+        status: 'ok',
+        calendar: buildStaffCalendar(
+          rows,
+          {
+            labelField: label.fmFieldName,
+            startField: start.fmFieldName,
+            ...(end ? { endField: end.fmFieldName } : {})
+          },
+          {
+            ...(typeof value.monthAnchor === 'string' ? { monthAnchor: value.monthAnchor } : {})
           }
         )
       };
@@ -502,6 +616,9 @@ export class FmWebStaffService {
         { limit: 200, dateFormats: 0 }
       );
       const found = foundCountOf(first);
+      // More than the ceiling can never be complete, so the rest is not read just to say so.
+      if (found !== undefined && found > EXPORT_CEILING)
+        return { status: 'ok', unavailable: true, foundCount: found };
       let raw = first.data ?? [];
       let endedOnEmpty = raw.length === 0;
       while (!endedOnEmpty && raw.length < EXPORT_CEILING) {
@@ -614,16 +731,83 @@ export class FmWebStaffService {
         ...(typeof result?.modId === 'string' ? { modId: result.modId } : {})
       };
     } catch (error) {
-      const code = (error as { code?: unknown }).code;
-      // 306 is FileMaker's refusal to overwrite a record that changed since the version read.
-      if (String(code) === '306') return { status: 'conflict' };
-      if (['201', '500', '502', '504', '506', '509'].includes(String(code))) {
-        return {
-          status: 'invalid',
-          errors: [{ message: 'FileMaker refused the value; check the field rules.' }]
-        };
-      }
-      return { status: 'uncertain' };
+      return refusedWrite(error);
+    }
+  }
+
+  /** Match registration: the form uses ISO dates, while direct and proxy writes use US order. */
+  private usDates(
+    fieldData: Readonly<Record<string, string | number>>
+  ): Record<string, string | number> {
+    const written = { ...fieldData };
+    for (const field of this.target.definition.fields) {
+      const date = written[field.fmFieldName];
+      const parts =
+        field.kind === 'date' && typeof date === 'string'
+          ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
+          : null;
+      if (parts) written[field.fmFieldName] = `${parts[2]}/${parts[3]}/${parts[1]}`;
+    }
+    return written;
+  }
+
+  /** Move one calendar event by a day: only its date fields are written, and only if unchanged. */
+  private async moveEvent(payload: unknown): Promise<Record<string, unknown>> {
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload))
+      return { status: 'invalid', errors: [] };
+    const value = payload as Record<string, unknown>;
+    const recordId = readRecordId(value);
+    const move = parseStaffCalendarMove(value);
+    if (
+      !recordId ||
+      !move ||
+      !this.boundForm(value) ||
+      Object.keys(value).some(
+        (key) => !['intakeId', 'recordId', 'start', 'end', 'days'].includes(key)
+      )
+    ) {
+      return { status: 'invalid', errors: [] };
+    }
+    try {
+      await this.target.assertAllowed();
+      await this.target.assertEditAllowed();
+    } catch {
+      return { status: 'rejected' };
+    }
+    const layout = this.target.layout.fmLayoutName!;
+    let stored: ReturnType<FmWebStaffService['shape']>;
+    try {
+      stored = this.shape(
+        await this.target.getRecord(this.target.profile, layout, recordId, undefined, {
+          dateFormats: 0
+        })
+      );
+    } catch {
+      stored = undefined;
+    }
+    if (!stored?.modId) {
+      return {
+        status: 'invalid',
+        errors: [{ message: 'The record could not be read, so nothing was moved. Try again.' }]
+      };
+    }
+    const plan = planStaffCalendarMove(this.target.definition, stored.values, move);
+    if (plan.status !== 'ok') return { ...plan };
+    try {
+      const result = await this.target.editRecord(
+        this.target.profile,
+        layout,
+        recordId,
+        this.usDates(plan.fieldData),
+        undefined,
+        { modId: stored.modId, dateFormats: 0 }
+      );
+      return {
+        status: 'ok',
+        ...(typeof result?.modId === 'string' ? { modId: result.modId } : {})
+      };
+    } catch (error) {
+      return refusedWrite(error);
     }
   }
 
@@ -667,6 +851,20 @@ export class FmWebStaffService {
       values
     };
   }
+}
+
+/** What a failed write means for the staff screen; anything unknown stays unconfirmed. */
+function refusedWrite(error: unknown): Record<string, unknown> {
+  const code = String((error as { code?: unknown }).code);
+  // 306 is FileMaker's refusal to overwrite a record that changed since the version read.
+  if (code === '306') return { status: 'conflict' };
+  if (['201', '500', '502', '504', '506', '509'].includes(code)) {
+    return {
+      status: 'invalid',
+      errors: [{ message: 'FileMaker refused the value; check the field rules.' }]
+    };
+  }
+  return { status: 'uncertain' };
 }
 
 /** Reads explicitly use US order; preserve anything that is not a real, plain date. */

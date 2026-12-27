@@ -46,7 +46,9 @@ export class FmBridgeServer {
       | 'staffEditRecord'
       | 'staffEditCell'
       | 'staffDashboard'
-      | 'staffTimeline',
+      | 'staffTimeline'
+      | 'staffCalendar'
+      | 'staffMoveEvent',
     payload: unknown
   ) => Promise<Record<string, unknown>>;
   private scriptPromptPending = false;
@@ -135,7 +137,9 @@ export class FmBridgeServer {
         | 'staffEditRecord'
         | 'staffEditCell'
         | 'staffDashboard'
-        | 'staffTimeline',
+        | 'staffTimeline'
+        | 'staffCalendar'
+        | 'staffMoveEvent',
       payload: unknown
     ) => Promise<Record<string, unknown>>
   ): void {
@@ -283,7 +287,9 @@ export class FmBridgeServer {
       route === '/staffEditRecord' ||
       route === '/staffEditCell' ||
       route === '/staffDashboard' ||
-      route === '/staffTimeline'
+      route === '/staffTimeline' ||
+      route === '/staffCalendar' ||
+      route === '/staffMoveEvent'
     ) {
       // The staff review handlers bind their own profile, layout and mapped fields, exactly as
       // registration saves do; the app cannot name another connection or reach other fields.
@@ -298,7 +304,9 @@ export class FmBridgeServer {
           | 'staffEditRecord'
           | 'staffEditCell'
           | 'staffDashboard'
-          | 'staffTimeline',
+          | 'staffTimeline'
+          | 'staffCalendar'
+          | 'staffMoveEvent',
         payload
       );
     }

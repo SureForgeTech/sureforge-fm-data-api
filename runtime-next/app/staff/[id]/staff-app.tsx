@@ -1,9 +1,9 @@
 'use client';
 
 // fmweb-managed: runtime template v27. Preview session security; keep this file identical to the shipped template.
-import type { IntakeRelatedRecords, StaffDashboardSummary, StaffTimelineResult } from '@fmweb/shared';
-import { useState } from 'react';
-import { addDays, checkboxSelection, fieldReadOnly, intakeValueMatches } from '@fmweb/shared';
+import type { IntakeRelatedRecords, StaffCalendarResult, StaffDashboardSummary, StaffTimelineResult } from '@fmweb/shared';
+import { useEffect, useRef, useState } from 'react';
+import { addDays, checkboxSelection, daysFromCivil, fieldReadOnly, intakeValueMatches } from '@fmweb/shared';
 import { staffGridIncomplete, staffGridPage, STAFF_GRID_PAGE_SIZE, type StaffGridSort } from '../../../lib/staff-grid';
 
 export interface StaffField {
@@ -57,6 +57,15 @@ interface StaffTimelineConfig {
   endLabel: string;
 }
 
+interface StaffCalendarConfig {
+  labelFieldId: string;
+  startFieldId: string;
+  endFieldId?: string;
+  labelLabel: string;
+  startLabel: string;
+  endLabel?: string;
+}
+
 type View =
   | { kind: 'signIn'; error?: string; busy?: boolean }
   | { kind: 'list'; records: StaffRecordView[]; truncated?: boolean; foundCount?: number; error?: string; busy?: boolean; notice?: string }
@@ -64,6 +73,7 @@ type View =
   | { kind: 'grid'; records: StaffRecordView[]; sort: StaffGridSort | null; filter: string; page: number; truncated?: boolean; foundCount?: number; error?: string; busy?: boolean; notice?: string }
   | { kind: 'dashboard'; filter: string; summary?: StaffDashboardSummary; unavailable?: boolean; foundCount?: number; error?: string; busy?: boolean; notice?: string }
   | { kind: 'timeline'; anchorDay?: string; scale: 'week' | 'month'; timeline?: StaffTimelineResult; unavailable?: boolean; foundCount?: number; error?: string; busy?: boolean; notice?: string }
+  | { kind: 'calendar'; monthAnchor?: string; calendar?: StaffCalendarResult; unavailable?: boolean; foundCount?: number; error?: string; busy?: boolean; notice?: string; moving?: string }
   | { kind: 'detail'; record: StaffRecordView; records: StaffRecordView[]; values: Record<string, string>; error?: string; busy?: boolean; notice?: string; readFailed?: boolean };
 
 async function staffCall(intakeId: string, payload: Record<string, unknown>): Promise<Response> {
@@ -81,8 +91,13 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
   const [grid, setGrid] = useState<{ columns: string[] } | undefined>();
   const [dashboard, setDashboard] = useState<StaffDashboardConfig | undefined>();
   const [timeline, setTimeline] = useState<StaffTimelineConfig | undefined>();
+  const [calendar, setCalendar] = useState<StaffCalendarConfig | undefined>();
   const [canEdit, setCanEdit] = useState(false);
   const [view, setView] = useState<View>({ kind: 'signIn', busy: false });
+  // Which read is the newest, and which screen is up when an answer arrives.
+  const reads = useRef(0);
+  const shown = useRef<View['kind']>('signIn');
+  useEffect(() => { shown.current = view.kind; }, [view.kind]);
   const list = (view.kind === 'list' || view.kind === 'board' || view.kind === 'detail' || view.kind === 'grid') ? view.records : [];
 
   const loadList = async (into: 'list' | 'board' | 'grid' = 'list', by = '', controls: GridControls = FRESH_GRID): Promise<void> => {
@@ -95,7 +110,7 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
     setView(shaped({ busy: true }));
     const response = await staffCall(intakeId, { action: 'list' }).catch(() => undefined);
     if (!response || response.status === 401) {
-      setFields([]); setGrid(undefined); setDashboard(undefined); setTimeline(undefined); setCanEdit(false);
+      setFields([]); setGrid(undefined); setDashboard(undefined); setTimeline(undefined); setCalendar(undefined); setCanEdit(false);
       setView({ kind: 'signIn', error: 'Staff sign-in is required.' });
       return;
     }
@@ -109,13 +124,23 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
     setView(shaped({ records: body.records, truncated: body.truncated === true, foundCount: body.foundCount, busy: false }));
   };
 
+  /**
+   * Answers can arrive late. Only the newest read may fill its screen, and only while that screen
+   * is still the one shown: a record opened in the meantime keeps what was typed into it.
+   */
+  const latest = (kind: View['kind']): ((next: View) => void) => {
+    const read = ++reads.current;
+    return (next) => setView((current) => read === reads.current && current.kind === kind ? next : current);
+  };
+
   const loadDashboard = async (filter = ''): Promise<void> => {
+    const show = latest('dashboard');
     setView({ kind: 'dashboard', filter, busy: true });
     const response = await staffCall(intakeId, {
       action: 'dashboard', ...(filter !== '' ? { filter } : {})
     }).catch(() => undefined);
     if (!response || response.status === 401) {
-      setFields([]); setGrid(undefined); setDashboard(undefined); setTimeline(undefined); setCanEdit(false);
+      setFields([]); setGrid(undefined); setDashboard(undefined); setTimeline(undefined); setCalendar(undefined); setCanEdit(false);
       setView({ kind: 'signIn', error: 'Staff sign-in is required.' });
       return;
     }
@@ -127,18 +152,19 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
       errors?: Array<{ message: string }>;
     } | undefined;
     if (response.ok && body?.status === 'ok' && body.summary) {
-      setView({ kind: 'dashboard', filter, summary: body.summary });
+      show({ kind: 'dashboard', filter, summary: body.summary });
     } else if (response.ok && (body?.status === 'unavailable' || body?.unavailable === true)) {
-      setView({ kind: 'dashboard', filter, unavailable: true, ...(body.foundCount !== undefined ? { foundCount: body.foundCount } : {}) });
+      show({ kind: 'dashboard', filter, unavailable: true, ...(body.foundCount !== undefined ? { foundCount: body.foundCount } : {}) });
     } else if (response.status === 422 && body?.errors?.length) {
-      setView({ kind: 'dashboard', filter, error: body.errors.map((item) => item.message).join(' ') });
+      show({ kind: 'dashboard', filter, error: body.errors.map((item) => item.message).join(' ') });
     } else {
-      setView({ kind: 'dashboard', filter, error: 'The dashboard is not available right now.' });
+      show({ kind: 'dashboard', filter, error: 'The dashboard is not available right now.' });
     }
   };
 
   const loadTimeline = async (options: { anchorDay?: string; scale?: 'week' | 'month' } = {}): Promise<void> => {
     const scale = options.scale ?? 'month';
+    const show = latest('timeline');
     setView({ kind: 'timeline', ...(options.anchorDay ? { anchorDay: options.anchorDay } : {}), scale, busy: true });
     const response = await staffCall(intakeId, {
       action: 'timeline',
@@ -146,7 +172,7 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
       scale
     }).catch(() => undefined);
     if (!response || response.status === 401) {
-      setFields([]); setGrid(undefined); setDashboard(undefined); setTimeline(undefined); setCanEdit(false);
+      setFields([]); setGrid(undefined); setDashboard(undefined); setTimeline(undefined); setCalendar(undefined); setCanEdit(false);
       setView({ kind: 'signIn', error: 'Staff sign-in is required.' });
       return;
     }
@@ -159,14 +185,89 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
     } | undefined;
     const anchor = options.anchorDay ?? body?.timeline?.range.start;
     if (response.ok && body?.status === 'ok' && body.timeline) {
-      setView({ kind: 'timeline', ...(anchor ? { anchorDay: anchor } : {}), scale, timeline: body.timeline });
+      show({ kind: 'timeline', ...(anchor ? { anchorDay: anchor } : {}), scale, timeline: body.timeline });
     } else if (response.ok && (body?.status === 'unavailable' || body?.unavailable === true)) {
-      setView({ kind: 'timeline', ...(anchor ? { anchorDay: anchor } : {}), scale, unavailable: true, ...(body.foundCount !== undefined ? { foundCount: body.foundCount } : {}) });
+      show({ kind: 'timeline', ...(anchor ? { anchorDay: anchor } : {}), scale, unavailable: true, ...(body.foundCount !== undefined ? { foundCount: body.foundCount } : {}) });
     } else if (response.status === 422 && body?.errors?.length) {
-      setView({ kind: 'timeline', ...(anchor ? { anchorDay: anchor } : {}), scale, error: body.errors.map((item) => item.message).join(' ') });
+      show({ kind: 'timeline', ...(anchor ? { anchorDay: anchor } : {}), scale, error: body.errors.map((item) => item.message).join(' ') });
     } else {
-      setView({ kind: 'timeline', ...(anchor ? { anchorDay: anchor } : {}), scale, error: 'The timeline is not available right now.' });
+      show({ kind: 'timeline', ...(anchor ? { anchorDay: anchor } : {}), scale, error: 'The timeline is not available right now.' });
     }
+  };
+
+  const loadCalendar = async (monthAnchor?: string, notice?: string): Promise<void> => {
+    const show = latest('calendar');
+    setView({ kind: 'calendar', ...(monthAnchor ? { monthAnchor } : {}), busy: true });
+    const response = await staffCall(intakeId, {
+      action: 'calendar',
+      ...(monthAnchor ? { monthAnchor } : {})
+    }).catch(() => undefined);
+    if (!response || response.status === 401) {
+      setFields([]); setGrid(undefined); setDashboard(undefined); setTimeline(undefined); setCalendar(undefined); setCanEdit(false);
+      setView({ kind: 'signIn', error: 'Staff sign-in is required.' });
+      return;
+    }
+    const body = await response.json().catch(() => undefined) as {
+      status?: string;
+      calendar?: StaffCalendarResult;
+      unavailable?: boolean;
+      foundCount?: number;
+      error?: string;
+      errors?: Array<{ message: string }>;
+    } | undefined;
+    const anchor = body?.calendar?.month.start ?? monthAnchor;
+    if (response.ok && body?.status === 'ok' && body.calendar) {
+      show({ kind: 'calendar', ...(anchor ? { monthAnchor: anchor } : {}), calendar: body.calendar, ...(notice ? { notice } : {}) });
+    } else if (response.ok && (body?.status === 'unavailable' || body?.unavailable === true)) {
+      show({ kind: 'calendar', ...(anchor ? { monthAnchor: anchor } : {}), unavailable: true, ...(body.foundCount !== undefined ? { foundCount: body.foundCount } : {}) });
+    } else if (response.status === 422 && body?.errors?.length) {
+      show({ kind: 'calendar', ...(anchor ? { monthAnchor: anchor } : {}), error: body.errors.map((item) => item.message).join(' ') });
+    } else {
+      show({ kind: 'calendar', ...(anchor ? { monthAnchor: anchor } : {}), error: body?.error ?? 'The calendar is not available right now.' });
+    }
+  };
+
+  /**
+   * Move one event by a day. The server gets the dates this calendar shows: it refuses the move
+   * when the record no longer has them, and otherwise writes the two date fields and nothing else.
+   */
+  const moveEvent = async (recordId: string, days: 1 | -1): Promise<void> => {
+    if (view.kind !== 'calendar' || !calendar) return;
+    const anchor = view.monthAnchor;
+    const target = view.calendar?.events.find((event) => event.recordId === recordId);
+    if (!target) return;
+    const fail = (error: string): void => {
+      setView((current) => current.kind === 'calendar'
+        ? { ...current, moving: undefined, error, notice: undefined } : current);
+    };
+    setView((current) => current.kind === 'calendar'
+      ? { ...current, moving: recordId, error: undefined, notice: undefined } : current);
+    const response = await staffCall(intakeId, {
+      action: 'moveEvent', recordId, start: target.start, end: target.end, days
+    }).catch(() => undefined);
+    const body = response ? await response.json().catch(() => undefined) as
+      { status?: string; modId?: string; error?: string; errors?: Array<{ message: string }> } | undefined : undefined;
+    if (!response || (response.status === 409 && body?.status === 'uncertain')) {
+      fail('The move could not be confirmed; reload the calendar to see whether it was saved before trying again.');
+      return;
+    }
+    if (response.status === 403) {
+      fail(body?.error ?? 'This account can read the calendar but not move events.');
+      return;
+    }
+    if (response.status === 409 && body?.status === 'conflict') {
+      fail('Someone changed this record since the calendar was loaded. Nothing was moved. Reload the calendar to see their version before moving it again.');
+      return;
+    }
+    if (response?.ok && body?.status === 'ok') {
+      // Someone who went on to another screen stays there.
+      if (shown.current === 'calendar') await loadCalendar(anchor, 'Moved.');
+      return;
+    }
+    const server = (body as { error?: string } | undefined)?.error;
+    fail(body?.status === 'invalid' && body.errors?.length
+      ? body.errors.map((error) => error.message).join(' ')
+      : server ?? 'The move did not complete; the event stays where it was. Reload the calendar before trying again.');
   };
 
   const openRecord = async (record: StaffRecordView, from: StaffRecordView[] = list): Promise<void> => {
@@ -209,7 +310,7 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
       return;
     }
     const body = await response.json().catch(() => undefined) as
-      { fields?: StaffField[]; related?: StaffRelatedGroup[]; grid?: { columns?: unknown }; dashboard?: Partial<StaffDashboardConfig>; timeline?: Partial<StaffTimelineConfig>; canEdit?: unknown } | undefined;
+      { fields?: StaffField[]; related?: StaffRelatedGroup[]; grid?: { columns?: unknown }; dashboard?: Partial<StaffDashboardConfig>; timeline?: Partial<StaffTimelineConfig>; calendar?: Partial<StaffCalendarConfig>; canEdit?: unknown } | undefined;
     if (!Array.isArray(body?.fields)) {
       setView({ kind: 'signIn', error: 'The staff form could not be loaded. Try signing in again.' });
       return;
@@ -242,6 +343,17 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
           endLabel: rawTimeline.endLabel
         }
       : undefined);
+    const rawCalendar = body.calendar;
+    setCalendar(rawCalendar && typeof rawCalendar.labelLabel === 'string' && typeof rawCalendar.startLabel === 'string'
+      ? {
+          labelFieldId: String(rawCalendar.labelFieldId ?? ''),
+          startFieldId: String(rawCalendar.startFieldId ?? ''),
+          ...(typeof rawCalendar.endFieldId === 'string' ? { endFieldId: rawCalendar.endFieldId } : {}),
+          labelLabel: rawCalendar.labelLabel,
+          startLabel: rawCalendar.startLabel,
+          ...(typeof rawCalendar.endLabel === 'string' ? { endLabel: rawCalendar.endLabel } : {})
+        }
+      : undefined);
     setCanEdit(body.canEdit === true);
     await loadList();
   };
@@ -249,7 +361,7 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
   const signOut = async (): Promise<void> => {
     const done = await staffCall(intakeId, { action: 'signOut' }).then((response) => response?.ok === true).catch(() => false);
     setFields([]);
-    setGrid(undefined); setDashboard(undefined); setTimeline(undefined); setCanEdit(false);
+    setGrid(undefined); setDashboard(undefined); setTimeline(undefined); setCalendar(undefined); setCanEdit(false);
     // On a shared machine, a sign-out that never reached the server leaves the session alive:
     // say so instead of pretending.
     setView(done ? { kind: 'signIn' } : {
@@ -382,17 +494,23 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
       : <>
         <div className="portal-panel staff-toolbar">
           <a href={`/api/staff/${encodeURIComponent(intakeId)}`} download>Export CSV</a>
-          {view.kind !== 'board' && view.kind !== 'grid' && view.kind !== 'dashboard' && view.kind !== 'timeline' ? <button type="button" onClick={() => void loadList('board', boardField?.fmFieldName ?? '')}>Status board</button> : null}
+          {view.kind !== 'board' && view.kind !== 'grid' && view.kind !== 'dashboard' && view.kind !== 'timeline' && view.kind !== 'calendar' ? <button type="button" onClick={() => void loadList('board', boardField?.fmFieldName ?? '')}>Status board</button> : null}
           {view.kind === 'list' && grid ? <button type="button" onClick={() => void loadList('grid')}>Grid</button> : null}
           {view.kind !== 'dashboard' && dashboard ? <button type="button" onClick={() => void loadDashboard()}>Dashboard</button> : null}
           {view.kind !== 'timeline' && timeline ? <button type="button" onClick={() => void loadTimeline()}>Timeline</button> : null}
-          {view.kind === 'board' || view.kind === 'grid' || view.kind === 'dashboard' || view.kind === 'timeline' ? <button type="button" onClick={() => void loadList()}>List</button> : null}
+          {view.kind !== 'calendar' && calendar ? <button type="button" onClick={() => void loadCalendar(localDay())}>Calendar</button> : null}
+          {view.kind === 'board' || view.kind === 'grid' || view.kind === 'dashboard' || view.kind === 'timeline' || view.kind === 'calendar' ? <button type="button" onClick={() => void loadList()}>List</button> : null}
           <button type="button" onClick={() => void signOut()}>Sign out</button>
         </div>
         {view.error ? <p role="alert">{view.error}</p> : undefined}
         {view.notice ? <p role="status">{view.notice}</p> : undefined}
         {view.kind === 'timeline'
           ? timeline ? <TimelineView config={timeline} view={view} onNavigate={(options) => void loadTimeline(options)} onOpen={(recordId) => {
+              const record = list.find((candidate) => candidate.recordId === recordId) ?? { recordId, values: {} };
+              void openRecord(record, list);
+            }} /> : null
+          : view.kind === 'calendar'
+          ? calendar ? <CalendarView config={calendar} view={view} canEdit={canEdit} onNavigate={(monthAnchor) => void loadCalendar(monthAnchor)} onMove={(recordId, days) => void moveEvent(recordId, days)} onOpen={(recordId) => {
               const record = list.find((candidate) => candidate.recordId === recordId) ?? { recordId, values: {} };
               void openRecord(record, list);
             }} /> : null
@@ -540,6 +658,140 @@ function TimelineView({ config, view, onNavigate, onOpen }: {
           </tr>)}</tbody>
         </table></div>
       </>}
+    </> : null}
+  </section>;
+}
+
+/** Monday-first weekday index (0..6) for an ISO civil day; 1970-01-01 was a Thursday. */
+/** Today by the clock of the person looking at the screen, as YYYY-MM-DD. */
+function localDay(): string {
+  const now = new Date();
+  return [String(now.getFullYear()).padStart(4, '0'), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+}
+
+function weekdayMondayFirst(iso: string): number {
+  return (((daysFromCivil(iso) + 3) % 7) + 7) % 7;
+}
+
+/**
+ * The staff month calendar: a month grid and a linear list built from the same server-computed
+ * events, plus a keyboard-accessible one-day move that the server checks and writes.
+ * All placement uses civil-day arithmetic, so date-only events never shift with the time zone.
+ */
+function CalendarView({ config, view, canEdit, onNavigate, onMove, onOpen }: {
+  config: StaffCalendarConfig;
+  view: Extract<View, { kind: 'calendar' }>;
+  canEdit: boolean;
+  onNavigate: (monthAnchor: string) => void;
+  onMove: (recordId: string, days: 1 | -1) => void;
+  onOpen: (recordId: string) => void;
+}): React.JSX.Element {
+  const calendar = view.calendar;
+  const month = calendar?.month;
+  const range = month ? `${month.start} – ${month.end}` : '';
+  const cells: Array<{ date: string; events: StaffCalendarResult['events'] }> = [];
+  if (month && calendar) {
+    const byDay = new Map<string, StaffCalendarResult['events']>();
+    for (const event of calendar.events) {
+      const start = event.clippedStart ? month.start : event.start;
+      const end = event.clippedEnd ? month.end : event.end;
+      const span = daysFromCivil(end) - daysFromCivil(start);
+      for (let offset = 0; offset <= span; offset += 1) {
+        const date = addDays(start, offset);
+        const bucket = byDay.get(date);
+        if (bucket) bucket.push(event);
+        else byDay.set(date, [event]);
+      }
+    }
+    for (let index = 0; index < month.days; index += 1) {
+      const date = addDays(month.start, index);
+      cells.push({ date, events: byDay.get(date) ?? [] });
+    }
+  }
+  const weeks: Array<Array<{ date: string; events: StaffCalendarResult['events'] } | undefined>> = [];
+  if (cells.length) {
+    const leading = month ? weekdayMondayFirst(month.start) : 0;
+    let week: Array<{ date: string; events: StaffCalendarResult['events'] } | undefined> =
+      Array.from({ length: leading }, () => undefined);
+    for (const cell of cells) {
+      week.push(cell);
+      if (week.length === 7) { weeks.push(week); week = []; }
+    }
+    if (week.length) {
+      while (week.length < 7) week.push(undefined);
+      weeks.push(week);
+    }
+  }
+  return <section className="fmweb-staff-calendar" aria-label="Staff calendar" style={{ minWidth: 0 }}>
+    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
+      <button type="button" disabled={view.busy || view.moving !== undefined} onClick={() => onNavigate(localDay())}>This month</button>
+      <button type="button" disabled={view.busy || view.moving !== undefined} onClick={() => onNavigate(view.monthAnchor ?? localDay())}>Reload</button>
+      {month ? <>
+        <button type="button" disabled={view.busy || view.moving !== undefined} onClick={() => onNavigate(addDays(month.start, -1))}>Previous month</button>
+        <button type="button" disabled={view.busy || view.moving !== undefined} onClick={() => onNavigate(addDays(month.end, 1))}>Next month</button>
+        <span>{range}</span>
+      </> : null}
+    </div>
+    {view.busy ? <p role="status">Loading calendar…</p> : null}
+    {view.unavailable ? <p role="alert">
+      This calendar is unavailable because the complete record set could not be read
+      {view.foundCount !== undefined ? ` (${view.foundCount} records)` : ''}. Use Export CSV to review every record instead of a partial calendar.
+    </p> : null}
+    {calendar ? <>
+      {calendar.skipped > 0 ? <p role="status">
+        {calendar.skipped} {calendar.skipped === 1 ? 'record was' : 'records were'} skipped (missing, invalid or reversed dates).
+      </p> : null}
+      {calendar.outsideRange > 0 ? <p role="status">
+        {calendar.outsideRange} {calendar.outsideRange === 1 ? 'event is' : 'events are'} outside this month.
+      </p> : null}
+      <div role="region" aria-label="Calendar month" tabIndex={0} style={{ overflowX: 'auto', maxWidth: '100%' }} className="portal-panel staff-chart">
+        <table className="fmweb-staff-calendar-grid" aria-label={`Month calendar ${range}`} style={{ width: '100%', minWidth: 560, borderCollapse: 'collapse', tableLayout: 'fixed' }}>
+          <thead><tr>{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => <th key={day} scope="col" align="left">{day}</th>)}</tr></thead>
+          <tbody>{weeks.map((week, weekIndex) => <tr key={weekIndex}>
+            {week.map((cell, dayIndex) => cell
+              ? <td key={cell.date} data-calendar-day={cell.date} style={{ verticalAlign: 'top', border: '1px solid rgba(0,0,0,0.08)', padding: 4 }}>
+                  <span>{Number(cell.date.slice(8, 10))}</span>
+                  {cell.events.map((event) => <button
+                    key={event.recordId}
+                    type="button"
+                    data-calendar-event={event.recordId}
+                    disabled={view.moving !== undefined}
+                    aria-label={`${event.label || event.recordId}: ${event.start} to ${event.end}`}
+                    onClick={() => onOpen(event.recordId)}
+                    style={{ display: 'block', width: '100%', textAlign: 'left', marginTop: 2, background: 'var(--portal-action)', color: '#fff', border: 'none', borderRadius: 3, padding: '2px 4px', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}
+                  >{event.label || event.recordId}</button>)}
+                </td>
+              : <td key={`blank-${weekIndex}-${dayIndex}`} aria-hidden="true" style={{ border: '1px solid rgba(0,0,0,0.04)' }} />)}
+          </tr>)}</tbody>
+        </table>
+      </div>
+      <div className="portal-panel staff-table">
+        <table aria-label={`Calendar list ${range}`}>
+          <thead><tr>
+            <th align="left">{config.labelLabel}</th>
+            <th align="left">{config.startLabel}</th>
+            {config.endFieldId ? <th align="left">{config.endLabel ?? 'End'}</th> : null}
+            <th />
+          </tr></thead>
+          <tbody>{calendar.events.length === 0
+            ? <tr><td colSpan={config.endFieldId ? 4 : 3}>No dated records overlap {range}.</td></tr>
+            : calendar.events.map((event) => <tr key={event.recordId}>
+                <td>{event.label || event.recordId}{event.clippedStart ? ' (starts earlier)' : ''}{event.clippedEnd ? ' (ends later)' : ''}</td>
+                <td>{event.start}</td>
+                {config.endFieldId ? <td>{event.end}</td> : null}
+                <td>
+                  <button type="button" disabled={view.moving !== undefined} onClick={() => onOpen(event.recordId)}>Open</button>
+                  {canEdit ? <>
+                    {' '}<button type="button" disabled={view.busy || view.moving !== undefined} aria-label={`Move ${event.label || event.recordId} one day earlier`} onClick={() => onMove(event.recordId, -1)}>Move earlier</button>
+                    {' '}<button type="button" disabled={view.busy || view.moving !== undefined} aria-label={`Move ${event.label || event.recordId} one day later`} onClick={() => onMove(event.recordId, 1)}>Move later</button>
+                  </> : null}
+                </td>
+              </tr>)}
+          </tbody>
+        </table>
+      </div>
+      {!canEdit ? <p>This account can read the calendar but not move events.</p> : null}
+      {view.moving ? <p role="status">Moving event…</p> : null}
     </> : null}
   </section>;
 }
