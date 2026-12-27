@@ -91,20 +91,20 @@ private by itself:
   read it, set that with the folder's Windows permissions, and keep the directory out of any
   shared location that other accounts on the host can reach.
 
-**In the server's memory, and gone at every restart.** The signed-in staff sessions, the
-FileMaker Data API session token, the rate-limit counters, the sign-in failure counter, the
-staged uploads waiting to be attached to a record, and the confirmation email counters. None of
-this is written to disk, so a restart ends every staff session and empties every counter.
+**In the server's memory, and gone at every restart.** Staff sessions, customer email addresses,
+sign-in codes and sessions, the FileMaker Data API session token, rate-limit and sign-in failure
+counters, staged uploads waiting to be attached to a record, and confirmation email counters.
+A restart ends all staff and customer sessions, clears pending codes and resets the counters.
 
-**In the visitor's browser.** One cookie, named `fmweb_staff`, and only for staff. It holds a
-random 64-character token, is marked `HttpOnly` so page scripts cannot read it, is sent only
-over HTTPS, and expires after 12 hours. A visitor who submits a public form gets no cookie and
-no account of any kind.
+**In the visitor's browser.** The `fmweb_staff` cookie expires after 12 hours. The
+`fmweb_customer` cookie expires after 8 hours. Each holds only a random 64-character token,
+is marked `HttpOnly` so page scripts cannot read it, and is sent only over HTTPS on published
+portals. Submitting a public form creates no session.
 
 ## What a portal logs and sends
 
 **To FileMaker.** The records the forms map, the uploads for file fields, and the reads a
-staff member or a public record page asks for; an edit a staff member with edit access
+staff member, customer or public record page asks for; an edit a staff member with edit access
 makes; and the one post-submission script the portal names, if you use one. Nothing else
 reaches your FileMaker server.
 
@@ -116,10 +116,10 @@ else happens: the check reads no record, writes none, creates no claim, asks not
 FileMaker, and writes no answer to the log. The visitor stays on the page until the server
 answers, and the page does not change when the answer does not come.
 
-**To your mail relay.** The confirmation email, if the form has one. The address is the one the
-visitor typed, and the subject and body come from the saved form definition, with the visitor's
-own answers filling in the placeholders. The portal creates no mail account anywhere, and the
-running portal talks to no other service: no analytics, no telemetry, no third-party calls.
+**To your mail relay.** The portal sends customer sign-in codes and any confirmation email the
+form defines. Both use the address the visitor typed. For confirmation emails, the saved form
+supplies the subject and body, and the visitor's answers fill in the placeholders. The portal
+creates no mail account and uses no analytics or telemetry service.
 
 **To its own log.** Short lines on the host's error output, most of them starting with
 `fmweb:`, naming what failed, for example the FileMaker error code that came back. They carry no
@@ -180,6 +180,36 @@ overwritten. Otherwise only the start date and the end date are written, after t
 for those two fields and with FileMaker's record version check. No other field is sent. It moves the
 event; it does not change who may see it.
 
+## Customer sign-in
+
+In the form editor, set the record list or detail page to **Signed-in customers: their own records**
+and choose the **Customer email field**. A signed-in customer sees records whose chosen field holds
+their verified address and that pass the page's saved filters. Search results and counts follow the
+same rules. A customer and staff page can share a form. Each uses its own sign-in.
+
+The portal emails a ten-digit code when the address has a record the customer could see. The
+request shows the same confirmation for every valid address, including when it reaches its hourly
+limit. The code works once, for that form, for 10 minutes, and stops working after five incorrect
+tries. The private preview shows the code on the page. A published portal uses the mail relay on the
+host. Download the ZIP and set `FMWEB_MAIL_SMTP_URL` and `FMWEB_MAIL_FROM` to publish these pages.
+
+The portal allows five code requests per address per hour, 30 code requests and 60 verification
+requests per minute per server process, and 60 customer record reads per minute per address. A
+request counts even when FileMaker or the mail relay fails and no email arrives. A customer session
+lasts eight hours or until sign-out. A restart ends all customer sessions.
+
+One busy or hostile visitor can use up the shared request or verification budget and delay
+sign-in for everyone. Anyone who knows an address can use up its hourly codes. Set a per-visitor
+rate limit at the reverse proxy to curb both kinds of abuse.
+
+Store one email address with no extra spaces in the customer email field. If that field's index
+language is Unicode, store the address in lowercase, because FileMaker then treats capital letters
+as different and leaves the record out. Anyone who can write to
+that field can decide who sees the record. A public form that maps the field lets a visitor file a
+record under any address. The portal's FileMaker account can still read every record on the layout
+that its FileMaker privileges allow. Use a FileMaker record rule if the account itself should see
+fewer records.
+
 ## Limits, and what happens to them
 
 | Limit                                                                           | Where it is counted                                                                                                             | What a restart does                                 |
@@ -190,6 +220,10 @@ event; it does not change who may see it.
 | Confirmation emails per address                                                 | In memory: 3 per address per hour                                                                                               | The counter is cleared                              |
 | File size of an upload                                                          | On the server, from the field's own limit (`maxBytes`, 2 MB unless the form says otherwise, 10 MB at most)                      | Nothing to clear                                    |
 | Staged uploads waiting for their record                                         | In memory: at most 50 files, each held for 10 minutes                                                                           | The staged files are dropped                        |
+| Customer codes per address                                                      | In memory, per server process. Five per address per hour                                                                        | The counter is cleared                              |
+| Customer code requests                                                          | In memory, per server process. 30 per minute across all addresses                                                               | The counter is cleared                              |
+| Customer code verification requests                                             | In memory, per server process. 60 per minute across all addresses                                                               | The counter is cleared                              |
+| Customer record reads                                                           | In memory, per server process. 60 per minute per address across record pages and their JSON routes                              | The counter is cleared                              |
 
 The check that runs before a visitor moves on to the next page of a form is counted on a
 budget of its own, with the same limit and the same setting: a visitor who walks through five
@@ -200,8 +234,8 @@ the answer and keeps the visitor on the page when it does not come.
 
 A limit that is counted in memory is counted **per server process**. Run the portal as the one
 process the deployment guide describes: two replicas behind the proxy would each keep their own
-count, and their own staff sessions, so a sign-in on one would not be known to the other. Set a
-per-IP limit at your reverse proxy as well, for the traffic that never reaches the app.
+count and their own staff and customer sessions. A sign-in on one would be unknown to the other.
+Set a per-IP limit at your reverse proxy as well, for the traffic that never reaches the app.
 
 ## Duplicate protection, and what a restart does to it
 
@@ -368,10 +402,10 @@ portal stores` explains.
 | `FMWEB_STAFF_EMAIL_SIGNIN`      | Set to `1` to offer sign-in by a one-time code. It stays off unless the mail settings are there as well.                                                                 |
 | `FMWEB_WORKSPACES_FILE`         | Optional path to the workspace manifest. Defaults to `workspaces.json` beside `portal.meta.json`.                                                                        |
 | `FMWEB_INTAKE_EMBEDDINGS_FILE`  | Optional path to the public intake embedding manifest. Defaults to `intake-embeddings.json` beside `portal.meta.json`.                                                   |
-| `FMWEB_MAIL_SMTP_URL`           | Your own mail relay (`smtp://host:587` or `smtps://host:465`) for the confirmation email. Without it the email is not sent.                                              |
+| `FMWEB_MAIL_SMTP_URL`           | Your own mail relay (`smtp://host:587` or `smtps://host:465`) for confirmations and customer sign-in codes.                                                              |
 | `FMWEB_MAIL_USER`               | The relay account, when the relay needs one                                                                                                                              |
 | `FMWEB_MAIL_PASSWORD`           | Its password                                                                                                                                                             |
-| `FMWEB_MAIL_FROM`               | The address the confirmation is sent from                                                                                                                                |
+| `FMWEB_MAIL_FROM`               | The sender address for confirmations and sign-in codes                                                                                                                   |
 | `FMWEB_MAIL_CA`                 | The PEM text of the relay's certificate authority, for a relay on a private one. It replaces the list Node trusts, so include any other authority the chain needs.       |
 
 ## What this page does not promise

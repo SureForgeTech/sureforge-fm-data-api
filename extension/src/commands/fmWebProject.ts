@@ -1375,14 +1375,23 @@ async function approvePublishingMappings(
       const viewLines = views.flatMap(({ label, view }) =>
         view
           ? [
-              `  ${label} (${view.access === 'public' ? 'public' : 'signed-in staff only'})`,
+              `  ${label} (${view.access === 'customer' ? 'signed-in customers: their own records' : view.access === 'staff' ? 'signed-in staff only' : 'public'})`,
               `    Shows ${view.fields.map(fieldName).join(', ')}`,
+              ...(view.access === 'customer' && definition.views?.customerEmailFieldId
+                ? [
+                    `    The signed-in email must match ${fieldName(definition.views.customerEmailFieldId)}`
+                  ]
+                : []),
               ...(view.filter.length
                 ? view.filter.map(
                     (rule) =>
                       `    Only records where ${fieldName(rule.fieldId)} equals ${exact(rule.equals)}`
                   )
-                : ['    No record filter'])
+                : [
+                    view.access === 'customer'
+                      ? '    No additional record filter'
+                      : '    No record filter'
+                  ])
             ]
           : []
       );
@@ -1454,8 +1463,8 @@ export function deployGuide(starterId: string, forms: PublishingForm[]): string 
       return `    <iframe src="https://portal.example.com/intake/${definition.id}" title="${title}" width="100%" height="720" loading="lazy" referrerpolicy="no-referrer"></iframe>`;
     })
     .join('\n');
-  const recordPageLine = (route: string, access: 'public' | 'staff') =>
-    `- Record pages at \`${route}\`: ${access === 'public' ? 'open to anyone with the link' : 'signed-in staff only'}\n`;
+  const recordPageLine = (route: string, access: 'public' | 'staff' | 'customer') =>
+    `- Record pages at \`${route}\`: ${access === 'customer' ? 'signed-in customers can see their own records' : access === 'staff' ? 'signed-in staff only' : 'open to anyone with the link'}\n`;
   const recordPageLines = forms
     .map(
       ({ definition: { id, views } }) =>
@@ -1564,9 +1573,9 @@ holds a secret: keep it where the publisher put it, do not copy it elsewhere, an
 | \`FMWEB_STAFF_EMAIL_SIGNIN\` | Set to \`1\` to offer sign-in by a one-time code. It stays off unless the mail settings are there as well. |
 | \`FMWEB_WORKSPACES_FILE\` | Optional path to the workspace manifest. Defaults to \`workspaces.json\` beside \`portal.meta.json\`. |
 | \`FMWEB_INTAKE_EMBEDDINGS_FILE\` | Optional path to the public intake embedding manifest. Defaults to \`intake-embeddings.json\` beside \`portal.meta.json\`. |
-| \`FMWEB_MAIL_SMTP_URL\` | The operator's own mail relay (\`smtp://host:587\` or \`smtps://host:465\`) for the confirmation email. Without it the preview shows the message instead of sending it. |
+| \`FMWEB_MAIL_SMTP_URL\` | The operator's own mail relay (\`smtp://host:587\` or \`smtps://host:465\`) for confirmation emails and customer sign-in codes. Set this and the sender address for published customer sign-in. The private preview displays the customer code on the page. |
 | \`FMWEB_MAIL_USER\` / \`FMWEB_MAIL_PASSWORD\` | The relay account, when the relay needs one. |
-| \`FMWEB_MAIL_FROM\` | The address the confirmation is sent from. |
+| \`FMWEB_MAIL_FROM\` | The sender address for confirmation emails and customer sign-in codes. |
 | \`FMWEB_MAIL_CA\` | The PEM text of the relay's certificate authority, for a relay on a private one. It replaces the list Node trusts (that is how Node's own option works), so include any other authority the chain needs. |
 
 ## Staff workspaces

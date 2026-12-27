@@ -2,6 +2,7 @@
 // The portal's record pages: what a list and a detail page may show, decided by the saved
 // definition and enforced here on the server. The browser sends a page number and a search
 // phrase; it never sends fields, rules or a layout, so there is nothing in a request to widen.
+import { normalizeCustomerEmail } from './customer-session';
 import {
   intakeDefinitionSchema,
   type IntakeField,
@@ -39,7 +40,8 @@ export function portalView(definition: IntakeDefinition, kind: 'list' | 'detail'
   fields: Array<{ id: string; fmFieldName: string; label: string; display?: IntakeField['display'] }>;
   filter: Array<{ id: string; fmFieldName: string; equals: string }>;
   pageSize: number;
-  access: 'public' | 'staff';
+  access: 'public' | 'staff' | 'customer';
+  ownerField?: string;
 } {
   const form = intakeDefinitionSchema.parse(definition);
   const view = kind === 'list' ? form.views?.list : form.views?.detail ?? form.views?.list;
@@ -57,7 +59,8 @@ export function portalView(definition: IntakeDefinition, kind: 'list' | 'detail'
       return { id: field.id, fmFieldName: field.fmFieldName, equals: field.kind === 'date' ? isoRuleDate(rule.equals) : rule.equals };
     }),
     pageSize: kind === 'list' && form.views?.list ? form.views.list.pageSize : 20,
-    access: view.access
+    access: view.access,
+    ...(view.access === 'customer' ? { ownerField: byId.get(form.views!.customerEmailFieldId!)!.fmFieldName } : {})
   };
 }
 
@@ -74,6 +77,25 @@ function matches(view: ReturnType<typeof portalView>, record: PortalSourceRecord
     const value = record.values[rule.fmFieldName];
     return Object.hasOwn(record.values, rule.fmFieldName) && value != null && String(value) === rule.equals;
   });
+}
+
+function requireViewer(view: ReturnType<typeof portalView>, viewer: string | undefined): void {
+  if (view.access === 'customer' && (!viewer || normalizeCustomerEmail(viewer) !== viewer)) {
+    throw new Error('A customer record page requires a signed-in customer.');
+  }
+}
+
+function owned(view: ReturnType<typeof portalView>, record: PortalSourceRecord, viewer: string | undefined): boolean {
+  if (view.ownerField === undefined) return view.access !== 'customer';
+  return Object.hasOwn(record.values, view.ownerField) && normalizeCustomerEmail(record.values[view.ownerField]) === viewer;
+}
+
+/** Whether this address has a visible record, including on forms with a customer detail only. */
+export async function hasCustomerRecord(definition: IntakeDefinition, kind: 'list' | 'detail',
+  source: PortalSource, viewer: string): Promise<boolean> {
+  const view = portalView(definition, kind);
+  requireViewer(view, viewer);
+  return view.access === 'customer' && (await source.all()).some((record) => owned(view, record, viewer) && matches(view, record));
 }
 
 function searched(view: ReturnType<typeof portalView>, record: PortalSourceRecord, phrase: string): boolean {
@@ -98,8 +120,9 @@ function allowed(view: ReturnType<typeof portalView>, record: PortalSourceRecord
  * nothing here to tamper with - the query names only a page number and a phrase.
  */
 export async function portalList(definition: IntakeDefinition, kind: 'list', source: PortalSource,
-  query: { page?: unknown; q?: unknown } = {}): Promise<PortalListResult> {
+  query: { page?: unknown; q?: unknown } = {}, viewer?: string): Promise<PortalListResult> {
   const view = portalView(definition, kind);
+  requireViewer(view, viewer);
   let records: PortalSourceRecord[];
   try {
     records = await source.all();
@@ -107,7 +130,7 @@ export async function portalList(definition: IntakeDefinition, kind: 'list', sou
     return { status: 'uncertain' };
   }
   const phrase = typeof query.q === 'string' ? query.q.slice(0, MAX_SEARCH) : '';
-  const kept = records.filter((record) => matches(view, record) && searched(view, record, phrase));
+  const kept = records.filter((record) => owned(view, record, viewer) && matches(view, record) && searched(view, record, phrase));
   const total = kept.length;
   const pages = Math.max(1, Math.ceil(total / view.pageSize));
   const page = Math.min(Math.max(1, typeof query.page === 'number' && Number.isInteger(query.page) ? query.page : 1), pages);
@@ -124,8 +147,9 @@ export function validRecordId(recordId: unknown): recordId is string {
 
 /** One record the definition permits, or nothing: a record outside the rules is not a record here. */
 export async function portalDetail(definition: IntakeDefinition, source: PortalSource,
-  recordId: string): Promise<{ status: 'ok'; record: PortalRecord } | { status: 'not-found' | 'uncertain' }> {
+  recordId: string, viewer?: string): Promise<{ status: 'ok'; record: PortalRecord } | { status: 'not-found' | 'uncertain' }> {
   const view = portalView(definition, 'detail');
+  requireViewer(view, viewer);
   if (!validRecordId(recordId)) return { status: 'not-found' };
   let found: PortalSourceRecord | undefined;
   try {
@@ -134,7 +158,7 @@ export async function portalDetail(definition: IntakeDefinition, source: PortalS
     return { status: 'uncertain' };
   }
   // A record the rules hide is absent here whatever the link says.
-  return found && matches(view, found)
+  return found && owned(view, found, viewer) && matches(view, found)
     ? { status: 'ok', record: allowed(view, found) }
     : { status: 'not-found' };
 }

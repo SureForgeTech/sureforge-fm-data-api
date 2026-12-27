@@ -336,6 +336,24 @@ function runtimeDiffers(files: Files, template: Files): boolean {
   );
 }
 
+const CUSTOMER_ENFORCEMENT_FILES = [
+  'lib/portal-views.ts',
+  'lib/portal-source.ts',
+  'lib/filemaker-data-api.ts',
+  'lib/customer-session.ts',
+  'app/portal/[id]/page.tsx',
+  'app/portal/[id]/record/[recordId]/page.tsx',
+  'app/api/portal/[id]/route.ts',
+  'app/api/portal/[id]/record/[recordId]/route.ts',
+  'app/api/portal/[id]/sign-in/route.ts',
+  'lib/preview-security.ts',
+  'lib/mail.ts',
+  'app/portal/[id]/customer-sign-in.tsx',
+  'lib/intake-registry.ts',
+  'shared/src/index.ts',
+  'shared/src/intake.ts'
+];
+
 function reviewableForms(files: Files, template: Files): PublishingForm[] {
   const forms = publishingForms(files);
   const publicBlankFilter = forms.some(({ definition }) =>
@@ -351,6 +369,22 @@ function reviewableForms(files: Files, template: Files): PublishingForm[] {
     throw new Error(
       'A public record filter for a blank field needs the current portal filter runtime. Regenerate and prepare the portal before deploying this bundle.'
     );
+  }
+  const customerPages = forms.some(
+    ({ definition }) =>
+      definition.views?.list?.access === 'customer' ||
+      definition.views?.detail?.access === 'customer'
+  );
+  if (customerPages) {
+    const different = CUSTOMER_ENFORCEMENT_FILES.find((name) => {
+      const shipped = template.get(name);
+      return !shipped || !files.get('runtime-next/' + name)?.equals(shipped);
+    });
+    if (different) {
+      throw new Error(
+        `Customer record pages need the shipped portal runtime. Restore ${different}, regenerate, and prepare the portal again.`
+      );
+    }
   }
   return forms;
 }

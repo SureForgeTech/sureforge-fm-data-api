@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Customers can sign in to see their own records.** Choose customer access and an email field in the form editor. Customers sign in with a one-time code sent to that address. Publish with the ZIP and set up email on your host.
+- A published form no longer waits for the mail server to say goodbye after it has accepted an email.
 - **Staff can sign in with a one-time code.** Give a named account an address in `FMWEB_STAFF_EMAILS` and set `FMWEB_STAFF_EMAIL_SIGNIN` to `1`; the mail settings have to be there as well. The staff page then offers **Send me a code**. The code is good for ten minutes, works once, and only a digest of it is kept. The answer to a request is the same for every address, and the password sign-in keeps working exactly as before.
 - **Two staff accounts may not share one address.** The portal refuses to run with such a setting and says why, instead of picking one of the two accounts and leaving the other unable to sign in. Give every account its own address in `FMWEB_STAFF_EMAILS`.
 - **The counters of sign-in by code are bounded.** Each counter holds at most ten thousand addresses and forgets the old ones on its own, so a flood of addresses cannot grow the server without end. A counter that is still running is never forgotten to make room for another one, so a flood cannot push out the counter of the address it is attacking. The password sign-in keeps working while the counters are full.

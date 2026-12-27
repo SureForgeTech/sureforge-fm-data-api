@@ -150,3 +150,16 @@ describe('registration page mode is chosen server-side', () => {
     expect(rootMetadata()).toEqual({ title: 'Portal' });
   });
 });
+
+it('links to customer sign-in from the form without giving the form the owner settings', async () => {
+  const example = eventRegistrationExample();
+  vi.mocked(previewIntakes.load).mockResolvedValueOnce({
+    ...example, definition: { ...example.definition, views: {
+      customerEmailFieldId: 'email', list: { fields: ['name'], access: 'customer', pageSize: 20, filter: [] }
+    } }
+  });
+  const page = await IntakePage({ params: Promise.resolve({ id: example.definition.id }) });
+  expect(renderToStaticMarkup(page)).toContain('<a href="/portal/event-registration">Sign in to see your records</a>');
+  expect(formProps(page).sampleListHref).toBeUndefined();
+  expect(formProps(page).definition.views).toBeUndefined();
+});

@@ -1,4 +1,6 @@
 // fmweb-managed: runtime template v27. Keep this file identical to the shipped template.
+import CustomerSignIn from '../../customer-sign-in';
+import { CUSTOMER_COOKIE, customerViewAccess } from '../../../../../lib/customer-session';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { cookies } from 'next/headers';
@@ -44,8 +46,19 @@ export default async function PortalRecord({ params }: PortalRecordProps): Promi
       </main>;
     }
   }
-  const source = portalSourceFor(example.definition, example.layout.fmLayoutName ?? '', 'detail');
-  const outcome = source ? await portalDetail(example.definition, source, recordId) : { status: 'uncertain' as const };
+  let viewer: string | undefined;
+  if (view.access === 'customer') {
+    const access = customerViewAccess((await cookies()).get(CUSTOMER_COOKIE)?.value);
+    if (access.status !== 'ok') return <main className="portal-shell">
+      <header className="portal-header"><h1>{example.definition.title}</h1></header>
+      {access.status === 'limited' ? <p className="portal-error" role="alert">Too many record requests. Try again shortly.</p>
+        : <p className="portal-description">Sign in to see your records.</p>}
+      <CustomerSignIn id={id} address={access.status === 'limited' ? access.address : undefined} />
+    </main>;
+    viewer = access.address;
+  }
+  const source = portalSourceFor(example.definition, example.layout.fmLayoutName ?? '', 'detail', undefined, viewer);
+  const outcome = source ? await portalDetail(example.definition, source, recordId, viewer) : { status: 'uncertain' as const };
   if (outcome.status === 'not-found') notFound();
   const record = outcome.status === 'ok' ? outcome.record : undefined;
   const title = (view.fields[0] && record?.values[view.fields[0].id]) || example.definition.title;
@@ -54,6 +67,7 @@ export default async function PortalRecord({ params }: PortalRecordProps): Promi
       <Link href={`/portal/${id}`}>← {example.definition.title}</Link>
       <h1>{title}</h1>
     </header>
+    {viewer ? <CustomerSignIn id={id} address={viewer} /> : null}
     {record ? <dl className="portal-panel portal-record-details">{view.fields.map((field) => <div key={field.id}>
         <dt>{field.label}</dt><dd>{record.values[field.id]}</dd>
       </div>)}</dl>

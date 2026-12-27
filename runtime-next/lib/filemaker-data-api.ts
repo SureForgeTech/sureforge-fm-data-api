@@ -302,6 +302,21 @@ export async function dataApiListRecords(config: DataApiConfig, layout: string, 
   };
 }
 
+export async function dataApiFindRecords(config: DataApiConfig, layout: string, ownerField: string,
+  address: string, limit: number, offset: number, fetchFn: Fetch = fetch, timeoutMs = 30000): Promise<DataApiRecord[]> {
+  try {
+    // In the accepted email pattern only @ is a FileMaker find operator (any single character).
+    // It can broaden the find. The portal still checks the normalized owner for exact equality.
+    return records(await call(config, 'POST',
+      `/databases/${encodeURIComponent(config.database)}/layouts/${encodeURIComponent(layout)}/_find`,
+      { query: [{ [ownerField]: '==' + address }], limit, offset, dateformats: 2 }, fetchFn, timeoutMs, 'list'));
+  } catch (error) {
+    if (offset > 1 && (error as { code?: string } | null)?.code === '101') return [];
+    reportDataApiFailure('the customer record search', error);
+    throw error;
+  }
+}
+
 export async function dataApiGetRecord(config: DataApiConfig, layout: string, recordId: string,
   fetchFn: Fetch = fetch, timeoutMs = 30000): Promise<DataApiRecord | undefined> {
   try {

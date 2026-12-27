@@ -48,10 +48,22 @@ function notPublished(files: PackageFiles): string[] {
       return {};
     }
   };
+  const forms = [...files.keys()].filter((file) => file.endsWith('.intake.json')).map(read);
+  if (
+    forms.some((form) => {
+      const views = toRecord(form.views);
+      return (
+        toRecord(views?.list)?.access === 'customer' ||
+        toRecord(views?.detail)?.access === 'customer'
+      );
+    })
+  ) {
+    throw new PublishError(
+      'My server cannot send customer sign-in emails yet. Use the ZIP and set FMWEB_MAIL_SMTP_URL and FMWEB_MAIL_FROM on the host.'
+    );
+  }
   const problems: string[] = [];
-  const mail = [...files.keys()]
-    .filter((file) => file.endsWith('.intake.json'))
-    .map(read)
+  const mail = forms
     .filter((form) => form.confirmation)
     .map((form) => getStringField(form, 'title') ?? '');
   if (mail.length) {
@@ -550,7 +562,8 @@ export class PublishPortalPanel {
     );
     if (!release) return;
     signal.throwIfAborted();
-    const missing = release === this.waiting ? [] : notPublished(release.files);
+    const warnings = notPublished(release.files);
+    const missing = release === this.waiting ? [] : warnings;
     if (missing.length) {
       const go = 'Publish Anyway';
       const choice = await vscode.window.showWarningMessage(

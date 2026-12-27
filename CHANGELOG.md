@@ -24,11 +24,12 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
+- Portal authors can let customers sign in with an emailed code and see only records that match their email address. Download the ZIP and set up email on your host to publish these pages. (Runtime template 47.)
 - `[FEATURE]` Staff can sign in to the portal with a one-time code sent by email. It is off by default: set `FMWEB_STAFF_EMAIL_SIGNIN` to `1`, give the named accounts their addresses in `FMWEB_STAFF_EMAILS`, and the mail settings have to be there as well. The password sign-in keeps working exactly as before.
 
 ### [FIX]
 
-- None.
+- A published form no longer waits for the mail server to say goodbye after it has accepted an email.
 
 ### [INTERNAL]
 

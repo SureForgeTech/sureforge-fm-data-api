@@ -1,4 +1,6 @@
+// fmweb-managed: runtime template v27. Keep this file identical to the shipped template.
 import type { NextRequest } from 'next/server';
+import { CUSTOMER_COOKIE, customerViewAccess } from '../../../../../../lib/customer-session';
 import { previewIntakes } from '../../../../../../lib/intake-registry';
 import { portalDetail, portalView } from '../../../../../../lib/portal-views';
 import { deployConfigIncomplete, PORTAL_UNAVAILABLE, previewHostAllowed, previewSessionAllowed } from '../../../../../../lib/preview-security';
@@ -7,7 +9,7 @@ import { portalSourceFor } from '../../../../../../lib/portal-source';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-const reply = (value: object, status: number) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } });
+const reply = (value: object, status: number, headers?: Record<string, string>) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
 
 /**
  * One record the definition permits. A record outside the rules, or one whose identifier is not
@@ -31,9 +33,17 @@ export async function GET(request: NextRequest,
     if (access.status === 'forbidden') return reply({ error: 'This account does not have access to this view.' }, 403);
     if (access.status === 'invalid') return reply({ error: PORTAL_UNAVAILABLE }, 503);
   }
-  const source = portalSourceFor(example.definition, example.layout.fmLayoutName ?? '', 'detail');
+  let viewer: string | undefined;
+  if (view.access === 'customer') {
+    const access = customerViewAccess(request.cookies.get(CUSTOMER_COOKIE)?.value);
+    if (access.status === 'signed-out') return reply({ error: 'Customer sign-in is required.' }, 401);
+    if (access.status === 'limited') return reply({ error: 'Too many record requests. Try again shortly.' }, 429,
+      { 'Retry-After': String(access.retryAfter) });
+    viewer = access.address;
+  }
+  const source = portalSourceFor(example.definition, example.layout.fmLayoutName ?? '', 'detail', undefined, viewer);
   if (!source) return reply({ error: PORTAL_UNAVAILABLE }, 503);
-  const outcome = await portalDetail(example.definition, source, recordId);
+  const outcome = await portalDetail(example.definition, source, recordId, viewer);
   if (outcome.status === 'uncertain') return reply({ error: 'The record could not be read.' }, 502);
   if (outcome.status === 'not-found') return reply({ error: 'No such record.' }, 404);
   return reply(outcome, 200);
