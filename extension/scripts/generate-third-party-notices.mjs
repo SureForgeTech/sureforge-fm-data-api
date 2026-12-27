@@ -112,6 +112,32 @@ function licenseTextFromReadme(dir) {
     : undefined;
 }
 
+/**
+ * Files that a package adapted from another project. Their licence is in the file's own header, not
+ * in the package's LICENSE file, so it is added to that package's notice. A changed header fails the
+ * build instead of dropping the notice.
+ */
+const ADAPTED_FILES = { axios: ['lib/helpers/proxyFromEnv.js'] };
+
+function adaptedNotices(name, dir) {
+  return (ADAPTED_FILES[name] ?? []).map((file) => {
+    const full = path.join(dir, file);
+    if (!existsSync(full)) throw new Error(`${name} no longer has ${file}: check its adapted code.`);
+    const lines = readFileSync(full, 'utf8').replace(/\r\n?/g, '\n').split('\n');
+    const start = lines.findIndex((line) => line.startsWith('//'));
+    const length = lines.slice(start).findIndex((line) => !line.startsWith('//'));
+    const text = lines
+      .slice(start, start + length)
+      .map((line) => line.replace(/^\/\/ ?/, ''))
+      .join('\n')
+      .trim();
+    if (!/Copyright \(c\)/i.test(text) || !/Permission is hereby granted/i.test(text)) {
+      throw new Error(`${name}/${file} has no licence header: check its adapted code.`);
+    }
+    return `${name}/${file}:\n\n${text}`;
+  });
+}
+
 function describeLicense(manifest) {
   if (typeof manifest.license === 'string') {
     return manifest.license;
@@ -190,11 +216,13 @@ export async function collectBundledPackages() {
       license: describeLicense(manifest),
       repository: repository.replace(/^git\+/, ''),
       bundles: [...entry.bundles].sort(),
-      text:
+      text: [
         readmeText ??
-        files
-          .map((file) => readFileSync(path.join(entry.dir, file), 'utf8').replace(/\r\n?/g, '\n').trim())
-          .join('\n\n')
+          files
+            .map((file) => readFileSync(path.join(entry.dir, file), 'utf8').replace(/\r\n?/g, '\n').trim())
+            .join('\n\n'),
+        ...adaptedNotices(entry.name, entry.dir)
+      ].join('\n\n')
     });
   }
 
