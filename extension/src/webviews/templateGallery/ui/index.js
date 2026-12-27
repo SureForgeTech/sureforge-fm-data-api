@@ -188,9 +188,16 @@
         select.dataset.question = question.id;
         if (question.public) select.dataset.public = 'yes';
         if (question.listed) select.dataset.listed = 'yes';
+        // A signature is a picture, so only a container field can hold it.
+        const choices = question.signature ? message.containers : message.fields;
         select.append(
-          new Option('Leave this question out', ''),
-          ...message.fields.map(
+          new Option(
+            choices.length
+              ? 'Leave this question out'
+              : 'Left out: no container field on this layout',
+            ''
+          ),
+          ...choices.map(
             (field) =>
               new Option(
                 field.type === 'text' ? field.name : `${field.name} (${field.type})`,

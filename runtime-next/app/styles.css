@@ -549,7 +549,7 @@ body:has(.portal-shell) {
 
 .portal-shell .portal-file {
   min-width: 0;
-  margin: 0 24px 16px;
+  margin: 0 clamp(18px, 5vw, 32px) 16px;
 }
 
 .portal-file input {
@@ -557,6 +557,91 @@ body:has(.portal-shell) {
   width: 100%;
   margin-block-start: 4px;
   font: inherit;
+}
+
+/* A signature: the box to sign in, then the picture that will be saved. */
+.portal-shell .portal-signature {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 0 clamp(18px, 5vw, 32px) 24px;
+  padding: 0;
+  border: 0;
+}
+
+.portal-signature > legend {
+  padding: 0;
+  margin-block-end: 8px;
+  font-weight: 600;
+}
+
+.portal-signature > p {
+  margin: 0;
+  color: var(--portal-muted);
+}
+
+.portal-signature > :is(canvas, img) {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 1;
+  border: 1px solid #84929f;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.portal-signature > canvas {
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.portal-signature > label {
+  font-size: 0.9375rem;
+}
+
+.portal-signature > label input {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-height: 46px;
+  margin-block-start: 4px;
+  padding: 8px 14px;
+  border: 1px solid #84929f;
+  border-radius: 8px;
+  background: var(--portal-surface);
+  color: inherit;
+  font: inherit;
+}
+
+.portal-signature-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.portal-shell .portal-signature-use:not(:disabled) {
+  border-color: var(--portal-action);
+  color: var(--portal-action);
+}
+
+.portal-shell .staff-signature {
+  margin: 0 0 16px;
+}
+
+.staff-signature > figcaption {
+  font-weight: 600;
+  margin-block-end: 4px;
+}
+
+.staff-signature > img {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  border: 1px solid var(--portal-line, #cfd6dd);
+  border-radius: 8px;
+  background: #fff;
 }
 
 .portal-related {

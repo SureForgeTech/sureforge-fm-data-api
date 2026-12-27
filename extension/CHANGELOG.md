@@ -5,6 +5,7 @@
 - **Customers can sign in to see their own records.** Choose customer access and an email field in the form editor. Customers sign in with a one-time code sent to that address. Publish with the ZIP and set up email on your host.
 - **Customer Portal template.** Pick it in **Choose a Template** to start with customer sign-in already set up. Customers send a request, then sign in to see only their own. Try it with sample data first.
 - **Better sign-in pages.** Customer and staff sign-in now have one clear card with full-size boxes, in your form's own colors and with your organization's name for customers.
+- **Signatures.** A form can ask for a signature. Visitors draw with a finger, pen or mouse, or type their name, and it is saved as a picture in a FileMaker container field. Signed-in staff see it on the record. Start with the new **Signed Form** template, or set a container field's input type to **Signature**.
 - A published form no longer waits for the mail server to say goodbye after it has accepted an email.
 
 ## 1.16.0

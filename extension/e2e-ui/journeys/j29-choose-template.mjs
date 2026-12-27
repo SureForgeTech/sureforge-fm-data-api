@@ -17,7 +17,7 @@ export async function run(ctx) {
   await s.step(
     J,
     'the templates are shown as pictures',
-    'thirteen cards, each with what it offers',
+    'fourteen cards, each with what it offers',
     async () => {
       await createProfile(s, {
         name: PROFILE,

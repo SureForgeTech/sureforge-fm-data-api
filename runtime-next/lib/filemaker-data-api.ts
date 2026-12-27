@@ -350,6 +350,41 @@ export async function dataApiUploadContainer(config: DataApiConfig, layout: stri
   return payload?.messages?.[0]?.code === '0';
 }
 
+/**
+ * Read one stored container file. FileMaker answers a record read with a link; only its path is
+ * used, on the configured server, so the session token cannot be sent anywhere else. Anything
+ * unexpected - another route, a redirect, a larger file - reads as nothing.
+ */
+export async function dataApiReadContainer(config: DataApiConfig, link: string, maxBytes: number,
+  fetchFn: Fetch = fetch, timeoutMs = 30000): Promise<Buffer | undefined> {
+  try {
+    const home = new URL(config.endpoint);
+    const named = new URL(link, home);
+    if (!/^\/Streaming(?:_SSL)?\//i.test(named.pathname)) return undefined;
+    const token = await sessionFor(JSON.stringify([config.endpoint, config.database, config.username]), config, fetchFn, timeoutMs);
+    const response = await fetchFn(`${home.origin}${named.pathname}${named.search}`, {
+      method: 'GET', cache: 'no-store', redirect: 'error',
+      headers: { Cookie: `X-FM-Data-Access-Token=${token}` },
+      signal: AbortSignal.timeout(timeoutMs)
+    });
+    if (!response.ok || !response.body) return undefined;
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let length = 0;
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      length += value.byteLength;
+      if (length > maxBytes) { void reader.cancel().catch(() => undefined); return undefined; }
+      chunks.push(value);
+    }
+    return Buffer.concat(chunks, length);
+  } catch (error) {
+    reportDataApiFailure('the signature read', error);
+    return undefined;
+  }
+}
+
 export type DataApiScriptOutcome = 'completed' | 'failed' | 'timed_out';
 
 function isTimeoutError(error: unknown): boolean {

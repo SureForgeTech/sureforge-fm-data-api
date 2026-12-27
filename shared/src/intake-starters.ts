@@ -16,7 +16,7 @@ export interface IntakeStarter {
 }
 
 function starterLayout(
-  definition: { layoutId: string; fields: Array<{ label: string; fmFieldName: string }> },
+  definition: { layoutId: string; fields: Array<{ label: string; fmFieldName: string; kind: string }> },
   layoutName: string,
   fmLayoutName: string
 ) {
@@ -26,7 +26,7 @@ function starterLayout(
     objects: definition.fields.map((field, index) => ({ type: 'field',
       id: `b1111111-1111-4111-8111-${String(index).padStart(12, '0')}`, name: field.label,
       fmFieldName: field.fmFieldName, x: 24, y: 24 + index * 80, width: 560, height: 34,
-      kind: 'normal', label: field.label
+      kind: field.kind === 'file' ? 'container' : 'normal', label: field.label
     })) });
 }
 
@@ -353,6 +353,31 @@ export function customerPortalExample() {
   return { definition, layout: intakeLayout(definition, layout) };
 }
 
+/** Entirely synthetic. Shows a signature: drawn or typed, and saved as a picture in a container field. */
+export function signedFormExample() {
+  const definition = intakeDefinitionSchema.parse({
+    schemaVersion: INTAKE_SCHEMA_VERSION, id: 'signed-form', environmentId: 'sample',
+    layoutId: 'aeaeaeae-aeae-4eae-8eae-aeaeaeaeaeae',
+    title: 'Sign and send',
+    branding: sampleBranding('#6A4C93'),
+    description: 'Try a form with a signature, using sample data. This private preview does not contact a FileMaker server.',
+    submitLabel: 'Sign with sample data',
+    successMessage: 'Sample signature accepted. No FileMaker record was created.',
+    fields: [
+      { id: 'name', fmFieldName: 'Full Name', label: 'Your name', kind: 'text', required: true, maxLength: 120 },
+      { id: 'email', fmFieldName: 'Email Address', label: 'Email address', kind: 'email', required: true, maxLength: 254 },
+      { id: 'purpose', fmFieldName: 'Subject', label: 'What are you signing for?', kind: 'text', required: true, helpText: 'For example a work order, a delivery or a permission slip.', maxLength: 200 },
+      { id: 'agree', fmFieldName: 'Agreement', label: 'Do you agree?', kind: 'select', required: true, options: ['Yes, I have read it and agree'], display: 'checkbox', maxLength: 40 },
+      { id: 'signed-on', fmFieldName: 'Signed On', label: 'Date', kind: 'date', required: true, maxLength: 10 },
+      { id: 'signature', fmFieldName: 'Signature', label: 'Your signature', kind: 'file', signature: true, required: true, helpText: 'Draw with a finger, pen or mouse, or type your name.' }
+    ]
+  });
+  const layout = intakeLayout(definition, starterLayout(definition, 'Signed form', 'Signed Forms'));
+  // The derived form shows every field as an ordinary one. Saving the sample needs to know which is the container.
+  return { definition, layout: { ...layout, objects: layout.objects.map((object) =>
+    object.type === 'field' && object.fmFieldName === 'Signature' ? { ...object, kind: 'container' as const } : object) } };
+}
+
 /** Invented records, so a starter's public pages show something before anyone submits. */
 const SAMPLE_RECORDS: Readonly<Record<string, ReadonlyArray<Readonly<Record<string, string>>>>> = {
   'suggestion-box': [
@@ -435,8 +460,11 @@ export const intakeStarters: readonly IntakeStarter[] = [
     copy: { title: 'Directory', description: 'Find the right person.', submitLabel: 'Add entry', successMessage: 'Sample entry accepted. No FileMaker record was created.' },
     example: directoryExample },
   { id: 'customer-portal', label: 'Customer Portal', description: 'Customers send a request, then sign in with an emailed code to see only their own',
-    copy: { title: 'My requests', description: 'Send a request, or sign in to see the ones you sent.', submitLabel: 'New request', successMessage: 'Sample request accepted. No FileMaker record was created.' },
-    example: customerPortalExample }
+    copy: { title: 'My requests', description: 'Send a request.', submitLabel: 'New request', successMessage: 'Sample request accepted. No FileMaker record was created.' },
+    example: customerPortalExample },
+  { id: 'signed-form', label: 'Signed Form', description: 'Collect a signature by finger, pen, mouse or typed name, saved as a picture in FileMaker',
+    copy: { title: 'Sign and send', description: 'Fill in the form and sign it.', submitLabel: 'Sign and send', successMessage: 'Sample signature accepted. No FileMaker record was created.' },
+    example: signedFormExample }
 ];
 
 /** The starter with this identifier, or undefined when the identifier names no starter. */

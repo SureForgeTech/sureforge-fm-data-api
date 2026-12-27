@@ -88,7 +88,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         const token = values[field.id];
         return typeof token !== 'string' || !stagedFile(token, field.id, id, now);
       })
-        .map((field) => ({ fieldId: field.id, code: 'value' as const, message: 'Upload this file again before submitting.' }));
+        .map((field) => ({ fieldId: field.id, code: 'value' as const, message: field.signature ? 'Sign again before submitting.' : 'Upload this file again before submitting.' }));
       if (errors.length) return { status: 'invalid' as const, errors };
       if (deployment) {
         const retryAfter = limiter.admit(id, process.env.FMWEB_INTAKE_MAX_PER_MINUTE, now);

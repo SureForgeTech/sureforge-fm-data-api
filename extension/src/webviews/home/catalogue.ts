@@ -34,7 +34,7 @@ export const FILEMAKER_HOME_SECTIONS: HomeSection[] = [
         id: 'choose-template',
         label: 'Choose a Template',
         description:
-          'See all thirteen, match one to your FileMaker fields, or try it with sample data.',
+          'See all fourteen, match one to your FileMaker fields, or try it with sample data.',
         command: 'filemakerDataApiTools.chooseTemplate'
       },
       {

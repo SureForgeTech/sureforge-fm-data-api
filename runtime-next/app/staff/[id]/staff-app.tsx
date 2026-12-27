@@ -11,6 +11,8 @@ export interface StaffField {
   fmFieldName: string;
   label: string;
   kind: 'text' | 'email' | 'number' | 'date' | 'textarea' | 'select' | 'file';
+  /** A file that is a signature: shown as a picture. */
+  signature?: true;
   display?: 'dropdown' | 'radio' | 'checkbox';
   showWhen?: { fieldId: string; equals: string };
   /** Locked in the staff editor: always, or while another field equals a value. */
@@ -482,7 +484,7 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
       <tbody role="rowgroup">{list.map((record) => <tr role="row" key={record.recordId}>
         <td role="cell">{record.recordId}</td>
         {fields.map((field) => <td role="cell" key={field.id} data-label={field.label} data-kind={field.kind}>{field.kind === 'select' && field.display === 'checkbox'
-          ? (record.values[field.fmFieldName] ?? '').split(/\r\n|\r|\n/).join(', ') : record.values[field.fmFieldName] ?? ''}</td>)}
+          ? (record.values[field.fmFieldName] ?? '').split(/\r\n|\r|\n/).join(', ') : field.signature ? record.values[field.fmFieldName] ? 'Signed' : '' : record.values[field.fmFieldName] ?? ''}</td>)}
         <td role="cell"><button type="button" onClick={() => void onOpen(record)}>{openLabel}</button></td>
       </tr>)}</tbody>
     </table></div>;
@@ -552,6 +554,7 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
                   <button type="button" onClick={() => void loadList()}>Back to the list</button>
                 </div>
                 : <DetailForm
+                  signatureLink={(fieldId) => `/api/staff/${encodeURIComponent(intakeId)}/signature?record=${encodeURIComponent(view.record.recordId)}&field=${encodeURIComponent(fieldId)}`}
                   fields={fields}
                   values={view.values}
                   storedValues={view.record.values}
@@ -1045,10 +1048,11 @@ function SignInForm({ busy, error, onSignIn }: { busy?: boolean; error?: string;
   </form>;
 }
 
-function DetailForm({ fields, values, storedValues, busy, onChange, onBack, onSave }: {
+function DetailForm({ signatureLink, fields, values, storedValues, busy, onChange, onBack, onSave }: {
   fields: StaffField[];
   values: Record<string, string>;
   storedValues: Record<string, string>;
+  signatureLink: (fieldId: string) => string;
   busy?: boolean;
   onChange: (name: string, value: string) => void;
   onBack: () => void;
@@ -1084,6 +1088,7 @@ function DetailForm({ fields, values, storedValues, busy, onChange, onBack, onSa
               : option)} />{option === '' ? '(empty)' : option}</label>;
         })}
       </fieldset>
+      : field.signature ? <StaffSignature key={field.id} label={field.label} link={storedValues[field.fmFieldName] ? signatureLink(field.id) : undefined} />
       : <p key={field.id}>
       <label>{field.label}{field.required ? ' *' : ''}{locked(field) ? ' (read-only)' : ''}
         {field.kind === 'file'
@@ -1104,4 +1109,14 @@ function DetailForm({ fields, values, storedValues, busy, onChange, onBack, onSa
     </p>)}
     <button type="submit" disabled={busy}>Save</button>
   </form>;
+}
+
+function StaffSignature({ label, link }: { label: string; link?: string }): React.JSX.Element {
+  const [failed, setFailed] = useState(false);
+  return <figure className="staff-signature">
+    <figcaption>{label}</figcaption>
+    {!link ? <p>Not signed.</p>
+      : failed ? <p>The signature could not be shown here. Open the record in FileMaker to see it.</p>
+      : <img src={link} alt={`${label}, as signed`} onError={() => setFailed(true)} />}
+  </figure>;
 }

@@ -173,6 +173,8 @@ describe('matching a template to FileMaker fields', () => {
     const layout = [field('Title'), field('Email'), field('Details')];
     const app = (matches: Record<string, string>) =>
       templateApp(starter, 'Web', layout, matches).definition;
+    // The other ways to create a form use the template's own wording and have no sign-in.
+    expect(starter.copy.description).not.toContain('sign in');
     const whole = app({ subject: 'Title', email: 'Email' });
     expect(whole.description).toContain('sign in to see');
     expect(JSON.stringify(whole.fields)).toContain('You sign in with this address');
@@ -196,9 +198,47 @@ describe('matching a template to FileMaker fields', () => {
     for (const name of ['Sales Rep Email', 'Staff Email', 'Assigned To Email', 'Billing Email']) {
       expect(email(name), name).toBeUndefined();
     }
+    expect(
+      matchTemplate(starter, [field('Customer Email', 'text', { autoEnter: true })]).find(
+        (question) => question.id === 'email'
+      )?.suggestion
+    ).toBeUndefined();
     for (const name of ['Email', 'Email Address', 'Customer Email', 'Client_Email']) {
       expect(email(name), name).toBe(name);
     }
+  });
+
+  it('puts a signature in a container field, and nothing else there', () => {
+    const starter = starterById('signed-form')!;
+    const container = (name: string) => field(name, 'container', { kind: 'container' });
+    const layout = [field('Full Name'), field('Signature'), container('Customer Signature')];
+    const found = matchTemplate(starter, layout);
+    expect(found.find((question) => question.id === 'signature')).toMatchObject({
+      signature: true,
+      suggestion: 'Customer Signature'
+    });
+    const { definition } = templateApp(starter, 'Web', layout, {
+      name: 'Full Name',
+      signature: 'Customer Signature'
+    });
+    expect(definition.fields[1]).toMatchObject({
+      kind: 'file',
+      signature: true,
+      fmFieldName: 'Customer Signature',
+      required: true
+    });
+    expect(() => templateApp(starter, 'Web', layout, { signature: 'Signature' })).toThrow(
+      'needs a container field'
+    );
+    expect(() => templateApp(starter, 'Web', layout, { name: 'Customer Signature' })).toThrow(
+      'no longer has the writable field'
+    );
+    // A photo is not a signature, and a text field cannot hold one.
+    expect(
+      matchTemplate(starter, [container('Photo'), field('Signature')]).find(
+        (question) => question.id === 'signature'
+      )!.suggestion
+    ).toBeUndefined();
   });
 
   it('never tells the developer that a mapped form creates no record', () => {
@@ -220,7 +260,12 @@ describe('the form made from a template and its matches', () => {
     for (const starter of intakeStarters) {
       const example = starter.example().definition;
       const fields = example.fields.map((item) =>
-        field(item.fmFieldName, item.kind === 'number' || item.kind === 'date' ? item.kind : 'text')
+        item.signature
+          ? field(item.fmFieldName, 'container', { kind: 'container' })
+          : field(
+              item.fmFieldName,
+              item.kind === 'number' || item.kind === 'date' ? item.kind : 'text'
+            )
       );
       const matches = Object.fromEntries(
         matchTemplate(starter, fields).map((question) => [question.id, question.suggestion!])

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { intakeDefinitionSchema, INTAKE_SCHEMA_VERSION } from '@fmweb/shared';
-import { stageUpload, takeStaged } from './file-upload';
+import { fileSizeLimit, SIGNATURE_BYTES, signaturePicture, stageUpload, takeStaged } from './file-upload';
+import { signaturePng } from './signature-fixture';
 
 const definition = intakeDefinitionSchema.parse({
   schemaVersion: INTAKE_SCHEMA_VERSION, id: 'application', layoutId: '11111111-1111-4111-8111-111111111111',
@@ -197,5 +198,30 @@ describe('upload time limit', () => {
     expect(uploadReadTimeoutMs(0)).toBe(30_000);
     expect(uploadReadTimeoutMs(2 * 1024 * 1024)).toBe(46_000);
     expect(uploadReadTimeoutMs(10 * 1024 * 1024 + 4096)).toBe(111_000);
+  });
+});
+
+describe('a signature', () => {
+  const form = intakeDefinitionSchema.parse({ ...definition, views: undefined,
+    fields: [...definition.fields, { id: 'mark', fmFieldName: 'Mark', label: 'Signature', kind: 'file', signature: true }] });
+  const sign = (bytes: Uint8Array) => stageUpload(form, 'mark', { name: 'my name.txt', type: 'text/plain', bytes });
+  it('keeps a real picture under a name of its own', () => {
+    const staged = sign(signaturePng());
+    if (staged.status !== 'ok') throw new Error(staged.reason);
+    expect(takeStaged(staged.token, 'mark', form.id)).toMatchObject({ name: 'signature.png', type: 'image/png' });
+    expect(fileSizeLimit(form.fields.at(-1)!)).toBe(SIGNATURE_BYTES);
+  });
+  it('refuses anything that is not one whole small picture', () => {
+    const png = signaturePng();
+    const huge = Buffer.from(png);
+    huge.writeUInt32BE(50000, 16);
+    for (const [name, bytes] of Object.entries({
+      text: Buffer.from('<script>alert(1)</script>'.repeat(4)), cut: png.subarray(0, png.length - 4),
+      trailing: Buffer.concat([png, Buffer.from('<script>')]), huge, header: png.subarray(0, 33), empty: Buffer.alloc(0)
+    })) {
+      expect(signaturePicture(bytes), name).toBe(false);
+      expect(sign(bytes).status, name).toBe('refused');
+    }
+    expect(sign(Buffer.alloc(SIGNATURE_BYTES + 1))).toMatchObject({ status: 'refused', reason: 'too-large' });
   });
 });

@@ -2,6 +2,7 @@
 
 // fmweb-managed: runtime template v27. Keep this file identical to the shipped template.
 import * as React from 'react';
+import { SignatureField } from './signature-field';
 import { LayoutContainer, intakeRelatedRowLayout, hiddenFieldIds, intakePageLayout, intakePath, reachableInputIds, type IntakeDefinition, type IntakeValidationError, type LayoutDefinition, validateIntakePage, validateIntakeSubmission } from '@fmweb/shared';
 
 export function IntakeForm({ definition, layout, mode = 'sample', published = false, sampleListHref, initialRelease }: {
@@ -185,7 +186,7 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
     try {
       clearAttempt();submissionId.current = undefined;busy.current = false;
       restartFocus.current = true;
-      setValues({});setRelatedValues(initialRows());setErrors([]);setReceipt('');setStatus('editing');
+      setValues({});setUploads({});setRelatedValues(initialRows());setErrors([]);setReceipt('');setStatus('editing');
     } catch { setErrors([{ code: 'shape', message: 'Enable session storage before starting another submission.' }]); }
   }
   // Refreshing is the visitor's decision, and the browser warns first while answers are held
@@ -231,7 +232,9 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
 
   const [uploads, setUploads] = React.useState<Record<string, string | undefined>>({});
   const pendingUploads = React.useRef(new Map<string, symbol>());
-  const upload = async (field: { id: string; label: string; required?: boolean }, file: File | undefined): Promise<void> => {
+  // Signatures on screen that the form does not hold yet: submitting now would lose them.
+  const unsavedSignatures = React.useRef(new Set<string>());
+  const upload = async (field: { id: string; label: string; required?: boolean }, file: File | undefined, shown = file?.name): Promise<void> => {
     // A locked form takes no new file: while the page check runs, the answers on screen are the
     // answers the server is checking, and the file input is disabled with the rest of the form.
     if (!file || locked) return;
@@ -246,10 +249,12 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
     if (pendingUploads.current.get(field.id) !== attempt) return;
     pendingUploads.current.delete(field.id);
     if (!response?.ok || !outcome?.token) {
-      setErrors([{ code: 'value', message: `“${field.label}” could not be accepted. ${outcome?.error ?? 'Try a different file.'}` }]);
+      setErrors([{ code: 'value', message: `“${field.label}” could not be accepted. ${outcome?.error ?? (shown === file.name ? 'Try a different file.' : 'Try again.')}` }]);
       return;
     }
-    setUploads((current) => ({ ...current, [field.id]: file.name }));
+    setUploads((current) => ({ ...current, [field.id]: shown }));
+    unsavedSignatures.current.delete(field.id);
+    setErrors((current) => current.filter((error) => error.fieldId !== field.id));
     setValues((current) => ({ ...current, [field.id]: outcome.token! }));
   };
 
@@ -330,7 +335,14 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
     // Every answer is in view when the rules decide what is hidden - exactly as at the final
     // submission - while only this page's fields are checked.
     const checked = validateIntakePage(definition, { ...values, ...relatedValues }, page.id);
-    return checked.valid ? [] : checked.errors;
+    return withUnusedSignatures(checked.valid ? [] : checked.errors);
+  }
+
+  /** A signature that was drawn but not added yet must not go missing without a word. */
+  function withUnusedSignatures(errors: IntakeValidationError[]): IntakeValidationError[] {
+    const unused = page.fields.filter((field) => unsavedSignatures.current.has(field.id));
+    return [...errors.filter((error) => !unused.some((field) => field.id === error.fieldId)), ...unused.map((field) => ({
+      fieldId: field.id, code: 'value' as const, message: 'Select “Use this signature” first, or clear the box.' }))];
   }
 
   async function submit(event: React.FormEvent<HTMLFormElement>): Promise<void> {
@@ -372,7 +384,8 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
       ...Object.fromEntries(Object.entries(relatedValues).filter(([id]) => reached.has(id)))
     };
     const checked = validateIntakeSubmission(definition, submitted);
-    if (!checked.valid) { busy.current = false; setErrors(checked.errors); return; }
+    const problems = withUnusedSignatures(checked.valid ? [] : checked.errors);
+    if (!checked.valid || problems.length) { busy.current = false; setErrors(problems); return; }
     setErrors([]); setStatus('submitting');
     submissionId.current ??= crypto.randomUUID();
     try { storeAttempt('pending'); }
@@ -441,6 +454,8 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
       control?.focus();return;
     }
     const field = definition.fields.find((item) => item.id === fieldId);
+    const signature = document.getElementById(`signature-${fieldId}`);
+    if (signature) { signature.focus();return; }
     const object = layout.objects.find((item) => item.type === 'field' && item.fmFieldName === field?.fmFieldName);
     if (object) document.getElementById(`field-input-${object.id}`)?.focus();
   }
@@ -512,7 +527,15 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
           }} />
         </div>
       </fieldset>
-      {fileFields.map((field) => <p className="portal-file" key={field.id}>
+      {fileFields.map((field) => field.signature ? <SignatureField key={field.id} id={field.id} label={field.label}
+        required={field.required} helpText={field.helpText} image={uploads[field.id]} disabled={locked}
+        onUse={(file, image) => upload(field, file, image)}
+        onChange={() => {
+          setUploads((current) => ({ ...current, [field.id]: undefined }));
+          setValues((current) => Object.fromEntries(Object.entries(current).filter(([id]) => id !== field.id)));
+        }}
+        onUnsaved={(unsaved) => { if (unsaved) unsavedSignatures.current.add(field.id);else unsavedSignatures.current.delete(field.id); }} />
+      : <p className="portal-file" key={field.id}>
         <label>{field.label}{field.required ? ' *' : ''}
           <input type="file" disabled={locked} onChange={(event) => void upload(field, event.target.files?.[0])} />
         </label>

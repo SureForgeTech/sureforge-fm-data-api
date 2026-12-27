@@ -6,7 +6,8 @@ import {
   dataApiEditRecord,
   dataApiFindRecords,
   dataApiGetRecord,
-  dataApiListRecords
+  dataApiListRecords,
+  dataApiReadContainer
 } from './filemaker-data-api';
 
 beforeEach(() => {
@@ -307,4 +308,42 @@ it('ends a find walk on code 101 only after its first page', async () => {
   } finally {
     log.mockRestore();
   }
+});
+
+describe('reading a container', () => {
+  const files = (answer: () => Response) => {
+    const seen: Array<{ url: string; init?: RequestInit }> = [];
+    const fetchFn = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      seen.push({ url: String(url), init });
+      return String(url).endsWith('/sessions') ? Response.json(envelope({ token: 'sess-1' })) : answer();
+    }) as unknown as typeof fetch;
+    return { seen, fetchFn };
+  };
+  const link = 'https://fm.example.invalid/Streaming_SSL/MainDB/abc.png?-db=Events';
+
+  it('sends the token only to the configured server, whatever host the link names', async () => {
+    for (const host of ['https://fm.example.invalid', 'https://elsewhere.invalid', 'http://user:pw@elsewhere.invalid:8080', '']) {
+      const { seen, fetchFn } = files(() => new Response('ink'));
+      const bytes = await dataApiReadContainer(config, `${host}/Streaming_SSL/MainDB/abc.png?-db=Events`, 100, fetchFn);
+      expect(bytes?.toString()).toBe('ink');
+      expect(seen.at(-1)!.url).toBe(link);
+      expect(seen.at(-1)!.init).toMatchObject({ redirect: 'error', headers: { Cookie: 'X-FM-Data-Access-Token=sess-1' } });
+    }
+  });
+
+  it('asks for nothing but a stored file', async () => {
+    for (const other of ['https://fm.example.invalid/fmi/admin/api', '/Streaming_SSL/../fmi/data/vLatest', 'not a link', 'javascript:alert(1)']) {
+      const { seen, fetchFn } = files(() => new Response('ink'));
+      expect(await dataApiReadContainer(config, other, 100, fetchFn), other).toBeUndefined();
+      expect(seen, other).toHaveLength(0);
+    }
+  });
+
+  it('reads a refusal, a failure and a larger file as nothing', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    for (const answer of [() => new Response('no', { status: 401 }), () => new Response('x'.repeat(101)), () => { throw new Error('down'); }]) {
+      expect(await dataApiReadContainer(config, link, 100, files(answer).fetchFn)).toBeUndefined();
+    }
+    log.mockRestore();
+  });
 });

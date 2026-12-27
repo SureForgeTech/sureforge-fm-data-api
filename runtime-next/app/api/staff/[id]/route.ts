@@ -108,8 +108,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       if (!canAccessStaffView(workspaces.manifest, signedIn.name, id)) {
         return reply({ error: 'This account does not have access to this staff view.' }, 403);
       }
-      const fields = example.definition.fields.map(({ id, fmFieldName, label, kind, required, maxLength, options, display, showWhen, readOnly }) => ({
-        id, fmFieldName, label, kind, required, maxLength, display, showWhen, readOnly, options: options ?? []
+      const fields = example.definition.fields.map(({ id, fmFieldName, label, kind, required, maxLength, options, display, showWhen, readOnly, signature }) => ({
+        id, fmFieldName, label, kind, required, maxLength, display, showWhen, readOnly, signature, options: options ?? []
       }));
       // The cookie carries a random token the server holds: sign-out revokes it, a rotation of
       // the account's secret retires it, and the account's role travels with the session.

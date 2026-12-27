@@ -1175,3 +1175,76 @@ describe('a portal release that changed under an open form', () => {
     expect(host.textContent).toContain('sample-success');
   });
 });
+
+describe('a signature question', () => {
+  const ink = vi.fn();
+  beforeEach(() => {
+    const context = new Proxy({}, { get: (_target, name) => name === 'measureText' ? () => ({ width: 100 }) : ink, set: () => true });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => done(new Blob(['png'], { type: 'image/png' })));
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,AAAA');
+  });
+  const open = () => {
+    const example = eventRegistrationExample();
+    const definition = intakeDefinitionSchema.parse({ ...example.definition,
+      fields: [...example.definition.fields, { id: 'mark', fmFieldName: 'Mark', label: 'Your signature', kind: 'file', signature: true, required: true }] });
+    const mark = { ...example.layout.objects[0]!, id: 'b1111111-1111-4111-8111-0000000000ff', name: 'Mark', fmFieldName: 'Mark', kind: 'container' } as never;
+    act(() => root.render(React.createElement(IntakeForm, { definition, layout: { ...example.layout, objects: [...example.layout.objects, mark] } })));
+  };
+  const box = () => host.querySelector('canvas')!;
+  const pointer = (type: string, x: number, y: number) => act(() => {
+    box().dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true, clientX: x, clientY: y }), { isPrimary: true, pointerId: 1 }));
+  });
+  const draw = () => { pointer('pointerdown', 10, 10);pointer('pointermove', 90, 40);pointer('pointerup', 90, 40); };
+  const useButton = () => Array.from(host.querySelectorAll('button')).find((button) => button.textContent === 'Use this signature') as HTMLButtonElement;
+  const uploads = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('/upload'));
+  const answerUploads = () => vi.stubGlobal('fetch', vi.fn(async (url: unknown) =>
+    String(url).includes('/upload') ? Response.json({ token: 'staged-1' }) : accepted()));
+
+  it('takes a drawing, sends it once chosen, and submits it with the answers', async () => {
+    answerUploads();open();fill();
+    expect(useButton().disabled).toBe(true);
+    pointer('pointerdown', 10, 10);pointer('pointerup', 10, 10);
+    expect(useButton().disabled).toBe(true);
+    draw();
+    expect(useButton().disabled).toBe(false);
+    // Submitting now would lose the drawing, so the form says what to do instead.
+    await submit();
+    expect(host.textContent).toContain('Use this signature” first');
+    expect(vi.mocked(fetch)).not.toHaveBeenCalled();
+    await act(async () => useButton().click());
+    expect(((uploads()[0]![1]!.body as FormData).get('file') as File).name).toBe('signature.png');
+    expect(host.querySelector('.portal-signature img')!.getAttribute('alt')).toBe('Your signature');
+    expect(host.textContent).not.toContain('Use this signature” first');
+    await submit();
+    const sent = vi.mocked(fetch).mock.calls.find(([url]) => !String(url).includes('/upload'))!;
+    expect(String(sent[1]!.body)).toContain('"mark":"staged-1"');
+  });
+
+  it('takes a typed name, and gives the signature up on Change', async () => {
+    answerUploads();open();fill();
+    const typed = host.querySelector<HTMLInputElement>('.portal-signature input')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(typed, 'Avery Sample');
+      typed.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => useButton().click());
+    expect(uploads()).toHaveLength(1);
+    click('Change');
+    expect(box()).toBeTruthy();
+    await submit();
+    expect(vi.mocked(fetch).mock.calls).toHaveLength(1);
+    expect(host.querySelector('[role="alert"]')?.textContent).toMatch(/signature/i);
+  });
+
+  it('forgets a cleared drawing, and keeps the box when the upload fails', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'Try later.' }, { status: 429 })));
+    open();draw();click('Clear');
+    expect(useButton().disabled).toBe(true);
+    draw();
+    await act(async () => useButton().click());
+    expect(host.textContent).toContain('Try later.');
+    expect(box()).toBeTruthy();
+    expect(useButton().disabled).toBe(false);
+  });
+});

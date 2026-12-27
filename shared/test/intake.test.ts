@@ -1131,3 +1131,23 @@ describe('customer record access contracts', () => {
     });
   });
 });
+
+describe('a signature question', () => {
+  const form = (field: Record<string, unknown>, schemaVersion = INTAKE_SCHEMA_VERSION) => ({
+    schemaVersion, id: 'sign', layoutId: '11111111-1111-4111-8111-111111111111', environmentId: 'development', title: 'Sign',
+    fields: [{ id: 'name', fmFieldName: 'Name', label: 'Name', kind: 'text' }, { id: 'mark', fmFieldName: 'Mark', label: 'Mark', ...field }]
+  });
+  it('is a file field with no bounds of its own', () => {
+    expect(intakeDefinitionSchema.parse(form({ kind: 'file', signature: true })).fields[1]!.signature).toBe(true);
+    for (const field of [{ kind: 'text' }, { kind: 'file', maxBytes: 10 }, { kind: 'file', accept: ['.png'] }]) {
+      expect(intakeDefinitionSchema.safeParse(form({ ...field, signature: true })).success).toBe(false);
+    }
+  });
+  it('is not part of an earlier contract', () => {
+    for (const version of [6, 8, 9, 10]) {
+      const parsed = intakeDefinitionSchema.parse(form({ kind: 'file', signature: true }, version));
+      expect(parsed.fields[1], String(version)).not.toHaveProperty('signature');
+      expect(parsed.fields[1]!.kind).toBe('file');
+    }
+  });
+});

@@ -144,6 +144,13 @@ describe.skipIf(!JSDOM)('the template page', () => {
     choose('idea', 1);
     expect(visible(page.el('#customerRow'))).toBe(false);
     expect(visible(page.el('#publicRow'))).toBe(true);
+    // Without a question for the list there are no pages, so an earlier choice does not linger.
+    page.el('#publicRecords').checked = true;
+    choose('idea', 0);
+    choose('area', 0);
+    choose('details', 1);
+    expect(visible(page.el('#publicRow'))).toBe(false);
+    expect(page.el('#publicRecords').checked).toBe(false);
   });
 
   it('keeps the cards, and the keyboard on them, when nothing changed', async () => {

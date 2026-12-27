@@ -35,7 +35,32 @@ const EXPLICIT_ONLY = [
   '.html', '.htm', '.svg', '.xhtml', '.xht', '.svgz', '.mht', '.mhtml', '.shtml', '.xml', '.xsl'
 ];
 
-export function fileSizeLimit(field: { maxBytes?: number }): number {
+/** A signature is a small line drawing: far below this, whatever the form allows elsewhere. */
+export const SIGNATURE_BYTES = 512 * 1024;
+
+/**
+ * Whether these bytes are one whole PNG picture of a sensible size, and nothing after it. The
+ * browser's word for a file is not enough: staff are shown this picture.
+ */
+export function signaturePicture(bytes: Uint8Array): boolean {
+  const data = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (data.length > SIGNATURE_BYTES || data.length < 45 || data.toString('latin1', 0, 8) !== '\x89PNG\r\n\x1a\n') return false;
+  let pictures = 0;
+  for (let at = 8, first = true; at + 12 <= data.length; first = false) {
+    const length = data.readUInt32BE(at);
+    const kind = data.toString('latin1', at + 4, at + 8);
+    const next = at + 12 + length;
+    if (next > data.length || first !== (kind === 'IHDR')) return false;
+    if (first && (length !== 13 || [at + 8, at + 12].some((side) => data.readUInt32BE(side) < 1 || data.readUInt32BE(side) > 2000))) return false;
+    if (kind === 'IDAT') pictures += 1;
+    if (kind === 'IEND') return length === 0 && next === data.length && pictures > 0;
+    at = next;
+  }
+  return false;
+}
+
+export function fileSizeLimit(field: { maxBytes?: number; signature?: true }): number {
+  if (field.signature) return SIGNATURE_BYTES;
   return field.maxBytes ?? 2 * 1024 * 1024;
 }
 
@@ -81,6 +106,8 @@ export function stageUpload(definition: IntakeDefinition, fieldId: unknown, file
   const data = file.bytes;
   if (!(data instanceof Uint8Array || data instanceof ArrayBuffer) || data.byteLength === 0) return { status: 'refused', reason: 'empty' };
   if (data.byteLength > fileSizeLimit(field)) return { status: 'refused', reason: 'too-large' };
+  if (field.signature && !signaturePicture(new Uint8Array(data instanceof ArrayBuffer ? data : data.buffer,
+    data instanceof ArrayBuffer ? 0 : data.byteOffset, data.byteLength))) return { status: 'refused', reason: 'wrong-type' };
   // The type list is the developer's and every signal must fit it: the name's extension AND the
   // declared type, never either one alone - a name claiming one thing cannot ride a type
   // claiming another. An executable extension is never a document, whatever anything claims.
@@ -103,7 +130,8 @@ export function stageUpload(definition: IntakeDefinition, fieldId: unknown, file
   // File.arrayBuffer() supplies a fresh buffer the staging store can take ownership of.
   const bytes = data instanceof ArrayBuffer ? Buffer.from(data, 0, data.byteLength) : Buffer.from(data);
   const token = cryptoToken();
-  staged.set(token, { formId: form.id, fieldId: field.id, file: { name: file.name, type: typeof file.type === 'string' ? file.type : '', bytes }, expiresAt: now + STAGED_SECONDS * 1000 });
+  staged.set(token, { formId: form.id, fieldId: field.id, file: field.signature ? { name: 'signature.png', type: 'image/png', bytes }
+    : { name: file.name, type: typeof file.type === 'string' ? file.type : '', bytes }, expiresAt: now + STAGED_SECONDS * 1000 });
   return { status: 'ok', token };
 }
 
