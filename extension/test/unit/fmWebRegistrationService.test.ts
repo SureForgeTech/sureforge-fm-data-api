@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   appointmentRequestExample,
   eventRegistrationExample,
+  intakeDefinitionSchema,
   stableRecordStringify,
   validateIntakeSubmission
 } from '@fmweb/shared';
@@ -534,5 +535,46 @@ it('replays durable receipts made before the additive page-jump schema migration
     JSON.stringify({ fingerprint, status: 'accepted', receipt: 'fm-42' })
   );
   expect(await service.submit(request)).toEqual({ status: 'accepted', receipt: 'fm-42' });
+  expect(createRecord).not.toHaveBeenCalled();
+});
+
+it('replays version 10 durable receipts when a form leaves a field out of the write', async () => {
+  const { target, request, createRecord } = fixture();
+  const previous = {
+    ...target.definition,
+    schemaVersion: 10,
+    fields: target.definition.fields.map((field) =>
+      field.id === 'notes'
+        ? { ...field, kind: 'text' as const, omitFromWrite: true as const }
+        : field
+    )
+  };
+  target.definition = intakeDefinitionSchema.parse(previous);
+  request.values.notes = 'Checked but omitted';
+  const checked = validateIntakeSubmission(target.definition, request.values);
+  if (!checked.valid) throw new Error('Fixture must be valid.');
+  expect(checked.fieldData).not.toHaveProperty('Notes');
+  const targetHash = createHash('sha256')
+    .update(
+      stableRecordStringify({
+        profile: target.profile,
+        definition: { ...target.definition, schemaVersion: 10 },
+        layout: target.layout
+      })
+    )
+    .digest('hex');
+  const fingerprint = createHash('sha256')
+    .update(targetHash)
+    .update(stableRecordStringify(checked.fieldData))
+    .digest('hex');
+  await mkdir(target.ledgerRoot);
+  await writeFile(
+    path.join(target.ledgerRoot, `${request.submissionId}.json`),
+    JSON.stringify({ fingerprint, status: 'accepted', receipt: 'fm-42' })
+  );
+  expect(await new FmWebRegistrationService(target).submit(request)).toEqual({
+    status: 'accepted',
+    receipt: 'fm-42'
+  });
   expect(createRecord).not.toHaveBeenCalled();
 });

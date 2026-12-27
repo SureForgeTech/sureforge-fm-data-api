@@ -2,24 +2,30 @@
 // The record pages, rendered as server components: what they show, and who is let in.
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it, vi } from 'vitest';
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
+import CustomerSignIn from '../app/portal/[id]/customer-sign-in';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { intakeDefinitionSchema, INTAKE_SCHEMA_VERSION, type IntakeDefinition } from '@fmweb/shared';
 
-vi.mock('next/headers', () => ({ cookies: async () => ({ toString: () => '' }) }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ toString: () => '', get: () => state.__customer ? { value: state.__customer } : undefined }) }));
 vi.mock('next/navigation', () => ({ notFound: () => { throw new Error('not-found'); } }));
 const state = globalThis as unknown as {
   __example?: { definition: unknown; layout: unknown };
   __source?: unknown;
+  __customer?: string;
   __staff?: boolean | { name: string; role: 'edit' | 'view' };
 };
 vi.mock('./intake-registry', () => ({ previewIntakes: { load: async () => state.__example } }));
-vi.mock('./portal-source', () => ({ portalSourceFor: () => state.__source }));
+const { portalSourceFor } = vi.hoisted(() => ({ portalSourceFor: vi.fn((..._args: unknown[]) => state.__source) }));
+vi.mock('./portal-source', () => ({ portalSourceFor }));
 vi.mock('./staff-session', () => ({
   staffSignedIn: () => Boolean(state.__staff),
   staffIdentityFor: () => (state.__staff ? (typeof state.__staff === 'object' ? state.__staff : { name: 'staff', role: 'edit' }) : undefined),
   staffAccounts: () => []
 }));
 
+import { requestCustomerCode, verifyCustomerCode } from './customer-session';
 import PortalRecords, { generateMetadata as listMetadata } from '../app/portal/[id]/page';
 import PortalRecord, { generateMetadata as recordMetadata } from '../app/portal/[id]/record/[recordId]/page';
 
@@ -177,4 +183,140 @@ describe('the record pages', () => {
     }))).toContain('Ada');
     vi.unstubAllEnvs();
   });
+});
+
+it('requires customer sign-in on both pages and hides another customer’s record like a missing record', async () => {
+  const customer = intakeDefinitionSchema.parse({ ...definition,
+    fields: [...definition.fields, { id: 'owner', label: 'Owner', fmFieldName: 'Owner', kind: 'email' }],
+    views: {
+      customerEmailFieldId: 'owner',
+      list: { fields: ['name'], access: 'customer' },
+      detail: { fields: ['name'], access: 'customer' }
+    }
+  });
+  const rows = [
+    { recordId: '1', values: { ' Full Name ': 'Alice', Owner: 'alice@example.test' } },
+    { recordId: '2', values: { ' Full Name ': 'Bob', Owner: 'bob@example.test' } }
+  ];
+  state.__example = { definition: customer, layout: {} };
+  state.__source = { all: async () => rows, get: async (id: string) => rows.find((row) => row.recordId === id) };
+  const params = Promise.resolve({ id: customer.id });
+  const list = () => PortalRecords({ params, searchParams: Promise.resolve({}) });
+  const detail = (recordId: string) => PortalRecord({ params: Promise.resolve({ id: customer.id, recordId }) });
+  try {
+    for (const page of [await list(), await detail('2')]) {
+      const html = renderToStaticMarkup(page);
+      expect(html).toMatch(/autocomplete="email"/i);
+      expect(html).not.toContain('Bob');
+    }
+    const issued = requestCustomerCode(customer.id, 'alice@example.test');
+    if (!('challenge' in issued)) throw new Error('No challenge');
+    const result = verifyCustomerCode(customer.id, issued.challenge, issued.code);
+    if (!result || !('token' in result)) throw new Error('No session');
+    state.__customer = result.token;
+    portalSourceFor.mockClear();
+    for (const page of [await list(), await detail('1')]) {
+      const html = renderToStaticMarkup(page);
+      expect(html).toContain('Alice');
+      expect(html).toContain('Signed in as alice@example.test');
+      expect(html).toContain('Sign out');
+      expect(html).not.toContain('Bob');
+    }
+    expect(portalSourceFor.mock.calls.map((args) => [args[2], args[4]])).toEqual([
+      ['list', 'alice@example.test'], ['detail', 'alice@example.test']
+    ]);
+    await expect(detail('2')).rejects.toThrow('not-found');
+    await expect(detail('absent')).rejects.toThrow('not-found');
+  } finally {
+    state.__customer = undefined;
+    state.__example = undefined;
+    state.__source = undefined;
+  }
+});
+
+it.each(['list', 'detail'] as const)('shows the record read limit on the %s page without calling the source', async (kind) => {
+  const customer = intakeDefinitionSchema.parse({ ...definition,
+    fields: [...definition.fields, { id: 'owner', label: 'Owner', fmFieldName: 'Owner', kind: 'email' }],
+    views: { customerEmailFieldId: 'owner', [kind]: { fields: ['name'], access: 'customer' } }
+  });
+  const address = `${kind}-limit@example.test`;
+  const rows = [{ recordId: '1', values: { ' Full Name ': 'My record', Owner: address } }];
+  state.__example = { definition: customer, layout: {} };
+  state.__source = { all: async () => rows, get: async () => rows[0] };
+  const params = Promise.resolve({ id: customer.id, recordId: '1' });
+  const render = kind === 'list'
+    ? () => PortalRecords({ params, searchParams: Promise.resolve({}) })
+    : () => PortalRecord({ params });
+  const clock = vi.spyOn(Date, 'now');
+  clock.mockReturnValue(Date.now());
+  try {
+    const issued = requestCustomerCode(customer.id, address);
+    if (!('challenge' in issued)) throw new Error('No challenge');
+    const result = verifyCustomerCode(customer.id, issued.challenge, issued.code);
+    if (!result || !('token' in result)) throw new Error('No session');
+    state.__customer = result.token;
+    portalSourceFor.mockClear();
+    for (let count = 0; count < 60; count += 1) await render();
+    expect(portalSourceFor).toHaveBeenCalledTimes(60);
+    portalSourceFor.mockClear();
+    const html = renderToStaticMarkup(await render());
+    const page = new DOMParser().parseFromString(html, 'text/html');
+    expect(page.querySelector('[role="alert"]')?.textContent).toBe('Too many record requests. Try again shortly.');
+    expect(portalSourceFor).not.toHaveBeenCalled();
+  } finally {
+    clock.mockRestore();
+    state.__customer = undefined;
+    state.__example = undefined;
+    state.__source = undefined;
+  }
+});
+
+it('offers an accessible second step, shows preview guidance, and allows using another address', async () => {
+  const host = document.createElement('div');
+  document.body.append(host);
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const root = createRoot(host);
+  const fetch = vi.fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(Response.json({ challenge: 'challenge', previewCode: '0000012345' }, { status: 202 }))
+    .mockResolvedValueOnce(Response.json({ error: 'That code could not be verified.' }, { status: 401 }));
+  vi.stubGlobal('fetch', fetch);
+  const change = (input: HTMLInputElement, value: string) => act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const submit = () => act(async () => {
+    host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  });
+  try {
+    act(() => root.render(createElement(CustomerSignIn, { id: 'directory' })));
+    const email = host.querySelector<HTMLInputElement>('#customer-email')!;
+    expect(email.labels?.[0]?.textContent).toBe('Email address');
+    expect(email.autocomplete).toBe('email');
+    change(email, 'alice@example.test');
+    await submit();
+    expect(fetch.mock.calls[0]?.[1]?.body).toBe(JSON.stringify({ action: 'request', email: 'alice@example.test' }));
+    expect(host.textContent).toContain('If that address has records here, a code is on its way.');
+    expect(host.textContent).toContain('Preview code 0000012345. The published portal emails the code.');
+    const code = host.querySelector<HTMLInputElement>('#customer-code')!;
+    expect(code.labels?.[0]?.textContent).toBe('Sign-in code');
+    expect(code.autocomplete).toBe('one-time-code');
+    expect(code.inputMode).toBe('numeric');
+    expect(code.pattern).toBe('[0-9]{10}');
+    expect(code.maxLength).toBe(10);
+    expect(document.activeElement).toBe(code);
+    change(code, '0000012345');
+    await submit();
+    expect(fetch.mock.calls[1]?.[1]?.body).toBe(JSON.stringify({ action: 'verify', challenge: 'challenge', code: '0000012345' }));
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe('That code could not be verified.');
+    const back = [...host.querySelectorAll('button')].find((button) => button.textContent === 'Use another address');
+    expect(back).toBeDefined();
+    act(() => back!.click());
+    expect(host.querySelector('#customer-email')).toBeTruthy();
+    expect(host.querySelector('#customer-code')).toBeNull();
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
 });

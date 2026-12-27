@@ -274,6 +274,8 @@ export function renderAppEditor(
     { id: 'page-1', title: '', description: '', branch: undefined }
   ];
   const recordRule = (definition.views?.list ?? definition.views?.detail)?.filter[0];
+  const accessOptions = (access: 'public' | 'staff' | 'customer' = 'public') =>
+    `<option value="public"${access === 'public' ? ' selected' : ''}>Anyone with the link</option><option value="staff"${access === 'staff' ? ' selected' : ''}>Signed-in staff only</option><option value="customer"${access === 'customer' ? ' selected' : ''}>Signed-in customers: their own records</option>`;
   // Settings that apply to one input type are grouped in data-kinds containers. They start hidden
   // unless the saved field has that type; the page script keeps them in step with Input type.
   const forKinds = (kinds: string, kind: string) =>
@@ -342,12 +344,20 @@ ${input('success-message', 'Success message', definition.successMessage, 1000)}
 <select id="list-filter-field" class="list-filter-field"><option value="">(every record)</option>${definition.fields.map((field) => `<option value="${escapeHtml(field.id)}"${recordRule?.fieldId === field.id ? ' selected' : ''}>${escapeHtml(field.label)}</option>`).join('')}</select></div>
 <div><label for="list-filter-value">equals</label><input id="list-filter-value" class="list-filter-value" maxlength="200" value="${escapeHtml(recordRule?.equals ?? '')}" placeholder="leave blank to match an empty value" /></div>
 <div><label for="list-access">Who can open the list</label>
-<select id="list-access" class="list-access"><option value="public"${definition.views?.list?.access !== 'staff' ? ' selected' : ''}>Anyone with the link</option><option value="staff"${definition.views?.list?.access === 'staff' ? ' selected' : ''}>Signed-in staff only</option></select></div>
+<select id="list-access" class="list-access">${accessOptions(definition.views?.list?.access)}</select></div>
 <div><label for="list-page-size">Records per page</label><input id="list-page-size" class="list-page-size" type="number" min="1" max="100" value="${definition.views?.list?.pageSize ?? 20}" /></div>
 <div class="wide"><label for="detail-fields">Detail page fields</label>
 <div id="detail-fields">${definition.fields.map((field) => `<label><input type="checkbox" class="detail-field" data-field-id="${escapeHtml(field.id)}" ${definition.views?.detail?.fields.includes(field.id) ? 'checked' : ''}/> ${escapeHtml(field.label)}</label>`).join(' ')}</div></div>
 <div><label for="detail-access">Who can open the detail page</label>
-<select id="detail-access" class="detail-access"><option value="public"${definition.views?.detail?.access !== 'staff' ? ' selected' : ''}>Anyone with the link</option><option value="staff"${definition.views?.detail?.access === 'staff' ? ' selected' : ''}>Signed-in staff only</option></select></div>
+<select id="detail-access" class="detail-access">${accessOptions(definition.views?.detail?.access)}</select></div>
+<div><label for="customer-email-field">Customer email field</label>
+<select id="customer-email-field"><option value="">(choose an email field)</option>${definition.fields
+    .filter((field) => field.kind === 'email' && !field.omitFromWrite)
+    .map(
+      (field) =>
+        `<option value="${escapeHtml(field.id)}"${definition.views?.customerEmailFieldId === field.id ? ' selected' : ''}>${escapeHtml(field.label)}</option>`
+    )
+    .join('')}</select></div>
 </div>
 </fieldset><fieldset><legend>Confirmation email</legend>
 <p>Optional: a confirmation to the address the visitor types. The subject and body can mention any field as {field id}. The private preview shows the message instead of sending it.</p>

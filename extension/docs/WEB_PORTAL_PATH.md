@@ -40,7 +40,7 @@ To reopen this guide in VS Code, run **FileMaker: Open the Web Portal Guide** or
 
 | Feature            | What to expect                                                                                                                                                                                                       |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sign-in            | Only staff sign in. There are no visitor accounts.                                                                                                                                                                   |
+| Sign-in            | Staff sign in with staff credentials. Customers can sign in with an emailed code to see their own records on a ZIP deployment.                                                                                       |
 | Staff workspaces   | Optional `workspaces.json` groups staff views for named accounts. Grants are checked on each request across staff and staff-only portal pages, edits, dashboards and CSV export, and never change an account's role. |
 | Record changes     | Visitors can submit new records. Staff with edit access can edit in the staff area. The portal has no Delete action.                                                                                                 |
 | FileMaker layouts  | Each form uses one layout.                                                                                                                                                                                           |

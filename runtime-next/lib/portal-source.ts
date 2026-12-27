@@ -4,7 +4,8 @@
 // way the browser never talks to the source: it asks the portal, and the portal decides what it
 // may see.
 import { starterSampleRecords, type IntakeDefinition } from '@fmweb/shared';
-import { dataApiConfig, dataApiGetRecord, dataApiListRecords, type DataApiConfig, type DataApiRecord } from './filemaker-data-api';
+import { dataApiConfig, dataApiFindRecords, dataApiGetRecord, dataApiListRecords, type DataApiConfig, type DataApiRecord } from './filemaker-data-api';
+import { normalizeCustomerEmail } from './customer-session';
 import { deployMode } from './preview-security';
 import { portalView, type PortalSource, type PortalSourceRecord } from './portal-views';
 
@@ -82,7 +83,8 @@ export function forgetPortalRecords(intakeId: string): void {
  * and the source reads nothing else into the reply.
  */
 export function deployPortalSource(config: DataApiConfig, layout: string,
-  fieldNames: ReadonlyArray<string>, fetchFn?: typeof fetch): PortalSource {
+  fieldNames: ReadonlyArray<string>, fetchFn?: typeof fetch,
+  owner?: { field: string; address: string }): PortalSource {
   const wanted = new Set(fieldNames);
   const select = (record: DataApiRecord): PortalSourceRecord => ({
     recordId: record.recordId,
@@ -97,15 +99,17 @@ export function deployPortalSource(config: DataApiConfig, layout: string,
       const records: PortalSourceRecord[] = [];
       let offset: number | undefined;
       for (;;) {
-        const page = await dataApiListRecords(config, layout, 200, offset, fetchFn);
-        for (const record of page.records) {
+        const page = owner
+          ? await dataApiFindRecords(config, layout, owner.field, owner.address, 200, offset ?? 1, fetchFn)
+          : (await dataApiListRecords(config, layout, 200, offset, fetchFn)).records;
+        for (const record of page) {
           if (records.length >= RECORD_CEILING) return records;
           records.push(select(record));
         }
         // Only an empty page ends the walk; a page the server capped must not end it early.
-        if (page.records.length === 0 || records.length >= RECORD_CEILING) return records;
+        if (page.length === 0 || records.length >= RECORD_CEILING) return records;
         // FileMaker's offset is 1-based: the next page starts one past the last row read.
-        offset = (offset ?? 1) + page.records.length;
+        offset = (offset ?? 1) + page.length;
       }
     }
   };
@@ -117,12 +121,15 @@ export function deployPortalSource(config: DataApiConfig, layout: string,
  * allowlist, so the source reads nothing else into the reply.
  */
 export function portalSourceFor(definition: IntakeDefinition, layoutName: string,
-  kind: 'list' | 'detail', fetchFn?: typeof fetch): PortalSource | undefined {
+  kind: 'list' | 'detail', fetchFn?: typeof fetch, viewer?: string): PortalSource | undefined {
   const view = portalView(definition, kind);
   const names = [...new Set([...view.fields, ...view.filter].map((field) => field.fmFieldName))];
+  if (view.ownerField !== undefined) names.push(view.ownerField);
+  if (view.access === 'customer' && (!viewer || normalizeCustomerEmail(viewer) !== viewer || view.ownerField === undefined)) return undefined;
   if (deployMode()) {
     const config = dataApiConfig();
     if (!config) return undefined;
+    if (view.access === 'customer') return deployPortalSource(config, layoutName, names, fetchFn, { field: view.ownerField!, address: viewer! });
     const source = deployPortalSource(config, layoutName, names, fetchFn);
     const key = JSON.stringify([definition.id, kind, config.endpoint, config.database, config.username, layoutName, names]);
     return { get: source.get, all: () => cachedWalk(key, source.all) };

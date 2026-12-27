@@ -4,6 +4,7 @@ import {
   resetDataApiSessions,
   dataApiCreateRecord,
   dataApiEditRecord,
+  dataApiFindRecords,
   dataApiGetRecord,
   dataApiListRecords
 } from './filemaker-data-api';
@@ -277,4 +278,33 @@ describe('the deployment data api adapter', () => {
     const notJson = vi.fn(async () => new Response('<html>sign in</html>', { status: 200 })) as unknown as typeof fetch;
     await expect(dataApiCreateRecord(config, 'L', {}, notJson)).rejects.toThrow();
   });
+});
+
+it('posts only the authored owner criterion with an exact operator and ISO dates', async () => {
+  const seen: Parameters<typeof stubFetch>[2] = [];
+  const row = { recordId: '1', modId: '0', fieldData: { ' Exact Email ': 'alice@example.test' } };
+  const fetchFn = stubFetch(200, envelope({ data: [row] }), seen);
+  expect(await dataApiFindRecords(config, ' Exact Layout ', ' Exact Email ', 'alice@example.test', 200, 201, fetchFn))
+    .toEqual([row]);
+  expect(seen[1]).toMatchObject({
+    url: config.endpoint + '/databases/Events/layouts/%20Exact%20Layout%20/_find',
+    method: 'POST',
+    body: JSON.stringify({ query: [{ ' Exact Email ': '==alice@example.test' }], limit: 200, offset: 201, dateformats: 2 })
+  });
+});
+
+it('treats FileMaker no-match code 401 as empty even on the first find', async () => {
+  const fetchFn = stubFetch(500, { messages: [{ code: '401' }] });
+  await expect(dataApiFindRecords(config, 'L', 'Email', 'alice@example.test', 200, 1, fetchFn)).resolves.toEqual([]);
+});
+
+it('ends a find walk on code 101 only after its first page', async () => {
+  const fetchFn = stubFetch(500, { messages: [{ code: '101' }] });
+  const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  try {
+    await expect(dataApiFindRecords(config, 'L', 'Email', 'alice@example.test', 200, 201, fetchFn)).resolves.toEqual([]);
+    await expect(dataApiFindRecords(config, 'L', 'Email', 'alice@example.test', 200, 1, fetchFn)).rejects.toMatchObject({ code: '101' });
+  } finally {
+    log.mockRestore();
+  }
 });

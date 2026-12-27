@@ -1081,3 +1081,53 @@ describe('a field left out of the write', () => {
   });
 });
 
+
+describe('customer record access contracts', () => {
+  const customer = { fields: ['owner'], access: 'customer' };
+  const owner = { id: 'owner', kind: 'email', label: 'Email', fmFieldName: ' Exact Email ' };
+  const saved = (views: object, fields = [owner], schemaVersion = INTAKE_SCHEMA_VERSION) =>
+    form({ schemaVersion, fields, views });
+
+  it('requires an owner field for a customer list', () => {
+    expect(() => saved({ list: customer })).toThrow('Choose a customer email field for customer record pages.');
+  });
+  it('requires an owner field for a customer detail', () => {
+    expect(() => saved({ detail: customer })).toThrow('Choose a customer email field for customer record pages.');
+  });
+  it('rejects an owner field on a staff-only form', () => {
+    expect(() => saved({ list: { ...customer, access: 'staff' }, customerEmailFieldId: 'owner' }))
+      .toThrow('A customer email field requires a customer record page.');
+  });
+  it('rejects an owner outside this form', () => {
+    expect(() => saved({ list: customer, customerEmailFieldId: 'missing' }))
+      .toThrow('Choose an email field of this form that is saved to FileMaker.');
+  });
+  it('rejects an owner with the wrong type', () => {
+    expect(() => saved({ list: customer, customerEmailFieldId: 'owner' }, [{ ...owner, kind: 'text' }]))
+      .toThrow('Choose an email field of this form that is saved to FileMaker.');
+  });
+  it('rejects an owner omitted from writes', () => {
+    const omitted = { ...owner, omitFromWrite: true };
+    expect(() => saved({ list: customer, customerEmailFieldId: 'owner' }, [omitted]))
+      .toThrow('Choose an email field of this form that is saved to FileMaker.');
+  });
+  it.each(['list', 'detail'])('rejects a public sibling of a customer %s', (kind) => {
+    const other = kind === 'list' ? 'detail' : 'list';
+    expect(() => saved({ [kind]: customer, [other]: { fields: ['owner'] }, customerEmailFieldId: 'owner' }))
+      .toThrow('A customer record page cannot be paired with a public record page.');
+  });
+  it('round-trips customer and staff settings together', () => {
+    const views = { list: customer, detail: { fields: ['owner'], access: 'staff' }, customerEmailFieldId: 'owner' };
+    expect(intakeDefinitionSchema.parse(JSON.parse(JSON.stringify(saved(views)))).views).toMatchObject(views);
+  });
+  it.each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])('refuses customer settings in version %i even when migration would remove the views', (version) => {
+    for (const views of [{ list: customer }, { detail: customer }, { customerEmailFieldId: 'owner' }]) {
+      expect(() => saved(views, [owner], version)).toThrow('Customer record settings require form schema version 11.');
+    }
+  });
+  it('continues to read the existing version 10 contract', () => {
+    expect(saved({ list: { fields: ['owner'], access: 'staff' } }, [owner], 10)).toMatchObject({
+      schemaVersion: 11, views: { list: { access: 'staff', fields: ['owner'] } }
+    });
+  });
+});

@@ -1109,3 +1109,21 @@ body:has(.portal-shell) {
     display: block;
   }
 }
+
+.portal-customer-sign-in {
+  margin-block: 1rem;
+  padding: 1rem;
+}
+
+.portal-customer-sign-in form {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+}
+
+.portal-customer-account {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}

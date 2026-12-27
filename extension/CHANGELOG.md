@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Customers can sign in to see their own records.** Choose customer access and an email field in the form editor. Customers sign in with a one-time code sent to that address. Publish with the ZIP and set up email on your host.
+- A published form no longer waits for the mail server to say goodbye after it has accepted an email.
+
 ## 1.16.0
 
 _Release notes prepared 2026-12-26._
