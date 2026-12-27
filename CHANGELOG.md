@@ -1,7 +1,30 @@
 # Changelog
 
 This file is the operator-facing release ledger. Every pull request adds one
-line under `## Unreleased` with one of the allowed section labels, or
+line under `## Unreleased
+
+### [BREAKING]
+
+- None.
+
+### [FEATURE]
+
+- None.
+
+### [FIX]
+
+- None.
+
+### [INTERNAL]
+
+- None.
+
+### [SECURITY]
+
+- None.
+
+## 1.16.0 (2026-12-26)` with one of the allowed section labels, or
+
 applies the `changelog-skip` label for a purely no-impact change. See EAS
 §B2 Universal PR Essentials.
 
@@ -32,16 +55,19 @@ PR title prefix matches the highest-tier label added:
 
 ### [FIX]
 
+- The page that matches template questions to FileMaker fields keeps its matches when a connection is renamed or another connection changes.
+- A staff dashboard, timeline or calendar request that gets no answer shows an error on that screen instead of the sign-in, so an open record keeps what was typed.
 - The FileMaker account check that Prepare for publishing runs now ends its message with the list of what the check cannot tell, and a saved portal it could not read stops it from calling any visible layout or script unused.
 
 ### [INTERNAL]
 
+- Release notes, upgrade notes and the manual release steps for 1.16.0.
 - The shipped-hash ledgers of the runtime template are compared with the base branch by scripts/check-shipped-marked-hashes.mjs, and a test keeps every hash the released ledgers recorded under the same file, so a merge can no longer drop a hash or file it under another file unnoticed.
 - A new page, extension/docs/PORTAL_SECURITY.md, tells the person who runs a generated portal where the passwords live, what a portal stores, logs and sends, how the limits and the duplicate protection behave across a restart, and how to change a credential. The two portal guides and the deployment guide the bundle carries link to it.
 
 ### [SECURITY]
 
-- None.
+- Updated axios to 1.22.0 and hono, and parse5 in the publishing tool, to versions without their known advisories. The licence of the code axios adapted from proxy-from-env is reproduced in the third-party notices.
 
 ## 1.15.1 (2026-12-24)
 

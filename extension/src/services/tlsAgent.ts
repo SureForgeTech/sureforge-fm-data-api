@@ -362,7 +362,7 @@ export function pinBypassedByHost(
   );
 }
 
-/** Environment variable as `proxy-from-env` reads it: lower case first, then upper case. */
+/** Environment variable as axios's `proxyFromEnv` reads it: lower case first, then upper case. */
 function readEnv(key: string): string {
   return process.env[key.toLowerCase()] || process.env[key.toUpperCase()] || '';
 }
@@ -376,7 +376,7 @@ const DEFAULT_PORTS: Record<string, number> = {
   wss: 443
 };
 
-/** `proxy-from-env`'s `shouldProxy` (its own NO_PROXY rules: exact host unless the entry starts with `.` or `*`). */
+/** The `shouldProxy` of axios's `proxyFromEnv` (its own NO_PROXY rules: exact host unless the entry starts with `.` or `*`). */
 function proxyFromEnvShouldProxy(hostname: string, port: number): boolean {
   const noProxy = readEnv('no_proxy').toLowerCase();
   if (!noProxy) {
@@ -407,11 +407,11 @@ function proxyFromEnvShouldProxy(hostname: string, port: number): boolean {
 
 /**
  * The proxy axios would use for `url`, or undefined. This is axios's own rule, not an approximation:
- * the `proxy-from-env` lookup (`<scheme>_proxy`, else `all_proxy`; its `NO_PROXY` matching), reproduced
+ * the `proxyFromEnv` lookup (`<scheme>_proxy`, else `all_proxy`; its `NO_PROXY` matching), reproduced
  * here, and then axios's own `shouldBypassProxy` (a second, different `NO_PROXY` matching that it applies
  * after the first), imported from axios itself. A proxy is in use only when both leave it in place.
  * `npm_config_*` variables are NOT read (axios does not). Used to decide whether a pinned certificate can
- * be checked; a test compares this with the real `proxy-from-env` on a corpus.
+ * be checked; a test compares this with axios's own code on a corpus.
  */
 export function environmentProxyFor(url: string): string | undefined {
   let parsed: URL;

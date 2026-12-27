@@ -6,7 +6,7 @@ What to do, and what will look different, when you move from one version to the 
 
 Your connections, saved queries, forms and published portals carry over. If you are coming from an older version, also read the sections below.
 
-- **Prepare your portals again to get the changes.** Run **Prepare for publishing**, check the preview, then publish. This moves the portal to runtime template @TV@. Files you edited yourself are left alone. Until you do this, a published portal keeps working as it does now.
+- **Prepare your portals again to get the changes.** Run **Prepare for publishing**, check the preview, then publish. This moves the portal to runtime template 46. Files you edited yourself are left alone. Until you do this, a published portal keeps working as it does now.
 - **Read the FileMaker account checklist.** **Prepare for publishing** now adds it to `DEPLOY.md` and warns when the account can see layouts or scripts your saved forms do not use. The warning does not stop you from publishing.
 - **Going back needs a copy of your forms.** Version 1.16.0 saves forms in a newer format that 1.15.1 cannot open. Before you upgrade, commit or copy the `.fmweb` folder in your project.
 

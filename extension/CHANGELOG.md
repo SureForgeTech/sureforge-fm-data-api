@@ -2,13 +2,22 @@
 
 ## Unreleased
 
-- **The staff area can show a month calendar.** In the form editor's **Staff calendar** settings, pick a label field, a start Date field and, if you want, an end Date field. Staff see the month and a matching list, starting with the current month. Staff who can edit may move an event one day earlier or later. A move writes only the dates, and it is refused when someone else changed them first. To get this in a portal you already made, run **Prepare for publishing** again, then publish it (runtime template 46).
-- **A form with several pages checks every page on the server.** When a visitor moves to the next page, the server checks that page with the same rules the final submission uses and refuses it with the same messages. The check writes nothing, creates no record and logs no answer; the final submission still decides the record. Existing portals pick this up on their next Prepare for publishing (runtime template 45).
-- **A form field can be left out of the FileMaker write.** Tick **Leave out of the write** on a text field in the form editor. The answer is still checked on the server, then dropped before the record and before the confirmation email, so the value never reaches FileMaker and never appears in the mail. A required field cannot be left out - the record needs it - and the editor refuses the setting with that reason. Runtime template 44 refreshes changed files in existing portals on their next Prepare for publishing.
-- **A form says when the portal has a new release.** An open form checks the portal's version about once a minute and when you come back to the tab, and offers a **Refresh** when it changed. The answers you have typed stay on the page while you decide, the browser warns before a refresh or a closed tab would throw them away, and no answer is saved to browser storage. An unknown version or a failed check shows nothing. To get this in a portal you already made, run **Prepare for publishing** again, then publish it (runtime template 43).
-- **The account check says what it cannot tell.** The message that Prepare for publishing shows about your FileMaker account now ends with the list of what the check cannot tell. When a saved portal could not be read, no layout or script the account can see is called unused any more.
-- **A checklist for the FileMaker account your portal needs.** Prepare for publishing writes a **FileMaker account checklist** into `DEPLOY.md`, built from the forms you publish: the exact layouts, the related tables, the one script each form runs after a submission, and whether edit rights are needed because the form uploads a file. A plain create-only form names nothing else. The same step checks the account of your selected connection against every saved portal and warns when that account can see layouts or scripts no saved portal uses. The check reads only which layouts and scripts the account can see, never writes or deletes a record, and says plainly that it cannot tell what the account may do with the records it can see. Connect with the same limited account the portal will use.
-- **Security and credentials for a generated portal.** A new page, `docs/PORTAL_SECURITY.md`, says in plain words where the FileMaker account and the staff passwords live, what a portal stores, logs and sends, how the limits and the duplicate protection behave across a restart, and how to change a credential. The web portal guide, the FM Web reference and the `DEPLOY.md` the bundle carries link to it.
+## 1.16.0
+
+_Release notes prepared 2026-12-26._
+
+[Upgrading to 1.16.0](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/UPGRADE.md#upgrading-from-1151-to-1160)
+
+A month calendar for staff, a checklist for the FileMaker account your portal uses, and safer forms. To get the portal changes in a portal you already made, run **Prepare for publishing** again, then publish it (runtime template 46).
+
+- **Staff can see records on a month calendar.** In the form editor's **Staff calendar** settings, pick a label field, a start Date field and, if you want, an end Date field. Staff see the month and a matching list, starting with the current month. Staff who can edit may move an event one day earlier or later. A move writes only the dates, and it is refused when someone else changed them first.
+- **A checklist for the FileMaker account your portal needs.** **Prepare for publishing** adds it to `DEPLOY.md`: the layouts, related tables and scripts your forms use, and whether edit rights are needed. It also warns when the account can see layouts or scripts none of your saved forms use. It cannot tell what the account may do with the records it sees, and says so.
+- **A form can leave an answer out of FileMaker.** Tick **Leave out of the write** on a text field. The answer is checked, then dropped, so it is not saved in the record or sent in the confirmation email. A required field cannot be left out.
+- **An open form says when you published a new version.** It offers a **Refresh** and keeps the typed answers on the page until the visitor decides. The browser warns before a refresh or a closed tab would lose them.
+- **Forms with several pages check each page on the server** before the visitor moves on. Nothing is saved until the form is sent.
+- **Your template field matches stay when a connection is renamed.** Renaming or changing another connection no longer starts the matching page again.
+- **A guide to portal security.** [Security and credentials](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/PORTAL_SECURITY.md) says where the FileMaker account and staff passwords are kept, what a portal stores and sends, and how to change a password.
+- Updated the bundled network library to a version without its known security problems.
 
 ## 1.15.1
 

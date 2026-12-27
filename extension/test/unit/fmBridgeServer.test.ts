@@ -123,6 +123,29 @@ describe('FmBridgeServer', () => {
     expect(response.headers).not.toHaveProperty('access-control-allow-origin');
   });
 
+  it.each([
+    'staffList',
+    'staffGetRecord',
+    'staffEditRecord',
+    'staffEditCell',
+    'staffDashboard',
+    'staffTimeline',
+    'staffCalendar',
+    'staffMoveEvent'
+  ])('hands the staff route %s to the approved handler', async (route) => {
+    const server = new FmBridgeServer(
+      createProfileStoreStub(),
+      createFmClientStub(),
+      createFmWebProjectServiceStub(),
+      logger
+    );
+    const handler = vi.fn(async () => ({ status: 'ok' }));
+    server.setStaffHandler(handler as never);
+    const response = await invokeBridgeRequest(server, `/fm/${route}`, { payload: { a: 1 } });
+    expect(response.status).toBe(200);
+    expect(handler).toHaveBeenCalledWith(route, { a: 1 });
+  });
+
   it.each(['http://localhost:3000', 'http://127.0.0.1:3000'])(
     'A1 allows the exact preview origin %s',
     async (origin) => {
