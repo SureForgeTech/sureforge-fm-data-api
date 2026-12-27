@@ -173,6 +173,8 @@ describe('matching a template to FileMaker fields', () => {
     const layout = [field('Title'), field('Email'), field('Details')];
     const app = (matches: Record<string, string>) =>
       templateApp(starter, 'Web', layout, matches).definition;
+    // The other ways to create a form use the template's own wording and have no sign-in.
+    expect(starter.copy.description).not.toContain('sign in');
     const whole = app({ subject: 'Title', email: 'Email' });
     expect(whole.description).toContain('sign in to see');
     expect(JSON.stringify(whole.fields)).toContain('You sign in with this address');

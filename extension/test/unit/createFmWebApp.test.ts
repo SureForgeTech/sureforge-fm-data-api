@@ -118,6 +118,26 @@ const directLayoutMetadata = {
   }
 };
 describe('Create FM Web App production controller', () => {
+  it('says the field list cannot set up customer sign-in, and offers the way that can', async () => {
+    const { deps, fmClient } = fixture();
+    const ask = vi.mocked(vscode.window.showInformationMessage);
+    const create = () =>
+      createFmWebApp(deps as never, { source: 'filemaker', starter: 'customer-portal' });
+    pickSequence([]);
+    ask.mockResolvedValueOnce('Choose a Template' as never);
+    await create();
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+      'filemakerDataApiTools.chooseTemplate'
+    );
+    ask.mockResolvedValueOnce(undefined);
+    await create();
+    expect(fmClient.listLayouts).not.toHaveBeenCalled();
+    ask.mockResolvedValueOnce('Continue without sign-in' as never);
+    await create();
+    const definition = open.mock.calls[0]![1] as Record<string, unknown>;
+    expect(definition.views).toBeUndefined();
+    expect(definition.description).toBe('Send a request.');
+  });
   it('preselects prompt matches from the chosen layout and opens a draft without saving or starting preview', async () => {
     const { deps, project, fmClient } = fixture();
     vi.mocked(vscode.window.showInputBox).mockResolvedValue(

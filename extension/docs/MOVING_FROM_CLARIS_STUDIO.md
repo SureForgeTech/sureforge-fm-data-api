@@ -19,7 +19,7 @@ It is not a copy of Claris Studio. This page says what you can rebuild, what you
 | Calendar                           | A staff month calendar with a start date and an optional end date. Staff can move an event a day earlier or later                                                                                     |
 | Hub                                | A staff workspace that groups pages for the accounts you name. On **My server** that is the one account, `staff`.                                                                                     |
 | Team members who can view or edit  | Staff accounts, each set to view only or view and edit. Publishing to **My server** sets up one; more need the ZIP on your own hosting.                                                               |
-| Starter views                      | Thirteen templates, including events, membership, support, a project tracker and a directory                                                                                                            |
+| Starter views                      | Thirteen templates, including events, membership, support, a project tracker and a directory                                                                                                          |
 | Each customer’s own records        | Customers sign in with a code emailed to the address on their records. Use the ZIP and set up email on your host.                                                                                     |
 
 ## What you cannot do here yet

@@ -1,6 +1,6 @@
 # Create an FM Web app
 
-The quickest way is **FileMaker: Choose a Template**. It shows all thirteen templates as pictures. Pick one, choose your layout, check the suggested fields and select **Create my form**, or try it with sample data. The steps below do the same with lists instead of pictures.
+The quickest way is **FileMaker: Choose a Template**. It shows all thirteen templates as pictures. Pick one, choose your layout, check the suggested fields and select **Create my form**, or try it with sample data. The steps below use lists instead of pictures. For **Customer Portal**, use **Choose a Template** with your own fields: picking fields from a list makes only the request form, without customer sign-in or record pages.
 
 In **FileMaker: Start Here**, choose **Build a Web App → Create FM Web App**. You can also run **FileMaker: Create FM Web App** or use the new-file button above Connections. If no folder is open yet, the wizard offers to open one and picks up where it left off afterwards.
 

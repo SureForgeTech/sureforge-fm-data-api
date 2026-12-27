@@ -435,7 +435,7 @@ export const intakeStarters: readonly IntakeStarter[] = [
     copy: { title: 'Directory', description: 'Find the right person.', submitLabel: 'Add entry', successMessage: 'Sample entry accepted. No FileMaker record was created.' },
     example: directoryExample },
   { id: 'customer-portal', label: 'Customer Portal', description: 'Customers send a request, then sign in with an emailed code to see only their own',
-    copy: { title: 'My requests', description: 'Send a request, or sign in to see the ones you sent.', submitLabel: 'New request', successMessage: 'Sample request accepted. No FileMaker record was created.' },
+    copy: { title: 'My requests', description: 'Send a request.', submitLabel: 'New request', successMessage: 'Sample request accepted. No FileMaker record was created.' },
     example: customerPortalExample }
 ];
 

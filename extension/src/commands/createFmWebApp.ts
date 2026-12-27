@@ -294,6 +294,19 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
           };
         } else model = example;
       } else {
+        // A list of fields does not say which one holds the customer's address, so this way of making
+        // the form cannot set up sign-in. Say so before the form is made without it.
+        if (!saved && starter?.example().definition.views?.customerEmailFieldId) {
+          const template = 'Choose a Template';
+          const without = 'Continue without sign-in';
+          const choice = await vscode.window.showInformationMessage(
+            `${starter.label}: do you want customers to sign in?`,
+            { modal: true, detail: 'Choose a Template sets up customer sign-in and the pages where customers see their own records. Picking fields from a list makes only the request form.' },
+            template, without
+          );
+          if (choice === template) await vscode.commands.executeCommand('filemakerDataApiTools.chooseTemplate');
+          if (choice !== without) return;
+        }
         const profiles = await profileStore.listProfiles();
         if (!profiles.length) {
           const answer = await vscode.window.showInformationMessage('Add a FileMaker connection to choose its fields.', 'Add Connection');

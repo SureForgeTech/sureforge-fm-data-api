@@ -408,9 +408,7 @@ export function templateApp(
   const { staffDashboard, staffTimeline, staffCalendar } = example;
   const definition = intakeDefinitionSchema.parse({
     ...base.definition,
-    ...(signIn
-      ? {}
-      : { description: base.definition.description.replace(/, or sign in to see [^.]*/, '') }),
+    ...(signIn ? { description: 'Send a request, or sign in to see the ones you sent.' } : {}),
     branding: { organizationName: '', accentColor: example.branding!.accentColor },
     fields,
     ...(example.pages
