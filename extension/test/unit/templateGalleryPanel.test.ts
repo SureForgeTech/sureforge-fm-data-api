@@ -333,7 +333,7 @@ describe.skipIf(!JSDOM)('the template page', () => {
     const names = () => [...page.el('#connection').options].map((option: Any) => option.text);
     for (const next of [
       // Another connection gets a new name, then this one, then the other opens another file.
-      [{ id: 'a', name: 'Orders', database: 'Sales' }, list[1]],
+      [{ id: 'a', name: 'Orders', database: 'Sales' }, list[1]!],
       [
         { id: 'a', name: 'Orders', database: 'Sales' },
         { id: 'b', name: 'Patients', database: 'Clinic' }
