@@ -12,7 +12,7 @@ describe('the environment example of a published portal', () => {
     const page = readFileSync(path.join(__dirname, '../../docs/PORTAL_SECURITY.md'), 'utf8');
     const example = deployEnvExample();
     const named = [
-      ...new Set([...page.matchAll(/``(FMWEB_[A-Z0-9_]+)``/g)].map((match) => match[1]!))
+      ...new Set([...page.matchAll(/`(FMWEB_[A-Z0-9_]+)`/g)].map((match) => match[1]!))
     ];
     expect(named.length).toBeGreaterThan(10);
     expect(named.filter((name) => !example.includes(name + '='))).toEqual([]);
