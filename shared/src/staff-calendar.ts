@@ -31,6 +31,15 @@ export interface StaffCalendarEvent {
   clippedEnd: boolean;
 }
 
+/**
+ * The first day of the month the calendar is read in, in UTC. A calendar that is opened without a
+ * month anchor and without a dated record opens on the current month, not on January 1970.
+ */
+function currentMonthStart(today?: string): string {
+  if (today && isIsoDay(today)) return `${today.slice(0, 7)}-01`;
+  return `${new Date().toISOString().slice(0, 7)}-01`;
+}
+
 export interface StaffCalendarResult {
   /** First through last civil day of the visible month. */
   month: StaffTimelineRange;
@@ -42,10 +51,15 @@ export interface StaffCalendarResult {
   outsideRange: number;
 }
 
+/**
+ * Build the month the calendar shows. `monthAnchor` is the day the caller asked for; without one
+ * the month of the earliest dated record is shown, and without a dated record the month the
+ * calendar is read in. `today` is that day and defaults to the current one (UTC).
+ */
 export function buildStaffCalendar(
   rows: readonly StaffDashboardRow[],
   query: StaffCalendarQuery,
-  options: { monthAnchor?: string } = {}
+  options: { monthAnchor?: string; today?: string } = {}
 ): StaffCalendarResult {
   const valid: Array<{
     recordId: string;
@@ -98,7 +112,7 @@ export function buildStaffCalendar(
   const anchor =
     options.monthAnchor && isIsoDay(options.monthAnchor)
       ? options.monthAnchor
-      : (valid[0]?.start ?? '1970-01-01');
+      : (valid[0]?.start ?? currentMonthStart(options.today));
   const month = monthRange(anchor);
   const monthStart = daysFromCivil(month.start);
   const monthEnd = daysFromCivil(month.end);

@@ -1239,6 +1239,36 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     }
   });
 
+  it('keeps every hash the released ledgers recorded, under the same file', () => {
+    // A merge that resolves the ledgers by hand can drop a hash or move one to another file, and
+    // the template test above cannot see it: it only knows the hash of the copy in the tree. The
+    // baseline holds the ledgers as the base branch shipped them, so the loss is caught here
+    // without a network. Regenerate it with scripts/check-shipped-marked-hashes.mjs.
+    const baseline = JSON.parse(
+      readFileSync(
+        path.join(extensionDir, 'test', 'fixtures', 'shipped-hash-baseline.json'),
+        'utf8'
+      )
+    ) as { base: string } & Record<string, Record<string, string[]>>;
+    const ledgers: Record<string, Record<string, string[]>> = {
+      SHIPPED_MARKED_HASHES,
+      SHIPPED_SHARED_HASHES
+    };
+    for (const ledger of Object.keys(ledgers)) {
+      const released = baseline[ledger] ?? {};
+      const held = ledgers[ledger] ?? {};
+      for (const [file, hashes] of Object.entries(released)) {
+        const current = held[file] ?? [];
+        for (const hash of hashes) {
+          expect(
+            current,
+            `${file}: keep the hash ${hash} that ${baseline.base} shipped under this file`
+          ).toContain(hash);
+        }
+      }
+    }
+  });
+
   it('records the hash of the generated copy of the unmarked test config, so a change to it cannot ship without deciding about older copies', async () => {
     // The generator rewrites the shared alias on the way out, so the copy that lies in an app is
     // not the template file. It is read back from a real generation, not recomputed here.

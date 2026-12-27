@@ -32,10 +32,13 @@ PR title prefix matches the highest-tier label added:
 
 ### [FIX]
 
+- A staff calendar with no dated record opens on the month it is read in, instead of January 1970.
+- Prepare for publishing recognises again the copies of the page-check route that earlier releases shipped, so a portal that holds one of them refreshes it instead of leaving it alone as an edited file.
 - The FileMaker account check that Prepare for publishing runs now ends its message with the list of what the check cannot tell, and a saved portal it could not read stops it from calling any visible layout or script unused.
 
 ### [INTERNAL]
 
+- The shipped-hash ledgers of the runtime template are compared with the base branch by scripts/check-shipped-marked-hashes.mjs, and a test keeps every hash the released ledgers recorded under the same file, so a merge can no longer drop a hash or file it under another file unnoticed.
 - A new page, extension/docs/PORTAL_SECURITY.md, tells the person who runs a generated portal where the passwords live, what a portal stores, logs and sends, how the limits and the duplicate protection behave across a restart, and how to change a credential. The two portal guides and the deployment guide the bundle carries link to it.
 
 ### [SECURITY]

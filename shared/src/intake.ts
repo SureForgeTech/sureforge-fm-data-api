@@ -122,7 +122,8 @@ function migrateIntake(input: unknown): unknown {
       // with it, and a staff calendar is newer than version 9.
       if (document.schemaVersion <= 8) delete plain.staffDashboard;
       if (document.schemaVersion <= 8) delete plain.staffTimeline;
-      if (document.schemaVersion <= 9) delete plain.staffCalendar;      if (document.schemaVersion <= 7) {
+      if (document.schemaVersion <= 9) delete plain.staffCalendar;
+      if (document.schemaVersion <= 7) {
         delete plain.related;
         if (Array.isArray(plain.fields)) {
           plain.fields = plain.fields.map((field: unknown) => {

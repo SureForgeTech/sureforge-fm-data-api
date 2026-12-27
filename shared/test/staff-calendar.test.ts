@@ -294,6 +294,19 @@ describe('staff calendar days, zones and sizes', () => {
     expect(undated.skipped).toBe(1);
   });
 
+  it('opens a calendar that has no dated record on the current month, not on January 1970', () => {
+    const undated = buildStaffCalendar([], query, { today: '2026-03-15' });
+    expect(undated.month).toEqual({ start: '2026-03-01', end: '2026-03-31', days: 31 });
+    expect(undated.events).toEqual([]);
+
+    // Without a day of its own the calendar opens on the month it is read in.
+    const before = new Date().toISOString().slice(0, 7);
+    const current = buildStaffCalendar([], query);
+    const after = new Date().toISOString().slice(0, 7);
+    expect([before, after]).toContain(current.month.start.slice(0, 7));
+    expect(current.month.start).not.toBe('1970-01-01');
+  });
+
   it('keeps every event of a busy month, in order, and counts what it left out', () => {
     const many = Array.from({ length: 1200 }, (_, index) => {
       const day = String((index % 31) + 1).padStart(2, '0');
