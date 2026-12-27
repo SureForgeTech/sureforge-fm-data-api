@@ -130,11 +130,11 @@ first shape of it (see the follow-through below).
 
 Implementation follow-through (2026-12-01): the staff review area now serves it in the first shape: a signed-in list, one-record edit and CSV export over the form's own mapped fields, in the preview with FileMaker saves enabled. Multi-user accounts, roles and the list-detail/Kanban views remain open.
 
-| Activity                                        | Covered today                     | What it would need                                                                                                                                                                                                                                                                                                           |
-| ----------------------------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A user signs in and sees only their own records | **No**                            | A user session the extension does not have: the runtime adds one shared token (`X-FM-Bridge-Token`) on the server side and the bridge writes with the developer's own FileMaker account, so every request is the developer's account. The browser never holds that token — it is authenticated by the preview session cookie |
-| A user edits a record they own                  | **No**                            | The same, plus an ownership rule the extension cannot enforce                                                                                                                                                                                                                                                                |
-| A staff member sees a queue of requests         | **Partly now** (since 2026-12-01) | The staff review lists the submissions and opens one for editing; a status field and board are ticket #664                                                                                                                                                                                                                   |
+| Activity                                        | Covered today                     | What it would need                                                                                                                                                                                 |
+| ----------------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A user signs in and sees only their own records | **Yes**                           | Configure customer access and select the form's owner email field. On a ZIP deployment with mail configured, customers sign in with an emailed code to see records tied to their verified address. |
+| A user edits a record they own                  | **No**                            | The same, plus an ownership rule the extension cannot enforce                                                                                                                                      |
+| A staff member sees a queue of requests         | **Partly now** (since 2026-12-01) | The staff review lists the submissions and opens one for editing; a status field and board are ticket #664                                                                                         |
 
 The reason is structural and deliberate, not an oversight. The preview is private and the bridge holds
 the FileMaker credentials, which are the right properties for a developer's own tool. But the
@@ -166,8 +166,8 @@ the deployment folder with `DEPLOY.md` and `.env.example` for one Node.js runtim
 (`extension/src/commands/fmWebProject.ts`), and the deployed portal reads and writes FileMaker
 through the server-side Data API adapter (`runtime-next/lib/filemaker-deploy.ts`) with
 `FMWEB_DATA_API_URL` and a least-privilege account, so it keeps working with VS Code closed. The
-second half of the paragraph stands: there is still no per-visitor identity, and "a user signs in
-and sees only their own records" remains Phase 3 work, not a template.
+deployed portal can identify customers by an emailed code and show records whose owner email
+field matches their verified address.
 
 ## What Claris Studio offered on the web, and where this extension stands
 

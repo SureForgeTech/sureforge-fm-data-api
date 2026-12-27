@@ -190,3 +190,33 @@ describe('forgetPortalRecords', () => {
     vi.unstubAllEnvs();
   });
 });
+
+it('includes the unlisted owner field and bypasses the walk cache for every customer read', async () => {
+  enableDeploy();
+  const base = form('customer-cache');
+  const definition = intakeDefinitionSchema.parse({ ...base, views: {
+    customerEmailFieldId: 'email', list: { fields: ['name'], access: 'customer' }
+  } });
+  const queries: Array<{ query: object[]; offset: number }> = [];
+  const fetchFn: typeof fetch = async (url, init) => {
+    const target = String(url);
+    if (target.endsWith('/sessions')) return envelope({ token: 'session' });
+    if (!target.endsWith('/_find')) throw new Error('A customer list must never walk all records.');
+    const body = JSON.parse(String(init?.body));
+    queries.push(body);
+    return envelope({ data: body.offset === 1 ? [
+      { recordId: '1', fieldData: { ' Full Name ': 'Alice', 'Email Address': 'alice@example.test', Notes: 'Hidden' } }
+    ] : [] });
+  };
+  expect(portalSourceFor(definition, 'Contacts', 'list', fetchFn)).toBeUndefined();
+  for (const viewer of ['alice@example.test', 'alice@example.test', 'bob@example.test']) {
+    expect(await portalSourceFor(definition, 'Contacts', 'list', fetchFn, viewer)!.all()).toEqual([
+      { recordId: '1', values: { ' Full Name ': 'Alice', 'Email Address': 'alice@example.test' } }
+    ]);
+  }
+  expect(queries.map(({ query, offset }) => [query, offset])).toEqual([
+    [[{ 'Email Address': '==alice@example.test' }], 1], [[{ 'Email Address': '==alice@example.test' }], 2],
+    [[{ 'Email Address': '==alice@example.test' }], 1], [[{ 'Email Address': '==alice@example.test' }], 2],
+    [[{ 'Email Address': '==bob@example.test' }], 1], [[{ 'Email Address': '==bob@example.test' }], 2]
+  ]);
+});

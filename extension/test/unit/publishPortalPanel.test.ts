@@ -1003,3 +1003,36 @@ describe.skipIf(!JSDOM)('Publish Your Portal: the page', () => {
     expect(page.last('publish')).toMatchObject({ host: 'fixed.example.com', reuse: true });
   });
 });
+
+it.each(['list', 'detail'])(
+  'refuses a prepared customer %s on My server without a publish override',
+  async (kind) => {
+    const files = new Map([
+      [
+        'intakes/contact-form.intake.json',
+        Buffer.from(
+          JSON.stringify({
+            title: 'Contact us',
+            views: {
+              customerEmailFieldId: 'email',
+              [kind]: { access: 'customer', fields: ['name'] }
+            }
+          })
+        )
+      ]
+    ]);
+    const page = setup({
+      prepare: async () => ({
+        version: '2',
+        files,
+        forms: [{ id: 'contact-form', title: 'Contact us' }]
+      })
+    });
+    page.send(form);
+    expect((await page.until('failed')).message).toBe(
+      'My server cannot send customer sign-in emails yet. Use the ZIP and set FMWEB_MAIL_SMTP_URL and FMWEB_MAIL_FROM on the host.'
+    );
+    expect(page.publish).not.toHaveBeenCalled();
+    expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
+  }
+);

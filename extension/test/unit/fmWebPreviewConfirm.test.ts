@@ -1,11 +1,12 @@
 import * as vscode from 'vscode';
-import { eventRegistrationExample } from '@fmweb/shared';
+import { eventRegistrationExample, intakeDefinitionSchema } from '@fmweb/shared';
 import { mkdtemp, rm, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { registerFmWebProjectCommands } from '../../src/commands/fmWebProject';
+import { deployGuide, registerFmWebProjectCommands } from '../../src/commands/fmWebProject';
+import * as releases from '../../src/services/fmWebReleases';
 import {
   GenerationCancelledError,
   GenerationSkippedError
@@ -97,6 +98,7 @@ function start(extraFields: Array<Record<string, unknown>> = []) {
     snapshotStore: {} as never,
     fmWebProjectService: {
       getWorkspaceRoot: () => '/workspace',
+      publishingEnvironments: async () => [],
       readProjectConfig: async () => ({ activeProfileId: 'p1' })
     } as never,
     fmWebRuntimeGenerator: generator as never,
@@ -644,4 +646,75 @@ describe('FM Web preview', () => {
       expect(generator.generateLayoutPage).not.toHaveBeenCalled();
     }
   );
+});
+
+it('documents customer access and the mail settings a published sign-in uses', () => {
+  const example = eventRegistrationExample();
+  const definition = intakeDefinitionSchema.parse({
+    ...example.definition,
+    views: {
+      customerEmailFieldId: 'email',
+      list: { access: 'staff', fields: ['name'] },
+      detail: { access: 'customer', fields: ['name'] }
+    }
+  });
+  const guide = deployGuide(definition.id, [{ definition, layoutName: ' Registrations ' }]);
+  expect(guide).toContain(
+    'Record pages at `/portal/event-registration/record/<record-id>`: signed-in customers can see their own records'
+  );
+  expect(guide).toMatch(/FMWEB_MAIL_SMTP_URL[^\n]+customer sign-in codes/);
+  expect(guide).toMatch(/FMWEB_MAIL_FROM[^\n]+customer sign-in codes/);
+});
+
+it('names the exact FileMaker owner field when approving customer record pages', async () => {
+  start();
+  const workspace = vscode.workspace as { isTrusted: boolean };
+  const wasTrusted = workspace.isTrusted;
+  const example = eventRegistrationExample();
+  const definition = intakeDefinitionSchema.parse({
+    ...example.definition,
+    views: { customerEmailFieldId: 'email', list: { access: 'customer', fields: ['name'] } }
+  });
+  const change = vi
+    .spyOn(releases, 'changePortalRelease')
+    .mockImplementationOnce(async (_root, _site, operation) => {
+      if (operation.kind !== 'rollback') throw new Error('Expected a rollback.');
+      await operation.approve([{ definition, layoutName: ' Registrations ' }], false);
+      return { version: '1', directory: '/workspace/.fmweb/deploy' };
+    });
+  try {
+    workspace.isTrusted = true;
+    vi.mocked(vscode.window.showQuickPick)
+      .mockResolvedValueOnce({
+        label: 'Event Registration',
+        starter: { id: definition.id }
+      } as never)
+      .mockResolvedValueOnce({ action: 'rollback' } as never);
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(
+      'Approve FileMaker mappings' as never
+    );
+    const handler = vi
+      .mocked(vscode.commands.registerCommand)
+      .mock.calls.filter(([id]) => id === 'filemakerDataApiTools.buildPortal')
+      .at(-1)![1];
+    await handler();
+    expect(change).toHaveBeenCalledOnce();
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+      expect.stringContaining('Approve the exact FileMaker mappings'),
+      expect.objectContaining({
+        detail: expect.stringContaining('Record list (signed-in customers: their own records)')
+      }),
+      'Approve FileMaker mappings'
+    );
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+      expect.stringContaining('Approve the exact FileMaker mappings'),
+      expect.objectContaining({
+        detail: expect.stringContaining('The signed-in email must match "Email Address"')
+      }),
+      'Approve FileMaker mappings'
+    );
+  } finally {
+    change.mockRestore();
+    workspace.isTrusted = wasTrusted;
+  }
 });

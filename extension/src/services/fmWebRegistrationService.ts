@@ -48,12 +48,12 @@ export class FmWebRegistrationService {
       throw new Error(
         'Related rows need a direct Data API connection. Choose a direct connection before saving this form.'
       );
-    // Version 10 adds only the omit setting. Keep prior durable receipts usable for unchanged
-    // forms: a form without one hashes under the last version that carried exactly its shape.
+    // Keep prior durable receipts usable for unchanged forms by hashing with the schema
+    // version that introduced their submission settings.
     const omits = this.target.definition.fields.some((field) => field.omitFromWrite);
     const jumped = !omits && (this.target.definition.pages ?? []).some((page) => page.branch);
     const definition = omits
-      ? this.target.definition
+      ? { ...this.target.definition, schemaVersion: 10 }
       : jumped
         ? { ...this.target.definition, schemaVersion: 9 }
         : this.target.definition.related?.length

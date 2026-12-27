@@ -235,3 +235,31 @@ describe('the record-read budget', () => {
     expect(recordReadRetryAfter(now)).toBeGreaterThan(0);
   });
 });
+
+it('shares the customer read limit across JSON list and detail but keeps each address independent', async () => {
+  deployment();
+  const view = { access: 'customer', fields: ['name'] };
+  await saveForm('event-registration', { customerEmailFieldId: 'email', list: view, detail: view });
+  await saveForm('other-form', { customerEmailFieldId: 'email', list: view, detail: view });
+  const { requestCustomerCode, verifyCustomerCode, customerCookie } = await import('./customer-session');
+  const { GET: list } = await import('../app/api/portal/[id]/route');
+  const { GET: detail } = await import('../app/api/portal/[id]/record/[recordId]/route');
+  function signIn(address: string) {
+    const issued = requestCustomerCode('event-registration', address);
+    if (!('challenge' in issued)) throw new Error('No challenge');
+    const verified = verifyCustomerCode('event-registration', issued.challenge, issued.code);
+    if (!verified || !('token' in verified)) throw new Error('No session');
+    return customerCookie(verified.token).split(';')[0]!;
+  }
+  const alice = signIn('alice-rate@example.test');
+  const bob = signIn('bob-rate@example.test');
+  const authed = (cookie: string, suffix = '') => new NextRequest(`https://portal.example.invalid/api/portal/event-registration${suffix}`, { headers: { cookie } });
+  for (let index = 0; index < 60; index += 1) {
+    expect((await list(authed(alice), listContext())).status).toBe(200);
+  }
+  const refused = await detail(authed(alice, '/record/r1'), detailContext('other-form'));
+  expect(refused.status).toBe(429);
+  expect(refused.headers.get('Retry-After')).toMatch(/^[1-9]\d*$/);
+  expect(await refused.json()).toEqual({ error: 'Too many record requests. Try again shortly.' });
+  expect((await list(authed(bob), listContext())).status).toBe(200);
+});

@@ -1418,3 +1418,36 @@ it('reports a newly ticked omit setting that the new input type cannot carry', a
   );
   expect(save).not.toHaveBeenCalled();
 });
+
+it('opens and saves a customer list and detail without changing their access or owner field', async () => {
+  const original = eventRegistrationExample().definition;
+  const saved = intakeDefinitionSchema.parse({
+    ...original,
+    views: {
+      customerEmailFieldId: 'email',
+      list: { fields: ['name'], access: 'customer' },
+      detail: { fields: ['name'], access: 'customer' }
+    }
+  });
+  const { webview, save } = fixture(saved);
+  const { document, window } = browser(webview.html);
+  expect(document.querySelector('.list-access')?.value).toBe('customer');
+  expect(document.querySelector('.detail-access')?.value).toBe('customer');
+  expect(document.querySelector('#customer-email-field')?.value).toBe('email');
+  expect(document.querySelectorAll('#customer-email-field option')).toHaveLength(2);
+  const title = document.getElementById('title') as DomElement;
+  title.value = 'Updated customer page';
+  title.dispatchEvent(new window.Event('input', { bubbles: true }));
+  (document.querySelector('[data-action="preview"]') as DomElement).click();
+  await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+  expect(save.mock.calls[0]![0].views).toEqual(saved.views);
+});
+
+it('offers newly selected email types in the customer owner field', () => {
+  const { webview } = fixture();
+  const { document, window } = browser(webview.html);
+  const kind = document.querySelector('.app-field .kind') as DomElement;
+  kind.value = 'email';
+  kind.dispatchEvent(new window.Event('change', { bubbles: true }));
+  expect(document.querySelector('#customer-email-field option[value="name"]')).toBeTruthy();
+});

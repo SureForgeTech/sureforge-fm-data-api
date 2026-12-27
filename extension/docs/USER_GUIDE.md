@@ -267,7 +267,7 @@ The form editor opens. You do not need to edit any JSON.
 - **Show this field only when:** show a field only while another field has a certain answer. A hidden field is not sent.
 - **Leave out of the write** (text fields only): the visitor's answer is still checked on the server, then dropped before the record is built and before the confirmation email, so the value never reaches FileMaker and never appears in the mail. Use it for an answer you need to check but not store, such as a code a visitor types to confirm an entry. A required field cannot be left out - the record needs it - and the editor refuses the setting with that reason. The staff editor can still change the field on a record.
 - **File upload fields:** set **Largest file (bytes)** (up to 10 MB) and **Allowed file types**. The server refuses any other file. Uploaded files never appear on a public page; your staff reach them through the staff area.
-- **Record pages** (optional): a list page and a detail page that show the records, using only the fields you pick. Set a rule so that only matching records are listed. For each page choose who can open it: **Anyone with the link** or **Signed-in staff only**.
+- **Record pages** (optional): a list page and a detail page that show the records, using only the fields you pick. Set a rule so that only matching records are listed. For each page choose who can open it: **Anyone with the link**, **Signed-in staff only**, or **Signed-in customers: their own records**. For customer access, choose the **Customer email field** and set up email on your ZIP deployment.
 - **Confirmation email** (optional): pick the email field to send to, and write the subject and the message. The message can include answers from the form.
 - **Post-submission script** (optional): name one FileMaker script for the published form to run on each new record. Nobody filling in the form can choose a different script. If the script fails or takes too long, the record is still saved, and the form tells the visitor not to send it again.
 
@@ -542,7 +542,7 @@ Version 1.11.0 lets you build a web form on top of your FileMaker data and publi
 - **Confirmation email.** Send the visitor a confirmation with your own subject and message. The record is saved first, so an email that cannot be sent never loses the answer.
 - **A script after each submission.** Name one FileMaker script for the published form to run on each new record. Visitors cannot choose a different script.
 - **Staff area.** The private preview, and the published form, now have a signed-in staff area. Your team signs in to list the answers, edit one, move records on a status board and export a CSV file. Each save checks that nobody changed the record in the meantime. You can have several staff accounts, each allowed to view or to edit.
-- **Record pages.** Show a list page and a detail page over the fields you choose, open to anyone with the link or to signed-in staff only.
+- **Record pages.** Show a list page and a detail page over the fields you choose, with access for anyone with the link, signed-in staff, or signed-in customers viewing their own records.
 - **Prepare for publishing.** **Build a Portal** can now build a Node.js app with a deployment guide. The published form keeps working with VS Code closed.
 - **Container files in code and the Record Viewer.** The generated TypeScript client can upload a file to a container field and download one from it. The Record Viewer can save a container's file to a folder you choose (**Save file…**).
 

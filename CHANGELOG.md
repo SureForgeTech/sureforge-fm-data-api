@@ -24,7 +24,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
-- None.
+- Portal authors can let customers sign in with an emailed code and see only records that match their email address. Download the ZIP and set up email on your host to publish these pages. (Runtime template 47.)
 
 ### [FIX]
 

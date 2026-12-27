@@ -32,6 +32,21 @@
       });
     });
   }
+  function syncCustomerEmailFields() {
+    const entries = Array.from(document.querySelectorAll('.app-field'))
+      .filter(
+        (row) =>
+          row.querySelector('.include').checked && row.querySelector('.kind').value === 'email'
+      )
+      .map((row) => [
+        model.fields[Number(row.dataset.field)].id,
+        row.querySelector('.field-label').value
+      ]);
+    syncOptions(document.getElementById('customer-email-field'), [
+      ['', '(choose an email field)'],
+      ...entries
+    ]);
+  }
   function pageList() {
     return Array.from(pagesHost.querySelectorAll('.app-page')).map((block) => ({
       id: block.dataset.pageId,
@@ -213,7 +228,9 @@
   }
   updateFields();
   syncPageSelects();
+  syncCustomerEmailFields();
   form.addEventListener('change', updateFields);
+  form.addEventListener('change', syncCustomerEmailFields);
   // Choosing a different jump input starts its value over: the old value belonged to the
   // previous input. Every change re-offers the jump's inputs, choices and later pages, so a
   // page, field or type edit shows up at once - and a selection such an edit broke stays
@@ -470,14 +487,21 @@
     const ruleField = document.querySelector('.list-filter-field').value;
     const ruleValue = document.querySelector('.list-filter-value').value;
     const rule = ruleField ? [{ fieldId: ruleField, equals: ruleValue }] : [];
+    const listAccess = document.querySelector('.list-access').value;
+    const detailAccess = document.querySelector('.detail-access').value;
+    const customerEmailFieldId = document.getElementById('customer-email-field').value;
+    const hasCustomerView =
+      (listFields.length && listAccess === 'customer') ||
+      (detailFields.length && detailAccess === 'customer');
     if (listFields.length || detailFields.length) {
       definition.views = {
+        ...(hasCustomerView && customerEmailFieldId ? { customerEmailFieldId } : {}),
         ...(listFields.length
           ? {
               list: {
                 fields: listFields,
                 filter: rule,
-                access: document.querySelector('.list-access').value,
+                access: listAccess,
                 pageSize: Math.min(
                   100,
                   Math.max(1, Number(document.querySelector('.list-page-size').value) || 20)
@@ -490,7 +514,7 @@
               detail: {
                 fields: detailFields,
                 filter: rule,
-                access: document.querySelector('.detail-access').value
+                access: detailAccess
               }
             }
           : {})

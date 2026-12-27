@@ -1,4 +1,6 @@
 // fmweb-managed: runtime template v27. Keep this file identical to the shipped template.
+import CustomerSignIn from './customer-sign-in';
+import { CUSTOMER_COOKIE, customerViewAccess } from '../../../lib/customer-session';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { cookies } from 'next/headers';
@@ -46,10 +48,21 @@ export default async function PortalRecords({ params, searchParams }: PortalReco
       </main>;
     }
   }
-  const source = portalSourceFor(example.definition, example.layout.fmLayoutName ?? '', 'list');
+  let viewer: string | undefined;
+  if (view.access === 'customer') {
+    const access = customerViewAccess((await cookies()).get(CUSTOMER_COOKIE)?.value);
+    if (access.status !== 'ok') return <main className="portal-shell">
+      <header className="portal-header"><h1>{example.definition.title}</h1></header>
+      {access.status === 'limited' ? <p className="portal-error" role="alert">Too many record requests. Try again shortly.</p>
+        : <p className="portal-description">Sign in to see your records.</p>}
+      <CustomerSignIn id={id} address={access.status === 'limited' ? access.address : undefined} />
+    </main>;
+    viewer = access.address;
+  }
+  const source = portalSourceFor(example.definition, example.layout.fmLayoutName ?? '', 'list', undefined, viewer);
   const parsed = Number(query.page ?? '1');
   const outcome = source ? await portalList(example.definition, 'list', source,
-    { page: Number.isInteger(parsed) ? parsed : 1, q: query.q ?? '' }) : { status: 'uncertain' as const };
+    { page: Number.isInteger(parsed) ? parsed : 1, q: query.q ?? '' }, viewer) : { status: 'uncertain' as const };
   const search = outcome.status === 'ok' ? outcome.query : typeof query.q === 'string' ? query.q.slice(0, 200) : '';
   const choices = new Set(example.definition.fields.filter((field) => field.kind === 'select' && field.display !== 'checkbox').map((field) => field.id));
   const searchable = search || (outcome.status === 'ok' && outcome.total > 0);
@@ -61,6 +74,7 @@ export default async function PortalRecords({ params, searchParams }: PortalReco
       <h1>{example.definition.title}</h1>
       <p className="portal-description">Browse and search records.</p>
     </header>
+    {viewer ? <CustomerSignIn id={id} address={viewer} /> : null}
     <div className="portal-panel portal-toolbar">
       {searchable ? <form method="get" action={`/portal/${id}`} role="search">
         <label htmlFor="q">Search

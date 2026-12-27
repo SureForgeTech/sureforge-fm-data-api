@@ -151,3 +151,45 @@ it('keeps a date rule saved in FileMaker US order selecting the same records now
   expect(isoListed.status === 'ok' && isoListed.records.map((record) => record.recordId)).toEqual(['d2']);
   expect(portalView(intakeDefinitionSchema.parse({ ...definition, views: { ...definition.views, list: { ...definition.views!.list!, filter: [{ fieldId: 'status', equals: '11/16/2026' }] } } }), 'list').filter[0]!.equals).toBe('11/16/2026');
 });
+
+describe('customer record ownership', () => {
+  const customer = intakeDefinitionSchema.parse({
+    ...definition,
+    fields: [...definition.fields, { id: 'owner', fmFieldName: ' Owner ', label: 'Owner', kind: 'email' }],
+    views: { customerEmailFieldId: 'owner', list: { ...definition.views!.list, access: 'customer' },
+      detail: { ...definition.views!.detail, access: 'customer' } }
+  });
+  const viewer = 'alice@example.test';
+  const rows = [
+    { recordId: 'own', values: { ' Owner ': ' Alice@EXAMPLE.test ', ' Full Name ': 'Own record', ' Status ': 'Published' } },
+    { recordId: 'other', values: { ' Owner ': 'bob@example.test', ' Full Name ': 'Bob record', ' Status ': 'Published' } },
+    { recordId: 'draft', values: { ' Owner ': viewer, ' Full Name ': 'Draft', ' Status ': 'Draft' } },
+    ...[['blank', ''], ['multiline', `${viewer}\n`], ['near-miss', 'alicexexample.test'], ['suffix', `${viewer}.net`]]
+      .map(([recordId, owner]) => ({ recordId: recordId!, values: { ' Owner ': owner, ' Status ': 'Published' } }))
+  ];
+  const ownSource = { all: async () => rows, get: async (id: string) => rows.find((row) => row.recordId === id) };
+
+  it('fails closed even when a caller supplies a source but no viewer', async () => {
+    const unused = { all: vi.fn(ownSource.all), get: vi.fn(ownSource.get) };
+    await expect(portalList(customer, 'list', unused)).rejects.toThrow('requires a signed-in customer');
+    await expect(portalDetail(customer, unused, 'own')).rejects.toThrow('requires a signed-in customer');
+    await expect(portalList(customer, 'list', unused, {}, ' Alice@EXAMPLE.test ')).rejects.toThrow('requires a signed-in customer');
+    expect(unused.all).not.toHaveBeenCalled();
+    expect(unused.get).not.toHaveBeenCalled();
+  });
+
+  it('filters ownership and saved rules before counting and search and hides the unlisted owner field', async () => {
+    expect(await portalList(customer, 'list', ownSource, {}, viewer)).toMatchObject({
+      status: 'ok', total: 1, pages: 1, records: [{ recordId: 'own', values: { name: 'Own record', status: 'Published' } }]
+    });
+    expect(await portalList(customer, 'list', ownSource, { q: 'Bob' }, viewer)).toMatchObject({ total: 0, records: [] });
+    expect(await portalList(customer, 'list', ownSource, { q: 'alice@' }, viewer)).toMatchObject({ total: 0, records: [] });
+  });
+
+  it.each(['other', 'draft', 'blank', 'multiline', 'near-miss', 'suffix'])('answers for %s exactly as for a missing record', async (id) => {
+    const missing = await portalDetail(customer, ownSource, 'absent', viewer);
+    expect(missing).toEqual({ status: 'not-found' });
+    expect(await portalDetail(customer, ownSource, id, viewer)).toEqual(missing);
+    expect(await portalDetail(customer, ownSource, 'own', viewer)).toMatchObject({ status: 'ok', record: { recordId: 'own' } });
+  });
+});

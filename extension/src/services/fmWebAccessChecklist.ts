@@ -90,8 +90,13 @@ function relatedTableNames(definition: IntakeDefinition): string[] {
 function featureNames(definition: IntakeDefinition): string[] {
   const features: string[] = ['staff area'];
   if (definition.staffGrid) features.push('staff grid');
-  if (definition.views?.list) features.push(`record list (${definition.views.list.access})`);
-  if (definition.views?.detail) features.push(`record detail (${definition.views.detail.access})`);
+  for (const kind of ['list', 'detail'] as const) {
+    const view = definition.views?.[kind];
+    if (view)
+      features.push(
+        `record ${kind} (${view.access === 'customer' ? 'signed-in customers: their own records' : view.access})`
+      );
+  }
   if (definition.staffDashboard) features.push('staff dashboard');
   if (definition.staffTimeline) features.push('staff timeline');
   if (definition.staffCalendar) features.push('staff calendar');

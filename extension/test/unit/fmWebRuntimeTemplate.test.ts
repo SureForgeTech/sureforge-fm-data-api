@@ -708,7 +708,7 @@ describe('FM Web runtime template', () => {
   const bridgeClientPath = () => path.join(dir, 'runtime-next', 'lib', 'bridge-client.ts');
 
   it('generates the managed files with the current template version marker', async () => {
-    expect(RUNTIME_TEMPLATE_VERSION).toBe(46);
+    expect(RUNTIME_TEMPLATE_VERSION).toBe(47);
     const summary = await generator().generateRuntimeAppTemplate();
     expect(summary.created).toContain('lib/bridge-client.ts');
     expect(summary.created).toContain('app/api/health/route.ts');
@@ -1201,6 +1201,27 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     expect(SHIPPED_MARKED_HASHES['app/api/staff/[id]/route.ts']).toContain(
       'fb15ba5e8a6daaf60da0afef9af7da5a45ea4403ea00df92315c791972093168'
     );
+  });
+
+  it.each([
+    [
+      'app/api/portal/[id]/route.ts',
+      '2438cd10c4f29ec840a9a3f08ba9d49a1852a6ae4c87b23bde8c80d457c9ba37'
+    ],
+    [
+      'app/api/portal/[id]/route.ts',
+      '4dd73d58a6f6969f5bc83a25011e4abb94756bfcc3c167a610fc896ab1c36645'
+    ],
+    [
+      'app/api/portal/[id]/record/[recordId]/route.ts',
+      '1b11b703d910c60364d40d90dace6e29b7e0680c3cff2dfb37f04d9497120ad6'
+    ],
+    [
+      'app/api/portal/[id]/record/[recordId]/route.ts',
+      '1f74c19450a8b9e5313504a90046283ae77925cac0a0eae06e93cb95c1de5fc4'
+    ]
+  ])('keeps the released unmarked route %s (%s) eligible for refresh', (name, hash) => {
+    expect(MANAGED_TEMPLATE_FILES[name]).toContain(hash);
   });
 
   it('registers every marked file and records its generated hash for future upgrades', async () => {

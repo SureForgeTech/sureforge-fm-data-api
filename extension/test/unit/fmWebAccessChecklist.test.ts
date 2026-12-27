@@ -319,3 +319,19 @@ describe('the portal account scope check', () => {
     expect(report.cannotTell.join(' ')).toContain('manual step in FileMaker Pro');
   });
 });
+
+it('describes each customer view as restricted to the signed-in customer’s own records', () => {
+  const definition = {
+    ...withFileAndScript,
+    views: {
+      customerEmailFieldId: 'email',
+      list: { fields: ['name'], access: 'customer' as const, pageSize: 20, filter: [] },
+      detail: { fields: ['name'], access: 'customer' as const, filter: [] }
+    }
+  };
+  const checklist = accessChecklistMarkdown(
+    portalAccessNeeds([{ definition, layoutName: 'Registrations' }])
+  );
+  expect(checklist).toContain('record list (signed-in customers: their own records)');
+  expect(checklist).toContain('record detail (signed-in customers: their own records)');
+});

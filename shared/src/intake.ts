@@ -3,7 +3,7 @@ import { FIELD_LAYOUT } from './field-standards';
 import { migrateLayoutDefinition, layoutDefinitionSchema, type LayoutDefinition } from './layout-schema';
 import { layoutFieldKind, numericText, runtimeFieldKind } from './record-edit';
 
-export const INTAKE_SCHEMA_VERSION = 10;
+export const INTAKE_SCHEMA_VERSION = 11;
 /**
  * Versions 1 and 2 carried no pages: a form from either opens unchanged as one page. Version 1
  * also carried no visibility rules, so a rule that arrives on one is dropped, and the version
@@ -93,9 +93,18 @@ function migrateLegacyIntake(input: unknown): unknown {
   return input;
 }
 /** Older contracts cannot carry related groups, input validation rules or page jumps. */
-function migrateIntake(input: unknown): unknown {
+function migrateIntake(input: unknown, context: z.core.$RefinementCtx): unknown {
   if (input && typeof input === 'object' && !Array.isArray(input)) {
     const document = input as Record<string, unknown>;
+    if (typeof document.schemaVersion === 'number' && document.schemaVersion <= 10) {
+      const views = document.views as { list?: { access?: unknown }; detail?: { access?: unknown } } | undefined;
+      // Never strip newer customer settings: defaulting access to public would expose private records.
+      if (views && (Object.hasOwn(views, 'customerEmailFieldId') || views.list?.access === 'customer' || views.detail?.access === 'customer')) {
+        context.addIssue({ code: 'custom', path: ['schemaVersion'], message: 'Customer record settings require form schema version 11.' });
+        return input;
+      }
+      if (document.schemaVersion === 10) return { ...document, schemaVersion: INTAKE_SCHEMA_VERSION };
+    }
     if (typeof document.schemaVersion === 'number' && document.schemaVersion >= 1 && document.schemaVersion <= 9) {
       const plain = { ...document };
       // Version 10 adds the omit setting: one that arrives on an earlier version is not part of
@@ -276,8 +285,8 @@ const portalViewSchema = z.strictObject({
   fields: z.array(inputId).min(1).max(20),
   /** Only records matching every rule are read or shown. */
   filter: z.array(recordRuleSchema).max(5).default([]),
-  /** Who may open the page: anyone with the link, or a signed-in staff member. */
-  access: z.enum(['public', 'staff']).default('public')
+  /** Who may open the page: anyone with the link, staff, or customers viewing their own records. */
+  access: z.enum(['public', 'staff', 'customer']).default('public')
 });
 
 const intakePageSchema = z.strictObject({
@@ -329,7 +338,8 @@ export const intakeDefinitionSchema = z.preprocess(migrateIntake, z.strictObject
    */
   views: z.strictObject({
     list: portalViewSchema.extend({ pageSize: z.number().int().min(1).max(100).default(20) }).optional(),
-    detail: portalViewSchema.optional()
+    detail: portalViewSchema.optional(),
+    customerEmailFieldId: inputId.optional()
   }).optional(),
   /**
    * The staff grid: an opt-in spreadsheet beside the staff list, for this form alone. The author
@@ -390,6 +400,25 @@ export const intakeDefinitionSchema = z.preprocess(migrateIntake, z.strictObject
   }).optional()
 }).superRefine((definition, context) => {
   const ids = new Set<string>();
+  const views = definition.views;
+  const accesses = [views?.list?.access, views?.detail?.access];
+  const customer = accesses.includes('customer');
+  const ownerId = views?.customerEmailFieldId;
+  if (customer && !ownerId) {
+    context.addIssue({ code: 'custom', path: ['views', 'customerEmailFieldId'], message: 'Choose a customer email field for customer record pages.' });
+  }
+  if (!customer && ownerId !== undefined) {
+    context.addIssue({ code: 'custom', path: ['views', 'customerEmailFieldId'], message: 'A customer email field requires a customer record page.' });
+  }
+  if (ownerId !== undefined) {
+    const owner = definition.fields.find((field) => field.id === ownerId);
+    if (owner?.kind !== 'email' || owner.omitFromWrite) {
+      context.addIssue({ code: 'custom', path: ['views', 'customerEmailFieldId'], message: 'Choose an email field of this form that is saved to FileMaker.' });
+    }
+  }
+  if (customer && accesses.includes('public')) {
+    context.addIssue({ code: 'custom', path: ['views'], message: 'A customer record page cannot be paired with a public record page.' });
+  }
   const names = new Set<string>();
   definition.fields.forEach((field, index) => {
     if (ids.has(field.id) || names.has(field.fmFieldName)) {
@@ -470,7 +499,8 @@ export const intakeDefinitionSchema = z.preprocess(migrateIntake, z.strictObject
   }
   // A record view shows fields of this form's mapping and nothing else, and its rules point at
   // them too: the allowlist is decided here, and the server enforces it.
-  for (const [name, view] of Object.entries(definition.views ?? {})) {
+  for (const name of ['list', 'detail'] as const) {
+    const view = definition.views?.[name];
     if (!view) continue;
     const path = `views.${name}` as const;
     view.fields.forEach((fieldId, index) => {

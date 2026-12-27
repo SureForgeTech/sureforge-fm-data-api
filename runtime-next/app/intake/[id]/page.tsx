@@ -62,16 +62,17 @@ export default async function IntakePage({ params }: IntakePageProps): Promise<R
       definition.successMessage = 'Thank you. Your submission has been received.';
     }
   }
-  const listHref = example.definition.views?.list?.access === 'public' ? `/portal/${id}` : undefined;
+  const listAccess = example.definition.views?.list?.access;
+  const listHref = listAccess === 'public' || listAccess === 'customer' ? `/portal/${id}` : undefined;
   // The release this page is served with, read from the portal's own no-store health response.
   const health = await (await getHealth()).json() as { version?: unknown };
   const initialRelease = typeof health.version === 'string' ? health.version : undefined;
   return <main className="portal-shell" data-portal-style={portalStyle(definition.id)} style={accentStyle(definition.branding?.accentColor)}>
     <style>{standardFieldsCss()}</style>
     <IntakeForm definition={definition} layout={layout} published={published} mode={mode}
-      sampleListHref={mode === 'sample' ? listHref : undefined} initialRelease={initialRelease} />
-    {mode === 'filemaker' && listHref ? <nav className="portal-shell-nav" aria-label="Records">
-      <Link href={listHref}>Browse and search records</Link>
+      sampleListHref={mode === 'sample' && listAccess !== 'customer' ? listHref : undefined} initialRelease={initialRelease} />
+    {(mode === 'filemaker' || listAccess === 'customer') && listHref ? <nav className="portal-shell-nav" aria-label="Records">
+      <Link href={listHref}>{listAccess === 'customer' ? 'Sign in to see your records' : 'Browse and search records'}</Link>
     </nav> : null}
   </main>;
 }
