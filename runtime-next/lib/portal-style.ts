@@ -5,7 +5,7 @@ const styles = new Map([
   ['contact-form', 'gray'], ['support-ticket', 'gray'],
   ['event-registration', 'warm'], ['rsvp', 'warm'],
   ['application', 'slate'], ['membership-signup', 'slate'], ['project-status-tracker', 'slate'],
-  ['service-inquiry', 'cool'], ['appointment-request', 'cool'], ['people-directory', 'cool']
+  ['service-inquiry', 'cool'], ['appointment-request', 'cool'], ['people-directory', 'cool'], ['customer-portal', 'cool']
 ]);
 
 export function portalStyle(intakeId: string): string {

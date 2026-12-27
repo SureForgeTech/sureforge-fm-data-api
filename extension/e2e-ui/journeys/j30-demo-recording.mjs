@@ -93,7 +93,7 @@ export async function run(ctx) {
   await s.step(J, 'choose a template', 'the fields are matched and the form is saved', async () => {
     const wv = await s.webview('#cards');
     await wv.locator('.card').first().waitFor({ timeout: 20000 });
-    say('Choose one of twelve templates');
+    say('Choose one of thirteen templates');
     await pause(2500);
     await picture('templates');
     await wv.locator(`[data-template="${FORM}"]`).click();

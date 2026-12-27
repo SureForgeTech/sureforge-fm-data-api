@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto';
+import { dropLostReferences, fieldsForSavedForm } from '../services/sourceChange';
 import { prepareStarterSwitch } from '../services/starterSwitch';
 import * as vscode from 'vscode';
 import { eventRegistrationExample, intakeStarters, isCatalogueIntakeLayout, starterById, type IntakeDefinition, type IntakeStarter, type LayoutDefinition } from '@fmweb/shared';
@@ -225,6 +226,7 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
   let profile: ConnectionProfile | undefined;
   let mappedMetadata: Record<string, unknown> | undefined;
   let draft: ReturnType<typeof suggestPromptFields> | undefined;
+  let lost: string[] = [];
   if (directLayout) {
     const direct = await loadLayoutApp(directLayout, { intakes, profileStore, fmClient });
     appId = direct.appId;
@@ -307,6 +309,19 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
           });
           return;
         }
+        // A list of fields does not say which one holds the customer's address, so this way of making
+        // the form cannot set up sign-in. Say so before the form is made without it.
+        if (!saved && starter?.example().definition.views?.customerEmailFieldId) {
+          const template = 'Choose a Template';
+          const without = 'Continue without sign-in';
+          const choice = await vscode.window.showInformationMessage(
+            `${starter.label}: do you want customers to sign in?`,
+            { modal: true, detail: 'Choose a Template sets up customer sign-in and the pages where customers see their own records. Picking fields from a list makes only the request form.' },
+            template, without
+          );
+          if (choice === template) await vscode.commands.executeCommand('filemakerDataApiTools.chooseTemplate');
+          if (choice !== without) return;
+        }
         const picked = await vscode.window.showQuickPick(profiles.map((item) => ({ label: item.name, description: item.database, profile: item })),
           { title: 'Create FM Web App · Connection', placeHolder: 'Choose the FileMaker solution', ignoreFocusOut: true });
         if (!picked) return;profile = picked.profile;
@@ -360,13 +375,10 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
   }
   if (saved && options.changeSource) {
     const previous = saved;
-    const related = previous.layout.fmLayoutName === model!.layout.fmLayoutName ? previous.definition.related : undefined;
-    let fields = model!.definition.fields.map((field) => {
-      const existing = previous.layout.fmLayoutName === model!.layout.fmLayoutName
-        ? previous.definition.fields.find((item) => item.fmFieldName === field.fmFieldName &&
-          (item.kind === 'file') === (field.kind === 'file')) : undefined;
-      return existing ? { ...existing, id: field.id, fmFieldName: field.fmFieldName } : field;
-    });
+    const sameLayout = previous.layout.fmLayoutName === model!.layout.fmLayoutName;
+    const related = sameLayout ? previous.definition.related : undefined;
+    // Sample fields keep the starter's own identifiers; picked ones are only numbered by position.
+    let fields = profile ? fieldsForSavedForm(previous.definition, model!.definition.fields, sameLayout) : model!.definition.fields;
     // The saved form's steps stay, but a new field names no step yet: it starts on the first one,
     // and a step the new fields leave empty goes, so the form the editor opens can be saved as it is.
     let pages = previous.definition.pages;
@@ -375,7 +387,9 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
       fields = fields.map((field) => field.pageId && known.has(field.pageId) ? field : { ...field, pageId: pages![0]!.id });
       pages = pages.filter((page) => fields.some((field) => field.pageId === page.id) || (related ?? []).some((group) => group.pageId === page.id));
     }
-    model = { ...model!, definition: { ...previous.definition, layoutId: model!.layout.id, related, pages, fields } };
+    const settled = dropLostReferences({ ...previous.definition, layoutId: model!.layout.id, related, pages, fields }, previous.definition.fields);
+    lost = settled.lost;
+    model = { ...model!, definition: settled.definition };
   }
   if (draft) {
     if (draft.title) model!.definition.title = draft.title;
@@ -400,6 +414,15 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
     if (choice !== proceed) return;
     assertAvailable();
     model!.definition = review.definition;
+  } else if (lost.length) {
+    const proceed = 'Open draft';
+    const choice = await vscode.window.showWarningMessage(
+      'Some settings need fields that are no longer on this form',
+      { modal: true, detail: lost.join('\n') + '\n\nReview the draft before saving. Your saved app stays unchanged until you save.' },
+      proceed
+    );
+    if (choice !== proceed) return;
+    assertAvailable();
   }
   let preparedProfile = false;
   let capturedSnapshot = false;

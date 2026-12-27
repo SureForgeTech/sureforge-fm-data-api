@@ -1110,20 +1110,87 @@ body:has(.portal-shell) {
   }
 }
 
+/* Sign-in pages: one narrow column, one clear step. */
+.portal-sign-in-page,
+.staff-shell:has(.staff-sign-in) {
+  max-width: 508px;
+}
+
+.staff-shell .staff-sign-in {
+  max-width: none;
+  padding: clamp(20px, 5vw, 32px);
+}
+
 .portal-customer-sign-in {
-  margin-block: 1rem;
-  padding: 1rem;
+  padding: clamp(20px, 5vw, 32px);
 }
 
 .portal-customer-sign-in form {
   display: grid;
-  gap: 0.75rem;
-  justify-items: start;
+  gap: 12px;
 }
 
+.portal-customer-sign-in form > p:not(.portal-preview-note) {
+  margin-block-end: 8px;
+  color: var(--portal-muted);
+}
+
+.portal-shell .portal-customer-sign-in .portal-preview-note {
+  margin-block-end: 8px;
+}
+
+.portal-customer-sign-in label {
+  margin-block-end: -6px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.portal-customer-sign-in input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid #84929f;
+  border-radius: 8px;
+  background: var(--portal-surface);
+  color: inherit;
+  font: inherit;
+}
+
+.portal-customer-sign-in #customer-code {
+  font-size: 1.375rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.18em;
+}
+
+.portal-customer-sign-in form button,
+.staff-shell .staff-sign-in > button {
+  justify-self: stretch;
+  width: 100%;
+  min-height: 48px;
+}
+
+.portal-customer-sign-in form button[type="button"] {
+  border-color: transparent;
+  background: transparent;
+  color: var(--portal-action);
+}
+
+.portal-customer-sign-in form button[type="button"]:hover {
+  background: var(--portal-part);
+}
+
+.portal-shell .portal-customer-sign-in .portal-error {
+  margin-block: 16px 0;
+}
+
+/* The bar above a signed-in customer's records. */
 .portal-customer-account {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-block-end: 16px;
+  padding: 10px clamp(16px, 4vw, 24px);
 }

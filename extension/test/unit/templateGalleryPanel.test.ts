@@ -107,6 +107,45 @@ describe.skipIf(!JSDOM)('the template page', () => {
     expect(page.html).toContain("default-src 'none'");
   });
 
+  it('says who sees records when a template has customer sign-in', async () => {
+    const page = open();
+    await vi.waitFor(() => expect(page.el('.card')).toBeTruthy());
+    expect(page.el('[data-template="customer-portal"]').textContent).toContain('Customer sign-in');
+    page.el('[data-template="customer-portal"]').click();
+    await vi.waitFor(() => expect(page.el('#layout').disabled).toBe(false));
+    page.change('#layout', page.el('#layout').options[1].value);
+    await vi.waitFor(() => expect(visible(page.el('#matchForm'))).toBe(true));
+    expect(visible(page.el('#publicRow'))).toBe(false);
+    const email = page.el('[data-question="email"]');
+    const choose = (question: string, index: number) => {
+      const select = page.el(`[data-question="${question}"]`);
+      select.value = select.options[index].value;
+      select.dispatchEvent(new page.window.Event('change'));
+    };
+    const leaveOut = () => {
+      for (const id of ['subject', 'topic', 'date', 'details', 'name', 'email']) choose(id, 0);
+    };
+    leaveOut();
+    choose('email', 1);
+    // An address alone gives customers nothing to look at, so the page must not promise it.
+    expect(page.el('#customerRow').textContent).toMatch(
+      /at least one of What do you need\?,.*let customers sign in/i
+    );
+    choose('subject', 2);
+    expect(page.el('#customerRow').textContent).toContain(`only the records where ${email.value}`);
+    choose('email', 0);
+    expect(page.el('#customerRow').textContent).toContain('only signed-in staff');
+    // Another template must not keep this one's rules: its own public choice comes back.
+    page.el('#backBtn').click();
+    page.el('[data-template="suggestion-box"]').click();
+    await vi.waitFor(() => expect(page.el('#layout').disabled).toBe(false));
+    page.change('#layout', page.el('#layout').options[1].value);
+    await vi.waitFor(() => expect(page.el('[data-question="idea"]')).toBeTruthy());
+    choose('idea', 1);
+    expect(visible(page.el('#customerRow'))).toBe(false);
+    expect(visible(page.el('#publicRow'))).toBe(true);
+  });
+
   it('keeps the cards, and the keyboard on them, when nothing changed', async () => {
     const page = open();
     await vi.waitFor(() => expect(page.el('.card')).toBeTruthy());
@@ -414,12 +453,48 @@ describe.skipIf(!JSDOM)('the template page', () => {
     page.receive({
       type: 'create',
       template: 'contact-form',
+      layout: 'Web',
       matches: { email: 'Email', name: 'Not on the layout', unknown: 'Other' }
     });
     await vi.waitFor(() =>
       expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
         'filemakerDataApiTools.createFmWebApp',
         expect.objectContaining({ matches: { email: 'Email' } })
+      )
+    );
+  });
+
+  it('creates the form over the layout whose matches were checked', async () => {
+    let hold: Promise<void> | undefined;
+    const page = open({
+      listProfiles: async () => {
+        await hold;
+        return [{ id: 'a', name: 'Sales', database: 'Sales' }] as never;
+      }
+    });
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+    page.receive({ type: 'layouts', profileId: 'a' });
+    await settle();
+    page.receive({ type: 'match', template: 'contact-form', layout: 'Web' });
+    await settle();
+    const create = { type: 'create', template: 'contact-form', matches: { email: 'Email' } };
+    // Answers for a layout that is no longer the one on the page.
+    page.receive({ ...create, layout: ' Web ' });
+    await settle();
+    expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
+    let release: () => void = () => undefined;
+    hold = new Promise((resolve) => (release = resolve));
+    page.receive({ ...create, layout: 'Web' });
+    // Another layout finishes loading while the connection is still being looked up.
+    hold = undefined;
+    page.receive({ type: 'match', template: 'contact-form', layout: ' Web ' });
+    await vi.waitFor(() => expect(page.deps.readLayout).toHaveBeenCalledTimes(2));
+    await settle();
+    release();
+    await vi.waitFor(() =>
+      expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+        'filemakerDataApiTools.createFmWebApp',
+        expect.objectContaining({ profileId: 'a', layoutName: 'Web' })
       )
     );
   });

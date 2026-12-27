@@ -9,6 +9,10 @@
   let chosen;
   let required = [];
   let blocked = [];
+  /** The question that holds a customer's own address, when the template has customer sign-in. */
+  let customerEmail;
+  // The layout the matches on the page were made for.
+  let matchedLayout = '';
   let preferred;
   /** A connection the user asked for outside this page. */
   let asked;
@@ -140,7 +144,19 @@
     const seen = selects
       .filter((select) => select.dataset.public === 'yes' && select.value)
       .map((select) => select.value);
-    show('publicRow', seen.length > 0);
+    // Record pages start from a list, so without a question in it there are none.
+    const listed = selects.filter((select) => select.dataset.listed === 'yes');
+    const pages = listed.some((select) => select.value);
+    show('publicRow', pages && !customerEmail);
+    if (!pages) el('publicRecords').checked = false;
+    show('customerRow', Boolean(customerEmail));
+    const address = selects.find((select) => select.dataset.question === customerEmail)?.value;
+    const missingList = `Choose a field for at least one of ${listed.map((select) => select.labels[0].textContent).join(', ')} to let customers sign in. Without it, there is no list of records for them to see.`;
+    el('customerRow').textContent = address
+      ? !pages
+        ? missingList
+        : `Customers sign in with a code sent to their email. Each one sees only the records where ${address} is their address, including the ones already on this layout. To publish, download the ZIP and set up email on your host.`
+      : 'Choose a field for the email address to let customers sign in. Without it, only signed-in staff can see records.';
     el('publicText').textContent = el('publicRecords').checked
       ? `Anyone with the address can read ${seen.join(', ')} for every record on this layout, including the ones already there.`
       : 'Only signed-in staff can see records. You can change this later in the form editor.';
@@ -156,8 +172,10 @@
   }
 
   function renderMatches(message) {
+    matchedLayout = message.layout;
     required = message.required;
     blocked = message.blocked ?? [];
+    customerEmail = message.customerEmail;
     el('publicRecords').checked = false;
     const matched = message.questions.filter((question) => question.suggestion).length;
     el('matchText').textContent = matched
@@ -172,6 +190,7 @@
         select.id = `question-${index}`;
         select.dataset.question = question.id;
         if (question.public) select.dataset.public = 'yes';
+        if (question.listed) select.dataset.listed = 'yes';
         select.append(
           new Option('Leave this question out', ''),
           ...message.fields.map(
@@ -224,6 +243,7 @@
     vscode.postMessage({
       type: 'create',
       template: chosen.id,
+      layout: matchedLayout,
       matches,
       publicRecords: !el('publicRow').classList.contains('hidden') && el('publicRecords').checked
     });

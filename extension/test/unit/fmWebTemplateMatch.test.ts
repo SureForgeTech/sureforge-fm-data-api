@@ -143,6 +143,66 @@ describe('matching a template to FileMaker fields', () => {
     expect(help(true)).toContain('Shown publicly.');
   });
 
+  it('gives customers their own records, never everyone the whole layout', () => {
+    const starter = starterById('customer-portal')!;
+    const layout = [field('Title'), field('Email'), field('Type'), field('Details')];
+    const matches = { subject: 'Title', email: 'Email', details: 'Details' };
+    for (const open of [false, true]) {
+      const { views } = templateApp(starter, 'Web', layout, matches, undefined, open).definition;
+      expect(views).toMatchObject({
+        customerEmailFieldId: 'email',
+        list: { access: 'customer' },
+        detail: { access: 'customer' }
+      });
+      const staff = templateApp(starter, 'Web', layout, { subject: 'Title' }, undefined, open);
+      expect(staff.definition.views).toMatchObject({
+        list: { access: 'staff' },
+        detail: { access: 'staff' }
+      });
+      expect(staff.definition.views).not.toHaveProperty('customerEmailFieldId');
+    }
+    expect(() =>
+      templateApp(starter, 'Web', [field('Email', 'text', { options: ['a', 'b'] })], {
+        email: 'Email'
+      })
+    ).toThrow('must be a text field without a value list');
+  });
+
+  it('offers customer sign-in only when there are records to sign in to', () => {
+    const starter = starterById('customer-portal')!;
+    const layout = [field('Title'), field('Email'), field('Details')];
+    const app = (matches: Record<string, string>) =>
+      templateApp(starter, 'Web', layout, matches).definition;
+    // The other ways to create a form use the template's own wording and have no sign-in.
+    expect(starter.copy.description).not.toContain('sign in');
+    const whole = app({ subject: 'Title', email: 'Email' });
+    expect(whole.description).toContain('sign in to see');
+    expect(JSON.stringify(whole.fields)).toContain('You sign in with this address');
+    // No list question, and no address: neither form has anything to sign in to.
+    const without: Array<Record<string, string>> = [
+      { email: 'Email', details: 'Details' },
+      { subject: 'Title' }
+    ];
+    for (const matches of without) {
+      const form = app(matches);
+      expect(form.views?.customerEmailFieldId).toBeUndefined();
+      expect(form.description).toBe('Send a request.');
+      expect(JSON.stringify(form.fields)).not.toContain('sign in');
+    }
+  });
+
+  it('never guesses whose address decides which records a customer sees', () => {
+    const starter = starterById('customer-portal')!;
+    const email = (name: string) =>
+      matchTemplate(starter, [field(name)]).find((question) => question.id === 'email')?.suggestion;
+    for (const name of ['Sales Rep Email', 'Staff Email', 'Assigned To Email', 'Billing Email']) {
+      expect(email(name), name).toBeUndefined();
+    }
+    for (const name of ['Email', 'Email Address', 'Customer Email', 'Client_Email']) {
+      expect(email(name), name).toBe(name);
+    }
+  });
+
   it('never tells the developer that a mapped form creates no record', () => {
     for (const starter of intakeStarters) {
       const { definition } = templateApp(starter, 'Web', [field('Any')], {

@@ -1028,7 +1028,8 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
     'b67b16667eadddedefa5d3cd14eddaa7c854f0a281b12eeeb474b3e31dc11fc7',
     '855fb393aa04ba7584c1b107173ec61efaa1171ce8f8ec8e1183e65134bc4b56',
     'aa7cb402804e506ec2e1ccfd3aba7fd2a96ab3a7f5c3bb1766e4529955a10097',
-    '6debe8182607a358ce23d0c983cc95189fe261a3762c0e87a982a1836b0b4d53'
+    '6debe8182607a358ce23d0c983cc95189fe261a3762c0e87a982a1836b0b4d53',
+    '10fb21003704fcf345558127fe8315c06427106acbc6cc1a751901d517d5f9b9'
   ],
   'app/layouts/[id]/page.tsx': [
     '1b4b03d1096f273f328cc77da5580b2e6edaf0749e4d0f26b774727cbcb4668e',
@@ -1489,7 +1490,8 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
     'bf53b8e92bbacf98f582cc7845314e1b9f460eeb7dfd87efaf27a920e477bd0d',
     'ab43c8a511394ecad58d23227b3f481d03d4e5d9bc4f7c78f80d8c410a128d80',
     '31f81076973ff3d72eca3b14419b48f9311e671d9981ca798002266b4fb54c84',
-    '0214eb1f3964fc88bdfc8f7c2926450565d9afed61761e5e96c3895214bd2894'
+    '0214eb1f3964fc88bdfc8f7c2926450565d9afed61761e5e96c3895214bd2894',
+    'b21a92039e5bd52a1d2daf2abbefaade79a67ca5c42f6bcd3e9ecedfdaacab48'
   ],
   'lib/portal-views.ts': [
     '3e3fe8da58d8618f505c4c87d75fb7d48d3ad86fc4810b91d96946de9806b00b',
@@ -1534,7 +1536,8 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
     '3dc845fab8bf88473fabf586a17fca540df86d82ba068347c5280abd25f5affc',
     '565e82c198d9c28076dfa7c1dd1a60042aa0525ce5af91448ee8e158a2a13efe',
     'd513447a99387b466294f0e3ae193df6a40b5f3c074d18773ae8270a9def5f3a',
-    '1098450670ff766a6dc709c1d392ca1692e4fcef03b5a689479bcb25aa0425e4'
+    '1098450670ff766a6dc709c1d392ca1692e4fcef03b5a689479bcb25aa0425e4',
+    '31385cf5ae1a6bc2d996fda881ac453721ba09150e03b56cbe49948aa2bbf1ee'
   ],
   'app/portal/[id]/record/[recordId]/page.tsx': [
     'fe3536ae1ec8d0c52900b5f3a72282c624971fb4764ede00e4d6ac8f26eccc46',
@@ -1555,7 +1558,8 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
     '5f2194987613ae800c6beadaaf181dbdd60e67b5ff319b241188db9d9e4b0387',
     'c0ef8dba22ea58315dfe1492afb57a7b2ee9e5326ce99db49949aaf5e36ea906',
     '3917cdfc5f9c828eedcba14dbe3bdbbf55800ea24cc4323f9077c5333e6646d0',
-    '4d1c945debbd6c788640fa0cced1a5cc3fc0915276b3a052f6e3f5dfb83e9396'
+    '4d1c945debbd6c788640fa0cced1a5cc3fc0915276b3a052f6e3f5dfb83e9396',
+    '46e7eab7f750be9e8110fc6effe03a79984457e4df2571aa46a5f1db83ae3e73'
   ],
   'lib/portal-style.ts': [
     '4a46a28a49e11d37373089d640a4628b7b2d0406f1bd6652c6c86ef3d8ea16a9',
@@ -1564,7 +1568,8 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
     '141a9c0112064852db57822258080cc845c49d66a9f679704b2b1b24df307b75',
     '397f980f8d7d3118b0f1a9485f63b3bce80009ee34b0b5c29a2930dfd74d3222',
     '37bf6d1d34fdb311eda9f1af2519032587216c2b4f8f56aa3d45e3f3ef5348cc',
-    '4c8d6579f7b902efdc4d5fbe2c38f28056b394ede0a9cfa0a6543e512e12e8fa'
+    '4c8d6579f7b902efdc4d5fbe2c38f28056b394ede0a9cfa0a6543e512e12e8fa',
+    'e7cbade73e4d00a5874073e0f3fa1c7f9b1ded7c6248c991e371e42801c24b86'
   ],
   'lib/mail.ts': [
     '99e0734cff06be06a65f7596a57ae4266c20209b5d7b7d6de7b8b1428b77cb33',
@@ -1585,7 +1590,8 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
     '673cfd490745067285dff6fd37a6f0f8a7d4535b2c072bbe395bc3bdd9673145'
   ],
   'app/portal/[id]/customer-sign-in.tsx': [
-    '5ac80bf71d4e01ab6bac8b8498db2b79aabb7c5dbe67658502bdf56bba3aa9e3'
+    '5ac80bf71d4e01ab6bac8b8498db2b79aabb7c5dbe67658502bdf56bba3aa9e3',
+    'e6d2ceddb571e4fd0a1ead202da8b324ba3e3b2c34a97a1f9647d5c1971f8d75'
   ],
   'lib/customer-session.ts': ['708247c0deb632c0c1a60d55ead3810de305ca6969fbbd6f744cd4cddd193050']
 };
@@ -1610,7 +1616,9 @@ export const SHIPPED_SHARED_HASHES: Record<string, string[]> = {
     '9ca1278bce4d99f3a1f10eb5ce6e88b49a4cf50eddafff1f8fa673a1d8f9d4a2',
     '04c00e56f83dff13542a9ec88b74f219363154adc74dc198698311f5bf328d7d',
     'd666e0fd60fe3a10143c604d72107bf5eccd07ad9356360f6be951b7ba7b1dcb',
-    '702f0377dd9851aa29e420aed68e6ecd34364091441dc4bdc510944acc5fd849'
+    '702f0377dd9851aa29e420aed68e6ecd34364091441dc4bdc510944acc5fd849',
+    '656cc4053a32a4a38c8322dba58ca98533dca366ac043feb925e4a76d6ca6a2f',
+    '875d05711366d58fa02a3702a64969a2ce7d7702960d46f7adcbd510a987eafb'
   ],
   'src/field-order.ts': [
     '2c1a5d992d4daf838e2d13c43b1939043a4163eb13af4eae0cbddf6ad27ec966',

@@ -50,8 +50,8 @@ describe('reusable portal starter and branding', () => {
 
 describe('the starter catalogue the first-run wizard offers', () => {
   it('offers the web activities a FileMaker solution is asked for most', () => {
-    expect(intakeStarters.map((starter) => starter.id)).toEqual(['event-registration', 'feedback-request', 'service-inquiry', 'appointment-request', 'application', 'contact-form', 'support-ticket', 'membership-signup', 'suggestion-box', 'rsvp', 'project-status-tracker', 'people-directory']);
-    expect(intakeStarters.map((starter) => starter.label)).toEqual(['Event Registration', 'Feedback or Request Form', 'Service Inquiry', 'Appointment Request', 'Application', 'Contact Form', 'Support Ticket', 'Membership Sign-up', 'Suggestion Box', 'RSVP', 'Project Tracker', 'Directory']);
+    expect(intakeStarters.map((starter) => starter.id)).toEqual(['event-registration', 'feedback-request', 'service-inquiry', 'appointment-request', 'application', 'contact-form', 'support-ticket', 'membership-signup', 'suggestion-box', 'rsvp', 'project-status-tracker', 'people-directory', 'customer-portal']);
+    expect(intakeStarters.map((starter) => starter.label)).toEqual(['Event Registration', 'Feedback or Request Form', 'Service Inquiry', 'Appointment Request', 'Application', 'Contact Form', 'Support Ticket', 'Membership Sign-up', 'Suggestion Box', 'RSVP', 'Project Tracker', 'Directory', 'Customer Portal']);
     expect(intakeStarters.every((starter) => starter.description.length > 0)).toBe(true);
   });
   it('gives public record pages invented records that fit the form, and none to a mapped form', () => {
@@ -75,6 +75,12 @@ describe('the starter catalogue the first-run wizard offers', () => {
     for (const id of ['owner', 'budget', 'notes']) expect(shown('project-status-tracker').has(id)).toBe(false);
     expect(shown('people-directory').has('email')).toBe(false);
   });
+  it('lets a customer see their own invented requests, and nobody else\'s', () => {
+    const { definition } = starterById('customer-portal')!.example();
+    expect(definition.views).toMatchObject({ customerEmailFieldId: 'email', list: { access: 'customer' }, detail: { access: 'customer' } });
+    const owners = starterSampleRecords(definition).map((record) => record.values['Email Address']);
+    expect(owners).toEqual(['avery@example.com', 'avery@example.com', 'blake@example.com']);
+  });
   it('resolves a starter by identifier and refuses an unknown one', () => {
     expect(starterById('feedback-request')?.label).toBe('Feedback or Request Form');
     expect(starterById('event-registration')?.label).toBe('Event Registration');
@@ -85,8 +91,8 @@ describe('the starter catalogue the first-run wizard offers', () => {
     expect(starterById('')).toBeUndefined();
   });
   it('gives every starter its own copy for a form built from its fields', () => {
-    expect(intakeStarters.map((starter) => starter.copy.title)).toEqual(['Event registration', 'Feedback or request form', 'Service inquiry', 'Appointment request', 'Application', 'Contact us', 'Support ticket', 'Membership sign-up', 'Suggestion box', 'RSVP', 'Project tracker', 'Directory']);
-    expect(intakeStarters.map((starter) => starter.copy.submitLabel)).toEqual(['Register', 'Send', 'Send inquiry', 'Request appointment', 'Submit application', 'Send message', 'Open ticket', 'Join', 'Send suggestion', 'Send reply', 'Add project', 'Add entry']);
+    expect(intakeStarters.map((starter) => starter.copy.title)).toEqual(['Event registration', 'Feedback or request form', 'Service inquiry', 'Appointment request', 'Application', 'Contact us', 'Support ticket', 'Membership sign-up', 'Suggestion box', 'RSVP', 'Project tracker', 'Directory', 'My requests']);
+    expect(intakeStarters.map((starter) => starter.copy.submitLabel)).toEqual(['Register', 'Send', 'Send inquiry', 'Request appointment', 'Submit application', 'Send message', 'Open ticket', 'Join', 'Send suggestion', 'Send reply', 'Add project', 'Add entry', 'New request']);
     expect(intakeStarters.every((starter) => starter.copy.description.length > 0 && starter.copy.successMessage.length > 0)).toBe(true);
     expect(new Set(intakeStarters.map((starter) => starter.copy.title)).size).toBe(intakeStarters.length);
   });

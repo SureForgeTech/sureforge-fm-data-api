@@ -14,11 +14,12 @@ const state = globalThis as unknown as {
   __example?: { definition: unknown; layout: unknown };
   __source?: unknown;
   __customer?: string;
+  __sample?: string;
   __staff?: boolean | { name: string; role: 'edit' | 'view' };
 };
 vi.mock('./intake-registry', () => ({ previewIntakes: { load: async () => state.__example } }));
 const { portalSourceFor } = vi.hoisted(() => ({ portalSourceFor: vi.fn((..._args: unknown[]) => state.__source) }));
-vi.mock('./portal-source', () => ({ portalSourceFor }));
+vi.mock('./portal-source', () => ({ portalSourceFor, sampleCustomer: () => state.__sample }));
 vi.mock('./staff-session', () => ({
   staffSignedIn: () => Boolean(state.__staff),
   staffIdentityFor: () => (state.__staff ? (typeof state.__staff === 'object' ? state.__staff : { name: 'staff', role: 'edit' }) : undefined),
@@ -163,6 +164,7 @@ describe('the record pages', () => {
       params: Promise.resolve({ id: 'directory' }), searchParams: Promise.resolve({})
     }));
     expect(refused).toContain('Staff sign-in is required');
+    expect(refused).toContain('href="/staff/directory"');
     // A signed-in account without a workspace grant for a restricted view gets not-found.
     const { mkdtemp, writeFile } = await import('node:fs/promises');
     const { tmpdir } = await import('node:os');
@@ -187,6 +189,7 @@ describe('the record pages', () => {
 
 it('requires customer sign-in on both pages and hides another customer’s record like a missing record', async () => {
   const customer = intakeDefinitionSchema.parse({ ...definition,
+    branding: { organizationName: 'Sample organization', accentColor: '#1f5eff' },
     fields: [...definition.fields, { id: 'owner', label: 'Owner', fmFieldName: 'Owner', kind: 'email' }],
     views: {
       customerEmailFieldId: 'owner',
@@ -208,7 +211,15 @@ it('requires customer sign-in on both pages and hides another customer’s recor
       const html = renderToStaticMarkup(page);
       expect(html).toMatch(/autocomplete="email"/i);
       expect(html).not.toContain('Bob');
+      expect(html).toMatch(/data-portal-style="light" style="--portal-accent:#1f5eff/);
+      expect(html).toContain('<p class="portal-organization">Sample organization</p>');
+      expect(html).not.toContain('Sample data');
     }
+    state.__sample = 'avery@example.com';
+    for (const page of [await list(), await detail('2')]) {
+      expect(renderToStaticMarkup(page)).toContain('Sample data. Try <strong>avery@example.com</strong>.');
+    }
+    state.__sample = undefined;
     const issued = requestCustomerCode(customer.id, 'alice@example.test');
     if (!('challenge' in issued)) throw new Error('No challenge');
     const result = verifyCustomerCode(customer.id, issued.challenge, issued.code);
@@ -229,6 +240,7 @@ it('requires customer sign-in on both pages and hides another customer’s recor
     await expect(detail('absent')).rejects.toThrow('not-found');
   } finally {
     state.__customer = undefined;
+    state.__sample = undefined;
     state.__example = undefined;
     state.__source = undefined;
   }

@@ -1,4 +1,9 @@
-import { intakeDefinitionSchema, supportTicketExample } from '@fmweb/shared';
+import {
+  starterById,
+  intakeDefinitionSchema,
+  projectTrackerExample,
+  supportTicketExample
+} from '@fmweb/shared';
 import { expect, it } from 'vitest';
 import { prepareStarterSwitch } from '../../src/services/starterSwitch';
 
@@ -65,4 +70,22 @@ it('identifies removed untitled steps by their original position', () => {
   expect(prepareStarterSwitch(previous, proposed, true).detail).toContain(
     'Removed steps — "Step 2"'
   );
+});
+
+it('names customer sign-in and keeps the sample text the published page replaces', () => {
+  const { definition } = starterById('customer-portal')!.example();
+  const review = prepareStarterSwitch(definition, definition, true);
+  expect(review.detail).toContain('Customer sign-in turned off.');
+  // The page shows its real wording only in place of the exact sample text.
+  expect(review.definition.description).toBe(definition.description);
+  expect(JSON.stringify(review.definition.fields)).not.toContain('You sign in with');
+});
+
+it('names the staff views that are turned off', () => {
+  const { definition } = projectTrackerExample();
+  const proposed = { ...definition, staffDashboard: undefined, staffTimeline: undefined };
+  const { detail } = prepareStarterSwitch(definition, proposed, true);
+  expect(detail).toContain('Staff dashboard turned off.');
+  expect(detail).toContain('Staff timeline turned off.');
+  expect(prepareStarterSwitch(definition, definition, true).detail).not.toContain('Staff');
 });
