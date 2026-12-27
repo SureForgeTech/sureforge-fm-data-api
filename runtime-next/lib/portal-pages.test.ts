@@ -164,6 +164,7 @@ describe('the record pages', () => {
       params: Promise.resolve({ id: 'directory' }), searchParams: Promise.resolve({})
     }));
     expect(refused).toContain('Staff sign-in is required');
+    expect(refused).toContain('href="/staff/directory"');
     // A signed-in account without a workspace grant for a restricted view gets not-found.
     const { mkdtemp, writeFile } = await import('node:fs/promises');
     const { tmpdir } = await import('node:os');
@@ -214,6 +215,11 @@ it('requires customer sign-in on both pages and hides another customer’s recor
       expect(html).toContain('<p class="portal-organization">Sample organization</p>');
       expect(html).not.toContain('Sample data');
     }
+    state.__sample = 'avery@example.com';
+    for (const page of [await list(), await detail('2')]) {
+      expect(renderToStaticMarkup(page)).toContain('Sample data. Try <strong>avery@example.com</strong>.');
+    }
+    state.__sample = undefined;
     const issued = requestCustomerCode(customer.id, 'alice@example.test');
     if (!('challenge' in issued)) throw new Error('No challenge');
     const result = verifyCustomerCode(customer.id, issued.challenge, issued.code);
@@ -234,6 +240,7 @@ it('requires customer sign-in on both pages and hides another customer’s recor
     await expect(detail('absent')).rejects.toThrow('not-found');
   } finally {
     state.__customer = undefined;
+    state.__sample = undefined;
     state.__example = undefined;
     state.__source = undefined;
   }

@@ -142,11 +142,18 @@
     const seen = selects
       .filter((select) => select.dataset.public === 'yes' && select.value)
       .map((select) => select.value);
-    show('publicRow', seen.length > 0 && !customerEmail);
+    // Record pages start from a list, so without a question in it there are none.
+    const listed = selects.filter((select) => select.dataset.listed === 'yes');
+    const pages = listed.some((select) => select.value);
+    show('publicRow', pages && !customerEmail);
+    if (!pages) el('publicRecords').checked = false;
     show('customerRow', Boolean(customerEmail));
     const address = selects.find((select) => select.dataset.question === customerEmail)?.value;
+    const missingList = `Choose a field for at least one of ${listed.map((select) => select.labels[0].textContent).join(', ')} to let customers sign in. Without it, there is no list of records for them to see.`;
     el('customerRow').textContent = address
-      ? `Customers sign in with a code sent to their email. Each one sees only the records where ${address} is their address, including the ones already on this layout. To publish, download the ZIP and set up email on your host.`
+      ? !pages
+        ? missingList
+        : `Customers sign in with a code sent to their email. Each one sees only the records where ${address} is their address, including the ones already on this layout. To publish, download the ZIP and set up email on your host.`
       : 'Choose a field for the email address to let customers sign in. Without it, only signed-in staff can see records.';
     el('publicText').textContent = el('publicRecords').checked
       ? `Anyone with the address can read ${seen.join(', ')} for every record on this layout, including the ones already there.`
@@ -180,6 +187,7 @@
         select.id = `question-${index}`;
         select.dataset.question = question.id;
         if (question.public) select.dataset.public = 'yes';
+        if (question.listed) select.dataset.listed = 'yes';
         select.append(
           new Option('Leave this question out', ''),
           ...message.fields.map(

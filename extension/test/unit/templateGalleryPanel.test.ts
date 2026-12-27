@@ -117,12 +117,33 @@ describe.skipIf(!JSDOM)('the template page', () => {
     await vi.waitFor(() => expect(visible(page.el('#matchForm'))).toBe(true));
     expect(visible(page.el('#publicRow'))).toBe(false);
     const email = page.el('[data-question="email"]');
-    email.value = email.options[1].value;
-    email.dispatchEvent(new page.window.Event('change'));
+    const choose = (question: string, index: number) => {
+      const select = page.el(`[data-question="${question}"]`);
+      select.value = select.options[index].value;
+      select.dispatchEvent(new page.window.Event('change'));
+    };
+    const leaveOut = () => {
+      for (const id of ['subject', 'topic', 'date', 'details', 'name', 'email']) choose(id, 0);
+    };
+    leaveOut();
+    choose('email', 1);
+    // An address alone gives customers nothing to look at, so the page must not promise it.
+    expect(page.el('#customerRow').textContent).toMatch(
+      /at least one of What do you need\?,.*let customers sign in/i
+    );
+    choose('subject', 2);
     expect(page.el('#customerRow').textContent).toContain(`only the records where ${email.value}`);
-    email.value = '';
-    email.dispatchEvent(new page.window.Event('change'));
+    choose('email', 0);
     expect(page.el('#customerRow').textContent).toContain('only signed-in staff');
+    // Another template must not keep this one's rules: its own public choice comes back.
+    page.el('#backBtn').click();
+    page.el('[data-template="suggestion-box"]').click();
+    await vi.waitFor(() => expect(page.el('#layout').disabled).toBe(false));
+    page.change('#layout', page.el('#layout').options[1].value);
+    await vi.waitFor(() => expect(page.el('[data-question="idea"]')).toBeTruthy());
+    choose('idea', 1);
+    expect(visible(page.el('#customerRow'))).toBe(false);
+    expect(visible(page.el('#publicRow'))).toBe(true);
   });
 
   it('keeps the cards, and the keyboard on them, when nothing changed', async () => {

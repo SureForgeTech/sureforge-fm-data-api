@@ -16,6 +16,8 @@ export interface TemplateQuestion {
   required: boolean;
   /** Whether the answer can appear on a page visitors read. */
   public?: true;
+  /** Whether the answer appears in the record list. Record pages need at least one of these. */
+  listed?: true;
   /** The exact FileMaker field name, or undefined when nothing fits. */
   suggestion?: string;
 }
@@ -92,10 +94,13 @@ const NOT_FOR_VISITORS = new Set([
 /** Also the usual FileMaker prefixes, such as `__kpt_Contact`, `_kft_Contact`, `zkp_Contact` and `_kContact`. */
 const KEY = /(?:^| )(?:id|ids|pk|fk|z{0,2}k(?:[pf][ntkgu]?)?|key|uuid|guid)(?: |$)/;
 
-/** The questions whose answers a template lists on its record pages. */
-function visitorQuestions(starter: IntakeStarter): Set<string> {
+/** The questions whose answers a template shows on its record pages, or in the list only. */
+function visitorQuestions(starter: IntakeStarter, listOnly = false): Set<string> {
   const { views } = starter.example().definition;
-  const ids = new Set([...(views?.list?.fields ?? []), ...(views?.detail?.fields ?? [])]);
+  const ids = new Set([
+    ...(views?.list?.fields ?? []),
+    ...(listOnly ? [] : (views?.detail?.fields ?? []))
+  ]);
   if (ids.has('name')) ids.add('first-name').add('last-name');
   return ids;
 }
@@ -139,7 +144,15 @@ function score(
   // Keys link records together. Nobody types one, unless the question asks for exactly that.
   if (KEY.test(name) && (exact === -1 || field.autoEnter)) return 0;
   if (exact !== -1) return 900 - exact;
-  // A near match is not good enough for a field strangers can read.
+  // Nor is a near match good enough for a field strangers can read, or that decides whose record
+  // it is. A customer's own address is the usual name for that one.
+  if (
+    forVisitors &&
+    question.id === 'email' &&
+    !field.autoEnter &&
+    /^(?:customer|client) email(?: address)?$/.test(name)
+  )
+    return 400;
   if (forVisitors || field.autoEnter) return 0;
   // A table prefix or suffix is common: "Customer Email", "Email Work".
   const inside = names.findIndex(
@@ -169,6 +182,9 @@ export function matchTemplate(
   const fields = writableAppFields(layoutFields);
   const questions = questionsFor(starter, fields);
   const visitors = visitorQuestions(starter);
+  const listed = visitorQuestions(starter, true);
+  // The address that decides whose record it is: "Sales Rep Email" must never be a guess for it.
+  const owner = starter.example().definition.views?.customerEmailFieldId;
   const pairs = questions
     .flatMap((question, order) =>
       fields
@@ -177,7 +193,7 @@ export function matchTemplate(
           question,
           order,
           field,
-          score: score(question, field, visitors.has(question.id))
+          score: score(question, field, visitors.has(question.id) || question.id === owner)
         }))
     )
     .filter((pair) => pair.score > 0)
@@ -194,6 +210,7 @@ export function matchTemplate(
     label: question.label,
     required: question.required,
     ...(visitors.has(question.id) ? { public: true as const } : {}),
+    ...(listed.has(question.id) ? { listed: true as const } : {}),
     ...(suggestions.has(question.id) ? { suggestion: suggestions.get(question.id)! } : {})
   }));
 }
@@ -381,9 +398,19 @@ export function templateApp(
       field.helpText = field.helpText.replace(/^Shown publicly\.\s*/, '');
     }
   }
+  const signIn = access === 'customer' && list.length > 0 && detail.length > 0;
+  if (!signIn) {
+    // Without record pages there is nothing to sign in to, so the form must not offer it.
+    for (const field of fields) {
+      field.helpText = field.helpText.replace(/\s*You sign in with this address[^.]*\./, '').trim();
+    }
+  }
   const { staffDashboard, staffTimeline, staffCalendar } = example;
   const definition = intakeDefinitionSchema.parse({
     ...base.definition,
+    ...(signIn
+      ? {}
+      : { description: base.definition.description.replace(/, or sign in to see [^.]*/, '') }),
     branding: { organizationName: '', accentColor: example.branding!.accentColor },
     fields,
     ...(example.pages

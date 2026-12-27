@@ -497,7 +497,7 @@ Prepare and publish an existing portal again to get these. [Upgrade notes](../UP
 ### New in 1.15.0
 
 - **Connect in one screen.** Enter the server, account and password, pick a file from the list and connect. [Connect to a server](#connect-to-a-server)
-- **Choose a template.** Thirteen templates, each with a page for visitors and a private staff area. The extension suggests a FileMaker field for each question. [FM Web](FM_WEB.md)
+- **Choose a template.** Twelve templates, each with a page for visitors and a private staff area. The extension suggests a FileMaker field for each question. [FM Web](FM_WEB.md)
 - **Publish your portal.** Put it on your own Linux server from VS Code, or save a ZIP. [Publish your portal](PUBLISHING.md)
 - **Moving from Claris Studio.** What you can rebuild on your own FileMaker file. [Moving from Claris Studio](MOVING_FROM_CLARIS_STUDIO.md)
 - **A layout workspace, browsing in Query Builder, staff dashboards and timelines, and staff workspaces.** See the [changelog](../CHANGELOG.md).
