@@ -478,6 +478,7 @@ Each version's changes are listed below, newest first. The [upgrade notes](../UP
 
 ### New in 1.16.0
 
+- **Staff can see records on a month calendar.** Choose the label and date fields under **Staff calendar** in the form editor. Staff who can edit may move an event one day earlier or later.
 - **Each page of a form is checked before the visitor moves on.** The server checks the page and says what to correct. Nothing is saved until the form is sent.
 - **Ask a question without saving the answer.** Select **Leave out of the write** on a text field. The answer is checked, but it is not saved in FileMaker or put in the confirmation email.
 - **An open form says when you published a new version.** The visitor can choose **Refresh**, or finish first.
