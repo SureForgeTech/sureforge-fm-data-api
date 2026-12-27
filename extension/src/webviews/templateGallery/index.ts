@@ -4,7 +4,7 @@ import { intakeStarters, starterById, type IntakeStarter } from '@fmweb/shared';
 
 import { versionFooterHtml } from '../../about/runtimeVersion';
 import { designerLayoutMetadata, type DesignerFieldMetadata } from '../../fmweb/fieldMetadata';
-import { writableAppFields } from '../../services/fmWebAppModel';
+import { containerAppFields, writableAppFields } from '../../services/fmWebAppModel';
 import {
   matchTemplate,
   missingRequiredFields,
@@ -235,6 +235,10 @@ export class TemplateGalleryPanel {
       customerEmail: starter.example().definition.views?.customerEmailFieldId,
       questions: matchTemplate(starter, fields),
       fields: writable.map((field) => ({ name: field.name, type: field.type ?? 'text' })),
+      containers: containerAppFields(fields).map((field) => ({
+        name: field.name,
+        type: 'container'
+      })),
       required: missingRequiredFields(fields, {}),
       blocked: unfillableRequiredFields(fields)
     });
@@ -254,7 +258,11 @@ export class TemplateGalleryPanel {
       throw new Error('The layout changed. Check the matches again, then create the form.');
     }
     await this.sameProfile();
-    const names = new Set(writableAppFields(read.fields).map((field) => field.name));
+    const names = new Set(
+      [...writableAppFields(read.fields), ...containerAppFields(read.fields)].map(
+        (field) => field.name
+      )
+    );
     const answers = toRecord(raw) ?? {};
     const matches: Record<string, string> = {};
     for (const { id } of matchTemplate(starter, read.fields)) {

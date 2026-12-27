@@ -9,6 +9,7 @@ import {
   INTAKE_SCHEMA_VERSION,
   type IntakeDefinition
 } from '@fmweb/shared';
+import { registrationAppFromFields } from '../../src/services/fmWebAppModel';
 import { FmWebAppPanel, renderAppEditor } from '../../src/webviews/fmWebApp';
 import { JSDOM, type DomElement } from '../helpers/jsdomPage';
 
@@ -612,6 +613,35 @@ describe('a file field in the form editor', () => {
     const fields = save.mock.calls[0]![0].fields as Array<Record<string, unknown>>;
     expect(fields[0]).toMatchObject({ kind: 'file', maxBytes: 4096, accept: ['.pdf', 'image/*'] });
     expect(fields[1]!.maxBytes).toBeUndefined();
+  });
+
+  it('becomes a signature and back, without leftovers', async () => {
+    const { webview, save } = fixture();
+    const { document } = browser(webview.html);
+    const kind = document.querySelectorAll('.app-field')[0]!.querySelector('.kind') as DomElement;
+    kind.value = 'signature';
+    (document.getElementById('save') as DomElement).click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    const saved = save.mock.calls[0]![0].fields[0] as Record<string, unknown>;
+    expect(saved).toMatchObject({ kind: 'file', signature: true });
+    expect(saved.maxBytes ?? saved.accept).toBeUndefined();
+  });
+
+  it('opens a saved signature as one, and drops the setting with the type', async () => {
+    const app = registrationAppFromFields('Web', [
+      { name: 'Name' },
+      { name: 'Mark', type: 'container', kind: 'container' }
+    ]);
+    app.definition.fields[1] = { ...app.definition.fields[1]!, signature: true };
+    const { webview, save } = fixture(undefined, app);
+    const { document } = browser(webview.html);
+    const row = document.querySelectorAll('.app-field')[1]!;
+    const kind = row.querySelector('.kind') as DomElement;
+    expect(kind.value).toBe('signature');
+    kind.value = 'file';
+    (document.getElementById('save') as DomElement).click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect((save.mock.calls[0]![0].fields[1] as Record<string, unknown>).signature).toBeUndefined();
   });
 });
 

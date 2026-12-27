@@ -1,6 +1,8 @@
+import { crc32, deflateSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
 import { intakeDefinitionSchema, INTAKE_SCHEMA_VERSION } from '@fmweb/shared';
-import { stageUpload, takeStaged } from './file-upload';
+import { fileSizeLimit, SIGNATURE_BYTES, signaturePicture, stageUpload, takeStaged } from './file-upload';
+import { signaturePng } from './signature-fixture';
 
 const definition = intakeDefinitionSchema.parse({
   schemaVersion: INTAKE_SCHEMA_VERSION, id: 'application', layoutId: '11111111-1111-4111-8111-111111111111',
@@ -197,5 +199,61 @@ describe('upload time limit', () => {
     expect(uploadReadTimeoutMs(0)).toBe(30_000);
     expect(uploadReadTimeoutMs(2 * 1024 * 1024)).toBe(46_000);
     expect(uploadReadTimeoutMs(10 * 1024 * 1024 + 4096)).toBe(111_000);
+  });
+});
+
+describe('a signature', () => {
+  const form = intakeDefinitionSchema.parse({ ...definition, views: undefined,
+    fields: [...definition.fields, { id: 'mark', fmFieldName: 'Mark', label: 'Signature', kind: 'file', signature: true }] });
+  const sign = (bytes: Uint8Array) => stageUpload(form, 'mark', { name: 'my name.txt', type: 'text/plain', bytes });
+  it('keeps a real picture under a name of its own', () => {
+    const staged = sign(signaturePng());
+    if (staged.status !== 'ok') throw new Error(staged.reason);
+    expect(takeStaged(staged.token, 'mark', form.id)).toMatchObject({ name: 'signature.png', type: 'image/png' });
+    expect(fileSizeLimit(form.fields.at(-1)!)).toBe(SIGNATURE_BYTES);
+  });
+  it('refuses anything that is not one whole small picture', () => {
+    const png = signaturePng();
+    const huge = Buffer.from(png);
+    // The same picture with other bytes where the pixels go, and every checksum right.
+    const pixels = (data: Buffer): Buffer => {
+      const body = Buffer.concat([Buffer.from('IDAT'), data]);
+      const size = Buffer.alloc(4), check = Buffer.alloc(4);
+      size.writeUInt32BE(data.length);check.writeUInt32BE(crc32(body));
+      return Buffer.concat([png.subarray(0, 33), size, body, check, png.subarray(png.length - 12)]);
+    };
+    const chunk = (kind: string, data: Buffer): Buffer => {
+      const body = Buffer.concat([Buffer.from(kind), data]);
+      const size = Buffer.alloc(4), check = Buffer.alloc(4);
+      size.writeUInt32BE(data.length);check.writeUInt32BE(crc32(body));
+      return Buffer.concat([size, body, check]);
+    };
+    const inserted = (part: Buffer): Buffer => Buffer.concat([png.subarray(0, 33), part, png.subarray(33)]);
+    // The picture's own description with one value changed: bit depth at 8, interlacing at 12.
+    const described = (at: number, value: number): Buffer => {
+      const header = Buffer.from(png.subarray(16, 29));
+      header[at] = value;
+      return Buffer.concat([png.subarray(0, 8), chunk('IHDR', header), png.subarray(33)]);
+    };
+    const wrongCheck = chunk('tEXt', Buffer.from('note'));
+    wrongCheck[wrongCheck.length - 1]! ^= 1;
+    // A note a viewer may skip is fine, so the refusals below are about what they name.
+    expect(signaturePicture(inserted(chunk('tEXt', Buffer.from('note'))))).toBe(true);
+    expect(signaturePicture(described(12, 0))).toBe(true);
+    const flipped = Buffer.from(png);
+    flipped[45]! ^= 1;
+    huge.writeUInt32BE(50000, 16);
+    for (const [name, bytes] of Object.entries({
+      text: Buffer.from('<script>alert(1)</script>'.repeat(4)), cut: png.subarray(0, png.length - 4),
+      trailing: Buffer.concat([png, Buffer.from('<script>')]), huge, header: png.subarray(0, 33),
+      noPixels: pixels(Buffer.alloc(0)), notPacked: pixels(Buffer.from('not compressed')), short: pixels(deflateSync(Buffer.alloc(31))),
+      bomb: pixels(deflateSync(Buffer.alloc(5_000_000))), badFilter: pixels(deflateSync(Buffer.alloc(310, 9))), flipped,
+      wrongCheck: inserted(wrongCheck), mustUnderstand: inserted(chunk('ABCD', Buffer.from('x'))),
+      sixteenBit: described(8, 16), interlaced: described(12, 1), empty: Buffer.alloc(0)
+    })) {
+      expect(signaturePicture(bytes), name).toBe(false);
+      expect(sign(bytes).status, name).toBe('refused');
+    }
+    expect(sign(Buffer.alloc(SIGNATURE_BYTES + 1))).toMatchObject({ status: 'refused', reason: 'too-large' });
   });
 });

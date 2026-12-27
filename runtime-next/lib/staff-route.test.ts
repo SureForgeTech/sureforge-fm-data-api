@@ -890,6 +890,15 @@ describe('the opted-in staff dashboard of one published layout', () => {
   });
 });
 
+it('tells the staff page which question is a signature', async () => {
+  const app = eventRegistrationExample();
+  const first = app.definition.fields[0]!;
+  app.definition = { ...app.definition, fields: [...app.definition.fields, { ...first, id: 'mark', fmFieldName: 'Mark', kind: 'file', required: false, signature: true }] };
+  vi.spyOn(previewIntakes, 'load').mockResolvedValue(app);
+  const { fields } = await (await POST(request({ action: 'signIn', password: secret }), context('event-registration'))).json() as { fields: Array<{ id: string; signature?: true }> };
+  expect(fields.filter((field) => field.signature).map((field) => field.id)).toEqual(['mark']);
+});
+
 describe('staff workspaces', () => {
   const aliceSecret = 'a'.repeat(64);
   const bobSecret = 'b'.repeat(64);

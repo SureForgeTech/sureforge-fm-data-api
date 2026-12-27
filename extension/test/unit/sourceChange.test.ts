@@ -112,6 +112,24 @@ describe('changing the fields of a saved form', () => {
     expect(title.lost).toHaveLength(2);
   });
 
+  it('turns sign-in off with the list that customers reach it from', () => {
+    const portal = example('customer-portal');
+    const [only, ...rest] = portal.views!.list!.fields;
+    const form = intakeDefinitionSchema.parse({
+      ...portal,
+      description: 'Send a request, or sign in to see the ones you sent.',
+      views: {
+        ...portal.views,
+        list: { ...portal.views!.list, fields: [only] },
+        detail: { ...portal.views!.detail, fields: [only, ...rest] }
+      }
+    });
+    const { definition, lost } = without(form, only!);
+    expect(definition.views).toBeUndefined();
+    expect(definition.description).toBe('Send a request.');
+    expect(lost).toContain('Customer sign-in is turned off.');
+  });
+
   it('keeps a field locked when the rule that could unlock it is gone', () => {
     const form = example('contact-form');
     const [first, second] = form.fields;

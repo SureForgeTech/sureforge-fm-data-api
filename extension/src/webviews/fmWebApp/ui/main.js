@@ -273,7 +273,8 @@
       .filter((row) => row.querySelector('.include').checked)
       .map((row) => {
         const original = model.fields[Number(row.dataset.field)];
-        const kind = row.querySelector('.kind').value;
+        const signature = row.querySelector('.kind').value === 'signature';
+        const kind = signature ? 'file' : row.querySelector('.kind').value;
         const showWhen = row.querySelector('.showwhen').value;
         const readOnly = row.querySelector('.readonly').value;
         // The checkbox says whether the setting is on now: a cleared box is a cleared setting
@@ -287,6 +288,7 @@
           ...original,
           label: row.querySelector('.field-label').value,
           kind,
+          signature: signature || undefined,
           masked: kind === 'text' ? original.masked : undefined,
           validation: kind === original.kind ? original.validation : undefined,
           helpText: row.querySelector('.help').value,
@@ -294,14 +296,14 @@
           omitFromWrite: kind === 'text' && omit ? true : undefined,
           maxLength: Number(row.querySelector('.max-length').value),
           maxBytes:
-            kind === 'file'
+            kind === 'file' && !signature
               ? Math.min(
                   10485760,
                   Math.max(1, Number(row.querySelector('.max-bytes').value) || 2097152)
                 )
               : undefined,
           accept:
-            kind === 'file'
+            kind === 'file' && !signature
               ? row
                   .querySelector('.accept')
                   .value.split(',')

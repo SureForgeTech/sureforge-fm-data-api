@@ -2,7 +2,7 @@
 // One look for each starter, on its form and on its record pages.
 const styles = new Map([
   ['feedback-request', 'light'], ['suggestion-box', 'light'],
-  ['contact-form', 'gray'], ['support-ticket', 'gray'],
+  ['contact-form', 'gray'], ['support-ticket', 'gray'], ['signed-form', 'gray'],
   ['event-registration', 'warm'], ['rsvp', 'warm'],
   ['application', 'slate'], ['membership-signup', 'slate'], ['project-status-tracker', 'slate'],
   ['service-inquiry', 'cool'], ['appointment-request', 'cool'], ['people-directory', 'cool'], ['customer-portal', 'cool']

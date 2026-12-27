@@ -63,7 +63,8 @@ version's copy when it can save the publishing history.
 ## What a portal stores
 
 **In FileMaker.** The records visitors submit, with the fields the form maps and nothing
-more. A file field puts its upload in the container field of the record. The portal has no
+more. A file field puts its upload in the container field of the record, and a signature field
+puts a picture of the signature there. The portal has no
 Delete action, so a record stays until someone deletes it in FileMaker.
 
 **On the host's disk.** One small file per submission in the intake state directory, by default
@@ -217,6 +218,7 @@ fewer records.
 | Staff sign-in guesses                                                           | In memory, one counter for the whole deployment: 10 refusals in 10 minutes and the sign-in answers "wait" until the window ends | The counter is cleared and guessing may start again |
 | Confirmation emails per address                                                 | In memory: 3 per address per hour                                                                                               | The counter is cleared                              |
 | File size of an upload                                                          | On the server, from the field's own limit (`maxBytes`, 2 MB unless the form says otherwise, 10 MB at most)                      | Nothing to clear                                    |
+| Signature                                                                       | On the server: one whole PNG picture that unpacks, of at most 512 KB and 2,000 pixels a side. Anything else is refused.         | Nothing to clear                                    |
 | Staged uploads waiting for their record                                         | In memory: at most 50 files, each held for 10 minutes                                                                           | The staged files are dropped                        |
 | Customer codes per address                                                      | In memory, per server process. Five per address per hour                                                                        | The counter is cleared                              |
 | Customer code requests                                                          | In memory, per server process. 30 per minute across all addresses                                                               | The counter is cleared                              |

@@ -100,7 +100,9 @@ function featureNames(definition: IntakeDefinition): string[] {
   if (definition.staffDashboard) features.push('staff dashboard');
   if (definition.staffTimeline) features.push('staff timeline');
   if (definition.staffCalendar) features.push('staff calendar');
-  if (definition.fields.some((field) => field.kind === 'file')) features.push('file upload');
+  if (definition.fields.some((field) => field.kind === 'file' && !field.signature))
+    features.push('file upload');
+  if (definition.fields.some((field) => field.signature)) features.push('signature');
   if (definition.related?.length) features.push('related rows');
   return features;
 }

@@ -171,7 +171,7 @@
           {
             "id": "create-web-app",
             "title": "Create an FM Web app",
-            "description": "Pick one of thirteen templates, match it to your FileMaker fields or use sample data, then save and preview. No JSON editing is needed.\n[Choose a Template](command:filemakerDataApiTools.chooseTemplate)",
+            "description": "Pick one of fourteen templates, match it to your FileMaker fields or use sample data, then save and preview. No JSON editing is needed.\n[Choose a Template](command:filemakerDataApiTools.chooseTemplate)",
             "media": {
               "markdown": "docs/walkthroughs/create-web-app.md"
             },

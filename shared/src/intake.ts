@@ -103,10 +103,18 @@ function migrateIntake(input: unknown, context: z.core.$RefinementCtx): unknown 
         context.addIssue({ code: 'custom', path: ['schemaVersion'], message: 'Customer record settings require form schema version 11.' });
         return input;
       }
-      if (document.schemaVersion === 10) return { ...document, schemaVersion: INTAKE_SCHEMA_VERSION };
+      // Version 11 adds the signature: on an earlier version the field stays the file upload it was.
+      const fields = Array.isArray(document.fields) ? (document.fields as unknown[]).map((field) => {
+        if (!field || typeof field !== 'object' || Array.isArray(field) || !('signature' in field)) return field;
+        const clean = { ...(field as Record<string, unknown>) };
+        delete clean.signature;
+        return clean;
+      }) : document.fields;
+      if (document.schemaVersion === 10) return { ...document, fields, schemaVersion: INTAKE_SCHEMA_VERSION };
+      input = { ...document, fields };
     }
     if (typeof document.schemaVersion === 'number' && document.schemaVersion >= 1 && document.schemaVersion <= 9) {
-      const plain = { ...document };
+      const plain = { ...(input as Record<string, unknown>) };
       // Version 10 adds the omit setting: one that arrives on an earlier version is not part of
       // that contract, so it is dropped while the field itself stays as it was saved.
       if (Array.isArray(plain.fields)) {
@@ -177,6 +185,11 @@ const intakeFieldBase = z.strictObject({
   accept: z.array(z.string().min(1).max(32)).max(20).optional()
 });
 const intakeFieldSchema = intakeFieldBase.extend({
+  /**
+   * Ask for a signature instead of a file. It is a file field in every other way: the picture
+   * goes to a container field, and it never appears on a public or customer page.
+   */
+  signature: z.literal(true).optional(),
   validation: z.enum(['nonnegative-integer', 'today-or-later']).optional(),
   /**
    * Check this answer, then leave it out of the write. The value is validated like every other
@@ -226,6 +239,9 @@ const intakeFieldSchema = intakeFieldBase.extend({
   }
   if (field.kind !== 'file' && (field.maxBytes !== undefined || field.accept !== undefined)) {
     context.addIssue({ code: 'custom', path: ['maxBytes'], message: 'Only a file field carries size and type bounds.' });
+  }
+  if (field.signature && (field.kind !== 'file' || field.maxBytes !== undefined || field.accept !== undefined)) {
+    context.addIssue({ code: 'custom', path: ['signature'], message: 'A signature is a file field without size or type bounds of its own.' });
   }
 });
 

@@ -7,7 +7,12 @@ import {
 } from '@fmweb/shared';
 
 import type { DesignerFieldMetadata } from '../fmweb/fieldMetadata';
-import { RECEIVED_MESSAGE, registrationAppFromFields, writableAppFields } from './fmWebAppModel';
+import {
+  containerAppFields,
+  RECEIVED_MESSAGE,
+  registrationAppFromFields,
+  writableAppFields
+} from './fmWebAppModel';
 
 /** One question of a template, with the FileMaker field we think belongs to it. */
 export interface TemplateQuestion {
@@ -18,6 +23,8 @@ export interface TemplateQuestion {
   public?: true;
   /** Whether the answer appears in the record list. Record pages need at least one of these. */
   listed?: true;
+  /** Whether the answer is a signature, which only a container field can hold. */
+  signature?: true;
   /** The exact FileMaker field name, or undefined when nothing fits. */
   suggestion?: string;
 }
@@ -35,6 +42,8 @@ const NAMES: Record<string, string[]> = {
     'member name',
     'applicant name',
     'display name',
+    'signer name',
+    'signed by',
     'person',
     'contact'
   ],
@@ -71,6 +80,10 @@ const NAMES: Record<string, string[]> = {
   owner: ['owner', 'responsible', 'project manager', 'manager', 'assigned to', 'assignee', 'lead'],
   budget: ['budget', 'amount', 'cost', 'estimate', 'total', 'price', 'value'],
   department: ['department', 'team', 'division', 'group', 'category'],
+  purpose: ['subject', 'purpose', 'document', 'title', 'work order', 'reference', 'description'],
+  agree: ['agreement', 'agreed', 'agree', 'consent', 'terms accepted', 'accepted', 'terms'],
+  'signed-on': ['signed on', 'date signed', 'signed date', 'signature date', 'date'],
+  signature: ['signature', 'customer signature', 'client signature', 'signature image', 'signed'],
   location: ['location', 'office', 'site', 'city', 'building']
 };
 
@@ -120,6 +133,8 @@ function words(value: string): string {
 /** Whether a FileMaker field can hold what the question collects. */
 function fits(question: IntakeField, field: DesignerFieldMetadata): boolean {
   const type = (field.type ?? '').toLowerCase();
+  // Its candidates are container fields only.
+  if (question.signature) return true;
   if (type === 'date' || type === 'timestamp') return type === 'date' && question.kind === 'date';
   if (type === 'time') return false;
   if (type === 'number') return question.kind === 'number' || question.id === 'order';
@@ -187,7 +202,7 @@ export function matchTemplate(
   const owner = starter.example().definition.views?.customerEmailFieldId;
   const pairs = questions
     .flatMap((question, order) =>
-      fields
+      (question.signature ? containerAppFields(layoutFields) : fields)
         .filter((field) => fits(question, field))
         .map((field) => ({
           question,
@@ -209,6 +224,7 @@ export function matchTemplate(
     id: question.id,
     label: question.label,
     required: question.required,
+    ...(question.signature ? { signature: true as const } : {}),
     ...(visitors.has(question.id) ? { public: true as const } : {}),
     ...(listed.has(question.id) ? { listed: true as const } : {}),
     ...(suggestions.has(question.id) ? { suggestion: suggestions.get(question.id)! } : {})
@@ -258,6 +274,7 @@ function fitQuestion(
   };
   // FileMaker refuses the record without it, so it cannot wait for another answer.
   if (fromField.required) delete fitted.showWhen;
+  if (question.signature) return fitted;
   // From here on the field, not the template, says what an answer looks like, so its limit counts.
   const plain = {
     options: undefined,
@@ -335,11 +352,14 @@ export function templateApp(
       'Two questions use the same FileMaker field. Choose a different field for one.'
     );
   const all = [...names, ...missingRequiredFields(layoutFields, matches)];
-  const chosen = all.map((name) => {
-    const field = writable.get(name);
+  const containers = new Map(containerAppFields(layoutFields).map((field) => [field.name, field]));
+  const chosen = all.map((name, index) => {
+    const field = (questions[index]?.signature ? containers : writable).get(name);
     if (!field)
       throw new Error(
-        `The layout no longer has the writable field "${name}". Match the fields again.`
+        questions[index]?.signature
+          ? `A signature needs a container field, and "${name}" is not one on this layout. Match the fields again.`
+          : `The layout no longer has the writable field "${name}". Match the fields again.`
       );
     return field;
   });
