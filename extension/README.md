@@ -20,7 +20,7 @@ Enter your server address, account and password. Select **Find my files** and pi
 
 ### 2. Choose a template
 
-Pick one of thirteen templates and one of your layouts. The extension suggests a FileMaker field for each question, and you check the matches.
+Pick one of fourteen templates and one of your layouts. The extension suggests a FileMaker field for each question, and you check the matches.
 
 ![Template questions matched to FileMaker fields](docs/marketplace/template-match.png)
 

@@ -278,6 +278,8 @@ export function renderAppEditor(
     `<option value="public"${access === 'public' ? ' selected' : ''}>Anyone with the link</option><option value="staff"${access === 'staff' ? ' selected' : ''}>Signed-in staff only</option><option value="customer"${access === 'customer' ? ' selected' : ''}>Signed-in customers: their own records</option>`;
   // Settings that apply to one input type are grouped in data-kinds containers. They start hidden
   // unless the saved field has that type; the page script keeps them in step with Input type.
+  // A signature is saved as a file field that asks for a drawing.
+  const inputType = (field: IntakeField): string => (field.signature ? 'signature' : field.kind);
   const forKinds = (kinds: string, kind: string) =>
     ` data-kinds="${kinds}"${kinds.split(' ').includes(kind) ? '' : ' hidden'}`;
   const input = (id: string, label: string, value: string, max: number): string =>
@@ -402,9 +404,9 @@ ${group.fields.map((field, fieldIndex) => `<label><input type="checkbox" class="
 <div class="field-title"><input type="checkbox" id="include-${index}" class="include" ${selected.has(field.id) ? 'checked' : ''}/><label for="include-${index}">Include field</label></div><p>FileMaker field: <code>${escapeHtml(field.fmFieldName)}</code></p>
 <div class="field-grid"><div><label for="label-${index}">Label</label><input id="label-${index}" class="field-label" maxlength="200" required value="${escapeHtml(field.label)}"/></div>
 <div><label for="pageof-${index}">Page</label><select id="pageof-${index}" class="pageof">${pages.map((page, pageIndex) => `<option value="${escapeHtml(page.id)}"${(field.pageId ?? pages[0]!.id) === page.id ? ' selected' : ''}>${escapeHtml(page.title || `Page ${pageIndex + 1}`)}</option>`).join('')}</select></div>
-<div><label for="kind-${index}">Input type</label><select id="kind-${index}" class="kind">${['text', 'email', 'number', 'date', 'textarea', 'select', 'file'].map((kind) => `<option value="${kind}" ${field.kind === kind ? 'selected' : ''}>${{ text: 'Text', email: 'Email', number: 'Number', date: 'Date', textarea: 'Long text', select: 'Choice', file: 'File upload' }[kind]}</option>`).join('')}</select></div>
-<div${forKinds('file', field.kind)}><label for="maxbytes-${index}">Largest file (bytes)</label><input id="maxbytes-${index}" class="max-bytes" type="number" min="1" max="10485760" value="${field.maxBytes ?? 2097152}" /></div>
-<div${forKinds('file', field.kind)}><label for="accept-${index}">Allowed file types (comma separated)</label><input id="accept-${index}" class="accept" value="${escapeHtml((field.accept ?? []).join(', '))}" placeholder=".pdf, image/*" /></div>
+<div><label for="kind-${index}">Input type</label><select id="kind-${index}" class="kind">${['text', 'email', 'number', 'date', 'textarea', 'select', 'file', 'signature'].map((kind) => `<option value="${kind}" ${inputType(field) === kind ? 'selected' : ''}>${{ text: 'Text', email: 'Email', number: 'Number', date: 'Date', textarea: 'Long text', select: 'Choice', file: 'File upload', signature: 'Signature' }[kind]}</option>`).join('')}</select></div>
+<div${forKinds('file', inputType(field))}><label for="maxbytes-${index}">Largest file (bytes)</label><input id="maxbytes-${index}" class="max-bytes" type="number" min="1" max="10485760" value="${field.maxBytes ?? 2097152}" /></div>
+<div${forKinds('file', inputType(field))}><label for="accept-${index}">Allowed file types (comma separated)</label><input id="accept-${index}" class="accept" value="${escapeHtml((field.accept ?? []).join(', '))}" placeholder=".pdf, image/*" /></div>
 <div class="wide"><label for="help-${index}">Help text</label><input id="help-${index}" class="help" maxlength="1000" value="${escapeHtml(field.helpText)}"/></div>
 <div><label for="required-${index}"><input id="required-${index}" type="checkbox" class="required" ${field.required ? 'checked' : ''}/> Required</label></div>
 <div${forKinds('text', field.kind)}><label for="omit-${index}"><input id="omit-${index}" type="checkbox" class="omit" ${field.omitFromWrite ? 'checked' : ''}/> Leave out of the write</label></div>

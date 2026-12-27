@@ -6,7 +6,8 @@ import {
   dataApiEditRecord,
   dataApiFindRecords,
   dataApiGetRecord,
-  dataApiListRecords
+  dataApiListRecords,
+  dataApiReadContainer
 } from './filemaker-data-api';
 
 beforeEach(() => {
@@ -307,4 +308,63 @@ it('ends a find walk on code 101 only after its first page', async () => {
   } finally {
     log.mockRestore();
   }
+});
+
+describe('reading a container', () => {
+  const files = (answer: () => Response) => {
+    const seen: Array<{ url: string; init?: RequestInit }> = [];
+    const fetchFn = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      seen.push({ url: String(url), init });
+      return String(url).endsWith('/sessions') ? Response.json(envelope({ token: 'sess-1' })) : answer();
+    }) as unknown as typeof fetch;
+    return { seen, fetchFn };
+  };
+  const link = 'https://fm.example.invalid/Streaming_SSL/MainDB/abc.png?-db=Events';
+
+  it('sends the token only to the configured server, whatever host the link names', async () => {
+    for (const host of ['https://fm.example.invalid', 'https://elsewhere.invalid', 'http://user:pw@elsewhere.invalid:8080', '']) {
+      const { seen, fetchFn } = files(() => new Response('ink'));
+      const bytes = await dataApiReadContainer(config, `${host}/Streaming_SSL/MainDB/abc.png?-db=Events`, 100, fetchFn);
+      expect(bytes?.toString()).toBe('ink');
+      expect(seen.at(-1)!.url).toBe(link);
+      expect(seen.at(-1)!.init).toMatchObject({ redirect: 'manual', headers: { Cookie: 'X-FM-Data-Access-Token=sess-1' } });
+    }
+  });
+
+  it('takes the cookie and the one redirect FileMaker Server answers a first request with', async () => {
+    const hop = (location?: string, cookie = true) => {
+      const headers = new Headers(location ? { location } : {});
+      if (cookie) headers.append('set-cookie', 'X-FMS-Session-Key=key-1; HttpOnly; Secure');
+      return new Response(null, { status: 302, headers });
+    };
+    for (const location of [link, '/Streaming_SSL/MainDB/abc.png?-db=Events', undefined]) {
+      let asked = 0;
+      const { seen, fetchFn } = files(() => ++asked === 1 ? hop(location) : new Response('ink'));
+      expect((await dataApiReadContainer(config, link, 100, fetchFn))?.toString()).toBe('ink');
+      expect(seen.at(-1)).toMatchObject({ url: link, init: { redirect: 'manual', headers: { Cookie: 'X-FMS-Session-Key=key-1' } } });
+    }
+    // Never to another server or another kind of page, never without a cookie, never twice.
+    for (const [answer, requests] of [[() => hop('https://elsewhere.invalid/Streaming_SSL/a.png'), 1], [() => hop('http://fm.example.invalid/Streaming_SSL/a.png'), 1],
+      [() => hop('/fmi/admin/api'), 1], [() => hop(link, false), 1], [() => hop(link), 2]] as const) {
+      const { seen, fetchFn } = files(answer);
+      expect(await dataApiReadContainer(config, link, 100, fetchFn)).toBeUndefined();
+      expect(seen.filter(({ url }) => !url.endsWith('/sessions'))).toHaveLength(requests);
+    }
+  });
+
+  it('asks for nothing but a stored file', async () => {
+    for (const other of ['https://fm.example.invalid/fmi/admin/api', '/Streaming_SSL/../fmi/data/vLatest', 'not a link', 'javascript:alert(1)']) {
+      const { seen, fetchFn } = files(() => new Response('ink'));
+      expect(await dataApiReadContainer(config, other, 100, fetchFn), other).toBeUndefined();
+      expect(seen, other).toHaveLength(0);
+    }
+  });
+
+  it('reads a refusal, a failure and a larger file as nothing', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    for (const answer of [() => new Response('no', { status: 401 }), () => new Response('x'.repeat(101)), () => { throw new Error('down'); }]) {
+      expect(await dataApiReadContainer(config, link, 100, files(answer).fetchFn)).toBeUndefined();
+    }
+    log.mockRestore();
+  });
 });

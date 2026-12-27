@@ -165,6 +165,16 @@ describe('the record pages', () => {
     }));
     expect(refused).toContain('Staff sign-in is required');
     expect(refused).toContain('href="/staff/directory"');
+    state.__example = {
+      definition: { ...definition, views: { detail: { fields: ['name'], access: 'staff' } } } as unknown as IntakeDefinition,
+      layout: { fmLayoutName: 'People' }
+    };
+    expect(renderToStaticMarkup(await PortalRecord({ params: Promise.resolve({ id: 'directory', recordId: 'r1' }) })))
+      .toContain('href="/staff/directory"');
+    state.__example = {
+      definition: { ...definition, views: { list: { fields: ['name'], access: 'staff' } } } as unknown as IntakeDefinition,
+      layout: { fmLayoutName: 'People' }
+    };
     // A signed-in account without a workspace grant for a restricted view gets not-found.
     const { mkdtemp, writeFile } = await import('node:fs/promises');
     const { tmpdir } = await import('node:os');

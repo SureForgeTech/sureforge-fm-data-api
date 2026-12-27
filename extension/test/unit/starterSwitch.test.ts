@@ -84,7 +84,16 @@ it('names customer sign-in and keeps the sample text the published page replaces
 it('names the staff views that are turned off', () => {
   const { definition } = projectTrackerExample();
   const proposed = { ...definition, staffDashboard: undefined, staffTimeline: undefined };
-  const { detail } = prepareStarterSwitch(definition, proposed, true);
+  const { staffTimeline } = definition;
+  const previous = {
+    ...definition,
+    staffCalendar: {
+      labelFieldId: staffTimeline!.labelFieldId,
+      startFieldId: staffTimeline!.startFieldId
+    }
+  };
+  const { detail } = prepareStarterSwitch(previous, proposed, true);
+  expect(detail).toContain('Staff calendar turned off.');
   expect(detail).toContain('Staff dashboard turned off.');
   expect(detail).toContain('Staff timeline turned off.');
   expect(prepareStarterSwitch(definition, definition, true).detail).not.toContain('Staff');

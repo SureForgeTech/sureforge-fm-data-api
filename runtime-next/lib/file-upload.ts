@@ -3,6 +3,7 @@
 // set. Nothing staged is ever served to the public - the file reaches FileMaker's container
 // through the deployment's own account, and staff read it through the staff area alone.
 import { randomBytes } from 'node:crypto';
+import { inflateSync } from 'node:zlib';
 import { intakeDefinitionSchema, type IntakeDefinition } from '@fmweb/shared';
 
 export interface StagedFile {
@@ -35,7 +36,65 @@ const EXPLICIT_ONLY = [
   '.html', '.htm', '.svg', '.xhtml', '.xht', '.svgz', '.mht', '.mhtml', '.shtml', '.xml', '.xsl'
 ];
 
-export function fileSizeLimit(field: { maxBytes?: number }): number {
+/** A signature is a small line drawing: far below this, whatever the form allows elsewhere. */
+export const SIGNATURE_BYTES = 512 * 1024;
+
+/**
+ * Whether these bytes are one whole PNG picture of a sensible size, and nothing after it. The
+ * browser's word for a file is not enough: staff are shown this picture.
+ */
+export function signaturePicture(bytes: Uint8Array): boolean {
+  const data = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (data.length > SIGNATURE_BYTES || data.length < 45 || data.toString('latin1', 0, 8) !== '\x89PNG\r\n\x1a\n') return false;
+  const rows: Buffer[] = [];
+  let rowBytes = 0;
+  let height = 0;
+  for (let at = 8, first = true; at + 12 <= data.length; first = false) {
+    const length = data.readUInt32BE(at);
+    const kind = data.toString('latin1', at + 4, at + 8);
+    const next = at + 12 + length;
+    if (next > data.length || first !== (kind === 'IHDR')) return false;
+    if (first && (length !== 13 || [at + 8, at + 12].some((side) => data.readUInt32BE(side) < 1 || data.readUInt32BE(side) > 2000))) return false;
+    if (crc32(data.subarray(at + 4, next - 4)) !== data.readUInt32BE(next - 4)) return false;
+    if (first) {
+      // Eight-bit gray, colour, or colour with transparency, top to bottom: what browsers draw.
+      const channels = { 0: 1, 2: 3, 4: 2, 6: 4 }[data[at + 17]!];
+      if (!channels || data[at + 16] !== 8 || data[at + 18] || data[at + 19] || data[at + 20]) return false;
+      rowBytes = data.readUInt32BE(at + 8) * channels + 1;
+      height = data.readUInt32BE(at + 12);
+    } else if (kind === 'IDAT') rows.push(data.subarray(at + 8, next - 4));
+    else if (kind === 'IEND') return length === 0 && next === data.length && wholePixels(rows, rowBytes, height);
+    // A capital first letter marks a part a viewer must understand; there are no others here.
+    else if (!/^[a-z]/.test(kind)) return false;
+    at = next;
+  }
+  return false;
+}
+
+/** PNG's checksum. Node has one of its own only in versions newer than the oldest we support. */
+const CRC = Uint32Array.from({ length: 256 }, (_, byte) => {
+  let value = byte;
+  for (let bit = 0; bit < 8; bit++) value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
+  return value;
+});
+function crc32(data: Uint8Array): number {
+  let value = 0xffffffff;
+  for (const byte of data) value = CRC[(value ^ byte) & 255]! ^ (value >>> 8);
+  return (value ^ 0xffffffff) >>> 0;
+}
+
+/** Whether the compressed part unpacks to exactly the rows the picture claims, and no more. */
+function wholePixels(parts: Buffer[], rowBytes: number, height: number): boolean {
+  try {
+    const pixels = inflateSync(Buffer.concat(parts), { maxOutputLength: rowBytes * height });
+    if (pixels.length !== rowBytes * height) return false;
+    for (let row = 0; row < pixels.length; row += rowBytes) if (pixels[row]! > 4) return false;
+    return true;
+  } catch { return false; }
+}
+
+export function fileSizeLimit(field: { maxBytes?: number; signature?: true }): number {
+  if (field.signature) return SIGNATURE_BYTES;
   return field.maxBytes ?? 2 * 1024 * 1024;
 }
 
@@ -81,6 +140,8 @@ export function stageUpload(definition: IntakeDefinition, fieldId: unknown, file
   const data = file.bytes;
   if (!(data instanceof Uint8Array || data instanceof ArrayBuffer) || data.byteLength === 0) return { status: 'refused', reason: 'empty' };
   if (data.byteLength > fileSizeLimit(field)) return { status: 'refused', reason: 'too-large' };
+  if (field.signature && !signaturePicture(new Uint8Array(data instanceof ArrayBuffer ? data : data.buffer,
+    data instanceof ArrayBuffer ? 0 : data.byteOffset, data.byteLength))) return { status: 'refused', reason: 'wrong-type' };
   // The type list is the developer's and every signal must fit it: the name's extension AND the
   // declared type, never either one alone - a name claiming one thing cannot ride a type
   // claiming another. An executable extension is never a document, whatever anything claims.
@@ -103,7 +164,8 @@ export function stageUpload(definition: IntakeDefinition, fieldId: unknown, file
   // File.arrayBuffer() supplies a fresh buffer the staging store can take ownership of.
   const bytes = data instanceof ArrayBuffer ? Buffer.from(data, 0, data.byteLength) : Buffer.from(data);
   const token = cryptoToken();
-  staged.set(token, { formId: form.id, fieldId: field.id, file: { name: file.name, type: typeof file.type === 'string' ? file.type : '', bytes }, expiresAt: now + STAGED_SECONDS * 1000 });
+  staged.set(token, { formId: form.id, fieldId: field.id, file: field.signature ? { name: 'signature.png', type: 'image/png', bytes }
+    : { name: file.name, type: typeof file.type === 'string' ? file.type : '', bytes }, expiresAt: now + STAGED_SECONDS * 1000 });
   return { status: 'ok', token };
 }
 

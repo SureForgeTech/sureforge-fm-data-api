@@ -27,11 +27,13 @@ PR title prefix matches the highest-tier label added:
 - Portal authors can let customers sign in with an emailed code and see only records that match their email address. Download the ZIP and set up email on your host to publish these pages. (Runtime template 47.)
 - `[FEATURE]` Staff can sign in to the portal with a one-time code sent by email. It is off by default: set `FMWEB_STAFF_EMAIL_SIGNIN` to `1`, give the named accounts their addresses in `FMWEB_STAFF_EMAILS`, and the mail settings have to be there as well. The password sign-in keeps working exactly as before.
 - A new Customer Portal template has customer sign-in already set up. The customer and staff sign-in pages were redesigned and use the form's own colors. (Runtime template 47.)
+- Forms can collect a signature, drawn or typed, and save it as a picture in a container field; signed-in staff see it on the record. A new Signed Form template starts with one. (Runtime template 47.)
 - [FIX] Changing a saved form's fields keeps record pages, customer sign-in, rules and staff views on the same FileMaker fields, and lists anything it has to turn off.
 
 ### [FIX]
 
 - A published form no longer waits for the mail server to say goodbye after it has accepted an email.
+- On a form with several pages, **Submit another** starts again on the first page, and file boxes no longer show the last person's file name.
 
 ### [INTERNAL]
 

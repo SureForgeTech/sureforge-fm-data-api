@@ -44,6 +44,9 @@ export function fieldsForSavedForm(
             (item.kind === 'file') === (field.kind === 'file')
         )
       : undefined;
+    // Chosen for the signature just now: an upload already on the form becomes the signature box.
+    if (existing && field.signature)
+      return { ...existing, signature: true, accept: undefined, maxBytes: undefined };
     return existing ?? (taken.has(field.id) ? { ...field, id: fresh() } : field);
   });
 }
@@ -79,6 +82,12 @@ export function dropLostReferences(
     })
   };
 
+  if (
+    before.some((field) => field.signature) &&
+    !definition.fields.some((field) => field.signature)
+  )
+    lost.push('The form no longer asks for a signature.');
+
   if (definition.pages) {
     const order = definition.pages.map((page) => page.id);
     next.pages = definition.pages.map((page, index) => {
@@ -108,6 +117,9 @@ export function dropLostReferences(
       ...(settle(list) ? { list: settle(list) } : {}),
       ...(settle(detail) ? { detail: settle(detail) } : {})
     } as NonNullable<IntakeDefinition['views']>;
+    // Customers sign in from the list, so without it nobody could reach their record page.
+    if (list?.access === 'customer' && !views.list && views.detail?.access === 'customer')
+      delete views.detail;
     const stillSignIn = views.list?.access === 'customer' || views.detail?.access === 'customer';
     if (stillSignIn) views.customerEmailFieldId = ownerId;
     if (list && !views.list) lost.push('The record list is turned off.');

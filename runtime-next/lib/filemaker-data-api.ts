@@ -350,6 +350,53 @@ export async function dataApiUploadContainer(config: DataApiConfig, layout: stri
   return payload?.messages?.[0]?.code === '0';
 }
 
+const CONTAINER_PATH = /^\/Streaming(?:_SSL)?\//i;
+
+/**
+ * Read one stored container file. FileMaker answers a record read with a link; only its path is
+ * used, on the configured server, so the session token cannot be sent anywhere else. Anything
+ * unexpected - another route, another server, a larger file - reads as nothing.
+ *
+ * FileMaker Server may answer the first request with a cookie and a redirect to the file. That one
+ * step is taken by hand, to the same server and the same kind of path only.
+ */
+export async function dataApiReadContainer(config: DataApiConfig, link: string, maxBytes: number,
+  fetchFn: Fetch = fetch, timeoutMs = 30000): Promise<Buffer | undefined> {
+  try {
+    const home = new URL(config.endpoint);
+    const named = new URL(link, home);
+    if (!CONTAINER_PATH.test(named.pathname)) return undefined;
+    const token = await sessionFor(JSON.stringify([config.endpoint, config.database, config.username]), config, fetchFn, timeoutMs);
+    const file = `${home.origin}${named.pathname}${named.search}`;
+    const ask = (url: string, cookie: string): Promise<Response> => fetchFn(url, {
+      method: 'GET', cache: 'no-store', redirect: 'manual', headers: { Cookie: cookie }, signal: AbortSignal.timeout(timeoutMs)
+    });
+    let response = await ask(file, `X-FM-Data-Access-Token=${token}`);
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      const next = new URL(response.headers.get('location') || file, file);
+      const cookie = response.headers.getSetCookie().map((line) => line.split(';')[0]!.trim()).filter(Boolean).join('; ');
+      void response.body?.cancel().catch(() => undefined);
+      if (next.origin !== home.origin || !CONTAINER_PATH.test(next.pathname) || !cookie) return undefined;
+      response = await ask(`${next.origin}${next.pathname}${next.search}`, cookie);
+    }
+    if (!response.ok || !response.body) return undefined;
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let length = 0;
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      length += value.byteLength;
+      if (length > maxBytes) { void reader.cancel().catch(() => undefined); return undefined; }
+      chunks.push(value);
+    }
+    return Buffer.concat(chunks, length);
+  } catch (error) {
+    reportDataApiFailure('the signature read', error);
+    return undefined;
+  }
+}
+
 export type DataApiScriptOutcome = 'completed' | 'failed' | 'timed_out';
 
 function isTimeoutError(error: unknown): boolean {
