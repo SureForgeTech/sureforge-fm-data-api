@@ -1184,12 +1184,13 @@ describe('a signature question', () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => done(new Blob(['png'], { type: 'image/png' })));
     vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,AAAA');
   });
+  const withMark = (layout: ReturnType<typeof eventRegistrationExample>['layout']) => ({ ...layout, objects: [...layout.objects,
+    { ...layout.objects[0]!, id: 'b1111111-1111-4111-8111-0000000000ff', name: 'Mark', fmFieldName: 'Mark', kind: 'container' } as never] });
   const open = (mode: 'sample' | 'filemaker' = 'sample') => {
     const example = eventRegistrationExample();
     const definition = intakeDefinitionSchema.parse({ ...example.definition,
       fields: [...example.definition.fields, { id: 'mark', fmFieldName: 'Mark', label: 'Your signature', kind: 'file', signature: true, required: true }] });
-    const mark = { ...example.layout.objects[0]!, id: 'b1111111-1111-4111-8111-0000000000ff', name: 'Mark', fmFieldName: 'Mark', kind: 'container' } as never;
-    act(() => root.render(React.createElement(IntakeForm, { definition, mode, layout: { ...example.layout, objects: [...example.layout.objects, mark] } })));
+    act(() => root.render(React.createElement(IntakeForm, { definition, mode, layout: withMark(example.layout) })));
   };
   const box = () => host.querySelector('canvas')!;
   const pointer = (type: string, x: number, y: number) => act(() => {
@@ -1274,5 +1275,74 @@ describe('a signature question', () => {
     expect(host.textContent).toContain('Try later.');
     expect(box()).toBeTruthy();
     expect(useButton().disabled).toBe(false);
+    // The refusal leads back to the box, and is gone once a second try works.
+    act(() => host.querySelector<HTMLButtonElement>('[role="alert"] button')!.click());
+    expect(document.activeElement).toBe(host.querySelector('.portal-signature'));
+    answerUploads();
+    await act(async () => useButton().click());
+    expect(host.textContent).not.toContain('Try later.');
+  });
+
+  it('warns before leaving with only a signature on screen', () => {
+    open();
+    const leave = () => { const event = new Event('beforeunload', { cancelable: true });window.dispatchEvent(event);return event.defaultPrevented; };
+    expect(leave()).toBe(false);
+    draw();
+    expect(leave()).toBe(true);
+    click('Clear');
+    expect(leave()).toBe(false);
+  });
+
+  it('never lets a late upload bring one submission\'s signature into the next', async () => {
+    let arrive!: (response: Response) => void;
+    vi.stubGlobal('fetch', vi.fn((url: unknown) => String(url).includes('/upload')
+      ? new Promise<Response>((done) => { arrive = done; }) : Promise.resolve(accepted())));
+    const example = eventRegistrationExample();
+    const controller = example.definition.fields[0]!;
+    const definition = intakeDefinitionSchema.parse({ ...example.definition, fields: [...example.definition.fields,
+      { id: 'mark', fmFieldName: 'Mark', label: 'Your signature', kind: 'file', signature: true, required: true, showWhen: { fieldId: controller.id, equals: 'sign' } }] });
+    act(() => root.render(React.createElement(IntakeForm, { definition, mode: 'filemaker', layout: withMark(example.layout) })));
+    fill();
+    const answer = (value: string) => {
+      const input = host.querySelector<HTMLInputElement>('.portal-fields input')!;
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    };
+    answer('sign');draw();
+    await act(async () => useButton().click());
+    answer('Avery');
+    await submit();
+    click('Register another attendee');
+    answer('sign');
+    await act(async () => arrive(Response.json({ token: 'old-one' })));
+    expect(host.querySelector('.portal-signature')).toBeTruthy();
+    expect(host.querySelector('.portal-signature img')).toBeNull();
+  });
+
+  it('keeps a signature that was not added yet when the visitor goes back a page', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ valid: true })));
+    const example = eventRegistrationExample();
+    const definition = intakeDefinitionSchema.parse({ ...example.definition,
+      pages: [{ id: 'one', title: 'One' }, { id: 'two', title: 'Two' }],
+      fields: [...example.definition.fields.map((field) => ({ ...field, pageId: 'one' })),
+        { id: 'mark', fmFieldName: 'Mark', label: 'Your signature', kind: 'file', signature: true, required: true, pageId: 'two' }] });
+    act(() => root.render(React.createElement(IntakeForm, { definition, mode: 'sample', layout: withMark(example.layout) })));
+    fill();
+    await submit();
+    const name = () => host.querySelector<HTMLInputElement>('.portal-signature input')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(name(), 'Avery Sample');
+      name().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const drawing = box();
+    click('Back');
+    expect(host.querySelector('.portal-signature')).toBeNull();
+    ink.mockClear();
+    await submit();
+    expect(name().value).toBe('Avery Sample');
+    expect(useButton().disabled).toBe(false);
+    expect(ink).toHaveBeenCalledWith(drawing, 0, 0);
   });
 });

@@ -13,7 +13,7 @@ import { forgetPortalRecords, rememberPreviewSubmission } from '../../../../lib/
 import { reserveStaged, stagedFile, takeStaged } from '../../../../lib/file-upload';
 import { IntakeRateLimiter } from '../../../../lib/intake-rate-limit';
 import { BoundedRemember } from '../../../../lib/bounded-store';
-import { deployIntakeFiles } from '../../../../lib/filemaker-deploy';
+import { deployIntakeFiles, deployStaffGet } from '../../../../lib/filemaker-deploy';
 import { dataApiRunScript, type DataApiScriptOutcome } from '../../../../lib/filemaker-data-api';
 import { sendConfirmation } from '../../../../lib/confirmation';
 // A retried submission replays its receipt, its record and its mail outcome; it must not
@@ -156,7 +156,15 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     if (pending) return reply({ ...receipt, ...await pending }, statuses[outcome.status]);
     // After a restart the record receipt still stands. Replaying it cannot send mail,
     // attach files or run a script a second time.
-    if (outcome.replayed) return reply(receipt, statuses.accepted);
+    if (outcome.replayed) {
+      // Whether the files arrived is no longer known here, so the record is asked: a visitor
+      // whose signature is missing must not read a plain success.
+      const layout = example.layout.fmLayoutName;
+      const found = deployment && layout && submittedFiles.length
+        ? await deployStaffGet(deployment, layout, submittedFiles, outcome.receipt.replace(/^fm-/, '')) : undefined;
+      const missing = found?.status === 'ok' && submittedFiles.some((field) => !found.record.values[field.fmFieldName]);
+      return reply({ ...receipt, ...(missing ? { filesFailed: true as const } : {}) }, statuses.accepted);
+    }
     const followup = (async (): Promise<Followup> => {
       // The record stands first; the staged files follow it into their container fields. A file
       // that cannot be attached leaves the record standing and says so - the visitor's answer is

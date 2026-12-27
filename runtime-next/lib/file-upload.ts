@@ -3,6 +3,7 @@
 // set. Nothing staged is ever served to the public - the file reaches FileMaker's container
 // through the deployment's own account, and staff read it through the staff area alone.
 import { randomBytes } from 'node:crypto';
+import { crc32, inflateSync } from 'node:zlib';
 import { intakeDefinitionSchema, type IntakeDefinition } from '@fmweb/shared';
 
 export interface StagedFile {
@@ -45,18 +46,39 @@ export const SIGNATURE_BYTES = 512 * 1024;
 export function signaturePicture(bytes: Uint8Array): boolean {
   const data = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (data.length > SIGNATURE_BYTES || data.length < 45 || data.toString('latin1', 0, 8) !== '\x89PNG\r\n\x1a\n') return false;
-  let pictures = 0;
+  const rows: Buffer[] = [];
+  let rowBytes = 0;
+  let height = 0;
   for (let at = 8, first = true; at + 12 <= data.length; first = false) {
     const length = data.readUInt32BE(at);
     const kind = data.toString('latin1', at + 4, at + 8);
     const next = at + 12 + length;
     if (next > data.length || first !== (kind === 'IHDR')) return false;
     if (first && (length !== 13 || [at + 8, at + 12].some((side) => data.readUInt32BE(side) < 1 || data.readUInt32BE(side) > 2000))) return false;
-    if (kind === 'IDAT') pictures += 1;
-    if (kind === 'IEND') return length === 0 && next === data.length && pictures > 0;
+    if (crc32(data.subarray(at + 4, next - 4)) !== data.readUInt32BE(next - 4)) return false;
+    if (first) {
+      // Eight-bit gray, colour, or colour with transparency, top to bottom: what browsers draw.
+      const channels = { 0: 1, 2: 3, 4: 2, 6: 4 }[data[at + 17]!];
+      if (!channels || data[at + 16] !== 8 || data[at + 18] || data[at + 19] || data[at + 20]) return false;
+      rowBytes = data.readUInt32BE(at + 8) * channels + 1;
+      height = data.readUInt32BE(at + 12);
+    } else if (kind === 'IDAT') rows.push(data.subarray(at + 8, next - 4));
+    else if (kind === 'IEND') return length === 0 && next === data.length && wholePixels(rows, rowBytes, height);
+    // A capital first letter marks a part a viewer must understand; there are no others here.
+    else if (!/^[a-z]/.test(kind)) return false;
     at = next;
   }
   return false;
+}
+
+/** Whether the compressed part unpacks to exactly the rows the picture claims, and no more. */
+function wholePixels(parts: Buffer[], rowBytes: number, height: number): boolean {
+  try {
+    const pixels = inflateSync(Buffer.concat(parts), { maxOutputLength: rowBytes * height });
+    if (pixels.length !== rowBytes * height) return false;
+    for (let row = 0; row < pixels.length; row += rowBytes) if (pixels[row]! > 4) return false;
+    return true;
+  } catch { return false; }
 }
 
 export function fileSizeLimit(field: { maxBytes?: number; signature?: true }): number {

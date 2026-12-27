@@ -346,7 +346,10 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
           if (!prompt?.trim() || prompt.length > MAX_FORM_PROMPT_LENGTH) return;
           draft = suggestPromptFields(prompt, writable);
         }
-        const signs = starter?.example().definition.fields.some((field) => field.signature);
+        // A saved form whose signature was turned off keeps it off, whichever layout it moves to.
+        const before = saved && options.changeSource ? saved.definition.fields.filter((field) => field.kind === 'file') : [];
+        const signs = starter?.example().definition.fields.some((field) => field.signature)
+          && (!before.length || before.some((field) => field.signature));
         const suggested = new Map(draft?.fields.map((item) => [item.field.name, item]));
         const suggestedFields = draft?.fields.map((item) => item.field) ?? [];
         // Container fields come last, for a file upload: the visitor's file goes into the container.
@@ -355,7 +358,7 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
           ...containerAppFields(all).filter((field) => !suggested.has(field.name))];
         const fields = await vscode.window.showQuickPick(ordered.map((field) => ({
           label: field.name,
-          description: suggested.has(field.name) ? 'Suggested' : containers.has(field.name) ? signs ? 'Container · for the signature' : 'Container · for a file upload' : field.type ?? 'Text',
+          description: suggested.has(field.name) ? 'Suggested' : containers.has(field.name) ? signs ? 'Container · can hold the signature' : 'Container · for a file upload' : field.type ?? 'Text',
           picked: draft ? suggested.has(field.name) : /^(?:full[ _]?name|first[ _]?name|last[ _]?name|email(?:[ _]?address)?|session|notes)$/i.test(field.name.trim()),
           field
         })), {
@@ -371,10 +374,18 @@ export async function createFmWebApp(deps: CreateAppDependencies, options: Creat
           copy: (starter && { ...starter.copy, successMessage: RECEIVED_MESSAGE }) ?? (options.appId ? layoutFormCopy(options.title ?? selected.name) : undefined),
           portals: designerPortalMetadata(metadata)
         });
-        // A starter that asks for a signature means the one container picked here to hold it.
+        // A starter that asks for a signature needs one container for it; the rest take files. A
+        // saved form on the same layout already knows which one.
         const files = model.definition.fields.filter((field) => field.kind === 'file');
-        if (files.length === 1 && signs) {
-          files[0]!.signature = true;
+        const known = saved?.layout.fmLayoutName === selected.name
+          && before.some((field) => field.signature && files.some((file) => file.fmFieldName === field.fmFieldName));
+        if (signs && files.length && !known) {
+          const signature = files.length === 1 ? files[0]! : (await vscode.window.showQuickPick(
+            files.map((field) => ({ label: field.fmFieldName, field })),
+            { title: 'Create FM Web App · Signature', placeHolder: 'Choose the container that holds the signature. The others take files.', ignoreFocusOut: true }
+          ))?.field;
+          if (!signature) return;
+          signature.signature = true;
         }
       }
     }

@@ -77,16 +77,16 @@ describe('the staff review screens', () => {
     const held = { ...record, values: { ...record.values, Mark: '/Streaming_SSL/a.png' } };
     vi.mocked(fetch)
       .mockResolvedValueOnce(json({ status: 'ok', fields: signed }))
-      .mockResolvedValueOnce(json({ status: 'ok', records: [held] }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: [held, { ...record, recordId: '13' }] }))
       .mockResolvedValueOnce(json({ status: 'ok', record: held }));
     mount();
     await submitForm();
-    expect(host.textContent).toContain('Signed');
+    expect(Array.from(host.querySelectorAll('td[data-label="Signature"]')).map((cell) => cell.textContent)).toEqual(['Signed', 'Not signed']);
     expect(host.innerHTML).not.toContain('Streaming');
     await click('Open');
     const picture = host.querySelector<HTMLImageElement>('.staff-signature img')!;
     expect(picture.getAttribute('src')).toBe('/api/staff/event-registration/signature?record=11&field=mark');
-    expect(picture.alt).toBe('Signature, as signed');
+    expect(picture.alt).toBe('Picture saved for Signature');
     await act(async () => { picture.dispatchEvent(new Event('error')); });
     expect(host.textContent).toContain('could not be shown here');
     // Another record's picture is tried afresh.

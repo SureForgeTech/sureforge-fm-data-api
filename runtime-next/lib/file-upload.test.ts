@@ -1,3 +1,4 @@
+import { crc32, deflateSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
 import { intakeDefinitionSchema, INTAKE_SCHEMA_VERSION } from '@fmweb/shared';
 import { fileSizeLimit, SIGNATURE_BYTES, signaturePicture, stageUpload, takeStaged } from './file-upload';
@@ -214,10 +215,21 @@ describe('a signature', () => {
   it('refuses anything that is not one whole small picture', () => {
     const png = signaturePng();
     const huge = Buffer.from(png);
+    // The same picture with other bytes where the pixels go, and every checksum right.
+    const pixels = (data: Buffer): Buffer => {
+      const body = Buffer.concat([Buffer.from('IDAT'), data]);
+      const size = Buffer.alloc(4), check = Buffer.alloc(4);
+      size.writeUInt32BE(data.length);check.writeUInt32BE(crc32(body));
+      return Buffer.concat([png.subarray(0, 33), size, body, check, png.subarray(png.length - 12)]);
+    };
+    const flipped = Buffer.from(png);
+    flipped[45]! ^= 1;
     huge.writeUInt32BE(50000, 16);
     for (const [name, bytes] of Object.entries({
       text: Buffer.from('<script>alert(1)</script>'.repeat(4)), cut: png.subarray(0, png.length - 4),
-      trailing: Buffer.concat([png, Buffer.from('<script>')]), huge, header: png.subarray(0, 33), empty: Buffer.alloc(0)
+      trailing: Buffer.concat([png, Buffer.from('<script>')]), huge, header: png.subarray(0, 33),
+      noPixels: pixels(Buffer.alloc(0)), notPacked: pixels(Buffer.from('not compressed')), short: pixels(deflateSync(Buffer.alloc(31))),
+      bomb: pixels(deflateSync(Buffer.alloc(5_000_000))), badFilter: pixels(deflateSync(Buffer.alloc(310, 9))), flipped, empty: Buffer.alloc(0)
     })) {
       expect(signaturePicture(bytes), name).toBe(false);
       expect(sign(bytes).status, name).toBe('refused');

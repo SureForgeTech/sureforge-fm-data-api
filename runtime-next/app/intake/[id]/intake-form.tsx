@@ -2,7 +2,7 @@
 
 // fmweb-managed: runtime template v27. Keep this file identical to the shipped template.
 import * as React from 'react';
-import { SignatureField } from './signature-field';
+import { SignatureField, type SignatureDraft } from './signature-field';
 import { LayoutContainer, intakeRelatedRowLayout, hiddenFieldIds, intakePageLayout, intakePath, reachableInputIds, type IntakeDefinition, type IntakeValidationError, type LayoutDefinition, validateIntakePage, validateIntakeSubmission } from '@fmweb/shared';
 
 export function IntakeForm({ definition, layout, mode = 'sample', published = false, sampleListHref, initialRelease }: {
@@ -85,10 +85,16 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
   // restores it and the offer still stands there.
   const refreshBlocked = status === 'submitting' || status === 'uncertain'
     || (status === 'accepted' && mode !== 'filemaker');
+  // Signatures on screen that the form does not hold yet: submitting now would lose them.
+  const [signatureDrafts, setSignatureDrafts] = React.useState<Record<string, SignatureDraft>>({});
+  const keepDraft = (id: string, draft: SignatureDraft | undefined): void => setSignatureDrafts((current) => {
+    if (draft) return { ...current, [id]: draft };
+    return current[id] ? Object.fromEntries(Object.entries(current).filter(([key]) => key !== id)) : current;
+  });
   // What a refresh would throw away: the answers still held in memory. After the submission is
   // accepted no answer is left to lose; a receipt only this page holds is guarded above.
   const answersAtRisk = status !== 'accepted'
-    && (Object.values(values).some((value) => value !== '')
+    && (Object.keys(signatureDrafts).length > 0 || Object.values(values).some((value) => value !== '')
       || Object.values(relatedValues).some((rows) => rows.some((row) => Object.values(row).some((value) => value !== ''))));
   // One decision gets one warning: once the visitor accepts the refresh, the browser's own
   // leave-warning stays quiet for that reload, and speaks again if the page survives it.
@@ -162,7 +168,9 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
   // still says what did not happen. Fixed text only; no answer or token is stored.
   function savedNote(emailFailed: boolean, filesFailed: boolean, scriptOutcome?: 'completed' | 'failed' | 'timed_out'): string | undefined {
     const notes = [emailFailed ? 'The confirmation email could not be sent.' : '',
-      filesFailed ? 'An uploaded file could not be attached to the record.' : '',
+      !filesFailed ? '' : definition.fields.some((field) => field.signature)
+        ? 'Your signature or a file could not be saved with it. Do not submit again; tell the people who run this form.'
+        : 'An uploaded file could not be attached to the record.',
       scriptOutcome === 'timed_out'
         ? 'The portal stopped waiting for the follow-up script, which may still be running on FileMaker Server. ' +
           'Do not resubmit. Ask the app operator to verify that it completed.'
@@ -186,6 +194,8 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
     try {
       clearAttempt();submissionId.current = undefined;busy.current = false;
       restartFocus.current = true;
+      // An upload still on its way belongs to the submission that is over.
+      pendingUploads.current.clear();setSignatureDrafts({});
       setValues({});setUploads({});setRound((current) => current + 1);setRelatedValues(initialRows());setErrors([]);setReceipt('');setStatus('editing');
     } catch { setErrors([{ code: 'shape', message: 'Enable session storage before starting another submission.' }]); }
   }
@@ -234,8 +244,6 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
   const pendingUploads = React.useRef(new Map<string, symbol>());
   // Each submission gets signature boxes of its own, so nothing of the last person's stays in them.
   const [round, setRound] = React.useState(0);
-  // Signatures on screen that the form does not hold yet: submitting now would lose them.
-  const unsavedSignatures = React.useRef(new Set<string>());
   const upload = async (field: { id: string; label: string; required?: boolean }, file: File | undefined, shown = file?.name): Promise<void> => {
     // A locked form takes no new file: while the page check runs, the answers on screen are the
     // answers the server is checking, and the file input is disabled with the rest of the form.
@@ -251,11 +259,11 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
     if (pendingUploads.current.get(field.id) !== attempt) return;
     pendingUploads.current.delete(field.id);
     if (!response?.ok || !outcome?.token) {
-      setErrors([{ code: 'value', message: `“${field.label}” could not be accepted. ${outcome?.error ?? (shown === file.name ? 'Try a different file.' : 'Try again.')}` }]);
+      setErrors([{ fieldId: field.id, code: 'value', message: `This could not be accepted. ${outcome?.error ?? (shown === file.name ? 'Try a different file.' : 'Try again.')}` }]);
       return;
     }
     setUploads((current) => ({ ...current, [field.id]: shown }));
-    unsavedSignatures.current.delete(field.id);
+    keepDraft(field.id, undefined);
     setErrors((current) => current.filter((error) => error.fieldId !== field.id));
     setValues((current) => ({ ...current, [field.id]: outcome.token! }));
   };
@@ -282,6 +290,10 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
       const same = Object.keys(kept).length === Object.keys(current).length
         && Object.keys(current).every((id) => kept[id] === current[id]);
       return same ? current : kept;
+    });
+    setSignatureDrafts((current) => {
+      const kept = Object.fromEntries(Object.entries(current).filter(([id]) => reached.has(id)));
+      return Object.keys(kept).length === Object.keys(current).length ? current : kept;
     });
     setUploads((current) => {
       const kept = Object.fromEntries(Object.entries(current).filter(([id]) => reached.has(id)));
@@ -342,7 +354,7 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
 
   /** A signature that was drawn but not added yet must not go missing without a word. */
   function withUnusedSignatures(errors: IntakeValidationError[]): IntakeValidationError[] {
-    const unused = page.fields.filter((field) => unsavedSignatures.current.has(field.id));
+    const unused = page.fields.filter((field) => signatureDrafts[field.id] && !hiddenNow.has(field.id));
     return [...errors.filter((error) => !unused.some((field) => field.id === error.fieldId)), ...unused.map((field) => ({
       fieldId: field.id, code: 'value' as const, message: pendingUploads.current.has(field.id)
         ? 'The signature is still being added. Submit again in a moment.' : 'Select “Use this signature” first, or clear the box.' }))];
@@ -537,7 +549,7 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
           setUploads((current) => ({ ...current, [field.id]: undefined }));
           setValues((current) => Object.fromEntries(Object.entries(current).filter(([id]) => id !== field.id)));
         }}
-        onUnsaved={(unsaved) => { if (unsaved) unsavedSignatures.current.add(field.id);else unsavedSignatures.current.delete(field.id); }} />
+        draft={signatureDrafts[field.id]} onDraft={(draft) => keepDraft(field.id, draft)} />
       : <p className="portal-file" key={field.id}>
         <label>{field.label}{field.required ? ' *' : ''}
           <input type="file" disabled={locked} onChange={(event) => void upload(field, event.target.files?.[0])} />

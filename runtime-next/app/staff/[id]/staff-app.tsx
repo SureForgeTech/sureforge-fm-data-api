@@ -484,7 +484,7 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
       <tbody role="rowgroup">{list.map((record) => <tr role="row" key={record.recordId}>
         <td role="cell">{record.recordId}</td>
         {fields.map((field) => <td role="cell" key={field.id} data-label={field.label} data-kind={field.kind}>{field.kind === 'select' && field.display === 'checkbox'
-          ? (record.values[field.fmFieldName] ?? '').split(/\r\n|\r|\n/).join(', ') : field.signature ? record.values[field.fmFieldName] ? 'Signed' : '' : record.values[field.fmFieldName] ?? ''}</td>)}
+          ? (record.values[field.fmFieldName] ?? '').split(/\r\n|\r|\n/).join(', ') : field.signature ? record.values[field.fmFieldName] ? 'Signed' : 'Not signed' : record.values[field.fmFieldName] ?? ''}</td>)}
         <td role="cell"><button type="button" onClick={() => void onOpen(record)}>{openLabel}</button></td>
       </tr>)}</tbody>
     </table></div>;
@@ -1117,6 +1117,6 @@ function StaffSignature({ label, link }: { label: string; link?: string }): Reac
     <figcaption>{label}</figcaption>
     {!link ? <p>Not signed.</p>
       : failed ? <p>The signature could not be shown here. Open the record in FileMaker to see it.</p>
-      : <img src={link} alt={`${label}, as signed`} onError={() => setFailed(true)} />}
+      : <img src={link} alt={`Picture saved for ${label}`} onError={() => setFailed(true)} />}
   </figure>;
 }

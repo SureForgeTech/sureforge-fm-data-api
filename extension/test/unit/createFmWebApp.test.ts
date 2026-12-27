@@ -233,6 +233,64 @@ describe('Create FM Web App production controller', () => {
     expect(definition.views).toBeUndefined();
     expect(definition.description).toBe('Send a request.');
   });
+  it('asks which of several containers holds the signature, and leaves other forms their uploads', async () => {
+    const { deps, fmClient } = fixture();
+    const text = { name: 'Email', type: 'normal', result: 'text' };
+    const container = (name: string) => ({ name, type: 'normal', result: 'container' });
+    const layout = (...names: string[]) =>
+      fmClient.getLayoutMetadata.mockResolvedValue({
+        fieldMetaData: [text, ...names.map(container)]
+      } as never);
+    const pick = vi.mocked(vscode.window.showQuickPick);
+    const marks = () =>
+      intakeDefinitionSchema
+        .parse(open.mock.calls.at(-1)![1])
+        .fields.filter((field) => field.kind === 'file')
+        .map((field) => [field.fmFieldName, field.signature]);
+    const described = () =>
+      pick.mock.calls
+        .flatMap(([items]) => items as unknown as Array<{ label: string; description?: string }>)
+        .filter((item) => item.label === 'CV' && item.description)
+        .at(-1)?.description;
+
+    layout('CV');
+    pickSequence([]);
+    await createFmWebApp(deps as never, { source: 'filemaker', starter: 'contact-form' });
+    expect(marks()).toEqual([['CV', undefined]]);
+    expect(described()).toBe('Container · for a file upload');
+
+    layout('CV', 'Mark');
+    pick.mockImplementation(async (items, options) => {
+      const choices = items as unknown as Picker[];
+      if (options?.canPickMany) return choices as never;
+      if (options?.title?.includes('Signature'))
+        return choices.find((item) => item.label === 'Mark') as never;
+      return choices[0] as never;
+    });
+    await createFmWebApp(deps as never, { source: 'filemaker', starter: 'signed-form' });
+    expect(marks()).toEqual([
+      ['CV', undefined],
+      ['Mark', true]
+    ]);
+    expect(described()).toBe('Container · can hold the signature');
+
+    // Turned off in the editor and saved: another layout does not turn it back on.
+    const definition = intakeDefinitionSchema.parse(open.mock.calls.at(-1)![1]);
+    await (open.mock.calls.at(-1)![3] as AppEditorActions).save(
+      intakeDefinitionSchema.parse({
+        ...definition,
+        fields: definition.fields.map((field) => ({ ...field, signature: undefined }))
+      })
+    );
+    layout('Ink');
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValue('Open draft' as never);
+    await createFmWebApp(deps as never, {
+      source: 'filemaker',
+      changeSource: true,
+      starter: 'signed-form'
+    });
+    expect(marks()).toEqual([['Ink', undefined]]);
+  });
   it('keeps the signature question when a signed form is made from a list of fields', async () => {
     const { deps, fmClient } = fixture();
     fmClient.getLayoutMetadata.mockResolvedValue({

@@ -9,11 +9,14 @@ const HEIGHT = 300;
 /** Less ink than this is a stray tap, not a signature. */
 const ENOUGH_INK = 40;
 
+/** A signature on screen that the form does not hold yet: its drawing, and the name if typed. */
+export type SignatureDraft = { picture: HTMLCanvasElement; typed: string };
+
 /**
  * Sign with a finger, a pen or a mouse, or type a name instead. Nothing is sent until the
  * visitor chooses to use the signature.
  */
-export function SignatureField({ id, label, required, helpText, image, disabled, onUse, onChange, onUnsaved }: {
+export function SignatureField({ id, label, required, helpText, image, disabled, onUse, onChange, draft, onDraft }: {
   id: string;
   label: string;
   required: boolean;
@@ -24,8 +27,10 @@ export function SignatureField({ id, label, required, helpText, image, disabled,
   onUse: (file: File, image: string) => Promise<void>;
   /** Give up the held signature so another can be drawn. */
   onChange: () => void;
+  /** What was on screen when the visitor last left this page of the form. */
+  draft?: SignatureDraft;
   /** Told whenever there is a signature on screen that the form does not hold yet. */
-  onUnsaved: (unsaved: boolean) => void;
+  onDraft: (draft: SignatureDraft | undefined) => void;
 }): React.JSX.Element {
   const canvas = React.useRef<HTMLCanvasElement>(null);
   const last = React.useRef<{ x: number; y: number } | undefined>(undefined);
@@ -35,7 +40,9 @@ export function SignatureField({ id, label, required, helpText, image, disabled,
   const [busy, setBusy] = React.useState(false);
   const locked = disabled || busy;
 
-  const mark = (unsaved: boolean): void => { setReady(unsaved);onUnsaved(unsaved); };
+  const mark = (unsaved: boolean, name = ''): void => {
+    setReady(unsaved);onDraft(unsaved && canvas.current ? { picture: canvas.current, typed: name } : undefined);
+  };
   const blank = (): CanvasRenderingContext2D | null => {
     ink.current = 0;last.current = undefined;
     const context = canvas.current?.getContext('2d') ?? null;
@@ -43,7 +50,15 @@ export function SignatureField({ id, label, required, helpText, image, disabled,
     return context;
   };
   // Whatever was on screen belonged to the signature that is gone, so the next one starts empty.
-  React.useEffect(() => { if (!image) clear(); }, [image]);
+  // Coming back to this page of a longer form is the exception: the drawing is still theirs.
+  const left = React.useRef(draft);
+  React.useEffect(() => {
+    if (image) return;
+    const kept = left.current;left.current = undefined;
+    if (!kept) { clear();return; }
+    blank()?.drawImage(kept.picture, 0, 0);
+    ink.current = ENOUGH_INK;setTyped(kept.typed);mark(true, kept.typed);
+  }, [image]);
   // Using or changing a signature removes the button that was pressed; keep the keyboard here.
   const box = React.useRef<HTMLFieldSetElement>(null);
   const refocus = React.useRef(false);
@@ -52,10 +67,8 @@ export function SignatureField({ id, label, required, helpText, image, disabled,
     refocus.current = false;
     if (!document.activeElement || document.activeElement === document.body) box.current?.focus();
   }, [image, locked]);
-  // Leaving the page of a longer form takes the drawing with it.
-  const leave = React.useRef(onUnsaved);
-  leave.current = onUnsaved;
-  React.useEffect(() => () => leave.current(false), []);
+  const shown = React.useRef(true);
+  React.useEffect(() => { shown.current = true;return () => { shown.current = false; }; }, []);
 
   const point = (event: React.PointerEvent<HTMLCanvasElement>): { x: number; y: number } => {
     const box = event.currentTarget.getBoundingClientRect();
@@ -90,7 +103,7 @@ export function SignatureField({ id, label, required, helpText, image, disabled,
       while (size > 24 && context.measureText(name.trim()).width > WIDTH - 80) { size -= 4;context.font = font(); }
       context.fillText(name.trim(), WIDTH / 2, HEIGHT / 2, WIDTH - 80);
     }
-    mark(Boolean(name.trim()));
+    mark(Boolean(name.trim()), name);
   };
   const clear = (): void => { blank();setTyped('');mark(false); };
   const use = async (): Promise<void> => {
@@ -99,7 +112,8 @@ export function SignatureField({ id, label, required, helpText, image, disabled,
     setBusy(true);refocus.current = true;
     try {
       const blob = await new Promise<Blob | null>((done) => source.toBlob(done, 'image/png'));
-      if (blob) await onUse(new File([blob], 'signature.png', { type: 'image/png' }), source.toDataURL('image/png'));
+      // A box that is gone by now belongs to a page or a submission the visitor has left.
+      if (blob && shown.current) await onUse(new File([blob], 'signature.png', { type: 'image/png' }), source.toDataURL('image/png'));
     } finally { setBusy(false); }
   };
 

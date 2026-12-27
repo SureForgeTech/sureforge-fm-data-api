@@ -31,7 +31,7 @@ export async function run(ctx) {
       wv = await s.webview('#cards');
       await wv.locator('.card').first().waitFor({ timeout: 20000 });
       const count = await wv.locator('.card').count();
-      assert(count === 13, `${count} templates`);
+      assert(count === 14, `${count} templates`);
       await s.shot('templates');
       return `${count} templates`;
     }
