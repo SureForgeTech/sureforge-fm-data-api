@@ -7,7 +7,9 @@ import {
   clearStaffSessionCookie,
   issueStaffCode,
   issueStaffSession,
+  normaliseStaffAddress,
   redeemStaffCode,
+  recordStaffCodeFailure,
   recordStaffCodeGuess,
   recordStaffCodeRequest,
   revokeStaffSession,
@@ -22,7 +24,7 @@ import {
   staffAccountForEmail,
   staffCodeGuessAllowed,
   staffCodeRequestAllowed,
-  staffCodeScope,
+  staffCodeWait,
   staffEmailSignInEnabled,
   staffSignInScope,
   staffSignInWait
@@ -272,23 +274,25 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       return staffSignInResponse(example, id, signedIn);
     }
 
-    // Sign-in by code. The answer to "send me a code" is the same for every address,
-    // whether or not it names a staff account.
+    // Sign-in by code. One path for every address: an address that names a staff account,
+    // an address that names none and an address whose account was removed are counted the
+    // same way and get the same answers. The account is only looked up to see whether a code
+    // may be redeemed, never to count anything.
     if (payload.action === 'requestCode') {
       if (Object.keys(payload).some((key) => !['action', 'email'].includes(key)) || typeof payload.email !== 'string') {
         return reply({ error: 'Invalid request.' }, 400);
       }
       if (!staffEmailSignInEnabled()) return reply({ error: 'Sign-in by code is not enabled on this deployment.' }, 403);
-      const asked = payload.email.trim().toLowerCase();
-      const account = staffAccountForEmail(asked, accounts);
-      // Every address is counted, one that names no account as well, so an unknown address
-      // cannot be used to hammer the deployment.
-      if (!staffCodeRequestAllowed(asked, account?.name)) {
+      const asked = normaliseStaffAddress(payload.email);
+      // Every address is counted the same way: the limit is one per address, and an address
+      // that names no account is counted in it as well.
+      if (!staffCodeRequestAllowed(asked)) {
         return reply({ error: 'Too many sign-in codes were asked for. Try again shortly.' }, 429);
       }
-      recordStaffCodeRequest(asked, account?.name);
-      const issue = account ? issueStaffCode(account) : undefined;
-      if (account && issue) {
+      recordStaffCodeRequest(asked);
+      const account = staffAccountForEmail(asked, accounts);
+      if (account) {
+        const issue = issueStaffCode(account);
         // The mail goes out after the answer, under its own time limit: the answer must not
         // wait for the relay, or a slow relay would say which addresses are staff accounts.
         void sendStaffCodeInTheBackground(account, issue);
@@ -304,28 +308,25 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         return reply({ error: 'Invalid request.' }, 400);
       }
       if (!staffEmailSignInEnabled()) return reply({ error: 'Sign-in by code is not enabled on this deployment.' }, 403);
-      const asked = payload.email.trim().toLowerCase();
-      const account = staffAccountForEmail(asked, accounts);
-      // The wrong guesses are counted in the deployment's own sign-in hold-off, one scope per
-      // address, so a flood against one account does not hold off the others. An address that
-      // names no account is counted in the same way, so the answers stay alike.
-      const scope = staffCodeScope(asked);
-      const wait = staffSignInWait(scope);
+      const asked = normaliseStaffAddress(payload.email);
+      // The same counters and the same limits for every address: the code path's own hold-off,
+      // one scope per address, and the day's allowance for that address. An address that names
+      // no account is counted in them exactly like one that does, so the answers stay alike.
+      const wait = staffCodeWait(asked);
       if (wait > 0) return reply({ error: 'Too many sign-in attempts. Try again shortly.' }, 429, { 'Retry-After': String(wait) });
       // The day's wrong guesses are counted for the address, across every code it was sent: a
       // new code does not give the guesses back.
       if (!staffCodeGuessAllowed(asked)) {
         return reply({ error: 'Too many sign-in attempts. Try again later today.' }, 429);
       }
-      // An address that names no account is refused the way a wrong code is refused: the answer
-      // says nothing about which addresses are staff accounts.
-      if (!account) {
+      // The code is redeemed only when the address names an account. An address that names none
+      // is refused the way a wrong code is refused: the answer says nothing about which
+      // addresses are staff accounts.
+      const account = staffAccountForEmail(asked, accounts);
+      if (!account || !redeemStaffCode(account, payload.code)) {
+        // The refusal is counted the same way for every address.
         recordStaffCodeGuess(asked);
-        return reply({ error: 'That sign-in code is not accepted.' }, 401);
-      }
-      if (!redeemStaffCode(account, payload.code)) {
-        recordStaffCodeGuess(asked);
-        recordStaffSignInFailure(scope);
+        recordStaffCodeFailure(asked);
         return reply({ error: 'That sign-in code is not accepted.' }, 401);
       }
       // The account, its role and its view are the ones the password would have given.

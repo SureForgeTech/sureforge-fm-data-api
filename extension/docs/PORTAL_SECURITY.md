@@ -12,13 +12,13 @@ without any values.
 
 ## Where the passwords live
 
-| Password                                                                                       | Where it is kept                                                      | Who can read it                   |
-| ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- | --------------------------------- |
-| The portal's FileMaker account (`FMWEB_DATA_USERNAME` / `FMWEB_DATA_PASSWORD`)                 | The environment of the process that runs the portal, on your web host | The account that runs the website |
-| The staff sign-in secret (`FMWEB_STAFF_SECRET`, and the secrets inside `FMWEB_STAFF_ACCOUNTS`) | The same host environment                                             | The account that runs the website |
+| Password                                                                                       | Where it is kept                                                                                                                                                         | Who can read it                   |
+| ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------- |
+| The portal's FileMaker account (`FMWEB_DATA_USERNAME` / `FMWEB_DATA_PASSWORD`)                 | The environment of the process that runs the portal, on your web host                                                                                                    | The account that runs the website |
+| The staff sign-in secret (`FMWEB_STAFF_SECRET`, and the secrets inside `FMWEB_STAFF_ACCOUNTS`) | The same host environment                                                                                                                                                | The account that runs the website |
 | FMWEB_STAFF_EMAILS                                                                             | The address each named account signs in with: `alice=alice@example.com,bob=bob@example.com`. The address belongs to the account, so a request may only pick the account. |
 | FMWEB_STAFF_EMAIL_SIGNIN                                                                       | Set to `1` to offer sign-in by a one-time code. It stays off unless the mail settings are there as well.                                                                 |
-| The mail relay account (`FMWEB_MAIL_USER` / `FMWEB_MAIL_PASSWORD`)                             | The same host environment                                             | The account that runs the website |
+| The mail relay account (`FMWEB_MAIL_USER` / `FMWEB_MAIL_PASSWORD`)                             | The same host environment                                                                                                                                                | The account that runs the website |
 
 Three rules keep them out of sight:
 
@@ -258,10 +258,17 @@ the server. A restart of the app clears every staff session on that host.
 
 A staff member can sign in with a one-time code the portal mails to the address the deployment
 gave that account. It is off until you switch it on: set `FMWEB_STAFF_EMAIL_SIGNIN` to `1`
-`FMWEB_MAIL_FROM`) have to be there as well: without them the code path stays off, because a
-code that cannot be sent is worse than no code at all. The password sign-in is untouched and
-keeps working exactly as before. The code is an alternative to the password, never a
-replacement.
+and give every named account its address in `FMWEB_STAFF_EMAILS`. The mail settings
+(`FMWEB_MAIL_SMTP_URL` and `FMWEB_MAIL_FROM`) have to be there as well: without them the
+code path stays off, because a code that cannot be sent is worse than no code at all. The
+password sign-in is untouched and keeps working exactly as before. The code is an alternative
+to the password, never a replacement.
+
+Two accounts may not share one address. If `FMWEB_STAFF_EMAILS` gives the same address to two
+accounts, the portal refuses to run with that setting and says so: the sign-in can only answer
+for one of the two accounts, so the other could never redeem a code and nobody would know
+which one it is. The health check (`GET /api/health`) reports the same message, so the
+deployment says so at start. Give every account its own address and restart the portal.
 
 How the code behaves:
 
@@ -271,12 +278,28 @@ How the code behaves:
 - Only a digest of the code is kept, and it is compared in constant time. The code itself is
   never stored.
 - A new code for an account cancels the older one, so only the newest code works.
-- Five wrong tries kill a code. Three code requests per address and five per account are
-  allowed in ten minutes, and ten wrong guesses for one address are held off by the same
-  sign-in hold-off the password sign-in uses. The hold-off has one scope per address, so a
-  flood against one account does not hold off the others, and the code's counters are kept
-  apart from the password's: a stranger who only knows a staff address cannot use wrong
-  codes or a flood of requests to stop that person signing in with their password.
+- Five wrong tries kill a code. Three code requests per address are allowed in ten minutes,
+  and ten wrong guesses for one address are held off for the rest of that window. An account
+  has one address, so the request limit is the account's limit too. The hold-off has one scope
+  per address, so a flood against one account does not hold off the others, and the code's
+  counters are kept apart from the password's: a stranger who only knows a staff address
+  cannot use wrong codes or a flood of requests to stop that person signing in with their
+  password.
+- **Every address is counted the same way.** The counters of this path are keyed by the
+  address alone. An address that names a staff account, an address that names none and an
+  address whose account was removed are counted in them in exactly the same way, and they get
+  the same answers: the same status, the same headers and the same words. Asking for a code
+  and entering one are the same for all of them, so a stranger cannot tell which addresses
+  belong to an account.
+- **The counters are bounded in number and in age.** Each counter holds at most ten thousand
+  addresses, and an entry is forgotten when its own window ends - the ten minutes for the
+  requests and the hold-off, the day for the guesses - even if that address never comes back.
+  A counter that is still running is never forgotten to make room for another one: when a
+  counter is full, a request for an address it cannot count is refused rather than left
+  uncounted. So a flood of addresses cannot push out the counter of the address it is
+  attacking, and cannot buy more guesses for it either. While a counter is full the code path
+  refuses the addresses it cannot count; the password sign-in counts in its own counter and
+  keeps working, so the staff member can still get in with their password.
 - **How many guesses one account can take in a day.** Nothing here counts the caller, so a
   stranger may come from any number of network addresses. The ten-minute hold-off alone would
   let one account receive up to 1,440 wrong guesses in a day (ten every ten minutes). A daily

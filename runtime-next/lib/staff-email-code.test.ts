@@ -6,13 +6,17 @@ import { sendMail } from './mail';
 import {
   clearStaffCodeState,
   clearStaffSignInFailures,
+  recordStaffCodeFailure,
   recordStaffCodeGuess,
   recordStaffCodeRequest,
   redeemStaffCode,
   staffAccounts,
+  staffCodeCounterCount,
   staffCodeEntry,
   staffCodeGuessAllowed,
   staffCodeRequestAllowed,
+  staffCodeWait,
+  staffConfigError,
   staffEmailSignInEnabled,
   staffIdentityFor
 } from './staff-session';
@@ -358,16 +362,191 @@ describe('sign-in by code', () => {
     expect(staffCodeGuessAllowed('alice@example.com', now + 24 * 60 * 60 * 1000 + 1)).toBe(true);
   });
 
-  it('counts the code requests of one account as well as the requests of one address', () => {
+  it('counts the code requests of one address, the same way for every address', () => {
     const now = Date.now();
-    // Five requests for one account are allowed in ten minutes...
-    for (let attempt = 0; attempt < 5; attempt += 1) recordStaffCodeRequest('alice@example.com', 'alice', now);
-    expect(staffCodeRequestAllowed('alice@example.com', 'alice', now)).toBe(false);
-    // ... and they are counted for the account, not only for the address that asked.
-    expect(staffCodeRequestAllowed('other@example.com', 'alice', now)).toBe(false);
-    // Another account keeps its own allowance.
-    expect(staffCodeRequestAllowed('other@example.com', 'bob', now)).toBe(true);
+    // Three requests for one address are allowed in ten minutes...
+    for (let attempt = 0; attempt < 3; attempt += 1) recordStaffCodeRequest('alice@example.com', now);
+    expect(staffCodeRequestAllowed('alice@example.com', now)).toBe(false);
+    // ... and the count belongs to the address, not to the account behind it: an address that
+    // names no account is counted the same way and keeps its own allowance.
+    expect(staffCodeRequestAllowed('nobody@example.com', now)).toBe(true);
+    for (let attempt = 0; attempt < 3; attempt += 1) recordStaffCodeRequest('nobody@example.com', now);
+    expect(staffCodeRequestAllowed('nobody@example.com', now)).toBe(false);
   });
+
+
+describe('the answers stay the same for every address', () => {
+  /**
+   * The table of answers. For each limit and each of the first fifteen attempts, in both
+   * actions, the full answer - status, headers and body - has to be the same for every kind
+   * of address: one that names a staff account, one that names none, one whose account was
+   * removed, and the address the limit is counted against. The four are driven through the
+   * same attempts, so they cross the limit in the same row; from that row on the answers are
+   * the over-limit answers, and those have to be alike as well.
+   */
+  const addressKinds = [
+    { kind: 'known', email: 'alice@example.com' },
+    { kind: 'unknown', email: 'nobody@example.com' },
+    { kind: 'removed', email: 'gone@example.com' },
+    { kind: 'over-limit', email: 'bob@example.com' }
+  ];
+
+  const goneSecret = 'g'.repeat(64);
+
+  /** The whole answer: the status, the headers and the body. */
+  const answerOf = async (action: 'requestCode' | 'signInWithCode', email: string) => {
+    const response = action === 'requestCode' ? await askForCode(email) : await redeem(email, '00000000');
+    return JSON.stringify({
+      status: response.status,
+      headers: [...response.headers.entries()].sort(),
+      body: await response.clone().text()
+    });
+  };
+
+  /** The table: one row per attempt, one column per kind of address. */
+  const table = async (action: 'requestCode' | 'signInWithCode') => {
+    const rows: { attempt: number; answers: Record<string, string> }[] = [];
+    for (let attempt = 1; attempt <= 15; attempt += 1) {
+      const answers: Record<string, string> = {};
+      for (const { kind, email } of addressKinds) {
+        answers[kind] = await answerOf(action, email);
+      }
+      rows.push({ attempt, answers });
+    }
+    return rows;
+  };
+
+  beforeEach(() => {
+    // The account of the "removed" address exists at first and is taken out of the settings
+    // before the table runs: the address is left behind, the account is not there any more.
+    vi.stubEnv('FMWEB_STAFF_ACCOUNTS', 'alice=' + secret + ':edit,bob=' + viewerSecret + ':view,gone=' + goneSecret + ':edit');
+    vi.stubEnv('FMWEB_STAFF_EMAILS', 'alice=alice@example.com,bob=bob@example.com,gone=gone@example.com');
+  });
+
+  const scenarios = [
+    {
+      name: 'the request limit',
+      action: 'requestCode' as const,
+      prepare: async () => undefined
+    },
+    {
+      name: 'the hold-off',
+      action: 'signInWithCode' as const,
+      prepare: async () => undefined
+    },
+    {
+      name: 'the daily allowance',
+      action: 'signInWithCode' as const,
+      prepare: async () => {
+        // The day's allowance of every address is used up with the same count, so the limit
+        // bites for all four from the first attempt.
+        for (const { email } of addressKinds) {
+          for (let guess = 0; guess < 200; guess += 1) recordStaffCodeGuess(email, Date.now());
+        }
+      }
+    }
+  ];
+
+  it.each(scenarios)('answers every address the same when $name bites', async ({ action, prepare }) => {
+    // The clock is held still, so the hold-off's own Retry-After is the same for every
+    // address: the answers have to be equal down to the header.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-01-01T12:00:00Z'));
+    try {
+      // The account of the "removed" address is taken out: the address stays in the settings.
+      vi.stubEnv('FMWEB_STAFF_ACCOUNTS', 'alice=' + secret + ':edit,bob=' + viewerSecret + ':view');
+      await prepare();
+      const rows = await table(action);
+      for (const row of rows) {
+        const answers = Object.values(row.answers);
+        for (const answer of answers) {
+          expect(answer, 'attempt ' + row.attempt + ': ' + JSON.stringify(row.answers)).toBe(answers[0]);
+        }
+      }
+      // The table really crossed the limit: the last rows are the hold-off answers.
+      const last = rows[rows.length - 1]!;
+      expect(JSON.parse(last.answers['known']!).status).toBe(429);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('the counters of the code path', () => {
+  it('bounds the counters in number: 100,000 addresses do not grow the store without end', () => {
+    const now = Date.now();
+    for (let index = 0; index < 100_000; index += 1) {
+      recordStaffCodeGuess('visitor' + index + '@example.com', now);
+      recordStaffCodeFailure('visitor' + index + '@example.com', now);
+      recordStaffCodeRequest('visitor' + index + '@example.com', now);
+    }
+    // Three stores, each with a bound of ten thousand addresses: the store never grows with
+    // the number of addresses a visitor asks about.
+    expect(staffCodeCounterCount()).toBeLessThanOrEqual(30_000);
+    expect(staffCodeCounterCount()).toBeGreaterThan(0);
+  });
+
+  it('forgets an old counter without the same address coming back', () => {
+    const now = Date.now();
+    recordStaffCodeRequest('old@example.com', now);
+    recordStaffCodeFailure('old@example.com', now);
+    expect(staffCodeCounterCount()).toBe(2);
+    // Ten minutes later the entries are gone, even though the address never comes back: the
+    // next address the sweep touches takes their place.
+    const later = now + 11 * 60 * 1000;
+    recordStaffCodeRequest('other@example.com', later);
+    expect(staffCodeCounterCount()).toBe(2);
+    expect(staffCodeRequestAllowed('old@example.com', later)).toBe(true);
+  });
+
+  it('keeps the password sign-in working when the counters are full', async () => {
+    const now = Date.now();
+    // Fill the counters of the code path to their bound.
+    for (let index = 0; index < 10_000; index += 1) recordStaffCodeGuess('flood' + index + '@example.com', now);
+    expect(staffCodeCounterCount()).toBeGreaterThanOrEqual(10_000);
+    // The code path refuses an address it cannot count...
+    expect(staffCodeGuessAllowed('new@example.com', now)).toBe(false);
+    // ... and the password sign-in keeps working exactly as before: it counts in its own
+    // store, which the code path never touches.
+    const signedIn = await POST(request({ action: 'signIn', password: secret }), context());
+    expect(signedIn.status).toBe(200);
+    expect(signedIn.headers.get('set-cookie')).toContain('fmweb_staff=');
+  });
+
+  it('does not let a flood push out the counter of the address that is under attack', () => {
+    const now = Date.now();
+    // The address under attack has made ten wrong guesses: it is held off for the window.
+    for (let guess = 0; guess < 10; guess += 1) recordStaffCodeFailure('alice@example.com', now);
+    expect(staffCodeWait('alice@example.com', now)).toBeGreaterThan(0);
+    // The attacker floods the store with other addresses, so the store is full.
+    for (let index = 0; index < 10_000; index += 1) recordStaffCodeFailure('flood' + index + '@example.com', now);
+    expect(staffCodeCounterCount()).toBeGreaterThanOrEqual(10_000);
+    // The counter of the address under attack is still there: it is still held off, so the
+    // flood did not buy the attacker more guesses.
+    expect(staffCodeWait('alice@example.com', now)).toBeGreaterThan(0);
+    // And an address that cannot be counted is refused, not left uncounted.
+    expect(staffCodeWait('new@example.com', now)).toBeGreaterThan(0);
+  });
+});
+
+describe('two accounts may not share one address', () => {
+  it('refuses the configuration with a clear message', async () => {
+    // The same address for two accounts, written the way sign-in compares it: trimmed and
+    // lower-cased.
+    vi.stubEnv('FMWEB_STAFF_EMAILS', 'alice=ALICE@example.com,bob=alice@example.com');
+    expect(staffConfigError()).toMatch(/share one address/);
+    // The portal refuses to run with the setting: the staff area says why instead of picking
+    // one of the two accounts and leaving the other out.
+    const refused = await askForCode('alice@example.com');
+    expect(refused.status).toBe(503);
+    expect((await refused.clone().json()).error).toMatch(/share one address/);
+  });
+
+  it('lets a configuration with one address each run', () => {
+    vi.stubEnv('FMWEB_STAFF_EMAILS', 'alice=alice@example.com,bob=bob@example.com');
+    expect(staffConfigError()).toBeUndefined();
+  });
+});
 
   it('does not let wrong codes hold off the password sign-in', async () => {
     // A stranger who only knows the address can use up the code's own allowance...

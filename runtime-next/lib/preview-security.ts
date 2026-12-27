@@ -5,6 +5,7 @@ import { constants } from 'node:fs';
 import { lstat, open } from 'node:fs/promises';
 import type { NextRequest } from 'next/server';
 import { dataApiConfig, INSECURE_DATA_API, readDataApiConfig } from './filemaker-data-api';
+import { staffConfigError } from './staff-session';
 import {
   frameAncestorsCsp,
   intakeEmbeddingsFile,
@@ -96,6 +97,10 @@ export const PORTAL_UNAVAILABLE = 'This portal is temporarily unavailable. Try a
 
 /** Safe deployment diagnostics for the staff API and the server log. */
 export function deployConfigError(): string | undefined {
+  // The staff addresses come first: two accounts that share one address is a setting the
+  // portal refuses to run with, and the operator has to be told why before anything else.
+  const staffError = staffConfigError();
+  if (staffError) return staffError;
   if (process.env.FMWEB_PREVIEW_SESSION) return undefined;
   const named = ['FMWEB_DATA_API_URL', 'FMWEB_DATA_DATABASE', 'FMWEB_DATA_USERNAME', 'FMWEB_DATA_PASSWORD']
     .some((name) => Boolean(process.env[name]));

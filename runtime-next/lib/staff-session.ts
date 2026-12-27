@@ -83,6 +83,15 @@ export function staffAccounts(environment: Readonly<Record<string, string | unde
 }
 
 /**
+ * The address as the sign-in compares it: trimmed and lower-cased. Every place that reads or
+ * compares a staff address uses this one function, so the sign-in and the checks can never
+ * disagree about which address a name has.
+ */
+export function normaliseStaffAddress(address: string): string {
+  return address.trim().toLowerCase();
+}
+
+/**
  * The addresses the deployment gives its named accounts: `FMWEB_STAFF_EMAILS` names them
  * ("alice=alice@example.com"). The address belongs to the account - a request that carries an
  * address may only pick the account it means, never the mailbox a code is written to. Two
@@ -92,9 +101,30 @@ function staffAccountEmails(environment: Readonly<Record<string, string | undefi
   const addresses = new Map<string, string>();
   for (const entry of (environment.FMWEB_STAFF_EMAILS ?? '').split(',')) {
     const match = /^\s*([a-z][a-z0-9_-]{0,63})=([^\s,@]+@[^\s,@]+\.[^\s,@]+)\s*$/.exec(entry);
-    if (match && !addresses.has(match[1]!)) addresses.set(match[1]!, match[2]!.toLowerCase());
+    if (match && !addresses.has(match[1]!)) addresses.set(match[1]!, normaliseStaffAddress(match[2]!));
   }
   return addresses;
+}
+
+/**
+ * The configuration error of the staff accounts, if there is one. Two accounts may not share
+ * one address: the sign-in can only answer for one of them, so the other could never redeem a
+ * code and nobody would know which one it is. The deployment refuses to run with such a
+ * setting instead of quietly picking one of the two.
+ */
+export function staffConfigError(
+  environment: Readonly<Record<string, string | undefined>> = process.env
+): string | undefined {
+  const accounts = new Set(staffAccounts(environment).map((account) => account.name));
+  const seen = new Set<string>();
+  for (const [name, address] of staffAccountEmails(environment)) {
+    if (!accounts.has(name)) continue;
+    if (seen.has(address)) {
+      return 'Two staff accounts share one address in FMWEB_STAFF_EMAILS. Give every account its own address and restart the portal.';
+    }
+    seen.add(address);
+  }
+  return undefined;
 }
 
 /**
@@ -115,7 +145,7 @@ export function staffAccountEmail(name: string, environment: Readonly<Record<str
 
 /** The account an address names, or nothing. The address is the account's own. */
 export function staffAccountForEmail(address: string, accounts: StaffAccount[]): StaffAccount | undefined {
-  const asked = address.trim().toLowerCase();
+  const asked = normaliseStaffAddress(address);
   return accounts.find((account) => account.email !== undefined && account.email === asked);
 }
 
@@ -260,6 +290,103 @@ export function clearStaffSignInFailures(scope?: string): void {
   if (scope === undefined) failures.clear();
   else failures.delete(scope);
 }
+
+/** One counter of the code path: how many times, and until when. */
+interface CounterEntry {
+  count: number;
+  windowEnds: number;
+}
+
+/**
+ * A counter store with a bound in number and in age.
+ *
+ * - The entries are in the order they were made and every entry of a store runs the same
+ *   window, so the sweep only visits the ones that have really ended: an old entry goes away
+ *   even when the same address never comes back.
+ * - A live entry is never forgotten to make room for a new one. When the store is full and a
+ *   new address arrives, the request is refused instead. An attacker who floods the store
+ *   with addresses can therefore neither push out the counter of the address it is attacking
+ *   nor get that address a fresh allowance.
+ */
+class CounterStore {
+  private readonly entries = new Map<string, CounterEntry>();
+
+  constructor(
+    private readonly limit: number,
+    private readonly windowMs: number
+  ) {}
+
+  /** Forget the entries whose window has ended. */
+  private sweep(now: number): void {
+    for (const [key, entry] of this.entries) {
+      if (entry.windowEnds > now) break;
+      this.entries.delete(key);
+    }
+  }
+
+  /** The live entry of a key, if there is one. */
+  private live(key: string, now: number): CounterEntry | undefined {
+    const entry = this.entries.get(key);
+    if (!entry) return undefined;
+    if (entry.windowEnds <= now) {
+      this.entries.delete(key);
+      return undefined;
+    }
+    return entry;
+  }
+
+  /** Whether the key may be counted: a key that is already counted always may. */
+  admits(key: string, now: number): boolean {
+    this.sweep(now);
+    return this.entries.has(key) || this.entries.size < this.limit;
+  }
+
+  /** How many times the key has been counted. */
+  countOf(key: string, now: number): number {
+    this.sweep(now);
+    return this.live(key, now)?.count ?? 0;
+  }
+
+  /** Whether the key is under its limit. */
+  under(key: string, limit: number, now: number): boolean {
+    return this.countOf(key, now) < limit;
+  }
+
+  /** Count the key once. It is counted only when the store has room for it. */
+  count(key: string, now: number): void {
+    if (!this.admits(key, now)) return;
+    const entry = this.live(key, now);
+    if (entry) entry.count += 1;
+    else this.entries.set(key, { count: 1, windowEnds: now + this.windowMs });
+  }
+
+  /** The seconds until the key's window ends, or 0 when the key is not counted. */
+  secondsLeft(key: string, now: number): number {
+    const entry = this.live(key, now);
+    return entry ? Math.ceil((entry.windowEnds - now) / 1000) : 0;
+  }
+
+  /** The seconds until the first entry of the store ends: the wait when the store is full. */
+  secondsUntilRoom(now: number): number {
+    this.sweep(now);
+    let soonest = Number.POSITIVE_INFINITY;
+    for (const entry of this.entries.values()) {
+      if (entry.windowEnds < soonest) soonest = entry.windowEnds;
+    }
+    if (!Number.isFinite(soonest)) return 0;
+    return Math.max(1, Math.ceil((soonest - now) / 1000));
+  }
+
+  /** How many entries the store holds. The tests read this to prove the bound. */
+  get size(): number {
+    return this.entries.size;
+  }
+
+  /** Forget everything the store holds. */
+  clear(): void {
+    this.entries.clear();
+  }
+}
 /**
  * Sign-in by code: a one-time code the deployment mails to a named account.
  *
@@ -273,13 +400,14 @@ export function clearStaffSignInFailures(scope?: string): void {
 const CODE_TTL_MS = 600_000;
 /** Wrong tries one code allows before it dies. */
 const CODE_MAX_TRIES = 5;
-/** Code requests one account allows in the window. */
-const CODE_MAX_REQUESTS_PER_ACCOUNT = 5;
-/** Code requests one address allows in the window. The address limit binds first, so a known
- *  account and an unknown address are held off at the same point. */
+/** Code requests one address allows in the window. An account has one address, so this is the
+ *  account's limit too, and every address is counted in it the same way - one that names an
+ *  account as well as one that names none. */
 const CODE_MAX_REQUESTS_PER_ADDRESS = 3;
 /** The window the request counters run in: the same ten minutes as the sign-in hold-off. */
 const CODE_WINDOW_MS = WINDOW_MS;
+/** Wrong guesses one address may make in the window before it is held off. */
+const CODE_MAX_FAILURES = MAX_FAILURES;
 /** The code is eight digits: a hundred million of them, and the source is cryptographic. */
 const CODE_DIGITS = 8;
 /**
@@ -290,6 +418,19 @@ const CODE_DIGITS = 8;
 const CODE_MAX_GUESSES_PER_DAY = 200;
 /** The window the daily counter runs in: a day. */
 const CODE_GUESS_DAY_MS = 24 * 60 * 60 * 1000;
+/**
+ * How many addresses one counter of the code path holds at most. The counters are keyed by a
+ * digest of the address, so an open portal can be made to ask for a code, or to guess, for any
+ * number of addresses; the bound keeps that from growing without end.
+ */
+const CODE_COUNTER_MAX_ENTRIES = 10_000;
+
+/** The code requests one address has made in the window. */
+const codeRequests = new CounterStore(CODE_COUNTER_MAX_ENTRIES, CODE_WINDOW_MS);
+/** The wrong guesses one address has made in the window: the code path's own hold-off. */
+const codeFailures = new CounterStore(CODE_COUNTER_MAX_ENTRIES, CODE_WINDOW_MS);
+/** The wrong guesses one address has made today, across every code it was sent. */
+const codeGuesses = new CounterStore(CODE_COUNTER_MAX_ENTRIES, CODE_GUESS_DAY_MS);
 
 /**
  * The key the digests are made with. It is random per process and never leaves it, so a copy of
@@ -323,47 +464,22 @@ function digestMatches(left: string, right: string): boolean {
   return timingSafeEqual(a, b);
 }
 
-/** The counter a code request is counted in: one per account and one per address. */
-export function staffCodeRequestScope(kind: 'account' | 'address', value: string): string {
-  // The address is not kept as it is: the counter key is a digest of it.
-  const key = kind === 'address' ? codeDigest(value).slice(0, 32) : value;
-  return 'staff-code-' + kind + ':' + key;
-}
-
-const codeRequests = new Map<string, { count: number; windowEnds: number }>();
-
-function codeRequestAdmitted(scope: string, limit: number, now: number): boolean {
-  const entry = codeRequests.get(scope);
-  if (!entry) return true;
-  if (entry.windowEnds <= now) {
-    codeRequests.delete(scope);
-    return true;
-  }
-  return entry.count < limit;
-}
-
-function recordCodeRequest(scope: string, now: number): void {
-  const entry = codeRequests.get(scope);
-  if (!entry || entry.windowEnds <= now) codeRequests.set(scope, { count: 1, windowEnds: now + CODE_WINDOW_MS });
-  else entry.count += 1;
-}
-
 /**
- * Whether this address may ask for a code right now. Every address is counted, one that names
- * no account as well, so an unknown address cannot be used to hammer the deployment.
+ * Whether this address may ask for a code right now. Every address is counted the same way,
+ * one that names an account as well as one that names none, so the answers stay alike and an
+ * unknown address cannot be used to hammer the deployment.
  */
-export function staffCodeRequestAllowed(address: string, accountName: string | undefined, now = Date.now()): boolean {
-  if (!codeRequestAdmitted(staffCodeRequestScope('address', address.trim().toLowerCase()), CODE_MAX_REQUESTS_PER_ADDRESS, now)) {
-    return false;
-  }
-  if (accountName === undefined) return true;
-  return codeRequestAdmitted(staffCodeRequestScope('account', accountName), CODE_MAX_REQUESTS_PER_ACCOUNT, now);
+export function staffCodeRequestAllowed(address: string, now = Date.now()): boolean {
+  const scope = staffCodeScope(address);
+  // A store that is full refuses a new address: the counter of the address that is under
+  // attack stays where it is.
+  if (!codeRequests.admits(scope, now)) return false;
+  return codeRequests.under(scope, CODE_MAX_REQUESTS_PER_ADDRESS, now);
 }
 
-/** Count the request, for the address and for the account it names. */
-export function recordStaffCodeRequest(address: string, accountName: string | undefined, now = Date.now()): void {
-  recordCodeRequest(staffCodeRequestScope('address', address.trim().toLowerCase()), now);
-  if (accountName !== undefined) recordCodeRequest(staffCodeRequestScope('account', accountName), now);
+/** Count the request for this address. */
+export function recordStaffCodeRequest(address: string, now = Date.now()): void {
+  codeRequests.count(staffCodeScope(address), now);
 }
 
 /** The code and the address it goes to. The code itself is never kept. */
@@ -445,16 +561,34 @@ export function staffCodeEntry(name: string): { digest: string; address: string;
 }
 
 /**
- * The scope the wrong guesses of one address are counted in: one per address, so a flood
- * against one account does not hold off the others. The address is not kept as it is: the
- * scope is a digest of it.
+ * The scope the counters of one address are counted in: one per address, so a flood against
+ * one account does not hold off the others. The address is not kept as it is: the scope is a
+ * digest of it.
  */
 export function staffCodeScope(address: string): string {
-  return staffSignInScope('staff-code:' + codeDigest(address.trim().toLowerCase()).slice(0, 32));
+  return 'staff-code:' + codeDigest(normaliseStaffAddress(address)).slice(0, 32);
 }
 
-/** The wrong guesses one address has made today, across every code it was sent. */
-const codeGuesses = new Map<string, { count: number; windowEnds: number }>();
+/**
+ * How many seconds this address must wait before it may guess again, or 0 when it may try now.
+ * The hold-off is the code path's own: it lives in its own store, so it can never hold off
+ * the password sign-in.
+ */
+export function staffCodeWait(address: string, now = Date.now()): number {
+  const scope = staffCodeScope(address);
+  if (codeFailures.countOf(scope, now) < CODE_MAX_FAILURES) {
+    // The address is not held off, but a store that is full cannot count it: the guess is
+    // refused rather than left uncounted.
+    if (!codeFailures.admits(scope, now)) return codeFailures.secondsUntilRoom(now);
+    return 0;
+  }
+  return codeFailures.secondsLeft(scope, now);
+}
+
+/** Count one wrong guess against the hold-off of this address. */
+export function recordStaffCodeFailure(address: string, now = Date.now()): void {
+  codeFailures.count(staffCodeScope(address), now);
+}
 
 /**
  * Whether this address may still guess. The day's wrong guesses are counted across the codes
@@ -462,27 +596,25 @@ const codeGuesses = new Map<string, { count: number; windowEnds: number }>();
  */
 export function staffCodeGuessAllowed(address: string, now = Date.now()): boolean {
   const scope = staffCodeScope(address);
-  const entry = codeGuesses.get(scope);
-  if (!entry) return true;
-  if (entry.windowEnds <= now) {
-    codeGuesses.delete(scope);
-    return true;
-  }
-  return entry.count < CODE_MAX_GUESSES_PER_DAY;
+  if (!codeGuesses.admits(scope, now)) return false;
+  return codeGuesses.under(scope, CODE_MAX_GUESSES_PER_DAY, now);
 }
 
 /** Count one wrong guess against the day's allowance of this address. */
 export function recordStaffCodeGuess(address: string, now = Date.now()): void {
-  const scope = staffCodeScope(address);
-  const entry = codeGuesses.get(scope);
-  if (!entry || entry.windowEnds <= now) codeGuesses.set(scope, { count: 1, windowEnds: now + CODE_GUESS_DAY_MS });
-  else entry.count += 1;
+  codeGuesses.count(staffCodeScope(address), now);
+}
+
+/** How many entries the code counters hold. The tests read this to prove the bound. */
+export function staffCodeCounterCount(): number {
+  return codeRequests.size + codeFailures.size + codeGuesses.size;
 }
 
 /** Forget the counters of this process. The tests read this to start from a clean window. */
 export function clearStaffCodeState(): void {
   codes.clear();
   codeRequests.clear();
+  codeFailures.clear();
   codeGuesses.clear();
 }
 

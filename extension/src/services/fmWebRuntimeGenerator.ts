@@ -454,7 +454,8 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
     '91ca587ce00176e1003d990fa2f95eaac923d2ab19cef4f861f306ad8af9b141',
     '792e252c90890eb7d8ff03aafc0733702e046370e15367969e357e826d7f7003',
     'be5f305eba59023611544af9952ce85bdffbe225db36c5e4e62228a50b9c88c7',
-    'a587971cb264dccbe00e1f71ca7b3c4fe7543f4bfa8bfc2c98d97daabaebcdfb'
+    'a587971cb264dccbe00e1f71ca7b3c4fe7543f4bfa8bfc2c98d97daabaebcdfb',
+    '567cf2b4d5908671e07763da9afc8f851f76a46facd3f1f3890d9a413d5c1d05'
   ],
   'lib/hosted-intake-ledger.ts': [
     'dfa72bea4d079170bb310c0f3e11f51c66fe345a153ecaf1eb2bc6efc1fa2d6b',
@@ -593,7 +594,8 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
     '6aca8643c02435fbe4c168f414f86de18b5d5be1dfcfe77e901fee914b299527',
     '97f5d392f31e1108d14fcf3f00f03fd377a2a55ff27f11218455bfdb0b9e0533',
     '1b0fac2e39bc232b41ba78dba58bb67f20368775053fc56a9da8486393514d1c',
-    '14227efeae59526a6a2b6227f31e0860ae4080012f5df09ff4072b1f62318837'
+    '14227efeae59526a6a2b6227f31e0860ae4080012f5df09ff4072b1f62318837',
+    '9c9d8c02ae1ca445c0f7f5feb662a2768128a54bad42ab39ff9bfa08f31bd852'
   ],
   'lib/filemaker-staff-adapter.ts': [
     '285e5fd424756f743d230008fafdd8a46aba718b378ef32cb70fb134b6332cb6',
@@ -834,7 +836,8 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
     'fd48447972bed3386fa18c8088acb438b2c9af5ea0707340148d4936104b1c5c',
     '05ba5533b6e0b679ea816b7fdf8d900347d67cf6f63961880f568efbb958931e',
     '343729e31e13c08ff30f0063a6ab0651acb4bc83589c32341693bd22582d2d9c',
-    '146e18bbc6ae16e0aec7d6563708f4d059e4485c65b09cbbb426874baf4f2fd0'
+    '146e18bbc6ae16e0aec7d6563708f4d059e4485c65b09cbbb426874baf4f2fd0',
+    '34b6ba3693d5a77901298b74524f51316fcb107809e59c0a7ab7617fc425e307'
   ],
   'app/api/bridge/[route]/route.ts': [
     'b4998650388e8a4496924ed8d30ba456e8a28ea9ba40728a83f495a027d4c1d7',
@@ -919,7 +922,8 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
     'b2e468fbcdddd4787d073f6e1a25a6dee64274280e1ce8c73ce6ab75ae8aae1d',
     '14cd3d04db69de5ec43d0b9eb2b3ef314174070954e23297f4ef4e44a500a503',
     'fa8b6ec95ede0dfd5041840a201ad5b0a48b19578ed8365e202d75cb16266a5e',
-    '4b887d47407356629a7bdcf183818cf95c3cb7230156edf2c536d5a57fbc1cbc'
+    '4b887d47407356629a7bdcf183818cf95c3cb7230156edf2c536d5a57fbc1cbc',
+    '1457a4c36b4f706ad7efb77ac96de35de1878fe7ae1a06718dc6c76a10654be3'
   ],
   'proxy.ts': [
     'ccbc00b7f1b58a0c2b79048a2977a156005bb97c96708819368eb23f45a48b7a',

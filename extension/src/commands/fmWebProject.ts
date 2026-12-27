@@ -1749,6 +1749,10 @@ FMWEB_LIST_MAX_PER_MINUTE=
 # The staff sign-in password for /staff/<form>.
 FMWEB_STAFF_SECRET=
 FMWEB_STAFF_ACCOUNTS=
+# Optional. The address each named account signs in with, for sign-in by a one-time code.
+FMWEB_STAFF_EMAILS=
+# Optional. Set to 1 to offer sign-in by a one-time code. It stays off unless the mail settings are there as well.
+FMWEB_STAFF_EMAIL_SIGNIN=
 # Optional. Path to workspaces.json (defaults to ../workspaces.json beside portal.meta.json).
 FMWEB_WORKSPACES_FILE=
 # Optional. Path to intake-embeddings.json (defaults to ../intake-embeddings.json beside portal.meta.json).

@@ -36,7 +36,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [SECURITY]
 
-- None.
+- `[SECURITY]` Sign-in by code answers every address the same way: an address that names a staff account, an address that names none and an address whose account was removed are counted in the same counters and get the same status, headers and words. The counters of the code path are bounded in number and in age, so a flood of addresses cannot grow the server without end nor push out the counter of the address it is attacking, and the password sign-in keeps working while they are full. Two staff accounts may not share one address: the portal refuses to run with such a setting and says why.
 
 ## 1.16.0 (2026-12-26)
 
