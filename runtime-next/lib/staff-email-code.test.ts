@@ -7,10 +7,12 @@ import {
   clearStaffCodeState,
   clearStaffSignInFailures,
   recordStaffCodeGuess,
+  recordStaffCodeRequest,
   redeemStaffCode,
   staffAccounts,
   staffCodeEntry,
   staffCodeGuessAllowed,
+  staffCodeRequestAllowed,
   staffEmailSignInEnabled,
   staffIdentityFor
 } from './staff-session';
@@ -317,6 +319,8 @@ describe('sign-in by code', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const asked = await askForCode('alice@example.com');
     expect(asked.status).toBe(202);
+    // Before the limit the code is still there: the send has not been given up on yet.
+    expect(staffCodeEntry('alice')).toBeDefined();
     // The relay never answers: the send is given up on at its own limit.
     await vi.advanceTimersByTimeAsync(11_000);
     vi.useRealTimers();
@@ -352,6 +356,17 @@ describe('sign-in by code', () => {
     expect(staffCodeGuessAllowed('bob@example.com', now)).toBe(true);
     // The next day the allowance is there again.
     expect(staffCodeGuessAllowed('alice@example.com', now + 24 * 60 * 60 * 1000 + 1)).toBe(true);
+  });
+
+  it('counts the code requests of one account as well as the requests of one address', () => {
+    const now = Date.now();
+    // Five requests for one account are allowed in ten minutes...
+    for (let attempt = 0; attempt < 5; attempt += 1) recordStaffCodeRequest('alice@example.com', 'alice', now);
+    expect(staffCodeRequestAllowed('alice@example.com', 'alice', now)).toBe(false);
+    // ... and they are counted for the account, not only for the address that asked.
+    expect(staffCodeRequestAllowed('other@example.com', 'alice', now)).toBe(false);
+    // Another account keeps its own allowance.
+    expect(staffCodeRequestAllowed('other@example.com', 'bob', now)).toBe(true);
   });
 
   it('does not let wrong codes hold off the password sign-in', async () => {

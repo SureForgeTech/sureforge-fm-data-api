@@ -82,22 +82,20 @@ async function withTimeout(work: Promise<unknown>, ms: number): Promise<void> {
  * for the mail. The send has its own time limit, a failure is caught, and the log line holds
  * neither the address, nor the code, nor a token.
  */
-function sendStaffCodeInTheBackground(account: StaffAccount, issue: StaffCodeIssue): void {
+async function sendStaffCodeInTheBackground(account: StaffAccount, issue: StaffCodeIssue): Promise<void> {
   const mail = staffMailConfig();
-  void (async () => {
-    try {
-      await withTimeout(
-        sendMail(mail, { to: issue.address, subject: 'Your staff sign-in code', text: staffCodeMailText(issue.code), from: mail.from }),
-        CODE_MAIL_TIMEOUT_MS
-      );
-    } catch {
-      // The mail did not go out. The answer stays the one an address that names no account
-      // gets, so the caller learns nothing about which addresses are staff accounts, and the
-      // code that never went out does not work either.
-      cancelStaffCode(account, issue.code);
-      console.error('fmweb: The staff sign-in code could not be sent. Check the mail settings on the host.');
-    }
-  })();
+  try {
+    await withTimeout(
+      sendMail(mail, { to: issue.address, subject: 'Your staff sign-in code', text: staffCodeMailText(issue.code), from: mail.from }),
+      CODE_MAIL_TIMEOUT_MS
+    );
+  } catch {
+    // The mail did not go out. The answer stays the one an address that names no account
+    // gets, so the caller learns nothing about which addresses are staff accounts, and the
+    // code that never went out does not work either.
+    cancelStaffCode(account, issue.code);
+    console.error('fmweb: The staff sign-in code could not be sent. Check the mail settings on the host.');
+  }
 }
 
 /** The mail settings of the host: the same relay the confirmation email uses. */
@@ -289,11 +287,11 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         return reply({ error: 'Too many sign-in codes were asked for. Try again shortly.' }, 429);
       }
       recordStaffCodeRequest(asked, account?.name);
-      if (account) {
-        const issue = issueStaffCode(account);
+      const issue = account ? issueStaffCode(account) : undefined;
+      if (account && issue) {
         // The mail goes out after the answer, under its own time limit: the answer must not
         // wait for the relay, or a slow relay would say which addresses are staff accounts.
-        sendStaffCodeInTheBackground(account, issue);
+        void sendStaffCodeInTheBackground(account, issue);
       }
       // The answer is the same for every address, known or not, and it does not wait for the
       // mail: the relay is not part of how long the answer takes.
