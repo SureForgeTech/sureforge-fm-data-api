@@ -79,7 +79,8 @@ describe('deployStaffDashboard', () => {
     });
     const over = await deployStaffDashboard(config(), 'Contacts', fields, fullPage(10001));
     expect(over).toMatchObject({ status: 'ok', complete: false, foundCount: 10001 });
-    if (over.status === 'ok') expect(over.rows).toHaveLength(10000);
+    // The first page already says the set is too large, so no partial rows are gathered.
+    if (over.status === 'ok') expect(over.rows).toEqual([]);
 
     const unknown = await deployStaffDashboard(config(), 'Contacts', fields, fullPage(undefined));
     expect(unknown).toMatchObject({ status: 'ok', complete: false });

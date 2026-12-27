@@ -16,7 +16,7 @@ import {
   staffSignInScope,
   staffSignInWait
 } from '../../../../lib/staff-session';
-import { buildStaffCalendar, buildStaffTimeline, canAccessStaffView, isIsoDay, lockedStaffFields, parseStaffDashboardFilter, staffEditDefinition, summarizeStaffDashboard, validateIntakeSubmission, validateStaffCell } from '@fmweb/shared';
+import { buildStaffCalendar, buildStaffTimeline, canAccessStaffView, isIsoDay, lockedStaffFields, parseStaffCalendarMove, parseStaffDashboardFilter, planStaffCalendarMove, staffEditDefinition, summarizeStaffDashboard, validateIntakeSubmission, validateStaffCell } from '@fmweb/shared';
 import { loadStaffWorkspaces, staffViewAccess } from '../../../../lib/staff-workspaces';
 import { dataApiConfig } from '../../../../lib/filemaker-data-api';
 import { deployStaffCalendar, deployStaffDashboard, deployStaffEdit, deployStaffGet, deployStaffList, deployStaffTimeline } from '../../../../lib/filemaker-deploy';
@@ -30,6 +30,7 @@ import {
   staffTimeline,
   staffEditRecord,
   staffGetRecord,
+  staffMoveEvent,
   staffList,
   type StaffHandoffResult
 } from '../../../../lib/filemaker-staff-adapter';
@@ -324,7 +325,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         return reply({ status: 'unavailable' }, 200);
       }
       result = calendarHandoff;
-    } else if ((payload.action === 'edit' || payload.action === 'editCell') && identity.role !== 'edit') {
+    } else if ((payload.action === 'edit' || payload.action === 'editCell' || payload.action === 'moveEvent') && identity.role !== 'edit') {
       // A view-only account reads the records and changes nothing: in a deployment every
       // write goes through here and this is where it is refused, whole record or one cell.
       // (The private preview has the developer's own bridge as a second surface - the
@@ -391,6 +392,28 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         // The preview's bridge is the extension: it owns the write there and checks the cell
         // against the same published config, so the field travels by name and nothing else.
         result = await staffEditCell(id, payload.recordId, payload.modId, payload.fieldId, payload.value);
+      }
+      if (result.status === 'ok') forgetPortalRecords(id);
+    } else if (payload.action === 'moveEvent' && Object.keys(payload).length === 5 && typeof payload.recordId === 'string') {
+      // The browser says which event it showed and in which direction it goes. The dates to write
+      // are worked out here from the stored record, and nothing but those dates is written.
+      if (!example.definition.staffCalendar) return reply({ error: 'This form has no staff calendar.' }, 404);
+      const move = parseStaffCalendarMove(payload);
+      if (!move) return reply({ error: 'Invalid request.' }, 400);
+      if (deployment) {
+        const stored = await deployStaffGet(deployment, layout!, fields, payload.recordId, undefined, example.definition);
+        if (stored.status === 'invalid') {
+          return reply({ status: 'invalid', errors: [{ message: 'This record no longer exists. Reload the calendar.' }] }, 422);
+        }
+        if (stored.status !== 'ok' || !stored.record.modId) {
+          return reply({ status: 'invalid', errors: [{ message: 'The record could not be read, so nothing was moved. Try again.' }] }, 422);
+        }
+        const plan = planStaffCalendarMove(example.definition, stored.record.values, move);
+        if (plan.status === 'conflict') return reply({ status: 'conflict' }, 409);
+        if (plan.status === 'invalid') return reply(plan, 422);
+        result = await deployStaffEdit(deployment, layout!, payload.recordId, stored.record.modId, plan.fieldData) as StaffHandoffResult;
+      } else {
+        result = await staffMoveEvent(id, payload.recordId, move);
       }
       if (result.status === 'ok') forgetPortalRecords(id);
     } else {

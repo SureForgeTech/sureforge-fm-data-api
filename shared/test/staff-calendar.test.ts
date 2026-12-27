@@ -3,7 +3,10 @@ import {
   buildStaffCalendar,
   eventRegistrationExample,
   INTAKE_SCHEMA_VERSION,
-  intakeDefinitionSchema
+  intakeDefinitionSchema,
+  parseStaffCalendarMove,
+  planStaffCalendarMove,
+  type IntakeDefinition
 } from '../src/index';
 
 describe('staff calendar configuration', () => {
@@ -72,7 +75,7 @@ describe('staff calendar configuration', () => {
       staffCalendar: { labelFieldId: 'name', startFieldId: 'starts', endFieldId: 'ends' },
       fields: withDates.fields
     };
-    for (const version of [1, 2, 3, 4, 5, 6, 7, 8]) {
+    for (const version of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
       const opened = intakeDefinitionSchema.parse({ ...saved, schemaVersion: version });
       expect(opened.schemaVersion).toBe(INTAKE_SCHEMA_VERSION);
       expect(opened.staffCalendar).toBeUndefined();
@@ -332,5 +335,55 @@ describe('staff calendar days, zones and sizes', () => {
     );
     expect(withStranger.events).toHaveLength(1200);
     expect(withStranger.outsideRange).toBe(1);
+  });
+});
+
+describe('moving one calendar event', () => {
+  const base = eventRegistrationExample().definition;
+  const date = (id: string, fmFieldName: string, more: object = {}) => ({
+    id, fmFieldName, label: fmFieldName, kind: 'date' as const, required: false, helpText: '', maxLength: 10, ...more
+  });
+  const form = (start: object = {}, end: object = {}): IntakeDefinition =>
+    intakeDefinitionSchema.parse({
+      ...base,
+      fields: [...base.fields, date('starts', 'Starts', start), date('ends', 'Ends', end)],
+      staffCalendar: { labelFieldId: 'name', startFieldId: 'starts', endFieldId: 'ends' }
+    });
+  const stored = { ' Full Name ': 'Year end', Notes: 'n'.repeat(12000), Starts: '2026-12-30', Ends: '2027-01-02' };
+  const shown = { start: '2026-12-30', end: '2027-01-02' };
+
+  it('writes the two dates and no other field, keeping the length of the event', () => {
+    expect(planStaffCalendarMove(form(), stored, { ...shown, days: 1 })).toEqual({
+      status: 'ok',
+      fieldData: { Starts: '2026-12-31', Ends: '2027-01-03' }
+    });
+    expect(planStaffCalendarMove(form(), { ...stored, Ends: '' }, { start: '2026-12-30', end: '2026-12-30', days: -1 }))
+      .toEqual({ status: 'ok', fieldData: { Starts: '2026-12-29' } });
+  });
+
+  it('reports a conflict when the record no longer has the dates the calendar showed', () => {
+    for (const changed of [{ Starts: '2027-01-01' }, { Ends: '2027-01-05' }, { Starts: '' }, { Ends: '' }]) {
+      expect(planStaffCalendarMove(form(), { ...stored, ...changed }, { ...shown, days: 1 })).toEqual({ status: 'conflict' });
+    }
+  });
+
+  it('refuses a read-only date, a form without a calendar, and a day past the last year', () => {
+    expect(planStaffCalendarMove(form({ readOnly: 'always' }), stored, { ...shown, days: 1 }))
+      .toMatchObject({ status: 'invalid', errors: [{ fieldId: 'starts' }] });
+    expect(planStaffCalendarMove({ ...form(), staffCalendar: undefined }, stored, { ...shown, days: 1 }).status).toBe('invalid');
+    expect(planStaffCalendarMove(form(), { ...stored, Starts: '9999-12-31', Ends: '' }, { start: '9999-12-31', end: '9999-12-31', days: 1 }).status)
+      .toBe('invalid');
+  });
+
+  it('moves an event in the past even when the public form asks for a future date', () => {
+    expect(planStaffCalendarMove(form({ validation: 'today-or-later' }), { ...stored, Starts: '2020-01-02', Ends: '' },
+      { start: '2020-01-02', end: '2020-01-02', days: 1 })).toEqual({ status: 'ok', fieldData: { Starts: '2020-01-03' } });
+  });
+
+  it('reads only a complete one-day move out of a request', () => {
+    expect(parseStaffCalendarMove({ ...shown, days: 1, other: true })).toEqual({ ...shown, days: 1 });
+    for (const bad of [{ ...shown, days: 2 }, { ...shown, days: '1' }, { start: '2026-02-30', end: '2026-03-01', days: 1 }, { start: '2026-12-30', days: 1 }]) {
+      expect(parseStaffCalendarMove(bad)).toBeUndefined();
+    }
   });
 });

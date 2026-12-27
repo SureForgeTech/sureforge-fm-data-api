@@ -409,7 +409,8 @@
     const calendarLabel = document.getElementById('calendar-label').value;
     const calendarStart = document.getElementById('calendar-start').value;
     const calendarEnd = document.getElementById('calendar-end').value;
-    if ((calendarLabel || calendarStart || calendarEnd) && (!calendarLabel || !calendarStart)) {
+    // Like the timeline, an empty label turns the calendar off.
+    if (calendarLabel && !calendarStart) {
       status.textContent = 'Choose a label field and a start Date field for the staff calendar.';
       status.className = 'error';
       status.focus();

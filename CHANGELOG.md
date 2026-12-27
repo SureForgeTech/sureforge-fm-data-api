@@ -24,7 +24,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
-- A published form can opt into a staff month calendar: the author picks a label field, a start Date field and optionally a different end Date field. Staff see a month grid and a linear list that agree across month and year boundaries, with all-day events kept on their civil day without time-zone shifts, one-day events when no end is set, and non-sensitive counts for skipped and out-of-month records. Signed-in editors can move an event one day earlier or later, preserving its duration through the existing versioned edit handler; refused, conflicting or invalid edits leave the display unchanged and explain why. Runtime template 46 refreshes the changed files in existing portals on their next Prepare for publishing.
+- A published form can opt into a staff month calendar: the author picks a label field, a start Date field and optionally a different end Date field. Staff see a month grid and a matching list, with counts for skipped and out-of-month records. Signed-in editors can move an event one day earlier or later: the server compares the stored dates with the ones shown, refuses the move when they differ, and otherwise writes only the date fields with the record version it read. (Runtime template 46.)
 - **A form with several pages checks every page on the server before the visitor moves on.** The server runs the same validation the final submission runs, over the page being left, and refuses it with the same errors. It reads no record, writes none and logs no answer, and it follows the pages the answers actually reach. The final submission stays the authority. (Runtime template 45.)
 - A portal form can leave one text field out of the FileMaker write: the answer is checked on the server like any other, then dropped before the record is built and before any mail or script follow-up, so the value never reaches FileMaker and never appears in the confirmation. A required field cannot be left out - the record needs it - and the form editor refuses the setting with that reason. Runtime template 44 refreshes the changed files in existing portals on their next Prepare for publishing.
 - An open form now checks the portal's own health version about once a minute and when its tab comes back, and offers to refresh only when a known release changed. The answers typed so far stay on the page while the visitor decides, the browser warns before a refresh or a closed tab would discard them, and no answer is saved to browser storage; an unknown version or a failed check shows nothing.
@@ -32,8 +32,6 @@ PR title prefix matches the highest-tier label added:
 
 ### [FIX]
 
-- A staff calendar with no dated record opens on the month it is read in, instead of January 1970.
-- Prepare for publishing recognises again the copies of the page-check route that earlier releases shipped, so a portal that holds one of them refreshes it instead of leaving it alone as an edited file.
 - The FileMaker account check that Prepare for publishing runs now ends its message with the list of what the check cannot tell, and a saved portal it could not read stops it from calling any visible layout or script unused.
 
 ### [INTERNAL]

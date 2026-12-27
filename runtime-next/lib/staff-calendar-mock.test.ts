@@ -1,6 +1,6 @@
 // The hosted staff calendar against the repository's own mock FileMaker server over real HTTP:
 // the generated route signs in, pages the mock's Contacts layout, builds the month on the server
-// with no raw rows, and moves one event through the existing edit handler - VS Code closed.
+// with no raw rows, and moves one event with the calendar's own move action - VS Code closed.
 import { type ChildProcess, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
@@ -8,7 +8,7 @@ import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildStaffCalendar, contactsStaffGridExample, type StaffDashboardRow } from '@fmweb/shared';
 import { POST } from '../app/api/staff/[id]/route';
-import { dataApiConfig, dataApiListRecords } from './filemaker-data-api';
+import { dataApiConfig, dataApiEditRecord, dataApiGetRecord, dataApiListRecords } from './filemaker-data-api';
 import { previewIntakes } from './intake-registry';
 import { clearStaffSignInFailures, issueStaffSession, staffSessionCookie } from './staff-session';
 
@@ -142,43 +142,32 @@ describe.skipIf(!mockServer)('the staff calendar against the mock FileMaker serv
 
     const moving = octoberBody.calendar.events.find((event: { start: string }) => event.start === '2026-10-28');
     expect(moving).toBeDefined();
-    const got = await (await POST(request({ action: 'get', recordId: moving.recordId }), context)).json();
-    const record = got.record as { recordId: string; modId: string; values: Record<string, string> };
-    expect(record.modId).toBeDefined();
-    const movedValues = {
-      name: String(record.values.FirstName ?? ''),
-      score: String(record.values.Amount ?? ''),
-      status: String(record.values.Status ?? ''),
-      starts: '2026-10-29'
-    };
+    const recordId = moving.recordId as string;
+    const shownEvent = async () => (await (await POST(request({ action: 'calendar', monthAnchor: '2026-10-15' }), context)).json())
+      .calendar.events.find((event: { recordId: string }) => event.recordId === recordId);
+    const before = (await dataApiGetRecord(config, 'Contacts', recordId))!;
+    const move = { action: 'moveEvent', recordId, start: '2026-10-28', end: '2026-10-28', days: 1 };
+    const moved = await POST(request(move), context);
+    expect(moved.status).toBe(200);
+    expect((await moved.json()).status).toBe('ok');
+    expect(await shownEvent()).toMatchObject({ start: '2026-10-29', end: '2026-10-29' });
+    // Every other field of the record is exactly what it was.
+    const after = (await dataApiGetRecord(config, 'Contacts', recordId))!;
+    expect({ ...after.fieldData, Created: '' }).toEqual({ ...before.fieldData, Created: '' });
 
-    const editResponse = await POST(request({
-      action: 'edit', recordId: record.recordId, modId: record.modId, values: movedValues
-    }), context);
-    expect(editResponse.status).toBe(200);
-    const editBody = await editResponse.json();
-    expect(editBody.status).toBe('ok');
-
-    const reloaded = await (await POST(request({ action: 'calendar', monthAnchor: '2026-10-15' }), context)).json();
-    expect(reloaded.calendar.events.find((event: { recordId: string }) => event.recordId === record.recordId))
-      .toMatchObject({ start: '2026-10-29', end: '2026-10-29' });
-    const again = await (await POST(request({ action: 'calendar', monthAnchor: '2026-10-15' }), context)).json();
-    expect(again.calendar.events.find((event: { recordId: string }) => event.recordId === record.recordId))
-      .toMatchObject({ start: '2026-10-29', end: '2026-10-29' });
-
-    const conflict = await POST(request({
-      action: 'edit', recordId: record.recordId, modId: record.modId, values: movedValues
-    }), context);
+    // The same screen again: the record no longer has the dates it shows, so nothing is written.
+    const conflict = await POST(request(move), context);
     expect(conflict.status).toBe(409);
     expect(await conflict.json()).toMatchObject({ status: 'conflict' });
+    // A colleague's new date is not overwritten by a calendar that still shows the old one.
+    await dataApiEditRecord(config, 'Contacts', recordId, { Created: '2026-10-05' }, after.modId!);
+    expect((await POST(request({ ...move, start: '2026-10-29', end: '2026-10-29' }), context)).status).toBe(409);
+    expect(await shownEvent()).toMatchObject({ start: '2026-10-05' });
 
-    const invalid = await POST(request({
-      action: 'edit', recordId: record.recordId, modId: String(editBody.modId), values: { ...movedValues, starts: '2026-13-99' }
-    }), context);
-    expect(invalid.status).toBe(422);
-    const still = await (await POST(request({ action: 'calendar', monthAnchor: '2026-10-15' }), context)).json();
-    expect(still.calendar.events.find((event: { recordId: string }) => event.recordId === record.recordId))
-      .toMatchObject({ start: '2026-10-29', end: '2026-10-29' });
+    for (const bad of [{ ...move, start: '2026-13-99' }, { ...move, days: 7 }, { ...move, values: { name: 'x' } }]) {
+      expect((await POST(request(bad), context)).status).toBe(400);
+    }
+    expect(await shownEvent()).toMatchObject({ start: '2026-10-05' });
 
     vi.stubEnv('FMWEB_STAFF_ACCOUNTS', `viewer=${viewerSecret}:view`);
     const viewerRead = await POST(new NextRequest('http://127.0.0.1:3000/api/staff/contacts', {
@@ -194,7 +183,7 @@ describe.skipIf(!mockServer)('the staff calendar against the mock FileMaker serv
     expect(viewerRead.status).toBe(200);
     const viewBody = await viewerRead.json();
     expect(viewBody.status).toBe('ok');
-    const viewerEdit = await POST(new NextRequest('http://127.0.0.1:3000/api/staff/contacts', {
+    const viewerMove = await POST(new NextRequest('http://127.0.0.1:3000/api/staff/contacts', {
       method: 'POST',
       headers: {
         host: '127.0.0.1:3000',
@@ -202,10 +191,8 @@ describe.skipIf(!mockServer)('the staff calendar against the mock FileMaker serv
         cookie: viewerCookie(),
         'content-type': 'application/json'
       },
-      body: JSON.stringify({
-        action: 'edit', recordId: record.recordId, modId: String(editBody.modId), values: movedValues
-      })
+      body: JSON.stringify({ ...move, start: '2026-10-05', end: '2026-10-05' })
     }), context);
-    expect(viewerEdit.status).toBe(403);
+    expect(viewerMove.status).toBe(403);
   }, 30000);
 });

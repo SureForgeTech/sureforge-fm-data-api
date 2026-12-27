@@ -784,6 +784,17 @@ function withoutOmittedFields(form: IntakeDefinition, fieldData: Record<string, 
   return kept;
 }
 
+/**
+ * Check only the named fields of an existing record, with the rules a staff edit uses. The rest of
+ * the record is neither read nor returned, so a caller writes these fields and nothing else.
+ */
+export function validateStaffValues(
+  definition: IntakeDefinition, values: Readonly<Record<string, string>>, now: Date | null = new Date()
+): { errors: IntakeValidationError[]; fieldData: Record<string, string | number> } {
+  const form = intakeDefinitionSchema.parse(staffEditDefinition(definition));
+  return checkFields(Object.getOwnPropertyDescriptors(values), form.fields.filter((field) => Object.hasOwn(values, field.id)), new Set(), now);
+}
+
 /** The outcome of one grid cell's write: whether the cell may be written at all, and how. */
 export interface StaffCellValidation {
   /**

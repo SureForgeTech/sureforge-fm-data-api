@@ -5,7 +5,7 @@ import { previewIntakes } from './intake-registry';
 import * as portalSource from './portal-source';
 import { eventRegistrationExample } from './registration-example';
 import { clearStaffSignInFailures, issueStaffSession, staffSessionCookie, staffSignInScope, staffSignInWait } from './staff-session';
-import { staffCalendar, staffDashboard, staffEditCell, staffEditRecord, staffGetRecord, staffList, staffTimeline } from './filemaker-staff-adapter';
+import { staffCalendar, staffDashboard, staffEditCell, staffEditRecord, staffGetRecord, staffList, staffMoveEvent, staffTimeline } from './filemaker-staff-adapter';
 import { contactsStaffGridExample, contactsStaffGridRecords } from '@fmweb/shared';
 import type * as Deploy from './filemaker-deploy';
 import { deployStaffCalendar, deployStaffDashboard, deployStaffEdit, deployStaffGet, deployStaffList, deployStaffTimeline } from './filemaker-deploy';
@@ -28,7 +28,8 @@ vi.mock('./filemaker-staff-adapter', async (importOriginal) => ({
   staffEditCell: vi.fn(),
   staffDashboard: vi.fn(),
   staffTimeline: vi.fn(),
-  staffCalendar: vi.fn()
+  staffCalendar: vi.fn(),
+  staffMoveEvent: vi.fn()
 }));
 
 const session = 's'.repeat(64);
@@ -86,7 +87,8 @@ describe('a view-only staff account', () => {
     expect(listed.status).toBe(200);
     for (const action of [
       { action: 'edit', recordId: '1', modId: '0', values: { name: 'Changed' } },
-      { action: 'edit', recordId: '1', modId: '0', values: {} }
+      { action: 'edit', recordId: '1', modId: '0', values: {} },
+      { action: 'moveEvent', recordId: '1', start: '2026-12-15', end: '2026-12-15', days: 1 }
     ]) {
       const refused = await POST(request(action, { cookie }), context());
       expect(refused.status).toBe(403);
@@ -1246,11 +1248,46 @@ describe('the opted-in staff calendar of one published layout', () => {
     expect(vi.mocked(staffCalendar)).toHaveBeenCalledWith('projects', { monthAnchor: '2026-12-18' });
     expect(deployStaffCalendar).toHaveBeenCalledTimes(1);
 
-    const refused = await POST(request({
-      action: 'edit', recordId: '1', modId: '2', values: { name: 'Ada' }
-    }, { cookie: `fmweb_preview=${session}; ${viewerCookie()}` }), context('projects'));
+    const move = { action: 'moveEvent', recordId: '1', start: '2026-12-15', end: '2026-12-15', days: 1 };
+    vi.mocked(staffMoveEvent).mockReset().mockResolvedValue({ status: 'conflict' });
+    const refused = await POST(request(move, { cookie: `fmweb_preview=${session}; ${viewerCookie()}` }), context('projects'));
+    expect(staffMoveEvent).not.toHaveBeenCalled();
     expect(refused.status).toBe(403);
     expect(vi.mocked(deployStaffEdit)).not.toHaveBeenCalled();
     expect(vi.mocked(staffEditRecord)).not.toHaveBeenCalled();
+
+    // The preview passes an editor's move to the extension as it came, and its answer back.
+    vi.stubEnv('FMWEB_STAFF_ACCOUNTS', '');
+    const passed = await POST(request(move, cookie), context('projects'));
+    expect(passed.status).toBe(409);
+    expect(staffMoveEvent).toHaveBeenCalledWith('projects', '1', { start: '2026-12-15', end: '2026-12-15', days: 1 });
+  });
+
+  it('writes only the two dates of a published move, with the version it just read, and refuses a changed record', async () => {
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+    const stored = (Starts: string, Ends: string) => ({
+      status: 'ok' as const, record: { recordId: '1', modId: '9', values: { ' Full Name ': 'Ada', Notes: 'long text', Starts, Ends } }
+    });
+    vi.mocked(deployStaffEdit).mockReset().mockResolvedValue({ status: 'ok', modId: '10' });
+    const move = { action: 'moveEvent', recordId: '1', start: '2026-12-15', end: '2026-12-16', days: 1 };
+
+    vi.mocked(deployStaffGet).mockReset().mockResolvedValueOnce(stored('2026-12-20', '2026-12-21'));
+    const changed = await POST(request(move, cookie), context('projects'));
+    expect(changed.status).toBe(409);
+    expect(await changed.json()).toEqual({ status: 'conflict' });
+    vi.mocked(deployStaffGet).mockResolvedValueOnce({ status: 'uncertain' });
+    expect((await POST(request(move, cookie), context('projects'))).status).toBe(422);
+    expect((await POST(request({ ...move, days: 3 }, cookie), context('projects'))).status).toBe(400);
+    expect((await POST(request(move, cookie), context())).status).toBe(404);
+    expect(deployStaffEdit).not.toHaveBeenCalled();
+
+    vi.mocked(deployStaffGet).mockResolvedValueOnce(stored('2026-12-15', '2026-12-16'));
+    expect((await POST(request(move, cookie), context('projects'))).status).toBe(200);
+    expect(deployStaffEdit).toHaveBeenCalledTimes(1);
+    expect(deployStaffEdit).toHaveBeenCalledWith(expect.anything(), ' Registrations ', '1', '9',
+      { Starts: '2026-12-16', Ends: '2026-12-17' });
   });
 });

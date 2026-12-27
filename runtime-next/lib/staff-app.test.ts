@@ -1054,7 +1054,7 @@ describe('the opted-in staff calendar', () => {
     expect([...panel.querySelectorAll('button')].some((button) => button.textContent?.trim() === 'Move later')).toBe(false);
   });
 
-  it('moves an event through the edit handler, preserving its duration and reloading the same month', async () => {
+  it('asks the server to move the event from the dates it shows, sends no field values, and reloads the same month', async () => {
     const shifted = {
       ...decemberCalendar,
       events: [
@@ -1066,7 +1066,6 @@ describe('the opted-in staff calendar', () => {
       .mockResolvedValueOnce(json({ status: 'ok', fields: calendarFields, calendar: calendarConfig, canEdit: true }))
       .mockResolvedValueOnce(json({ status: 'ok', records: [recordOne, recordTwo] }))
       .mockResolvedValueOnce(json({ status: 'ok', calendar: decemberCalendar }))
-      .mockResolvedValueOnce(json({ status: 'ok', record: recordTwo }))
       .mockResolvedValueOnce(json({ status: 'ok', modId: '8' }))
       .mockResolvedValueOnce(json({ status: 'ok', calendar: shifted }));
     await signInToCalendar();
@@ -1074,14 +1073,9 @@ describe('the opted-in staff calendar', () => {
 
     await clickRowButton('Year end', 'Move later');
 
-    expect(sent(3)).toEqual({ action: 'get', recordId: '2' });
-    expect(sent(4)).toEqual({
-      action: 'edit',
-      recordId: '2',
-      modId: '7',
-      values: { name: 'Year end', email: '', session: '', notes: '', starts: '2026-12-31', ends: '2027-01-03' }
-    });
-    expect(sent(5)).toEqual({ action: 'calendar', monthAnchor: '2026-12-01' });
+    // The dates on screen travel, so the server can tell a colleague's change; nothing else does.
+    expect(sent(3)).toEqual({ action: 'moveEvent', recordId: '2', start: '2026-12-30', end: '2027-01-02', days: 1 });
+    expect(sent(4)).toEqual({ action: 'calendar', monthAnchor: '2026-12-01' });
     expect(host.textContent).toContain('Moved.');
     expect(listRow('Year end').textContent).toContain('2026-12-31');
     expect(listRow('Year end').textContent).toContain('2027-01-03');
@@ -1099,7 +1093,6 @@ describe('the opted-in staff calendar', () => {
       .mockResolvedValueOnce(json({ status: 'ok', fields: calendarFields, calendar: calendarConfig, canEdit: true }))
       .mockResolvedValueOnce(json({ status: 'ok', records: [recordOne, recordTwo] }))
       .mockResolvedValueOnce(json({ status: 'ok', calendar: decemberCalendar }))
-      .mockResolvedValueOnce(json({ status: 'ok', record: recordOne }))
       .mockResolvedValueOnce(json({ status: 'ok', modId: '6' }))
       .mockResolvedValueOnce(json({ status: 'ok', calendar: shifted }));
     await signInToCalendar();
@@ -1107,12 +1100,7 @@ describe('the opted-in staff calendar', () => {
 
     await clickRowButton('One day', 'Move earlier');
 
-    expect(sent(4)).toEqual({
-      action: 'edit',
-      recordId: '1',
-      modId: '5',
-      values: { name: 'One day', email: '', session: '', notes: '', starts: '2026-12-14', ends: '' }
-    });
+    expect(sent(3)).toEqual({ action: 'moveEvent', recordId: '1', start: '2026-12-15', end: '2026-12-15', days: -1 });
     expect(listRow('One day').textContent).toContain('2026-12-14');
   });
 
@@ -1121,7 +1109,6 @@ describe('the opted-in staff calendar', () => {
       .mockResolvedValueOnce(json({ status: 'ok', fields: calendarFields, calendar: calendarConfig, canEdit: true }))
       .mockResolvedValueOnce(json({ status: 'ok', records: [recordOne, recordTwo] }))
       .mockResolvedValueOnce(json({ status: 'ok', calendar: decemberCalendar }))
-      .mockResolvedValueOnce(json({ status: 'ok', record: recordTwo }))
       .mockResolvedValueOnce(json({ status: 'conflict' }, 409));
     await signInToCalendar();
     await click('Calendar');
@@ -1137,7 +1124,6 @@ describe('the opted-in staff calendar', () => {
       .mockResolvedValueOnce(json({ status: 'ok', fields: calendarFields, calendar: calendarConfig, canEdit: true }))
       .mockResolvedValueOnce(json({ status: 'ok', records: [recordOne, recordTwo] }))
       .mockResolvedValueOnce(json({ status: 'ok', calendar: decemberCalendar }))
-      .mockResolvedValueOnce(json({ status: 'ok', record: recordTwo }))
       .mockResolvedValueOnce(json({ error: 'This account can read the records but not change them.' }, 403));
     await signInToCalendar();
     await click('Calendar');
@@ -1151,7 +1137,6 @@ describe('the opted-in staff calendar', () => {
       .mockResolvedValueOnce(json({ status: 'ok', fields: calendarFields, calendar: calendarConfig, canEdit: true }))
       .mockResolvedValueOnce(json({ status: 'ok', records: [recordOne, recordTwo] }))
       .mockResolvedValueOnce(json({ status: 'ok', calendar: decemberCalendar }))
-      .mockResolvedValueOnce(json({ status: 'ok', record: recordTwo }))
       .mockResolvedValueOnce(json({ status: 'invalid', errors: [{ message: 'Starts must be a valid date.' }] }, 422));
     await signInToCalendar();
     await click('Calendar');
@@ -1175,14 +1160,13 @@ describe('the opted-in staff calendar', () => {
   });
 
   it('disables month navigation and Open while a move is in flight', async () => {
-    let resolveRead: ((response: Response) => void) | undefined;
-    const pendingRead = new Promise<Response>((resolve) => { resolveRead = resolve; });
+    let resolveMove: ((response: Response) => void) | undefined;
+    const pendingMove = new Promise<Response>((resolve) => { resolveMove = resolve; });
     vi.mocked(fetch)
       .mockResolvedValueOnce(json({ status: 'ok', fields: calendarFields, calendar: calendarConfig, canEdit: true }))
       .mockResolvedValueOnce(json({ status: 'ok', records: [recordOne, recordTwo] }))
       .mockResolvedValueOnce(json({ status: 'ok', calendar: decemberCalendar }))
-      .mockReturnValueOnce(pendingRead)
-      .mockResolvedValueOnce(json({ status: 'ok', modId: '8' }))
+      .mockReturnValueOnce(pendingMove)
       .mockResolvedValueOnce(json({ status: 'ok', calendar: decemberCalendar }));
     await signInToCalendar();
     await click('Calendar');
@@ -1196,10 +1180,10 @@ describe('the opted-in staff calendar', () => {
       expect(button.disabled, label).toBe(true);
     }
     await act(async () => {
-      resolveRead!(json({ status: 'ok', record: recordTwo }));
-      await pendingRead;
+      resolveMove!(json({ status: 'ok', modId: '8' }));
+      await pendingMove;
     });
-    expect(sent(4)).toMatchObject({ action: 'edit', recordId: '2', modId: '7' });
+    expect(sent(4)).toMatchObject({ action: 'calendar', monthAnchor: '2026-12-01' });
   });
 
   it('reports an unconfirmed move without claiming the event stayed put', async () => {
@@ -1207,7 +1191,6 @@ describe('the opted-in staff calendar', () => {
       .mockResolvedValueOnce(json({ status: 'ok', fields: calendarFields, calendar: calendarConfig, canEdit: true }))
       .mockResolvedValueOnce(json({ status: 'ok', records: [recordOne, recordTwo] }))
       .mockResolvedValueOnce(json({ status: 'ok', calendar: decemberCalendar }))
-      .mockResolvedValueOnce(json({ status: 'ok', record: recordTwo }))
       .mockResolvedValueOnce(json({ status: 'uncertain' }, 409));
     await signInToCalendar();
     await click('Calendar');
@@ -1219,6 +1202,42 @@ describe('the opted-in staff calendar', () => {
     expect(alert).toMatch(/could not be confirmed/i);
     expect(alert).toMatch(/reload the calendar/i);
     expect(alert).not.toMatch(/stays where it was/i);
+  });
+
+  it('opens on the month of the person looking at it, and can return there', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok', fields: calendarFields, calendar: calendarConfig, canEdit: true }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: [recordOne] }))
+      .mockResolvedValueOnce(json({ status: 'ok', calendar: decemberCalendar }))
+      .mockResolvedValueOnce(json({ status: 'ok', calendar: decemberCalendar }))
+      .mockResolvedValueOnce(json({ status: 'ok', calendar: decemberCalendar }));
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    await signInToCalendar();
+    await click('Calendar');
+    expect(sent(2)).toEqual({ action: 'calendar', monthAnchor: today });
+    await click('Reload');
+    expect(sent(3)).toEqual({ action: 'calendar', monthAnchor: '2026-12-01' });
+    await click('This month');
+    expect(sent(4)).toEqual({ action: 'calendar', monthAnchor: today });
+  });
+
+  it('ignores a calendar answer that arrives after the person went to another screen', async () => {
+    let answer: ((response: Response) => void) | undefined;
+    const late = new Promise<Response>((resolve) => { answer = resolve; });
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok', fields: calendarFields, calendar: calendarConfig, canEdit: true }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: [recordOne] }))
+      .mockReturnValueOnce(late)
+      .mockResolvedValueOnce(json({ status: 'ok', records: [recordOne] }));
+    await signInToCalendar();
+    await click('Calendar');
+    expect(host.querySelector('.fmweb-staff-calendar')).not.toBeNull();
+    await click('List');
+    expect(host.querySelector('.fmweb-staff-calendar')).toBeNull();
+    await act(async () => { answer!(json({ status: 'ok', calendar: decemberCalendar })); await late; });
+    expect(host.querySelector('.fmweb-staff-calendar')).toBeNull();
+    expect(host.textContent).toContain('One day');
   });
 
   it('shows an empty month with no event at all, and says no dated record overlaps it', async () => {

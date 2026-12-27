@@ -1294,6 +1294,26 @@ describe('staff calendar settings', () => {
     });
   });
 
+  it('turns the calendar off when its label is emptied, as the timeline does', async () => {
+    const app = eventRegistrationExample();
+    app.definition.fields.push({
+      id: 'starts',
+      fmFieldName: 'Starts',
+      label: 'Starts',
+      kind: 'date',
+      required: false,
+      helpText: '',
+      maxLength: 10
+    });
+    app.definition.staffCalendar = { labelFieldId: 'name', startFieldId: 'starts' };
+    const { webview, save } = fixture(undefined, app);
+    const { document } = browser(webview.html);
+    (document.querySelector('#calendar-label') as DomElement).value = '';
+    (document.querySelector('#save') as DomElement).click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(save.mock.calls[0]![0].staffCalendar).toBeUndefined();
+  });
+
   it('refuses a calendar whose end Date field is the same as its start', async () => {
     const app = eventRegistrationExample();
     app.definition.fields.push(

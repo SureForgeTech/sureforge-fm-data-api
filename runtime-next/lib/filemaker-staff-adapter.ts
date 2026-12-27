@@ -1,5 +1,5 @@
 // fmweb-managed: runtime template v27. Preview session security; keep this file identical to the shipped template.
-import { isIsoDay, type IntakeField, type IntakeRelatedRecords, type StaffCalendarResult, type StaffDashboardSummary, type StaffTimelineResult } from '@fmweb/shared';
+import { isIsoDay, type IntakeField, type IntakeRelatedRecords, type StaffCalendarMove, type StaffCalendarResult, type StaffDashboardSummary, type StaffTimelineResult } from '@fmweb/shared';
 
 export interface StaffRecord {
   recordId: string;
@@ -39,7 +39,7 @@ export type StaffHandoffResult =
  * the browser sees neither the bridge token nor any field the form does not map.
  */
 async function handoff(
-  route: 'staffList' | 'staffGetRecord' | 'staffEditRecord' | 'staffEditCell' | 'staffDashboard' | 'staffTimeline' | 'staffCalendar',
+  route: 'staffList' | 'staffGetRecord' | 'staffEditRecord' | 'staffEditCell' | 'staffDashboard' | 'staffTimeline' | 'staffCalendar' | 'staffMoveEvent',
   payload: Record<string, unknown>,
   fetchFn: typeof fetch = fetch,
   environment: Readonly<Record<string, string | undefined>> = process.env
@@ -309,6 +309,12 @@ function sanitizeCalendar(value: Record<string, unknown>): StaffCalendarResult |
 export function staffCalendar(intakeId: string, options?: { monthAnchor?: string },
   fetchFn?: typeof fetch, environment?: Readonly<Record<string, string | undefined>>): Promise<StaffHandoffResult> {
   return handoff('staffCalendar', { intakeId, ...options }, fetchFn, environment);
+}
+
+/** One calendar move: the days the calendar showed and the direction; the extension writes only the dates. */
+export function staffMoveEvent(intakeId: string, recordId: string, move: StaffCalendarMove,
+  fetchFn?: typeof fetch, environment?: Readonly<Record<string, string | undefined>>): Promise<StaffHandoffResult> {
+  return handoff('staffMoveEvent', { intakeId, recordId, ...move }, fetchFn, environment);
 }
 
 /** One grid cell: the field the cell names and its value, with the record's id and version. */

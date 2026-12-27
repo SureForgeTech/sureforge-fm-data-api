@@ -1,5 +1,12 @@
+import {
+  lockedStaffFields,
+  validateStaffValues,
+  type IntakeDefinition,
+  type IntakeValidationError
+} from './intake';
 import type { StaffDashboardRow } from './staff-dashboard';
 import {
+  addDays,
   compareRecordIds,
   daysFromCivil,
   isIsoDay,
@@ -31,10 +38,7 @@ export interface StaffCalendarEvent {
   clippedEnd: boolean;
 }
 
-/**
- * The first day of the month the calendar is read in, in UTC. A calendar that is opened without a
- * month anchor and without a dated record opens on the current month, not on January 1970.
- */
+/** The first day of the current month in UTC, for a caller that names no month. */
 function currentMonthStart(today?: string): string {
   if (today && isIsoDay(today)) return `${today.slice(0, 7)}-01`;
   return `${new Date().toISOString().slice(0, 7)}-01`;
@@ -51,10 +55,66 @@ export interface StaffCalendarResult {
   outsideRange: number;
 }
 
+/** One move as the calendar asked for it: the days it showed, and the direction. */
+export interface StaffCalendarMove {
+  start: string;
+  /** Inclusive last day as shown; equal to `start` when the record has no end date. */
+  end: string;
+  days: 1 | -1;
+}
+
+export type StaffCalendarMovePlan =
+  | { status: 'ok'; fieldData: Record<string, string | number> }
+  | { status: 'conflict' }
+  | { status: 'invalid'; errors: Array<Pick<IntakeValidationError, 'message'> & { fieldId?: string }> };
+
+/** Read a move out of an untrusted request. */
+export function parseStaffCalendarMove(input: Readonly<Record<string, unknown>>): StaffCalendarMove | undefined {
+  const { start, end, days } = input;
+  if (typeof start !== 'string' || !isIsoDay(start) || typeof end !== 'string' || !isIsoDay(end)) return undefined;
+  return days === 1 || days === -1 ? { start, end, days } : undefined;
+}
+
 /**
- * Build the month the calendar shows. `monthAnchor` is the day the caller asked for; without one
- * the month of the earliest dated record is shown, and without a dated record the month the
- * calendar is read in. `today` is that day and defaults to the current one (UTC).
+ * Decide what moving one event writes. The stored dates must still be the ones the calendar showed:
+ * otherwise someone moved the event in the meantime and this move is a conflict. Only the start and
+ * the end field come back, so no other value of the record can be changed or shortened by a move.
+ */
+export function planStaffCalendarMove(
+  definition: IntakeDefinition,
+  stored: Readonly<Record<string, unknown>>,
+  move: StaffCalendarMove,
+  now: Date | null = new Date()
+): StaffCalendarMovePlan {
+  const config = definition.staffCalendar;
+  const start = config && definition.fields.find((field) => field.id === config.startFieldId);
+  const end = config?.endFieldId ? definition.fields.find((field) => field.id === config.endFieldId) : undefined;
+  if (!config || start?.kind !== 'date' || (config.endFieldId && (end?.kind !== 'date' || end.id === start.id))) {
+    return { status: 'invalid', errors: [{ message: 'This form has no staff calendar.' }] };
+  }
+  const storedStart = String(stored[start.fmFieldName] ?? '');
+  const storedEnd = end ? String(stored[end.fmFieldName] ?? '') : '';
+  if (storedStart !== move.start || (storedEnd || storedStart) !== move.end) return { status: 'conflict' };
+  const next: Record<string, string> = { [start.id]: addDays(storedStart, move.days) };
+  if (end && storedEnd) next[end.id] = addDays(storedEnd, move.days);
+  if (Object.values(next).some((day) => !isIsoDay(day))) {
+    return { status: 'invalid', errors: [{ message: 'This event cannot be moved further.' }] };
+  }
+  const checked = validateStaffValues(definition, next, now);
+  if (checked.errors.length) return { status: 'invalid', errors: checked.errors };
+  const locked = lockedStaffFields(definition, stored, checked.fieldData);
+  if (locked.length) {
+    return {
+      status: 'invalid',
+      errors: locked.map((field) => ({ fieldId: field.id, message: `${field.label} is read-only for this record.` }))
+    };
+  }
+  return { status: 'ok', fieldData: checked.fieldData };
+}
+
+/**
+ * Build the month the calendar shows: the month of `monthAnchor`, or the current month without one.
+ * The browser sends its own day, so the first month a person sees follows their clock.
  */
 export function buildStaffCalendar(
   rows: readonly StaffDashboardRow[],
@@ -112,7 +172,7 @@ export function buildStaffCalendar(
   const anchor =
     options.monthAnchor && isIsoDay(options.monthAnchor)
       ? options.monthAnchor
-      : (valid[0]?.start ?? currentMonthStart(options.today));
+      : currentMonthStart(options.today);
   const month = monthRange(anchor);
   const monthStart = daysFromCivil(month.start);
   const monthEnd = daysFromCivil(month.end);

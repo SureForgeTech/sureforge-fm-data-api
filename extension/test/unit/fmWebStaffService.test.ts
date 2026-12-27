@@ -1428,3 +1428,90 @@ it('reads the staff calendar through the same account and layout as the list, so
   // Nothing but the three fields the calendar needs travels to the browser.
   expect(JSON.stringify(result)).not.toContain('ada@b.test');
 });
+
+describe('moving a calendar event in the preview', () => {
+  const payload = {
+    intakeId: 'event-registration',
+    recordId: '11',
+    start: '2026-12-03',
+    end: '2026-12-03',
+    days: 1
+  };
+  function moving(fieldData: Record<string, string>, overrides = {}) {
+    const app = eventRegistrationExample();
+    app.definition.fields.push({
+      id: 'starts',
+      fmFieldName: 'Starts',
+      label: 'Starts',
+      kind: 'date',
+      required: false,
+      helpText: '',
+      maxLength: 10
+    });
+    app.definition.staffCalendar = { labelFieldId: 'name', startFieldId: 'starts' };
+    app.layout.objects.push({
+      ...app.layout.objects[0]!,
+      id: 'e7777777-0000-4000-8000-000000000001',
+      name: 'Starts',
+      fmFieldName: 'Starts',
+      y: 400
+    } as never);
+    const getRecord = vi
+      .fn<Target['getRecord']>()
+      .mockResolvedValue({ recordId: '11', modId: '3', fieldData } as never);
+    const editRecord = vi
+      .fn<Target['editRecord']>()
+      .mockResolvedValue({ recordId: '11', modId: '4' } as never);
+    const { service } = harness({ getRecord, editRecord, ...overrides }, app);
+    return { service, editRecord };
+  }
+
+  it('writes the date alone, so a long note and every other field stay as they are', async () => {
+    const { service, editRecord } = moving({ Starts: '12/03/2026', Notes: 'n'.repeat(12000) });
+    expect(await service.handle({ route: 'staffMoveEvent', payload })).toEqual({
+      status: 'ok',
+      modId: '4'
+    });
+    expect(editRecord).toHaveBeenCalledTimes(1);
+    expect(editRecord.mock.calls[0]![3]).toEqual({ Starts: '12/04/2026' });
+    expect(editRecord.mock.calls[0]![5]).toMatchObject({ modId: '3' });
+  });
+
+  it('refuses a record that changed, a malformed move and an account that may not edit', async () => {
+    const changed = moving({ Starts: '12/20/2026' });
+    expect(await changed.service.handle({ route: 'staffMoveEvent', payload })).toEqual({
+      status: 'conflict'
+    });
+    for (const bad of [
+      { ...payload, days: 2 },
+      { ...payload, values: {} },
+      { ...payload, intakeId: 'other' }
+    ]) {
+      expect((await changed.service.handle({ route: 'staffMoveEvent', payload: bad })).status).toBe(
+        'invalid'
+      );
+    }
+    expect(changed.editRecord).not.toHaveBeenCalled();
+    const refused = moving(
+      { Starts: '12/03/2026' },
+      { assertEditAllowed: vi.fn(async () => Promise.reject(new Error('no'))) }
+    );
+    expect(await refused.service.handle({ route: 'staffMoveEvent', payload })).toEqual({
+      status: 'rejected'
+    });
+    expect(refused.editRecord).not.toHaveBeenCalled();
+  });
+
+  it('says a record changed during the write is a conflict, and an unknown failure is unconfirmed', async () => {
+    for (const [error, status] of [
+      [Object.assign(new Error('changed'), { code: '306' }), 'conflict'],
+      [new Error('lost'), 'uncertain']
+    ] as const) {
+      const { service } = moving(
+        { Starts: '12/03/2026' },
+        { editRecord: vi.fn(async () => Promise.reject(error)) }
+      );
+      expect((await service.handle({ route: 'staffMoveEvent', payload })).status).toBe(status);
+    }
+  });
+});

@@ -165,17 +165,18 @@ record the list could not read, and it opens no layout the list does not.
 
 **What reaches the browser.** Only what the calendar needs: the label field's text, the first
 day, the last day and the record id of each event, plus how many records were skipped for a
-missing or invalid date and how many fall outside the month. No other field of the record, and
+missing, invalid or reversed date and how many fall outside the month. No other field of the record, and
 no row of the read, crosses to the browser.
 
 **What it stores.** Nothing of its own. The calendar is built in memory for the request and is
 gone when the page is closed; it writes no file, no row and no claim.
 
 **What a staff member can change.** A signed-in staff member with edit access can move an event
-one day earlier or later. The move writes the start date and the end date back through the
-same guarded edit the staff form uses, so the form's own validation and the record's version
-check apply and the change lands in FileMaker like any other staff edit. It moves the event;
-it does not change who may see it.
+one day earlier or later. The server reads the record again first. If its dates are no longer the
+ones the calendar shows, the move is refused and nothing is written, so a colleague's change is not
+overwritten. Otherwise only the start date and the end date are written, after the form's own rules
+for those two fields and with FileMaker's record version check. No other field is sent. It moves the
+event; it does not change who may see it.
 
 ## Limits, and what happens to them
 
