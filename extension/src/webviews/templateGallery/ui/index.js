@@ -78,6 +78,17 @@
     show('sampleRow', !chosen.saved);
   }
 
+  /** List the connections by their current names, with the same one still picked. */
+  function fillConnections() {
+    const select = el('connection');
+    const before = select.value;
+    select.replaceChildren(
+      ...connections.map((item) => new Option(`${item.name} (${item.database})`, item.id))
+    );
+    if (connections.some((item) => item.id === before)) select.value = before;
+    return before;
+  }
+
   function renderSetup(added) {
     status('');
     showSaved();
@@ -85,16 +96,12 @@
     show('mapping', connections.length > 0);
     show('matchForm', false);
     if (!connections.length) return;
-    const select = el('connection');
-    const before = select.value;
-    select.replaceChildren(
-      ...connections.map((item) => new Option(`${item.name} (${item.database})`, item.id))
-    );
+    const before = fillConnections();
     const wanted = [asked, added, before, preferred].find((id) =>
       connections.some((item) => item.id === id)
     );
     asked = undefined;
-    if (wanted) select.value = wanted;
+    if (wanted) el('connection').value = wanted;
     loadLayouts();
   }
 
@@ -235,6 +242,12 @@
         const added = connections.length
           ? message.connections.find((item) => !connections.some(({ id }) => id === item.id))
           : undefined;
+        // The matches belong to the picked connection. A new name, or a change to another
+        // connection, leaves them as they are.
+        const picked = el('connection').value;
+        const targetIn = (list) => list.find((item) => item.id === picked)?.target;
+        const pickedChanged =
+          !targetIn(message.connections) || targetIn(connections) !== targetIn(message.connections);
         templates = message.templates;
         connections = message.connections;
         preferred = message.profileId;
@@ -244,8 +257,9 @@
           // Coming back to the page keeps the matches being worked on.
           chosen = templates.find((template) => template.id === chosen.id) ?? chosen;
           showSaved();
-          const another = asked && asked !== el('connection').value;
-          if (connectionsChanged || another) renderSetup(added?.id);
+          const another = asked && asked !== picked;
+          if (another || added || (connectionsChanged && pickedChanged)) renderSetup(added?.id);
+          else if (connectionsChanged) fillConnections();
           // Done with it: a connection picked on the page later must stay.
           asked = undefined;
         }

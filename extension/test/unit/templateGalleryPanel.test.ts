@@ -318,6 +318,50 @@ describe.skipIf(!JSDOM)('the template page', () => {
     expect(page.deps.listLayouts).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the matches when connections are renamed or another one changes', async () => {
+    let list = [
+      { id: 'a', name: 'Sales', database: 'Sales' },
+      { id: 'b', name: 'Clinic', database: 'Clinic' }
+    ];
+    const page = open({ listProfiles: async () => list as never });
+    await vi.waitFor(() => expect(page.el('[data-template="contact-form"]')).toBeTruthy());
+    page.el('[data-template="contact-form"]').click();
+    await vi.waitFor(() => expect(page.el('#layout').disabled).toBe(false));
+    page.change('#layout', 'Web');
+    await vi.waitFor(() => expect(visible(page.el('#matchForm'))).toBe(true));
+    page.change('[data-question="message"]', 'Other');
+    const names = () => [...page.el('#connection').options].map((option: Any) => option.text);
+    for (const next of [
+      // Another connection gets a new name, then this one, then the other opens another file.
+      [{ id: 'a', name: 'Orders', database: 'Sales' }, list[1]],
+      [
+        { id: 'a', name: 'Orders', database: 'Sales' },
+        { id: 'b', name: 'Patients', database: 'Clinic' }
+      ],
+      [
+        { id: 'a', name: 'Orders', database: 'Archive' },
+        { id: 'b', name: 'Patients', database: 'Clinic' }
+      ],
+      // The other one is deleted.
+      [{ id: 'b', name: 'Patients', database: 'Clinic' }]
+    ]) {
+      list = next;
+      page.receive({ type: 'ready' });
+      await vi.waitFor(() =>
+        expect(names()).toEqual(next.map((item) => `${item.name} (${item.database})`))
+      );
+      expect(page.el('#connection').value).toBe('b');
+      expect(visible(page.el('#matchForm'))).toBe(true);
+      expect(page.el('[data-question="message"]').value).toBe('Other');
+    }
+    expect(page.deps.listLayouts).toHaveBeenCalledTimes(1);
+    // The picked connection is deleted: its matches go with it.
+    list = [{ id: 'a', name: 'Orders', database: 'Archive' }];
+    page.receive({ type: 'ready' });
+    await vi.waitFor(() => expect(page.el('#connection').value).toBe('a'));
+    expect(visible(page.el('#matchForm'))).toBe(false);
+  });
+
   it('offers a connection when there is none, and sample data always', async () => {
     const page = open({ listProfiles: async () => [] });
     await vi.waitFor(() => expect(page.el('[data-template="contact-form"]')).toBeTruthy());
