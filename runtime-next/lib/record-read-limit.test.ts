@@ -261,6 +261,8 @@ it('shares the customer read limit across JSON list and detail but keeps each ad
   expect(refused.status).toBe(429);
   expect(refused.headers.get('Retry-After')).toMatch(/^[1-9]\d*$/);
   expect(await refused.json()).toEqual({ error: 'Too many record requests. Try again shortly.' });
+  // A second sign-in with the same address shares the budget.
+  expect((await list(authed(signIn('alice-rate@example.test')), listContext())).status).toBe(429);
   const refusedList = await list(authed(alice), listContext());
   expect(refusedList.status).toBe(429);
   expect(refusedList.headers.get('Retry-After')).toMatch(/^[1-9]\d*$/);

@@ -292,7 +292,7 @@ views and data for a specific purpose and for a specific group of people to use.
   "why" — a confirmation is a basic expectation — still stands for anything beyond it.
 - **Deliberately deferred, with the reasons in the rows above**: dashboard, gallery, timeline,
   custom views (Phase 2 surface), pre-filled form links, page-level branching, groups,
-  external IdP sign-in, per-visitor "own records" access (Phase 3, a roadmap decision), CSV import,
+  external IdP sign-in, customers editing their own records (viewing them is delivered), CSV import,
   further field kinds, the calculation engine. These are recorded on #660 as the epic's leftovers.
 - The clock matters: Studio is discontinued on **2027-03-15**, so this epic is a migration path,
   and that is the argument for finishing the tickets in their given order.

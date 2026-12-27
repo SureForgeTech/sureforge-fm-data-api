@@ -73,6 +73,8 @@ function read(socket: Socket | TLSSocket): Promise<Reply> {
     };
     socket.on('data', onData);
     socket.once('error', reject);
+    // A relay may hang up without an error. The read timer ends with the socket, so say so here.
+    socket.once('close', () => { reject(new Error('The mail relay closed the connection.')); });
     socket.setTimeout(30000, () => { socket.destroy(); reject(new Error('The mail relay did not answer in time.')); });
   });
 }
