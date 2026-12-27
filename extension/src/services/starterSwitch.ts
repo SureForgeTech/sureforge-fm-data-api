@@ -1,7 +1,9 @@
 import type { IntakeDefinition } from '@fmweb/shared';
 
+import { withoutSignInWording } from './sourceChange';
+
 /** Review a saved sample moving to FileMaker fields. Rebuild the saved sample's
- * conditions from exact field matches because the picker assigns new positional IDs. */
+ * conditions from exact field matches because field IDs can differ. */
 export function prepareStarterSwitch(
   previous: IntakeDefinition,
   proposed: IntakeDefinition,
@@ -72,6 +74,10 @@ export function prepareStarterSwitch(
   );
   if (previous.views?.list) lines.push('Record list turned off.');
   if (previous.views?.detail) lines.push('Record detail page turned off.');
+  if (previous.views?.customerEmailFieldId)
+    lines.push(
+      'Customer sign-in turned off. To set it up with your own fields, use Choose a Template.'
+    );
   if (previous.confirmation) lines.push('Confirmation email turned off.');
   if (previous.postSubmitScript) lines.push('After-submit script turned off.');
   if (previous.related?.length) lines.push('Related rows turned off.');
@@ -81,16 +87,19 @@ export function prepareStarterSwitch(
     return showWhen || field.showWhen ? { ...field, showWhen } : field;
   });
   // Never transfer publication or follow-up permissions from a synthetic layout.
+  const definition: IntakeDefinition = {
+    ...proposed,
+    fields,
+    pages,
+    views: undefined,
+    confirmation: undefined,
+    postSubmitScript: undefined,
+    related: undefined
+  };
   return {
-    definition: {
-      ...proposed,
-      fields,
-      pages,
-      views: undefined,
-      confirmation: undefined,
-      postSubmitScript: undefined,
-      related: undefined
-    },
+    definition: previous.views?.customerEmailFieldId
+      ? withoutSignInWording(definition)
+      : definition,
     detail: lines.join('\n')
   };
 }

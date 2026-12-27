@@ -275,7 +275,7 @@ For a choice field, use **Choice style** to pick **Drop-down**, **Radio buttons*
 
 To collect related rows, find the portal under **Related rows**, select **Include this portal**, choose its fields and set **Minimum rows** and **Maximum rows**. Visitors can add rows, such as phone numbers, that are saved with the parent record. Staff can view these rows but cannot edit them. The FileMaker account needs permission to create records in each related table as well as the parent table; see [Related rows on a form](FM_WEB.md#related-rows-on-a-form).
 
-Choose **Save app** to keep your form and layout in the workspace. To select other fields, use **Choose FileMaker fields** or **Try sample fields**. In 1.13.0, switching a saved sample opens a [review before opening a draft with FileMaker fields](FM_WEB.md#review-a-switch-to-filemaker-fields). Your saved app changes when you save the draft.
+Choose **Save app** to keep your form and layout in the workspace. To select other fields, use **Choose FileMaker fields** or **Try sample fields**. Fields you keep on the same layout keep their settings, including customer sign-in and record pages. If a setting needs a field you left out, the extension lists what it turns off before it opens the draft. In 1.13.0, switching a saved sample opens a [review before opening a draft with FileMaker fields](FM_WEB.md#review-a-switch-to-filemaker-fields). Your saved app changes when you save the draft.
 
 ### Step 7: Preview with made-up data
 
