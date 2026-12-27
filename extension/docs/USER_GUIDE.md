@@ -1,6 +1,6 @@
 # FileMaker Data API Tools: User Guide
 
-This is the manual for FileMaker developers who use the extension to work with a FileMaker database from VS Code. It covers the 1.15.1 release. To see what changed, read [What's new](#whats-new); older changes are listed there too, version by version. The screenshots were taken with version 1.10.0 and made-up data. You can open this guide from VS Code with **FileMaker: Open User Guide**.
+This is the manual for FileMaker developers who use the extension to work with a FileMaker database from VS Code. It covers the 1.16.0 release. To see what changed, read [What's new](#whats-new); older changes are listed there too, version by version. The screenshots were taken with version 1.10.0 and made-up data. You can open this guide from VS Code with **FileMaker: Open User Guide**.
 
 You can also read the [User Guide on the website](https://sureforgetech.github.io/sureforge-fm-data-api/guide/), the [upgrade notes](https://sureforgetech.github.io/sureforge-fm-data-api/upgrade/) and the [changelog by version](https://sureforgetech.github.io/sureforge-fm-data-api/changelog/). The website follows the guide in this repository and is rebuilt when changes reach the main branch. The [privacy policy](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/PRIVACY.md) says what the extension stores and never sends.
 
@@ -13,7 +13,7 @@ Command names below are the titles you see in the Command Palette (`Cmd+Shift+P`
 1. [First run in 10 minutes](#first-run-in-10-minutes)
 2. [Build a web form and publish it](#build-a-web-form-and-publish-it)
 3. [Before you start](#before-you-start)
-4. [What's new](#whats-new), starting with [New in 1.15.1](#new-in-1151)
+4. [What's new](#whats-new), starting with [New in 1.16.0](#new-in-1160)
 5. [Install](#install)
 6. [Connect to a server](#connect-to-a-server)
 7. [The FileMaker sidebar](#the-filemaker-sidebar)
@@ -269,7 +269,7 @@ The form editor opens. You do not need to edit any JSON.
 - **File upload fields:** set **Largest file (bytes)** (up to 10 MB) and **Allowed file types**. The server refuses any other file. Uploaded files never appear on a public page; your staff reach them through the staff area.
 - **Record pages** (optional): a list page and a detail page that show the records, using only the fields you pick. Set a rule so that only matching records are listed. For each page choose who can open it: **Anyone with the link** or **Signed-in staff only**.
 - **Confirmation email** (optional): pick the email field to send to, and write the subject and the message. The message can include answers from the form.
-- **Post-submission script** (optional): name one FileMaker script for the published form to run on each new record. Nobody filling in the form can choose a different script. If the script fails, the record is still saved; the visitor is not told.
+- **Post-submission script** (optional): name one FileMaker script for the published form to run on each new record. Nobody filling in the form can choose a different script. If the script fails or takes too long, the record is still saved, and the form tells the visitor not to send it again.
 
 For a choice field, use **Choice style** to pick **Drop-down**, **Radio buttons** or **Checkboxes**. Checkboxes allow several answers, saved one per line as FileMaker stores them. An optional radio question includes **No answer** so visitors can clear it.
 
@@ -475,6 +475,16 @@ Several settings (everything under `filemaker.ai.*` except `hiddenFields`) are r
 ## What's new
 
 Each version's changes are listed below, newest first. The [upgrade notes](../UPGRADE.md) say what to do when you move from one version to the next.
+
+### New in 1.16.0
+
+- **Staff can see records on a month calendar.** Choose the label and date fields under **Staff calendar** in the form editor. Staff who can edit may move an event one day earlier or later.
+- **Each page of a form is checked before the visitor moves on.** The server checks the page and says what to correct. Nothing is saved until the form is sent.
+- **Ask a question without saving the answer.** Select **Leave out of the write** on a text field. The answer is checked, but it is not saved in FileMaker or put in the confirmation email.
+- **An open form says when you published a new version.** The visitor can choose **Refresh**, or finish first.
+- **A checklist for the portal's FileMaker account.** **Prepare for publishing** lists the layouts, scripts and rights the account needs, and warns when it can see more. [Security and credentials](PORTAL_SECURITY.md)
+
+Prepare and publish an existing portal again to get these. [Upgrade notes](../UPGRADE.md#upgrading-from-1151-to-1160)
 
 ### New in 1.15.1
 
@@ -841,7 +851,7 @@ Some commands are hidden from the Command Palette until you need them:
 
 1. Run **FileMaker: Open Query Builder**, or right-click a layout and choose it.
 2. Pick the **Profile** and the **Layout**.
-3. On the **Form** tab, build the find: choose a field (field names autocomplete), a condition, and a value. Conditions include *matches*, *equals (whole field)*, *begins with*, *contains phrase*, *greater than*, *at least*, *less than*, *at most*, *between*, *is empty* and *is not empty*.
+3. The panel opens on **Browse**, where **Run** lists the layout's records. To search, select **Find** and build the find: choose a field (field names autocomplete), a condition, and a value. Conditions include *matches*, *equals (whole field)*, *begins with*, *contains phrase*, *greater than*, *at least*, *less than*, *at most*, *between*, *is empty* and *is not empty*.
 4. Select **Add request (OR)** for an alternative set of criteria. Tick **Omit** on a request to exclude its matches. Use **Add sort field** to sort.
 5. Select **Run** (or press `Ctrl+Enter` / `Cmd+Enter`).
 

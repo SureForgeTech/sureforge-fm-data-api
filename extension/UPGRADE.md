@@ -2,6 +2,16 @@
 
 What to do, and what will look different, when you move from one version to the next. Each section lists only changes you can notice. For everything else, see the [Changelog](./CHANGELOG.md).
 
+## Upgrading from 1.15.1 to 1.16.0
+
+Your connections, saved queries, forms and published portals carry over. If you are coming from an older version, also read the sections below.
+
+- **Prepare your portals again to get the changes.** Run **Prepare for publishing**, check the preview, then publish. This moves the portal to runtime template 46. Files you edited yourself are left alone. Until you do this, a published portal keeps working as it does now.
+- **Read the FileMaker account checklist.** **Prepare for publishing** now adds it to `DEPLOY.md` and warns when the account can see layouts or scripts your saved forms do not use. The warning does not stop you from publishing.
+- **Going back needs a copy of your forms.** A form you create or save in 1.16.0 gets a newer format that 1.15.1 cannot open. Forms you only open, and do not save, stay as they were. Before you upgrade, commit or copy the `.fmweb` folder in your project.
+
+To go back, install 1.15.1 from the Marketplace's version list and restore your copy of the forms. Portals made with 1.16.0 stay online, but do not prepare them again with the older version.
+
 ## Upgrading from 1.15.0 to 1.15.1
 
 Your connections, saved queries, forms and published portals carry over. If you are coming from 1.13.0, also read the two sections below.

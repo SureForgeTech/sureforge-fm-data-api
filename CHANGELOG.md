@@ -24,6 +24,28 @@ PR title prefix matches the highest-tier label added:
 
 ### [FEATURE]
 
+- None.
+
+### [FIX]
+
+- None.
+
+### [INTERNAL]
+
+- None.
+
+### [SECURITY]
+
+- None.
+
+## 1.16.0 (2026-12-26)
+
+### [BREAKING]
+
+- None.
+
+### [FEATURE]
+
 - A published form can opt into a staff month calendar: the author picks a label field, a start Date field and optionally a different end Date field. Staff see a month grid and a matching list, with counts for skipped and out-of-month records. Signed-in editors can move an event one day earlier or later: the server compares the stored dates with the ones shown, refuses the move when they differ, and otherwise writes only the date fields with the record version it read. (Runtime template 46.)
 - **A form with several pages checks every page on the server before the visitor moves on.** The server runs the same validation the final submission runs, over the page being left, and refuses it with the same errors. It reads no record, writes none and logs no answer, and it follows the pages the answers actually reach. The final submission stays the authority. (Runtime template 45.)
 - A portal form can leave one text field out of the FileMaker write: the answer is checked on the server like any other, then dropped before the record is built and before any mail or script follow-up, so the value never reaches FileMaker and never appears in the confirmation. A required field cannot be left out - the record needs it - and the form editor refuses the setting with that reason. Runtime template 44 refreshes the changed files in existing portals on their next Prepare for publishing.
@@ -32,16 +54,19 @@ PR title prefix matches the highest-tier label added:
 
 ### [FIX]
 
+- The page that matches template questions to FileMaker fields keeps its matches when a connection is renamed or another connection changes.
+- A staff dashboard, timeline or calendar request that gets no answer shows an error on that screen instead of the sign-in, so an open record keeps what was typed.
 - The FileMaker account check that Prepare for publishing runs now ends its message with the list of what the check cannot tell, and a saved portal it could not read stops it from calling any visible layout or script unused.
 
 ### [INTERNAL]
 
+- Release notes, upgrade notes and the manual release steps for 1.16.0.
 - The shipped-hash ledgers of the runtime template are compared with the base branch by scripts/check-shipped-marked-hashes.mjs, and a test keeps every hash the released ledgers recorded under the same file, so a merge can no longer drop a hash or file it under another file unnoticed.
 - A new page, extension/docs/PORTAL_SECURITY.md, tells the person who runs a generated portal where the passwords live, what a portal stores, logs and sends, how the limits and the duplicate protection behave across a restart, and how to change a credential. The two portal guides and the deployment guide the bundle carries link to it.
 
 ### [SECURITY]
 
-- None.
+- Updated axios to 1.22.0 and hono, and parse5 in the publishing tool, to versions without their known advisories. The licence of the code axios adapted from proxy-from-env is reproduced in the third-party notices.
 
 ## 1.15.1 (2026-12-24)
 

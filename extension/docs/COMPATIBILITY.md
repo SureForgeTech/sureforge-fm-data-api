@@ -2,6 +2,10 @@
 
 This extension talks to FileMaker through the FileMaker Data API. A server is compatible when it exposes the standard Data API under `/fmi/data`, accepts HTTPS requests from your machine or proxy, and the target database account has the `fmrest` extended privilege enabled.
 
+## Release 1.16.0 validation
+
+Automated tests of the changes in 1.16.0 ran on Windows and Linux with a mock FileMaker Data API. In VS Code itself, only a short first-run check ran, on Linux; it did not cover the new features. They have not been tried against a real FileMaker Server. The last checks there are listed under 1.15.1 and 1.15.0 below.
+
 ## Release 1.15.1 validation
 
 On December 24, 2026, a package built from commit `31e0ce1e` was tried in VS Code 1.151.1 on macOS against one self-hosted FileMaker Server and the **Contacts** test database. It has the same extension code as 1.15.1 except for the version number. A saved connection signed in after the extension was updated, the layouts and the fields of **Contact List** were listed, Query Builder in Browse returned all 39 records, and one record was read. Nothing was written. A find with search values, the templates and publishing were not tried there with 1.15.1. The 1.15.0 run below covered finds and publishing one template, **Contact Form**. The server version was not recorded.

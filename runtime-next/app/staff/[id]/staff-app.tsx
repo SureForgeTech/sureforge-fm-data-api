@@ -139,23 +139,24 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
     const response = await staffCall(intakeId, {
       action: 'dashboard', ...(filter !== '' ? { filter } : {})
     }).catch(() => undefined);
-    if (!response || response.status === 401) {
+    // No answer at all is not a sign-out: it stays an error on the screen that asked.
+    if (response?.status === 401) {
       setFields([]); setGrid(undefined); setDashboard(undefined); setTimeline(undefined); setCalendar(undefined); setCanEdit(false);
       setView({ kind: 'signIn', error: 'Staff sign-in is required.' });
       return;
     }
-    const body = await response.json().catch(() => undefined) as {
+    const body = await response?.json().catch(() => undefined) as {
       status?: string;
       summary?: StaffDashboardSummary;
       unavailable?: boolean;
       foundCount?: number;
       errors?: Array<{ message: string }>;
     } | undefined;
-    if (response.ok && body?.status === 'ok' && body.summary) {
+    if (response?.ok && body?.status === 'ok' && body.summary) {
       show({ kind: 'dashboard', filter, summary: body.summary });
-    } else if (response.ok && (body?.status === 'unavailable' || body?.unavailable === true)) {
+    } else if (response?.ok && (body?.status === 'unavailable' || body?.unavailable === true)) {
       show({ kind: 'dashboard', filter, unavailable: true, ...(body.foundCount !== undefined ? { foundCount: body.foundCount } : {}) });
-    } else if (response.status === 422 && body?.errors?.length) {
+    } else if (response?.status === 422 && body?.errors?.length) {
       show({ kind: 'dashboard', filter, error: body.errors.map((item) => item.message).join(' ') });
     } else {
       show({ kind: 'dashboard', filter, error: 'The dashboard is not available right now.' });
@@ -171,12 +172,13 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
       ...(options.anchorDay ? { anchorDay: options.anchorDay } : {}),
       scale
     }).catch(() => undefined);
-    if (!response || response.status === 401) {
+    // No answer at all is not a sign-out: it stays an error on the screen that asked.
+    if (response?.status === 401) {
       setFields([]); setGrid(undefined); setDashboard(undefined); setTimeline(undefined); setCalendar(undefined); setCanEdit(false);
       setView({ kind: 'signIn', error: 'Staff sign-in is required.' });
       return;
     }
-    const body = await response.json().catch(() => undefined) as {
+    const body = await response?.json().catch(() => undefined) as {
       status?: string;
       timeline?: StaffTimelineResult;
       unavailable?: boolean;
@@ -184,11 +186,11 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
       errors?: Array<{ message: string }>;
     } | undefined;
     const anchor = options.anchorDay ?? body?.timeline?.range.start;
-    if (response.ok && body?.status === 'ok' && body.timeline) {
+    if (response?.ok && body?.status === 'ok' && body.timeline) {
       show({ kind: 'timeline', ...(anchor ? { anchorDay: anchor } : {}), scale, timeline: body.timeline });
-    } else if (response.ok && (body?.status === 'unavailable' || body?.unavailable === true)) {
+    } else if (response?.ok && (body?.status === 'unavailable' || body?.unavailable === true)) {
       show({ kind: 'timeline', ...(anchor ? { anchorDay: anchor } : {}), scale, unavailable: true, ...(body.foundCount !== undefined ? { foundCount: body.foundCount } : {}) });
-    } else if (response.status === 422 && body?.errors?.length) {
+    } else if (response?.status === 422 && body?.errors?.length) {
       show({ kind: 'timeline', ...(anchor ? { anchorDay: anchor } : {}), scale, error: body.errors.map((item) => item.message).join(' ') });
     } else {
       show({ kind: 'timeline', ...(anchor ? { anchorDay: anchor } : {}), scale, error: 'The timeline is not available right now.' });
@@ -202,12 +204,13 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
       action: 'calendar',
       ...(monthAnchor ? { monthAnchor } : {})
     }).catch(() => undefined);
-    if (!response || response.status === 401) {
+    // No answer at all is not a sign-out: it stays an error on the screen that asked.
+    if (response?.status === 401) {
       setFields([]); setGrid(undefined); setDashboard(undefined); setTimeline(undefined); setCalendar(undefined); setCanEdit(false);
       setView({ kind: 'signIn', error: 'Staff sign-in is required.' });
       return;
     }
-    const body = await response.json().catch(() => undefined) as {
+    const body = await response?.json().catch(() => undefined) as {
       status?: string;
       calendar?: StaffCalendarResult;
       unavailable?: boolean;
@@ -216,11 +219,11 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
       errors?: Array<{ message: string }>;
     } | undefined;
     const anchor = body?.calendar?.month.start ?? monthAnchor;
-    if (response.ok && body?.status === 'ok' && body.calendar) {
+    if (response?.ok && body?.status === 'ok' && body.calendar) {
       show({ kind: 'calendar', ...(anchor ? { monthAnchor: anchor } : {}), calendar: body.calendar, ...(notice ? { notice } : {}) });
-    } else if (response.ok && (body?.status === 'unavailable' || body?.unavailable === true)) {
+    } else if (response?.ok && (body?.status === 'unavailable' || body?.unavailable === true)) {
       show({ kind: 'calendar', ...(anchor ? { monthAnchor: anchor } : {}), unavailable: true, ...(body.foundCount !== undefined ? { foundCount: body.foundCount } : {}) });
-    } else if (response.status === 422 && body?.errors?.length) {
+    } else if (response?.status === 422 && body?.errors?.length) {
       show({ kind: 'calendar', ...(anchor ? { monthAnchor: anchor } : {}), error: body.errors.map((item) => item.message).join(' ') });
     } else {
       show({ kind: 'calendar', ...(anchor ? { monthAnchor: anchor } : {}), error: body?.error ?? 'The calendar is not available right now.' });
@@ -662,13 +665,13 @@ function TimelineView({ config, view, onNavigate, onOpen }: {
   </section>;
 }
 
-/** Monday-first weekday index (0..6) for an ISO civil day; 1970-01-01 was a Thursday. */
 /** Today by the clock of the person looking at the screen, as YYYY-MM-DD. */
 function localDay(): string {
   const now = new Date();
   return [String(now.getFullYear()).padStart(4, '0'), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
 }
 
+/** Monday-first weekday index (0..6) for an ISO civil day; 1970-01-01 was a Thursday. */
 function weekdayMondayFirst(iso: string): number {
   return (((daysFromCivil(iso) + 3) % 7) + 7) % 7;
 }

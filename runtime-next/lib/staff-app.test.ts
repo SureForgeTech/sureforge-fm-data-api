@@ -1240,6 +1240,41 @@ describe('the opted-in staff calendar', () => {
     expect(host.textContent).toContain('One day');
   });
 
+  it('keeps an open record when an earlier calendar request fails on the network', async () => {
+    let fail: ((error: Error) => void) | undefined;
+    const lost = new Promise<Response>((_, reject) => { fail = reject; });
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok', fields: calendarFields, calendar: calendarConfig, canEdit: true }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: [recordOne] }))
+      .mockReturnValueOnce(lost)
+      .mockResolvedValueOnce(json({ status: 'ok', records: [recordOne] }))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await signInToCalendar();
+    await click('Calendar');
+    await click('List');
+    await act(async () => { fail!(new TypeError('Failed to fetch')); await lost.catch(() => undefined); });
+    expect(host.textContent).toContain('One day');
+    expect(host.textContent).not.toContain('Staff sign-in is required.');
+    // On its own screen a lost request is an error there, not a sign-out.
+    await click('Calendar');
+    expect(host.querySelector('.fmweb-staff-calendar')).not.toBeNull();
+    expect(host.textContent).toContain('The calendar is not available right now.');
+  });
+
+  it.each([
+    ['Dashboard', { dashboard: { sumFieldId: 'a', groupFieldId: 'b', sumLabel: 'Amount', groupLabel: 'Status' } }, 'The dashboard is not available right now.'],
+    ['Timeline', { timeline: { labelFieldId: 'name', startFieldId: 'starts', endFieldId: 'ends', labelLabel: 'Name', startLabel: 'Starts', endLabel: 'Ends' } }, 'The timeline is not available right now.']
+  ])('shows a lost %s request on its own screen instead of the sign-in', async (label, config, message) => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok', fields: calendarFields, ...config, canEdit: true }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: [recordOne] }))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await signInToCalendar();
+    await click(label);
+    expect(host.textContent).toContain(message);
+    expect(host.textContent).not.toContain('Staff sign-in is required.');
+  });
+
   it('shows an empty month with no event at all, and says no dated record overlaps it', async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce(json({ status: 'ok', fields: calendarFields, calendar: calendarConfig, canEdit: true }))

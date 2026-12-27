@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { environmentProxyFor } from '../../src/services/tlsAgent';
 
-// axios decides on a proxy with `proxy-from-env` and then its own NO_PROXY matcher. A pinned
+// axios decides on a proxy with its `proxyFromEnv` helper and then its own NO_PROXY matcher. A pinned
 // certificate is refused only when axios WOULD use a proxy, and checked directly (never through one)
 // only when it would not, so this must agree with the real thing on every input.
 let realGetProxyForUrl: (url: string) => string;

@@ -291,7 +291,7 @@ views and data for a specific purpose and for a specific group of people to use.
   (`runtime-next/lib/confirmation.ts`, sent through the host's mail relay); the ticket's own
   "why" — a confirmation is a basic expectation — still stands for anything beyond it.
 - **Deliberately deferred, with the reasons in the rows above**: dashboard, gallery, timeline,
-  calendar, custom views (Phase 2 surface), pre-filled form links, page-level branching, groups,
+  custom views (Phase 2 surface), pre-filled form links, page-level branching, groups,
   external IdP sign-in, per-visitor "own records" access (Phase 3, a roadmap decision), CSV import,
   further field kinds, the calculation engine. These are recorded on #660 as the epic's leftovers.
 - The clock matters: Studio is discontinued on **2027-03-15**, so this epic is a migration path,
