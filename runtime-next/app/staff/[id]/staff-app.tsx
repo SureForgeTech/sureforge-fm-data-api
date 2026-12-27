@@ -1088,7 +1088,7 @@ function DetailForm({ signatureLink, fields, values, storedValues, busy, onChang
               : option)} />{option === '' ? '(empty)' : option}</label>;
         })}
       </fieldset>
-      : field.signature ? <StaffSignature key={field.id} label={field.label} link={storedValues[field.fmFieldName] ? signatureLink(field.id) : undefined} />
+      : field.signature ? <StaffSignature key={signatureLink(field.id)} label={field.label} link={storedValues[field.fmFieldName] ? signatureLink(field.id) : undefined} />
       : <p key={field.id}>
       <label>{field.label}{field.required ? ' *' : ''}{locked(field) ? ' (read-only)' : ''}
         {field.kind === 'file'

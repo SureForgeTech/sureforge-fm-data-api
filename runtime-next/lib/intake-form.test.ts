@@ -1184,12 +1184,12 @@ describe('a signature question', () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => done(new Blob(['png'], { type: 'image/png' })));
     vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,AAAA');
   });
-  const open = () => {
+  const open = (mode: 'sample' | 'filemaker' = 'sample') => {
     const example = eventRegistrationExample();
     const definition = intakeDefinitionSchema.parse({ ...example.definition,
       fields: [...example.definition.fields, { id: 'mark', fmFieldName: 'Mark', label: 'Your signature', kind: 'file', signature: true, required: true }] });
     const mark = { ...example.layout.objects[0]!, id: 'b1111111-1111-4111-8111-0000000000ff', name: 'Mark', fmFieldName: 'Mark', kind: 'container' } as never;
-    act(() => root.render(React.createElement(IntakeForm, { definition, layout: { ...example.layout, objects: [...example.layout.objects, mark] } })));
+    act(() => root.render(React.createElement(IntakeForm, { definition, mode, layout: { ...example.layout, objects: [...example.layout.objects, mark] } })));
   };
   const box = () => host.querySelector('canvas')!;
   const pointer = (type: string, x: number, y: number) => act(() => {
@@ -1230,11 +1230,39 @@ describe('a signature question', () => {
     });
     await act(async () => useButton().click());
     expect(uploads()).toHaveLength(1);
+    expect(host.querySelector('.portal-signature [role="status"]')!.textContent).toBe('Signature added.');
+    expect(document.activeElement).toBe(host.querySelector('.portal-signature'));
     click('Change');
+    expect(document.activeElement).toBe(host.querySelector('.portal-signature'));
     expect(box()).toBeTruthy();
     await submit();
     expect(vi.mocked(fetch).mock.calls).toHaveLength(1);
     expect(host.querySelector('[role="alert"]')?.textContent).toMatch(/signature/i);
+  });
+
+  it('starts the next submission with an empty box', async () => {
+    answerUploads();open('filemaker');fill();
+    const name = () => host.querySelector<HTMLInputElement>('.portal-signature input')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(name(), 'Avery Sample');
+      name().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    // The Enter key adds the signature instead of submitting the form.
+    await act(async () => { name().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); });
+    expect(uploads()).toHaveLength(1);
+    await submit();
+    click('Register another attendee');
+    expect(host.querySelector('.portal-signature img')).toBeNull();
+    expect(name().value).toBe('');
+    expect(useButton().disabled).toBe(true);
+  });
+
+  it('says so when the signature is still on its way', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => undefined)));
+    open();fill();draw();
+    await act(async () => useButton().click());
+    await submit();
+    expect(host.textContent).toContain('still being added');
   });
 
   it('forgets a cleared drawing, and keeps the box when the upload fails', async () => {

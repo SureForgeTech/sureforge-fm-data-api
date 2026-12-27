@@ -460,12 +460,45 @@ describe.skipIf(!JSDOM)('the template page', () => {
     page.receive({
       type: 'create',
       template: 'contact-form',
+      layout: 'Web',
       matches: { email: 'Email', name: 'Not on the layout', unknown: 'Other' }
     });
     await vi.waitFor(() =>
       expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
         'filemakerDataApiTools.createFmWebApp',
         expect.objectContaining({ matches: { email: 'Email' } })
+      )
+    );
+  });
+
+  it('creates the form over the layout whose matches were checked', async () => {
+    let hold: Promise<void> | undefined;
+    const page = open({
+      listProfiles: async () => {
+        await hold;
+        return [{ id: 'a', name: 'Sales', database: 'Sales' }] as never;
+      }
+    });
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+    page.receive({ type: 'layouts', profileId: 'a' });
+    await settle();
+    page.receive({ type: 'match', template: 'contact-form', layout: 'Web' });
+    await settle();
+    const create = { type: 'create', template: 'contact-form', matches: { email: 'Email' } };
+    // Answers for a layout that is no longer the one on the page.
+    page.receive({ ...create, layout: ' Web ' });
+    await settle();
+    expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
+    let release: () => void = () => undefined;
+    hold = new Promise((resolve) => (release = resolve));
+    // Another layout finishes loading while the connection is looked up.
+    page.receive({ type: 'match', template: 'contact-form', layout: ' Web ' });
+    page.receive({ ...create, layout: 'Web' });
+    release();
+    await vi.waitFor(() =>
+      expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+        'filemakerDataApiTools.createFmWebApp',
+        expect.objectContaining({ profileId: 'a', layoutName: 'Web' })
       )
     );
   });

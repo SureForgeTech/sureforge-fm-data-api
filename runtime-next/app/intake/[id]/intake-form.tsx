@@ -186,7 +186,7 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
     try {
       clearAttempt();submissionId.current = undefined;busy.current = false;
       restartFocus.current = true;
-      setValues({});setUploads({});setRelatedValues(initialRows());setErrors([]);setReceipt('');setStatus('editing');
+      setValues({});setUploads({});setRound((current) => current + 1);setRelatedValues(initialRows());setErrors([]);setReceipt('');setStatus('editing');
     } catch { setErrors([{ code: 'shape', message: 'Enable session storage before starting another submission.' }]); }
   }
   // Refreshing is the visitor's decision, and the browser warns first while answers are held
@@ -232,6 +232,8 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
 
   const [uploads, setUploads] = React.useState<Record<string, string | undefined>>({});
   const pendingUploads = React.useRef(new Map<string, symbol>());
+  // Each submission gets signature boxes of its own, so nothing of the last person's stays in them.
+  const [round, setRound] = React.useState(0);
   // Signatures on screen that the form does not hold yet: submitting now would lose them.
   const unsavedSignatures = React.useRef(new Set<string>());
   const upload = async (field: { id: string; label: string; required?: boolean }, file: File | undefined, shown = file?.name): Promise<void> => {
@@ -342,7 +344,8 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
   function withUnusedSignatures(errors: IntakeValidationError[]): IntakeValidationError[] {
     const unused = page.fields.filter((field) => unsavedSignatures.current.has(field.id));
     return [...errors.filter((error) => !unused.some((field) => field.id === error.fieldId)), ...unused.map((field) => ({
-      fieldId: field.id, code: 'value' as const, message: 'Select “Use this signature” first, or clear the box.' }))];
+      fieldId: field.id, code: 'value' as const, message: pendingUploads.current.has(field.id)
+        ? 'The signature is still being added. Submit again in a moment.' : 'Select “Use this signature” first, or clear the box.' }))];
   }
 
   async function submit(event: React.FormEvent<HTMLFormElement>): Promise<void> {
@@ -527,7 +530,7 @@ export function IntakeForm({ definition, layout, mode = 'sample', published = fa
           }} />
         </div>
       </fieldset>
-      {fileFields.map((field) => field.signature ? <SignatureField key={field.id} id={field.id} label={field.label}
+      {fileFields.map((field) => field.signature ? <SignatureField key={`${field.id}-${round}`} id={field.id} label={field.label}
         required={field.required} helpText={field.helpText} image={uploads[field.id]} disabled={locked}
         onUse={(file, image) => upload(field, file, image)}
         onChange={() => {

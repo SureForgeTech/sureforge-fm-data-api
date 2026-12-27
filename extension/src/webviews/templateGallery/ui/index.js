@@ -11,6 +11,8 @@
   let blocked = [];
   /** The question that holds a customer's own address, when the template has customer sign-in. */
   let customerEmail;
+  // The layout the matches on the page were made for.
+  let matchedLayout = '';
   let preferred;
   /** A connection the user asked for outside this page. */
   let asked;
@@ -170,6 +172,7 @@
   }
 
   function renderMatches(message) {
+    matchedLayout = message.layout;
     required = message.required;
     blocked = message.blocked ?? [];
     customerEmail = message.customerEmail;
@@ -247,6 +250,7 @@
     vscode.postMessage({
       type: 'create',
       template: chosen.id,
+      layout: matchedLayout,
       matches,
       publicRecords: !el('publicRow').classList.contains('hidden') && el('publicRecords').checked
     });

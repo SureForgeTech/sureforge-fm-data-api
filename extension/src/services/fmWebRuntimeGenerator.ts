@@ -742,7 +742,8 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
     '574b1c7976780b03485d437da4666f0dc36c12ef97cba6d26b8078b019667322',
     '529ae34c8ec5a89c7cf9603476ea73e9bcc1dd6475fa2a9eba81c664b59741f7',
     'b5157bf6067a27767742c4e21604d53a495eebde2095f3cfac83288c6f08fd3e',
-    '19ca3988dbc83923202cae080b33f6aaf60883062e360a1d7ea5e5d5513cdbfb'
+    '19ca3988dbc83923202cae080b33f6aaf60883062e360a1d7ea5e5d5513cdbfb',
+    '8eeafea3c6ffcd646268bcd987375d4472999b80fa65d5bcc647205e6c48968f'
   ],
   'app/staff/[id]/staff-app.tsx': [
     '2e7594835b1d8a38043c254ab2a1778dafca315bd295d0ca42e696ad74f3a893',
@@ -798,7 +799,8 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
     'aa95834572886abb412df598b0e62abd61fb61a2dc46894349a6cafe6259d54b',
     'a3db226e326006c56ddebe933f34155777a9de24ca39e2c3b2d3387f271313b2',
     '8cac6ac8529cd5b92e185765ed0c0988872163b34b22a3191b83af570a4af56b',
-    '11dc361eaff8a9b1b20e120e2c25c0fc2841752b2092b970d7da694a7b6eb7be'
+    '11dc361eaff8a9b1b20e120e2c25c0fc2841752b2092b970d7da694a7b6eb7be',
+    '5ba82d232378a907207dc10c47eb857a47fb0a7acb2fecc43c644dc8247b1641'
   ],
   'app/api/staff/[id]/route.ts': [
     'c59bed56d36ff4a3bc48f1d59e1b513ddea44aa5ac0f13b23348e66bcdcd9480',
@@ -1306,7 +1308,8 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
     'cefca5135e6b20869cbc7ad6e4089dfdb8af514b72188d0d81959a46d70a26d0',
     'dbe486f58622432ae4edc269fca948e07f027b6437af42867679e09dd7ce0d1c',
     '306dd73afff37711231b93ec1b1d5c1a30f008aa429172031f9eff72127a8411',
-    '39a9403beec2d80726dc04a42b6875b1980653f5b036b876469d62d217cfc785'
+    '39a9403beec2d80726dc04a42b6875b1980653f5b036b876469d62d217cfc785',
+    '42af2157685c80e3d85ad86eac64ad1b372ced3c3c659abb01df363fd0cf736c'
   ],
   'app/intake/[id]/page.tsx': [
     '6ba96125535063bb552a959e64dd462f359684104c5e42b7fb2812763550b18c',
@@ -1605,10 +1608,12 @@ export const SHIPPED_MARKED_HASHES: Record<string, string[]> = {
   ],
   'lib/customer-session.ts': ['708247c0deb632c0c1a60d55ead3810de305ca6969fbbd6f744cd4cddd193050'],
   'app/api/staff/[id]/signature/route.ts': [
-    'f91b9e8df8a883d9df53e86e16053cda46071df7ea2d94708c68fc23d2b111b7'
+    'f91b9e8df8a883d9df53e86e16053cda46071df7ea2d94708c68fc23d2b111b7',
+    '259ae28e2557cf9f2a676708e812e445e497ae7f12470704cb1fb2e8ee32de2f'
   ],
   'app/intake/[id]/signature-field.tsx': [
-    '766381afac69c846fd83f35e3c30f3137c1e06dc523af9476e89b3b74a3d68e7'
+    '766381afac69c846fd83f35e3c30f3137c1e06dc523af9476e89b3b74a3d68e7',
+    '6f64566fd00127c2ded0997227abb551aa31dbef0e6295da8e1c0915837081a6'
   ]
 };
 /** Known generated shared sources (including generated package.json). Keep prior identities when updating. */
@@ -1634,6 +1639,7 @@ export const SHIPPED_SHARED_HASHES: Record<string, string[]> = {
     'd666e0fd60fe3a10143c604d72107bf5eccd07ad9356360f6be951b7ba7b1dcb',
     '702f0377dd9851aa29e420aed68e6ecd34364091441dc4bdc510944acc5fd849',
     '656cc4053a32a4a38c8322dba58ca98533dca366ac043feb925e4a76d6ca6a2f',
+    '875d05711366d58fa02a3702a64969a2ce7d7702960d46f7adcbd510a987eafb',
     '4d59adfa156debd002cdf453921c3dc23c40aafaaadfebbe0ce47f47c32a88c1'
   ],
   'src/field-order.ts': [

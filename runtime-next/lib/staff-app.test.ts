@@ -72,6 +72,25 @@ describe('the staff review screens', () => {
     expect(host.querySelector('input[type="text"]')).toBeTruthy();
   });
 
+  it('shows a signature as a picture, and says "Signed" in the list instead of a link', async () => {
+    const signed: StaffField[] = [...fields, { id: 'mark', fmFieldName: 'Mark', label: 'Signature', kind: 'file', required: false, maxLength: 1, options: [], signature: true }];
+    const held = { ...record, values: { ...record.values, Mark: '/Streaming_SSL/a.png' } };
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json({ status: 'ok', fields: signed }))
+      .mockResolvedValueOnce(json({ status: 'ok', records: [held] }))
+      .mockResolvedValueOnce(json({ status: 'ok', record: held }));
+    mount();
+    await submitForm();
+    expect(host.textContent).toContain('Signed');
+    expect(host.innerHTML).not.toContain('Streaming');
+    await click('Open');
+    const picture = host.querySelector<HTMLImageElement>('.staff-signature img')!;
+    expect(picture.getAttribute('src')).toBe('/api/staff/event-registration/signature?record=11&field=mark');
+    expect(picture.alt).toBe('Signature, as signed');
+    await act(async () => { picture.dispatchEvent(new Event('error')); });
+    expect(host.textContent).toContain('could not be shown here');
+  });
+
   it('saves an edit with the record version and reports success', async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce(json({ status: 'ok', fields }))

@@ -10,6 +10,9 @@ import { deployStaffGet } from './filemaker-deploy';
 import { signaturePng } from './signature-fixture';
 import { issueStaffSession, staffSessionCookie } from './staff-session';
 import { GET } from '../app/api/staff/[id]/signature/route';
+import { mkdtemp, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 
 vi.mock('./filemaker-deploy', async (original) => ({ ...(await original<typeof Deploy>()), deployStaffGet: vi.fn() }));
 vi.mock('./filemaker-data-api', async (original) => ({ ...(await original<typeof DataApi>()), dataApiConfig: vi.fn(), dataApiReadContainer: vi.fn() }));
@@ -56,6 +59,22 @@ describe('the staff picture of a signature', () => {
     expect((await read(undefined, undefined, 'other')).status).toBe(404);
     expect(deployStaffGet).not.toHaveBeenCalled();
     expect(dataApiReadContainer).not.toHaveBeenCalled();
+  });
+
+  it('keeps to the views an account was given, and stays closed when that list is broken', async () => {
+    const file = path.join(await mkdtemp(path.join(tmpdir(), 'fmweb-signature-')), 'workspaces.json');
+    vi.stubEnv('FMWEB_WORKSPACES_FILE', file);
+    const other = 'o'.repeat(64);
+    vi.stubEnv('FMWEB_STAFF_ACCOUNTS', `staff=${secret}:view,other=${other}:view`);
+    const workspace = (account: string) => writeFile(file, JSON.stringify({ version: 1,
+      workspaces: [{ id: 'desk', title: 'Desk', accounts: [account], views: ['signed-form'] }] }));
+    await workspace('other');
+    expect((await read()).status).toBe(403);
+    await writeFile(file, '{');
+    expect((await read()).status).toBe(503);
+    expect(deployStaffGet).not.toHaveBeenCalled();
+    await workspace('staff');
+    expect((await read()).status).toBe(200);
   });
 
   it('serves signature questions only', async () => {

@@ -42,7 +42,16 @@ export function SignatureField({ id, label, required, helpText, image, disabled,
     if (context) { context.fillStyle = '#fff';context.fillRect(0, 0, WIDTH, HEIGHT); }
     return context;
   };
-  React.useEffect(() => { if (!image) blank(); }, [image]);
+  // Whatever was on screen belonged to the signature that is gone, so the next one starts empty.
+  React.useEffect(() => { if (!image) clear(); }, [image]);
+  // Using or changing a signature removes the button that was pressed; keep the keyboard here.
+  const box = React.useRef<HTMLFieldSetElement>(null);
+  const refocus = React.useRef(false);
+  React.useEffect(() => {
+    if (!refocus.current || locked) return;
+    refocus.current = false;
+    if (!document.activeElement || document.activeElement === document.body) box.current?.focus();
+  }, [image, locked]);
   // Leaving the page of a longer form takes the drawing with it.
   const leave = React.useRef(onUnsaved);
   leave.current = onUnsaved;
@@ -87,23 +96,19 @@ export function SignatureField({ id, label, required, helpText, image, disabled,
   const use = async (): Promise<void> => {
     const source = canvas.current;
     if (!source || !ready || locked) return;
-    setBusy(true);
+    setBusy(true);refocus.current = true;
     try {
       const blob = await new Promise<Blob | null>((done) => source.toBlob(done, 'image/png'));
       if (blob) await onUse(new File([blob], 'signature.png', { type: 'image/png' }), source.toDataURL('image/png'));
     } finally { setBusy(false); }
   };
 
-  return <fieldset className="portal-signature" id={`signature-${id}`} tabIndex={-1} disabled={locked}
+  return <fieldset className="portal-signature" ref={box} id={`signature-${id}`} tabIndex={-1} disabled={locked}
     aria-describedby={helpText ? `signature-${id}-help` : undefined}>
     <legend>{label}{required ? <span data-required-indicator="true" style={{ color: '#b21e3b' }}> *</span> : null}</legend>
     {helpText ? <p id={`signature-${id}-help`}>{helpText}</p> : null}
     {image ? <>
       <img src={image} alt="Your signature" width={WIDTH} height={HEIGHT} />
-      <div className="portal-signature-actions">
-        <span role="status">Signature added.</span>
-        <button type="button" onClick={() => { setTyped('');setReady(false);onChange(); }}>Change</button>
-      </div>
     </> : <>
       <canvas ref={canvas} width={WIDTH} height={HEIGHT} role="img" aria-label="Signature box. Draw here, or type your name below."
         onPointerDown={start} onPointerMove={move} onPointerUp={stop} onPointerCancel={stop} />
@@ -111,10 +116,13 @@ export function SignatureField({ id, label, required, helpText, image, disabled,
         <input type="text" value={typed} maxLength={120} autoComplete="off" onChange={(event) => type(event.target.value)}
           onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault();void use(); } }} />
       </label>
-      <div className="portal-signature-actions">
+    </>}
+    <div className="portal-signature-actions">
+      {image ? <button type="button" onClick={() => { refocus.current = true;onChange(); }}>Change</button> : <>
         <button type="button" className="portal-signature-use" disabled={!ready} onClick={() => void use()}>{busy ? 'Adding…' : 'Use this signature'}</button>
         <button type="button" onClick={clear}>Clear</button>
-      </div>
-    </>}
+      </>}
+      <span role="status">{image ? 'Signature added.' : ''}</span>
+    </div>
   </fieldset>;
 }

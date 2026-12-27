@@ -327,7 +327,28 @@ describe('reading a container', () => {
       const bytes = await dataApiReadContainer(config, `${host}/Streaming_SSL/MainDB/abc.png?-db=Events`, 100, fetchFn);
       expect(bytes?.toString()).toBe('ink');
       expect(seen.at(-1)!.url).toBe(link);
-      expect(seen.at(-1)!.init).toMatchObject({ redirect: 'error', headers: { Cookie: 'X-FM-Data-Access-Token=sess-1' } });
+      expect(seen.at(-1)!.init).toMatchObject({ redirect: 'manual', headers: { Cookie: 'X-FM-Data-Access-Token=sess-1' } });
+    }
+  });
+
+  it('takes the cookie and the one redirect FileMaker Server answers a first request with', async () => {
+    const hop = (location?: string, cookie = true) => {
+      const headers = new Headers(location ? { location } : {});
+      if (cookie) headers.append('set-cookie', 'X-FMS-Session-Key=key-1; HttpOnly; Secure');
+      return new Response(null, { status: 302, headers });
+    };
+    for (const location of [link, '/Streaming_SSL/MainDB/abc.png?-db=Events', undefined]) {
+      let asked = 0;
+      const { seen, fetchFn } = files(() => ++asked === 1 ? hop(location) : new Response('ink'));
+      expect((await dataApiReadContainer(config, link, 100, fetchFn))?.toString()).toBe('ink');
+      expect(seen.at(-1)).toMatchObject({ url: link, init: { redirect: 'manual', headers: { Cookie: 'X-FMS-Session-Key=key-1' } } });
+    }
+    // Never to another server or another kind of page, never without a cookie, never twice.
+    for (const [answer, requests] of [[() => hop('https://elsewhere.invalid/Streaming_SSL/a.png'), 1], [() => hop('http://fm.example.invalid/Streaming_SSL/a.png'), 1],
+      [() => hop('/fmi/admin/api'), 1], [() => hop(link, false), 1], [() => hop(link), 2]] as const) {
+      const { seen, fetchFn } = files(answer);
+      expect(await dataApiReadContainer(config, link, 100, fetchFn)).toBeUndefined();
+      expect(seen.filter(({ url }) => !url.endsWith('/sessions'))).toHaveLength(requests);
     }
   });
 

@@ -1,6 +1,6 @@
 // fmweb-managed: runtime template v27. Keep this file identical to the shipped template.
 // One saved signature, for signed-in staff who may open this view. The portal fetches it with its
-// own account; the browser never receives a FileMaker link or token.
+// own account, so showing it needs no FileMaker sign-in or token in the browser.
 import type { NextRequest } from 'next/server';
 import { previewIntakes } from '../../../../../lib/intake-registry';
 import { deployConfigError, previewHostAllowed, previewSessionAllowed } from '../../../../../lib/preview-security';
