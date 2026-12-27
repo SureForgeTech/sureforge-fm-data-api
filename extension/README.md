@@ -6,7 +6,7 @@
 
 Free and open source. No account and no tracking.
 
-![Twelve templates to choose from, each with a picture](docs/marketplace/templates.png)
+![Templates to choose from, each with a picture](docs/marketplace/templates.png)
 
 > **Moving off Claris Studio?** It shuts down on March 15, 2027. [What you can rebuild here, what you cannot, and how to move](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/MOVING_FROM_CLARIS_STUDIO.md)
 
@@ -20,7 +20,7 @@ Enter your server address, account and password. Select **Find my files** and pi
 
 ### 2. Choose a template
 
-Pick one of twelve templates and one of your layouts. The extension suggests a FileMaker field for each question, and you check the matches.
+Pick one of thirteen templates and one of your layouts. The extension suggests a FileMaker field for each question, and you check the matches.
 
 ![Template questions matched to FileMaker fields](docs/marketplace/template-match.png)
 

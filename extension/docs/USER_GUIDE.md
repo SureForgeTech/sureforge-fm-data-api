@@ -143,7 +143,7 @@ The **FileMaker home** leads to the everyday commands: **Build a Web App**, **Co
 | List Active Plugins | Lists loaded plugins and opens a selected plugin's details as JSON. | Shown in power-user mode; needs a loaded plugin. |
 | Toggle Offline Mode | Toggles your offline setting and reports the effective mode. | Shown in power-user mode; workspace or policy settings can keep offline mode on. |
 | Refresh Offline Metadata Cache | Reads layouts and metadata into the offline cache. | Shown in power-user mode; needs a profile and workspace trust. |
-| Choose a Template | Shows the twelve form templates as pictures. Pick one and a layout, check the FileMaker field suggested for each question, and create the form. Or try it with sample data. | Always shown; needs an open trusted folder. Your own fields need a saved connection. |
+| Choose a Template | Shows the thirteen form templates as pictures. Pick one and a layout, check the FileMaker field suggested for each question, and create the form. Or try it with sample data. | Always shown; needs an open trusted folder. Your own fields need a saved connection. |
 | Create FM Web App | Creates or reopens a web form from a [starter](#step-4-create-the-app-and-pick-a-starter). You choose the fields and edit the form without JSON: pages, fields shown only when another answer matches, file uploads, record pages, a confirmation email and a script to run after each submission. Then preview it with made-up data, or save real records after you confirm. | Always shown; needs a trusted workspace folder. Real submissions need a saved connection and record-creation permission; sample fields do not. |
 | Build a Portal | Offers **Read the web portal guide** or a starter. After you pick a starter, you can create or resume the app, edit its saved file, preview it, export it, prepare it for publishing, or open its layout in Layout Mode. You can also promote or roll back a versioned bundle. | Always shown; needs an open trusted workspace. No saved profile is needed for the sample. |
 | Publish Your Portal | Puts a saved portal on your own Linux server with HTTPS and checks it, or saves everything as a ZIP. You can publish again and undo. [Publish your portal](PUBLISHING.md) | Always shown in an open trusted folder; needs a form mapped to FileMaker. |
@@ -243,7 +243,7 @@ If the test stops at the certificate, see [First connection to a server with Fil
 ### Step 4: Create the app and pick a starter
 
 1. In **FileMaker: Start Here**, choose **Build a Web App → Build a Portal**. For the editor alone, choose **Create FM Web App** there or use the new-file button above Connections. Both commands are also available from the Command Palette.
-2. Pick a starter: **Event Registration**, **Feedback or Request Form**, **Service Inquiry**, **Appointment Request**, **Application**, **Contact Form**, **Support Ticket**, **Membership Sign-up**, **Suggestion Box**, **RSVP**, **Project Tracker** or **Directory**. In **Build a Portal**, choose **Create or resume the app**.
+2. Pick a starter: **Event Registration**, **Feedback or Request Form**, **Service Inquiry**, **Appointment Request**, **Application**, **Contact Form**, **Support Ticket**, **Membership Sign-up**, **Suggestion Box**, **RSVP**, **Project Tracker**, **Directory** or **Customer Portal**. In **Build a Portal**, choose **Create or resume the app**.
 
 The starter also names your app. Pick the same starter later to reopen it.
 
@@ -275,7 +275,7 @@ For a choice field, use **Choice style** to pick **Drop-down**, **Radio buttons*
 
 To collect related rows, find the portal under **Related rows**, select **Include this portal**, choose its fields and set **Minimum rows** and **Maximum rows**. Visitors can add rows, such as phone numbers, that are saved with the parent record. Staff can view these rows but cannot edit them. The FileMaker account needs permission to create records in each related table as well as the parent table; see [Related rows on a form](FM_WEB.md#related-rows-on-a-form).
 
-Choose **Save app** to keep your form and layout in the workspace. To select other fields, use **Choose FileMaker fields** or **Try sample fields**. In 1.13.0, switching a saved sample opens a [review before opening a draft with FileMaker fields](FM_WEB.md#review-a-switch-to-filemaker-fields). Your saved app changes when you save the draft.
+Choose **Save app** to keep your form and layout in the workspace. To select other fields, use **Choose FileMaker fields** or **Try sample fields**. Fields you keep on the same layout keep their settings, including customer sign-in and record pages. If a setting needs a field you left out, the extension lists what it turns off before it opens the draft. In 1.13.0, switching a saved sample opens a [review before opening a draft with FileMaker fields](FM_WEB.md#review-a-switch-to-filemaker-fields). Your saved app changes when you save the draft.
 
 ### Step 7: Preview with made-up data
 

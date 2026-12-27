@@ -32,7 +32,8 @@ export function templateFeatures(starter: IntakeStarter): string[] {
   return [
     `${fields.length} questions`,
     ...(pages && pages.length > 1 ? [`${pages.length} steps`] : []),
-    ...(views?.list ? ['Public list'] : []),
+    ...(views?.list?.access === 'public' ? ['Public list'] : []),
+    ...(views?.customerEmailFieldId ? ['Customer sign-in'] : []),
     'Staff area',
     ...(staffDashboard ? ['Dashboard'] : []),
     ...(staffTimeline ? ['Timeline'] : [])
@@ -133,7 +134,14 @@ export class TemplateGalleryPanel {
           }
           break;
         case 'create':
-          if (starter) await this.create(starter, message.matches, message.publicRecords === true);
+          if (starter) {
+            await this.create(
+              starter,
+              rawName(message.layout),
+              message.matches,
+              message.publicRecords === true
+            );
+          }
           break;
       }
     } catch (error) {
@@ -224,6 +232,7 @@ export class TemplateGalleryPanel {
       type: 'matches',
       template: starter.id,
       layout,
+      customerEmail: starter.example().definition.views?.customerEmailFieldId,
       questions: matchTemplate(starter, fields),
       fields: writable.map((field) => ({ name: field.name, type: field.type ?? 'text' })),
       required: missingRequiredFields(fields, {}),
@@ -233,23 +242,30 @@ export class TemplateGalleryPanel {
 
   private async create(
     starter: IntakeStarter,
+    layout: string,
     raw: unknown,
     publicRecords: boolean
   ): Promise<void> {
-    if (!this.read) throw new Error('Choose a layout first.');
+    // The answers belong to the layout they were checked against. Another one can finish loading
+    // while the connection is looked up, so what was read is kept from here on.
+    const { read, profileId } = this;
+    if (!read) throw new Error('Choose a layout first.');
+    if (read.layout !== layout) {
+      throw new Error('The layout changed. Check the matches again, then create the form.');
+    }
     await this.sameProfile();
-    const names = new Set(writableAppFields(this.read.fields).map((field) => field.name));
+    const names = new Set(writableAppFields(read.fields).map((field) => field.name));
     const answers = toRecord(raw) ?? {};
     const matches: Record<string, string> = {};
-    for (const { id } of matchTemplate(starter, this.read.fields)) {
+    for (const { id } of matchTemplate(starter, read.fields)) {
       // Field names are compared as FileMaker spells them, with every space kept.
       const name = Object.hasOwn(answers, id) ? answers[id] : undefined;
       if (typeof name === 'string' && names.has(name)) matches[id] = name;
     }
     await vscode.commands.executeCommand('filemakerDataApiTools.createFmWebApp', {
       starter: starter.id,
-      profileId: this.profileId,
-      layoutName: this.read.layout,
+      profileId,
+      layoutName: read.layout,
       matches,
       publicRecords
     });
@@ -331,6 +347,7 @@ export function renderTemplateGallery(
           <label><input type="checkbox" id="publicRecords" aria-describedby="publicText" /> Let visitors see the records on this layout</label>
           <p id="publicText" class="hint"></p>
         </div>
+        <p id="customerRow" class="note hidden"></p>
         <button type="submit" id="createBtn" class="primary">Create my form</button>
       </form>
 

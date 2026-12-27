@@ -17,7 +17,7 @@ export async function run(ctx) {
   await s.step(
     J,
     'the templates are shown as pictures',
-    'twelve cards, each with what it offers',
+    'thirteen cards, each with what it offers',
     async () => {
       await createProfile(s, {
         name: PROFILE,
@@ -31,7 +31,7 @@ export async function run(ctx) {
       wv = await s.webview('#cards');
       await wv.locator('.card').first().waitFor({ timeout: 20000 });
       const count = await wv.locator('.card').count();
-      assert(count === 12, `${count} templates`);
+      assert(count === 13, `${count} templates`);
       await s.shot('templates');
       return `${count} templates`;
     }

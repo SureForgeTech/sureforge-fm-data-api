@@ -118,6 +118,103 @@ const directLayoutMetadata = {
   }
 };
 describe('Create FM Web App production controller', () => {
+  describe('changing the fields of a saved form with customer sign-in', () => {
+    type Definition = ReturnType<typeof eventRegistrationExample>['definition'];
+    const names = (...list: string[]) => ({
+      fieldMetaData: list.map((name) => ({ name, type: 'normal', result: 'text' }))
+    });
+    const drafted = () => open.mock.calls.at(-1)![1] as Definition;
+    /** Picked from a list, so fields are numbered by position, with sign-in turned on after. */
+    const saveForm = async (deps: unknown, fmClient: { getLayoutMetadata: unknown }) => {
+      const read = fmClient.getLayoutMetadata as ReturnType<typeof vi.fn>;
+      read.mockResolvedValue(names('Email', 'Subject', 'Details'));
+      pickSequence([]);
+      vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce(
+        'Continue without sign-in' as never
+      );
+      await createFmWebApp(deps as never, { source: 'filemaker', starter: 'customer-portal' });
+      const [email, subject, details] = drafted().fields.map((field) => field.id);
+      await (open.mock.calls.at(-1)![3] as AppEditorActions).save(
+        intakeDefinitionSchema.parse({
+          ...drafted(),
+          description: 'Send a request, or sign in to see the ones you sent.',
+          views: {
+            list: { fields: [subject], access: 'customer' },
+            detail: { fields: [subject, details], access: 'customer' },
+            customerEmailFieldId: email
+          }
+        })
+      );
+      return read;
+    };
+    const change = (deps: unknown) =>
+      createFmWebApp(deps as never, {
+        source: 'filemaker',
+        changeSource: true,
+        starter: 'customer-portal'
+      });
+    const named = (definition: Definition, id?: string) =>
+      definition.fields.find((field) => field.id === id)?.fmFieldName;
+
+    it('keeps sign-in on the same FileMaker field when fields are added before it', async () => {
+      const { deps, fmClient } = fixture();
+      const read = await saveForm(deps, fmClient);
+      read.mockResolvedValue(names('Staff Email', 'Email', 'Subject', 'Details'));
+      await change(deps);
+      expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
+      const definition = intakeDefinitionSchema.parse(drafted());
+      expect(definition.fields.map((field) => field.fmFieldName)).toEqual([
+        'Staff Email',
+        'Email',
+        'Subject',
+        'Details'
+      ]);
+      expect(named(definition, definition.views?.customerEmailFieldId)).toBe('Email');
+      expect(definition.views?.list?.fields.map((id) => named(definition, id))).toEqual([
+        'Subject'
+      ]);
+      expect(definition.description).toContain('sign in');
+    });
+
+    it('says sign-in is turned off when its address is gone, and stops offering it', async () => {
+      const { deps, fmClient } = fixture();
+      const read = await saveForm(deps, fmClient);
+      read.mockResolvedValue(names('Staff Email', 'Subject', 'Details'));
+      const opened = open.mock.calls.length;
+      vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(undefined);
+      await change(deps);
+      expect(open.mock.calls).toHaveLength(opened);
+      const warning = vi.mocked(vscode.window.showWarningMessage);
+      expect((warning.mock.calls[0]![1] as vscode.MessageOptions).detail).toContain(
+        'Customer sign-in is turned off.'
+      );
+      warning.mockResolvedValueOnce('Open draft' as never);
+      await change(deps);
+      const definition = intakeDefinitionSchema.parse(drafted());
+      expect(definition.views).toBeUndefined();
+      expect(definition.description).toBe('Send a request.');
+    });
+  });
+  it('says the field list cannot set up customer sign-in, and offers the way that can', async () => {
+    const { deps, fmClient } = fixture();
+    const ask = vi.mocked(vscode.window.showInformationMessage);
+    const create = () =>
+      createFmWebApp(deps as never, { source: 'filemaker', starter: 'customer-portal' });
+    pickSequence([]);
+    ask.mockResolvedValueOnce('Choose a Template' as never);
+    await create();
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+      'filemakerDataApiTools.chooseTemplate'
+    );
+    ask.mockResolvedValueOnce(undefined);
+    await create();
+    expect(fmClient.listLayouts).not.toHaveBeenCalled();
+    ask.mockResolvedValueOnce('Continue without sign-in' as never);
+    await create();
+    const definition = open.mock.calls[0]![1] as Record<string, unknown>;
+    expect(definition.views).toBeUndefined();
+    expect(definition.description).toBe('Send a request.');
+  });
   it('preselects prompt matches from the chosen layout and opens a draft without saving or starting preview', async () => {
     const { deps, project, fmClient } = fixture();
     vi.mocked(vscode.window.showInputBox).mockResolvedValue(

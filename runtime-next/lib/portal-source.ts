@@ -142,3 +142,10 @@ export function portalSourceFor(definition: IntakeDefinition, layoutName: string
     get: async (recordId) => samples.find((record) => record.recordId === recordId) ?? accepted.get(recordId)
   };
 }
+
+/** An invented customer to sign in as while a preview shows sample records, or nothing. */
+export function sampleCustomer(definition: IntakeDefinition): string | undefined {
+  const owner = definition.fields.find((field) => field.id === definition.views?.customerEmailFieldId);
+  if (!owner || deployMode() || process.env.FMWEB_REGISTRATION_MODE === 'filemaker') return undefined;
+  return starterSampleRecords(definition)[0]?.values[owner.fmFieldName];
+}

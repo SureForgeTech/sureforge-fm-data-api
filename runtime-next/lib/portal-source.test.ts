@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { intakeDefinitionSchema } from '@fmweb/shared';
+import { intakeDefinitionSchema, starterById } from '@fmweb/shared';
 import { resetDataApiSessions } from './filemaker-data-api';
-import { deployPortalSource, forgetPortalRecords, portalSourceFor } from './portal-source';
+import { deployPortalSource, forgetPortalRecords, portalSourceFor, sampleCustomer } from './portal-source';
 import { portalDetail } from './portal-views';
 import { eventRegistrationExample } from './registration-example';
 
@@ -219,4 +219,18 @@ it('includes the unlisted owner field and bypasses the walk cache for every cust
     [[{ 'Email Address': '==alice@example.test' }], 1], [[{ 'Email Address': '==alice@example.test' }], 2],
     [[{ 'Email Address': '==bob@example.test' }], 1], [[{ 'Email Address': '==bob@example.test' }], 2]
   ]);
+});
+
+describe('the sample customer the sign-in page suggests', () => {
+  it('is offered only while the page shows sample records', () => {
+    const { definition } = starterById('customer-portal')!.example();
+    expect(sampleCustomer(definition)).toBe('avery@example.com');
+    expect(sampleCustomer({ ...definition, layoutId: '11111111-1111-4111-8111-111111111111' })).toBeUndefined();
+    expect(sampleCustomer(starterById('people-directory')!.example().definition)).toBeUndefined();
+    vi.stubEnv('FMWEB_REGISTRATION_MODE', 'filemaker');
+    expect(sampleCustomer(definition)).toBeUndefined();
+    vi.unstubAllEnvs();
+    enableDeploy();
+    expect(sampleCustomer(definition)).toBeUndefined();
+  });
 });

@@ -14,7 +14,7 @@ It works with FileMaker Server through the Data API. FileMaker Cloud sign-in wit
 
 ## Install and use
 
-**Version 1.16.0.** Connect to FileMaker in one screen, choose one of twelve templates, and publish the website to your own Linux server or save it as a ZIP. [Release notes](extension/CHANGELOG.md#1160) · [Upgrade notes](extension/UPGRADE.md#upgrading-from-1151-to-1160)
+**Version 1.16.0.** Connect to FileMaker in one screen, choose a template, and publish the website to your own Linux server or save it as a ZIP. [Release notes](extension/CHANGELOG.md#1160) · [Upgrade notes](extension/UPGRADE.md#upgrading-from-1151-to-1160)
 
 - **Install** from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=SureForgeTech.filemaker-data-api-tools), or search for **FileMaker Data API Tools** (publisher SureForgeTech) in VS Code's Extensions view.
 - **Start** with **FileMaker: Start Here** in VS Code. The connection screen opens the first time. Then use **Choose a Template** and **Publish Your Portal**, or try a template with sample data and no server.
