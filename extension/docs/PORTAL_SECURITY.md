@@ -12,11 +12,13 @@ without any values.
 
 ## Where the passwords live
 
-| Password                                                                                       | Where it is kept                                                      | Who can read it                   |
-| ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- | --------------------------------- |
-| The portal's FileMaker account (`FMWEB_DATA_USERNAME` / `FMWEB_DATA_PASSWORD`)                 | The environment of the process that runs the portal, on your web host | The account that runs the website |
-| The staff sign-in secret (`FMWEB_STAFF_SECRET`, and the secrets inside `FMWEB_STAFF_ACCOUNTS`) | The same host environment                                             | The account that runs the website |
-| The mail relay account (`FMWEB_MAIL_USER` / `FMWEB_MAIL_PASSWORD`)                             | The same host environment                                             | The account that runs the website |
+| Password                                                                                       | Where it is kept                                                                                                                                                         | Who can read it                   |
+| ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------- |
+| The portal's FileMaker account (`FMWEB_DATA_USERNAME` / `FMWEB_DATA_PASSWORD`)                 | The environment of the process that runs the portal, on your web host                                                                                                    | The account that runs the website |
+| The staff sign-in secret (`FMWEB_STAFF_SECRET`, and the secrets inside `FMWEB_STAFF_ACCOUNTS`) | The same host environment                                                                                                                                                | The account that runs the website |
+| FMWEB_STAFF_EMAILS                                                                             | The address each named account signs in with: `alice=alice@example.com,bob=bob@example.com`. The address belongs to the account, so a request may only pick the account. |
+| FMWEB_STAFF_EMAIL_SIGNIN                                                                       | Set to `1` to offer sign-in by a one-time code. It stays off unless the mail settings are there as well.                                                                 |
+| The mail relay account (`FMWEB_MAIL_USER` / `FMWEB_MAIL_PASSWORD`)                             | The same host environment                                                                                                                                                | The account that runs the website |
 
 Three rules keep them out of sight:
 
@@ -288,6 +290,103 @@ submission fails.
 **Signing out one person.** Signing out clears that browser's cookie and revokes the session on
 the server. A restart of the app clears every staff session on that host.
 
+## Sign-in by code
+
+A staff member can sign in with a one-time code the portal mails to the address the deployment
+gave that account. It is off until you switch it on: set `FMWEB_STAFF_EMAIL_SIGNIN` to `1`
+and give every named account its address in `FMWEB_STAFF_EMAILS`. The mail settings
+(`FMWEB_MAIL_SMTP_URL` and `FMWEB_MAIL_FROM`) have to be there as well: without them the
+code path stays off, because a code that cannot be sent is worse than no code at all. The
+password sign-in is untouched and keeps working exactly as before. The code is an alternative
+to the password, never a replacement.
+
+Two accounts may not share one address. If `FMWEB_STAFF_EMAILS` gives the same address to two
+accounts, the portal refuses to run with that setting and says so: the sign-in can only answer
+for one of the two accounts, so the other could never redeem a code and nobody would know
+which one it is. The health check (`GET /api/health`) reports the same message, so the
+deployment says so at start. Give every account its own address and restart the portal.
+
+This holds as soon as the addresses are filled in, and it holds while the sign-in by code is
+off: the setting is read at every start, so a portal with two accounts on one address does not
+start, whichever way the sign-in is switched. Take the shared address out of
+`FMWEB_STAFF_EMAILS` and restart.
+
+How the code behaves:
+
+- The code is eight random digits from the system's cryptographic source: a hundred million
+  of them. It is good for ten minutes and works once; the second try with the same code is
+  refused.
+- Only a digest of the code is kept, and it is compared in constant time. The code itself is
+  never stored.
+- A new code for an account cancels the older one, so only the newest code works.
+- A wrong code does not take the code field away: the screen keeps the address the person
+  typed, the code field and the error, so a mistyped code can be corrected and tried again.
+  A new code is one button away ("Send a new code"), and the screen says so when the code
+  cannot be used any more. The server's answer is the same for every address, so the screen
+  cannot be told; it works this out itself, from the wrong tries it has seen and the time the
+  code was asked for.
+- The mail has a limit of its own: when it passes, the connection to the relay is closed and
+  the code is dropped, so a mail with a code that is no longer valid cannot go out afterwards.
+  A relay that took the message before the limit leaves the code good.
+- Five wrong tries kill a code. Three code requests per address are allowed in ten minutes,
+  and ten wrong guesses for one address are held off for the rest of that window. An account
+  has one address, so the request limit is the account's limit too. The hold-off has one scope
+  per address, so a flood against one account does not hold off the others, and the code's
+  counters are kept apart from the password's: a stranger who only knows a staff address
+  cannot use wrong codes or a flood of requests to stop that person signing in with their
+  password.
+- **Every address is counted the same way.** The counters of this path are keyed by the
+  address alone. An address that names a staff account, an address that names none and an
+  address whose account was removed are counted in them in exactly the same way, and they get
+  the same answers: the same status, the same headers and the same words. Asking for a code
+  and entering one are the same for all of them, so a stranger cannot tell which addresses
+  belong to an account.
+- **The counters are bounded in number and in age.** Each counter holds at most ten thousand
+  addresses, and an entry is forgotten when its own window ends - the ten minutes for the
+  requests and the hold-off, the day for the guesses - even if that address never comes back.
+  A counter that is still running is never forgotten to make room for another one: when a
+  counter is full, a request for an address it cannot count is refused rather than left
+  uncounted. So a flood of addresses cannot push out the counter of the address it is
+  attacking, and cannot buy more guesses for it either. While a counter is full the code path
+  refuses the addresses it cannot count; the password sign-in counts in its own counter and
+  keeps working, so the staff member can still get in with their password.
+- **How many guesses one account can take in a day.** Nothing here counts the caller, so a
+  stranger may come from any number of network addresses. The ten-minute hold-off alone would
+  let one account receive up to 1,440 wrong guesses in a day (ten every ten minutes). A daily
+  limit caps that: **200 wrong guesses per address per day**, counted across every code that
+  address is sent. Asking for a new code does not give the guesses back, and the allowance is
+  there again the next day.
+- The code resolves to the same named account, the same role and the same workspace view the
+  password would have given.
+- Taking the account out of `FMWEB_STAFF_ACCOUNTS`, or changing its address in
+  `FMWEB_STAFF_EMAILS`, retires its unused codes and its open sessions.
+- The requests are protected the way the password sign-in is: a request that does not come
+  from the portal's own origin is refused.
+
+**What this does not protect against.**
+
+- It is not a second factor. The code stands in for the password, so whoever can read that
+  mailbox can sign in to the staff area. Treat the mailbox as a credential.
+- It does not make the mail relay safe. The relay sees every code; the code is only as private
+  as the relay, its certificate and the mailbox behind it.
+- A stranger who knows a staff address can use up that account's daily allowance and stop
+  that person from signing in **with a code** for the rest of the day. The password sign-in is
+  a separate limit and keeps working, so the staff member can still get in with their
+  password.
+- The answer to "send me a code" is the same for every address, in wording and in status, and
+  it goes out **before** the mail does: the relay is not part of how long the answer takes, so
+  a relay that is slow, or one that never answers, shows no difference in the answer. The mail
+  is sent afterwards under its own time limit of ten seconds. A send that fails is caught, so
+  it cannot take the server down, and it is logged without the address, the code or a token.
+  The code that never went out is thrown away, so it cannot be used.
+- Codes and staff sessions live in the memory of the server process. A restart clears them,
+  and a code issued by one process cannot be redeemed by another: run the portal as the one
+  process the deployment guide describes.
+- It does not replace HTTPS, the rate limits your reverse proxy sets, or the firewall in
+  front of the portal.
+- It does not cover the second part of #708: expiring links that share one record. That is a
+  separate feature and is not in this release.
+
 ## Every setting the host supplies
 
 Each of these names appears in the bundle's `.env.example`. Set them in the environment of
@@ -315,6 +414,8 @@ portal stores` explains.
 | `FMWEB_LIST_MAX_PER_MINUTE`     | Public record reads allowed per minute per server process. The default is 120.                                                                                           |
 | `FMWEB_STAFF_SECRET`            | The staff sign-in password for `/staff/<form>`                                                                                                                           |
 | `FMWEB_STAFF_ACCOUNTS`          | Named staff accounts with roles: `alice=<secret>:edit,bob=<secret>:view`. A name or a secret may not be given twice.                                                     |
+| `FMWEB_STAFF_EMAILS`            | The address each named account signs in with: `alice=alice@example.com,bob=bob@example.com`. The address belongs to the account, so a request may only pick the account. |
+| `FMWEB_STAFF_EMAIL_SIGNIN`      | Set to `1` to offer sign-in by a one-time code. It stays off unless the mail settings are there as well.                                                                 |
 | `FMWEB_WORKSPACES_FILE`         | Optional path to the workspace manifest. Defaults to `workspaces.json` beside `portal.meta.json`.                                                                        |
 | `FMWEB_INTAKE_EMBEDDINGS_FILE`  | Optional path to the public intake embedding manifest. Defaults to `intake-embeddings.json` beside `portal.meta.json`.                                                   |
 | `FMWEB_MAIL_SMTP_URL`           | Your own mail relay (`smtp://host:587` or `smtps://host:465`) for confirmations and customer sign-in codes.                                                              |

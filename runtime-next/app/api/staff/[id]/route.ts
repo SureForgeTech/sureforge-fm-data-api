@@ -3,8 +3,15 @@ import type { NextRequest } from 'next/server';
 import { previewIntakes } from '../../../../lib/intake-registry';
 import { deployConfigError, deployMode, previewHostAllowed, previewSessionAllowed, sameOrigin } from '../../../../lib/preview-security';
 import {
+  cancelStaffCode,
   clearStaffSessionCookie,
+  issueStaffCode,
   issueStaffSession,
+  normaliseStaffAddress,
+  redeemStaffCode,
+  recordStaffCodeFailure,
+  recordStaffCodeGuess,
+  recordStaffCodeRequest,
   revokeStaffSession,
   staffToken,
   recordStaffSignInFailure,
@@ -13,9 +20,16 @@ import {
   staffSessionCookie,
   staffAccounts,
   type StaffAccount,
+  type StaffCodeIssue,
+  staffAccountForEmail,
+  staffCodeGuessAllowed,
+  staffCodeRequestAllowed,
+  staffCodeWait,
+  staffEmailSignInEnabled,
   staffSignInScope,
   staffSignInWait
 } from '../../../../lib/staff-session';
+import { sendMail, type MailConfig } from '../../../../lib/mail';
 import { buildStaffCalendar, buildStaffTimeline, canAccessStaffView, isIsoDay, lockedStaffFields, parseStaffCalendarMove, parseStaffDashboardFilter, planStaffCalendarMove, staffEditDefinition, summarizeStaffDashboard, validateIntakeSubmission, validateStaffCell } from '@fmweb/shared';
 import { loadStaffWorkspaces, staffViewAccess } from '../../../../lib/staff-workspaces';
 import { dataApiConfig } from '../../../../lib/filemaker-data-api';
@@ -40,6 +54,90 @@ export const dynamic = 'force-dynamic';
 const reply = (value: object, status: number, headers: Record<string, string> = {}) =>
   Response.json(value, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
 
+/** The published form, as the registry holds it. */
+type StaffExample = NonNullable<Awaited<ReturnType<typeof previewIntakes.load>>>;
+
+/**
+ * The time the mail may take before the send is given up on. The answer has gone out long
+ * before, and the send must not keep the process busy forever when a relay never answers.
+ */
+const CODE_MAIL_TIMEOUT_MS = 10_000;
+
+/**
+ * Give a promise its own time limit: after it the work is abandoned, not waited for. The
+ * signal is the way the work is told to stop: the transport closes its connection, so a mail
+ * that would go out with a code that is no longer valid cannot go out at all.
+ */
+async function withTimeout(work: (signal: AbortSignal) => Promise<unknown>, ms: number): Promise<void> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      work(controller.signal),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          controller.abort();
+          reject(new Error('The mail relay did not answer in time.'));
+        }, ms);
+      })
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+/**
+ * Send the code after the answer has gone out. The relay's speed can no longer show which
+ * addresses are staff accounts: the answer is the same for every address and it does not wait
+ * for the mail. The send has its own time limit: when the limit passes the transport closes
+ * its connection, so a mail with a code that is no longer valid cannot go out afterwards. A
+ * failure is caught, and the log line holds neither the address, nor the code, nor a token.
+ */
+async function sendStaffCodeInTheBackground(account: StaffAccount, issue: StaffCodeIssue): Promise<void> {
+  const mail = staffMailConfig();
+  try {
+    await withTimeout(
+      (signal) => sendMail(
+        mail,
+        { to: issue.address, subject: 'Your staff sign-in code', text: staffCodeMailText(issue.code), from: mail.from },
+        undefined,
+        { signal }
+      ),
+      CODE_MAIL_TIMEOUT_MS
+    );
+  } catch {
+    // The mail did not go out. The answer stays the one an address that names no account
+    // gets, so the caller learns nothing about which addresses are staff accounts, and the
+    // code that never went out does not work either.
+    cancelStaffCode(account, issue.code);
+    console.error('fmweb: The staff sign-in code could not be sent. Check the mail settings on the host.');
+  }
+}
+
+/** The mail settings of the host: the same relay the confirmation email uses. */
+function staffMailConfig(): MailConfig {
+  const url = (process.env.FMWEB_MAIL_SMTP_URL ?? '').trim();
+  const from = (process.env.FMWEB_MAIL_FROM ?? '').trim();
+  const ca = (process.env.FMWEB_MAIL_CA ?? '').trim();
+  return {
+    url,
+    user: process.env.FMWEB_MAIL_USER,
+    password: process.env.FMWEB_MAIL_PASSWORD,
+    from,
+    ...(ca ? { tls: { ca } } : {})
+  };
+}
+
+/** The message the code travels in. It carries the code and nothing about the account. */
+function staffCodeMailText(code: string): string {
+  return [
+    'Your staff sign-in code is ' + code + '.',
+    '',
+    'It is good for ten minutes and works once. If you did not ask for it, ignore this',
+    'message: nothing has changed.'
+  ].join('\n');
+}
+
 /** The staff screens are the second gate: the preview session gets you in, this gets you reviewed. */
 function gate(request: NextRequest, post: boolean): Response | undefined {
   if (!previewHostAllowed(request)) return reply({ error: 'Preview Host is not allowed.' }, 403);
@@ -50,6 +148,91 @@ function gate(request: NextRequest, post: boolean): Response | undefined {
   return undefined;
 }
 
+/**
+ * The body a successful sign-in answers with: the form's fields and the account's rights. A
+ * password and a code answer with the same body.
+ */
+function staffSignInBody(example: StaffExample, signedIn: StaffAccount): Record<string, unknown> {
+  const fields = example.definition.fields.map(({ id, fmFieldName, label, kind, required, maxLength, options, display, showWhen, readOnly, signature }) => ({
+    id, fmFieldName, label, kind, required, maxLength, display, showWhen, readOnly, signature, options: options ?? []
+  }));
+  // The cookie carries a random token the server holds: sign-out revokes it, a rotation of
+  // the account's secret retires it, and the account's role travels with the session.
+  // The grid travels with the form: the author's selected columns and whether this account
+  // may write them, so the browser renders cells read-only that the server also refuses.
+  const grid = example.definition.staffGrid;
+  const dashboardConfig = example.definition.staffDashboard;
+  const sumField = dashboardConfig && example.definition.fields.find((field) => field.id === dashboardConfig.sumFieldId);
+  const groupField = dashboardConfig && example.definition.fields.find((field) => field.id === dashboardConfig.groupFieldId);
+  const filterField = dashboardConfig?.filterFieldId
+    ? example.definition.fields.find((field) => field.id === dashboardConfig.filterFieldId)
+    : undefined;
+  const dashboard = dashboardConfig && sumField && groupField ? {
+    sumFieldId: sumField.id,
+    groupFieldId: groupField.id,
+    ...(filterField ? { filterFieldId: filterField.id } : {}),
+    sumLabel: sumField.label,
+    groupLabel: groupField.label,
+    ...(filterField ? { filterLabel: filterField.label, filterMaxLength: filterField.maxLength } : {})
+  } : undefined;
+  const timelineConfig = example.definition.staffTimeline;
+  const labelField = timelineConfig && example.definition.fields.find((field) => field.id === timelineConfig.labelFieldId);
+  const startField = timelineConfig && example.definition.fields.find((field) => field.id === timelineConfig.startFieldId);
+  const endField = timelineConfig && example.definition.fields.find((field) => field.id === timelineConfig.endFieldId);
+  const timeline = timelineConfig && labelField && startField && endField ? {
+    labelFieldId: labelField.id,
+    startFieldId: startField.id,
+    endFieldId: endField.id,
+    labelLabel: labelField.label,
+    startLabel: startField.label,
+    endLabel: endField.label
+  } : undefined;
+  const calendarConfig = example.definition.staffCalendar;
+  const calendarLabelField = calendarConfig && example.definition.fields.find((field) => field.id === calendarConfig.labelFieldId);
+  const calendarStartField = calendarConfig && example.definition.fields.find((field) => field.id === calendarConfig.startFieldId);
+  const calendarEndField = calendarConfig?.endFieldId
+    ? example.definition.fields.find((field) => field.id === calendarConfig.endFieldId)
+    : undefined;
+  const calendar = calendarConfig
+    && calendarLabelField && calendarLabelField.kind !== 'file'
+    && calendarStartField && calendarStartField.kind === 'date'
+    && (calendarConfig.endFieldId === undefined
+      || (calendarEndField && calendarEndField.kind === 'date' && calendarEndField.id !== calendarStartField.id))
+    ? {
+        labelFieldId: calendarLabelField.id,
+        startFieldId: calendarStartField.id,
+        ...(calendarEndField ? { endFieldId: calendarEndField.id, endLabel: calendarEndField.label } : {}),
+        labelLabel: calendarLabelField.label,
+        startLabel: calendarStartField.label
+      }
+    : undefined;
+  return {
+    status: 'ok', fields,
+    ...(grid ? { grid: { columns: grid.columns } } : {}),
+    ...(dashboard ? { dashboard } : {}),
+    ...(timeline ? { timeline } : {}),
+    ...(calendar ? { calendar } : {}),
+    canEdit: signedIn.role === 'edit',
+    ...(example.definition.related?.length ? { related: example.definition.related.map((group) => ({ id: group.id, label: group.label, fields: group.fields.map((field) => ({ id: field.id, label: field.label })) })) } : {})
+  };
+
+}
+
+/**
+ * The workspace grant and the session cookie: the same for a password and for a code, so a
+ * code resolves to the account, the role and the view the password would have given.
+ */
+async function staffSignInResponse(example: StaffExample, id: string, signedIn: StaffAccount): Promise<Response> {
+  // A workspace restriction also gates sign-in, so an ungranted account never receives the
+  // restricted view's field list or editor settings.
+  const workspaces = await loadStaffWorkspaces();
+  if (workspaces.status === 'invalid') return reply({ error: 'Staff review is temporarily unavailable.' }, 503);
+  if (!canAccessStaffView(workspaces.manifest, signedIn.name, id)) {
+    return reply({ error: 'This account does not have access to this staff view.' }, 403);
+  }
+
+  return reply(staffSignInBody(example, signedIn), 200, { 'Set-Cookie': staffSessionCookie(issueStaffSession(signedIn), deployMode()) });
+}
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }): Promise<Response> {
   const configError = deployConfigError();
   if (configError) return reply({ error: configError }, 503);
@@ -101,75 +284,67 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         recordStaffSignInFailure(scope);
         return reply({ error: 'That staff password is not accepted.' }, 401);
       }
-      // A workspace restriction also gates sign-in, so an ungranted account never receives the
-      // restricted view's field list or editor settings.
-      const workspaces = await loadStaffWorkspaces();
-      if (workspaces.status === 'invalid') return reply({ error: 'Staff review is temporarily unavailable.' }, 503);
-      if (!canAccessStaffView(workspaces.manifest, signedIn.name, id)) {
-        return reply({ error: 'This account does not have access to this staff view.' }, 403);
+      // The password and the code answer with the same body and the same session.
+      return staffSignInResponse(example, id, signedIn);
+    }
+
+    // Sign-in by code. One path for every address: an address that names a staff account,
+    // an address that names none and an address whose account was removed are counted the
+    // same way and get the same answers. The account is only looked up to see whether a code
+    // may be redeemed, never to count anything.
+    if (payload.action === 'requestCode') {
+      if (Object.keys(payload).some((key) => !['action', 'email'].includes(key)) || typeof payload.email !== 'string') {
+        return reply({ error: 'Invalid request.' }, 400);
       }
-      const fields = example.definition.fields.map(({ id, fmFieldName, label, kind, required, maxLength, options, display, showWhen, readOnly, signature }) => ({
-        id, fmFieldName, label, kind, required, maxLength, display, showWhen, readOnly, signature, options: options ?? []
-      }));
-      // The cookie carries a random token the server holds: sign-out revokes it, a rotation of
-      // the account's secret retires it, and the account's role travels with the session.
-      // The grid travels with the form: the author's selected columns and whether this account
-      // may write them, so the browser renders cells read-only that the server also refuses.
-      const grid = example.definition.staffGrid;
-      const dashboardConfig = example.definition.staffDashboard;
-      const sumField = dashboardConfig && example.definition.fields.find((field) => field.id === dashboardConfig.sumFieldId);
-      const groupField = dashboardConfig && example.definition.fields.find((field) => field.id === dashboardConfig.groupFieldId);
-      const filterField = dashboardConfig?.filterFieldId
-        ? example.definition.fields.find((field) => field.id === dashboardConfig.filterFieldId)
-        : undefined;
-      const dashboard = dashboardConfig && sumField && groupField ? {
-        sumFieldId: sumField.id,
-        groupFieldId: groupField.id,
-        ...(filterField ? { filterFieldId: filterField.id } : {}),
-        sumLabel: sumField.label,
-        groupLabel: groupField.label,
-        ...(filterField ? { filterLabel: filterField.label, filterMaxLength: filterField.maxLength } : {})
-      } : undefined;
-      const timelineConfig = example.definition.staffTimeline;
-      const labelField = timelineConfig && example.definition.fields.find((field) => field.id === timelineConfig.labelFieldId);
-      const startField = timelineConfig && example.definition.fields.find((field) => field.id === timelineConfig.startFieldId);
-      const endField = timelineConfig && example.definition.fields.find((field) => field.id === timelineConfig.endFieldId);
-      const timeline = timelineConfig && labelField && startField && endField ? {
-        labelFieldId: labelField.id,
-        startFieldId: startField.id,
-        endFieldId: endField.id,
-        labelLabel: labelField.label,
-        startLabel: startField.label,
-        endLabel: endField.label
-      } : undefined;
-      const calendarConfig = example.definition.staffCalendar;
-      const calendarLabelField = calendarConfig && example.definition.fields.find((field) => field.id === calendarConfig.labelFieldId);
-      const calendarStartField = calendarConfig && example.definition.fields.find((field) => field.id === calendarConfig.startFieldId);
-      const calendarEndField = calendarConfig?.endFieldId
-        ? example.definition.fields.find((field) => field.id === calendarConfig.endFieldId)
-        : undefined;
-      const calendar = calendarConfig
-        && calendarLabelField && calendarLabelField.kind !== 'file'
-        && calendarStartField && calendarStartField.kind === 'date'
-        && (calendarConfig.endFieldId === undefined
-          || (calendarEndField && calendarEndField.kind === 'date' && calendarEndField.id !== calendarStartField.id))
-        ? {
-            labelFieldId: calendarLabelField.id,
-            startFieldId: calendarStartField.id,
-            ...(calendarEndField ? { endFieldId: calendarEndField.id, endLabel: calendarEndField.label } : {}),
-            labelLabel: calendarLabelField.label,
-            startLabel: calendarStartField.label
-          }
-        : undefined;
-      return reply({
-        status: 'ok', fields,
-        ...(grid ? { grid: { columns: grid.columns } } : {}),
-        ...(dashboard ? { dashboard } : {}),
-        ...(timeline ? { timeline } : {}),
-        ...(calendar ? { calendar } : {}),
-        canEdit: signedIn.role === 'edit',
-        ...(example.definition.related?.length ? { related: example.definition.related.map((group) => ({ id: group.id, label: group.label, fields: group.fields.map((field) => ({ id: field.id, label: field.label })) })) } : {})
-      }, 200, { 'Set-Cookie': staffSessionCookie(issueStaffSession(signedIn), deployMode()) });
+      if (!staffEmailSignInEnabled()) return reply({ error: 'Sign-in by code is not enabled on this deployment.' }, 403);
+      const asked = normaliseStaffAddress(payload.email);
+      // Every address is counted the same way: the limit is one per address, and an address
+      // that names no account is counted in it as well.
+      if (!staffCodeRequestAllowed(asked)) {
+        return reply({ error: 'Too many sign-in codes were asked for. Try again shortly.' }, 429);
+      }
+      recordStaffCodeRequest(asked);
+      const account = staffAccountForEmail(asked, accounts);
+      if (account) {
+        const issue = issueStaffCode(account);
+        // The mail goes out after the answer, under its own time limit: the answer must not
+        // wait for the relay, or a slow relay would say which addresses are staff accounts.
+        void sendStaffCodeInTheBackground(account, issue);
+      }
+      // The answer is the same for every address, known or not, and it does not wait for the
+      // mail: the relay is not part of how long the answer takes.
+      return reply({ status: 'ok', message: 'If that address belongs to a staff account, a sign-in code is on its way.' }, 202);
+    }
+
+    if (payload.action === 'signInWithCode') {
+      if (Object.keys(payload).some((key) => !['action', 'email', 'code'].includes(key))
+        || typeof payload.email !== 'string' || typeof payload.code !== 'string') {
+        return reply({ error: 'Invalid request.' }, 400);
+      }
+      if (!staffEmailSignInEnabled()) return reply({ error: 'Sign-in by code is not enabled on this deployment.' }, 403);
+      const asked = normaliseStaffAddress(payload.email);
+      // The same counters and the same limits for every address: the code path's own hold-off,
+      // one scope per address, and the day's allowance for that address. An address that names
+      // no account is counted in them exactly like one that does, so the answers stay alike.
+      const wait = staffCodeWait(asked);
+      if (wait > 0) return reply({ error: 'Too many sign-in attempts. Try again shortly.' }, 429, { 'Retry-After': String(wait) });
+      // The day's wrong guesses are counted for the address, across every code it was sent: a
+      // new code does not give the guesses back.
+      if (!staffCodeGuessAllowed(asked)) {
+        return reply({ error: 'Too many sign-in attempts. Try again later today.' }, 429);
+      }
+      // The code is redeemed only when the address names an account. An address that names none
+      // is refused the way a wrong code is refused: the answer says nothing about which
+      // addresses are staff accounts.
+      const account = staffAccountForEmail(asked, accounts);
+      if (!account || !redeemStaffCode(account, payload.code)) {
+        // The refusal is counted the same way for every address.
+        recordStaffCodeGuess(asked);
+        recordStaffCodeFailure(asked);
+        return reply({ error: 'That sign-in code is not accepted.' }, 401);
+      }
+      // The account, its role and its view are the ones the password would have given.
+      return staffSignInResponse(example, id, account);
     }
 
     if (payload.action === 'signOut') {

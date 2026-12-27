@@ -25,6 +25,7 @@ PR title prefix matches the highest-tier label added:
 ### [FEATURE]
 
 - Portal authors can let customers sign in with an emailed code and see only records that match their email address. Download the ZIP and set up email on your host to publish these pages. (Runtime template 47.)
+- `[FEATURE]` Staff can sign in to the portal with a one-time code sent by email. It is off by default: set `FMWEB_STAFF_EMAIL_SIGNIN` to `1`, give the named accounts their addresses in `FMWEB_STAFF_EMAILS`, and the mail settings have to be there as well. The password sign-in keeps working exactly as before.
 - A new Customer Portal template has customer sign-in already set up. The customer and staff sign-in pages were redesigned and use the form's own colors. (Runtime template 47.)
 - Forms can collect a signature, drawn or typed, and save it as a picture in a container field; signed-in staff see it on the record. A new Signed Form template starts with one. (Runtime template 47.)
 - [FIX] Changing a saved form's fields keeps record pages, customer sign-in, rules and staff views on the same FileMaker fields, and lists anything it has to turn off.
@@ -32,6 +33,8 @@ PR title prefix matches the highest-tier label added:
 ### [FIX]
 
 - A published form no longer waits for the mail server to say goodbye after it has accepted an email.
+- A mistyped staff sign-in code can be corrected on the screen: the code field, the address and the error stay, and a new code is one button away.
+- The mail that carries a staff sign-in code is stopped when its time limit passes: the connection to the relay is closed and the code is dropped, so a mail with a code that is no longer valid cannot go out.
 - On a form with several pages, **Submit another** starts again on the first page, and file boxes no longer show the last person's file name.
 
 ### [INTERNAL]
@@ -40,7 +43,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [SECURITY]
 
-- None.
+- `[SECURITY]` Sign-in by code answers every address the same way: an address that names a staff account, an address that names none and an address whose account was removed are counted in the same counters and get the same status, headers and words. The counters of the code path are bounded in number and in age, so a flood of addresses cannot grow the server without end nor push out the counter of the address it is attacking, and the password sign-in keeps working while they are full. Two staff accounts may not share one address: the portal refuses to run with such a setting and says why.
 
 ## 1.16.0 (2026-12-26)
 

@@ -69,7 +69,7 @@ interface StaffCalendarConfig {
 }
 
 type View =
-  | { kind: 'signIn'; error?: string; busy?: boolean }
+  | { kind: 'signIn'; error?: string; notice?: string; codeSent?: boolean; codeUsedUp?: boolean; busy?: boolean }
   | { kind: 'list'; records: StaffRecordView[]; truncated?: boolean; foundCount?: number; error?: string; busy?: boolean; notice?: string }
   | { kind: 'board'; records: StaffRecordView[]; by: string; truncated?: boolean; foundCount?: number; error?: string; busy?: boolean; notice?: string }
   | { kind: 'grid'; records: StaffRecordView[]; sort: StaffGridSort | null; filter: string; page: number; truncated?: boolean; foundCount?: number; error?: string; busy?: boolean; notice?: string }
@@ -85,7 +85,40 @@ async function staffCall(intakeId: string, payload: Record<string, unknown>): Pr
   });
 }
 
-export function StaffApp({ intakeId, title }: { intakeId: string; title: string }): React.JSX.Element {
+/**
+ * How long a code is good for and how many wrong tries it allows: the same limits the server
+ * keeps. The screen needs them because the server cannot say that a code is used up - its
+ * answer is the same for every address, and a different one would tell a stranger which
+ * addresses are staff accounts.
+ */
+const CODE_LIFETIME_MS = 10 * 60 * 1000;
+const CODE_TRIES_ALLOWED = 5;
+
+/**
+ * The sign-in screen, with the code field kept. A wrong code, a request that is still running
+ * and a request that never reached the server all leave the screen as it was: the code field
+ * stays, so the code can be corrected and tried again. `null` clears a message, `undefined`
+ * leaves it as it was.
+ */
+function signInScreen(previous: View, change: {
+  error?: string | null;
+  notice?: string | null;
+  codeSent?: boolean;
+  codeUsedUp?: boolean;
+  busy?: boolean;
+}): View {
+  const was = previous.kind === 'signIn' ? previous : undefined;
+  return {
+    kind: 'signIn',
+    codeSent: change.codeSent ?? was?.codeSent ?? false,
+    codeUsedUp: change.codeUsedUp ?? was?.codeUsedUp ?? false,
+    error: change.error === null ? undefined : (change.error ?? was?.error),
+    notice: change.notice === null ? undefined : (change.notice ?? was?.notice),
+    busy: change.busy ?? false
+  };
+}
+
+export function StaffApp({ intakeId, title, emailSignIn }: { intakeId: string; title: string; emailSignIn?: boolean }): React.JSX.Element {
   const [related, setRelated] = useState<StaffRelatedGroup[]>([]);
   const [fields, setFields] = useState<StaffField[]>([]);
   // The grid is opt-in: it appears for a form whose published config selected columns, and only
@@ -96,6 +129,10 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
   const [calendar, setCalendar] = useState<StaffCalendarConfig | undefined>();
   const [canEdit, setCanEdit] = useState(false);
   const [view, setView] = useState<View>({ kind: 'signIn', busy: false });
+  // The wrong tries of the code on the screen, and the time it was asked for. The screen
+  // keeps them because the server cannot say that a code is used up.
+  const [codeTries, setCodeTries] = useState(0);
+  const [codeAskedAt, setCodeAskedAt] = useState<number | undefined>(undefined);
   // Which read is the newest, and which screen is up when an answer arrives.
   const reads = useRef(0);
   const shown = useRef<View['kind']>('signIn');
@@ -294,24 +331,83 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
     });
   };
 
-  const signIn = async (password: string): Promise<void> => {
-    setView({ kind: 'signIn', busy: true });
-    const response = await staffCall(intakeId, { action: 'signIn', password }).catch(() => undefined);
+  /** Ask for a sign-in code. The answer is the same for every address, so the screen says
+   *  the same thing either way. The code field stays on the screen while the request runs and
+   *  after it fails: the address the person typed must not be lost because the answer takes
+   *  a moment or never comes. */
+  const requestCode = async (email: string): Promise<void> => {
+    setView((previous) => signInScreen(previous, { busy: true }));
+    const response = await staffCall(intakeId, { action: 'requestCode', email }).catch(() => undefined);
+    if (response?.status === 429) {
+      setView((previous) => signInScreen(previous, { error: 'Too many sign-in codes were asked for. Try again shortly.', busy: false }));
+      return;
+    }
+    if (!response || !response.ok) {
+      setView((previous) => signInScreen(previous, { error: 'The sign-in code could not be asked for. Try again shortly.', busy: false }));
+      return;
+    }
+    const body = await response.json().catch(() => undefined) as { message?: string } | undefined;
+    // A new code: the wrong tries of the older one are forgotten, as the server forgets them.
+    setCodeTries(0);
+    setCodeAskedAt(Date.now());
+    setView((previous) => signInScreen(previous, {
+      codeSent: true,
+      codeUsedUp: false,
+      error: null,
+      notice: body?.message ?? 'If that address belongs to a staff account, a sign-in code is on its way.',
+      busy: false
+    }));
+  };
+
+  /** Sign in with a password or with a code: the answer that follows is the same. */
+  const signInWith = async (payload: Record<string, unknown>): Promise<void> => {
+    // The code field stays while the request runs and after it fails: a mistyped code must
+    // not take the field away, so the code can be corrected and tried again.
+    setView((previous) => signInScreen(previous, { busy: true }));
+    const response = await staffCall(intakeId, payload).catch(() => undefined);
     if (response?.status === 503) {
-      setView({ kind: 'signIn', error: 'Staff review is not enabled for this preview.', busy: false });
+      setView((previous) => signInScreen(previous, { error: 'Staff review is not enabled for this preview.', busy: false }));
       return;
     }
     if (response?.status === 429) {
-      setView({ kind: 'signIn', error: 'Too many sign-in attempts. Try again shortly.', busy: false });
+      setView((previous) => signInScreen(previous, { error: 'Too many sign-in attempts. Try again shortly.', busy: false }));
       return;
     }
     if (response?.status === 403) {
       const body = await response.json().catch(() => undefined) as { error?: string } | undefined;
-      setView({ kind: 'signIn', error: body?.error ?? 'This account does not have access to this staff view.', busy: false });
+      setView((previous) => signInScreen(previous, { error: body?.error ?? 'This account does not have access to this staff view.', busy: false }));
       return;
     }
-    if (!response || !response.ok) {
-      setView({ kind: 'signIn', error: 'That staff password is not accepted.', busy: false });
+    if (!response) {
+      // The server never answered: the request did not reach it. The code field stays, so the
+      // code can be tried again when the connection is back.
+      setView((previous) => signInScreen(previous, {
+        error: payload.action === 'signIn'
+          ? 'The sign-in could not reach the server. Try again.'
+          : 'The sign-in code could not be checked. Try again.',
+        busy: false
+      }));
+      return;
+    }
+    if (!response.ok) {
+      const refused = await response.json().catch(() => undefined) as { error?: string } | undefined;
+      if (payload.action === 'signInWithCode') {
+        // A refused code is a wrong try. The screen counts them itself, because the server's
+        // answer is the same for every address and cannot say that a code is used up.
+        const tries = codeTries + 1;
+        setCodeTries(tries);
+        setView((previous) => signInScreen(previous, {
+          error: refused?.error ?? 'That sign-in code is not accepted.',
+          codeUsedUp: tries >= CODE_TRIES_ALLOWED
+            || (codeAskedAt !== undefined && Date.now() - codeAskedAt >= CODE_LIFETIME_MS),
+          busy: false
+        }));
+        return;
+      }
+      setView((previous) => signInScreen(previous, {
+        error: refused?.error ?? 'That staff password is not accepted.',
+        busy: false
+      }));
       return;
     }
     const body = await response.json().catch(() => undefined) as
@@ -495,7 +591,10 @@ export function StaffApp({ intakeId, title }: { intakeId: string; title: string 
   return <section aria-label="Staff review">
     <header className="portal-header"><h1>{title} — staff review</h1></header>
     {view.kind === 'signIn'
-      ? <SignInForm busy={view.busy} error={view.error} onSignIn={signIn} />
+      ? <SignInForm busy={view.busy} error={view.error} notice={view.notice} codeSent={view.codeSent} codeUsedUp={view.codeUsedUp}
+          emailSignIn={emailSignIn} onSignIn={(password) => void signInWith({ action: 'signIn', password })}
+          onRequestCode={(email) => void requestCode(email)}
+          onSignInWithCode={(email, code) => void signInWith({ action: 'signInWithCode', email, code })} />
       : <>
         <div className="portal-panel staff-toolbar">
           <a href={`/api/staff/${encodeURIComponent(intakeId)}`} download>Export CSV</a>
@@ -1036,15 +1135,45 @@ function StaffGrid({ view, columns, fields, canEdit, fallback, onControls, onSav
   </>;
 }
 
-function SignInForm({ busy, error, onSignIn }: { busy?: boolean; error?: string; onSignIn: (password: string) => void }): React.JSX.Element {
+function SignInForm({ busy, error, notice, codeSent, codeUsedUp, emailSignIn, onSignIn, onRequestCode, onSignInWithCode }: {
+  busy?: boolean;
+  error?: string;
+  notice?: string;
+  codeSent?: boolean;
+  codeUsedUp?: boolean;
+  emailSignIn?: boolean;
+  onSignIn: (password: string) => void;
+  onRequestCode: (email: string) => void;
+  onSignInWithCode: (email: string, code: string) => void;
+}): React.JSX.Element {
   const [password, setPassword] = useState('');
+  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
   return <form className="portal-panel staff-form staff-sign-in" onSubmit={(event) => { event.preventDefault(); onSignIn(password); }}>
     <p>Sign in to review the submissions.</p>
     {error ? <p role="alert">{error}</p> : undefined}
+    {notice ? <p role="status">{notice}</p> : undefined}
     <label>Staff password
       <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" />
     </label>
     <button type="submit" disabled={busy || password.length === 0}>Sign in</button>
+    {emailSignIn ? <>
+      <label>Email address
+        <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" />
+      </label>
+      <button type="button" disabled={busy || email.length === 0} onClick={() => onRequestCode(email)}>Send me a code</button>
+      {codeSent ? <>
+        <label>Sign-in code
+          <input type="text" inputMode="numeric" value={code} onChange={(event) => setCode(event.target.value)} autoComplete="one-time-code" />
+        </label>
+        <button type="button" disabled={busy || code.length === 0} onClick={() => onSignInWithCode(email, code)}>Sign in with the code</button>
+        {/* A code that cannot be used any more needs a new one. The server cannot say so - its
+            answer is the same for every address - so the screen says it itself, and the new
+            code is always one button away. */}
+        {codeUsedUp ? <p role="status">This code can no longer be used. Send a new code.</p> : undefined}
+        <button type="button" disabled={busy || email.length === 0} onClick={() => onRequestCode(email)}>Send a new code</button>
+      </> : undefined}
+    </> : undefined}
   </form>;
 }
 
