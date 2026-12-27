@@ -3,6 +3,7 @@ import { standardFieldsCss, starterById } from '@fmweb/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { GET as getHealth } from '../../api/health/route';
 import { previewIntakes } from '../../../lib/intake-registry';
 import { accentStyle, portalStyle } from '../../../lib/portal-style';
 import { deployMode } from '../../../lib/preview-security';
@@ -62,10 +63,13 @@ export default async function IntakePage({ params }: IntakePageProps): Promise<R
     }
   }
   const listHref = example.definition.views?.list?.access === 'public' ? `/portal/${id}` : undefined;
+  // The release this page is served with, read from the portal's own no-store health response.
+  const health = await (await getHealth()).json() as { version?: unknown };
+  const initialRelease = typeof health.version === 'string' ? health.version : undefined;
   return <main className="portal-shell" data-portal-style={portalStyle(definition.id)} style={accentStyle(definition.branding?.accentColor)}>
     <style>{standardFieldsCss()}</style>
     <IntakeForm definition={definition} layout={layout} published={published} mode={mode}
-      sampleListHref={mode === 'sample' ? listHref : undefined} />
+      sampleListHref={mode === 'sample' ? listHref : undefined} initialRelease={initialRelease} />
     {mode === 'filemaker' && listHref ? <nav className="portal-shell-nav" aria-label="Records">
       <Link href={listHref}>Browse and search records</Link>
     </nav> : null}

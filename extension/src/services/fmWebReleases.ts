@@ -188,7 +188,15 @@ function allowed(name: string) {
 export async function describeReleaseForms(
   root: string,
   formIds?: readonly string[]
-): Promise<Array<{ id: string; title: string; layoutName?: string; fieldCount?: number }>> {
+): Promise<
+  Array<{
+    id: string;
+    title: string;
+    layoutName?: string;
+    scriptName?: string;
+    fieldCount?: number;
+  }>
+> {
   const project = path.join(root, '.fmweb');
   const fromGenerated = formIds !== undefined;
   const source = fromGenerated ? path.join(project, 'generated') : project;
@@ -228,15 +236,17 @@ export async function describeReleaseForms(
         )
       );
       const fieldCount = definition.fields.length;
+      const scriptName = definition.postSubmitScript?.name;
       try {
         return {
           id,
           title: definition.title,
           layoutName: assertPublishableIntake(definition, layout),
+          scriptName,
           fieldCount
         };
       } catch {
-        return { id, title: definition.title, fieldCount };
+        return { id, title: definition.title, scriptName, fieldCount };
       }
     } catch {
       return { id, title: id };

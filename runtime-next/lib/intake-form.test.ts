@@ -9,11 +9,17 @@ import { eventRegistrationExample } from './registration-example';
 
 let host: HTMLDivElement;let root: Root;
 const accepted = () => Response.json({ status: 'accepted', receipt: 'sample-success' }, { status: 201 });
+// The page check is a route of its own: the server's verdict on the page the visitor is leaving.
+const pageAccepted = () => Response.json({ valid: true }, { status: 200 });
+const isPageCheck = (url: unknown) => String(url).includes('/validate-page');
+/** The calls that carry a submission, apart from the page checks between two pages. */
+const submissions = () => vi.mocked(fetch).mock.calls.filter(([url]) => !isPageCheck(url));
+const pageChecks = () => vi.mocked(fetch).mock.calls.filter(([url]) => isPageCheck(url));
 beforeEach(() => {
   (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   sessionStorage.clear();
   host = document.createElement('div');document.body.appendChild(host);root = createRoot(host);
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(accepted()));
+  vi.stubGlobal('fetch', vi.fn(async (url: unknown) => isPageCheck(url) ? pageAccepted() : accepted()));
 });
 afterEach(() => { act(() => root.unmount());host.remove();vi.unstubAllGlobals();vi.restoreAllMocks();vi.useRealTimers(); });
 function mount(mode?: 'sample' | 'filemaker') { const example = eventRegistrationExample();act(() => root.render(React.createElement(IntakeForm, { ...example, mode }))); }
@@ -361,6 +367,49 @@ describe('conditional questions', () => {
 });
 
 describe('a form split into pages', () => {
+  it('asks the server about the page before moving on, and stops where the server refuses it', async () => {
+    // The fail-before case: the browser checked the page on its own, so a form could be walked
+    // with an answer the server would refuse.
+    vi.mocked(fetch).mockImplementation(async (url: unknown) => isPageCheck(url)
+      ? Response.json({ valid: false, errors: [{ fieldId: 'name', code: 'required', message: 'This field is required.' }] }, { status: 422 })
+      : accepted());
+    mountTwo();
+    change('Your name', 'Ada');
+    change('Email address', 'sample@example.test');
+    await submit();
+
+    // The server was asked about the page that is being left, with the answers on screen.
+    expect(pageChecks()).toHaveLength(1);
+    const [url, init] = pageChecks()[0]!;
+    expect(url).toBe('/api/intake/event-registration/validate-page');
+    expect(init).toMatchObject({ method: 'POST', cache: 'no-store' });
+    expect(JSON.parse(String(init?.body))).toMatchObject({ pageId: 'page-1', values: { name: 'Ada', email: 'sample@example.test' } });
+    // The page is not left, and nothing was submitted.
+    expect(host.textContent).toContain('Page 1 of 2');
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('This field is required.');
+    expect(submissions()).toHaveLength(0);
+  });
+
+  it('lets the visitor correct the answer and try again', async () => {
+    let refuse = true;
+    vi.mocked(fetch).mockImplementation(async (url: unknown) => {
+      if (!isPageCheck(url)) return accepted();
+      if (refuse) return Response.json({ valid: false, errors: [{ fieldId: 'name', code: 'required', message: 'This field is required.' }] }, { status: 422 });
+      return pageAccepted();
+    });
+    mountTwo();
+    await submit();
+    expect(host.textContent).toContain('Page 1 of 2');
+
+    refuse = false;
+    change('Your name', 'Ada');
+    change('Email address', 'sample@example.test');
+    await submit();
+    expect(pageChecks()).toHaveLength(2);
+    expect(host.textContent).toContain('Page 2 of 2');
+    expect(submissions()).toHaveLength(0);
+  });
+
   it('reaches the second page only when the first is valid, keeps answers on the way back, and submits one record with every field', async () => {
     mountTwo();
     expect(host.textContent).toContain('About you');
@@ -370,14 +419,16 @@ describe('a form split into pages', () => {
     expect(host.querySelector('[aria-label="Workshop session"]')).toBeNull();
 
     await submit();
-    expect(fetch).not.toHaveBeenCalled();
+    // The server was asked about the page and refused it; no submission was sent.
+    expect(pageChecks()).toHaveLength(1);
+    expect(submissions()).toHaveLength(0);
     expect(host.textContent).toContain('Page 1 of 2');
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('This field is required.');
 
     change('Your name', '  Sample Attendee  ');
     change('Email address', 'sample@example.test');
     await submit();
-    expect(fetch).not.toHaveBeenCalled();
+    expect(submissions()).toHaveLength(0);
     expect(host.textContent).toContain('Your details');
     expect(host.textContent).toContain('Page 2 of 2');
     expect(host.querySelector('[aria-label="Your name"]')).toBeNull();
@@ -393,8 +444,8 @@ describe('a form split into pages', () => {
     click('Register with sample data');
     await act(async () => { await Promise.resolve(); });
 
-    expect(fetch).toHaveBeenCalledTimes(1);
-    const body = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
+    expect(submissions()).toHaveLength(1);
+    const body = JSON.parse(String(submissions()[0]![1]?.body));
     expect(body.values).toEqual({ name: '  Sample Attendee  ', email: 'sample@example.test', session: 'Morning' });
     expect(body.submissionId).toEqual(expect.any(String));
     expect(host.querySelector('.portal-receipt')?.textContent).toContain('sample-success');
@@ -462,7 +513,7 @@ describe('what the review found in the paged form', () => {
     change('Workshop session', 'Morning');
     click('Back');
     await submit();
-    expect(fetch).not.toHaveBeenCalled();
+    expect(submissions()).toHaveLength(0);
     expect(host.textContent).toContain('Page 1 of 2');
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('This field is required.');
   });
@@ -592,9 +643,9 @@ describe('related row controls', () => {
     await submit();
     expect(host.textContent).toContain('Page 2 of 2');
     expect(host.querySelector('[aria-label="Phone Numbers 1: Number"]')).not.toBeNull();
-    await submit();expect(fetch).not.toHaveBeenCalled();
+    await submit();expect(submissions()).toHaveLength(0);
     expect(host.textContent).toContain('Enter between 1 and 2 rows.');
-    change('Phone Numbers 1: Number', '555-0100');await submit();expect(fetch).toHaveBeenCalledOnce();
+    change('Phone Numbers 1: Number', '555-0100');await submit();expect(submissions()).toHaveLength(1);
   });
 });
 
@@ -758,7 +809,7 @@ describe('a form whose answers jump to a later page', () => {
     expect(host.textContent).toContain('Employer details');
     // Employer details is reached, so its required answers gate the page exactly as before.
     await submit();
-    expect(fetch).not.toHaveBeenCalled();
+    expect(submissions()).toHaveLength(0);
     expect(host.textContent).toContain('Employer details');
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('This field is required.');
   });
@@ -778,8 +829,8 @@ describe('a form whose answers jump to a later page', () => {
     expect(host.textContent).toContain('Review');
     // The final write carries nothing from the abandoned page - its required answers included.
     await submit();
-    expect(fetch).toHaveBeenCalledOnce();
-    const body = JSON.parse(String(vi.mocked(fetch).mock.calls[0]![1]!.body)) as { values: Record<string, unknown> };
+    expect(submissions()).toHaveLength(1);
+    const body = JSON.parse(String(submissions()[0]![1]!.body)) as { values: Record<string, unknown> };
     expect(body.values).toEqual({ session: 'Individual' });
     expect(host.querySelector('.portal-receipt')).not.toBeNull();
   });
@@ -828,9 +879,9 @@ describe('a form whose answers jump to a later page', () => {
     expect(host.textContent).toContain('Review');
     await submit();
     // One call was the upload itself; the submission is the only one that posts the form.
-    const submissions = vi.mocked(fetch).mock.calls.filter(([url]) => !String(url).includes('/upload'));
-    expect(submissions).toHaveLength(1);
-    const body = JSON.parse(String(submissions[0]![1]!.body)) as { values: Record<string, unknown> };
+    const posted = vi.mocked(fetch).mock.calls.filter(([url]) => !String(url).includes('/upload') && !isPageCheck(url));
+    expect(posted).toHaveLength(1);
+    const body = JSON.parse(String(posted[0]![1]!.body)) as { values: Record<string, unknown> };
     expect(body.values).toEqual({ session: 'Individual' });
   });
 
@@ -878,5 +929,249 @@ describe('a form whose answers jump to a later page', () => {
     expect(host.querySelector('[aria-label="Phone Numbers 1: Number"]')).not.toBeNull();
     expect((host.querySelector('[aria-label="Phone Numbers 1: Number"]') as HTMLInputElement).value).toBe('');
     expect(host.textContent).not.toContain('is ready to submit');
+  });
+
+  it('holds every input still while the server checks the page', async () => {
+    // The fail-before case: the file input sat outside the disabled fieldset, so it stayed live
+    // for the whole round trip - the file could be replaced under the check, and the server's
+    // verdict was about an answer that was no longer on screen.
+    mountBranched(true);
+    change('Registration type', 'Business');
+    await submit();
+    change('Employer name', 'Acme');
+    change('Contact email', 'hr@acme.test');
+    change('Phone Numbers 1: Number', '555-0100');
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ token: 'checked-token' }, { status: 201 }));
+    const staged = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(staged, 'files', { value: [new File(['example'], 'cv.pdf', { type: 'application/pdf' })], configurable: true });
+    await act(async () => { staged.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(host.textContent).toContain('is ready to submit');
+
+    // The check the server answers by hand: the form must stay as it is until it answers.
+    let answerCheck!: (response: Response) => void;
+    vi.mocked(fetch).mockImplementationOnce(() => new Promise<Response>((resolve) => { answerCheck = resolve; }));
+    await act(async () => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+    expect(host.querySelector('button[type="submit"]')?.textContent).toBe('Checking\u2026');
+
+    // Every input is held still while the check runs, the file input among them.
+    const file = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+    expect(file.disabled).toBe(true);
+    expect(host.querySelector('[aria-label="Employer name"]')?.matches(':disabled')).toBe(true);
+    expect(host.querySelector('button[type="submit"]')?.matches(':disabled')).toBe(true);
+
+    // So a second file cannot replace the one the server is checking.
+    Object.defineProperty(file, 'files', { value: [new File(['other'], 'cv2.pdf', { type: 'application/pdf' })], configurable: true });
+    await act(async () => { file.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('/upload'))).toHaveLength(1);
+    expect(host.textContent).toContain('cv.pdf is ready to submit');
+
+    await act(async () => { answerCheck(Response.json({ valid: true }, { status: 200 })); });
+    // The check was about the file that is on screen, and that is the file the write carries.
+    expect(JSON.parse(String(pageChecks().at(-1)![1]?.body)).values.cv).toBe('checked-token');
+    expect(host.textContent).toContain('Review');
+    await submit();
+    const posted = vi.mocked(fetch).mock.calls.filter(([url]) => !String(url).includes('/upload') && !isPageCheck(url));
+    expect(posted).toHaveLength(1);
+    expect(JSON.parse(String(posted[0]![1]!.body)).values.cv).toBe('checked-token');
+  });
+});
+
+describe('a portal release that changed under an open form', () => {
+  const release = (version: string, status = 200) =>
+    Response.json({ ok: status === 200, version }, { status });
+  function mountRelease(initialRelease?: string, mode: 'sample' | 'filemaker' = 'sample') {
+    const example = eventRegistrationExample();
+    act(() => root.render(React.createElement(IntakeForm, { ...example, mode, initialRelease })));
+  }
+  async function check(trigger: 'visibility' | 'focus' = 'visibility') {
+    await act(async () => {
+      if (trigger === 'visibility') document.dispatchEvent(new Event('visibilitychange'));
+      else window.dispatchEvent(new Event('focus'));
+    });
+  }
+  const notice = () => host.querySelector('.portal-release');
+  const nameInput = () => host.querySelector<HTMLInputElement>('[aria-label="Your name"]');
+  const storedAnswers = () => JSON.stringify({
+    session: Array.from({ length: sessionStorage.length },
+      (_, index) => [sessionStorage.key(index), sessionStorage.getItem(sessionStorage.key(index)!)]),
+    local: Array.from({ length: localStorage.length },
+      (_, index) => [localStorage.key(index), localStorage.getItem(localStorage.key(index)!)])
+  });
+  const leavePage = () => {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  // jsdom's location cannot be spied on, so the window's location is swapped for a facade
+  // whose reload is counted, and put back however this test ends.
+  let savedLocation: PropertyDescriptor | undefined;
+  let reloads = 0;
+  function watchReload(): void {
+    savedLocation = Object.getOwnPropertyDescriptor(window, 'location');
+    reloads = 0;
+    const real = window.location;
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: new Proxy({} as Location, {
+        get: (_target, property) => property === 'reload' ? () => { reloads += 1; } : Reflect.get(real, property, real)
+      })
+    });
+  }
+  afterEach(() => {
+    if (savedLocation) Object.defineProperty(window, 'location', savedLocation);
+    savedLocation = undefined;
+  });
+
+  it('keeps an edited draft on the page, warns before a refresh discards it, and stores no answers', async () => {
+    mountRelease('1.15.1');
+    fill();
+    expect(notice()).toBeNull();
+    vi.mocked(fetch).mockResolvedValueOnce(release('1.16.0'));
+    await check();
+    expect(fetch).toHaveBeenCalledWith('/api/health', { cache: 'no-store' });
+    expect(notice()?.getAttribute('role')).toBe('status');
+    expect(notice()?.textContent).toContain('This portal has been updated');
+    expect(notice()?.textContent).toContain('Your answers stay on this page until you refresh.');
+    // The draft stayed exactly where it was: the notice reloads nothing on its own.
+    expect(nameInput()?.value).toBe('  Sample Attendee  ');
+    expect(host.querySelector<HTMLInputElement>('[aria-label="Email address"]')?.value).toBe('sample@example.test');
+    expect(storedAnswers()).not.toContain('Sample Attendee');
+    expect(storedAnswers()).not.toContain('sample@example.test');
+    watchReload();
+    // Declining the warning keeps the page and the answers; accepting it reloads.
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    click('Refresh');
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(reloads).toBe(0);
+    expect(nameInput()?.value).toBe('  Sample Attendee  ');
+    confirm.mockReturnValue(true);
+    click('Refresh');
+    expect(reloads).toBe(1);
+    // One decision, one warning: the accepted refresh is not asked for twice, and a page
+    // that survives the browser's own warning is warned about again.
+    const acceptedLeave = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(acceptedLeave);
+    expect(acceptedLeave.defaultPrevented).toBe(false);
+    await new Promise((resolve) => { setTimeout(resolve, 0); });
+    const stayedLeave = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(stayedLeave);
+    expect(stayedLeave.defaultPrevented).toBe(true);
+  });
+
+  it('treats failed checks, unknown versions and an unchanged release as inconclusive', async () => {
+    mountRelease('1.15.1');
+    fill();
+    vi.mocked(fetch).mockRejectedValueOnce(new Error('synthetic-network-failure'));
+    await check();
+    expect(notice()).toBeNull();
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ ok: false, version: '1.16.0' }, { status: 503 }));
+    await check();
+    expect(notice()).toBeNull();
+    vi.mocked(fetch).mockResolvedValueOnce(release('unknown'));
+    await check();
+    expect(notice()).toBeNull();
+    vi.mocked(fetch).mockResolvedValueOnce(release('1.15.1'));
+    await check();
+    expect(notice()).toBeNull();
+    // A hidden tab does not check at all, and a known change is still noticed afterwards.
+    const seen = vi.mocked(fetch).mock.calls.length;
+    const visible = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await check();
+    expect(vi.mocked(fetch).mock.calls.length).toBe(seen);
+    visible.mockRestore();
+    vi.mocked(fetch).mockResolvedValueOnce(release('1.16.0'));
+    await check();
+    expect(notice()).not.toBeNull();
+    expect(nameInput()?.value).toBe('  Sample Attendee  ');
+    expect(storedAnswers()).not.toContain('Sample Attendee');
+  });
+
+  it('shows the notice when the server rolls back to an earlier release', async () => {
+    mountRelease('1.16.0');
+    fill();
+    vi.mocked(fetch).mockResolvedValueOnce(release('1.15.1'));
+    await check('focus');
+    expect(fetch).toHaveBeenCalledWith('/api/health', { cache: 'no-store' });
+    expect(notice()).not.toBeNull();
+    expect(nameInput()?.value).toBe('  Sample Attendee  ');
+  });
+
+  it('stays quiet until a known release gives the page a baseline of its own', async () => {
+    mountRelease('unknown');
+    vi.mocked(fetch).mockResolvedValueOnce(release('1.16.0'));
+    await check();
+    expect(notice()).toBeNull();
+    vi.mocked(fetch).mockResolvedValueOnce(release('1.17.0'));
+    await check();
+    expect(notice()).not.toBeNull();
+  });
+
+  it('warns before the page is left while answers are held only in memory', async () => {
+    mountRelease('1.15.1');
+    expect(leavePage()).toBe(false);
+    fill();
+    expect(leavePage()).toBe(true);
+    await submit();
+    expect(host.querySelector('.portal-receipt')).not.toBeNull();
+    expect(leavePage()).toBe(false);
+  });
+
+  it('does not offer a refresh while the page says to keep it open for an uncertain submission', async () => {
+    mountRelease('1.15.1');
+    fill();
+    vi.mocked(fetch).mockRejectedValueOnce(new Error('synthetic-network-failure'));
+    await submit();
+    expect(host.textContent).toContain('outcome is uncertain');
+    expect(host.textContent).toContain('Keep this page open');
+    vi.mocked(fetch).mockResolvedValueOnce(release('1.16.0'));
+    await check();
+    expect(notice()).toBeNull();
+  });
+
+  it('offers no refresh while a submission is in flight, whose outcome a reload would destroy', async () => {
+    mountRelease('1.15.1');
+    fill();
+    vi.mocked(fetch).mockResolvedValueOnce(release('1.16.0'));
+    await check();
+    expect(notice()).not.toBeNull();
+    let finish!: (response: Response) => void;
+    vi.mocked(fetch).mockImplementation(
+      () => new Promise<Response>((resolve) => { finish = resolve; })
+    );
+    await submit();
+    expect(host.querySelector('form')?.getAttribute('aria-busy')).toBe('true');
+    // The POST has no answer yet: reloading would lose the response and reopen on the
+    // uncertain state without the receipt, so nothing offers the reload.
+    expect(notice()).toBeNull();
+    expect(
+      Array.from(host.querySelectorAll('button')).some((button) => button.textContent === 'Refresh')
+    ).toBe(false);
+    await act(async () => { finish(accepted()); });
+    expect(host.textContent).toContain('sample-success');
+  });
+
+  it('offers no refresh after a sample receipt that only this page holds', async () => {
+    mountRelease('1.15.1');
+    fill();
+    vi.mocked(fetch).mockResolvedValueOnce(release('1.16.0'));
+    await check();
+    await submit();
+    expect(host.textContent).toContain('sample-success');
+    expect(notice()).toBeNull();
+  });
+
+  it('keeps offering a refresh after a FileMaker acceptance, whose receipt the reload restores', async () => {
+    mountRelease('1.15.1', 'filemaker');
+    fill();
+    vi.mocked(fetch).mockResolvedValueOnce(release('1.16.0'));
+    await check();
+    await submit();
+    expect(host.textContent).toContain('sample-success');
+    expect(notice()).not.toBeNull();
+    // The receipt was written with the attempt, so the reload this button offers brings it back.
+    act(() => root.unmount());
+    root = createRoot(host);
+    mountRelease('1.15.1', 'filemaker');
+    expect(host.textContent).toContain('sample-success');
   });
 });

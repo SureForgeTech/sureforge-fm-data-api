@@ -249,6 +249,9 @@
     // A form stays one page - and saves exactly as before - until the creator asks for pages.
     const emitPages =
       pages.length > 1 || pages.some((page) => page.title) || Array.isArray(model.definition.pages);
+    // A setting the new input type cannot carry is reported, not dropped quietly: the author
+    // decides whether to switch the type back or clear the setting.
+    const droppedOmit = [];
     const fields = rows
       .filter((row) => row.querySelector('.include').checked)
       .map((row) => {
@@ -256,6 +259,13 @@
         const kind = row.querySelector('.kind').value;
         const showWhen = row.querySelector('.showwhen').value;
         const readOnly = row.querySelector('.readonly').value;
+        // The checkbox says whether the setting is on now: a cleared box is a cleared setting
+        // and a newly ticked one is a new setting. The saved value only says what it was, so it
+        // must not decide whether a type change is allowed.
+        const omit = row.querySelector('.omit').checked;
+        if (omit && kind !== 'text') {
+          droppedOmit.push(row.querySelector('.field-label').value);
+        }
         return {
           ...original,
           label: row.querySelector('.field-label').value,
@@ -264,6 +274,7 @@
           validation: kind === original.kind ? original.validation : undefined,
           helpText: row.querySelector('.help').value,
           required: row.querySelector('.required').checked,
+          omitFromWrite: kind === 'text' && omit ? true : undefined,
           maxLength: Number(row.querySelector('.max-length').value),
           maxBytes:
             kind === 'file'
@@ -327,6 +338,29 @@
     }
     if (related.some((group) => group.fields.length > 10)) {
       status.textContent = 'Choose up to 10 fields from one portal';
+      status.className = 'error';
+      status.focus();
+      return;
+    }
+    // A required field cannot be left out of the write: the record needs it. The setting is
+    // refused here, naming the field that broke, instead of saved and quietly ignored.
+    const omittedRequired = fields.find((entry) => entry.omitFromWrite && entry.required);
+    if (omittedRequired) {
+      status.textContent =
+        '“' +
+        omittedRequired.label +
+        '” is required: a required field cannot be left out of the write.';
+      status.className = 'error';
+      status.focus();
+      return;
+    }
+    // A setting the new input type cannot carry is reported instead of dropped quietly: the
+    // author switches the type back or clears the setting.
+    if (droppedOmit.length) {
+      status.textContent =
+        'Only a text field can be left out of the write: “' +
+        droppedOmit.join('”, “') +
+        '” is no longer a text field. Switch it back to Text or clear the setting.';
       status.className = 'error';
       status.focus();
       return;
