@@ -67,6 +67,19 @@ afterEach(async () => {
 });
 
 describe('FileMaker registration service durable write boundary', () => {
+  it.each(['no-new', 'read-only'] as const)(
+    'creates nothing for a page that shows records only: %s',
+    async (recordUse) => {
+      const { target, request, createRecord } = fixture();
+      const service = new FmWebRegistrationService({
+        ...target,
+        definition: { ...target.definition, recordUse }
+      });
+      expect(await service.submit(request)).toEqual({ status: 'rejected' });
+      expect(createRecord).not.toHaveBeenCalled();
+    }
+  );
+
   it.each(['', '{"fingerprint":'])(
     'does not retry an incomplete durable claim (%s)',
     async (bytes) => {

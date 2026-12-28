@@ -9,7 +9,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { intakeDefinitionSchema, INTAKE_SCHEMA_VERSION, type IntakeDefinition } from '@fmweb/shared';
 
 vi.mock('next/headers', () => ({ cookies: async () => ({ toString: () => '', get: () => state.__customer ? { value: state.__customer } : undefined }) }));
-vi.mock('next/navigation', () => ({ notFound: () => { throw new Error('not-found'); } }));
+vi.mock('next/navigation', () => ({ notFound: () => { throw new Error('not-found'); }, redirect: (to: string) => { throw new Error('redirect ' + to); } }));
 const state = globalThis as unknown as {
   __example?: { definition: unknown; layout: unknown };
   __source?: unknown;
@@ -28,6 +28,7 @@ vi.mock('./staff-session', () => ({
 
 import { requestCustomerCode, verifyCustomerCode } from './customer-session';
 import PortalRecords, { generateMetadata as listMetadata } from '../app/portal/[id]/page';
+import IntakePage from '../app/intake/[id]/page';
 import PortalRecord, { generateMetadata as recordMetadata } from '../app/portal/[id]/record/[recordId]/page';
 
 const definition = intakeDefinitionSchema.parse({
@@ -57,6 +58,35 @@ function arm(staff = false): void {
   state.__source = source;
   state.__staff = staff;
 }
+
+describe('pages that show records only', () => {
+  const only = (views: unknown = definition.views): void => {
+    arm();
+    state.__example = { definition: { ...definition, views, recordUse: 'read-only' }, layout: { fmLayoutName: 'People' } };
+  };
+  it('lists the records without a link to add one', async () => {
+    only();
+    const html = renderToStaticMarkup(await PortalRecords({ params: Promise.resolve({ id: 'directory' }), searchParams: Promise.resolve({}) }));
+    expect(html).toContain('Ada');
+    expect(html).not.toContain('/intake/directory');
+    expect(html).not.toContain('Add contact');
+  });
+  it('says why an empty preview is empty', async () => {
+    only();
+    state.__source = { all: async () => [], get: async () => undefined };
+    const html = renderToStaticMarkup(await PortalRecords({ params: Promise.resolve({ id: 'directory' }), searchParams: Promise.resolve({}) }));
+    expect(html).toContain('This preview has no records to show.');
+  });
+  it('sends the form address to the list, or to the staff area when visitors have no list', async () => {
+    const open = () => IntakePage({ params: Promise.resolve({ id: 'directory' }) });
+    only();
+    await expect(open()).rejects.toThrow('redirect /portal/directory');
+    only({ list: { ...definition.views!.list!, access: 'staff' } });
+    await expect(open()).rejects.toThrow('redirect /staff/directory');
+    only(null);
+    await expect(open()).rejects.toThrow('redirect /staff/directory');
+  });
+});
 
 describe('the record pages', () => {
   it('lists what the definition allows and pages it', async () => {

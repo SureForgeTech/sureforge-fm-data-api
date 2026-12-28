@@ -1,4 +1,5 @@
 // fmweb-managed: runtime template v27. Keep this file identical to the shipped template.
+import { acceptsNewRecords } from '@fmweb/shared';
 import type { NextRequest } from 'next/server';
 import { previewIntakes } from '../../../../../lib/intake-registry';
 import { fileSizeLimit, stageUpload, stagingFull, UPLOAD_BODY_CAP, uploadReadTimeoutMs } from '../../../../../lib/file-upload';
@@ -67,6 +68,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   const { id } = await context.params;
   const example = await previewIntakes.load(id);
   if (!example) return reply({ error: 'Unknown or invalid form.' }, 404);
+  if (!acceptsNewRecords(example.definition)) return reply({ error: 'This page shows records only. It does not accept new ones.' }, 403);
   const requestedField = request.nextUrl.searchParams.get('field');
   const fields = example.definition.fields.filter((field) => field.kind === 'file'
     && (requestedField === null || field.id === requestedField));

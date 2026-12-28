@@ -354,6 +354,17 @@ const CUSTOMER_ENFORCEMENT_FILES = [
   'shared/src/intake.ts'
 ];
 
+/** Every route that could add or change a record has to be the shipped one. */
+const RECORD_USE_FILES = [
+  'app/api/intake/[id]/route.ts',
+  'app/api/intake/[id]/validate-page/route.ts',
+  'app/api/intake/[id]/upload/route.ts',
+  'app/api/staff/[id]/route.ts',
+  'lib/intake-registry.ts',
+  'shared/src/index.ts',
+  'shared/src/intake.ts'
+];
+
 function reviewableForms(files: Files, template: Files): PublishingForm[] {
   const forms = publishingForms(files);
   const publicBlankFilter = forms.some(({ definition }) =>
@@ -369,6 +380,17 @@ function reviewableForms(files: Files, template: Files): PublishingForm[] {
     throw new Error(
       'A public record filter for a blank field needs the current portal filter runtime. Regenerate and prepare the portal before deploying this bundle.'
     );
+  }
+  if (forms.some(({ definition }) => definition.recordUse)) {
+    const different = RECORD_USE_FILES.find((name) => {
+      const shipped = template.get(name);
+      return !shipped || !files.get('runtime-next/' + name)?.equals(shipped);
+    });
+    if (different) {
+      throw new Error(
+        `A page that shows records only needs the shipped portal runtime. Restore ${different}, regenerate, and prepare the portal again.`
+      );
+    }
   }
   const customerPages = forms.some(
     ({ definition }) =>

@@ -129,6 +129,22 @@ export const probeSite = (url: string, cancelled?: AbortSignal): Promise<SitePro
     );
   });
 
+/**
+ * A page that shows records only has no form: its address leads to its own record list, or to the
+ * staff area. Any other redirect is not the portal answering.
+ */
+function leadsToRecords(probe: SiteProbe, address: string, formId: string): boolean {
+  const location = probe.headers?.location;
+  if (probe.status !== 307 || typeof location !== 'string') return false;
+  const origin = `https://${address}`;
+  if (!URL.canParse(location, origin)) return false;
+  const url = new URL(location, origin);
+  return (
+    url.origin === new URL(origin).origin &&
+    [`/portal/${formId}`, `/staff/${formId}`].includes(url.pathname)
+  );
+}
+
 export function serverTarget(value: {
   host?: unknown;
   port?: unknown;
@@ -851,7 +867,7 @@ export class PortalPublisher {
       if (release && last.headers?.[RELEASE_HEADER] !== release) continue;
       if (!formId) return;
       last = await this.probe(`https://${address}/intake/${formId}`, this.options.signal);
-      if (last.status === 200) return;
+      if (last.status === 200 || leadsToRecords(last, address, formId)) return;
     }
     const { error, status } = last;
     if (error && /CERT|SELF_SIGNED|UNABLE_TO|ALTNAME|EPROTO|SSL/.test(error)) {

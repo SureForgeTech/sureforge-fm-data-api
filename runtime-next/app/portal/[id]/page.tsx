@@ -1,4 +1,5 @@
 // fmweb-managed: runtime template v27. Keep this file identical to the shipped template.
+import { acceptsNewRecords } from '@fmweb/shared';
 import CustomerSignIn, { CustomerSignInPage } from './customer-sign-in';
 import { CUSTOMER_COOKIE, customerViewAccess } from '../../../lib/customer-session';
 import type { Metadata } from 'next';
@@ -8,6 +9,7 @@ import { notFound } from 'next/navigation';
 import { previewIntakes } from '../../../lib/intake-registry';
 import { portalSourceFor, sampleCustomer } from '../../../lib/portal-source';
 import { accentStyle, portalStyle } from '../../../lib/portal-style';
+import { deployMode } from '../../../lib/preview-security';
 import { portalList, portalView } from '../../../lib/portal-views';
 import { staffViewAccess } from '../../../lib/staff-workspaces';
 
@@ -64,6 +66,7 @@ export default async function PortalRecords({ params, searchParams }: PortalReco
     { page: Number.isInteger(parsed) ? parsed : 1, q: query.q ?? '' }, viewer) : { status: 'uncertain' as const };
   const search = outcome.status === 'ok' ? outcome.query : typeof query.q === 'string' ? query.q.slice(0, 200) : '';
   const choices = new Set(example.definition.fields.filter((field) => field.kind === 'select' && field.display !== 'checkbox').map((field) => field.id));
+  const adds = acceptsNewRecords(example.definition);
   const searchable = search || (outcome.status === 'ok' && outcome.total > 0);
   return <main className="portal-shell portal-records" data-portal-style={portalStyle(id)}
     data-portal-view={id === 'people-directory' ? 'cards' : undefined}
@@ -74,17 +77,17 @@ export default async function PortalRecords({ params, searchParams }: PortalReco
       <p className="portal-description">{viewer ? 'The records we have for you.' : 'Browse and search records.'}</p>
     </header>
     {viewer ? <CustomerSignIn id={id} address={viewer} /> : null}
-    <div className="portal-panel portal-toolbar">
+    {searchable || adds ? <div className="portal-panel portal-toolbar">
       {searchable ? <form method="get" action={`/portal/${id}`} role="search">
         <label htmlFor="q">Search
           <input id="q" name="q" type="search" defaultValue={search} maxLength={200} />
         </label>
         <button type="submit">Search</button>
       </form> : null}
-      <nav className="portal-shell-nav" aria-label="Form"><Link href={`/intake/${id}`}>{example.definition.submitLabel}</Link></nav>
-    </div>
+      {adds ? <nav className="portal-shell-nav" aria-label="Form"><Link href={`/intake/${id}`}>{example.definition.submitLabel}</Link></nav> : null}
+    </div> : null}
     {outcome.status === 'uncertain' ? <p className="portal-error" role="alert">The records could not be read. Try again shortly.</p>
-      : outcome.total === 0 ? <p className="portal-empty" aria-live="polite">{search ? <>No records match “{search}”. <Link href={`/portal/${id}`}>Show all</Link></> : 'No records yet.'}</p>
+      : outcome.total === 0 ? <p className="portal-empty" aria-live="polite">{search ? <>No records match “{search}”. <Link href={`/portal/${id}`}>Show all</Link></> : adds || deployMode() ? 'No records yet.' : 'This preview has no records to show. The published page shows the records in FileMaker.'}</p>
         : <>
           <p className="portal-count" aria-live="polite">{outcome.total} record{outcome.total === 1 ? '' : 's'}{outcome.query ? ` matching “${outcome.query}”` : ''}</p>
           <div className="portal-panel portal-table-scroll" role="region" aria-label="Records table" tabIndex={0}>

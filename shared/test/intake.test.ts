@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createBlankLayout, layoutDefinitionSchema } from '../src/layout-schema';
-import { intakeRelatedRecords, intakeRelatedRowLayout, hiddenFieldIds, INTAKE_SCHEMA_VERSION, intakePath, reachableInputIds, staffEditDefinition, intakeDefinitionSchema, intakeLayout, intakePageLayout, intakePages, validateIntakePage, validateIntakeSubmission, type IntakeDefinition, fieldReadOnly, lockedStaffFields } from '../src/intake';
+import { acceptsNewRecords, allowsStaffChanges, intakeRelatedRecords, intakeRelatedRowLayout, hiddenFieldIds, INTAKE_SCHEMA_VERSION, intakePath, reachableInputIds, staffEditDefinition, intakeDefinitionSchema, intakeLayout, intakePageLayout, intakePages, validateIntakePage, validateIntakeSubmission, type IntakeDefinition, fieldReadOnly, lockedStaffFields } from '../src/intake';
 import { eventRegistrationExample } from '../src/intake-starters';
 
 function form(overrides: Record<string, unknown> = {}): IntakeDefinition {
@@ -1148,6 +1148,30 @@ describe('a signature question', () => {
       const parsed = intakeDefinitionSchema.parse(form({ kind: 'file', signature: true }, version));
       expect(parsed.fields[1], String(version)).not.toHaveProperty('signature');
       expect(parsed.fields[1]!.kind).toBe('file');
+    }
+  });
+});
+
+describe('what a form may do with records', () => {
+  const form = (extra: Record<string, unknown>, schemaVersion = INTAKE_SCHEMA_VERSION) => ({
+    schemaVersion, id: 'invoices', layoutId: '11111111-1111-4111-8111-111111111111', environmentId: 'development', title: 'Invoices',
+    fields: [{ id: 'email', fmFieldName: 'Email', label: 'Email', kind: 'email' }], ...extra
+  });
+  it('accepts new records and staff changes unless the form says otherwise', () => {
+    const uses = [undefined, 'no-new', 'read-only'].map((recordUse) => intakeDefinitionSchema.parse(form({ recordUse })));
+    expect(uses.map(acceptsNewRecords)).toEqual([true, false, false]);
+    expect(uses.map(allowsStaffChanges)).toEqual([true, true, false]);
+    expect(intakeDefinitionSchema.safeParse(form({ recordUse: 'everything' })).success).toBe(false);
+  });
+  it('refuses follow-ups that only a submission could start', () => {
+    for (const extra of [{ postSubmitScript: { name: 'After' } }, { confirmation: { addressFieldId: 'email', subject: 'Hi', body: 'Hi' } }]) {
+      expect(intakeDefinitionSchema.safeParse(form(extra)).success).toBe(true);
+      expect(intakeDefinitionSchema.safeParse(form({ ...extra, recordUse: 'no-new' })).success).toBe(false);
+    }
+  });
+  it('never drops the limit from an older form', () => {
+    for (const version of [1, 5, 8, 10]) {
+      expect(intakeDefinitionSchema.parse(form({ recordUse: 'read-only' }, version)).recordUse, String(version)).toBe('read-only');
     }
   });
 });
