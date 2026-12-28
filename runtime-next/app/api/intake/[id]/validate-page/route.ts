@@ -1,6 +1,6 @@
 // fmweb-managed: runtime template v27. Keep this file identical to the shipped template.
 import type { NextRequest } from 'next/server';
-import { intakePages, intakePath, validateIntakePage } from '@fmweb/shared';
+import { acceptsNewRecords, intakePages, intakePath, validateIntakePage } from '@fmweb/shared';
 import { previewIntakes } from '../../../../../lib/intake-registry';
 import { IntakeRateLimiter } from '../../../../../lib/intake-rate-limit';
 import { dataApiConfig } from '../../../../../lib/filemaker-data-api';
@@ -29,6 +29,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   const { id } = await context.params;
   const example = await previewIntakes.load(id);
   if (!example) return reply({ error: 'Unknown or invalid form.' }, 404);
+  if (!acceptsNewRecords(example.definition)) return reply({ error: 'This page shows records only. It does not accept new ones.' }, 403);
   if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') return reply({ error: 'Use a JSON submission.' }, 415);
   let body = '';
   const reader = request.body?.getReader();

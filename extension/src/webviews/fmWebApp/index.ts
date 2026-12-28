@@ -337,6 +337,10 @@ ${input('success-message', 'Success message', definition.successMessage, 1000)}
     })
     .join('')}</div>
 <div class="actions"><button type="button" data-page-add>Add page</button></div>
+</fieldset><fieldset><legend>Adding and changing records</legend>
+<label for="record-use">What people can do</label>
+<select id="record-use"><option value="">Visitors add records, and staff can change them</option><option value="no-new"${definition.recordUse === 'no-new' ? ' selected' : ''}>Show records only: nobody adds any, but staff can change them</option><option value="read-only"${definition.recordUse === 'read-only' ? ' selected' : ''}>Show records only: nobody adds or changes any</option></select>
+<p>Choose “show records only” for things like jobs or invoices. The form’s own page then leads to the record list, or to the staff area when visitors have no list. A confirmation email or a script after each submission needs a form that accepts new records.</p>
 </fieldset><fieldset><legend>Record pages</legend>
 <p>Optional: a list of records and one record’s detail page, over the fields you allow. The server shows only those fields and only records matching the rule - a visitor cannot ask for anything else. A saved form without record pages stays a form alone.</p>
 <div class="field-grid">

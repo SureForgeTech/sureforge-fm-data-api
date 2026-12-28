@@ -30,7 +30,7 @@ import {
   staffSignInWait
 } from '../../../../lib/staff-session';
 import { sendMail, type MailConfig } from '../../../../lib/mail';
-import { buildStaffCalendar, buildStaffTimeline, canAccessStaffView, isIsoDay, lockedStaffFields, parseStaffCalendarMove, parseStaffDashboardFilter, planStaffCalendarMove, staffEditDefinition, summarizeStaffDashboard, validateIntakeSubmission, validateStaffCell } from '@fmweb/shared';
+import { allowsStaffChanges, buildStaffCalendar, buildStaffTimeline, canAccessStaffView, isIsoDay, lockedStaffFields, parseStaffCalendarMove, parseStaffDashboardFilter, planStaffCalendarMove, staffEditDefinition, summarizeStaffDashboard, validateIntakeSubmission, validateStaffCell } from '@fmweb/shared';
 import { loadStaffWorkspaces, staffViewAccess } from '../../../../lib/staff-workspaces';
 import { dataApiConfig } from '../../../../lib/filemaker-data-api';
 import { deployStaffCalendar, deployStaffDashboard, deployStaffEdit, deployStaffGet, deployStaffList, deployStaffTimeline } from '../../../../lib/filemaker-deploy';
@@ -212,7 +212,7 @@ function staffSignInBody(example: StaffExample, signedIn: StaffAccount): Record<
     ...(dashboard ? { dashboard } : {}),
     ...(timeline ? { timeline } : {}),
     ...(calendar ? { calendar } : {}),
-    canEdit: signedIn.role === 'edit',
+    canEdit: signedIn.role === 'edit' && allowsStaffChanges(example.definition),
     ...(example.definition.related?.length ? { related: example.definition.related.map((group) => ({ id: group.id, label: group.label, fields: group.fields.map((field) => ({ id: field.id, label: field.label })) })) } : {})
   };
 
@@ -500,6 +500,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         return reply({ status: 'unavailable' }, 200);
       }
       result = calendarHandoff;
+    } else if ((payload.action === 'edit' || payload.action === 'editCell' || payload.action === 'moveEvent') && !allowsStaffChanges(example.definition)) {
+      return reply({ error: 'These records can be read but not changed here.' }, 403);
     } else if ((payload.action === 'edit' || payload.action === 'editCell' || payload.action === 'moveEvent') && identity.role !== 'edit') {
       // A view-only account reads the records and changes nothing: in a deployment every
       // write goes through here and this is where it is refused, whole record or one cell.

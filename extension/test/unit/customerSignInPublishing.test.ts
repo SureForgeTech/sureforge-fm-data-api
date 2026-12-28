@@ -22,10 +22,20 @@ const enforcement = [
   'shared/src/index.ts',
   'shared/src/intake.ts'
 ];
+const recordRoutes = [
+  'app/api/intake/[id]/route.ts',
+  'app/api/intake/[id]/validate-page/route.ts',
+  'app/api/intake/[id]/upload/route.ts',
+  'app/api/staff/[id]/route.ts'
+];
 const template = new Map(
-  ['package.json', 'shared/package.json', 'app/api/health/route.ts', ...enforcement].map(
-    (name) => [name, Buffer.from(`// shipped ${name}\n`)] as const
-  )
+  [
+    'package.json',
+    'shared/package.json',
+    'app/api/health/route.ts',
+    ...enforcement,
+    ...recordRoutes
+  ].map((name) => [name, Buffer.from(`// shipped ${name}\n`)] as const)
 );
 const example = eventRegistrationExample();
 const layout = {
@@ -144,3 +154,19 @@ it('fails closed if the shipped enforcement list omits a required file', async (
     })
   ).rejects.toThrow('Restore app/api/portal/[id]/sign-in/route.ts');
 });
+
+it.each([...recordRoutes, 'lib/intake-registry.ts', 'shared/src/intake.ts'])(
+  'refuses to publish a page that shows records only when %s has one local edit',
+  async (name) => {
+    await writeFile(
+      path.join(generated, `intakes/${definition.id}.intake.json`),
+      JSON.stringify({ ...definition, views: undefined, recordUse: 'read-only' })
+    );
+    await writeFile(path.join(generated, 'runtime-next', name), '// local edit\n');
+    const approve = vi.fn(async () => contract);
+    await expect(changePortalRelease(root, site, { ...prepare, approve })).rejects.toThrow(
+      `A page that shows records only needs the shipped portal runtime. Restore ${name}, regenerate, and prepare the portal again.`
+    );
+    expect(approve).not.toHaveBeenCalled();
+  }
+);

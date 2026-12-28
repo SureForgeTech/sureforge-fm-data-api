@@ -1481,3 +1481,28 @@ it('offers newly selected email types in the customer owner field', () => {
   kind.dispatchEvent(new window.Event('change', { bubbles: true }));
   expect(document.querySelector('#customer-email-field option[value="name"]')).toBeTruthy();
 });
+
+it.each(['no-new', 'read-only'] as const)(
+  'opens and saves a page that shows records only: %s',
+  async (recordUse) => {
+    const original = eventRegistrationExample().definition;
+    const { webview, save } = fixture(intakeDefinitionSchema.parse({ ...original, recordUse }));
+    const { document } = browser(webview.html);
+    expect(document.querySelector('#record-use')?.value).toBe(recordUse);
+    (document.querySelector('[data-action="preview"]') as DomElement).click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(save.mock.calls[0]![0].recordUse).toBe(recordUse);
+  }
+);
+
+it('accepts new records again once that is chosen', async () => {
+  const original = eventRegistrationExample().definition;
+  const { webview, save } = fixture(
+    intakeDefinitionSchema.parse({ ...original, recordUse: 'read-only' })
+  );
+  const { document } = browser(webview.html);
+  (document.querySelector('#record-use') as DomElement).value = '';
+  (document.querySelector('[data-action="preview"]') as DomElement).click();
+  await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+  expect(save.mock.calls[0]![0].recordUse).toBeUndefined();
+});

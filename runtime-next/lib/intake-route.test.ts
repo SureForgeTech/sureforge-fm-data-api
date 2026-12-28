@@ -7,6 +7,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { previewIntakes } from './intake-registry';
 import { eventRegistrationExample } from './registration-example';
 import { POST } from '../app/api/intake/[id]/route';
+import { POST as validatePage } from '../app/api/intake/[id]/validate-page/route';
+import { POST as upload } from '../app/api/intake/[id]/upload/route';
 import type * as DataApi from './filemaker-data-api';
 import type * as Deploy from './filemaker-deploy';
 import { createDeployIntakeAdapter } from './filemaker-deploy';
@@ -54,6 +56,27 @@ vi.mock('./filemaker-deploy', async (importOriginal) => ({
   ...(await importOriginal<typeof Deploy>()),
   createDeployIntakeAdapter: vi.fn(() => ({ createRecord: vi.fn(async () => ({ status: 'accepted' as const, receipt: 'fm-42' })) }))
 }));
+
+describe('a page that shows records only', () => {
+  it.each(['no-new', 'read-only'] as const)('refuses a new record, a page check and an upload when set to %s', async (recordUse) => {
+    const app = eventRegistrationExample();
+    const definition = intakeDefinitionSchema.parse({ ...app.definition, confirmation: undefined, postSubmitScript: undefined, recordUse });
+    vi.spyOn(previewIntakes, 'load').mockResolvedValue({ definition, layout: app.layout });
+    for (const send of [POST, validatePage, upload]) {
+      const response = await send(request(), context());
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({ error: 'This page shows records only. It does not accept new ones.' });
+    }
+    vi.unstubAllEnvs();
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Events');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+    vi.mocked(createDeployIntakeAdapter).mockClear();
+    expect((await POST(request(), context())).status).toBe(403);
+    expect(createDeployIntakeAdapter).not.toHaveBeenCalled();
+  });
+});
 
 describe('conditional questions on the public write', () => {
   it('drops what the answers hide, however the request was crafted', async () => {

@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'crypto';
 import { lstat, mkdir, open, readdir, realpath, rename, rm } from 'fs/promises';
 import path from 'path';
 import {
+  acceptsNewRecords,
   intakeLayout,
   stableRecordStringify,
   validateIntakeSubmission,
@@ -84,6 +85,7 @@ export class FmWebRegistrationService {
       !UUID.test(payload.submissionId)
     )
       return { status: 'invalid', errors: [] };
+    if (!acceptsNewRecords(this.target.definition)) return { status: 'rejected' };
     const admission = validateIntakeSubmission(this.target.definition, payload.values);
     const checked = admission.valid
       ? admission

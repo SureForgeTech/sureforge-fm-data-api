@@ -349,6 +349,13 @@ export const intakeDefinitionSchema = z.preprocess(migrateIntake, z.strictObject
    */
   pages: z.array(intakePageSchema).min(1).max(20).optional(),
   /**
+   * What the pages may do with records. Omitted, visitors add records and staff change them.
+   * 'no-new' turns the public form off: the pages show the records FileMaker already holds, and
+   * staff who may edit still can. 'read-only' turns off staff changes as well. The server refuses
+   * both on every route; hiding a button is never the only guard.
+   */
+  recordUse: z.enum(['no-new', 'read-only']).optional(),
+  /**
    * The portal's record pages: a list of records and one record's detail, over the fields the
    * developer allows. Omitted, the portal is the form alone.
    */
@@ -417,6 +424,14 @@ export const intakeDefinitionSchema = z.preprocess(migrateIntake, z.strictObject
 }).superRefine((definition, context) => {
   const ids = new Set<string>();
   const views = definition.views;
+  if (definition.recordUse) {
+    if (definition.confirmation) {
+      context.addIssue({ code: 'custom', path: ['confirmation'], message: 'A page that does not accept new records cannot send a confirmation email.' });
+    }
+    if (definition.postSubmitScript) {
+      context.addIssue({ code: 'custom', path: ['postSubmitScript'], message: 'A page that does not accept new records cannot run a script after a submission.' });
+    }
+  }
   const accesses = [views?.list?.access, views?.detail?.access];
   const customer = accesses.includes('customer');
   const ownerId = views?.customerEmailFieldId;
@@ -615,6 +630,16 @@ export const intakeDefinitionSchema = z.preprocess(migrateIntake, z.strictObject
 }));
 
 export type IntakeDefinition = z.infer<typeof intakeDefinitionSchema>;
+
+/** Whether a visitor may add a record through this form. */
+export function acceptsNewRecords(definition: Pick<IntakeDefinition, 'recordUse'>): boolean {
+  return definition.recordUse === undefined;
+}
+
+/** Whether staff who may edit can change a record through this form. */
+export function allowsStaffChanges(definition: Pick<IntakeDefinition, 'recordUse'>): boolean {
+  return definition.recordUse !== 'read-only';
+}
 export type IntakeField = IntakeDefinition['fields'][number];
 export type IntakeRelatedGroup = NonNullable<IntakeDefinition['related']>[number];
 export type IntakePortalData = Record<string, Array<Record<string, string | number>>>;

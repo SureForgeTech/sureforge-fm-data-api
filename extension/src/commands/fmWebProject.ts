@@ -1,4 +1,5 @@
 import {
+  acceptsNewRecords,
   intakeDefinitionSchema,
   intakeStarters,
   layoutDefinitionSchema,
@@ -1458,6 +1459,7 @@ export function deployGuide(starterId: string, forms: PublishingForm[]): string 
       (ch) => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' })[ch]!
     );
   const iframeExamples = forms
+    .filter(({ definition }) => acceptsNewRecords(definition))
     .map(({ definition }) => {
       const title = htmlAttribute(displayText(definition.title, 120));
       return `    <iframe src="https://portal.example.com/intake/${definition.id}" title="${title}" width="100%" height="720" loading="lazy" referrerpolicy="no-referrer"></iframe>`;
@@ -1467,7 +1469,10 @@ export function deployGuide(starterId: string, forms: PublishingForm[]): string 
     `- Record pages at \`${route}\`: ${access === 'customer' ? 'signed-in customers can see their own records' : access === 'staff' ? 'signed-in staff only' : 'open to anyone with the link'}\n`;
   const recordPageLines = forms
     .map(
-      ({ definition: { id, views } }) =>
+      ({ definition: { id, views, recordUse } }) =>
+        (recordUse
+          ? `- \`${id}\` shows records only: visitors cannot add any${recordUse === 'read-only' ? ', and staff cannot change them' : '. Staff who may edit can change them'}\n`
+          : '') +
         (views?.list ? recordPageLine(`/portal/${id}`, views.list.access) : '') +
         (views?.detail && views.detail.access !== views.list?.access
           ? recordPageLine(`/portal/${id}/record/<record-id>`, views.detail.access)
@@ -1609,7 +1614,7 @@ By default every page refuses framing (\`X-Frame-Options: DENY\` and \`Content-S
 3. Paste the form's iframe markup into the approved parent page, replacing \`https://portal.example.com\` with this portal's public HTTPS origin:
 
 \`\`\`html
-${iframeExamples}
+${iframeExamples || '    (No form in this release accepts new records, so there is nothing to embed.)'}
 \`\`\`
 
 Example (\`.fmweb/intake-embeddings.json\`):

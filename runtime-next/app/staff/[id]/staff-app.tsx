@@ -653,6 +653,7 @@ export function StaffApp({ intakeId, title, emailSignIn }: { intakeId: string; t
                   <button type="button" onClick={() => void loadList()}>Back to the list</button>
                 </div>
                 : <DetailForm
+                  canEdit={canEdit}
                   signatureLink={(fieldId) => `/api/staff/${encodeURIComponent(intakeId)}/signature?record=${encodeURIComponent(view.record.recordId)}&field=${encodeURIComponent(fieldId)}`}
                   fields={fields}
                   values={view.values}
@@ -1177,7 +1178,8 @@ function SignInForm({ busy, error, notice, codeSent, codeUsedUp, emailSignIn, on
   </form>;
 }
 
-function DetailForm({ signatureLink, fields, values, storedValues, busy, onChange, onBack, onSave }: {
+function DetailForm({ canEdit, signatureLink, fields, values, storedValues, busy, onChange, onBack, onSave }: {
+  canEdit: boolean;
   fields: StaffField[];
   values: Record<string, string>;
   storedValues: Record<string, string>;
@@ -1196,6 +1198,7 @@ function DetailForm({ signatureLink, fields, values, storedValues, busy, onChang
   // The same rule the server enforces: locked in this state means not editable. A disabled
   // control keeps its value here because the values come from state, not from the form.
   const locked = (field: StaffField): boolean => {
+    if (!canEdit) return true;
     const rule = field.readOnly;
     const controller = rule && rule !== 'always' ? fields.find((candidate) => candidate.id === rule.fieldId) : undefined;
     return [storedValues, values].some((state) =>
@@ -1205,7 +1208,7 @@ function DetailForm({ signatureLink, fields, values, storedValues, busy, onChang
     <button type="button" onClick={onBack}>Back to the list</button>
     {visibleFields.map((field) => field.kind === 'select' && (field.display === 'radio' || field.display === 'checkbox')
       ? <fieldset key={field.id} role={field.display === 'radio' ? 'radiogroup' : undefined} aria-labelledby={`choice-${field.id}-label`}>
-        <legend id={`choice-${field.id}-label`}>{field.label}{field.required ? ' (required)' : ''}{locked(field) ? ' (read-only)' : ''}</legend>
+        <legend id={`choice-${field.id}-label`}>{field.label}{field.required ? ' (required)' : ''}{canEdit && locked(field) ? ' (read-only)' : ''}</legend>
         {Array.from(new Set([...field.options, ...(field.display === 'checkbox' ? (values[field.fmFieldName] ?? '').split(/\r\n|\r|\n/).filter(Boolean)
           : [values[field.fmFieldName] ?? '', ...(field.required ? [] : [''])].filter((item) => item !== '' || !field.required))])).map((option) => {
           const value = values[field.fmFieldName] ?? '';
@@ -1219,7 +1222,7 @@ function DetailForm({ signatureLink, fields, values, storedValues, busy, onChang
       </fieldset>
       : field.signature ? <StaffSignature key={signatureLink(field.id)} label={field.label} link={storedValues[field.fmFieldName] ? signatureLink(field.id) : undefined} />
       : <p key={field.id}>
-      <label>{field.label}{field.required ? ' *' : ''}{locked(field) ? ' (read-only)' : ''}
+      <label>{field.label}{field.required ? ' *' : ''}{canEdit && locked(field) ? ' (read-only)' : ''}
         {field.kind === 'file'
           ? <input readOnly value={values[field.fmFieldName] ?? ''} />
           : field.kind === 'textarea'
@@ -1236,7 +1239,7 @@ function DetailForm({ signatureLink, fields, values, storedValues, busy, onChang
               onChange={(event) => onChange(field.fmFieldName, event.target.value)} />}
       </label>
     </p>)}
-    <button type="submit" disabled={busy}>Save</button>
+    {canEdit ? <button type="submit" disabled={busy}>Save</button> : <p>You can read this record but not change it.</p>}
   </form>;
 }
 

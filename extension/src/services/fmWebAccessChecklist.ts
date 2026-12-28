@@ -1,4 +1,4 @@
-import type { IntakeDefinition } from '@fmweb/shared';
+import { acceptsNewRecords, allowsStaffChanges, type IntakeDefinition } from '@fmweb/shared';
 
 import { displayText } from '../ai/aiText';
 
@@ -22,6 +22,10 @@ export interface PortalAccessNeed {
   title: string;
   /** The exact FileMaker layout name, spaces included. */
   layoutName: string;
+  /** Visitors may add records through this form. */
+  creates: boolean;
+  /** Staff who may edit can change records through this form. */
+  staffChanges: boolean;
   /** The form writes a file into a container field after the record is created. */
   edits: boolean;
   /** The related table occurrence names the form creates rows in. */
@@ -89,6 +93,10 @@ function relatedTableNames(definition: IntakeDefinition): string[] {
 /** The portal features that are switched on for a form, in plain words. */
 function featureNames(definition: IntakeDefinition): string[] {
   const features: string[] = ['staff area'];
+  if (definition.recordUse)
+    features.push(
+      definition.recordUse === 'read-only' ? 'records are read-only' : 'no new records'
+    );
   if (definition.staffGrid) features.push('staff grid');
   for (const kind of ['list', 'detail'] as const) {
     const view = definition.views?.[kind];
@@ -114,8 +122,11 @@ export function portalAccessNeeds(forms: readonly PortalAccessForm[]): PortalAcc
     title: definition.title,
     layoutName,
     // A file field is written into its container field after the record exists: that needs edit.
-    edits: definition.fields.some((field) => field.kind === 'file'),
-    relatedTables: relatedTableNames(definition),
+    creates: acceptsNewRecords(definition),
+    staffChanges: allowsStaffChanges(definition),
+    edits:
+      acceptsNewRecords(definition) && definition.fields.some((field) => field.kind === 'file'),
+    relatedTables: acceptsNewRecords(definition) ? relatedTableNames(definition) : [],
     scripts: definition.postSubmitScript ? [definition.postSubmitScript.name] : [],
     features: featureNames(definition)
   }));
@@ -145,7 +156,10 @@ export function accessChecklistMarkdown(needs: readonly PortalAccessNeed[]): str
     lines.push('');
     lines.push('- Layout: ' + exactName(need.layoutName));
     lines.push(
-      '- Records: Create one record for each accepted submission; View the records the portal shows. Use a record-level calculation to limit them.'
+      need.creates
+        ? '- Records: Create one record for each accepted submission; View the records the portal shows. Use a record-level calculation to limit them.'
+        : '- Records: View only the records the portal shows. This portal never adds a record, so deny Create.' +
+            (need.staffChanges ? '' : ' It never changes one either, so deny Edit.')
     );
     if (need.edits) {
       lines.push(
