@@ -145,7 +145,7 @@ export function accessChecklistMarkdown(needs: readonly PortalAccessNeed[]): str
     'the account and the privilege set stays a manual step: this checklist says what to allow.',
     '',
     'Layouts: allow only the layouts named below. The layout itself can be view only; set',
-    '**Records via this layout** to modifiable so the portal can create records.',
+    '**Records via this layout** to modifiable for a form that adds or changes records.',
     'Allow `fmrest` (Access via FileMaker Data API) and nothing else in extended privileges. Deny',
     'Delete on every table. Value lists: allow only those on the layouts named below. Anything this',
     'portal does not name below stays denied.',
