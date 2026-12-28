@@ -348,10 +348,12 @@ it('leaves out the rights a page that shows records only does not need', () => {
     );
   expect(text()).toContain('Create one record for each accepted submission');
   for (const use of ['no-new', 'read-only'] as const) {
-    expect(text(use)).toContain('This portal never adds a record, so deny Create.');
+    expect(text(use)).toContain(
+      'This form never adds a record, so deny Create unless another form here needs it'
+    );
     expect(text(use)).not.toContain('Related tables:');
     expect(text(use)).not.toContain('- Edit: needed');
   }
-  expect(text('no-new')).not.toContain('so deny Edit.');
-  expect(text('read-only')).toContain('so deny Edit.');
+  expect(text('no-new')).not.toContain('The same goes for Edit.');
+  expect(text('read-only')).toContain('The same goes for Edit.');
 });

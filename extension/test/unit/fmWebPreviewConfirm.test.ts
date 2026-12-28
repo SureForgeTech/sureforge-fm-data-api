@@ -666,6 +666,29 @@ it('documents customer access and the mail settings a published sign-in uses', (
   expect(guide).toMatch(/FMWEB_MAIL_FROM[^\n]+customer sign-in codes/);
 });
 
+it('does not invite anyone to submit to a page that shows records only', () => {
+  const { definition: form } = eventRegistrationExample();
+  const only = intakeDefinitionSchema.parse({
+    ...form,
+    id: 'invoices',
+    confirmation: undefined,
+    postSubmitScript: undefined,
+    recordUse: 'read-only'
+  });
+  const alone = deployGuide('invoices', [{ definition: only, layoutName: 'Invoices' }]);
+  expect(alone).toContain('No form in this release accepts new records.');
+  expect(alone).toContain('visitors cannot add any, and staff cannot change them');
+  expect(alone).not.toContain('Submit a test registration');
+  expect(alone).not.toContain('portal.example.com/intake/invoices');
+  const both = deployGuide('invoices', [
+    { definition: only, layoutName: 'Invoices' },
+    { definition: form, layoutName: 'Registrations' }
+  ]);
+  expect(both).toMatch(/- `\/intake\/event-registration` → layout \W*Registrations/);
+  expect(both).not.toContain('- `/intake/invoices`');
+  expect(both).toContain('Submit a test registration and open `/staff/event-registration`');
+});
+
 it('names the exact FileMaker owner field when approving customer record pages', async () => {
   start();
   const workspace = vscode.workspace as { isTrusted: boolean };

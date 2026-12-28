@@ -116,6 +116,38 @@ describe('serverTarget', () => {
 });
 
 describe('publishing', () => {
+  const formAnswers = (status: number, location?: string) =>
+    harness({}, async (url) =>
+      url.endsWith('/api/health')
+        ? {
+            status: 200,
+            body: '{"ok":true,"version":"2"}',
+            headers: { 'x-portal-release': 'abc123' }
+          }
+        : { status, body: '', headers: location ? { location } : {} }
+    );
+
+  it.each([
+    '/portal/contact-form',
+    '/staff/contact-form',
+    'https://portal.example.com/portal/contact-form'
+  ])('accepts a page that shows records only and leads to %s', async (location) => {
+    await expect(formAnswers(307, location).publish()).resolves.toEqual({
+      url: 'https://portal.example.com/intake/contact-form'
+    });
+  });
+
+  it.each([
+    [307, undefined],
+    [307, '/portal/another-form'],
+    [307, 'https://other.example.com/portal/contact-form'],
+    [302, '/portal/contact-form']
+  ])('refuses any other redirect: %s %s', async (status, location) => {
+    await expect(formAnswers(status, location).publish()).rejects.toThrow(
+      `answered with web status ${status}`
+    );
+  });
+
   it('checks FileMaker before it switches, and records only a working site', async () => {
     const run = harness();
     await expect(run.publish()).resolves.toEqual({

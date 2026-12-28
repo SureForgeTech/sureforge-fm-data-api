@@ -158,8 +158,8 @@ export function accessChecklistMarkdown(needs: readonly PortalAccessNeed[]): str
     lines.push(
       need.creates
         ? '- Records: Create one record for each accepted submission; View the records the portal shows. Use a record-level calculation to limit them.'
-        : '- Records: View only the records the portal shows. This portal never adds a record, so deny Create.' +
-            (need.staffChanges ? '' : ' It never changes one either, so deny Edit.')
+        : '- Records: View only the records the portal shows. This form never adds a record, so deny Create unless another form here needs it on the same table.' +
+            (need.staffChanges ? '' : ' The same goes for Edit.')
     );
     if (need.edits) {
       lines.push(

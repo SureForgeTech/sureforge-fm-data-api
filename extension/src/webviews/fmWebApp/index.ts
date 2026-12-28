@@ -194,6 +194,16 @@ export class FmWebAppPanel {
           (issue) => issue.path[0] === 'pages' && issue.path[2] === 'branch'
         );
         if (jumps.length) throw new Error(jumps.map((issue) => issue.message).join(' '));
+        // The same for a follow-up on a page that takes no submissions.
+        const followUps = checked.error.issues.filter(
+          (issue) =>
+            issue.path.length === 1 &&
+            (issue.path[0] === 'confirmation' || issue.path[0] === 'postSubmitScript')
+        );
+        if (followUps.length && checked.error.issues.length === followUps.length)
+          throw new Error(
+            `${followUps.map((issue) => issue.message).join(' ')} Turn it off, or let visitors add records.`
+          );
         throw new Error(
           `Check the form title, labels and character limits. Single-choice fields need 1–100 unique choices, each at most 200 characters. ${checked.error.issues.map((issue) => issue.message).join(' ')}`
         );
