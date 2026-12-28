@@ -2365,7 +2365,7 @@
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
-    "globals": "^17.15.0",
+    "globals": "^17.15.1",
     "nock": "^14.0.17",
     "playwright-core": "^1.66.1",
     "prettier": "^3.10.3",
