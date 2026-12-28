@@ -133,6 +133,14 @@ describe('the staff review screens', () => {
     const controls = [...form.querySelectorAll<HTMLInputElement>('input, textarea, select')];
     expect(controls.length).toBeGreaterThan(0);
     expect(controls.every((control) => control.disabled || control.readOnly)).toBe(true);
+    // Text stays reachable from the keyboard, so a long answer can be read; choices stay disabled.
+    const text = controls.filter((control) => control.tagName !== 'SELECT' && !['radio', 'checkbox'].includes(control.type));
+    expect(text.length).toBeGreaterThan(0);
+    for (const control of text) {
+      control.focus();
+      expect(document.activeElement).toBe(control);
+    }
+    expect(controls.filter((control) => !text.includes(control)).every((control) => control.disabled)).toBe(true);
     expect([...form.querySelectorAll('button')].map((button) => button.textContent)).toEqual(['Back to the list']);
     expect(form.textContent).toContain('You can read this record but not change it.');
   });

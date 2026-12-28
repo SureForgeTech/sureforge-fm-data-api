@@ -974,11 +974,16 @@ export function registerFmWebProjectCommands(
                   'A related field is missing, global or read-only. Choose FileMaker fields again.'
                 );
             }
-            const refusal = bridgeRouteRefusal(
-              '/submitRegistration',
-              vscode.workspace.getConfiguration('filemaker'),
-              roleGuard
-            );
+            // A page that only shows records writes nothing, so it needs no permission to write.
+            // Its save and edit handlers still check the policy, and refuse such a page.
+            const refusal =
+              definition.recordUse === 'read-only'
+                ? undefined
+                : bridgeRouteRefusal(
+                    '/submitRegistration',
+                    vscode.workspace.getConfiguration('filemaker'),
+                    roleGuard
+                  );
             if (refusal) throw new Error(refusal);
             registration = { definition, layout };
           }
@@ -1467,6 +1472,24 @@ export function deployGuide(starterId: string, forms: PublishingForm[]): string 
     const name = displayText(layoutsByFormId.get(id), Infinity);
     return `  - \`/intake/${id}\` → layout ${name}`;
   });
+  // The manifest example names a form that can be embedded, the same one an iframe example shows.
+  const embeddedId = publicFormIds.includes(formId) ? formId : publicFormIds[0];
+  const embeddingExample = embeddedId
+    ? `Example (\`.fmweb/intake-embeddings.json\`):
+
+\`\`\`json
+{
+  "version": 1,
+  "intakes": {
+    "${embeddedId}": {
+      "frameAncestors": ["https://www.example.com", "https://events.example.org"]
+    }
+  }
+}
+\`\`\`
+
+`
+    : '';
   const htmlAttribute = (value: string) =>
     value.replace(
       /[&"<>]/g,
@@ -1631,20 +1654,7 @@ By default every page refuses framing (\`X-Frame-Options: DENY\` and \`Content-S
 ${iframeExamples || '    (No form in this release accepts new records, so there is nothing to embed.)'}
 \`\`\`
 
-Example (\`.fmweb/intake-embeddings.json\`):
-
-\`\`\`json
-{
-  "version": 1,
-  "intakes": {
-    "${formId}": {
-      "frameAncestors": ["https://www.example.com", "https://events.example.org"]
-    }
-  }
-}
-\`\`\`
-
-List exact origins only: \`https://\` scheme, host and optional port, with no wildcards (\`*.example.com\`), user names or passwords, paths, query strings or fragments. A trailing slash and the default \`:443\` port are normalized away. Plain HTTP origins are refused (a loopback-only \`FMWEB_ALLOW_LOOPBACK_EMBED=1\` exists solely for automated browser fixtures). Never derive or widen this list from request headers. Inside the iframe the form still submits and uploads to the portal's own origin, so do not add a \`sandbox\` attribute that blocks scripts, forms or same-origin storage. Serve the portal over HTTPS: plain HTTP cannot be embedded by modern browsers.
+${embeddingExample}List exact origins only: \`https://\` scheme, host and optional port, with no wildcards (\`*.example.com\`), user names or passwords, paths, query strings or fragments. A trailing slash and the default \`:443\` port are normalized away. Plain HTTP origins are refused (a loopback-only \`FMWEB_ALLOW_LOOPBACK_EMBED=1\` exists solely for automated browser fixtures). Never derive or widen this list from request headers. Inside the iframe the form still submits and uploads to the portal's own origin, so do not add a \`sandbox\` attribute that blocks scripts, forms or same-origin storage. Serve the portal over HTTPS: plain HTTP cannot be embedded by modern browsers.
 
 To change or revoke embedding, edit \`.fmweb/intake-embeddings.json\`, run **Prepare for publishing**, and activate the release. Never edit files inside \`.fmweb/deploy/\` directly. On a copied host bundle, update \`intake-embeddings.json\` (or point \`FMWEB_INTAKE_EMBEDDINGS_FILE\` at an operator-managed file; in Docker bind-mount it read-only at \`/portal/intake-embeddings.json\`). The proxy re-reads and validates the manifest on every intake request, so changes on a copied host bundle apply on the next request without a rebuild or restart.
 
@@ -1691,7 +1701,7 @@ ${recordPageLines}- To exclude a form from a release, leave it unselected in Pre
 
 ## Before the first submission
 
-${publicFormIds.length ? `- Submit a test registration and open \`/staff/${publicFormIds.includes(formId) ? formId : publicFormIds[0]}\` to see it arrive.` : `- Open \`/staff/${formId}\` and check that it shows the records you expect.`}
+${publicFormIds.length ? `- Submit a test registration and open \`/staff/${embeddedId}\` to see it arrive.` : `- Open \`/staff/${formId}\` and check that it shows the records you expect.`}
 - Sign in with the portal account and confirm it can use only the records, layouts and scripts you approved.
 - If the test fails, check the portal's log on the host. [Published portal troubleshooting](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/TROUBLESHOOTING.md#my-published-portal-does-not-work)
 `;

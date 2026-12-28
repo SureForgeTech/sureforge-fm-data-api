@@ -1204,6 +1204,8 @@ function DetailForm({ canEdit, signatureLink, fields, values, storedValues, busy
     return [storedValues, values].some((state) =>
       fieldReadOnly(field, controller, controller ? state[controller.fmFieldName] : undefined));
   };
+  // An account that may only read can still move into a long answer to scroll or copy it, so its
+  // text boxes are read-only and not disabled. Choices have no such state and stay disabled.
   return <form className="portal-panel staff-form" onSubmit={(event) => { event.preventDefault(); onSave(values); }}>
     <button type="button" onClick={onBack}>Back to the list</button>
     {visibleFields.map((field) => field.kind === 'select' && (field.display === 'radio' || field.display === 'checkbox')
@@ -1226,7 +1228,7 @@ function DetailForm({ canEdit, signatureLink, fields, values, storedValues, busy
         {field.kind === 'file'
           ? <input readOnly value={values[field.fmFieldName] ?? ''} />
           : field.kind === 'textarea'
-          ? <textarea value={values[field.fmFieldName] ?? ''} maxLength={field.maxLength} disabled={locked(field)}
+          ? <textarea value={values[field.fmFieldName] ?? ''} maxLength={field.maxLength} readOnly={!canEdit} disabled={canEdit && locked(field)}
             onChange={(event) => onChange(field.fmFieldName, event.target.value)} />
           : field.kind === 'select'
             ? <select value={values[field.fmFieldName] ?? ''} disabled={locked(field)} onChange={(event) => onChange(field.fmFieldName, event.target.value)}>
@@ -1235,7 +1237,7 @@ function DetailForm({ canEdit, signatureLink, fields, values, storedValues, busy
             </select>
             : <input
               type={field.kind === 'email' ? 'email' : field.kind === 'number' ? 'number' : field.kind === 'date' ? 'date' : 'text'}
-              value={values[field.fmFieldName] ?? ''} maxLength={field.maxLength} disabled={locked(field)}
+              value={values[field.fmFieldName] ?? ''} maxLength={field.maxLength} readOnly={!canEdit} disabled={canEdit && locked(field)}
               onChange={(event) => onChange(field.fmFieldName, event.target.value)} />}
       </label>
     </p>)}
