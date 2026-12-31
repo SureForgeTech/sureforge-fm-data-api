@@ -672,7 +672,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-markdown-it 15.2.0
+markdown-it 15.2.2
 License: MIT
 Source: markdown-it/markdown-it
 ==============================================================================
