@@ -394,6 +394,45 @@ describe('FM Web preview', () => {
       else expect(bridge.setRegistrationHandler).not.toHaveBeenCalled();
     }
   );
+  it.each([
+    ['read-only', true],
+    ['no-new', false],
+    [undefined, false]
+  ] as const)(
+    'with record editing turned off, previews real records only when recordUse is %s',
+    async (recordUse, starts) => {
+      const app = eventRegistrationExample();
+      const definition = {
+        ...app.definition,
+        ...(recordUse ? { recordUse, confirmation: undefined, postSubmitScript: undefined } : {})
+      };
+      portalSnapshot.mockResolvedValueOnce({
+        intakes: new Map([
+          ['event-registration.intake.json', Buffer.from(JSON.stringify(definition))]
+        ]),
+        layouts: new Map([
+          [`${app.layout.id}.layout.json`, Buffer.from(JSON.stringify(app.layout))]
+        ])
+      });
+      vi.mocked(vscode.window.showWarningMessage).mockImplementation(
+        async (_message: string, ...rest: unknown[]) => rest.at(-1) as never
+      );
+      const { run, bridge } = start();
+      const settings = vi.spyOn(vscode.workspace, 'getConfiguration').mockReturnValue({
+        get: (key: string, fallback?: unknown) =>
+          key === 'features.recordEdit.enabled' ? false : fallback,
+        inspect: (key: string) =>
+          key === 'features.recordEdit.enabled' ? { key, workspaceValue: false } : undefined
+      } as never);
+      try {
+        await run({ intakeId: 'event-registration', registrationMode: 'filemaker' });
+      } finally {
+        settings.mockRestore();
+      }
+      expect(processStart).toHaveBeenCalledTimes(starts ? 1 : 0);
+      expect(bridge.setStaffHandler).toHaveBeenCalledTimes(starts ? 1 : 0);
+    }
+  );
   it('does not enable FileMaker writes if the confirmation is declined', async () => {
     const app = eventRegistrationExample();
     portalSnapshot.mockResolvedValueOnce({
@@ -664,6 +703,31 @@ it('documents customer access and the mail settings a published sign-in uses', (
   );
   expect(guide).toMatch(/FMWEB_MAIL_SMTP_URL[^\n]+customer sign-in codes/);
   expect(guide).toMatch(/FMWEB_MAIL_FROM[^\n]+customer sign-in codes/);
+});
+
+it('does not invite anyone to submit to a page that shows records only', () => {
+  const { definition: form } = eventRegistrationExample();
+  const only = intakeDefinitionSchema.parse({
+    ...form,
+    id: 'invoices',
+    confirmation: undefined,
+    postSubmitScript: undefined,
+    recordUse: 'read-only'
+  });
+  const alone = deployGuide('invoices', [{ definition: only, layoutName: 'Invoices' }]);
+  expect(alone).toContain('No form in this release accepts new records.');
+  expect(alone).toContain('visitors cannot add any, and staff cannot change them');
+  expect(alone).not.toContain('Submit a test registration');
+  expect(alone).not.toContain('portal.example.com/intake/invoices');
+  expect(alone).not.toContain('"frameAncestors"');
+  const both = deployGuide('invoices', [
+    { definition: only, layoutName: 'Invoices' },
+    { definition: form, layoutName: 'Registrations' }
+  ]);
+  expect(both).toMatch(/- `\/intake\/event-registration` → layout \W*Registrations/);
+  expect(both).not.toContain('- `/intake/invoices`');
+  expect(both).toMatch(/"intakes": \{\s+"event-registration": \{\s+"frameAncestors"/);
+  expect(both).toContain('Submit a test registration and open `/staff/event-registration`');
 });
 
 it('names the exact FileMaker owner field when approving customer record pages', async () => {

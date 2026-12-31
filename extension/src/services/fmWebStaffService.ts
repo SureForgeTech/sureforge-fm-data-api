@@ -1,4 +1,5 @@
 import {
+  allowsStaffChanges,
   buildStaffCalendar,
   buildStaffTimeline,
   intakeRelatedRecords,
@@ -76,6 +77,13 @@ export class FmWebStaffService {
   }
 
   public async handle(request: StaffRequest): Promise<Record<string, unknown>> {
+    if (
+      (request.route === 'staffEditRecord' ||
+        request.route === 'staffEditCell' ||
+        request.route === 'staffMoveEvent') &&
+      !allowsStaffChanges(this.target.definition)
+    )
+      return { status: 'rejected' };
     if (request.route === 'staffList') return this.list(request.payload);
     if (request.route === 'staffGetRecord') return this.get(request.payload);
     if (request.route === 'staffEditCell') return this.editCell(request.payload);

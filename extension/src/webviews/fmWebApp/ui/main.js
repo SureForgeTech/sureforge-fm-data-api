@@ -445,6 +445,7 @@
     startRequest('Saving app…');
     const definition = {
       ...model.definition,
+      recordUse: document.getElementById('record-use').value || undefined,
       staffGrid: gridColumns.length ? { columns: gridColumns } : undefined,
       staffDashboard: dashboardSum
         ? {

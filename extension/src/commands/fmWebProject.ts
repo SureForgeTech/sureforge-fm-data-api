@@ -1,4 +1,5 @@
 import {
+  acceptsNewRecords,
   intakeDefinitionSchema,
   intakeStarters,
   layoutDefinitionSchema,
@@ -973,11 +974,16 @@ export function registerFmWebProjectCommands(
                   'A related field is missing, global or read-only. Choose FileMaker fields again.'
                 );
             }
-            const refusal = bridgeRouteRefusal(
-              '/submitRegistration',
-              vscode.workspace.getConfiguration('filemaker'),
-              roleGuard
-            );
+            // A page that only shows records writes nothing, so it needs no permission to write.
+            // Its save and edit handlers still check the policy, and refuse such a page.
+            const refusal =
+              definition.recordUse === 'read-only'
+                ? undefined
+                : bridgeRouteRefusal(
+                    '/submitRegistration',
+                    vscode.workspace.getConfiguration('filemaker'),
+                    roleGuard
+                  );
             if (refusal) throw new Error(refusal);
             registration = { definition, layout };
           }
@@ -1004,10 +1010,15 @@ export function registerFmWebProjectCommands(
                   Infinity
                 )
               : '';
-          const runLabel = real ? 'Enable FileMaker saves' : 'Run';
+          const recordUse = registration?.definition.recordUse;
+          const runLabel = !real
+            ? 'Run'
+            : recordUse === 'read-only'
+              ? 'Show FileMaker records'
+              : 'Enable FileMaker saves';
           const destination =
             registration && profile
-              ? `\n\nREAL FILEMAKER SAVES: Submitting this form will create records.\nConnection: ${displayText(profile.name, Infinity)}\nServer host: ${connectionHost}\nDatabase: ${displayText(profile.database, Infinity)}\nLayout: ${displayText(registration.layout.fmLayoutName!, Infinity)}\nFields (${registration.definition.fields.length}): ${fieldNames}.\nDuplicate protection persists across restarts; uncertain writes must be checked in FileMaker before a new submission.`
+              ? `\n\n${recordUse === 'read-only' ? 'REAL FILEMAKER DATA: This page shows records only. Nobody can add or change any through it.' : recordUse ? 'REAL FILEMAKER SAVES: This page accepts no new records, but staff can change the ones it shows.' : 'REAL FILEMAKER SAVES: Submitting this form will create records.'}\nConnection: ${displayText(profile.name, Infinity)}\nServer host: ${connectionHost}\nDatabase: ${displayText(profile.database, Infinity)}\nLayout: ${displayText(registration.layout.fmLayoutName!, Infinity)}\nFields (${registration.definition.fields.length}): ${fieldNames}.${recordUse ? '' : '\nDuplicate protection persists across restarts; uncertain writes must be checked in FileMaker before a new submission.'}`
               : '';
           const answer = await vscode.window.showWarningMessage(
             `Start the FM Web preview?${destination}\n\nA fresh private temporary copy of the shipped template will run these commands:\n${previewInstallDescription(templateFiles)}\n${PREVIEW_DEV_DESCRIPTION}\n\nThe npm command uses pinned empty --userconfig and --globalconfig files, an explicit --prefix and private cache, and a cleared configuration environment. The template's preview server runs Next on 127.0.0.1:3000 and checks the private session before every request, hot reload included. Dependencies named in the template package.json are downloaded from registry.npmjs.org. No install scripts run.\n\nThe runtime checked was:\n${displayText(runtimeRoot, Infinity)}\n\nWorkspace npm configuration and .env overrides are ignored. Your runtime files are left untouched.${ignored.length ? `\nThese edited or added files are ignored in the private preview:\n${listing}` : ''}\n\nThe extension opens your browser with a one-time private launch link.`,
@@ -1397,6 +1408,13 @@ async function approvePublishingMappings(
       );
       return [
         `/intake/${definition.id} → layout ${exact(layoutName)}`,
+        ...(definition.recordUse
+          ? [
+              definition.recordUse === 'read-only'
+                ? '  Shows records only: nobody can add or change any here'
+                : '  Shows records only: visitors cannot add any, and staff with edit access can change them'
+            ]
+          : []),
         ...definition.fields.map((field) => `  ${exact(field.id)} → ${exact(field.fmFieldName)}`),
         ...(definition.related ?? []).flatMap((group) => [
           `  Related portal ${exact(group.portal)}`,
@@ -1424,8 +1442,8 @@ async function approvePublishingMappings(
       detail: [
         profileOrigin ? `Selected profile server: ${exact(profileOrigin)}` : undefined,
         'Verify the actual FileMaker server and database in the host environment before deploying.',
-        'Each public form can write to its listed layout. Public record pages let any visitor with the link see the fields and records shown below.',
-        'If staff access is enabled on the host, signed-in staff can read and export all mapped records the host FileMaker account can see, including records outside the page filters. Staff with edit access can update those records.',
+        'Each public form can write to its listed layout, unless it says below that it shows records only. Public record pages let any visitor with the link see the fields and records shown below.',
+        'If staff access is enabled on the host, signed-in staff can read and export all mapped records the host FileMaker account can see, including records outside the page filters. Staff with edit access can update those records, unless a form says below that nobody can change them.',
         runtimeDiffers
           ? 'This bundle contains edited or older runtime files. Review their code before deploying because it can use different FileMaker mappings and access rules.'
           : undefined,
@@ -1447,17 +1465,38 @@ export function deployGuide(starterId: string, forms: PublishingForm[]): string 
   const layoutsByFormId = new Map(
     forms.map(({ definition, layoutName }) => [definition.id, layoutName])
   );
-  const publicFormIds = [...layoutsByFormId.keys()];
+  const publicFormIds = forms
+    .filter(({ definition }) => acceptsNewRecords(definition))
+    .map(({ definition }) => definition.id);
   const publicForms = publicFormIds.map((id) => {
     const name = displayText(layoutsByFormId.get(id), Infinity);
     return `  - \`/intake/${id}\` → layout ${name}`;
   });
+  // The manifest example names a form that can be embedded, the same one an iframe example shows.
+  const embeddedId = publicFormIds.includes(formId) ? formId : publicFormIds[0];
+  const embeddingExample = embeddedId
+    ? `Example (\`.fmweb/intake-embeddings.json\`):
+
+\`\`\`json
+{
+  "version": 1,
+  "intakes": {
+    "${embeddedId}": {
+      "frameAncestors": ["https://www.example.com", "https://events.example.org"]
+    }
+  }
+}
+\`\`\`
+
+`
+    : '';
   const htmlAttribute = (value: string) =>
     value.replace(
       /[&"<>]/g,
       (ch) => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' })[ch]!
     );
   const iframeExamples = forms
+    .filter(({ definition }) => acceptsNewRecords(definition))
     .map(({ definition }) => {
       const title = htmlAttribute(displayText(definition.title, 120));
       return `    <iframe src="https://portal.example.com/intake/${definition.id}" title="${title}" width="100%" height="720" loading="lazy" referrerpolicy="no-referrer"></iframe>`;
@@ -1467,7 +1506,10 @@ export function deployGuide(starterId: string, forms: PublishingForm[]): string 
     `- Record pages at \`${route}\`: ${access === 'customer' ? 'signed-in customers can see their own records' : access === 'staff' ? 'signed-in staff only' : 'open to anyone with the link'}\n`;
   const recordPageLines = forms
     .map(
-      ({ definition: { id, views } }) =>
+      ({ definition: { id, views, recordUse } }) =>
+        (recordUse
+          ? `- \`${id}\` shows records only: visitors cannot add any${recordUse === 'read-only' ? ', and staff cannot change them' : '. Staff who may edit can change them'}\n`
+          : '') +
         (views?.list ? recordPageLine(`/portal/${id}`, views.list.access) : '') +
         (views?.detail && views.detail.access !== views.list?.access
           ? recordPageLine(`/portal/${id}/record/<record-id>`, views.detail.access)
@@ -1609,23 +1651,10 @@ By default every page refuses framing (\`X-Frame-Options: DENY\` and \`Content-S
 3. Paste the form's iframe markup into the approved parent page, replacing \`https://portal.example.com\` with this portal's public HTTPS origin:
 
 \`\`\`html
-${iframeExamples}
+${iframeExamples || '    (No form in this release accepts new records, so there is nothing to embed.)'}
 \`\`\`
 
-Example (\`.fmweb/intake-embeddings.json\`):
-
-\`\`\`json
-{
-  "version": 1,
-  "intakes": {
-    "${formId}": {
-      "frameAncestors": ["https://www.example.com", "https://events.example.org"]
-    }
-  }
-}
-\`\`\`
-
-List exact origins only: \`https://\` scheme, host and optional port, with no wildcards (\`*.example.com\`), user names or passwords, paths, query strings or fragments. A trailing slash and the default \`:443\` port are normalized away. Plain HTTP origins are refused (a loopback-only \`FMWEB_ALLOW_LOOPBACK_EMBED=1\` exists solely for automated browser fixtures). Never derive or widen this list from request headers. Inside the iframe the form still submits and uploads to the portal's own origin, so do not add a \`sandbox\` attribute that blocks scripts, forms or same-origin storage. Serve the portal over HTTPS: plain HTTP cannot be embedded by modern browsers.
+${embeddingExample}List exact origins only: \`https://\` scheme, host and optional port, with no wildcards (\`*.example.com\`), user names or passwords, paths, query strings or fragments. A trailing slash and the default \`:443\` port are normalized away. Plain HTTP origins are refused (a loopback-only \`FMWEB_ALLOW_LOOPBACK_EMBED=1\` exists solely for automated browser fixtures). Never derive or widen this list from request headers. Inside the iframe the form still submits and uploads to the portal's own origin, so do not add a \`sandbox\` attribute that blocks scripts, forms or same-origin storage. Serve the portal over HTTPS: plain HTTP cannot be embedded by modern browsers.
 
 To change or revoke embedding, edit \`.fmweb/intake-embeddings.json\`, run **Prepare for publishing**, and activate the release. Never edit files inside \`.fmweb/deploy/\` directly. On a copied host bundle, update \`intake-embeddings.json\` (or point \`FMWEB_INTAKE_EMBEDDINGS_FILE\` at an operator-managed file; in Docker bind-mount it read-only at \`/portal/intake-embeddings.json\`). The proxy re-reads and validates the manifest on every intake request, so changes on a copied host bundle apply on the next request without a rebuild or restart.
 
@@ -1647,14 +1676,13 @@ The app sends dates as ISO 8601 (\`dateformats: 2\`), matching the YYYY-MM-DD it
 
 ## What the deployment serves
 
-- Anyone with a link to one of these public forms can submit. Each form writes only its mapped fields.
-${publicForms.join('\n')}
+${publicForms.length ? `- Anyone with a link to one of these public forms can submit. Each form writes only its mapped fields.\n${publicForms.join('\n')}` : '- No form in this release accepts new records.'}
 ${recordPageLines}- To exclude a form from a release, leave it unselected in Prepare for publishing.
 - The built-in submission limit applies per server process. Set a per-IP limit at your reverse proxy or web application firewall.
 - If your public form sends confirmation emails, add a bot check at the proxy or host, such as Cloudflare Turnstile. Anyone can type any email address.
 - Open \`/staff/${formId}\` and sign in with \`FMWEB_STAFF_SECRET\` or a named account. Staff can list
   and export records that the portal account can read on the form's layout. Staff with edit
-  access can edit mapped fields. Every edit carries the record version so a newer change is preserved.
+  access can edit mapped fields, except on a form that shows records only for staff too. Every edit carries the record version so a newer change is preserved.
   The sign-in cookie is a random server-side token that dies with its expiry - the password never travels in a cookie - and a leaked cookie can be revoked at sign-out. A restart of the host clears every session, and repeated sign-in guesses are held off across the deployment for a window. The sessions live in the server's memory: run the app as the one process these instructions describe (two replicas behind the proxy would each hold their own sessions). Choose a long, random \`FMWEB_STAFF_SECRET\` anyway: it is the password a guesser attacks.
 - Copy the active bundle as ONE unit, including \`portal.meta.json\`, \`runtime-next\`, \`intakes\`
   and \`intake-layouts\`. Build each release in its own folder and start that build.
@@ -1673,7 +1701,7 @@ ${recordPageLines}- To exclude a form from a release, leave it unselected in Pre
 
 ## Before the first submission
 
-- Submit a test registration and open \`/staff/${formId}\` to see it arrive.
+${publicFormIds.length ? `- Submit a test registration and open \`/staff/${embeddedId}\` to see it arrive.` : `- Open \`/staff/${formId}\` and check that it shows the records you expect.`}
 - Sign in with the portal account and confirm it can use only the records, layouts and scripts you approved.
 - If the test fails, check the portal's log on the host. [Published portal troubleshooting](https://github.com/SureForgeTech/sureforge-fm-data-api/blob/main/extension/docs/TROUBLESHOOTING.md#my-published-portal-does-not-work)
 `;

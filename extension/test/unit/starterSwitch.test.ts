@@ -98,3 +98,13 @@ it('names the staff views that are turned off', () => {
   expect(detail).toContain('Staff timeline turned off.');
   expect(prepareStarterSwitch(definition, definition, true).detail).not.toContain('Staff');
 });
+
+it('keeps a page that shows records only from accepting new ones', () => {
+  const { definition } = supportTicketExample();
+  const { definition: draft } = prepareStarterSwitch(
+    { ...definition, recordUse: 'read-only' },
+    definition,
+    true
+  );
+  expect(draft.recordUse).toBe('read-only');
+});

@@ -140,6 +140,38 @@ describe('a view-only staff account', () => {
   });
 });
 
+describe('records nobody may change', () => {
+  const use = (recordUse: 'no-new' | 'read-only') => {
+    const app = eventRegistrationExample();
+    vi.spyOn(previewIntakes, 'load').mockResolvedValue({ ...app, definition: { ...app.definition, recordUse } });
+  };
+  const cookie = () => ({ cookie: `fmweb_preview=${session}; ${staffCookie()}` });
+  const edits = [
+    { action: 'edit', recordId: '1', modId: '2', values: { Name: 'Eve' } },
+    { action: 'editCell', recordId: '1', modId: '2', fieldId: 'name', value: 'Eve' },
+    { action: 'moveEvent', recordId: '1', start: '2026-12-01', end: '2026-12-01', days: 1 }
+  ];
+  it('refuses every change, even from an account that may edit', async () => {
+    use('read-only');
+    for (const body of edits) {
+      const response = await POST(request(body, cookie()), context());
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({ error: 'These records can be read but not changed here.' });
+    }
+    expect(staffEditRecord).not.toHaveBeenCalled();
+    expect(staffEditCell).not.toHaveBeenCalled();
+    expect(staffMoveEvent).not.toHaveBeenCalled();
+    expect((await POST(request({ action: 'list' }, cookie()), context())).status).toBe(200);
+    const signIn = await POST(request({ action: 'signIn', password: secret }), context());
+    expect(await signIn.json()).toMatchObject({ canEdit: false });
+  });
+  it('still lets staff change records when only new ones are turned off', async () => {
+    use('no-new');
+    expect((await POST(request(edits[0], cookie()), context())).status).toBe(200);
+    expect(staffEditRecord).toHaveBeenCalled();
+  });
+});
+
 describe('the staff review endpoint', () => {
   it('refuses a cookie that is the password, and round-trips the cookie it issues', async () => {
     // The fail-before case of this change: the cookie used to BE the password, so anything that

@@ -194,6 +194,16 @@ export class FmWebAppPanel {
           (issue) => issue.path[0] === 'pages' && issue.path[2] === 'branch'
         );
         if (jumps.length) throw new Error(jumps.map((issue) => issue.message).join(' '));
+        // The same for a follow-up on a page that takes no submissions.
+        const followUps = checked.error.issues.filter(
+          (issue) =>
+            issue.path.length === 1 &&
+            (issue.path[0] === 'confirmation' || issue.path[0] === 'postSubmitScript')
+        );
+        if (followUps.length && checked.error.issues.length === followUps.length)
+          throw new Error(
+            `${followUps.map((issue) => issue.message).join(' ')} Turn it off, or let visitors add records.`
+          );
         throw new Error(
           `Check the form title, labels and character limits. Single-choice fields need 1–100 unique choices, each at most 200 characters. ${checked.error.issues.map((issue) => issue.message).join(' ')}`
         );
@@ -337,6 +347,10 @@ ${input('success-message', 'Success message', definition.successMessage, 1000)}
     })
     .join('')}</div>
 <div class="actions"><button type="button" data-page-add>Add page</button></div>
+</fieldset><fieldset><legend>Adding and changing records</legend>
+<label for="record-use">What people can do</label>
+<select id="record-use"><option value="">Visitors add records, and staff can change them</option><option value="no-new"${definition.recordUse === 'no-new' ? ' selected' : ''}>Show records only: nobody adds any, but staff can change them</option><option value="read-only"${definition.recordUse === 'read-only' ? ' selected' : ''}>Show records only: nobody adds or changes any</option></select>
+<p>Choose “show records only” for things like jobs or invoices. The form’s own page then leads to the record list, or to the staff area when visitors have no list. A confirmation email or a script after each submission needs a form that accepts new records.</p>
 </fieldset><fieldset><legend>Record pages</legend>
 <p>Optional: a list of records and one record’s detail page, over the fields you allow. The server shows only those fields and only records matching the rule - a visitor cannot ask for anything else. A saved form without record pages stays a form alone.</p>
 <div class="field-grid">

@@ -441,7 +441,9 @@ describe('Build a Portal guided entry', () => {
       expect(detail).toContain('Selected profile server: "https://profile.example.test"');
       expect(detail).not.toContain('synthetic');
       expect(detail).toContain('including records outside the page filters');
-      expect(detail).toContain('Staff with edit access can update those records.');
+      expect(detail).toContain(
+        'Staff with edit access can update those records, unless a form says below that nobody can change them.'
+      );
       expect(detail).not.toContain('edited or older runtime files');
     }
   });

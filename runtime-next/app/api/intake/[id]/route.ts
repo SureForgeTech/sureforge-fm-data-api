@@ -2,7 +2,7 @@
 import path from 'node:path';
 import { HostedIntakeLedger } from '../../../../lib/hosted-intake-ledger';
 import type { NextRequest } from 'next/server';
-import { hiddenFieldIds, omittedFieldNames, reachableInputIds, validateIntakeSubmission } from '@fmweb/shared';
+import { acceptsNewRecords, hiddenFieldIds, omittedFieldNames, reachableInputIds, validateIntakeSubmission } from '@fmweb/shared';
 import { previewIntakes } from '../../../../lib/intake-registry';
 import { createSyntheticIntakeAdapter, IntakeSubmissionService, type IntakeOutcome } from '../../../../lib/intake-submission';
 import { submitFileMakerRegistration } from '../../../../lib/filemaker-intake-adapter';
@@ -41,6 +41,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   const { id } = await context.params;
   const example = await previewIntakes.load(id);
   if (!example) return reply({ error: 'Unknown or invalid form.' }, 404);
+  if (!acceptsNewRecords(example.definition)) return reply({ error: 'This page shows records only. It does not accept new ones.' }, 403);
   if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') return reply({ error: 'Use a JSON submission.' }, 415);
   let body = '';
   const reader = request.body?.getReader();

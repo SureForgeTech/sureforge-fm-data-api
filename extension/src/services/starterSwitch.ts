@@ -95,6 +95,8 @@ export function prepareStarterSwitch(
     ...proposed,
     fields,
     pages,
+    // A page that shows records only must not start accepting them because its fields changed.
+    recordUse: previous.recordUse,
     views: undefined,
     confirmation: undefined,
     postSubmitScript: undefined,

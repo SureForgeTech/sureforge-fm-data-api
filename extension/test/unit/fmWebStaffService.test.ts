@@ -70,6 +70,21 @@ function harness(
   };
 }
 
+it('refuses every change on a page that shows records only, and still reads', async () => {
+  const app = eventRegistrationExample();
+  const { service, editRecord, listRecords } = harness(
+    {},
+    { ...app, definition: { ...app.definition, recordUse: 'read-only' as const } }
+  );
+  for (const route of ['staffEditRecord', 'staffEditCell', 'staffMoveEvent'] as const)
+    expect(await service.handle({ route, payload: {} })).toEqual({ status: 'rejected' });
+  expect(editRecord).not.toHaveBeenCalled();
+  expect(
+    await service.handle({ route: 'staffList', payload: { intakeId: app.definition.id } })
+  ).toMatchObject({ status: 'ok' });
+  expect(listRecords).toHaveBeenCalled();
+});
+
 it('refuses a change to a read-only field and leaves an unchanged locked value out of the write', async () => {
   const app = eventRegistrationExample();
   const [name, , session] = app.definition.fields;

@@ -1,8 +1,8 @@
 // fmweb-managed: runtime template v27. Keep this file identical to the shipped template.
-import { standardFieldsCss, starterById } from '@fmweb/shared';
+import { acceptsNewRecords, standardFieldsCss, starterById } from '@fmweb/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { GET as getHealth } from '../../api/health/route';
 import { previewIntakes } from '../../../lib/intake-registry';
 import { accentStyle, portalStyle } from '../../../lib/portal-style';
@@ -29,6 +29,11 @@ export default async function IntakePage({ params }: IntakePageProps): Promise<R
   const { id } = await params;
   const example = await previewIntakes.load(id);
   if (!example) notFound();
+  if (!acceptsNewRecords(example.definition)) {
+    // There is no form to show: visitors go to the records, or staff to the staff area.
+    const access = example.definition.views?.list?.access;
+    redirect(access === 'public' || access === 'customer' ? `/portal/${id}` : `/staff/${id}`);
+  }
   const definition = { ...example.definition };
   delete definition.postSubmitScript;
   delete definition.confirmation;
