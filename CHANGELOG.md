@@ -18,6 +18,9 @@ PR title prefix matches the highest-tier label added:
 
 ## Unreleased
 
+- [SECURITY] The hosted staff portal refuses record deletion by default: the staff route answers every delete request with 403 before any FileMaker call, and the staff screens show no delete control. The refusal holds even when the host sets `FMWEB_STAFF_DELETE_ENABLED=1`, until an atomic compare-and-delete is validated on a disposable fixture (Part of #809, ADR-0006).
+- [SECURITY] A portal published from an older template is refreshed by runtime template 48, so the staff route refuses record deletion there too and answers with 403 instead of 400. A file you edited is left alone and reported (Part of #809).
+
 ### [BREAKING]
 
 - None.
@@ -51,6 +54,7 @@ PR title prefix matches the highest-tier label added:
 
 ### [INTERNAL]
 
+- The decision record for staff record deletion now says what the gate checks today: the opt-in is host-wide, and the record version in a delete request comes from the caller and is not confirmed against the server. It also says the template keeps a preview-only delete path that a deployment cannot reach (ADR-0006).
 - The README and the compatibility page now record what release 1.16.0 was tested against on a real FileMaker Server. The compatibility page links the run record.
 - The web portal guidance for AI agents now matches Claris's current ADK documentation: it separates the `filemaker` CLI's headless [Full Access] schema connection from FileMaker Pro's Agent Access data connection (port 19080 or `FM_DEV_SERVER_PORT`), and adds the error 303 schema-lock, FileMaker Cloud local-copy and `adk doctor` notes.
 - Give a staff calendar test a fixed date, so the checks no longer depend on the month they run in.

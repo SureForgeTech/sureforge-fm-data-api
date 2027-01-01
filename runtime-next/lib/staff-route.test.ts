@@ -8,7 +8,7 @@ import { clearStaffSignInFailures, issueStaffSession, staffSessionCookie, staffS
 import { staffCalendar, staffDashboard, staffEditCell, staffEditRecord, staffGetRecord, staffList, staffMoveEvent, staffTimeline } from './filemaker-staff-adapter';
 import { contactsStaffGridExample, contactsStaffGridRecords } from '@fmweb/shared';
 import type * as Deploy from './filemaker-deploy';
-import { deployStaffCalendar, deployStaffDashboard, deployStaffEdit, deployStaffGet, deployStaffList, deployStaffTimeline } from './filemaker-deploy';
+import { deployStaffCalendar, deployStaffDashboard, deployStaffEdit, deployStaffGet, deployStaffList, deployStaffTimeline, staffDeleteFeatureEnabled, staffDeleteRefusal } from './filemaker-deploy';
 import { POST, GET } from '../app/api/staff/[id]/route';
 
 vi.mock('./filemaker-deploy', async (importOriginal) => ({
@@ -169,6 +169,100 @@ describe('records nobody may change', () => {
     use('no-new');
     expect((await POST(request(edits[0], cookie()), context())).status).toBe(200);
     expect(staffEditRecord).toHaveBeenCalled();
+  });
+});
+
+describe('staff record delete (#809)', () => {
+  // The synthetic Contacts fixture: the delete boundary is proven against a form whose layout
+  // and fields are entirely invented, with every upstream adapter stubbed.
+  const contactsContext = () => ({ params: Promise.resolve({ id: 'contacts' }) });
+  const editorCookie = () => ({ cookie: `fmweb_preview=${session}; ${staffCookie()}` });
+  const viewerOnly = () => {
+    vi.stubEnv('FMWEB_STAFF_SECRET', '');
+    vi.stubEnv('FMWEB_STAFF_ACCOUNTS', `staff=${secret}:edit,bob=${viewerSecret}:view`);
+    return { cookie: `fmweb_preview=${session}; ${viewerCookie()}` };
+  };
+  const deletePayload = { action: 'delete', recordId: '1', modId: '2' };
+  const deployedEnv = () => {
+    vi.stubEnv('FMWEB_DATA_API_URL', 'https://fm.example.invalid/fmi/data/vLatest');
+    vi.stubEnv('FMWEB_DATA_DATABASE', 'Contacts');
+    vi.stubEnv('FMWEB_DATA_USERNAME', 'portal-writer');
+    vi.stubEnv('FMWEB_DATA_PASSWORD', 'pw');
+  };
+
+  beforeEach(() => {
+    vi.spyOn(previewIntakes, 'load').mockImplementation(async (id) => id === 'contacts' ? contactsStaffGridExample() : undefined);
+  });
+
+  it('refuses a delete for a signed-in editor while the feature stays off, without calling any adapter', async () => {
+    const response = await POST(request(deletePayload, editorCookie()), contactsContext());
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: 'Staff record deletion is not enabled on this deployment.' });
+    // No upstream deletion, and no upstream call at all: the refusal happens before any adapter.
+    expect(staffGetRecord).not.toHaveBeenCalled();
+    expect(staffEditRecord).not.toHaveBeenCalled();
+    expect(deployStaffGet).not.toHaveBeenCalled();
+    expect(deployStaffEdit).not.toHaveBeenCalled();
+  });
+
+  it('refuses a delete even when the host opts in, because no atomic compare-and-delete exists yet', async () => {
+    vi.stubEnv('FMWEB_STAFF_DELETE_ENABLED', '1');
+    const response = await POST(request(deletePayload, editorCookie()), contactsContext());
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({
+      error: 'Staff record deletion is unavailable: the upstream delete cannot yet compare and delete atomically.'
+    });
+    expect(staffGetRecord).not.toHaveBeenCalled();
+    expect(staffEditRecord).not.toHaveBeenCalled();
+    expect(deployStaffGet).not.toHaveBeenCalled();
+    expect(deployStaffEdit).not.toHaveBeenCalled();
+  });
+
+  it('refuses a delete for a view-only account that probes the opted-in route', async () => {
+    vi.stubEnv('FMWEB_STAFF_DELETE_ENABLED', '1');
+    const response = await POST(request(deletePayload, viewerOnly()), contactsContext());
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: 'This account can read the records but not delete them.' });
+    expect(staffGetRecord).not.toHaveBeenCalled();
+    expect(staffEditRecord).not.toHaveBeenCalled();
+    expect(deployStaffGet).not.toHaveBeenCalled();
+    expect(deployStaffEdit).not.toHaveBeenCalled();
+  });
+
+  it('refuses a delete in deployment mode before any Data API adapter call', async () => {
+    deployedEnv();
+    vi.stubEnv('FMWEB_STAFF_DELETE_ENABLED', '1');
+    const response = await POST(request(deletePayload, editorCookie()), contactsContext());
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({
+      error: 'Staff record deletion is unavailable: the upstream delete cannot yet compare and delete atomically.'
+    });
+    expect(deployStaffGet).not.toHaveBeenCalled();
+    expect(deployStaffEdit).not.toHaveBeenCalled();
+  });
+
+  it('asks for sign-in before it ever considers the delete contract', async () => {
+    const response = await POST(request(deletePayload, { cookie: `fmweb_preview=${session}` }), contactsContext());
+    expect(response.status).toBe(401);
+    expect(deployStaffGet).not.toHaveBeenCalled();
+    expect(deployStaffEdit).not.toHaveBeenCalled();
+  });
+
+  it('names the unmet part of the contract, and stays refused even with every other condition met', () => {
+    // Direct checks of the gate: the opt-in is read from the host environment and defaults off,
+    // and the atomic compare-and-delete condition keeps the gate closed in this template.
+    const met = { role: 'edit' as const, changesAllowed: true, hasDestinationLayout: true, recordId: '1', modId: '2' };
+    expect(staffDeleteFeatureEnabled({})).toBe(false);
+    expect(staffDeleteFeatureEnabled({ FMWEB_STAFF_DELETE_ENABLED: '1' })).toBe(true);
+    expect(staffDeleteRefusal(met, {})).toBe('Staff record deletion is not enabled on this deployment.');
+    expect(staffDeleteRefusal({ ...met, role: 'view' }, { FMWEB_STAFF_DELETE_ENABLED: '1' }))
+      .toBe('This account can read the records but not delete them.');
+    expect(staffDeleteRefusal({ ...met, recordId: '1 2' }, { FMWEB_STAFF_DELETE_ENABLED: '1' }))
+      .toBe('This record ID is invalid. Return to the list and open the record again.');
+    expect(staffDeleteRefusal({ ...met, modId: undefined }, { FMWEB_STAFF_DELETE_ENABLED: '1' }))
+      .toBe('The record’s current version could not be confirmed.');
+    expect(staffDeleteRefusal(met, { FMWEB_STAFF_DELETE_ENABLED: '1' }))
+      .toBe('Staff record deletion is unavailable: the upstream delete cannot yet compare and delete atomically.');
   });
 });
 
