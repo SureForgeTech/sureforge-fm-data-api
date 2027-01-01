@@ -15,6 +15,15 @@ export interface EditorForm {
   pageOfGroup: Map<string, string>;
   /** The identifiers two pages of the saved form shared, in the order they appeared. */
   shared: string[];
+  /** The pages shown as the page they shared the identifier with, by their title. */
+  folded: string[];
+  /** The pages left out of the editor, by their title. */
+  leftOut: string[];
+}
+
+/** A page as the author knows it: its title, or its identifier when it has none. */
+function pageName(page: SavedPage): string {
+  return page.title?.trim() || page.id;
 }
 
 /**
@@ -24,9 +33,13 @@ export interface EditorForm {
  * refuses it - and the saved form's own data cannot tell such a pair apart: both of them
  * hold the fields that name the shared identifier. The editor therefore gives the later page
  * an identifier of its own and hands it the field that came with it, so the form still opens
- * and still saves. A form with fewer fields than pages cannot give every page one; the page
- * that cannot keep a field of its own is folded into the page it shared the identifier with,
- * because the two of them are one page as far as the saved form is concerned.
+ * and still saves. The page that keeps the identifier keeps the first of the fields that
+ * named it, because a page of the form needs a field of its own; every later page that shared
+ * the identifier takes one of the other fields with it, the last one first. A form with fewer
+ * fields than pages cannot give every page one; the page that cannot keep a field of its own
+ * is folded into the page it shared the identifier with, because the two of them are one page
+ * as far as the saved form is concerned. A shared identifier that no field names at all cannot
+ * keep a page either, and those pages are left out of the editor.
  */
 export function editorForm(definition: IntakeDefinition): EditorForm {
   const source = definition.pages ?? [];
@@ -39,7 +52,9 @@ export function editorForm(definition: IntakeDefinition): EditorForm {
       definition,
       pageOfField: new Map(),
       pageOfGroup: new Map(),
-      shared
+      shared,
+      folded: [],
+      leftOut: []
     };
   }
   // The identifier every page is shown under: the first page of an identifier keeps it, a
@@ -74,16 +89,35 @@ export function editorForm(definition: IntakeDefinition): EditorForm {
   // one such a page is added with.
   const pageOfField = new Map<string, string>();
   const folded = new Set<number>();
+  const foldedNames: string[] = [];
+  const leftOutNames: string[] = [];
+  // A related row names a page as well, and it keeps that page a page of the form even when
+  // no field names it.
+  const namedByRelated = new Set(related.map((group) => group.pageId ?? ''));
   for (const [originalId, indexes] of groups) {
     const groupFields = fieldsOf.get(originalId) ?? [];
     const [first, ...rest] = indexes;
+    if (!groupFields.length && rest.length && !namedByRelated.has(originalId)) {
+      // No field of the form names this identifier, so no page of it can hold a field of its
+      // own: the pages that share it are left out instead of shown on an identifier the form
+      // would refuse to save.
+      for (const index of indexes) {
+        folded.add(index);
+        leftOutNames.push(pageName(source[index]!));
+      }
+      continue;
+    }
     for (const fieldId of groupFields) pageOfField.set(fieldId, shown[first!]!);
+    // The first of the group's fields stays with the page that keeps the identifier: that
+    // page needs a field of its own to be a page of the form. Every later page that shared
+    // the identifier takes one of the other fields with it, the last one first.
     let spare = groupFields.length - 1;
     for (const index of rest) {
-      if (spare < 0) {
+      if (spare < 1) {
         // The form has no field left for this page: it is one page with the one it shared
         // the identifier with, and it is shown as that one page.
         folded.add(index);
+        foldedNames.push(pageName(source[index]!));
         continue;
       }
       const fieldId = groupFields[spare]!;
@@ -137,8 +171,7 @@ export function editorForm(definition: IntakeDefinition): EditorForm {
     );
     for (const index of broken) {
       const page = pages[index];
-      if (page)
-        pages[index] = { id: page.id, title: page.title, description: page.description };
+      if (page) pages[index] = { id: page.id, title: page.title, description: page.description };
     }
   }
   return {
@@ -146,6 +179,8 @@ export function editorForm(definition: IntakeDefinition): EditorForm {
     definition: { ...repaired, pages },
     pageOfField,
     pageOfGroup,
-    shared
+    shared,
+    folded: foldedNames,
+    leftOut: leftOutNames
   };
 }

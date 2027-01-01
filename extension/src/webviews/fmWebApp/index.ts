@@ -171,13 +171,13 @@ export class FmWebAppPanel {
       // Two pages with the same identifier are named here: the generic label-and-limit
       // message that follows would point at labels and character limits, not at the pages.
       const pageIds = new Set<string>();
-      const clash = (
-        (request.definition as { pages?: Array<{ id: string }> }).pages ?? []
-      ).find((page) => {
-        if (pageIds.has(page.id)) return true;
-        pageIds.add(page.id);
-        return false;
-      });
+      const clash = ((request.definition as { pages?: Array<{ id: string }> }).pages ?? []).find(
+        (page) => {
+          if (pageIds.has(page.id)) return true;
+          pageIds.add(page.id);
+          return false;
+        }
+      );
       if (clash)
         throw new Error(
           `Two pages of this form share the identifier “${clash.id}”. Each page needs its own identifier.`
@@ -304,7 +304,16 @@ export function renderAppEditor(
   // A form that was saved with two pages sharing an identifier says so: the editor shows it
   // with every page on an identifier of its own, and the author saves that.
   const sharedNotice = editor.shared.length
-    ? `<p role="note">Pages of this form shared an identifier: ${editor.shared.map((id) => `“${escapeHtml(id)}”`).join(', ')}. Every page is shown on an identifier of its own now, so the form can be saved again.</p>`
+    ? `<p role="note">Pages of this form shared an identifier: ${editor.shared.map((id) => `“${escapeHtml(id)}”`).join(', ')}. Every page that has a field of its own is shown on an identifier of its own now, so the form can be saved again.</p>`
+    : '';
+  // A page that shared its identifier with another one and had no field of its own is shown
+  // as that other page, or left out when no field named the identifier at all. The author is
+  // told which pages went where, so nothing disappears without a word.
+  const foldedNotice = editor.folded.length
+    ? `<p role="note">A page that could not keep a field of its own is shown as the page it shared the identifier with: ${editor.folded.map((name) => `“${escapeHtml(name)}”`).join(', ')}. The form keeps the fields of both.</p>`
+    : '';
+  const leftOutNotice = editor.leftOut.length
+    ? `<p role="note">No field of this form named a page that shared its identifier with another one, so these pages are not shown: ${editor.leftOut.map((name) => `“${escapeHtml(name)}”`).join(', ')}. The form saves without them.</p>`
     : '';
   const recordRule = (definition.views?.list ?? definition.views?.detail)?.filter[0];
   const accessOptions = (access: 'public' | 'staff' | 'customer' = 'public') =>
@@ -335,7 +344,7 @@ ${input('submit-label', 'Submit button text', definition.submitLabel, 80)}
 ${input('success-message', 'Success message', definition.successMessage, 1000)}
 </fieldset><fieldset><legend>Pages</legend>
 <p>One page shows the whole form. Add pages to turn it into steps: each field names the page it is on, and the form shows one page at a time. A new page starts with the form's last field. Removing a page moves its fields to the page before (or to the one after, for the first page). A page can also jump ahead: choose one of its single-choice inputs and the value that sends the visitor to a later page instead of the next one - any other value walks on in order.</p>
-${sharedNotice}<div id="pages">${pages
+${sharedNotice}${foldedNotice}${leftOutNotice}<div id="pages">${pages
     .map((page, index) => {
       // The jump controls offer this page's single-choice inputs and the pages after it;
       // the saved rule is selected back into them so reopening a form shows its jump.
